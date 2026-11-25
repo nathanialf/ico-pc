@@ -332,6 +332,7 @@ if(ICO_RUN_TESTS)
                          settings_step settings_step_jpn settings_step_kor settings_step_cn
                          settings_backup settings_backup_jpn settings_backup_kor settings_backup_cn
                          settings_desktop settings_desktop_jpn settings_desktop_kor settings_desktop_cn
+                         settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn
