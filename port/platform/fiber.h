@@ -151,12 +151,21 @@ uint64_t ico_fiber_image_sp(const IcoFiberImage *img);
    by ico_fiber_slot_restore and written by the next resume), at *off for *n
    bytes: 0, or -1 when the image is not of this pool's layout. */
 int ico_fiber_image_rewritten(const IcoFiberImage *img, size_t *off, size_t *n);
+/* arm64: the offset in an image's control page of the switch's saved
+   registers (minicoro's _mco_ctxbuf: x19-x30, sp, lr, d8-d15, 22 words;
+   state_frames.h): 0 and *off, or -1 on another architecture or when the
+   image is not of this pool's layout. */
+int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off);
 /* Commits the free slot `slot` and puts `in` back into it, moved by `r`
    (above): in->slot must be `slot`, the layout this build's, r's POOL
    range the saving process's pool (in->slot_base inside it, even when the
    pool did not move) and its delta the one that takes in->slot_base to the
    slot's address now; r's MODULE range, when not empty, must cover the
    saving program's code (the return addresses are checked against it).
+   A translation with places for the slot (state_reloc.h IcoStateXlate
+   fiber_place: page words resolved by where they are held) has each place
+   checked to hold its old word, left out of the scan and set to its own
+   value.
    Returns 0 with the fiber suspended where it was saved
    (ico_fiber_in_slot gives it), or -1 with the slot free again and nothing
    else changed. */

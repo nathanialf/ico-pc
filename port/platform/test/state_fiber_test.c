@@ -744,6 +744,69 @@ static void test_misses(void)
     CHECK(strcmp(text, want) == 0);
     ico_fiber_slot_discard(MISS_SLOT);
 
+    /* places (state_reloc.h IcoStatePlace, another build's page word
+       resolved by where it is held): the word at sp + 8 checked and set to
+       its own value after the scan (no miss); a second copy of it at sp + 16,
+       marked for the slot, has no translation (a live miss); a place whose
+       saved word is not its old one refuses the restore */
+    {
+        const uint64_t mw = (uint64_t)(uintptr_t)&fails; /* a word the spans translate */
+        IcoStatePlace pl[1];
+        const IcoStatePlace *plp[MISS_SLOT + 1];
+        size_t npl[MISS_SLOT + 1], nmk[MISS_SLOT + 1];
+        const uint64_t *mkp[MISS_SLOT + 1];
+        uint64_t mk[1], kept = 0;
+        IcoFiberImage img2 = img;
+        unsigned char *st2 = (unsigned char *)malloc(img.stack_bytes);
+
+        CHECK(mw > im.lo && mw < im.hi && st2 != NULL && sp + 24 <= base + img.stack_bytes);
+        memset(plp, 0, sizeof plp);
+        memset(npl, 0, sizeof npl);
+        memset(mkp, 0, sizeof mkp);
+        memset(nmk, 0, sizeof nmk);
+        pl[0].off = sp + 8 - img.slot_base;
+        pl[0].old = mw;
+        pl[0].now = 0x5A5A5A5A5A5Aull;
+        plp[MISS_SLOT] = pl;
+        npl[MISS_SLOT] = 1;
+        mk[0] = mw;
+        xl.fiber_place = plp;
+        xl.fiber_n_place = npl;
+        xl.n_fiber = MISS_SLOT + 1;
+        CHECK(miss_restore(&k, mw, sp + 8, SIZE_MAX, 1) == 0);
+        CHECK(k.m.live == 0 && k.m.dead == 0); /* a place: no miss */
+        raw_copy(&kept, (const void *)(uintptr_t)(sp + 8), sizeof kept);
+        CHECK(kept == pl[0].now); /* the place set to its own value */
+        ico_fiber_slot_discard(MISS_SLOT);
+        if (st2 != NULL) {
+            /* the copy at sp + 16: translated by the spans without the mark,
+               a live miss with it */
+            memcpy(st2, img.stack, img.stack_bytes);
+            memcpy(st2 + (size_t)(sp + 16 - base), &mw, sizeof mw);
+            img2.stack = st2;
+            k.img = &img2;
+            CHECK(miss_restore(&k, mw, sp + 8, SIZE_MAX, 1) == 0 && k.m.live == 0);
+            ico_fiber_slot_discard(MISS_SLOT);
+            mkp[MISS_SLOT] = mk;
+            nmk[MISS_SLOT] = 1;
+            xl.fiber_mark = mkp;
+            xl.fiber_n_mark = nmk;
+            /* the marked copy at an unlisted place: a live miss */
+            CHECK(miss_restore(&k, mw, sp + 8, SIZE_MAX, 1) == 0 && k.m.live == 1 &&
+                  k.m.first_live == mw && k.m.live_off == 16);
+            ico_fiber_slot_discard(MISS_SLOT);
+            k.img = &img;
+        }
+        pl[0].old = mw + 8;                                     /* not what the save holds there */
+        CHECK(miss_restore(&k, mw, sp + 8, SIZE_MAX, 1) == -1); /* a place holding another word */
+        xl.fiber_place = NULL;
+        xl.fiber_n_place = NULL;
+        xl.fiber_mark = NULL;
+        xl.fiber_n_mark = NULL;
+        xl.n_fiber = 0;
+        free(st2);
+    }
+
     /* live: a callee-saved register of the switch context, which lies
        just before back_ctx (fiber.h ico_fiber_image_rewritten) */
     CHECK(ico_fiber_image_rewritten(&img, &back_off, &back_n) == 0 && back_off >= back_n);

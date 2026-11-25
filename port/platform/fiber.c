@@ -683,6 +683,34 @@ int ico_fiber_image_rewritten(const IcoFiberImage *img, size_t *off, size_t *n)
     return 0;
 }
 
+int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off)
+{
+    *off = 0;
+#if defined(__aarch64__)
+    if (pool.base == 0 || img->ctrl == NULL || img->ctrl_bytes != pool.page ||
+        pool.ctx_off + sizeof(_mco_context) > img->ctrl_bytes) {
+        return -1;
+    }
+    *off = pool.ctx_off + offsetof(_mco_context, ctx);
+    return 0;
+#else
+    (void)img;
+    return -1;
+#endif
+}
+
+/* a word of the restored slot at offset off: inside its control page or
+   its saved stack, 8-aligned */
+static uint64_t *slot_word(uintptr_t s, const IcoFiberImage *in, uint64_t off)
+{
+    if ((off & 7u) != 0 ||
+        !(off + 8 <= in->ctrl_bytes ||
+          (off >= in->stack_off && off + 8 <= (uint64_t)in->stack_off + in->stack_bytes))) {
+        return NULL;
+    }
+    return (uint64_t *)(s + (uintptr_t)off);
+}
+
 int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateReloc *r0)
 {
     /* another build's translation with per-fiber points: this slot's
@@ -704,6 +732,9 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
     int bad = 0;
     /* a cross-build load's misses by place (state_reloc.h IcoStateMiss) */
     IcoStateMiss *miss = r0->xlate != NULL ? r0->xlate->miss : NULL;
+    /* the slot's words with values of their own (state_reloc.h IcoStatePlace) */
+    const IcoStatePlace *pl = NULL;
+    size_t npl = 0, k;
 
     if (pool_ensure() != 0 || !slot_ok(slot) || pool.used[slot] || in->slot != (uint32_t)slot) {
         return -1;
@@ -712,6 +743,10 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
         xs = *r0->xlate;
         xs.fiber = slot + 1;
         rs.xlate = &xs;
+        if (xs.fiber_place != NULL && (size_t)slot < xs.n_fiber) {
+            pl = xs.fiber_place[slot];
+            npl = pl != NULL ? xs.fiber_n_place[slot] : 0;
+        }
     }
     s = slot_addr(slot);
     lo = s + pool.stack_off;
@@ -734,6 +769,17 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
     pool.live++;
     memcpy((void *)s, in->ctrl, in->ctrl_bytes);
     memcpy((void *)(s + in->stack_off), in->stack, in->stack_bytes);
+    /* each place holds its old word; 0 there until the scan is done (0 is
+       no address: the scan leaves it) */
+    for (k = 0; k < npl; k++) {
+        uint64_t *pw = slot_word(s, in, pl[k].off);
+
+        if (pw == NULL || *pw != pl[k].old) {
+            bad = 1;
+        } else {
+            *pw = 0;
+        }
+    }
 
     /* IcoFiber */
     f = (IcoFiber *)s;
@@ -797,6 +843,9 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
         ico_state_reloc_word(r, w);
     }
     ico_state_miss_at(miss, NULL, 0, 0, 0);
+    for (k = 0; k < npl && !bad; k++) {
+        *slot_word(s, in, pl[k].off) = pl[k].now;
+    }
     if (bad) {
         fprintf(stderr, "fiber: slot %d: the saved control block failed its checks\n", slot);
         slot_release(slot);
@@ -806,6 +855,13 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
 }
 
 #else
+
+int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off)
+{
+    (void)img;
+    *off = 0;
+    return -1;
+}
 
 uint64_t ico_fiber_image_sp(const IcoFiberImage *img)
 {

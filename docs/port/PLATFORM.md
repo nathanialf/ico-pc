@@ -1449,6 +1449,33 @@ that made it:
     ones named. The memory card manager's thread (`iosMcManager`) has two ADRPs of one page: one
     of a message buffer that an ADD turns into the call's argument (x1, not the page), and one
     kept in x25 across its wait, the only one a paused thread can hold.
+  - **By where it is held** (`state_frames.c`, `state_xbuild.h`). When neither settles it and the
+    load has the fibers' saved bytes (the Save states list reads them only for such a state),
+    every place on the fiber that holds the word is resolved by itself. The fiber is unwound
+    from minicoro's saved registers (each frame's function one the record names alike, its
+    return address after a BL or BLR, its frame set up at its entry and every x19-x28 it may
+    write saved there, sp followed over its branches, x29 the frame's, the frames contiguous to
+    `_mco_main`'s at the stack's top). The switch's saved xN is frame 0's xN at its call; a save
+    slot frame i's setup gave xN holds frame i+1's. That register's definitions at the call
+    decide: an ADRP the record names for this page on this fiber is a candidate (its page here),
+    one named only for other pages is passed over, one not named refuses; MOV and ADD #0 are
+    followed; the entry hands x19-x28 to the caller (AAPCS64: a function that does not write a
+    callee-saved register leaves the caller's value in it, a tail-calling one too), and at
+    `_mco_main` refuses (minicoro's starting registers hold no page); a 32-bit write is passed
+    over (the word is above 4 GB); anything else refuses (a 64-bit load, a call's result, an
+    argument, an ADD of an offset). The candidates must make one page. A stack word below frame
+    0's sp, or one of a frame whose address never leaves it and that no load reads, is left as
+    it is; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
+    word of the control page refuse. The restore checks each place holds its old word and sets
+    it (`IcoStatePlace`); the same value elsewhere on that fiber has no translation, so a live
+    one is a miss. Logged per place: `state: fiber slot N's page 0x.. at its saved x25
+    (subBirdBrainMain's x25, waiting in its call at +0x..) is taken here as 0x.., from the ADRP
+    at subBirdBrainMain+0x..: of M ADRPs that make it, 1 reaches it there`, then `state: K page
+    words taken by where they are held: P places, L of them left as they were ...`; a refusal
+    adds `; nor by where it is held: <the first place's reason>` and `state: fiber slot N's page
+    0x.. cannot be taken by where it is held: <reason>`. A bird's thread waits in `_ACTWait`:
+    at its four per-frame waits no register holds a page; at the four first waits after it
+    starts, five or six of x19-x28 do, each from one ADRP.
   - A word that is both a page word and an ordinary address (seen outside the fibers' frames, or a
     symbol, a block or a start-up value starts at it) must get one value from both readings:
     `0x.. is both the page an ADRP in f+0x.. makes and an address of its own, and here the two lie

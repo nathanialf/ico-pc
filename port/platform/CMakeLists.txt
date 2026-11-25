@@ -61,6 +61,7 @@ target_sources(ico_platform PRIVATE
     startup_retry.c
     state_check.c
     state_file.c
+    state_frames.c
     state_hash.c
     state_registry.c
     state_reloc.c
@@ -172,6 +173,12 @@ endif()
 # twice or missing there, a code word no unit holds (its listed line), a
 # window longer than the record's pool, version 2 records, a GNU ld map's
 # output sections
+# state_frames: a paused fiber's frames from its saved bytes (state_frames.c):
+# hand-made arm64 functions laid out as a bird thread's chain unwound to
+# minicoro's start (a tail call that leaves no frame, two functions of one
+# name), the unwinding's and the function analysis' refusals (alloca, an
+# unsaved or early write, shrink-wrapping, PAC), a register's sources and the
+# frame words nothing reads; no build output, no game
 # state_registry: the save state registry's table (state_registry.c)
 # display_rate: the refresh rate's log lines and the Android frame rate pin's
 # decisions (display_rate.c, issue 123)
@@ -222,7 +229,7 @@ endif()
 # both tried, a port race, step 2 out of reach), the mark written and read
 # back, the start and action lines word for word
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
-          gpu_hang state_fiber state_guard state_port state_name state_registry pipeline_skip
+          gpu_hang state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
           perf_secs)

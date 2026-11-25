@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "code_hash.h"
+#include "state_frames.h"
 #include "state_registry.h"
 #include "xxh3.h"
 
@@ -2371,13 +2372,29 @@ static void fiber_points_free(IcoXbVerdict *v)
 {
     size_t i;
 
-    for (i = 0; v->fiber_point != NULL && i < v->n_fiber; i++) {
-        free(v->fiber_point[i]);
+    for (i = 0; i < v->n_fiber; i++) {
+        if (v->fiber_point != NULL) {
+            free(v->fiber_point[i]);
+        }
+        if (v->fiber_place != NULL) {
+            free(v->fiber_place[i]);
+        }
+        if (v->fiber_mark != NULL) {
+            free(v->fiber_mark[i]);
+        }
     }
     free(v->fiber_point);
     free(v->fiber_n_point);
+    free(v->fiber_place);
+    free(v->fiber_n_place);
+    free(v->fiber_mark);
+    free(v->fiber_n_mark);
     v->fiber_point = NULL;
     v->fiber_n_point = NULL;
+    v->fiber_place = NULL;
+    v->fiber_n_place = NULL;
+    v->fiber_mark = NULL;
+    v->fiber_n_mark = NULL;
     v->n_fiber = 0;
 }
 
@@ -2502,6 +2519,506 @@ static int carried_by_table(const IcoLegacyTable *lt, uint64_t old_lo, const UMa
     return adrp_carried_old(lt, m->old - old_lo, m->now, m->size, off);
 }
 
+/* --- page words by where they are held (state_xbuild.h, state_frames.h) ------- */
+
+/* a unit's analysis for the unwinding, made on first need */
+typedef struct PlFn {
+    uint32_t *ws;
+    IcoFrameFn fn;
+    int made;
+} PlFn;
+
+/* one fiber's frames, unwound on first need */
+typedef struct PlFiber {
+    int ok;
+    char why[176];
+    const IcoXbFiber *f;
+    uint64_t regs[ICO_FRAMES_CTX_WORDS];
+    IcoFrame fr[ICO_FRAMES_MAX];
+    size_t n;
+} PlFiber;
+
+typedef struct PlCtx {
+    const UMap *umap; /* sorted by old */
+    size_t n_umap;
+    PlFn *fns; /* per umap entry */
+    const IcoSymTab *t;
+    const unsigned char *prd; /* the record's producers */
+    uint32_t npr;
+    const IcoXbNow *now;
+    PlFiber **fib; /* per fiber slot */
+    size_t n_fib;
+} PlCtx;
+
+/* the umap entry whose function holds old address a, or -1 */
+static long umap_at(const UMap *m, size_t n, uint64_t a)
+{
+    size_t lo = 0, hi = n;
+
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+
+        if (m[mid].old <= a) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo == 0 || a - m[lo - 1].old >= m[lo - 1].size) {
+        return -1;
+    }
+    return (long)(lo - 1);
+}
+
+static PlFn *pl_fn(PlCtx *c, long i)
+{
+    PlFn *p = &c->fns[i];
+
+    if (!p->made) {
+        const UMap *m = &c->umap[i];
+        const size_t words = (size_t)(m->size / 4);
+        IcoA64Text tx;
+
+        p->made = 1;
+        p->ws = (uint32_t *)malloc((words ? words : 1) * sizeof *p->ws);
+        if (p->ws == NULL) {
+            p->fn.err = ICO_FR_NOMEM;
+            return p;
+        }
+        tx.bytes = (const void *)(uintptr_t)c->t->env.text_lo;
+        tx.lo = c->t->env.text_lo;
+        tx.hi = c->t->env.text_hi;
+        (void)ico_code_a64_unpatch((const void *)(uintptr_t)m->now, words, m->now, &tx, p->ws);
+        (void)ico_frames_fn_init(&p->fn, p->ws, words);
+    }
+    return p;
+}
+
+static int pl_look(void *user, uint64_t ra, IcoFrameFn **fn, uint64_t *start, const char **name)
+{
+    PlCtx *c = (PlCtx *)user;
+    const long i = umap_at(c->umap, c->n_umap, ra);
+    PlFn *p;
+
+    if (i < 0) {
+        return 0;
+    }
+    p = pl_fn(c, i);
+    *fn = &p->fn;
+    *start = c->umap[i].old;
+    *name = c->umap[i].name;
+    return 1;
+}
+
+/* fiber slot s's frames (NULL: no memory) */
+static PlFiber *pl_fiber(PlCtx *c, uint32_t s)
+{
+    PlFiber *pf;
+    size_t i;
+
+    if (s >= c->n_fib) {
+        return NULL;
+    }
+    if (c->fib[s] != NULL) {
+        return c->fib[s];
+    }
+    pf = (PlFiber *)calloc(1, sizeof *pf);
+    if (pf == NULL) {
+        return NULL;
+    }
+    c->fib[s] = pf;
+    for (i = 0; i < c->now->n_fibers; i++) {
+        if (c->now->fibers[i].slot == s) {
+            pf->f = &c->now->fibers[i];
+        }
+    }
+    if (pf->f == NULL) {
+        snprintf(pf->why, sizeof pf->why, "its saved bytes are not in the state");
+    } else if ((uint64_t)pf->f->regs_off + 8u * ICO_FRAMES_CTX_WORDS > pf->f->ctrl_bytes) {
+        snprintf(pf->why, sizeof pf->why, "its saved registers are not in its control page");
+    } else {
+        IcoFrameStack st;
+
+        memcpy(pf->regs, pf->f->ctrl + pf->f->regs_off, sizeof pf->regs);
+        st.regs = pf->regs;
+        st.stack = pf->f->stack;
+        st.lo = pf->f->slot_base + pf->f->stack_off;
+        st.hi = st.lo + pf->f->stack_bytes;
+        pf->ok = ico_frames_unwind(&st, pl_look, c, pf->fr, ICO_FRAMES_MAX, &pf->n, pf->why,
+                                   sizeof pf->why) == 0;
+    }
+    return pf;
+}
+
+static const char *pl_kind(unsigned x)
+{
+    switch (x) {
+    case ICO_SRC_LOAD:
+        return "a 64-bit load";
+    case ICO_SRC_CALL:
+        return "a call's result";
+    case ICO_SRC_ARG:
+        return "an argument it was called with";
+    case ICO_SRC_FRAME:
+        return "a frame address";
+    case ICO_SRC_ADD:
+        return "an ADD of an offset";
+    default:
+        return "a write the rule does not follow";
+    }
+}
+
+/* a register place resolved: its value here and where it came from */
+typedef struct PlRes {
+    uint64_t now;
+    size_t frame;  /* the frame of the ADRP taken */
+    unsigned reg;  /* the register there */
+    uint32_t at;   /* the ADRP's offset in its function */
+    unsigned cand; /* the candidates that reach the place */
+} PlRes;
+
+#define PL_SRC 32
+
+/* frame i's x<r> at its paused call holding w (fiber fib's slot + 1): 1
+   and *res, 0 with why (refused), -1 no memory */
+static int pl_reg(PlCtx *c, PlFiber *pf, uint32_t fib, uint64_t w, size_t i, unsigned r, PlRes *res,
+                  char *why, size_t wn)
+{
+    IcoRegSrc src[PL_SRC];
+    const IcoFrame *fr;
+    const UMap *m;
+    unsigned ex, k;
+    int ns, have = 0;
+
+    if (i >= pf->n) {
+        snprintf(why, wn,
+                 "x%u reaches the fiber's start, where no frame wrote it (minicoro's first "
+                 "registers hold no page)",
+                 r);
+        return 0;
+    }
+    fr = &pf->fr[i];
+    m = umap_find(c->umap, c->n_umap, fr->start);
+    ns = ico_frames_reg_sources(fr->fn, fr->call, r, src, PL_SRC, &ex);
+    if (ns < 0 || m == NULL) {
+        return -1;
+    }
+    if (ex > 0 && (w >> 32) == 0) {
+        /* a 32-bit write is passed over only because an image address lies
+           above 4 GB (state_xbuild.h ICO_XB_LOW_IMAGE pins any other) */
+        snprintf(why, wn,
+                 "x%u in %s (waiting in its call at +0x%zx) is written as 32 bits on a path, and "
+                 "the word lies below 4 GB",
+                 r, fr->name, 4 * fr->call);
+        return 0;
+    }
+    if (ns > PL_SRC) {
+        snprintf(why, wn, "x%u in %s (waiting in its call at +0x%zx) has more than %d sources", r,
+                 fr->name, 4 * fr->call, PL_SRC);
+        return 0;
+    }
+    memset(res, 0, sizeof *res);
+    for (k = 0; k < (unsigned)ns; k++) {
+        PlRes one;
+
+        memset(&one, 0, sizeof one);
+        if (src[k].kind == ICO_SRC_FOREIGN) {
+            snprintf(why, wn, "x%u in %s (waiting in its call at +0x%zx) comes from %s at +0x%x", r,
+                     fr->name, 4 * fr->call, pl_kind(src[k].x), 4u * src[k].at);
+            return 0;
+        }
+        if (src[k].kind == ICO_SRC_ENTRY) {
+            const int e = pl_reg(c, pf, fib, w, i + 1, src[k].x, &one, why, wn);
+
+            if (e <= 0) {
+                return e;
+            }
+        } else {
+            const uint32_t off = 4u * src[k].at;
+            int named = 0, made = 0;
+            uint32_t p;
+
+            for (p = 0; p < c->npr; p++) {
+                const unsigned char *pp = c->prd + (size_t)p * PROD_BYTES;
+
+                if (get32(pp + 20) == fib && get64(pp) == fr->start && get32(pp + 16) == off) {
+                    named = 1;
+                    made |= get64(pp + 8) == w;
+                }
+            }
+            if (!named) {
+                snprintf(why, wn,
+                         "x%u in %s (waiting in its call at +0x%zx) comes from the ADRP at +0x%x, "
+                         "which the save names for no page of this fiber",
+                         r, fr->name, 4 * fr->call, off);
+                return 0;
+            }
+            if (!made) {
+                continue; /* its page there was another: not this word's maker */
+            }
+            one.now = adrp_page(m->now + off, code32(m->now + off));
+            if (one.now == 1) {
+                snprintf(why, wn, "the function %s changed", fr->name);
+                return 0;
+            }
+            one.frame = i;
+            one.reg = r;
+            one.at = off;
+            one.cand = 1;
+        }
+        if (!have) {
+            *res = one;
+            have = 1;
+        } else if (one.now != res->now) {
+            snprintf(why, wn,
+                     "x%u in %s (waiting in its call at +0x%zx) may come from ADRPs that make two "
+                     "pages here (0x%llx, 0x%llx)",
+                     r, fr->name, 4 * fr->call, (unsigned long long)res->now,
+                     (unsigned long long)one.now);
+            return 0;
+        } else {
+            res->cand += one.cand;
+        }
+    }
+    if (!have) {
+        snprintf(why, wn,
+                 "x%u in %s (waiting in its call at +0x%zx): no ADRP that reaches it made this "
+                 "page in the saving build",
+                 r, fr->name, 4 * fr->call);
+        return 0;
+    }
+    return 1;
+}
+
+/* a growing list of places */
+typedef struct PlList {
+    IcoStatePlace *p;
+    size_t n, cap;
+} PlList;
+
+static int pl_push(PlList *l, uint64_t off, uint64_t old, uint64_t now)
+{
+    if (l->n == l->cap) {
+        const size_t c = l->cap ? l->cap * 2 : 16;
+        IcoStatePlace *q = (IcoStatePlace *)realloc(l->p, c * sizeof *q);
+
+        if (q == NULL) {
+            return -1;
+        }
+        l->p = q;
+        l->cap = c;
+    }
+    l->p[l->n].off = off;
+    l->p[l->n].old = old;
+    l->p[l->n].now = now;
+    l->n++;
+    return 0;
+}
+
+/* one register place (frame i's x<r>): resolved into l and logged, 0
+   refused (why), -1 no memory */
+static int pl_place(PlCtx *c, PlFiber *pf, uint32_t fib, uint64_t w, uint32_t fl, int have_n,
+                    uint64_t to, size_t i, unsigned r, uint64_t off, const char *what,
+                    unsigned nprod, PlList *l, IcoXbVerdict *v, char *why, size_t wn)
+{
+    PlRes res;
+    const int e = pl_reg(c, pf, fib, w, i, r, &res, why, wn);
+
+    if (e <= 0) {
+        return e;
+    }
+    if ((fl & PG_ORDINARY) != 0 && have_n && to != res.now) {
+        snprintf(why, wn,
+                 "0x%llx is an address of its own too, here 0x%llx, and %s it is the page 0x%llx",
+                 (unsigned long long)w, (unsigned long long)to, what, (unsigned long long)res.now);
+        return 0;
+    }
+    if (pl_push(l, off, w, res.now) != 0) {
+        return -1;
+    }
+    if (v->place_logged < ICO_XB_PLACE_LOG) {
+        IcoXbPlaceRes *e2 = &v->plres[v->place_logged++];
+        const IcoFrame *h = &pf->fr[res.frame];
+
+        e2->fiber = fib - 1u;
+        e2->old = w;
+        e2->now = res.now;
+        snprintf(e2->where, sizeof e2->where, "%s (%s's x%u, waiting in its call at +0x%zx)", what,
+                 h->name, res.reg, 4 * h->call);
+        snprintf(e2->by, sizeof e2->by, "%s+0x%x", h->name, (unsigned)res.at);
+        e2->n_prod = nprod;
+        e2->n_reach = res.cand;
+    }
+    return 1;
+}
+
+/* Page word w of fiber fib (its slot + 1), flags fl, made by nprod ADRPs
+   whose pages here differ: every place on the fiber that holds it,
+   resolved (state_xbuild.h).  1 with its places in *l (left ones counted
+   in *left), 0 refused (why), -1 no memory. */
+static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, uint64_t to,
+                   unsigned nprod, PlList *l, unsigned *left, IcoXbVerdict *v, char *why, size_t wn)
+{
+    PlFiber *pf = pl_fiber(c, fib - 1u);
+    const IcoXbFiber *f;
+    uint64_t base, off;
+    char what[64];
+    int e;
+
+    l->n = 0;
+    *left = 0;
+    if (pf == NULL) {
+        return -1;
+    }
+    if (!pf->ok) {
+        snprintf(why, wn, "its frames cannot be followed: %.160s", pf->why);
+        return 0;
+    }
+    f = pf->f;
+    /* the control page: the switch's saved x19-x28 are frame 0's */
+    for (off = 0; off + 8 <= f->ctrl_bytes; off += 8) {
+        uint64_t x;
+
+        memcpy(&x, f->ctrl + off, 8);
+        if (x != w || (off >= f->skip_off && off < (uint64_t)f->skip_off + f->skip_n)) {
+            continue;
+        }
+        if (off >= f->regs_off && off < f->regs_off + 80u) {
+            const unsigned r = 19u + (unsigned)((off - f->regs_off) / 8u);
+
+            snprintf(what, sizeof what, "its saved x%u", r);
+            e = pl_place(c, pf, fib, w, fl, have_n, to, 0, r, off, what, nprod, l, v, why, wn);
+            if (e <= 0) {
+                return e;
+            }
+        } else if (off >= f->regs_off + 8u * ICO_FRC_D8 &&
+                   off < f->regs_off + 8u * ICO_FRAMES_CTX_WORDS) {
+            snprintf(why, wn, "it is held in d%u of its saved registers",
+                     8u + (unsigned)((off - f->regs_off) / 8u - ICO_FRC_D8));
+            return 0;
+        } else {
+            snprintf(why, wn,
+                     "it is held at offset 0x%llx of the fiber's control page, no saved x19-x28",
+                     (unsigned long long)off);
+            return 0;
+        }
+    }
+    /* the stack */
+    base = f->slot_base + f->stack_off;
+    for (off = 0; off + 8 <= f->stack_bytes; off += 8) {
+        const uint64_t a = base + off, so = (uint64_t)f->stack_off + off;
+        uint64_t x;
+        size_t i;
+        unsigned r;
+
+        memcpy(&x, f->stack + off, 8);
+        if (x != w) {
+            continue;
+        }
+        if (a < pf->fr[0].sp) {
+            /* below the paused stack pointer: no frame's (AAPCS64), left */
+            if (pl_push(l, so, w, w) != 0) {
+                return -1;
+            }
+            (*left)++;
+            continue;
+        }
+        for (i = 0; i < pf->n && !(a >= pf->fr[i].sp && a < pf->fr[i].cfa); i++) {}
+        if (i == pf->n) {
+            snprintf(why, wn, "it is held above the fiber's last frame");
+            return 0;
+        }
+        {
+            const IcoFrame *fr = &pf->fr[i];
+            const uint64_t cc = fr->cfa - a;
+            int d;
+
+            if (cc == fr->fn->su.rec || cc == fr->fn->su.rec - 8u) {
+                snprintf(why, wn, "it is held in the frame record of %s", fr->name);
+                return 0;
+            }
+            for (r = 0; r < 10u && fr->fn->su.save[r] != cc; r++) {}
+            if (r < 10u) {
+                snprintf(what, sizeof what, "x%u's save slot in %s's frame", 19u + r, fr->name);
+                e = pl_place(c, pf, fib, w, fl, have_n, to, i + 1, 19u + r, so, what, nprod, l, v,
+                             why, wn);
+                if (e <= 0) {
+                    return e;
+                }
+                continue;
+            }
+            d = ico_frames_slot_dead(fr->fn, (uint32_t)cc);
+            if (d < 0) {
+                return -1;
+            }
+            if (d == 0) {
+                snprintf(why, wn,
+                         "it is held at CFA-0x%llx of %s's frame (waiting in its call at +0x%zx), "
+                         "a word it may read (a local or a spill)",
+                         (unsigned long long)cc, fr->name, 4 * fr->call);
+                return 0;
+            }
+            if (pl_push(l, so, w, w) != 0) {
+                return -1;
+            }
+            (*left)++;
+        }
+    }
+    if (l->n == 0) {
+        snprintf(why, wn, "it is not in the fiber's saved bytes");
+        return 0;
+    }
+    return 1;
+}
+
+static void pl_free(PlCtx *c)
+{
+    size_t i;
+
+    for (i = 0; c->fns != NULL && i < c->n_umap; i++) {
+        ico_frames_fn_free(&c->fns[i].fn);
+        free(c->fns[i].ws);
+    }
+    free(c->fns);
+    for (i = 0; c->fib != NULL && i < c->n_fib; i++) {
+        free(c->fib[i]);
+    }
+    free(c->fib);
+    memset(c, 0, sizeof *c);
+}
+
+static void pl_lists_free(PlList *fpl, PlList *fmk, size_t n, PlList *one)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        if (fpl != NULL) {
+            free(fpl[i].p);
+        }
+        if (fmk != NULL) {
+            free(fmk[i].p);
+        }
+    }
+    free(fpl);
+    free(fmk);
+    free(one->p);
+    one->p = NULL;
+}
+
+static int u64_sort(const void *a, const void *b)
+{
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+static int place_cmp(const void *a, const void *b)
+{
+    const IcoStatePlace *x = (const IcoStatePlace *)a, *y = (const IcoStatePlace *)b;
+
+    return x->off < y->off ? -1 : x->off > y->off;
+}
+
 /* IcoXbVerdict.code_patch for this build's function w compared under
    `rules` */
 static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
@@ -2533,6 +3050,9 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
 {
     PageCand *cand = NULL; /* a page word's producers (the page pass) */
     size_t cap_cand = 0;
+    PlCtx pc;                        /* page words by where they are held */
+    PlList *fpl = NULL, *fmk = NULL; /* per fiber slot: their places, their words */
+    PlList one = {NULL, 0, 0};
     const unsigned char *sec = (const unsigned char *)secv;
     uint32_t flags, nu, nd, np, nb, ns, ver, npool = 0, nl = 0, npg = 0, npr = 0;
     size_t dbytes, pbytes, hbytes, n_umap = 0;
@@ -2551,6 +3071,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     int j;
 
     memset(v, 0, sizeof *v);
+    memset(&pc, 0, sizeof pc);
 #define FAIL(...)                                                                                  \
     do {                                                                                           \
         verdict(__VA_ARGS__);                                                                      \
@@ -3123,48 +3644,119 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 if (j < nc) {
                     snprintf(names + at, sizeof names - (size_t)at, ", ...");
                 }
-                if ((flags & ICO_XB_CARRIED) != 0 || now->carry_lt == NULL) {
-                    BLOCK(v, ICO_XB_DATA,
-                          "fiber slot %u holds the page 0x%llx, which %zu ADRPs (%s) make: here "
-                          "they make two pages or more, and %s",
-                          (unsigned)(fib - 1u), (unsigned long long)w, nc, names,
-                          (flags & ICO_XB_CARRIED) != 0
-                              ? "the saving build found each of them can be held by a paused "
-                                "thread"
-                              : "no legacy table here says which of them a paused thread can "
-                                "hold");
-                }
-                for (j = 0; j < nc; j++) {
-                    const int c =
-                        carried_by_table(now->carry_lt, now->old_image_lo, cand[j].m, cand[j].off);
+                char agree_why[320], pwhy[200];
 
-                    cand[j].live = c != 0;
-                    ndead += c == 0;
-                    nunk += c < 0;
-                    if (cand[j].live) {
-                        if (nl == 0) {
-                            lq = cand[j].page;
-                            nm0 = cand[j].m->name;
-                            off0 = cand[j].off;
-                        } else if (cand[j].page != lq) {
-                            agree = 0;
+                agree_why[0] = '\0';
+                if ((flags & ICO_XB_CARRIED) != 0 || now->carry_lt == NULL) {
+                    snprintf(agree_why, sizeof agree_why,
+                             "fiber slot %u holds the page 0x%llx, which %zu ADRPs (%s) make: here "
+                             "they make two pages or more, and %s",
+                             (unsigned)(fib - 1u), (unsigned long long)w, nc, names,
+                             (flags & ICO_XB_CARRIED) != 0
+                                 ? "the saving build found each of them can be held by a paused "
+                                   "thread"
+                                 : "no legacy table here says which of them a paused thread can "
+                                   "hold");
+                } else {
+                    for (j = 0; j < nc; j++) {
+                        const int c = carried_by_table(now->carry_lt, now->old_image_lo, cand[j].m,
+                                                       cand[j].off);
+
+                        cand[j].live = c != 0;
+                        ndead += c == 0;
+                        nunk += c < 0;
+                        if (cand[j].live) {
+                            if (nl == 0) {
+                                lq = cand[j].page;
+                                nm0 = cand[j].m->name;
+                                off0 = cand[j].off;
+                            } else if (cand[j].page != lq) {
+                                agree = 0;
+                            }
+                            nl++;
                         }
-                        nl++;
+                    }
+                    if (nl == 0) {
+                        snprintf(agree_why, sizeof agree_why,
+                                 "fiber slot %u holds the page 0x%llx, which %zu ADRPs make: by "
+                                 "its version's table none of them can be held by a paused thread",
+                                 (unsigned)(fib - 1u), (unsigned long long)w, nc);
+                    } else if (!agree) {
+                        snprintf(agree_why, sizeof agree_why,
+                                 "fiber slot %u holds the page 0x%llx, which %zu ADRPs make (%zu "
+                                 "of them can be held by a paused thread, %zu not judged by its "
+                                 "table): here those make two pages or more, and which one it "
+                                 "came from cannot be told",
+                                 (unsigned)(fib - 1u), (unsigned long long)w, nc, nl, nunk);
                     }
                 }
-                if (nl == 0) {
-                    BLOCK(v, ICO_XB_DATA,
-                          "fiber slot %u holds the page 0x%llx, which %zu ADRPs make: by its "
-                          "version's table none of them can be held by a paused thread",
-                          (unsigned)(fib - 1u), (unsigned long long)w, nc);
-                }
-                if (!agree) {
-                    BLOCK(v, ICO_XB_DATA,
-                          "fiber slot %u holds the page 0x%llx, which %zu ADRPs make (%zu of them "
-                          "can be held by a paused thread, %zu not judged by its table): here "
-                          "those make two pages or more, and which one it came from cannot be "
-                          "told",
-                          (unsigned)(fib - 1u), (unsigned long long)w, nc, nl, nunk);
+                if (agree_why[0] != '\0') {
+                    /* by where it is held (state_xbuild.h): every place of
+                       the word on its fiber, from the fiber's saved bytes */
+                    unsigned left = 0;
+                    int e = 0;
+
+                    pwhy[0] = '\0';
+                    if (now->fibers == NULL) {
+                        v->want_fibers = 1;
+                        snprintf(pwhy, sizeof pwhy, "not tried (the fibers were not read)");
+                    } else {
+                        if (pc.fns == NULL) {
+                            pc.umap = umap;
+                            pc.n_umap = n_umap;
+                            pc.t = t;
+                            pc.prd = prd;
+                            pc.npr = npr;
+                            pc.now = now;
+                            pc.n_fib = n_fsp;
+                            pc.fns = (PlFn *)calloc(n_umap ? n_umap : 1, sizeof *pc.fns);
+                            pc.fib = (PlFiber **)calloc(n_fsp, sizeof *pc.fib);
+                            fpl = (PlList *)calloc(n_fsp, sizeof *fpl);
+                            fmk = (PlList *)calloc(n_fsp, sizeof *fmk);
+                            if (pc.fns == NULL || pc.fib == NULL || fpl == NULL || fmk == NULL) {
+                                FAIL(v, ICO_XB_BAD, "no memory for the page words");
+                            }
+                        }
+                        have_n = ico_state_xlate(&xl, w, &to);
+                        {
+                            const unsigned logged = v->place_logged;
+
+                            e = pl_word(&pc, fib, w, fl, have_n, to, (unsigned)nc, &one, &left, v,
+                                        pwhy, sizeof pwhy);
+                            if (e != 1) {
+                                v->place_logged = logged; /* a refused word's places: none */
+                            }
+                        }
+                        if (e < 0) {
+                            FAIL(v, ICO_XB_BAD, "no memory for the page words");
+                        }
+                    }
+                    if (e == 1) {
+                        size_t z;
+
+                        for (z = 0; z < one.n; z++) {
+                            if (pl_push(&fpl[fib - 1], one.p[z].off, one.p[z].old, one.p[z].now) !=
+                                0) {
+                                FAIL(v, ICO_XB_BAD, "no memory for the page words");
+                            }
+                        }
+                        if (pl_push(&fmk[fib - 1], w, 0, 0) != 0) {
+                            FAIL(v, ICO_XB_BAD, "no memory for the page words");
+                        }
+                        v->page_placed++;
+                        v->places += (unsigned)one.n;
+                        v->places_left += left;
+                        continue;
+                    }
+                    if (v->place_refused < ICO_XB_PAGE_LOG) {
+                        IcoXbPlaceWhy *pw = &v->plwhy[v->place_refused];
+
+                        pw->fiber = fib - 1u;
+                        pw->old = w;
+                        snprintf(pw->why, sizeof pw->why, "%s", pwhy);
+                    }
+                    v->place_refused++;
+                    BLOCK(v, ICO_XB_DATA, "%s; nor by where it is held: %s", agree_why, pwhy);
                 }
                 q = lq;
                 if (v->page_resolved < ICO_XB_PAGE_LOG) {
@@ -3212,6 +3804,40 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             v->fiber_n_point[f_i] = fsp[f_i].n;
             fsp[f_i].p = NULL;
         }
+        /* the words resolved by where they are held: their places and the
+           words themselves, per fiber slot */
+        if (fpl != NULL) {
+            v->fiber_place = (IcoStatePlace **)calloc(n_fsp, sizeof *v->fiber_place);
+            v->fiber_n_place = (size_t *)calloc(n_fsp, sizeof *v->fiber_n_place);
+            v->fiber_mark = (uint64_t **)calloc(n_fsp, sizeof *v->fiber_mark);
+            v->fiber_n_mark = (size_t *)calloc(n_fsp, sizeof *v->fiber_n_mark);
+            if (v->fiber_place == NULL || v->fiber_n_place == NULL || v->fiber_mark == NULL ||
+                v->fiber_n_mark == NULL) {
+                FAIL(v, ICO_XB_BAD, "no memory for the page words");
+            }
+            for (f_i = 0; f_i < n_fsp; f_i++) {
+                size_t z;
+
+                if (fpl[f_i].n == 0) {
+                    continue;
+                }
+                qsort(fpl[f_i].p, fpl[f_i].n, sizeof *fpl[f_i].p, place_cmp);
+                v->fiber_place[f_i] = fpl[f_i].p;
+                v->fiber_n_place[f_i] = fpl[f_i].n;
+                fpl[f_i].p = NULL;
+                v->fiber_mark[f_i] = (uint64_t *)malloc(fmk[f_i].n * sizeof **v->fiber_mark);
+                if (v->fiber_mark[f_i] == NULL) {
+                    FAIL(v, ICO_XB_BAD, "no memory for the page words");
+                }
+                for (z = 0; z < fmk[f_i].n; z++) {
+                    v->fiber_mark[f_i][z] = fmk[f_i].p[z].off;
+                }
+                v->fiber_n_mark[f_i] = fmk[f_i].n;
+                if (fmk[f_i].n > 1) {
+                    qsort(v->fiber_mark[f_i], fmk[f_i].n, sizeof **v->fiber_mark, u64_sort);
+                }
+            }
+        }
     }
     if (v->blocked > 0) {
         goto fail; /* every obstacle named (block) */
@@ -3221,12 +3847,16 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     v->point = points.p;
     v->n_point = points.n;
     v->kind = ICO_XB_OK;
+    pl_lists_free(fpl, fmk, n_fsp, &one);
+    pl_free(&pc);
     free(cand);
     free(umap);
     free(fsp);
     return ICO_XB_OK;
 fail:
 #undef FAIL
+    pl_lists_free(fpl, fmk, n_fsp, &one);
+    pl_free(&pc);
     free(cand);
     free(umap);
     for (f_i = 0; f_i < n_fsp; f_i++) {

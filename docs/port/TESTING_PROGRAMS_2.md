@@ -141,7 +141,33 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   can be held by a paused thread, `ico_code_a64_page_carried`) of every ADRP of eight real
   functions and of 16 hand-made ones (callee-saved or scratch register across a call, an
   argument, a tail call, MOV and ADD of 0 copies, a store, LDAR and PRFM that write nothing, an
-  unknown word, an overwrite, a return, a jump table) equal the Python twin's.
+  unknown word, an overwrite, a return, a jump table) equal the Python twin's. The paused-frame
+  analysis (`state_frames.c`, [PLATFORM.md](PLATFORM.md#across-versions) **By where it is
+  held**) against its Python twin (`FrFn`, `fr_sources`, `fr_slot_dead` in
+  `tools/code_hash_a64.py`) on the same entries and the functions of a bird thread's yield
+  chain (frame 0's `ico_fiber_yield`, `ico_sched_sleep`, `_ACTWait`, `iosThreadMain`,
+  `thread_main`, `_mco_main`, `SleepThread`, and the shrink-wrapped `ico_sched_signal_sema`):
+  every entry's frame setup or refusal and its word (`frame`), x19-x28's sources at the bird's
+  eight waits and x19-x28, x0 and x8's at every call of the chain (`sources`), and whether each
+  frame word of the chain that no save slot or record holds is one nothing reads (`dead`); the
+  test asserts it read every entry's frame, at least 400 sources and 10 frame words.
+- `state_frames_test.c` (`state_frames`): a paused fiber's frames from its saved bytes
+  (`state_frames.c`) on hand-made functions laid out as a bird thread's chain: an entry frame
+  with minicoro's dummy return address at the stack's top, a producer with ADRPs into x25 and
+  x26 kept across its call, a middle frame that touches neither, frame 0 that saves x25 and
+  loads its own. The chain unwinds into four frames at their calls; x26 in the switch's
+  registers is frame 0's and the middle's entry value, the producer's ADRP two frames up; x25
+  in frame 0's save slot is the producer's ADRP; frame 0's padding is dead. A tail call that
+  leaves no frame (the producer calls a function that branches to frame 0) and two functions of
+  one name unwind; a return address after no call, x30 and the return address apart, a frame
+  pointer not the frame's, an address in no function, the entry's frame pointer wrong and the
+  dummy return address with a saved x29 not 0 are refused, each named. Alloca, a register
+  written and not saved, one written before it is saved, a frame set up away from the entry
+  (shrink-wrapped), a signed return address and no frame record are refused at their words.
+  Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
+  with a 32-bit write excluded, an argument, a call's result, the caller's register, an ADD of
+  an offset. Frame words: with sp only copied and compared, the words no load reads are dead
+  and the one read back is not; with the frame's address handed to a call, none is.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
@@ -171,7 +197,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   by its version's table (`carry.z` bits): the first dead there although B stores it, taken
   from x25's and counted (2 producers, 1 held, 1 not); both held by the table: refused; no
   table: refused. 17 producers whose 17th makes another page here: every one counted, refused
-  (`test_page_split`).
+  (`test_page_split`). A bird thread's chain reduced to four functions (an entry, a producer
+  with ADRPs of the bss's first page into x25 and x26, a middle frame touching neither, frame 0
+  saving x25), its fiber's control page and stack laid out as minicoro leaves them: in B the two
+  ADRPs make two pages, and the word is resolved by where it is held: the switch's saved x26
+  (passed through frame 0 and the middle) takes x26's page, frame 0's save slot of x25 takes
+  x25's, frame 0's padding is left; the places, the word marked for the fiber (no translation
+  there, the bss's address off the fibers) and the two log entries checked. Without the fibers'
+  bytes: refused, wanting them; a 64-bit load on one path, a frame word frame 0 reads, the page
+  in d8, the page in the producer's save slot of its caller's x25 (minicoro's start): refused,
+  each named; without frame 0's save, the two context slots take the two pages; a 32-bit write
+  of x26 on one path is passed over when the heap image's page lies above 4 GB and refuses below
+  it (the line says which side ran) (`test_page_place`).
 
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
@@ -195,7 +232,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   live with their fiber, place and offset, and the verdict refuses with the first one named word
   for word. A restore without a translation (a state of this build) leaves the planted word as it
   is and counts nothing. Under the address sanitizer the deep frame may lie on its fake stack:
-  the dead cases are then skipped with a line.
+  the dead cases are then skipped with a line. A place of the translation's own
+  (`IcoStatePlace`, a page word resolved by where it is held) at 8 bytes above the stack
+  pointer is checked, left out of the scan and set to its value, counted nowhere; a second copy
+  of the word 16 bytes above is translated without the slot's mark and a live miss with it; a
+  place whose saved word is another refuses the restore.
 - `state_reloc_test.c`, its `misses` case (`state_reloc`): the same counting over synthetic
   regions. `ico_state_stack_dead_bytes` at each boundary (no stack pointer, one below 128, the live
   part starting at the base, 7 and 8 bytes into a word, rounding down, all of it dead); an arena

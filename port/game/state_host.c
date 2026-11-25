@@ -2103,12 +2103,95 @@ static void xb_log_extra(const IcoXbVerdict *v)
                 (unsigned)e->fiber, (unsigned long long)e->old, (unsigned long long)e->now, e->by,
                 e->n_prod, e->n_live, e->n_unknown, e->n_dead);
     }
+    for (i = 0; i < v->place_logged && i < ICO_XB_PLACE_LOG; i++) {
+        const IcoXbPlaceRes *e = &v->plres[i];
+
+        fprintf(
+            stderr,
+            "state: fiber slot %u's page 0x%llx at %s is taken here as 0x%llx, from the ADRP at "
+            "%s: of %u ADRPs that make it, %u reach it there\n",
+            (unsigned)e->fiber, (unsigned long long)e->old, e->where, (unsigned long long)e->now,
+            e->by, e->n_prod, e->n_reach);
+    }
+    if (v->page_placed > 0) {
+        fprintf(stderr,
+                "state: %u page words taken by where they are held: %u places, %u of them left as "
+                "they were (below the stack pointer, or a frame word nothing reads)\n",
+                v->page_placed, v->places, v->places_left);
+    }
+    for (i = 0; i < v->place_refused && i < ICO_XB_PAGE_LOG; i++) {
+        fprintf(stderr,
+                "state: fiber slot %u's page 0x%llx cannot be taken by where it is held: %s\n",
+                (unsigned)v->plwhy[i].fiber, (unsigned long long)v->plwhy[i].old, v->plwhy[i].why);
+    }
     if (v->blocked > 1) {
         fprintf(
             stderr,
             "state: %u things block it, the first named in the slot's refusal line; the others: %s\n",
             v->blocked, v->more);
     }
+}
+
+/* ico_xb_check, and again with the fibers' saved bytes when the check
+   wants them (state_xbuild.h: a page word resolved by where it is held):
+   the Save states list reads a state's fibers only for such a state */
+static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow *now,
+                           IcoXbVerdict *v)
+{
+    static IcoSchedImage img;
+    IcoXbFiber *xf = NULL;
+    Copy c;
+    LoadCtx lc;
+    int k = ico_xb_check(sec, n, now, v), i, ok = 1;
+
+    if (!v->want_fibers) {
+        return k;
+    }
+    memset(&c, 0, sizeof c);
+    memset(&lc, 0, sizeof lc);
+    lc.c = &c;
+    lc.want = 1u << SEC_FIBERS | 1u << SEC_SCHED;
+    if (ico_state_file_read(path, NULL, load_section, &lc) != ICO_STATE_OK || lc.bad ||
+        parse_fibers(&c, &img) != 0) {
+        ok = 0;
+    }
+    if (ok) {
+        xf = (IcoXbFiber *)calloc(img.n_fibers > 0 ? (size_t)img.n_fibers : 1u, sizeof *xf);
+        ok = xf != NULL;
+    }
+    for (i = 0; ok && i < img.n_fibers; i++) {
+        const IcoFiberImage *f = &img.fibers[i];
+        size_t ro, so, sn;
+
+        if (ico_fiber_image_regs(f, &ro) != 0 || ico_fiber_image_rewritten(f, &so, &sn) != 0) {
+            ok = 0;
+            break;
+        }
+        xf[i].slot = f->slot;
+        xf[i].slot_base = f->slot_base;
+        xf[i].ctrl = (const unsigned char *)f->ctrl;
+        xf[i].ctrl_bytes = f->ctrl_bytes;
+        xf[i].regs_off = (uint32_t)ro;
+        xf[i].skip_off = (uint32_t)so;
+        xf[i].skip_n = (uint32_t)sn;
+        xf[i].stack = (const unsigned char *)f->stack;
+        xf[i].stack_off = f->stack_off;
+        xf[i].stack_bytes = f->stack_bytes;
+    }
+    if (!ok) {
+        fprintf(stderr, "state: its fibers' saved bytes could not be read here, so its page words "
+                        "are not tried by where they are held\n");
+    } else {
+        now->fibers = xf;
+        now->n_fibers = (size_t)img.n_fibers;
+        ico_xb_verdict_free(v);
+        k = ico_xb_check(sec, n, now, v);
+        now->fibers = NULL;
+        now->n_fibers = 0;
+    }
+    free(xf);
+    copy_free(&c);
+    return k;
 }
 
 static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v)
@@ -2178,7 +2261,7 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
         s_legacy_ms = ico_thread_now_ms() - lt0;
 
         if (lr == 0) {
-            k = ico_xb_check(sec3, n3, &now, v);
+            k = xb_check_fibers(path, sec3, n3, &now, v);
             xb_log_extra(v);
             free(sec3);
             copy_free(&c);
@@ -2244,7 +2327,7 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
                 now.carry_lt = lt->carry != NULL ? lt : NULL;
             }
         }
-        k = ico_xb_check(c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, v);
+        k = xb_check_fibers(path, c.p[SEC_SYMS], (size_t)c.n[SEC_SYMS], &now, v);
         xb_log_extra(v);
         if (v->xlated == 1) {
             fprintf(stderr,
@@ -3508,9 +3591,11 @@ static void perform_load(int slot)
                 "values and texts, %zu spans, %zu points; %u dead-frame words without one; %u "
                 "words naming nothing kept as numbers, first 0x%llx; %u texts had identical "
                 "twins, the first taken; %u words placed by forward bytes alone, not proven; %u "
-                "page words taken from the ADRPs a paused thread can hold)\n",
+                "page words taken from the ADRPs a paused thread can hold; %u page words taken by "
+                "where they are held (%u places))\n",
                 slot, sv, tv, xv.units, xv.data, xv.points, xv.n_span, xv.n_point, xv.soft_left,
-                xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved);
+                xv.left, (unsigned long long)xv.first_left, xv.twins, xv.forward, xv.page_resolved,
+                xv.page_placed, xv.places);
         log_fresh_blocks(slot, &xv);
     }
     {
@@ -3596,6 +3681,11 @@ static void perform_load(int slot)
         xl.fiber_point = (const IcoStateSpan *const *)xv.fiber_point;
         xl.fiber_n_point = xv.fiber_n_point;
         xl.n_fiber = xv.n_fiber;
+        /* and those resolved by where they are held (state_xbuild.h) */
+        xl.fiber_place = (const IcoStatePlace *const *)xv.fiber_place;
+        xl.fiber_n_place = xv.fiber_n_place;
+        xl.fiber_mark = (const uint64_t *const *)xv.fiber_mark;
+        xl.fiber_n_mark = xv.fiber_n_mark;
         xl.miss = &miss;
         rel.xlate = &xl;
         if ((rg->image_lo >> 32) < ICO_STATE_SCAN_HIGH_MIN &&

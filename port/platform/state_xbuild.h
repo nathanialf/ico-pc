@@ -124,6 +124,35 @@
  * ICO_XB_MAX_PAGES words, ICO_XB_MAX_PRODS producers (more pins the state:
  * ICO_XB_OVERFLOW).  Other architectures record none.
  *
+ * By where it is held (a load given the fibers' saved bytes, IcoXbNow
+ * .fibers).  Where a word's producers make two pages here and neither
+ * agreement nor the saving version's table settles it, each place on its
+ * fiber that holds the word is resolved by itself: the fiber's frames are
+ * unwound from its saved registers (state_frames.h) and each place is a
+ * register of one frame at its paused call: the switch's saved xN is frame
+ * 0's xN; the save slot frame i's setup gave xN holds frame i+1's xN (its
+ * caller's, at the call that is still running).  That register's sources
+ * at the call (state_frames.h ico_frames_reg_sources) decide it: an ADRP
+ * the record names for this page on this fiber is a candidate (its page
+ * here); one it names only for other pages cannot have made this one and
+ * is passed over; one it does not name refuses (the save's and the load's
+ * readings would differ); the function's entry, for x19-x28, hands the
+ * place to the caller's same register (AAPCS64: a function that does not
+ * write a callee-saved register leaves the caller's value in it), and at
+ * the last frame (_mco_main's: minicoro's starting registers, no page)
+ * refuses; anything else (a 64-bit load, a call's result, an argument, an
+ * ADD of an offset, a frame address, any other write) refuses.  32-bit
+ * writes are passed over (the word is above 4 GB).  The place resolves to
+ * its candidates' one page here, or refuses when they make two.  A stack
+ * word below frame 0's sp, or one of a frame whose address never leaves
+ * it and that no load reads (state_frames.h ico_frames_slot_dead), is
+ * left as it is; any other place refuses (a frame record, a local or
+ * spill of a frame that may read it, d8-d15 or another word of the control
+ * page).  A word that is also an ordinary address must get the same at
+ * every place.  Every place resolved, the word is set place by place at
+ * the restore (state_reloc.h IcoStatePlace) and the same value at any
+ * other place of that fiber has no translation (a miss: refused live).
+ *
  * A word only these confirm is translated.  A word in the code that no
  * unit holds, or in the image that nothing above names, is confirmed by
  * nothing (ICO_XB_UNNAMED, counted, the first one recorded, and in format
@@ -326,6 +355,19 @@ int ico_xb_record_blocks(const void *sec, size_t n, IcoXbBlockFn fn, void *user)
 
 /* --- loading ------------------------------------------------------------------ */
 
+/* A suspended fiber's saved bytes, as its state holds them (for page words
+   resolved by where they are held; arm64). */
+typedef struct IcoXbFiber {
+    uint32_t slot;
+    uint64_t slot_base; /* the slot's address in the saving process */
+    const unsigned char *ctrl;
+    uint32_t ctrl_bytes;
+    uint32_t regs_off; /* the switch's saved registers in ctrl (fiber.h ico_fiber_image_regs) */
+    uint32_t skip_off, skip_n;  /* ctrl's bytes a restore rewrites (ico_fiber_image_rewritten) */
+    const unsigned char *stack; /* its bytes from slot_base + stack_off to the stack's top */
+    uint32_t stack_off, stack_bytes;
+} IcoXbFiber;
+
 /* This process and the saving one's ranges (from the state's own record). */
 typedef struct IcoXbNow {
     IcoSymTab *tab; /* NULL: no symbol table here */
@@ -358,6 +400,10 @@ typedef struct IcoXbNow {
        carry.z: IcoLegacyTable.carry), or NULL: for a page word whose
        producers make two pages here (a record without ICO_XB_CARRIED) */
     const IcoLegacyTable *carry_lt;
+    /* the fibers' saved bytes (NULL: not read; a check that needs them says
+       so, IcoXbVerdict.want_fibers) */
+    const IcoXbFiber *fibers;
+    size_t n_fibers;
 } IcoXbNow;
 
 /* what blocks a state (the first blocker found) */
@@ -400,6 +446,26 @@ typedef struct IcoXbPageRes {
        those it does not judge (counted among the held) */
     unsigned n_prod, n_live, n_dead, n_unknown;
 } IcoXbPageRes;
+
+/* a place a page word was resolved at (logged) */
+#define ICO_XB_PLACE_LOG 16
+
+typedef struct IcoXbPlaceRes {
+    uint32_t fiber;    /* the fiber's slot */
+    uint64_t old, now; /* the word, its value here at this place */
+    char where[112];   /* the place: "its saved x25 (subBirdBrainMain's x25, waiting in its call
+                          at +0xa8)" */
+    char by[64];       /* the ADRP it is taken from (function+offset) */
+    unsigned n_prod;   /* the ADRPs that make the word on its fiber */
+    unsigned n_reach;  /* of them, those that reach the place */
+} IcoXbPlaceRes;
+
+/* a page word that could not be resolved by where it is held either */
+typedef struct IcoXbPlaceWhy {
+    uint32_t fiber;
+    uint64_t old;
+    char why[200];
+} IcoXbPlaceWhy;
 
 typedef struct IcoXbVerdict {
     int kind;      /* ICO_XB_* */
@@ -458,6 +524,25 @@ typedef struct IcoXbVerdict {
        so a refusal has it too) */
     unsigned listed;
     IcoXbUnnamed list[ICO_XB_LIST];
+    /* page words resolved by where they are held (above): per fiber slot
+       (below n_fiber, NULL none) the places (state_reloc.h IcoStatePlace,
+       sorted by offset) and the words (sorted); freed by
+       ico_xb_verdict_free */
+    IcoStatePlace **fiber_place;
+    size_t *fiber_n_place;
+    uint64_t **fiber_mark;
+    size_t *fiber_n_mark;
+    unsigned page_placed;                  /* the words */
+    unsigned places;                       /* their places */
+    unsigned places_left;                  /* of them, left as they were (dead or never read) */
+    unsigned place_logged;                 /* of them, the registers' kept in plres */
+    IcoXbPlaceRes plres[ICO_XB_PLACE_LOG]; /* the first resolved register places */
+    unsigned place_refused;                /* page words refused by place too */
+    IcoXbPlaceWhy plwhy[ICO_XB_PAGE_LOG];  /* the first of them, why */
+    /* a word could have been tried by where it is held, but the fibers'
+       bytes were not given (IcoXbNow.fibers): the caller reads them and
+       checks again */
+    int want_fibers;
 } IcoXbVerdict;
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
