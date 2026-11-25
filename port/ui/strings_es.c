@@ -430,7 +430,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Los botones que se muestran en los menús y el modo foto. Automático sigue al último mando usado.",
         [UI_STR_STICK_FIX_ALSO_NOTE] = "También en Juego.",
         [UI_STR_ACH_POPUPS_ALSO_NOTE] = "También en Logros.",
-        [UI_STR_PLAYERS_NOTE] = "2: un segundo mando controla a Yorda.",
+        [UI_STR_PLAYERS_NOTE] =
+            "2: un segundo mando controla a Yorda, o el Teclado para el jugador 2.",
         [UI_STR_BUTTON_CONFIG_NOTE] =
             "La disposición de botones del juego, guardada en la partida. Se suma a Configurar controles.",
         [UI_STR_OPT_TEXTURE_PACK] = "Paquete de texturas",
@@ -931,4 +932,13 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_DIFF_WORD_PERMADEATH] = "Muerte permanente",
         [UI_STR_DIFF_STATES_SAVE_LOCKED] =
             "Los estados guardados no se pueden crear en un viaje con muerte permanente.",
+        [UI_STR_OPT_KEYBOARD_P2] = "Teclado para el jugador 2",
+        [UI_STR_KEYBOARD_P2_NOTE] =
+            "Con Jugadores 2: las teclas de Yorda en Configurar controles la mueven, no a Ico.",
+        [UI_STR_REMAP_PLAYER] = "Jugador",
+        [UI_STR_REMAP_P_ICO] = "Ico",
+        [UI_STR_REMAP_P_YORDA] = "Yorda",
+        [UI_STR_REMAP_PLAYER_NOTE] = "Izquierda o derecha: controles de Ico o teclas de Yorda",
+        [UI_STR_REMAP_WALK] = "Caminar",
+        [UI_STR_REMAP_PRESS_KEY] = "Pulsa una tecla para Yorda…",
 };

@@ -171,6 +171,7 @@ static const char default_text[] = "[input]\n"
                                    "mouse_full_range = false\n"
                                    "mouse_return = true\n"
                                    "rumble = true\n"
+                                   "keyboard_p2 = false\n"
                                    "touch_mode = \"auto\"\n"
                                    "touch_size = \"medium\"\n"
                                    "touch_opacity = 75\n"
@@ -376,6 +377,20 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
     const char *name;
     char what[96];
 
+    if (strncmp(key, "kb2.", 4) == 0) {
+        /* Yorda's keys (kb2.c): a row of any target, or walk */
+        snprintf(what, sizeof(what), "%s", key);
+        name = key + 4;
+        if (name_eq(name, "walk")) {
+            return bind_list(b->walk2, 0, what, value);
+        }
+        t = ico_target_from_name(name);
+        if (t < 0) {
+            fprintf(stderr, "input: ignoring \"%s\" (no such target)\n", key);
+            return -1;
+        }
+        return bind_list(b->kb2[t], 0, what, value);
+    }
     if (strncmp(key, "kb.", 3) == 0) {
         type = 0;
         name = key + 3;
@@ -397,6 +412,8 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
             b->gamepad = on;
         } else if (strcmp(key, "rumble") == 0 && parse_bool(value, &on) == 0) {
             b->rumble = on;
+        } else if (strcmp(key, "keyboard_p2") == 0 && parse_bool(value, &on) == 0) {
+            b->keyboard_p2 = on;
         } else if (strcmp(key, "mouse_invert_y") == 0 && parse_bool(value, &on) == 0) {
             b->mouse_invert_y = on;
         } else if (strcmp(key, "mouse_camera") == 0 && parse_bool(value, &on) == 0) {

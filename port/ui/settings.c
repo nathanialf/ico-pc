@@ -47,6 +47,7 @@
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
+#include "settings_kb2.h"        /* Remap controls: Yorda's keys */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
@@ -216,8 +217,9 @@ static int entryGame(int e)
 #define PAL_NEW_GAME_Y 165
 #define PAL_COPYRIGHT_Y 195
 
-/* Main's sixteen, and the rc builds' Share a bug report (ICO_RC_TOOLS) */
-#define MAX_ROWS (18 + ICO_RC_TOOLS)
+/* Controls' nineteen (Keyboard for player 2 its last), and the rc builds'
+   Share a bug report on Main (ICO_RC_TOOLS) */
+#define MAX_ROWS (19 + ICO_RC_TOOLS)
 
 typedef struct Row {
     int opt;   /* UiSettingsOpt */
@@ -2013,6 +2015,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(liveBindings()->mouse_camera);
     case UI_OPT_MOUSE_INVERT:
         return onOff(liveBindings()->mouse_invert_y);
+    case UI_OPT_KEYBOARD_P2:
+        return onOff(liveBindings()->keyboard_p2); /* [input] keyboard_p2 */
     case UI_OPT_MOUSE_SPEED: {
         const float v = liveBindings()->mouse_camera_speed;
         if (v >= kMouseCamSpeed[N_OF(kMouseCamSpeed) - 1]) {
@@ -2684,6 +2688,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         liveBindings()->mouse_invert_y = !liveBindings()->mouse_invert_y;
         s_dirtyBindings = 1;
         break;
+    case UI_OPT_KEYBOARD_P2:
+        liveBindings()->keyboard_p2 = !liveBindings()->keyboard_p2;
+        s_dirtyBindings = 1;
+        break;
     case UI_OPT_MOUSE_SPEED: {
         IcoBindings *b = liveBindings();
         int i, best = 1;
@@ -3000,8 +3008,7 @@ int ui_remap_capture_step(UiRemapCapture *c, void *bindings)
         return UI_CAPTURE_IDLE;
     }
     unsigned int seq = ico_input_last_press(&kind, &code);
-    if (seq != c->seq0 &&
-        ico_bindings_assign((IcoBindings *)bindings, c->target, kind, code) == 0) {
+    if (seq != c->seq0 && ui__kb2_assign((IcoBindings *)bindings, c->target, kind, code) == 0) {
         c->active = 0;
         c->cooldown = UI_REMAP_COOLDOWN_TICKS;
         return UI_CAPTURE_BOUND;
@@ -3517,6 +3524,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         addNote(pg, UI_OPT_BUTTON_PICTURES, UI_STR_BUTTON_PICTURES_NOTE);
         addNote(pg, UI_OPT_STICK_FIX, UI_STR_STICK_FIX_ALSO_NOTE);
         addNote(pg, UI_OPT_CIRCLE_BACK, UI_STR_CIRCLE_BACK_NOTE);
+        addNote(pg, UI_OPT_KEYBOARD_P2, UI_STR_KEYBOARD_P2_NOTE);
         break;
     case UI_PAGE_TOUCH:
         addNote(pg, UI_OPT_TOUCH_MODE, UI_STR_TOUCH_NOTE);
@@ -4175,22 +4183,25 @@ static void build(void)
     /* the game's Button configuration and Vibration after Remap, from the
        pause menu, then Button pictures, Hold type, Zoom type, Camera reset and Look at Yorda; the Touch screen page's
        link before Back, with a touch screen; the mouse camera's rows (not on
-       Android) */
+       Android); Keyboard for player 2 after Circle back (settings_kb2.h) */
     static const int ctlOpts[] = {
         UI_OPT_LINK,        UI_OPT_BUTTON_CONFIG, UI_OPT_VIBRATION,    UI_OPT_BUTTON_PICTURES,
         UI_OPT_HOLD_TYPE,   UI_OPT_ZOOM_TYPE,     UI_OPT_CAMERA_RESET, UI_OPT_YORDA_LOOK,
         UI_OPT_STICK_FIX,   UI_OPT_MOUSE_CAMERA,  UI_OPT_MOUSE_SENS,   UI_OPT_MOUSE_INVERT,
         UI_OPT_MOUSE_SPEED, UI_OPT_MOUSE_RANGE,   UI_OPT_MOUSE_RETURN, UI_OPT_CIRCLE_BACK,
-        UI_OPT_LINK,        UI_OPT_BACK};
+        UI_OPT_KEYBOARD_P2, UI_OPT_LINK,          UI_OPT_BACK};
+    /* clang-format off */
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
         UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,    UI_STR_OPT_MOUSE_INVERT,
         UI_STR_OPT_MOUSE_SPEED,     UI_STR_OPT_MOUSE_RANGE,   UI_STR_OPT_MOUSE_RETURN,
-        UI_STR_OPT_CIRCLE_BACK,     UI_STR_SECTION_TOUCH,     UI_STR_BACK};
+        UI_STR_OPT_CIRCLE_BACK,     UI_STR_OPT_KEYBOARD_P2,   UI_STR_SECTION_TOUCH,
+        UI_STR_BACK};
+    /* clang-format on */
     static const int ctlLinks[] = {
-        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
         UI_PAGE_TOUCH, -1};
     /* Controls > Touch screen: the overlay's three rows, then the layout
        editor's (Edit layout opens UI_PAGE_TOUCH_LAYOUT) */
@@ -5474,13 +5485,16 @@ static const UiListDef kAchDef = {achCount, achFill, NULL, achInput, achDecorate
 static int remapCount(void *user)
 {
     (void)user;
-    return REMAP_ITEMS;
+    return ui__kb2_count(liveBindings(), REMAP_ITEMS); /* the Player row, Yorda's keys */
 }
 
 static void remapFill(void *user, int d, UiListSlot *out)
 {
     (void)user;
     static char lab[96], colA[96], colB[96];
+    if (ui__kb2_fill(liveBindings(), &d, out, &s_capture)) {
+        return;
+    }
     if (d < REMAP_TARGETS) {
         int t = kRemapOrder[d];
         targetName(t, lab, sizeof(lab));
@@ -5502,8 +5516,9 @@ static void remapFill(void *user, int d, UiListSlot *out)
 static void remapDecorate(void *user, int d)
 {
     (void)user;
-    (void)d;
-    setNote(s_pages[UI_PAGE_REMAP].list.status, s_capture.active ? UI_STR_REMAP_PRESS
+    const int k = ui__kb2_status(liveBindings(), d, &s_capture);
+    setNote(s_pages[UI_PAGE_REMAP].list.status, k >= 0             ? k
+                                                : s_capture.active ? UI_STR_REMAP_PRESS
                                                 : lt_ext_confirm_glyph() == LT_GLYPH_CIRCLE
                                                     ? UI_STR_REMAP_HINT_CIRCLE
                                                     : UI_STR_REMAP_HINT);
@@ -5530,8 +5545,16 @@ static int remapInput(void *user, int d, int flags)
         lt_item_select_disable = 1;
         return -1;
     }
-    if (flags & PAD_BACK) {
+    int dirty = 0;
+    const int k = (flags & PAD_BACK)
+                      ? UI__KB2_LEAVE
+                      : ui__kb2_input(liveBindings(), &d, flags, PAD_OK, &s_capture, &dirty);
+    s_dirtyBindings |= dirty;
+    if (k == UI__KB2_LEAVE) {
         return leaveTo(UI_PAGE_REMAP, parentLayout(pg));
+    }
+    if (k != UI__KB2_PASS) {
+        return k;
     }
     if (d >= 0 && d < REMAP_TARGETS) {
         if (flags & PAD_OK) {

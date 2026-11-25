@@ -4,7 +4,9 @@
  * The input layers on the CPU (no SDL): binding resolution from config
  * text, the dead zone and quantisation, the stick fix, merging, the libpad
  * read buffer against a hand-written DualShock 2 frame, rumble,
- * Escape's button, and whether Start opens the pause menu (F6's tap).
+ * Escape's button, whether Start opens the pause menu (F6's tap), and the
+ * keyboard's second player (kb2.c: Yorda's keys on port 1, masked for
+ * Ico, the presence rule, the config lines).
  */
 #include <libpad.h>
 #include <stdio.h>
@@ -1650,6 +1652,258 @@ static void test_hint_binding(void)
     }
 }
 
+/* --- the keyboard's second player (kb2.c) ---------------------------------- */
+
+/* player 2's pad as the device layer built it before the switch existed:
+   the second controller through a copy of the bindings with the keyboard
+   and the mouse off */
+static void kb2_old_player2(const IcoBindings *b, const IcoInputRaw *pad, IcoVirtualPad *out)
+{
+    IcoBindings p2 = *b;
+    IcoInputRaw raw;
+
+    memset(&raw, 0, sizeof(raw));
+    memcpy(raw.gp, pad->gp, sizeof(raw.gp));
+    memcpy(raw.axis, pad->axis, sizeof(raw.axis));
+    raw.gamepads = pad->gamepads;
+    raw.dt = pad->dt;
+    p2.keyboard = 0;
+    p2.mouse_on = 0;
+    ico_bindings_step(&p2, &raw, out);
+}
+
+static const char kKb2File[] = "input_kb2_test.toml";
+
+static void test_kb2(void)
+{
+    IcoBindings b, ico;
+    IcoInputRaw r, pad, masked;
+    IcoVirtualPad v1, v2, want, was1;
+    unsigned char dma[256], d[32];
+    unsigned int changes;
+    IcoToml *t;
+    char *a, *text;
+    int i;
+
+    /* the defaults: off, no keys for Yorda, port 1 left alone */
+    ico_bindings_defaults(&b);
+    CHECK(b.keyboard_p2 == 0 && ico_kb2_count(&b) == 0);
+    CHECK(strstr(ico_bindings_default_text(), "keyboard_p2 = false\n") != NULL);
+    CHECK(ico_kb2_row(&b, ICO_KB2_WALK) == b.walk2 &&
+          ico_kb2_row(&b, ICO_T_CROSS) == b.kb2[ICO_T_CROSS]);
+    CHECK(ico_kb2_row(&b, ICO_KB2_WALK + 1) == NULL && ico_kb2_row(&b, -1) == NULL);
+    /* Yorda's rows on the remap page: the inputs her pad is read for */
+    CHECK(ico_kb2_rows[0] == ICO_T_LSTICK_UP && ico_kb2_rows[4] == ICO_KB2_WALK &&
+          ico_kb2_rows[ICO_KB2_ROWS - 1] == ICO_T_R1);
+
+    /* Yorda on W A S D (Ico's stick keys too), C her walk key, G her Cross
+       and F her R1 (also Ico's R1) */
+    CHECK(ico_kb2_assign(&b, ICO_T_LSTICK_UP, ICO_SRC_KEY, ICO_KEY_W) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_T_LSTICK_DOWN, ICO_SRC_KEY, ICO_KEY_S) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_T_LSTICK_LEFT, ICO_SRC_KEY, ICO_KEY_A) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_T_LSTICK_RIGHT, ICO_SRC_KEY, ICO_KEY_D) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_KB2_WALK, ICO_SRC_KEY, ICO_KEY_C) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_G) == 0);
+    CHECK(ico_kb2_assign(&b, ICO_T_R1, ICO_SRC_KEY, ICO_KEY_F) == 0);
+    CHECK(ico_kb2_count(&b) == 7);
+    /* only keys; a bad row or key; one key, one row (G moves to Circle) */
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_PAD, ICO_GP_SOUTH) == -1);
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_MOUSE, 1) == -1);
+    CHECK(ico_kb2_assign(&b, ICO_KB2_WALK + 1, ICO_SRC_KEY, ICO_KEY_G) == -1);
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_COUNT) == -1);
+    CHECK(ico_kb2_assign(&b, ICO_T_CIRCLE, ICO_SRC_KEY, ICO_KEY_G) == 0);
+    CHECK(b.kb2[ICO_T_CROSS][0] == 0 && b.kb2[ICO_T_CIRCLE][0] == ICO_KEY_G);
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_G) == 0);
+    CHECK(b.kb2[ICO_T_CIRCLE][0] == 0 && b.kb2[ICO_T_CROSS][0] == ICO_KEY_G);
+    /* Ico's table is not touched by Yorda's keys */
+    ico_bindings_defaults(&ico);
+    CHECK(memcmp(b.kb, ico.kb, sizeof(b.kb)) == 0 && memcmp(b.walk, ico.walk, sizeof(b.walk)) == 0);
+
+    /* W, G and F held, a second controller holding east */
+    blank(&r);
+    r.key[ICO_KEY_W] = r.key[ICO_KEY_G] = r.key[ICO_KEY_F] = 1;
+    blank(&pad);
+    pad.gamepads = 1;
+    pad.gp[ICO_GP_EAST] = 1.0f;
+    pad.dt = 1.0f / 60.0f;
+
+    /* switch off: player 1's keys untouched, player 2 as before, port 1
+       only with the second controller */
+    masked = r;
+    ico_kb2_mask(&b, masked.key);
+    CHECK(memcmp(&masked, &r, sizeof(r)) == 0);
+    ico = b;
+    ico_bindings_step(&ico, &r, &was1);
+    ico = b;
+    ico_bindings_step(&ico, &masked, &v1);
+    CHECK(memcmp(&v1, &was1, sizeof(v1)) == 0);
+    CHECK(v1.ly == -1.0f && (v1.buttons & ICO_PAD_R1) != 0);
+    kb2_old_player2(&b, &pad, &want);
+    ico_kb2_player2(&b, &pad, r.key, &v2);
+    CHECK(memcmp(&v2, &want, sizeof(v2)) == 0);
+    CHECK(v2.buttons == ICO_PAD_CIRCLE && v2.ly == 0.0f);
+    changes = ico_kb2_changes();
+    CHECK(ico_kb2_port1_present(&b, 0) == 0);
+    CHECK(ico_kb2_changes() == changes); /* off, no controller: nothing to log */
+    CHECK(ico_kb2_port1_present(&b, 1) == 1 && ico_kb2_changes() == changes + 1);
+
+    /* switch on: Yorda's keys leave Ico and feed port 1 */
+    b.keyboard_p2 = 1;
+    masked = r;
+    ico_kb2_mask(&b, masked.key);
+    CHECK(masked.key[ICO_KEY_W] == 0 && masked.key[ICO_KEY_G] == 0 && masked.key[ICO_KEY_F] == 0);
+    ico = b;
+    ico_bindings_step(&ico, &masked, &v1);
+    CHECK(v1.ly == 0.0f && v1.buttons == 0);
+    ico_kb2_player2(&b, &pad, r.key, &v2);
+    CHECK(v2.buttons == (ICO_PAD_CIRCLE | ICO_PAD_CROSS | ICO_PAD_R1) && v2.ly == -1.0f &&
+          v2.lx == 0.0f);
+    CHECK(v2.menu_buttons == (ICO_PAD_CIRCLE | ICO_PAD_CROSS | ICO_PAD_R1));
+    /* her walk key: the stick at walk_scale */
+    r.key[ICO_KEY_C] = 1;
+    ico_kb2_player2(&b, &pad, r.key, &v2);
+    CHECK(v2.ly == -b.walk_scale && near_(v2.ly, -0.5f, 1e-6f));
+    r.key[ICO_KEY_C] = 0;
+    /* a key Yorda does not hold stays Ico's (Space, his Cross) */
+    r.key[ICO_KEY_SPACE] = 1;
+    masked = r;
+    ico_kb2_mask(&b, masked.key);
+    ico = b;
+    ico_bindings_step(&ico, &masked, &v1);
+    CHECK(v1.buttons == ICO_PAD_CROSS);
+    ico_kb2_player2(&b, &pad, r.key, &v2);
+    CHECK(v2.buttons == (ICO_PAD_CIRCLE | ICO_PAD_CROSS | ICO_PAD_R1));
+    r.key[ICO_KEY_SPACE] = 0;
+
+    /* port 1: on with keys, or a second controller; on with none is not */
+    changes = ico_kb2_changes();
+    CHECK(ico_kb2_port1_present(&b, 0) == 1 && ico_kb2_changes() == changes + 1);
+    CHECK(ico_kb2_port1_present(&b, 0) == 1 && ico_kb2_changes() == changes + 1);
+    ico = b;
+    ico_kb2_clear_all(&ico);
+    CHECK(ico_kb2_count(&ico) == 0 && ico.keyboard_p2 == 1);
+    CHECK(ico_kb2_port1_present(&ico, 0) == 0);
+    CHECK(ico_kb2_port1_present(&ico, 1) == 1);
+    ico_kb2_clear(&b, ICO_KB2_WALK);
+    CHECK(b.walk2[0] == 0 && ico_kb2_count(&b) == 6);
+
+    /* through libpad: port 1 carries Yorda's pad, port 0 Ico's */
+    ico_pad_script_clear();
+    ico_input_set_stick_fix(0);
+    ico_input_set_mirror(0);
+    ico_input_set_live(1);
+    CHECK(scePadInit(0) == 1 && scePadPortOpen(0, 0, dma) == 1);
+    ico_input_set_gamepad_present(1, ico_kb2_port1_present(&b, 0));
+    CHECK(scePadGetState(1, 0) == 6);
+    masked = r;
+    ico_kb2_mask(&b, masked.key);
+    ico = b;
+    ico_bindings_step(&ico, &masked, &v1);
+    blank(&pad);
+    ico_kb2_player2(&b, &pad, r.key, &v2);
+    ico_input_set_vpad(&v1);
+    ico_input_set_vpad_for_port(1, &v2);
+    CHECK(scePadSetMainMode(1, 0, 1, 3) == 1 && scePadSetMainMode(0, 0, 1, 3) == 1);
+    CHECK(scePadRead(1, 0, d) == 32 && d[1] == 0x73);
+    CHECK(((((unsigned int)d[2] << 8) | d[3]) ^ 0xFFFFu) == (ICO_PAD_CROSS | ICO_PAD_R1));
+    CHECK(d[6] == 128 && d[7] == 0); /* left stick up */
+    CHECK(scePadRead(0, 0, d) == 32);
+    CHECK(((((unsigned int)d[2] << 8) | d[3]) ^ 0xFFFFu) == 0 && d[6] == 128 && d[7] == 128);
+    /* on with nothing bound: port 1 stays empty */
+    ico_input_set_gamepad_present(1, ico_kb2_port1_present(&ico, 0));
+    CHECK(scePadGetState(1, 0) == 0 && scePadRead(1, 0, d) == 0);
+    ico_input_set_gamepad_present(1, 0);
+    ico_input_set_live(0);
+
+    /* the config text: [input] keyboard_p2 and [input.kb2] */
+    t = ico_toml_parse("[input]\n"
+                       "keyboard_p2 = true\n"
+                       "[input.kb2]\n"
+                       "walk = \"C\"\n"
+                       "cross = \"G\"\n"
+                       "lstick_up = [\"Up\", \"W\"]\n"
+                       "nonsense = \"H\"\n");
+    ico_bindings_defaults(&b);
+    CHECK(ico_input_apply_toml(&b, t) == 0); /* nonsense is no key it reads */
+    ico_toml_free(t);
+    CHECK(b.keyboard_p2 == 1 && b.walk2[0] == ICO_KEY_C && b.kb2[ICO_T_CROSS][0] == ICO_KEY_G);
+    CHECK(b.kb2[ICO_T_LSTICK_UP][0] == ICO_KEY_UP && b.kb2[ICO_T_LSTICK_UP][1] == ICO_KEY_W);
+    CHECK(ico_kb2_count(&b) == 4);
+    CHECK(ico_bindings_set(&b, "kb2.nonsense", "H") == -1);
+    CHECK(ico_bindings_set(&b, "kb2.r1", "F") == 0 && b.kb2[ICO_T_R1][0] == ICO_KEY_F);
+    CHECK(ico_bindings_set(&b, "keyboard_p2", "off") == 0 && b.keyboard_p2 == 0);
+
+    /* the writer: a config that has none of the new keys comes back
+       byte-identical (its own [input.kb] line kept), and gains no line
+       until a key is given to Yorda */
+    {
+        FILE *f = fopen(kKb2File, "wb");
+
+        CHECK(f != NULL);
+        if (f != NULL) {
+            fputs("# mine\n[input.kb]\ncross = \"G\"\n", f);
+            fclose(f);
+        }
+    }
+    ico_config_reset(kKb2File, "");
+    CHECK(ico_config_save() == 0); /* the file as a save leaves it */
+    ico_config_reset(kKb2File, "");
+    {
+        FILE *f = fopen(kKb2File, "rb");
+        long n = 0;
+
+        a = calloc(1, 65536);
+        if (f != NULL && a != NULL) {
+            n = (long)fread(a, 1, 65535, f);
+            fclose(f);
+        }
+        CHECK(n > 0 && strstr(a, "# mine\n") != NULL && strstr(a, "kb2") == NULL);
+    }
+    ico_input_reload_bindings(&b);
+    CHECK(b.kb[ICO_T_CROSS][0] == ICO_KEY_G && ico_kb2_count(&b) == 0 && b.keyboard_p2 == 0);
+    CHECK(ico_input_write_bindings(&b) == 1); /* kb.cross, the line the file has */
+    CHECK(ico_config_save() == 0);
+    {
+        FILE *f = fopen(kKb2File, "rb");
+        long n = 0;
+
+        text = calloc(1, 65536);
+        if (f != NULL && text != NULL) {
+            n = (long)fread(text, 1, 65535, f);
+            fclose(f);
+        }
+        CHECK(n > 0 && a != NULL && strcmp(text, a) == 0);
+        CHECK(strstr(text, "kb2") == NULL && strstr(text, "keyboard_p2") == NULL);
+        free(text);
+    }
+    /* a key for Yorda: its row alone; the switch on: its line */
+    CHECK(ico_kb2_assign(&b, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_H) == 0);
+    CHECK(ico_input_write_bindings(&b) == 2);
+    CHECK(ico_config_get_string("input.kb2.cross", NULL) != NULL &&
+          strcmp(ico_config_get_string("input.kb2.cross", NULL), "H") == 0);
+    CHECK(ico_config_get_string("input.kb2.walk", NULL) == NULL &&
+          ico_config_get_string("input.keyboard_p2", NULL) == NULL);
+    b.keyboard_p2 = 1;
+    CHECK(ico_input_write_bindings(&b) == 3);
+    CHECK(ico_config_get_bool("input.keyboard_p2", 0) == 1);
+    CHECK(ico_config_save() == 0);
+    ico_config_reset(kKb2File, "");
+    ico_input_reload_bindings(&ico);
+    CHECK(ico.keyboard_p2 == 1 && ico.kb2[ICO_T_CROSS][0] == ICO_KEY_H && ico_kb2_count(&ico) == 1);
+    /* cleared again: the lines the file names stay, as "none" and false */
+    ico_kb2_clear_all(&b);
+    b.keyboard_p2 = 0;
+    CHECK(ico_input_write_bindings(&b) == 3);
+    CHECK(strcmp(ico_config_get_string("input.kb2.cross", NULL), "none") == 0 &&
+          ico_config_get_bool("input.keyboard_p2", 1) == 0);
+    for (i = 0; i < ICO_T_COUNT; i++) {
+        CHECK(b.kb2[i][0] == 0);
+    }
+    free(a);
+    ico_config_reset(NULL, NULL);
+    remove(kKb2File);
+}
+
 int main(void)
 {
     test_toml();
@@ -1669,6 +1923,7 @@ int main(void)
     test_libpad();
     test_touch_config();
     test_hint_binding();
+    test_kb2();
     if (failures != 0) {
         fprintf(stderr, "input_test: %d failure(s)\n", failures);
         return 1;

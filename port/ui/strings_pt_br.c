@@ -919,4 +919,14 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_OPT_YORDA_LOOK] = NULL, /* "Look at Yorda" */
     /* "Ico and the camera turn to Yorda without calling her. Hold: while you hold L3. Toggle: L3 starts and stops it." */
     [UI_STR_YORDA_LOOK_NOTE] = NULL,
+    /* ---- new since v0.11.16: English until translated ---- */
+    [UI_STR_OPT_KEYBOARD_P2] = NULL, /* "Keyboard for player 2" */
+    /* "With Players 2: the keys you give Yorda under Remap controls move her, and stop moving Ico." */
+    [UI_STR_KEYBOARD_P2_NOTE] = NULL,
+    [UI_STR_REMAP_PLAYER] = NULL,      /* "Player" */
+    [UI_STR_REMAP_P_ICO] = NULL,       /* "Ico" */
+    [UI_STR_REMAP_P_YORDA] = NULL,     /* "Yorda" */
+    [UI_STR_REMAP_PLAYER_NOTE] = NULL, /* "Left or Right: Ico’s controls or Yorda’s keys" */
+    [UI_STR_REMAP_WALK] = NULL,        /* "Walk" */
+    [UI_STR_REMAP_PRESS_KEY] = NULL,   /* "Press a key for Yorda…" */
 };

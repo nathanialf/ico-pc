@@ -878,7 +878,7 @@ on sit one lower) and
 | `act-game.c` `ACTGame_CommonLoop` | parallel status 27 on wish bit 33 | the 2001 parallel bits run one lower from the European 28 (`enemy_act.c`'s `PAL_NTSCAUG6JUN26(0x1C, 27)`), so 27 has no row | not carried |
 | `act-env.c` `ACTGetEnvironment` | on stage 26 a tighter catch height for her jump to the boy at a ditch | the arms have no such catch block | not carried |
 | `act-wish.c` `ACTGetWish_FromPad` (968) | the single-player clear of her wish (`flags20` bits 37, 38) only without Players 2 | `_ntsc` (bits 21, 22), `_aug6` (14, 15); `_jun26` has none | the clear only without Players 2 |
-| `act-wish.c` `ACTGetWish_FromPad` (979) | her two square wishes only while Square is held | `wish3` 0x1000 and 0x2000 (`_ntsc`, `_aug6`), `wish2` bits 41 and 42 (`_jun26`) | the same, `pad.now & 0x10` |
+| `act-wish.c` `ACTGetWish_FromPad` (979) | her two wishes of that block (`wish3` 0x80000 and 0x100000) only while Triangle is held | `wish3` 0x1000 and 0x2000 (`_ntsc`, `_aug6`), `wish2` bits 41 and 42 (`_jun26`) | the same, `pad.now & 0x10`: bit 0x10 is Triangle (libpad byte 3 bit 4, `iosPadConfDefault`'s identity table, `port/input/pad_script.h` `ICO_PAD_TRIANGLE`; Yorda's pad configuration is a copy of that table, `act.c` `actInitialize`, so no Button configuration moves it). The port's comments at the arms' sites (`act-wish.c`) still say Square |
 | `boyact.c` `subBoyCollision` (5944) | the boy looks at Yorda, and the camera turns to her when she is off screen, while her R1 is held | `subBoyCollision_ntsc`, `_jun26`, `_aug6`: only on the boy's own look | the arm's look and camera block also on Yorda's `pad.now & 8` |
 | `boyact.c` `pullup_check_heroin_position` | at the 3 m wall (`cliffSel` 300) she jumps to the boy's hand (mail 89, JUMP to PULLED_GO) | no mail leads from JUMP to PULLED_GO | not carried: the disc's own pull-up |
 | `boyact.c` `actBoyDitch3mReady` | no mails that walk her to the ditch | `actBoyDitch3mReady_<disc>`, the same two mails | skipped with Players 2 |
@@ -899,8 +899,10 @@ disc's girl thread reports the count each frame, and a change is logged once: `o
 logs `options: Players <n> kept for save slot <N> on <disc id>` and `options: Players <n> from save
 slot <N> on <disc id>` (with ` (no entry for this save: 1)` when there is none).
 
-What a tester should try, on each of the three discs, with a second controller plugged in and
-Players 2 set from the pause menu of a cleared save: Yorda walks and runs on the second stick and
+What a tester should try, on each of the three discs, with a second controller plugged in (or
+Options > Controls > Keyboard for player 2 on and keys given to Yorda under Remap controls:
+[INPUT.md](INPUT.md#the-keyboard-for-player-2), whose table lists every input the game reads from
+her pad) and Players 2 set from the pause menu of a cleared save: Yorda walks and runs on the second stick and
 stops when it is let go; she does not run off or hide on her own when shadows come (the refused
 brain modes); holding R1 on the second controller turns Ico's head and the camera to her; Ico's
 R1 still takes and lets go of her hand in both Hold types, and her R1 never does; she sits and

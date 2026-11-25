@@ -430,7 +430,9 @@ A change takes effect the next time you start the game.
   hint**. It has no button or key until you give it one. Press it while a
   hint is waiting in a room and Yorda gives it at once, instead of after her
   usual wait. It does nothing in a room with no hint waiting, or with No hints
-  on.
+  on. With **Keyboard for player 2** on (below), the page starts with a
+  **Player** row: press Left or Right on it to switch between Ico's controls
+  and Yorda's keys.
 - **Button configuration** opens the game's own screen for choosing which
   button does what. It applies on top of Remap controls. Pause menu only.
 - **Vibration** is On or Off, as the game's own setting. Pause menu only.
@@ -517,6 +519,21 @@ The six mouse rows do not show on phones and tablets.
   Triangle. It starts On. In the Options menu, Circle always goes back.
   This row is not there with the Japanese, Korean or Asian disc, where
   Circle confirms.
+- **Keyboard for player 2** is Off or On. It starts Off. Turn it on when two
+  of you play on one keyboard with **Players** set to 2 (on the Gameplay
+  page, once you have finished the game): Yorda then has her own keys. Pick
+  them under **Remap controls**: go to the **Player** row at the top, press
+  Right to show **Yorda**, then press Cross on an action and press the key
+  you want. Yorda has no keys until you give her some. Her list has only the
+  actions the game listens to for her: the left stick's four directions,
+  **Walk** (hold it with a direction to walk instead of run, like Left Shift
+  for Ico; holding her Circle also makes her walk), Cross, Circle, Triangle,
+  Square and R1. While this row is On, a key you give Yorda does not move
+  Ico, so you can, for example, give Yorda W A S D and give Ico's stick the
+  arrow keys. With it Off, her keys do nothing and Ico's keys work as
+  before. A second controller still works for Yorda at the same time, and
+  the mouse stays Ico's. Shows from the title screen and the pause menu, on
+  every disc.
 - **Touch screen** opens a page for the on-screen buttons. It only shows
   up on a device with a touch screen.
   [About touch controls](CONTROLS.md#touch-controls-phones-and-tablets).
@@ -600,7 +617,9 @@ Options once you have finished the game:
   one more look, Deja vu (see [Controls](CONTROLS.md#take-a-photo)).
 - **Players** is 1 or 2. With 2, a second controller controls Yorda: the
   left stick walks her, and holding R1 on it makes Ico look her way. Ico
-  still takes her hand with his own R1. A new game starts with 1.
+  still takes her hand with his own R1. A new game starts with 1. To play
+  Yorda on the same keyboard as Ico instead, turn on **Controls > Keyboard
+  for player 2** and give her keys under **Remap controls**.
 
 The North American disc, the August 2001 preview and the June 2001 demo
 have no Film effect row: those versions of the game have no film looks.

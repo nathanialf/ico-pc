@@ -434,7 +434,8 @@ const char *const
                 "Les boutons des menus et du mode photo. Auto suit la dernière manette utilisée.",
             [UI_STR_STICK_FIX_ALSO_NOTE] = "Aussi dans Jeu.",
             [UI_STR_ACH_POPUPS_ALSO_NOTE] = "Aussi dans Succès.",
-            [UI_STR_PLAYERS_NOTE] = "2 : une deuxième manette dirige Yorda.",
+            [UI_STR_PLAYERS_NOTE] =
+                "2 : une deuxième manette dirige Yorda, ou le Clavier pour le joueur 2.",
             [UI_STR_BUTTON_CONFIG_NOTE] =
                 "La disposition des touches du jeu, gardée dans la sauvegarde. Elle s’applique en plus de Configurer les touches.",
             [UI_STR_OPT_TEXTURE_PACK] = "Pack de textures",
@@ -945,4 +946,13 @@ const char *const
             [UI_STR_DIFF_WORD_PERMADEATH] = "Mort définitive",
             [UI_STR_DIFF_STATES_SAVE_LOCKED] =
                 "Les états sauvegardés ne peuvent pas être créés pendant un voyage en mort définitive.",
+            [UI_STR_OPT_KEYBOARD_P2] = "Clavier pour le joueur 2",
+            [UI_STR_KEYBOARD_P2_NOTE] =
+                "Avec Joueurs 2 : ses touches (Configurer les touches) dirigent Yorda, plus Ico.",
+            [UI_STR_REMAP_PLAYER] = "Joueur",
+            [UI_STR_REMAP_P_ICO] = "Ico",
+            [UI_STR_REMAP_P_YORDA] = "Yorda",
+            [UI_STR_REMAP_PLAYER_NOTE] = "Gauche ou droite : commandes d’Ico ou touches de Yorda",
+            [UI_STR_REMAP_WALK] = "Marcher",
+            [UI_STR_REMAP_PRESS_KEY] = "Appuyez sur une touche pour Yorda…",
 };

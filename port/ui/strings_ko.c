@@ -427,7 +427,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "메뉴와 포토 모드에 표시되는 버튼 그림입니다. 자동은 마지막으로 사용한 컨트롤러에 맞게 바뀝니다.",
     [UI_STR_STICK_FIX_ALSO_NOTE] = "‘게임플레이’에도 있습니다.",
     [UI_STR_ACH_POPUPS_ALSO_NOTE] = "‘업적’에도 있습니다.",
-    [UI_STR_PLAYERS_NOTE] = "2: 두 번째 컨트롤러로 요르다를 조작합니다.",
+    [UI_STR_PLAYERS_NOTE] = "2: 두 번째 컨트롤러나 플레이어 2 키보드로 요르다를 조작합니다.",
     [UI_STR_BUTTON_CONFIG_NOTE] =
         "게임 본래의 버튼 배치입니다. 저장 데이터에 기록되며, ‘키 할당’ 위에 적용됩니다.",
     [UI_STR_OPT_TEXTURE_PACK] = "텍스처 팩",
@@ -915,4 +915,13 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_DIFF_STATES_LOCKED] = "영구 사망 여정에서는 저장 상태를 불러올 수 없습니다.",
     [UI_STR_DIFF_WORD_PERMADEATH] = "영구 사망",
     [UI_STR_DIFF_STATES_SAVE_LOCKED] = "영구 사망 여정에서는 저장 상태를 만들 수 없습니다.",
+    [UI_STR_OPT_KEYBOARD_P2] = "플레이어 2 키보드",
+    [UI_STR_KEYBOARD_P2_NOTE] =
+        "플레이어 수가 2일 때 키 할당에서 정한 요르다의 키로 요르다를 조작합니다. 그 키로는 이코가 움직이지 않습니다.",
+    [UI_STR_REMAP_PLAYER] = "플레이어",
+    [UI_STR_REMAP_P_ICO] = "이코",
+    [UI_STR_REMAP_P_YORDA] = "요르다",
+    [UI_STR_REMAP_PLAYER_NOTE] = "좌우: 이코의 조작 또는 요르다의 키",
+    [UI_STR_REMAP_WALK] = "걷기",
+    [UI_STR_REMAP_PRESS_KEY] = "요르다의 키를 눌러 주십시오…",
 };
