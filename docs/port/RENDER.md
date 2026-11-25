@@ -1388,7 +1388,7 @@ after 5 graphics resets in 60 s; [PLATFORM.md](PLATFORM.md#diagnostics)). Betwee
 screen says "Checking the graphics problem (step 4 of 16)", drawn on the step's fresh renderer
 before its replay, never on a lost device (`port/render/rd_dump.c` (`rd_loss_bisect_step`);
 `port/render/rd_window.c` (`rd__win_take`, `winFilter`, `rd__win_vu_note`); `port/platform/window_host.c`
-(`window_bisect_step`); `port/platform/diag_host.c` (`ico_diag_loss_bisect2`)).
+(`window_bisect_step`); `port/platform/diag_bisect.c` (`ico_diag_loss_bisect2`)).
 `rd_replay_tool --loss-bisect --passes P --draws A-B [--mask-marks]` runs one step on a dump;
 without `--loss-bisect`, `--draws` and `--mask-marks` shape a replay's picture.
 
@@ -2328,7 +2328,7 @@ Dumps are written by F12 and Shift+F12 ([PLATFORM.md](PLATFORM.md#hotkeys-and-du
 `[dev] dump_every = N` (with `dump_dir`, `dump_interp`, `dump_from`), which the host hands to rd as
 `ICO_RD_DUMP_EVERY`, `ICO_RD_DUMP_DIR`, `ICO_RD_DUMP_INTERP` and `ICO_RD_DUMP_FROM`; `dump_interp`
 also writes the frame before (`-prev`) and the frame blended half way (`-i50`)
-(`port/platform/window_host.c` (`frame_dump`); `port/platform/host_config.c` (`export_dump_keys`);
+(`port/platform/window_pictures.c` (`frame_dump`); `port/platform/host_config.c` (`export_dump_keys`);
 `port/render/rd_core.c` (`readDumpConfig`, `rd_end_frame`)). `rd_png.c` writes uncompressed PNGs for
 the tool and the tests (`port/render/rd_png.c`).
 

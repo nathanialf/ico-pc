@@ -1083,7 +1083,7 @@ presenter blends it (`port/game/photo_mode.h` (`ico_photo_camera`); `port/game/p
 | `[photo] png_dir` | `"screenshots"` | the captures' folder in the user folder |
 
 Captures are named `ico-YYYYMMDD-HHMMSS.png`, then `-2`, `-3` (`ico_photo_file_name`), and taken
-by the window (`port/platform/window_host.c` (`ico_photo_take_capture`)).
+by the window (`port/platform/window_pictures.c` (`ico_photo_take_capture`)).
 
 ### The re-render from the photo camera
 

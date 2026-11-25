@@ -477,8 +477,8 @@ A heartbeat and a watchdog share one OS thread of their own, so a game thread th
 kernel call cannot stop them. Every 2 s the heartbeat logs one line of progress
 (`port/platform/trace_host.c` (`ico_host_status`: vsyncs, ticks, stage, the disc and
 [SIF](ARCHITECTURE.md#terms) counters)), ending with `| memory <n> MB (most <m> MB); device <a> MB
-available of <t> MB` where `/proc` exists (`ico_diag_memory_text`; `port/platform/diag_host.c`
-(`memory_note`)). The watchdog stops the run, with every thread dumped and
+available of <t> MB` where `/proc` exists (`port/platform/diag_os.c` (`ico_diag_memory_text`);
+`port/platform/diag_host.c` (`memory_note`)). The watchdog stops the run, with every thread dumped and
 exit code 4, when no Main tick comes `watchdog=` seconds after boot (default 30) or no new tick or
 other progress for twice that; a movie notes each picture as progress, time inside a present is
 excused for an effects program, and the first limit is doubled when one is loaded
@@ -736,7 +736,7 @@ driver its GUID names (byte 14: `x` XInput, `h` HIDAPI, `r` Raw Input, `w` Windo
 `g` GameInput, 0 DirectInput on Windows; a removal named from its arrival), and every slow-pump line
 and the watchdog's description end with `controllers before it: removed "..." (GUID ..., XInput)
 50.3 s ago, ...` (the last 4). The 10 s line carries `pump max N ms`
-(`port/platform/window_host.c` (`pump_poll`, `pump_joysticks`, `pump_slow`); `port/platform/pump_watch.h`;
+(`port/platform/window_pump.c` (`pump_poll`, `pump_joysticks`, `pump_slow`); `port/platform/pump_watch.h`;
 `port/platform/window_pump_win.h`).
 
 **What settles issue 105.** The standing hypothesis is that the 50 s holds are SDL's DirectInput
@@ -766,7 +766,7 @@ enumeration after a controller change. The next log decides it four ways:
   table (no loader lock, which the held thread may own: a device scan loads drivers), so
   `DINPUT8.dll` on the stack names the DirectInput scan and `hid.dll`, `setupapi.dll` or
   `cfgmgr32.dll` the HID enumeration (`port/platform/diag_host.c` (`os_wait_sample`,
-  `code_address`)).
+  `code_address`); `port/platform/diag_os.c` (`image_export_name`)).
 - The test: `[dev] joystick_directinput = false` (exported as `ICO_JOYSTICK_DIRECTINPUT=0`) sets
   `SDL_HINT_JOYSTICK_DIRECTINPUT` to 0 before `SDL_Init`; SDL then never creates its DirectInput
   object and `SDL_DINPUT_JoystickDetect` returns at once. XInput, HIDAPI and Raw Input still find
