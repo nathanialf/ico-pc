@@ -69,6 +69,15 @@ typedef struct IcoStateSpan {
     uint64_t now;
 } IcoStateSpan;
 
+/* A word of a fiber's slot given its own value (an arm64 page word resolved
+   by where it is held, state_xbuild.h): `off` bytes from the slot's start
+   (its control page and its stack lie in it), the word the save holds
+   there and its value here (equal: left as it is, a word nothing reads). */
+typedef struct IcoStatePlace {
+    uint64_t off;
+    uint64_t old, now;
+} IcoStatePlace;
+
 typedef struct IcoStateXlate {
     const IcoStateSpan *span; /* sorted by lo, disjoint */
     size_t n_span;
@@ -92,6 +101,15 @@ typedef struct IcoStateXlate {
     /* the slot being restored + 1 (0: none): fiber.c sets it on its own
        copy of the translation for each slot it restores */
     int fiber;
+    /* NULL, or per fiber slot (below n_fiber): the words its restore sets
+       to their own values (sorted by off; fiber.c checks each holds its old
+       word and sets it after the slot's scan, which sees 0 there), and the
+       values those places held (sorted): the same value anywhere else on
+       that fiber has no translation (a miss), never the by-value one */
+    const IcoStatePlace *const *fiber_place;
+    const size_t *fiber_n_place;
+    const uint64_t *const *fiber_mark;
+    const size_t *fiber_n_mark;
 } IcoStateXlate;
 
 /* --- A cross-build load's words without a translation, by place ----------
@@ -156,8 +174,9 @@ int ico_state_miss_refuses(const IcoStateMiss *m, uint64_t image_lo, char *out, 
    memory". */
 void ico_state_miss_counts(const IcoStateMiss *m, char *out, size_t n);
 
-/* 1 and *now when `old` has a translation (the restored fiber's own point
-   first, then a point, then a span), else 0. */
+/* 1 and *now when `old` has a translation (none for a value the restored
+   fiber's places held, fiber_mark; then the restored fiber's own point, a
+   point, a span), else 0. */
 int ico_state_xlate(const IcoStateXlate *x, uint64_t old, uint64_t *now);
 
 typedef struct IcoStateReloc {

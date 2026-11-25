@@ -13,7 +13,11 @@
  * register).  Each one's hash under rules 1, 2 and 3 is the file's (made by
  * the Python twin), each pair the file names hashes alike or apart under
  * the rules it names, and each instruction's written registers are the
- * file's under rules 3 and under rules 1 and 2.  No build output, no game.
+ * file's under rules 3 and under rules 1 and 2.  The paused-frame analysis
+ * (state_frames.c) against its Python twin on the same functions and the
+ * yield chain of a bird thread: each function's frame setup or refusal
+ * ("frame"), a register's sources at a call ("sources") and whether a frame
+ * word is one nothing reads ("dead").  No build output, no game.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -22,6 +26,7 @@
 
 #include "../../test/ico_check.h"
 #include "code_hash.h"
+#include "state_frames.h"
 
 #define MAX_ENT 64
 #define MAX_STUB 8
@@ -36,6 +41,9 @@ typedef struct Ent {
     int n_stub;
     uint64_t want[3];
     uint64_t got[3];
+    uint32_t *uw; /* the words with the patch site replaced (frame lines) */
+    IcoFrameFn fn;
+    int fn_made;
 } Ent;
 
 static Ent s_ent[MAX_ENT];
@@ -126,12 +134,44 @@ static unsigned long long hex(const char *s)
     return strtoull(s, NULL, 16);
 }
 
+/* the entry's frame analysis (its patch site replaced, as the carry lines
+   read it), made on first need; NULL with no memory */
+static IcoFrameFn *ent_fn(Ent *x)
+{
+    if (!x->fn_made) {
+        uint8_t st[8];
+        IcoA64Text tx;
+        int j;
+
+        x->fn_made = 1;
+        x->uw = (uint32_t *)malloc((x->n ? x->n : 1) * sizeof *x->uw);
+        if (x->uw == NULL) {
+            return NULL;
+        }
+        memset(&tx, 0, sizeof tx);
+        if (x->n_stub == 1) {
+            for (j = 0; j < 8; j++) {
+                st[j] = (uint8_t)(x->stub_w[0][j / 4] >> (8 * (j % 4)));
+            }
+            tx.bytes = st;
+            tx.lo = x->stub[0];
+            tx.hi = x->stub[0] + 8;
+        }
+        (void)ico_code_a64_unpatch(x->w, x->n, x->addr, x->n_stub == 1 ? &tx : NULL, x->uw);
+        if (ico_frames_fn_init(&x->fn, x->uw, x->n) != 0) {
+            return NULL;
+        }
+    }
+    return x->uw != NULL && x->fn.err != ICO_FR_NOMEM ? &x->fn : NULL;
+}
+
 int main(int argc, char **argv)
 {
     FILE *f;
     char line[512];
     Ent *cur = NULL;
     int rels = 0, writes = 0, carried = 0, i, sites_b = -1, sites_a = -1;
+    int frames = 0, sources = 0, deads = 0, followed = 0;
 
     if (argc < 2 || (f = fopen(argv[1], "r")) == NULL) {
         fprintf(stderr,
@@ -139,11 +179,11 @@ int main(int argc, char **argv)
         return 1;
     }
     while (fgets(line, sizeof line, f) != NULL) {
-        char *t[16];
+        char *t[48];
         int n = 0;
         char *p = strtok(line, " \t\r\n");
 
-        while (p != NULL && n < 16 && p[0] != '#') {
+        while (p != NULL && n < 48 && p[0] != '#') {
             t[n++] = p;
             p = strtok(NULL, " \t\r\n");
         }
@@ -256,6 +296,56 @@ int main(int argc, char **argv)
                       t[3]);
                 carried++;
             }
+        } else if (strcmp(t[0], "frame") == 0 && n == 18) {
+            Ent *x = find(t[1]);
+            const IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
+
+            CHECK(fn != NULL, "frame %s", t[1]);
+            if (fn != NULL) {
+                int ok = fn->err == (int)hex(t[2]) && fn->at == (size_t)hex(t[3]);
+
+                if (ok && fn->err == 0) {
+                    ok = fn->su.size == hex(t[4]) && fn->su.fp == hex(t[5]) &&
+                         fn->su.rec == hex(t[6]) && fn->su.dsaved == hex(t[7]);
+                    for (i = 0; i < 10; i++) {
+                        ok = ok && fn->su.save[i] == hex(t[8 + i]);
+                    }
+                    followed++;
+                }
+                CHECK(
+                    ok,
+                    "frame %s: error %d at %zu, size 0x%x, x29 at CFA-0x%x; the Python twin's %s %s %s %s",
+                    t[1], fn->err, fn->at, fn->su.size, fn->su.fp, t[2], t[3], t[4], t[5]);
+                frames++;
+            }
+        } else if (strcmp(t[0], "sources") == 0 && n >= 6) {
+            Ent *x = find(t[1]);
+            const IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
+            IcoRegSrc src[40];
+            unsigned ex = 0;
+            const int ns = fn != NULL ? ico_frames_reg_sources(fn, (size_t)hex(t[2]),
+                                                               (unsigned)hex(t[3]), src, 40, &ex)
+                                      : -2;
+            int ok = ns >= 0 && ns <= 40 && ex == (unsigned)hex(t[4]) && ns == (int)hex(t[5]) &&
+                     n == 6 + ns;
+
+            for (i = 0; ok && i < ns; i++) {
+                char want[32];
+
+                snprintf(want, sizeof want, "%x:%x:%x", src[i].kind, src[i].at, src[i].x);
+                ok = strcmp(want, t[6 + i]) == 0;
+            }
+            CHECK(ok, "sources %s %s x%s: %d (excluded %u), the Python twin's %s (excluded %s)",
+                  t[1], t[2], t[3], ns, ex, t[5], t[4]);
+            sources++;
+        } else if (strcmp(t[0], "dead") == 0 && n == 4) {
+            Ent *x = find(t[1]);
+            IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
+            const int d = fn != NULL ? ico_frames_slot_dead(fn, (uint32_t)hex(t[2])) : -2;
+
+            CHECK(d == (int)hex(t[3]), "dead %s CFA-0x%s: %d, the Python twin's %s", t[1], t[2], d,
+                  t[3]);
+            deads++;
         } else {
             CHECK(0, "corpus line %s", t[0]);
         }
@@ -291,11 +381,19 @@ int main(int argc, char **argv)
           "instructions",
           s_n, rels, writes);
     CHECK(carried >= 600, "the corpus: %d carry verdicts", carried);
+    /* the frame lines ran: every entry's frame, the bird's and the chain's
+       registers, the chain's frame words */
+    CHECK(frames == s_n && followed >= 20 && sources >= 400 && deads >= 10,
+          "the corpus: %d frames (%d followed) of %d functions, %d sources, %d frame words", frames,
+          followed, s_n, sources, deads);
     printf("code_hash_corpus: %d functions under rules 1 to 3, %d relations, %d instructions' "
-           "writes, %d carry verdicts\n",
-           s_n, rels, writes, carried);
+           "writes, %d carry verdicts; %d frames (%d followed), %d registers' sources, %d frame "
+           "words\n",
+           s_n, rels, writes, carried, frames, followed, sources, deads);
     for (i = 0; i < s_n; i++) {
         free(s_ent[i].w);
+        free(s_ent[i].uw);
+        ico_frames_fn_free(&s_ent[i].fn);
     }
     return ico_check_summary("code_hash_corpus");
 }

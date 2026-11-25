@@ -169,6 +169,13 @@ void ico_code_x64_decode(const uint8_t *p, size_t avail, IcoX64Insn *out);
    above); ~0u when the decoder does not know (every register then counts as
    written).  A call (BL, BLR, SVC) writes x30 and x0-x18. */
 uint32_t ico_code_a64_writes(uint32_t w);
+/* The registers an arm64 instruction surely writes (the classes
+   ico_code_a64_writes over-claims, exclusive and ordered accesses, CAS,
+   PRFM, atomics, tags and memory copies, write none here; an unknown word
+   none; a call's x0-x18 and x30 are the caller's to add): what ends a
+   register's value for a flow that must not lose one
+   (ico_code_a64_page_carried, state_frames.h). */
+uint32_t ico_code_a64_must_writes(uint32_t w);
 /* The same as the given rules' hashes decode it (1 and 2: the decoder those
    rules were made with; 3: ico_code_a64_writes). */
 uint32_t ico_code_a64_writes_rules(int rules, uint32_t w);

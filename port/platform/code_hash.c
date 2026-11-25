@@ -645,6 +645,11 @@ static uint32_t a64_must_writes(uint32_t w)
     return r == ~0u ? 0u : r;
 }
 
+uint32_t ico_code_a64_must_writes(uint32_t w)
+{
+    return a64_must_writes(w);
+}
+
 /* word j of n, entered with the page in regs: 1 when it may hand the page to
    a paused thread */
 static int a64_carries(uint32_t w, uint32_t regs, size_t n, size_t j)

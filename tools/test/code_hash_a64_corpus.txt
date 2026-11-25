@@ -2276,3 +2276,620 @@ fn c_br_table 10000
 w 90000009 d61f0100 aa0903f3 94000100 d65f03c0
 hash 6223e9f59b959dad 6223e9f59b959dad 6223e9f59b959dad
 carried c_br_table 0 1
+# The frame twin (state_frames.c, tools/code_hash_a64.py FrFn): the yield chain of a bird
+# thread in v0.11.16 (raw words, no erratum site), then "frame NAME ERR AT SIZE FP REC
+# DSAVED S19..S28" (a function's frame setup, or its refusal and word), "sources NAME K
+# REG EXCL N KIND:AT:X..." (x<REG>'s definitions reaching word K) and "dead NAME OFF R"
+# (whether the frame word at CFA - OFF is one nothing reads), each as the Python twin
+# makes them; code_hash_corpus_test checks the C twin gives the same.
+fn ico_fiber_yield_v16 11d6f98
+w d10103ff a9017bfd f90013f5 a9034ff4 910043fd d53bd054 f9401688 f90007e8 d503201f 10ffb768 f90003e8 f94003e8
+w d63f0100 b40005a0 f9402009 f9404008 910003ea 5296352c 52800193 eb09015f 72afc78c 1a9f27eb eb0c011f 90ff8328
+w 91127508 54000601 370005eb f940240b 8b090169 eb0a013f 54000563 b9400808 7100091f 540004a1 f9400c15 f9400013
+w 52800068 b9000808 f9000c1f b4000075 52800048 b9000aa8 d0001d40 91300000 940b6b9a f9000015 9102c261 aa1303e0
+w 97fffba7 f9401688 f94007e9 eb09011f 540004e1 a9434ff4 f94013f5 a9417bfd 910103ff d65f03c0 b0001b88 90ff82a0
+w 910da800 f9444108 528003a1 52800022 f9400103 940b2615 d0ff8460 9106d000 940b4f86 940b4f89 528000b3 90ff7fe8
+w 9101ed08 aa0803e0 940b66a0 b0001b88 2a1303e0 f9444108 f9400114 940b6b63 aa0003f3 90ff7fa1 91341c21 aa1403e0
+w aa1303e2 940b2499 90ff84e0 9124b400 aa1303e1 940b4f71 940b4f74 940b2373
+hash aedd38db99e2de76 aedd38db99e2de76 aedd38db99e2de76
+fn ico_sched_sleep_v16 11ffc00
+w a9be7bfd a9014ff4 910003fd f0003808 b9484913 34000933 93407e69 5280140a f00037a8 91012108 9b2a212a b841cd4b
+w 7100056b 5400006b b900014b 1400003b 5280140a 9b2a2129 b940692a 3400014a 294da92b b980192c 93407d4d 3400018b
+w 93407d6e 5280140f 9b2f21ce b90071ca 1400000b f0ff84ca b9000d3f fd47fd40 2a1303ea fc004120 14000017 8b0c090b
+w 5298800e b82e696a b9406d2b 5280140e 8b0c090c 7100015f 9b2e21ad 5298c00e 8b0e018a 9101b1ac 9a8c014a b900014b
+w f0ff84ca 5299000b fd47fd40 b86b690a b900713f f900353f fc004120 b9000d3f 3400024a 52801409 9b292149 b940692b
+w 340001ab b9402129 35000169 aa1f03e9 5298800b 8b09010c b86b698c 3500008c f107f13f 91001129 54ffff61 6b0a019f
+w 54000040 940ac85b 2a1303e0 a9414ff4 a8c27bfd d65f03c0 90ff80e4 911e2484 940005cf b0001a54 f0003813 91223273
+w f9444294 b0ff7fc1 91086821 aa1303e2 f9400280 940a817b f9400280 940a8c25 90ff84c0 91282c00 aa1303e1 940aac51
+w 940aac54
+hash 76c327c3cd920031 76c327c3cd920031 76c327c3cd920031
+fn ACTWait_v16 10202fc
+w a9be7bfd f9000bf3 910003fd 90002948 1280012a 5280078b f9441908 29402109 1b0a2d29 1ac80d28 52911129 72b11109
+w 1b007d08 9b297d09 d360fd29 0b080129 1100ed08 13057d2a 7101dd1f 0b497d49 1a9f2533 34000140 34000133 7100067f
+w 5400008b 9412271c 71000673 54ffffc1 f9400bf3 a8c27bfd d65f03c0 94122716 17ffffff
+hash a520a9d8d1c5f200 a520a9d8d1c5f200 a520a9d8d1c5f200
+fn iosThreadMain_v16 f990d8
+w a9be7bfd a9014ff4 910003fd aa0003f3 941431ce b000c1c8 91264108 f860d914 aa1303e0 f9402e88 d63f0100 b9406688
+w b9404a80 7100011f 52800428 1a880501 b9002e81 a9414ff4 a8c27bfd 14144423
+hash 8ae41c141bfac283 8ae41c141bfac283 8ae41c141bfac283
+fn thread_main_v16 11ff518
+w a9be7bfd f9000bf3 910003fd f0003808 aa0003f3 f9443908 b4000048 d63f0100 a9428268 d63f0100 2a1f03e0 94000005
+hash fcb978d47107e66d fcb978d47107e66d fcb978d47107e66d
+fn mco_main_v16 11d81f4
+w a9bd7bfd f9000bf5 a9024ff4 910003fd f9400808 aa0003f4 d63f0100 f9400e95 f9400293 b9000a9f f9000e9f b4000075
+w 52800048 b9000aa8 b0001d40 91300000 940b671f aa0003e8 9102c261 aa1303e0 f9000115 a9424ff4 f9400bf5 a8c37bfd
+w 17fff728
+hash 71983932ca561cf7 71983932ca561cf7 71983932ca561cf7
+fn ico_sched_signal_sema_v16 1200334
+w 51040008 3103fd1f 54000603 52800489 d00037a8 91012108 9ba92009 9140292b b9400169 34000529 b9401969 7100053f
+w 5400050b b9401d6a 52801409 9b292149 340001ca 93407d4c 5280140d 9b2d218c b940216d 6b0a01bf b8474d8e b9001d6e
+w 54000041 b900217f b900019f b940196c 5100058c b900196c b940052b f900053f b9001120 7100317f 540002c0 7100117f
+w 540002c1 b980192b 5280004d 5298c00c b900052d 8b0b090b b86c696d 290dfd2d b8ac696d 340001ed 5280140e 9b2e21ad
+w b90071aa 1400000d 12800000 d65f03c0 b9400568 11000508 b9000568 d65f03c0 5280010a b900052a 34000101 1400001b
+w 5298800d b82d696a b82c696a 5280002a b900692a 350002a1 d0003809 b9484929 34000249 93407d29 5280140a 9b2a212a
+w b940694b 340001cb b940214a 3500018a aa1f03ea 5298800b 8b0a010c b86b698c 3500008c f107f15f 9100114a 54ffff61
+w 6b09019f 54000041 d65f03c0 a9be7bfd f9000bf3 910003fd 2a0003f3 940ac67c 2a1303e0 f9400bf3 a8c27bfd d65f03c0
+hash 78249723d37ded75 78249723d37ded75 78249723d37ded75
+fn SleepThread_v16 11dc6fc
+w a9bf7bfd 910003fd d50320ff f0ff81e0 911e2400 2a1f03e1 aa1e03e2 940b2116 a8c17bfd 140b564c
+hash 1da3b0758cc79186 1da3b0758cc79186 1da3b0758cc79186
+frame subBirdBrainMain_a 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+sources subBirdBrainMain_a 2a 13 0 1 1:13:13
+sources subBirdBrainMain_a 2a 14 1 0
+sources subBirdBrainMain_a 2a 15 0 1 2:0:15
+sources subBirdBrainMain_a 2a 16 0 1 3:27:1
+sources subBirdBrainMain_a 2a 17 0 1 3:29:1
+sources subBirdBrainMain_a 2a 18 0 1 1:16:18
+sources subBirdBrainMain_a 2a 19 0 1 1:11:19
+sources subBirdBrainMain_a 2a 1a 0 1 1:17:1a
+sources subBirdBrainMain_a 2a 1b 0 1 2:0:1b
+sources subBirdBrainMain_a 2a 1c 0 1 1:12:1c
+sources subBirdBrainMain_a 3df 13 0 1 3:3de:1
+sources subBirdBrainMain_a 3df 14 0 1 2:0:14
+sources subBirdBrainMain_a 3df 15 0 1 2:0:15
+sources subBirdBrainMain_a 3df 16 0 1 3:3dc:1
+sources subBirdBrainMain_a 3df 17 0 1 1:14:17
+sources subBirdBrainMain_a 3df 18 0 1 1:16:18
+sources subBirdBrainMain_a 3df 19 0 1 1:11:19
+sources subBirdBrainMain_a 3df 1a 0 1 1:17:1a
+sources subBirdBrainMain_a 3df 1b 0 1 2:0:1b
+sources subBirdBrainMain_a 3df 1c 0 1 1:12:1c
+sources subBirdBrainMain_a 80d 13 0 1 1:13:13
+sources subBirdBrainMain_a 80d 14 0 1 2:0:14
+sources subBirdBrainMain_a 80d 15 0 1 3:80c:1
+sources subBirdBrainMain_a 80d 16 0 1 1:14:17
+sources subBirdBrainMain_a 80d 17 0 1 3:80a:1
+sources subBirdBrainMain_a 80d 18 0 1 1:16:18
+sources subBirdBrainMain_a 80d 19 0 1 1:11:19
+sources subBirdBrainMain_a 80d 1a 0 1 1:17:1a
+sources subBirdBrainMain_a 80d 1b 0 1 2:0:1b
+sources subBirdBrainMain_a 80d 1c 0 1 1:12:1c
+sources subBirdBrainMain_a c63 13 0 1 3:c62:1
+sources subBirdBrainMain_a c63 14 0 1 1:13:13
+sources subBirdBrainMain_a c63 15 0 1 2:0:15
+sources subBirdBrainMain_a c63 16 0 1 2:0:16
+sources subBirdBrainMain_a c63 17 0 1 3:c60:1
+sources subBirdBrainMain_a c63 18 0 1 1:16:18
+sources subBirdBrainMain_a c63 19 0 1 1:11:19
+sources subBirdBrainMain_a c63 1a 0 1 1:17:1a
+sources subBirdBrainMain_a c63 1b 0 1 2:0:1b
+sources subBirdBrainMain_a c63 1c 0 1 1:12:1c
+sources subBirdBrainMain_a 63 13 3 1 3:353:1
+sources subBirdBrainMain_a 63 14 1 0
+sources subBirdBrainMain_a 63 15 0 1 3:3c:5
+sources subBirdBrainMain_a 63 16 0 1 3:27:1
+sources subBirdBrainMain_a 63 17 0 1 3:29:1
+sources subBirdBrainMain_a 63 18 0 1 3:4b:5
+sources subBirdBrainMain_a 63 19 1 0
+sources subBirdBrainMain_a 63 1a 1 0
+sources subBirdBrainMain_a 63 1b 2 0
+sources subBirdBrainMain_a 63 1c 2 4 3:12c:1 3:185:1 3:24d:1 3:2dd:1
+sources subBirdBrainMain_a 41d 13 1 0
+sources subBirdBrainMain_a 41d 14 4 5 3:54a:1 3:653:1 3:6b6:1 3:71f:5 3:775:1
+sources subBirdBrainMain_a 41d 15 1 0
+sources subBirdBrainMain_a 41d 16 0 1 3:3dc:1
+sources subBirdBrainMain_a 41d 17 3 0
+sources subBirdBrainMain_a 41d 18 0 1 3:400:5
+sources subBirdBrainMain_a 41d 19 1 0
+sources subBirdBrainMain_a 41d 1a 1 0
+sources subBirdBrainMain_a 41d 1b 1 0
+sources subBirdBrainMain_a 41d 1c 1 0
+sources subBirdBrainMain_a 84a 13 1 0
+sources subBirdBrainMain_a 84a 14 1 0
+sources subBirdBrainMain_a 84a 15 4 6 3:80a:1 3:97d:1 3:a91:1 3:af6:1 3:b60:5 3:bb6:1
+sources subBirdBrainMain_a 84a 16 3 0
+sources subBirdBrainMain_a 84a 17 0 1 3:80a:1
+sources subBirdBrainMain_a 84a 18 0 1 3:80a:1
+sources subBirdBrainMain_a 84a 19 0 1 3:816:5
+sources subBirdBrainMain_a 84a 1a 1 0
+sources subBirdBrainMain_a 84a 1b 1 0
+sources subBirdBrainMain_a 84a 1c 1 0
+sources subBirdBrainMain_a ca1 13 1 0
+sources subBirdBrainMain_a ca1 14 6 2 3:fcf:5 3:1025:1
+sources subBirdBrainMain_a ca1 15 2 5 3:c60:1 3:de2:1 3:efe:1 3:f63:1 3:fac:1
+sources subBirdBrainMain_a ca1 16 1 0
+sources subBirdBrainMain_a ca1 17 0 1 3:c60:1
+sources subBirdBrainMain_a ca1 18 0 1 3:c60:1
+sources subBirdBrainMain_a ca1 19 1 0
+sources subBirdBrainMain_a ca1 1a 1 0
+sources subBirdBrainMain_a ca1 1b 0 1 3:c91:5
+sources subBirdBrainMain_a ca1 1c 1 0
+dead subBirdBrainMain_a 68 0
+dead subBirdBrainMain_a 100 0
+dead subBirdBrainMain_a 7a8 0
+frame subBirdBrainMain_b 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+sources subBirdBrainMain_b 2a 13 0 1 1:13:13
+sources subBirdBrainMain_b 2a 14 1 0
+sources subBirdBrainMain_b 2a 15 0 1 2:0:15
+sources subBirdBrainMain_b 2a 16 0 1 3:27:1
+sources subBirdBrainMain_b 2a 17 0 1 3:29:1
+sources subBirdBrainMain_b 2a 18 0 1 1:16:18
+sources subBirdBrainMain_b 2a 19 0 1 1:11:19
+sources subBirdBrainMain_b 2a 1a 0 1 1:17:1a
+sources subBirdBrainMain_b 2a 1b 0 1 2:0:1b
+sources subBirdBrainMain_b 2a 1c 0 1 1:12:1c
+sources subBirdBrainMain_b 3df 13 0 1 3:3de:1
+sources subBirdBrainMain_b 3df 14 0 1 2:0:14
+sources subBirdBrainMain_b 3df 15 0 1 2:0:15
+sources subBirdBrainMain_b 3df 16 0 1 3:3dc:1
+sources subBirdBrainMain_b 3df 17 0 1 1:14:17
+sources subBirdBrainMain_b 3df 18 0 1 1:16:18
+sources subBirdBrainMain_b 3df 19 0 1 1:11:19
+sources subBirdBrainMain_b 3df 1a 0 1 1:17:1a
+sources subBirdBrainMain_b 3df 1b 0 1 2:0:1b
+sources subBirdBrainMain_b 3df 1c 0 1 1:12:1c
+sources subBirdBrainMain_b 80d 13 0 1 1:13:13
+sources subBirdBrainMain_b 80d 14 0 1 2:0:14
+sources subBirdBrainMain_b 80d 15 0 1 3:80c:1
+sources subBirdBrainMain_b 80d 16 0 1 1:14:17
+sources subBirdBrainMain_b 80d 17 0 1 3:80a:1
+sources subBirdBrainMain_b 80d 18 0 1 1:16:18
+sources subBirdBrainMain_b 80d 19 0 1 1:11:19
+sources subBirdBrainMain_b 80d 1a 0 1 1:17:1a
+sources subBirdBrainMain_b 80d 1b 0 1 2:0:1b
+sources subBirdBrainMain_b 80d 1c 0 1 1:12:1c
+sources subBirdBrainMain_b c63 13 0 1 3:c62:1
+sources subBirdBrainMain_b c63 14 0 1 1:13:13
+sources subBirdBrainMain_b c63 15 0 1 2:0:15
+sources subBirdBrainMain_b c63 16 0 1 2:0:16
+sources subBirdBrainMain_b c63 17 0 1 3:c60:1
+sources subBirdBrainMain_b c63 18 0 1 1:16:18
+sources subBirdBrainMain_b c63 19 0 1 1:11:19
+sources subBirdBrainMain_b c63 1a 0 1 1:17:1a
+sources subBirdBrainMain_b c63 1b 0 1 2:0:1b
+sources subBirdBrainMain_b c63 1c 0 1 1:12:1c
+sources subBirdBrainMain_b 63 13 3 1 3:353:1
+sources subBirdBrainMain_b 63 14 1 0
+sources subBirdBrainMain_b 63 15 0 1 3:3c:5
+sources subBirdBrainMain_b 63 16 0 1 3:27:1
+sources subBirdBrainMain_b 63 17 0 1 3:29:1
+sources subBirdBrainMain_b 63 18 0 1 3:4b:5
+sources subBirdBrainMain_b 63 19 1 0
+sources subBirdBrainMain_b 63 1a 1 0
+sources subBirdBrainMain_b 63 1b 2 0
+sources subBirdBrainMain_b 63 1c 2 4 3:12c:1 3:185:1 3:24d:1 3:2dd:1
+sources subBirdBrainMain_b 41d 13 1 0
+sources subBirdBrainMain_b 41d 14 4 5 3:54a:1 3:653:1 3:6b6:1 3:71f:5 3:775:1
+sources subBirdBrainMain_b 41d 15 1 0
+sources subBirdBrainMain_b 41d 16 0 1 3:3dc:1
+sources subBirdBrainMain_b 41d 17 3 0
+sources subBirdBrainMain_b 41d 18 0 1 3:400:5
+sources subBirdBrainMain_b 41d 19 1 0
+sources subBirdBrainMain_b 41d 1a 1 0
+sources subBirdBrainMain_b 41d 1b 1 0
+sources subBirdBrainMain_b 41d 1c 1 0
+sources subBirdBrainMain_b 84a 13 1 0
+sources subBirdBrainMain_b 84a 14 1 0
+sources subBirdBrainMain_b 84a 15 4 6 3:80a:1 3:97d:1 3:a91:1 3:af6:1 3:b60:5 3:bb6:1
+sources subBirdBrainMain_b 84a 16 3 0
+sources subBirdBrainMain_b 84a 17 0 1 3:80a:1
+sources subBirdBrainMain_b 84a 18 0 1 3:80a:1
+sources subBirdBrainMain_b 84a 19 0 1 3:816:5
+sources subBirdBrainMain_b 84a 1a 1 0
+sources subBirdBrainMain_b 84a 1b 1 0
+sources subBirdBrainMain_b 84a 1c 1 0
+sources subBirdBrainMain_b ca1 13 1 0
+sources subBirdBrainMain_b ca1 14 6 2 3:fcf:5 3:1025:1
+sources subBirdBrainMain_b ca1 15 2 5 3:c60:1 3:de2:1 3:efe:1 3:f63:1 3:fac:1
+sources subBirdBrainMain_b ca1 16 1 0
+sources subBirdBrainMain_b ca1 17 0 1 3:c60:1
+sources subBirdBrainMain_b ca1 18 0 1 3:c60:1
+sources subBirdBrainMain_b ca1 19 1 0
+sources subBirdBrainMain_b ca1 1a 1 0
+sources subBirdBrainMain_b ca1 1b 0 1 3:c91:5
+sources subBirdBrainMain_b ca1 1c 1 0
+dead subBirdBrainMain_b 68 0
+dead subBirdBrainMain_b 100 0
+dead subBirdBrainMain_b 7a8 0
+frame GetCloth4D_a 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame GetCloth4D_b 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame gameblock_read_a 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
+frame gameblock_read_b 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
+frame debug_Menu_a 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
+frame debug_Menu_b 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
+frame reg_DispMultiPri_a 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
+frame reg_DispMultiPri_b 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
+frame file_LoadFile_a 0 0 190 50 50 0 8 10 18 20 28 30 38 0 0 40
+frame file_LoadFile_b 0 0 190 50 50 0 8 10 18 20 28 30 38 0 0 40
+frame MotionViewer_a 0 0 260 60 60 7 8 10 18 20 28 30 38 40 48 50
+frame MotionViewer_b 0 0 260 60 60 7 8 10 18 20 28 30 38 40 48 50
+frame bird_b_otherreg 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame bird_b_store 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame bird_b_backelse 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame bird_b_nostub 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame bird_b_noadrp 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame bird_a_slot 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
+frame GetCloth4D_a_w 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame GetCloth4D_b_w 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame gameblock_read_a_w 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
+frame gameblock_read_b_w 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
+frame debug_Menu_a_w 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
+frame debug_Menu_b_w 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
+frame reg_DispMultiPri_a_w 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
+frame reg_DispMultiPri_b_w 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
+frame c_callee_saved 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_scratch_call 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_scratch_only 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_argument 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_tail_scratch 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_tail_kept 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_mov_copy 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_add0_copy 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_add_off 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_store 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_ldar_kill 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_prfm 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_unknown 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_overwritten 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_ret_x0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame c_br_table 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame ico_fiber_yield_v16 0 0 40 30 30 0 8 10 20 0 0 0 0 0 0 0
+sources ico_fiber_yield_v16 c 13 0 1 2:0:13
+sources ico_fiber_yield_v16 c 14 0 1 3:5:6
+sources ico_fiber_yield_v16 c 15 0 1 2:0:15
+sources ico_fiber_yield_v16 c 16 0 1 2:0:16
+sources ico_fiber_yield_v16 c 17 0 1 2:0:17
+sources ico_fiber_yield_v16 c 18 0 1 2:0:18
+sources ico_fiber_yield_v16 c 19 0 1 2:0:19
+sources ico_fiber_yield_v16 c 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 c 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 c 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 c 0 0 1 3:0:3
+sources ico_fiber_yield_v16 c 8 0 1 3:b:1
+sources ico_fiber_yield_v16 2c 13 0 1 3:23:1
+sources ico_fiber_yield_v16 2c 14 0 1 3:5:6
+sources ico_fiber_yield_v16 2c 15 0 1 3:22:1
+sources ico_fiber_yield_v16 2c 16 0 1 2:0:16
+sources ico_fiber_yield_v16 2c 17 0 1 2:0:17
+sources ico_fiber_yield_v16 2c 18 0 1 2:0:18
+sources ico_fiber_yield_v16 2c 19 0 1 2:0:19
+sources ico_fiber_yield_v16 2c 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 2c 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 2c 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 2c 0 0 1 3:2b:5
+sources ico_fiber_yield_v16 2c 8 2 0
+sources ico_fiber_yield_v16 30 13 0 1 3:23:1
+sources ico_fiber_yield_v16 30 14 0 1 3:5:6
+sources ico_fiber_yield_v16 30 15 0 1 3:22:1
+sources ico_fiber_yield_v16 30 16 0 1 2:0:16
+sources ico_fiber_yield_v16 30 17 0 1 2:0:17
+sources ico_fiber_yield_v16 30 18 0 1 2:0:18
+sources ico_fiber_yield_v16 30 19 0 1 2:0:19
+sources ico_fiber_yield_v16 30 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 30 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 30 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 30 0 0 1 3:23:1
+sources ico_fiber_yield_v16 30 8 0 1 3:2c:2
+sources ico_fiber_yield_v16 41 13 0 1 2:0:13
+sources ico_fiber_yield_v16 41 14 0 1 3:5:6
+sources ico_fiber_yield_v16 41 15 0 1 2:0:15
+sources ico_fiber_yield_v16 41 16 0 1 2:0:16
+sources ico_fiber_yield_v16 41 17 0 1 2:0:17
+sources ico_fiber_yield_v16 41 18 0 1 2:0:18
+sources ico_fiber_yield_v16 41 19 0 1 2:0:19
+sources ico_fiber_yield_v16 41 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 41 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 41 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 41 0 0 1 3:3c:5
+sources ico_fiber_yield_v16 41 8 0 1 3:3d:1
+sources ico_fiber_yield_v16 44 13 0 1 2:0:13
+sources ico_fiber_yield_v16 44 14 0 1 3:5:6
+sources ico_fiber_yield_v16 44 15 0 1 2:0:15
+sources ico_fiber_yield_v16 44 16 0 1 2:0:16
+sources ico_fiber_yield_v16 44 17 0 1 2:0:17
+sources ico_fiber_yield_v16 44 18 0 1 2:0:18
+sources ico_fiber_yield_v16 44 19 0 1 2:0:19
+sources ico_fiber_yield_v16 44 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 44 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 44 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 44 0 0 1 3:43:5
+sources ico_fiber_yield_v16 44 8 0 1 3:41:2
+sources ico_fiber_yield_v16 45 13 0 1 2:0:13
+sources ico_fiber_yield_v16 45 14 0 1 3:5:6
+sources ico_fiber_yield_v16 45 15 0 1 2:0:15
+sources ico_fiber_yield_v16 45 16 0 1 2:0:16
+sources ico_fiber_yield_v16 45 17 0 1 2:0:17
+sources ico_fiber_yield_v16 45 18 0 1 2:0:18
+sources ico_fiber_yield_v16 45 19 0 1 2:0:19
+sources ico_fiber_yield_v16 45 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 45 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 45 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 45 0 0 1 3:44:2
+sources ico_fiber_yield_v16 45 8 0 1 3:44:2
+sources ico_fiber_yield_v16 4a 13 2 0
+sources ico_fiber_yield_v16 4a 14 0 1 3:5:6
+sources ico_fiber_yield_v16 4a 15 0 1 2:0:15
+sources ico_fiber_yield_v16 4a 16 0 1 2:0:16
+sources ico_fiber_yield_v16 4a 17 0 1 2:0:17
+sources ico_fiber_yield_v16 4a 18 0 1 2:0:18
+sources ico_fiber_yield_v16 4a 19 0 1 2:0:19
+sources ico_fiber_yield_v16 4a 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 4a 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 4a 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 4a 0 0 2 3:18:5 3:48:5
+sources ico_fiber_yield_v16 4a 8 0 2 3:18:5 3:48:5
+sources ico_fiber_yield_v16 4f 13 2 0
+sources ico_fiber_yield_v16 4f 14 0 1 3:4e:1
+sources ico_fiber_yield_v16 4f 15 0 1 2:0:15
+sources ico_fiber_yield_v16 4f 16 0 1 2:0:16
+sources ico_fiber_yield_v16 4f 17 0 1 2:0:17
+sources ico_fiber_yield_v16 4f 18 0 1 2:0:18
+sources ico_fiber_yield_v16 4f 19 0 1 2:0:19
+sources ico_fiber_yield_v16 4f 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 4f 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 4f 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 4f 0 1 0
+sources ico_fiber_yield_v16 4f 8 0 1 3:4d:1
+sources ico_fiber_yield_v16 55 13 0 1 3:4f:2
+sources ico_fiber_yield_v16 55 14 0 1 3:4e:1
+sources ico_fiber_yield_v16 55 15 0 1 2:0:15
+sources ico_fiber_yield_v16 55 16 0 1 2:0:16
+sources ico_fiber_yield_v16 55 17 0 1 2:0:17
+sources ico_fiber_yield_v16 55 18 0 1 2:0:18
+sources ico_fiber_yield_v16 55 19 0 1 2:0:19
+sources ico_fiber_yield_v16 55 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 55 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 55 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 55 0 0 1 3:4e:1
+sources ico_fiber_yield_v16 55 8 0 1 3:4f:2
+sources ico_fiber_yield_v16 59 13 0 1 3:4f:2
+sources ico_fiber_yield_v16 59 14 0 1 3:4e:1
+sources ico_fiber_yield_v16 59 15 0 1 2:0:15
+sources ico_fiber_yield_v16 59 16 0 1 2:0:16
+sources ico_fiber_yield_v16 59 17 0 1 2:0:17
+sources ico_fiber_yield_v16 59 18 0 1 2:0:18
+sources ico_fiber_yield_v16 59 19 0 1 2:0:19
+sources ico_fiber_yield_v16 59 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 59 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 59 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 59 0 0 1 3:57:5
+sources ico_fiber_yield_v16 59 8 0 1 3:55:2
+sources ico_fiber_yield_v16 5a 13 0 1 3:4f:2
+sources ico_fiber_yield_v16 5a 14 0 1 3:4e:1
+sources ico_fiber_yield_v16 5a 15 0 1 2:0:15
+sources ico_fiber_yield_v16 5a 16 0 1 2:0:16
+sources ico_fiber_yield_v16 5a 17 0 1 2:0:17
+sources ico_fiber_yield_v16 5a 18 0 1 2:0:18
+sources ico_fiber_yield_v16 5a 19 0 1 2:0:19
+sources ico_fiber_yield_v16 5a 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 5a 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 5a 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 5a 0 0 1 3:59:2
+sources ico_fiber_yield_v16 5a 8 0 1 3:59:2
+sources ico_fiber_yield_v16 5b 13 0 2 3:23:1 3:4f:2
+sources ico_fiber_yield_v16 5b 14 0 2 3:5:6 3:4e:1
+sources ico_fiber_yield_v16 5b 15 0 2 2:0:15 3:22:1
+sources ico_fiber_yield_v16 5b 16 0 1 2:0:16
+sources ico_fiber_yield_v16 5b 17 0 1 2:0:17
+sources ico_fiber_yield_v16 5b 18 0 1 2:0:18
+sources ico_fiber_yield_v16 5b 19 0 1 2:0:19
+sources ico_fiber_yield_v16 5b 1a 0 1 2:0:1a
+sources ico_fiber_yield_v16 5b 1b 0 1 2:0:1b
+sources ico_fiber_yield_v16 5b 1c 0 1 2:0:1c
+sources ico_fiber_yield_v16 5b 0 0 2 3:30:2 3:5a:2
+sources ico_fiber_yield_v16 5b 8 0 2 3:31:1 3:5a:2
+dead ico_fiber_yield_v16 18 1
+dead ico_fiber_yield_v16 38 0
+dead ico_fiber_yield_v16 40 0
+frame ico_sched_sleep_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
+sources ico_sched_sleep_v16 49 13 1 0
+sources ico_sched_sleep_v16 49 14 0 1 2:0:14
+sources ico_sched_sleep_v16 49 15 0 1 2:0:15
+sources ico_sched_sleep_v16 49 16 0 1 2:0:16
+sources ico_sched_sleep_v16 49 17 0 1 2:0:17
+sources ico_sched_sleep_v16 49 18 0 1 2:0:18
+sources ico_sched_sleep_v16 49 19 0 1 2:0:19
+sources ico_sched_sleep_v16 49 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 49 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 49 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 49 0 0 1 3:0:3
+sources ico_sched_sleep_v16 49 8 0 1 3:9:5
+sources ico_sched_sleep_v16 50 13 1 0
+sources ico_sched_sleep_v16 50 14 0 1 2:0:14
+sources ico_sched_sleep_v16 50 15 0 1 2:0:15
+sources ico_sched_sleep_v16 50 16 0 1 2:0:16
+sources ico_sched_sleep_v16 50 17 0 1 2:0:17
+sources ico_sched_sleep_v16 50 18 0 1 2:0:18
+sources ico_sched_sleep_v16 50 19 0 1 2:0:19
+sources ico_sched_sleep_v16 50 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 50 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 50 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 50 0 0 1 3:0:3
+sources ico_sched_sleep_v16 50 8 0 1 1:3:8
+sources ico_sched_sleep_v16 59 13 0 1 3:53:5
+sources ico_sched_sleep_v16 59 14 0 1 3:54:1
+sources ico_sched_sleep_v16 59 15 0 1 2:0:15
+sources ico_sched_sleep_v16 59 16 0 1 2:0:16
+sources ico_sched_sleep_v16 59 17 0 1 2:0:17
+sources ico_sched_sleep_v16 59 18 0 1 2:0:18
+sources ico_sched_sleep_v16 59 19 0 1 2:0:19
+sources ico_sched_sleep_v16 59 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 59 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 59 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 59 0 0 1 3:58:1
+sources ico_sched_sleep_v16 59 8 0 1 3:50:2
+sources ico_sched_sleep_v16 5b 13 0 1 3:53:5
+sources ico_sched_sleep_v16 5b 14 0 1 3:54:1
+sources ico_sched_sleep_v16 5b 15 0 1 2:0:15
+sources ico_sched_sleep_v16 5b 16 0 1 2:0:16
+sources ico_sched_sleep_v16 5b 17 0 1 2:0:17
+sources ico_sched_sleep_v16 5b 18 0 1 2:0:18
+sources ico_sched_sleep_v16 5b 19 0 1 2:0:19
+sources ico_sched_sleep_v16 5b 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 5b 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 5b 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 5b 0 0 1 3:5a:1
+sources ico_sched_sleep_v16 5b 8 0 1 3:59:2
+sources ico_sched_sleep_v16 5f 13 0 1 3:53:5
+sources ico_sched_sleep_v16 5f 14 0 1 3:54:1
+sources ico_sched_sleep_v16 5f 15 0 1 2:0:15
+sources ico_sched_sleep_v16 5f 16 0 1 2:0:16
+sources ico_sched_sleep_v16 5f 17 0 1 2:0:17
+sources ico_sched_sleep_v16 5f 18 0 1 2:0:18
+sources ico_sched_sleep_v16 5f 19 0 1 2:0:19
+sources ico_sched_sleep_v16 5f 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 5f 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 5f 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 5f 0 0 1 3:5d:5
+sources ico_sched_sleep_v16 5f 8 0 1 3:5b:2
+sources ico_sched_sleep_v16 60 13 0 1 3:53:5
+sources ico_sched_sleep_v16 60 14 0 1 3:54:1
+sources ico_sched_sleep_v16 60 15 0 1 2:0:15
+sources ico_sched_sleep_v16 60 16 0 1 2:0:16
+sources ico_sched_sleep_v16 60 17 0 1 2:0:17
+sources ico_sched_sleep_v16 60 18 0 1 2:0:18
+sources ico_sched_sleep_v16 60 19 0 1 2:0:19
+sources ico_sched_sleep_v16 60 1a 0 1 2:0:1a
+sources ico_sched_sleep_v16 60 1b 0 1 2:0:1b
+sources ico_sched_sleep_v16 60 1c 0 1 2:0:1c
+sources ico_sched_sleep_v16 60 0 0 1 3:5f:2
+sources ico_sched_sleep_v16 60 8 0 1 3:5f:2
+frame ACTWait_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
+sources ACTWait_v16 19 13 2 0
+sources ACTWait_v16 19 14 0 1 2:0:14
+sources ACTWait_v16 19 15 0 1 2:0:15
+sources ACTWait_v16 19 16 0 1 2:0:16
+sources ACTWait_v16 19 17 0 1 2:0:17
+sources ACTWait_v16 19 18 0 1 2:0:18
+sources ACTWait_v16 19 19 0 1 2:0:19
+sources ACTWait_v16 19 1a 0 1 2:0:1a
+sources ACTWait_v16 19 1b 0 1 2:0:1b
+sources ACTWait_v16 19 1c 0 1 2:0:1c
+sources ACTWait_v16 19 0 0 2 3:0:3 3:19:2
+sources ACTWait_v16 19 8 1 1 3:19:2
+sources ACTWait_v16 1f 13 1 0
+sources ACTWait_v16 1f 14 0 1 2:0:14
+sources ACTWait_v16 1f 15 0 1 2:0:15
+sources ACTWait_v16 1f 16 0 1 2:0:16
+sources ACTWait_v16 1f 17 0 1 2:0:17
+sources ACTWait_v16 1f 18 0 1 2:0:18
+sources ACTWait_v16 1f 19 0 1 2:0:19
+sources ACTWait_v16 1f 1a 0 1 2:0:1a
+sources ACTWait_v16 1f 1b 0 1 2:0:1b
+sources ACTWait_v16 1f 1c 0 1 2:0:1c
+sources ACTWait_v16 1f 0 0 2 3:0:3 3:1f:2
+sources ACTWait_v16 1f 8 1 1 3:1f:2
+dead ACTWait_v16 8 1
+frame iosThreadMain_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
+sources iosThreadMain_v16 4 13 0 1 3:0:3
+sources iosThreadMain_v16 4 14 0 1 2:0:14
+sources iosThreadMain_v16 4 15 0 1 2:0:15
+sources iosThreadMain_v16 4 16 0 1 2:0:16
+sources iosThreadMain_v16 4 17 0 1 2:0:17
+sources iosThreadMain_v16 4 18 0 1 2:0:18
+sources iosThreadMain_v16 4 19 0 1 2:0:19
+sources iosThreadMain_v16 4 1a 0 1 2:0:1a
+sources iosThreadMain_v16 4 1b 0 1 2:0:1b
+sources iosThreadMain_v16 4 1c 0 1 2:0:1c
+sources iosThreadMain_v16 4 0 0 1 3:0:3
+sources iosThreadMain_v16 4 8 0 1 3:0:3
+sources iosThreadMain_v16 a 13 0 1 3:0:3
+sources iosThreadMain_v16 a 14 0 1 3:7:1
+sources iosThreadMain_v16 a 15 0 1 2:0:15
+sources iosThreadMain_v16 a 16 0 1 2:0:16
+sources iosThreadMain_v16 a 17 0 1 2:0:17
+sources iosThreadMain_v16 a 18 0 1 2:0:18
+sources iosThreadMain_v16 a 19 0 1 2:0:19
+sources iosThreadMain_v16 a 1a 0 1 2:0:1a
+sources iosThreadMain_v16 a 1b 0 1 2:0:1b
+sources iosThreadMain_v16 a 1c 0 1 2:0:1c
+sources iosThreadMain_v16 a 0 0 1 3:0:3
+sources iosThreadMain_v16 a 8 0 1 3:9:1
+frame thread_main_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
+sources thread_main_v16 7 13 0 1 3:0:3
+sources thread_main_v16 7 14 0 1 2:0:14
+sources thread_main_v16 7 15 0 1 2:0:15
+sources thread_main_v16 7 16 0 1 2:0:16
+sources thread_main_v16 7 17 0 1 2:0:17
+sources thread_main_v16 7 18 0 1 2:0:18
+sources thread_main_v16 7 19 0 1 2:0:19
+sources thread_main_v16 7 1a 0 1 2:0:1a
+sources thread_main_v16 7 1b 0 1 2:0:1b
+sources thread_main_v16 7 1c 0 1 2:0:1c
+sources thread_main_v16 7 0 0 1 3:0:3
+sources thread_main_v16 7 8 0 1 3:5:1
+sources thread_main_v16 9 13 0 1 3:0:3
+sources thread_main_v16 9 14 0 1 2:0:14
+sources thread_main_v16 9 15 0 1 2:0:15
+sources thread_main_v16 9 16 0 1 2:0:16
+sources thread_main_v16 9 17 0 1 2:0:17
+sources thread_main_v16 9 18 0 1 2:0:18
+sources thread_main_v16 9 19 0 1 2:0:19
+sources thread_main_v16 9 1a 0 1 2:0:1a
+sources thread_main_v16 9 1b 0 1 2:0:1b
+sources thread_main_v16 9 1c 0 1 2:0:1c
+sources thread_main_v16 9 0 0 1 3:8:1
+sources thread_main_v16 9 8 0 1 3:8:1
+sources thread_main_v16 b 13 0 1 3:0:3
+sources thread_main_v16 b 14 0 1 2:0:14
+sources thread_main_v16 b 15 0 1 2:0:15
+sources thread_main_v16 b 16 0 1 2:0:16
+sources thread_main_v16 b 17 0 1 2:0:17
+sources thread_main_v16 b 18 0 1 2:0:18
+sources thread_main_v16 b 19 0 1 2:0:19
+sources thread_main_v16 b 1a 0 1 2:0:1a
+sources thread_main_v16 b 1b 0 1 2:0:1b
+sources thread_main_v16 b 1c 0 1 2:0:1c
+sources thread_main_v16 b 0 1 0
+sources thread_main_v16 b 8 0 1 3:9:2
+dead thread_main_v16 8 1
+frame mco_main_v16 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
+sources mco_main_v16 6 13 0 1 2:0:13
+sources mco_main_v16 6 14 0 1 3:0:3
+sources mco_main_v16 6 15 0 1 2:0:15
+sources mco_main_v16 6 16 0 1 2:0:16
+sources mco_main_v16 6 17 0 1 2:0:17
+sources mco_main_v16 6 18 0 1 2:0:18
+sources mco_main_v16 6 19 0 1 2:0:19
+sources mco_main_v16 6 1a 0 1 2:0:1a
+sources mco_main_v16 6 1b 0 1 2:0:1b
+sources mco_main_v16 6 1c 0 1 2:0:1c
+sources mco_main_v16 6 0 0 1 3:0:3
+sources mco_main_v16 6 8 0 1 3:4:1
+sources mco_main_v16 10 13 0 1 3:8:1
+sources mco_main_v16 10 14 0 1 3:0:3
+sources mco_main_v16 10 15 0 1 3:7:1
+sources mco_main_v16 10 16 0 1 2:0:16
+sources mco_main_v16 10 17 0 1 2:0:17
+sources mco_main_v16 10 18 0 1 2:0:18
+sources mco_main_v16 10 19 0 1 2:0:19
+sources mco_main_v16 10 1a 0 1 2:0:1a
+sources mco_main_v16 10 1b 0 1 2:0:1b
+sources mco_main_v16 10 1c 0 1 2:0:1c
+sources mco_main_v16 10 0 0 1 3:f:5
+sources mco_main_v16 10 8 1 1 3:6:2
+dead mco_main_v16 18 1
+frame ico_sched_signal_sema_v16 7 57 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+frame SleepThread_v16 0 0 10 10 10 0 0 0 0 0 0 0 0 0 0 0
+sources SleepThread_v16 7 13 0 1 2:0:13
+sources SleepThread_v16 7 14 0 1 2:0:14
+sources SleepThread_v16 7 15 0 1 2:0:15
+sources SleepThread_v16 7 16 0 1 2:0:16
+sources SleepThread_v16 7 17 0 1 2:0:17
+sources SleepThread_v16 7 18 0 1 2:0:18
+sources SleepThread_v16 7 19 0 1 2:0:19
+sources SleepThread_v16 7 1a 0 1 2:0:1a
+sources SleepThread_v16 7 1b 0 1 2:0:1b
+sources SleepThread_v16 7 1c 0 1 2:0:1c
+sources SleepThread_v16 7 0 0 1 3:4:5
+sources SleepThread_v16 7 8 0 1 3:0:3
