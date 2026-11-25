@@ -423,7 +423,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
         "The buttons shown in menus and photo mode. Auto follows the controller you used last.",
     [UI_STR_STICK_FIX_ALSO_NOTE] = "Also under Gameplay.",
     [UI_STR_ACH_POPUPS_ALSO_NOTE] = "Also under Achievements.",
-    [UI_STR_PLAYERS_NOTE] = "2: a second controller controls Yorda.",
+    [UI_STR_PLAYERS_NOTE] =
+        "2: a second controller controls Yorda, or the keyboard with Keyboard for player 2 on.",
     [UI_STR_BUTTON_CONFIG_NOTE] =
         "The game’s button layout, kept in your save. It applies on top of Remap controls.",
     [UI_STR_OPT_TEXTURE_PACK] = "Texture pack",
@@ -912,4 +913,13 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_DIFF_STATES_LOCKED] = "Save states cannot be loaded on a Permadeath journey.",
     [UI_STR_DIFF_WORD_PERMADEATH] = "Permadeath",
     [UI_STR_DIFF_STATES_SAVE_LOCKED] = "Save states cannot be made on a Permadeath journey.",
+    [UI_STR_OPT_KEYBOARD_P2] = "Keyboard for player 2",
+    [UI_STR_KEYBOARD_P2_NOTE] =
+        "With Players 2: the keys you give Yorda under Remap controls move her, and stop moving Ico.",
+    [UI_STR_REMAP_PLAYER] = "Player",
+    [UI_STR_REMAP_P_ICO] = "Ico",
+    [UI_STR_REMAP_P_YORDA] = "Yorda",
+    [UI_STR_REMAP_PLAYER_NOTE] = "Left or Right: Ico’s controls or Yorda’s keys",
+    [UI_STR_REMAP_WALK] = "Walk",
+    [UI_STR_REMAP_PRESS_KEY] = "Press a key for Yorda…",
 };

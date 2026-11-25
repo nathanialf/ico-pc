@@ -8,7 +8,8 @@ A gamepad, the keyboard and the mouse all work, even at the same time.
 They all control Ico. A second gamepad controls Yorda when the game's
 two-player mode is on (Options > Gameplay > Players, on every disc once you
 have finished the game); the first gamepad to be plugged in is Ico's, and if
-you unplug it, the next one you plug in takes its place.
+you unplug it, the next one you plug in takes its place. Two players can also share one keyboard: see
+[Two players on one keyboard](#two-players-on-one-keyboard).
 
 Gamepad buttons go by where they sit, not by what is printed on them. The
 bottom face button is always Cross, whether your pad is an Xbox,
@@ -128,6 +129,34 @@ On the discs that have hints, the last row, **Ask Yorda for a hint**, starts
 with no button or key: give it one and pressing it makes the hint that is
 waiting in the room play at once.
 The game's own **Button configuration** applies on top of your changes.
+
+## Two players on one keyboard
+
+The game's two-player mode lets a second player control Yorda. A second
+gamepad does that on its own; to play Yorda on the same keyboard as Ico
+instead:
+
+1. Finish the game once. **Players** then shows on the **Gameplay** page of
+   the Options menu, from the pause menu. Set it to **2**. A new game starts
+   with 1 again, and each save keeps its own choice.
+2. In **Options > Controls**, set **Keyboard for player 2** to **On**. It is
+   Off until you turn it on.
+3. Open **Remap controls**. Its first row is now **Player**. Press Right on it
+   so it shows **Yorda**: the list becomes Yorda's keys, all empty at first.
+4. Press Cross on an action, then press the key you want for it. Yorda's
+   actions are the ones the game listens to for her: the left stick's four
+   directions (to walk and run), **Walk** (hold it with a direction to walk
+   slowly, as Left Shift does for Ico; holding her Circle also makes her
+   walk), Cross, Circle, Triangle, Square and R1 (hold it to make Ico look
+   her way). Square on an action clears it, and **Reset to defaults** clears
+   all of Yorda's keys (Ico's stay as they are).
+
+While Keyboard for player 2 is On, a key you gave Yorda does nothing
+for Ico. So if Yorda takes W A S D, switch the Player row back to
+**Ico** and give Ico's left stick other keys, the arrow keys for example.
+Turn the row Off and Yorda's keys do nothing; Ico's keys work as before.
+The mouse always stays Ico's. A second gamepad still controls Yorda as
+well, at the same time as her keys. The menus are still Ico's.
 
 ## The Japanese, Korean and Asian discs
 

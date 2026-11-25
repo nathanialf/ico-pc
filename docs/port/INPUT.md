@@ -15,6 +15,7 @@ others.
 | `port/input/input_sdl.h`, `input_sdl.c` | the SDL3 device layer: keyboard, mouse, gamepads, touch events, rumble out (window build) |
 | `port/input/bindings.c` | the default bindings and their config text, names, the per-vsync binding step, the mouse camera's stick |
 | `port/input/input_config.c` | `config.toml`'s `[input]` and `[gameplay]` onto the bindings, the live table, the remap screen's capture and writer; `[touch]` onto the live layout edits and back |
+| `port/input/kb2.c` | the keyboard for player 2: Yorda's keys onto libpad port 1, masked for port 0, port 1's presence, her rows |
 | `port/input/keys.def` | the keyboard keys a binding can name, with their SDL scancodes |
 | `port/input/vpad.c` | the virtual pad's arithmetic: merge, dead zone, stick fix, mirror, quantisation |
 | `port/input/pad_host.c` | libpad: the DualShock 2 the game reads |
@@ -56,8 +57,9 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   and the sticks by the largest magnitude for the remap screen and the start sources), record
   the gamepads' new presses for the remap screen, take the mouse motion and the time since the
   last snapshot, run the binding step for the first player (slot 0's pad with the keyboard and
-  the mouse) and again for the second (slot 1's pad alone, keyboard and mouse off in a copy of
-  the bindings), add Escape's button, merge the touch overlay's pad into the first, and hand the
+  the mouse; with the keyboard for player 2 on, without Yorda's keys) and again for the second
+  (slot 1's pad, keyboard and mouse off in a copy of the bindings, merged with Yorda's keys while
+  that switch is on: [below](#the-keyboard-for-player-2)), add Escape's button, merge the touch overlay's pad into the first, and hand the
   two pads to libpad (`ico_input_set_vpad`, `ico_input_set_vpad_for_port`); then send the
   rumble, each slot its port's motors (slots 2 and up follow port 0).
 - Gamepad slots (`open_pad`, `pad_slot`): slot 0 is the first player's pad, slot 1 the second's
@@ -130,7 +132,9 @@ same on every platform and live as config text, parsed by the same code as a pla
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
 `right`, `down`, `left`, `lstick_up` .. `rstick_right`, and `hint`, an action: see below), the value a name, a comma list or an
-array of names, or `"none"`; `[input.kb]` also has `walk`. The default rows are in
+array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (the
+same target names and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
+turns them on ([below](#the-keyboard-for-player-2)). The default rows are in
 `default_text` (`ico_bindings_default_text`). Names are case-insensitive and ignore blanks and
 underscores, with aliases such as `return`, `grave`, `lshift`, `pgup` (`name_eq`, `key_alias`).
 An unknown key or a bad value is logged (`input: ignoring "<key> = <value>" (unknown key or bad
@@ -165,6 +169,60 @@ receives the old row), and writes the tables back through `port/config` for each
 that differs from the default or is already in the file (`ico_input_write_bindings`). It is kept
 apart from `bindings.c` so that a build without `config.toml` does not pull in the TOML reader
 (`port/input/input_config.c`, header comment). The remap screen itself is [UI.md](UI.md)'s.
+
+### The keyboard for player 2
+
+Two players on one keyboard: Ico's player on the keys of `[input.kb]`, Yorda's on her own, for the
+game's two-player mode (Settings > Gameplay > Players 2, `girlControlMode`, which reads Yorda's
+pad from libpad port 1: [GAME_FEATURES.md](GAME_FEATURES.md#players-on-the-2001-discs)). A second
+controller does not turn two-player on; it only makes port 1 connected. So the keyboard's second
+player only has to feed port 1 and make it connected (`port/input/kb2.c`):
+
+- The switch: `[input] keyboard_p2` (`IcoBindings.keyboard_p2`, default off: a keyboard is on
+  every computer and cannot be told apart by being plugged in), the Settings > Controls row
+  Keyboard for player 2 ([UI.md](UI.md#remap-controls)). Off, nothing below happens and both
+  pads are what they were before the switch existed (`input` test).
+- Yorda's table: `IcoBindings.kb2` (a row of keys per target) and `walk2`, `[input.kb2]`, empty by
+  default; a line is written only for a row that holds a key or that the file already names
+  (`ico_input_write_bindings`), so a config nobody bound a key for Yorda in comes back byte for
+  byte. `ico_kb2_assign` binds one key to one of her rows and takes it off her others; Ico's
+  table is not touched.
+- The feed: `ico_kb2_player2` steps the second controller as before (Ico's gamepad table, keyboard
+  and mouse off) and, with the switch on, steps Yorda's rows as a keyboard's (no gamepad, no mouse)
+  on the shared key state and merges the two (`ico_vpad_merge`). The mouse stays Ico's.
+- The conflict rule: with the switch on, `ico_kb2_mask` lets go of every key in Yorda's table in
+  the copy of the keys Ico's step reads, so a key given to her stops driving him (the request's
+  layout, Yorda on W A S D and Ico on the arrows, is a matter of binding). The start sources
+  (the movie skip's log) still read every key.
+- Port 1's presence: `ico_kb2_port1_present`: a second controller, or the switch on with at least
+  one key in her table; on with none bound is not connected. A change is logged: `input: keyboard
+  for player 2: on, 6 keys for Yorda, port 1 connected (keys)`, `input: keyboard for player 2: on,
+  no keys for Yorda, port 1 not connected`, `input: keyboard for player 2: off, port 1 connected
+  (second controller)` (the first answer only when the switch is on or a controller is there).
+- Walk: a key gives the stick at full deflection, and the game counts a stick under 0.99 as walking
+  (`ico2/fumi/src/girl_act.c` `subGirlControl` and its arms, the walk timer: `stick.mag < 0.99f ||
+  (pad.now & 0x20)`), so Yorda also walks while her Circle is held; her walk keys (`kb2.walk`)
+  give the stick at `walk_scale` as Ico's walk key does, a walk without Circle's other effects
+  (her Circle is read for more than the walk, below).
+
+Her rows on the remap page (`ico_kb2_rows`) are the inputs the game reads from her pad, on every
+disc (the European body and the `_ntsc`, `_aug6`, `_jun26` arms):
+
+| input | read at |
+| --- | --- |
+| left stick | `girl_act.c` `subGirlControl`: `iosPadGetStick` mode 0 (the European body with `debug_stick_simulate`, the arms with 0), its direction and size, `stick.y` in mode 38 (the ladder) |
+| walk | the stick's size under 0.99 (the walk timer above; `commonact.c` `_ACTCommonMailTest`) |
+| Cross (0x40) | `subGirlControl` modes 29 and 28 (a press: the jump back from a ledge) |
+| Circle (0x20) | the walk timer while held; mode 15 (a press); `act-wish.c` `ACTGetWish_FromPad`'s wishes on it; `act-game.c` `ACTGame_CommonLoop` (`pad.trg & 0xF0`) |
+| Triangle (0x10) | `subGirlControl` mode 29 (a press); `ACTGetWish_FromPad`: her two Players 2 wishes only while it is held, and its press wishes; `ACTGame_CommonLoop` (`0xF0`) |
+| Square (0x80) | `ACTGetWish_FromPad` (a press: wish2 bit 44, for any actor); `ACTGame_CommonLoop` (`0xF0`) |
+| R1 (0x08) | `subGirlControl`'s end (European: `flags20` bit 26 while held, for the boy's look); the arms' `subBoyCollision_<disc>` read her `pad.now & 8` themselves; `ACTGetWish_FromPad`'s hold wishes; never the hand-off (`_ACTCommonMailTest`'s toggle half is the boy's with Players 2) |
+
+Not read from her pad: L1, L2, R2, L3, R3, Select and Start (the pause menu reads pad 0), and the
+right stick (her pad is read with mode 0 only). The d-pad moves her on the European disc only, when
+her stick is centred (`iosPadGetStick`'s `simulate`, `debug_stick_simulate` set at boot by
+`ico2/common/src/debug.c` `debug_VariableInit`), as her stick keys do; it has no row. Her Square's
+press is read, but no mode of hers is known to answer wish2 bit 44.
 
 ## The virtual pad and libpad
 
@@ -205,8 +263,8 @@ small arctangent, accurate to 0.25 degrees (`port/input/vpad.c` (`ico_input_stic
 ### libpad
 
 `port/input/pad_host.c` is libpad: a DualShock 2 in port 0, slot 0, when something feeds it, and
-one in port 1, slot 0, while a gamepad sits in the device layer's slot 1
-(`ico_input_set_gamepad_present`); each port has its own virtual pad, mode, actuator table and
+one in port 1, slot 0, while a gamepad sits in the device layer's slot 1 or the keyboard for player
+2 is on with a key for Yorda (`ico_input_set_gamepad_present`, `ico_kb2_port1_present`); each port has its own virtual pad, mode, actuator table and
 motors; the script, the recording, the keyboard and the mouse belong to port 0 (`port/input/pad_host.c`,
 header comment):
 
@@ -614,7 +672,7 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 
 | test | checks |
 | --- | --- |
-| `input` (`input_test.c`) | binding resolution from config text, the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button |
+| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button |
 | `input_record` (`input_record_test.c`) | the recording's line format, the round trip through the script reader over a long session, the "only when it changes" rule, a second read in a tick, the poll's timing, a scripted session recorded through libpad and loaded back |
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |

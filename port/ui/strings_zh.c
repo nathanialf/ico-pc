@@ -421,7 +421,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_BUTTON_PICTURES_NOTE] = "選單與照相模式中顯示的按鈕圖示。自動會依照最後使用的控制器。",
     [UI_STR_STICK_FIX_ALSO_NOTE] = "「遊戲」中也有此項。",
     [UI_STR_ACH_POPUPS_ALSO_NOTE] = "「成就」中也有此項。",
-    [UI_STR_PLAYERS_NOTE] = "2：由第二支手把操控 Yorda。",
+    [UI_STR_PLAYERS_NOTE] = "2：由第二支手把或玩家 2 鍵盤操控 Yorda。",
     [UI_STR_BUTTON_CONFIG_NOTE] = "遊戲本身的按鈕配置，記錄在存檔中，疊加在「按鍵對應」之上。",
     [UI_STR_OPT_TEXTURE_PACK] = "紋理包",
     [UI_STR_VAL_NONE_INSTALLED] = "尚未安裝",
@@ -885,4 +885,13 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_DIFF_STATES_LOCKED] = "永久死亡的旅程無法讀取存檔狀態。",
     [UI_STR_DIFF_WORD_PERMADEATH] = "永久死亡",
     [UI_STR_DIFF_STATES_SAVE_LOCKED] = "永久死亡的旅程無法儲存存檔狀態。",
+    [UI_STR_OPT_KEYBOARD_P2] = "玩家 2 鍵盤",
+    [UI_STR_KEYBOARD_P2_NOTE] =
+        "遊玩人數為 2 時，在按鍵對應中設定的 Yorda 按鍵會操控 Yorda，不再操控 Ico。",
+    [UI_STR_REMAP_PLAYER] = "玩家",
+    [UI_STR_REMAP_P_ICO] = "Ico",
+    [UI_STR_REMAP_P_YORDA] = "Yorda",
+    [UI_STR_REMAP_PLAYER_NOTE] = "左右：切換 Ico 的操作或 Yorda 的按鍵",
+    [UI_STR_REMAP_WALK] = "行走",
+    [UI_STR_REMAP_PRESS_KEY] = "請按下 Yorda 的按鍵…",
 };

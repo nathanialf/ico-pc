@@ -1139,6 +1139,10 @@ settings_extras_kor 0.05
 settings_extras_ntsc 0.08
 settings_jpn 0.04
 settings_jun26 0.08
+settings_kb2 0.21  # estimate: as settings_desktop, a settings program of two menu walks (KB2)
+settings_kb2_cn 0.03  # estimate: as settings_desktop_cn, a settings program of two menu walks (KB2)
+settings_kb2_jpn 0.04  # estimate: as settings_desktop_jpn, a settings program of two menu walks (KB2)
+settings_kb2_kor 0.05  # estimate: as settings_desktop_kor, a settings program of two menu walks (KB2)
 settings_kor 0.05
 settings_ntsc 0.07
 settings_render 200.65

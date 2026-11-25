@@ -32,12 +32,14 @@ static const char *const scalar_keys[] = {"keyboard",
                                           "touch_opacity",
                                           "mouse_camera_speed",
                                           "mouse_full_range",
-                                          "mouse_return"};
+                                          "mouse_return",
+                                          "keyboard_p2"};
 
 static const char *const dev_prefix[3] = {"kb.", "mouse.", "pad."};
 
 /* Every [input] key through get(path): the scalars, then each device's
-   targets (and the keyboard's walk keys). */
+   targets (and the keyboard's walk keys), then Yorda's keys ([input.kb2],
+   kb2.c: walk and every target). */
 static int apply_keys(IcoBindings *b, const char *(*get)(const void *, const char *),
                       const void *src)
 {
@@ -64,6 +66,14 @@ static int apply_keys(IcoBindings *b, const char *(*get)(const void *, const cha
             if (v != NULL && ico_bindings_set(b, key, v) != 0) {
                 bad = -1;
             }
+        }
+    }
+    for (k = -1; k < ICO_T_COUNT; k++) {
+        snprintf(key, sizeof(key), "kb2.%s", k < 0 ? "walk" : ico_target_name(k));
+        snprintf(path, sizeof(path), "input.%s", key);
+        v = get(src, path);
+        if (v != NULL && ico_bindings_set(b, key, v) != 0) {
+            bad = -1;
         }
     }
     return bad;
@@ -204,6 +214,30 @@ void ico_bindings_clear(IcoBindings *b, int target)
     memset(b->gp[target], 0, ICO_BIND_MAX);
 }
 
+/* A row of keys as config text: "W", "Up, Down", "none" */
+static void keys_text(const unsigned char *row, char *buf, size_t size)
+{
+    size_t n = 0;
+    int i;
+
+    buf[0] = '\0';
+    for (i = 0; i < ICO_BIND_MAX; i++) {
+        int w;
+
+        if (row[i] == 0) {
+            continue;
+        }
+        w = snprintf(buf + n, size - n, "%s%s", n > 0 ? ", " : "", ico_key_name(row[i]));
+        if (w < 0 || (size_t)w >= size - n) {
+            break;
+        }
+        n += (size_t)w;
+    }
+    if (n == 0) {
+        snprintf(buf, size, "none");
+    }
+}
+
 const char *ico_bindings_row_text(const IcoBindings *b, int kind, int target, char *buf,
                                   unsigned size)
 {
@@ -265,6 +299,27 @@ int ico_input_write_bindings(const IcoBindings *b)
             }
             n++;
         }
+    }
+    /* Yorda's keys (kb2.c): every row is empty by default, so a config
+       gains a line only for a row that holds a key or one the file names */
+    for (t = -1; t < ICO_T_COUNT; t++) {
+        snprintf(path, sizeof(path), "input.kb2.%s", t < 0 ? "walk" : ico_target_name(t));
+        keys_text(t < 0 ? b->walk2 : b->kb2[t], now, sizeof(now));
+        if (strcmp(now, "none") == 0 && ico_config_get_string(path, NULL) == NULL) {
+            continue;
+        }
+        if (ico_config_set_string(path, now) != 0) {
+            return -1;
+        }
+        n++;
+    }
+    /* the Keyboard for player 2 row */
+    if (b->keyboard_p2 != def.keyboard_p2 ||
+        ico_config_get_string("input.keyboard_p2", NULL) != NULL) {
+        if (ico_config_set_bool("input.keyboard_p2", b->keyboard_p2 != 0) != 0) {
+            return -1;
+        }
+        n++;
     }
     if (b->mouse_sens != def.mouse_sens ||
         ico_config_get_string("input.mouse_sensitivity", NULL) != NULL) {

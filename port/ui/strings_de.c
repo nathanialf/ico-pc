@@ -429,7 +429,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
         "Die Tasten in Menüs und im Fotomodus. Automatisch folgt dem zuletzt benutzten Controller.",
     [UI_STR_STICK_FIX_ALSO_NOTE] = "Auch unter Spiel.",
     [UI_STR_ACH_POPUPS_ALSO_NOTE] = "Auch unter Erfolge.",
-    [UI_STR_PLAYERS_NOTE] = "2: Ein zweiter Controller steuert Yorda.",
+    [UI_STR_PLAYERS_NOTE] =
+        "2: Ein zweiter Controller steuert Yorda, mit Tastatur für Spieler 2 auch die Tastatur.",
     [UI_STR_BUTTON_CONFIG_NOTE] =
         "Die Tasten-Konfiguration des Spiels, im Spielstand gespeichert. Sie gilt zusätzlich zur Tastenbelegung.",
     [UI_STR_OPT_TEXTURE_PACK] = "Texturpaket",
@@ -933,4 +934,13 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_DIFF_WORD_PERMADEATH] = "Permadeath",
     [UI_STR_DIFF_STATES_SAVE_LOCKED] =
         "Auf einer Permadeath-Reise lassen sich keine Spielzustände speichern.",
+    [UI_STR_OPT_KEYBOARD_P2] = "Tastatur für Spieler 2",
+    [UI_STR_KEYBOARD_P2_NOTE] =
+        "Mit Spieler 2: Die Tasten, die Yorda unter Tastenbelegung bekommt, steuern sie und nicht mehr Ico.",
+    [UI_STR_REMAP_PLAYER] = "Spieler",
+    [UI_STR_REMAP_P_ICO] = "Ico",
+    [UI_STR_REMAP_P_YORDA] = "Yorda",
+    [UI_STR_REMAP_PLAYER_NOTE] = "Links oder rechts: Icos Steuerung oder Yordas Tasten",
+    [UI_STR_REMAP_WALK] = "Gehen",
+    [UI_STR_REMAP_PRESS_KEY] = "Taste für Yorda drücken …",
 };
