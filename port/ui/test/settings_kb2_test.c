@@ -64,7 +64,14 @@ static void testRow(void)
         CHECK(b->keyboard_p2 == 0 &&
                   strcmp(ui_settings_value_text(UI_OPT_KEYBOARD_P2), ui_str(UI_STR_OFF)) == 0,
               "title %d: Off by default", title);
-        CHECK(noteStarting(UI_PAGE_CONTROLS, "With Players 2") >= 0, "title %d: its note", title);
+        /* its note, by string id: the other discs' runs show the menus in
+           their own language */
+        int noted = 0;
+        for (int i = 0; i < 40; i++) {
+            noted += ui_settings_page_note_str(UI_PAGE_CONTROLS, i) == UI_STR_KEYBOARD_P2_NOTE;
+        }
+        CHECK(noted == 1 && ui_settings_note_row_of(UI_PAGE_CONTROLS, UI_OPT_KEYBOARD_P2) >= 0,
+              "title %d: its note (%d)", title, noted);
         /* the last row before the Touch screen link and Back */
         const int circle = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_CIRCLE_BACK);
         CHECK(circle >= 0 &&

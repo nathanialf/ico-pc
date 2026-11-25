@@ -1809,7 +1809,11 @@ static void test_kb2(void)
     CHECK(d[6] == 128 && d[7] == 0); /* left stick up */
     CHECK(scePadRead(0, 0, d) == 32);
     CHECK(((((unsigned int)d[2] << 8) | d[3]) ^ 0xFFFFu) == 0 && d[6] == 128 && d[7] == 128);
-    /* on with nothing bound: port 1 stays empty */
+    /* on with nothing bound: port 1 stays empty (ico above became b's copy
+       for Ico's step: clear it again) */
+    ico = b;
+    ico_kb2_clear_all(&ico);
+    CHECK(ico.keyboard_p2 == 1 && ico_kb2_count(&ico) == 0);
     ico_input_set_gamepad_present(1, ico_kb2_port1_present(&ico, 0));
     CHECK(scePadGetState(1, 0) == 0 && scePadRead(1, 0, d) == 0);
     ico_input_set_gamepad_present(1, 0);
