@@ -34,12 +34,18 @@ run explain itself. [ARCHITECTURE.md](ARCHITECTURE.md) places this layer among t
 | `port/platform/clock.c`, `clock.h` | the wall clock behind `sceCdReadClock`; the EE timers T0 to T3 |
 | `port/platform/host_config.c`, `host_config.h` | the executable's folder, the user folder, portable mode, `ico-pc.ini`, the TOML reader and writer, SHA-1, message boxes, the log redirect |
 | `port/platform/host_fs.c`, `host_fs.h` | file calls on UTF-8 paths (wide calls on Windows), the folder walk and listing, a folder's removal with everything below it |
-| `port/platform/diag_host.c`, `diag_host.h` | crash handlers, heartbeat, watchdog, milestones, float faults, the summary line, `ico_log_limited` |
+| `port/platform/diag_host.c`, `diag_host.h` | crash handlers, heartbeat, watchdog, milestones, float faults, the summary line |
+| `port/platform/diag_bisect.c` | the loss bisect's second level: its state file and its steps (`ico_diag_loss_bisect2`) |
+| `port/platform/diag_os.c` | the process's and the device's memory (`ico_diag_process_memory`, `ico_diag_device_memory`, `ico_diag_memory_text`); Windows: the exception codes' names and a code module's name from its export table |
+| `port/platform/diag_log_limit.c` | the rate-limited lines (`ico_log_limited`) and their end-of-run summary |
+| `port/platform/diag_internal.h` | what `diag_host.c` shares with the three files above (not for the rest of the program) |
 | `port/platform/symmap.c`, `symmap.h` | the crash and watchdog reports' symbolizer: a GNU ld link map or an nm table (plain or gzip), no allocation |
 | `port/platform/report.c`, `report.h` | the report file of an abnormal end, `logs/report-<date>-<time>.zip`, no allocation |
 | `port/platform/trace_host.c`, `trace_host.h` | the Main tick count, the heartbeat's state line, the trace file |
 | `port/platform/assert_host.c` | newlib's `__assert` as the game calls it |
 | `port/platform/window_host.c`, `window_host.h` | the SDL3 window, the renderer device, the real-time pacing, the stats lines (window build) |
+| `port/platform/window_pictures.c`, `window_pictures.h` | F12's frame dump, Settings' picture for a bug report, an rc build's Share a bug report, photo mode's captures, a save state's picture (window build) |
+| `port/platform/window_pump.c`, `window_pump.h` | the event pump's long calls: SDL_PollEvent (and SDL_UpdateJoysticks on Windows) timed and marked as waits the system holds, the slow-pump lines, the system events' lines (window build) |
 | `port/platform/window_present.c`, `window_present.h` | the presentation loop: the pace after each step under the vsync lock or on the timer path, the one present it makes at a time, the state it shares with `window_host.c` (window build) |
 | `port/platform/render_thread.c`, `render_thread.h` | the render thread: the submit and the present of the pictures the game thread records, park and unpark, the drain, the heartbeat, `[dev] render_thread` ([The render thread](#the-render-thread); window build) |
 | `port/platform/frame_mailbox.c`, `frame_mailbox.h` | what the game thread and the render thread hand each other, free of SDL and locks (the latest frame, the lock grid, the last present, slot pins, the job queue and its handshake, park and quit, the heartbeat, the mode); `frame_mailbox_test` |
@@ -1888,7 +1894,7 @@ the game as loaded.
 Without a pause picture (none taken yet, the request dropped, the loaded slot without one, the
 write or the copy failed or still running) the slot's picture is the frame presented after the
 save, as before:
-`window_host.c` reads the DISPLAY target (`rd_read_display`) once `ico_state_wants_thumbnail` says
+`window_pictures.c` reads the DISPLAY target (`rd_read_display`) once `ico_state_wants_thumbnail` says
 so and hands it to `ico_state_thumbnail`, which box-filters it to the presentation box's shape
 (`rd_present_box_size`: DISPLAY has half the lines it is shown with) at most 960 wide and writes
 `slot<n>.png` on a thread of its own (the pause menu is in it). No picture within about two
@@ -2363,7 +2369,7 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   settings handler (`ui_settings_set_frame_dump_handler`, installed on every platform with the
   window) arms it, the pump runs `frame_dump` once the time has come, with the line `window: the
   picture for a bug report (Settings, 3 s after the press):` before F12's own
-  (`port/platform/window_host.c` (`report_picture_arm`, `report_picture_pump`)).
+  (`port/platform/window_pictures.c` (`report_picture_arm`, `report_picture_pump`)).
 - **Settings > Share a bug report** (Main, below it; an rc build on Android alone,
   `ICO_RC_TOOLS`, [BUILDING.md](../BUILDING.md#release-candidate-tools)): `share_report_arm` sets
   a flag and the pump's `share_report_pump`, on SDL's main thread, collects the files

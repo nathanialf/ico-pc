@@ -13,6 +13,9 @@ target_sources(ico_platform PRIVATE
     core_share.c
     cpu_keep.c
     diag_host.c
+    diag_bisect.c
+    diag_log_limit.c
+    diag_os.c
     exit_info.c
     fiber.c
     fps_counter.c
