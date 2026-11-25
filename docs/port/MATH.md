@@ -70,7 +70,7 @@ Built with `ICO_FPTRAP` (the `fptrap` CMake preset), the simulation mode also un
 divide-by-zero and invalid exceptions, so the first such operation stops the program at the
 instruction that raised it: SIGFPE on Linux, a structured exception on Windows
 (`port/platform/fpenv.c` (`ico_fpenv_sim_enter`); `CMakeLists.txt` (`ICO_FPTRAP_DEFINITION`)). The
-crash handlers report it like any other fault (`port/platform/diag_host.c` (`fatal_code`)). The
+crash handlers report it like any other fault (`port/platform/diag_os.c` (`fatal_code`)). The
 models below are written so that they raise nothing a branch would have skipped: `ps2_ftoi`
 brings every lane in range before its one conversion, because a vectorised convert raises
 invalid on all lanes (`port/math/ps2float.h` (`ps2_ftoi`)).

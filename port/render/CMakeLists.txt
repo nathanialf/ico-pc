@@ -64,12 +64,12 @@ target_link_libraries(texpack_disc_test PRIVATE ico_texpack_walk)
 
 # ico_bisect_plan: the loss bisect's second-level planner (rd_bisect_plan.h:
 # which draws of the lost pass the next step replays).  Pure C, built in
-# every configuration; the platform's state file (diag_host.c) and the
+# every configuration; the platform's state file (diag_bisect.c) and the
 # window's driver use it.
 add_library(ico_bisect_plan STATIC rd_bisect_plan.c)
 target_include_directories(ico_bisect_plan PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(ico_bisect_plan PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-# the platform's state file of the second level (diag_host.c)
+# the platform's state file of the second level (diag_bisect.c)
 target_link_libraries(ico_platform PUBLIC ico_bisect_plan)
 include(rd_passring.cmake) # ico_passring
 

@@ -346,6 +346,7 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.11.14-android", "v0.11.13-42-g0aaa7ac704");
     check_table3(&d, "v0.11.15-rc6-android", "v0.11.14-58-g5ccc7f8365");
     check_table3(&d, "v0.11.15-android", "v0.11.14-94-g5396fcfcd2");
+    check_table3(&d, "v0.11.16-android", "v0.11.15-68-g7164bbdf4e");
     /* no table: another platform's, an unknown commit, no index */
     CHECK(ico_legacy_find(dir_read, &d, "windows-x64", "v0.11.7-68-gaeb00e6100", found,
                           sizeof found) == 0,
