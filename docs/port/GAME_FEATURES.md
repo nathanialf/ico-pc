@@ -523,7 +523,9 @@ there and held into play fires nothing, and ends any mute. The reset also marks 
 Hold). Off, the hook returns 0 and leaves the stick as it is, tick for tick. R3 (pad bit `0x400`)
 has no use in normal play on any disc (only debug tools read it: `debug_DispSEInfo`, `Light.c`'s
 tool, `moveColTest.c`, the camera editor on pad 2 and stage 99's spider test); it still reaches
-the game as before. Remap controls' R3 row moves it; the touch overlay has no R3. Not covered: the
+the game as before. Remap controls' R3 row moves it; the touch overlay has an R3 button while the
+option is on (`port/input/touch_gate.c`; a tap is kept for one game read, `ico_input_tap_hold`,
+since the press is the level against the tick before, [INPUT.md](INPUT.md)). Not covered: the
 European discs' cutscene look-around (`camera-root.c`, the path camera with `debug_hand_camera`)
 uses the same two angles but is not reset. State: one FRESH save-state block, `camera_reset.state`
 (the last level and the mute). `camera_reset` (`port/game/test/camera_reset_test.c`) holds the
@@ -590,8 +592,9 @@ boy's look target, `camctrl`, layout object 4's root as R1 places it). The captu
 on the North American and 2001 discs is not stopped by the look (a target at priority 1 leaves
 `insertCamera_isEnable` true). L3 (pad bit `0x200`) is read in play only by debug code
 (`ACTDebugMove`, Developer > Free movement, and the Debug menu's camera, whose rules keep the look
-off; `motionViewer.c`; `moveColTest.c`); Remap controls' L3 row moves it; the touch overlay has no
-L3. State: one FRESH save-state block, `yorda_look.state` (the last level, the toggle, the stage,
+off; `motionViewer.c`; `moveColTest.c`); Remap controls' L3 row moves it; the touch overlay has an
+L3 button while the option is not Off (`port/input/touch_gate.c`, its taps kept for one game read as
+R3's). State: one FRESH save-state block, `yorda_look.state` (the last level, the toggle, the stage,
 the last answer). Log: `yorda look: looking at Yorda (<hold|toggle>, N this run)` when a look
 starts and `yorda look: the look ended (<why>)` when a toggle ends, the first 8 looks then every
 100th. `yorda_look` (`port/game/test/yorda_look_test.c`) holds the rules and the game's side with

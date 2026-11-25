@@ -15,11 +15,15 @@
  *   (e) a text too wide for any gap on the row: the corner;
  *   (f) the left stick's resting ring counts while it is drawn;
  *   (g) the controls not drawn at all (Hidden, Off, opacity 0): the corner
- *       inside the safe area all the same (ico_touch_fps_corner).
+ *       inside the safe area all the same (ico_touch_fps_corner);
+ *   (h) L3 and R3 on the screen (Look at Yorda and Camera reset on): the
+ *       default layout's place, as with them left out (both are clear of
+ *       the keys' row).
  * Nothing here draws or links the renderer.
  */
 #include <stdio.h>
 #include <string.h>
+#include "options.h"
 #include "touch.h"
 #include "touch_edit.h"
 #include "touch_gap.h"
@@ -237,6 +241,25 @@ static void test_no_room_and_stick(void)
     CHECK(ico_touch_fps_place(NULL, 0, 0, 1, 1, 1, &p.x0, &p.x1, &p.y0) == 0);
 }
 
+/* (h) */
+static void test_gate_on(void)
+{
+    IcoTouchEdits e;
+
+    ico_touch_edits_defaults(&e);
+    const IcoTouchLayout off = build(&e);
+    const Place a = ask(&off, 7.5f);
+
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 1);
+    const IcoTouchLayout on = build(&e);
+    const Place b = ask(&on, 7.5f);
+
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
+    CHECK(off.absent == ICO_TOUCH_GATED && on.absent == 0);
+    CHECK(on.button[ICO_TOUCH_B_L3].alpha == 1.0f && on.button[ICO_TOUCH_B_R3].alpha == 1.0f);
+    CHECK(a.ret == 2 && b.ret == a.ret && b.x0 == a.x0 && b.x1 == a.x1 && b.y0 == a.y0);
+}
+
 int main(void)
 {
     test_default();
@@ -244,6 +267,7 @@ int main(void)
     test_all_off();
     test_no_room_and_stick();
     test_safe_corner();
+    test_gate_on();
     if (failures) {
         fprintf(stderr, "touch_gap_test: %d failures\n", failures);
         return 1;

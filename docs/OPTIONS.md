@@ -476,7 +476,8 @@ A change takes effect the next time you start the game.
   letting it drift back slowly. A zoom you turned on with Zoom type
   **Toggle** ends too, and while you keep pushing the right stick the camera
   stays on Ico until you let go. You can give R3 to another key or button
-  under **Remap controls**. It shows from the title screen and the pause
+  under **Remap controls**; on a touch screen an R3 button appears above
+  Square while it is on. It shows from the title screen and the pause
   menu, on every disc, and is kept in the settings file. Save states load
   whichever way it is set.
 - **Look at Yorda** is **Off** (the game as it shipped), **Hold** or
@@ -490,10 +491,10 @@ A change takes effect the next time you start the game.
   already on the screen, and, when she is in another part of the castle,
   toward her wherever R1 would. Where the game keeps the camera still for a
   call, only Ico's head turns. You can give L3 to another key or button
-  under **Remap controls**; the touch screen has no L3 button, so it works
-  with a controller or a keyboard. It shows from the title screen and the pause
-  menu, on every disc, and is kept in the settings file. Save states load
-  whichever way it is set.
+  under **Remap controls**; on a touch screen an L3 button appears beside
+  the stick while it is on Hold or Toggle. It shows from the title screen
+  and the pause menu, on every disc, and is kept in the settings file. Save
+  states load whichever way it is set.
   [More about Look at Yorda](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse).
 - **Analogue stick fix** is the same switch as the one on the Gameplay
   page, shown here too so you find it with the other controls. Turn it on

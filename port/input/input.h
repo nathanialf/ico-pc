@@ -76,8 +76,25 @@ void ico_input_set_stick_fix(int on);
 int ico_input_stick_fix_enabled(void);
 void ico_input_set_mirror(int on);
 int ico_input_mirror(void);
+/* Short presses kept for the game (the touch screen's L3 and R3, which Look
+   at Yorda and Camera reset compare with the previous game tick, while a
+   touch tap may be held for one vsync only): the bits of mask held in
+   buttons now and not at the last call (once a vsync, after the touch
+   step) stay on port's live frame until the game's next read of that port
+   (scePadRead) has handed them out, so a press shorter than a tick still
+   reaches exactly one read. A press held past that read is the live pad's
+   from then on. ico_input_set_live(0) drops them; a script's frame never
+   carries them. The first 8 presses the hold alone carried to a read, then
+   every 100th, are logged ("input: short press 0x200 kept for the game's
+   next read (1 so far)"). */
+void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask);
+/* the presses kept for port now, and how many the hold alone carried to a
+   read since the start (tests) */
+unsigned int ico_input_tap_held(int port);
+unsigned long ico_input_tap_kept(void);
 /* The frame scePadRead hands out now: the script's if one is loaded, else
-   the live pad, else a centred, released frame. */
+   the live pad (with the presses ico_input_tap_hold keeps), else a
+   centred, released frame. */
 void ico_input_frame(IcoPadFrame *out);
 void ico_input_frame_for_port(int port, IcoPadFrame *out);
 /* The menus' button word (active high) out of a 32-byte libpad read buffer:

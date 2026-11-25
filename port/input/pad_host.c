@@ -70,11 +70,17 @@ static int s_press[ICO_INPUT_PLAYERS];
 static unsigned char s_align[ICO_INPUT_PLAYERS][6] = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
                                                       {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
 static unsigned short s_rumble_high[ICO_INPUT_PLAYERS], s_rumble_low[ICO_INPUT_PLAYERS];
+/* ico_input_tap_hold: the masked buttons at the last call, the presses kept
+   for the next read, and how many the hold alone carried to one */
+static unsigned int s_tap_prev[ICO_INPUT_PLAYERS], s_tap_held[ICO_INPUT_PLAYERS];
+static unsigned long s_tap_kept;
 
 void ico_input_set_live(int on)
 {
     s_live = on != 0;
     if (!s_live) {
+        memset(s_tap_prev, 0, sizeof(s_tap_prev));
+        memset(s_tap_held, 0, sizeof(s_tap_held));
         memset(s_vpad, 0, sizeof(s_vpad));
         s_gamepad_mask = 0;
         memset(s_rumble_high, 0, sizeof(s_rumble_high));
@@ -91,6 +97,40 @@ void ico_input_set_vpad_for_port(int port, const IcoVirtualPad *v)
 {
     if ((unsigned int)port < ICO_INPUT_PLAYERS && v != NULL) {
         s_vpad[port] = *v;
+    }
+}
+
+void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask)
+{
+    if ((unsigned int)port < ICO_INPUT_PLAYERS) {
+        s_tap_held[port] |= buttons & mask & ~s_tap_prev[port];
+        s_tap_prev[port] = buttons & mask;
+    }
+}
+
+unsigned int ico_input_tap_held(int port)
+{
+    return (unsigned int)port < ICO_INPUT_PLAYERS ? s_tap_held[port] : 0u;
+}
+
+unsigned long ico_input_tap_kept(void)
+{
+    return s_tap_kept;
+}
+
+/* the game has read port's frame: the kept presses are handed out; the
+   ones the live pad no longer held reached the read through the hold */
+static void tap_read(int port)
+{
+    const unsigned int alone = s_tap_held[port] & ~s_vpad[port].buttons;
+
+    s_tap_held[port] = 0;
+    if (alone != 0) {
+        s_tap_kept++;
+        if (s_tap_kept <= 8 || s_tap_kept % 100 == 0) {
+            fprintf(stderr, "input: short press %#x kept for the game's next read (%lu so far)\n",
+                    alone, s_tap_kept);
+        }
     }
 }
 
@@ -163,6 +203,7 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
         ico_pad_script_frame(out);
     } else if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS) {
         ico_input_vpad_to_frame(&s_vpad[port], ico_opt_stick_fix(), ico_opt_mirror(), out);
+        out->buttons |= s_tap_held[port];
     } else {
         memset(out, 0, sizeof(*out));
         out->lx = out->ly = out->rx = out->ry = ICO_PAD_STICK_CENTRE;
@@ -287,6 +328,9 @@ int scePadRead(int port, int slot, void *data)
         return 0;
     }
     ico_input_frame_for_port(port, &f);
+    if (s_live && !(port == 0 && ico_pad_script_active())) {
+        tap_read(port);
+    }
     /* what this tick read, for the pad recording (input_record.h) */
     if (port == 0) {
         ico_input_record_sample(ico_pad_script_tick(), &f);

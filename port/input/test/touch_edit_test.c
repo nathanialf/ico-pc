@@ -10,11 +10,13 @@
  * drag and snap, the refused drop, the overlap mask, pinch, the steppers,
  * All, the posture switch, the gamepad table, Undo, Done) and the
  * toolbar strip's spot (over the top row of controls by 2.5 q at most,
- * clear of every other) and the hint's.
+ * clear of every other) and the hint's; L3 and R3 left out of the editor
+ * while their settings are Off, their saved places kept.
  */
 #include <stdio.h>
 #include <string.h>
 #include "input.h"
+#include "options.h"
 #include "touch.h"
 #include "touch_edit.h"
 #include "touch_shapes.h"
@@ -158,6 +160,9 @@ static const char *layout_diff(const IcoTouchLayout *a, const IcoTouchLayout *b)
     if (a->editGen != b->editGen) {
         return "editGen";
     }
+    if (a->absent != b->absent) {
+        return "absent";
+    }
     return NULL;
 }
 
@@ -187,8 +192,12 @@ static void test_defaults(void)
             env.pxPerMm = ico_touch_px_per_mm(s->dpi);
             env.fold = s->fold;
             base = ico_touch_layout_env(s->w, s->h, s->insets, sz, &env);
+            /* L3 and R3 left out (their settings Off): alpha and active 0 */
+            CHECK(base.absent == ICO_TOUCH_GATED);
             for (z = 0; z < ICO_TOUCH_BUTTONS; z++) {
-                CHECK(base.button[z].alpha == 1.0f && base.button[z].active == 1);
+                const int out = ico_touch_zone_absent(&base, z);
+
+                CHECK(base.button[z].alpha == (out ? 0.0f : 1.0f) && base.button[z].active == !out);
             }
             CHECK(base.stickAlpha == 1.0f && base.lookAlpha == 1.0f && base.editGen == 0);
             CHECK(base.stickActive == 1 && base.lookActive == 1);
@@ -728,6 +737,10 @@ static void test_text_round_trip(void)
     CHECK(ico_touch_ctl_from_name("nope") == -1 && ico_touch_ctl_from_name(NULL) == -1);
     CHECK(strcmp(ico_touch_ctl_name(ICO_TOUCH_CTL_DPAD), "dpad") == 0);
     CHECK(strcmp(ico_touch_ctl_name(ICO_TOUCH_CTL_LOOK), "look") == 0);
+    CHECK(strcmp(ico_touch_ctl_name(ICO_TOUCH_CTL_L3), "l3") == 0 &&
+          strcmp(ico_touch_ctl_name(ICO_TOUCH_CTL_R3), "r3") == 0);
+    CHECK(ico_touch_ctl_zones(ICO_TOUCH_CTL_L3) == 1u << ICO_TOUCH_B_L3 &&
+          ico_touch_ctl_zones(ICO_TOUCH_CTL_R3) == 1u << ICO_TOUCH_B_R3);
     for (p = 0; p < ICO_TOUCH_POSTURES; p++) {
         CHECK(ico_touch_posture_from_name(ico_touch_posture_name(p)) == p);
     }
@@ -1228,14 +1241,20 @@ static void test_pinch_and_steppers(void)
         tap_key(&ed, ICO_TOUCH_ED_TB_OP_DN);
     }
     for (i = 0; i < ICO_TOUCH_CTL_COUNT; i++) {
-        CHECK(ed.work.ctl[0][i].alpha == 0.0f && ed.work.ctl[0][i].active == 0);
+        if (ICO_TOUCH_GATED & (1u << i)) {
+            /* L3 and R3, left out (their settings Off): All passes them by */
+            CHECK(!ed.work.ctl[0][i].set);
+        } else {
+            CHECK(ed.work.ctl[0][i].alpha == 0.0f && ed.work.ctl[0][i].active == 0);
+        }
         CHECK(ico_touch_ctl_state(&g_l, i) == ICO_TOUCH_OFF);
     }
     CHECK(ico_touch_menu_taps(&g_l));
     CHECK(!ico_touch_takes(&g_l, cx_of(&g_l, ICO_TOUCH_B_CROSS), cy_of(&g_l, ICO_TOUCH_B_CROSS)));
     CHECK(!ico_touch_takes(&g_l, g_l.stickHomeX, g_l.stickHomeY));
     ico_touch_edit_view(&ed, &g_l, &v);
-    CHECK(v.off == (1u << ICO_TOUCH_CTL_COUNT) - 1u && v.hidden == 0 && v.overlap == 0);
+    CHECK(v.off == (((1u << ICO_TOUCH_CTL_COUNT) - 1u) & ~ICO_TOUCH_GATED) && v.hidden == 0 &&
+          v.overlap == 0);
     tap_key(&ed, ICO_TOUCH_ED_TB_ALL);
     CHECK(ed.all == 0);
     ico_touch_edit_end(&ed, 0);
@@ -2380,6 +2399,8 @@ static IcoTouchRect box_of(const IcoTouchLayout *l, int ctl)
                                                   ICO_TOUCH_B_R2,
                                                   ICO_TOUCH_B_SELECT,
                                                   ICO_TOUCH_B_START,
+                                                  ICO_TOUCH_B_L3,
+                                                  ICO_TOUCH_B_R3,
                                                   -1,
                                                   -1};
     IcoTouchRect r;
@@ -2432,6 +2453,9 @@ static void test_size_300(void)
     unsigned si, ai;
     int p, k;
 
+    /* L3 and R3 on the screen (their settings on), so every control's
+       edit applies; back to the defaults at the end */
+    ico_touch_gate_set(ICO_YORDA_LOOK_TOGGLE, 1);
     CHECK(ICO_TOUCH_EDIT_SCALE_MAX == 3.0f && ICO_TOUCH_EDIT_SCALE_MIN == 0.7f);
     CHECK(ico_touch_edit_parse(&c, ICO_TOUCH_CTL_CROSS, "r20 b10 s3.00") == 0 && c.scale == 3.0f);
     CHECK(ico_touch_edit_parse(&c, ICO_TOUCH_CTL_CROSS, "r20 b10 s3.004") == 0 && c.scale == 3.0f);
@@ -2601,6 +2625,116 @@ static void test_size_300(void)
         check_inside(&g_l);
         ico_touch_edit_end(&ed, 0);
     }
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
+}
+
+/* L3 and R3 in the editor (touch_edit.c ctl_absent). With their settings
+   Off: no box to pick (a tap on L3's place selects nothing), R1 and L1
+   pass them by, All's steps leave their edits alone, the view has no box
+   or state for them, and Done keeps a saved L3 place as the file had it;
+   with the settings on, the layout shows L3 at that saved place and the
+   gamepad reaches both; a setting turned Off while L3 is selected drops
+   the selection. */
+static void test_gated_editor(void)
+{
+    IcoTouchEdits live, saved;
+    IcoTouchEditor ed;
+    IcoTouchEditView v;
+    IcoTouchLayout l;
+    float q, x, y;
+    int i;
+
+    reset_screen(1920, 1080, NULL);
+    ico_touch_edits_defaults(&live);
+    set_edit(&live, ICO_TOUCH_RULE_FULL, ICO_TOUCH_CTL_L3, "l20 b30 s1.20");
+    saved = live;
+
+    /* the settings Off (the defaults) */
+    ico_touch_edit_begin(&ed, &live, ICO_TOUCH_RULE_FULL);
+    etick(&ed, 0);
+    CHECK(g_l.absent == ICO_TOUCH_GATED);
+    q = g_l.unit;
+    /* L3 at its default place, not the saved one: the edit is not applied */
+    CHECK(near_(cx_of(&g_l, ICO_TOUCH_B_L3), g_l.region.x + 8.5f * q, 0.02f) &&
+          near_(cy_of(&g_l, ICO_TOUCH_B_L3), g_l.region.y + g_l.region.h - 10.5f * q, 0.02f));
+    ico_touch_edit_view(&ed, &g_l, &v);
+    CHECK(v.ctl[ICO_TOUCH_CTL_L3].w == 0.0f && v.ctl[ICO_TOUCH_CTL_R3].w == 0.0f);
+    CHECK(((v.off | v.hidden | v.overlap) & ICO_TOUCH_GATED) == 0);
+    CHECK(v.ctl[ICO_TOUCH_CTL_START].w > 0.0f && v.ctl[ICO_TOUCH_CTL_STICK].w > 0.0f);
+    x = cx_of(&g_l, ICO_TOUCH_B_L3);
+    y = cy_of(&g_l, ICO_TOUCH_B_L3);
+    tap(&ed, x, y);
+    etick(&ed, 0);
+    CHECK(ed.selected == -1);
+    x = cx_of(&g_l, ICO_TOUCH_B_R3);
+    y = cy_of(&g_l, ICO_TOUCH_B_R3);
+    tap(&ed, x, y);
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_LOOK); /* R3's place is the look pad's */
+    tap(&ed, 1000.0f, 900.0f);
+    etick(&ed, 0);
+    CHECK(ed.selected == -1);
+    /* R1 from the D-pad to Start (11 presses), then past L3 and R3 */
+    for (i = 0; i <= ICO_TOUCH_CTL_START; i++) {
+        etick(&ed, ICO_PAD_R1);
+        etick(&ed, 0);
+    }
+    CHECK(ed.selected == ICO_TOUCH_CTL_START);
+    etick(&ed, ICO_PAD_R1);
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_STICK);
+    etick(&ed, ICO_PAD_L1);
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_START);
+    /* All: size and opacity steps on every control on the screen */
+    tap_key(&ed, ICO_TOUCH_ED_TB_ALL);
+    CHECK(ed.all == 1);
+    tap_key(&ed, ICO_TOUCH_ED_TB_OP_DN);
+    size_step(&ed, 1);
+    CHECK(ed.work.ctl[0][ICO_TOUCH_CTL_CROSS].set &&
+          near_(ed.work.ctl[0][ICO_TOUCH_CTL_CROSS].alpha, 0.9f, 1e-5f));
+    CHECK(memcmp(&ed.work.ctl[0][ICO_TOUCH_CTL_L3], &saved.ctl[0][ICO_TOUCH_CTL_L3],
+                 sizeof(IcoTouchCtlEdit)) == 0);
+    CHECK(!ed.work.ctl[0][ICO_TOUCH_CTL_R3].set);
+    /* Done: the saved L3 place goes back to the live edits unchanged */
+    ico_touch_edit_end(&ed, 1);
+    CHECK(memcmp(&live.ctl[0][ICO_TOUCH_CTL_L3], &saved.ctl[0][ICO_TOUCH_CTL_L3],
+                 sizeof(IcoTouchCtlEdit)) == 0);
+    CHECK(!live.ctl[0][ICO_TOUCH_CTL_R3].set);
+
+    /* the settings on: L3 where the file put it, both reached by R1 */
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 1);
+    l = ico_touch_layout_edits(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM, NULL, &live);
+    CHECK(l.absent == 0 && l.button[ICO_TOUCH_B_L3].active == 1 &&
+          l.button[ICO_TOUCH_B_L3].alpha == 1.0f);
+    CHECK(near_(cx_of(&l, ICO_TOUCH_B_L3), 20.0f * q, 0.02f) &&
+          near_(cy_of(&l, ICO_TOUCH_B_L3), 1080.0f - 30.0f * q, 0.02f) &&
+          near_(l.button[ICO_TOUCH_B_L3].rect.w, 2.0f * 5.5f * 1.2f * q, 0.02f));
+    ico_touch_edit_begin(&ed, &live, ICO_TOUCH_RULE_FULL);
+    etick(&ed, 0);
+    for (i = 0; i <= ICO_TOUCH_CTL_START; i++) {
+        etick(&ed, ICO_PAD_R1);
+        etick(&ed, 0);
+    }
+    CHECK(ed.selected == ICO_TOUCH_CTL_START);
+    etick(&ed, ICO_PAD_R1);
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_L3);
+    etick(&ed, ICO_PAD_R1);
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_R3);
+    ico_touch_edit_view(&ed, &g_l, &v);
+    CHECK(v.ctl[ICO_TOUCH_CTL_L3].w > 0.0f && v.ctl[ICO_TOUCH_CTL_R3].w > 0.0f);
+    /* a tap on R3 picks it now */
+    tap(&ed, cx_of(&g_l, ICO_TOUCH_B_R3), cy_of(&g_l, ICO_TOUCH_B_R3));
+    etick(&ed, 0);
+    CHECK(ed.selected == ICO_TOUCH_CTL_R3);
+    /* Camera reset turned Off with R3 selected: nothing selected */
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 0);
+    etick(&ed, 0);
+    CHECK(ed.selected == -1 && g_l.absent == (1u << ICO_TOUCH_CTL_R3));
+    ico_touch_edit_end(&ed, 0);
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
 }
 
 int main(void)
@@ -2624,6 +2758,7 @@ int main(void)
     test_format_migration();
     test_hidden_off_editor();
     test_size_300();
+    test_gated_editor();
     if (failures != 0) {
         fprintf(stderr, "touch_edit_test: %d failure(s)\n", failures);
         return 1;

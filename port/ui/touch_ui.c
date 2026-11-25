@@ -162,7 +162,7 @@ static void ring(float cx, float cy, float r, float th, const uint8_t c[4])
 }
 
 /* The game's own picture for a zone (layout_ext.h LtExtGlyph), -1 for
-   the zones that have none: Up, Down, Start and Select are words. */
+   the zones that have none: Up, Down, Start, Select, L3 and R3 are words. */
 static int glyphOf(int zone)
 {
     switch (zone) {
@@ -211,6 +211,10 @@ static const char *labelOf(int zone)
         return "SELECT";
     case ICO_TOUCH_B_START:
         return "START";
+    case ICO_TOUCH_B_L3:
+        return ui_str(UI_STR_PAD_L3);
+    case ICO_TOUCH_B_R3:
+        return ui_str(UI_STR_PAD_R3);
     default:
         return NULL;
     }
@@ -361,8 +365,9 @@ static void drawButtons(const IcoTouchOverlay *o, float th)
 
         const float a = shownAlpha(o, b->alpha);
 
-        if (b->rect.w <= 0.0f || b->rect.h <= 0.0f || z <= ICO_TOUCH_B_RIGHT) {
-            continue;
+        if (b->rect.w <= 0.0f || b->rect.h <= 0.0f || z <= ICO_TOUCH_B_RIGHT ||
+            ico_touch_zone_absent(l, z)) {
+            continue; /* L3 / R3 with their setting Off: not even in the editor */
         }
         if (a < 0.0f) {
             /* Hidden or Off: only the editor shows where it is (Off dimmer) */
@@ -724,7 +729,8 @@ static void drawLabels(const RdOverlayCtx *ctx, const IcoTouchOverlay *o, uint32
                                : OFF_DIM);
         uint8_t c[4] = {0x80, 0x80, 0x80, 0};
 
-        if (name == NULL || b->rect.w <= 0.0f || b->rect.h <= 0.0f) {
+        if (name == NULL || b->rect.w <= 0.0f || b->rect.h <= 0.0f ||
+            ico_touch_zone_absent(&o->layout, z)) {
             continue;
         }
         c[3] = (uint8_t)(a > 128.0f ? 128.0f : a + 0.5f);
@@ -1045,8 +1051,8 @@ static const char *ctlName(int ctl)
     static const UiStrId kStr[ICO_TOUCH_CTL_COUNT] = {
         UI_STR_BTN_DPAD,     UI_STR_BTN_CROSS,  UI_STR_BTN_CIRCLE, UI_STR_BTN_SQUARE,
         UI_STR_BTN_TRIANGLE, UI_STR_NONE,       UI_STR_NONE,       UI_STR_NONE,
-        UI_STR_NONE,         UI_STR_BTN_SELECT, UI_STR_BTN_START,  UI_STR_TED_STICK,
-        UI_STR_TED_LOOK};
+        UI_STR_NONE,         UI_STR_BTN_SELECT, UI_STR_BTN_START,  UI_STR_PAD_L3,
+        UI_STR_PAD_R3,       UI_STR_TED_STICK,  UI_STR_TED_LOOK};
     static const char *const kShoulder[4] = {"R1", "L1", "L2", "R2"};
 
     if (ctl >= ICO_TOUCH_CTL_R1 && ctl <= ICO_TOUCH_CTL_R2) {

@@ -59,7 +59,10 @@
  * Hidden coming back at 10 %). Size and opacity steps act on the selected
  * control, or with All on every one; a Hidden or Off control stays
  * selectable (its box is the layout's, drawn dashed) so it can be brought
- * back. Every change pushes the work before it on the undo stack
+ * back. A control the layout leaves out (L3 or R3 with its setting Off,
+ * IcoTouchLayout.absent) is not in the editor at all: no box, no state in
+ * the view, passed over by L1/R1, All's steps and the nudge, its edit kept
+ * as it was (Reset still clears it, as it clears every control). Every change pushes the work before it on the undo stack
  * (8 deep, the oldest dropped); Undo pops. The look pad is outside the overlap and
  * refuse rules (it lies under buttons by design). A cancel (focus lost)
  * or a posture change drops a drag or pinch (the control back where the
@@ -72,8 +75,8 @@
 const float ico_touch_edit_grids[3] = {2.0f, 4.0f, 8.0f};
 
 static const char *const s_ctlNames[ICO_TOUCH_CTL_COUNT] = {
-    "dpad", "cross", "circle", "square", "triangle", "r1",  "l1",
-    "l2",   "r2",    "select", "start",  "stick",    "look"};
+    "dpad", "cross",  "circle", "square", "triangle", "r1",    "l1",  "l2",
+    "r2",   "select", "start",  "l3",     "r3",       "stick", "look"};
 static const char *const s_postureNames[ICO_TOUCH_POSTURES] = {"full", "split", "tabletop"};
 
 void ico_touch_edits_defaults(IcoTouchEdits *e)
@@ -148,6 +151,10 @@ unsigned int ico_touch_ctl_zones(int ctl)
         return 1u << ICO_TOUCH_B_SELECT;
     case ICO_TOUCH_CTL_START:
         return 1u << ICO_TOUCH_B_START;
+    case ICO_TOUCH_CTL_L3:
+        return 1u << ICO_TOUCH_B_L3;
+    case ICO_TOUCH_CTL_R3:
+        return 1u << ICO_TOUCH_B_R3;
     default:
         return 0;
     }
@@ -665,7 +672,16 @@ static int zone_of(int ctl)
 
 static int is_round(int ctl)
 {
-    return ctl >= ICO_TOUCH_CTL_CROSS && ctl <= ICO_TOUCH_CTL_R1;
+    return (ctl >= ICO_TOUCH_CTL_CROSS && ctl <= ICO_TOUCH_CTL_R1) || ctl == ICO_TOUCH_CTL_L3 ||
+           ctl == ICO_TOUCH_CTL_R3;
+}
+
+/* a control the layout leaves out (its setting Off, touch.h
+   ico_touch_gate_absent): no box to pick, no step or nudge reaches it, so
+   its edit stays as the file has it */
+static int ctl_absent(const IcoTouchLayout *l, int ctl)
+{
+    return ctl >= 0 && ctl < ICO_TOUCH_CTL_COUNT && (l->absent & (1u << ctl)) != 0;
 }
 
 /* each control's bounding box on l: the D-pad's cross, a round button's
@@ -993,19 +1009,21 @@ static void touched(IcoTouchEditor *ed)
     ed->lastChange = 1;
 }
 
-/* the controls a size or opacity step acts on: every one with All, else
-   the selected one */
-static int targets(const IcoTouchEditor *ed, int out[ICO_TOUCH_CTL_COUNT])
+/* the controls a size or opacity step acts on: every one on l with All,
+   else the selected one (none left out) */
+static int targets(const IcoTouchEditor *ed, const IcoTouchLayout *l, int out[ICO_TOUCH_CTL_COUNT])
 {
-    int i;
+    int i, n = 0;
 
     if (ed->all) {
         for (i = 0; i < ICO_TOUCH_CTL_COUNT; i++) {
-            out[i] = i;
+            if (!ctl_absent(l, i)) {
+                out[n++] = i;
+            }
         }
-        return ICO_TOUCH_CTL_COUNT;
+        return n;
     }
-    if (ed->selected >= 0 && ed->selected < ICO_TOUCH_CTL_COUNT) {
+    if (ed->selected >= 0 && ed->selected < ICO_TOUCH_CTL_COUNT && !ctl_absent(l, ed->selected)) {
         out[0] = ed->selected;
         return 1;
     }
@@ -1017,7 +1035,7 @@ static void step_size(IcoTouchEditor *ed, const IcoTouchLayout *l, int dir)
     IcoTouchEdits next = ed->work;
     const long lo = round_l(ICO_TOUCH_EDIT_SCALE_MIN * 100.0f),
                hi = round_l(ICO_TOUCH_EDIT_SCALE_MAX * 100.0f);
-    int t[ICO_TOUCH_CTL_COUNT], n = targets(ed, t), i;
+    int t[ICO_TOUCH_CTL_COUNT], n = targets(ed, l, t), i;
 
     for (i = 0; i < n; i++) {
         IcoTouchCtlEdit *c = &next.ctl[ed->rule][t[i]];
@@ -1066,7 +1084,7 @@ static void alpha_step(IcoTouchCtlEdit *c, int dir)
 static void step_alpha(IcoTouchEditor *ed, const IcoTouchLayout *l, int dir)
 {
     IcoTouchEdits next = ed->work;
-    int t[ICO_TOUCH_CTL_COUNT], n = targets(ed, t), i;
+    int t[ICO_TOUCH_CTL_COUNT], n = targets(ed, l, t), i;
 
     for (i = 0; i < n; i++) {
         IcoTouchCtlEdit *c = &next.ctl[ed->rule][t[i]];
@@ -1087,7 +1105,7 @@ static void nudge(IcoTouchEditor *ed, const IcoTouchLayout *l, int sx, int sy)
     const IcoTouchRect band = ico_touch_clamp_band(l);
     float cx, cy, w, h, nx, ny;
 
-    if (ctl < 0 || ctl >= ICO_TOUCH_CTL_COUNT || !(l->unit > 0.0f)) {
+    if (ctl < 0 || ctl >= ICO_TOUCH_CTL_COUNT || ctl_absent(l, ctl) || !(l->unit > 0.0f)) {
         return;
     }
     ensure_set(&next, ed->rule, l, ctl);
@@ -1511,11 +1529,22 @@ static int handle_pad(IcoTouchEditor *ed, const IcoTouchLayout *l, unsigned int 
     if (pressed & ICO_PAD_SELECT) {
         pop_undo(ed);
     }
-    if (pressed & ICO_PAD_R1) {
-        ed->selected = ed->selected < 0 ? 0 : (ed->selected + 1) % ICO_TOUCH_CTL_COUNT;
-    }
-    if (pressed & ICO_PAD_L1) {
-        ed->selected = ed->selected <= 0 ? ICO_TOUCH_CTL_COUNT - 1 : ed->selected - 1;
+    if (pressed & (ICO_PAD_R1 | ICO_PAD_L1)) {
+        /* the next (R1) or previous (L1) control on the layout: one left
+           out is passed over */
+        const int dir = (pressed & ICO_PAD_R1) ? 1 : -1;
+        int i;
+
+        for (i = 0; i < ICO_TOUCH_CTL_COUNT; i++) {
+            if (dir > 0) {
+                ed->selected = ed->selected < 0 ? 0 : (ed->selected + 1) % ICO_TOUCH_CTL_COUNT;
+            } else {
+                ed->selected = ed->selected <= 0 ? ICO_TOUCH_CTL_COUNT - 1 : ed->selected - 1;
+            }
+            if (!ctl_absent(l, ed->selected)) {
+                break;
+            }
+        }
     }
     if (pressed & ICO_PAD_L2) {
         step_size(ed, l, -1);
@@ -1570,7 +1599,10 @@ int ico_touch_edit_tick(IcoTouchEditor *ed, const IcoTouchLayout *l, unsigned in
     wasChange = ed->lastChange;
     ed->lastChange = 0;
     for (i = 0; i < ICO_TOUCH_CTL_COUNT; i++) {
-        ed->ctl[i] = ctl_box(l, i);
+        ed->ctl[i] = ctl_absent(l, i) ? mkrect(0.0f, 0.0f, 0.0f, 0.0f) : ctl_box(l, i);
+    }
+    if (ctl_absent(l, ed->selected)) {
+        ed->selected = -1; /* its setting went Off */
     }
     ico_touch_edit_toolbar(l, ed->tb, ed->confirm);
     if (l->rule != ed->rule) {
@@ -1636,6 +1668,9 @@ void ico_touch_edit_view(const IcoTouchEditor *ed, const IcoTouchLayout *l, IcoT
     out->grid = ed->work.grid;
     out->overlap = overlap_mask(l);
     for (i = 0; i < ICO_TOUCH_CTL_COUNT; i++) {
+        if (ctl_absent(l, i)) {
+            continue; /* not on the layout: no box, no state */
+        }
         out->ctl[i] = ctl_box(l, i);
         switch (ico_touch_ctl_state(l, i)) {
         case ICO_TOUCH_HIDDEN:

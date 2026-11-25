@@ -79,7 +79,8 @@ static void test_unchanged(void)
     CHECK(ico_touch_scene_alpha(&l, &f, SCENES, 0, 5 * S) == 0.0f);
     CHECK(memcmp(&l, &ref, sizeof(l)) == 0);
     for (i = 0; i < ICO_TOUCH_BUTTONS; i++) {
-        CHECK(l.button[i].alpha == 1.0f);
+        /* L3 and R3 left out (their settings Off): 0 */
+        CHECK(l.button[i].alpha == (ico_touch_zone_absent(&l, i) ? 0.0f : 1.0f));
     }
 }
 
@@ -144,7 +145,8 @@ static void test_fade(void)
     l = ref;
     CHECK(ico_touch_scene_alpha(&l, &f, SCENES, 0, S + 2000 * MS + 300 * MS) == 0.0f);
     for (i = 0; i < ICO_TOUCH_BUTTONS; i++) {
-        CHECK(l.button[i].alpha == 1.0f);
+        /* L3 and R3 left out (their settings Off): 0 */
+        CHECK(l.button[i].alpha == (ico_touch_zone_absent(&l, i) ? 0.0f : 1.0f));
     }
     /* leaving the mode mid-scene fades back in too */
     l = ref;

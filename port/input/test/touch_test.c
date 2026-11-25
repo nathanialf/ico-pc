@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "input.h"
+#include "options.h"
 #include "pointer.h"
 #include "touch.h"
 #include "touch_eaten.h"
@@ -246,7 +247,7 @@ static void check_layout_common(const IcoTouchLayout *l)
             }
         }
     }
-    CHECK(bits == 0xF9FFu); /* everything but L3 and R3 */
+    CHECK(bits == 0xFFFFu); /* every button, L3 and R3 too (in place when left out) */
     CHECK(b[ICO_TOUCH_B_CROSS].round && b[ICO_TOUCH_B_R1].round && !b[ICO_TOUCH_B_UP].round &&
           !b[ICO_TOUCH_B_R2].round);
     CHECK(rect_inside(R, &l->safeRect));
@@ -320,12 +321,12 @@ static void check_layout_common(const IcoTouchLayout *l)
     CHECK(near_(bottom_of(&l->stickArea), bottom_of(R), 0.01f));
 
     if (l->rule == ICO_TOUCH_RULE_SPLIT) {
-        static const int left[] = {ICO_TOUCH_B_L1,    ICO_TOUCH_B_L2,   ICO_TOUCH_B_UP,
-                                   ICO_TOUCH_B_DOWN,  ICO_TOUCH_B_LEFT, ICO_TOUCH_B_RIGHT,
-                                   ICO_TOUCH_B_SELECT};
-        static const int right[] = {ICO_TOUCH_B_R1,      ICO_TOUCH_B_R2,     ICO_TOUCH_B_START,
-                                    ICO_TOUCH_B_CROSS,   ICO_TOUCH_B_CIRCLE, ICO_TOUCH_B_SQUARE,
-                                    ICO_TOUCH_B_TRIANGLE};
+        static const int left[] = {ICO_TOUCH_B_L1,     ICO_TOUCH_B_L2,   ICO_TOUCH_B_UP,
+                                   ICO_TOUCH_B_DOWN,   ICO_TOUCH_B_LEFT, ICO_TOUCH_B_RIGHT,
+                                   ICO_TOUCH_B_SELECT, ICO_TOUCH_B_L3};
+        static const int right[] = {ICO_TOUCH_B_R1,       ICO_TOUCH_B_R2,     ICO_TOUCH_B_START,
+                                    ICO_TOUCH_B_CROSS,    ICO_TOUCH_B_CIRCLE, ICO_TOUCH_B_SQUARE,
+                                    ICO_TOUCH_B_TRIANGLE, ICO_TOUCH_B_R3};
 
         for (i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++) {
             CHECK(right_of(&b[left[i]].rect) <= hx0 + 0.01f);
@@ -392,6 +393,13 @@ static IcoTouchEnv env_of(float dpi, int orientation, int half, int sep, float x
     return e;
 }
 
+/* Look at Yorda (L3's setting: Hold when on) and Camera reset (R3's) for
+   the layouts built next (touch_gate.c reads them at each build) */
+static void gate_on(int l3, int r3)
+{
+    ico_touch_gate_set(l3 ? ICO_YORDA_LOOK_HOLD : ICO_YORDA_LOOK_OFF, r3);
+}
+
 static void test_layouts(void)
 {
     const float k420 = 420.0f / 25.4f;
@@ -409,12 +417,14 @@ static void test_layouts(void)
                 CHECK(0);
             }
             check_layout_common(&l);
-            /* the defaults: full strength everywhere, no edits */
+            /* the defaults: full strength everywhere, no edits; L3 and R3
+               left out (their settings are Off by default) */
             {
                 int z;
 
+                CHECK(l.absent == ICO_TOUCH_GATED);
                 for (z = 0; z < ICO_TOUCH_BUTTONS; z++) {
-                    CHECK(l.button[z].alpha == 1.0f);
+                    CHECK(l.button[z].alpha == (ico_touch_zone_absent(&l, z) ? 0.0f : 1.0f));
                 }
                 CHECK(l.stickAlpha == 1.0f && l.lookAlpha == 1.0f && l.editGen == 0);
             }
@@ -760,13 +770,16 @@ static void test_buttons(void)
     CHECK(free_point(&l, gap_area(&l), &gx, &gy)); /* no zone */
     CHECK(look_point(&l, &px, &py));               /* the look pad */
 
-    /* every button by its centre */
+    /* every button by its centre (L3 and R3, left out by default, press
+       nothing: their places are the stick's area and the look pad's) */
     for (z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+        const unsigned int want = ico_touch_zone_absent(&l, z) ? 0u : l.button[z].pad;
+
         centre_of(&l, z, &x, &y);
         ev(&t, 1, x, y, ICO_TOUCH_DOWN, 1 * S);
         v = step(&t, 1 * S);
-        CHECK(v.buttons == l.button[z].pad);
-        CHECK(v.menu_buttons == l.button[z].pad); /* the glyphs are positions */
+        CHECK(v.buttons == want);
+        CHECK(v.menu_buttons == want); /* the glyphs are positions */
         ev(&t, 1, x, y, ICO_TOUCH_UP, 1 * S);
         CHECK(step(&t, 1 * S).buttons == 0);
     }
@@ -1314,10 +1327,12 @@ static void test_hidden_off(void)
                 {ICO_TOUCH_CTL_R2, "r2"},
                 {ICO_TOUCH_CTL_SELECT, "select"},
                 {ICO_TOUCH_CTL_START, "start"},
+                {ICO_TOUCH_CTL_L3, "l3"},
+                {ICO_TOUCH_CTL_R3, "r3"},
                 {ICO_TOUCH_CTL_STICK, "stick"},
                 {ICO_TOUCH_CTL_LOOK, "look"}};
 
-    const IcoTouchLayout base = ico_touch_layout(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+    IcoTouchLayout base;
     IcoTouchEdits e;
     IcoTouchLayout l;
     IcoTouchState t;
@@ -1326,6 +1341,11 @@ static void test_hidden_off(void)
     unsigned i;
     int k;
 
+    /* L3 and R3 on the screen (their settings on), so every control of the
+       list can be Hidden and Off; back to the defaults at the end */
+    gate_on(1, 1);
+    base = ico_touch_layout(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+    CHECK(sizeof(kAll) / sizeof(kAll[0]) == ICO_TOUCH_CTL_COUNT && base.absent == 0);
     for (k = 0; k < ICO_TOUCH_CTL_COUNT; k++) {
         CHECK(ico_touch_ctl_state(&base, k) == ICO_TOUCH_SHOWN);
     }
@@ -1405,6 +1425,7 @@ static void test_hidden_off(void)
         l = ico_touch_layout_edits(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM, NULL, &e);
         CHECK(ico_touch_ctl_state(&l, kAll[i].ctl) == ICO_TOUCH_HIDDEN && !ico_touch_menu_taps(&l));
     }
+    gate_on(0, 0);
 }
 
 /* The menus' tap click on a 2340 x 1080 phone at 420 dpi with the disc's
@@ -1633,6 +1654,253 @@ static void test_menu_tap_eaten(void)
     CHECK(!e.on);
 }
 
+/* L3 and R3 (touch_gate.c): left out with their settings Off, on the screen
+   with them on, and nothing else moves. Over the shape table at every size
+   (FULL, SPLIT and TABLETOP among them): the gate off and on give the same
+   layout to the byte but L3's and R3's alpha and active and the absent
+   mask, so the other 14 zones, the areas, the unit and the rule are
+   unchanged, and the gate-off layout is the one the tests above pin; on,
+   L3 and R3 pass every gap rule; each setting brings its own button only. */
+static void test_gate_layouts(void)
+{
+    static const int kYorda[3] = {ICO_YORDA_LOOK_OFF, ICO_YORDA_LOOK_HOLD, ICO_YORDA_LOOK_TOGGLE};
+    unsigned int rules = 0;
+    int r, sz, y, c;
+
+    /* the one function: L3 out while Look at Yorda is Off, R3 while Camera
+       reset is Off */
+    for (y = 0; y < 3; y++) {
+        for (c = 0; c < 2; c++) {
+            const unsigned int want =
+                (kYorda[y] == ICO_YORDA_LOOK_OFF ? 1u << ICO_TOUCH_CTL_L3 : 0u) |
+                (c == 0 ? 1u << ICO_TOUCH_CTL_R3 : 0u);
+
+            ico_touch_gate_set(kYorda[y], c);
+            CHECK(ico_touch_gate_absent() == want);
+            CHECK(ico_touch_layout(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM).absent == want);
+        }
+    }
+    gate_on(0, 0);
+    CHECK(ico_touch_gate_absent() == ICO_TOUCH_GATED);
+
+    for (r = 0; r < SHAPE_COUNT; r++) {
+        for (sz = 0; sz < 3; sz++) {
+            IcoTouchLayout off, on, mixed;
+            int z;
+
+            gate_on(0, 0);
+            off = shape_layout(&s_shapes[r], sz);
+            gate_on(1, 1);
+            on = shape_layout(&s_shapes[r], sz);
+            gate_on(0, 0);
+            rules |= 1u << on.rule;
+            CHECK(off.absent == ICO_TOUCH_GATED && on.absent == 0);
+            CHECK(off.rule == on.rule && off.unit == on.unit);
+            for (z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+                const IcoTouchButton *a = &off.button[z], *b = &on.button[z];
+
+                CHECK(memcmp(&a->rect, &b->rect, sizeof(a->rect)) == 0 && a->round == b->round &&
+                      a->pad == b->pad && b->alpha == 1.0f && b->active == 1);
+                if (z == ICO_TOUCH_B_L3 || z == ICO_TOUCH_B_R3) {
+                    CHECK(a->alpha == 0.0f && a->active == 0 && a->round);
+                    CHECK(ico_touch_zone_absent(&off, z) && !ico_touch_zone_absent(&on, z));
+                } else {
+                    CHECK(memcmp(a, b, sizeof(*a)) == 0);
+                    CHECK(!ico_touch_zone_absent(&off, z));
+                }
+            }
+            /* the off layout with the two buttons and the mask from the on
+               one is the on one to the byte */
+            memcpy(&mixed, &off, sizeof(mixed));
+            memcpy(&mixed.button[ICO_TOUCH_B_L3], &on.button[ICO_TOUCH_B_L3],
+                   sizeof(mixed.button[0]));
+            memcpy(&mixed.button[ICO_TOUCH_B_R3], &on.button[ICO_TOUCH_B_R3],
+                   sizeof(mixed.button[0]));
+            mixed.absent = on.absent;
+            CHECK(memcmp(&mixed, &on, sizeof(on)) == 0);
+            CHECK(ico_touch_ctl_state(&off, ICO_TOUCH_CTL_L3) == ICO_TOUCH_OFF &&
+                  ico_touch_ctl_state(&off, ICO_TOUCH_CTL_R3) == ICO_TOUCH_OFF);
+            CHECK(ico_touch_ctl_state(&on, ICO_TOUCH_CTL_L3) == ICO_TOUCH_SHOWN &&
+                  ico_touch_ctl_state(&on, ICO_TOUCH_CTL_R3) == ICO_TOUCH_SHOWN);
+            /* on: L3 in the stick's area, R3 on the look pad, every rule
+               of the layout kept */
+            check_layout_common(&on);
+            CHECK(rect_inside(&on.button[ICO_TOUCH_B_L3].rect, &on.stickArea));
+            CHECK(rect_inside(&on.button[ICO_TOUCH_B_R3].rect, &on.lookArea));
+        }
+    }
+    CHECK(rules == ((1u << ICO_TOUCH_RULE_FULL) | (1u << ICO_TOUCH_RULE_SPLIT) |
+                    (1u << ICO_TOUCH_RULE_TABLETOP)));
+}
+
+/* L3 and R3 under a finger: pressed with the gate on (one setting each),
+   with it off the finger is the stick's (L3's place) or the look pad's
+   (R3's), as before the buttons existed; in Always, Start only in scenes
+   both fade with the other controls that lack Start */
+static void test_gate_presses(void)
+{
+    IcoTouchLayout l;
+    IcoTouchState t;
+    IcoVirtualPad v;
+    IcoTouchSceneFade f;
+    float lx, ly, rx, ry;
+    int on;
+
+    for (on = 0; on < 2; on++) {
+        gate_on(on, on);
+        l = ico_touch_layout(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+        g_l = &l;
+        centre_of(&l, ICO_TOUCH_B_L3, &lx, &ly);
+        centre_of(&l, ICO_TOUCH_B_R3, &rx, &ry);
+        CHECK(in_area(&l.stickArea, lx, ly) && in_area(&l.lookArea, rx, ry));
+        memset(&t, 0, sizeof(t));
+        ico_touch_reset(&t, 1 * S);
+        ev(&t, 1, lx, ly, ICO_TOUCH_DOWN, 1 * S);
+        v = step(&t, 1 * S);
+        CHECK(v.buttons == (on ? (unsigned int)ICO_PAD_L3 : 0u) && t.stickActive == !on);
+        CHECK(ico_touch_pressed_pad(&t, &l) == (on ? (unsigned int)ICO_PAD_L3 : 0u));
+        ev(&t, 2, rx, ry, ICO_TOUCH_DOWN, 1 * S);
+        v = step(&t, 1 * S);
+        CHECK(v.buttons == (on ? (unsigned int)(ICO_PAD_L3 | ICO_PAD_R3) : 0u) &&
+              t.lookActive == !on);
+        ev(&t, 1, lx, ly, ICO_TOUCH_UP, 1 * S);
+        ev(&t, 2, rx, ry, ICO_TOUCH_UP, 1 * S);
+        CHECK(step(&t, 1 * S).buttons == 0);
+        CHECK(ico_touch_takes(&l, lx, ly) && ico_touch_takes(&l, rx, ry)); /* areas or buttons */
+        /* a scene in Always, Start only in scenes: faded with the others */
+        memset(&f, 0, sizeof(f));
+        ico_touch_scene_alpha(&l, &f, ICO_TOUCH_MODE_ALWAYS_SCENES, 1, 1 * S);
+        CHECK(l.button[ICO_TOUCH_B_L3].alpha == 0.0f && l.button[ICO_TOUCH_B_R3].alpha == 0.0f &&
+              l.button[ICO_TOUCH_B_START].alpha == 1.0f);
+    }
+    gate_on(0, 0);
+}
+
+int scePadRead(int port, int slot, void *data); /* pad_host.c, port/compat/libpad.h */
+
+/* the game's read of port 0: whether the logical word holds bit */
+static int game_reads(unsigned int bit)
+{
+    unsigned char d[32];
+    unsigned int word;
+
+    CHECK(scePadRead(0, 0, d) == 32);
+    word = ~(((unsigned int)d[2] << 8) | d[3]) & 0xFFFFu;
+    return (word & bit) != 0;
+}
+
+/* One run on the clock of 600ths of a second: the display's vsync every 5
+   (120 Hz: the touch step, the pad set, the hold as input_sdl.c touch_step
+   makes them), the game's read every `period` from `phase` (12: 50 Hz, 10:
+   60 Hz), a vsync and a read at the same instant in that order.  A finger
+   goes down on zone z just before the step at 600; steps 1 lifts it before
+   that same step (the mapper's tap, held for that one step), steps n > 1
+   just before the step n vsyncs later (held for the n steps 600 ..
+   600 + 5 (n - 1)).
+   Returns the reads that saw bit; *held the steps whose pad had it. */
+static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period, int phase,
+                   int hold, int steps, int *held)
+{
+    IcoTouchState t;
+    IcoVirtualPad v;
+    float x, y;
+    int u, seen = 0;
+
+    g_l = l;
+    memset(&t, 0, sizeof(t));
+    ico_touch_reset(&t, 1 * S);
+    ico_input_set_live(0); /* nothing kept from the last run */
+    ico_input_set_live(1);
+    centre_of(l, z, &x, &y);
+    *held = 0;
+    for (u = 0; u < 1200; u++) {
+        const uint64_t now = 1 * S + (uint64_t)u * (S / 600);
+
+        if (u % 5 == 0) {
+            int merged;
+
+            if (u == 600) {
+                ev(&t, 1, x, y, ICO_TOUCH_DOWN, now);
+            }
+            if (u == (steps == 1 ? 600 : 600 + 5 * steps)) {
+                /* steps 1: down and up between two steps, the mapper's tap;
+                   else a lift before the step after the last held one */
+                ev(&t, 1, x, y, ICO_TOUCH_UP, now);
+            }
+            memset(&v, 0, sizeof(v));
+            merged = ico_touch_update(&t, l, ICO_TOUCH_MODE_ALWAYS, 0, &v, now);
+            *held += (v.buttons & bit) != 0;
+            ico_input_set_vpad(&v);
+            if (hold) {
+                ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&t, l) : 0u,
+                                   ICO_PAD_L3 | ICO_PAD_R3);
+            }
+        }
+        if (u >= phase && (u - phase) % period == 0) {
+            seen += game_reads(bit);
+        }
+    }
+    ico_input_set_live(0);
+    return seen;
+}
+
+/* A touch tap of L3 or R3 held for one vsync reaches exactly one game
+   read (input.h ico_input_tap_hold), at game rates of 50 and 60 Hz on a
+   120 Hz display, at every phase of the read against the vsync: without
+   the hold some phases miss it (the path matters), with it none does and
+   none sees it twice; the reads the hold alone carried are counted. A
+   press held 30 vsyncs is read as it was without the hold (the live pad's
+   from the first read on). With the gate off the tap presses nothing. */
+static void test_tap_hold(void)
+{
+    static const int kPeriod[2] = {12, 10};
+    static const int kZone[2] = {ICO_TOUCH_B_L3, ICO_TOUCH_B_R3};
+    static const unsigned int kBit[2] = {ICO_PAD_L3, ICO_PAD_R3};
+    IcoTouchLayout l;
+    int p, k, phase, held, missed = 0;
+    unsigned long kept0;
+
+    gate_on(1, 1);
+    l = ico_touch_layout(2340, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+    for (p = 0; p < 2; p++) {
+        for (k = 0; k < 2; k++) {
+            int lost = 0;
+
+            for (phase = 0; phase < kPeriod[p]; phase++) {
+                const int bare = tap_run(&l, kZone[k], kBit[k], kPeriod[p], phase, 0, 1, &held);
+                int kept;
+
+                CHECK(held == 1 && bare <= 1);
+                lost += bare == 0;
+                kept0 = ico_input_tap_kept();
+                kept = tap_run(&l, kZone[k], kBit[k], kPeriod[p], phase, 1, 1, &held);
+                if (kept != 1) {
+                    fprintf(stderr, "  tap hold: period %d zone %d phase %d: %d reads\n",
+                            kPeriod[p], kZone[k], phase, kept);
+                    CHECK(0);
+                }
+                CHECK(held == 1);
+                /* the hold alone carried it exactly where the bare run lost it */
+                CHECK(ico_input_tap_kept() - kept0 == (bare == 0 ? 1ul : 0ul));
+                /* held 30 vsyncs: read as without the hold */
+                kept = tap_run(&l, kZone[k], kBit[k], kPeriod[p], phase, 1, 30, &held);
+                CHECK(held == 30 && kept >= 1);
+                CHECK(kept == tap_run(&l, kZone[k], kBit[k], kPeriod[p], phase, 0, 30, &held));
+                CHECK(held == 30);
+            }
+            /* 50 Hz: 7 of the 12 phases put no read inside the tap's
+               vsync; 60 Hz: 5 of the 10 */
+            CHECK(lost == (kPeriod[p] == 12 ? 7 : 5));
+            missed += lost;
+        }
+    }
+    CHECK(missed > 0);
+    /* the gate off: L3's place is the stick's, nothing to read */
+    gate_on(0, 0);
+    l = ico_touch_layout(2340, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+    CHECK(tap_run(&l, ICO_TOUCH_B_L3, ICO_PAD_L3, 10, 0, 1, 1, &held) == 0 && held == 0);
+}
+
 int main(void)
 {
     test_menu_tap_eaten();
@@ -1649,6 +1917,9 @@ int main(void)
     test_hidden_off();
     test_menu_tap_areas();
     test_menu_tap_cover();
+    test_gate_layouts();
+    test_gate_presses();
+    test_tap_hold();
     if (failures != 0) {
         fprintf(stderr, "touch_test: %d failure(s)\n", failures);
         return 1;

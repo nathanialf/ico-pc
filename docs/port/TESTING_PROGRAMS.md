@@ -610,7 +610,7 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 
 - `input_record_test.c`: the pad recording's format, round trip through the script reader, the
   change-only rule and the sample point (`input_record`).
-- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`) (`input`).
+- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`), an old `[touch]` file kept byte for byte (`input`).
   [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (F6's
   tap: the play layout only, not a scene) (`input`).
 - `mouse_camera_test.c`: the mouse camera's speed and range for the hand camera (`mouse_camera`).
@@ -623,7 +623,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   taps only with the D-pad, Cross or Circle Off; `test_menu_tap_areas` on a 2340 x 1080 phone at
   420 dpi: with the disc's confirm (Cross, or Circle) Off a point in the look pad's area and one in
   the stick's area are taken by the mapper but do not block the menus' click, the stick's does
-  while the confirm works (the D-pad Off), and a working or Hidden button always blocks (`touch`).
+  while the confirm works (the D-pad Off), and a working or Hidden button always blocks; L3 and R3, a tap
+  reaching one game read (`touch`).
 - `touch_scene_test.c`: Touch controls "Always, Start only in scenes" (`touch.c`
   `ico_touch_scene_alpha`, [INPUT.md](INPUT.md)): the other modes and a scene-free fourth mode
   leave every alpha, the scene fades every control without the Start bit (D-pad, faces, shoulders,
@@ -647,7 +648,7 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   inset on the left or the right edge a 300 % D-pad, stick, Cross or Select anchored on either
   side kept on its own side of the fold, the D-pad and stick marked `fitted` (`test_size_300`),
   and the toolbar clear of every
-  default control (`touch_edit`).
+  default control, L3 and R3 included; L3 and R3 left out (`touch_edit`).
 
 ## port/math/test
 
