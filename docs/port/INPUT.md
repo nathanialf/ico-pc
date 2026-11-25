@@ -438,6 +438,27 @@ bindings' like any other source before the stick fix, the mirror and the quantis
   stick decays by `mouse_decay` per vsync.
 - **Buttons**: a finger holds the button it is on, sliding moves the hold, a tap between two steps
   is held for one step; up to 10 fingers at once.
+- **L3 and R3**: two round buttons (`ICO_TOUCH_B_L3` / `_R3`, controls `ICO_TOUCH_CTL_L3` / `_R3`,
+  config names `l3` / `r3`, the words of `UI_STR_PAD_L3` / `_R3` drawn on them), L3 in the stick
+  area's lower left corner (centre L+8.5, B-10.5 in q, radius 5.5) and R3 above Square on the look
+  pad (centre faceX-9.5, faceY-23.5, R1's mirror). They exist only while the setting that reads
+  them is on: `ico_touch_gate_absent` (`port/input/touch_gate.c`, the one place that decides)
+  leaves L3 out while `[gameplay] yorda_look` is Off and R3 while `camera_reset` is Off, both the
+  default. A left-out button keeps its default rect with alpha and active 0 and its bit in
+  `IcoTouchLayout.absent`: never drawn, never pressed, outside the flat-crease rule, the Frame rate
+  counter's gap, the logs' lists and the editor, its edit kept in the edits but not applied; every
+  other control is where it was, to the byte, so a default install's layout and picture are the
+  ones before the two buttons. `touch_step` builds the layout again when the mask changes, and
+  `touch_rebuild` logs `touch: L3 button shown (Look at Yorda is on), R3 button left out (Camera
+  reset is off)` once per change (nothing while both stay out). Both features compare the button
+  with the previous game tick, and a tap may be held for one vsync only, so `touch_step` hands the
+  touch screen's own pad bits (`ico_touch_pressed_pad`) to `ico_input_tap_hold(0, bits, ICO_PAD_L3
+  | ICO_PAD_R3)` (`port/input/pad_host.c`): a press of either stays on port 0's live frame until
+  the game's next `scePadRead` of that port has handed it out, exactly one read for a one-vsync
+  tap at any game rate and display rate; a press held past that read is the live pad's. Logged,
+  the first 8 then every 100th, when the hold alone carried a press to a read: `input: short press
+  0x200 kept for the game's next read (N so far)`. The Escape latch (`ico_escape_take`, a fixed
+  count of vsync steps) does not fit: its count does not follow the game's reads.
 - **Visibility**: `touch_mode` Off never maps or draws; Auto hides the overlay while a gamepad is
   connected (and drops the touches) and 5 s after the last finger event, with 300 ms fades; Always
   draws at full opacity and maps with a gamepad too; `always_scenes` is Always, and while the scene
@@ -466,8 +487,8 @@ The overlay's drawing is `port/ui/touch_ui.c` ([UI.md](UI.md)).
 
 A player's arrangement is an `IcoTouchEdits` (`port/input/touch_edit.h`): per posture
 (`ICO_TOUCH_RULE_FULL`, `SPLIT`, `TABLETOP`, `ICO_TOUCH_POSTURES`) and per editable control
-(`ICO_TOUCH_CTL_*`: the D-pad as one control, the four faces, R1, L1, L2, R2, Select, Start, the
-stick and the look pad) an `IcoTouchCtlEdit`, plus `snap`, `grid` and a generation `gen` that
+(`ICO_TOUCH_CTL_*`: the D-pad as one control, the four faces, R1, L1, L2, R2, Select, Start, L3,
+R3, the stick and the look pad) an `IcoTouchCtlEdit`, plus `snap`, `grid` and a generation `gen` that
 every change bumps.
 
 - **Storage**: an anchor edge on each axis (`ax` left or right, `ay` top or bottom) and an offset
@@ -640,7 +661,10 @@ fills the `IcoTouchEditView` the drawing reads.
   selected control or on every control with All; the strip has no size keys (a pinch resizes, up
   to 3.0). A Hidden or Off control keeps its box in the view, drawn dashed, so a tap on it or the
   L1/R1 cycle selects it to bring it back; `IcoTouchEditView.hidden` and `.off` mark them and
-  `selActive` tells the opacity readout Hidden from Off.
+  `selActive` tells the opacity readout Hidden from Off. A control the layout leaves out (L3 or
+  R3 with its setting Off, `IcoTouchLayout.absent`) is not in the editor at all: no box to pick,
+  no state in the view, passed over by L1/R1, All's steps and the nudge, a selection on it
+  dropped when its setting goes Off, and its edit kept as it was; Reset clears it as every other.
   Undo is `ICO_TOUCH_EDIT_UNDO` (8) deep.
 - **Gamepad**: L1 and R1 cycle the selection, the D-pad nudges one grid step (the first press at
   once, then after `ICO_TOUCH_EDIT_REPEAT_DELAY` ticks held every `ICO_TOUCH_EDIT_REPEAT`
@@ -657,7 +681,7 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
   the file's edits after the bindings so the first layout carries them.
 - `touch_finger` hands the finger events to `ico_touch_edit_event` while the editor is active and
   to the mapper otherwise; `touch_cancel` also sends the editor a cancel.
-- `touch_step` rebuilds the layout when the size or `editGen` changed; while editing it steps the
+- `touch_step` rebuilds the layout when the size, `editGen` or the left-out mask changed; while editing it steps the
   mapper with the mode Off (so a drag never presses a button, and nothing merges), draws at opacity
   1 whatever the Touch opacity row says, clears the debug info and fills the snapshot's `edit`
   view. `touch_synth_mouse` is unchanged: the menus on a phone are the overlay's own D-pad and

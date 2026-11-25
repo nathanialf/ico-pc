@@ -432,7 +432,9 @@ comment block in the first-run text (`port/config/config.c` (`first_run_text`)).
 The postures are `full`, `split` (a vertical fold) and `tabletop` (a horizontal fold, or the
 buttons moved below a flat crease), written as one table each (`[touch.full]`), appended when a
 key in it is first set. The controls are `dpad`, `cross`, `circle`, `square`, `triangle`, `r1`,
-`l1`, `l2`, `r2`, `select`, `start`, `stick` and `look`. A value is whitespace-separated tokens:
+`l1`, `l2`, `r2`, `select`, `start`, `l3`, `r3`, `stick` and `look`; `l3` takes effect while
+`[gameplay] yorda_look` is not `off` and `r3` while `camera_reset` is `on` (the buttons are on the
+screen only then; with the setting off the line is kept and not applied). A value is whitespace-separated tokens:
 
 | token | meaning |
 | --- | --- |

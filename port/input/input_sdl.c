@@ -264,7 +264,9 @@ static void touch_states_log(const IcoTouchLayout *l)
         char *list = st == ICO_TOUCH_HIDDEN ? hidden : st == ICO_TOUCH_OFF ? off : NULL;
         size_t used;
 
-        if (list == NULL) {
+        if (list == NULL || (l->absent & (1u << c)) != 0) {
+            /* one left out by its setting is not the player's Off
+               (touch_gate_log names it) */
             continue;
         }
         used = strlen(list);
@@ -337,8 +339,9 @@ static void touch_boxes_log(const IcoTouchLayout *l)
         const int st = ico_touch_ctl_state(l, c);
         const size_t used = strlen(text);
 
-        if (!e->ctl[l->rule][c].set || !ico_touch_ctl_box(l, c, &b) || st < 0 || st > 2) {
-            continue;
+        if (!e->ctl[l->rule][c].set || (l->absent & (1u << c)) != 0 ||
+            !ico_touch_ctl_box(l, c, &b) || st < 0 || st > 2) {
+            continue; /* unedited, or left out by its setting (its edit kept) */
         }
         snprintf(
             text + used, sizeof(text) - used, "touch: %s: %s at %d,%d %d x %d px (size %s)\n",
@@ -350,6 +353,26 @@ static void touch_boxes_log(const IcoTouchLayout *l)
         fputs(text, stderr);
         snprintf(s_last, sizeof(s_last), "%s", text);
     }
+}
+
+/* the buttons a setting brings (touch.h ico_touch_gate_absent): one line
+   when that changes from the last layout's, "touch: L3 button shown (Look
+   at Yorda is on), R3 button left out (Camera reset is off)"; nothing while
+   both stay out (the default) */
+static void touch_gate_log(unsigned int absent)
+{
+    static unsigned int s_last = ICO_TOUCH_GATED;
+
+    if (absent == s_last) {
+        return;
+    }
+    s_last = absent;
+    fprintf(stderr,
+            "touch: L3 button %s (Look at Yorda is %s), R3 button %s (Camera reset is %s)\n",
+            (absent & (1u << ICO_TOUCH_CTL_L3)) ? "left out" : "shown",
+            (absent & (1u << ICO_TOUCH_CTL_L3)) ? "off" : "on",
+            (absent & (1u << ICO_TOUCH_CTL_R3)) ? "left out" : "shown",
+            (absent & (1u << ICO_TOUCH_CTL_R3)) ? "off" : "on");
 }
 
 static void touch_rebuild(void)
@@ -372,6 +395,7 @@ static void touch_rebuild(void)
     s_touchLayout = ico_touch_layout_edits(
         (uint32_t)s_touchW, (uint32_t)s_touchH, in, s_bind.touch_size, &s_touchEnv,
         s_touchEdit.active ? &s_touchEdit.work : ico_input_live_touch_edits());
+    touch_gate_log(s_touchLayout.absent);
     if (!s_touchEdit.active) {
         touch_states_log(&s_touchLayout);
         touch_fitted_log(&s_touchLayout);
@@ -1131,15 +1155,26 @@ static void touch_step(IcoVirtualPad *v)
 
     const int editing = s_touchEdit.active;
 
+    /* a Look at Yorda or Camera reset change brings its button or takes it
+       away (touch.h ico_touch_gate_absent) */
     if (s_touchLayout.size != s_bind.touch_size ||
-        s_touchLayout.editGen != touch_edits_now()->gen) {
+        s_touchLayout.editGen != touch_edits_now()->gen ||
+        s_touchLayout.absent != (ico_touch_gate_absent() & ICO_TOUCH_GATED)) {
         touch_rebuild();
     }
     s_touch.look_decay = s_bind.mouse_decay;
     /* editing: the mapper steps (a tap made earlier is not replayed) but
-       merges nothing, so a drag never presses a button */
-    ico_touch_update(&s_touch, &s_touchLayout, editing ? ICO_TOUCH_MODE_OFF : mode, s_raw.gamepads,
-                     v, now);
+       merges nothing, so a drag never presses a button.  A tap of L3 or R3
+       stays on the pad until the game's next read has seen it (input.h
+       ico_input_tap_hold): both features compare the button with the
+       previous game tick, and a tap may be held for this vsync only */
+    {
+        const int merged = ico_touch_update(
+            &s_touch, &s_touchLayout, editing ? ICO_TOUCH_MODE_OFF : mode, s_raw.gamepads, v, now);
+
+        ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&s_touch, &s_touchLayout) : 0u,
+                           ICO_PAD_L3 | ICO_PAD_R3);
+    }
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     s_touchSnap.layout = s_touchLayout;
     if (!editing) {

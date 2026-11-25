@@ -96,7 +96,8 @@ void ico_touch_edits_defaults(IcoTouchEdits *e);
    only, with a 25 % floor on the rest). */
 int ico_touch_ctl_hideable(int ctl);
 /* The config names: "dpad", "cross", "circle", "square", "triangle", "r1",
-   "l1", "l2", "r2", "select", "start", "stick", "look"; and back (-1 none). */
+   "l1", "l2", "r2", "select", "start", "l3", "r3", "stick", "look"; and back
+   (-1 none). */
 const char *ico_touch_ctl_name(int ctl);
 int ico_touch_ctl_from_name(const char *name);
 /* "full", "split", "tabletop" for ICO_TOUCH_RULE_*; NULL out of range. */

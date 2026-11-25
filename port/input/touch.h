@@ -20,8 +20,11 @@
  *          down       .   look pad      .    them (menus); Select/Start at
  *   . . . . . . . .   .            (R1) .    the top centre, R2 top right;
  *   .  left stick  .  .              /\      R1 (hold Yorda's hand) a disc
- *   .  (floats,    .               []  ()    on the right edge above Circle;
- *   .   home ( ) ) .                 X       the face diamond bottom right
+ *   .  (floats,    .           (R3)[]  ()    on the right edge above Circle;
+ *   .   home ( ) ) .                 X       the face diamond bottom right;
+ *   (L3) . . . . . .                         L3 in the stick's lower left
+ *                                            corner, R3 above Square (each
+ * only while the setting that uses it is on: ico_touch_gate_absent)
  *
  * q is the screen's density (IcoTouchEnv.pxPerMm) when known, else the
  * short side over ICO_TOUCH_FALLBACK_MM (a phone-sized guess), at least
@@ -112,6 +115,8 @@ enum {
     ICO_TOUCH_B_R2,
     ICO_TOUCH_B_SELECT,
     ICO_TOUCH_B_START,
+    ICO_TOUCH_B_L3, /* only while Look at Yorda is not Off (ico_touch_gate_absent) */
+    ICO_TOUCH_B_R3, /* only while Camera reset is On */
     ICO_TOUCH_BUTTONS
 };
 
@@ -193,6 +198,8 @@ enum {
     ICO_TOUCH_CTL_R2,
     ICO_TOUCH_CTL_SELECT,
     ICO_TOUCH_CTL_START,
+    ICO_TOUCH_CTL_L3, /* before the stick and the look pad: the look pad stays last */
+    ICO_TOUCH_CTL_R3,
     ICO_TOUCH_CTL_STICK,
     ICO_TOUCH_CTL_LOOK,
     ICO_TOUCH_CTL_COUNT
@@ -229,6 +236,12 @@ typedef struct IcoTouchLayout {
     unsigned int fitted;         /* 1 << ICO_TOUCH_CTL_*: an edited control drawn smaller
                                     than its size to fit the region or its side of the
                                     hinge band (0 for the default layout) */
+    unsigned int absent;         /* 1 << ICO_TOUCH_CTL_*: a control the layout leaves
+                                    out because the setting that uses it is Off
+                                    (ico_touch_gate_absent, at the build): at its
+                                    default rect with alpha 0 and active 0, never drawn,
+                                    pressed or counted, its edits not applied (kept in
+                                    the edits), and outside the editor */
 } IcoTouchLayout;
 
 /* one finger slot (internal; the drawing reads IcoTouchDrawInfo) */
@@ -351,9 +364,34 @@ IcoTouchLayout ico_touch_layout_edits(uint32_t outW, uint32_t outH, IcoTouchInse
    for no band). The editor's clamp and grid keep clear of this. */
 IcoTouchRect ico_touch_clamp_band(const struct IcoTouchLayout *l);
 
+/* The controls a setting brings onto the touch screen: L3 while Look at
+   Yorda ([gameplay] yorda_look) is not Off, R3 while Camera reset
+   ([gameplay] camera_reset) is On, the two features that read those buttons.
+   ICO_TOUCH_GATED is every such control, ico_touch_gate_absent the ones left
+   out now (1 << ICO_TOUCH_CTL_*; both by default, so a default layout is
+   the one before the two buttons existed). The one place that decides it
+   (touch_gate.c); the layout builder reads it, and the device layer builds
+   the layout again when it changes. */
+#define ICO_TOUCH_GATED ((1u << ICO_TOUCH_CTL_L3) | (1u << ICO_TOUCH_CTL_R3))
+
+unsigned int ico_touch_gate_absent(void);
+
+/* 1 when button zone z belongs to a control l leaves out (IcoTouchLayout
+   .absent): the drawing skips it, the editor too */
+static inline int ico_touch_zone_absent(const IcoTouchLayout *l, int z)
+{
+    return (z == ICO_TOUCH_B_L3 && (l->absent & (1u << ICO_TOUCH_CTL_L3)) != 0) ||
+           (z == ICO_TOUCH_B_R3 && (l->absent & (1u << ICO_TOUCH_CTL_R3)) != 0);
+}
+
+/* The ICO_PAD_* bits the last step's fingers hold on buttons (the touch
+   screen's part of the pad alone, before any merge). */
+unsigned int ico_touch_pressed_pad(const IcoTouchState *t, const IcoTouchLayout *l);
+
 /* What a control (ICO_TOUCH_CTL_*) is on the layout: SHOWN (drawn, takes
-   touches), HIDDEN (not drawn, takes touches), OFF (neither); the D-pad by
-   its Up key. SHOWN for a control out of range. */
+   touches), HIDDEN (not drawn, takes touches), OFF (neither; also a control
+   the layout leaves out, IcoTouchLayout.absent); the D-pad by its Up key.
+   SHOWN for a control out of range. */
 enum { ICO_TOUCH_SHOWN = 0, ICO_TOUCH_HIDDEN = 1, ICO_TOUCH_OFF = 2 };
 
 int ico_touch_ctl_state(const IcoTouchLayout *l, int ctl);
@@ -459,8 +497,8 @@ typedef struct IcoTouchSceneFade {
 
 /* Applied to the overlay's copy of the layout (never the mapper's): in mode
    ICO_TOUCH_MODE_ALWAYS_SCENES with scene set, every control whose pad bits
-   lack ICO_PAD_START (the D-pad, the faces, the shoulders, Select, the stick
-   and the look pad) has its alpha scaled by the fade, so it ends at 0 (not
+   lack ICO_PAD_START (the D-pad, the faces, the shoulders, Select, L3 and
+   R3, the stick and the look pad) has its alpha scaled by the fade, so it ends at 0 (not
    drawn, still mapped); the controls with the Start bit keep their alpha, a
    Hidden one included (alpha 0 stays 0). Any other mode or scene 0 fades
    back in. The first call starts at the target without a fade. Returns the

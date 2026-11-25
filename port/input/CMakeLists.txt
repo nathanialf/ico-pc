@@ -23,6 +23,7 @@ add_library(ico_input STATIC
     touch.c
     touch_edit.c
     touch_gap.c
+    touch_gate.c
     vpad.c)
 target_include_directories(ico_input
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"

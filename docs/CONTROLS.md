@@ -70,8 +70,9 @@ on with Zoom type **Toggle** ends too. If you are still pushing the right
 stick, the camera stays on Ico until you let the stick go. R3 can be moved
 to any other key or button under **Remap controls**. It is off unless you
 turn it on, shows from the title screen and the pause menu, and works on
-every disc. The touch screen has no R3 button, so there it only works with a
-controller or keyboard. Save states load whichever way it is set.
+every disc. On the touch screen an R3 button appears while Camera reset is
+on (see [Touch controls](#touch-controls-phones-and-tablets)). Save states
+load whichever way it is set.
 
 To see where Yorda is without calling her, set **Options > Controls > Look
 at Yorda** to **Hold** or **Toggle** and press L3 (click the left stick in,
@@ -88,11 +89,11 @@ castle the camera turns toward where she is, as it does when you press R1
 there. Where the game keeps the camera fixed when you call her, Ico still
 turns his head but the camera stays. It is off unless you turn it on, shows
 from the title screen and the pause menu, and works on every disc. L3 can
-be moved to any other key or button under **Remap controls**; the touch
-screen has no L3 button, so there it only works with a controller or
-keyboard. While **Free movement** (under [Developer mode](OPTIONS.md#developer-mode))
-or the debug menu's camera is on, L3 is theirs, so Look at Yorda waits
-until you turn them off.
+be moved to any other key or button under **Remap controls**; on the touch
+screen an L3 button appears while Look at Yorda is on Hold or Toggle. While
+**Free movement** (under [Developer mode](OPTIONS.md#developer-mode)) or the
+debug menu's camera is on, L3 is theirs, so Look at Yorda waits until you
+turn them off.
 
 A few more keys on a computer:
 
@@ -400,6 +401,11 @@ pictures:
 - **Start and Select** are at the top in the middle.
 - **The look pad** is the rest of the upper right part of the screen.
   Slide a finger there to look around, as you would with the right stick.
+- **L3 and R3** are only there while an option uses them. **L3** appears
+  in the lower left corner, beside the stick, while **Look at Yorda** is on
+  Hold or Toggle. **R3** appears above Square, on the look pad, while
+  **Camera reset** is on. A quick tap is enough for either. With both
+  options off, as they start, the screen looks as it always did.
 
 The buttons have about the same real size on every phone and tablet. On a
 small screen they shrink a little so nothing overlaps. On a foldable,
@@ -458,7 +464,9 @@ tips sit in a line at the bottom, so most of the picture stays clear while
 you arrange the buttons.
 
 - **Select:** touch a button. It gets a bright outline and its name. Tap an
-  empty spot to select nothing.
+  empty spot to select nothing. L3 and R3 are in the editor only while the
+  option that uses them is on; with the option off they are not shown, and
+  the place you gave them is kept for when you turn it on again.
 - **Move:** drag it. A short touch counts as a tap, not a move. The button
   cannot leave the screen, and it cannot sit on a fold. When you let go it
   snaps to the grid, if Snap is on; the dots show the grid.

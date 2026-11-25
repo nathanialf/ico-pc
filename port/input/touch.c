@@ -31,6 +31,15 @@ enum { ROLE_PENDING = 0, ROLE_BUTTON, ROLE_STICK, ROLE_LOOK, ROLE_IGNORED };
  *             (faceX+9.5, faceY-23.5): straight above Circle, on the right
  *             edge where the thumb's arc goes up (hold Yorda's hand, the
  *             most used button: larger than the faces, no reach across them)
+ *   R3        a disc, radius 5.5, centred (faceX-9.5, faceY-23.5): R1's
+ *             mirror, straight above Square, on the look pad (the right
+ *             stick's press)
+ *   L3        a disc, radius 5.5, centred (L+8.5, B-10.5): the stick area's
+ *             lower left corner, 3 in from the left and 5 up from the
+ *             bottom, above the editor's hint line (the left stick's
+ *             press); L3 and R3 only while their settings are on
+ *             (ico_touch_gate_absent): left out, each keeps its place with
+ *             alpha and active 0, so the other controls never move
  *
  * The stick's area starts below the D-pad (T+29) at the left edge, down to
  * the bottom: FULL/TABLETOP 0.4 of the width but at least 47 and at most up
@@ -50,8 +59,18 @@ enum { ROLE_PENDING = 0, ROLE_BUTTON, ROLE_STICK, ROLE_LOOK, ROLE_IGNORED };
  *   - adjacent faces 9.5 * sqrt 2 = 13.43 apart >= 5.5 + 5.5 + 2 = 13;
  *   - R1 against Circle 23.5 apart, against Triangle sqrt(9.5^2 + 14^2) =
  *     16.92 apart, both >= 6.5 + 5.5 + 2 = 14;
+ *   - R3 against R1 19 apart (>= 6.5 + 5.5 + 2), against Triangle 16.92
+ *     and Square 23.5 apart (>= 13); its top (H-49) 4 under R2's and
+ *     Start's bottom (11) at H 64, and its left (Rt-35) 9 right of
+ *     Start's right (c+13) at W 114 (SPLIT: Start is 3 after the band,
+ *     12 wide, and R3's top 4 below it);
+ *   - L3 against the stick's home ring sqrt(15.5^2 + 10.5^2) = 18.72 apart
+ *     >= 11 + 5.5 + 2 = 18.5, its top (B-16) under the stick area's top
+ *     (T+29) from H 45, its bottom (B-5) 1 above the editor's hint line
+ *     (B-4, touch_edit.c), nothing else near it;
  *   - every control is at least 3 inside the region (R1 4 from the right,
- *     Circle 5, Cross 5 from the bottom);
+ *     Circle 5, Cross 5 from the bottom, L3 3 from the left and 5 from the
+ *     bottom);
  *   - SPLIT, left of the band: 3 + 12 + 2 + 24 + 2 + 12 + 3 = 58 (L1, the
  *     D-pad, Select); right of it: Start and R2 need 3 + 12 + 2 + 12 + 3 =
  *     32, Square's left (Rt-35) 3 from the band needs 38 (40).
@@ -202,6 +221,8 @@ static void place(IcoTouchLayout *l, float q)
     face(l, ICO_TOUCH_B_SQUARE, l->faceX - d, l->faceY, r, ICO_PAD_SQUARE);
     face(l, ICO_TOUCH_B_TRIANGLE, l->faceX, l->faceY - d, r, ICO_PAD_TRIANGLE);
     face(l, ICO_TOUCH_B_R1, l->faceX + d, l->faceY - 23.5f * q, Q_R1_R * q, ICO_PAD_R1);
+    face(l, ICO_TOUCH_B_R3, l->faceX - d, l->faceY - 23.5f * q, r, ICO_PAD_R3);
+    face(l, ICO_TOUCH_B_L3, L + m + r, B - 10.5f * q, r, ICO_PAD_L3);
 
     /* the left stick: floating, its home in the lower left */
     l->stickR = ICO_TOUCH_STICK_MM * q;
@@ -221,6 +242,17 @@ static void place(IcoTouchLayout *l, float q)
     l->lookArea = rect(x0, T, Rt - x0, (l->faceY - d - r - g) - T);
     l->stickAlpha = l->lookAlpha = 1.0f;
     l->stickActive = l->lookActive = 1;
+
+    /* L3 and R3 while their settings are Off: in place, not drawn, taking
+       nothing (l->absent, set by build) */
+    if (l->absent & (1u << ICO_TOUCH_CTL_L3)) {
+        l->button[ICO_TOUCH_B_L3].alpha = 0.0f;
+        l->button[ICO_TOUCH_B_L3].active = 0;
+    }
+    if (l->absent & (1u << ICO_TOUCH_CTL_R3)) {
+        l->button[ICO_TOUCH_B_R3].alpha = 0.0f;
+        l->button[ICO_TOUCH_B_R3].active = 0;
+    }
 }
 
 /* the largest q (at most q0) that fits the region under the rule */
@@ -501,6 +533,8 @@ static int ctl_zone(int ctl)
                                                           ICO_TOUCH_B_R2,
                                                           ICO_TOUCH_B_SELECT,
                                                           ICO_TOUCH_B_START,
+                                                          ICO_TOUCH_B_L3,
+                                                          ICO_TOUCH_B_R3,
                                                           -1,
                                                           -1};
 
@@ -730,7 +764,9 @@ static void apply_edits(IcoTouchLayout *l, const IcoTouchEdits *e)
     for (ctl = 0; ctl < ICO_TOUCH_CTL_COUNT; ctl++) {
         IcoTouchCtlEdit c = e->ctl[l->rule][ctl];
 
-        if (c.set) {
+        /* a control left out keeps its default place here and its edit in
+           the edits: shown again, it is where the player put it */
+        if (c.set && !(l->absent & (1u << ctl))) {
             ico_touch_edit_sanitize(&c, ctl);
             apply_one(l, ctl, &c);
         }
@@ -767,6 +803,7 @@ static IcoTouchLayout build(uint32_t outW, uint32_t outH, IcoTouchInsets safe, i
     }
     l.outW = outW;
     l.outH = outH;
+    l.absent = ico_touch_gate_absent() & ICO_TOUCH_GATED;
     l.safe = safe;
     l.size = size;
     l.safeRect = rect(safe.left, safe.top, W - safe.left - safe.right, H - safe.top - safe.bottom);
@@ -1290,6 +1327,19 @@ void ico_touch_step(IcoTouchState *t, const IcoTouchLayout *l, IcoVirtualPad *ou
             memset(&t->finger[i], 0, sizeof(t->finger[i]));
         }
     }
+}
+
+unsigned int ico_touch_pressed_pad(const IcoTouchState *t, const IcoTouchLayout *l)
+{
+    unsigned int pad = 0;
+    int i;
+
+    for (i = 0; i < ICO_TOUCH_BUTTONS; i++) {
+        if (t->pressed & (1u << i)) {
+            pad |= l->button[i].pad;
+        }
+    }
+    return pad;
 }
 
 IcoTouchDrawInfo ico_touch_draw_info(const IcoTouchState *t, const IcoTouchLayout *l)

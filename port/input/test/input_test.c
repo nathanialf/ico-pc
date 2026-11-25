@@ -1574,6 +1574,103 @@ static void test_touch_config(void)
     ico_config_reset(NULL, NULL);
 }
 
+/* A settings file from before the touch screen's L3 and R3 (v0.11.16's
+   writer: every key ico_config_save adds, the [touch] tables with edits in
+   three postures, Look at Yorda and Camera reset on) reads back and writes
+   back byte for byte: no l3 or r3 line is added, nothing is moved. An L3
+   edit then adds its one line; reset, the line stays as "default" (the
+   writer never deletes a line). */
+static const char kTouchV01116[] = "version = 1\n"
+                                   "\n"
+                                   "[paths]\n"
+                                   "iso = \"\"\n"
+                                   "\n"
+                                   "[video]\n"
+                                   "preset = \"original\"\n"
+                                   "vsync = true\n"
+                                   "window_mode = \"windowed\"\n"
+                                   "fullscreen = false\n"
+                                   "\n"
+                                   "[audio]\n"
+                                   "enabled = true\n"
+                                   "volume = 1.0\n"
+                                   "music = 1.0\n"
+                                   "effects = 1.0\n"
+                                   "output = \"auto\"\n"
+                                   "device = \"\"\n"
+                                   "\n"
+                                   "[game]\n"
+                                   "language = \"auto\"\n"
+                                   "\n"
+                                   "[gameplay]\n"
+                                   "yorda_look = \"hold\"\n"
+                                   "camera_reset = \"on\"\n"
+                                   "\n"
+                                   "[touch]\n"
+                                   "format = 2\n"
+                                   "snap = false\n"
+                                   "grid = 8\n"
+                                   "\n"
+                                   "[touch.full]\n"
+                                   "cross = \"r20 b10.5 s1.25 o50\"\n"
+                                   "l2 = \"l4 t6 s1.00 off\"\n"
+                                   "stick = \"hidden\"\n"
+                                   "\n"
+                                   "[touch.split]\n"
+                                   "look = \"l50 t0 w60 h30 o100\"\n"
+                                   "\n"
+                                   "[touch.tabletop]\n"
+                                   "start = \"off\"\n";
+
+static void test_touch_file_without_l3_r3(void)
+{
+    IcoTouchEdits e;
+    IcoTouchCtlEdit *k;
+    char *text;
+
+    touch_use(kTouchV01116);
+    ico_touch_edits_defaults(&e);
+    ico_input_reload_touch_edits(&e);
+    CHECK(e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_CROSS].set &&
+          e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_L2].set &&
+          e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_STICK].set &&
+          e.ctl[ICO_TOUCH_RULE_SPLIT][ICO_TOUCH_CTL_LOOK].set &&
+          e.ctl[ICO_TOUCH_RULE_TABLETOP][ICO_TOUCH_CTL_START].set);
+    CHECK(!e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_L3].set &&
+          !e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_R3].set);
+    /* the format, snap, grid and the five lines, each the text it had */
+    CHECK(ico_input_write_touch_edits(&e) == 8);
+    CHECK(ico_config_save() == 0);
+    text = touch_file_read();
+    if (strcmp(text, kTouchV01116) != 0) {
+        fprintf(stderr, "  the v0.11.16 file came back as:\n%s", text);
+        CHECK(0);
+    }
+    CHECK(strstr(text, "l3") == NULL && strstr(text, "r3") == NULL);
+    free(text);
+
+    /* an L3 edit: its line, under [touch.full], and the rest as it was */
+    k = &e.ctl[ICO_TOUCH_RULE_FULL][ICO_TOUCH_CTL_L3];
+    CHECK(ico_touch_edit_parse(k, ICO_TOUCH_CTL_L3, "l20 b30 s1.20") == 0);
+    CHECK(ico_input_write_touch_edits(&e) == 9);
+    CHECK(ico_config_save() == 0);
+    text = touch_file_read();
+    CHECK(strstr(text, "stick = \"hidden\"\nl3 = \"l20 b30 s1.20 o100\"\n") != NULL);
+    CHECK(strstr(text, "r3") == NULL);
+    CHECK(strncmp(text, kTouchV01116,
+                  (size_t)(strstr(kTouchV01116, "[touch.split]") - kTouchV01116) - 2) == 0);
+    free(text);
+    /* reset: the line stays, as default */
+    memset(k, 0, sizeof(*k));
+    CHECK(ico_input_write_touch_edits(&e) == 9);
+    CHECK(ico_config_save() == 0);
+    text = touch_file_read();
+    CHECK(strstr(text, "l3 = \"default\"\n") != NULL);
+    free(text);
+    remove(kTouchFile);
+    ico_config_reset(NULL, NULL);
+}
+
 /* Ask Yorda for a hint (ICO_T_HINT): an action target after the stick
    directions, unbound by default, with no pad bit and no stick direction */
 static void test_hint_binding(void)
@@ -1926,6 +2023,7 @@ int main(void)
     test_frame();
     test_libpad();
     test_touch_config();
+    test_touch_file_without_l3_r3();
     test_hint_binding();
     test_kb2();
     if (failures != 0) {

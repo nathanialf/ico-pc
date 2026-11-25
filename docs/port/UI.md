@@ -1250,9 +1250,12 @@ label and two columns already fill the 600 units, and the second keyboard has no
 device layer takes once a vsync: each button a translucent disc or key, the D-pad one cross, the
 game's own button pictures on them while their sheet is loaded (sprites in output pixels from the
 game's textures, fitted to the shape), or another controller's while a set is in force
-([Where the pictures are drawn](#where-the-pictures-are-drawn)), words on Select, Start and any
-zone whose sheet is not loaded yet, the left stick's ring, run ring and knob, the look pad's ring and dot, a held button
-brighter (`port/ui/touch_ui.h`, header comment). It draws only while the copy's opacity is above
+([Where the pictures are drawn](#where-the-pictures-are-drawn)), words on Select, Start, L3 and
+R3 (`UI_STR_PAD_L3` / `_R3`) and any zone whose sheet is not loaded yet, the left stick's ring, run
+ring and knob, the look pad's ring and dot, a held button brighter (`port/ui/touch_ui.h`, header
+comment). L3 and R3 are drawn only while their settings put them on the layout (`IcoTouchLayout
+.absent`, [INPUT.md](INPUT.md#touch)); left out, not even the editor draws their dashed outline,
+so with both settings off the picture is the one before the two buttons. It draws only while the copy's opacity is above
 0. It is on the presenter's top layer (`rd_set_present_overlay_top`), never through the CRT
 filter (`port/ui/ui_host.c` (`hostOverlayTop`)). [INPUT.md](INPUT.md) has the touch input.
 
@@ -1293,7 +1296,8 @@ Touch controls row Hidden or Off, opacity 0) `ui_fps.c` takes the corner from th
 (`ui_touch_safe_corner` over `ico_input_sdl_touch_safe_layout`, the same snapshot's layout whatever
 its opacity), and with no touch layout at all (a desktop without a touch screen) the margin from the
 output's edge. `touch_gap_test` checks the default place, Start top-left drawn, Hidden and Off, every
-control Off, no room, the stick's ring, and the safe corner with the controls drawn and not. The log
+control Off, no room, the stick's ring, the safe corner with the controls drawn and not, and the
+default place again with L3 and R3 on the screen (both clear of the keys' row). The log
 says "window: frame rate counter at the corner", "at the corner inside the screen's safe area" or "at
 the touch controls' row, clear of the drawn controls" (x, y, the output's size) once per change of
 place, besides "window: frame rate counter on" or "off" when the option changes (and "on" at the start when it is
