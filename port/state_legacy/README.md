@@ -58,6 +58,7 @@ folder and the commit text that the version's states carry.
 | `v0.11.14-android` | release, record 3 | `ico-pc-v0.11.14-android.apk` | `13b2b65d24aa0c019890262c8befa21ddf505743982b1f1041854567dae5634e` | `v0.11.13-42-g0aaa7ac704` |
 | `v0.11.15-rc6-android` | rc, record 3 | `ico-pc-v0.11.15-rc6-android.apk` | `e700519208ecd4b09ba0fff39ba849821674f8bf472fd85f3c913142db249444` | `v0.11.14-58-g5ccc7f8365` |
 | `v0.11.15-android` | release, record 3 | `ico-pc-v0.11.15-android.apk` | `2efb30eea372cbc52b2a6dde95d101ec3bf9f79507d6260878cd019b0836fc36` | `v0.11.14-94-g5396fcfcd2` |
+| `v0.11.16-android` | release, record 3 | `ico-pc-v0.11.16-android.apk` | `38b849f2217e7bd5af858dc29b041ee71eb68233b97fb287f83875cced66fe93` | `v0.11.15-68-g7164bbdf4e` |
 
 Every table holds code hashes of rules 3. The release APKs of v0.11.7 to
 v0.11.13 came from the project's GitHub release pages (v0.11.7's and v0.11.8's
@@ -70,7 +71,7 @@ candidate APKs only.
 
 A version gets a table only when its game data layout hash equals this
 version's (`0x7e3463baa76b43a8`): v0.11.7 and every later release qualify
-(each release package from v0.11.9 to v0.11.15 passed the layout gate under
+(each release package from v0.11.9 to v0.11.16 passed the layout gate under
 that hash).
 Versions up to v0.11.6 have another layout, so their states are refused for
 that reason whether or not a table exists.
