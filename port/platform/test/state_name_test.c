@@ -2431,6 +2431,350 @@ static void test_pages_plain(void)
     s_pg_big = 0;
 }
 
+/* --- page words by where they are held (state_xbuild.h, state_frames.h) ------- */
+
+/* A bird thread's chain, reduced: f_en (minicoro's _mco_main: blr x8),
+   f_wp (the bird: ADRPs of the bss's first page into x25 and x26 at its
+   entry, kept across its call), f_mid (touches neither: x25 and x26 pass
+   through it), f_y0 (frame 0: saves x25, loads its own, calls the switch).
+   In A both ADRPs make one page; in B (the bss 0x400 later) two.  The
+   fiber's saved bytes lie in s_pf: its control page (the switch's
+   registers at 0x40) and its stack. */
+#define PF_Y 0x2000u
+#define PF_M 0x2100u
+#define PF_W 0x2200u
+#define PF_E 0x2300u
+#define PF_REGS 0x40u
+#define PF_STACK 0x200u
+#define PF_BYTES 0x800u
+
+static uint64_t s_pf[PF_BYTES / 8];
+#define ICO_XB_FIBER_LR 13 /* the switch's saved return address (lr): minicoro's _mco_ctxbuf */
+
+enum { PF_MAIN, PF_NOFIB, PF_LOAD, PF_READ, PF_D8, PF_START, PF_TWO, PF_KINDS };
+
+static uint32_t pf_bl(uint64_t from, uint64_t to)
+{
+    return 0x94000000u | ((uint32_t)(((int64_t)to - (int64_t)from) / 4) & 0x3FFFFFFu);
+}
+
+/* the four functions into g at base (A: 0, B: 0x400) */
+static void pf_code(Pg *g, uint64_t base, int kind)
+{
+    const uint64_t y = g->lo + PF_Y + base, m = g->lo + PF_M + base, w = g->lo + PF_W + base,
+                   e = g->lo + PF_E + base;
+    uint32_t c[12];
+    size_t k, n;
+
+    /* f_y0: frame 0 (without the x25 save: x25 stays in the context) */
+    if (kind == PF_TWO) {
+        c[0] = 0xA9BF7BFDu; /* stp x29, x30, [sp, #-0x10]! */
+        c[1] = 0x910003FDu; /* mov x29, sp */
+        c[2] = pf_bl(y + 8, g->lo + 0x1800);
+        c[3] = 0xA8C17BFDu; /* ldp x29, x30, [sp], #0x10 */
+        c[4] = 0xD65F03C0u;
+        n = 5;
+    } else {
+        c[0] = 0xA9BE7BFDu; /* stp x29, x30, [sp, #-0x20]! */
+        c[1] = 0xF9000BF9u; /* str x25, [sp, #0x10] */
+        c[2] = 0x910003FDu;
+        c[3] = 0xF9400019u; /* ldr x25, [x0] */
+        c[4] = pf_bl(y + 16, g->lo + 0x1800);
+        c[5] = kind == PF_READ ? 0xF9400FE9u  /* ldr x9, [sp, #0x18]: reads its padding */
+                               : 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+        c[6] = 0xA8C27BFDu;                   /* ldp x29, x30, [sp], #0x20 */
+        c[7] = 0xD65F03C0u;
+        n = 8;
+    }
+    for (k = 0; k < n; k++) {
+        put32le(g->mem + PF_Y + base + 4 * k, c[k]);
+    }
+    /* f_mid */
+    c[0] = 0xA9BF7BFDu;
+    c[1] = 0x910003FDu;
+    c[2] = pf_bl(m + 8, y);
+    c[3] = 0xA8C17BFDu;
+    c[4] = 0xD65F03C0u;
+    for (k = 0; k < 5; k++) {
+        put32le(g->mem + PF_M + base + 4 * k, c[k]);
+    }
+    /* f_wp: x25 of bss + 0x100, x26 of bss + 0xE00 (in B the next page) */
+    c[0] = 0xA9BE7BFDu;
+    c[1] = 0xA90167FAu; /* stp x26, x25, [sp, #0x10] */
+    c[2] = 0x910003FDu;
+    c[3] = adrp(w + 12, g->lo + g->bss + 0x100u, 25);
+    c[4] = adrp(w + 16, g->lo + g->bss + 0xE00u, 26);
+    n = 5;
+    if (kind == PF_LOAD) {
+        c[n++] = 0xB4000040u; /* cbz x0, +8 */
+        c[n++] = 0xF940003Au; /* ldr x26, [x1]: a 64-bit load on one path */
+    }
+    c[n] = pf_bl(w + 4 * n, m);
+    n++;
+    c[n++] = 0xA94167FAu; /* ldp x26, x25, [sp, #0x10] */
+    c[n++] = 0xA8C27BFDu;
+    c[n++] = 0xD65F03C0u;
+    for (k = 0; k < n; k++) {
+        put32le(g->mem + PF_W + base + 4 * k, c[k]);
+    }
+    /* f_en */
+    c[0] = 0xA9BF7BFDu;
+    c[1] = 0x910003FDu;
+    c[2] = 0xD63F0100u; /* blr x8 */
+    c[3] = 0xA8C17BFDu;
+    c[4] = 0xD65F03C0u;
+    for (k = 0; k < 5; k++) {
+        put32le(g->mem + PF_E + base + 4 * k, c[k]);
+    }
+    (void)e;
+}
+
+static void pf_put(uint64_t at, uint64_t v)
+{
+    memcpy((unsigned char *)s_pf + (size_t)(at - (uint64_t)(uintptr_t)s_pf), &v, 8);
+}
+
+/* the fiber as A paused it (p: the page word); *sp_y and *sp_w its frame 0's
+   and f_wp's stack pointers */
+static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t *sp_w)
+{
+    const uint64_t base = (uint64_t)(uintptr_t)s_pf, hi = base + PF_BYTES;
+    const uint64_t sp_e = hi - 0x10, spw = sp_e - 0x20, sp_m = spw - 0x10;
+    const uint64_t spy = sp_m - (kind == PF_TWO ? 0x10u : 0x20u);
+    uint64_t *r = s_pf + PF_REGS / 8;
+
+    memset(s_pf, 0, sizeof s_pf);
+    pf_put(sp_e, 0);
+    pf_put(sp_e + 8, 0xDEADDEADDEADDEADull);
+    pf_put(spw, sp_e);
+    pf_put(spw + 8, a->lo + PF_E + 12);
+    pf_put(sp_m, spw);
+    pf_put(sp_m + 8, a->lo + PF_W + (kind == PF_LOAD ? 0x20u : 0x18u));
+    pf_put(spy, sp_m);
+    pf_put(spy + 8, a->lo + PF_M + 12);
+    if (kind == PF_TWO) {
+        r[25 - 19] = p;
+        r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 12;
+    } else {
+        pf_put(spy + 16, p); /* f_y0's save slot of x25: f_mid's, f_wp's */
+        pf_put(spy + 24, p); /* f_y0's padding: a stale copy */
+        r[25 - 19] = 0x1234; /* f_y0's own x25 */
+        r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 20;
+    }
+    if (kind == PF_D8) {
+        r[14] = p; /* d8 */
+    }
+    if (kind == PF_START) {
+        pf_put(spw + 24, p); /* f_wp's save slot of x25: f_en's (minicoro's start) */
+    }
+    r[26 - 19] = p;
+    r[10] = spy;                /* x29 */
+    r[11] = r[ICO_XB_FIBER_LR]; /* x30 */
+    r[12] = spy;                /* sp */
+    *sp_y = spy;
+    *sp_w = spw;
+}
+
+static void *pf_save(const Pg *a, size_t *n, IcoXbStats *st)
+{
+    const uint64_t base = (uint64_t)(uintptr_t)s_pf;
+    IcoXbProc p;
+    IcoXbRefs *r;
+    void *sec = NULL;
+
+    memset(&p, 0, sizeof p);
+    p.tab = a->tab;
+    pg_image(a, &p.image);
+    p.game_lo[1] = a->lo + a->bss;
+    p.game_hi[1] = p.game_lo[1] + PG_BSS_N;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    *n = 0;
+    memset(st, 0, sizeof *st);
+    r = ico_xb_begin(&p);
+    if (r == NULL) {
+        return NULL;
+    }
+    ico_xb_frames(r, 1);
+    ico_xb_where(r, "fiber slot 0's control page");
+    ico_xb_scan(r, s_pf, PF_STACK, base, 1);
+    ico_xb_where(r, "fiber slot 0's stack");
+    ico_xb_scan(r, (const unsigned char *)s_pf + PF_STACK, PF_BYTES - PF_STACK, base + PF_STACK, 1);
+    ico_xb_frames(r, 0);
+    CHECK(ico_xb_finish(r, &sec, n, st) == 0, "ico_xb_finish");
+    return sec;
+}
+
+static int pf_check(const void *sec, size_t n, const Pg *b, const Pg *a, int fibers,
+                    IcoXbVerdict *v)
+{
+    IcoXbNow now;
+    IcoXbFiber f;
+
+    memset(&now, 0, sizeof now);
+    now.tab = b->tab;
+    pg_image(b, &now.image);
+    now.game_lo[1] = b->lo + b->bss;
+    now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+    now.old_game_lo[1] = a->lo + a->bss;
+    now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+    now.old_image_lo = 0x0000007400000000ull;
+    memset(&f, 0, sizeof f);
+    f.slot = 0;
+    f.slot_base = (uint64_t)(uintptr_t)s_pf;
+    f.ctrl = (const unsigned char *)s_pf;
+    f.ctrl_bytes = PF_STACK;
+    f.regs_off = PF_REGS;
+    f.stack = (const unsigned char *)s_pf + PF_STACK;
+    f.stack_off = PF_STACK;
+    f.stack_bytes = PF_BYTES - PF_STACK;
+    if (fibers) {
+        now.fibers = &f;
+        now.n_fibers = 1;
+    }
+    return ico_xb_check(sec, n, &now, v);
+}
+
+/* w as fiber `fiber` (its slot + 1) holds it, its places' values aside */
+static int pf_xlate(const IcoXbVerdict *v, uint64_t w, int fiber, uint64_t *to)
+{
+    IcoStateXlate xl;
+
+    memset(&xl, 0, sizeof xl);
+    xl.span = v->span;
+    xl.n_span = v->n_span;
+    xl.point = v->point;
+    xl.n_point = v->n_point;
+    xl.fiber_point = (const IcoStateSpan *const *)v->fiber_point;
+    xl.fiber_n_point = v->fiber_n_point;
+    xl.n_fiber = v->n_fiber;
+    xl.fiber_place = (const IcoStatePlace *const *)v->fiber_place;
+    xl.fiber_n_place = v->fiber_n_place;
+    xl.fiber_mark = (const uint64_t *const *)v->fiber_mark;
+    xl.fiber_n_mark = v->fiber_n_mark;
+    xl.fiber = fiber;
+    return ico_state_xlate(&xl, w, to);
+}
+
+static void test_page_place(void)
+{
+    static const char ea[] = "0000000000002000 T f_y0\n0000000000002100 T f_mid\n"
+                             "0000000000002200 T f_wp\n0000000000002300 T f_en\n";
+    static const char eb[] = "0000000000002400 T f_y0\n0000000000002500 T f_mid\n"
+                             "0000000000002600 T f_wp\n0000000000002700 T f_en\n";
+    const uint64_t base = (uint64_t)(uintptr_t)s_pf;
+    Pg a, b;
+    IcoXbVerdict v;
+    IcoXbStats st;
+    int kind, k;
+
+    for (kind = 0; kind < PF_KINDS; kind++) {
+        uint64_t sp_y = 0, sp_w = 0, p, to = 0, p0, p1;
+        size_t n = 0;
+        uint8_t *sec;
+
+        s_pg_extra = ea;
+        k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+        s_pg_extra = eb;
+        if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
+            s_pg_extra = NULL;
+            pg_free(&a);
+            pg_free(&b);
+            return;
+        }
+        s_pg_extra = NULL;
+        pf_code(&a, 0, kind);
+        pf_code(&b, 0x400, kind);
+        p = a.lo + PG_BSS;            /* the page both ADRPs make in A */
+        p0 = b.lo + PG_BSS;           /* x25's ADRP here */
+        p1 = b.lo + PG_BSS + 0x1000u; /* x26's */
+        pf_fiber(&a, kind, p, &sp_y, &sp_w);
+        sec = (uint8_t *)pf_save(&a, &n, &st);
+        CHECK(sec != NULL && st.producers == 2 && st.pages == 1,
+              "kind %d: 2 producers of 1 page: %u %u", kind, st.producers, st.pages);
+        k = sec != NULL ? pf_check(sec, n, &b, &a, kind != PF_NOFIB, &v) : ICO_XB_BAD;
+        switch (kind) {
+        case PF_MAIN:
+            /* the context's x26 passes through f_y0 and f_mid to f_wp's
+               ADRP at +0x10; f_y0's save slot of x25 is f_mid's x25, f_wp's
+               ADRP at +0xc; f_y0's padding is read by nothing: left */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 && v.places_left == 1 &&
+                      v.pages == 0 && v.n_fiber == 1 && v.fiber_n_place != NULL &&
+                      v.fiber_n_place[0] == 3,
+                  "by where it is held: %d %u %u %u %s", k, v.page_placed, v.places, v.places_left,
+                  v.why);
+            if (k == ICO_XB_OK && v.fiber_n_place != NULL && v.fiber_n_place[0] == 3) {
+                const IcoStatePlace *pl = v.fiber_place[0];
+
+                CHECK(pl[0].off == PF_REGS + 7u * 8u && pl[0].old == p && pl[0].now == p1,
+                      "the context's x26: x26's page here");
+                CHECK(pl[1].off == sp_y + 16 - base && pl[1].old == p && pl[1].now == p0,
+                      "f_y0's save slot of x25: x25's page here");
+                CHECK(pl[2].off == sp_y + 24 - base && pl[2].now == p, "the padding left");
+                CHECK(v.fiber_n_mark[0] == 1 && v.fiber_mark[0][0] == p, "the word marked");
+                CHECK(v.place_logged == 2, "its two register places logged: %u", v.place_logged);
+                CHECK(strcmp(v.plres[0].where,
+                             "its saved x26 (f_wp's x26, waiting in its call at +0x14)") == 0 &&
+                          strcmp(v.plres[0].by, "f_wp+0x10") == 0 && v.plres[0].n_prod == 2 &&
+                          v.plres[0].n_reach == 1 && v.plres[0].now == p1,
+                      "the first place logged: %s, %s", v.plres[0].where, v.plres[0].by);
+                CHECK(strcmp(v.plres[1].where, "x25's save slot in f_y0's frame (f_wp's x25, "
+                                               "waiting in its call at +0x14)") == 0 &&
+                          strcmp(v.plres[1].by, "f_wp+0xc") == 0,
+                      "the second place logged: %s, %s", v.plres[1].where, v.plres[1].by);
+                /* the same value at no listed place has no translation on
+                   this fiber; off the fibers it is the bss's address */
+                CHECK(!pf_xlate(&v, p, 1, &to), "marked on its fiber: no translation");
+                CHECK(pf_xlate(&v, p, 0, &to) && to == b.lo + PG_BSS + 0x400u,
+                      "off the fibers: the bss's address");
+            }
+            break;
+        case PF_NOFIB:
+            CHECK(k == ICO_XB_DATA && v.want_fibers == 1 &&
+                      strstr(v.why, "the saving build found each of them can be held") != NULL,
+                  "no fibers given: refused, wanting them: %d %d %s", k, v.want_fibers, v.why);
+            break;
+        case PF_LOAD:
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "x26 in f_wp (waiting in its call at +0x1c) comes "
+                                             "from a 64-bit load at +0x18") != NULL,
+                  "a 64-bit load on one path: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_READ:
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "CFA-0x8 of f_y0's frame") != NULL &&
+                      strstr(v.plwhy[0].why, "a word it may read") != NULL,
+                  "a frame word its function reads: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_D8:
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "held in d8 of its saved registers") != NULL,
+                  "a page in d8: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_START:
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "x25 reaches the fiber's start") != NULL,
+                  "a page reaching minicoro's start: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        default:
+            /* two context slots, one old value, two pages here */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 && v.places_left == 0 &&
+                      v.fiber_n_place != NULL && v.fiber_n_place[0] == 2 &&
+                      v.fiber_place[0][0].off == PF_REGS + 6u * 8u &&
+                      v.fiber_place[0][0].now == p0 &&
+                      v.fiber_place[0][1].off == PF_REGS + 7u * 8u && v.fiber_place[0][1].now == p1,
+                  "two context slots, two pages: %d %u %s", k, v.places, v.why);
+            break;
+        }
+        ico_xb_verdict_free(&v);
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+        (void)sp_w;
+    }
+    printf("state_name: a page word two ADRPs made, two pages here: by where it is held\n");
+}
+
 int main(void)
 {
     test_sections();
@@ -2448,5 +2792,6 @@ int main(void)
     test_xlate();
     test_window_page();
     test_page_split();
+    test_page_place();
     return ico_check_summary("state_name");
 }

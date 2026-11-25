@@ -40,10 +40,31 @@ static int find_point(const IcoStateSpan *p, size_t n, uint64_t old, uint64_t *n
     return 0;
 }
 
+static int mark_has(const uint64_t *m, size_t n, uint64_t w)
+{
+    size_t lo = 0, hi = n;
+
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+
+        if (m[mid] < w) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo < n && m[lo] == w;
+}
+
 int ico_state_xlate(const IcoStateXlate *x, uint64_t old, uint64_t *now)
 {
     size_t lo = 0, hi = x->n_point;
 
+    if (x->fiber > 0 && (size_t)(x->fiber - 1) < x->n_fiber && x->fiber_mark != NULL &&
+        x->fiber_mark[x->fiber - 1] != NULL &&
+        mark_has(x->fiber_mark[x->fiber - 1], x->fiber_n_mark[x->fiber - 1], old)) {
+        return 0; /* held at places of their own (state_xbuild.h): no other place has one */
+    }
     if (x->fiber > 0 && (size_t)(x->fiber - 1) < x->n_fiber && x->fiber_point != NULL &&
         x->fiber_point[x->fiber - 1] != NULL &&
         find_point(x->fiber_point[x->fiber - 1], x->fiber_n_point[x->fiber - 1], old, now)) {
