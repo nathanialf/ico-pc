@@ -397,8 +397,7 @@ static IcoTouchEnv env_of(float dpi, int orientation, int half, int sep, float x
    the layouts built next (touch_gate.c reads them at each build) */
 static void gate_on(int l3, int r3)
 {
-    ico_opt_set_yorda_look(l3 ? ICO_YORDA_LOOK_HOLD : ICO_YORDA_LOOK_OFF);
-    ico_opt_set_camera_reset(r3);
+    ico_touch_gate_set(l3 ? ICO_YORDA_LOOK_HOLD : ICO_YORDA_LOOK_OFF, r3);
 }
 
 static void test_layouts(void)
@@ -1676,8 +1675,7 @@ static void test_gate_layouts(void)
                 (kYorda[y] == ICO_YORDA_LOOK_OFF ? 1u << ICO_TOUCH_CTL_L3 : 0u) |
                 (c == 0 ? 1u << ICO_TOUCH_CTL_R3 : 0u);
 
-            ico_opt_set_yorda_look(kYorda[y]);
-            ico_opt_set_camera_reset(c);
+            ico_touch_gate_set(kYorda[y], c);
             CHECK(ico_touch_gate_absent() == want);
             CHECK(ico_touch_layout(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM).absent == want);
         }

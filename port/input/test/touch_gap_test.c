@@ -250,13 +250,11 @@ static void test_gate_on(void)
     const IcoTouchLayout off = build(&e);
     const Place a = ask(&off, 7.5f);
 
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_HOLD);
-    ico_opt_set_camera_reset(1);
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 1);
     const IcoTouchLayout on = build(&e);
     const Place b = ask(&on, 7.5f);
 
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_OFF);
-    ico_opt_set_camera_reset(0);
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
     CHECK(off.absent == ICO_TOUCH_GATED && on.absent == 0);
     CHECK(on.button[ICO_TOUCH_B_L3].alpha == 1.0f && on.button[ICO_TOUCH_B_R3].alpha == 1.0f);
     CHECK(a.ret == 2 && b.ret == a.ret && b.x0 == a.x0 && b.x1 == a.x1 && b.y0 == a.y0);

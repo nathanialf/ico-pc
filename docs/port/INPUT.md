@@ -444,7 +444,9 @@ bindings' like any other source before the stick fix, the mirror and the quantis
   pad (centre faceX-9.5, faceY-23.5, R1's mirror). They exist only while the setting that reads
   them is on: `ico_touch_gate_absent` (`port/input/touch_gate.c`, the one place that decides)
   leaves L3 out while `[gameplay] yorda_look` is Off and R3 while `camera_reset` is Off, both the
-  default. A left-out button keeps its default rect with alpha and active 0 and its bit in
+  default, from the two values `input_sdl.c` pushes with `ico_touch_gate_set` before each layout
+  build and once a vsync (the touch code reads no options, so the plain-C touch tests link nothing
+  more and set the values themselves). A left-out button keeps its default rect with alpha and active 0 and its bit in
   `IcoTouchLayout.absent`: never drawn, never pressed, outside the flat-crease rule, the Frame rate
   counter's gap, the logs' lists and the editor, its edit kept in the edits but not applied; every
   other control is where it was, to the byte, so a default install's layout and picture are the

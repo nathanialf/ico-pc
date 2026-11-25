@@ -370,10 +370,16 @@ IcoTouchRect ico_touch_clamp_band(const struct IcoTouchLayout *l);
    ICO_TOUCH_GATED is every such control, ico_touch_gate_absent the ones left
    out now (1 << ICO_TOUCH_CTL_*; both by default, so a default layout is
    the one before the two buttons existed). The one place that decides it
-   (touch_gate.c); the layout builder reads it, and the device layer builds
-   the layout again when it changes. */
+   (touch_gate.c), from the two settings' values the device layer pushes
+   with ico_touch_gate_set (yordaLook: ico_opt_yorda_look's value, Off
+   ICO_YORDA_LOOK_OFF; cameraReset: ico_opt_camera_reset's, non-zero on;
+   input_sdl.c, before each layout build and once a vsync), so the touch
+   code itself reads no options; nothing pushed is both Off. The layout
+   builder reads it, and the device layer builds the layout again when it
+   changes. */
 #define ICO_TOUCH_GATED ((1u << ICO_TOUCH_CTL_L3) | (1u << ICO_TOUCH_CTL_R3))
 
+void ico_touch_gate_set(int yordaLook, int cameraReset);
 unsigned int ico_touch_gate_absent(void);
 
 /* 1 when button zone z belongs to a control l leaves out (IcoTouchLayout

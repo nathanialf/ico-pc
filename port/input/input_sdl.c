@@ -26,6 +26,7 @@
 #include "input.h"
 #include "input_sdl.h"
 #include "mouse_look.h"
+#include "options.h" /* port/game: Look at Yorda and Camera reset, for the touch gate */
 #include "pad_kind.h"
 #include "pointer.h"
 #include "touch.h"
@@ -375,9 +376,18 @@ static void touch_gate_log(unsigned int absent)
             (absent & (1u << ICO_TOUCH_CTL_R3)) ? "off" : "on");
 }
 
+/* the two settings that bring L3 and R3 onto the touch screen, pushed to
+   the touch code (touch.h ico_touch_gate_set), which reads no options */
+static void touch_gate_push(void)
+{
+    ico_touch_gate_set(ico_opt_yorda_look(), ico_opt_camera_reset());
+}
+
 static void touch_rebuild(void)
 {
     IcoTouchInsets in = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    touch_gate_push();
 
     if (s_touchW <= 0 || s_touchH <= 0) {
         return;
@@ -1157,6 +1167,7 @@ static void touch_step(IcoVirtualPad *v)
 
     /* a Look at Yorda or Camera reset change brings its button or takes it
        away (touch.h ico_touch_gate_absent) */
+    touch_gate_push();
     if (s_touchLayout.size != s_bind.touch_size ||
         s_touchLayout.editGen != touch_edits_now()->gen ||
         s_touchLayout.absent != (ico_touch_gate_absent() & ICO_TOUCH_GATED)) {

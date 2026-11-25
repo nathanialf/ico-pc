@@ -2455,8 +2455,7 @@ static void test_size_300(void)
 
     /* L3 and R3 on the screen (their settings on), so every control's
        edit applies; back to the defaults at the end */
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_TOGGLE);
-    ico_opt_set_camera_reset(1);
+    ico_touch_gate_set(ICO_YORDA_LOOK_TOGGLE, 1);
     CHECK(ICO_TOUCH_EDIT_SCALE_MAX == 3.0f && ICO_TOUCH_EDIT_SCALE_MIN == 0.7f);
     CHECK(ico_touch_edit_parse(&c, ICO_TOUCH_CTL_CROSS, "r20 b10 s3.00") == 0 && c.scale == 3.0f);
     CHECK(ico_touch_edit_parse(&c, ICO_TOUCH_CTL_CROSS, "r20 b10 s3.004") == 0 && c.scale == 3.0f);
@@ -2626,8 +2625,7 @@ static void test_size_300(void)
         check_inside(&g_l);
         ico_touch_edit_end(&ed, 0);
     }
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_OFF);
-    ico_opt_set_camera_reset(0);
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
 }
 
 /* L3 and R3 in the editor (touch_edit.c ctl_absent). With their settings
@@ -2705,8 +2703,7 @@ static void test_gated_editor(void)
     CHECK(!live.ctl[0][ICO_TOUCH_CTL_R3].set);
 
     /* the settings on: L3 where the file put it, both reached by R1 */
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_HOLD);
-    ico_opt_set_camera_reset(1);
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 1);
     l = ico_touch_layout_edits(1920, 1080, no_insets(), ICO_TOUCH_MEDIUM, NULL, &live);
     CHECK(l.absent == 0 && l.button[ICO_TOUCH_B_L3].active == 1 &&
           l.button[ICO_TOUCH_B_L3].alpha == 1.0f);
@@ -2733,11 +2730,11 @@ static void test_gated_editor(void)
     etick(&ed, 0);
     CHECK(ed.selected == ICO_TOUCH_CTL_R3);
     /* Camera reset turned Off with R3 selected: nothing selected */
-    ico_opt_set_camera_reset(0);
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 0);
     etick(&ed, 0);
     CHECK(ed.selected == -1 && g_l.absent == (1u << ICO_TOUCH_CTL_R3));
     ico_touch_edit_end(&ed, 0);
-    ico_opt_set_yorda_look(ICO_YORDA_LOOK_OFF);
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
 }
 
 int main(void)

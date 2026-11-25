@@ -74,8 +74,11 @@ endif()
 
 # the touch overlay's mapper (touch.c): layouts, the floating
 # stick, buttons under several fingers, the look pad, visibility and fades,
-# and the merged pad through ico_input_vpad_to_frame
-add_executable(touch_test test/touch_test.c)
+# and the merged pad through ico_input_vpad_to_frame; L3 and R3's tap read
+# through scePadRead (pad_host.c, which reads port/game/options.c, which
+# reads config.toml through host_config.c: compiled here as input_test does)
+add_executable(touch_test test/touch_test.c ../platform/host_config.c)
+target_include_directories(touch_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_options(touch_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(touch_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
