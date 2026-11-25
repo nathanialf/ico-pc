@@ -1793,8 +1793,10 @@ static int game_reads(unsigned int bit)
    (120 Hz: the touch step, the pad set, the hold as input_sdl.c touch_step
    makes them), the game's read every `period` from `phase` (12: 50 Hz, 10:
    60 Hz), a vsync and a read at the same instant in that order.  A finger
-   goes down on zone z just before the step at 600 and lifts just before
-   the step `steps` vsyncs later (1: a tap the mapper holds for one step).
+   goes down on zone z just before the step at 600; steps 1 lifts it before
+   that same step (the mapper's tap, held for that one step), steps n > 1
+   just before the step n vsyncs later (held for the n steps 600 ..
+   600 + 5 (n - 1)).
    Returns the reads that saw bit; *held the steps whose pad had it. */
 static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period, int phase,
                    int hold, int steps, int *held)
@@ -1820,8 +1822,9 @@ static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period,
             if (u == 600) {
                 ev(&t, 1, x, y, ICO_TOUCH_DOWN, now);
             }
-            if (u == 600 + 5 * (steps - 1)) {
-                /* steps 1: down and up between two steps, the mapper's tap */
+            if (u == (steps == 1 ? 600 : 600 + 5 * steps)) {
+                /* steps 1: down and up between two steps, the mapper's tap;
+                   else a lift before the step after the last held one */
                 ev(&t, 1, x, y, ICO_TOUCH_UP, now);
             }
             memset(&v, 0, sizeof(v));
