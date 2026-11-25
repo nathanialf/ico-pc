@@ -2703,6 +2703,15 @@ static int pl_reg(PlCtx *c, PlFiber *pf, uint32_t fib, uint64_t w, size_t i, uns
     if (ns < 0 || m == NULL) {
         return -1;
     }
+    if (ex > 0 && (w >> 32) == 0) {
+        /* a 32-bit write is passed over only because an image address lies
+           above 4 GB (state_xbuild.h ICO_XB_LOW_IMAGE pins any other) */
+        snprintf(why, wn,
+                 "x%u in %s (waiting in its call at +0x%zx) is written as 32 bits on a path, and "
+                 "the word lies below 4 GB",
+                 r, fr->name, 4 * fr->call);
+        return 0;
+    }
     if (ns > PL_SRC) {
         snprintf(why, wn, "x%u in %s (waiting in its call at +0x%zx) has more than %d sources", r,
                  fr->name, 4 * fr->call, PL_SRC);
@@ -2863,10 +2872,6 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
     }
     if (!pf->ok) {
         snprintf(why, wn, "its frames cannot be followed: %.160s", pf->why);
-        return 0;
-    }
-    if ((w >> 32) == 0) {
-        snprintf(why, wn, "it lies below 4 GB, where a 32-bit write could have made it");
         return 0;
     }
     f = pf->f;

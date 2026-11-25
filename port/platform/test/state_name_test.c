@@ -2451,7 +2451,7 @@ static void test_pages_plain(void)
 static uint64_t s_pf[PF_BYTES / 8];
 #define ICO_XB_FIBER_LR 13 /* the switch's saved return address (lr): minicoro's _mco_ctxbuf */
 
-enum { PF_MAIN, PF_NOFIB, PF_LOAD, PF_READ, PF_D8, PF_START, PF_TWO, PF_KINDS };
+enum { PF_MAIN, PF_NOFIB, PF_LOAD, PF_READ, PF_D8, PF_START, PF_TWO, PF_W32, PF_KINDS };
 
 static uint32_t pf_bl(uint64_t from, uint64_t to)
 {
@@ -2505,9 +2505,10 @@ static void pf_code(Pg *g, uint64_t base, int kind)
     c[3] = adrp(w + 12, g->lo + g->bss + 0x100u, 25);
     c[4] = adrp(w + 16, g->lo + g->bss + 0xE00u, 26);
     n = 5;
-    if (kind == PF_LOAD) {
-        c[n++] = 0xB4000040u; /* cbz x0, +8 */
-        c[n++] = 0xF940003Au; /* ldr x26, [x1]: a 64-bit load on one path */
+    if (kind == PF_LOAD || kind == PF_W32) {
+        c[n++] = 0xB4000040u;                   /* cbz x0, +8 */
+        c[n++] = kind == PF_LOAD ? 0xF940003Au  /* ldr x26, [x1]: a 64-bit load on one path */
+                                 : 0x528000BAu; /* mov w26, #5: a 32-bit write on one path */
     }
     c[n] = pf_bl(w + 4 * n, m);
     n++;
@@ -2549,7 +2550,7 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
     pf_put(spw, sp_e);
     pf_put(spw + 8, a->lo + PF_E + 12);
     pf_put(sp_m, spw);
-    pf_put(sp_m + 8, a->lo + PF_W + (kind == PF_LOAD ? 0x20u : 0x18u));
+    pf_put(sp_m + 8, a->lo + PF_W + (kind == PF_LOAD || kind == PF_W32 ? 0x20u : 0x18u));
     pf_put(spy, sp_m);
     pf_put(spy + 8, a->lo + PF_M + 12);
     if (kind == PF_TWO) {
@@ -2755,6 +2756,26 @@ static void test_page_place(void)
             CHECK(k == ICO_XB_DATA &&
                       strstr(v.plwhy[0].why, "x25 reaches the fiber's start") != NULL,
                   "a page reaching minicoro's start: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_W32:
+            /* a 32-bit write of x26 on one path is passed over only for a
+               word above 4 GB (an image below it is pinned outside the
+               tests: ICO_XB_LOW_IMAGE); this heap image may lie either side */
+            printf(
+                "state_name: the synthetic image's page 0x%llx lies %s 4 GB: the 32-bit write %s\n",
+                (unsigned long long)p, (p >> 32) == 0 ? "below" : "above",
+                (p >> 32) == 0 ? "refuses" : "is passed over");
+            if ((p >> 32) == 0) {
+                CHECK(k == ICO_XB_DATA &&
+                          strstr(v.plwhy[0].why, "x26 in f_wp (waiting in its call at +0x1c) is "
+                                                 "written as 32 bits on a path, and the word lies "
+                                                 "below 4 GB") != NULL,
+                      "a 32-bit write, the word below 4 GB: refused: %d %s", k, v.plwhy[0].why);
+            } else {
+                CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 &&
+                          v.fiber_place[0][0].now == p1,
+                      "a 32-bit write passed over above 4 GB: %d %s", k, v.why);
+            }
             break;
         default:
             /* two context slots, one old value, two pages here */

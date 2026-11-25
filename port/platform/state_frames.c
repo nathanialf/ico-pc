@@ -460,6 +460,7 @@ int ico_frames_fn_init(IcoFrameFn *f, const uint32_t *ws, size_t words)
         f->err = e;
         return 0;
     }
+    f->at = 0; /* the word of an error only (setup_of leaves its end there) */
     for (j = 0; j < n; j++) {
         const uint32_t wr = ico_code_a64_writes(ws[j]);
         unsigned r;

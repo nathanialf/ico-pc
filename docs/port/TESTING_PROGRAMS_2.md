@@ -206,8 +206,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   there, the bss's address off the fibers) and the two log entries checked. Without the fibers'
   bytes: refused, wanting them; a 64-bit load on one path, a frame word frame 0 reads, the page
   in d8, the page in the producer's save slot of its caller's x25 (minicoro's start): refused,
-  each named; without frame 0's save, the two context slots take the two pages
-  (`test_page_place`).
+  each named; without frame 0's save, the two context slots take the two pages; a 32-bit write
+  of x26 on one path is passed over when the heap image's page lies above 4 GB and refuses below
+  it (the line says which side ran) (`test_page_place`).
 
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
