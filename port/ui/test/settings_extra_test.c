@@ -2110,8 +2110,8 @@ static void testQuitGame(void)
    Mouse camera speed, Mouse camera range and Camera swings back follow
    Invert (mouse_camera_speed, mouse_full_range, mouse_return, written only
    when changed); the six mouse rows come after Hold type, Zoom type, Camera
-   reset, Look at Yorda and Stick fix, hidden on Android; eighteen rows (the pause menu with a touch
-   screen: its Touch screen row) fit 11 lines apart */
+   reset, Look at Yorda and Stick fix, hidden on Android; nineteen rows (the pause menu with a touch
+   screen: its Touch screen row; Keyboard for player 2 after Circle back) fit 11 lines apart */
 static int s_i17aTouch;
 
 static int i17aTouch(void)
@@ -2275,7 +2275,7 @@ static void testMouseCamera(void)
     }
     ico_video_set_android(0);
 
-    /* eighteen rows with a touch screen from the pause menu: the window's
+    /* nineteen rows with a touch screen from the pause menu: the window's
        slots full, the last box inside the 226 lines */
     s_i17aTouch = 1;
     ui_settings_set_touch_query(i17aTouch);
@@ -2285,10 +2285,10 @@ static void testMouseCamera(void)
         frame(0);
     }
     int n = 0, slots = 0;
-    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 18 &&
+    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 19 &&
               slots == WIN_SLOTS,
-          "eighteen rows shown, %d in view (%d)", slots, n);
-    checkPageFits(UI_PAGE_CONTROLS, "Controls, eighteen rows (touch screen)");
+          "nineteen rows shown, %d in view (%d)", slots, n);
+    checkPageFits(UI_PAGE_CONTROLS, "Controls, nineteen rows (touch screen)");
     press(0x10);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_set_touch_query(NULL);
@@ -2972,7 +2972,7 @@ static void testDuplicatedRows(void)
               "row_of returns the first of several rows of one option");
     }
 
-    /* the fullest Controls page (pause menu, mouse and touch): eighteen rows
+    /* the fullest Controls page (pause menu, mouse and touch): nineteen rows
        fit in every language */
     useConfig("version = 1\n");
     ico_video_set_android(0);
@@ -2990,11 +2990,11 @@ static void testDuplicatedRows(void)
         for (int j = 0; j < n; j++) {
             shown += ui_settings_row_shown(labels[j]);
         }
-        CHECK(shown == 18, "language %d: Controls shows eighteen rows (%d)", i, shown);
+        CHECK(shown == 19, "language %d: Controls shows nineteen rows (%d)", i, shown);
         CHECK(strcmp(lt_ext_row_text(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX)),
                      ui_str(UI_STR_OPT_STICK_FIX)) == 0,
               "language %d: the stick fix label", i);
-        checkPageFits(UI_PAGE_CONTROLS, "Controls, eighteen rows");
+        checkPageFits(UI_PAGE_CONTROLS, "Controls, nineteen rows");
         press(0x10);
         CHECK(settle(mainL, 60), "language %d: Controls: back", i);
     }
@@ -4353,7 +4353,7 @@ static void testOtherDiscPointer(const char *slug)
 }
 
 /* Controls > Touch screen (UI_PAGE_TOUCH): the link only with a touch
-   screen; Controls' eighteen rows and the page's nine fit from both
+   screen; Controls' nineteen rows and the page's nine fit from both
    entries; the overlay's three rows moved there (their values, steps, save
    and read back as [input] touch_mode, touch_size, touch_opacity); the
    overlay's note on Touch controls; Back to Controls on its Touch screen

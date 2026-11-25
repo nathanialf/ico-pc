@@ -634,6 +634,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                             "configure with -DICO_HEADLESS=ON")
     endif()
     target_sources(ico_pc PRIVATE port/platform/window_host.c port/platform/window_switch.c
+                                  port/platform/window_pictures.c port/platform/window_pump.c
                                   port/platform/window_video.c port/platform/window_lines.c
                                   port/platform/window_pipeline_skip.c
                                   port/platform/window_robust.c

@@ -252,6 +252,14 @@ typedef struct IcoBindings {
     /* set by each ico_bindings_step: a source of ICO_T_HINT is held (the
        gamepad's when gamepad is on, the keyboard's and the mouse's) */
     int hint_down;
+    /* the keyboard's second player (kb2.c): [input] keyboard_p2 (default
+       off) and Yorda's keys, [input.kb2] (empty by default; walk2 is
+       kb2.walk). While keyboard_p2 is on, kb2's keys feed port 1 (Yorda's
+       pad) and are not read for port 0; off, they do nothing. ico_bindings_step
+       never reads these fields. */
+    int keyboard_p2;
+    unsigned char kb2[ICO_T_COUNT][ICO_BIND_MAX];
+    unsigned char walk2[ICO_BIND_MAX];
 } IcoBindings;
 
 /* The defaults, the same on every platform. */
@@ -360,6 +368,48 @@ const char *ico_input_start_source(void);
 
 /* Clear every device's sources of target. */
 void ico_bindings_clear(IcoBindings *b, int target);
+
+/* --- the keyboard's second player (kb2.c) ---------------------------------- */
+
+/* Yorda's rows: the ICO_T_* targets, and walk (her walk keys, walk2) */
+#define ICO_KB2_WALK ICO_T_COUNT
+/* The rows the remap page lists for Yorda, in its order: the inputs the
+   game reads from her pad (docs/port/INPUT.md, the keyboard for player 2):
+   the left stick's four directions, walk, Cross, Circle, Triangle, Square
+   and R1. */
+#define ICO_KB2_ROWS 10
+extern const int ico_kb2_rows[ICO_KB2_ROWS];
+/* Yorda's keys of a row (ICO_T_* or ICO_KB2_WALK), NULL for another value. */
+unsigned char *ico_kb2_row(IcoBindings *b, int row);
+/* How many keys Yorda's table holds (walk keys among them). */
+int ico_kb2_count(const IcoBindings *b);
+/* Bind key code (kind ICO_SRC_KEY only) to Yorda's row: the row holds that
+   key alone and the key leaves her other rows (Ico's table is not
+   touched: while the switch is on his use of the key is masked instead).
+   0, or -1 for another kind, a bad row or key. */
+int ico_kb2_assign(IcoBindings *b, int row, int kind, int code);
+/* Clear one of Yorda's rows; every row (her Reset). */
+void ico_kb2_clear(IcoBindings *b, int row);
+void ico_kb2_clear_all(IcoBindings *b);
+/* Player 1's keys: with keyboard_p2 on, every key of Yorda's table is let
+   go in key[] (ICO_KEY_COUNT entries) before Ico's step; off, key[] is not
+   touched. */
+void ico_kb2_mask(const IcoBindings *b, unsigned char *key);
+/* Player 2's pad: the second controller (pad: its gp, axis, gamepads; dt)
+   through b's gamepad table with the keyboard and the mouse off, as
+   before the switch existed; with keyboard_p2 on, merged (ico_vpad_merge)
+   with Yorda's keys read from key[] (the shared keyboard). */
+void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigned char *key,
+                     IcoVirtualPad *out);
+/* Port 1's connection: a second controller, or the switch on with at least
+   one key in Yorda's table. Logs a change of the switch, the keys' count
+   being 0 or not, or the answer: "input: keyboard for player 2: on, 6 keys
+   for Yorda, port 1 connected (keys)", "input: keyboard for player 2: off,
+   port 1 connected (second controller)", "... on, no keys for Yorda, port
+   1 not connected". */
+int ico_kb2_port1_present(const IcoBindings *b, int second_pad);
+/* The change lines ico_kb2_port1_present has written (tests). */
+unsigned int ico_kb2_changes(void);
 /* A device's row of target as config text: "Space", "Tab, Backquote",
    "none". kind ICO_SRC_KEY/MOUSE/PAD. */
 const char *ico_bindings_row_text(const IcoBindings *b, int kind, int target, char *buf,
@@ -379,7 +429,9 @@ extern const char *const ico_mouse_names[ICO_MOUSE_BUTTONS];
    the caller saves with ico_config_save): [input.kb], [input.mouse] and
    [input.pad] for each target whose row differs from the default or is
    already in the file, as a string ("Space", "Tab, Backquote", "none";
-   bindings.c splits a comma list like an array), mouse_sensitivity,
+   bindings.c splits a comma list like an array), [input.kb2] (Yorda's
+   keys, kb2.c) for each row that holds a key or is already in the file,
+   keyboard_p2, mouse_sensitivity,
    mouse_camera, mouse_invert_y, mouse_hold, mouse_camera_speed,
    mouse_full_range, mouse_return, and touch_mode, touch_size and
    touch_opacity, each when it differs from the default or is already in

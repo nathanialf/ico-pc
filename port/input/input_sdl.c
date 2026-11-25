@@ -13,7 +13,9 @@
  * when the game's two-player control is on); slots 2..7 drive no port,
  * only the remap screen's capture. A pad keeps its slot across a
  * reconnection by serial, path or (when unique) GUID; a different pad
- * plugged in while a player's slot stands empty takes that slot.
+ * plugged in while a player's slot stands empty takes that slot. With
+ * Settings > Controls > Keyboard for player 2 on, Yorda's keys (kb2.c)
+ * feed port 1 as well and leave port 0.
  */
 #include <stdio.h>
 #include <string.h>
@@ -1220,15 +1222,16 @@ void ico_input_escape(int down, const IcoCaptureState *s)
 void ico_input_sdl_update(void)
 {
     IcoVirtualPad v, v2;
-    IcoInputRaw player_raw, player2_raw;
-    IcoBindings player2_bindings;
+    IcoInputRaw player_raw;
     unsigned int start_src = 0;
 
     if (!s_ready) {
         return;
     }
     sample_pads();
-    ico_input_set_gamepad_present(1, s_pad[1] != NULL);
+    /* port 1: a second controller, or Yorda's keys with Keyboard for
+       player 2 on (kb2.c) */
+    ico_input_set_gamepad_present(1, ico_kb2_port1_present(&s_bind, s_pad[1] != NULL));
     note_pad_presses();
     s_raw.mouse_dx = s_acc_dx;
     s_raw.mouse_dy = s_acc_dy;
@@ -1252,6 +1255,8 @@ void ico_input_sdl_update(void)
             s_raw.mouse[1] = 0;
         }
         player_raw = s_raw;
+        /* Yorda's keys are hers while the switch is on (kb2.c) */
+        ico_kb2_mask(&s_bind, player_raw.key);
         memcpy(player_raw.gp, s_pad_raw[0].gp, sizeof(player_raw.gp));
         memcpy(player_raw.axis, s_pad_raw[0].axis, sizeof(player_raw.axis));
         /* the Japanese disc's menus and photo mode: the mouse's Cross and
@@ -1269,15 +1274,10 @@ void ico_input_sdl_update(void)
         start_src = ico_bindings_start_sources(&s_bind, &s_raw);
         s_raw.mouse[1] = left;
     }
-    memset(&player2_raw, 0, sizeof(player2_raw));
-    memcpy(player2_raw.gp, s_pad_raw[1].gp, sizeof(player2_raw.gp));
-    memcpy(player2_raw.axis, s_pad_raw[1].axis, sizeof(player2_raw.axis));
-    player2_raw.gamepads = s_pad_raw[1].gamepads;
-    player2_raw.dt = s_raw.dt;
-    player2_bindings = s_bind;
-    player2_bindings.keyboard = 0;
-    player2_bindings.mouse_on = 0;
-    ico_bindings_step(&player2_bindings, &player2_raw, &v2);
+    /* player 2: the second controller through Ico's gamepad table, and
+       Yorda's keys from the shared keyboard with the switch on (kb2.c) */
+    s_pad_raw[1].dt = s_raw.dt;
+    ico_kb2_player2(&s_bind, &s_pad_raw[1], s_raw.key, &v2);
     /* Escape (Back on Android): Start or Triangle, outside the bindings */
     {
         const unsigned int esc = ico_escape_take(&s_escape);

@@ -365,6 +365,7 @@ The bindings and the input switches, applied over the defaults at start
 | --- | --- | --- | --- |
 | `keyboard`, `mouse`, `gamepad` | bool | `true` | the devices that drive the pad |
 | `rumble` | bool | `true` | |
+| `keyboard_p2` | bool | `false` | Options > Controls > Keyboard for player 2: Yorda's keys (`[input.kb2]`) drive her with Players 2 and leave Ico; written only when the row is changed |
 | `deadzone` | float | `0.12` | 0..0.9 |
 | `walk_scale` | float | `0.5` | 0.05..1, the left stick while a walk key is down |
 | `mouse_sensitivity` | float | `1.0` | 0.01..100 |
@@ -399,6 +400,15 @@ one name or an array of names from `port/input/keys.def`, the mouse buttons and 
 sources. A key or value that does not parse is logged and skipped (`ico_bindings_set`). The writer
 puts back only what differs from the defaults or is already in the file
 (`port/input/input.h` (`ico_input_write_bindings`)). [INPUT.md](INPUT.md) has the bindings.
+
+Yorda's keys are `kb2.<target>` and `kb2.walk` (`[input.kb2]`, keys only), every row empty by
+default: a row gets its line only once a key is bound to it on the Remap page in Yorda's view (or
+the file already names it, written back as `"none"` once cleared), so a config with no key for
+Yorda has no `[input.kb2]` at all. They do anything only with `keyboard_p2 = true`; then each of
+them drives Yorda's pad (libpad port 1, the second player of Players 2) and is not read for
+Ico ([INPUT.md](INPUT.md#the-keyboard-for-player-2)). Any target may be named; the remap page shows
+the ones the game reads from her pad (the left stick, `walk`, `cross`, `circle`, `triangle`,
+`square`, `r1`).
 
 One target is an action, not a pad button: `hint` (Ask Yorda for a hint; `kb.hint`, `mouse.hint`,
 `pad.hint`; no default on any device; `ICO_T_HINT`). Settings > Controls > Remap controls lists it

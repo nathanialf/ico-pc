@@ -18,6 +18,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_backup.h`, `settings_backup.c` | Settings > Extras > Back up your data and Restore from a backup: the rows' words and notes, Cross, the confirmations, the popups |
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
 | `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
+| `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
 | `port/ui/settings_step.h`, `settings_step.c` | holding Left or Right on the value rows (the tracker and the rows that repeat), L1/R1 on the Picture colour rows, the colour rows' field and step |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
 | `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and F6's latch (`settings.c` builds, opens, leaves and ticks the page) |
@@ -206,7 +207,7 @@ tables in step and within the `MAX_ROWS` (17, 18 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on, Debug menu not on the June 2001 demo), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Output, Device, Back |
-| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, the mouse camera's six rows, Circle back, Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, the mouse camera's six rows, Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -1221,6 +1222,28 @@ the list scrolls, wrapping at the ends as the Options screen's rows do, and a cu
 heading moves on in the direction it came from. The rows are port rows made with
 `ui_settings_add_row` (`port/ui/ui_list.h`, header comment).
 
+### Remap controls
+
+The Remap page (`UI_PAGE_REMAP`) lists Ico's targets in `kRemapOrder` with the keyboard and mouse
+in one column and the gamepad in the other, then Reset to defaults and Back; Cross starts a capture
+(`ui_remap_capture_start`: the next key, mouse button or gamepad source is bound by
+`ico_bindings_assign`), Square clears a row (`port/ui/settings.c` (`remapFill`, `remapInput`)).
+
+With Controls > Keyboard for player 2 on (`[input] keyboard_p2`, [INPUT.md](INPUT.md#the-keyboard-for-player-2)),
+the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or Cross on it
+changes the view (its status line says so; `settings: remap controls: Yorda's keys` is logged).
+Ico's view is the page as before, one item lower. Yorda's view lists her rows (`ico_kb2_rows`: Left
+stick Up, Down, Left, Right, Walk, Cross, Circle, Triangle, Square, R1), her keys in the Keyboard
+column ("-" for none; her table starts empty) and in the Gamepad column the gamepad's sources of
+that target (her controller reads Ico's gamepad table; Walk has none), then Reset to defaults,
+which clears her keys only, and Back. Her capture takes a key alone (a gamepad source or a mouse
+button is skipped, the prompt says "Press a key for Yorda…"); the capture's target carries
+`UI__KB2_TARGET` and `ui__kb2_assign` binds it with `ico_kb2_assign` (`port/ui/settings_kb2.c`).
+With the switch off the page is Ico's alone, as before. A third column was not used: at 4:3 the
+label and two columns already fill the 600 units, and the second keyboard has no mouse column.
+`settings.c`'s remap page calls `ui__kb2_count`, `ui__kb2_fill`, `ui__kb2_input` and
+`ui__kb2_status` first; they live in their own file for the 256 KiB cap.
+
 ## The touch overlay
 
 `touch_ui.c` draws the touch controls of `port/input/touch.h` on the output from the copy the
@@ -1246,7 +1269,7 @@ outside 0..640 on a wide screen). The number is made by `port/platform/fps_count
 and rd, `fps_counter_test`): the presents over the last second or more, the figure the 10 s line
 gives as "presents/s", 0 until the first second (nothing is drawn while it is 0). `window_host.c`
 only calls `ui_fps_tick(now)` at the top of `window_pace_log` and `ui_fps_present()` after a present
-(`window_host.c` is within a few hundred bytes of the 256 KiB per-file gate: the rest lives here and in
+(`window_host.c` sits near the 256 KiB per-file gate: the rest lives here and in
 `fps_counter.c`); `ui_fps_tick` passes the renderer's replay count (`rd_replay_time_max(0, ...)`,
 which the 10 s line zeroes: a smaller count than the last is a zeroing) and `rd_interpolation_active()`.
 With interpolation on the counter counts the window's presents, with it off the replays, as the 10 s
@@ -1894,6 +1917,10 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
 - `settings_desktop` (`test/settings_desktop_test.c`): Extras' Add to the applications menu row over a fake
   handler (hidden without one and on the pause menu, after Add to Steam, Cross, the popups, the
   strings; `_jpn`, `_kor`, `_cn`: the disc's confirm button).
+- `settings_kb2` (`test/settings_kb2_test.c`): Controls > Keyboard for player 2 and the Remap
+  page's Player row and Yorda's keys ([Remap controls](#remap-controls)): the row from the title
+  and the pause menu, the page off and on, her capture (keys only), one key one row, Square, Reset,
+  what Back writes and reads back; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
 - `settings_backup` (`test/settings_backup_test.c`): Extras' backup rows over a fake host
   ([Extras > Back up your data and Restore from a backup](#extras--back-up-your-data-and-restore-from-a-backup)).
 - `settings_render` (`test/settings_photo_test.c` with `SETTINGS_RENDER`): every screen through rd

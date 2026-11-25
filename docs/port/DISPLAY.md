@@ -14,7 +14,8 @@ are [RHI.md](RHI.md).
 | --- | --- |
 | `port/include/ico_frame.h` | the native frame: its width for an aspect, the exact width, the TEX0 helpers |
 | `port/game/video_options.h`, `video_options.c` | the `[video]` keys, the presets, Auto aspect, the frame for the options in force |
-| `port/platform/window_host.h`, `window_host.c` | the SDL window, the device on it, the pacing loop, the 10 s stats lines, F11 and F12 |
+| `port/platform/window_host.h`, `window_host.c` | the SDL window, the device on it, the pacing loop, the 10 s stats lines, F11 |
+| `port/platform/window_pictures.h`, `window_pictures.c` | F12, the bug report's picture, photo mode's captures |
 | `port/platform/upscale_pictures.h`, `upscale_pictures.c`, `upscale_pictures_arm.c` | F12's and the bug-report row's upscaler pictures: the request, the line naming them, the zip under its cap ([FSR 3.1 upscaling](#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/platform/window_video.h`, `window_video.c` | window mode requests (windowed, borderless over the display, fullscreen at the desktop's mode) and their readback |
 | `port/platform/pace_policy.h`, `pace_policy.c` | the pacing decisions, free of SDL: slow presents, the gap, the vsync lock, the display's intervals, Auto resolution |
@@ -2643,8 +2644,8 @@ its TV shader, by our reading of its source (not checked against PCSX2 on a devi
 
 F12 (the frame shown), Shift+F12 (the aspect sweep in photo mode, below) and F11 (the stats lines
 every second for 30 s) are [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)'s; `hotkeys_test` checks
-them (`port/platform/hotkeys.h`, header comment; `port/platform/window_host.c` (`frame_dump`,
-`sweep_start`, `stats_fast_toggle`)).
+them (`port/platform/hotkeys.h`, header comment; `port/platform/window_pictures.c` (`frame_dump`);
+`port/platform/window_host.c` (`sweep_start`, `stats_fast_toggle`)).
 
 F12's `-present.png` is taken by the first present after F12 arms the capture, and the line saying
 it was written comes from a later pump, after which more presents may have run. So `present_once`
@@ -2662,7 +2663,7 @@ The rebuild is named only when the zip holds the tick before (its `-prev.rddump`
 line says `keep 0; the zip has no tick before to rebuild it from`. A keep frame's present
 (`RdPresentInfo.keep`) shows DISPLAY again, not an interpolated frame: `keep 1: the picture shown
 again`;
-with interpolation off the present is `rd_end_frame`'s, alpha 1 (`port/platform/window_host.c`
+with interpolation off the present is `rd_end_frame`'s, alpha 1 (`port/platform/window_pictures.c`
 (`frame_dump`, `photo_pump`); `port/platform/window_present.c` (`present_once`);
 `port/render/rd_interp.c` (`rd_present`); `port/render/rd_present_info.c`
 (`rd_last_present_info`, `rd__note_frame_present`)). The alpha says which kind of present it was: 1 the tick's own picture,

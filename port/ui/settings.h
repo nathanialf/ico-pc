@@ -930,6 +930,10 @@ typedef enum UiSettingsOpt {
        state; the pause menu's view shows the journey's own, greyed */
     UI_OPT_NEWGAME_MIRROR,
     UI_OPT_NEWGAME_PLUS,
+    /* Controls > Keyboard for player 2 ([input] keyboard_p2, Off/On, default
+       Off; port/input/kb2.c): with Players 2 the keys given to Yorda under
+       Remap controls (settings_kb2.h) feed her pad and leave Ico's */
+    UI_OPT_KEYBOARD_P2,
 } UiSettingsOpt;
 
 /* The entry rows and the menu's layouts (-1 before ui_settings_install):

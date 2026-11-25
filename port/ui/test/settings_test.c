@@ -136,14 +136,17 @@ static void testBuild(void)
         UI_OPT_HOLD_TYPE,   UI_OPT_ZOOM_TYPE,     UI_OPT_CAMERA_RESET, UI_OPT_YORDA_LOOK,
         UI_OPT_STICK_FIX,   UI_OPT_MOUSE_CAMERA,  UI_OPT_MOUSE_SENS,   UI_OPT_MOUSE_INVERT,
         UI_OPT_MOUSE_SPEED, UI_OPT_MOUSE_RANGE,   UI_OPT_MOUSE_RETURN, UI_OPT_CIRCLE_BACK,
-        UI_OPT_LINK,        UI_OPT_BACK};
+        UI_OPT_KEYBOARD_P2, UI_OPT_LINK,          UI_OPT_BACK};
+    /* clang-format off */
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
         UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,    UI_STR_OPT_MOUSE_INVERT,
         UI_STR_OPT_MOUSE_SPEED,     UI_STR_OPT_MOUSE_RANGE,   UI_STR_OPT_MOUSE_RETURN,
-        UI_STR_OPT_CIRCLE_BACK,     UI_STR_SECTION_TOUCH,     UI_STR_BACK};
+        UI_STR_OPT_CIRCLE_BACK,     UI_STR_OPT_KEYBOARD_P2,   UI_STR_SECTION_TOUCH,
+        UI_STR_BACK};
+    /* clang-format on */
     static const int touchOpts[] = {
         UI_OPT_TOUCH_MODE,  UI_OPT_TOUCH_SIZE,      UI_OPT_TOUCH_OPACITY,
         UI_OPT_TOUCH_EDIT,  UI_OPT_TOUCH_SNAP,      UI_OPT_TOUCH_GRID,
@@ -261,7 +264,7 @@ static void testBuild(void)
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
     CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 6), "audio rows");
-    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 18), "controls rows");
+    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 19), "controls rows");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
     CHECK(ui_settings_page_rows(UI_PAGE_TOUCH_LAYOUT, NULL, NULL, NULL, 16) == 0,
           "the Edit layout page has no rows");
@@ -269,8 +272,8 @@ static void testBuild(void)
         /* Touch screen opens its page, Edit layout the editor's */
         int cl[24], co[24];
         const int cn = ui_settings_page_rows(UI_PAGE_CONTROLS, cl, co, NULL, 24);
-        CHECK(cn == 18 && co[16] == UI_OPT_LINK &&
-                  lt_ext_prop(cl[16])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
+        CHECK(cn == 19 && co[17] == UI_OPT_LINK &&
+                  lt_ext_prop(cl[17])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
               "Touch screen opens its page");
     }
     CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 11), "gameplay rows");

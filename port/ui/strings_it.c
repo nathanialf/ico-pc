@@ -439,7 +439,8 @@ const char *const
                     "I tasti mostrati nei menu e nella modalità foto. Automatico segue l’ultimo controller usato.",
                 [UI_STR_STICK_FIX_ALSO_NOTE] = "Anche in Gioco.",
                 [UI_STR_ACH_POPUPS_ALSO_NOTE] = "Anche in Obiettivi.",
-                [UI_STR_PLAYERS_NOTE] = "2: un secondo controller guida Yorda.",
+                [UI_STR_PLAYERS_NOTE] =
+                    "2: un secondo controller guida Yorda, o la Tastiera per il giocatore 2.",
                 [UI_STR_BUTTON_CONFIG_NOTE] =
                     "La disposizione dei tasti del gioco, nel salvataggio. Si applica in aggiunta a Configura i comandi.",
                 [UI_STR_OPT_TEXTURE_PACK] = "Pacchetto texture",
@@ -950,4 +951,14 @@ const char *const
                 [UI_STR_DIFF_WORD_PERMADEATH] = "Morte permanente",
                 [UI_STR_DIFF_STATES_SAVE_LOCKED] =
                     "Gli stati salvati non si possono creare in un viaggio con morte permanente.",
+                [UI_STR_OPT_KEYBOARD_P2] = "Tastiera per il giocatore 2",
+                [UI_STR_KEYBOARD_P2_NOTE] =
+                    "Con Giocatori 2: i tasti di Yorda (Configura i comandi) guidano lei, non Ico.",
+                [UI_STR_REMAP_PLAYER] = "Giocatore",
+                [UI_STR_REMAP_P_ICO] = "Ico",
+                [UI_STR_REMAP_P_YORDA] = "Yorda",
+                [UI_STR_REMAP_PLAYER_NOTE] =
+                    "Sinistra o destra: i comandi di Ico o i tasti di Yorda",
+                [UI_STR_REMAP_WALK] = "Cammina",
+                [UI_STR_REMAP_PRESS_KEY] = "Premi un tasto per Yorda…",
 };

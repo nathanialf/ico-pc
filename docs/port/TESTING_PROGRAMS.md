@@ -610,7 +610,7 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 
 - `input_record_test.c`: the pad recording's format, round trip through the script reader, the
   change-only rule and the sample point (`input_record`).
-- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text (`input`).
+- `input_test.c`: the `[touch]` tables onto the layout edits and back (the `format` key, a file without the key reading `hidden` and `o0` as Off, rewritten as `off`), bindings from config text, dead zone, quantisation, the stick fix, merging, the The hint target (`ICO_T_HINT`): unbound by default, `kb.hint`/`pad.hint`/`mouse.hint` from config text, `hint_down` from a key, a mouse button or a gamepad source (not with the gamepad off), the pad frame unchanged, one source one action with the hint, the row text, the keyboard for player 2 (`test_kb2`) (`input`).
   [libpad](ARCHITECTURE.md#terms) buffer, rumble, Escape, whether Start opens the pause menu (F6's
   tap: the play layout only, not a scene) (`input`).
 - `mouse_camera_test.c`: the mouse camera's speed and range for the hand camera (`mouse_camera`).
@@ -2273,6 +2273,8 @@ The renderer's test programs have a page of their own:
   Steam with its words, Down from Add to Steam lands on it, Cross runs the handler once and its
   answer is the popup (done, failed, an unknown answer as failed), the page kept, the strings
   translated in every built-in language.
+- `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls
+  (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
 - `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
   a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows
   and the disc's confirm button): the rows hidden without a host and on the pause menu, shown on

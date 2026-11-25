@@ -1102,6 +1102,18 @@ typedef enum UiStrId {
     UI_STR_DIFF_STATES_LOCKED,
     UI_STR_DIFF_WORD_PERMADEATH,
     UI_STR_DIFF_STATES_SAVE_LOCKED, /* a save state's save refused on a Permadeath journey */
+    /* v0.11.17, the keyboard's second player (port/input/kb2.c): Controls >
+       Keyboard for player 2 and its note; Remap controls' Player row (its
+       two values and its status line), Yorda's Walk row and her capture's
+       prompt (settings_kb2.c); the community tables carry English */
+    UI_STR_OPT_KEYBOARD_P2,
+    UI_STR_KEYBOARD_P2_NOTE,
+    UI_STR_REMAP_PLAYER,
+    UI_STR_REMAP_P_ICO,
+    UI_STR_REMAP_P_YORDA,
+    UI_STR_REMAP_PLAYER_NOTE,
+    UI_STR_REMAP_WALK,
+    UI_STR_REMAP_PRESS_KEY,
     UI_STR_COUNT
 } UiStrId;
 

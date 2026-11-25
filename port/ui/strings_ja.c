@@ -425,7 +425,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "メニューとフォトモードに表示するボタンです。自動は最後に使ったコントローラーに合わせます。",
     [UI_STR_STICK_FIX_ALSO_NOTE] = "「ゲームプレイ」にもあります。",
     [UI_STR_ACH_POPUPS_ALSO_NOTE] = "「実績」にもあります。",
-    [UI_STR_PLAYERS_NOTE] = "2：2つ目のコントローラでヨルダを操作します。",
+    [UI_STR_PLAYERS_NOTE] =
+        "2：2つ目のコントローラか、プレイヤー2のキーボードでヨルダを操作します。",
     [UI_STR_BUTTON_CONFIG_NOTE] =
         "ゲーム本来のボタン配置です。セーブデータに記録され、「操作の割り当て」の上に適用されます。",
     [UI_STR_OPT_TEXTURE_PACK] = "テクスチャパック",
@@ -920,4 +921,13 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_DIFF_STATES_LOCKED] = "パーマデスの旅では、セーブステートをロードできません。",
     [UI_STR_DIFF_WORD_PERMADEATH] = "パーマデス",
     [UI_STR_DIFF_STATES_SAVE_LOCKED] = "パーマデスの旅では、セーブステートを保存できません。",
+    [UI_STR_OPT_KEYBOARD_P2] = "プレイヤー2のキーボード",
+    [UI_STR_KEYBOARD_P2_NOTE] =
+        "プレイ人数が2のとき、操作の割り当てでヨルダに割り当てたキーでヨルダを操作します。そのキーではイコは動きません。",
+    [UI_STR_REMAP_PLAYER] = "プレイヤー",
+    [UI_STR_REMAP_P_ICO] = "イコ",
+    [UI_STR_REMAP_P_YORDA] = "ヨルダ",
+    [UI_STR_REMAP_PLAYER_NOTE] = "左右でイコの操作とヨルダのキーを切り替え",
+    [UI_STR_REMAP_WALK] = "歩く",
+    [UI_STR_REMAP_PRESS_KEY] = "ヨルダのキーを押してください…",
 };

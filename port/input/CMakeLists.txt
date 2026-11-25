@@ -5,13 +5,15 @@
 # mouse camera's capture rule and photo look accumulator (mouse_look.c), the
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
-# for the button pictures (pad_kind.c). The SDL3 device layer
+# for the button pictures (pad_kind.c), and the keyboard's second player,
+# Yorda's keys on port 1 (kb2.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
 # SDL dependency.
 add_library(ico_input STATIC
     bindings.c
     input_config.c
     input_record.c
+    kb2.c
     mouse_camera.c
     mouse_look.c
     pad_host.c
