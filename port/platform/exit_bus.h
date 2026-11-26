@@ -220,6 +220,10 @@ int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size
    not change the claimant's).  The claimant calls ico_exit_bus__test_hold
    (async-signal-safe: nanosleep only). */
 void ico_exit_bus__test_hold_set(int on);
+/* Tests only: the start's table from a maps text for dir, as
+   ico_exit_bus_note builds it from /proc/self/maps (Linux; elsewhere 0):
+   the count. */
+int ico_exit_bus__note_maps(const char *maps, size_t n, const char *dir);
 int ico_exit_bus__test_held(void);
 void ico_exit_bus__test_hold(void);
 

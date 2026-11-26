@@ -1336,10 +1336,7 @@ static void perform_save(int slot)
    asked for and not done; never during play.  After a crash or a kill the
    set has its manifest and inputs and no state. */
 static struct {
-    int held;    /* a copy is held */
-    int writing; /* its write is in flight */
-    int set;     /* the set of the anchor held: 0 a, 1 b */
-    unsigned n;  /* anchors taken this run */
+    IcoCapsuleSlot slot; /* the anchor a report describes (capsule.h) */
     Copy copy;
     uint64_t cap[SEC_COUNT];  /* the held buffers' capacities (copy_live) */
     int reused;               /* the copy went into the held buffers */
@@ -1348,10 +1345,6 @@ static struct {
     IcoStateHeader h;         /* its header, as at the copy */
     double copy_ms, syms_ms;
     IcoXbStats syms;
-    IcoCapsuleWhy why;
-    int stage;
-    unsigned tick;
-    int written; /* the held anchor's state is on disk */
     unsigned long long written_bytes;
     char write_why[64];
     unsigned dropped_logged;
@@ -1377,7 +1370,7 @@ void ico_state_anchor_write(const char *why)
 
 int ico_state_anchor_busy(void)
 {
-    return __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 || s_anchor.writing;
+    return __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 || s_anchor.slot.writing;
 }
 
 void ico_state_anchor_low_memory(void)
@@ -1387,12 +1380,12 @@ void ico_state_anchor_low_memory(void)
 
 static void anchor_release(const char *why)
 {
-    if (!s_anchor.held || s_anchor.writing) {
+    if (!s_anchor.slot.held || s_anchor.slot.writing) {
         return;
     }
     copy_free(&s_anchor.copy);
     memset(s_anchor.cap, 0, sizeof s_anchor.cap);
-    s_anchor.held = 0;
+    ico_capsule_slot_released(&s_anchor.slot);
     s_anchor.syms_built = 0;
     fprintf(stderr, "capsule: the anchor's %.1f MB in memory released (%s)\n",
             (double)s_anchor.bytes / (1024.0 * 1024.0), why);
@@ -1402,19 +1395,19 @@ static void anchor_release(const char *why)
 static void anchor_finished(const IcoStateWriteResult *w)
 {
     if (w->result == ICO_STATE_OK) {
-        s_anchor.written = 1;
+        s_anchor.slot.written = 1;
         s_anchor.written_bytes = (unsigned long long)w->file_bytes;
         fprintf(stderr,
                 "capsule: anchor written for %s (capsule-%c.ics, Main tick %u): file %llu bytes, "
                 "symbols %.1f ms on the host loop's thread before it, write %.1f ms on the "
                 "writer thread\n",
-                s_anchor.write_why, s_anchor.set ? 'b' : 'a', s_anchor.tick,
+                s_anchor.write_why, s_anchor.slot.set ? 'b' : 'a', s_anchor.slot.tick,
                 (unsigned long long)w->file_bytes, s_anchor.syms_ms, w->write_ms);
     } else {
         fprintf(stderr, "capsule: the anchor of Main tick %u could not be written (%s)\n",
-                s_anchor.tick, w->why);
+                s_anchor.slot.tick, w->why);
     }
-    s_anchor.writing = 0;
+    s_anchor.slot.writing = 0;
 }
 
 static void anchor_collect(int wait)
@@ -1422,7 +1415,7 @@ static void anchor_collect(int wait)
     IcoStateWriteResult w;
     double t0;
 
-    if (!s_anchor.writing) {
+    if (!s_anchor.slot.writing) {
         return;
     }
     t0 = ico_thread_now_ms();
@@ -1450,15 +1443,15 @@ static void anchor_write_start(void)
     int i;
 
     __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
-    if (!s_anchor.held) {
+    if (!s_anchor.slot.held) {
         fprintf(stderr, "capsule: no anchor to write for %s (%s)\n", s_anchor.write_why,
-                s_anchor.n == 0 ? "none taken yet in this run" : "released or not taken");
+                s_anchor.slot.n == 0 ? "none taken yet in this run" : "released or not taken");
         return;
     }
-    if (s_anchor.written) {
+    if (s_anchor.slot.written) {
         return; /* this anchor is on disk already */
     }
-    if (capsule_path(path, sizeof path, s_anchor.set, ".ics") != 0) {
+    if (capsule_path(path, sizeof path, s_anchor.slot.set, ".ics") != 0) {
         return;
     }
     if (!s_anchor.syms_built) {
@@ -1472,7 +1465,7 @@ static void anchor_write_start(void)
         }
         s_anchor.syms_ms = ico_thread_now_ms() - t0;
         s_anchor.syms_built = 1;
-        capsule_manifest(s_anchor.why, 0);
+        capsule_manifest(s_anchor.slot.why, 0);
     }
     for (i = 0; i < SEC_COUNT; i++) {
         secs[i].name = sec_names[i];
@@ -1490,7 +1483,7 @@ static void anchor_write_start(void)
                 ico_state_result_text(r));
         return;
     }
-    s_anchor.writing = 1;
+    s_anchor.slot.writing = 1;
 }
 
 /* the manifest of an anchor with no state, and its inputs (a phone:
@@ -1499,15 +1492,12 @@ static void capsule_files(IcoCapsuleWhy why, int no_state);
 
 static void perform_anchor_stateless(IcoCapsuleWhy why)
 {
-    s_anchor.n++;
-    s_anchor.why = why;
-    s_anchor.stage = stage_no;
-    s_anchor.tick = ico_host_main_ticks();
+    ico_capsule_slot_taken(&s_anchor.slot, why, stage_no, ico_host_main_ticks(), 0);
     now_header();
     s_anchor.h = s_now;
     s_anchor.h.saved_at = (int64_t)time(NULL);
     s_anchor.h.stage_no = stage_no;
-    s_anchor.h.main_tick = s_anchor.tick;
+    s_anchor.h.main_tick = s_anchor.slot.tick;
     s_anchor.h.vsync = ico_host_vsync_count();
     s_anchor.copy_ms = s_anchor.syms_ms = 0.0;
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
@@ -1519,11 +1509,9 @@ static void perform_anchor(IcoCapsuleWhy why)
     double t0;
     int i;
 
-    if (s_anchor.writing) {
+    if (s_anchor.slot.writing) {
         return; /* the scheduler waits for a free writer: not reached */
     }
-    s_anchor.set = (int)(s_anchor.n & 1u);
-    s_anchor.written = 0;
     if (!ico_capsule_keeps_state(ico_state_platform_tag())) {
         anchor_release("a newer anchor is taken");
         perform_anchor_stateless(why);
@@ -1532,21 +1520,20 @@ static void perform_anchor(IcoCapsuleWhy why)
     /* one copy in memory at a time: the anchor before's buffers take the
        new copy in place (its pages already touched), so it is no longer
        held from here on */
-    s_anchor.reused = s_anchor.held;
-    s_anchor.held = 0;
+    s_anchor.reused = s_anchor.slot.held;
+    ico_capsule_slot_replacing(&s_anchor.slot); /* the anchor before is still described */
     s_anchor.syms_built = 0;
     s_anchor.syms_ms = 0.0;
     t0 = ico_thread_now_ms();
     if (copy_live(&s_anchor.copy, s_anchor.cap) != 0) {
         s_anchor.bytes = 0;
+        ico_capsule_slot_copy_failed(&s_anchor.slot);
         fprintf(stderr,
                 "capsule: no anchor at the %s: the scheduler is not at rest or memory ran out\n",
                 ico_capsule_why_name(why));
         return;
     }
     s_anchor.copy_ms = ico_thread_now_ms() - t0;
-    s_anchor.held = 1;
-    s_anchor.n++;
     s_anchor.bytes = 0;
     for (i = 0; i < SEC_COUNT; i++) {
         s_anchor.bytes += s_anchor.copy.n[i];
@@ -1558,9 +1545,10 @@ static void perform_anchor(IcoCapsuleWhy why)
     s_anchor.h.stage_no = stage_no;
     s_anchor.h.main_tick = ico_host_main_ticks();
     s_anchor.h.vsync = ico_host_vsync_count();
-    s_anchor.why = why;
-    s_anchor.stage = stage_no;
-    s_anchor.tick = s_anchor.h.main_tick;
+    /* the new anchor described from here on (its set chosen now, not
+       before the copy: a report made during the copy pairs the anchor
+       before's words with its own files) */
+    ico_capsule_slot_taken(&s_anchor.slot, why, stage_no, s_anchor.h.main_tick, 1);
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
     ico_capsule_cost_note(s_anchor.copy_ms, s_anchor.bytes, stage_no);
     capsule_files(why, 0);
@@ -1568,9 +1556,10 @@ static void perform_anchor(IcoCapsuleWhy why)
             "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
             "%.1f ms on the host loop's thread %s, %llu bytes held, the symbols record built "
             "only when a report writes the state; its inputs and manifest in capsule-%c\n",
-            s_anchor.n, ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.h.vsync,
-            s_anchor.copy_ms, s_anchor.reused ? "into the held buffers" : "into new buffers",
-            s_anchor.bytes, s_anchor.set ? 'b' : 'a');
+            s_anchor.slot.n, ico_capsule_why_name(why), stage_no, s_anchor.slot.tick,
+            s_anchor.h.vsync, s_anchor.copy_ms,
+            s_anchor.reused ? "into the held buffers" : "into new buffers", s_anchor.bytes,
+            s_anchor.slot.set ? 'b' : 'a');
 }
 
 static void capsule_files(IcoCapsuleWhy why, int no_state)
@@ -1578,11 +1567,11 @@ static void capsule_files(IcoCapsuleWhy why, int no_state)
     char path[ICO_PATH_MAX];
 
     /* this set's state of an earlier anchor (or an earlier run) is not its */
-    if (capsule_path(path, sizeof path, s_anchor.set, ".ics") == 0) {
+    if (capsule_path(path, sizeof path, s_anchor.slot.set, ".ics") == 0) {
         (void)ico_remove(path);
     }
-    if (capsule_path(path, sizeof path, s_anchor.set, "-inputs.txt") == 0) {
-        (void)ico_input_record_anchor_begin(path, s_anchor.tick);
+    if (capsule_path(path, sizeof path, s_anchor.slot.set, "-inputs.txt") == 0) {
+        (void)ico_input_record_anchor_begin(path, s_anchor.slot.tick);
     }
     capsule_manifest(why, no_state);
 }
@@ -1607,7 +1596,7 @@ static void capsule_manifest(IcoCapsuleWhy why, int no_state)
     m.slug = ico_region_cur()->slug;
     m.disc_id = ico_region_cur()->disc_id;
     m.stage = stage_no;
-    m.tick = s_anchor.tick;
+    m.tick = s_anchor.slot.tick;
     m.vsync = s_anchor.h.vsync;
     m.why = why;
     m.saved_at = (long long)s_anchor.h.saved_at;
@@ -1620,7 +1609,7 @@ static void capsule_manifest(IcoCapsuleWhy why, int no_state)
     m.no_state = no_state;
     m.no_inputs = !ico_input_record_active();
     ico_capsule_manifest_text(text, sizeof text, &m);
-    if (capsule_path(path, sizeof path, s_anchor.set, ".txt") == 0 &&
+    if (capsule_path(path, sizeof path, s_anchor.slot.set, ".txt") == 0 &&
         (f = ico_fopen(path, "wb")) != NULL) {
         fputs(text, f);
         fclose(f);
@@ -1660,13 +1649,13 @@ static void anchor_poll(void)
         __atomic_store_n(&s_anchor_low, 0, __ATOMIC_RELEASE);
     }
     if (__atomic_exchange_n(&s_anchor_low, 0, __ATOMIC_ACQ_REL) != 0) {
-        if (s_anchor.writing) {
+        if (s_anchor.slot.writing) {
             __atomic_store_n(&s_anchor_low, 1, __ATOMIC_RELEASE); /* after the write */
         } else {
             anchor_release("the system is low on memory");
         }
     }
-    if (__atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 && !s_anchor.writing &&
+    if (__atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 && !s_anchor.slot.writing &&
         s_save.slot == 0 && !ico_state_file_busy()) {
         anchor_write_start();
     }
@@ -1678,7 +1667,8 @@ static void anchor_poll(void)
     in.layout = current_layout_id;
     in.layout_saved = ri->layout_save_complete;
     in.conds_ok = r == ICO_STATE_OK;
-    in.writer_free = !s_anchor.writing && __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) == 0;
+    in.writer_free =
+        !s_anchor.slot.writing && __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) == 0;
     in.now_ms = ico_thread_now_ms();
     w = ico_capsule_step(&s_capsched, &in, &dropped);
     if (dropped != ICO_CAPSULE_NONE) {
@@ -1711,40 +1701,33 @@ static void anchor_at_exit(void)
 static int capsule_report(IcoReportCapsule *out)
 {
     IcoInputAnchorStatus st;
-    const int set = s_anchor.set;
+    const int set = s_anchor.slot.set;
 
-    if (s_anchor.n == 0 || capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
+    if (s_anchor.slot.n == 0 ||
+        capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
         capsule_path(out->inputs, sizeof out->inputs, set, "-inputs.txt") != 0) {
         return 0;
     }
     out->state_bytes = 0;
     out->state[0] = '\0';
-    if (s_anchor.written && capsule_path(out->state, sizeof out->state, set, ".ics") == 0) {
+    if (s_anchor.slot.written && capsule_path(out->state, sizeof out->state, set, ".ics") == 0) {
         out->state_bytes = s_anchor.written_bytes;
     }
     ico_input_record_anchor_status(&st);
     if (st.off) {
         out->inputs[0] = '\0'; /* none: the recording was off at the anchor */
     }
-    snprintf(
-        out->status, sizeof out->status,
-        "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
-        "%s%s\nthe state: %s\n",
-        ico_capsule_why_name(s_anchor.why), s_anchor.stage, s_anchor.tick, st.lines, st.first,
-        st.last,
-        st.off    ? "none: the pad recording is off ([dev] input_record)"
-        : st.open ? "still being added at the report"
-                  : "ended (inputs.txt's last line says why)",
-        st.full ? ", cut at its size bound" : "",
-        !ico_capsule_keeps_state(ico_state_platform_tag())
-            ? "none on this platform: its copy would pause the game"
-        : s_anchor.written ? "written to disk for a report in this session"
-        : s_anchor.writing ? "not saved: it was being written when this report was made"
-        : s_anchor.held
-            ? "not saved: the game keeps it in memory and writes it only when a report is "
-              "made in the game (Save a picture for a bug report, F12, or a release candidate's share row); "
-              "this report was made by a crash, a hang or a lost graphics device"
-            : "not saved: it was released (the system was low on memory) before the report");
+    snprintf(out->status, sizeof out->status,
+             "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
+             "%s%s\nthe state: %s\n",
+             ico_capsule_why_name(s_anchor.slot.why), s_anchor.slot.stage, s_anchor.slot.tick,
+             st.lines, st.first, st.last,
+             st.off    ? "none: the pad recording is off ([dev] input_record)"
+             : st.open ? "still being added at the report"
+                       : "ended (inputs.txt's last line says why)",
+             st.full ? ", cut at its size bound" : "",
+             ico_capsule_slot_state_words(&s_anchor.slot,
+                                          ico_capsule_keeps_state(ico_state_platform_tag())));
     return 1;
 }
 

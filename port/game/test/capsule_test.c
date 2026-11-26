@@ -252,6 +252,45 @@ static void test_buf(void)
     free(p);
 }
 
+/* The anchor a report describes: a newer anchor's copy running (or
+   failed) leaves the anchor before described, its set, cause, stage and
+   tick with its own state words; only a finished copy moves the report
+   to the new set; a new anchor always goes into the set not described. */
+static void test_slot(void)
+{
+    IcoCapsuleSlot s;
+
+    memset(&s, 0, sizeof s);
+    CHECK(ico_capsule_slot_next_set(&s) == 0);
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_STAGE, 22, 900, 1);
+    CHECK(s.n == 1 && s.set == 0 && s.stage == 22 && s.tick == 900 && s.held);
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 1), "keeps it in memory") != NULL);
+    CHECK(ico_capsule_slot_next_set(&s) == 1);
+    /* the next copy runs: still anchor 1, set a, its own stage and tick */
+    ico_capsule_slot_replacing(&s);
+    CHECK(s.set == 0 && s.stage == 22 && s.tick == 900 && s.why == ICO_CAPSULE_STAGE && !s.held);
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 1), "a newer anchor's copy was going into its "
+                                                      "memory") != NULL);
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_SAVE, 23, 1900, 1);
+    CHECK(s.n == 2 && s.set == 1 && s.stage == 23 && s.tick == 1900 && s.why == ICO_CAPSULE_SAVE);
+    /* a copy that fails: anchor 2 still described, its state gone */
+    ico_capsule_slot_replacing(&s);
+    ico_capsule_slot_copy_failed(&s);
+    CHECK(s.set == 1 && s.stage == 23 && !s.held && !s.replacing);
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 1), "which failed") != NULL);
+    CHECK(ico_capsule_slot_next_set(&s) == 0); /* the set not described */
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_STAGE, 30, 3000, 1);
+    CHECK(s.set == 0 && s.held);
+    ico_capsule_slot_released(&s);
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 1), "low on memory") != NULL);
+    s.written = 1;
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 1), "written to disk") != NULL);
+    CHECK(strstr(ico_capsule_slot_state_words(&s, 0), "none on this platform") != NULL);
+    /* a phone: taken with no state */
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_STAGE, 31, 3100, 0);
+    CHECK(s.set == 1 && !s.held && !s.written);
+}
+
 /* The platform rule: the desktops keep an anchor state, the phones none
    (no copy, no memory); a stateless manifest says so and has no cost and no
    replay steps. */
@@ -304,6 +343,7 @@ int main(void)
     test_manifest();
     test_cost_line();
     test_buf();
+    test_slot();
     test_platform();
     if (failures != 0) {
         fprintf(stderr, "capsule_test: %d failure(s)\n", failures);

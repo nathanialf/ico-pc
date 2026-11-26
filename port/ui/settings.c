@@ -48,6 +48,8 @@
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
 #include "settings_kb2.h"        /* Remap controls: Yorda's keys */
+#include "settings_remap.h"      /* Remap controls: the capture, the rows' texts */
+#include "settings_wrap.h"       /* a note's lines */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
@@ -783,7 +785,6 @@ static void gpuAddFile(void)
 
 static const char *fmtText(UiStrId id, const char *want, const int *v, const char *str, char *buf,
                            unsigned size);
-static void wrapText(const char *text, float size, float width, char *out, unsigned outSize);
 
 /* the drivers folder's path for the popups and notes */
 static const char *gpuFolderText(void)
@@ -799,7 +800,7 @@ static void gpuFolderPopup(UiStrId id)
 {
     char text[UI_POPUP_TEXT], body[UI_POPUP_TEXT];
     fmtText(id, "s", NULL, gpuFolderText(), text, sizeof(text));
-    wrapText(text, UI_POPUP_BODY_SIZE, UI_POPUP_BODY_WIDTH, body, sizeof(body));
+    ui__settings_wrap_text(text, UI_POPUP_BODY_SIZE, UI_POPUP_BODY_WIDTH, body, sizeof(body));
     ui_popup_push(ui_str(UI_STR_SECTION_GPU_DRIVER), body);
 }
 
@@ -829,8 +830,8 @@ static void gpuPoll(void)
         /* the host's own sentence (English, as the driver's names are) */
         char body[UI_POPUP_TEXT];
         const char *why = s_gpuHost.installWhy != NULL ? s_gpuHost.installWhy() : NULL;
-        wrapText(why != NULL && why[0] != '\0' ? why : ui_str(UI_STR_GPU_DRIVER_BAD),
-                 UI_POPUP_BODY_SIZE, UI_POPUP_BODY_WIDTH, body, sizeof(body));
+        ui__settings_wrap_text(why != NULL && why[0] != '\0' ? why : ui_str(UI_STR_GPU_DRIVER_BAD),
+                               UI_POPUP_BODY_SIZE, UI_POPUP_BODY_WIDTH, body, sizeof(body));
         ui_popup_push(ui_str(UI_STR_SECTION_GPU_DRIVER), body);
     } else {
         /* the picker closed without a file (some phones' pickers answer so
@@ -2991,195 +2992,8 @@ int ui_settings_save_on_quit(void)
     return r;
 }
 
-/* ------------------------------------------------------------ capture */
-
-void ui_remap_capture_start(UiRemapCapture *c, int target)
-{
-    memset(c, 0, sizeof(*c));
-    c->active = 1;
-    c->target = target;
-    c->seq0 = ico_input_last_press(NULL, NULL);
-}
-
-int ui_remap_capture_step(UiRemapCapture *c, void *bindings)
-{
-    int kind, code;
-    if (!c->active) {
-        return UI_CAPTURE_IDLE;
-    }
-    unsigned int seq = ico_input_last_press(&kind, &code);
-    if (seq != c->seq0 && ui__kb2_assign((IcoBindings *)bindings, c->target, kind, code) == 0) {
-        c->active = 0;
-        c->cooldown = UI_REMAP_COOLDOWN_TICKS;
-        return UI_CAPTURE_BOUND;
-    }
-    c->seq0 = seq; /* a press that cannot be bound is skipped */
-    if (++c->ticks >= UI_REMAP_TIMEOUT_TICKS) {
-        c->active = 0;
-        c->cooldown = UI_REMAP_COOLDOWN_TICKS;
-        return UI_CAPTURE_TIMEOUT;
-    }
-    return UI_CAPTURE_WAITING;
-}
-
 /* -------------------------------------------------------------- texts */
 
-static void targetName(int t, char *buf, unsigned size)
-{
-    static const char *const shoulder[] = {"L2", "R2", "L1", "R1"};
-    int dir;
-    switch (t) {
-    case ICO_T_L2:
-    case ICO_T_R2:
-    case ICO_T_L1:
-    case ICO_T_R1:
-        snprintf(buf, size, "%s", shoulder[t]);
-        return;
-    case ICO_T_L3:
-        snprintf(buf, size, "L3");
-        return;
-    case ICO_T_R3:
-        snprintf(buf, size, "R3");
-        return;
-    case ICO_T_TRIANGLE:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_TRIANGLE));
-        return;
-    case ICO_T_CIRCLE:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_CIRCLE));
-        return;
-    case ICO_T_CROSS:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_CROSS));
-        return;
-    case ICO_T_SQUARE:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_SQUARE));
-        return;
-    case ICO_T_START:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_START));
-        return;
-    case ICO_T_SELECT:
-        snprintf(buf, size, "%s", ui_str(UI_STR_BTN_SELECT));
-        return;
-    case ICO_T_HINT:
-        snprintf(buf, size, "%s", ui_str(UI_STR_REMAP_ASK_HINT));
-        return;
-    default:
-        break;
-    }
-    static const int dirs[4] = {UI_STR_DIR_UP, UI_STR_DIR_DOWN, UI_STR_DIR_LEFT, UI_STR_DIR_RIGHT};
-    int what;
-    if (t >= ICO_T_UP && t <= ICO_T_LEFT) {
-        /* UP RIGHT DOWN LEFT */
-        static const int d[4] = {0, 3, 1, 2};
-        dir = d[t - ICO_T_UP];
-        what = UI_STR_BTN_DPAD;
-    } else if (t >= ICO_T_LSTICK_UP && t <= ICO_T_LSTICK_RIGHT) {
-        dir = t - ICO_T_LSTICK_UP;
-        what = UI_STR_STICK_LEFT;
-    } else {
-        dir = t - ICO_T_RSTICK_UP;
-        what = UI_STR_STICK_RIGHT;
-    }
-    snprintf(buf, size, "%s %s", ui_str((UiStrId)what), ui_str((UiStrId)dirs[dir & 3]));
-}
-
-/* gamepad sources by position (ICO_GP_*); the names are UI_STR_PAD_*, in order */
-_Static_assert(UI_STR_PAD_RSTICK_DOWN - UI_STR_PAD_SOUTH == ICO_GP_RY_POS - ICO_GP_SOUTH,
-               "the UI_STR_PAD_* names follow the ICO_GP_* sources");
-
-static const char *padName(int src)
-{
-    return ui_str((UiStrId)(UI_STR_PAD_SOUTH + src - ICO_GP_SOUTH));
-}
-
-/* the mouse buttons, after the language's word for the mouse (the one
-   photo mode's help panel uses) */
-static const char *const kMouseButtons[ICO_MOUSE_BUTTONS] = {"", "L", "R", "M", "X1", "X2"};
-
-/* One column of the remap screen: the keyboard's keys and mouse buttons,
-   or the gamepad's sources, of target t. */
-static void sourcesText(const IcoBindings *b, int t, int gamepad, char *buf, size_t size)
-{
-    size_t n = 0;
-    char mouse[32];
-    buf[0] = '\0';
-    for (int i = 0; i < ICO_BIND_MAX * 2; i++) {
-        const char *name = NULL;
-        if (gamepad) {
-            if (i < ICO_BIND_MAX && b->gp[t][i]) {
-                name = padName(b->gp[t][i]);
-            }
-        } else if (i < ICO_BIND_MAX) {
-            if (b->kb[t][i]) {
-                name = ico_key_name(b->kb[t][i]);
-            }
-        } else if (b->mouse[t][i - ICO_BIND_MAX]) {
-            snprintf(mouse, sizeof(mouse), "%s %s", ui_str(UI_STR_PHOTO_MOUSE_PREFIX),
-                     kMouseButtons[b->mouse[t][i - ICO_BIND_MAX]]);
-            name = mouse;
-        }
-        if (name) {
-            snprintf(buf + n, size - n, "%s%s", n ? ", " : "", name);
-            n = strlen(buf);
-        }
-    }
-    if (n == 0) {
-        snprintf(buf, size, "-");
-    }
-}
-
-/* Breaks text into lines of at most width x units at size (a note): at a
-   space, or for the Japanese text between two characters where a line may
-   break (strings.h ui_break_before), a line break put in there; a Korean
-   word alone wider than the line between two of its Hangul characters
-   (strings.h ui_hangul_char), the Korean text breaking at its spaces
-   otherwise. */
-static void wrapText(const char *text, float size, float width, char *out, unsigned outSize)
-{
-    unsigned n = 0, lineStart = 0, lastSpace = 0, lastBreak = 0, lastInWord = 0;
-    uint32_t prev = 0;
-    for (const char *p = text; *p;) {
-        /* a whole UTF-8 sequence at a time: the line is measured only on a
-           character's end (a cut "'" measured as U+FFFD) */
-        const char *next = p;
-        const uint32_t cp = ui_utf8_next(&next);
-        const unsigned len = (unsigned)(next - p);
-        if (n + len + 1 > outSize) {
-            break;
-        }
-        if (n > lineStart && ui_break_before(prev, cp)) {
-            lastBreak = n;
-        }
-        if (n > lineStart && ui_hangul_char(prev) && ui_hangul_char(cp)) {
-            lastInWord = n;
-        }
-        memcpy(out + n, p, len);
-        out[n + len] = '\0';
-        if (*p == ' ') {
-            lastSpace = n;
-        }
-        n += len;
-        p = next;
-        prev = cp;
-        if ((lastSpace > lineStart || lastBreak > lineStart || lastInWord > lineStart) &&
-            ui_measure_menu_text(size, out + lineStart) > width) {
-            if (lastSpace > lineStart && lastSpace >= lastBreak) {
-                out[lastSpace] = '\n';
-                lineStart = lastSpace + 1;
-            } else if (n + 2 <= outSize) {
-                /* the Japanese break, else inside the Korean word */
-                const unsigned at = lastBreak > lineStart ? lastBreak : lastInWord;
-                memmove(out + at + 1, out + at, n - at + 1);
-                out[at] = '\n';
-                n++;
-                lineStart = at + 1;
-            }
-        }
-    }
-    out[n] = '\0';
-}
-
-/* A note row's text, wrapped; redone only when the string or the language
-   changes (the wrap measures the text). */
 static int s_noteStr[LT_EXT_MAX_PROPERTIES];
 static int s_noteLang[LT_EXT_MAX_PROPERTIES];
 
@@ -3205,7 +3019,8 @@ static void setNote(int row, int strId)
         s_noteLang[i] == (int)ui_get_language() + 1) {
         return;
     }
-    wrapText(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, buf, sizeof(buf));
+    ui__settings_wrap_text(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
+                           sizeof(buf));
     lt_ext_set_text(row, buf);
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
         s_noteStr[i] = strId;
@@ -3824,7 +3639,7 @@ int ui__settings_on_title(void)
 
 void ui__settings_wrap_note(const char *text, float width, char *out, unsigned outSize)
 {
-    wrapText(text, NOTE_SIZE, width, out, outSize);
+    ui__settings_wrap_text(text, NOTE_SIZE, width, out, outSize);
 }
 
 const char *ui__settings_area_name(int stage)
@@ -4988,7 +4803,7 @@ int ui_settings_page_note_str(UiSettingsPage page, int i)
 unsigned ui_settings_wrap_note(int strId, char *out, unsigned size)
 {
     char text[256];
-    wrapText(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, out, size);
+    ui__settings_wrap_text(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, out, size);
     return (unsigned)strlen(noteText(strId, text, sizeof(text)));
 }
 
@@ -5456,8 +5271,8 @@ static void achDecorate(void *user, int d)
     char buf[256];
     if (d >= 1 && d <= n) {
         int hidden = ico_ach_hidden(d - 1) && ico_ach_state(d - 1) == ICO_ACH_LOCKED;
-        wrapText(hidden ? "???" : ui_str((UiStrId)ico_ach_desc_str(d - 1)), NOTE_SIZE, 580.0f, buf,
-                 sizeof(buf));
+        ui__settings_wrap_text(hidden ? "???" : ui_str((UiStrId)ico_ach_desc_str(d - 1)), NOTE_SIZE,
+                               580.0f, buf, sizeof(buf));
         lt_ext_set_text(pg->list.status, buf);
     } else {
         lt_ext_set_text(pg->list.status, "");
@@ -5502,14 +5317,14 @@ static void remapFill(void *user, int d, UiListSlot *out)
     }
     if (d < REMAP_TARGETS) {
         int t = kRemapOrder[d];
-        targetName(t, lab, sizeof(lab));
+        ui__remap_target_name(t, lab, sizeof(lab));
         out->label = lab;
         if (s_capture.active && s_capture.target == t) {
             out->colA = out->colB = "\xE2\x80\xA6"; /* ... */
         } else {
             IcoBindings *b = liveBindings();
-            sourcesText(b, t, 0, colA, sizeof(colA));
-            sourcesText(b, t, 1, colB, sizeof(colB));
+            ui__remap_sources_text(b, t, 0, colA, sizeof(colA));
+            ui__remap_sources_text(b, t, 1, colB, sizeof(colB));
             out->colA = colA;
             out->colB = colB;
         }
@@ -6143,8 +5958,8 @@ static void gfxNote(int row)
     const int hz = ui_popup_vsync_hz();
     const int secs =
         ui__gfx_state() == UI__GFX_COUNTDOWN ? (ui__gfx_left() + hz - 1) / hz : UI_GFX_KEEP_SECONDS;
-    wrapText(intText(UI_STR_GRAPHICS_KEEP_ASK, secs, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
-             sizeof(buf));
+    ui__settings_wrap_text(intText(UI_STR_GRAPHICS_KEEP_ASK, secs, text, sizeof(text)), NOTE_SIZE,
+                           580.0f, buf, sizeof(buf));
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -6158,8 +5973,9 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
 {
     char text[160], buf[256];
     const int v[2] = {st->done, st->total};
-    wrapText(fmtText(UI_STR_EXPORT_TEXTURES_PROGRESS, "dd", v, NULL, text, sizeof(text)), NOTE_SIZE,
-             580.0f, buf, sizeof(buf));
+    ui__settings_wrap_text(
+        fmtText(UI_STR_EXPORT_TEXTURES_PROGRESS, "dd", v, NULL, text, sizeof(text)), NOTE_SIZE,
+        580.0f, buf, sizeof(buf));
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -6172,7 +5988,7 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
 static void liveNoteText(int row, const char *text)
 {
     char buf[256];
-    wrapText(text, NOTE_SIZE, 580.0f, buf, sizeof(buf));
+    ui__settings_wrap_text(text, NOTE_SIZE, 580.0f, buf, sizeof(buf));
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {

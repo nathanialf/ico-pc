@@ -15,7 +15,7 @@
  * - the config read back gives the same table;
  * - the page left on Yorda's view opens again on Ico's (Right shows her);
  * - one key, one player: a key of hers captured for Ico leaves her rows
- *   with the switch On (not masked from him), kept with it Off.
+ *   with the switch On or Off (not masked from him once it is On).
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "input.h"
@@ -144,9 +144,9 @@ static void testRow(void)
     }
 }
 
-/* One key, one player: with the switch On a key of Yorda's captured for
-   one of Ico's rows (the capture's own path) leaves her rows, so it is not
-   masked from him; with the switch Off her table is kept as it is. */
+/* One key, one player: a key of Yorda's captured for one of Ico's rows
+   (the capture's own path) leaves her rows, with the switch On and with it
+   Off, so it is not masked from him then or once the switch is On again. */
 static void testOneKey(void)
 {
     static IcoBindings t;
@@ -164,14 +164,15 @@ static void testOneKey(void)
         CHECK(ui_remap_capture_step(&c, &t) == UI_CAPTURE_BOUND &&
                   t.kb[ICO_T_CROSS][0] == ICO_KEY_G,
               "on %d: G captured for Ico's Cross", on);
-        CHECK(t.kb2[ICO_T_CROSS][0] == (on ? 0 : ICO_KEY_G) &&
-                  t.kb2[ICO_T_LSTICK_UP][0] == ICO_KEY_I,
-              "on %d: G %s Yorda's Cross, I still hers", on, on ? "off" : "kept on");
+        CHECK(t.kb2[ICO_T_CROSS][0] == 0 && t.kb2[ICO_T_LSTICK_UP][0] == ICO_KEY_I,
+              "on %d: G off Yorda's Cross, I still hers", on);
+        /* the switch On (again): G reaches Ico, I does not */
+        t.keyboard_p2 = 1;
         memset(key, 0, sizeof(key));
         key[ICO_KEY_G] = key[ICO_KEY_I] = 1;
         ico_kb2_mask(&t, key);
-        CHECK(key[ICO_KEY_G] == 1 && key[ICO_KEY_I] == !on, "on %d: G reaches Ico, I %s", on,
-              on ? "masked" : "not masked");
+        CHECK(key[ICO_KEY_G] == 1 && key[ICO_KEY_I] == 0, "on %d, then On: G reaches Ico, I masked",
+              on);
     }
 }
 
