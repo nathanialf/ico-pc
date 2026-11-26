@@ -951,6 +951,7 @@ endif()
 # an anchor skipped, a trigger dropped after its wait) and the manifest's
 # identity, settings and replay steps. CPU only, no game sources.
 add_executable(capsule_test test/capsule_test.c capsule.c)
+target_include_directories(capsule_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(capsule_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME capsule COMMAND capsule_test)
