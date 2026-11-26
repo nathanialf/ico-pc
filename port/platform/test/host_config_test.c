@@ -509,12 +509,14 @@ static int env_is(const char *name, const char *want)
 
 /* config.toml's [audio] gains reach the audio host's environment
    (ico_ini_export through the game's own ini path): music, effects and
-   voice as written; a file without voice exports none (Voice volume stays
-   100 %), and the file is not written */
+   voice as written (a file with both keeps both); a file from before Voice
+   volume (no voice key, effects 0.4) exports its effects value as voice, and
+   the file is not written; no file, or a file with neither key, exports no
+   voice (100 %) */
 static void test_audio_gains_env(void)
 {
     static const char *const vars[] = {"ICO_AUDIO_MUSIC", "ICO_AUDIO_EFFECTS", "ICO_AUDIO_VOICE"};
-    static const char old[] = "[audio]\nmusic = 0.5\neffects = 0.8\n";
+    static const char old[] = "[audio]\nmusic = 0.5\neffects = 0.4\n";
     char ini_path[ICO_PATH_MAX], pref[ICO_PATH_MAX], toml[ICO_PATH_MAX], back[64];
     IcoIni ini;
     size_t i;
@@ -531,6 +533,11 @@ static void test_audio_gains_env(void)
     for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
         unset_env(vars[i]);
     }
+    /* no file (a fresh start before the first-run template): no gains */
+    ico_ini_parse(&ini, "");
+    ico_ini_export(&ini, ini_path, 0);
+    CHECK(env_is("ICO_AUDIO_EFFECTS", NULL));
+    CHECK(env_is("ICO_AUDIO_VOICE", NULL));
     f = fopen(toml, "wb");
     CHECK(f != NULL);
     if (f == NULL) {
@@ -538,7 +545,6 @@ static void test_audio_gains_env(void)
     }
     fputs("[audio]\nmusic = 0.5\neffects = 0.8\nvoice = 0.3\n", f);
     fclose(f);
-    ico_ini_parse(&ini, "");
     ico_ini_export(&ini, ini_path, 0);
     CHECK(env_is("ICO_AUDIO_MUSIC", "0.5"));
     CHECK(env_is("ICO_AUDIO_EFFECTS", "0.8"));
@@ -546,7 +552,8 @@ static void test_audio_gains_env(void)
     for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
         unset_env(vars[i]);
     }
-    /* an older file: no voice key, none exported, the file unchanged */
+    /* an older file: no voice key, its effects value exported as voice, the
+       file unchanged */
     f = fopen(toml, "wb");
     CHECK(f != NULL);
     if (f == NULL) {
@@ -556,7 +563,8 @@ static void test_audio_gains_env(void)
     fclose(f);
     ico_ini_export(&ini, ini_path, 0);
     CHECK(env_is("ICO_AUDIO_MUSIC", "0.5"));
-    CHECK(env_is("ICO_AUDIO_VOICE", NULL));
+    CHECK(env_is("ICO_AUDIO_EFFECTS", "0.4"));
+    CHECK(env_is("ICO_AUDIO_VOICE", "0.4"));
     memset(back, 0, sizeof(back));
     f = fopen(toml, "rb");
     CHECK(f != NULL && fread(back, 1, sizeof(back) - 1, f) == sizeof(old) - 1);
@@ -564,6 +572,21 @@ static void test_audio_gains_env(void)
         fclose(f);
     }
     CHECK(strcmp(back, old) == 0);
+    for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
+        unset_env(vars[i]);
+    }
+    /* neither effects nor voice: none exported (both 100 %) */
+    f = fopen(toml, "wb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fputs("[audio]\nmusic = 0.5\n", f);
+    fclose(f);
+    ico_ini_export(&ini, ini_path, 0);
+    CHECK(env_is("ICO_AUDIO_MUSIC", "0.5"));
+    CHECK(env_is("ICO_AUDIO_EFFECTS", NULL));
+    CHECK(env_is("ICO_AUDIO_VOICE", NULL));
     for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
         unset_env(vars[i]);
     }

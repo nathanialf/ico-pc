@@ -7,9 +7,14 @@
  * through, the stream numbers' categories (the hint voice is voice), the
  * SE category with and without a voice bank test, the cache written to the
  * SPU2's registers and re-issued on a gain change (a voice gain change
- * re-issues the voice slots only).  Exit status 0 when every check passes.
+ * re-issues the voice slots only), and the save state blocks: a voice slot
+ * stored as effects with its mark in the cache word (what an earlier
+ * version reads stays in its three gains), the mark put back by
+ * ico_audio_gain_loaded, a stored tag outside the categories played and
+ * re-issued as effects.  Exit status 0 when every check passes.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include "../mix_gain.h"
 #include "../spu2.h"
@@ -194,6 +199,103 @@ int main(void)
     check_eq(voll(5), 0, "voice at 0 %");
     ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 1.0);
     check_eq(voll(5), 0x3FFF, "voice back to the raw word at 100 %");
+
+    /* save states: what the blocks hold for a voice slot, and the load */
+    {
+        signed char *tags;
+        int *flags; /* the cache's first word per 8-byte slot record */
+        signed char saved_tags[ICO_AUDIO_GAIN_SLOTS];
+        unsigned char saved_cache[ICO_AUDIO_GAIN_SLOTS * 8];
+        size_t n0, n1;
+        int earlier_in_range = 1;
+        int i;
+
+        ico_audio_gain_reset();
+        tags = (signed char *)ico_audio_gain_state_block(0, &n0);
+        flags = (int *)ico_audio_gain_state_block(1, &n1);
+        check_eq((long)n0, ICO_AUDIO_GAIN_SLOTS, "tag block: one byte a slot");
+        check_eq((long)n1, ICO_AUDIO_GAIN_SLOTS * 8, "cache block: eight bytes a slot");
+        ico_audio_tag_slot(5, ICO_AUDIO_CAT_VOICE); /* a voice bank SE */
+        ico_audio_tag_stream(12, 101);              /* the hint voice */
+        ico_audio_tag_slot(4, ICO_AUDIO_CAT_EFFECTS);
+        ico_audio_tag_slot(3, ICO_AUDIO_CAT_MUSIC);
+        ico_audio_gain_voice(5, 0x3FFF, 0x3FFF);
+        ico_audio_gain_voice(12, 0x3FFF, 0x3FFF);
+        ico_audio_gain_voice(4, 0x3FFF, 0x3FFF);
+        ico_audio_gain_voice(3, 0x3FFF, 0x3FFF);
+        check_eq(ico_audio_slot_tag(5), ICO_AUDIO_CAT_VOICE, "voice SE plays as voice");
+        check_eq(ico_audio_slot_tag(12), ICO_AUDIO_CAT_VOICE, "hint stream plays as voice");
+        check_eq(tags[5], ICO_AUDIO_CAT_EFFECTS, "voice SE stored as effects");
+        check_eq(tags[12], ICO_AUDIO_CAT_EFFECTS, "hint stream stored as effects");
+        check_eq(tags[4], ICO_AUDIO_CAT_EFFECTS, "effects stored as effects");
+        check_eq(tags[3], ICO_AUDIO_CAT_MUSIC, "music stored as music");
+        /* an earlier version indexes three gains by any tag but -1 and reads
+           the cache word as zero or not zero */
+        for (i = 0; i < ICO_AUDIO_GAIN_SLOTS; i++) {
+            if (tags[i] != ICO_AUDIO_CAT_NONE && (tags[i] < 0 || tags[i] > 2)) {
+                earlier_in_range = 0;
+            }
+        }
+        check_eq(earlier_in_range, 1, "every stored tag is in an earlier version's three gains");
+        check_eq(flags[5 * 2] != 0, 1, "voice SE cached for an earlier version");
+        check_eq(flags[5 * 2] != flags[4 * 2], 1, "voice SE's cache word carries the mark");
+        check_eq(flags[4 * 2], 1, "effects cache word as an earlier version wrote it");
+        /* save, play on, load: the voice slots come back as voice */
+        memcpy(saved_tags, tags, sizeof saved_tags);
+        memcpy(saved_cache, flags, sizeof saved_cache);
+        ico_audio_tag_slot(5, ICO_AUDIO_CAT_MUSIC);
+        ico_audio_tag_slot(4, ICO_AUDIO_CAT_VOICE);
+        memcpy(tags, saved_tags, sizeof saved_tags);
+        memcpy(flags, saved_cache, sizeof saved_cache);
+        check_eq(ico_audio_gain_loaded(), 4, "load re-issues the four cached slots");
+        check_eq(ico_audio_slot_tag(5), ICO_AUDIO_CAT_VOICE, "load: voice SE is voice again");
+        check_eq(ico_audio_slot_tag(12), ICO_AUDIO_CAT_VOICE, "load: hint stream is voice again");
+        check_eq(ico_audio_slot_tag(4), ICO_AUDIO_CAT_EFFECTS, "load: effects not voice");
+        check_eq(ico_audio_slot_tag(3), ICO_AUDIO_CAT_MUSIC, "load: music");
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 0.5);
+        check_eq(voll(5), 0x2000, "load: voice SE at the voice gain");
+        check_eq(voll(12), 0x2000, "load: hint stream at the voice gain");
+        check_eq(voll(4), 0x3FFF, "load: effects not at the voice gain");
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 1.0);
+        /* an earlier version's state: cache word 1, tag effects: effects */
+        flags[5 * 2] = 1;
+        tags[5] = ICO_AUDIO_CAT_EFFECTS;
+        (void)ico_audio_gain_loaded();
+        check_eq(ico_audio_slot_tag(5), ICO_AUDIO_CAT_EFFECTS, "earlier state: effects");
+        /* a state that stored the voice tag itself (a build before this
+           layout): voice, and stored as effects from then on */
+        tags[6] = ICO_AUDIO_CAT_VOICE;
+        flags[6 * 2] = 1;
+        (void)ico_audio_gain_loaded();
+        check_eq(ico_audio_slot_tag(6), ICO_AUDIO_CAT_VOICE, "stored voice tag: voice");
+        check_eq(tags[6], ICO_AUDIO_CAT_EFFECTS, "stored voice tag: now stored as effects");
+        /* a later build's category, before and after the load: the effects
+           gain, never an index past the gains (asan presets) */
+        tags[7] = ICO_AUDIO_CAT_COUNT;
+        tags[8] = 100;
+        tags[9] = -5;
+        ico_audio_gain_voice(7, 0x3FFF, 0x3FFF);
+        ico_audio_gain_voice(8, 0x3FFF, 0x3FFF);
+        ico_audio_gain_voice(9, 0x3FFF, 0x3FFF);
+        check_eq(ico_audio_slot_tag(7), ICO_AUDIO_CAT_EFFECTS, "tag 4 reads as effects");
+        check_eq(ico_audio_slot_tag(8), ICO_AUDIO_CAT_EFFECTS, "tag 100 reads as effects");
+        check_eq(ico_audio_slot_tag(9), ICO_AUDIO_CAT_EFFECTS, "tag -5 reads as effects");
+        ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 0.5);
+        check_eq(voll(7), 0x2000, "tag 4 re-issued at the effects gain");
+        check_eq(voll(8), 0x2000, "tag 100 re-issued at the effects gain");
+        check_eq(voll(9), 0x2000, "tag -5 re-issued at the effects gain");
+        check_eq(ico_audio_gain_apply(7, 0x1000), 0x0800, "tag 4 applied at the effects gain");
+        (void)ico_audio_gain_loaded();
+        check_eq(tags[7], ICO_AUDIO_CAT_EFFECTS, "load: tag 4 stored as effects");
+        check_eq(tags[8], ICO_AUDIO_CAT_EFFECTS, "load: tag 100 stored as effects");
+        check_eq(tags[9], ICO_AUDIO_CAT_EFFECTS, "load: tag -5 stored as effects");
+        ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 1.0);
+        /* a forgotten slot's word stays zero, voice or not */
+        ico_audio_gain_forget();
+        ico_audio_tag_slot(10, ICO_AUDIO_CAT_VOICE);
+        check_eq(flags[10 * 2], 0, "uncached voice slot: word zero");
+        check_eq(ico_audio_slot_tag(10), ICO_AUDIO_CAT_VOICE, "uncached voice slot plays as voice");
+    }
 
     /* film: the PCM mixer's 32-bit words */
     ico_audio_set_gain(ICO_AUDIO_CAT_FILM, 0.5);

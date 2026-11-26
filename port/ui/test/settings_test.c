@@ -2688,18 +2688,30 @@ static void testAudio(void)
     ui_settings_step(UI_OPT_EFFECTS, 1);
     CHECK(strcmp(ui_settings_value_text(UI_OPT_EFFECTS), "30 %") == 0, "effects 30 %% (%s)",
           ui_settings_value_text(UI_OPT_EFFECTS));
-    /* voice: 100 % with no key, 0 % to 100 % in tens, live, the voice gain
-       alone */
+    /* voice with no key (a config from before the row): Effects volume's
+       value, shown and live, and an Effects step moves it; no key written */
     CHECK(ico_config_get_string("audio.voice", NULL) == NULL, "no voice key yet");
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "100 %") == 0, "voice 100 %% (%s)",
-          ui_settings_value_text(UI_OPT_VOICE));
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "30 %") == 0,
+          "voice shows effects' 30 %% with no key (%s)", ui_settings_value_text(UI_OPT_VOICE));
+    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 1229,
+          "voice gain followed the effects steps live (%d)",
+          ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE));
+    CHECK(ico_config_get_string("audio.voice", NULL) == NULL, "effects steps write no voice key");
+    /* stepped: from that value, 0 % to 100 % in tens, live, the voice gain
+       alone, and Effects no longer moves it */
     ui_settings_step(UI_OPT_VOICE, -1);
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "90 %") == 0, "voice 90 %%");
-    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 3686, "voice gain 0.9 live (%d)",
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "20 %") == 0, "voice 20 %% (%s)",
+          ui_settings_value_text(UI_OPT_VOICE));
+    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 819, "voice gain 0.2 live (%d)",
           ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE));
     CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_EFFECTS) == 1229 &&
               ico_audio_gain_q12(ICO_AUDIO_CAT_MUSIC) == 4096,
           "effects (30 %%) and music untouched by voice");
+    ui_settings_step(UI_OPT_EFFECTS, 1);
+    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 819 &&
+              strcmp(ui_settings_value_text(UI_OPT_VOICE), "20 %") == 0,
+          "with a voice key, an effects step leaves voice alone");
+    ui_settings_step(UI_OPT_EFFECTS, -1);
     for (int i = 0; i < 12; i++) {
         ui_settings_step(UI_OPT_VOICE, -1);
     }

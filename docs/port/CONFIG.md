@@ -212,7 +212,7 @@ keys are handed to the pack loader as its budget, cache size and precache switch
 | --- | --- | --- | --- |
 | `enabled` | bool | `true` | the audio device; `false` keeps the sound driver running with no output (`ICO_AUDIO`) |
 | `volume`, `music`, `effects` | float | `1.0` | 0.0..1.0, the gains (`ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS`; `port/audio/audio_host.c`) |
-| `voice` | float | `1.0` | 0.0..1.0, the characters' voices' gain, Settings > Audio > Voice volume (`ICO_AUDIO_VOICE`; `port/audio/mix_gain.h`); in the first-run template, but never added by a save: a file without it reads 100 % and keeps no `voice` line until the row is stepped (`port/ui/settings_audio.c`) |
+| `voice` | float | `1.0` | 0.0..1.0, the gain of Ico's and Yorda's voices (`com_v.hd` and the hint voice), Settings > Audio > Voice volume (`ICO_AUDIO_VOICE`; `port/audio/mix_gain.h`); in the first-run template, but never added by a save: a file without it (one from before the row) takes its `effects` value, both at start (`port/platform/host_config.c` exports `effects` as `ICO_AUDIO_VOICE`) and on the Settings row, where an Effects step also moves the voice gain; it keeps no `voice` line until the Voice row is stepped (`port/ui/settings_audio.c`). A file with neither key reads 100 % |
 | `output` | string | `"auto"` | `auto` leaves the PS2's stereo/mono choice to the game and its card; `stereo` or `mono` win over it (`port/game/options.h` (`ico_opt_output_mode`)) |
 | `device` | string | `""` | an output device's name; empty is the system's default (`ICO_AUDIO_DEVICE`; `port/ui/settings.c` (`stepDevice`)) |
 

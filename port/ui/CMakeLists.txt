@@ -147,7 +147,8 @@ function(ico_ui_settings name)
     # the game variants rows' values, notes and per-disc rule (settings_variants.c)
     # the Upscaling rows: FSR 3.1 and its quality (settings_upscale.c)
     # held Left/Right on the value rows, L1/R1 on the colour rows (settings_step.c)
-    # the Audio page's gain rows' keys and categories (settings_audio.c)
+    # the Audio page's gain rows' keys and categories, Voice volume read from
+    # Effects volume in a config without its key (settings_audio.c)
     # the New Game screen (settings_newgame.c) and the Customize pages' draft
     # of the journey's difficulty (settings_difficulty.c)
     # Controls > Button pictures and the set in force once a frame (settings_pads.c)

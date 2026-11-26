@@ -409,13 +409,21 @@ A change takes effect the next time you start the game.
 ## Audio
 
 - **Volume, Music volume and Effects volume** set how loud everything is.
-- **Voice volume** sets how loud the characters' voices are while you play:
-  Ico calling Yorda, Yorda calling and answering him, and her voice when she
-  points the way (the North American disc and the 2001 previews have no such
-  voice). It starts at 100 %. Some voices are not part of it: the pre-made
-  movies keep their voices and music together in one sound, which only the
-  main Volume changes, and a voice that a cutscene plays together with its
-  music changes with Music volume.
+- **Voice volume** sets how loud Ico's and Yorda's voices are: Ico's calls
+  to Yorda, the breathing, cries and effort sounds of both, and Yorda's voice
+  when she points the way (the North American disc and the 2001 previews have
+  no such voice).
+  - These sounds followed Effects volume before this row existed. If your
+    settings come from a version of the game without Voice volume, Voice
+    volume follows your Effects volume until you change Voice volume
+    itself; a new install starts it at 100 %.
+  - The speech in cutscenes is part of the scene's music on the disc, so it
+    changes with Music volume and cannot have its own setting. The pre-made
+    movies keep their voices and music together in one sound, which only the
+    main Volume changes.
+  - Other characters' cries, such as the Queen's, change with Effects volume.
+  - A save state loaded in a version of the game without Voice volume plays
+    these sounds at that version's Effects volume.
 - **Sound output** is Auto, Stereo or Mono. Auto is the normal choice: it
   follows the sound setting of your memory card, as the PS2 did, and the row
   shows which one is in use, for example **Auto (Stereo)**. Stereo and Mono

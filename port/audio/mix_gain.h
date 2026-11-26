@@ -41,14 +41,16 @@ enum {
     ICO_AUDIO_CAT_MUSIC = 0,
     ICO_AUDIO_CAT_EFFECTS,
     ICO_AUDIO_CAT_FILM,
-    ICO_AUDIO_CAT_VOICE, /* after FILM: a save state's tags keep their values */
+    ICO_AUDIO_CAT_VOICE, /* never stored in a save state's tags: see the state blocks below */
     ICO_AUDIO_CAT_COUNT
 };
 
 #define ICO_AUDIO_GAIN_SLOTS 48
 #define ICO_AUDIO_GAIN_ONE 4096 /* q12 */
 
-/* The category of what slot (0..47) plays; out of range is ignored. */
+/* The category of what slot (0..47) plays; out of range is ignored.  The
+   tag read back is the category the slot plays at: a stored value outside
+   the categories (a later build's save state) reads as effects. */
 void ico_audio_tag_slot(int slot, int cat);
 int ico_audio_slot_tag(int slot);
 /* The ADPCM stream hook: stream number `no` (adpcmFile's index) on slot:
@@ -97,8 +99,20 @@ void ico_audio_gain_reset(void);
 /* Save states (audio_host.c ico_audio_state_register): what the game set,
    three blocks (which 0 the slots' tags, 1 the cached volumes, 2 whether
    the tags are set up), else NULL.  The gains are the player's settings,
-   not saved: a load re-issues the cached volumes under the gains now
-   (ico_audio_gain_reapply). */
+   not saved.
+     - Block 0 holds NONE, MUSIC, EFFECTS or FILM only: a voice slot is
+       stored as EFFECTS, as an earlier version tagged it, so an earlier
+       version that loads the state indexes its three gains in range (the
+       voices play at its Effects volume there).
+     - The voice mark rides in block 1: bit 1 of a cached slot's flag word,
+       which an earlier version reads only as zero or not zero.
+   After a load, ico_audio_gain_loaded. */
 void *ico_audio_gain_state_block(int which, size_t *bytes);
+/* After a save state's blocks are put back: the voice slots re-marked from
+   block 1 (an earlier version's state has none: its voices play at the
+   Effects volume until the game next sets their volume), a stored tag
+   outside the categories made effects, then every cached volume re-issued
+   under the gains now.  Returns the slots written. */
+int ico_audio_gain_loaded(void);
 
 #endif
