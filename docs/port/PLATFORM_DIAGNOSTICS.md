@@ -1258,6 +1258,10 @@ only on the normal paths (at start, after a lost device's or a failed start's re
 (`port/platform/report.h`). The line `ico_pc: report: report-<stamp>.zip (N.N MB) in the logs folder (...)`
 names it and its size.
 
+The first read of a report is `tools/report_read.py` over the zip as attached: the run's identity
+against the issue form, how each run ended and the tables of time against load
+([REPORT_READING.md](REPORT_READING.md)).
+
 ### The summary line
 
 Once a start, after the device line, the self-tests and the window line, the window logs one line

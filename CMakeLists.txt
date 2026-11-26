@@ -444,6 +444,11 @@ if(Python3_FOUND)
     # (tools/check_region_literals.py, its allow list; no build, no game)
     add_test(NAME region_literals_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_region_literals.py")
     add_test(NAME region_literals_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/region_literals_test.py")
+    # the first read of a player's report (tools/report_read.py) over its
+    # fixtures, a zip among them made in the build folder
+    # (tools/test/report_read/, docs/port/REPORT_READING.md; no build, no game)
+    add_test(NAME report_read COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/report_read_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # no test list or test script names a path outside the repository
     # (tools/check_test_paths.py, its allow-list of the lists not converted to
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)

@@ -1,0 +1,46 @@
+report_read: appimage_end.log
+files: appimage_end.log
+== 1. identity
+appimage_end.log (18 lines):
+  version: v0.11.17 (commit v0.11.16-40-g0123456789)
+  started: 2026-11-27 10:00:00
+  platform: Linux x64; an AppImage
+  GPU: AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0, version 26.2.0)
+  disc: SCES-50760 (the European disc), the `playing` line
+  tick rate: the game's rate 25.0 a second (the perf lines)
+  API: Vulkan
+  video: Custom preset, resolution window, aspect 16:10, framerate 50
+  display: window mode borderless; framerate 50; present fifo
+the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
+== 2. how each run ended
+run 1 of 1: appimage_end.log (version v0.11.17, started 2026-11-27 10:00:00)
+  end (its own lines): closed: the AppImage's files could not be read at the very end (not a crash)
+    the AppImage's end (line 18): the AppImage's files could not be read while the game was closing (most likely its mount was ended from outside; at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: the title's Quit to desktop); the saves, sav...
+    the quit (line 16): the title's Quit to desktop
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+appimage_end.log: 3 timed seconds (0 without a timed picture or triangles)
+  every kind (3 seconds; stages 4):
+    triangles    seconds  GPU span ms p25/med/p75  over slot   longest ms
+    12-16k             3          9.0 / 9.0 / 9.1        0 %           22
+  play (3 seconds; stages 4):
+    triangles    seconds  GPU span ms p25/med/p75  over slot   longest ms
+    12-16k             3          9.0 / 9.0 / 9.1        0 %           22
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+appimage_end.log: 1 blocks, 1 with a CPU or GPU time, 0 marked
+  (the marked blocks; --all-blocks prints every block)
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+== 5. the slowest stages (by their lowest block against the rate in force)
+appimage_end.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage 4 play (st19a (UNDERGROUND))            1     50.0    50.0       9.0       5.0       0
+== 6. stalls by kind (the `window: stall:` lines)
+appimage_end.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+appimage_end.log: 4 lines
+  game: capture: 2
+    line 8: game: capture: stage 4, Main tick 1200, by a shadow (fixture words)
+    line 9: game: capture: stage 4, Main tick 1800, by a shadow (fixture words)
+  game: stage change: 1
+    line 7: game: stage change: stage 3 to stage 4 at Main tick 900
+  gameplay: shadow speed original (x1.00): 1
+    line 10: gameplay: shadow speed original (x1.00)
