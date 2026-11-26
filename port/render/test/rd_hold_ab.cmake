@@ -28,6 +28,11 @@
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write>
+# A quoted word is a word: without it CMake 3.31 (a build folder configured
+# with /usr/bin/cmake) reads "held" in if() as the variable held below, the
+# pictures' count, and every "held" fixture failed as not "held or refused
+# WHY" (the v0.11.17 suite); the toolchain's CMake 4.4.4 (CI's) did not
+cmake_policy(SET CMP0054 NEW)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(N 8)

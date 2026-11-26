@@ -86,13 +86,13 @@
  * The ways back (each logged, none written to the settings):
  *   - the check (above): an arm that does not pass keeps its class in two
  *     passes; nothing passed: off for the run;
- *   - the install's mark (port/platform/onepass_mark.h,
- *     logs/onepass-mark.txt, ICO_ONEPASS_MARK, ICO_ONEPASS_VERSION,
- *     ICO_ONEPASS_BLOCK): "trying" written and synced before the check,
+ *   - not a way back, a record: the install's mark (port/platform/
+ *     onepass_mark.h, logs/onepass-mark.txt, ICO_ONEPASS_MARK,
+ *     ICO_ONEPASS_VERSION): "trying" written and synced before the check,
  *     "counting" when a class is in use, "on" after RD_OP_PROBATION
  *     pictures drawn with it, "failed" when the check put nothing in use;
- *     a bad end while trying, counting or on keeps it off until the version
- *     changes;
+ *     the next start logs it as a record of the run before and removes it,
+ *     and the check runs again (a mark never keeps it off);
  *   - the loss ladder (ICO_LOSS_ROW): off for this start;
  *   - a pipeline of it the background could not make: off for the run;
  *   - the in-play judge (rd_ab_run.h RD_AB_ONEPASS): with its verdict

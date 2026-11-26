@@ -557,8 +557,8 @@ void rd__vu_compact_init(const RhiLimits *lim)
                                            "must refuse it)");
         }
     }
-    /* the install's mark (port/platform/compact_mark.h): its file, the
-       running version, a block */
+    /* the install's mark (port/platform/compact_mark.h): its file and the
+       running version (a record, never read to decide) */
     {
         const char *mark = getenv("ICO_COMPACT_MARK");
         snprintf(s_cmp.markPath, sizeof s_cmp.markPath, "%s", mark != NULL ? mark : "");
@@ -687,8 +687,8 @@ void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, ui
         return;
     }
     /* v0.11.6's sign on the Mali-G52 with it on: off for the run from the
-       next picture, the install's mark failed (this version leaves it
-       off), the record made again without the plane */
+       next picture, the install's mark failed (a record: the next start
+       tries it again), the record made again without the plane */
     /* inside another attempt's start-up self-test (issue 179: v0.11.16's
        replay 28 was the discard-free twins' first with them, said "in
        play"): that test's name, so the line says whose replay it was */

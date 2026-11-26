@@ -2,8 +2,8 @@
  * state for the run, the pre-pass entries' lattice words, the draws'
  * counts, the record's checks read back and the lines.
  *
- * The state: off (ICO_RD_VU_ZERO=0, the loss ladder, the install's mark, a
- * failed self-test or check), held (until the start-up self-test passes: no
+ * The state: off (ICO_RD_VU_ZERO=0, the loss ladder, a failed self-test or
+ * check), held (until the start-up self-test passes: no
  * word is given, no module or pipeline of the cull exists, the record
  * buffer is made as without it) or on.  ICO_RD_VU_ZERO=1 (tests) starts on
  * and checks every entry of every replay.
@@ -760,8 +760,8 @@ void rd__vu_zero_verdict(bool pass, const char *why)
         s_z.pictures = 0;
         copyEnd(); /* play's record buffers as without the cull */
         if (s_z.tried) {
-            /* past the compile and the self-test: from here only an end the
-               evidence calls bad blocks it (port/platform/vu_zero_mark.h) */
+            /* past the compile and the self-test: the record says so (port/
+               platform/vu_zero_mark.h: a record, never read to decide) */
             (void)writeMark("counting", true);
         }
     } else {

@@ -383,12 +383,20 @@ static void ways(void)
     CHECK(strstr(st, "one-pass blend off (for this start (the loss ladder: 1 start in a row") ==
           st);
     env("ICO_LOSS_ROW", NULL);
-    env("ICO_ONEPASS_BLOCK", "was on when it ended (a crash)");
-    rd__op_init();
-    (void)rd__op_stats_text(st, sizeof(st));
-    CHECK(strstr(st, "one-pass blend off (on this install (was on when it ended (a crash)))") ==
-          st);
-    env("ICO_ONEPASS_BLOCK", NULL);
+    /* the install's mark is a record, never a gate (port/platform/onepass_mark.h):
+       ICO_ONEPASS_BLOCK, which no step exports any more, is not read: =full
+       stays on, its words those of =full without it */
+    {
+        char plain[sizeof(st)];
+        rd__op_init();
+        (void)rd__op_stats_text(plain, sizeof(plain));
+        env("ICO_ONEPASS_BLOCK", "was on when it ended (a crash)");
+        rd__op_init();
+        CHECK(strcmp(rd__op_state_text(), "on") == 0 && rd__op_on());
+        (void)rd__op_stats_text(st, sizeof(st));
+        CHECK(strcmp(st, plain) == 0 && strstr(st, "on this install") == NULL);
+        env("ICO_ONEPASS_BLOCK", NULL);
+    }
     env("ICO_RD_ONEPASS", NULL);
     /* a background fault while on: off for the run, kept so through a
        renderer made again (the last case: the run's state stays off; a

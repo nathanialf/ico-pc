@@ -391,14 +391,14 @@ enum { ICO_ATT_CMP_OTHER = 0, ICO_ATT_CMP_G52 = 1, ICO_ATT_CMP_DXT = 2 };
 /* the index compaction's self-test results (selftest below): not run, the
    record's self-test refused it, passed (the record's, or on the Mali-G52
    its own test of the form whose lists the CPU writes first), refused by
-   that own test, kept off on the install by its mark
-   (port/platform/compact_mark.h), and its own test could not check it */
+   that own test, and its own test could not check it (3 was "kept off on
+   the install by its mark": a mark is a record, never a gate,
+   port/platform/compact_mark.h) */
 enum {
     ICO_ATT_CMP_ST_NOT_RUN = -1,
     ICO_ATT_CMP_ST_REFUSED = 0,
     ICO_ATT_CMP_ST_PASSED = 1,
     ICO_ATT_CMP_ST_OWN_REFUSED = 2,
-    ICO_ATT_CMP_ST_MARKED = 3,
     ICO_ATT_CMP_ST_UNCHECKED = 4,
     ICO_ATT_CMP_ST_PLAY_REFUSED = 5 /* v0.11.6's sign in play with it on */
 };

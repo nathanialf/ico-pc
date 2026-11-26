@@ -36,8 +36,10 @@
 # as in the off run, and at the phone's setting some fixture with the reduction
 # not drawn and the swap taken in one replay (the display layer's switch on
 # in every run, its default: it keeps nothing without a temporal upscaler);
-# the first fixture presented 31 times (--time 30) prints the 10 s line with a
-# rate above 0.  No device: SKIP (77).
+# the first fixture presented until the run spans 10 s prints the 10 s line
+# with a rate above 0 (--time 30, then 120, then 480: the line is a clock's,
+# and a replay of it takes 0.1 s to over 1 s of lavapipe by the machine and
+# its load).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DPY=<python3> -DDIFF=<png_level_diff.py>
@@ -261,18 +263,31 @@ if(phoneTaken EQUAL 0)
   message(SEND_ERROR "no dump at the phone's setting had the reduction not drawn with the crack fill's swap taken")
   math(EXPR failures "${failures} + 1")
 endif()
-# the 10 s line: the first dump presented 31 times at the phone's setting
-# (about 1.4 s of lavapipe a replay: past 10 s), the line's rate above 0
+# the 10 s line: the first dump presented at the phone's setting until the
+# run spans 10 s (rd_present_scene.c tenSeconds: the line at the first
+# replay's start 10 s or more after the first), the line's rate above 0.
+# The line is a clock's and a replay's time is the machine's and its load's
+# (this script once took 1.4 s of lavapipe a replay; in the v0.11.17 suite
+# the shadow count's timed replays were 118 to 147 ms and 31 presents ended
+# under 10 s, no line), so the count grows until the line comes: 31, 121,
+# then 481 presents (481 under 10 s would be 21 ms a replay)
 list(GET dumps 0 first)
-execute_process(COMMAND "${CMAKE_COMMAND}" -E env "TMPDIR=${OUT}/tmp" ICO_RD_PRESENT_SCENE=1
-                        ${env_phone} "${TOOL}" "${first}" "${OUT}/ten.png" --stats --time 30
-                        ${args_phone}
-                RESULT_VARIABLE rcT OUTPUT_VARIABLE outT ERROR_VARIABLE errT)
+foreach(timeN 30 120 480)
+  set(tenN ${timeN}) # the loop's variable is not kept after it
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env "TMPDIR=${OUT}/tmp" ICO_RD_PRESENT_SCENE=1
+                          ${env_phone} "${TOOL}" "${first}" "${OUT}/ten.png" --stats --time ${timeN}
+                          ${args_phone}
+                  RESULT_VARIABLE rcT OUTPUT_VARIABLE outT ERROR_VARIABLE errT)
+  if(NOT rcT EQUAL 0 OR "${outT}${errT}" MATCHES "${lineRe}")
+    break()
+  endif()
+  message(STATUS "the 10 s line: none in ${timeN} timed replays (under 10 s)")
+endforeach()
 if(NOT rcT EQUAL 0 OR NOT "${outT}${errT}" MATCHES "${lineRe}")
-  message(SEND_ERROR "the 10 s line: exit ${rcT}, no 'present from SCENE: N a replay' line:\n${errT}")
+  message(SEND_ERROR "the 10 s line: exit ${rcT}, no 'present from SCENE: N a replay' line after --time ${tenN}:\n${errT}")
   math(EXPR failures "${failures} + 1")
 else()
-  message(STATUS "the 10 s line: ${CMAKE_MATCH_1} a replay, ${CMAKE_MATCH_2} presents from SCENE, ${CMAKE_MATCH_3} through DISPLAY")
+  message(STATUS "the 10 s line (--time ${tenN}): ${CMAKE_MATCH_1} a replay, ${CMAKE_MATCH_2} presents from SCENE, ${CMAKE_MATCH_3} through DISPLAY")
   if(NOT CMAKE_MATCH_1 GREATER 0 OR NOT CMAKE_MATCH_2 GREATER 0)
     message(SEND_ERROR "the 10 s line says ${CMAKE_MATCH_1} a replay (${CMAKE_MATCH_2} presents from SCENE): above 0 expected")
     math(EXPR failures "${failures} + 1")

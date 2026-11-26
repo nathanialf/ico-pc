@@ -453,13 +453,14 @@ static void state(void)
                      "before this one lost the graphics device or hung its driver, ICO_LOSS_ROW "
                      "1; nothing written to the settings)): ") == st);
     putEnv("ICO_LOSS_ROW", NULL);
-    /* the install's mark over =1 */
+    /* the install's mark is a record, never a gate (port/platform/nodiscard_mark.h):
+       ICO_NODISCARD_BLOCK, which no step exports any more, is not read: =1
+       stays on, its words those of =1 */
     putEnv("ICO_NODISCARD_BLOCK", "were on when it ended (a crash)");
     rd__nd_init();
-    CHECK(!rd__nd_on());
+    CHECK(rd__nd_on() && strcmp(rd__nd_state_text(), "on") == 0);
     (void)rd__nd_stats_text(st, sizeof(st));
-    CHECK(strstr(st, "discard-free twins off (on this install (were on when it ended (a "
-                     "crash))): ") == st);
+    CHECK(strncmp(st, kOn, sizeof(kOn) - 1u) == 0 && strstr(st, "on this install") == NULL);
     putEnv("ICO_NODISCARD_BLOCK", NULL);
     /* a failed self-test: off for the run, its words kept through a renderer
        made again */

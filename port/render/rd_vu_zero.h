@@ -31,17 +31,15 @@
  * all the same turns the cull off for the run.
  *
  * The ways back (each logged, none written to the settings):
- *   - the install's mark (port/platform/vu_zero_mark.h, ICO_VU_ZERO_MARK,
- *     ICO_VU_ZERO_VERSION, ICO_VU_ZERO_BLOCK), each word with the running
- *     version: "trying" written and synced before the zero build is made
- *     (only once the settings give SCENE a lattice: a refusal by the
- *     settings writes nothing and makes nothing), "counting" when the
+ *   - not a way back, a record: the install's mark (port/platform/
+ *     vu_zero_mark.h, ICO_VU_ZERO_MARK, ICO_VU_ZERO_VERSION), each word with
+ *     the running version: "trying" written and synced before the zero
+ *     build is made (only once the settings give SCENE a lattice: a refusal
+ *     by the settings writes nothing and makes nothing), "counting" when the
  *     self-test passed, "on" after RD_VU_ZERO_PROBATION pictures drawn with
  *     it, "failed" when the module could not be made or the self-test
- *     refused it; the next start keeps the cull off on that install while
- *     that version runs after any end but a clean close while trying, after
- *     a bad end (a crash, an ANR, a signal, a device loss, a GPU hang, the
- *     watchdog) while counting or on, or after "failed";
+ *     refused it; the next start logs it as a record of the run before and
+ *     removes it, and the cull is tried again (a mark never keeps it off);
  *   - the start-up self-test (rd_vu_zero_selftest.c, run by
  *     rd_vuprepass_selftest after the pre-pass passed): triangles with
  *     CPU-computed answers drawn with the cull and without; the GPU's flag

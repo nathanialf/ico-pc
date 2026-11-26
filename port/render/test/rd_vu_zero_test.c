@@ -32,7 +32,8 @@
  *       the words a velocity, skinned or probe entry gives up, no zero
  *       module made without a try, a failed self-test off for the run and
  *       still off at a renderer made again (over =1), the install's mark
- *       (ICO_VU_ZERO_BLOCK) off over =1, the reasons' words; the off
+ *       never a gate (ICO_VU_ZERO_BLOCK, no longer exported, leaves =1 on
+ *       with its words unchanged), the reasons' words; the off
  *       clause cut to a short buffer returns what it wrote; a self-test
  *       not run (a refusal by the settings) is off for this renderer only
  *       (held again at a renderer made again); no read back buffer without
@@ -573,15 +574,22 @@ static void t6(void)
         CHECK(rd__vu_zero_check_buffers(NULL) == 0u, "read back buffers after the shutdown");
     }
     putEnv("ICO_RD_VU_ZERO", "1");
-    /* the install's mark (port/platform/vu_zero_mark.h) over =1 */
-    putEnv("ICO_VU_ZERO_BLOCK", "a run of v9.9.9 ended while it was tried");
-    rd__vu_zero_init();
-    (void)rd_vu_zero_text(buf, sizeof(buf), 1);
-    CHECK(!rd__vu_zero_on() && !rd__vu_zero_copyable() &&
-              strcmp(buf, "; zero-area cull off (on this install (a run of v9.9.9 ended while it "
-                          "was tried))") == 0,
-          "the install's mark: %s", buf);
-    putEnv("ICO_VU_ZERO_BLOCK", NULL);
+    /* the install's mark is a record, never a gate (port/platform/vu_zero_mark.h):
+       ICO_VU_ZERO_BLOCK, which no step exports any more, is not read: =1
+       stays on, its words those of =1 without it */
+    {
+        char plain[sizeof(buf)];
+        rd__vu_zero_init();
+        (void)rd_vu_zero_text(plain, sizeof(plain), 1);
+        const bool plainOn = rd__vu_zero_on();
+        putEnv("ICO_VU_ZERO_BLOCK", "a run of v9.9.9 ended while it was tried");
+        rd__vu_zero_init();
+        (void)rd_vu_zero_text(buf, sizeof(buf), 1);
+        CHECK(plainOn && rd__vu_zero_on() && strcmp(buf, plain) == 0 &&
+                  strstr(buf, "on this install") == NULL,
+              "a mark turned the cull off: '%s' (without it '%s')", buf, plain);
+        putEnv("ICO_VU_ZERO_BLOCK", NULL);
+    }
     putEnv("ICO_RD_VU_ZERO", NULL);
     /* a failed self-test: off for the run, through a renderer made again */
     rd__vu_zero_init();

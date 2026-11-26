@@ -3,8 +3,8 @@
  * code 36 command's unfuse, the blend constant, the counts and the lines.
  * The fast pixel build's form (rd_fastps_run.c), one subject.
  *
- * The state: off (ICO_RD_ONEPASS=0, the loss ladder, the install's mark,
- * a check that put nothing in use, a pipeline the background could not
+ * The state: off (ICO_RD_ONEPASS=0, the loss ladder, a check that put
+ * nothing in use, a pipeline the background could not
  * make), held (until the check: every pair in two passes, nothing unfused)
  * or on with its classes.  ICO_RD_ONEPASS=plain|full (tests) starts on
  * without the check, its pipelines made in the draw.

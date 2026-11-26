@@ -733,10 +733,6 @@ int ico_attempt_decide_compaction(int compute, const char *notWhy, int cls, int 
         st = ICO_ATT_REFUSED;
         why = "off for the run in play: a picture's recorded stamps came back unwritten after its "
               "work was signalled finished with it on";
-    } else if (selftest == ICO_ATT_CMP_ST_MARKED) {
-        st = ICO_ATT_REFUSED;
-        why = "kept off on this install by its mark (the run before ended badly while it was "
-              "tried or on)";
     } else if (selftest == ICO_ATT_CMP_ST_UNCHECKED) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "its own start-up test could not check it: tried again at the next start";

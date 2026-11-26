@@ -711,11 +711,6 @@ static void test_classes(void)
     CHECK(strcmp(ico_attempt_why_of(ICO_ATT_COMPACTION),
                  "off for the run in play: a picture's recorded stamps came back unwritten after "
                  "its work was signalled finished with it on") == 0);
-    CHECK(ico_attempt_decide_compaction(1, NULL, G, -1, 1, 1, ICO_ATT_CMP_ST_MARKED) == 0);
-    CHECK(ico_attempt_state_of(ICO_ATT_COMPACTION) == ICO_ATT_REFUSED);
-    CHECK(strcmp(ico_attempt_why_of(ICO_ATT_COMPACTION),
-                 "kept off on this install by its mark (the run before ended badly while it was "
-                 "tried or on)") == 0);
     CHECK(ico_attempt_decide_compaction(1, NULL, G, -1, 1, 1, ICO_ATT_CMP_ST_UNCHECKED) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMPACTION) == ICO_ATT_OFF_DEFAULT);
     CHECK(strcmp(ico_attempt_why_of(ICO_ATT_COMPACTION),
