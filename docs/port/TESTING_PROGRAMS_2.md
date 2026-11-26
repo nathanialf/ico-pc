@@ -82,6 +82,21 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   camera, her hand, the European body's capture cut, on a pass the boy's objects did not run or
   without him; `yorda_look.state` one FRESH block of four ints whose bytes copied back resume the
   toggle (`yorda_look`).
+- `capsule_test.c`: the replay capsule's decisions and manifest ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)),
+  CPU only: nothing at the title; the first room, a stage change and a card save each give one
+  anchor once the load conditions hold and the writer is free; a stage change within the minute
+  after an anchor skipped and counted, a card save not; a save outranks a waiting stage change; a
+  trigger whose conditions never hold dropped after its 1800 polls; save states off forget a
+  trigger; the manifest's identity, anchor, cost, every simulation key, the recording's header and
+  the replay's `[dev]` line with the load tick 200, and its cut (`capsule`).
+- `input_record_test.c`, its anchor case (`input_record`): the replay capsule's inputs with the
+  recording on and off, loaded as a pad script, give the session's value at every tick from the
+  anchor on; the first line is the anchor's tick, also where the pad did not change; a newer
+  anchor ends the one before; a state's load ends it with its comment; the recording itself is as
+  without an anchor.
+- `report_test.c`, its capsule case (`report`): the capsule's manifest, inputs and state (stored)
+  byte for byte and a status saying the state is in the zip; a state said to be 30 MB left out
+  and named in the status.
 - `game_journal_test.c`: the game journal ([GAME_JOURNAL.md](GAME_JOURNAL.md)), CPU only, the
   game's side (`game_journal_live.c`) compiled in with the game stubbed: every line in the reader's
   `game: <event>: tick T, stage S` form; the values block at the first tick, again at a stage change

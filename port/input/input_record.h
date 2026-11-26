@@ -76,4 +76,28 @@ unsigned int ico_input_record_lines(void);
    recording. */
 void ico_input_record_state_loaded(int slot, unsigned int tick);
 
+/* The replay capsule's inputs (docs/port/REPLAY_CAPSULE.md): from Main tick
+   `tick` (a save state's anchor, port/game/state_host.c) on, the same lines
+   into their own file at path (replacing it, and ending the one before),
+   whether or not the recording is on: the recording's header, a comment
+   naming the anchor, the anchor tick's own line (the value the pad holds
+   there), then a line per tick whose value changes.  Flushed as the
+   recording is; a save state's load (ico_input_record_state_loaded) ends
+   it, as the program's end does, with a closing comment.  At most 8 MB of
+   lines (then a comment says where they stop).  0, or -1 with a line. */
+int ico_input_record_anchor_begin(const char *path, unsigned int tick);
+
+typedef struct IcoInputAnchorStatus {
+    int open;            /* lines still being added */
+    unsigned int first;  /* the anchor's tick */
+    unsigned int last;   /* the last line's tick */
+    unsigned int lines;  /* script lines written */
+    unsigned long bytes; /* their bytes */
+    int full;            /* the size bound was reached */
+} IcoInputAnchorStatus;
+
+void ico_input_record_anchor_status(IcoInputAnchorStatus *out);
+/* The recording's header as ico_input_record_open was given it ("" none). */
+const char *ico_input_record_header(void);
+
 #endif /* ICO_PORT_INPUT_INPUT_RECORD_H */

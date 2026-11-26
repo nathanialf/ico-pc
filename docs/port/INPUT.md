@@ -336,6 +336,10 @@ since load and memory card latency move the screens' ticks; its comments walk ev
 
 ### Recordings
 
+The replay capsule ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) writes the same lines from its
+anchor's tick on into a file of its own (`ico_input_record_anchor_begin`), with the recording
+on or off.
+
 The pad recording writes what the game read from the pad as a pad script, so the headless build
 replays a session with `pad_script=<the file>` (`port/input/input_record.h`, header comment). The
 sample is taken in `scePadRead`, keyed by the Main tick the read belongs to, which is the script's

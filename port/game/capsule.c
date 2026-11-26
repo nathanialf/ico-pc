@@ -1,0 +1,158 @@
+/*
+ * port/game/capsule.c
+ *
+ * The replay capsule's decisions and texts (capsule.h).
+ */
+#include "capsule.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+void ico_capsule_sched_reset(IcoCapsuleSched *s)
+{
+    memset(s, 0, sizeof *s);
+}
+
+const char *ico_capsule_why_name(IcoCapsuleWhy w)
+{
+    return w == ICO_CAPSULE_STAGE ? "stage change" : w == ICO_CAPSULE_SAVE ? "card save" : "none";
+}
+
+IcoCapsuleWhy ico_capsule_step(IcoCapsuleSched *s, const IcoCapsuleSeen *in, IcoCapsuleWhy *dropped)
+{
+    IcoCapsuleWhy w = ICO_CAPSULE_NONE;
+
+    *dropped = ICO_CAPSULE_NONE;
+    if (!in->on) {
+        /* nothing seen while save states are off counts later */
+        s->pending = ICO_CAPSULE_NONE;
+        s->last_stage = in->stage;
+        s->last_layout = in->layout;
+        return ICO_CAPSULE_NONE;
+    }
+    if (!s->started) {
+        s->started = 1;
+        s->last_stage = in->stage;
+        s->last_layout = in->layout;
+        /* the run's first room counts as a stage change */
+        if (in->stage > in->stage_title) {
+            s->pending = ICO_CAPSULE_STAGE;
+            s->waited = 0;
+        }
+        return ICO_CAPSULE_NONE;
+    }
+    if (in->layout == in->layout_saved && s->last_layout != in->layout_saved) {
+        s->pending = ICO_CAPSULE_SAVE; /* a save outranks a stage change */
+        s->waited = 0;
+    } else if (in->stage != s->last_stage && in->stage > in->stage_title &&
+               s->pending != ICO_CAPSULE_SAVE) {
+        if (s->have_anchor && in->now_ms - s->last_ms < ICO_CAPSULE_MIN_GAP_MS) {
+            s->skipped_gap++;
+        } else {
+            s->pending = ICO_CAPSULE_STAGE;
+            s->waited = 0;
+        }
+    }
+    s->last_stage = in->stage;
+    s->last_layout = in->layout;
+    if (s->pending == ICO_CAPSULE_NONE) {
+        return ICO_CAPSULE_NONE;
+    }
+    if (in->conds_ok && in->writer_free && in->stage > in->stage_title) {
+        w = s->pending;
+        s->pending = ICO_CAPSULE_NONE;
+        return w;
+    }
+    if (++s->waited >= ICO_CAPSULE_WAIT_POLLS) {
+        *dropped = s->pending;
+        s->pending = ICO_CAPSULE_NONE;
+        s->dropped++;
+    }
+    return ICO_CAPSULE_NONE;
+}
+
+void ico_capsule_taken(IcoCapsuleSched *s, double now_ms)
+{
+    s->have_anchor = 1;
+    s->last_ms = now_ms;
+    s->taken++;
+}
+
+/* the start_stage boot loads its room by about Main tick 135
+   (port/game/test/state_roundtrip_pad.txt); the load waits until 200 */
+#define LOAD_TICK 200u
+
+unsigned ico_capsule_load_tick(unsigned anchor_tick)
+{
+    return anchor_tick > LOAD_TICK ? LOAD_TICK : 0u;
+}
+
+static size_t add(char *out, size_t cap, size_t at, const char *fmt, ...)
+    __attribute__((format(printf, 4, 5)));
+
+static size_t add(char *out, size_t cap, size_t at, const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+
+    if (at >= cap) {
+        return at;
+    }
+    va_start(ap, fmt);
+    n = vsnprintf(out + at, cap - at, fmt, ap);
+    va_end(ap);
+    return n < 0 ? at : at + (size_t)n;
+}
+
+int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m)
+{
+    const unsigned load = ico_capsule_load_tick(m->tick);
+    const char *k = m->keys != NULL ? m->keys : "";
+    size_t at = 0;
+
+    if (cap == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    at = add(out, cap, at,
+             "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n"
+             "version %s\nbuild %s\nplatform %s\ndisc %s %s\n"
+             "anchor: stage %d, Main tick %u, vsync %u, taken at a %s, time %lld\n"
+             "anchor cost: copy %.1f ms and symbols %.1f ms on the host loop's thread\n",
+             m->commit, m->build_id, m->platform, m->slug, m->disc_id, m->stage, m->tick, m->vsync,
+             ico_capsule_why_name(m->why), m->saved_at, m->copy_ms, m->syms_ms);
+    at = add(out, cap, at,
+             "\nmust match for an exact replay: the version and build above (another build "
+             "refuses or translates the state), the platform, the disc, and these settings (the "
+             "state's simulation keys; the load names each one that differs):\n");
+    while (*k != '\0') {
+        const size_t n = strcspn(k, "\n");
+
+        at = add(out, cap, at, "  %.*s\n", (int)n, k);
+        k += n;
+        k += *k == '\n';
+    }
+    if (m->inputs_header != NULL && m->inputs_header[0] != '\0') {
+        at = add(out, cap, at, "the pad recording's header (inputs.txt has it too):\n%s",
+                 m->inputs_header);
+    }
+    if (load != 0) {
+        at = add(out, cap, at,
+                 "\nreplay (the same version, the same disc):\n"
+                 "  1. copy anchor.ics to <user folder>/states/%s/slot4.ics (keep your own slot 4 "
+                 "first)\n"
+                 "  2. in ico-pc.ini [dev]: start_stage=%d, state_load_at=%u:4, "
+                 "pad_script=<this folder>/inputs.txt, fixed_clock=1\n"
+                 "  3. start the game: at Main tick %u the anchor loads (the tick goes back to "
+                 "%u) and the inputs play from there\n"
+                 "  4. compare the run's `game:` lines from tick %u on with the report's\n",
+                 m->slug, m->stage, load, load, m->tick, m->tick);
+    } else {
+        at = add(out, cap, at,
+                 "\nreplay: the anchor's tick (%u) is before the replay's load tick: load slot 4 "
+                 "by hand instead\n",
+                 m->tick);
+    }
+    return at > (size_t)0x7fffffff ? 0x7fffffff : (int)at;
+}
