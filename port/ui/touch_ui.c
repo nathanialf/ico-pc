@@ -373,7 +373,8 @@ static void drawButtons(const IcoTouchOverlay *o, float th)
 {
     const IcoTouchLayout *l = &o->layout;
 
-    for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+    for (int i = 0; i < ICO_TOUCH_BUTTONS; i++) {
+        const int z = ico_touch_draw_zone(i); /* the zone a touch presses on top */
         const IcoTouchButton *b = &l->button[z];
         const int held = (o->info.pressed >> z) & 1u;
         const float x0 = b->rect.x, y0 = b->rect.y, x1 = x0 + b->rect.w, y1 = y0 + b->rect.h;
@@ -568,7 +569,8 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
     const int style = pad_glyphs_style();
     const float kmin = s_d.kx < s_d.ky ? s_d.kx : s_d.ky;
 
-    for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+    for (int i = 0; i < ICO_TOUCH_BUTTONS; i++) {
+        const int z = ico_touch_draw_zone(i);
         const IcoTouchButton *b = &o->layout.button[z];
         const int g = artPieceOf(z);
         const int held = (o->info.pressed >> z) & 1u;
@@ -732,7 +734,8 @@ static void drawLabels(const RdOverlayCtx *ctx, const IcoTouchOverlay *o, uint32
         return;
     }
     ui_begin_overlay(ctx);
-    for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+    for (int i = 0; i < ICO_TOUCH_BUTTONS; i++) {
+        const int z = ico_touch_draw_zone(i);
         const IcoTouchButton *b = &o->layout.button[z];
         const float ca = shownAlpha(o, b->alpha);
         /* a Hidden or Off one's word is Hidden or Off while editing (none in

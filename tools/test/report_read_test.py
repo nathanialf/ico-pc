@@ -20,6 +20,8 @@ here.  The cases:
                 kind, and the `game:` journal lines
   odd           a bare log of unknown and cut lines: nothing crashes, every
                 section says what it could not find
+  tickrate      a bare log of four 10 s blocks and no perf line, the first
+                with resyncs (57.7 Hz): the tick rate is the blocks' median
 
 Besides the exact comparison, each case names the facts it must hold (the
 path RAN, not a silent fallback), and no output may hold a section's
@@ -81,6 +83,8 @@ CASES = [
      ["end (its own lines): the watchdog (line 16)",
       "odd.log: not found: no `game:` or `gameplay:` lines",
       "disc: not found"]),
+    ("tickrate", ["tickrate.log"],
+     ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
 ]
 FAIL_LINE = "could not be read from this input"
 
@@ -95,7 +99,7 @@ def run_case(name, args, work):
                 for f in sorted(os.listdir(src)):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
-        elif a in ("phone", "appimage_end.log", "odd.log"):
+        elif a in ("phone", "appimage_end.log", "odd.log", "tickrate.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)

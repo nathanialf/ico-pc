@@ -921,6 +921,11 @@ ordinary close (no end written: a swipe from the recent apps, Force stop, the sy
 app in the background or for memory, an update, whose Android reasons are none of those three),
 as does `on` of another version or a block of another version. A bad end with the order not in
 effect holds it off for the next start only, as before (the loss ladder, the watchdog's mark).
+The submit thread asks for the mark's verdict last (`aheadHeldOff` in `rd_submit_thread.c`): where
+the device's own rule already holds the order off (the start line's `a tile-based GPU: ...`), the
+verdict is not consulted and the mark is never written, since the order never takes effect there.
+So the mark gates something only on a device where the order can take effect; while every device
+that reaches the order is held off by that rule, the mark's block is dead code.
 One line where there was a mark: `ico_pc: the previous run: the next picture submitted ahead: in
 effect when it ended (a lost graphics device): off on this install until the version changes
 (blocked <version>)`, `... in effect when it ended (no end written; Android's exit reason 10: an

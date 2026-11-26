@@ -59,10 +59,10 @@ checkpoints at a room's start fall in the stage change's anchor.
 
 ## What it costs, and where it lives
 
-The anchor is the same copy a save makes (`copy_live`, then `build_syms`), on the host loop's
-thread. The save-state code has no way to copy from a consistent picture of memory on a worker:
-the copy is the snapshot, and the game must be stopped while it is taken. These figures come from
-the `state: saved slot` lines of real logs:
+The anchor is the same copy a save makes (`copy_live`), on the host loop's thread. The
+save-state code has no way to copy from a consistent picture of memory on a worker: the copy is
+the snapshot, and the game must be stopped while it is taken. These figures come from the
+`state: saved slot` lines of real logs, where each copy goes into new buffers:
 
 | device | copy on the host loop's thread |
 | --- | --- |
@@ -70,10 +70,21 @@ the `state: saved slot` lines of real logs:
 | Windows x64, GeForce GTX 1660 (`build-host/tmp/v0111/evidence/203/report-v0105/ico-pc-previous.log`) | 24.0 ms |
 | an Android phone, Adreno (`build-host/tmp/v01117/evidence/184/ico-pc.log`) | 263.9 ms |
 
-The stage change pays that copy: about a picture's time on a desktop, about a quarter of a
-second on that phone, as the new room's first ticks begin.
+Phones take no anchor state (above), so only the desktop figures apply to anchors.
 
-**Memory.** The copy stays in memory: one anchor, freed before the next one is taken. That is
+**The held buffers.** The first anchor of a run copies into new buffers. Every later anchor
+copies into the buffers the one before held, in place (`ico_capsule_buf` in `capsule.h`): no
+allocation and no first-touch page faults, which are most of a fresh copy's time. On an Intel
+Core i7-7700 desktop, copying the anchor's 52 MB of sections took 17 to 21 ms into new buffers
+and 4 to 5 ms into held ones (a standalone `malloc` and `memcpy` measurement, six rounds). The
+Steam Deck is not measured; each anchor's line names its copy time and which buffers it used.
+
+**The symbols record** (`build_syms`, the part of a state that lets a later version carry it
+over) is not built when the anchor is taken. It is built from the held copy only when a report
+writes the state, on the host loop's thread just before the write starts, and the write's line
+names its time. A stage change pays only the copy.
+
+**Memory.** The copy stays in memory: one anchor, whose buffers take the next one. That is
 the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
 registry 2 MB, the audio blocks 3 MB, the threads' stacks under 1 MB). On Android the system's
 low-memory signal (`SDL_EVENT_LOW_MEMORY`, the lifecycle's low-memory step in `window_host.c`)
@@ -87,10 +98,11 @@ block adds one line for the anchors in it, so a long picture at a stage change c
 it:
 
 ```
-capsule: anchor N kept in memory at a <stage change|card save> (stage S, Main tick T, vsync V): copy <ms> ms and symbols <ms> ms on the host loop's thread, <bytes> bytes held; its inputs and manifest in capsule-<a|b>
+capsule: anchor N kept in memory at a <stage change|card save> (stage S, Main tick T, vsync V): copy <ms> ms on the host loop's thread <into new buffers|into the held buffers>, <bytes> bytes held, the symbols record built only when a report writes the state; its inputs and manifest in capsule-<a|b>
 window: capsule: N anchors in the block, <ms> ms on the host loop's thread (the longest <ms> ms at stage S), <MB> MB held in memory
-capsule: the anchor's <MB> MB in memory released (the system is low on memory | a newer anchor is taken)
-capsule: anchor written for <why> (capsule-<a|b>.ics, Main tick T): file <bytes> bytes, write <ms> ms on the writer thread
+capsule: the anchor's <MB> MB in memory released (the system is low on memory)
+capsule: anchor written for <why> (capsule-<a|b>.ics, Main tick T): file <bytes> bytes, symbols <ms> ms on the host loop's thread before it, write <ms> ms on the writer thread
+capsule: the anchor could not be written for <why>: memory ran out for the symbols record
 capsule: no anchor to write for <why> (none taken yet in this run | released or not taken)
 capsule: no anchor at the <...> (stage S): the load conditions did not hold within 30 s (<refusal>) (N so far)
 capsule: waited <ms> ms for the anchor's write
@@ -141,7 +153,15 @@ The inputs file has these parts:
 - an end comment, written when a newer anchor is taken, when a save state is loaded, or when the
   program ends.
 
-At most 8 MB of lines are kept. The file is written with the recording on or off.
+At most 8 MB of lines are kept. The file is written only while the pad recording is on: `[dev]
+input_record` covers both the recording (`logs/input-<time>.txt`) and the capsule's inputs. The
+recording is on by default in every window build (Windows, Linux, macOS, Android), so a default
+install's capsule has its inputs and replays. With `input_record = 0`, and in the headless build,
+where the recording is off by default, an anchor writes no inputs and removes an earlier run's
+inputs file from its set, one line says so (`input: the replay capsule has no inputs: the pad
+recording is off ...`), the manifest says `no inputs: the pad recording is off` in place of the
+replay steps, and a report's `status.txt` says `inputs ... none: the pad recording is off`. The
+anchor's state is still kept and written as above.
 
 The manifest lists:
 

@@ -308,12 +308,48 @@ static void test_frame_lines(void)
     ico_pad_script_clear();
 }
 
-/* The replay capsule's inputs (ico_input_record_anchor_begin): with the
-   recording on and with it off, the anchor's file loaded as a pad script
-   gives the session's value at every tick from the anchor on, its first
-   line is the anchor tick's own (also when the pad does not change there),
-   a newer anchor replaces it, a state's load ends it with its comment, and
-   the status counts its lines. */
+/* With the recording off (`[dev] input_record = 0`, the headless build)
+   the capsule has no inputs: the anchor writes no file, removes an earlier
+   run's at its path, and its status says so. */
+static void anchor_off_case(unsigned int anchor)
+{
+    char path[1100];
+    IcoInputAnchorStatus st;
+    FILE *fp;
+    int t;
+
+    make_session();
+    CHECK(!ico_input_record_active());
+    path_in_dir(path, sizeof(path), "anchor-norec.txt");
+    fp = fopen(path, "wb");
+    CHECK(fp != NULL);
+    if (fp != NULL) {
+        fputs("# an earlier run's inputs\n10 0040 128 128 128 128\n", fp);
+        fclose(fp);
+    }
+    for (t = 0; t < SESSION_TICKS; t++) {
+        if ((unsigned int)t == anchor) {
+            CHECK(ico_input_record_anchor_begin(path, anchor) == -1);
+        }
+        ico_input_record_sample((unsigned int)t, &session[t]);
+        ico_input_record_poll((unsigned int)t);
+        ico_input_record_poll((unsigned int)t + 1);
+    }
+    ico_input_record_anchor_status(&st);
+    CHECK(st.off && !st.open && st.first == anchor && st.lines == 0 && st.bytes == 0);
+    fp = fopen(path, "rb");
+    CHECK(fp == NULL);
+    if (fp != NULL) {
+        fclose(fp);
+    }
+}
+
+/* The replay capsule's inputs (ico_input_record_anchor_begin) with the
+   recording on: the anchor's file loaded as a pad script gives the
+   session's value at every tick from the anchor on, its first line is the
+   anchor tick's own (also when the pad does not change there), a newer
+   anchor replaces it, a state's load ends it with its comment, and the
+   status counts its lines. */
 static void anchor_case(int recording, unsigned int anchor)
 {
     static char text[1 << 20];
@@ -340,7 +376,7 @@ static void anchor_case(int recording, unsigned int anchor)
         ico_input_record_poll((unsigned int)t + 1);
     }
     ico_input_record_anchor_status(&st);
-    CHECK(st.open && st.first == anchor && st.lines > 0 && st.bytes > 0 && !st.full);
+    CHECK(st.open && st.first == anchor && st.lines > 0 && st.bytes > 0 && !st.full && !st.off);
     ico_input_record_state_loaded(2, anchor);
     ico_input_record_anchor_status(&st);
     CHECK(!st.open);
@@ -455,17 +491,19 @@ static void test_anchor(void)
     }
     CHECK(same_tick != 0);
     anchor_case(1, same_tick);
-    anchor_case(0, same_tick);
-    anchor_case(0, 3001);
+    anchor_case(1, 3001);
+    anchor_off_case(same_tick);
     {
         /* a newer anchor ends the one before */
-        char a[1100], b[1100], text[512];
+        char a[1100], b[1100], rec[1100], text[512];
         const IcoPadFrame cross = {ICO_PAD_CROSS, 128, 128, 128, 128};
         FILE *fp;
         size_t n;
 
         path_in_dir(a, sizeof(a), "anchor-a.txt");
         path_in_dir(b, sizeof(b), "anchor-b.txt");
+        path_in_dir(rec, sizeof(rec), "anchor-ab-recording.txt");
+        CHECK(ico_input_record_open(rec, NULL) == 0);
         CHECK(ico_input_record_anchor_begin(a, 10) == 0);
         ico_input_record_sample(10, &cross);
         ico_input_record_poll(11);

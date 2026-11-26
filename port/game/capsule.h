@@ -26,6 +26,7 @@
 #define ICO_PORT_GAME_CAPSULE_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -84,9 +85,12 @@ typedef struct IcoCapsuleManifest {
     IcoCapsuleWhy why;
     long long saved_at;        /* time(NULL) */
     double copy_ms, syms_ms;   /* on the host loop's thread */
+    int copy_reused;           /* the copy went into the last anchor's buffers */
+    int syms_built;            /* the symbols record is built (syms_ms is its time): at the write */
     const char *keys;          /* the simulation keys, "key=value\n" (the state header's) */
     const char *inputs_header; /* the pad recording's header lines, NULL none */
     int no_state;              /* the platform keeps no anchor state (ico_capsule_keeps_state) */
+    int no_inputs;             /* no inputs: the pad recording is off ([dev] input_record) */
 } IcoCapsuleManifest;
 
 /* The manifest text: identity, the anchor, the settings that must match,
@@ -100,6 +104,14 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
    and add that memory; the capsule there is the manifest, the inputs and
    the journal.  The one place this rule lives. */
 int ico_capsule_keeps_state(const char *platform_tag);
+
+/* A held anchor section's buffer for n bytes (state_host.c copy_live):
+   *p itself when its capacity *cap is at least n, so the next anchor's copy
+   goes into the pages the last one touched (no allocation and no
+   first-touch page faults, which are most of a fresh 54 MB copy's time);
+   else *p is freed and a new buffer of n bytes made (*cap = n).  NULL when
+   memory ran out (*p NULL, *cap 0). */
+void *ico_capsule_buf(void **p, uint64_t *cap, size_t n);
 
 /* The [dev] tick at which the replay loads the anchor: early in the run,
    and before the anchor's own tick (a load puts the tick back to it, and

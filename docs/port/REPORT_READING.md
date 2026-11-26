@@ -36,7 +36,8 @@ read from this input (...)` while the others still run.
 
 1. **Identity**, per log: the version and commit, the start time, the platform (with Android's
    device line, and whether it ran as an AppImage), the GPU and its driver, the disc as the log
-   names it, the game's rate from the 10 s lines, the graphics API, the video settings, the window
+   names it, the game's rate from the 10 s lines (without a perf line, the median of the 10 s
+   blocks' simulated vsync rates, so one block with resyncs does not set it), the graphics API, the video settings, the window
    mode, the display, the frame rate and the present mode. Then the lines of `report.txt` that say
    what ended the run, when it was written and the disc, then each form claim: `agrees`, `the log
    does not say`, or a line such as
@@ -209,7 +210,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 ## The test
 
 `report_read` (`tools/test/report_read_test.py`; no build, no game) runs the tool with `-I` from the
-build folder over four fixtures and compares each whole output with its `.expected` file:
+build folder over five fixtures and compares each whole output with its `.expected` file:
 
 - `phone/`, a report folder: a log in the per-second form with a flat stretch and an erratic one
   above it, a block short of the rate its CPU and GPU times allow, stalls and a values line; a
@@ -219,7 +220,9 @@ build folder over four fixtures and compares each whole output with its `.expect
   stage 22 block at 42.5 of 60 a second, both ending with SIGBUS after the run's end began; the
   form's disc contradicted, its platform and version agreeing;
 - `appimage_end.log`: the AppImage's unreadable end with the quit's kind, and journal lines;
-- `odd.log`: unknown and cut lines, which must not stop it.
+- `odd.log`: unknown and cut lines, which must not stop it;
+- `tickrate.log`: four 10 s blocks and no perf line, the first with resyncs at 57.7 Hz: the tick
+  rate is the blocks' median, 59.9 Hz.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 `--write` rewrites the `.expected` files after a deliberate change.

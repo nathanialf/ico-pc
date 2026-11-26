@@ -85,7 +85,7 @@ set(_ui_string_srcs strings.c strings_en.c strings_fr.c strings_de.c strings_it.
                     strings_ja.c strings_ko.c strings_zh.c strings_ru_bobttz.c
                     strings_ru_cobra838.c strings_pt_br.c)
 
-# the button pictures of other controllers (pad_glyphs.c over the 24 SVG files
+# the button pictures of other controllers (pad_glyphs.c over the 28 SVG files
 # pad_glyphs.cmake embeds: _ui_pad_glyph_data)
 include("${CMAKE_CURRENT_SOURCE_DIR}/pad_glyphs.cmake")
 

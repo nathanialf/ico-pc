@@ -13,6 +13,7 @@
  * 10 s line's clause; the platform rule (no anchor state on the phones).
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "capsule.h"
@@ -181,7 +182,17 @@ static void test_manifest(void)
                        "disc ntsc SCUS-97113\n") != NULL);
     CHECK(strstr(text, "anchor: stage 22, Main tick 9000, vsync 18000, taken at a stage change") !=
           NULL);
-    CHECK(strstr(text, "copy 22.1 ms and symbols 5.0 ms") != NULL);
+    /* taken: the copy's time; the symbols record waits for the write */
+    CHECK(strstr(text, "anchor cost: copy 22.1 ms on the host loop's thread (into new buffers); "
+                       "the symbols record is built when a report writes the state\n") != NULL);
+    CHECK(strstr(text, "symbols 5.0") == NULL);
+    /* written: both, the copy into the held buffers */
+    m.copy_reused = 1;
+    m.syms_built = 1;
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "anchor cost: copy 22.1 ms on the host loop's thread (into the held "
+                       "buffers); symbols 5.0 ms on the host loop's thread when the state was "
+                       "written\n") != NULL);
     CHECK(strstr(text, "  video.video_mode=60hz\n  gameplay.stick_fix=false\n") != NULL);
     CHECK(strstr(text, "# a header\n") != NULL);
     CHECK(strstr(text, "start_stage=22, state_load_at=200:4, pad_script=") != NULL);
@@ -214,6 +225,31 @@ static void test_cost_line(void)
     ico_capsule_cost_note(1.0, 1048576ull, 5);
     CHECK(ico_capsule_cost_line(line, sizeof line) > 0 &&
           strstr(line, "capsule: 1 anchor in the block, 1.0 ms") == line);
+}
+
+/* The held buffers: the next anchor's copy goes into the last one's
+   buffer while it is large enough (the same pointer, its capacity kept),
+   a larger section gets a new one, and the first has none. */
+static void test_buf(void)
+{
+    void *p = NULL;
+    void *first;
+    uint64_t cap = 0;
+
+    first = ico_capsule_buf(&p, &cap, 4096);
+    CHECK(first != NULL && first == p && cap == 4096);
+    memset(p, 0x5A, 4096);
+    CHECK(ico_capsule_buf(&p, &cap, 4096) == first && cap == 4096);
+    CHECK(((unsigned char *)p)[4095] == 0x5A); /* kept, not freed and made again */
+    CHECK(ico_capsule_buf(&p, &cap, 100) == first && cap == 4096);
+    CHECK(ico_capsule_buf(&p, &cap, 8192) != NULL && cap == 8192);
+    memset(p, 1, 8192); /* a new buffer that holds the larger size (ASan checks it) */
+    CHECK(ico_capsule_buf(&p, &cap, 0) != NULL && cap == 8192);
+    free(p);
+    p = NULL;
+    cap = 0;
+    CHECK(ico_capsule_buf(&p, &cap, 0) != NULL && cap == 0);
+    free(p);
 }
 
 /* The platform rule: the desktops keep an anchor state, the phones none
@@ -250,6 +286,15 @@ static void test_platform(void)
     CHECK(strstr(text, "no state on this platform: its copy would pause the game") != NULL);
     CHECK(strstr(text, "anchor cost") == NULL && strstr(text, "state_load_at") == NULL);
     CHECK(strstr(text, "  video.video_mode=60hz\n") != NULL);
+    /* the pad recording off: no inputs, so no replay steps on any platform */
+    m.no_inputs = 1;
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "no inputs: the pad recording is off ([dev] input_record = 0") != NULL);
+    m.no_state = 0;
+    m.platform = "linux-x64";
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "no inputs: the pad recording is off") != NULL &&
+          strstr(text, "state_load_at") == NULL && strstr(text, "anchor cost") != NULL);
 }
 
 int main(void)
@@ -258,6 +303,7 @@ int main(void)
     test_saves();
     test_manifest();
     test_cost_line();
+    test_buf();
     test_platform();
     if (failures != 0) {
         fprintf(stderr, "capsule_test: %d failure(s)\n", failures);

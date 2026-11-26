@@ -130,7 +130,7 @@ ee_layout_fresh_jun26 0.10
 ee_layout_fresh_kor 0.09
 ee_layout_fresh_ntsc 0.09
 env_bits 0.00
-exit_bus 1.57  # estimate: 0.9 s local (EXITBUS2, the test run by hand: four crash children write report zips, six two-thread children, the lazy detach child) x 1.75
+exit_bus 2.27  # estimate: 1.3 s local (EXITBUS2 0.9 s, the test run by hand: four crash children write report zips, six two-thread children, the lazy detach child; FIXLOG: the held child adds its 0.5 s hold) x 1.75
 exit_info 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.75
 eye_trail 0.00
 eye_trail_aug6 0.00
@@ -1020,7 +1020,7 @@ region_literals_check 7.90
 region_literals_selftest 0.21
 region_select 0.00
 report 0.01
-report_read 0.25  # estimate: python over four small fixture reports, 0.20 s here (not run on CI yet)
+report_read 0.30  # estimate: python over five small fixture reports, 0.26 s here (not run on CI yet)
 rhi_adapter_match 0.00
 rhi_d3d11_shader_plan 0.36
 rhi_d3d12_plan 0.00

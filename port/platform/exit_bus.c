@@ -385,13 +385,24 @@ void ico_exit_bus_populate_text(const ExitBusPopulate *p, char *out, size_t size
 static ExitBusRange s_table[EXIT_BUS_RANGES];
 static size_t s_tableN;
 
+int exit_bus_on_fuse(const char *dir)
+{
+    struct statfs fs;
+    return dir != NULL && statfs(dir, &fs) == 0 && (long)fs.f_type == EXIT_BUS_FUSE_MAGIC;
+}
+
+int exit_bus_mount_root(const char *dir)
+{
+    struct stat a, b;
+    char parent[PATH_MAX + 4];
+    return dir != NULL && snprintf(parent, sizeof parent, "%s/..", dir) < (int)sizeof parent &&
+           stat(dir, &a) == 0 && stat(parent, &b) == 0 && a.st_dev != b.st_dev;
+}
+
 int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **why)
 {
     unsigned char head[11];
-    int mark = 0, fuse = 0, root = 0;
-    struct statfs fs;
-    struct stat a, b;
-    char parent[PATH_MAX + 4];
+    int mark = 0;
     const int fd = appimage != NULL ? open(appimage, O_RDONLY | O_CLOEXEC) : -1;
     if (fd >= 0) {
         mark = read(fd, head, sizeof head) == (ssize_t)sizeof head && head[0] == 0x7f &&
@@ -399,12 +410,7 @@ int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **
                head[9] == 'I' && head[10] == 2;
         close(fd);
     }
-    fuse = appdir != NULL && statfs(appdir, &fs) == 0 && (long)fs.f_type == EXIT_BUS_FUSE_MAGIC;
-    if (appdir != NULL && snprintf(parent, sizeof parent, "%s/..", appdir) < (int)sizeof parent &&
-        stat(appdir, &a) == 0 && stat(parent, &b) == 0) {
-        root = a.st_dev != b.st_dev;
-    }
-    *why = exit_bus_trust_why(mark, fuse, root);
+    *why = exit_bus_trust_why(mark, exit_bus_on_fuse(appdir), exit_bus_mount_root(appdir));
     return *why == NULL;
 }
 
@@ -719,6 +725,30 @@ int ico_exit_quit_latched(void)
 
 /* --- The crash handler's question --------------------------------------------------------- */
 
+static volatile int s_testHold, s_testHeld; /* ico_exit_bus__test_hold */
+
+void ico_exit_bus__test_hold_set(int on)
+{
+    __atomic_store_n(&s_testHold, on, __ATOMIC_SEQ_CST);
+}
+
+int ico_exit_bus__test_held(void)
+{
+    return __atomic_load_n(&s_testHeld, __ATOMIC_SEQ_CST);
+}
+
+void ico_exit_bus__test_hold(void)
+{
+    if (!__atomic_load_n(&s_testHold, __ATOMIC_SEQ_CST)) {
+        return;
+    }
+    __atomic_store_n(&s_testHeld, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 50; i++) {
+        const struct timespec ts = {0, 10000000};
+        nanosleep(&ts, NULL);
+    }
+}
+
 int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size)
 {
     ExitBusWhere w;
@@ -737,6 +767,18 @@ int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **
     (void)appimage;
     (void)appdir;
     *why = "not on Linux";
+    return 0;
+}
+
+int exit_bus_on_fuse(const char *dir)
+{
+    (void)dir;
+    return 0;
+}
+
+int exit_bus_mount_root(const char *dir)
+{
+    (void)dir;
     return 0;
 }
 
@@ -794,5 +836,17 @@ int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size
     (void)size;
     return 0;
 }
+
+void ico_exit_bus__test_hold_set(int on)
+{
+    (void)on;
+}
+
+int ico_exit_bus__test_held(void)
+{
+    return 0;
+}
+
+void ico_exit_bus__test_hold(void) {}
 
 #endif

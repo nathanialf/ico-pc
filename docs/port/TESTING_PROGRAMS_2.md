@@ -47,8 +47,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   their classes; a start that lost the device inside the discard-free twins' self-test; last-run
   and mark files; the form's disc contradicted), the same kind of report as a zip made at test
   time (10 s blocks only, the stage 22 block at 42.5 of 60 marked, two SIGBUS ends after the run's
-  end began), a bare log with the AppImage's unreadable end and journal lines, and a log of
-  unknown and cut lines. Each case's named lines must be in its output and no section may fail.
+  end began), a bare log with the AppImage's unreadable end and journal lines, a log of
+  unknown and cut lines, and four 10 s blocks without a perf line whose tick rate is their
+  median, not the first block's. Each case's named lines must be in its output and no section may fail.
 - `test/pic_log_read_test.py` (`pic_log_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
   the per-picture table from `pic_log_test` (the C ring's own text) read by `tools/report_read.py`
   as a file, a folder and a zip, the pictures section the same all three ways and equal to
@@ -97,13 +98,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the replay's `[dev]` line with the load tick 200, and its cut; the 10 s line's clause (none,
   three anchors' count, total, longest and stage and the bytes held, none again); the platform
   rule (the five desktop tags keep a state, `android-arm64`, `android-x64` and `ios-arm64` none)
-  and a stateless manifest's text, with no cost and no replay steps (`capsule`).
+  and a stateless manifest's text, with no cost and no replay steps; with the pad recording
+  off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
+  the symbols record is built and after, new buffers and the held ones; the held buffers (the
+  same buffer and capacity while large enough, a new one for a larger section) (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
 - `input_record_test.c`, its anchor case (`input_record`): the replay capsule's inputs with the
-  recording on and off, loaded as a pad script, give the session's value at every tick from the
-  anchor on; the first line is the anchor's tick, also where the pad did not change; a newer
+  recording on, loaded as a pad script, give the session's value at every tick from the anchor
+  on; with it off, none: no file, an earlier run's file at the path removed, the status `off`; the first line is the anchor's tick, also where the pad did not change; a newer
   anchor ends the one before; a state's load ends it with its comment; the recording itself is as
   without an anchor; the second port (present, gone, back, a value change) read back as the
   script's port 1 at every tick from the anchor on, and no `p1` line in the recording.
@@ -367,20 +371,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   whose name only starts the same, anonymous, APPDIR as written, the cap and its count), the lookup
   by address (a range's end outside it) and the verdict (before the quit or not `BUS_ADRERR`: a
   crash); a maps text taken after a lazy detach (paths without the folder) that finds nothing by
-  path while the start's table still holds the address; the end's line word for word and cut
+  path, so a table read at the fault would call the Deck's fault a crash, while the start's table
+  still holds the address; the end's line word for word and cut
   short; the trust's words (no mark, no FUSE, not the mount's root); the quit's kinds and words
   (the menu row, a signal, an event with the signals watched or not); the new end parsed back and
-  taken as a clean end by the marks, a crash still blocking. On Linux: the quit signals' handler in
+  classed as a clean end by the marks, a crash as a crash, neither blocking (a mark is a record).
+  On Linux: the quit signals' handler in
   front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
-  bytes, the helper thread's result and line), one outside not; a file without the mark and one
-  with it outside a FUSE mount refused; children that note a folder, latch a quit, write the
+  bytes, the helper thread's result and line), one outside not; a file without the mark refused,
+  and one with it in a plain folder refused with the FUSE words; each folder check alone (a plain
+  folder neither on FUSE nor a mount's root, `/proc` a mount's root and not FUSE); children that note a folder, latch a quit, write the
   window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
   and the end's lines, last-run's own end, no report zip, the next start's lines, a SIGTERM named
   with its sender; the folder a tmpfs detached with `umount -l` before the fault, in a user
   namespace (reported skipped where the system allows none: then only the maps fixture covers the
-  detach); two threads faulting at once, six runs, always status 0 and one end line; and as
-  crashes exactly as before (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass
-  blend blocked at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
+  detach); two threads faulting at once, six runs, always status 0 and one end line; a second
+  thread's fault while the thread that claimed the end holds after writing last-run's end (a
+  tests-only hold, `ico_exit_bus__test_hold`): status 0, one end line, naming the claimant's
+  address and not the other's; and as crashes exactly as before (status 3, `CRASH`, `crash
+  (signal <n>)`, a report zip; the one-pass blend's record names the crash at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
   Writes under the build folder. CPU only.
 - `vu_zero_mark_test.c` (`vu_zero_mark`), `nodiscard_mark_test.c` (`nodiscard_mark`),
   `fastps_mark_test.c` (`fastps_mark`), `onepass_mark_test.c` (`onepass_mark`),
