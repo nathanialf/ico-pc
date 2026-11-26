@@ -40,7 +40,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
   changed fails naming it, `gRep#0` not). A port wait a game function calls, which yields
   (`pWait`): changed, it fails naming it (`FAIL the port's pWait`); recorded in
-  `code_changes.txt` with its new hash, it passes. A port function ending in a call right before
+  `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,
+  named with its proof. A port function ending in a call right before
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
 
 - `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):

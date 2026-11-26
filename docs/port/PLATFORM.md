@@ -1117,10 +1117,17 @@ made on purpose with no source change (a compiler or flag change) is recorded in
 `layout.txt` records a layout change made on purpose. The port's functions a paused game thread
 can sit in are gated too: those on the yield chain (they reach `ico_fiber_yield` by BL or B) that
 are reached by BL or B from a game function, from `_mco_main` or `fiber_main`, or from a function
-whose address the code takes (a thread's entry, a callback), linker thunks and erratum patch
-stubs left out. One that differs fails the package (`FAIL the port's <function>`) unless
+whose address the library takes (ADR, an ADRP and a later ADD, a dynamic relocation: a thread's
+entry, a callback) unless the next call after the taking is SDL's or `pthread_create` (a host
+thread's entry). The graph is of units, never of names: two statics of one name (the render
+code's `begin` and the game's) are two units. Linker thunks and erratum patch stubs are left
+out. One that differs fails the package (`FAIL the port's <function>`) unless
 `code_changes.txt` records it with its new hash: a port change is never explained by its source
-file, since the release's states paused inside it take their checkpoint whatever the reason. A
+file, since the release's states paused inside it take their checkpoint whatever the reason.
+`port/state_legacy/not_positions.txt` lists the ones the graph reaches but no state can be saved
+inside, each with its proof (the only way it reaches the yield, and why no save is taken then:
+a state is saved at the host loop's quiescent point with the game paused past the title); the
+gate names them with the proof and does not compare them. A
 function that ends in a call right before one whose address the code takes (an older record
 may name it through a function pointer, above) is only noted when it differs. After each Android release, its
 `--record 3` table is added (the next release's gate compares with it, and its states compare

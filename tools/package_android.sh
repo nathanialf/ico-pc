@@ -217,7 +217,7 @@ python3 -I "$wt/tools/android_syms_lines.py" layout "$symdir/carry.txt" "$wt" >>
 # subBirdBrainMain: a linker patch the code hash counted as code)
 python3 -I "$wt/tools/state_legacy_table.py" gate --so "$so" --syms "$symdir/libmain.syms.gz" \
     --map "$map" --git "$wt" >>"$log" 2>&1 ||
-    fail "tools/state_legacy_table.py gate: game functions hash apart from the last release's with no change to their source (the log names them and says what to do)"
+    fail "tools/state_legacy_table.py gate: game functions hash apart from the last release's with no change to their source, or port functions a paused game thread can sit in hash apart unrecorded (the log names them and says what to do)"
 withsyms="$root/build-host/tmp/android-$label-syms.apk"
 cp "$unsigned" "$withsyms"
 run python3 - "$withsyms" "$symdir/libmain.syms.gz" <<'PY'
