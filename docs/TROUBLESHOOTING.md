@@ -38,14 +38,17 @@ diary of what happened in the game (each room entered, each time a Shadow
 carried Yorda off and how that ended, each fight, fall and save) and the
 game settings in force, so a report about how the game played says what
 happened without anyone having to ask. The same diary is in the log.
-The report also holds the buttons pressed since you last entered a room or saved
-(for both players). When you use **Save a picture for a bug report** (or F12) right
-after the problem, it also holds a copy of the game from that moment, so the problem
-can be played again exactly as it happened. That copy is only for playing a problem
-again; it is not one of your saves and is never loaded by itself. The game keeps it
-in memory and writes it only when you ask for a report this way. On phones and
-tablets there is no such copy, so the game never pauses for it; the buttons pressed
-are still there. On Android 11 and later it also says how Android
+The report also holds the buttons pressed, by both players, since you
+entered the room you are in (or one a little earlier, when you went
+through rooms quickly) or last saved at a save point. Only the game's
+buttons and sticks are written down, not the keys you typed. On a
+computer the game also keeps a copy of the game as it was at that same
+moment, in memory, and writes it to a file only when you save a picture
+for a bug report (see [below](#save-a-picture-of-a-problem)). With that copy and the buttons, the developers can
+try to play the problem again from there. The copy is not one of your
+saves and is never loaded by itself. Phones and tablets keep no such copy,
+so the game never pauses to make one there; the buttons pressed are still
+in the report. On Android 11 and later it also says how Android
 ended the game the time before (for example, when the phone ran low on
 memory). The message the game shows names it. The five
 newest are kept. Whenever you report a problem, also say which disc you
@@ -548,6 +551,19 @@ Attach the `.zip` to your report on the issues page. The pictures are
 optional, and can be very large when the Resolution is high; for something
 that shows only while the picture moves (lines or flicker), attach the
 `-present.png` too.
+
+On a computer, saving a picture this way also writes the game's copy of
+the game as it was when you entered the room (or one a little earlier, or
+when you last saved at a save point), with the buttons pressed since then:
+`capsule-a.ics` or `capsule-b.ics`, beside `capsule-a.txt` and
+`capsule-a-inputs.txt` (or the `-b` ones), in the folder of your disc
+inside the `states` folder of your user folder
+([where that is](PORTABLE_MODE.md#where-your-saves-are)). If the problem
+is in how the game played (Yorda, a Shadow, a fall), attach the newest
+three, about 13 MB in all. They are a copy of the game's memory, so, like
+the pictures, share them only for a bug report. They are not save states, take
+no slot and are replaced as you play. Phones and tablets do not write
+the copy.
 
 The files contain pictures from your disc, so use them only for a bug
 report, and do not share them anywhere else.
@@ -1067,7 +1083,33 @@ With Vertical sync off, the picture only tears if the Deck's "Allow
 Tearing" setting is on (in the Deck's Quick Access menu, under
 Performance).
 
+**The frame rate falls from 60 to 30 at the Waterfall.** With **Frame
+rate** set above Original, the Deck can drop to 30 pictures a second at
+the Waterfall's bridge. The game now tries to keep more of them there: when
+pictures take a little longer to make, the frame rate goes down a little
+instead of falling to half, and a check the game makes before drawing each
+picture is timed while you play and skipped in rooms where it costs more
+time than it saves. If it still drops, play there for a minute, close the
+game the usual way and send `ico-pc.log` from `logs` with a
+[problem report](#send-a-problem-report).
+
+**An error report when the game closes.** If closing the game from Steam
+ended with an error report, see [above](#when-something-goes-wrong): when
+the game's own files are taken away while it closes, after your saves were
+written, no report is made.
+
 ## Android
+
+**The game stutters on a phone with an Arm Mali graphics chip** (the boat
+in the opening, for one). On Android phones and tablets with an Arm Mali
+graphics chip the game hands the chip one picture at a time, the next one
+only once it has finished the one before; other phones keep handing it the
+next picture early. On a Mali-G52, a faster way of drawing the scenery
+that was in use when the game closed by itself soon after it started
+there is off. What made the game close is not known yet. If the game still stutters or closes,
+send the newest `report-` zip from `logs` (or `ico-pc.log`) with a
+[problem report](#send-a-problem-report), and if it closed by itself,
+[the phone's own bug report](#adding-the-phones-own-bug-report) too.
 
 If the fog looks wrong on your phone, for example if it covers the whole
 picture, attach the log to your report: the log says which way the game
