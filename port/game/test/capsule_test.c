@@ -291,6 +291,33 @@ static void test_slot(void)
     CHECK(s.set == 1 && !s.held && !s.written);
 }
 
+/* A report's reads of the slot are told when they may mix two anchors
+   (REVIEW-last L3): reads with no switch are one anchor's; reads made while
+   a switch is under way (the writer stopped there, say by a crash) are not;
+   reads a whole switch happened during are not; the next reads are. */
+static void test_slot_read(void)
+{
+    IcoCapsuleSlot s;
+    unsigned g;
+
+    memset(&s, 0, sizeof s);
+    g = ico_capsule_slot_read_begin(&s);
+    CHECK(ico_capsule_slot_read_end(&s, g) == 1);
+    ico_capsule_slot_change_begin(&s);
+    g = ico_capsule_slot_read_begin(&s);
+    CHECK(ico_capsule_slot_read_end(&s, g) == 0); /* under way */
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_STAGE, 22, 900, 1);
+    ico_capsule_slot_change_end(&s);
+    g = ico_capsule_slot_read_begin(&s);
+    CHECK(ico_capsule_slot_read_end(&s, g) == 1);
+    ico_capsule_slot_change_begin(&s);
+    ico_capsule_slot_taken(&s, ICO_CAPSULE_SAVE, 23, 1900, 1);
+    ico_capsule_slot_change_end(&s);
+    CHECK(ico_capsule_slot_read_end(&s, g) == 0); /* a whole switch between */
+    g = ico_capsule_slot_read_begin(&s);
+    CHECK(ico_capsule_slot_read_end(&s, g) == 1 && s.n == 2 && s.set == 1 && s.tick == 1900);
+}
+
 /* The platform rule: the desktops keep an anchor state, the phones none
    (no copy, no memory); a stateless manifest says so and has no cost and no
    replay steps. */
@@ -344,6 +371,7 @@ int main(void)
     test_cost_line();
     test_buf();
     test_slot();
+    test_slot_read();
     test_platform();
     if (failures != 0) {
         fprintf(stderr, "capsule_test: %d failure(s)\n", failures);

@@ -104,7 +104,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   same buffer and capacity while large enough, a new one for a larger section); the anchor a
   report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
   before described (its set, cause, stage, tick and its own state words), only a finished copy
-  moves the report to the new set, and a new anchor goes into the set not described (`capsule`).
+  moves the report to the new set, and a new anchor goes into the set not described; a report's
+  reads of the slot are one anchor's with no switch, not while a switch is under way, not when a
+  whole switch happened between their start and end, and are again after it (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.

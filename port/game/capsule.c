@@ -195,14 +195,38 @@ void ico_capsule_slot_replacing(IcoCapsuleSlot *s)
     s->replacing = 1;
 }
 
+void ico_capsule_slot_change_begin(IcoCapsuleSlot *s)
+{
+    __atomic_store_n(&s->gen, __atomic_load_n(&s->gen, __ATOMIC_RELAXED) | 1u, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST); /* odd before any field moves */
+}
+
+void ico_capsule_slot_change_end(IcoCapsuleSlot *s)
+{
+    /* every field before the even count */
+    __atomic_store_n(&s->gen, (__atomic_load_n(&s->gen, __ATOMIC_RELAXED) | 1u) + 1u,
+                     __ATOMIC_RELEASE);
+}
+
+unsigned ico_capsule_slot_read_begin(const IcoCapsuleSlot *s)
+{
+    return __atomic_load_n(&s->gen, __ATOMIC_ACQUIRE);
+}
+
+int ico_capsule_slot_read_end(const IcoCapsuleSlot *s, unsigned begun)
+{
+    __atomic_thread_fence(__ATOMIC_ACQUIRE); /* the reads before the second count */
+    return (begun & 1u) == 0u && __atomic_load_n(&s->gen, __ATOMIC_RELAXED) == begun;
+}
+
 void ico_capsule_slot_taken(IcoCapsuleSlot *s, IcoCapsuleWhy why, int stage, unsigned tick,
                             int keeps_state)
 {
+    s->written = 0; /* before the set: the new set never reads as written */
     s->set = ico_capsule_slot_next_set(s);
     s->why = why;
     s->stage = stage;
     s->tick = tick;
-    s->written = 0;
     s->held = keeps_state != 0;
     s->replacing = 0;
     s->released = 0;
