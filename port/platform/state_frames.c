@@ -16,7 +16,8 @@
 #include "code_hash.h"
 
 #define CALL_KILL (0x7FFFFu | 1u << 30) /* a call: x0-x18 and x30 */
-#define ARGS 0x1FFu                     /* x0-x8: what a call, a branch out or a return hands on */
+#define ARGS 0x1FFu                     /* x0-x8: what a branch out or a return hands on */
+#define CALL_REGS 0x1FFFFFFFu           /* x0-x28: what a call hands on (its callee may read any) */
 #define BIG ((int64_t)1 << 30)          /* no frame is this large */
 
 const char *ico_frames_err_text(int err)
@@ -1138,11 +1139,35 @@ static int frame_reads(IcoFrameFn *f)
                 if (m.load) {
                     if (m.rn == 29u && j < f->su.end) {
                         f->every = 1;
-                    } else if (read_add(f, &cap,
-                                        (m.rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) -
-                                            m.off,
-                                        m.width) != 0) {
-                        goto out;
+                    } else {
+                        const int64_t c0 =
+                            (m.rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) - m.off;
+                        const int64_t ww = m.step != 0 ? (int64_t)m.step : (int64_t)m.width;
+                        const int64_t rec = (int64_t)f->su.rec;
+                        const unsigned r2[2] = {m.rt, m.rt2};
+                        unsigned q2;
+
+                        if (read_add(f, &cap, c0, m.width) != 0) {
+                            goto out;
+                        }
+                        /* the frame record's x29 is the caller's frame pointer: a
+                           register loaded from it holds a frame address (x29
+                           itself: the epilogue, judged by the x29 rules) */
+                        for (q2 = 0; q2 < 2u && r2[q2] < 32u; q2++) {
+                            const int64_t c = c0 - (int64_t)q2 * ww;
+
+                            if (c - ww < rec && rec - 8 < c &&
+                                (m.v || (r2[q2] != 29u && r2[q2] != 31u))) {
+                                if (m.v) {
+                                    f->escapes = 1;
+                                    break;
+                                }
+                                nw |= 1u << r2[q2];
+                            }
+                        }
+                        if (f->escapes) {
+                            break;
+                        }
                     }
                 }
             } else if (((fa >> m.rn) & 1u) != 0) {
@@ -1177,7 +1202,7 @@ static int frame_reads(IcoFrameFn *f)
                 break;
             }
         }
-        if (flow_word(w) && (t & ARGS) != 0) {
+        if (flow_word(w) && (t & (is_call(w) ? CALL_REGS : ARGS)) != 0) {
             f->escapes = 1;
             break;
         }
@@ -1233,10 +1258,42 @@ int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off)
     return 1;
 }
 
+/* what a word that the form takes does to the record's two registers: bit 0
+   x29, bit 1 x30 reloaded from the frame record (fr_restores) */
+static unsigned restores(const IcoFrameFn *f, size_t j, unsigned b)
+{
+    const uint32_t w = f->ws[j];
+    Mem m;
+
+    mem_of(w, &m);
+    if (m.kind == M_IMM) {
+        const int64_t c0 = (m.rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) - m.off;
+        const int64_t ww = m.step != 0 ? (int64_t)m.step : (int64_t)m.width;
+        const int64_t rec = (int64_t)f->su.rec;
+        const unsigned r2[2] = {m.rt, m.rt2};
+        unsigned q;
+
+        if (!m.load || m.v) {
+            return b;
+        }
+        for (q = 0; q < 2u && r2[q] < 32u; q++) {
+            const int64_t c = c0 - (int64_t)q * ww;
+
+            if (r2[q] == 29u) {
+                b = ww == 8 && c == rec ? b | 1u : b & ~1u;
+            } else if (r2[q] == 30u) {
+                b = ww == 8 && c == rec - 8 ? b | 2u : b & ~2u;
+            }
+        }
+        return b;
+    }
+    return ((ico_code_a64_writes(w) >> 30) & 1u) != 0 ? b & ~2u : b;
+}
+
 int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
 {
     const size_t n = f->n;
-    uint8_t *seen;
+    uint8_t *seen; /* per word, the restore states (bit 1 << b) it was reached in */
     size_t *stk, ns = 0;
     int rc = 1;
 
@@ -1253,26 +1310,29 @@ int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
         return 0;
     }
     seen = (uint8_t *)calloc(n, 1);
-    stk = (size_t *)malloc((f->succ_at[n] + 2) * sizeof *stk);
+    stk = (size_t *)malloc((4u * f->succ_at[n] + 2) * sizeof *stk);
     if (seen == NULL || stk == NULL) {
         free(seen);
         free(stk);
         return -1;
     }
     if (k + 1 < n) {
-        stk[ns++] = k + 1;
+        stk[ns++] = (k + 1) << 2;
     }
     while (ns > 0 && rc == 1) {
-        const size_t j = stk[--ns];
+        const size_t j = stk[ns - 1] >> 2;
+        const unsigned b = (unsigned)(stk[ns - 1] & 3u);
         const uint32_t w = f->ws[j];
         int ok = 0, br = 0;
         int64_t t = 0;
         uint32_t q;
+        unsigned nb = b;
 
-        if (seen[j]) {
+        ns--;
+        if ((seen[j] >> b) & 1u) {
             continue;
         }
-        seen[j] = 1;
+        seen[j] |= (uint8_t)(1u << b);
         if (f->state[j] < 0) {
             ok = 0;
         } else if ((w & 0xFFFFF01Fu) == 0xD503201Fu) {
@@ -1289,7 +1349,9 @@ int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
             t = (int64_t)j + sx((w >> 5) & 0x3FFFu, 14);
             br = 1;
         } else if ((w & 0xFFFFFC1Fu) == 0xD65F0000u) {
-            ok = ((w >> 5) & 31u) == 30u; /* RET */
+            /* RET: with sp back at the CFA, and x29 and x30 the record's
+               (reloaded on this path), so the caller resumes as it paused */
+            ok = ((w >> 5) & 31u) == 30u && f->state[j] == 0 && b == 3u;
         } else if ((w & 0x0A000000u) == 0x08000000u) {
             Mem m;
             const unsigned rn = (w >> 5) & 31u;
@@ -1302,8 +1364,7 @@ int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
 
                 ok = e == 0 && nst <= f->state[j] && c0 - (int64_t)m.width >= 0 &&
                      c0 <= f->state[j] && !(rn == 29u && m.wb);
-            } else if (rn != 29u && rn != 31u) {
-                ok = m.kind == M_IMM || m.kind == M_REG;
+                nb = restores(f, j, b);
             }
         } else if ((w & 0x1C000000u) == 0x10000000u || (w & 0x0E000000u) == 0x0A000000u ||
                    (w & 0x0E000000u) == 0x0E000000u) {
@@ -1319,6 +1380,7 @@ int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
             } else {
                 ok = ((wr >> 29) & 1u) == 0 && !reads_sp(w) && ((reads_of(w) >> 29) & 1u) == 0;
             }
+            nb = restores(f, j, b);
         }
         if (br) {
             ok = !is_call(w) && t >= 0 && t < (int64_t)n;
@@ -1329,8 +1391,8 @@ int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
             break;
         }
         for (q = f->succ_at[j]; q < f->succ_at[j + 1]; q++) {
-            if (!seen[f->succ[q]]) {
-                stk[ns++] = f->succ[q];
+            if (!((seen[f->succ[q]] >> nb) & 1u)) {
+                stk[ns++] = (size_t)f->succ[q] << 2 | nb;
             }
         }
     }

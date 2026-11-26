@@ -575,11 +575,22 @@ static void test_dead(void)
     CHECK(ico_frames_slot_stored(&f, 0x28) == 1 && ico_frames_slot_stored(&f, 0x30) == 0 &&
               ico_frames_slot_stored(&f, 0x10) == 0,
           "sp+8 stored after the setup (an argument its callees may read), sp+0 and sp+0x20 not");
+    /* x10 still holds sp at the call, and a callee may read any of x0-x28:
+       the frame's address leaves it, nothing is dead */
+    CHECK(ico_frames_slot_dead(&f, 0x30) == 0 && ico_frames_slot_dead(&f, 0x8) == 0 && f.escapes,
+          "sp kept in x10 at the call: nothing dead");
+    ico_frames_fn_free(&f);
+    /* sp compared in place (cmp sp, x9): no register holds it */
+    d[3] = 0xEB2963FFu; /* cmp sp, x9 */
+    d[4] = 0xD503201Fu;
+    CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0);
     CHECK(ico_frames_slot_dead(&f, 0x30) == 1 && ico_frames_slot_dead(&f, 0x28) == 0 &&
               ico_frames_slot_dead(&f, 0x10) == 1 && ico_frames_slot_dead(&f, 0x8) == 1 &&
               !f.escapes,
           "sp+0 dead, sp+8 read back, sp+0x20 and sp+0x28 dead (sp only compared)");
     ico_frames_fn_free(&f);
+    d[3] = ADD_X(10, 31, 0);
+    d[4] = 0xEB09015Fu;
     /* a store through sp at a register offset: every word may be stored */
     d[5] = 0xF8296BE8u; /* str x8, [sp, x9] */
     CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0);
@@ -647,11 +658,14 @@ static void test_form(void)
         {STR_X(9, 31, 0x18), 1, "4: a store through sp inside the frame"},
         {LDR_X(9, 31, 0x20), 0, "4: a load through sp above the CFA"},
         {LDR_X(9, 29, 0x20), 0, "4: a load through x29 above the CFA"},
-        {LDR_X(9, 1, 0), 1, "5: a load through another register"},
-        {0xF8626829u, 1, "5: a register-offset load through another register"},
-        {ADD_X(9, 1, 1), 1, "6: data processing"},
-        {ADD_X(9, 31, 0), 0, "6: sp read (mov x9, sp)"},
-        {MOV_X(9, 29), 0, "6: x29 read (mov x9, x29)"},
+        {LDR_X(9, 29, 0), 1, "4: a load of the record's x29 (nothing read through it)"},
+        {LDR_X(9, 1, 0), 0, "a load through another register (what it holds is not known)"},
+        {0xF8626829u, 0, "a register-offset load through another register"},
+        {0xF9000029u, 0, "a store through another register"},
+        {0xF9400149u, 0, "a load through x10 (the stack pointer after minicoro's switch)"},
+        {ADD_X(9, 1, 1), 1, "5: data processing"},
+        {ADD_X(9, 31, 0), 0, "5: sp read (mov x9, sp)"},
+        {MOV_X(9, 29), 0, "5: x29 read (mov x9, x29)"},
         {BL_FAR, 0, "a call (BL)"},
         {BLR_X8, 0, "a call (BLR)"},
         {0xD4000001u, 0, "an exception word (SVC)"},
@@ -689,6 +703,117 @@ static void test_form(void)
                   ico_frames_quiet_after(&f, 4, &at) == 0,
               "an escaped frame: outside the form");
         ico_frames_fn_free(&f);
+    }
+    /* the frame record's x29 (the caller's frame pointer) loaded and used as
+       a base, and a frame address kept in x19 across the call: the frame's
+       address leaves it, so no word of it is dead and it has not the form */
+    {
+        const uint32_t walk[] = {STP_PRE(29, 30, -0x20),
+                                 STR_X(19, 31, 0x10),
+                                 MOV_FP,
+                                 BL_FAR,
+                                 LDR_X(9, 29, 0),
+                                 0xF85F012Au /* ldur x10, [x9, #-0x10] */,
+                                 LDR_X(19, 31, 0x10),
+                                 LDP_POST(29, 30, 0x20),
+                                 RET};
+        const uint32_t walkctl[] = {STP_PRE(29, 30, -0x20),
+                                    STR_X(19, 31, 0x10),
+                                    MOV_FP,
+                                    BL_FAR,
+                                    LDR_X(9, 29, 0),
+                                    ADD_X(10, 9, 8),
+                                    LDR_X(19, 31, 0x10),
+                                    LDP_POST(29, 30, 0x20),
+                                    RET};
+        const uint32_t pair[] = {STP_PRE(29, 30, -0x20),
+                                 STR_X(19, 31, 0x10),
+                                 MOV_FP,
+                                 BL_FAR,
+                                 LDP_OFF(9, 10, 0),
+                                 0xF9400140u /* ldr x0, [x10] */,
+                                 0xF9400120u /* ldr x0, [x9] */,
+                                 LDR_X(19, 31, 0x10),
+                                 LDP_POST(29, 30, 0x20),
+                                 RET};
+        const uint32_t simd[] = {STP_PRE(29, 30, -0x20),
+                                 STR_X(19, 31, 0x10),
+                                 MOV_FP,
+                                 BL_FAR,
+                                 0xFD4003BFu /* ldr d31, [x29]: v31, not xzr */,
+                                 LDR_X(19, 31, 0x10),
+                                 LDP_POST(29, 30, 0x20),
+                                 RET};
+        const uint32_t keep19[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP, ADD_X(19, 31, 0x18), BL_FAR,
+            LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+        const uint32_t keep9[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP, ADD_X(9, 31, 0x18), BL_FAR,
+            LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+        const uint32_t ret9[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP, BL_FAR, ADD_X(9, 31, 0x18),
+            LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+
+        const struct {
+            const uint32_t *ws;
+            size_t n, k;
+            int quiet;
+            size_t at;
+            int dead;
+            const char *what;
+        } r[] = {
+            {walk, 9, 3, 0, 3, 0, "the record's x29 loaded, then a load through it"},
+            {walkctl, 9, 3, 1, 0, 1, "the record's x29 loaded and only added to"},
+            {pair, 10, 3, 0, 3, 0, "the record read by a pair: x9 (x29's slot) a frame address"},
+            {simd, 8, 3, 0, 3, 0, "the record's x29 loaded into a SIMD register (not followed)"},
+            {keep19, 8, 4, 0, 4, 0, "a frame address in x19 at the call"},
+            {keep9, 8, 4, 0, 4, 0, "a frame address in x9 at the call"},
+            /* at a return only x0-x8 count; its sp read is outside the form */
+            {ret9, 8, 3, 0, 4, 1, "a frame address in x9 at the return"},
+        };
+
+        for (i = 0; i < sizeof r / sizeof r[0]; i++) {
+            CHECK(ico_frames_fn_init(&f, r[i].ws, r[i].n) == 0 && f.err == 0, "%s: followed (%d)",
+                  r[i].what, f.err);
+            CHECK(ico_frames_quiet_after(&f, r[i].k, &at) == r[i].quiet && at == r[i].at &&
+                      ico_frames_slot_dead(&f, 0x8) == r[i].dead,
+                  "%s: %s the form (at %zu), padding %s", r[i].what,
+                  r[i].quiet ? "inside" : "outside", at, r[i].dead ? "dead" : "not dead");
+            ico_frames_fn_free(&f);
+        }
+    }
+    /* 3: RET only with sp at the CFA and x29 and x30 reloaded from the record
+       on the path: else the caller would resume with another sp, frame
+       pointer or return address (code the form never saw) */
+    {
+        const uint32_t retx30[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP,       BL_FAR,
+            LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), MOV_X(30, 9), RET};
+        const uint32_t retsp[] = {STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10), MOV_FP, BL_FAR,
+                                  LDR_X(19, 31, 0x10),    LDP_OFF(29, 30, 0),  RET};
+        const uint32_t ret29[] = {STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10), MOV_FP,       BL_FAR,
+                                  LDR_X(19, 31, 0x10),    LDR_X(30, 31, 8),    ADD_SP(0x20), RET};
+        const uint32_t retok[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10), MOV_FP,       BL_FAR, LDR_X(19, 31, 0x10),
+            LDR_X(30, 31, 8),       LDR_X(29, 31, 0),    ADD_SP(0x20), RET};
+
+        const struct {
+            const uint32_t *ws;
+            size_t n, at;
+            const char *what;
+        } r[] = {{retx30, 8, 7, "x30 written after its reload"},
+                 {retsp, 7, 6, "sp not back at the CFA"},
+                 {ret29, 8, 7, "x29 not reloaded"},
+                 {retok, 9, 0, "x30 and x29 reloaded one by one, sp popped"}};
+
+        for (i = 0; i < sizeof r / sizeof r[0]; i++) {
+            CHECK(ico_frames_fn_init(&f, r[i].ws, r[i].n) == 0 && f.err == 0, "%s: followed (%d)",
+                  r[i].what, f.err);
+            CHECK(ico_frames_quiet_after(&f, 3, &at) == (r[i].at == 0) && at == r[i].at,
+                  "a return with %s: %s the form (at %zu)", r[i].what,
+                  r[i].at == 0 ? "inside" : "outside", at);
+            ico_frames_fn_free(&f);
+        }
     }
     /* ico_frames_fn_init's refusals for the form */
     {

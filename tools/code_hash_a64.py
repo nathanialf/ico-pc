@@ -568,7 +568,8 @@ FR_UNKNOWN, FR_PAC, FR_RECORD, FR_UNSAVED, FR_EARLY, FR_SP, FR_SHRINK, FR_SPJOIN
     FR_FP, FR_ALIGN, FR_OUT, FR_CALLPOP, FR_SETUPST, FR_UNREACHED = range(1, 16)
 FR_ADRP, FR_ENTRY, FR_FOREIGN = 1, 2, 3
 FR_F_LOAD, FR_F_CALL, FR_F_ARG, FR_F_FRAME, FR_F_ADD, FR_F_OTHER = range(1, 7)
-FR_ARGS = 0x1FF  # x0-x8: what a call, a branch out or a return hands on
+FR_ARGS = 0x1FF  # x0-x8: what a branch out or a return hands on
+FR_CALL_REGS = 0x1FFFFFFF  # x0-x28: what a call hands on (its callee may read any of them)
 
 
 def fr_trim(ws):
@@ -1042,8 +1043,10 @@ def fr_compare(w):
 
 def fr_frame_reads(fn):
     """(escapes, every, reads): whether the frame's address may leave the function's own loads
-    and stores through sp and x29, whether a load reads the frame at an offset not known, and
-    the (CFA - first byte, width) of every load through sp or x29 (state_frames.c)"""
+    and stores through sp and x29 (a register made from sp or x29, or loaded from the frame
+    record's x29, stored, used as a base, handed to a call in x0-x28 or to a branch out or a return
+    in x0-x8), whether a load reads the frame at an offset not known, and the (CFA - first byte,
+    width) of every load through sp or x29 (state_frames.c)"""
     ws, n, s, st = fn.ws, fn.n, fn.su, fn.state
     into = [None] * n
     into[0] = 0
@@ -1066,7 +1069,18 @@ def fr_frame_reads(fn):
                     if m["rn"] == 29 and j < s["end"]:
                         every = True
                     else:
-                        reads.add(((st[j] if m["rn"] == 31 else s["fp"]) - m["off"], m["width"]))
+                        c0 = (st[j] if m["rn"] == 31 else s["fp"]) - m["off"]
+                        reads.add((c0, m["width"]))
+                        # the frame record's x29 is the caller's frame pointer: a register
+                        # loaded from it holds a frame address (x29 itself: the epilogue)
+                        ww = m["step"] or m["width"]
+                        for r, c in [(m["rt"], c0)] + ([(m["rt2"], c0 - ww)] if m["rt2"] is not None
+                                                       else []):
+                            if c - ww < s["rec"] and s["rec"] - 8 < c and \
+                                    (m["v"] or r not in (29, 31)):
+                                if m["v"]:
+                                    return True, every, reads
+                                new |= 1 << r
             elif (fa >> m["rn"]) & 1:
                 return True, every, reads
         elif m is not None:
@@ -1091,7 +1105,7 @@ def fr_frame_reads(fn):
                     pass  # sp from sp or x29: the epilogue
                 else:
                     return True, every, reads
-        if fr_flow(w) and t & FR_ARGS:
+        if fr_flow(w) and t & (FR_CALL_REGS if fr_is_call(w) else FR_ARGS):
             return True, every, reads
         out = (t & ~a64_must_writes(w)) | new
         if fr_is_call(w):
@@ -1161,28 +1175,49 @@ def fr_tails(fn):
     return out
 
 
+def fr_restores(fn, j, b):
+    """state_frames.c restores: what a word the form takes does to the record's two registers (bit
+    0 x29, bit 1 x30 reloaded from the frame record)"""
+    w, s, st = fn.ws[j], fn.su, fn.state
+    m = fr_mem(w)
+    if isinstance(m, dict):
+        if not m["load"] or m["v"]:
+            return b
+        c0 = (st[j] if m["rn"] == 31 else s["fp"]) - m["off"]
+        ww = m["step"] or m["width"]
+        for r, c in [(m["rt"], c0)] + ([(m["rt2"], c0 - ww)] if m["rt2"] is not None else []):
+            if r == 29:
+                b = b | 1 if ww == 8 and c == s["rec"] else b & ~1
+            elif r == 30:
+                b = b | 2 if ww == 8 and c == s["rec"] - 8 else b & ~2
+        return b
+    return b & ~2 if (a64_writes_v3(w) >> 30) & 1 else b
+
+
 def fr_quiet_after(fn, k):
     """state_frames.c ico_frames_quiet_after: (0, 0) when every word reachable from word k + 1 (the
     paused call's return) is one of the form's (state_frames.h): NOP or BTI; a branch inside the
-    function; RET; an immediate-offset load or store through sp or x29 inside the frame as it is set
-    there (an epilogue's pop included), or through any other register; a register-offset one through
-    another register; data processing that neither reads nor writes sp or x29, but the epilogue's
-    move of sp up; and the function's frame address never leaves it.  Else (1, the first word that
-    is not one of them: a call, a branch out, a BR, a system or exception word, an exclusive or
-    atomic access, an access of the stack outside the frame...)"""
+    function; an immediate-offset load or store through sp or x29 inside the frame as it is set
+    there (an epilogue's pop included); RET with sp back at the CFA and x29 and x30 reloaded from
+    the frame record on the path; data processing that neither reads nor writes sp or x29, but
+    the epilogue's move of sp up; and the function's frame address never leaves it.  Else (1, the
+    first word that is not one of them: a call, a branch out, a BR, a system or exception word, an
+    exclusive or atomic access, an access of the stack outside the frame, any load or store through
+    a register other than sp and x29...)"""
     ws, n, s, st = fn.ws, fn.n, fn.su, fn.state
     esc, every, _ = fr_frame_reads(fn)
     if esc or every:
         return 1, k
-    seen, work = set(), [k + 1] if k + 1 < n else []
+    seen, work = set(), [(k + 1, 0)] if k + 1 < n else []
     while work:
-        j = work.pop()
-        if j in seen:
+        j, rb = work.pop()
+        if (j, rb) in seen:
             continue
-        seen.add(j)
+        seen.add((j, rb))
         w = ws[j]
         ok = False
         t = None
+        nb = rb
         if st[j] is None:
             return 1, j
         if (w & 0xFFFFF01F) == 0xD503201F:
@@ -1194,7 +1229,8 @@ def fr_quiet_after(fn, k):
         elif (w & 0x7E000000) == 0x36000000:
             t = j + sext((w >> 5) & 0x3FFF, 14)
         elif (w & 0xFFFFFC1F) == 0xD65F0000:
-            ok = (w >> 5) & 31 == 30  # RET
+            # RET: sp back at the CFA, x29 and x30 the record's (reloaded on this path)
+            ok = (w >> 5) & 31 == 30 and st[j] == 0 and rb == 3
         elif (w & 0x0A000000) == 0x08000000:
             m = fr_mem(w)
             rn = (w >> 5) & 31
@@ -1203,8 +1239,7 @@ def fr_quiet_after(fn, k):
                 nst, e = fr_sp_step(w, st[j], s["fp"])
                 ok = not e and nst <= st[j] and c0 - m["width"] >= 0 and c0 <= st[j] and \
                     not (rn == 29 and m["wb"])
-            elif rn not in (29, 31):
-                ok = isinstance(m, dict) or m == "reg"
+                nb = fr_restores(fn, j, rb)
         elif (w & 0x1C000000) == 0x10000000 or (w & 0x0E000000) in (0x0A000000, 0x0E000000):
             nst, e = fr_sp_step(w, st[j], s["fp"])
             wr = a64_writes_v3(w)
@@ -1215,11 +1250,12 @@ def fr_quiet_after(fn, k):
             else:
                 ok = not (wr >> 29) & 1 and not fr_reads_sp(w) and \
                     not (fr_reads(w) >> 29) & 1
+            nb = fr_restores(fn, j, rb)
         if t is not None:
             ok = not fr_is_call(w) and 0 <= t < n
         if not ok:
             return 1, j
-        work.extend(fn.succ[j])
+        work.extend((q, nb) for q in fn.succ[j] if (q, nb) not in seen)
     return 0, 0
 
 

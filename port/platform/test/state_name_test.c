@@ -2493,6 +2493,10 @@ enum {
     PF_FPREAD,
     PF_BLPOP,
     PF_LATERSTALE,
+    PF_FPWALK,   /* f_y0, once resumed, reads f_mid's word through its record's x29 */
+    PF_FPWALK19, /* f_mid keeps its frame's address in x19; f_y0 reads through it */
+    PF_X10,      /* f_y0 reads f_mid's word through x10 (sp after minicoro's switch) */
+    PF_FPCTL,    /* f_y0 loads its record's x29 and reads nothing through it: left */
     PF_KINDS
 };
 
@@ -2588,6 +2592,24 @@ static void pf_code(Pg *g, uint64_t base, int kind)
             c[8] = 0xD4200020u;              /* brk #1 */
             n = 9;
         }
+        if (kind == PF_FPWALK || kind == PF_FPCTL) {
+            c[5] = 0xF94003A9u;                    /* ldr x9, [x29]: the record's x29, f_mid's fp */
+            c[6] = kind == PF_FPCTL ? 0xD503201Fu  /* nop: nothing read through it */
+                                    : 0xF85F012Au; /* ldur x10, [x9, #-0x10]: f_mid's sp word */
+            c[7] = 0xF9400BF9u;                    /* ldr x25, [sp, #0x10] */
+            c[8] = 0xA8C27BFDu;                    /* ldp x29, x30, [sp], #0x20 */
+            c[9] = 0xD65F03C0u;
+            n = 10;
+        }
+        if (kind == PF_FPWALK19 || kind == PF_X10) {
+            c[5] = kind == PF_X10
+                       ? 0xF9401149u  /* ldr x9, [x10, #0x20]: sp_y + 0x20, f_mid's word */
+                       : 0xF940026Au; /* ldr x10, [x19]: f_mid's sp word */
+            c[6] = 0xF9400BF9u;
+            c[7] = 0xA8C27BFDu;
+            c[8] = 0xD65F03C0u;
+            n = 9;
+        }
         if (kind == PF_ARG || kind == PF_ARGREAD) {
             c[5] = 0xF94013A9u; /* ldr x9, [x29, #0x20]: its stack argument, after the wait */
             c[6] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
@@ -2618,6 +2640,19 @@ static void pf_code(Pg *g, uint64_t base, int kind)
         c[7] = 0x910083FFu; /* add sp, sp, #0x20 */
         c[8] = 0xD65F03C0u;
         n = 9;
+    }
+    if (kind == PF_FPWALK19) {
+        c[0] = 0xD10083FFu;      /* sub sp, sp, #0x20 */
+        c[1] = 0xA9017BFDu;      /* stp x29, x30, [sp, #0x10] */
+        c[2] = 0xF90007F3u;      /* str x19, [sp, #8] */
+        c[3] = 0x910043FDu;      /* add x29, sp, #0x10 */
+        c[4] = 0x910003F3u;      /* mov x19, sp: its frame's address, kept across the call */
+        c[5] = pf_bl(m + 20, y); /* the paused call */
+        c[6] = 0xF94007F3u;      /* ldr x19, [sp, #8] */
+        c[7] = 0xA9417BFDu;
+        c[8] = 0x910083FFu;
+        c[9] = 0xD65F03C0u;
+        n = 10;
     }
     if (kind == PF_SETUPST || kind == PF_SETUPCTL || kind == PF_LATERSTALE) {
         c[0] = 0xA9BF7BFDu; /* stp x29, x30, [sp, #-0x10]! */
@@ -3070,6 +3105,37 @@ static void test_page_place(void)
             CHECK(k == ICO_XB_DATA &&
                       strstr(v.plwhy[0].why, "it calls with its frame not set (popped)") != NULL,
                   "a call with the frame popped: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_FPWALK:
+            /* REVIEW-final H1: the record's x29 loaded makes a frame address,
+               and f_y0 uses it as a base: its frame's address leaves it, so it
+               has not the form from its paused call on (+0x10) */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "CFA-0x20 of f_mid's frame, and f_y0, once resumed, "
+                                             "runs a word the form for leaving it does not accept "
+                                             "(+0x10)") != NULL,
+                  "f_mid's word read through the record's x29: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_FPWALK19:
+            /* the callee-saved twin: a frame address in x19 at f_mid's call is
+               its escape, so no word of f_mid's frame is dead */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "CFA-0x20 of f_mid's frame (waiting in its call at "
+                                             "+0x14), a word it may read") != NULL,
+                  "f_mid's frame address kept in x19: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_X10:
+            /* no access through a register but sp and x29 once resumed */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
+                                             "leaving it does not accept (+0x14)") != NULL,
+                  "f_mid's word read through x10: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_FPCTL:
+            /* the record's x29 loaded and not used: f_mid's word stays dead */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 && v.places_left == 1,
+                  "the record's x29 loaded, nothing read through it: left: %d %u %u %s", k,
+                  v.places, v.places_left, v.why);
             break;
         case PF_UNNAMED:
             CHECK(k == ICO_XB_DATA &&
