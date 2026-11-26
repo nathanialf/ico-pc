@@ -195,11 +195,32 @@ static void test_manifest(void)
     CHECK(n > 40 && strlen(text) == 39);
 }
 
+/* The 10 s line's clause: none without an anchor, then the block's count,
+   time, longest and its stage and the bytes held, then none again. */
+static void test_cost_line(void)
+{
+    char line[256];
+
+    strcpy(line, "untouched");
+    CHECK(ico_capsule_cost_line(line, sizeof line) == 0 && strcmp(line, "untouched") == 0);
+    ico_capsule_cost_note(22.5, 54525952ull, 22);
+    ico_capsule_cost_note(263.9, 54525952ull, 30);
+    ico_capsule_cost_note(30.0, 54525952ull, 31);
+    CHECK(ico_capsule_cost_line(line, sizeof line) > 0);
+    CHECK(strcmp(line, "capsule: 3 anchors in the block, 316.4 ms on the host loop's thread (the "
+                       "longest 263.9 ms at stage 30), 52.0 MB held in memory") == 0);
+    CHECK(ico_capsule_cost_line(line, sizeof line) == 0);
+    ico_capsule_cost_note(1.0, 1048576ull, 5);
+    CHECK(ico_capsule_cost_line(line, sizeof line) > 0 &&
+          strstr(line, "capsule: 1 anchor in the block, 1.0 ms") == line);
+}
+
 int main(void)
 {
     test_stage_changes();
     test_saves();
     test_manifest();
+    test_cost_line();
     if (failures != 0) {
         fprintf(stderr, "capsule_test: %d failure(s)\n", failures);
         return 1;

@@ -1242,7 +1242,7 @@ the newest file in logs that starts with report-" and name it (`port/platform/di
 | `vu-zero-mark.txt`, `ahead-mark.txt`, `nodiscard-mark.txt` | issue 179's attempts' marks on the install, each when there is one (an rc build's Share a bug report sends them too, `share_report.c`) |
 | `scene-ledger.txt` | what the last stages held and left out of their pictures, when there is one ([SCENE_LEDGER.md](SCENE_LEDGER.md)) |
 | `game-journal.txt` | the gameplay values in effect and the game journal's last 160 lines ([GAME_JOURNAL.md](GAME_JOURNAL.md#the-report)) |
-| `capsule/manifest.txt`, `capsule/inputs.txt`, `capsule/status.txt`, `capsule/anchor.ics` | the replay capsule: the newest anchor's manifest, the pad inputs since it, its status, and its state while the zip stays within 24 MB ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md#the-report)) |
+| `capsule/manifest.txt`, `capsule/inputs.txt`, `capsule/status.txt`, `capsule/anchor.ics` | the replay capsule: the newest anchor's manifest, the pad inputs since it, its status, and its state when a report in that session wrote it and the zip stays within 24 MB ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md#the-report)) |
 | `exit-info.txt`, `exit-trace-<ms>.txt` or `.pb` | how the run before ended and Android's exit records read at this start; the newest trace Android kept with a record ([how the previous run ended](#how-the-previous-run-ended)) |
 | `config.toml`, `ico-pc.ini` | the settings |
 | `loss-<stamp>.zip` | this run's [loss dump](RENDER.md#the-loss-dump), else the one the previous run left, deflated |

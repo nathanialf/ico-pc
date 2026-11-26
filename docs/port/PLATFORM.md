@@ -1886,9 +1886,9 @@ layout the disc's pause layout or a port layout); no stage switch (`systemStatus
 card command (`ico_mc_host_pending`); the drive idle (`ico_cdvd_host_idle`: no command waiting
 for a vsync, no thread in `sceCdSync(0)`, no stream); no movie (`ico_movie_open`); not photo mode,
 the Extras credits or the music gallery. A load needs no pause: it runs from the title's Extras
-page too. The replay capsule's anchor ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) is a save of the same
-copy into `capsule-a.ics` or `capsule-b.ics`, at a stage change or a card save, under the load's
-conditions (no pause rule); it is never a slot, and a slot save waits for its write.
+page too. The replay capsule's anchor ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) is the same copy, kept in
+memory, taken at a stage change or a card save under the load's conditions (no pause rule) and
+written to `capsule-a.ics` or `capsule-b.ics` only for a report; it is never a slot.
 
 **A save** copies, at the poll: the audio blocks under `ico_audio_lock`, then the arena, the two
 game data ranges, the other registered blocks, the scheduler's tables and each live fiber

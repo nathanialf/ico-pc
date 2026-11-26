@@ -223,6 +223,7 @@ static int s_cut_next; /* a load's second camera cut, at the next poll */
 
 static void flush_at_exit(void);
 static void anchor_collect(int wait);
+static void anchor_at_exit(void);
 static int capsule_report(IcoReportCapsule *out);
 
 /* the start line's verdict on one range (ico_state_reloc_ambiguous) */
@@ -1176,7 +1177,7 @@ static void vd_join(void);
 static void flush_at_exit(void)
 {
     collect_save(1);
-    anchor_collect(1);
+    anchor_at_exit();
     vd_join();
     if (s_thumb.th != NULL) {
         ico_thread_join(s_thumb.th);
@@ -1271,25 +1272,36 @@ static void perform_save(int slot)
 
 /* --- the replay capsule's anchor (capsule.h, docs/port/REPLAY_CAPSULE.md) ------ */
 
-/* Two sets of files take turns, capsule-a and capsule-b (.ics the state,
-   .txt the manifest, -inputs.txt the pad lines from its tick on): a new
-   anchor is written into the set that is not the last whole one, so a
-   report made while its state is still being written names the set before
-   it, whose inputs ended at the new anchor's tick. */
+/* The anchor is held in memory (its copy, as a save makes it), one at a
+   time, replaced at the next.  Its manifest and its inputs are written as
+   it is taken, into one of two sets of files taking turns (capsule-a,
+   capsule-b, by the anchor's number), so an anchor's inputs file is never
+   reused while a report may name it.  The state goes to that set's .ics
+   only when a report is made in the running session
+   (ico_state_anchor_write) or, at a clean exit, when such a write was
+   asked for and not done; never during play.  After a crash or a kill the
+   set has its manifest and inputs and no state. */
 static struct {
-    int writing;  /* the anchor's write is in flight */
-    int set;      /* the set being written: 0 a, 1 b */
-    int done_set; /* the last set written whole in this run, -1 none */
+    int held;    /* a copy is held */
+    int writing; /* its write is in flight */
+    int set;     /* the set of the anchor held: 0 a, 1 b */
+    unsigned n;  /* anchors taken this run */
     Copy copy;
+    unsigned long long bytes; /* the copy's bytes */
+    IcoStateHeader h;         /* its header, as at the copy */
     double copy_ms, syms_ms;
     IcoXbStats syms;
-    IcoCapsuleWhy why, done_why;
-    int stage, done_stage;
-    unsigned tick, done_tick;
-    unsigned long long done_bytes;
+    IcoCapsuleWhy why;
+    int stage;
+    unsigned tick;
+    int written; /* the held anchor's state is on disk */
+    unsigned long long written_bytes;
+    char write_why[64];
     unsigned dropped_logged;
-} s_anchor = {.done_set = -1};
+} s_anchor;
 
+static int s_anchor_req; /* a write asked for (atomic) */
+static int s_anchor_low; /* the system is low on memory (atomic) */
 static IcoCapsuleSched s_capsched;
 
 static int capsule_path(char *out, size_t n, int set, const char *what)
@@ -1300,26 +1312,48 @@ static int capsule_path(char *out, size_t n, int set, const char *what)
     return dir[0] != '\0' && k > 0 && (size_t)k < n ? 0 : -1;
 }
 
+void ico_state_anchor_write(const char *why)
+{
+    snprintf(s_anchor.write_why, sizeof s_anchor.write_why, "%s", why != NULL ? why : "");
+    __atomic_store_n(&s_anchor_req, 1, __ATOMIC_RELEASE);
+}
+
+int ico_state_anchor_busy(void)
+{
+    return __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 || s_anchor.writing;
+}
+
+void ico_state_anchor_low_memory(void)
+{
+    __atomic_store_n(&s_anchor_low, 1, __ATOMIC_RELEASE);
+}
+
+static void anchor_release(const char *why)
+{
+    if (!s_anchor.held || s_anchor.writing) {
+        return;
+    }
+    copy_free(&s_anchor.copy);
+    s_anchor.held = 0;
+    fprintf(stderr, "capsule: the anchor's %.1f MB in memory released (%s)\n",
+            (double)s_anchor.bytes / (1024.0 * 1024.0), why);
+    s_anchor.bytes = 0;
+}
+
 static void anchor_finished(const IcoStateWriteResult *w)
 {
     if (w->result == ICO_STATE_OK) {
-        s_anchor.done_set = s_anchor.set;
-        s_anchor.done_why = s_anchor.why;
-        s_anchor.done_stage = s_anchor.stage;
-        s_anchor.done_tick = s_anchor.tick;
-        s_anchor.done_bytes = (unsigned long long)w->file_bytes;
+        s_anchor.written = 1;
+        s_anchor.written_bytes = (unsigned long long)w->file_bytes;
         fprintf(stderr,
-                "capsule: anchor written (capsule-%c, Main tick %u): file %llu bytes, write %.1f "
-                "ms on the writer thread\n",
-                s_anchor.set ? 'b' : 'a', s_anchor.tick, (unsigned long long)w->file_bytes,
-                w->write_ms);
+                "capsule: anchor written for %s (capsule-%c.ics, Main tick %u): file %llu bytes, "
+                "write %.1f ms on the writer thread\n",
+                s_anchor.write_why, s_anchor.set ? 'b' : 'a', s_anchor.tick,
+                (unsigned long long)w->file_bytes, w->write_ms);
     } else {
-        fprintf(stderr,
-                "capsule: the anchor of Main tick %u could not be written (%s): a report names "
-                "the one before\n",
+        fprintf(stderr, "capsule: the anchor of Main tick %u could not be written (%s)\n",
                 s_anchor.tick, w->why);
     }
-    copy_free(&s_anchor.copy);
     s_anchor.writing = 0;
 }
 
@@ -1341,27 +1375,66 @@ static void anchor_collect(int wait)
     }
 }
 
+/* the held anchor to its set's .ics on the writer thread (the copy stays:
+   it is still the anchor) */
+static void anchor_write_start(void)
+{
+    IcoStateSection secs[SEC_COUNT];
+    char path[ICO_PATH_MAX];
+    IcoStateResult r;
+    int i;
+
+    __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
+    if (!s_anchor.held) {
+        fprintf(stderr, "capsule: no anchor to write for %s (%s)\n", s_anchor.write_why,
+                s_anchor.n == 0 ? "none taken yet in this run" : "released or not taken");
+        return;
+    }
+    if (s_anchor.written) {
+        return; /* this anchor is on disk already */
+    }
+    if (capsule_path(path, sizeof path, s_anchor.set, ".ics") != 0) {
+        return;
+    }
+    for (i = 0; i < SEC_COUNT; i++) {
+        secs[i].name = sec_names[i];
+        secs[i].data = s_anchor.copy.p[i];
+        secs[i].bytes = s_anchor.copy.n[i];
+        secs[i].addr = 0;
+        secs[i].flags = 0;
+    }
+    secs[SEC_ARENA].addr = (uint64_t)(uintptr_t)ico_arena_base();
+    secs[SEC_GDATA].addr = s_gdata[ICO_GAME_DATA].lo;
+    secs[SEC_GBSS].addr = s_gdata[ICO_GAME_BSS].lo;
+    r = ico_state_file_write(path, &s_anchor.h, secs, SEC_COUNT);
+    if (r != ICO_STATE_OK) {
+        fprintf(stderr, "capsule: the anchor could not be written for %s: %s\n", s_anchor.write_why,
+                ico_state_result_text(r));
+        return;
+    }
+    s_anchor.writing = 1;
+}
+
 static void perform_anchor(IcoCapsuleWhy why)
 {
     static char text[8192];
-    IcoStateSection secs[SEC_COUNT];
-    IcoStateHeader *h = &s_now;
     IcoCapsuleManifest m;
     char path[ICO_PATH_MAX], build[40];
-    IcoStateResult r;
     double t0;
     FILE *f;
     int i;
 
-    s_anchor.set = s_anchor.done_set == 0 ? 1 : 0;
-    if (capsule_path(path, sizeof path, s_anchor.set, ".ics") != 0) {
-        return;
+    if (s_anchor.writing) {
+        return; /* the scheduler waits for a free writer: not reached */
     }
+    /* the anchor before goes first: one copy in memory at a time */
+    anchor_release("a newer anchor is taken");
+    s_anchor.set = (int)(s_anchor.n & 1u);
+    s_anchor.written = 0;
     t0 = ico_thread_now_ms();
     if (copy_live(&s_anchor.copy) != 0) {
         fprintf(stderr,
-                "capsule: no anchor at the %s: the scheduler is not at rest or memory "
-                "ran out\n",
+                "capsule: no anchor at the %s: the scheduler is not at rest or memory ran out\n",
                 ico_capsule_why_name(why));
         return;
     }
@@ -1373,40 +1446,33 @@ static void perform_anchor(IcoCapsuleWhy why)
         return;
     }
     s_anchor.syms_ms = ico_thread_now_ms() - t0;
-    now_header();
-    h->saved_at = (int64_t)time(NULL);
-    h->play_frames = ico_gs_play_frames();
-    h->stage_no = stage_no;
-    h->main_tick = ico_host_main_ticks();
-    h->vsync = ico_host_vsync_count();
+    s_anchor.held = 1;
+    s_anchor.n++;
+    s_anchor.bytes = 0;
     for (i = 0; i < SEC_COUNT; i++) {
-        secs[i].name = sec_names[i];
-        secs[i].data = s_anchor.copy.p[i];
-        secs[i].bytes = s_anchor.copy.n[i];
-        secs[i].addr = 0;
-        secs[i].flags = 0;
+        s_anchor.bytes += s_anchor.copy.n[i];
     }
-    secs[SEC_ARENA].addr = (uint64_t)(uintptr_t)ico_arena_base();
-    secs[SEC_GDATA].addr = s_gdata[ICO_GAME_DATA].lo;
-    secs[SEC_GBSS].addr = s_gdata[ICO_GAME_BSS].lo;
-    r = ico_state_file_write(path, h, secs, SEC_COUNT);
-    if (r != ICO_STATE_OK) {
-        copy_free(&s_anchor.copy);
-        fprintf(stderr, "capsule: no anchor: the writer could not start (%s)\n",
-                ico_state_result_text(r));
-        return;
-    }
-    s_anchor.writing = 1;
+    now_header();
+    s_anchor.h = s_now;
+    s_anchor.h.saved_at = (int64_t)time(NULL);
+    s_anchor.h.play_frames = ico_gs_play_frames();
+    s_anchor.h.stage_no = stage_no;
+    s_anchor.h.main_tick = ico_host_main_ticks();
+    s_anchor.h.vsync = ico_host_vsync_count();
     s_anchor.why = why;
     s_anchor.stage = stage_no;
-    s_anchor.tick = h->main_tick;
+    s_anchor.tick = s_anchor.h.main_tick;
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
-    /* the pad lines from the anchor's tick on, and the manifest */
+    ico_capsule_cost_note(s_anchor.copy_ms + s_anchor.syms_ms, s_anchor.bytes, stage_no);
+    /* this set's state of an earlier anchor (or an earlier run) is not its */
+    if (capsule_path(path, sizeof path, s_anchor.set, ".ics") == 0) {
+        (void)ico_remove(path);
+    }
     if (capsule_path(path, sizeof path, s_anchor.set, "-inputs.txt") == 0) {
         (void)ico_input_record_anchor_begin(path, s_anchor.tick);
     }
     for (i = 0; i < 8; i++) {
-        snprintf(build + 2 * i, sizeof build - (size_t)(2 * i), "%02x", h->build_id[i]);
+        snprintf(build + 2 * i, sizeof build - (size_t)(2 * i), "%02x", s_anchor.h.build_id[i]);
     }
     memset(&m, 0, sizeof m);
     m.commit = ICO_BUILD_COMMIT;
@@ -1416,12 +1482,12 @@ static void perform_anchor(IcoCapsuleWhy why)
     m.disc_id = ico_region_cur()->disc_id;
     m.stage = stage_no;
     m.tick = s_anchor.tick;
-    m.vsync = h->vsync;
+    m.vsync = s_anchor.h.vsync;
     m.why = why;
-    m.saved_at = (long long)h->saved_at;
+    m.saved_at = (long long)s_anchor.h.saved_at;
     m.copy_ms = s_anchor.copy_ms;
     m.syms_ms = s_anchor.syms_ms;
-    m.keys = h->keys;
+    m.keys = s_anchor.h.keys;
     m.inputs_header = ico_input_record_header();
     ico_capsule_manifest_text(text, sizeof text, &m);
     if (capsule_path(path, sizeof path, s_anchor.set, ".txt") == 0 &&
@@ -1430,14 +1496,16 @@ static void perform_anchor(IcoCapsuleWhy why)
         fclose(f);
     }
     fprintf(stderr,
-            "capsule: anchor taken at a %s (stage %d, Main tick %u): copy %.1f ms, symbols %.1f ms "
-            "on the host loop's thread; writing capsule-%c (anchor %u of this run)\n",
-            ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.copy_ms, s_anchor.syms_ms,
-            s_anchor.set ? 'b' : 'a', s_capsched.taken);
+            "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
+            "%.1f ms and symbols %.1f ms on the host loop's thread, %llu bytes held; its inputs "
+            "and manifest in capsule-%c\n",
+            s_anchor.n, ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.h.vsync,
+            s_anchor.copy_ms, s_anchor.syms_ms, s_anchor.bytes, s_anchor.set ? 'b' : 'a');
 }
 
-/* once a host step: a trigger seen, and the anchor taken when the load
-   conditions hold (the pause rule left out: an anchor is never a slot) */
+/* once a host step: a write asked for, the low-memory release, a trigger
+   seen and the anchor taken when the load conditions hold (the pause rule
+   left out: an anchor is never a slot) */
 static void anchor_poll(void)
 {
     const IcoRegionInfo *ri = ico_region_cur();
@@ -1451,6 +1519,17 @@ static void anchor_poll(void)
     if (!s_on) {
         return;
     }
+    if (__atomic_exchange_n(&s_anchor_low, 0, __ATOMIC_ACQ_REL) != 0) {
+        if (s_anchor.writing) {
+            __atomic_store_n(&s_anchor_low, 1, __ATOMIC_RELEASE); /* after the write */
+        } else {
+            anchor_release("the system is low on memory");
+        }
+    }
+    if (__atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 && !s_anchor.writing &&
+        s_save.slot == 0 && !ico_state_file_busy()) {
+        anchor_write_start();
+    }
     sample(&c);
     r = ico_state_conditions(&c, 0, &what);
     in.on = s_on;
@@ -1459,8 +1538,7 @@ static void anchor_poll(void)
     in.layout = current_layout_id;
     in.layout_saved = ri->layout_save_complete;
     in.conds_ok = r == ICO_STATE_OK;
-    in.writer_free = !s_anchor.writing && s_save.slot == 0 && !ico_state_file_busy() &&
-                     s_thumb.th == NULL && s_thumb.slot == 0;
+    in.writer_free = !s_anchor.writing && __atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) == 0;
     in.now_ms = ico_thread_now_ms();
     w = ico_capsule_step(&s_capsched, &in, &dropped);
     if (dropped != ICO_CAPSULE_NONE) {
@@ -1478,36 +1556,48 @@ static void anchor_poll(void)
     }
 }
 
-/* report.h ico_report_set_capsule: the last whole set; static data and
+/* a clean exit: a write asked for and not done is done now, waited for */
+static void anchor_at_exit(void)
+{
+    anchor_collect(1);
+    if (__atomic_load_n(&s_anchor_req, __ATOMIC_ACQUIRE) != 0 && s_save.slot == 0) {
+        anchor_write_start();
+        anchor_collect(1);
+    }
+}
+
+/* report.h ico_report_set_capsule: the held anchor's set; static data and
    snprintf only (the crash path calls it) */
 static int capsule_report(IcoReportCapsule *out)
 {
     IcoInputAnchorStatus st;
-    const int set = s_anchor.done_set;
+    const int set = s_anchor.set;
 
-    if (set < 0 || capsule_path(out->state, sizeof out->state, set, ".ics") != 0 ||
-        capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
+    if (s_anchor.n == 0 || capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
         capsule_path(out->inputs, sizeof out->inputs, set, "-inputs.txt") != 0) {
         return 0;
     }
-    out->state_bytes = s_anchor.done_bytes;
-    ico_input_record_anchor_status(&st);
-    if (s_anchor.writing) {
-        snprintf(out->status, sizeof out->status,
-                 "the anchor of a %s, stage %d, Main tick %u; its inputs end at Main tick %u, "
-                 "where a newer anchor (still being written) was taken\n",
-                 ico_capsule_why_name(s_anchor.done_why), s_anchor.done_stage, s_anchor.done_tick,
-                 s_anchor.tick);
-    } else {
-        snprintf(out->status, sizeof out->status,
-                 "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to "
-                 "%u, %s%s\n",
-                 ico_capsule_why_name(s_anchor.done_why), s_anchor.done_stage, s_anchor.done_tick,
-                 st.lines, st.first, st.last,
-                 st.open ? "still being added at the report"
-                         : "ended (inputs.txt's last line says why)",
-                 st.full ? ", cut at its size bound" : "");
+    out->state_bytes = 0;
+    out->state[0] = '\0';
+    if (s_anchor.written && capsule_path(out->state, sizeof out->state, set, ".ics") == 0) {
+        out->state_bytes = s_anchor.written_bytes;
     }
+    ico_input_record_anchor_status(&st);
+    snprintf(out->status, sizeof out->status,
+             "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
+             "%s%s\nthe state: %s\n",
+             ico_capsule_why_name(s_anchor.why), s_anchor.stage, s_anchor.tick, st.lines, st.first,
+             st.last,
+             st.open ? "still being added at the report"
+                     : "ended (inputs.txt's last line says why)",
+             st.full ? ", cut at its size bound" : "",
+             s_anchor.written   ? "written to disk for a report in this session"
+             : s_anchor.writing ? "not saved: it was being written when this report was made"
+             : s_anchor.held
+                 ? "not saved: the game keeps it in memory and writes it only when a report is "
+                   "made in the game (Save a picture for a bug report, F12, Share a bug report); "
+                   "this report was made by a crash, a hang or a lost graphics device"
+                 : "not saved: it was released (the system was low on memory) before the report");
     return 1;
 }
 

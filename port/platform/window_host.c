@@ -1091,10 +1091,13 @@ static void lc_record_close(void *u)
     ico_input_record_close();
 }
 
+void ico_state_anchor_low_memory(void); /* port/game/capsule.h */
+
 static void lc_texture_low_memory(void *u)
 {
     (void)u;
     texpack_low_memory();
+    ico_state_anchor_low_memory(); /* the replay capsule's anchor, at the next poll */
 }
 
 static void lc_log(void *u, const char *line)

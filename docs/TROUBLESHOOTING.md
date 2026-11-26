@@ -38,10 +38,12 @@ diary of what happened in the game (each room entered, each time a Shadow
 carried Yorda off and how that ended, each fight, fall and save) and the
 game settings in force, so a report about how the game played says what
 happened without anyone having to ask. The same diary is in the log.
-When it fits, the report also holds a copy of the game as it was when you last
-entered a room or saved, and the buttons you pressed since, so the problem can be
-played again exactly as it happened. That copy is only for playing a problem again; it
-is not one of your saves and is never loaded by itself. On Android 11 and later it also says how Android
+The report also holds the buttons pressed since you last entered a room or saved
+(for both players). When you use **Save a picture for a bug report** (or F12) right
+after the problem, it also holds a copy of the game from that moment, so the problem
+can be played again exactly as it happened. That copy is only for playing a problem
+again; it is not one of your saves and is never loaded by itself. The game keeps it
+in memory and writes it only when you ask for a report this way. On Android 11 and later it also says how Android
 ended the game the time before (for example, when the phone ran low on
 memory). The message the game shows names it. The five
 newest are kept. Whenever you report a problem, also say which disc you

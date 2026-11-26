@@ -27,6 +27,12 @@ static int s_dirty;
 
 static int s_width; /* the frame width last noted, 0 before the first */
 
+static int same(const IcoPadFrame *a, const IcoPadFrame *b)
+{
+    return a->buttons == b->buttons && a->lx == b->lx && a->ly == b->ly && a->rx == b->rx &&
+           a->ry == b->ry;
+}
+
 /* The replay capsule's inputs (ico_input_record_anchor_begin): the same
    lines from the anchor's tick on, in a file of their own, written whether
    or not the recording itself is on. */
@@ -36,6 +42,17 @@ static unsigned long s_anchorBytes;
 static int s_anchorFirst; /* the anchor tick's own line is still to write */
 static int s_anchorFull, s_anchorDirty;
 static char s_header[2048]; /* the recording's header, for the anchor's file */
+
+/* the second port (Yorda's controller or keys) into the anchor's file only,
+   as "p1 <tick> <buttons> lx ly rx ry" or "p1 <tick> off" (pad_script.h):
+   the value held, and the tick's own read waiting for the tick's end */
+static int s_p1First; /* the anchor's first p1 line still to write */
+static int s_p1On;
+static IcoPadFrame s_p1Last;
+static int s_p1Have;
+static unsigned int s_p1Tick;
+static int s_p1PendOn;
+static IcoPadFrame s_p1Pend;
 
 /* past this size the anchor's file takes no more lines (about 9 hours at
    the 8 to 15 KB a minute that players' recordings measure) */
@@ -88,6 +105,47 @@ static void anchor_commit(unsigned int tick, const IcoPadFrame *f, int changed)
     }
 }
 
+static void p1_line(unsigned int tick, int on, const IcoPadFrame *f)
+{
+    char line[80];
+    int n;
+
+    if (s_anchor == NULL || s_anchorFull) {
+        return;
+    }
+    if (on) {
+        n = snprintf(line, sizeof(line), "p1 %u %04x %u %u %u %u\n", tick, f->buttons & 0xFFFFu,
+                     (unsigned)f->lx, (unsigned)f->ly, (unsigned)f->rx, (unsigned)f->ry);
+    } else {
+        n = snprintf(line, sizeof(line), "p1 %u off\n", tick);
+    }
+    if (n <= 0 || s_anchorBytes + (unsigned long)n > ANCHOR_MAX_BYTES) {
+        return;
+    }
+    fputs(line, s_anchor);
+    s_anchorBytes += (unsigned long)n;
+    s_anchorDirty = 1;
+}
+
+static void p1_commit(void)
+{
+    if (!s_p1Have) {
+        return;
+    }
+    s_p1Have = 0;
+    if (s_anchor == NULL || s_p1Tick < s_anchorTick) {
+        s_p1On = s_p1PendOn;
+        s_p1Last = s_p1Pend;
+        return;
+    }
+    if (s_p1First || s_p1PendOn != s_p1On || (s_p1PendOn && !same(&s_p1Pend, &s_p1Last))) {
+        p1_line(s_p1Tick, s_p1PendOn, &s_p1Pend);
+    }
+    s_p1First = 0;
+    s_p1On = s_p1PendOn;
+    s_p1Last = s_p1Pend;
+}
+
 static void anchor_close(const char *why)
 {
     if (s_anchor == NULL) {
@@ -101,12 +159,6 @@ static void anchor_close(const char *why)
             s_anchorLast);
     fclose(s_anchor);
     s_anchor = NULL;
-}
-
-static int same(const IcoPadFrame *a, const IcoPadFrame *b)
-{
-    return a->buttons == b->buttons && a->lx == b->lx && a->ly == b->ly && a->rx == b->rx &&
-           a->ry == b->ry;
 }
 
 int ico_input_record_format(char *out, size_t size, unsigned int tick, const IcoPadFrame *f)
@@ -198,6 +250,9 @@ void ico_input_record_poll(unsigned int current_tick)
     if (s_havePending && s_pendingTick < current_tick) {
         commit();
     }
+    if (s_p1Have && s_p1Tick < current_tick) {
+        p1_commit();
+    }
     if (s_anchorDirty && ++s_anchorPolls >= FLUSH_POLLS) {
         fflush(s_anchor);
         s_anchorDirty = 0;
@@ -229,6 +284,7 @@ void ico_input_record_flush(void)
 void ico_input_record_close(void)
 {
     commit();
+    p1_commit();
     anchor_close("the program ended");
     if (s_file == NULL) {
         return;
@@ -244,6 +300,7 @@ void ico_input_record_state_loaded(int slot, unsigned int tick)
     char why[96];
 
     commit();
+    p1_commit();
     snprintf(why, sizeof(why), "a save state (slot %d) was loaded, back to Main tick %u", slot,
              tick);
     anchor_close(why);
@@ -307,6 +364,9 @@ int ico_input_record_anchor_begin(const char *path, unsigned int tick)
     if (s_havePending && s_pendingTick < tick) {
         commit();
     }
+    if (s_p1Have && s_p1Tick < tick) {
+        p1_commit();
+    }
     anchor_close("a newer anchor was taken");
     s_anchor = ico_fopen(path, "wb");
     if (s_anchor == NULL) {
@@ -325,6 +385,7 @@ int ico_input_record_anchor_begin(const char *path, unsigned int tick)
     s_anchorLast = tick;
     s_anchorBytes = 0;
     s_anchorFirst = 1;
+    s_p1First = 1;
     s_anchorFull = 0;
     s_anchorDirty = 1;
     s_anchorPolls = 0;
@@ -344,4 +405,31 @@ void ico_input_record_anchor_status(IcoInputAnchorStatus *out)
 const char *ico_input_record_header(void)
 {
     return s_header;
+}
+
+void ico_input_record_sample_port1(unsigned int tick, int present, const IcoPadFrame *f)
+{
+    if (s_anchor == NULL) {
+        return;
+    }
+    if (s_p1Have && tick != s_p1Tick) {
+        if (tick < s_p1Tick) {
+            return; /* not after the tick already held */
+        }
+        p1_commit();
+    }
+    if (!s_p1Have) {
+        s_p1Have = 1;
+        s_p1Tick = tick;
+        s_p1PendOn = s_p1On;
+        s_p1Pend = s_p1Last;
+    }
+    if (!present) {
+        s_p1PendOn = 0;
+    } else {
+        s_p1PendOn = 1;
+        if (f != NULL) {
+            s_p1Pend = *f;
+        }
+    }
 }

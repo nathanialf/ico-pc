@@ -156,3 +156,42 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
     }
     return at > (size_t)0x7fffffff ? 0x7fffffff : (int)at;
 }
+
+/* the block's anchors (ico_capsule_cost_note): microseconds, so the
+   counters are plain integers for the atomics */
+static unsigned s_costN;
+static unsigned long long s_costUs, s_costMaxUs, s_costBytes;
+static int s_costStage;
+
+void ico_capsule_cost_note(double ms, unsigned long long bytes, int stage)
+{
+    const unsigned long long us = ms > 0.0 ? (unsigned long long)(ms * 1000.0) : 0ull;
+
+    __atomic_add_fetch(&s_costN, 1u, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_costUs, us, __ATOMIC_RELAXED);
+    if (us > __atomic_load_n(&s_costMaxUs, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&s_costMaxUs, us, __ATOMIC_RELAXED);
+        __atomic_store_n(&s_costStage, stage, __ATOMIC_RELAXED);
+    }
+    __atomic_store_n(&s_costBytes, bytes, __ATOMIC_RELAXED);
+}
+
+int ico_capsule_cost_line(char *out, size_t cap)
+{
+    const unsigned n = __atomic_exchange_n(&s_costN, 0u, __ATOMIC_RELAXED);
+    const unsigned long long us = __atomic_exchange_n(&s_costUs, 0ull, __ATOMIC_RELAXED);
+    const unsigned long long mx = __atomic_exchange_n(&s_costMaxUs, 0ull, __ATOMIC_RELAXED);
+    const int stage = __atomic_load_n(&s_costStage, __ATOMIC_RELAXED);
+    const unsigned long long held = __atomic_load_n(&s_costBytes, __ATOMIC_RELAXED);
+    int k;
+
+    if (n == 0 || cap == 0) {
+        return 0;
+    }
+    k = snprintf(out, cap,
+                 "capsule: %u anchor%s in the block, %.1f ms on the host loop's thread (the "
+                 "longest %.1f ms at stage %d), %.1f MB held in memory",
+                 n, n == 1 ? "" : "s", (double)us / 1000.0, (double)mx / 1000.0, stage,
+                 (double)held / (1024.0 * 1024.0));
+    return k < 0 ? 0 : k;
+}

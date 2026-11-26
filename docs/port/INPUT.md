@@ -338,7 +338,10 @@ since load and memory card latency move the screens' ticks; its comments walk ev
 
 The replay capsule ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) writes the same lines from its
 anchor's tick on into a file of its own (`ico_input_record_anchor_begin`), with the recording
-on or off.
+on or off, and the second port's as `p1 <tick> <buttons-hex> lx ly rx ry` or `p1 <tick> off`
+(`ico_input_record_sample_port1`). A pad script with `p1` lines plays port 1 from them,
+connected exactly where they say (`pad_script.h` `ico_pad_script_port1_at`); a script without
+them leaves port 1 to the live input.
 
 The pad recording writes what the game read from the pad as a pad script, so the headless build
 replays a session with `pad_script=<the file>` (`port/input/input_record.h`, header comment). The

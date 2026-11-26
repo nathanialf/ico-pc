@@ -579,13 +579,23 @@ static void add_capsule(void)
         s_zip.at + s_capsule.state_bytes + 4096u <= ICO_REPORT_CAPSULE_ZIP_MAX) {
         in = zip_add_file("capsule/anchor.ics", s_capsule.state, 1) == 1;
     }
-    snprintf(
-        s_capsule_text, sizeof s_capsule_text,
-        "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%s%s%s (%llu bytes)\n",
-        s_capsule.status,
-        in ? "anchor.ics: in this zip, from "
-           : "anchor.ics: not in this zip (it would pass the 24 MB limit, or it could not be read): attach ",
-        s_capsule.state, s_capsule.state_bytes);
+    if (s_capsule.state[0] == '\0') {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: not in this "
+                 "report\n",
+                 s_capsule.status);
+    } else if (in) {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: in this zip, "
+                 "from %s (%llu bytes)\n",
+                 s_capsule.status, s_capsule.state, s_capsule.state_bytes);
+    } else {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: not in this "
+                 "zip (it would pass the 24 MB limit, or it could not be read): attach %s (%llu "
+                 "bytes)\n",
+                 s_capsule.status, s_capsule.state, s_capsule.state_bytes);
+    }
     zip_add_mem("capsule/status.txt", s_capsule_text, strlen(s_capsule_text));
 }
 

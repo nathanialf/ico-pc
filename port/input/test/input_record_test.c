@@ -386,6 +386,61 @@ static void anchor_case(int recording, unsigned int anchor)
     }
 }
 
+/* The second port into the anchor's file alone: present, gone, back, a
+   value change; read back as the script's port 1 at every tick from the
+   anchor on; the recording itself has no p1 line. */
+static void test_anchor_port1(void)
+{
+    char path[1100], rec[1100], line[256];
+    const IcoPadFrame rel = {0, 128, 128, 128, 128};
+    const IcoPadFrame circle = {ICO_PAD_CIRCLE, 10, 20, 30, 40};
+    IcoPadFrame f;
+    FILE *fp;
+    unsigned int t;
+    int p1_in_recording = 0;
+
+    path_in_dir(path, sizeof(path), "anchor-p1.txt");
+    path_in_dir(rec, sizeof(rec), "anchor-p1-recording.txt");
+    CHECK(ico_input_record_open(rec, NULL) == 0);
+    for (t = 0; t < 200; t++) {
+        const int present = t < 150 || t >= 170;
+
+        if (t == 100) {
+            CHECK(ico_input_record_anchor_begin(path, 100) == 0);
+        }
+        ico_input_record_sample(t, &rel);
+        ico_input_record_sample_port1(t, present, NULL);
+        if (present) {
+            ico_input_record_sample_port1(t, 1, t >= 120 ? &circle : &rel);
+        }
+        ico_input_record_poll(t);
+        ico_input_record_poll(t + 1);
+    }
+    ico_input_record_close();
+    CHECK(ico_pad_script_load(path) == 0);
+    CHECK(ico_pad_script_port1());
+    for (t = 100; t < 200; t++) {
+        const int present = t < 150 || t >= 170;
+        const int on = ico_pad_script_port1_at(t, &f);
+
+        if (on != present || (on && !same(&f, t >= 120 ? &circle : &rel))) {
+            fprintf(stderr, "port 1 at tick %u differs\n", t);
+            failures++;
+            break;
+        }
+    }
+    ico_pad_script_clear();
+    fp = fopen(rec, "rb");
+    CHECK(fp != NULL);
+    if (fp != NULL) {
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            p1_in_recording += strncmp(line, "p1 ", 3) == 0;
+        }
+        fclose(fp);
+    }
+    CHECK(p1_in_recording == 0);
+}
+
 static void test_anchor(void)
 {
     int t;
@@ -447,6 +502,7 @@ int main(int argc, char **argv)
     test_through_libpad();
     test_frame_lines();
     test_anchor();
+    test_anchor_port1();
     printf("input_record_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

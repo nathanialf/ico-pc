@@ -1,21 +1,21 @@
 # The replay capsule
 
-A report can carry the game as it was at a recent pause that the game itself made, plus the pad
-inputs since then. The owner can then put the game back to that moment on his own machine and
-play the same inputs again. The capsule has three parts:
+A report can carry the game as it was at a recent pause the game made itself, plus the pad inputs
+since then. The owner can put the game back to that moment on his own machine and play the same
+inputs again. The capsule has three parts:
 
-- the anchor, a save state;
-- its inputs, a pad script from the anchor's Main tick on;
+- the anchor, a save state the game keeps in memory;
+- its inputs, a pad script from the anchor's Main tick on, written as play goes;
 - a manifest.
 
-The decisions are in `port/game/capsule.h` (tested by `capsule_test`). The anchor is taken in
-`port/game/state_host.c`, the inputs are written by `port/input/input_record.c`, and the report's
-entries are added in `port/platform/report.c`.
+The decisions and texts are in `port/game/capsule.h` (tested by `capsule_test`). The anchor is
+taken in `port/game/state_host.c`. The inputs come from `port/input/input_record.c`; the second
+port is read back by `port/input/pad_script.c`. The report's entries are in
+`port/platform/report.c`, and Share a bug report's in `port/platform/share_report.c`.
 
 ## When the anchor is taken
 
-The anchor is never taken on a timer during play. It is taken only at a pause that already
-happens:
+The anchor is never taken on a timer in play. It is taken only at a pause that already happens:
 
 - **A stage change.** The anchor is taken at the first host poll after `stage_no` changed at which
   every load condition holds (`ico_state_conditions` without the pause rule): no stage switch
@@ -23,7 +23,7 @@ happens:
   credits, the music gallery or a test room, and the journey not under Permadeath. So the room
   has loaded and its first ticks are starting. The run's first room counts as a change.
 - **A card save.** The anchor is taken at the poll at which the disc's save-complete layout
-  appears (`layout_save_complete`, the couch's menu).
+  appears (`layout_save_complete`).
 
 Other limits:
 
@@ -31,78 +31,98 @@ Other limits:
 - A stage change less than 60 s after the last anchor is skipped and counted. The inputs since
   that anchor cover the new room.
 - A card save is always taken.
-- A trigger waits at most 30 s of polls for its conditions. After that it is dropped with a
-  `capsule: no anchor ...` line (the first 8, then every 100th).
-- Save states off (a sanitizer build, a build whose ranges are not bracketed) means no capsule.
+- A trigger waits at most 30 s of polls for its conditions, then it is dropped with a line.
+- With save states off there is no capsule.
 
 A checkpoint the game makes in the middle of a room is not an anchor. The scripts call
-`CheckPoint` in play (at an idol door, for instance), so a copy there would stop the game in play.
-The checkpoints at a room's start fall in the stage change's anchor.
+`CheckPoint` in play (at an idol door, for instance), so a copy there would stop play. The
+checkpoints at a room's start fall in the stage change's anchor.
 
-## What the anchor costs
+## What it costs, and where it lives
 
 The anchor is the same copy a save makes (`copy_live`, then `build_syms`), on the host loop's
-thread, at the poll. Only the deflate and the file write run on the writer thread. These figures
-come from the `state: saved slot` lines of real logs:
+thread. The save-state code has no way to copy from a consistent picture of memory on a worker:
+the copy is the snapshot, and the game must be stopped while it is taken. These figures come from
+the `state: saved slot` lines of real logs:
 
-| device | copy on the host loop's thread | write on the writer thread | file |
-| --- | --- | --- | --- |
-| a Linux x64 desktop (`build-host/tmp/v096/evidence/state-roundtrip/logs/ico-pc.log`) | 22.1 ms | 711.1 ms | 12.2 MB |
-| Windows x64, GeForce GTX 1660 (`build-host/tmp/v0111/evidence/203/report-v0105/ico-pc-previous.log`) | 24.0 ms | 634.1 ms | 12.8 MB |
-| an Android phone, Adreno (`build-host/tmp/v01117/evidence/184/ico-pc.log`) | 263.9 ms | 1261.8 ms | 14.0 MB |
+| device | copy on the host loop's thread |
+| --- | --- |
+| a Linux x64 desktop (`build-host/tmp/v096/evidence/state-roundtrip/logs/ico-pc.log`) | 22.1 ms |
+| Windows x64, GeForce GTX 1660 (`build-host/tmp/v0111/evidence/203/report-v0105/ico-pc-previous.log`) | 24.0 ms |
+| an Android phone, Adreno (`build-host/tmp/v01117/evidence/184/ico-pc.log`) | 263.9 ms |
 
-The symbols record's time is not in those lines. Each anchor logs both of its own costs, and the
-write's when it is collected:
+The stage change pays that copy: about a picture's time on a desktop, about a quarter of a
+second on that phone, as the new room's first ticks begin.
+
+**Memory.** The copy stays in memory: one anchor, freed before the next one is taken. That is
+the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
+registry 2 MB, the audio blocks 3 MB, the threads' stacks under 1 MB). On Android the system's
+low-memory signal (`SDL_EVENT_LOW_MEMORY`, the lifecycle's low-memory step in `window_host.c`)
+releases it at the next poll. The next stage change takes a new one.
+
+**Disk.** No state file is written during play. Only the manifest (a few KB) and the inputs
+(8 to 15 KB a minute) are written as play goes.
+
+**Lines.** Each anchor writes one line naming its copy time and its size. The window's 10 s
+block adds one line for the anchors in it, so a long picture at a stage change can be laid to
+it:
 
 ```
-capsule: anchor taken at a <stage change|card save> (stage S, Main tick T): copy <ms> ms, symbols <ms> ms on the host loop's thread; writing capsule-<a|b> (anchor N of this run)
-capsule: anchor written (capsule-<a|b>, Main tick T): file <bytes> bytes, write <ms> ms on the writer thread
-capsule: the anchor of Main tick T could not be written (<why>): a report names the one before
-capsule: no anchor at the <stage change|card save> (stage S): the load conditions did not hold within 30 s (<refusal>) (N so far)
+capsule: anchor N kept in memory at a <stage change|card save> (stage S, Main tick T, vsync V): copy <ms> ms and symbols <ms> ms on the host loop's thread, <bytes> bytes held; its inputs and manifest in capsule-<a|b>
+window: capsule: N anchors in the block, <ms> ms on the host loop's thread (the longest <ms> ms at stage S), <MB> MB held in memory
+capsule: the anchor's <MB> MB in memory released (the system is low on memory | a newer anchor is taken)
+capsule: anchor written for <why> (capsule-<a|b>.ics, Main tick T): file <bytes> bytes, write <ms> ms on the writer thread
+capsule: no anchor to write for <why> (none taken yet in this run | released or not taken)
+capsule: no anchor at the <...> (stage S): the load conditions did not hold within 30 s (<refusal>) (N so far)
 capsule: waited <ms> ms for the anchor's write
 ```
 
-The save-state code has no way to copy on a worker from a consistent picture of memory. The copy
-is the snapshot: the game must be stopped while it is taken. So the stage change pays the copy:
+## When the state is written
 
-- about a picture's time on a desktop;
-- about a quarter of a second on that phone, as the new room's first ticks begin.
+The state is written to disk only when a report is made in the running session
+(`ico_state_anchor_write`):
 
-The memory is about 54 MB while the write runs, and is freed when the write is collected. At
-most one anchor is written a minute, plus one per card save. That is at most about 14 MB of
-writes a minute, and two sets of files (about 28 MB) on disk.
+- Settings > Save a picture for a bug report;
+- F12's frame dump;
+- an rc build's Share a bug report, which waits for the write (at most 10 s) before it offers its
+  files.
 
-A save from the pause menu while an anchor's write is in flight waits for that write instead of
-being refused as busy (`capsule: waited N ms for the anchor's write`). That is at most the write
-time above.
+The write runs on the save writer's thread, from the copy in memory. It also runs at a clean exit
+when one was asked for and not yet done.
+
+The automatic slow-scene captures do not write it. They are frequent, they are made without the
+player asking, and a phone writes them in play. A 13 MB state each time is the cost this design
+removes.
+
+After a crash, a hang or a lost graphics device, the crash report has the manifest and the inputs
+but no state. Its `status.txt` says that the state was not saved and why.
 
 ## The files
 
 The capsule's files are in the save states' folder (`<user folder>/states/<disc>/`). Two sets
-take turns, `capsule-a` and `capsule-b`:
+take turns by the anchor's number, `capsule-a` and `capsule-b`:
 
-- `capsule-<x>.ics` is the state (the save-state file format);
 - `capsule-<x>.txt` is the manifest;
-- `capsule-<x>-inputs.txt` is the inputs.
+- `capsule-<x>-inputs.txt` is the inputs;
+- `capsule-<x>.ics` is the state, present only when a report wrote it.
 
-A new anchor is written into the set that is not the last whole one. So a report made while its
-state is being written names the set before it, whose inputs ended at the new anchor's tick.
+A set's old `.ics` is removed when the set is reused, so a set's state is always its own
+anchor's.
 
 The inputs file has these parts:
 
 - the pad recording's header;
 - a comment that names the anchor;
-- the anchor tick's own line, the value the pad holds there. It is written even when that
-  value did not change at that tick;
-- a line for each tick whose value changes, exactly as the recording writes them
-  (`port/input/input_record.h`);
-- an end comment, written when a newer anchor is taken, when a save state is loaded (the tick
-  goes back, so the lines after it would belong to another run), or when the program ends.
+- the anchor tick's own port-0 line;
+- the port-0 lines as the recording writes them (`port/input/input_record.h`);
+- the second port's lines, `p1 <tick> <buttons-hex> lx ly rx ry` or `p1 <tick> off`, written when
+  its value or its connection changes. The first of them is at the anchor's tick. Yorda's
+  controller or the second keyboard player (`port/input/kb2.c`) is the second port. The
+  recording's own format, which other tools read, is unchanged;
+- an end comment, written when a newer anchor is taken, when a save state is loaded, or when the
+  program ends.
 
-The inputs file is written even when the recording itself is off. At most 8 MB of lines are kept.
-Players' recordings measure 8 to 15 KB a minute, so 8 MB is about nine hours.
-
-Only port 0 is recorded, so a second player's controller or keys are not in it.
+At most 8 MB of lines are kept. The file is written with the recording on or off.
 
 The manifest lists:
 
@@ -119,20 +139,20 @@ The capsule's entries come last in every report (`ico_report_set_capsule`):
 
 - `capsule/manifest.txt`;
 - `capsule/inputs.txt`;
-- `capsule/status.txt`, which gives the anchor, its inputs' ticks and whether they were still
-  being added;
-- `capsule/anchor.ics`, stored (its sections are already deflated), but only while the zip stays
-  within 24 MB with it, under GitHub's 25 MB limit.
+- `capsule/status.txt`: the anchor, its inputs' ticks, and whether the state was saved;
+- `capsule/anchor.ics`, stored, but only when the state was written in that session and the zip
+  stays within 24 MB with it, under GitHub's 25 MB limit. Otherwise `status.txt` names the file.
 
-When the state does not fit, `status.txt` names its path and size, so it can be attached on its
-own. A typical capsule adds about 12-14 MB for the state and a few KB to a few hundred KB of
-inputs.
+An rc build's Share a bug report adds the newest set's three files (the state only when it is
+there) after its other files (`ico_share_report_add_capsule`). A state is about 12-14 MB; the
+inputs are a few KB to a few hundred KB.
 
 ## Replaying a capsule
 
 Use the same version (the manifest's commit) and the same disc.
 
-1. Copy `anchor.ics` to `<user folder>/states/<disc>/slot4.ics`. Keep your own slot 4 first.
+1. Copy `capsule-<x>.ics` (or the report's `capsule/anchor.ics`) to
+   `<user folder>/states/<disc>/slot4.ics`. Keep your own slot 4 first.
 2. In `ico-pc.ini`, under `[dev]` ([CONFIG.md](CONFIG.md#dev)), set:
    - `start_stage=<the anchor's stage>`
    - `state_load_at=200:4`
@@ -142,41 +162,38 @@ Use the same version (the manifest's commit) and the same disc.
    The manifest prints the line with its own values.
 3. Start the game. The start stage loads by about Main tick 135
    (`port/game/test/state_roundtrip_pad.txt`). At Main tick 200 the anchor loads. A load needs no
-   pause ([PLATFORM.md](PLATFORM.md#saving-and-loading)), and the save-state round trip loads in
-   play in the same way. The load puts the Main tick back to the anchor's tick, and the pad script
-   plays the recorded lines from there.
+   pause ([PLATFORM.md](PLATFORM.md#saving-and-loading)). The load puts the Main tick back to the
+   anchor's. The pad script then plays port 0 from its lines, and port 1 from its `p1` lines:
+   connected exactly where they say, and not the live controller (`pad_host.c`).
 4. Compare the run's `game:` lines ([GAME_JOURNAL.md](GAME_JOURNAL.md)) from the anchor's tick on
    with the report's.
 
-An anchor whose tick is 200 or less cannot be loaded this way. The manifest then says to load
-slot 4 by hand.
+An anchor whose tick is 200 or less cannot be loaded this way.
 
 The pause rule of `ico_state_conditions` (`port/game/state_rules.c`, `NOT_PAUSED`) applies to a
-save into a slot only. The anchor is never a slot, and the slot rule is unchanged. A load checks
-the following, which an anchor meets as any state does when the version is the same:
-
-- the header: build, platform and disc (`ico_state_header_check`);
-- the live game's conditions at the load;
-- the resume checks.
+save into a slot only. The anchor is never a slot, and the slot rule is unchanged.
 
 ## What a replay reproduces
 
 The game is a function of its inputs and the vsync count
 ([TESTING.md](TESTING.md#pad-scripts-recordings-and-the-trace)). With `fixed_clock` the vsyncs and
 the audio follow the game's clock. The anchor holds the game's memory, the threads, the
-scheduler and the audio engine's state. So the replay reproduces whatever depends only on those
-and on the pad.
+scheduler and the audio engine's state, and the inputs hold both ports. So a replay reproduces
+what depends only on those.
 
 It cannot reproduce:
 
-- anything the original run took from the wall clock or the audio device's clock: sound and
-  stream timing (the original ran on the device's clock), and how long a disc read took against
-  the vsyncs;
+- what the original run took from the wall clock or the audio device's clock: sound and stream
+  timing, and how long a disc read took against the vsyncs;
 - the render thread's timing;
-- a second player's inputs (port 1 is not recorded);
 - a run under other settings: the load names each simulation key that differs.
+
+When there is no state, the inputs file still says which buttons were pressed from the anchor's
+tick on. Without the game as it was at that tick, though, nothing can be put back. A replay from
+the player's own card save starts at that save's couch, not at the anchor, so the inputs do not
+line up with it.
 
 The proof of a faithful replay is the journal. The replay's `game:` lines from the anchor's tick
 on should match the report's lines: the same events at the same Main ticks, with the same
 positions, capture paths and fight counts. The first line that differs names the tick where the
-replay left the original. A tool that compares two journals line by line is a later step.
+replay left the original.

@@ -201,6 +201,9 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
 {
     if (port == 0 && ico_pad_script_active()) {
         ico_pad_script_frame(out);
+    } else if (port == 1 && ico_pad_script_port1()) {
+        /* a replay capsule's second port (pad_script.h) */
+        (void)ico_pad_script_port1_at(ico_pad_script_tick(), out);
     } else if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS) {
         ico_input_vpad_to_frame(&s_vpad[port], ico_opt_stick_fix(), ico_opt_mirror(), out);
         out->buttons |= s_tap_held[port];
@@ -245,6 +248,11 @@ static int connected(int port, int slot)
 {
     if (slot != 0 || (unsigned int)port >= ICO_INPUT_PLAYERS) {
         return 0;
+    }
+    if (port == 1 && ico_pad_script_port1()) {
+        IcoPadFrame f;
+
+        return ico_pad_script_port1_at(ico_pad_script_tick(), &f);
     }
     return (port == 0 && ico_pad_script_active()) ||
            (s_live && (port == 0 || (s_gamepad_mask & (1u << port)) != 0));
@@ -315,6 +323,11 @@ int scePadRead(int port, int slot, void *data)
     unsigned char *d = data;
     IcoPadFrame f;
 
+    if (port == 0) {
+        /* the second port's presence at this tick, for the replay
+           capsule's inputs (input_record.h) */
+        ico_input_record_sample_port1(ico_pad_script_tick(), connected(1, 0), NULL);
+    }
     if (!connected(port, slot)) {
         if (d != NULL) {
             memset(d, 0, PAD_READ_SIZE);
@@ -328,12 +341,16 @@ int scePadRead(int port, int slot, void *data)
         return 0;
     }
     ico_input_frame_for_port(port, &f);
-    if (s_live && !(port == 0 && ico_pad_script_active())) {
+    if (s_live && !(port == 0 && ico_pad_script_active()) &&
+        !(port == 1 && ico_pad_script_port1())) {
         tap_read(port);
     }
-    /* what this tick read, for the pad recording (input_record.h) */
+    /* what this tick read, for the pad recording (input_record.h); the
+       second port for the replay capsule's inputs alone */
     if (port == 0) {
         ico_input_record_sample(ico_pad_script_tick(), &f);
+    } else if (port == 1) {
+        ico_input_record_sample_port1(ico_pad_script_tick(), 1, &f);
     }
     if (d != NULL) {
         unsigned int raw = ~f.buttons & 0xFFFFu;

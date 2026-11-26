@@ -351,6 +351,50 @@ static void test_scripted_pad(void)
     ico_pad_script_clear();
 }
 
+/* The second port's lines (a replay capsule's inputs): parsed into their
+   own timeline, port 1 connected and read from it at the ticks it says,
+   not connected at an "off" line or before its first line; their errors;
+   a script without them leaves port 1 to the live input (empty here). */
+static void test_port1(void)
+{
+    static const char script[] = "0 0040\n"
+                                 "p1 5 0010 1 2 3 4\n"
+                                 "10 0000\n"
+                                 "p1 8 off\n"
+                                 "p1 12 0020\n";
+    unsigned char data[32];
+    IcoPadFrame f;
+
+    CHECK(ico_pad_script_parse(script, "port1") == 0);
+    CHECK(ico_pad_script_count() == 2 && ico_pad_script_port1());
+    CHECK(!ico_pad_script_port1_at(4, &f) && f.buttons == 0 && f.lx == ICO_PAD_STICK_CENTRE);
+    CHECK(ico_pad_script_port1_at(5, &f) && f.buttons == 0x10 && f.lx == 1 && f.ry == 4);
+    CHECK(ico_pad_script_port1_at(7, &f) && f.buttons == 0x10);
+    CHECK(!ico_pad_script_port1_at(9, &f) && f.buttons == 0);
+    CHECK(ico_pad_script_port1_at(12, &f) && f.buttons == 0x20 && f.lx == ICO_PAD_STICK_CENTRE);
+    /* through libpad: port 1 connected exactly while the lines say so */
+    CHECK(scePadInit(0) == 1);
+    ico_pad_script_set_tick(4);
+    CHECK(scePadGetState(1, 0) == 0 && scePadRead(1, 0, data) == 0);
+    ico_pad_script_set_tick(6);
+    CHECK(scePadGetState(1, 0) != 0 && scePadRead(1, 0, data) > 0);
+    CHECK(((((unsigned int)data[2] << 8) | data[3]) ^ 0xFFFFu) == 0x10);
+    ico_pad_script_set_tick(9);
+    CHECK(scePadRead(1, 0, data) == 0);
+    /* port 0 is the script's own lines, as before */
+    ico_pad_script_frame_at(6, &f);
+    CHECK(f.buttons == 0x40);
+    /* errors: a repeated tick among the p1 lines, a word that is not off */
+    CHECK(ico_pad_script_parse("p1 5 0010\np1 5 0020\n", "p1 twice") == -1);
+    CHECK(ico_pad_script_parse("p1 5 on\n", "p1 on") == -1);
+    /* the p1 lines' ticks are their own: a p1 line before a port-0 tick */
+    CHECK(ico_pad_script_parse("10 0040\np1 3 0010\n", "p1 own order") == 0);
+    CHECK(ico_pad_script_parse("0 0040\n", "none") == 0 && !ico_pad_script_port1());
+    ico_pad_script_set_tick(6);
+    CHECK(scePadRead(1, 0, data) == 0); /* the live input: none here */
+    ico_pad_script_clear();
+}
+
 /* The menus' word (bytes 20,21) as iosPadRead reads it for the default
    table, with the same prev/cur edge detection as the play word: a script
    gives one word for both; a live pad can give two. */
@@ -421,6 +465,7 @@ int main(void)
     test_load();
     test_no_controller();
     test_scripted_pad();
+    test_port1();
     test_pad_menu_words();
     printf("pad_script_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;

@@ -17,7 +17,8 @@
  * same way, and a report with none set has none; the replay capsule
  * (ico_report_set_capsule) adds capsule/manifest.txt, inputs.txt and
  * status.txt, and capsule/anchor.ics stored while it fits the 24 MB bound
- * (a state said to be 30 MB is left out and named); issue 179's
+ * (a state said to be 30 MB is left out and named; a state held in memory
+ * only gives the manifest and the inputs, and the status says so); issue 179's
  * mark files (vu-zero-mark.txt, ahead-mark.txt, nodiscard-mark.txt) go in
  * byte for byte when they are there, and one not there has no entry.
  * argv[1]: a folder the test may write in (the build folder).
@@ -84,6 +85,11 @@ static int fakeCapsule(IcoReportCapsule *out)
     snprintf(out->manifest, sizeof out->manifest, "%s/capsule-a.txt", s_capDir);
     snprintf(out->inputs, sizeof out->inputs, "%s/capsule-a-inputs.txt", s_capDir);
     out->state_bytes = s_capMode == 1 ? sizeof kCapState - 1 : 30000000ull;
+    if (s_capMode == 3) {
+        /* the state in memory only: no path */
+        out->state[0] = '\0';
+        out->state_bytes = 0;
+    }
     snprintf(out->status, sizeof out->status, "the anchor of a stage change, stage 22\n");
     return 1;
 }
@@ -382,6 +388,29 @@ int main(int argc, char **argv)
             mz_free(txt);
         }
         mz_zip_reader_end(&z);
+    }
+
+    /* a report made by a crash: the capsule's state in memory only, so the
+       zip has the manifest and the inputs and the status says so */
+    {
+        size_t cgot = 0;
+        char *ctxt;
+
+        s_capMode = 3;
+        (void)ico_remove(zipPath);
+        name[0] = '\0';
+        CHECK(ico_report_write(&in, name, sizeof name) == 0);
+        snprintf(zipPath, sizeof zipPath, "%s/%s", dir, name);
+        memset(&z, 0, sizeof z);
+        CHECK(mz_zip_reader_init_file(&z, zipPath, 0));
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/anchor.ics", NULL, 0) < 0);
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/manifest.txt", NULL, 0) >= 0);
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/inputs.txt", NULL, 0) >= 0);
+        ctxt = mz_zip_reader_extract_file_to_heap(&z, "capsule/status.txt", &cgot, 0);
+        CHECK(ctxt != NULL && strstr(ctxt, "anchor.ics: not in this report") != NULL);
+        mz_free(ctxt);
+        mz_zip_reader_end(&z);
+        ico_report_set_capsule(NULL);
     }
 
     (void)ico_remove_tree(dir);

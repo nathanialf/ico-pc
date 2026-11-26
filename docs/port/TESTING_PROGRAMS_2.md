@@ -88,15 +88,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   after an anchor skipped and counted, a card save not; a save outranks a waiting stage change; a
   trigger whose conditions never hold dropped after its 1800 polls; save states off forget a
   trigger; the manifest's identity, anchor, cost, every simulation key, the recording's header and
-  the replay's `[dev]` line with the load tick 200, and its cut (`capsule`).
+  the replay's `[dev]` line with the load tick 200, and its cut; the 10 s line's clause (none,
+  three anchors' count, total, longest and stage and the bytes held, none again) (`capsule`).
+- `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
+  connected and read through libpad exactly where they say, off at an `off` line and before the
+  first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
 - `input_record_test.c`, its anchor case (`input_record`): the replay capsule's inputs with the
   recording on and off, loaded as a pad script, give the session's value at every tick from the
   anchor on; the first line is the anchor's tick, also where the pad did not change; a newer
   anchor ends the one before; a state's load ends it with its comment; the recording itself is as
-  without an anchor.
+  without an anchor; the second port (present, gone, back, a value change) read back as the
+  script's port 1 at every tick from the anchor on, and no `p1` line in the recording.
 - `report_test.c`, its capsule case (`report`): the capsule's manifest, inputs and state (stored)
   byte for byte and a status saying the state is in the zip; a state said to be 30 MB left out
-  and named in the status.
+  and named in the status; a state held in memory only (a crash's report): the manifest and the
+  inputs, and a status saying so.
+- `share_report_test.c`, its capsule case (`share_report`): the newest capsule set's manifest and
+  inputs after a full list, its state only once it is there, none without a capsule.
 - `game_journal_test.c`: the game journal ([GAME_JOURNAL.md](GAME_JOURNAL.md)), CPU only, the
   game's side (`game_journal_live.c`) compiled in with the game stubbed: every line in the reader's
   `game: <event>: tick T, stage S` form; the values block at the first tick, again at a stage change

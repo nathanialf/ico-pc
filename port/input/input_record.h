@@ -97,6 +97,14 @@ typedef struct IcoInputAnchorStatus {
 } IcoInputAnchorStatus;
 
 void ico_input_record_anchor_status(IcoInputAnchorStatus *out);
+/* The second port, into the anchor's file only (the recording's own format
+   is port 0's): present 0 when port 1 is not connected at the tick (f
+   NULL), else its read (f) or, from port 0's read, only that it is there
+   (f NULL).  Lines "p1 <tick> <buttons-hex> lx ly rx ry" when the value or
+   the connection changes, "p1 <tick> off" when it goes, the first at the
+   anchor's tick or the first tick read after it (pad_script.h reads them
+   back as port 1).  No I/O until the tick ends. */
+void ico_input_record_sample_port1(unsigned int tick, int present, const IcoPadFrame *f);
 /* The recording's header as ico_input_record_open was given it ("" none). */
 const char *ico_input_record_header(void);
 

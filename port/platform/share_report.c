@@ -201,3 +201,40 @@ void ico_share_report_names(const IcoShareReport *r, char *out, size_t size)
         n += (size_t)k;
     }
 }
+
+int ico_share_report_add_capsule(IcoShareReport *out, const char *states_dir)
+{
+    static const char *const kParts[3] = {".txt", "-inputs.txt", ".ics"};
+    Newest n;
+    char name[32];
+    const char *b;
+    int i, before = out->count;
+
+    if (states_dir == NULL || states_dir[0] == '\0') {
+        return 0;
+    }
+    memset(&n, 0, sizeof(n));
+    n.prefix = "capsule-";
+    n.suffix = ".txt";
+    if (ico_dir_walk(states_dir, 0, newest_visit, &n) < 0 || !n.found) {
+        return 0;
+    }
+    b = base_name(n.path);
+    if (b[8] != 'a' && b[8] != 'b') {
+        return 0;
+    }
+    /* the set's three files; its .ics only when a report in that session
+       wrote it (state_host.c removes a set's .ics when the set is reused) */
+    for (i = 0; i < 3; i++) {
+        char path[ICO_SHARE_REPORT_PATH];
+        int k;
+
+        snprintf(name, sizeof(name), "capsule-%c%s", b[8], kParts[i]);
+        k = snprintf(path, sizeof(path), "%s/%s", states_dir, name);
+        if (out->count < ICO_SHARE_REPORT_SLOTS && k > 0 && (size_t)k < sizeof(path) &&
+            ico_path_kind(path, NULL, NULL) == 0) {
+            snprintf(out->path[out->count++], ICO_SHARE_REPORT_PATH, "%s", path);
+        }
+    }
+    return out->count - before;
+}
