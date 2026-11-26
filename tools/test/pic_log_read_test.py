@@ -131,7 +131,11 @@ def main():
                 bad += 1
                 print("pic_log_read_test: %s: exit %d, stderr: %s" % (inp, q.returncode,
                                                                       q.stderr.strip()))
+            # section 8 alone: to the next section's header (later sections read other files)
             sec = q.stdout[q.stdout.find("== 8. pictures"):]
+            nxt = sec.find("\n== ", 1)
+            if nxt >= 0:
+                sec = sec[:nxt + 1]
             outs.append(sec)
             for fact in FACTS:
                 if fact not in sec:
