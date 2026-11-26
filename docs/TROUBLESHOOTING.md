@@ -1103,8 +1103,10 @@ written, no report is made.
 **The game stutters on a phone with an Arm Mali graphics chip** (the boat
 in the opening, for one). On Android phones and tablets with an Arm Mali
 graphics chip the game hands the chip one picture at a time, the next one
-only once it has finished the one before; other phones keep handing it the
-next picture early. On a Mali-G52, a faster way of drawing the scenery
+only once it has finished the one before, where the phone's graphics
+driver can tell the game when a picture is finished. A Mali whose driver
+cannot tell, and other phones, keep handing the chip the next picture
+early. On a Mali-G52, a faster way of drawing the scenery
 that was in use when the game closed by itself soon after it started
 there is off. What made the game close is not known yet. If the game still stutters or closes,
 send the newest `report-` zip from `logs` (or `ico-pc.log`) with a
