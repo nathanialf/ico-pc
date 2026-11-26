@@ -483,6 +483,30 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     `rd: VU zero-area cull: off for the run: the GPU's answer differs from the CPU's` logged and
     the stats line off.
   - No device: SKIP.
+- `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
+  ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
+  - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the
+    window's sums; no verdict out of play, over two stages, under 30 replays with the test or under
+    three quarters of the window's, without GPU times or list-0 draws timed, with the test left out;
+    each side of the margins (10.01, 9.99, 5.01 and 4.99 times);
+  - issue 230's bridge block (3.02 ms, 6 hidden, 0.83 + 1.01 ms of GPU and 1.91 ms of walk over 515
+    draws): left out at the second window, the line and the 10 s state word for word;
+  - many hidden draws: the elevator's best block (2.85 ms, 56 hidden) 100 times, still on; 56 hidden
+    for 0.4 ms pays;
+  - no flapping: 200 windows alternating costly and paying, and costly and even, no change; costly,
+    not measured, costly: left out (the row counts measured windows); 20000 random windows of one
+    stage: at most two changes in any 21 in a row;
+  - measured again after 18 windows of play (a pause's not counted), a pause in the measure
+    window, still costly or even there: left out again with no line; paying: back on, its line;
+  - another stage: back on at once with its line, judged as the new stage's first; the stage
+    before again from 0; a window over two stages or a cutscene of another stage: back on;
+  - windows outside the rule change nothing; the state text empty before any window.
+- `rd_vis_test.c`'s `pay` case (`rd_vis`): under the default `full`, two blocks of the bridge's
+  numbers through the renderer's own window (`rd__occ_pay_add`, `rd__occ_pay_block`) leave the test
+  out in stage 22 (the line logged, the 10 s state and the report's words); a replay of stage 22
+  then runs no occlusion work (every count and time 0, the record's bit clear) and its shadow and
+  reasons are the frustum mode's byte for byte; stage 23 runs the test; the test's hook
+  (`rd__occ_pay_set_forced`) both ways.
 - `rd_ab_test.c` (`rd_ab`; `rd_ab.cmake`, CPU): the in-play judge
   ([PIPELINES.md](PIPELINES.md#the-zero-area-cull-timed-in-play)) over made-up streams of replays
   whose GPU times come back two or three replays later, each span from its arm:

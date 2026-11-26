@@ -62,6 +62,14 @@
  *             alpha plan's range); the budget (none, one triangle); a
  *             wall whose texture is not uploaded yet (dirty) proven opaque
  *             by the scan the upload will make, a cut-out one not.
+ *   pay       the occlusion test left out where it does not pay
+ *             (rd_occ_pay.h) under the default mode full: two blocks of
+ *             issue 230's bridge numbers through the renderer's window
+ *             leave it out in stage 22 (the 10 s state, the report's
+ *             words); a replay of stage 22 then does no occlusion work
+ *             (every count and time 0) and its shadow and reasons are the
+ *             frustum mode's byte for byte; stage 23 runs it again; the
+ *             test's hook both ways.
  *   msaa      the MSAA epoch (rd__vis_msaa_may_close; rd__vis_set_msaa):
  *             the state's test on its own (DATE on; a texture of SCENE's
  *             depth; SCENE's colour with another depth, SCENE's depth with
@@ -77,6 +85,7 @@
 #include <string.h>
 
 #include "rd_mesh.h"
+#include "rd_occ_pay.h"
 #include "rd_replay.h"
 #include "rd_vis.h"
 #include "shader_consts.h"
@@ -1614,6 +1623,187 @@ static void checkHizFrame(void)
     rd__frame_free(&f);
 }
 
+/* The occlusion test left out where it does not pay (rd_occ_pay.h), on a
+ * recorded frame under the default mode full (no [dev] cull, not a tiler):
+ * a wall, a box behind it, one in front and one left of the frame.  With
+ * the test on the box behind is a NOP.  Two blocks' windows of the
+ * bridge's numbers (issue 230: 3.02 ms, 6 hidden) through the renderer's
+ * own window (rd__occ_pay_add, rd__occ_pay_block, as rd_perf.c feeds it):
+ * left out in stage 22, the 10 s state and the report's words say so.
+ * Then a replay of stage 22 runs no occlusion work at all (every hiz count
+ * and time 0, the record's bit clear) and its shadow is the frustum mode's
+ * byte for byte, so its picture is the frustum mode's, which rd_cull_ab
+ * proves equal to every draw replayed and to the test's; a replay of stage
+ * 23 runs the test again; the test's hook overrides both ways. */
+static void checkPayOff(void)
+{
+    const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+    const uint32_t wall = makeWall(1800, 1830, 2300, 2260, 1000.0f, 0.0f, "pay wall");
+    const float bLo[3] = {1850, 1870, 400}, bHi[3] = {1900, 1920, 500};
+    const float fLo[3] = {1850, 1870, 1100}, fHi[3] = {1900, 1920, 1200};
+    const float lLo[3] = {1000, 2000, 1}, lHi[3] = {1100, 2100, 2};
+    const uint32_t behind = makeMesh(3, bLo, bHi, "pay behind");
+    const uint32_t front = makeMesh(3, fLo, fHi, "pay front");
+    const uint32_t left = makeMesh(3, lLo, lHi, "pay left");
+    CHECK(wall && behind && front && left, "pay: meshes made");
+    const bool alphaPlan = g_rd.profile.alphaPlan, tiler = g_rd.profile.tiler;
+    g_rd.profile.alphaPlan = true;
+    g_rd.profile.tiler = false;
+    static RdFrame f;
+    memset(&f, 0, sizeof(f));
+    rd__reset_state_block(&f.startState);
+    f.number = 11;
+    pushTarget(&f, 0, scene);
+    rd__st_test(&f, 0, RD_TEST_Z_GEQUAL);
+    pushVu(&f, 0, RDC_MESH, wall, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    const uint32_t iWall = f.lists[0].count - 1;
+    pushVu(&f, 0, RDC_MESH, behind, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    const uint32_t iBehind = f.lists[0].count - 1;
+    pushVu(&f, 0, RDC_MESH, front, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    const uint32_t iFront = f.lists[0].count - 1;
+    pushVu(&f, 0, RDC_MESH, left, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    const uint32_t iLeft = f.lists[0].count - 1;
+    f.closed = 1;
+    const uint8_t all = RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE;
+
+    /* the default: full, under the rule, the test on */
+    setEnvVar("ICO_RD_CULL", NULL);
+    rd__vis_set_mode(-1);
+    rd__vis_init();
+    rd__occ_pay_set_forced(-1);
+    rd_occ_pay_play(1);
+    g_rdPerf.abStage = 22;
+    CHECK(rd__vis_mode() == RD_VIS_FULL, "pay: the default mode full (%d)", rd__vis_mode());
+    const RdFrame *s = rd__vis_frame(&f, 0);
+    RdVisCounts vc;
+    rd__vis_counts(&vc);
+    CHECK(s != &f && s->lists[0].cmds[iBehind].type == RDC_NOP &&
+              s->lists[0].cmds[iLeft].type == RDC_NOP && s->lists[0].cmds[iWall].type == RDC_MESH &&
+              s->lists[0].cmds[iFront].type == RDC_MESH,
+          "pay: on: the box behind and the one left skipped");
+    CHECK(vc.occluded == 1u && vc.frustum == 1u && vc.hizTested > 0u && vc.list0Draws == 4u &&
+              vc.list0Kept == 2u && g_rdPerf.occPay == all && g_rdPerf.occList0Kept == 2u,
+          "pay: on: %u occluded, %u frustum, %u tested, list 0 %u of %u drawn, bits %u",
+          vc.occluded, vc.frustum, vc.hizTested, vc.list0Kept, vc.list0Draws,
+          (unsigned)g_rdPerf.occPay);
+
+    /* the frustum mode's shadow: the reference */
+    rd__vis_set_mode(RD_VIS_FRUSTUM);
+    s = rd__vis_frame(&f, 0);
+    const uint32_t n = s->lists[0].count;
+    RdCmd *ref = malloc((size_t)n * sizeof(RdCmd));
+    uint32_t refWhy[RD_VIS_WHY_COUNT];
+    rd__vis_why(refWhy);
+    CHECK(ref != NULL && s != &f, "pay: the frustum mode's shadow");
+    if (!ref || s == &f) {
+        free(ref);
+        rd__frame_free(&f);
+        return;
+    }
+    memcpy(ref, s->lists[0].cmds, (size_t)n * sizeof(RdCmd));
+    CHECK(g_rdPerf.occPay == RD_OCC_PAY_REC_PLAY, "pay: frustum set by hand: not under the rule");
+    rd__vis_set_mode(-1);
+    rd__vis_init();
+
+    /* two blocks of the bridge's numbers through the renderer's window */
+    RdPerfRecord r;
+    memset(&r, 0, sizeof(r));
+    r.occPay = all;
+    r.abStage = 22;
+    r.cullHizMs = 3.02;
+    r.cullOccluded = 6;
+    r.gpuValid = 1;
+    r.gpuListMs[0] = 0.83;
+    r.gpuPrepassMs = 1.01;
+    r.occList0Kept = 515;
+    r.walkListMs[0] = 1.91;
+    char text[1024];
+    size_t at = 0;
+    for (int i = 0; i < 100; i++) {
+        rd__occ_pay_add(&r);
+    }
+    rd__occ_pay_block(text, sizeof(text), &at);
+    CHECK(at > 0 &&
+              strstr(text, "; occlusion test: on in stage 22 (last measured 3.02 ms") == text &&
+              rd__occ_pay_runs(22, true),
+          "pay: the first block: still on: %s", text);
+    for (int i = 0; i < 100; i++) {
+        rd__occ_pay_add(&r);
+    }
+    at = 0;
+    rd__occ_pay_block(text, sizeof(text), &at);
+    CHECK(strstr(text, "; occlusion test: left out in stage 22 (last measured 3.02 ms") == text,
+          "pay: the second block: left out: %s", text);
+    CHECK(!rd__occ_pay_runs(22, true) && rd__occ_pay_runs(23, true) && rd__occ_pay_runs(22, false),
+          "pay: left out in stage 22 alone, and only under the rule");
+    CHECK(strstr(rd__occ_pay_last_line(),
+                 "cull: the occlusion test left out in stage 22: it cost "
+                 "more than 10 times what it saved in 2 windows of play "
+                 "in a row; in the last it took 3.02 ms") == rd__occ_pay_last_line(),
+          "pay: the line logged: %s", rd__occ_pay_last_line());
+    CHECK(strcmp(rd__occ_pay_key_text(), " (the occlusion test measured in play over 2 windows: "
+                                         "left out 1, back on 0; now left out in stage 22)") == 0,
+          "pay: the report's words: %s", rd__occ_pay_key_text());
+    printf("  pay: the 10 s state%s; the report: cull full%s\n", text, rd__occ_pay_key_text());
+
+    /* a replay of stage 22: no occlusion work, the frustum mode's shadow */
+    s = rd__vis_frame(&f, 0);
+    rd__vis_counts(&vc);
+    uint32_t why[RD_VIS_WHY_COUNT], hz[RD_VIS_HZ_COUNT], hzSum = 0;
+    rd__vis_why(why);
+    rd__vis_hiz_why(hz);
+    for (int k = 0; k < RD_VIS_HZ_COUNT; k++) {
+        hzSum += hz[k];
+    }
+    CHECK(s != &f && s->lists[0].count == n &&
+              memcmp(s->lists[0].cmds, ref, (size_t)n * sizeof(RdCmd)) == 0 &&
+              memcmp(why, refWhy, sizeof(why)) == 0,
+          "pay: left out: the shadow and the reasons are the frustum mode's byte for byte");
+    CHECK(vc.occluded == 0u && vc.frustum == 1u && vc.hizTris == 0u && vc.hizCells == 0u &&
+              vc.hizTested == 0u && vc.hizResets == 0u && vc.hizVerts == 0u &&
+              vc.hizCacheDraws == 0u && vc.hizMs == 0.0 && vc.hizCollectMs == 0.0 &&
+              vc.hizSettleMs == 0.0 && hzSum == 0u && g_rdPerf.cullHizMs == 0.0 &&
+              g_rdPerf.cullOccluded == 0u,
+          "pay: left out: no occlusion work (%u occluded, %u tested, %u triangles, %.3f ms, %u "
+          "reasons)",
+          vc.occluded, vc.hizTested, vc.hizTris, vc.hizMs, hzSum);
+    CHECK(g_rdPerf.occPay == (RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE) &&
+              g_rdPerf.occList0Kept == 3u && f.lists[0].cmds[iBehind].type == RDC_MESH,
+          "pay: left out: the record's bits %u, list 0 %u drawn", (unsigned)g_rdPerf.occPay,
+          g_rdPerf.occList0Kept);
+    /* stage 23: the test again */
+    g_rdPerf.abStage = 23;
+    s = rd__vis_frame(&f, 0);
+    rd__vis_counts(&vc);
+    CHECK(vc.occluded == 1u && s->lists[0].cmds[iBehind].type == RDC_NOP && g_rdPerf.occPay == all,
+          "pay: another stage: the test runs (%u occluded)", vc.occluded);
+    /* the test's hook: on in stage 22, off under a mode set by hand */
+    g_rdPerf.abStage = 22;
+    rd__occ_pay_set_forced(1);
+    s = rd__vis_frame(&f, 0);
+    rd__vis_counts(&vc);
+    CHECK(vc.occluded == 1u, "pay: the hook on: the test runs in stage 22");
+    rd__occ_pay_set_forced(0);
+    rd__vis_set_mode(RD_VIS_FULL);
+    s = rd__vis_frame(&f, 0);
+    rd__vis_counts(&vc);
+    CHECK(vc.occluded == 0u && vc.hizTested == 0u && vc.frustum == 1u,
+          "pay: the hook off: no test under full set by hand");
+    printf("  pay: left out in stage 22: 0 occluded, 0 tested, the frustum mode's shadow; stage "
+           "23: %u occluded\n",
+           1u);
+
+    rd__occ_pay_set_forced(-1);
+    rd_occ_pay_play(0);
+    g_rdPerf.abStage = 0;
+    rd__vis_set_mode(-1);
+    g_rd.profile.tiler = tiler;
+    rd__vis_init();
+    g_rd.profile.alphaPlan = alphaPlan;
+    free(ref);
+    rd__frame_free(&f);
+}
+
 /* A mesh of two batches (the first in view, the second left of the frame)
  * drawn by batch ranges: the stream's box reaches the frame, the second
  * batch's own box does not, so a draw of it alone is skipped (SKIP_RANGE),
@@ -2125,6 +2315,7 @@ int main(void)
     checkFrame();
     checkRange();
     checkHizFrame();
+    checkPayOff();
     checkHizPendingTexture();
     checkHizNone();
     checkMsaaEpoch();

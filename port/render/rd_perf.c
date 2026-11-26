@@ -47,6 +47,7 @@
 #include "rd_no_volume.h"
 #include "rd_shot_late.h"
 #include "rd_stencil_selftest.h"
+#include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_vis.h"
 #include "rd_vu_skin_check.h"
 
@@ -320,6 +321,7 @@ bool rd_perf_pop(RdPerfRecord *out)
     }
     s_fusePairs += s_queue[s_head].vuFusePairs;
     rd_perf_cull_add(&s_cull, &s_queue[s_head]);
+    rd__occ_pay_add(&s_queue[s_head]); /* the occlusion test's window (rd_occ_pay.h) */
     for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
         s_besideNoFacing[k] += s_queue[s_head].vuBesideNoFacing[k];
     }
@@ -624,6 +626,9 @@ const char *rd_perf_backend_text(void)
         const int k = snprintf(s_text + at, sizeof(s_text) - at, "%s", cull);
         at += k > 0 && (size_t)k < sizeof(s_text) - at ? (size_t)k : 0;
     }
+    /* the block is the occlusion test's window: its decision and state
+       ("; occlusion test: on in stage 22 (...)"; rd_occ_pay.h) */
+    rd__occ_pay_block(s_text, sizeof(s_text), &at);
     uint64_t noFacing = 0;
     for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
         noFacing += s_besideNoFacing[k];
