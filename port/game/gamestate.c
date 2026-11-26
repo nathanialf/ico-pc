@@ -449,17 +449,16 @@ static void knock_watch(void)
     }
 }
 
-static void gs_tick(void);
-
-void ico_gs_tick(void)
+/* the game journal's game side after this tick's snapshot and signals
+   (the program only) */
+static void journal_tick(void)
 {
-    gs_tick();
 #ifdef ICO_GS_LIVE
     ico_journal_live_tick();
 #endif
 }
 
-static void gs_tick(void)
+void ico_gs_tick(void)
 {
     int i;
     int demo_skipped;
@@ -506,6 +505,7 @@ static void gs_tick(void)
 
     if (!s_snap.valid) {
         s_stage_entered = 0;
+        journal_tick();
         return;
     }
     knock_watch();
@@ -603,6 +603,7 @@ static void gs_tick(void)
     s_enemies += (unsigned int)s_count[ICO_GS_EV_ENEMY_KILLED];
     s_game_overs += (unsigned int)s_count[ICO_GS_EV_GAME_OVER];
     s_saves += (unsigned int)s_count[ICO_GS_EV_SAVE_DONE];
+    journal_tick();
 }
 
 unsigned int ico_gs_ticks(void)
