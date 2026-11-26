@@ -1497,8 +1497,14 @@ that made it:
     0's sp is left as it is; a word of frame i that its function never loads is left only when
     frames 0 to i all have, from their paused calls' returns on, the form `ico_frames_quiet_after`
     checks word by word (state_frames.h: no call, no tail call, no access of the stack outside
-    their own frames, their frames' addresses never leaving them, nothing the form does not name),
-    and refused otherwise; a
+    their own frames, no load or store through any register but sp and x29, a return only with
+    sp, x29 and x30 restored from the frame record, their frames' addresses never leaving them,
+    nothing the form does not name), and refused otherwise. A
+    register loaded from a frame record's x29 is a frame address, and so is one made from sp or
+    x29; handing one to a call in any of x0-x28 lets the frame's address leave it. The comment at
+    the rule (state_xbuild.c `pl_word`) lists every way an instruction can reach the word and
+    what refuses each, and the assumptions left (minicoro's switch, AAPCS64's frame layout, no
+    read below sp or of a dead frame, no other thread reading a paused stack); a
     branch out of a function with its frame set (a cold part) and a write of x29 after the setup
     other than its reload from the record refuse the frame; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
     word of the control page refuse. The restore checks each place holds its old word and sets

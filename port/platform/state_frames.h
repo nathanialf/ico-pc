@@ -66,18 +66,21 @@
  * x19-x28.
  *
  * A dead frame word (ico_frames_slot_dead): no instruction of the
- * function can read it (its callee's loads of it, stack arguments above the
- * callee's CFA, are ico_frames_reads_above's: state_xbuild.c asks both).  Its frame's address never leaves the function's
- * own loads and stores through sp and x29: a register made from sp or x29
- * (MOV, ADD/SUB #imm) may only be compared (CMP, CMN, TST, CCMP) or
- * copied, never stored, used as a base, handed to a call, a branch out or
- * a return in x0-x8, or read otherwise; and no load through sp or x29 at a
- * known offset covers its 8 bytes, and none at an unknown one exists.  Its
- * callers hold no pointer to it either (C has none to a callee's frame),
- * and a frame record walk reads records only.  A branch that leaves the
- * function with its frame set (a cold part that comes back: no path through
- * it would be seen) is refused (ICO_FR_OUT), and so is a write of x29 after
- * the setup other than its reload from the record's slot (ICO_FR_FP).
+ * function can read it (what other functions may read is the form's:
+ * state_xbuild.c asks slot_dead and ico_frames_quiet_after).  Its frame's
+ * address never leaves the function's own loads and stores through sp and
+ * x29: a register made from sp or x29 (MOV, ADD/SUB #imm), or loaded from
+ * the frame record's x29 slot (the caller's frame pointer), may only be
+ * compared (CMP, CMN, TST, CCMP) or copied, never stored, used as a base,
+ * handed to a call in any of x0-x28 (a callee may read every register it
+ * is handed, not only its arguments), to a branch out or a return in
+ * x0-x8, or read otherwise; and no load through sp or x29 at a known
+ * offset covers its 8 bytes, and none at an unknown one exists.  Its
+ * callers hold no pointer to it either (C has none to a callee's frame).
+ * A branch that leaves the function with its frame set (a cold part that
+ * comes back: no path through it would be seen) is refused (ICO_FR_OUT),
+ * and so is a write of x29 after the setup other than its reload from the
+ * record's slot (ICO_FR_FP).
  *
  * tools/code_hash_a64.py has the function analysis in Python (FrFn,
  * fr_sources, fr_slot_dead); the corpus' frame, sources and dead lines
@@ -183,24 +186,29 @@ int ico_frames_reg_sources(const IcoFrameFn *f, size_t k, unsigned reg, IcoRegSr
    by word, the first other one refusing:
      1. NOP or BTI;
      2. a B, B.cond, CBZ or TBZ to a word inside the function;
-     3. RET;
+     3. RET, with sp back at the CFA and x29 and x30 reloaded from the
+        frame record on every path to it (so the caller resumes with the sp,
+        x29 and return address it paused with);
      4. a load or store with an immediate offset through sp, or through x29
         (never after x29's reload: ico_frames_fn_init refuses that), whose
         bytes lie inside the frame as it is set at that word (between sp and
         the CFA), moving sp only up (an epilogue's pop);
-     5. a load or store with an immediate or register offset through any
-        other register;
-     6. data processing (immediate, register, SIMD and floating point) that
+     5. data processing (immediate, register, SIMD and floating point) that
         neither reads nor writes sp or x29, or an ADD/SUB of sp from sp or
         x29 that moves sp up (the epilogue);
    and the function's frame address never leaves it (no register made from
-   sp or x29 is stored, passed or used as a base; no access of its frame at
-   an offset not known).  Everything else refuses: a call (BL, BLR), a
-   branch out of the function (a tail call), BR, an exception or system
-   word, a PAC hint, an exclusive, ordered or atomic access, an access of
-   the stack outside the frame.  So once resumed the function runs only its
-   own code and reaches only its own frame and memory through other
-   registers.  1 when it has the form (*at 0), 0 (*at the first word that
+   sp or x29, or loaded from its frame record's x29, is stored, passed or
+   used as a base; no access of its frame at an offset not known).
+   Everything else refuses: a call (BL, BLR), a branch out of the function
+   (a tail call), BR, an exception or system word, a PAC hint, an
+   exclusive, ordered or atomic access, an access of the stack outside the
+   frame, and any load or store through a register other than sp and x29
+   (whatever that register holds: a frame pointer loaded from a record, a
+   frame address kept in x19-x28 by a caller, minicoro's x10, which holds
+   the stack pointer after the switch, or a pointer read from memory that
+   an earlier function may have made from its own frame).  So once resumed
+   the function runs only its own code and touches memory only inside its
+   own frame.  1 when it has the form (*at 0), 0 (*at the first word that
    is not), -1 no memory.  tools/code_hash_a64.py fr_quiet_after. */
 int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at);
 
