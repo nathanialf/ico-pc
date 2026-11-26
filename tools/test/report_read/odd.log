@@ -1,0 +1,20 @@
+a line no part of the port writes
+ico_pc: version
+ico_pc: summary: nothing in its usual form
+ico_pc: heartbeat soon | vsync ?
+window: 12 presents and nothing else
+window: 10 presents, 0 movie presents and 10 game frames (10 frame numbers) in 10.0 s: 1.0 presented fps, 1.0 game fps; 20 vsyncs (2.0 Hz simulated)
+window: perf scene: a scene in no known form, 10 pictures (0 keep frames): 1.0 of 60.0 fps (the game 1.0 of 25.0), GPU-bound; the GPU's work x ms a picture
+window: per second (the timed pictures' medians: GPU span ms, VU triangles, reduction ms, present pass ms; then the longest present interval ms): ?: 1/2/3 a/b/c/d/e -/-/-/-/- 5.0/1.0k/0.1/0.1/- | 7 no colon here
+window: per second (cut short
+window: 3 replays: CPU x ms (max y): nothing
+window: stall: a present of many ms
+window: stall: something 10x10 nine ms against the block's median ms
+window: stalls by what coincided: 1 in the block, 0 of them hangs and 1 other; all 1 by class: a word without a number,
+window: worst second of the block: no rate
+ico_pc: CRASH: SIGSEGV
+ico_pc: WATCHDOG: the game thread made no progress for 30 s (fixture words)
+rd: discard-free twins: trying them
+rd: discard-free twins: on (self-test: fixture words)
+game:
+gameplay:

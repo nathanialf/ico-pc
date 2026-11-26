@@ -159,6 +159,7 @@ gallery_sweep 0.03
 game_data_range 0.02
 game_data_ranges_binary 0.10
 game_data_ranges_selftest 0.04
+game_journal 0.30  # estimate: a CPU-only unit test, 0.03 s locally (200000 cost ticks), as yorda_look (GAMELOG)
 gltf 0.13
 gpu_driver 0.13
 gpu_hang 0.01
@@ -1009,6 +1010,7 @@ region_literals_check 7.58
 region_literals_selftest 0.19
 region_select 0.02
 report 0.04
+report_read 0.25  # estimate: python over four small fixture reports, 0.20 s here (not run on CI yet)
 rhi_adapter_match 0.01
 rhi_d3d11_shader_plan 0.68
 rhi_d3d12_plan 0.08

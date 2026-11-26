@@ -1241,6 +1241,7 @@ the newest file in logs that starts with report-" and name it (`port/platform/di
 | `last-run.txt`, `last-run-previous.txt` | where this run is and where the run before was, when there are ([the last-run file](#the-last-run-file)) |
 | `vu-zero-mark.txt`, `ahead-mark.txt`, `nodiscard-mark.txt` | issue 179's attempts' marks on the install, each when there is one (an rc build's Share a bug report sends them too, `share_report.c`) |
 | `scene-ledger.txt` | what the last stages held and left out of their pictures, when there is one ([SCENE_LEDGER.md](SCENE_LEDGER.md)) |
+| `game-journal.txt` | the gameplay values in effect and the game journal's last 160 lines ([GAME_JOURNAL.md](GAME_JOURNAL.md#the-report)) |
 | `exit-info.txt`, `exit-trace-<ms>.txt` or `.pb` | how the run before ended and Android's exit records read at this start; the newest trace Android kept with a record ([how the previous run ended](#how-the-previous-run-ended)) |
 | `system-log-previous.txt` | Android: the run before's own system log lines, read at this start when it did not end cleanly ([CRASH_LOGS.md](CRASH_LOGS.md#the-apps-own-system-log-lines-android)) |
 | `config.toml`, `ico-pc.ini` | the settings |
@@ -1258,6 +1259,10 @@ folder's order and byte order are not age), and removes the oldest. It lists the
 only on the normal paths (at start, after a lost device's or a failed start's report)
 (`port/platform/report.h`). The line `ico_pc: report: report-<stamp>.zip (N.N MB) in the logs folder (...)`
 names it and its size.
+
+The first read of a report is `tools/report_read.py` over the zip as attached: the run's identity
+against the issue form, how each run ended and the tables of time against load
+([REPORT_READING.md](REPORT_READING.md)).
 
 ### The summary line
 

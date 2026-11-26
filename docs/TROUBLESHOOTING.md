@@ -33,7 +33,11 @@ goes on with the date and time, ending in `.zip` (for example
 `report-20261016-142301.zip`). It holds the log, the log of the run
 before, your settings, a short summary and a list of what each of the
 last few areas you played contained and what was left out of its
-pictures, so it is the one file a problem report needs. On Android 11 and later it also says how Android
+pictures, so it is the one file a problem report needs. It also holds a
+diary of what happened in the game (each room entered, each time a Shadow
+carried Yorda off and how that ended, each fight, fall and save) and the
+game settings in force, so a report about how the game played says what
+happened without anyone having to ask. The same diary is in the log. On Android 11 and later it also says how Android
 ended the game the time before (for example, when the phone ran low on
 memory). The message the game shows names it. The five
 newest are kept. Whenever you report a problem, also say which disc you

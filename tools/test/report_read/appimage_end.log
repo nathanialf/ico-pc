@@ -1,0 +1,18 @@
+ico_pc: started 2026-11-27 10:00:00 in /games/ico
+ico_pc: AppImage /games/ico/ico-pc-linux-x86_64.AppImage; program folder /games/ico; a restart starts the AppImage again
+ico_pc: version v0.11.17 (commit v0.11.16-40-g0123456789)
+ico_pc: start: the AppImage's files noted for the exit: 6 mappings, 10.2 MB (the program and its libraries under /games/ico); they are read in on a helper thread once the window is up
+ico_pc: playing SCES-50760 (the European disc), boot file SCES_507.60
+ico_pc: summary: version v0.11.17 (commit v0.11.16-40-g0123456789); Linux x64; GPU AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0, version 26.2.0); Vulkan; Custom preset, resolution window, aspect 16:10, framerate 50; window mode borderless; blend fixed-function
+game: stage change: stage 3 to stage 4 at Main tick 900
+game: capture: stage 4, Main tick 1200, by a shadow (fixture words)
+game: capture: stage 4, Main tick 1800, by a shadow (fixture words)
+gameplay: shadow speed original (x1.00)
+ico_pc: heartbeat 60.0 s | vsync 3000, tick 1500, stage 4 (sys5 0 sys6 0 sys7 238 sys8 238), fade 0, mpeg 0/0
+window: 500 presents, 0 movie presents and 250 game frames (250 frame numbers) in 10.0 s: 50.0 presented fps, 25.0 game fps; 500 vsyncs (50.0 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); framerate 50, present fifo (images: 3, in use 0), display 60.00 Hz (0.833 presents a refresh), window 1280x800; step late max 2.0 ms
+window: perf scene: stage 4 play (st19a (UNDERGROUND)), 500 pictures (0 keep frames): 50.0 of 60.0 fps (the game 25.0 of 25.0), bound by waits elsewhere; the GPU's work 9.0 ms a picture of the 20.0 ms between presents (45 %); the render thread's own CPU 5.0 ms (walk 2.0, uploads 1.0, binds 0.1, interpolation 1.5), its waits for the GPU 0.1 ms; the game step's CPU 2.0 ms of its 40.0 ms tick
+window: per second (the timed pictures' medians: GPU span ms, VU triangles, reduction ms, present pass ms; then the longest present interval ms): 4: 9.0/12.0k/0.30/0.10/21 9.1/12.2k/0.30/0.10/22 9.0/12.1k/0.30/0.10/21
+window: worst second of the block: 50 pictures for 25 game frames (2.00 a tick; 100 % of the 50.0 a second in force; 10 whole seconds judged), from 0.0 s into the block
+ico_pc: exit: the quit came from the title's Quit to desktop
+audio: SDL output closed (on the device's clock: 1000 callbacks, 480000 frames, 0 callbacks late)
+ico_pc: the end: the AppImage's files could not be read while the game was closing (most likely its mount was ended from outside; at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: the title's Quit to desktop); the saves, save states, achievements and settings were written before it, the graphics pipeline cache's update may be missing: not a crash, no crash report

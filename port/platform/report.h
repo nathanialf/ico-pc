@@ -43,6 +43,11 @@
  *                            Android, the app's own system log lines);
  *   slow-<stamp>.zip         this run's slow-scene dump, when one was
  *                            written (stored as it is);
+ *   game-journal.txt         what happened in the game (captures, fights,
+ *                            falls, stages, saves) and the gameplay values
+ *                            in effect, when the journal set its text
+ *                            (ico_report_set_journal; port/game/
+ *                            game_journal.h);
  *   scene-ledger.txt         what each of the last stages played contained
  *                            and what was left out of its pictures, and the
  *                            stage in play so far (the window's renderer
@@ -83,6 +88,10 @@ void ico_report_set_version_text(const char *text);
    needs): fn writes at most cap - 1 bytes into out and returns the length;
    NULL leaves the entry out.  A build without the renderer sets none. */
 void ico_report_set_ledger(size_t (*fn)(char *out, size_t cap));
+/* The game journal's text for game-journal.txt (port/game/game_journal.h
+   ico_journal_report_text: static data and snprintf only); NULL leaves the
+   entry out. */
+void ico_report_set_journal(size_t (*fn)(char *out, size_t cap));
 /* How the run before ended (exit_info.h, issue 215): the verdict for
    report.txt's head ("the previous run ended: ..."; copied, cut to 1023
    bytes) and the newest exit trace's file name in the logs folder (copied;

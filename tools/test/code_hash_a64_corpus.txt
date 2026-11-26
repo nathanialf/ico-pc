@@ -2292,7 +2292,8 @@ carriedout c_cold 0 1
 # makes them, and "above NAME AT R" (whether it may read the 8 bytes at its CFA + AT,
 # its caller's frame: stack arguments); code_hash_corpus_test checks the C twin gives
 # the same; "stored NAME OFF R" (a word of it after its setup may store into CFA -
-# OFF) and "tails NAME N AT:KIND:DISP..." (its tail calls) likewise.
+# OFF) and "tails NAME N AT:KIND:DISP..." (its tail calls) likewise; "quiet NAME K R AT"
+# (from word K + 1 on, the form for leaving a word: R 1, or 0 and the first word AT outside it).
 fn ico_fiber_yield_v16 11d6f98
 w d10103ff a9017bfd f90013f5 a9034ff4 910043fd d53bd054 f9401688 f90007e8 d503201f 10ffb768 f90003e8 f94003e8
 w d63f0100 b40005a0 f9402009 f9404008 910003ea 5296352c 52800193 eb09015f 72afc78c 1a9f27eb eb0c011f 90ff8328
@@ -2346,6 +2347,14 @@ w a9bf7bfd 910003fd d50320ff f0ff81e0 911e2400 2a1f03e1 aa1e03e2 940b2116 a8c17b
 hash 1da3b0758cc79186 1da3b0758cc79186 1da3b0758cc79186
 frame subBirdBrainMain_a 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
 tails subBirdBrainMain_a 0
+quiet subBirdBrainMain_a 2a 0 2a
+quiet subBirdBrainMain_a 3df 0 3df
+quiet subBirdBrainMain_a 80d 0 80d
+quiet subBirdBrainMain_a c63 0 c63
+quiet subBirdBrainMain_a 63 0 63
+quiet subBirdBrainMain_a 41d 0 41d
+quiet subBirdBrainMain_a 84a 0 84a
+quiet subBirdBrainMain_a ca1 0 ca1
 sources subBirdBrainMain_a 2a 13 0 1 1:13:13
 sources subBirdBrainMain_a 2a 14 1 0
 sources subBirdBrainMain_a 2a 15 0 1 2:0:15
@@ -2433,6 +2442,14 @@ dead subBirdBrainMain_a 100 0
 dead subBirdBrainMain_a 7a8 0
 frame subBirdBrainMain_b 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
 tails subBirdBrainMain_b 0
+quiet subBirdBrainMain_b 2a 0 2a
+quiet subBirdBrainMain_b 3df 0 3df
+quiet subBirdBrainMain_b 80d 0 80d
+quiet subBirdBrainMain_b c63 0 c63
+quiet subBirdBrainMain_b 63 0 63
+quiet subBirdBrainMain_b 41d 0 41d
+quiet subBirdBrainMain_b 84a 0 84a
+quiet subBirdBrainMain_b ca1 0 ca1
 sources subBirdBrainMain_b 2a 13 0 1 1:13:13
 sources subBirdBrainMain_b 2a 14 1 0
 sources subBirdBrainMain_b 2a 15 0 1 2:0:15
@@ -2582,6 +2599,18 @@ frame c_br_table 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame c_cold 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame ico_fiber_yield_v16 0 0 40 30 30 0 8 10 20 0 0 0 0 0 0 0
 tails ico_fiber_yield_v16 0
+quiet ico_fiber_yield_v16 c 0 41
+quiet ico_fiber_yield_v16 2c 0 30
+quiet ico_fiber_yield_v16 30 0 5b
+quiet ico_fiber_yield_v16 41 0 44
+quiet ico_fiber_yield_v16 44 0 45
+quiet ico_fiber_yield_v16 45 0 4a
+quiet ico_fiber_yield_v16 4a 0 4f
+quiet ico_fiber_yield_v16 4f 0 55
+quiet ico_fiber_yield_v16 55 0 59
+quiet ico_fiber_yield_v16 59 0 5a
+quiet ico_fiber_yield_v16 5a 0 5b
+quiet ico_fiber_yield_v16 5b 1 0
 sources ico_fiber_yield_v16 c 13 0 1 2:0:13
 sources ico_fiber_yield_v16 c 14 0 1 3:5:6
 sources ico_fiber_yield_v16 c 15 0 1 2:0:15
@@ -2744,6 +2773,12 @@ stored ico_fiber_yield_v16 38 1
 stored ico_fiber_yield_v16 40 1
 frame ico_sched_sleep_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
 tails ico_sched_sleep_v16 0
+quiet ico_sched_sleep_v16 49 1 0
+quiet ico_sched_sleep_v16 50 0 59
+quiet ico_sched_sleep_v16 59 0 5b
+quiet ico_sched_sleep_v16 5b 0 5f
+quiet ico_sched_sleep_v16 5f 0 60
+quiet ico_sched_sleep_v16 60 1 0
 sources ico_sched_sleep_v16 49 13 1 0
 sources ico_sched_sleep_v16 49 14 0 1 2:0:14
 sources ico_sched_sleep_v16 49 15 0 1 2:0:15
@@ -2827,6 +2862,8 @@ stored ico_sched_sleep_v16 18 0
 stored ico_sched_sleep_v16 20 0
 frame ACTWait_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
 tails ACTWait_v16 0
+quiet ACTWait_v16 19 0 19
+quiet ACTWait_v16 1f 0 1f
 sources ACTWait_v16 19 13 2 0
 sources ACTWait_v16 19 14 0 1 2:0:14
 sources ACTWait_v16 19 15 0 1 2:0:15
@@ -2863,6 +2900,8 @@ stored ACTWait_v16 18 0
 stored ACTWait_v16 20 0
 frame iosThreadMain_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
 tails iosThreadMain_v16 1 13:1:144423
+quiet iosThreadMain_v16 4 0 a
+quiet iosThreadMain_v16 a 0 13
 sources iosThreadMain_v16 4 13 0 1 3:0:3
 sources iosThreadMain_v16 4 14 0 1 2:0:14
 sources iosThreadMain_v16 4 15 0 1 2:0:15
@@ -2898,6 +2937,9 @@ stored iosThreadMain_v16 18 0
 stored iosThreadMain_v16 20 0
 frame thread_main_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
 tails thread_main_v16 0
+quiet thread_main_v16 7 0 9
+quiet thread_main_v16 9 0 b
+quiet thread_main_v16 b 1 0
 sources thread_main_v16 7 13 0 1 3:0:3
 sources thread_main_v16 7 14 0 1 2:0:14
 sources thread_main_v16 7 15 0 1 2:0:15
@@ -2946,6 +2988,8 @@ stored thread_main_v16 18 0
 stored thread_main_v16 20 0
 frame mco_main_v16 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
 tails mco_main_v16 1 18:1:fffff728
+quiet mco_main_v16 6 0 10
+quiet mco_main_v16 10 0 18
 sources mco_main_v16 6 13 0 1 2:0:13
 sources mco_main_v16 6 14 0 1 3:0:3
 sources mco_main_v16 6 15 0 1 2:0:15
@@ -2985,6 +3029,7 @@ stored mco_main_v16 30 0
 frame ico_sched_signal_sema_v16 7 57 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame SleepThread_v16 0 0 10 10 10 0 0 0 0 0 0 0 0 0 0 0
 tails SleepThread_v16 1 9:1:b564c
+quiet SleepThread_v16 7 0 9
 sources SleepThread_v16 7 13 0 1 2:0:13
 sources SleepThread_v16 7 14 0 1 2:0:14
 sources SleepThread_v16 7 15 0 1 2:0:15

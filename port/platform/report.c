@@ -101,6 +101,17 @@ void ico_report_set_ledger(size_t (*fn)(char *out, size_t cap))
     s_ledger_fn = fn;
 }
 
+/* the game journal's text (ico_report_set_journal) and its buffer: the
+   values block and the journal's ring (port/game/game_journal.h
+   ICO_JN_RING lines of ICO_JN_RING_LINE bytes, 160 x 480) */
+static size_t (*volatile s_journal_fn)(char *out, size_t cap);
+static char s_journal[96 * 1024];
+
+void ico_report_set_journal(size_t (*fn)(char *out, size_t cap))
+{
+    s_journal_fn = fn;
+}
+
 void ico_report_set_version_text(const char *text)
 {
     snprintf(s_version_text, sizeof s_version_text, "%s", text != NULL ? text : "");
@@ -1005,6 +1016,17 @@ int ico_report_write(const IcoReportInputs *in, char *name, size_t name_size)
             if (n > 0) {
                 zip_add_mem("scene-ledger.txt", s_ledger,
                             n < sizeof s_ledger ? n : sizeof s_ledger - 1);
+            }
+        }
+    }
+    {
+        /* what happened in the game, and the values in effect */
+        size_t (*fn)(char *, size_t) = s_journal_fn;
+        if (fn != NULL) {
+            const size_t n = fn(s_journal, sizeof s_journal);
+            if (n > 0) {
+                zip_add_mem("game-journal.txt", s_journal,
+                            n < sizeof s_journal ? n : sizeof s_journal - 1);
             }
         }
     }
