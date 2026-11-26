@@ -1,0 +1,19 @@
+# The port's functions that the Android package gate's call graph reaches
+# (tools/state_legacy_table.py port_positions: on the yield chain, reached from
+# a game function or a callback) but that no save state can hold a paused frame
+# of. A state is saved only at the host loop's quiescent point, with the game
+# paused on the pause menu or a Settings page opened from it, past the title
+# (port/game/state_rules.c ico_state_on_pause_menu; the Save states page and
+# F5 both latch the request that the next poll performs, main_host.c after
+# ico_host_step). Each line names the only way the function reaches
+# ico_fiber_yield and why no save is taken while it runs:
+#
+#   not_position <function> <the proof>
+#
+# A change of a listed function is not gated. When the function's code gains
+# another way to the yield, its line must go (the gate then names it again).
+not_position settingsProc reaches the yield only by ui__step_row -> ui_settings_step -> gsResetFunc (gsb_Init's two sceGsSyncV), the Video mode row's step, which canStep and optShown allow only on the title (port/ui/settings.c onTitle), where no state is saved; its indirect calls (the Characters host) start the model viewer only from the title too
+not_position ui_settings_step reaches the yield only by gsResetFunc in its UI_OPT_VIDEO_MODE case, stepped only on the title (settingsProc's canStep); its other caller achInput passes UI_OPT_ACH_POPUPS alone
+not_position achInput reaches the yield only by ui_settings_step, which it calls with UI_OPT_ACH_POPUPS alone, whose case makes no wait
+not_position listInput the model viewer's list (Extras' Models, Unused content's art) opens only on the title; its waits are mvStart's and mvToTitle's stage switch
+not_position ico_mv_tick reaches the yield only through the model viewer (mvToTitle, mv_member_load), which runs only after it was opened from the title and turns the pause menu off (enable_game_pause 0) until the title is back; with the viewer off it makes no wait

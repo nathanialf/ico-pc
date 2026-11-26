@@ -10,7 +10,8 @@ its new hash; a change of the function that can hold no frame is not gated; the 
 caller is gated; the new library holding the linker's erratum 843419 patch site where the
 release had the load (the bird's case, v0.11.16-rc8) passes, as rules 3 hash it as the
 load, while rules 2 count the branch. A port function a game function calls that yields (pWait)
-is gated too: changed, it fails naming it; recorded in code_changes.txt, it passes. A port
+is gated too: changed, it fails naming it; recorded in code_changes.txt, or listed in
+not_positions.txt (no state saves inside it), it passes. A port
 function that ends in a call right before one whose address the code takes (pEnd before pNext,
 ico_fiber_slot_restore before slot_dealloc) is only noted when it changes. The files are written
 under $TMPDIR."""
@@ -200,6 +201,13 @@ def main():
         if rc != 0 or "recorded in code_changes.txt: the port's pWait" not in out:
             bad.append("a changed port wait, recorded: exit %d: %s" % (rc, out))
         os.remove(os.path.join(root, "code_changes.txt"))
+        # the same, proven no position at a save (not_positions.txt): passes, named with its proof
+        write(os.path.join(root, "not_positions.txt"), "# proofs\nnot_position pWait only on the title\n")
+        rc, out = gate(tmp, root, changed)
+        if (rc != 0 or "not a position at a save (not_positions.txt): the port's pWait: only on the title"
+                not in out or "1 port functions a paused game thread can sit in" not in out):
+            bad.append("a changed port wait, not a position: exit %d: %s" % (rc, out))
+        os.remove(os.path.join(root, "not_positions.txt"))
         # a function before a pointer's target, ending in a call: noted, not failed
         rc, out = gate(tmp, root, library(change=("pEnd", 0, 0xD503201F)))
         if rc != 0 or "through a function pointer (the load reads the state's bytes for it): pEnd" not in out:
