@@ -1041,7 +1041,15 @@ int rd__thread_picture_busy(void)
        here, and a stale "alone" of the job before cannot pass.  What is
        left: the wait ends just after this read; the hand-over then reads
        alone again and waits for that job's present alone (rd__replay_frame_post) */
-    return rd_thread_submit_gpu_wait_alone() ? RD_BUSY_NONE : RD_BUSY_SUBMIT;
+    if (rd_thread_submit_gpu_wait_alone()) {
+        return RD_BUSY_NONE;
+    }
+    /* one at a time on a tile-based GPU (rd_submit_thread.h "the order on a
+       tile-based GPU"): a job alone in its present call holds the lock for
+       the driver's own time, with no GPU work before it to wait for; the
+       hand-over waits for that call before it posts (rd__replay_frame_post's
+       drain: besideGpu is false), so this frame is not skipped */
+    return rd_thread_submit_present_alone() ? RD_BUSY_NONE : RD_BUSY_SUBMIT;
 }
 
 bool rd__thread_original_job(void)

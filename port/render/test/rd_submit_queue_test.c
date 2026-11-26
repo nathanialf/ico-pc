@@ -552,8 +552,37 @@ static void testAhead(void)
     CHECK(rd__sq_ahead_check_wait(0, true) == RD_AHEAD_OFF_LOST);
 }
 
+/* The hand-overs to the GPU (rd__sq_note_hand, rd__sq_hand_text; the 10 s
+   line's clause, rd_submit_thread.h "the order on a tile-based GPU"): the
+   pictures on the GPU at each by 0, 1 and 2 (more counted as 2), the waits
+   for the picture before's GPU end and their mean, the words, nothing with
+   none, the sums cleared by the take */
+static void testHand(void)
+{
+    RdSubmitQ q;
+    RdSubmitBlock bl;
+    char text[256];
+
+    rd__sq_init(&q);
+    rd__sq_note_hand(&q, 0, false, 0.0);
+    rd__sq_note_hand(&q, 1, true, 3.0);
+    rd__sq_note_hand(&q, 1, true, 5.0);
+    rd__sq_note_hand(&q, 3, false, 0.0);
+    rd__sq_block_take(&q, &bl);
+    CHECK(bl.hands == 4 && bl.onGpu[0] == 1 && bl.onGpu[1] == 2 && bl.onGpu[2] == 1);
+    CHECK(bl.handWaits == 2 && bl.handWaitMs == 8.0);
+    CHECK(rd__sq_hand_text(&bl, text, sizeof(text)) > 0);
+    CHECK(strcmp(text,
+                 "; the pictures on the GPU at each hand-over to it: 0 in 1, 1 in 2, 2 in "
+                 "1; 2 waited for the picture before's GPU end first, 4.0 ms on average") == 0);
+    printf("%s\n", text);
+    rd__sq_block_take(&q, &bl);
+    CHECK(bl.hands == 0 && rd__sq_hand_text(&bl, text, sizeof(text)) == 0 && text[0] == '\0');
+}
+
 int main(void)
 {
+    testHand();
     testOrderDepth();
     testGpuFirst();
     testCarry();

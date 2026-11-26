@@ -74,6 +74,10 @@ static struct {
     uint64_t wValue;
     int32_t wResult;
     double wEndMs;
+    /* one picture on the GPU at a time (rd_submit_thread.h "the order on a
+       tile-based GPU"): the last two jobs' submission values (rhi_last_submitted
+       after their submits; [0] the newest, 0 none), read at each hand-over */
+    uint64_t gpuPrev[2];
 } s_st;
 
 /* the ahead order's run-wide reads (no lock): in effect for the gate (set
@@ -108,6 +112,11 @@ static int s_aheadLastOff;
    stored under the lock, as the queue's count it reads; the jobs that made
    the wait, ever (the tests' read, rd__submit_gpu_first_waits) */
 static int s_waitAlone;
+/* the running job, alone, in its present call with no earlier picture's GPU
+   work running (one at a time on a tile-based GPU, a mailbox present:
+   rd_thread_submit_present_alone): the gate does not skip for it, the
+   hand-over waits for that call (rd_thread.c rd__replay_frame_post) */
+static int s_presentAlone;
 static uint64_t s_gpuFirstWaits;
 /* of those, the waits the backend made and that returned true */
 static uint64_t s_gpuFirstWaited;
@@ -426,10 +435,82 @@ static void gpuSampleTake(RdSubmitJob *j, const RdSubmitTestGpu *fake, double ca
     gpuVerdictTake();
 }
 
+/* One picture on the GPU at a time (rd_submit_thread.h "the order on a
+   tile-based GPU"): on a tile-based GPU (RhiLimits.tiler, the renderer's
+   tile-based class), every job but the GPU's end first's samples (an
+   Original job while its verdict is not taken: they time presents made
+   with the picture before still running, so its round keeps the order it
+   had) */
+static bool oneAtATime(const RdSubmitJob *j)
+{
+    return t_onS && rhi_limits()->tiler &&
+           !(j->gpuFirst && s_st.gpuFirst &&
+             __atomic_load_n(&s_st.verdict, __ATOMIC_RELAXED) == RD_GPU_FIRST_UNDECIDED);
+}
+
+/* A job's hand-over to the GPU, before its submits: the earlier pictures
+   still on the GPU counted (the last two jobs' submissions read, no wait),
+   and, one at a time, the wait for the picture before's GPU end (one
+   unbounded wait on its submission, woken by that end: no poll), counted
+   alone for the gate as the GPU's end first's wait is (the next picture is
+   walked, acquired and recorded beside it); then the job's value kept */
+static void gpuHandOver(const RdSubmitJob *j, bool mayWait)
+{
+    unsigned on = 0;
+    double waitMs = 0.0;
+    bool waited = false;
+
+    for (int i = 0; i < 2; i++) {
+        uint64_t v = s_st.gpuPrev[i];
+
+        if (v != 0 && rhi_submitted_finished(&v) == 0) {
+            on++;
+        }
+    }
+    if (on != 0 && mayWait && oneAtATime(j)) {
+        uint64_t ns = 0;
+        const double a = rd__now_ms();
+
+        gpuWaitPhase(true);
+        (void)rhi_wait_value_ns(s_st.gpuPrev[0], &ns);
+        gpuWaitPhase(false);
+        waitMs = rd__now_ms() - a;
+        waited = true;
+    }
+    ico_mutex_lock(s_st.m);
+    rd__sq_note_hand(&s_st.q, on, waited, waitMs);
+    ico_mutex_unlock(s_st.m);
+}
+
+/* after a job's submits: its value the newest */
+static void gpuHandKeep(void)
+{
+    s_st.gpuPrev[1] = s_st.gpuPrev[0];
+    s_st.gpuPrev[0] = rhi_last_submitted();
+}
+
+/* the present call of a job, one at a time, alone and on a mailbox
+   swapchain (rd_thread_submit_present_alone; the lock taken there) */
+static void presentPhase(const RdSubmitJob *j, bool on)
+{
+    if (!on) {
+        __atomic_store_n(&s_presentAlone, 0, __ATOMIC_RELEASE);
+        return;
+    }
+    if (!j->present || !oneAtATime(j) || !rhi_present_mailbox()) {
+        return;
+    }
+    ico_mutex_lock(s_st.m);
+    __atomic_store_n(&s_presentAlone, s_st.q.count == 1u ? 1 : 0, __ATOMIC_RELEASE);
+    ico_mutex_unlock(s_st.m);
+}
+
 static void tail(RdSubmitJob *j)
 {
+    gpuHandOver(j, true);
     const double t0 = rd__now_ms();
     rd__submit_lists(j);
+    gpuHandKeep();
     const double t1 = rd__now_ms();
     j->submitMs = t1 - t0;
     j->gfSample = RD_GF_NONE;
@@ -509,6 +590,7 @@ static void tail(RdSubmitJob *j)
         }
     }
     const double c0 = rd__now_ms();
+    presentPhase(j, true);
     if (fake != NULL && fake->present != NULL) {
         fake->present(); /* the test's driver's present call (it may wait for the GPU) */
     }
@@ -517,6 +599,7 @@ static void tail(RdSubmitJob *j)
         rhi_present_desire(j->desiredMs > 0.0 ? (uint64_t)(j->desiredMs * 1e6) : 0u);
         rhi_present();
     }
+    presentPhase(j, false);
     const double c1 = rd__now_ms();
     rd__present_split_take(j, j->present);
     /* the present's time without the sample's wait after it (the wait is
@@ -564,6 +647,8 @@ static const char *aheadWhyText(int code)
     case RD_AHEAD_OFF_PREV:
         return "a start after one that lost the graphics device, hung its driver or was ended "
                "by the watchdog";
+    case RD_AHEAD_OFF_TILER:
+        return "a tile-based GPU: one picture on the GPU at a time";
     default:
         return NULL;
     }
@@ -710,6 +795,7 @@ typedef struct Ahead {
 static int aheadSubmit(RdSubmitJob *j, double *endMs, double *submitMs, uint64_t *value)
 {
     const RdSubmitTestGpu *fake = __atomic_load_n(&s_gpuFake, __ATOMIC_ACQUIRE);
+    gpuHandOver(j, false); /* counted: the ahead order hands over beside the picture before */
     const uint64_t v0 = rhi_last_submitted();
     RdSqStep st[RD_SQ_TAIL_MAX];
     const uint32_t n = rd__sq_tail_steps(j, st);
@@ -733,6 +819,7 @@ static int aheadSubmit(RdSubmitJob *j, double *endMs, double *submitMs, uint64_t
         subs += rd__now_ms() - a;
     }
     j->submitMs = rd__now_ms() - t0;
+    gpuHandKeep();
     j->gfSample = RD_GF_NONE;
     j->gfResult = 0;
     j->gfPrevRead = -2;
@@ -1188,6 +1275,18 @@ static void gpuFirstLine(bool want, const char *notApart)
    ahead_mark.h's block until the version changes) */
 static const char *aheadHeldOff(char *buf, size_t size, int *code)
 {
+    if (rhi_limits()->tiler) {
+        /* rd_submit_thread.h "the order on a tile-based GPU": the next
+           picture's vertex and tiler work would run beside this one's
+           fragment work; every log of the Mali-G52 with two pictures queued
+           shows single render passes stalling at 13-44 times their median,
+           the logs with one at a time do not (a correlation) */
+        *code = RD_AHEAD_OFF_TILER;
+        snprintf(buf, size,
+                 "a tile-based GPU: the next picture handed to the GPU only once the one before "
+                 "has ended its GPU work, as every tile-based GPU's pictures are");
+        return buf;
+    }
     *code = RD_AHEAD_OFF_PREV;
     if (s_aheadForce == 0) {
         *code = RD_AHEAD_OFF_TEST;
@@ -1288,6 +1387,8 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     const char *aheadOff =
         s_st.gpuFirst ? aheadHeldOff(aheadWhy, sizeof(aheadWhy), &aheadCode) : NULL;
     s_st.aheadOff = aheadOff == NULL ? RD_AHEAD_OFF_NONE : aheadCode;
+    s_st.gpuPrev[0] = s_st.gpuPrev[1] = 0;
+    __atomic_store_n(&s_presentAlone, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&s_aheadLastOff, s_st.aheadOff, __ATOMIC_RELEASE);
     __atomic_store_n(&s_aheadLive, 0, __ATOMIC_RELEASE);
     s_st.m = ico_mutex_create();
@@ -1420,6 +1521,11 @@ bool rd_thread_submit_gpu_first(void)
 bool rd_thread_submit_gpu_wait_alone(void)
 {
     return __atomic_load_n(&s_waitAlone, __ATOMIC_ACQUIRE) != 0;
+}
+
+bool rd_thread_submit_present_alone(void)
+{
+    return __atomic_load_n(&s_presentAlone, __ATOMIC_ACQUIRE) != 0;
 }
 
 bool rd_thread_submit_ahead_now(void)

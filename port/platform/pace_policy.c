@@ -1577,14 +1577,20 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     if (pacedGpu) {
         /* the balance: less the step's presents' GPU time (the new frame's
-           included), a period more for the next step, kept within a period
-           either way; a late step owes nothing, one past its due time by
-           less halves what is left */
+           included), a period more for the next step, owed at most a period
+           (the latency bound) and in hand at most a period or a picture's GPU
+           time, the larger: with a GPU slower than a period a picture, a
+           period in hand never covered an in-between after the new frame's
+           own present, and from 2P - G < G - P on (29 ms against 16.7) none
+           came at all, 30 a second where the GPU makes 34 (issue 230's
+           model); a late step owes nothing, one past its due time by less
+           halves what is left */
         const int64_t p = (int64_t)periodNs;
+        const int64_t hi = (int64_t)gpuNs > p ? (int64_t)gpuNs : p;
         int64_t bal = b->balanceNs - (int64_t)b->presents * (int64_t)gpuNs + p;
         const unsigned tenths = pace_budget_paced_tenths(gpuNs, periodNs);
 
-        bal = bal > p ? p : bal < -p ? -p : bal;
+        bal = bal > hi ? hi : bal < -p ? -p : bal;
         if (late) {
             bal = 0;
         } else if (lateNs > 0 && !excused && !excusedDisc && bal > 0) {
