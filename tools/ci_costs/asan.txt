@@ -671,6 +671,7 @@ rd_perf_mali 49.19
 rd_perf_more 0.01
 rd_perf_rank 0.02
 rd_perf_rare 0.01
+rd_perf_split 0.01  # estimate: a CPU unit test of three lines over made-up records and pieces (not run here)
 rd_perf_vk10 150.64
 rd_perf_vk11 62.07
 rd_perf_vk11s 165.96
@@ -1070,6 +1071,9 @@ rhi_vk_qprio_unoffered 0.63
 rhi_vk_scopes 0.29
 rhi_vk_scopes_arm 0.17
 rhi_vk_scopes_arm_narrow 0.15
+rhi_vk_scopes_powervr 0.17  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
+rhi_vk_scopes_powervr_loss 0.17  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
+rhi_vk_scopes_qualcomm 0.17  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
 rhi_vk_scopes_global 0.18
 rhi_vk_scopes_mac 0.24
 rhi_vk_scopes_novs 0.17

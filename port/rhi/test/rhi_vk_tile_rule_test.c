@@ -16,6 +16,11 @@
  *   - the tests' override ICO_VK_FAKE_SCOPES (wide, narrow) picks the scopes
  *     alone on any device, the wait still the device's; another value is
  *     not an override;
+ *   - the device table's NARROW_SCOPES (row powervr-android): the narrow
+ *     scopes on that phone GPU, the wait and the pre-pass as every phone's;
+ *     after one or two lost starts exactly what every other phone GPU runs
+ *     (wide, single, the pre-pass off); the fakes over it both ways; not
+ *     read off a phone;
  *   - the vendor table and ICO_LOSS_ROW's parse.
  * Exit 0 on success, 1 on any mismatch. */
 #include "rhi_tile_rule.h"
@@ -35,14 +40,84 @@ static int s_fails;
         }                                                                                          \
     } while (0)
 
-static RhiTileRule rule(const char *fake, bool phone, uint32_t row)
+static RhiTileRule ruleOf(const char *fake, bool phone, bool narrowRow, const char *device,
+                          uint32_t row)
 {
     RhiTileRule r;
-    rhi_tile_rule(fake, phone, "Arm, vendor 0x13B5", row, &r);
-    printf("fake %s phone %d row %u: barriers %s | wait %s | %s, %s | pre-pass %s (%s)\n",
-           fake ? fake : "(unset)", (int)phone, (unsigned)row, r.wideWhy, r.polledWhy, r.wideTag,
-           r.polledTag, r.noPrepass ? "off" : "as the device", r.prepassWhy);
+    rhi_tile_rule(fake, phone, narrowRow, device, row, &r);
+    printf("fake %s phone %d narrow row %d row %u: barriers %s | wait %s | %s, %s | pre-pass %s "
+           "(%s)\n",
+           fake ? fake : "(unset)", (int)phone, (int)narrowRow, (unsigned)row, r.wideWhy,
+           r.polledWhy, r.wideTag, r.polledTag, r.noPrepass ? "off" : "as the device",
+           r.prepassWhy);
     return r;
+}
+
+static RhiTileRule rule(const char *fake, bool phone, uint32_t row)
+{
+    return ruleOf(fake, phone, false, "Arm, vendor 0x13B5", row);
+}
+
+/* the device table's NARROW_SCOPES (row powervr-android): the narrow
+   scopes on that phone GPU alone, the wait and the pre-pass as every
+   phone's; a start after a lost one exactly as every other phone GPU's
+   (the wide scopes, the single wait, the pre-pass off); the tests' fake
+   still decides; off a phone the row is not read */
+static void testNarrowRow(void)
+{
+    static const char *const pvr = "Imagination, vendor 0x1010";
+    RhiTileRule r = ruleOf(NULL, true, true, pvr, 0);
+    CHECK(r.phone && !r.wide && !r.polled && !r.noPrepass && r.prepassWhy[0] == '\0',
+          "PowerVR row: wide %d polled %d no pre-pass %d", (int)r.wide, (int)r.polled,
+          (int)r.noPrepass);
+    CHECK(strcmp(r.wideWhy, "narrow (a tile-based phone GPU, Imagination, vendor 0x1010: the "
+                            "device table's NARROW_SCOPES, Imagination's GPUs on Android; every "
+                            "other phone GPU keeps the wide scopes)") == 0,
+          "PowerVR row, scope reason: %s", r.wideWhy);
+    CHECK(strcmp(r.wideTag, "narrow (the phone's row)") == 0, "PowerVR row tag: %s", r.wideTag);
+    CHECK(strcmp(r.polledWhy, "single (a tile-based phone GPU, Imagination, vendor 0x1010)") == 0,
+          "PowerVR row, wait reason: %s", r.polledWhy);
+
+    /* one lost start, then two: what every other phone GPU runs then */
+    for (uint32_t row = 1; row <= 2; row++) {
+        const RhiTileRule lost = ruleOf(NULL, true, true, pvr, row);
+        const RhiTileRule other = ruleOf(NULL, true, false, pvr, row);
+        CHECK(lost.wide && !lost.polled && lost.noPrepass,
+              "PowerVR row after %u lost: wide %d polled %d no pre-pass %d", (unsigned)row,
+              (int)lost.wide, (int)lost.polled, (int)lost.noPrepass);
+        CHECK(lost.wide == other.wide && lost.polled == other.polled &&
+                  lost.noPrepass == other.noPrepass &&
+                  strcmp(lost.prepassWhy, other.prepassWhy) == 0 &&
+                  strcmp(lost.polledWhy, other.polledWhy) == 0,
+              "PowerVR row after %u lost: as every other phone GPU", (unsigned)row);
+        CHECK(strcmp(lost.wideTag, "wide (a lost start)") == 0, "PowerVR row after a loss: %s",
+              lost.wideTag);
+    }
+    r = ruleOf(NULL, true, true, pvr, 1);
+    CHECK(strcmp(r.wideWhy, "wide (a tile-based phone GPU, Imagination, vendor 0x1010; the "
+                            "previous start lost the graphics device: the device table's narrow "
+                            "scopes not taken this start, nothing written to the settings)") == 0,
+          "PowerVR row after a loss, scope reason: %s", r.wideWhy);
+
+    /* the Arm and Qualcomm phones (no row): the wide scopes, today's words */
+    r = ruleOf(NULL, true, false, "Qualcomm, vendor 0x5143", 0);
+    CHECK(r.wide && !r.polled && strcmp(r.wideTag, "wide (tile-based phone)") == 0,
+          "Qualcomm phone: wide %d, %s", (int)r.wide, r.wideTag);
+
+    /* the fakes override the row both ways */
+    r = ruleOf("wide", true, true, pvr, 0);
+    CHECK(r.wide && strcmp(r.wideTag, "wide (faked)") == 0, "wide faked over the row: %s",
+          r.wideTag);
+    r = ruleOf("narrow", true, true, pvr, 1);
+    CHECK(!r.wide && r.noPrepass, "narrow faked over the row after a loss");
+
+    /* off a phone the row is not read: a desktop's rule */
+    r = ruleOf(NULL, false, true, pvr, 0);
+    CHECK(!r.wide && r.polled && strcmp(r.wideTag, "narrow (not a phone)") == 0,
+          "the row off a phone: %s", r.wideTag);
+    r = ruleOf(NULL, false, true, pvr, 1);
+    CHECK(r.wide && r.polled && strcmp(r.wideTag, "wide (a lost start)") == 0,
+          "the row off a phone after a loss: %s", r.wideTag);
 }
 
 int main(void)
@@ -132,6 +207,8 @@ int main(void)
     CHECK(!r.wide && r.polled, "another value is not an override");
     r = rule("", true, 0);
     CHECK(r.wide && !r.polled, "an empty value is not an override");
+
+    testNarrowRow();
 
     /* the vendors */
     static const uint32_t tile[] = {0x5143, 0x13B5, 0x1010, 0x144D, 0x106B, 0x14E4};

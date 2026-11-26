@@ -174,9 +174,9 @@ static void testDevices(void)
           "v1.r32p1-01eac0.2a893c04ca0026c2e6802dbe7d7af5c5, version 32.1.0",
           "32.1.0"},
          "device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan "
-         "1.1.177; Android): 9 of the table's 28 rows: tile-vendors, android, tiler, tile-phone, "
+         "1.1.177; Android): 9 of the table's 29 rows: tile-vendors, android, tiler, tile-phone, "
          "arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler",
-         "device table rows: 9 of 28 (the start lines name them)"},
+         "device table rows: 9 of 29 (the start lines name them)"},
         {"Adreno 740",
          {RHI_DT_VULKAN, RHI_DT_ANDROID, 0, 0, 0x5143u, 0x43050A01u, 8, API(1, 3, 128),
           "Adreno (TM) 740",
@@ -185,11 +185,11 @@ static void testDevices(void)
           "E031.41.03.64 Driver Branch:, version 512.676.1",
           "512.676.1"},
          "device table: Adreno (TM) 740 (device 5143:43050a01; driver ID 8, version 512.676.1; "
-         "Vulkan 1.3.128; Android): 13 of the table's 28 rows: tile-vendors, android, tiler, "
+         "Vulkan 1.3.128; Android): 13 of the table's 29 rows: tile-vendors, android, tiler, "
          "tile-phone, qualcomm-android, qualcomm, qualcomm-text, qualcomm-text-android, "
          "qualcomm-vendor, adreno, adreno-740-qualcomm, stock-qualcomm-android, tile-classes; "
          "overridden here: other-tiler",
-         "device table rows: 13 of 28 (the start lines name them)"},
+         "device table rows: 13 of 29 (the start lines name them)"},
         {"PowerVR DXT",
          {RHI_DT_VULKAN, RHI_DT_ANDROID, 0, 0, 0x1010u, 0x71061212u, 7, API(1, 4, 344),
           "PowerVR D-Series DXT-48-1536 MC1",
@@ -197,25 +197,25 @@ static void testDevices(void)
           "1.693.3716",
           "1.693.3716"},
          "device table: PowerVR D-Series DXT-48-1536 MC1 (device 1010:71061212; driver ID 7, "
-         "version 1.693.3716; Vulkan 1.4.344; Android): 7 of the table's 28 rows: tile-vendors, "
-         "android, tiler, tile-phone, powervr, powervr-dxt-48-1536, tile-classes; overridden "
-         "here: other-tiler",
-         "device table rows: 7 of 28 (the start lines name them)"},
+         "version 1.693.3716; Vulkan 1.4.344; Android): 8 of the table's 29 rows: tile-vendors, "
+         "android, tiler, tile-phone, powervr, powervr-android, powervr-dxt-48-1536, "
+         "tile-classes; overridden here: other-tiler",
+         "device table rows: 8 of 29 (the start lines name them)"},
         {"Intel HD 530",
          {RHI_DT_VULKAN, RHI_DT_WINDOWS, 0, 0, 0x8086u, 0x1912u, 5, API(1, 3, 215),
           "Intel(R) HD Graphics 530",
           "device 8086:1912; driver Intel Corporation Intel driver, version 101.2125", "101.2125"},
          "device table: Intel(R) HD Graphics 530 (device 8086:1912; driver ID 5, version "
-         "101.2125; Vulkan 1.3.215; Windows): 1 of the table's 28 rows: intel-windows-1.3.215",
-         "device table rows: 1 of 28 (the start lines name them)"},
+         "101.2125; Vulkan 1.3.215; Windows): 1 of the table's 29 rows: intel-windows-1.3.215",
+         "device table rows: 1 of 29 (the start lines name them)"},
         {"RTX 3090",
          {RHI_DT_VULKAN, RHI_DT_WINDOWS, 0, 0, 0x10DEu, 0x2204u, 4, API(1, 4, 341),
           "NVIDIA GeForce RTX 3090", "device 10de:2204; driver NVIDIA 610.88, version 610.88",
           "610.88"},
          "device table: NVIDIA GeForce RTX 3090 (device 10de:2204; driver ID 4, version 610.88; "
-         "Vulkan 1.4.341; Windows): none of the table's 28 rows: every choice as capability and "
+         "Vulkan 1.4.341; Windows): none of the table's 29 rows: every choice as capability and "
          "self-tests decide",
-         "device table rows: none of 28"},
+         "device table rows: none of 29"},
     };
     char line[2048];
     for (size_t i = 0; i < sizeof devs / sizeof devs[0]; i++) {
@@ -320,15 +320,15 @@ static void testOtherBackends(void)
         {{RHI_DT_D3D12, RHI_DT_WINDOWS, 0, 0, 0u, 0u, 0, 0, "Microsoft Basic Render Driver", NULL,
           NULL},
          "device table: Microsoft Basic Render Driver (device 0000:0000; D3D12; Windows): 1 of "
-         "the table's 28 rows: vendor-unknown"},
+         "the table's 29 rows: vendor-unknown"},
         {{RHI_DT_D3D11, RHI_DT_WINDOWS, 0, 0, 0x10DEu, 0x1380u, 0, 0, "NVIDIA GeForce GTX 750 Ti",
           "driver version 32.0.15.8180", NULL},
          "device table: NVIDIA GeForce GTX 750 Ti (device 10de:1380; D3D11; Windows): none of the "
-         "table's 28 rows: every choice as capability and self-tests decide"},
+         "table's 29 rows: every choice as capability and self-tests decide"},
         {{RHI_DT_OPENGL, RHI_DT_LINUX, 0, 0, 0u, 0u, 0, 0, "llvmpipe (LLVM 19.1.7, 256 bits)",
           "llvmpipe (LLVM 19.1.7, 256 bits) 4.5 (Core Profile) Mesa 25.0.7", NULL},
          "device table: llvmpipe (LLVM 19.1.7, 256 bits) (device 0000:0000; OpenGL; Linux): 2 of "
-         "the table's 28 rows: vendor-unknown, mesa-drivers"},
+         "the table's 29 rows: vendor-unknown, mesa-drivers"},
     };
 
     char line[RHI_DT_LINE_MAX];
@@ -758,6 +758,103 @@ static void testOneAtATime(void)
     }
 }
 
+/* v0.11.3's narrow barrier scopes on a tile-based phone GPU (rhi_tile_rule.h):
+   Imagination's GPUs on Android under Vulkan alone (row powervr-android, the
+   owner's Pixel); every Arm and Qualcomm GPU (the Mali-G52 and the Adreno
+   710 lost the device under them in v0.11.3), every other phone GPU and
+   every desktop keep the wide scopes or the desktops' rule.  The tests'
+   ICO_VK_FAKE_VENDOR gives the faked vendor's Android value: 0x1010 on
+   lavapipe the narrow scopes (rhi_vk_scopes_powervr), 0x13B5 and 0x5143 not,
+   and over a real PowerVR the faked vendor's */
+static void testNarrowScopes(void)
+{
+    static const struct {
+        const char *tag;
+        uint8_t backend, os;
+        uint32_t vendor;
+        uint8_t moltenvk;
+        const char *name;
+        int want;
+    } k[] = {
+        {"the owner's PowerVR", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x1010u, 0,
+         "PowerVR D-Series DXT-48-1536 MC1", 1},
+        {"a PowerVR B-Series on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x1010u, 0,
+         "PowerVR B-Series BXM-8-256", 1},
+        {"a PowerVR on Linux", RHI_DT_VULKAN, RHI_DT_LINUX, 0x1010u, 0, "PowerVR B-Series", 0},
+        {"a PowerVR on Android under OpenGL", RHI_DT_OPENGL, RHI_DT_ANDROID, 0x1010u, 0,
+         "PowerVR D-Series DXT-48-1536 MC1", 0},
+        {"Mali-G52 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G52 MC2", 0},
+        {"Mali-G710 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G710", 0},
+        {"an Adreno 740 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x5143u, 0, "Adreno (TM) 740",
+         0},
+        {"an Adreno 710 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x5143u, 0, "Adreno (TM) 710",
+         0},
+        {"a Samsung Xclipse on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x144Du, 0, "Xclipse 940",
+         0},
+        {"an iPhone", RHI_DT_VULKAN, RHI_DT_IOS, 0x106Bu, 1, "Apple A17 Pro GPU", 0},
+        {"an RTX 3090", RHI_DT_VULKAN, RHI_DT_WINDOWS, 0x10DEu, 0, "NVIDIA GeForce RTX 3090", 0},
+    };
+
+    const int row = rhi_device_table_find("powervr-android");
+    CHECK(row >= 0, "the row powervr-android");
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        RhiDeviceId id;
+        RhiDeviceChoices c;
+        memset(&id, 0, sizeof id);
+        id.backend = k[i].backend;
+        id.os = k[i].os;
+        id.vendorId = k[i].vendor;
+        id.moltenvk = k[i].moltenvk;
+        id.deviceName = k[i].name;
+        rhi_device_table_eval(&id, NULL, &c);
+        CHECK(c.value[RHI_DC_NARROW_SCOPES] == k[i].want, "%s: NARROW_SCOPES %d, want %d", k[i].tag,
+              (int)c.value[RHI_DC_NARROW_SCOPES], k[i].want);
+        CHECK(!k[i].want || c.row[RHI_DC_NARROW_SCOPES] == row, "%s: set by powervr-android",
+              k[i].tag);
+        /* TILE_PHONE stays every Android GPU's: the wait and the rung unchanged */
+        CHECK(c.value[RHI_DC_TILE_PHONE] ==
+                  (k[i].backend == RHI_DT_VULKAN &&
+                   (k[i].os == RHI_DT_ANDROID || (k[i].os == RHI_DT_IOS && k[i].moltenvk))),
+              "%s: TILE_PHONE %d", k[i].tag, (int)c.value[RHI_DC_TILE_PHONE]);
+    }
+
+    /* the vendor fake: lavapipe as each vendor's phone GPU, and a real PowerVR
+       faked as Arm's */
+    static const struct {
+        const char *tag;
+        uint8_t os;
+        uint32_t real, faked;
+        int want;
+    } f[] = {
+        {"lavapipe with the PowerVR vendor fake", RHI_DT_LINUX, 0x10005u, 0x1010u, 1},
+        {"lavapipe with the Arm vendor fake", RHI_DT_LINUX, 0x10005u, 0x13B5u, 0},
+        {"lavapipe with the Qualcomm vendor fake", RHI_DT_LINUX, 0x10005u, 0x5143u, 0},
+        {"the owner's PowerVR with the Arm vendor fake", RHI_DT_ANDROID, 0x1010u, 0x13B5u, 0},
+        {"an Adreno with the PowerVR vendor fake", RHI_DT_ANDROID, 0x5143u, 0x1010u, 1},
+    };
+
+    for (size_t i = 0; i < sizeof f / sizeof f[0]; i++) {
+        RhiDeviceFakes fk;
+        RhiDeviceId id;
+        RhiDeviceChoices c;
+        memset(&fk, 0, sizeof fk);
+        memset(&id, 0, sizeof id);
+        fk.vendorSet = 1;
+        fk.vendor = f[i].faked;
+        id.backend = RHI_DT_VULKAN;
+        id.os = f[i].os;
+        id.vendorId = f[i].real;
+        id.deviceName = f[i].real == 0x1010u ? "PowerVR D-Series DXT-48-1536 MC1" : "llvmpipe";
+        rhi_device_table_eval(&id, &fk, &c);
+        CHECK(c.value[RHI_DC_NARROW_SCOPES] == f[i].want, "%s: NARROW_SCOPES %d, want %d", f[i].tag,
+              (int)c.value[RHI_DC_NARROW_SCOPES], f[i].want);
+        CHECK(!f[i].want || (c.row[RHI_DC_NARROW_SCOPES] == row &&
+                             c.faked[RHI_DC_NARROW_SCOPES] == RHI_DT_FAKE_VENDOR),
+              "%s: the row's value, faked", f[i].tag);
+        CHECK(c.value[RHI_DC_TILE_PHONE] == 1, "%s: a phone GPU", f[i].tag);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "--docs") == 0) {
@@ -775,6 +872,7 @@ int main(int argc, char **argv)
     testOtherBackends();
     testSummaryRoom();
     testOneAtATime();
+    testNarrowScopes();
     if (s_fail) {
         printf("rhi_device_table: %d failures\n", s_fail);
         return 1;

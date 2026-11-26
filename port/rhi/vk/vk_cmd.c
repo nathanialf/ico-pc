@@ -982,9 +982,10 @@ bool vkr_submit_present_signal(VkrFrame *f)
  *     (VkrState.fragmentStorage, vk_resource.c): a shader can read a
  *     storage buffer only through a resource its module declares, and the
  *     flag is set before that module can be in any pipeline or draw.  None
- *     of port/shaders' 105 fragment modules declares one (they read the
- *     frame's and the draw's uniform blocks; the VU programs hand the
- *     record's planes to the pixel side as flat varyings,
+ *     of port/shaders' fragment modules declares one (105 of them when the
+ *     narrow scopes were made, 122 when the device table's NARROW_SCOPES
+ *     was: they read the frame's and the draw's uniform blocks; the VU
+ *     programs hand the record's planes to the pixel side as flat varyings,
  *     vu_common.hlsli vu_rec_planes), so the renderer's storage buffers,
  *     the mesh arena and the VU record, are reached by the vertex input,
  *     vertex and compute stages alone;
@@ -1003,8 +1004,9 @@ bool vkr_submit_present_signal(VkrFrame *f)
  * for every buffer a copy may touch.  A fragment stage there makes only
  * later fragment work wait for the write, which costs no overlap.
  *
- * The wide scopes (VkrState.tile.wide: a tile-based phone GPU by default, or a
- * start after a lost one; rhi_tile_rule.h) are v0.11.2's instead, for every
+ * The wide scopes (VkrState.tile.wide: a tile-based phone GPU by default but
+ * where the device table's NARROW_SCOPES holds, or a start after a lost one;
+ * rhi_tile_rule.h) are v0.11.2's instead, for every
  * buffer whatever its usage or history: vertex input, the vertex and
  * fragment shaders, the compute shader where the compute record exists and
  * the transfer stage on both sides, with every read access and the
@@ -3079,7 +3081,14 @@ void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
     VkrCmdList *c = vkr_get_cmd(cl);
     VkrFrame *f = vkr_cur_frame();
     const bool keep = (index & RHI_TIMESTAMP_KEEP_BARRIERS) != 0;
-    index &= ~(RHI_TIMESTAMP_KEEP_BARRIERS | RHI_TIMESTAMP_ISSUE_TIME); /* no busy clock here */
+    /* the compute stage's stamp (rhi.h RHI_TIMESTAMP_COMPUTE_STAGE): written
+       once the earlier commands' compute work is done, not their fragment
+       work; it orders nothing (a timestamp is no barrier) */
+    const VkPipelineStageFlagBits stage = (index & RHI_TIMESTAMP_COMPUTE_STAGE) != 0
+                                              ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
+                                              : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+    index &= ~(RHI_TIMESTAMP_KEEP_BARRIERS | RHI_TIMESTAMP_ISSUE_TIME | /* no busy clock here */
+               RHI_TIMESTAMP_COMPUTE_STAGE);
     if (!c || !f->queryPool || !f->tsReset || index >= RHI_MAX_TIMESTAMPS ||
         rhi_ts_has(f->tsWritten, index)) {
         return;
@@ -3087,7 +3096,7 @@ void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
     if (!keep) {
         vkr_flush_barriers(c);
     }
-    vkCmdWriteTimestamp(c->cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f->queryPool, index);
+    vkCmdWriteTimestamp(c->cb, stage, f->queryPool, index);
     rhi_ts_add(f->tsWritten, index);
     bool first = true;
     for (uint32_t w = 0; w < RHI_TIMESTAMP_WORDS; w++) {

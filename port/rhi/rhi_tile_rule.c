@@ -27,8 +27,8 @@ bool rhi_tile_phone(bool android, bool ios, bool fakedTileVendor)
     return c.value[RHI_DC_TILE_PHONE] != 0;
 }
 
-void rhi_tile_rule(const char *fakeScopes, bool phone, const char *device, uint32_t lossRow,
-                   RhiTileRule *out)
+void rhi_tile_rule(const char *fakeScopes, bool phone, bool narrowRow, const char *device,
+                   uint32_t lossRow, RhiTileRule *out)
 {
     const char *dev = device != NULL && device[0] != '\0' ? device : "the GPU";
     /* the tests' override of the scopes alone (ICO_VK_FAKE_SCOPES) */
@@ -55,6 +55,23 @@ void rhi_tile_rule(const char *fakeScopes, bool phone, const char *device, uint3
     } else if (fake == 0) {
         snprintf(out->wideWhy, sizeof out->wideWhy, "narrow (ICO_VK_FAKE_SCOPES=narrow, a test)");
         snprintf(out->wideTag, sizeof out->wideTag, "narrow (faked)");
+    } else if (phone && narrowRow && !lossRow) {
+        /* the device table's NARROW_SCOPES (row powervr-android): v0.11.3's
+           scopes on this phone GPU alone */
+        snprintf(out->wideWhy, sizeof out->wideWhy,
+                 "narrow (a tile-based phone GPU, %s: the device table's NARROW_SCOPES, "
+                 "Imagination's GPUs on Android; every other phone GPU keeps the wide scopes)",
+                 dev);
+        snprintf(out->wideTag, sizeof out->wideTag, "narrow (the phone's row)");
+    } else if (phone && narrowRow) {
+        /* the loss rung: a start after a lost one draws as every other phone
+           GPU (the wide scopes, and the VU pre-pass off below) */
+        out->wide = true;
+        snprintf(out->wideWhy, sizeof out->wideWhy,
+                 "wide (a tile-based phone GPU, %s; %s: the device table's narrow scopes not "
+                 "taken this start, nothing written to the settings)",
+                 dev, lossWords);
+        snprintf(out->wideTag, sizeof out->wideTag, "wide (a lost start)");
     } else if (phone) {
         out->wide = true;
         snprintf(out->wideWhy, sizeof out->wideWhy, "wide (a tile-based phone GPU, %s%s%s)", dev,

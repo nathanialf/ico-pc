@@ -15,6 +15,7 @@
 #include "log_cost.h"
 #include "perf_secs.h" /* pictures a second by stage */
 #include "rd_perf_more.h"
+#include "rd_perf_split.h"   /* the pre-pass's stage stamp, the shadow levels, the stores */
 #include "rd.h"              /* rd_vu_prepass_on */
 #include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
 #include "rd_ab_run.h"       /* rd_ab_scenery: the in-play judge */
@@ -68,12 +69,15 @@ static uint32_t s_spanN;
 
 /* the cost counters' block (rd_perf_more.h): the costs and compare lines */
 static RdPerfMore s_more;
+/* the split lines' block (rd_perf_split.h) */
+static RdPerfSplit s_split;
 
 void window_perf_rank_record(const RdPerfRecord *r, double vuInvocations)
 {
     SDL_LockSpinlock(&s_lock);
     rd_perf_rank_add_record(&s_block, r, vuInvocations);
     rd_perf_more_add(&s_more, r, rd_vu_prepass_on());
+    rd_perf_split_record(&s_split, r);
     /* the shadow cuts' rows count from the record (rd.h: their counters) */
     ico_attempt_fire(ICO_ATT_DATE_ONE, r->dateOneShared);
     ico_attempt_fire2(ICO_ATT_DATE_ONE, r->dateOneRefused);
@@ -95,6 +99,7 @@ void window_perf_rank_pieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_
 {
     SDL_LockSpinlock(&s_lock);
     rd_perf_rank_add_pieces(&s_block, r, p, n);
+    rd_perf_split_pieces(&s_split, p, n, rd_perf_pass_label);
     SDL_UnlockSpinlock(&s_lock);
 }
 
@@ -362,6 +367,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     if (in == NULL || s_block.n == 0) {
         rd_perf_rank_block_reset(&s_block);
         rd_perf_more_reset(&s_more);
+        rd_perf_split_reset(&s_split);
         window_scene_reset(&s_share);
         s_spanN = 0;
         s_lastN = s_lastSubN = 0;
@@ -437,6 +443,19 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
                                     sizeof line);
     fprintf(stderr, "window: %s\n", line);
     rd_perf_more_reset(&s_more);
+    /* the split lines (rd_perf_split.h): the VU pre-pass's end at the compute
+       stage against the picture before's, the shadow levels by pass, the
+       stores by target */
+    if (rd_perf_split_stage_text(&s_split, line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+    if (rd_perf_split_shadow_text(&s_split, line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+    if (rd_perf_split_store_text(&s_split, rd_perf_target_name, line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+    rd_perf_split_reset(&s_split);
     where_lines(&info, &v);
     rd_perf_rank_run_add(&s_run, &s_block, &info, &v, in->seconds, ranked);
     s_lastInfo = info;

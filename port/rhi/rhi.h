@@ -1968,6 +1968,15 @@ void rhi_call_guard_settle(void);
  * before it (OpenGL glGetInteger64v(GL_TIMESTAMP)), so the renderer asks
  * for it only in the replays it times pass by pass. */
 #define RHI_TIMESTAMP_ISSUE_TIME 0x40000000u
+/* RHI_TIMESTAMP_COMPUTE_STAGE or-ed into the index (Vulkan alone): the stamp
+ * is written once every command before it has finished its compute shader
+ * stage, not every stage (VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT for
+ * vkCmdWriteTimestamp), so it can land before earlier fragment work ends; a
+ * driver may write it later, at the pipeline's end, which reads as no
+ * overlap.  The renderer writes it on Vulkan under the narrow barrier
+ * scopes alone (rd_perf.c, the VU pre-pass's end); the other backends write
+ * no stamp for an index that carries it. */
+#define RHI_TIMESTAMP_COMPUTE_STAGE 0x20000000u
 
 /* index i in a bit set of timestamp indices (uint32_t[RHI_TIMESTAMP_WORDS]) */
 static inline bool rhi_ts_has(const uint32_t *set, uint32_t i)

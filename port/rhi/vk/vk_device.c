@@ -1564,6 +1564,8 @@ static uint32_t vkr_msaa_counts(void)
  * vkr_tsclock_pick).  A tile-based phone GPU (rhi_tile_phone): every
  * Android GPU, and iOS through MoltenVK; a Mac (MoltenVK on macOS) and a
  * Qualcomm or Turnip desktop keep v0.11.3's narrow scopes and polled wait.
+ * The device table's NARROW_SCOPES gives a phone GPU v0.11.3's narrow
+ * scopes alone (row powervr-android), until a start after a lost one.
  * No setting: the tests alone pick, ICO_VK_FAKE_VENDOR=<id> (0x13B5 for Arm)
  * a phone GPU of that vendor for this rule alone, nothing else, and
  * ICO_VK_FAKE_SCOPES=wide or narrow the scopes alone on any device.  Two
@@ -1581,6 +1583,11 @@ static void vkr_tile_rule_apply(void)
     const uint32_t vendor = faked ? g_vkr.devFakes.vendor : g_vkr.props.vendorID;
     const char *name = rhi_tile_vendor_name(vendor);
     const bool phone = g_vkr.devTable->value[RHI_DC_TILE_PHONE] != 0;
+    /* the scopes alone: the device table's NARROW_SCOPES (row
+       powervr-android, Imagination's GPUs on Android; the faked vendor's as
+       that vendor's GPU on Android has it), v0.11.3's narrow scopes on that
+       phone GPU until a start after a lost one */
+    const bool narrowRow = g_vkr.devTable->value[RHI_DC_NARROW_SCOPES] != 0;
     char device[80];
     snprintf(device, sizeof device, "%s, vendor 0x%04X%s",
              g_vkr.moltenvk ? "MoltenVK"
@@ -1588,7 +1595,8 @@ static void vkr_tile_rule_apply(void)
                             : "an Android GPU",
              (unsigned)vendor, faked ? " (ICO_VK_FAKE_VENDOR)" : "");
     const char *row = getenv("ICO_LOSS_ROW");
-    rhi_tile_rule(getenv("ICO_VK_FAKE_SCOPES"), phone, device, rhi_tile_loss_row(row), &g_vkr.tile);
+    rhi_tile_rule(getenv("ICO_VK_FAKE_SCOPES"), phone, narrowRow, device, rhi_tile_loss_row(row),
+                  &g_vkr.tile);
     VKR_LOG("barriers: %s: %s", g_vkr.tile.wideWhy,
             g_vkr.tile.wide
                 ? "every buffer barrier waits for and is seen by the vertex input, vertex, "

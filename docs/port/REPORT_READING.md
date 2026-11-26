@@ -104,6 +104,13 @@ read from this input (...)` while the others still run.
      over its median; and the held rows since the presented picture before it, by rule (`held:
      step-miss x2 before it`). Both can be named; with neither, `no column explains it` and the
      column nearest to it.
+9. **The split lines** ([RENDER_PERF.md](RENDER_PERF.md#the-split-lines)), per log over its
+   blocks: the VU pre-pass's records that ended before the picture before ended (the counts
+   summed, the lead weighted by each block's records that did; none at all reads as no record run
+   beside the picture before's last work, or a driver that writes that stamp at the pipeline's
+   end); the shadow levels' step and tent by level, a picture, and the stores by target, a
+   picture, each block weighted by its timed replays (the stores: the entries each block named,
+   the largest first, eight at most). Each part says when no block had its line.
 
 Long lists stop at 200 rows with a count of the rest.
 
@@ -201,6 +208,9 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `window: <n> replays: CPU <c> ms (max <m>): ... wait <w>, ... present <p>, ...; longest: ...; GPU <g> ms (max <m>) ...` | `window_host.c` | G and C, last |
 | `window: game thread: ...; submit thread: ...; the pictures on the GPU at each hand-over to it: 0 in <a>, 1 in <b>, 2 in <c>; <w> waited for the picture before's GPU end first, <x> ms on average` and, only where some were not known, `; <n> not known (...)` | `render_thread.c`, the clause `rd_submit_queue.c` (`rd__sq_hand_text`; none in a block without hand-overs) | the pictures on the GPU at each hand-over (0, 1, 2 earlier ones), those a read could not tell (summed apart: `<n> not known`), and the mean wait for the GPU's end before one, summed over the run |
 | `window: worst second of the block: ... of the <R> a second in force ...` | `clock_trap.c` | the rate in force |
+| `window: VU pre-pass: the record of <k> of <m> replays ended before the one before ended (its end stamped at the compute stage[, by <ms> ms on average where it did]; ...)` | `rd_perf_split.c` | the split section's records |
+| `window: shadow levels a picture (<t> timed replays, <n> with the levels; ...): SHADOW0 step <s> ms, tent <t> ms; SHADOW1 ...; SHADOW2 ...; all <ms> ms in <p> passes` | `rd_perf_split.c` | the split section's levels |
+| `window: stores a picture by target (<t> timed replays; ...): <class> [<target>] <colour>/<depth>, ... (<k> of <n>[ kept, more summed in the whole]; all <colour>/<depth> MB)` | `rd_perf_split.c` | the split section's stores |
 | `window: per second (...): <stage>: <G>/<tris>/<red>/<pres>/<longest> ... \| <stage>: ...` | [pictures a second](PLATFORM_DIAGNOSTICS.md#pictures-a-second) | the seconds (`-` none, `k` thousands) |
 | `window: stall: a present of <ms> ms ...`, `window: stall: <piece> <w>x<h> <ms> ms against the block's median <ms> ms ...` | `window_stall.c` | the stalls |
 | `window: stalls by what coincided: <n> in the block, <n> of them hangs ... by class: <class> <n>, ...; ...` | `stall_coincide.c` | the classes |
@@ -225,7 +235,8 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 build folder over five fixtures and compares each whole output with its `.expected` file:
 
 - `phone/`, a report folder: a log in the per-second form with a flat stretch and an erratic one
-  above it, a block short of the rate its CPU and GPU times allow, stalls and a values line; a
+  above it, a block short of the rate its CPU and GPU times allow, stalls, a values line and the
+  three split lines in its last block; a
   start that lost the device inside the discard-free twins' start-up self-test; last-run files,
   mark files and a form whose disc the log contradicts;
 - `deck/`, packed into a zip at test time: two runs in the form without per-second lines, a
@@ -237,6 +248,8 @@ build folder over five fixtures and compares each whole output with its `.expect
   rate is the blocks' median, 59.9 Hz.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
+Two direct checks read the tool's own functions: the hand-over clause's counts, and the split
+section over two blocks (the counts summed, the lead and the levels weighted by each block's own).
 `--write` rewrites the `.expected` files after a deliberate change.
 
 `pic_log_read` (`tools/test/pic_log_read_test.py`, given the `pic_log_test` program) reads the C

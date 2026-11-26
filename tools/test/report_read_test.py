@@ -23,6 +23,11 @@ here.  The cases:
   tickrate      a bare log of four 10 s blocks and no perf line, the first
                 with resyncs (57.7 Hz): the tick rate is the blocks' median
 
+The phone case's run before also carries the split lines in its last block
+(the VU pre-pass's end at the compute stage, the shadow levels by pass, the
+stores by target: section 9); check_split reads two blocks' lines directly
+(the weighting by timed replays, a block with none that ended before).
+
 Besides the exact comparison, each case names the facts it must hold (the
 path RAN, not a silent fallback), and no output may hold a section's
 failure line.  The zip is written to report_read_test/ under the current
@@ -61,7 +66,15 @@ CASES = [
       "one piece grew 3, a core wait over 100 ms 1, memory under the floor 1, none of these 1",
       "ico-pc-previous.log: the 10 s lines' hand-overs to the GPU (1 blocks): 0 in 185, 1 in 5, 2 in "
       "0; two or more in flight (1 or 2 before it) in 5 of 190; 180 waited for the picture "
-      "before's GPU end first, 4.1 ms on average"]),
+      "before's GPU end first, 4.1 ms on average",
+      "  the VU pre-pass's record ended before the picture before ended: 12 of 190 replays in 1 "
+      "blocks (by 1.50 ms on average where it did)",
+      "  the shadow levels a picture (1 blocks, 19 timed replays, 19 with the levels; GPU ms): "
+      "SHADOW0 step 1.20, tent 2.24; SHADOW1 step 0.31, tent 0.35; SHADOW2 step 0.08, tent 0.09; "
+      "all 4.27 ms in 6.0 passes",
+      "the largest first): list 0 SCENE 9.7/12.2, list 3 SCENE 9.7/9.7, before list 0 15.5/0.0, "
+      "reduction DISPLAY 9.7/0.0; all 86.9/22.2 MB",
+      "ico-pc.log: not found: no split lines"]),
     ("deck", ["@deck.zip", "--form-disc", "pal", "--form-platform", "steam deck",
               "--form-version", "0.11.14", "--all-blocks"],
      ["MISMATCH: the form says disc 'pal', ico-pc.log says disc SCUS-97113",
@@ -128,11 +141,45 @@ def check_hands():
     return 0
 
 
+def check_split():
+    """section 9 over two blocks: the counts summed, the lead and the levels weighted by each
+    block's own (the replays that ended before, the timed replays)"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = ("window: 100 presents, 0 movie presents and 100 game frames (100 frame numbers) in "
+            "10.0 s: 10.0 presented fps, 10.0 game fps; 600 vsyncs (60.0 Hz simulated)\n"
+            "window: VU pre-pass: the record of 0 of 100 replays ended before the one before "
+            "ended (its end stamped at the compute stage; a driver that writes that stamp at the "
+            "pipeline's end reads 0 of 100)\n"
+            "window: shadow levels a picture (10 timed replays, 10 with the levels; GPU ms, each "
+            "pass timed apart): SHADOW0 step 1.00 ms, tent 2.00 ms; SHADOW1 step 0.00 ms, tent "
+            "0.00 ms; SHADOW2 step 0.00 ms, tent 0.00 ms; all 3.00 ms in 6.0 passes\n"
+            "window: 100 presents, 0 movie presents and 100 game frames (100 frame numbers) in "
+            "10.0 s: 10.0 presented fps, 10.0 game fps; 600 vsyncs (60.0 Hz simulated)\n"
+            "window: VU pre-pass: the record of 30 of 100 replays ended before the one before "
+            "ended (its end stamped at the compute stage, by 2.00 ms on average where it did; a "
+            "driver that writes that stamp at the pipeline's end reads 0 of 100)\n"
+            "window: shadow levels a picture (30 timed replays, 30 with the levels; GPU ms, each "
+            "pass timed apart): SHADOW0 step 3.00 ms, tent 2.00 ms; SHADOW1 step 0.00 ms, tent "
+            "0.00 ms; SHADOW2 step 0.00 ms, tent 0.00 ms; all 5.00 ms in 6.0 passes\n")
+    out = report_read.section_split([report_read.Log("two.log", text)])
+    want = ["  the VU pre-pass's record ended before the picture before ended: 30 of 200 replays "
+            "in 2 blocks (by 2.00 ms on average where it did)",
+            "  the shadow levels a picture (2 blocks, 40 timed replays, 40 with the levels; GPU "
+            "ms): SHADOW0 step 2.50, tent 2.00; SHADOW1 step 0.00, tent 0.00; SHADOW2 step 0.00, "
+            "tent 0.00; all 4.50 ms in 6.0 passes",
+            "  the stores by target: not found (no `window: stores a picture by target` line)"]
+    if out[2:] != want:
+        print("report_read_test: section_split %r, want %r" % (out[2:], want))
+        return 1
+    return 0
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = check_hands()
+    bad = check_hands() + check_split()
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)
