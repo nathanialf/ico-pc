@@ -333,6 +333,7 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_LOCKED_NOTE] = "게임을 클리어하면 열립니다",
     [UI_STR_OPT_MUSIC_VOL] = "음악 음량",
     [UI_STR_OPT_EFFECTS_VOL] = "효과음 음량",
+    [UI_STR_OPT_VOICE_VOL] = "음성 음량",
     [UI_STR_OPT_OUTPUT] = "음성 출력",
     [UI_STR_VAL_STEREO] = "스테레오",
     [UI_STR_VAL_MONO] = "모노",

@@ -332,6 +332,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_LOCKED_NOTE] = "Завершите игры для разблокировки",
     [UI_STR_OPT_MUSIC_VOL] = "Громкость музыки",
     [UI_STR_OPT_EFFECTS_VOL] = "Громкость эффектов",
+    [UI_STR_OPT_VOICE_VOL] = "Громкость голосов",
     [UI_STR_OPT_OUTPUT] = "Вывод звука",
     [UI_STR_VAL_STEREO] = "Стерео",
     [UI_STR_VAL_MONO] = "Моно",

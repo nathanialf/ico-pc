@@ -331,6 +331,7 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_LOCKED_NOTE] = "Станет доступно после прохождения игры",
     [UI_STR_OPT_MUSIC_VOL] = "Громкость музыки",
     [UI_STR_OPT_EFFECTS_VOL] = "Громкость звуковых эффектов",
+    [UI_STR_OPT_VOICE_VOL] = "Громкость голосов",
     [UI_STR_OPT_OUTPUT] = "Вывод звука",
     [UI_STR_VAL_STEREO] = "Стерео",
     [UI_STR_VAL_MONO] = "Моно",

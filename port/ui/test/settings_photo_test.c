@@ -1349,7 +1349,7 @@ static int render(void)
     for (int k = 0; k < 30; k++) {
         frame(0);
     }
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 5; k++) { /* Music, Effects, Voice, Output, Device */
         press(0x4000);
     }
     frame(0);

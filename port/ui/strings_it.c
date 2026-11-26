@@ -344,6 +344,7 @@ const char *const
                 [UI_STR_EXTRAS_LOCKED_NOTE] = "Completa il gioco per sbloccare",
                 [UI_STR_OPT_MUSIC_VOL] = "Volume musica",
                 [UI_STR_OPT_EFFECTS_VOL] = "Volume effetti",
+                [UI_STR_OPT_VOICE_VOL] = "Volume voci",
                 [UI_STR_OPT_OUTPUT] = "Uscita audio",
                 [UI_STR_VAL_STEREO] = "Stereo",
                 [UI_STR_VAL_MONO] = "Mono",

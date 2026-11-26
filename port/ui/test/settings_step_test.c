@@ -232,6 +232,7 @@ static void testRows(void)
                                UI_OPT_VOLUME,
                                UI_OPT_MUSIC,
                                UI_OPT_EFFECTS,
+                               UI_OPT_VOICE,
                                UI_OPT_BRIGHTNESS,
                                UI_OPT_PIT_TIME,
                                UI_OPT_MOUSE_SENS,

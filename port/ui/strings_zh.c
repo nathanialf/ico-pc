@@ -328,6 +328,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_LOCKED_NOTE] = "通關遊戲後解鎖",
     [UI_STR_OPT_MUSIC_VOL] = "音樂音量",
     [UI_STR_OPT_EFFECTS_VOL] = "音效音量",
+    [UI_STR_OPT_VOICE_VOL] = "語音音量",
     [UI_STR_OPT_OUTPUT] = "聲音輸出",
     [UI_STR_VAL_STEREO] = "立體聲",
     [UI_STR_VAL_MONO] = "單聲道",

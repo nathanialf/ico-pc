@@ -19,7 +19,9 @@
  *     sample-step shift, read offsets in the reply;
  *   - a sound effect played through SgVabOpenFakeBody / SgSePlay /
  *     SgCalledTickProc on a synthetic .hd, so the sequencer's pointer seams
- *     (head context, header records, sequence bodies) run on this host;
+ *     (head context, header records, sequence bodies) run on this host; its
+ *     voice tagged effects, then voice once the vab is the voice bank (a
+ *     faked voice bank test), scaled by Voice volume alone;
  *   - the EE's full packet page (AU-7): a stream opened when the page
  *     already holds 255 packets still lands its open, volume, pitch and
  *     play, in the order sent, and the page is logged and counted;
@@ -749,6 +751,15 @@ static void make_hd(uint8_t *hd)
     tone[0xD] = 2;
 }
 
+/* the game build's voice bank test (port/game/voice_bank_live.c), faked:
+   the vab test_sequencer opened is the voice bank */
+static int voice_vab = -1;
+
+static int fake_voice_vab(int vabid)
+{
+    return vabid == voice_vab;
+}
+
 static void test_sequencer(void)
 {
     static uint8_t hd[0x400] __attribute__((aligned(16)));
@@ -778,6 +789,8 @@ static void test_sequencer(void)
     CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_ADSR1)) == 0x80FF);
     CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_ADSR2)) == 0x5FC0);
     CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_VOLL)) != 0);
+    /* the volume packet tagged the SE's voice effects (no voice test) */
+    CHECK(ico_audio_slot_tag(0) == ICO_AUDIO_CAT_EFFECTS);
     render(960);
     SgCalledTickProc();
     CHECK(SgGetSlotStatus(0, 0) == 2); /* sounding: ENVX keeps the slot */
@@ -795,6 +808,42 @@ static void test_sequencer(void)
     SgCalledTickProc();
     SgCalledTickProc();
     CHECK(SgGetSlotStatus(0, 0) == 0); /* released and freed */
+    /* the vab is the voice bank: the next SE's voice is tagged voice by its
+       volume packet (the vab id SgSePlay keeps), and Voice volume scales it
+       at once */
+    {
+        uint16_t raw;
+
+        voice_vab = vab;
+        ico_audio_set_voice_vab_test(fake_voice_vab);
+        se = SgSePlay(vab, 0, 0);
+        CHECK(se == 0);
+        SgCalledTickProc();
+        spu2_apply_pending();
+        CHECK(SgGetSlotStatus(0, 0) == 2);
+        CHECK(ico_audio_slot_tag(0) == ICO_AUDIO_CAT_VOICE);
+        raw = spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_VOLL));
+        CHECK(raw != 0);
+        ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 0.0);
+        spu2_apply_pending();
+        CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_VOLL)) == raw);
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 0.5);
+        spu2_apply_pending();
+        CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_VOLL)) == ico_audio_gain_scale(raw, 2048));
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 1.0);
+        ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 1.0);
+        spu2_apply_pending();
+        CHECK(spu2_sd_get_param(vsel(0, SPU2_SD_VPARAM_VOLL)) == raw);
+        ico_audio_set_voice_vab_test(NULL);
+        voice_vab = -1;
+        SgSeStop(se | 0x8000);
+        SgCalledTickProc();
+        render(48000);
+        SgCalledTickProc();
+        SgCalledTickProc();
+        SgCalledTickProc();
+        CHECK(SgGetSlotStatus(0, 0) == 0);
+    }
     CHECK(SgVabClose(vab) == 0);
     /* the DMA status poll (mode 0) after an upload, without a fiber */
     SgDmaWrite(0x10000, 0x20000, 0x40);

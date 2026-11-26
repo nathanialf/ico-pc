@@ -294,6 +294,49 @@ static void test_save(void)
     CHECK_STR(ico_config_get_string("audio.output", "?"), "mono");
     CHECK_STR(ico_config_get_string("audio.device", "?"), "USB Audio \"Headset\" #2");
 
+    /* Voice volume, audio.voice: never added by a save (a missing key is
+       100 %); written once the player sets it, and read back */
+    {
+        IcoToml *v;
+
+        text = read_file(toml);
+        CHECK(text != NULL && strstr(text, "voice") == NULL);
+        free(text);
+        CHECK(ico_config_get_float("audio.voice", 1.0) == 1.0);
+        CHECK(ico_config_set_float("audio.voice", 0.4) == 0);
+        CHECK(ico_config_save() == 0);
+        ico_config_reset(toml, "no-such.ini");
+        CHECK(ico_config_get_float("audio.voice", 0.0) > 0.3999 &&
+              ico_config_get_float("audio.voice", 0.0) < 0.4001);
+        v = ico_toml_load(toml);
+        CHECK(v != NULL && ico_toml_get_float(v, "audio.voice", 0.0) > 0.3999 &&
+              ico_toml_get_float(v, "audio.voice", 0.0) < 0.4001);
+        ico_toml_free(v);
+    }
+    /* an older file with music and effects but no voice: read, nothing
+       set, the file left byte for byte; a save after another change keeps
+       it without a voice line too */
+    {
+        static const char old[] = "version = 1\n[audio]\nenabled = true\nvolume = 1.0\n"
+                                  "music = 0.5\neffects = 0.8\noutput = \"auto\"\n"
+                                  "device = \"\"\n";
+        char *after;
+
+        write_file(toml, old);
+        ico_config_reset(toml, "no-such.ini");
+        CHECK(ico_config_get_float("audio.voice", 1.0) == 1.0);
+        CHECK(!ico_config_dirty());
+        after = read_file(toml);
+        CHECK(after != NULL && strcmp(after, old) == 0);
+        free(after);
+        CHECK(ico_config_set_float("audio.music", 0.6) == 0);
+        CHECK(ico_config_save() == 0);
+        after = read_file(toml);
+        CHECK(after != NULL && strstr(after, "voice") == NULL &&
+              strstr(after, "effects = 0.8\n") != NULL);
+        free(after);
+    }
+
     /* a hand-edited file: comments, an unknown key, the input bindings
        survive a save that changes one value */
     write_file(toml, "version = 1\n# mine\n[input]\nkb.cross = \"Q\"\n[future]\nx = [1, 2]\n"
@@ -581,6 +624,9 @@ static void test_first_run(void)
     CHECK(ico_config_get_float("audio.volume", 0.0) == 1.0);
     CHECK(ico_config_get_float("audio.music", 0.0) == 1.0);
     CHECK(ico_config_get_float("audio.effects", 0.0) == 1.0);
+    /* Voice volume, 100 %, written with the file */
+    CHECK(ico_config_get_float("audio.voice", 0.0) == 1.0);
+    CHECK(text != NULL && strstr(text, "\neffects = 1.0\nvoice = 1.0\n") != NULL);
     CHECK_STR(ico_config_get_string("audio.output", "?"), "auto");
     CHECK_STR(ico_config_get_string("audio.device", "?"), "");
     CHECK_STR(ico_config_get_string("game.language", "?"), "auto");

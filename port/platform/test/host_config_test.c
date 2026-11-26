@@ -507,6 +507,69 @@ static int env_is(const char *name, const char *want)
     return v != NULL && strcmp(v, want) == 0;
 }
 
+/* config.toml's [audio] gains reach the audio host's environment
+   (ico_ini_export through the game's own ini path): music, effects and
+   voice as written; a file without voice exports none (Voice volume stays
+   100 %), and the file is not written */
+static void test_audio_gains_env(void)
+{
+    static const char *const vars[] = {"ICO_AUDIO_MUSIC", "ICO_AUDIO_EFFECTS", "ICO_AUDIO_VOICE"};
+    static const char old[] = "[audio]\nmusic = 0.5\neffects = 0.8\n";
+    char ini_path[ICO_PATH_MAX], pref[ICO_PATH_MAX], toml[ICO_PATH_MAX], back[64];
+    IcoIni ini;
+    size_t i;
+    FILE *f;
+
+    ico_host_ini_path(ini_path, sizeof(ini_path));
+    CHECK(ico_host_pref_dir(pref, sizeof(pref)) == 0);
+    ico_path_join(toml, sizeof(toml), pref, "config.toml");
+    if (ico_file_exists(ini_path) || ico_file_exists(toml)) {
+        fprintf(stderr, "host_config_test: %s or %s exists; the audio gains' export not tested\n",
+                ini_path, toml);
+        return;
+    }
+    for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
+        unset_env(vars[i]);
+    }
+    f = fopen(toml, "wb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fputs("[audio]\nmusic = 0.5\neffects = 0.8\nvoice = 0.3\n", f);
+    fclose(f);
+    ico_ini_parse(&ini, "");
+    ico_ini_export(&ini, ini_path, 0);
+    CHECK(env_is("ICO_AUDIO_MUSIC", "0.5"));
+    CHECK(env_is("ICO_AUDIO_EFFECTS", "0.8"));
+    CHECK(env_is("ICO_AUDIO_VOICE", "0.3"));
+    for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
+        unset_env(vars[i]);
+    }
+    /* an older file: no voice key, none exported, the file unchanged */
+    f = fopen(toml, "wb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fputs(old, f);
+    fclose(f);
+    ico_ini_export(&ini, ini_path, 0);
+    CHECK(env_is("ICO_AUDIO_MUSIC", "0.5"));
+    CHECK(env_is("ICO_AUDIO_VOICE", NULL));
+    memset(back, 0, sizeof(back));
+    f = fopen(toml, "rb");
+    CHECK(f != NULL && fread(back, 1, sizeof(back) - 1, f) == sizeof(old) - 1);
+    if (f != NULL) {
+        fclose(f);
+    }
+    CHECK(strcmp(back, old) == 0);
+    for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
+        unset_env(vars[i]);
+    }
+    remove(toml);
+}
+
 /* the [dev] A/B switches: the mapping (ico_dev_env_name/_value), the
    config.toml paths they take, and ico_ini_export setting them (an ini
    other than the executable's own: the export block alone) */
@@ -1598,6 +1661,7 @@ int main(void)
     test_paths();
     test_portable_value();
     test_dev_env();
+    test_audio_gains_env();
     test_retry_blend();
     test_retry_prepass();
     test_retry_record();

@@ -1,11 +1,13 @@
 /*
  * port/audio/test/mix_gain_test.c
  *
- * The music, effects and film gains (mix_gain.h): every fixed-mode volume
- * word unchanged at 100 % (so the sndn2 and spu2_render_crc goldens hold),
- * the scaling of the signed 15-bit level, sweep words passed through, the
- * stream numbers' categories, the cache written to the SPU2's registers and
- * re-issued on a gain change.  Exit status 0 when every check passes.
+ * The music, effects, voice and film gains (mix_gain.h): every fixed-mode
+ * volume word unchanged at 100 % (so the sndn2 and spu2_render_crc goldens
+ * hold), the scaling of the signed 15-bit level, sweep words passed
+ * through, the stream numbers' categories (the hint voice is voice), the
+ * SE category with and without a voice bank test, the cache written to the
+ * SPU2's registers and re-issued on a gain change (a voice gain change
+ * re-issues the voice slots only).  Exit status 0 when every check passes.
  */
 #include <stdio.h>
 
@@ -22,6 +24,12 @@ static void check_eq(long got, long want, const char *what)
         printf("FAIL: %s: got %ld (0x%lX), want %ld (0x%lX)\n", what, got, (unsigned long)got, want,
                (unsigned long)want);
     }
+}
+
+/* a voice bank test: vab 5 is the voice bank */
+static int vab5(int vabid)
+{
+    return vabid == 5;
 }
 
 /* the register as written: the SPU2 applies writes as timed events */
@@ -56,11 +64,13 @@ int main(void)
     check_eq(bad, 0, "scale at 4096 is the identity over 0..0x7FFF");
     ico_audio_tag_slot(3, ICO_AUDIO_CAT_MUSIC);
     ico_audio_tag_slot(4, ICO_AUDIO_CAT_EFFECTS);
+    ico_audio_tag_slot(5, ICO_AUDIO_CAT_VOICE);
     bad = 0;
     for (v = 0; v < 0x10000u; v++) {
         if (ico_audio_gain_apply(2, (uint16_t)v) != v ||
             ico_audio_gain_apply(3, (uint16_t)v) != v ||
-            ico_audio_gain_apply(4, (uint16_t)v) != v) {
+            ico_audio_gain_apply(4, (uint16_t)v) != v ||
+            ico_audio_gain_apply(5, (uint16_t)v) != v) {
             bad++;
         }
     }
@@ -90,10 +100,18 @@ int main(void)
     ico_audio_tag_stream(14, 105);
     check_eq(ico_audio_slot_tag(10), ICO_AUDIO_CAT_MUSIC, "stream 1 music");
     check_eq(ico_audio_slot_tag(11), ICO_AUDIO_CAT_MUSIC, "stream 100 music");
-    check_eq(ico_audio_slot_tag(12), ICO_AUDIO_CAT_EFFECTS, "stream 101 effects");
-    check_eq(ico_audio_slot_tag(13), ICO_AUDIO_CAT_EFFECTS, "stream 104 effects");
+    check_eq(ico_audio_slot_tag(12), ICO_AUDIO_CAT_VOICE, "stream 101 voice");
+    check_eq(ico_audio_slot_tag(13), ICO_AUDIO_CAT_VOICE, "stream 104 voice");
     check_eq(ico_audio_slot_tag(14), ICO_AUDIO_CAT_MUSIC, "stream 105 music");
     check_eq(ico_audio_slot_tag(47), ICO_AUDIO_CAT_NONE, "untagged");
+    /* the sequencer's SE category: effects without a voice bank test;
+       with one, voice for its vab only */
+    check_eq(ico_audio_se_category(5), ICO_AUDIO_CAT_EFFECTS, "no test: effects");
+    ico_audio_set_voice_vab_test(vab5);
+    check_eq(ico_audio_se_category(5), ICO_AUDIO_CAT_VOICE, "the voice bank's vab: voice");
+    check_eq(ico_audio_se_category(6), ICO_AUDIO_CAT_EFFECTS, "another vab: effects");
+    ico_audio_set_voice_vab_test(NULL);
+    check_eq(ico_audio_se_category(5), ICO_AUDIO_CAT_EFFECTS, "test removed: effects");
     ico_audio_tag_slot(48, ICO_AUDIO_CAT_MUSIC);
     check_eq(ico_audio_slot_tag(48), ICO_AUDIO_CAT_NONE, "slot 48 out of range");
 
@@ -139,6 +157,43 @@ int main(void)
     check_eq(voll(3), 0x2000, "retagged slot: not the music gain");
     ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 0.5);
     check_eq(voll(3), 0x1000, "retagged slot: the effects gain");
+    ico_audio_set_gain(ICO_AUDIO_CAT_MUSIC, 1.0);
+    ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 1.0);
+
+    /* voice: raw at 100 %, then a voice gain change re-issues the voice
+       slots only (a music, an effects and an untagged slot beside it) */
+    ico_audio_gain_forget();
+    ico_audio_tag_slot(3, ICO_AUDIO_CAT_MUSIC);
+    ico_audio_tag_slot(4, ICO_AUDIO_CAT_EFFECTS);
+    ico_audio_tag_slot(5, ICO_AUDIO_CAT_VOICE);
+    ico_audio_tag_slot(29, ICO_AUDIO_CAT_VOICE); /* core 1 */
+    ico_audio_gain_voice(3, 0x3FFF, 0x3FFF);
+    ico_audio_gain_voice(4, 0x3FFF, 0x3FFF);
+    ico_audio_gain_voice(5, 0x3FFF, 0x1000);
+    ico_audio_gain_voice(29, 0x2000, 0x2000);
+    ico_audio_gain_voice(30, 0x3000, 0x3000);
+    check_eq(voll(5), 0x3FFF, "voice VOLL raw at 100 %");
+    check_eq(volr(5), 0x1000, "voice VOLR raw at 100 %");
+    /* the other slots' registers overwritten behind the cache's back: a
+       re-issue of them would show */
+    spu2_sd_set_param((uint16_t)(SPU2_SD_VPARAM_VOLL | SPU2_SD_VOICE(0, 3)), 0x0111);
+    spu2_sd_set_param((uint16_t)(SPU2_SD_VPARAM_VOLL | SPU2_SD_VOICE(0, 4)), 0x0222);
+    spu2_sd_set_param((uint16_t)(SPU2_SD_VPARAM_VOLL | SPU2_SD_VOICE(1, 6)), 0x0333);
+    ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 0.5);
+    check_eq(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE), 2048, "voice 0.5 is 2048");
+    check_eq(voll(5), 0x2000, "voice VOLL at 50 %, at once");
+    check_eq(volr(5), 0x0800, "voice VOLR at 50 %, at once");
+    check_eq(voll(29), 0x1000, "the core 1 voice slot at 50 %");
+    check_eq(voll(3), 0x0111, "music slot not re-issued");
+    check_eq(voll(4), 0x0222, "effects slot not re-issued");
+    check_eq(voll(30), 0x0333, "untagged slot not re-issued");
+    ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 0.0);
+    check_eq(voll(5), 0x2000, "voice unchanged by the effects gain");
+    ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, 1.0);
+    ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 0.0);
+    check_eq(voll(5), 0, "voice at 0 %");
+    ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, 1.0);
+    check_eq(voll(5), 0x3FFF, "voice back to the raw word at 100 %");
 
     /* film: the PCM mixer's 32-bit words */
     ico_audio_set_gain(ICO_AUDIO_CAT_FILM, 0.5);
@@ -147,6 +202,7 @@ int main(void)
 
     ico_audio_gain_reset();
     check_eq(ico_audio_gain_q12(ICO_AUDIO_CAT_MUSIC), 4096, "reset: music 100 %");
+    check_eq(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE), 4096, "reset: voice 100 %");
     check_eq(ico_audio_slot_tag(3), ICO_AUDIO_CAT_NONE, "reset: no tags");
     for (slot = 0; slot < ICO_AUDIO_GAIN_SLOTS; slot++) {
         if (ico_audio_slot_tag(slot) != ICO_AUDIO_CAT_NONE) {

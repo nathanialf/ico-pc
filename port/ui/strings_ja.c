@@ -330,6 +330,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_LOCKED_NOTE] = "ゲームをクリアすると解放されます",
     [UI_STR_OPT_MUSIC_VOL] = "音楽の音量",
     [UI_STR_OPT_EFFECTS_VOL] = "効果音の音量",
+    [UI_STR_OPT_VOICE_VOL] = "声の音量",
     [UI_STR_OPT_OUTPUT] = "音声出力",
     [UI_STR_VAL_STEREO] = "ステレオ",
     [UI_STR_VAL_MONO] = "モノラル",

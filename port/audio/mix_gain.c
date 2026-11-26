@@ -1,7 +1,7 @@
 /*
  * port/audio/mix_gain.c
  *
- * The music and effects gains on the voices' volume registers
+ * The music, effects and voice gains on the voices' volume registers
  * (mix_gain.h).
  */
 #include "mix_gain.h"
@@ -14,7 +14,7 @@
 
 static signed char tag[ICO_AUDIO_GAIN_SLOTS];
 static int gain_q12[ICO_AUDIO_CAT_COUNT] = {ICO_AUDIO_GAIN_ONE, ICO_AUDIO_GAIN_ONE,
-                                            ICO_AUDIO_GAIN_ONE};
+                                            ICO_AUDIO_GAIN_ONE, ICO_AUDIO_GAIN_ONE};
 
 static struct {
     int valid;
@@ -23,6 +23,10 @@ static struct {
 
 static int tags_ready;
 static int logged_sweep;
+/* the game build's voice bank test (mix_gain.h ico_audio_set_voice_vab_test)
+   and whether the first voice SE has been logged */
+static int (*voice_vab_test)(int vabid);
+static int logged_voice_se;
 
 void *ico_audio_gain_state_block(int which, size_t *bytes)
 {
@@ -66,7 +70,26 @@ int ico_audio_slot_tag(int slot)
 
 void ico_audio_tag_stream(int slot, int no)
 {
-    ico_audio_tag_slot(slot, no >= 101 && no <= 104 ? ICO_AUDIO_CAT_EFFECTS : ICO_AUDIO_CAT_MUSIC);
+    ico_audio_tag_slot(slot, no >= 101 && no <= 104 ? ICO_AUDIO_CAT_VOICE : ICO_AUDIO_CAT_MUSIC);
+}
+
+void ico_audio_set_voice_vab_test(int (*is_voice_vab)(int vabid))
+{
+    voice_vab_test = is_voice_vab;
+}
+
+int ico_audio_se_category(int vabid)
+{
+    if (voice_vab_test == NULL || !voice_vab_test(vabid)) {
+        return ICO_AUDIO_CAT_EFFECTS;
+    }
+    if (!logged_voice_se) {
+        logged_voice_se = 1;
+        fprintf(stderr,
+                "audio: the first sound from the voice bank (vab %d): set by Voice volume\n",
+                vabid);
+    }
+    return ICO_AUDIO_CAT_VOICE;
 }
 
 /* floor(n / 4096) for either sign (no reliance on >> of a negative) */
@@ -105,8 +128,8 @@ uint16_t ico_audio_gain_apply(int slot, uint16_t vol)
     if ((vol & 0x8000u) != 0 && !logged_sweep) {
         logged_sweep = 1;
         fprintf(stderr,
-                "audio: slot %d volume 0x%04X is a sweep: written unscaled by the music/effects "
-                "gain\n",
+                "audio: slot %d volume 0x%04X is a sweep: written unscaled by the music, effects "
+                "or voice gain\n",
                 slot, vol);
     }
     return ico_audio_gain_scale(vol, q);
@@ -218,4 +241,5 @@ void ico_audio_gain_reset(void)
     }
     ico_audio_gain_forget();
     logged_sweep = 0;
+    logged_voice_se = 0;
 }

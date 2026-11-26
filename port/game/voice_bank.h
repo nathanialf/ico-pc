@@ -1,0 +1,25 @@
+/*
+ * port/game/voice_bank.h
+ *
+ * Voice volume's sound effects: the characters' voice bank among the
+ * sequencer's vabs (voice_bank_live.c, header comment; the gains are
+ * port/audio/mix_gain.h's).
+ */
+#ifndef ICO_PORT_GAME_VOICE_BANK_H
+#define ICO_PORT_GAME_VOICE_BANK_H
+
+#include <stddef.h>
+
+/* Whether path (a seFile header path, at most n bytes) names the voice
+   bank's file, com_v.hd, as its last part (case-insensitive). */
+int ico_voice_bank_file(const char *path, size_t n);
+/* The running disc's seFile rows that name it, up to max into rows; the
+   count (0: none, logged once a disc). */
+int ico_voice_bank_rows(int *rows, int max);
+/* Whether vab id `vabid` is open for one of those rows (the sound data
+   area's effect bank entry for the row, resident with that vab). */
+int ico_voice_bank_is_vab(int vabid);
+/* Installs ico_voice_bank_is_vab as the gains' voice test (host_loop.c). */
+void ico_voice_bank_install(void);
+
+#endif

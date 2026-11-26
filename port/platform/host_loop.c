@@ -37,6 +37,8 @@ extern int data_loading;
 void gallery_engine_install(void);
 /* port/game/credits_live.c: the Extras credits' engine */
 void ico_credits_engine_install(void);
+/* port/game/voice_bank_live.c: Voice volume's test for the voice bank */
+void ico_voice_bank_install(void);
 
 static unsigned int vsyncs;
 
@@ -89,6 +91,7 @@ void ico_host_init(void)
     ico_audio_host_set_mirror(ico_opt_mirror());
     ico_audio_host_init();
     gallery_engine_install();
+    ico_voice_bank_install(); /* Voice volume's sound effects (mix_gain.h) */
     ico_credits_engine_install();
     ico_unused_engine_install(); /* Extras > Unused content (unused_live.c) */
     /* the EE timers follow the video mode (50 or 60 Hz vsyncs) */

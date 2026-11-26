@@ -55,7 +55,7 @@ The start-up code reads the ini the other way round: `ico_ini_load` loads the in
 missing keys from those `config.toml` entries (a `true` or `false` there reads as `1` or `0`), then
 exports the values other libraries take from the environment (`ICO_AUDIO`, `ICO_AUDIO_DUMP`,
 `ICO_AUDIO_SYNC`,
-`ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS`, `ICO_AUDIO_DEVICE`,
+`ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS`, `ICO_AUDIO_VOICE`, `ICO_AUDIO_DEVICE`,
 `ICO_FIXED_CLOCK`, `ICO_RD_DUMP_*`, `ICO_START_STAGE`, `ICO_SWITCH_TO`, `ICO_SWITCH_AT`,
 `ICO_UI_POPUP_TEST`) (`port/platform/host_config.c` (`ico_ini_load_layered`, `ico_ini_export`)).
 The command line, when there is one, wins over both: `--iso`, `--pad-script`, `--trace`, `--ticks`
@@ -212,6 +212,7 @@ keys are handed to the pack loader as its budget, cache size and precache switch
 | --- | --- | --- | --- |
 | `enabled` | bool | `true` | the audio device; `false` keeps the sound driver running with no output (`ICO_AUDIO`) |
 | `volume`, `music`, `effects` | float | `1.0` | 0.0..1.0, the gains (`ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS`; `port/audio/audio_host.c`) |
+| `voice` | float | `1.0` | 0.0..1.0, the characters' voices' gain, Settings > Audio > Voice volume (`ICO_AUDIO_VOICE`; `port/audio/mix_gain.h`); in the first-run template, but never added by a save: a file without it reads 100 % and keeps no `voice` line until the row is stepped (`port/ui/settings_audio.c`) |
 | `output` | string | `"auto"` | `auto` leaves the PS2's stereo/mono choice to the game and its card; `stereo` or `mono` win over it (`port/game/options.h` (`ico_opt_output_mode`)) |
 | `device` | string | `""` | an output device's name; empty is the system's default (`ICO_AUDIO_DEVICE`; `port/ui/settings.c` (`stepDevice`)) |
 
