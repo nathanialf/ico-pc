@@ -113,6 +113,7 @@
 #include "cdvd_host.h"
 #include "config.h"
 #include "diag_host.h"
+#include "exit_bus.h" /* the AppImage's program files resident at the start (Linux) */
 #include "extract.h"
 #include "fpenv.h"
 #include "gpu_hang.h"
@@ -2561,6 +2562,10 @@ static int host_main(int argc, char **argv)
                   "window");
     /* what starting the program again needs, ready before any crash */
     ico_diag_prepare_relaunch(argc, argv);
+    /* inside an AppImage: the program's and libSDL3's pages read in now, so
+       the close does not depend on the mount still being there (exit_bus.h;
+       nothing elsewhere) */
+    ico_exit_bus_start();
 #ifdef __ANDROID__
     /* A crash or the watchdog ends the run with a box and the C
        library's last words in the log, not by the game just going */

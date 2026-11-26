@@ -29,7 +29,8 @@
  * readable, the pipelines made and the last pipeline note, and the end:
  * "running" until one is written ("clean", "crash (signal N)" from the
  * crash handler with async-signal-safe calls only, the device loss's and
- * the watchdog's own words).
+ * the watchdog's own words, and "closed, but the AppImage's files could not
+ * be read at the very end ..." for a SIGBUS of exit_bus.h's kind).
  *
  * At the next start (diag_host.c ico_diag_startup_activity_begin, beside
  * the activity file's lines) the file is read before it is rewritten, its
@@ -110,8 +111,16 @@ enum {
     LAST_RUN_END_LOSS,
     LAST_RUN_END_HANG,
     LAST_RUN_END_WATCHDOG,
+    /* closed, but the AppImage's files could not be read at the very end
+       (exit_bus.h): its own kind, a clean end for the install's marks */
+    LAST_RUN_END_UNREADABLE,
     LAST_RUN_END_UNKNOWN
 };
+
+/* LAST_RUN_END_UNREADABLE's words in the end slot */
+#define LAST_RUN_END_UNREADABLE_WORDS                                                              \
+    "closed, but the AppImage's files could not be read at the very end (after everything was "    \
+    "saved)"
 
 /* a slot as last_run_parse found it */
 enum {
@@ -269,6 +278,13 @@ void last_run_set_summary_hook(void (*fn)(const char *summary));
 void last_run_end_clean(void);
 void last_run_end_words(const char *words);
 void last_run_end_crash(unsigned long code);
+/* The AppImage's files unreadable at the exit (exit_bus.h, the crash
+   handler): when the end written so far is exactly "clean" (the window's
+   close wrote it, after every end-of-run step that saves), the end becomes
+   LAST_RUN_END_UNREADABLE_WORDS (written and synced): 1; anything else
+   ("clean, after: ...", no end, no file) is left for the crash's end: 0.
+   Async-signal-safe. */
+int last_run_end_unreadable(void);
 /* the file's path ("" before last_run_begin) */
 const char *last_run_path(void);
 /* Issue 215 (set_size.h): the start-up set's size decision in short words

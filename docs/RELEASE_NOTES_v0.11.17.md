@@ -5,3 +5,4 @@
 
 ## Fixed
 
+- An attempted fix for the Steam Deck (and other Linux systems running the AppImage): closing the game no longer ends with an error report when the game's own files are taken away while it closes, after everything was saved.

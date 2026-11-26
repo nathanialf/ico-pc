@@ -284,6 +284,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   start of the next version; a close from the recent apps (no end, Android's `REASON_USER_REQUESTED`), no
   record, a low-memory kill, an update and a signal: not blocked; Android's native crash with no
   end of ours: blocked.
+- `exit_bus_test.c` (`exit_bus`): the AppImage's files unreadable while the game closes
+  (`port/platform/exit_bus.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-appimages-files-at-the-exit)):
+  the pure classifier over a maps text (a fault in a file under the folder after the quit is the
+  AppImage's files; outside it, a folder whose name only starts the same, an anonymous mapping, no
+  mapping, before the quit or not `BUS_ADRERR`: a crash; APPDIR as written; the file's offset), the
+  end's line word for word and cut short, the quit's kinds and words; the new end parsed back from
+  its slot and taken as a clean end by the marks (the zero-area cull's table, the one-pass blend,
+  the next picture submitted ahead), a crash still blocking. On Linux: the quit signals' handler in
+  front of a stand-in for SDL's (a default left alone, the stand-in back without a signal); a file
+  mapped from a folder taken as APPDIR made resident (one mapping, its bytes, the line), one
+  outside not; children that map a file of that folder, latch a quit, write the window's clean
+  end, truncate the file and read its page from an atexit handler: status 0, the quit's and the
+  end's lines, last-run's own end, no report zip, the next start's lines (the end; the one-pass
+  blend tried again), a SIGTERM before it named with its sender; and as crashes exactly as before
+  (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass blend blocked at the next
+  start): no quit, the file outside the folder, no clean end, a SIGSEGV. Writes under the build
+  folder. CPU only.
 - `vu_zero_mark_test.c` (`vu_zero_mark`): the zero-area cull's mark on the install
   (`port/platform/vu_zero_mark.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-last-run-file)):
   the end kind from last-run.txt's end (our own first, `clean, after: <end>` as that end) and

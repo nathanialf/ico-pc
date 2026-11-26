@@ -91,7 +91,8 @@
 #include "window_pictures.h"
 #include "window_switch.h"
 #include "window_video.h"
-#include "state.h" /* save states: F5/F9 and the picture */
+#include "state.h"    /* save states: F5/F9 and the picture */
+#include "exit_bus.h" /* the quit's kind; SDL's quit signals watched (Linux) */
 #ifdef __ANDROID__
 #include "android/gpu_driver_android.h"
 #include "android/host_android.h"
@@ -2718,6 +2719,10 @@ open_window:
        the game, said "the last step: window: start: the fog self-test") */
     ico_diag_step("window: start: up in %.1f s; the game runs",
                   (double)(SDL_GetTicksNS() - openNs) / 1e9);
+    /* which quit ends the run: a SIGINT or SIGTERM SDL turns into its quit
+       event is noted in front of SDL's handler from here to
+       ico_window_close (exit_bus.h; Linux) */
+    ico_exit_quit_watch_signals();
     return 0;
 }
 
@@ -3250,15 +3255,18 @@ int ico_window_pump(void)
     SDL_Event e;
     IcoHotkey hotkey;
     int quit = 0;
+    int quitEvent = ICO_EXIT_QUIT_NONE; /* the first that asked (exit_bus.h) */
     unsigned events = 0;
     const Uint64 t0 = SDL_GetTicksNS();
 
     if (device_lost_quit()) {
+        ico_exit_quit_latch(ICO_EXIT_QUIT_DEVICE_LOST);
         return 0;
     }
     if (s_quitLatched) {
         s_quitLatched = 0;
         quit = 1;
+        quitEvent = ICO_EXIT_QUIT_PROGRESS;
     }
     /* a run without the start-up set (issues 93 and 107): the pipelines
        the last frames made closed as a batch once they pause (the pipeline
@@ -3296,6 +3304,9 @@ int ico_window_pump(void)
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             quit = 1;
+            if (quitEvent == ICO_EXIT_QUIT_NONE) {
+                quitEvent = e.type == SDL_EVENT_QUIT ? ICO_EXIT_QUIT_EVENT : ICO_EXIT_QUIT_CLOSE;
+            }
             break;
         case SDL_EVENT_KEY_DOWN:
             hotkey = ico_hotkey_for_mod(e.key.key, e.key.repeat, (e.key.mod & SDL_KMOD_SHIFT) != 0);
@@ -3507,6 +3518,11 @@ int ico_window_pump(void)
     s_pres.pumpCount++;
     if (s_pres.pumpMs > s_pres.pumpMaxMs) {
         s_pres.pumpMaxMs = s_pres.pumpMs;
+    }
+    if (quit) {
+        /* the exit begins (main returns, the end-of-run steps run): which
+           quit it was, once (exit_bus.h; Linux) */
+        ico_exit_quit_latch(quitEvent);
     }
     return !quit;
 }
@@ -5339,6 +5355,9 @@ void ico_window_close(void)
         SDL_DestroyWindow(s_window);
         s_window = NULL;
     }
+    /* SDL's own SIGINT and SIGTERM handlers back in place, so SDL_Quit
+       restores the defaults as it always did (exit_bus.h) */
+    ico_exit_quit_unwatch_signals();
     if (ico_audio_sdl_open_left()) { /* audio_host.h */
         fprintf(stderr, "window: SDL's audio left to the process's end\n");
         SDL_QuitSubSystem(SDL_WasInit(0) & ~SDL_INIT_AUDIO);
