@@ -3,8 +3,7 @@
  * the counts and the lines.  The discard-free twins' form
  * (rd_nodiscard_run.c), one subject.
  *
- * The state: off (ICO_RD_VU_FASTPS=0, the loss ladder, the install's mark,
- * a failed self-test, a pipeline the background could not make), held
+ * The state: off (ICO_RD_VU_FASTPS=0, the loss ladder, a failed self-test, a pipeline the background could not make), held
  * (until the start-up self-test passes: nothing of it exists on the device,
  * every pass draws through vu_ps_nodual) or on.  ICO_RD_VU_FASTPS=1 (tests)
  * starts on, the modules made at the first pass that wants one.

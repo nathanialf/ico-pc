@@ -2,8 +2,8 @@
  * (rd_nodiscard.h): their state for the run, the install's mark, the two
  * modules, a pass's choice, the counts and the lines.
  *
- * The state: off (ICO_RD_VU_NODISCARD=0, the loss ladder, the install's
- * mark, a failed self-test, a twin pipeline the background could not make),
+ * The state: off (ICO_RD_VU_NODISCARD=0, the loss ladder, a failed
+ * self-test, a twin pipeline the background could not make),
  * held (until the start-up self-test passes: nothing of the twins exists on
  * the device, every pass draws through the *_nodual build) or on.
  * ICO_RD_VU_NODISCARD=1 (tests) starts on, the modules made at the first
@@ -644,7 +644,7 @@ const char *rd__nd_clipper_text(void)
 void rd__nd_verdict(bool pass, const char *why)
 {
     if (s_n.state == N_OFF || s_n.forced) {
-        return; /* off before it (the environment, the ladder, the mark), or the tests' own */
+        return; /* off before it (the environment, the ladder), or the tests' own */
     }
     if (pass) {
         s_n.state = N_ON;
@@ -652,8 +652,8 @@ void rd__nd_verdict(bool pass, const char *why)
         s_n.why[0] = '\0';
         s_n.pictures = 0;
         if (s_n.tried) {
-            /* past the compile and the self-test: from here only an end the
-               evidence calls bad blocks them (port/platform/nodiscard_mark.h) */
+            /* past the compile and the self-test: the record says so (port/
+               platform/nodiscard_mark.h: a record, never read to decide) */
             (void)writeMark("counting", true);
         }
     } else {

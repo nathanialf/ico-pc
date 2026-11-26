@@ -320,12 +320,20 @@ static void state(void)
     CHECK(strstr(st, "fast pixel build off (for this start (the loss ladder: 1 start in a row") !=
           NULL);
     env("ICO_LOSS_ROW", NULL);
-    env("ICO_FASTPS_BLOCK", "was being tried when it ended (a crash)");
-    rd__fps_init();
-    (void)rd__fps_stats_text(st, sizeof(st));
-    CHECK(strstr(st, "fast pixel build off (on this install (was being tried when it ended (a "
-                     "crash))") != NULL);
-    env("ICO_FASTPS_BLOCK", NULL);
+    /* the install's mark is a record, never a gate (port/platform/fastps_mark.h):
+       ICO_FASTPS_BLOCK, which no step exports any more, is not read: =1
+       stays on, its words those of =1 without it */
+    {
+        char plain[sizeof(st)];
+        rd__fps_init();
+        (void)rd__fps_stats_text(plain, sizeof(plain));
+        env("ICO_FASTPS_BLOCK", "was being tried when it ended (a crash)");
+        rd__fps_init();
+        CHECK(rd__fps_on());
+        (void)rd__fps_stats_text(st, sizeof(st));
+        CHECK(strcmp(st, plain) == 0 && strstr(st, "on this install") == NULL);
+        env("ICO_FASTPS_BLOCK", NULL);
+    }
     env("ICO_RD_VU_FASTPS", NULL);
     rd__fps_init();
     rd__fps_verdict(false, "the pictures differ with it, the first at texel 1,2");

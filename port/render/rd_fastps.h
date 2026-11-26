@@ -62,13 +62,14 @@
  * made yet draws through vu_ps_nodual, never waits for one.
  *
  * The ways back (each logged; none written to the settings):
- *   - the install's mark (port/platform/fastps_mark.h, logs/fastps-mark.txt:
- *     ICO_FASTPS_MARK, ICO_FASTPS_VERSION, ICO_FASTPS_BLOCK), the zero-area
- *     cull's stages: "trying" written and synced before the module is made,
- *     "counting" when the self-test passed, "on" after RD_FPS_PROBATION
- *     pictures drawn with it, "failed" when the module could not be made or
- *     the self-test refused it; a bad end while trying, counting or on keeps
- *     it off until the version changes;
+ *   - not a way back, a record: the install's mark (port/platform/
+ *     fastps_mark.h, logs/fastps-mark.txt: ICO_FASTPS_MARK,
+ *     ICO_FASTPS_VERSION), the zero-area cull's stages: "trying" written and
+ *     synced before the module is made, "counting" when the self-test
+ *     passed, "on" after RD_FPS_PROBATION pictures drawn with it, "failed"
+ *     when the module could not be made or the self-test refused it; the
+ *     next start logs it as a record of the run before and removes it, and
+ *     the build is tried again (a mark never keeps it off);
  *   - the start-up self-test (rd_fastps_selftest.c, after the discard-free
  *     twins', on the VU pre-pass that passed): eleven code 34 meshes, the
  *     set's forms (opaque, the two-pass lerp's two passes, the additive and

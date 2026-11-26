@@ -169,18 +169,17 @@
  * waits for one.
  *
  * The ways back (each logged; none written to the settings):
- *   - the install's mark (port/platform/nodiscard_mark.h,
- *     logs/nodiscard-mark.txt: ICO_NODISCARD_MARK, ICO_NODISCARD_VERSION,
- *     ICO_NODISCARD_BLOCK), the zero-area cull's stages: "trying" written
+ *   - not a way back, a record: the install's mark
+ *     (port/platform/nodiscard_mark.h, logs/nodiscard-mark.txt:
+ *     ICO_NODISCARD_MARK, ICO_NODISCARD_VERSION), the zero-area cull's stages: "trying" written
  *     and synced before the two modules are made, "counting" when the
  *     self-test's floor cases passed (before the clipper check, which never
  *     writes "failed"), "on" after RD_ND_PROBATION pictures drawn with a
  *     twin, "failed" when a module could not be made or the self-test
  *     refused them (a background pipeline that failed in play turns them
- *     off for the run only: no write on the render thread); a bad end while trying, counting or on (a
- *     crash, an ANR, a signal other than 9, a device loss, a GPU hang, the
- *     watchdog; and while trying any end but a clean close) keeps them off
- *     until the version changes;
+ *     off for the run only: no write on the render thread); the next start
+ *     logs it as a record of the run before and removes it, and the twins
+ *     are tried again (a mark never keeps them off);
  *   - the start-up self-test (rd_nodiscard_selftest.c, after the zero-area
  *     cull's, on the VU pre-pass that passed): a frame with passes the CPU
  *     must give the twins and passes it must refuse (a failing alpha test,

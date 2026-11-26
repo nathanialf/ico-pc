@@ -458,8 +458,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   culled triangle covers a sample point, some are culled, some kept by the margin; the self-test's
   cases at 1x and the half line; the record check (an agreeing record, a flipped flag, a flag
   without a word, a corner without its GS position, the region and scissor modes); `vu_ftoi4`'s
-  edges; the run's state (held until the self-test, `ICO_RD_VU_ZERO` 0 and 1, the loss ladder and
-  the install's mark over both, a failed self-test kept at a renderer made again), the words a
+  edges; the run's state (held until the self-test, `ICO_RD_VU_ZERO` 0 and 1, the loss ladder over
+  both, an install's mark that leaves `=1` on with its words unchanged (a record, never a gate), a
+  failed self-test kept at a renderer made again), the words a
   velocity, skinned or probe entry gives up, and the VU line's clause word for word, its reset and a
   short buffer.
 - `rd_vu_zero_ab.cmake` (`rd_vu_zero_ab`, `rd_vu_zero_gl`, `rd_vu_zero_fault`; `rd_vu_zero.cmake`):
@@ -647,7 +648,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `VU_FAST_FIXED_MASK` and `VU_FAST_FIXED` lines (its argument) and each of the 32 bits flipped
   alone, the reasons' and modules' names, the judge's use of a replay, and the run's state
   without a device (held, on after a passed self-test, `ICO_RD_VU_FASTPS=0` and `=1`, the loss
-  ladder and the install's mark over `=1`, a failed self-test kept off for the run, a short buffer
+  ladder over `=1`, an install's mark that leaves `=1` on with its words unchanged, a failed self-test kept off for the run, a short buffer
   cut).
 - `rd_fastps_ab.cmake` (`rd_fastps_ab`, `rd_fastps_ab_gl`; `rd_fastps.cmake`): every fixture of
   `port/render/test/fixtures/lists/fastps.txt` under its profiles (corpus at 4:3 1x, mali at 21:9,
@@ -683,8 +684,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `=plain` and under the check's arms (the alpha pass dropped, the passes after it moved down; REF
   and B take nothing; the unfuse under each arm; without a device the check's pipelines not made,
   counted for its retry), the fast pixel build taking a one-pass key and the dynamic blend state
-  folding its bit, the ways back (held, `=0`, the loss ladder and the install's mark over `=full`, a
-  background fault kept off for the run), the 10 s clause's and the stats line's words.
+  folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
+  leaves `=full` on with its words unchanged, a background fault kept off for the run), the 10 s clause's and the stats line's words.
 - `rd_onepass_ab.cmake` (`rd_onepass_ab`; `rd_onepass.cmake`): every fixture of
   `port/render/test/fixtures/lists/onepass.txt` (the Mali-G52's two frames with every VU texture
   `date_split`) under the Mali fakes with every state in the pipeline keys and with lavapipe's
@@ -737,8 +738,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   through a twin and none found its twin not made yet, in either order; the off arm with every
   twin made counts); the run's state without a device: held
   until the self-test (no 10 s clause; the stats line word for word), on after a passed one (the
-  clause with every reason), `ICO_RD_VU_NODISCARD=0` and `=1`, the loss ladder and the install's
-  mark over `=1`, a failed self-test kept off for the run through a renderer made again, a short
+  clause with every reason), `ICO_RD_VU_NODISCARD=0` and `=1`, the loss ladder over `=1`, an
+  install's mark that leaves `=1` on with its words unchanged, a failed self-test kept off for the run through a renderer made again, a short
   buffer cut.
 - `rd_nodiscard_ab.cmake` (`rd_nodiscard_ab`, `rd_nodiscard_ab_gl`; `rd_nodiscard.cmake`): every
   fixture of `port/render/test/fixtures/lists/nodiscard.txt` under its profiles (corpus at 4:3 1x;
@@ -1436,8 +1437,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   mirror takes it; the crack fill's swap as often in the on run as in the off run, and at the
   phone's setting some fixture with the reduction not drawn and the swap taken in one replay (the
   display layer's switch on, its default: the layer needs a temporal upscaler); the first fixture
-  presented 31 times (`--time 30`) prints the 10 s `present from SCENE: N a replay` line with N
-  above 0; some run must leave it undrawn; the path ran: each fixture's declared
+  presented until the run spans 10 s (`--time 30`, then 120, then 480: the line is a clock's, a
+  replay's time the machine's and its load's) prints the 10 s `present from SCENE: N a replay` line
+  with N above 0; some run must leave it undrawn; the path ran: each fixture's declared
   `present_scene_skipped` on the `=1` run at the phone's setting
   (`rd_present_scene_ab`). SKIP without a device.
 - `rd_crack_late_ab.cmake`: the crack fill after lists 4-6 on the fixtures of
