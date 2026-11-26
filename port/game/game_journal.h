@@ -140,6 +140,9 @@ int ico_journal_values_text(char *out, size_t cap, const IcoJnValuesIn *v);
 size_t ico_journal_report_text(char *out, size_t cap);
 /* Forgets everything (tests). */
 void ico_journal_reset(void);
+/* The ring's slot k (k modulo ICO_JN_RING), ICO_JN_RING_LINE bytes (tests:
+   a slot another thread is rewriting, its NUL not yet put). */
+char *ico_journal__ring_slot(unsigned k);
 /* Where the lines go (NULL: stderr, the log); tests. */
 void ico_journal_set_sink(void (*fn)(const char *line));
 /* Lines written this run, and lines past their kind's budget left out. */

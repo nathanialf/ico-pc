@@ -1,0 +1,36 @@
+report_read: tickrate.log
+files: tickrate.log
+== 1. identity
+tickrate.log (5 lines):
+  version: 0.11.17
+  started: not found
+  platform: not found (no `ico_pc: summary:` line)
+  GPU: not found (no summary or rhi device line)
+  disc: not found (no `ico_pc: playing` or `ico_pc: disc` line: the run ended before the disc was read?)
+  tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)
+  API: not found
+  video: not found (no `video: ... preset:` line, no summary)
+  display: framerate 60; present fifo
+the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
+== 2. how each run ended
+run 1 of 1: tickrate.log (version 0.11.17, started ?)
+  end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
+    attempts at the log's end: none logged
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+tickrate.log: not found: no `window: per second` lines
+(the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+tickrate.log: 4 blocks, 0 with a CPU or GPU time, 0 marked
+  (the marked blocks; --all-blocks prints every block)
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+== 5. the slowest stages (by their lowest block against the rate in force)
+tickrate.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage ?                                       4     50.0    50.0         -         -       0
+== 6. stalls by kind (the `window: stall:` lines)
+tickrate.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+tickrate.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+tickrate.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)

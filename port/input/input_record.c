@@ -41,6 +41,7 @@ static unsigned int s_anchorTick, s_anchorLines, s_anchorLast, s_anchorPolls;
 static unsigned long s_anchorBytes;
 static int s_anchorFirst; /* the anchor tick's own line is still to write */
 static int s_anchorFull, s_anchorDirty;
+static int s_anchorOff;     /* the last anchor has no inputs: the recording was off */
 static char s_header[2048]; /* the recording's header, for the anchor's file */
 
 /* the second port (Yorda's controller or keys) into the anchor's file only,
@@ -368,6 +369,24 @@ int ico_input_record_anchor_begin(const char *path, unsigned int tick)
         p1_commit();
     }
     anchor_close("a newer anchor was taken");
+    s_anchorTick = tick;
+    s_anchorLines = 0;
+    s_anchorLast = tick;
+    s_anchorBytes = 0;
+    s_anchorFull = 0;
+    s_anchorOff = s_file == NULL;
+    if (s_anchorOff) {
+        static int said;
+
+        (void)ico_remove(path); /* an earlier run's inputs are not this anchor's */
+        if (!said) {
+            said = 1;
+            fprintf(stderr, "input: the replay capsule has no inputs: the pad recording is off "
+                            "([dev] input_record, off in the headless build, or its file could "
+                            "not be opened)\n");
+        }
+        return -1;
+    }
     s_anchor = ico_fopen(path, "wb");
     if (s_anchor == NULL) {
         fprintf(stderr, "input: cannot write the replay capsule's inputs %s\n", path);
@@ -380,13 +399,8 @@ int ico_input_record_anchor_begin(const char *path, unsigned int tick)
             "# the replay capsule's inputs from the anchor at Main tick %u on (the pad held "
             "\"%s\" before it); docs/port/REPLAY_CAPSULE.md\n",
             tick, tmp);
-    s_anchorTick = tick;
-    s_anchorLines = 0;
-    s_anchorLast = tick;
-    s_anchorBytes = 0;
     s_anchorFirst = 1;
     s_p1First = 1;
-    s_anchorFull = 0;
     s_anchorDirty = 1;
     s_anchorPolls = 0;
     return 0;
@@ -400,6 +414,7 @@ void ico_input_record_anchor_status(IcoInputAnchorStatus *out)
     out->lines = s_anchorLines;
     out->bytes = s_anchorBytes;
     out->full = s_anchorFull;
+    out->off = s_anchorOff;
 }
 
 const char *ico_input_record_header(void)

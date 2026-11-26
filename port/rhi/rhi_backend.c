@@ -356,9 +356,16 @@ const char *rhi_adapter_wanted(void)
     return s_adapterWanted;
 }
 
+static int s_lostFake; /* rhi__test_lost_fake */
+
+void rhi__test_lost_fake(bool on)
+{
+    __atomic_store_n(&s_lostFake, on ? 1 : 0, __ATOMIC_RELEASE);
+}
+
 bool rhi_device_lost(void)
 {
-    return s_up && be()->device_lost();
+    return s_up && (__atomic_load_n(&s_lostFake, __ATOMIC_ACQUIRE) != 0 || be()->device_lost());
 }
 
 bool rhi_resize_swapchain(uint32_t width, uint32_t height, bool vsync)

@@ -111,7 +111,12 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation", "Xbo
 #define PG_MAX_FLAT 16384
 #define PG_MAX_POLY (1 << 18)
 #define PG_MAX_COORD 10000.0f
-#define PG_MAX_PX 1024 /* rows a CPU raster may ask for */
+/* rows a CPU raster may ask for: the atlases' largest (pad_glyphs_bucket),
+   which pad_glyphs_test's sweep covers at every height for the stick
+   presses and at the nine atlas heights for the rest.  Past it the edge
+   snap's fixed tolerance (PG_FLAT_EPS) is not checked: the Xbox RB's
+   outline tripped the rasteriser's check at 981 rows */
+#define PG_MAX_PX 256
 
 typedef struct PgOp {
     char op; /* 'M' 'L' 'Q' 'C' 'Z', absolute user units */
@@ -1893,6 +1898,10 @@ static int atlasMake(PgAtlas *a, int style, int h)
             continue; /* a stick press the set lacks: no cell */
         }
         if (pad_glyphs_raster_size(style, g, h, &w[g], &hh[g]) != 0) {
+            if (g >= PAD_GLYPHS_REQUIRED) {
+                has[g] = 0; /* an optional piece: its word, the rest of the set kept */
+                continue;
+            }
             return 0;
         }
         const int r = g / 4 < 2 ? g / 4 : 2;
@@ -1926,7 +1935,22 @@ static int atlasMake(PgAtlas *a, int style, int h)
             continue;
         }
         uint8_t *cell = rgba + ((size_t)a->cellY[g] * (size_t)texW + (size_t)a->cellX[g]) * 4;
-        ok = pad_glyphs_raster(style, g, h, cell, texW * 4) == 0;
+        if (pad_glyphs_raster(style, g, h, cell, texW * 4) == 0) {
+            continue;
+        }
+        if (g < PAD_GLYPHS_REQUIRED) {
+            ok = 0; /* one of the eight: the set's pictures fall back to the disc's */
+            continue;
+        }
+        /* an optional piece (a stick press) that did not rasterise: its
+           word (pad_glyphs_texture finds no ink), its cell cleared, the
+           eight kept (review L9 of v0.11.17) */
+        for (int y = 0; y < hh[g]; y++) {
+            memset(cell + (size_t)y * (size_t)texW * 4, 0, (size_t)w[g] * 4);
+        }
+        has[g] = 0;
+        a->inkW[g] = a->inkH[g] = 0.0f;
+        a->cellX[g] = a->cellY[g] = 0;
     }
     if (ok) {
         char name[48];
@@ -2052,6 +2076,9 @@ int pad_glyphs_texture(int glyph, int pixelH, unsigned *tex, float uv[4], float 
     const PgAtlas *a = atlasFor(style, pad_glyphs_bucket(pixelH));
     if (!a || !a->tex) {
         return 0;
+    }
+    if (glyph >= PAD_GLYPHS_REQUIRED && !(a->inkW[glyph] > 0.0f)) {
+        return 0; /* not in this atlas (atlasMake): the word */
     }
     *tex = a->tex;
     uv[0] = (float)a->cellX[glyph];

@@ -132,8 +132,8 @@ same on every platform and live as config text, parsed by the same code as a pla
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
 `right`, `down`, `left`, `lstick_up` .. `rstick_right`, and `hint`, an action: see below), the value a name, a comma list or an
-array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (the
-same target names and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
+array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (her
+rows' target names, the d-pad's and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
 turns them on ([below](#the-keyboard-for-player-2)). The default rows are in
 `default_text` (`ico_bindings_default_text`). Names are case-insensitive and ignore blanks and
 underscores, with aliases such as `return`, `grave`, `lshift`, `pgup` (`name_eq`, `key_alias`).
@@ -186,7 +186,14 @@ player only has to feed port 1 and make it connected (`port/input/kb2.c`):
   default; a line is written only for a row that holds a key or that the file already names
   (`ico_input_write_bindings`), so a config nobody bound a key for Yorda in comes back byte for
   byte. `ico_kb2_assign` binds one key to one of her rows and takes it off her others; Ico's
-  table is not touched.
+  table is not touched. A key captured for one of Ico's rows with the switch on leaves every
+  row of hers (`ico_kb2_release`, from `ui__kb2_assign`: one key, one player), logged as
+  `settings: remap controls: G taken for Ico, off Yorda's keys (1)`; with the switch off her
+  table is kept. A `[input.kb2]` line is read only for her rows and the d-pad's four
+  (`ico_kb2_row_read`: the European disc reads her d-pad, a hand-written line only); any other
+  target is ignored with `input: ignoring "kb2.start" (Yorda's keys: the game reads no start
+  from her pad; her rows are the left stick, walk, Cross, Circle, Triangle, Square, R1 and the
+  d-pad)`, so a hand-written row her pad does not read cannot take a key from Ico.
 - The feed: `ico_kb2_player2` steps the second controller as before (Ico's gamepad table, keyboard
   and mouse off) and, with the switch on, steps Yorda's rows as a keyboard's (no gamepad, no mouse)
   on the shared key state and merges the two (`ico_vpad_merge`). The mouse stays Ico's.
@@ -466,7 +473,12 @@ bindings' like any other source before the stick fix, the mirror and the quantis
   the game's next `scePadRead` of that port has handed it out, exactly one read for a one-vsync
   tap at any game rate and display rate; a press held past that read is the live pad's. Logged,
   the first 8 then every 100th, when the hold alone carried a press to a read: `input: short press
-  0x200 kept for the game's next read (N so far)`. The Escape latch (`ico_escape_take`, a fixed
+  0x200 kept for the game's next read (N so far)`. A kept press that no read takes within
+  `ICO_INPUT_TAP_MAX_CALLS` (30) vsyncs, the game having stopped reading the pad (a long disc read,
+  the app in the background), is dropped as a real controller's press would be lost: `input:
+  short press 0x200 dropped: no read of port 0 in 30 vsyncs (N so far)`, the first 8 then every
+  100th. While a pad script drives the port (`[dev] pad_script`) nothing is kept and the hold is
+  cleared, so no old tap reaches the first live read after the script. The Escape latch (`ico_escape_take`, a fixed
   count of vsync steps) does not fit: its count does not follow the game's reads.
 - **Visibility**: `touch_mode` Off never maps or draws; Auto hides the overlay while a gamepad is
   connected (and drops the touches) and 5 s after the last finger event, with 300 ms fades; Always
@@ -490,7 +502,12 @@ Android reports the hole whether or not the OEM's display override is on, so the
 them apart), and a
 copy for drawing taken at the step (`ico_input_sdl_touch_overlay`). The Settings rows for touch
 appear once a touch screen is known (`ico_input_sdl_touch_present`; `input: touch screen (...)`).
-The overlay's drawing is `port/ui/touch_ui.c` ([UI.md](UI.md)).
+The overlay's drawing is `port/ui/touch_ui.c` ([UI.md](UI.md)). Its buttons, their pictures and
+their words are drawn in the hit test's order reversed (`ico_touch_draw_zone`, `touch.h`): a touch
+where two zones overlap presses the lowest zone (`hit`), so that zone is drawn last, on top. That
+covers an edited layout's overlap and L3 or R3 brought back by their setting onto a control the
+player moved to their default place (the gate does no overlap check); zones that do not overlap
+give the same picture as before (`touch` test `test_draw_order`).
 
 ### Layout edits
 
@@ -705,7 +722,7 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 
 | test | checks |
 | --- | --- |
-| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button |
+| `input` (`input_test.c`) | binding resolution from config text, the keyboard for player 2 (`test_kb2`: switch off, both pads as before the switch to the byte; on, Yorda's keys and walk key on port 1 only through libpad and let go for Ico; the presence rule, on with none bound not connected; one key, one row; a key released from her rows for Ico; `[input.kb2]` lines read for her rows and the d-pad only (`kb2.start`, `l2`, `hint`, `rstick_up` ignored); `[input.kb2]` and `keyboard_p2` read, written only once bound, a config without them saved back byte for byte), the `[touch]` tables onto the layout edits and back (a config nobody edited gains nothing, a reset control is rewritten as `default`, a bad grid or line is rejected, `format = 2` written with any line, a file without the key reading `hidden` and `o0` as Off and written back as `off`, a format-2 file's `hidden` and `o0` read as Hidden), the dead zone and quantisation, the stick fix, merging, the libpad buffer against a hand-written DualShock 2 frame, rumble, Escape's button |
 | `input_record` (`input_record_test.c`) | the recording's line format, the round trip through the script reader over a long session, the "only when it changes" rule, a second read in a tick, the poll's timing, a scripted session recorded through libpad and loaded back |
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |

@@ -1931,6 +1931,18 @@ static void test_kb2(void)
     CHECK(b.kb2[ICO_T_LSTICK_UP][0] == ICO_KEY_UP && b.kb2[ICO_T_LSTICK_UP][1] == ICO_KEY_W);
     CHECK(ico_kb2_count(&b) == 4);
     CHECK(ico_bindings_set(&b, "kb2.nonsense", "H") == -1);
+    /* rows her pad does not read: ignored, so no key is taken from Ico;
+       the d-pad is read (the European disc reads her d-pad) */
+    CHECK(ico_bindings_set(&b, "kb2.start", "Enter") == -1 && b.kb2[ICO_T_START][0] == 0);
+    CHECK(ico_bindings_set(&b, "kb2.l2", "Enter") == -1 && b.kb2[ICO_T_L2][0] == 0);
+    CHECK(ico_bindings_set(&b, "kb2.hint", "Enter") == -1 && b.kb2[ICO_T_HINT][0] == 0);
+    CHECK(ico_bindings_set(&b, "kb2.rstick_up", "Enter") == -1 && b.kb2[ICO_T_RSTICK_UP][0] == 0);
+    CHECK(ico_bindings_set(&b, "kb2.up", "Y") == 0 && b.kb2[ICO_T_UP][0] == ICO_KEY_Y);
+    CHECK(ico_kb2_row_read(ICO_T_LEFT) && ico_kb2_row_read(ICO_T_R1) &&
+          !ico_kb2_row_read(ICO_T_SELECT) && !ico_kb2_row_read(ICO_T_L1));
+    /* Ico's key taken off every row of hers: the count of hers removed */
+    CHECK(ico_kb2_release(&b, ICO_KEY_Y) == 1 && b.kb2[ICO_T_UP][0] == 0);
+    CHECK(ico_kb2_release(&b, ICO_KEY_Y) == 0 && ico_kb2_release(&b, 0) == 0);
     CHECK(ico_bindings_set(&b, "kb2.r1", "F") == 0 && b.kb2[ICO_T_R1][0] == ICO_KEY_F);
     CHECK(ico_bindings_set(&b, "keyboard_p2", "off") == 0 && b.keyboard_p2 == 0);
 

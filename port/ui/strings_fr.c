@@ -948,7 +948,7 @@ const char *const
                 "Les états sauvegardés ne peuvent pas être créés pendant un voyage en mort définitive.",
             [UI_STR_OPT_KEYBOARD_P2] = "Clavier pour le joueur 2",
             [UI_STR_KEYBOARD_P2_NOTE] =
-                "Avec Joueurs 2 : ses touches (Configurer les touches) dirigent Yorda, plus Ico.",
+                "Avec Joueurs 2 : ses touches (Configurer les touches) dirigent Yorda et non plus Ico.",
             [UI_STR_REMAP_PLAYER] = "Joueur",
             [UI_STR_REMAP_P_ICO] = "Ico",
             [UI_STR_REMAP_P_YORDA] = "Yorda",

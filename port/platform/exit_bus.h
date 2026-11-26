@@ -186,6 +186,11 @@ typedef struct ExitBusPopulate {
 
 /* APPIMAGE and APPDIR trusted for this (above): 1, else 0 with *why */
 int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **why);
+/* Its two folder checks (Linux; elsewhere 0): dir is on a FUSE file system
+   (statfs's f_type); dir is the root of its mount (its device differs from
+   its parent's) */
+int exit_bus_on_fuse(const char *dir);
+int exit_bus_mount_root(const char *dir);
 /* The table from this process's /proc/self/maps for dir (realpath'd) and
    dir2 (APPDIR as written; NULL none): the count, -1 when the maps could
    not be read (the start's, or a test's own folder); *bytes their size,
@@ -207,5 +212,15 @@ void ico_exit_bus_start(void);
    when a fault of busAdrErr at addr is the AppImage's files unreadable at
    the exit, with the end's line in line; 0 else */
 int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size);
+/* Tests only (no setting; Linux, elsewhere nothing): with the hold on, the
+   thread that claimed the end (diag_host.c exit_unreadable_end) stops for
+   500 ms after last-run's end is written and before its line, and
+   ico_exit_bus__test_held turns 1, so a test's second thread faults in
+   that window (a second fault after the end was written; its line must
+   not change the claimant's).  The claimant calls ico_exit_bus__test_hold
+   (async-signal-safe: nanosleep only). */
+void ico_exit_bus__test_hold_set(int on);
+int ico_exit_bus__test_held(void);
+void ico_exit_bus__test_hold(void);
 
 #endif /* ICO_PLATFORM_EXIT_BUS_H */

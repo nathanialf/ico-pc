@@ -84,9 +84,15 @@ int ico_input_mirror(void);
    (scePadRead) has handed them out, so a press shorter than a tick still
    reaches exactly one read. A press held past that read is the live pad's
    from then on. ico_input_set_live(0) drops them; a script's frame never
-   carries them. The first 8 presses the hold alone carried to a read, then
-   every 100th, are logged ("input: short press 0x200 kept for the game's
-   next read (1 so far)"). */
+   carries them, and while a pad script drives the port nothing is kept
+   (the hold cleared). A press no read took within ICO_INPUT_TAP_MAX_CALLS
+   calls (the game stopped reading the pad: a long disc read, the app in
+   the background) is dropped, as a real controller's press would be lost
+   ("input: short press 0x200 dropped: no read of port 0 in 30 vsyncs (1 so
+   far)", the first 8 then every 100th). The first 8 presses the hold alone
+   carried to a read, then every 100th, are logged ("input: short press
+   0x200 kept for the game's next read (1 so far)"). */
+#define ICO_INPUT_TAP_MAX_CALLS 30
 void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask);
 /* the presses kept for port now, and how many the hold alone carried to a
    read since the start (tests) */
@@ -405,6 +411,16 @@ int ico_kb2_count(const IcoBindings *b);
    touched: while the switch is on his use of the key is masked instead).
    0, or -1 for another kind, a bad row or key. */
 int ico_kb2_assign(IcoBindings *b, int row, int kind, int code);
+/* 1 for a row Yorda's table reads from a config line ([input.kb2]): the
+   rows her page lists (ico_kb2_rows) and the d-pad's four (the European
+   disc reads her d-pad; a hand-written line only); 0 for every other
+   target, whose line is ignored with a line (it would only take a key away
+   from Ico). */
+int ico_kb2_row_read(int row);
+/* Ico's player took key code (his remap page, the switch on): the key
+   leaves every one of Yorda's rows, so one key belongs to one player and
+   the key Ico's row shows works for him.  The count of her keys removed. */
+int ico_kb2_release(IcoBindings *b, int code);
 /* Clear one of Yorda's rows; every row (her Reset). */
 void ico_kb2_clear(IcoBindings *b, int row);
 void ico_kb2_clear_all(IcoBindings *b);

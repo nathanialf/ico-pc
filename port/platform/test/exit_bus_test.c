@@ -13,11 +13,14 @@
  *             address; the end's line word for word and cut short
  *   trust     the AppImage's mark, FUSE and the mount's root: each missing
  *             refuses with its words; a file without the mark, and one with
- *             it in a folder that is no FUSE mount's root, refused
+ *             it in a folder that is no FUSE mount's root, refused with
+ *             FUSE's words; each folder check alone: a plain folder neither,
+ *             /proc a mount's root and not FUSE
  *   quit      the quit's kinds and words (the menu row, a signal, an event
  *             with the signals watched or not)
  *   marks     the new end parsed back from its slot; the install's marks
- *             take it as a clean end, a crash still blocks
+ *             class it as a clean end and a crash as a crash, in their
+ *             words (a mark is a record, never a gate)
  * Linux outside Android, further:
  *   signals   the handler in front of a stand-in for SDL's
  *   populate  a file mapped from a folder noted (one range, its bytes), one
@@ -31,6 +34,9 @@
  *             (umount -l) before the fault, in a user namespace where the
  *             system allows one (else reported skipped); two threads
  *             faulting at once, six runs: always status 0 and one end line;
+ *             a second thread's fault while the claimant holds after
+ *             last-run's end (held): status 0, one line, the claimant's
+ *             address;
  *             and as crashes exactly as before: no quit latched, the file
  *             outside the folder, no clean end, a SIGSEGV after the quit
  * argv[1]: a folder the test may write in (the build folder).
@@ -159,10 +165,15 @@ static void classify_cases(void)
     /* the cap: the rest counted, not noted */
     CHECK(exit_bus_table_build(kMaps, len, dir, NULL, t, 2, &dropped) == 2 && dropped == 3);
 
-    /* the lazy detach: by path nothing is found any more (the old rule),
-       by the start's table the fault is still the AppImage's */
-    CHECK(exit_bus_table_build(kMapsDetached, sizeof kMapsDetached - 1, dir, NULL, t,
-                               EXIT_BUS_RANGES, NULL) == 0);
+    /* the lazy detach: a table read from the maps at the fault (the old
+       rule) holds nothing, so the Deck's fault would be a crash; the
+       table of the start is the only one the handler reads
+       (ico_exit_bus_at_fault), and the detach child below runs that
+       lookup after a real detach where the system allows it */
+    n = exit_bus_table_build(kMapsDetached, sizeof kMapsDetached - 1, dir, NULL, t, EXIT_BUS_RANGES,
+                             NULL);
+    CHECK(n == 0);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_CRASH);
     n = exit_bus_table_build(kMaps, len, dir, NULL, t, EXIT_BUS_RANGES, NULL);
     CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_UNREADABLE);
 
@@ -276,10 +287,15 @@ static void mark_cases(void)
     CHECK(kind == VU_ZERO_END_CRASH && vu_zero_mark_blocks(VU_ZERO_STAGE_ON, kind));
     onepass_mark_decide("on v0.11.17", VU_ZERO_END_CLEAN, "closed normally", "v0.11.17", out,
                         sizeof out, line, sizeof line, &block);
-    CHECK(block == 0 && strstr(line, "no sign of a bad end: tried again") != NULL);
+    /* a mark is a record, never a gate (v0.11.17): the end's class is in
+       its words, and neither end blocks */
+    CHECK(block == 0 &&
+          strstr(line, "was on when it ended (closed normally) (v0.11.17): " VU_ZERO_MARK_RECORD) !=
+              NULL);
     onepass_mark_decide("on v0.11.17", VU_ZERO_END_CRASH, "a crash", "v0.11.17", out, sizeof out,
                         line, sizeof line, &block);
-    CHECK(block == 1 && strcmp(out, "blocked v0.11.17") == 0);
+    CHECK(block == 0 && out[0] == '\0' &&
+          strstr(line, "was on when it ended (a crash) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
     CHECK(!ahead_mark_bad_end(LAST_RUN_END_UNREADABLE, -1));
     CHECK(ahead_mark_bad_end(LAST_RUN_END_CRASH, -1));
 }
@@ -406,7 +422,17 @@ static void populate_cases(const char *base)
             fclose(f);
         }
         why = NULL;
-        CHECK(!ico_exit_bus_trusted(in, dir, &why) && why != NULL && strstr(why, "mark") == NULL);
+        /* the mark, then FUSE: this folder is not on FUSE, so FUSE's words
+           (the root check after it would refuse it too) */
+        CHECK(!ico_exit_bus_trusted(in, dir, &why) && why != NULL &&
+              strcmp(why, "APPDIR is not on a FUSE mount (an extracted AppImage: no mount to "
+                          "end)") == 0);
+        /* each folder check on its own: a plain folder is neither on FUSE
+           nor a mount's root; /proc is a mount's root and not FUSE */
+        CHECK(!exit_bus_on_fuse(dir) && !exit_bus_mount_root(dir));
+        CHECK(exit_bus_mount_root("/proc") && !exit_bus_on_fuse("/proc"));
+        CHECK(!exit_bus_mount_root(NULL) && !exit_bus_on_fuse(NULL));
+        CHECK(!exit_bus_mount_root("/nonexistent-exit-bus-folder"));
         why = NULL;
         CHECK(!ico_exit_bus_trusted("/nonexistent-exit-bus-file", dir, &why) && why != NULL);
     }
@@ -514,8 +540,30 @@ static void maps_line_of(const void *p, char *out, size_t size)
     }
 }
 
+/* a second fault after the claimant wrote last-run's end (held): the
+   claimant holds there (ico_exit_bus__test_hold), and only then does the
+   other thread fault, at another address of the page */
+static void *touch_late(void *arg)
+{
+    (void)arg;
+    while (!ico_exit_bus__test_held()) {}
+    (void)*(s_page + 0x40);
+    return NULL;
+}
+
+static void touch_held(void)
+{
+    pthread_t th;
+    ico_exit_bus__test_hold_set(1);
+    if (pthread_create(&th, NULL, touch_late, NULL) != 0) {
+        return;
+    }
+    (void)*s_page;
+}
+
 /* mode: unreadable (the title's Quit to desktop), signal (a SIGTERM first),
-   detach (the folder a tmpfs detached lazily), twothreads, early (no
+   detach (the folder a tmpfs detached lazily), twothreads, held (a second
+   fault while the claimant holds after last-run's end), early (no
    quit), outside (the file outside the folder), noclean (no clean end),
    segv (a SIGSEGV after the quit), next (the next start's lines) */
 static int child(const char *mode, const char *dir)
@@ -593,6 +641,7 @@ static int child(const char *mode, const char *dir)
     s_page = m + page + 0x10;
     atexit(strcmp(mode, "segv") == 0         ? segv_at_exit
            : strcmp(mode, "twothreads") == 0 ? touch_two
+           : strcmp(mode, "held") == 0       ? touch_held
                                              : touch_page);
     exit(0);
 }
@@ -728,7 +777,7 @@ static void child_cases(const char *self, const char *base)
     s = next_start(self, dir);
     CHECK(strstr(s, "ico_pc: the previous run: end: " LAST_RUN_END_UNREADABLE_WORDS "\n") != NULL);
     CHECK(strstr(s, "ico_pc: the previous run: one-pass blend: was on when it ended (closed "
-                    "normally): no sign of a bad end: tried again") != NULL);
+                    "normally) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
 
     done(dir, before);
 
@@ -791,6 +840,34 @@ static void child_cases(const char *self, const char *base)
         done(dir, before);
     }
 
+    /* a second thread's fault after the claimant wrote last-run's end
+       (that end no longer clean for it): it waits for the claimant
+       (crash_handler's wait) rather than ending the run with status 3 and
+       no line, and its own classify does not change the claimant's line
+       (built in the claimant's own buffer): status 0, one end, the
+       claimant's address (page + 0x10), not the other's (page + 0x50) */
+    {
+        char mine[64], other[64];
+        const char *first;
+        const unsigned long pg = (unsigned long)sysconf(_SC_PAGESIZE);
+        before = fails;
+        fresh(base, "held", dir, sizeof dir);
+        const int r = run(self, "held", dir);
+        CHECK(r == 0);
+        s = log_of(dir);
+        first = strstr(s, "ico_pc: the end: ");
+        CHECK(first != NULL && strstr(first + 1, "ico_pc: the end: ") == NULL);
+        snprintf(mine, sizeof mine, "libexit_bus_fake.so+0x%lx, address 0x", pg + 0x10);
+        snprintf(other, sizeof other, "libexit_bus_fake.so+0x%lx, address 0x", pg + 0x50);
+        CHECK(first != NULL && strstr(first, mine) != NULL && strstr(s, other) == NULL);
+        CHECK(strstr(s, "CRASH:") == NULL && !has_report(dir));
+        CHECK(last_end(dir, &f) == LAST_RUN_END_UNREADABLE);
+        if (r != 0) {
+            printf("  the held child: status %d\n", r);
+        }
+        done(dir, before);
+    }
+
     /* each of these stays a crash exactly as before */
     static const char *const kCrash[] = {"early", "outside", "noclean", "segv"};
     for (size_t i = 0; i < sizeof kCrash / sizeof kCrash[0]; i++) {
@@ -810,8 +887,7 @@ static void child_cases(const char *self, const char *base)
             s = next_start(self, dir);
             CHECK(strstr(s, "ico_pc: the previous run: end: crash (signal 7)") != NULL);
             CHECK(strstr(s, "ico_pc: the previous run: one-pass blend: was on when it ended (a "
-                            "crash): off on this install until the version changes (blocked "
-                            "v0.11.17)") != NULL);
+                            "crash) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
         }
         if (r != 3) {
             printf("  the %s child: status %d\n", kCrash[i], r);

@@ -15,6 +15,7 @@
 #include <string.h>
 #include "input.h"
 #include "options.h"
+#include "pad_script.h"
 #include "pointer.h"
 #include "touch.h"
 #include "touch_eaten.h"
@@ -1901,6 +1902,88 @@ static void test_tap_hold(void)
     CHECK(tap_run(&l, ICO_TOUCH_B_L3, ICO_PAD_L3, 10, 0, 1, 1, &held) == 0 && held == 0);
 }
 
+/* Where L3 lands on a control the player moved there (here: on Cross),
+   a touch presses Cross (the lowest zone wins) and the overlay draws Cross
+   after L3, on top, so what shows on top is what a touch does; every zone
+   is drawn once. */
+static void test_draw_order(void)
+{
+    IcoTouchLayout l;
+    IcoTouchState t;
+    IcoVirtualPad v;
+    int pos[ICO_TOUCH_BUTTONS], i, z, once = 1;
+    float x, y;
+
+    for (z = 0; z < ICO_TOUCH_BUTTONS; z++) {
+        pos[z] = -1;
+    }
+    for (i = 0; i < ICO_TOUCH_BUTTONS; i++) {
+        z = ico_touch_draw_zone(i);
+        once &= z >= 0 && z < ICO_TOUCH_BUTTONS && pos[z] < 0;
+        if (z >= 0 && z < ICO_TOUCH_BUTTONS) {
+            pos[z] = i;
+        }
+    }
+    CHECK(once);
+    gate_on(1, 0);
+    l = ico_touch_layout(2340, 1080, no_insets(), ICO_TOUCH_MEDIUM);
+    g_l = &l;
+    CHECK(!ico_touch_zone_absent(&l, ICO_TOUCH_B_L3) && l.button[ICO_TOUCH_B_L3].active);
+    l.button[ICO_TOUCH_B_L3].rect = l.button[ICO_TOUCH_B_CROSS].rect;
+    l.button[ICO_TOUCH_B_L3].round = l.button[ICO_TOUCH_B_CROSS].round;
+    centre_of(&l, ICO_TOUCH_B_CROSS, &x, &y);
+    memset(&t, 0, sizeof(t));
+    ico_touch_reset(&t, 1 * S);
+    ev(&t, 1, x, y, ICO_TOUCH_DOWN, 1 * S);
+    memset(&v, 0, sizeof(v));
+    (void)ico_touch_update(&t, &l, ICO_TOUCH_MODE_ALWAYS, 0, &v, 1 * S);
+    CHECK((v.buttons & ICO_PAD_CROSS) != 0 && (v.buttons & ICO_PAD_L3) == 0);
+    CHECK(pos[ICO_TOUCH_B_CROSS] > pos[ICO_TOUCH_B_L3]);
+    /* every pair: the zone a shared touch presses is drawn after the other */
+    for (z = 1; z < ICO_TOUCH_BUTTONS; z++) {
+        CHECK(pos[z - 1] > pos[z]);
+    }
+    gate_on(0, 0);
+}
+
+/* A kept press the game never reads is dropped after
+   ICO_INPUT_TAP_MAX_CALLS vsyncs (a long disc read, the app in the
+   background: a real controller's press would be lost too), and nothing is
+   kept while a pad script drives port 0 (its frame is read, not the live
+   pad's), so no old press reaches the first read after it. */
+static void test_tap_drop(void)
+{
+    const unsigned int m = ICO_PAD_L3 | ICO_PAD_R3;
+    int i;
+
+    ico_input_set_live(1);
+    ico_input_tap_hold(0, ICO_PAD_L3, m);
+    ico_input_tap_hold(0, 0, m);
+    CHECK(ico_input_tap_held(0) == ICO_PAD_L3);
+    for (i = 1; i < ICO_INPUT_TAP_MAX_CALLS; i++) {
+        ico_input_tap_hold(0, 0, m);
+    }
+    CHECK(ico_input_tap_held(0) == ICO_PAD_L3); /* 30 vsyncs after it: still kept */
+    ico_input_tap_hold(0, 0, m);
+    CHECK(ico_input_tap_held(0) == 0); /* the 31st: dropped */
+    /* a new press after it is kept again */
+    ico_input_tap_hold(0, ICO_PAD_R3, m);
+    CHECK(ico_input_tap_held(0) == ICO_PAD_R3);
+    /* a pad script on port 0: the hold cleared, nothing kept */
+    CHECK(ico_pad_script_parse("0 0000 128 128 128 128\n", "tap_drop") == 0 &&
+          ico_pad_script_active());
+    ico_input_tap_hold(0, 0, m);
+    CHECK(ico_input_tap_held(0) == 0);
+    ico_input_tap_hold(0, ICO_PAD_L3, m);
+    CHECK(ico_input_tap_held(0) == 0);
+    ico_pad_script_clear();
+    /* the script ended: a new press is kept again */
+    ico_input_tap_hold(0, 0, m);
+    ico_input_tap_hold(0, ICO_PAD_L3, m);
+    CHECK(ico_input_tap_held(0) == ICO_PAD_L3);
+    ico_input_set_live(0);
+}
+
 int main(void)
 {
     test_menu_tap_eaten();
@@ -1920,6 +2003,8 @@ int main(void)
     test_gate_layouts();
     test_gate_presses();
     test_tap_hold();
+    test_tap_drop();
+    test_draw_order();
     if (failures != 0) {
         fprintf(stderr, "touch_test: %d failure(s)\n", failures);
         return 1;
