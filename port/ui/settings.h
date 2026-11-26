@@ -125,6 +125,9 @@ const struct IcoDifficulty *ui_new_game_screen_draft(void);
    handler (the headless build) the request calls exit(0), which runs the
    same atexit handlers.  NULL restores that. */
 void ui_settings_set_quit_handler(void (*fn)(void));
+/* the handler set (NULL none): the window wraps it to note the title's
+   Quit to desktop for the exit's log line (port/platform/exit_bus.h) */
+void (*ui_settings_quit_handler(void))(void);
 /* The Window mode row shows, and steps from, fn's answer (an ICO_WINDOW_*
    value: windowed, borderless or fullscreen) instead of the option when one
    is installed; the window host installs it so the row follows Alt+Enter and

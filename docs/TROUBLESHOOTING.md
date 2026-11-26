@@ -39,6 +39,12 @@ memory). The message the game shows names it. The five
 newest are kept. Whenever you report a problem, also say which disc you
 play (the European, Japanese, Korean, North American or Asian disc, the August 2001 preview or the June 2001 magazine demo).
 
+On Linux with the AppImage (the Steam Deck among them), Steam or the
+system can take the game's own files away while it is closing. When that
+happens after your saves were written, it is not counted as an error: no
+report file is written, and the last line of the log says the game's
+files could not be read while it was closing.
+
 The first lines of the log say which version of the game you have and
 which disc it is playing (SCES-50760 for the European disc, SCPS-11003 for
 the Japanese disc, SCPS-56001 for the Korean disc, SCUS-97113 for the North

@@ -53,6 +53,11 @@ int vu_zero_mark_end_kind(int lastEnd, const char *lastEndText, int exitReason, 
     switch (lastEnd) {
     case LAST_RUN_END_CLEAN:
         return endAfterClean(lastEndText);
+    case LAST_RUN_END_UNREADABLE:
+        /* closed after the saves were written; only the AppImage's files
+           could not be read at the very end (exit_bus.h): not the
+           attempt's doing */
+        return VU_ZERO_END_CLEAN;
     case LAST_RUN_END_CRASH:
         return VU_ZERO_END_CRASH;
     case LAST_RUN_END_LOSS:

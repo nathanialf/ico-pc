@@ -427,6 +427,11 @@ static int how_from_mark(const LastRunFacts *last, const ExitInfoActivity *act, 
                      strncmp(v, "the watchdog: ", 14) == 0 ? ": " : "",
                      strncmp(v, "the watchdog: ", 14) == 0 ? v + 14 : "");
             return 1;
+        case LAST_RUN_END_UNREADABLE:
+            snprintf(out, size,
+                     "it was closed normally; the AppImage's files could not be read at the very "
+                     "end, after the saves were written");
+            return 1;
         case LAST_RUN_END_CLEAN:
             snprintf(out, size, "it was closed normally%s%.160s",
                      strncmp(v, "clean, after: ", 14) == 0 ? ", after: " : "",

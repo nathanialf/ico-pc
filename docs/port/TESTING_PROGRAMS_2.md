@@ -284,6 +284,27 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   start of the next version; a close from the recent apps (no end, Android's `REASON_USER_REQUESTED`), no
   record, a low-memory kill, an update and a signal: not blocked; Android's native crash with no
   end of ours: blocked.
+- `exit_bus_test.c` (`exit_bus`): the AppImage's files unreadable while the game closes
+  (`port/platform/exit_bus.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-appimages-files-at-the-exit)):
+  the table built from a maps text (readable file mappings under the folder; outside it, a folder
+  whose name only starts the same, anonymous, APPDIR as written, the cap and its count), the lookup
+  by address (a range's end outside it) and the verdict (before the quit or not `BUS_ADRERR`: a
+  crash); a maps text taken after a lazy detach (paths without the folder) that finds nothing by
+  path while the start's table still holds the address; the end's line word for word and cut
+  short; the trust's words (no mark, no FUSE, not the mount's root); the quit's kinds and words
+  (the menu row, a signal, an event with the signals watched or not); the new end parsed back and
+  taken as a clean end by the marks, a crash still blocking. On Linux: the quit signals' handler in
+  front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
+  bytes, the helper thread's result and line), one outside not; a file without the mark and one
+  with it outside a FUSE mount refused; children that note a folder, latch a quit, write the
+  window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
+  and the end's lines, last-run's own end, no report zip, the next start's lines, a SIGTERM named
+  with its sender; the folder a tmpfs detached with `umount -l` before the fault, in a user
+  namespace (reported skipped where the system allows none: then only the maps fixture covers the
+  detach); two threads faulting at once, six runs, always status 0 and one end line; and as
+  crashes exactly as before (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass
+  blend blocked at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
+  Writes under the build folder. CPU only.
 - `vu_zero_mark_test.c` (`vu_zero_mark`): the zero-area cull's mark on the install
   (`port/platform/vu_zero_mark.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-last-run-file)):
   the end kind from last-run.txt's end (our own first, `clean, after: <end>` as that end) and
