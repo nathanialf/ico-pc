@@ -561,8 +561,8 @@ def page_carried(ws, k, any_out=False):
 
 
 # --- paused frames: port/platform/state_frames.c's analysis of one function, in Python ------------
-# (state_frames.h says what each part is for and why it is sound; the corpus' "frame",
-# "sources" and "dead" lines, made here, are checked against the C twin by code_hash_corpus_test)
+# (state_frames.h says what each part is for and why it is sound; the corpus' "frame" and
+# "sources" lines, made here, are checked against the C twin by code_hash_corpus_test)
 
 FR_UNKNOWN, FR_PAC, FR_RECORD, FR_UNSAVED, FR_EARLY, FR_SP, FR_SHRINK, FR_SPJOIN, FR_SAVEOVER, \
     FR_FP, FR_ALIGN, FR_OUT, FR_CALLPOP, FR_SETUPST, FR_UNREACHED = range(1, 16)

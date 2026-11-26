@@ -282,7 +282,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   refused by the analysis; the middle frame's outgoing word holding the page, whoever reads it
   or none (the reviews' counter-examples: frame 0, its tail callee or a later call reading it,
   frame 0 reaching it through its record's x29, through x10 or through x19, frame 0 running past
-  its last word, and the shapes where nothing reads it): refused with the stale-word line (`test_page_place`). A
+  its last word, and the shapes where nothing reads it): refused with the stale-word line; a
+  stale copy one word below frame 0's stack pointer: left as it was (the one place no frame
+  holds); the page exactly at frame 0's stack pointer, a local of a frame 0 that moves its stack
+  pointer before it saves its record: refused, its frame's word (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
