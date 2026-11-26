@@ -52,8 +52,9 @@ Yes. Open **Options > Controls > Camera reset** and turn it **On**. Then a
 press of R3 (click the right stick in, or keyboard B) puts the camera right
 back on Ico. If you are still pushing the stick, the camera waits on Ico
 until you let go, so it does not swing straight back out. You can move R3 to
-another button under **Remap controls**. The touch screen has no R3 button.
-Save states load whichever way it is set.
+another button under **Remap controls**. On a touch screen an R3 button
+appears above Square while Camera reset is on. Save states load whichever
+way it is set.
 
 ## Can I see where Yorda is without calling her?
 
@@ -65,9 +66,23 @@ head and the camera to her, as a call does, but she stays where she is.
 With **Hold** the camera looks while you keep L3 held; with **Toggle** one
 press starts the look and the next ends it. When she is in another part of
 the castle, the camera turns toward her wherever R1 would. You can move L3 to another button
-under **Remap controls**. The touch screen has no L3 button. The row shows
+under **Remap controls**. On a touch screen an L3 button appears beside
+the stick while it is on Hold or Toggle. The row shows
 from the title screen and the pause menu, on every disc. Save states load
 whichever way it is set.
+
+## Can two people play?
+
+**Can a second player control Yorda, on a second controller or on the same
+keyboard?**
+
+Yes, once you have finished the game: set **Players** to **2** on the
+Gameplay page of the pause menu's Options. A second controller then controls
+Yorda. To share one keyboard instead, turn on **Options > Controls >
+Keyboard for player 2** and give Yorda her own keys under **Remap
+controls** (switch its **Player** row to **Yorda**). She has no keys until
+you give her some, and a key you give her stops moving Ico.
+[The steps](CONTROLS.md#two-players-on-one-keyboard).
 
 ## The on-screen buttons are in my way
 
@@ -613,12 +628,19 @@ graphics card or phone:
 - `nodiscard-mark.txt`: on some phones, drawing some of the scenery in a simpler way that can let
   the graphics chip skip the hidden parts sooner.
 
-If the game closes with a crash or a graphics problem while one of them is in use, if the game's
-check at start finds that the first or the third does not work, or if the game is stopped while it
-starts using one of them, the note keeps that way off on your computer or phone until you install a newer
-version of the game. Closing the game the usual way once it has started never turns any of them
-off. Leave the files where they are: the log's first lines say what each note decided, and the game
-puts the notes in a problem report by itself.
+The other files in `logs` whose names end in `-mark.txt` are notes of the same kind about a few
+more such ways.
+
+`vu-zero-mark.txt`, `nodiscard-mark.txt` and the other notes only record how the last run went
+with that way: at the next start the game reads the note, writes what it said in the log and
+checks that way again as it starts, whatever the note says. `ahead-mark.txt` is the one that
+decides: if the game closes with a crash or a graphics problem while it hands pictures ahead, that
+way stays off on your phone until you install a newer version of the game. Phones and tablets
+with an Arm Mali graphics chip never hand pictures ahead, so they write no such note. After a
+start that lost its graphics, the next start runs once without these ways, then the one after uses
+them again. Closing the game the usual way never turns any of them off. Leave the files where they
+are: the log's first lines say what each note said, and the game puts the notes in a problem
+report by itself.
 
 ## Something went wrong. What now?
 
