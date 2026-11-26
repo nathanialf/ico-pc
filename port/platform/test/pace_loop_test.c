@@ -89,8 +89,9 @@
  *   timer path paced by the GPU's time (vsync off or mailbox) with the
  *   presents handed over: pictures of 9, 12, 17, 20 and 25 ms give about a
  *   period over the picture time presents a step, never more than the GPU
- *   draws, no step a quarter of a period late; 30 ms pictures every new
- *   frame (30 a second); and a present whose CPU part is 9 ms (3
+ *   draws, no step a quarter of a period late; 30 ms pictures the GPU's
+ *   own 33 a second (every new frame, 30, before the allowance kept a
+ *   picture's time in hand); and a present whose CPU part is 9 ms (3
  *   interpolated, 2 recorded, 4 submitted and presented) with a 3 ms step:
  *   two presents a step with the render thread against one without;
  *   the render thread's own times (testRenderThreadPlan, the whole picture
@@ -2278,11 +2279,9 @@ static void testAsyncRates(void)
                (double)r.presents / 600.0, r.frames, (double)r.lateMax / 1e6, r.resyncs);
         CHECK(r.resyncs == 0 && r.lateMax < NTSC / 4 && r.shown == r.frames);
         CHECK((uint64_t)r.presents * gpu <= 601u * NTSC);
-        if (pictures[i] < 30) {
-            CHECK((uint64_t)r.presents + 5 >= 600u * NTSC / gpu);
-        } else {
-            CHECK(r.presents == r.frames); /* the new frames: 30 a second */
-        }
+        /* the GPU's own pace at 30 ms too (33 a second; the new frames
+           alone, 30, before the allowance kept a picture's time in hand) */
+        CHECK((uint64_t)r.presents + 5 >= 600u * NTSC / gpu);
     }
     {
         /* a CPU-bound present: 9 ms (3 interpolated, 2 recorded, 4

@@ -1055,6 +1055,10 @@ not yet taken by the render thread as in progress from its post (`pace_rt_plan_s
 ask right after each hand-over saw the render thread idle and moved the pipe back: the Deck's
 `corrected ... in 598 asks (15.7 ms on average)`), and the slot ahead as the render thread runs it
 (`rd_thread_slot_ahead_on`, any thread: it read false on the game thread with Vulkan's submit thread).
+A new frame's hand-over waits for the render thread (its slot ahead: the GPU's end of the picture
+before) only up to the step's deadline; not idle by then, the frame is not presented this step.
+Before, its drain ran past the deadline and a GPU slower than two frames a picture slowed the game
+itself (18.9 game frames a second at 90 ms in `pace_rate_test`'s model); now pictures are dropped.
 The render thread's times say how long a picture's reads will take: its interpolation, its waits
 for the submit thread and for the GPU's slot fences (2 pictures in flight at most), at the GPU's
 measured time a picture, and its own reads (`port/platform/pace_policy.h` (`pace_rt_further_ask`,
@@ -1468,13 +1472,13 @@ alpha stays the grid's.
   made) too, owes G, every step pays a period, and an in-between present may start while
   `balance - (presents so far this step + 1) x G >= -period` (`pace_budget_allows_paced`): the
   GPU's backlog never passes one period, the latency bound. At the step's end (`pace_budget_step`)
-  `balance = clamp(balance - presents x G + period, -period, +period)`, then 0 after a late step
+  `balance = clamp(balance - presents x G + period, -period, max(period, G))`, then 0 after a late step
   (the safety net's lateness: half a period or more, not excused) and a positive balance halved
   by a step that ended past its due time by less. There is no step term: the simulation step
   runs while the GPU draws. The presents a step then average `period / G`, the GPU's own pace;
   with a game frame every two steps 12 ms pictures give 83 a second (1, 1, 2 a step), 9 ms 111,
-  17 ms 58, 20 ms 50, 25 ms 40 (one in-between every six steps), 29 ms the new frames only (30:
-  a step after a new frame never has the time for one more within a period owed), 1 ms ones bind
+  17 ms 58, 20 ms 50, 25 ms 40 (one in-between every six steps), 29 ms 34.5 (a picture's time
+  kept in hand; a period in hand gave the new frames only, 30), 1 ms ones bind
   nothing. A new frame the GPU cannot keep up with is still made; the balance stops at a period
   owed, so a lighter scene gets its in-betweens back within a few steps. The arm, drop and hold
   stay as the safety net (the held allowance binds as well as the budget); the climb after the
@@ -1518,9 +1522,9 @@ the lowest balance each ends a step with, never past a period owed; a new frame 
 29 ms GPU holds the balance at a period owed, no in-between; no timestamps as before; the safety
 net, the straight climb and the halving) and `testBudgetPacedLoop` (the timer path's fake clock,
 back to back with a 3 ms step and a game frame every two steps: at 12, 9, 17, 20 and 25 ms no
-step a quarter of a period late, no drop, no picture queued behind more than a period of GPU
+step a quarter of a period late, no drop, no picture queued behind more than one picture of GPU
 time, at least `600 x period / G - 5` presents in 600 steps and never more GPU time than there
-was; 29 ms the new frames only; 1 ms the rule before's presents to the one).
+was, 29 ms too; 1 ms the rule before's presents to the one).
 
 Limits: D3D12 has no mailbox and may lack timestamps (as may OpenGL without `ARB_timer_query` and
 Direct3D 11 where its timestamp queries cannot be made), so the timer path's climb

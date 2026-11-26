@@ -184,21 +184,22 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * step, 60 a second, where it could present about 80; a phone needing 20 ms
  * a picture was held to the game's own 30 where it could present 50.  With
  * the GPU's time known (gpuNs > 0) the budget is a signed running balance
- * of GPU time, balanceNs, within [-periodNs, +periodNs]: every present (the
+ * of GPU time, balanceNs, within [-periodNs, max(periodNs, gpuNs)]: every present (the
  * new frame's, always made, too) owes gpuNs, every step pays a period, and
  * an in-between present may start while
  *     balanceNs - (presents so far this step + 1) * gpuNs >= -periodNs
  * (pace_budget_allows_paced): the GPU's backlog never passes one period,
  * the latency bound.  At the step's end (pace_budget_step)
- *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, +periodNs),
+ *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, max(periodNs, gpuNs)),
  * 0 after a late step (as above: half a period or more, not excused), a
  * positive one halved by a step that ended past its due time by less.  No
  * step term: the simulation step runs while the GPU draws.  So the presents
  * average periodNs / gpuNs a step, the GPU's own pace, with a game frame
  * every two steps: 12 ms pictures 83 a second (1,1,2 a step), 9 ms 111,
  * 17 ms 58, 20 ms 50, 25 ms 40 (the new frames and one in-between every
- * six steps), 29 ms the new frames only (a step after a new frame never
- * has the time for one more within a period owed); and no step is late by
+ * six steps), 29 ms 34.5 (a picture's time in hand: with a period at most a
+ * step after a new frame never had the time for one more, the new frames
+ * only, issue 230's model); and no step is late by
  * the rule's own count.  The arm, drop and hold above stay as the safety
  * net (the held allowance binds as well as the budget); after the hold the
  * climb is straight home at the first step on time (the budget is the gate: no

@@ -2128,6 +2128,14 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
             (void)rd__sq_ahead_text(&sb, rd_thread_submit_ahead_off_why(), st + at,
                                     sizeof(st) - at);
         }
+        {
+            /* the pictures on the GPU at each hand-over to it, and the waits
+               for the picture before's GPU end (rd_submit_thread.h "the order
+               on a tile-based GPU") */
+            const size_t at = strlen(st);
+
+            (void)rd__sq_hand_text(&sb, st + at, sizeof(st) - at);
+        }
     } else {
         snprintf(st, sizeof(st), "; submit thread: off");
     }

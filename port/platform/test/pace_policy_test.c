@@ -2265,7 +2265,10 @@ static void testBudgetTimerLoop(void)
    20 ms (the phone at 2x): 100 (50 a second: the new frames and two
    in-betweens every six steps), 0.8;
    25 ms: 80 (40 a second: one in-between every six steps), 0.7;
-   29 ms (the phone at Auto): the new frames only, 60 (30 a second), 0.6;
+   29 ms (the phone at Auto): 69 (34.5 a second, the GPU's own pace: the
+   balance kept in hand up to a picture's GPU time where that is over a
+   period; a period in hand left the new frames only, 30 a second, issue
+   230's model), 0.6;
    1 ms: 8 a step never refused, the budget "not held".
    The balance never ends a step more than a period owed (the lowest:
    12 and 9 ms 0.003 ms in hand, 17 ms 0.3 owed, 20 ms 3.3, 25 ms 8.3,
@@ -2289,7 +2292,7 @@ static void testBudgetPaced(void)
         int64_t lowNs;
     } rates[] = {
         {12, 166, 14, 2, 3000},    {9, 222, 19, 2, 3000},    {17, 117, 10, 1, -317000},
-        {20, 100, 8, 1, -3317000}, {25, 80, 7, 1, -8317000}, {29, 60, 6, 1, -12317000},
+        {20, 100, 8, 1, -3317000}, {25, 80, 7, 1, -8317000}, {29, 69, 6, 1, -12317000},
     };
 
     const uint64_t step = MS / 2;
@@ -2386,9 +2389,10 @@ static void testBudgetPaced(void)
    game's period 16.68 ms, a GPU of 28 ms a picture (the stock Adreno 740 at
    3x), framerate 60: vsync off is still the paced mode whatever the
    present mode (pace_budget_paced_mode), every present waits for the next
-   vblank at most a refresh, back to back: the game's own 30 presents a
-   second, every frame shown, no in-between, no step late, nothing armed or
-   dropped, no resync. */
+   vblank at most a refresh, back to back: the GPU's own pace, 35.7 presents
+   a second (the game's own 30 before the balance kept a picture's time in
+   hand), every frame shown, no step late, nothing armed or dropped, no
+   resync. */
 static void testBudgetFifo120(void)
 {
     const uint64_t refresh = 8333333ull;
@@ -2400,7 +2404,10 @@ static void testBudgetFifo120(void)
            "second), latest step %.1f ms, %u arms, %u drops\n",
            r.presents, (double)r.presents / sec, (double)r.lateMax / 1e6, r.arms, r.drops);
     CHECK(pace_budget_paced_mode(false, false));
-    CHECK(r.frames == 300 && r.presents == 300 && r.shown == r.frames);
+    CHECK(r.frames == 300 && r.presents >= 300 && r.shown == r.frames);
+    /* the GPU's own pace (35.7 a second), no more */
+    CHECK((uint64_t)r.presents * 28 * MS <= 601u * PERIOD &&
+          (uint64_t)r.presents + 5 >= 600u * PERIOD / (28 * MS));
     CHECK(r.drops == 0 && r.arms == 0 && r.resyncs == 0);
     CHECK(r.lateMax < PERIOD / 4 && r.allow == PACE_ALLOW_NONE);
 }
@@ -2409,13 +2416,15 @@ static void testBudgetFifo120(void)
    without vsync: back to back, gap 0; a game frame every two steps, a 3 ms
    step).  12, 9, 17, 20 and 25 ms a picture: no step ends a quarter of a
    period late, nothing drops, every frame presented, no resync, no picture
-   waits behind more than a period of the GPU's time (12 ms 11.0, 9 ms 8.0,
-   17 ms 16.0, 20 ms 13.3, 25 ms 16.6), and the presents are the GPU's own
+   waits behind more than one picture of the GPU's time (12 ms 11.0, 9 ms
+   8.0, 17 ms 16.0, 20 ms 19.0, 25 ms 24.0), and the presents are the GPU's own
    pace (834, 1112, 588, 500, 400 in 10 s: at least 600 x period / GPU less
    5) without asking the GPU for more than the time there was (presents x
    GPU within 601 periods); at 20 ms the whole-number allowance ended steps
-   13 ms late and dropped.  29 ms (the phone at Auto): the new frames only,
-   the game's own 30.  1 ms: the presents of the whole-number rule to the
+   13 ms late and dropped.  29 ms (the phone at Auto): the GPU's own pace,
+   34 a second (the new frames only, the game's 30, before the balance kept
+   a picture's time in hand), no picture waiting behind more than one
+   picture's GPU time (20 ms 19.0, 25 ms 24.0).  1 ms: the presents of the whole-number rule to the
    one (13 a step, held only by the cost guard). */
 static void testBudgetPacedLoop(void)
 {
@@ -2433,7 +2442,10 @@ static void testBudgetPacedLoop(void)
                (double)r.queueMax / 1e6, r.drops, old.presents, (double)old.lateMax / 1e6,
                old.drops);
         CHECK(r.lateMax < PERIOD / 4 && r.drops == 0 && r.resyncs == 0);
-        CHECK(r.shown == r.frames && r.allow == PACE_ALLOW_NONE && r.queueMax <= PERIOD);
+        /* no picture waits behind more than one picture of the GPU's time
+           (a period where the GPU is quicker than one) */
+        CHECK(r.shown == r.frames && r.allow == PACE_ALLOW_NONE &&
+              r.queueMax <= (gpu > PERIOD ? gpu : PERIOD));
         CHECK((uint64_t)r.presents * gpu <= 601u * PERIOD);
         CHECK((uint64_t)r.presents + 5 >= 600u * PERIOD / gpu);
         if (gpus[i] == 20) {
@@ -2443,7 +2455,10 @@ static void testBudgetPacedLoop(void)
     {
         const BudgetRun r = budgetLoop(600, 29 * MS, 0, true, 0, false, true);
 
-        CHECK(r.presents == r.frames && r.shown == r.frames && r.lateMax < PERIOD / 4);
+        /* the GPU's own pace, 34 a second, not the game's 30 */
+        CHECK(r.presents + 5 >= 600u * PERIOD / (29 * MS) &&
+              r.presents * (29 * MS) <= 601u * PERIOD);
+        CHECK(r.presents > r.frames && r.shown == r.frames && r.lateMax < PERIOD / 4);
         CHECK(r.drops == 0 && r.resyncs == 0);
     }
     {

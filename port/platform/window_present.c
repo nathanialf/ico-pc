@@ -1293,6 +1293,34 @@ void window_present_pace(int hz)
                 continue;
             }
         }
+        if (s_pres.presentedFrame != s_pres.frame && !s_pres.fifoLock) {
+            /* A new frame's hand-over waits for the render thread's picture
+               before, whose job ends with the slot ahead (the GPU's end of
+               the picture before it), only up to this step's deadline: not
+               idle by then, the frame is not presented this step (the next
+               step's pace asks again, with it or a newer one).  Before, its
+               drain waited past the deadline, so a GPU slower than two
+               frames a picture held the game step itself (the 2x model at 90
+               ms a picture: 18.9 game frames a second, issue 230's model);
+               the pictures are dropped instead, the game's own rate kept.
+               Counted with the idle ask's waits (not idle by the deadline:
+               none asked) */
+            IcoRtPlan np;
+
+            if (ico_render_thread_plan(&np) && np.sinceNs != 0) {
+                const bool idle = ico_render_thread_wait_idle(s_deadline);
+                const Uint64 after = SDL_GetTicksNS();
+
+                ico_render_thread_note_fill(after - now, !idle);
+                if (!idle) {
+                    if (after < s_deadline) {
+                        SDL_DelayPrecise(s_deadline - after);
+                    }
+                    break;
+                }
+                continue;
+            }
+        }
         /* alpha from the present clock (the measured time smoothed
            to the presents' steady cadence) against the simulated time the
            frame closed; the raw measured time jittered with the step and

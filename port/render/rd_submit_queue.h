@@ -160,6 +160,14 @@ typedef struct RdSubmitBlock {
     unsigned guardTimed, guardLong;
     double guardMaxMs;
     unsigned guardWaited, guardFailed, guardSlow, guardDone, guardBrief;
+    /* the hand-overs to the GPU (each job's submits, rd_submit_thread.c
+       gpuHandOver): how many with 0, 1 and 2 earlier pictures still on the
+       GPU (the last two jobs' submissions read just before; a read that
+       failed counts as ended), and of them those that waited for the
+       picture before's GPU end first (one at a time on a tile-based GPU),
+       that wait's time in all */
+    unsigned hands, onGpu[3], handWaits;
+    double handWaitMs;
 } RdSubmitBlock;
 
 typedef struct RdSubmitQ {
@@ -319,7 +327,8 @@ enum {
     RD_AHEAD_OFF_GUARD,
     RD_AHEAD_OFF_THREAD,
     RD_AHEAD_OFF_TEST,
-    RD_AHEAD_OFF_PREV
+    RD_AHEAD_OFF_PREV,
+    RD_AHEAD_OFF_TILER /* a tile-based GPU: one picture on the GPU at a time */
 };
 
 int rd__sq_ahead_check_submit(uint64_t before, uint64_t after, uint32_t steps, bool lost);
@@ -329,6 +338,16 @@ int rd__sq_ahead_check_wait(int32_t result, bool lost);
    run in the block and offWhy is NULL); offWhy: why it is off for the run
    (NULL: not off); out always terminated, its length returned */
 size_t rd__sq_ahead_text(const RdSubmitBlock *b, const char *offWhy, char *out, size_t cap);
+
+/* A hand-over to the GPU into the block: onGpu earlier pictures still on
+   it (0-2; more counts as 2), waited the picture before's GPU end waited
+   for first (one at a time), waitMs that wait */
+void rd__sq_note_hand(RdSubmitQ *q, unsigned onGpu, bool waited, double waitMs);
+/* The 10 s line's clause for the hand-overs (nothing with none):
+     "; the pictures on the GPU at each hand-over to it: 0 in 412, 1 in 3, 2 in
+     0; 410 waited for the picture before's GPU end first, 4.1 ms on average"
+   the length snprintf gives (0 with none) */
+size_t rd__sq_hand_text(const RdSubmitBlock *b, char *out, size_t cap);
 /* nothing queued or running */
 bool rd__sq_idle(const RdSubmitQ *q);
 /* the oldest finished job's times not yet taken (false: none) */

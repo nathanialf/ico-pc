@@ -27,15 +27,17 @@
  * a picture for the moment after its post, is held under it where the
  * Steam Deck's log fell (the reads of 17-20 ms against a 5 ms closing
  * step: 60 to 30 a second), and this test asserts that too: the model
- * reproduces the fall and the change is what lifts it.  Not asserted, the
- * same in both windows (rules this change leaves as they were): Frame rate
- * 60 at G = 25 and 30 ms (35.2-35.8 and 30.0 a second against 36.0 and
- * 30.0: the present allowance's balance under a cap with a GPU between one
- * and two periods a picture, "29 ms the new frames only" by its design), and
- * at G = 65 and 90 ms the game's rate (a lag dropped now and then at 65 ms,
- * 18.9 a second at 90: a new frame is presented at least every other
- * frame, and its hand-over waits for the GPU's end of the picture before
- * through the slot ahead).
+ * reproduces the fall and the change is what lifts it.  Every cell asserts
+ * the game's own rate (within 0.5 %, no lag dropped, 90 ms included: a new
+ * frame waits for the render thread only up to the step's deadline) and at
+ * most one picture waiting behind the one on the GPU (none on a tile-based
+ * GPU, one picture on it at a time: the hand-over after the picture
+ * before's GPU end, the gap in the most); NTSC and PAL, Frame rate 60
+ * (60 a second at most on both) and uncapped.  Built with
+ * -DPACE_RATE_TODAY against wt/PERF's pace_policy.c the model takes the
+ * window before (the ahead order and the plain order on a tile-based GPU,
+ * the drain past the deadline, the allowance's period in hand): its
+ * failures are the before columns of the PERF2 hand-back.
  *
  * Frame rate Original (testOriginal): PAL (T = 40 ms) and NTSC (T = 33.4
  * ms), one picture a game frame, skipped while the render thread is busy
@@ -71,6 +73,15 @@ static int fails;
 #define PAL 20000000ull
 #define NPIC 4096u
 #define NIVL 8192u
+/* the window at wt/PERF (the build against that pace_policy.c, for the
+   before columns): no wait of a new frame bounded by the step's deadline,
+   the ahead order and the plain order on a tile-based GPU, the gate's skip
+   for a present call */
+#ifdef PACE_RATE_TODAY
+#define NOW 0
+#else
+#define NOW 1
+#endif
 
 static uint32_t s_rng;
 
@@ -98,7 +109,27 @@ static uint64_t s_ivl[NIVL];
 typedef struct Run {
     double fps, gameFps, longestMs, lateMaxMs, latMs;
     unsigned presents, misses, resyncs, steps, frames;
+    unsigned onGpuMax; /* the earlier pictures still on the GPU as one is handed to it, at most */
 } Run;
+
+/* a cell's check, named: "FAIL <what>: <cell>" */
+static void cell(bool ok, const char *what, const char *name)
+{
+    if (!ok) {
+        printf("FAIL %s: %s\n", what, name);
+        fails++;
+    }
+}
+
+/* the earlier pictures of s_pic[0..n) still on the GPU at time at */
+static unsigned on_gpu(unsigned n, uint64_t at)
+{
+    unsigned on = 0;
+    for (unsigned m = n > 4 ? n - 4 : 0; m < n; m++) {
+        on += s_pic[m % NPIC].gpuEnd > at ? 1u : 0u;
+    }
+    return on;
+}
 
 static int cmp_u64(const void *a, const void *b)
 {
@@ -125,6 +156,8 @@ typedef struct Load {
     bool before;            /* the window before: planned step by step, the plan blind to a
                                picture just posted, the slot ahead not read */
     double seconds;
+    uint64_t period; /* the step's period (0: NTSC's) */
+    bool tile;       /* a tile-based GPU: one picture on it at a time */
 } Load;
 
 /* window_present.c's timer path with the render thread on, one step at a
@@ -133,7 +166,7 @@ typedef struct Load {
    rule, the allowance, the gap, the present) */
 static Run run_timer(const Load *L)
 {
-    const uint64_t P = NTSC, refresh = 16666667ull;
+    const uint64_t P = L->period != 0 ? L->period : NTSC, refresh = 16666667ull;
     const uint64_t gap = L->asMade ? 0 : pace_present_gap(60, false, true, refresh);
     const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
     const unsigned warm = (unsigned)(10e9 / (double)P);
@@ -320,6 +353,16 @@ static Run run_timer(const Load *L)
                 t = nextPresent;
                 continue;
             }
+            if (NOW && newFrame && rFree > t) {
+                /* a new frame waits for the render thread up to the deadline
+                   only: not idle by then, not presented this step */
+                if (rFree >= deadline) {
+                    t = t < deadline ? deadline : t;
+                    break;
+                }
+                t = rFree;
+                continue;
+            }
             /* present_once: the drain (the job before, its slot ahead
                included), the hand-over; the render thread's job, the submit
                thread's, the GPU's */
@@ -335,10 +378,19 @@ static Run run_timer(const Load *L)
             p->post = t;
             p->readsEnd = t + spread(L->readsMs, L->readsJ);
             p->subStart = p->readsEnd > subFree ? p->readsEnd : subFree;
+            if (NOW && L->tile && gpuFree + 200000ull > p->subStart) {
+                /* one at a time: the hand-over waits for the picture before's
+                   GPU end, woken by it */
+                p->subStart = gpuFree + 200000ull;
+            }
             p->subEnd = p->subStart + sub;
             subFree = p->subEnd;
             p->gpuNs = spread(L->gpuMs, 0.1);
             p->gpuStart = p->subStart + sub / 3 > gpuFree ? p->subStart + sub / 3 : gpuFree;
+            {
+                const unsigned on = on_gpu(made, p->subStart + sub / 3);
+                r.onGpuMax = counting && on > r.onGpuMax ? on : r.onGpuMax;
+            }
             p->gpuEnd = p->gpuStart + p->gpuNs;
             gpuFree = p->gpuEnd;
             /* the slot ahead: the next picture's slot, the picture before's job
@@ -397,62 +449,78 @@ static Run run_timer(const Load *L)
     return r;
 }
 
-/* the most the stages allow, the 2x case: the display's 60 (Frame rate 60;
-   as made the steps' two pictures a frame at most with this GPU and these
-   reads too), the GPU's 1000 / G, and the game step and the reads one
-   after another: two pictures a frame while S + 2C fits two periods, else
-   (2P - S) / C a frame */
-static double most_2x(double g, double c, double s)
+/* the most the stages allow, the in-between case (frames of two steps of
+   period P, the closing step S): the display's cap (target; 0 none: as
+   made), the GPU's 1000 / (G + gap), and the game step and the reads one
+   after another, (2P - S) / C pictures a frame (under a cap at most the
+   cap's share of a frame: 2 on NTSC's 30 frames, 2.4 on PAL's 25) */
+static double most_frames(double target, double g, double gap, double c, double s, uint64_t P)
 {
-    const double frame = 2.0 * (double)NTSC / 1e6, fps = 1e9 / (2.0 * (double)NTSC);
+    const double frame = 2.0 * (double)P / 1e6, fps = 1e9 / (2.0 * (double)P);
     double perFrame = (frame - s) / c;
-    double m = 1000.0 / g;
+    double m = 1000.0 / (g + gap);
 
-    perFrame = perFrame > 2.0 ? 2.0 : perFrame;
-    m = m < 60.0 ? m : 60.0;
+    if (target > 0.0) {
+        perFrame = perFrame > target / fps ? target / fps : perFrame;
+        m = m < target ? m : target;
+    }
     return m < fps * perFrame ? m : fps * perFrame;
 }
 
 static const double k_g[] = {9, 12, 17, 20, 25, 30, 36, 38, 41, 45, 54, 65, 90};
 static const double k_c[] = {5, 12, 17};
 
+/* the 2x case and PAL's in-between case, tile-based and not: Frame rate 60
+   on a 60 Hz mailbox and vsync off uncapped */
 static void testInBetween(void)
 {
-    for (int mode = 0; mode < 2; mode++) {
-        for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
-            for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                const Load L = {4.0, 0.3, k_c[j], 0.1, k_g[i], mode == 1, false, 70.0};
-                const double most = most_2x(k_g[i], k_c[j], 4.0);
-                Run r;
+    static const uint64_t periods[] = {NTSC, PAL};
 
-                s_rng = 4242u;
-                r = run_timer(&L);
-                printf(
-                    "2x %s: G %2.0f C %2.0f: %5.1f a second (the most %5.1f), the longest interval "
-                    "%5.1f ms, the game %5.2f, %u steps late of %u (the latest started %.1f ms "
-                    "late), latency %.1f ms\n",
-                    mode ? "uncapped, vsync off" : "Frame rate 60, mailbox", k_g[i], k_c[j], r.fps,
-                    most, r.longestMs, r.gameFps, r.misses, r.steps, r.lateMaxMs, r.latMs);
-                /* the game's own rate and no lag dropped, every cell where the
-                   GPU makes a picture within two frames (above below) */
-                if (k_g[i] < 60.0) {
-                    CHECK(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005);
-                    CHECK(r.resyncs == 0);
-                }
-                if (mode == 0 && (k_g[i] == 25.0 || k_g[i] == 30.0)) {
-                    continue; /* the present allowance's cells (above) */
-                }
-                CHECK(r.fps >= 0.9 * most);
-                /* no picture held two required intervals */
-                CHECK(r.longestMs <= 2.0 * 1000.0 / (0.9 * most));
-                /* the latency: a picture's reads and its GPU time, two of them
-                   behind a full GPU, and a frame */
-                CHECK(r.latMs <= 2.0 * (k_g[i] > k_c[j] ? k_g[i] : k_c[j]) + 2.0 * 16.7 + 5.0);
-                if (k_g[i] < 33.0) {
-                    /* the GPU inside the frame: steps on time but for a few, none
-                       started more than a period late */
-                    CHECK(r.misses * 100u <= r.steps);
-                    CHECK(r.lateMaxMs < 16.7);
+    for (int v = 0; v < 2; v++) {
+        const uint64_t P = periods[v];
+        const double gameFps = 1e9 / (2.0 * (double)P);
+
+        for (int tile = 0; tile < 2; tile++) {
+            for (int mode = 0; mode < 2; mode++) {
+                for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
+                    for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
+                        Load L = {4.0,       0.3,   k_c[j], 0.1, k_g[i],
+                                  mode == 1, false, 70.0,   P,   tile == 1};
+                        const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
+                        const double gap = tile ? 0.43 : 0.0;
+                        const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
+                        char name[160];
+                        Run r;
+
+                        s_rng = 4242u;
+                        r = run_timer(&L);
+                        snprintf(name, sizeof name, "%s %s %s G %.0f C %.0f",
+                                 P == NTSC ? "NTSC" : "PAL", tile ? "tile" : "non-tile",
+                                 mode ? "uncapped" : "Frame rate 60", k_g[i], k_c[j]);
+                        printf("in-between, %s: %5.1f a second (the most %5.1f), the longest "
+                               "interval %5.1f ms, the game %5.2f, %u steps late of %u (the latest "
+                               "started %.1f ms late), latency %.1f ms, on the GPU %u\n",
+                               name, r.fps, most, r.longestMs, r.gameFps, r.misses, r.steps,
+                               r.lateMaxMs, r.latMs, r.onGpuMax);
+                        /* the game's own rate, every cell: pictures are dropped, never
+                           the game's ticks */
+                        cell(r.gameFps > gameFps * 0.995 && r.gameFps < gameFps * 1.005,
+                             "the game's rate", name);
+                        cell(r.resyncs == 0, "no lag dropped", name);
+                        cell(r.fps >= 0.9 * most, "the rate", name);
+                        cell(r.longestMs <= 2.0 * 1000.0 / (0.9 * most), "the longest interval",
+                             name);
+                        cell(r.latMs <= 2.0 * (k_g[i] + gap > k_c[j] ? k_g[i] + gap : k_c[j]) +
+                                            2.0 * (double)P / 1e6 + 5.0,
+                             "the latency", name);
+                        /* at most one picture waiting behind the one on the GPU; one at a
+                           time on a tile-based GPU */
+                        cell(r.onGpuMax <= (tile ? 0u : 1u), "the pictures on the GPU", name);
+                        if (k_g[i] < 2.0 * (double)P / 1e6) {
+                            cell(r.misses * 100u <= r.steps && r.lateMaxMs < (double)P / 1e6,
+                                 "the steps on time", name);
+                        }
+                    }
                 }
             }
         }
@@ -469,8 +537,8 @@ static void testDeckWaterfall(void)
     static const double reads[] = {17.0, 18.0, 19.0, 20.0};
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
-        const double most = most_2x(14.7, reads[i], 5.0);
-        Load L = {5.0, 0.59, reads[i], 0.09, 14.7, false, true, 70.0};
+        const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
+        Load L = {5.0, 0.59, reads[i], 0.09, 14.7, false, true, 70.0, NTSC, false};
         Run before, now;
 
         s_rng = 777u;
@@ -490,8 +558,8 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0, 0.59, 25.0, 0.09, 14.7, false, true, 70.0};
-        const double most = most_2x(14.7, 25.0, 5.0);
+        Load L = {5.0, 0.59, 25.0, 0.09, 14.7, false, true, 70.0, NTSC, false};
+        const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
         s_rng = 777u;
@@ -583,15 +651,19 @@ typedef struct OLoad {
     double gpuMs;   /* G (0: from spans) */
     const double *spans;
     unsigned nspans;
-    bool ahead; /* the GPU's end first and the next submitted ahead (the Mali-G52);
+    bool ahead; /* the GPU's end first and the next submitted ahead (the Mali-G52 before);
                          false: a present that returns at once, the slots' two in flight */
+    bool tile;  /* a tile-based GPU with the GPU's end first (the Mali-G52 now): one picture
+                   on the GPU at a time, the gate not skipping for a present call (built
+                   PACE_RATE_TODAY: the ahead order, as before) */
 } OLoad;
 
 static Run run_original(const OLoad *L)
 {
     const uint64_t T = 2 * L->vsync;
     const unsigned frames = (unsigned)(120e9 / (double)T), warm = (unsigned)(10e9 / (double)T);
-    const uint64_t call = L->ahead ? 1800000ull : 500000ull;
+    const bool tile = NOW && L->tile, ahead = L->ahead || (L->tile && !NOW);
+    const uint64_t call = ahead || tile ? 1800000ull : 500000ull;
     uint64_t gpuFree = 0, subFree = 0, lastShown = 0, latSum = 0;
     unsigned made = 0, nivl = 0;
     Run r;
@@ -599,27 +671,45 @@ static Run run_original(const OLoad *L)
     memset(&r, 0, sizeof r);
     memset(s_pic, 0, sizeof s_pic);
     for (unsigned f = 0; f < frames; f++) {
-        const uint64_t due = (uint64_t)f * T, g = due + 100000ull;
+        const uint64_t due = (uint64_t)f * T;
+        uint64_t g = due + 100000ull;
         const bool counting = f >= warm;
         /* rd__thread_picture_busy: the render thread's job (its walk and its
            slot ahead) not ended; with the ahead order the submit thread's
            job is not counted */
         const bool busy = made > 0 && s_pic[(made - 1) % NPIC].free > g;
+        uint64_t post = g;
 
         if (pace_original_gate(false, busy, g, due, T) != PACE_ORIG_PRESENT) {
             continue;
         }
+        if (tile && made > 0) {
+            /* one at a time: a job alone in its present call (after its GPU
+               end) is not busy; the hand-over waits for that call */
+            const Pic *b = &s_pic[(made - 1) % NPIC];
+            if (g >= b->gpuEnd && g < b->subEnd) {
+                post = b->subEnd;
+            }
+        }
         Pic *p = &s_pic[made % NPIC];
         memset(p, 0, sizeof *p);
-        p->post = g;
+        p->post = post;
+        g = post;
         p->readsEnd = g + spread(L->walkMs, 0.05);
         p->gpuNs = L->nspans != 0
                        ? (uint64_t)(L->spans[(unsigned)(urand() * L->nspans) % L->nspans] * 1e6)
                        : spread(L->gpuMs, 0.05);
-        p->subStart = L->ahead ? p->readsEnd : (p->readsEnd > subFree ? p->readsEnd : subFree);
+        p->subStart = ahead ? p->readsEnd : (p->readsEnd > subFree ? p->readsEnd : subFree);
         p->gpuStart = p->subStart > gpuFree ? p->subStart : gpuFree;
         p->gpuEnd = p->gpuStart + p->gpuNs;
-        if (L->ahead) {
+        {
+            const unsigned on = on_gpu(made, p->subStart);
+            r.onGpuMax = counting && on > r.onGpuMax ? on : r.onGpuMax;
+        }
+        if (tile) {
+            /* its GPU work waited for, then its present */
+            p->subEnd = p->gpuEnd + call;
+        } else if (ahead) {
             /* presented once its work ended and the job before finished */
             p->subEnd = (p->gpuEnd > subFree ? p->gpuEnd : subFree) + call;
         } else {
@@ -649,6 +739,9 @@ static Run run_original(const OLoad *L)
     return r;
 }
 
+/* Frame rate Original at PAL and NTSC: a present that returns at once (not
+   tile-based), and a tile-based GPU with the GPU's end first, one picture on
+   it at a time (the gap: the present call after its GPU end, 1.8 ms) */
 static void testOriginal(void)
 {
     const uint64_t vs[] = {PAL, NTSC};
@@ -659,20 +752,23 @@ static void testOriginal(void)
         for (int a = 0; a < 2; a++) {
             for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
                 for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                    const OLoad L = {vs[v], k_c[j], k_g[i], NULL, 0, a == 1};
-                    const double m = k_g[i] > k_c[j] ? k_g[i] : k_c[j];
+                    const OLoad L = {vs[v], k_c[j], k_g[i], NULL, 0, false, a == 1};
+                    const double gap = a == 1 ? 1.8 : 0.0;
+                    const double m = k_g[i] + gap > k_c[j] ? k_g[i] + gap : k_c[j];
                     const double most = 1000.0 / m < tick ? 1000.0 / m : tick;
+                    char name[128];
                     Run r;
 
                     s_rng = 99u;
                     r = run_original(&L);
-                    printf("Original %s %s: G %2.0f C %2.0f: %5.1f a second (the most %5.1f), the "
-                           "longest interval %5.1f ms\n",
-                           v ? "NTSC" : "PAL",
-                           a ? "the GPU's end first, ahead" : "a present at once", k_g[i], k_c[j],
-                           r.fps, most, r.longestMs);
-                    CHECK(r.fps >= 0.9 * most);
-                    CHECK(r.longestMs <= 2.0 * 1000.0 / (0.9 * most));
+                    snprintf(name, sizeof name, "Original %s %s G %.0f C %.0f", v ? "NTSC" : "PAL",
+                             a ? "tile" : "non-tile", k_g[i], k_c[j]);
+                    printf("%s: %5.1f a second (the most %5.1f), the longest interval %5.1f ms, "
+                           "on the GPU %u\n",
+                           name, r.fps, most, r.longestMs, r.onGpuMax);
+                    cell(r.fps >= 0.9 * most, "the rate", name);
+                    cell(r.longestMs <= 2.0 * 1000.0 / (0.9 * most), "the longest interval", name);
+                    cell(r.onGpuMax <= (a == 1 ? 0u : 1u), "the pictures on the GPU", name);
                 }
             }
         }
@@ -696,7 +792,7 @@ static void testOriginalSpread(void)
         sum += spans[i];
     }
     {
-        const OLoad L = {PAL, 17.0, 0.0, spans, 108, true};
+        const OLoad L = {PAL, 17.0, 0.0, spans, 108, true, false};
         s_rng = 99u;
         r = run_original(&L);
     }
@@ -704,7 +800,7 @@ static void testOriginalSpread(void)
            sum / 108, r.fps, 1000.0 * 108 / sum);
     CHECK(r.fps >= 0.95 * 1000.0 * 108 / sum && r.fps <= 1.02 * 1000.0 * 108 / sum);
     {
-        const OLoad L = {PAL, 17.0, 54.0, NULL, 0, true};
+        const OLoad L = {PAL, 17.0, 54.0, NULL, 0, true, false};
         s_rng = 99u;
         r = run_original(&L);
     }
