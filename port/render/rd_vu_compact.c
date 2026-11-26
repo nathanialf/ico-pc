@@ -368,13 +368,11 @@ static struct {
     uint32_t ownShift;     /* the lists' first value moved in the test's replays */
     int ownArm;            /* the replay whose lists are copied next (-1 none) */
     RdVuCmpOwnCopy own[RD_VU_CMP_OWN_REPLAYS];
-    bool markBlocked;     /* ICO_COMPACT_BLOCK: kept off on this install */
-    char markPath[1024];  /* ICO_COMPACT_MARK: the platform's mark file, "" none */
-    char version[64];     /* ICO_COMPACT_VERSION */
-    char blockWords[320]; /* ICO_COMPACT_BLOCK's words */
-    uint32_t pictures;    /* pictures with it and every stamp written since its test */
-    bool markedOn;        /* "on" written */
-    bool held;            /* rd__vu_compact_hold: the rate card's frames */
+    char markPath[1024]; /* ICO_COMPACT_MARK: the platform's mark file, "" none */
+    char version[64];    /* ICO_COMPACT_VERSION */
+    uint32_t pictures;   /* pictures with it and every stamp written since its test */
+    bool markedOn;       /* "on" written */
+    bool held;           /* rd__vu_compact_hold: the rate card's frames */
     RhiShader cs;
     RhiPipeline pipe;
     /* the counts' readback, a buffer a frame slot (grown by powers of
@@ -556,10 +554,6 @@ void rd__vu_compact_init(const RhiLimits *lim)
         const char *ver = getenv("ICO_COMPACT_VERSION");
         snprintf(s_cmp.version, sizeof s_cmp.version, "%.*s", 63,
                  ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-        const char *block = getenv("ICO_COMPACT_BLOCK");
-        s_cmp.markBlocked = block != NULL && block[0] != '\0';
-        snprintf(s_cmp.blockWords, sizeof s_cmp.blockWords, "%.300s",
-                 s_cmp.markBlocked ? block : "");
         s_cmp.pictures = 0;
         s_cmp.markedOn = false;
     }
@@ -577,16 +571,9 @@ void rd__vu_compact_init(const RhiLimits *lim)
                                   dxtDefault(), armDefault()) != 0;
     s_cmp.plane = false;
     /* the Mali-G52's form (rd_vu_compact.h): the lists written by the CPU
-       first, tried by its own start-up test; kept off on this install by
-       its mark after a bad end while it was tried or on */
+       first, tried by its own start-up test (its mark is a record of the
+       run, never read to decide: compact_mark.h) */
     s_cmp.cpuLists = s_cmp.on && s_cmp.cls == ICO_ATT_CMP_G52;
-    if (s_cmp.cpuLists && s_cmp.markBlocked) {
-        s_cmp.on = false;
-        s_cmp.cpuLists = false;
-        s_cmp.selftest = ICO_ATT_CMP_ST_MARKED;
-        s_cmp.runs = decide();
-        rd__log("VU index compaction: off on this install (%s)", s_cmp.blockWords);
-    }
     if (s_cmp.on) {
         /* group 0 FrameCB and group 1's store layout, as the record's
            compute builds (rd_pipeline.c) */
@@ -714,7 +701,7 @@ void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, ui
     s_cmp.cpuLists = false;
     rd__log("VU index compaction: off for the run (%s, the sign of v0.11.6's black pictures on the "
             "Mali-G52, with it on): the next picture without it, every draw on its own index "
-            "list; its mark says failed (off on this install until the version changes)",
+            "list; its mark says failed (a record for the report: the next start tries it again)",
             s_cmp.why);
 }
 

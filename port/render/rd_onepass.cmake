@@ -72,9 +72,6 @@ endif()
 #                                         failed without a device loss
 #                                         (=read): A not checked, no
 #                                         verdict, the mark removed
-#   _onepass_marked                       the install's mark
-#                                         (ICO_ONEPASS_BLOCK): off, no check,
-#                                         the mark not written
 if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_opA "the check's arm A \\(one pass on the pairs outside code 36\\) over 13 cases: ")
     set(_opB "the check's arm B \\(code 36 unfused where C unfuses it, its two passes kept, a measurement, never used in play\\) over 13 cases: ")
@@ -118,11 +115,6 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=${_opA}not checked: [1-9][0-9]* frames still without a pipeline after a retry \\(case 1 at 32.*rd: one-pass blend: off for the run \\(check: nothing in use, arms A not checked, B the same bytes, C ${_opMeasured}, D none, no verdict: its mark removed, nothing written as failed, the check runs again at the next start\\).*${_opMark}none"
                      "-DNOT_=outside code 36\\) over 13 cases: differs|rd: one-pass blend: on \\(|device was lost" -P "${_vst}")
-    add_test(NAME rd_vuprepass_selftest_onepass_marked
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
-                     "-DLINE=${_vst_on}"
-                     "-DEXTRA=rd: one-pass blend: off on this install \\(was on when it ended \\(a crash\\)\\).*rd: one-pass blend: off \\(on this install \\(was on when it ended \\(a crash\\)\\)\\), 0 of its pipelines alive.*${_opMark}none"
-                     "-DNOT_=rd: one-pass blend: the check" -P "${_vst}")
     # rd_vuprepass_selftest_attempts_lost (issue 179: in v0.11.16 the fast
     # pixel build's and the one-pass blend's checks ran on a device another
     # attempt's replays had lost and wrote "failed"): the device taken as
@@ -144,7 +136,6 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                          rd_vuprepass_selftest_onepass_unchecked
                          rd_vuprepass_selftest_onepass_sliver
                          rd_vuprepass_selftest_onepass_readfail
-                         rd_vuprepass_selftest_onepass_marked
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
     set_tests_properties(rd_vuprepass_selftest_onepass_sliver PROPERTIES ENVIRONMENT
                          "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_RD_ONEPASS_SABOTAGE=sliver;${_opmark}_sliver.txt")
@@ -160,8 +151,6 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                          "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_RD_ONEPASS_SABOTAGE=cut;${_opmark}_cut.txt")
     set_tests_properties(rd_vuprepass_selftest_onepass_unchecked PROPERTIES ENVIRONMENT
                          "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_RD_ONEPASS_SABOTAGE=unmade;${_opmark}_unchecked.txt")
-    set_tests_properties(rd_vuprepass_selftest_onepass_marked PROPERTIES ENVIRONMENT
-                         "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_ONEPASS_BLOCK=was on when it ended (a crash);${_opmark}_marked.txt")
 endif()
 
 # rd_onepass_ab (test/rd_onepass_ab.cmake): every fixture of

@@ -85,10 +85,6 @@ endif()
 #                      (=unchecked): not checked (replay 1's lists), off for
 #                      the run, the ledger's "could not check it", nothing
 #                      written as failed: the mark removed ("none")
-#   _mali_marked       kept off by its install's mark (ICO_COMPACT_BLOCK, as
-#                      compact_mark.c exports it after a bad end while it
-#                      was tried): off with the mark's words, no own test,
-#                      no copy in the record's frame
 #   rd_vuprepass_selftest_compact_stores  the vertex stores (lavapipe's own
 #                      path): not applicable, no copy in the frame
 if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
@@ -146,11 +142,6 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=rd: VU index compaction: ICO_RD_VU_COMPACT_SABOTAGE: its own test's lists never copied back .*rd: VU index compaction: not checked by its own start-up test \\(replay 1 of 6's lists were not copied back \\(a command not dispatched, or no buffer for the copy\\)\\) on SCENE [^\n]*: off for the run, nothing written as failed, tried again at the next start.*rd: VU index compaction: off after the start-up self-tests \\(its own start-up test could not check it: tried again at the next start, ${_cmp_g52}\\).*rd: VU pre-pass: on \\(self-test: [^\n]*${_cmp_rec}.*${_cmp_mark}none"
                      "-DNOT_=${_cmp_copy}|its own start-up test passed|refused by its own start-up test|index compaction's mark after the self-test: failed" -P "${_vst}")
-    add_test(NAME rd_vuprepass_selftest_compact_mali_marked
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
-                     "-DLINE=${_vst_on}"
-                     "-DEXTRA=rd: VU index compaction: off on this install \\(was being tried when it ended \\(a crash\\): off on this install until the version changes \\(blocked v0.0.0\\)\\).*rd: VU index compaction: off \\(kept off on this install by its mark \\(the run before ended badly while it was tried or on\\), ${_cmp_g52}\\)"
-                     "-DNOT_=${_cmp_copy}|its own start-up test|to be tried" -P "${_vst}")
     add_test(NAME rd_vuprepass_selftest_compact_stores
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                      "-DLINE=${_vst_on}"
@@ -161,7 +152,6 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
                    rd_vuprepass_selftest_compact_mali_lists
                    rd_vuprepass_selftest_compact_mali_readback
                    rd_vuprepass_selftest_compact_mali_stamps
-                   rd_vuprepass_selftest_compact_mali_marked
                    rd_vuprepass_selftest_compact_mali_unchecked
                    rd_vuprepass_selftest_compact_mali_default)
     set_tests_properties(${_cmp_tests} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
@@ -195,10 +185,6 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
         rd_vuprepass_selftest_compact_mali_unchecked
         PROPERTIES ENVIRONMENT
                    "${_cmp_mali};ICO_RD_VU_COMPACT_SABOTAGE=unchecked;${_cmp_markenv}_unchecked.txt")
-    set_tests_properties(
-        rd_vuprepass_selftest_compact_mali_marked
-        PROPERTIES ENVIRONMENT
-                   "${_cmp_mali};ICO_COMPACT_BLOCK=was being tried when it ended (a crash): off on this install until the version changes (blocked v0.0.0);${_cmp_markenv}_marked.txt")
     set_tests_properties(rd_vuprepass_selftest_compact_stores
                          PROPERTIES ENVIRONMENT "${_env};ICO_RD_VU_RECORD=stores")
 endif()
