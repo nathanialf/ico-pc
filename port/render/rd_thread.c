@@ -668,8 +668,13 @@ uint64_t rd_thread_take_ahead_ns(void)
 bool rd_thread_slot_ahead_on(void)
 {
     /* as slotAhead: not under ICO_RD_SLOT_AHEAD=0, and not with the submit
-       thread on and the frame slots not apart */
-    return !s_aheadOff && (!rd_thread_submit_on() || rd_thread_submit_apart());
+       thread on and the frame slots not apart.  Asked on the game thread
+       (render_thread.c ico_render_thread_plan): the slots apart as any thread
+       reads them (rd_thread_submit_slots_apart), not rd_thread_submit_apart,
+       which answers for the render thread alone and was false here, so the
+       step rule planned every Vulkan device with the submit thread as if
+       the slot ahead were off (issue 230) */
+    return !s_aheadOff && (!rd_thread_submit_on() || rd_thread_submit_slots_apart());
 }
 
 void rd__thread_note_present(double ms)

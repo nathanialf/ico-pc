@@ -10,5 +10,6 @@
 ## Fixed
 
 - An attempted fix for the drop in frame rate at the Waterfall's bridge on the Steam Deck: a check that cost more time than it saved on this kind of device is now measured while you play and left out where it does not pay.
+- An attempted fix for the frame rate falling to about half (60 to 30 a second at the Waterfall on the Steam Deck) when each picture takes only a little longer than usual with Frame rate set above Original: the extra pictures between the game's own frames are now kept whenever they fit in the game's frame, so the frame rate goes down a little at a time instead of all at once, and the game keeps its own speed.
 - An attempted fix for the Steam Deck (and other Linux systems running the AppImage): closing the game no longer ends with an error report when the game's own files are taken away while it closes, after your saves were written.
 - On some Android phones with a Mali-G52 graphics chip, v0.11.16 could close by itself about ten seconds into its first start, and again on later starts. The graphics driver stopped during the game's start-up checks while a speed-up new in v0.11.16 was on. That speed-up is off on these phones again, as it was up to v0.11.15.

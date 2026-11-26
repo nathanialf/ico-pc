@@ -537,6 +537,28 @@ uint64_t pace_step_plan_normal_ns(const PaceStepEst *e, bool closes, uint64_t pe
     return pace_step_typ_ns(t) + e->widenNs;
 }
 
+bool pace_step_frame_planned(unsigned sinceClose, unsigned frameSteps, bool betweenWaited)
+{
+    return frameSteps >= 2u && !betweenWaited && pace_step_closes(sinceClose, 1, frameSteps) &&
+           !pace_step_closes(sinceClose, 2, frameSteps);
+}
+
+uint64_t pace_step_end_by_ns(uint64_t deadlineNs, uint64_t periodNs, bool frame, uint64_t betweenNs)
+{
+    if (!frame || betweenNs >= periodNs) {
+        return deadlineNs;
+    }
+    return deadlineNs + (periodNs - betweenNs);
+}
+
+uint64_t pace_rt_plan_since(uint64_t beatSinceNs, bool pending, uint64_t postNs)
+{
+    if (beatSinceNs != 0) {
+        return beatSinceNs;
+    }
+    return pending && postNs != 0 ? postNs : 0;
+}
+
 bool pace_rt_behind(uint64_t presentNs, uint64_t refreshNs)
 {
     return refreshNs != 0 && presentNs * PACE_RT_BEHIND_DIV >= refreshNs;
@@ -651,8 +673,23 @@ bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLe
         q->slotAhead ? (readsEnd > gpuEnd ? readsEnd : gpuEnd) : readsEnd + tail;
 
     t->tailNs = tail;
+    /* The frame planned whole (q->afterBetween, pace_step_frame_planned): the
+       next step closes a frame and the step between after it waits for no
+       picture, so the closing step may end past its own period while the
+       step between still ends inside its own: the two steps and the margin
+       share the frame's two periods.  Step by step, the closing step had to
+       end inside its own period, and the rate fell from two pictures a
+       frame to one where the reads passed that by a little (the Steam
+       Deck's waterfall, issue 230: 60 to 30 a second at reads of 19 ms) */
+    const bool frame = !q->nextBetween && q->afterBetween;
+    if (frame) {
+        const uint64_t needF = q->stepNs + q->afterNs + PACE_RT_STEP_MARGIN_NS;
+
+        t->frame = true;
+        t->slackNs = 2u * period > needF ? 2u * period - needF : 0;
+    }
     /* the next step starts when the reads end */
-    if (readsEnd > due + slack) {
+    if (readsEnd > due + t->slackNs) {
         t->test = PACE_RT_TEST_NEXT;
         return true;
     }
@@ -703,8 +740,14 @@ bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLe
     const uint64_t newPost = pictureEnd > endA ? pictureEnd : endA;
     const uint64_t newEnd = pace_rt_pipe_reads_end_parts(&after, newPost, q, behind, &t->newReads);
     const uint64_t newEnd0 = pace_rt_pipe_reads_end_parts(p, endA0, q, behind, &t->newReads0);
-    const uint64_t startB = newEnd > due + period ? newEnd : due + period;
-    const uint64_t startB0 = newEnd0 > due + period ? newEnd0 : due + period;
+    /* the step between after it: behind the new frame's picture's reads,
+       or, the frame planned whole, behind that picture's hand-over alone
+       (the closing step's end and the further picture's job: the step
+       between waits for no picture) */
+    const uint64_t laterB = frame ? newPost : newEnd;
+    const uint64_t laterB0 = frame ? endA0 : newEnd0;
+    const uint64_t startB = laterB > due + period ? laterB : due + period;
+    const uint64_t startB0 = laterB0 > due + period ? laterB0 : due + period;
 
     t->afterAsked = true;
     t->endANs = endA;
@@ -862,11 +905,20 @@ int pace_rt_trace_text(const PaceRtAsk *q, const PaceRtTrace *t, unsigned n, cha
                   t->behind ? "at or over" : "under",
                   t->behind && !t->fenceBefore ? ", that wait the submit thread's" : "");
     }
-    trace_put(out, len, &at,
-              "; the next step %s, planned at %.1f ms and the %.1f ms margin: it "
-              "may start %.1f ms late",
-              q->nextBetween ? "is between frames" : "closes a frame or is not known",
-              ns_ms(q->stepNs), ns_ms(PACE_RT_STEP_MARGIN_NS), ns_ms(t->slackNs));
+    if (t->frame) {
+        trace_put(out, len, &at,
+                  "; the next step closes a frame, planned at %.1f ms, the step between after it "
+                  "at %.1f ms (it waited for no picture) and the %.1f ms margin, the frame planned "
+                  "whole: it may start %.1f ms late",
+                  ns_ms(q->stepNs), ns_ms(q->afterNs), ns_ms(PACE_RT_STEP_MARGIN_NS),
+                  ns_ms(t->slackNs));
+    } else {
+        trace_put(out, len, &at,
+                  "; the next step %s, planned at %.1f ms and the %.1f ms margin: it "
+                  "may start %.1f ms late",
+                  q->nextBetween ? "is between frames" : "closes a frame or is not known",
+                  ns_ms(q->stepNs), ns_ms(PACE_RT_STEP_MARGIN_NS), ns_ms(t->slackNs));
+    }
     if (t->test == PACE_RT_TEST_NEXT) {
         trace_put(out, len, &at, "; held: its start past that by %.1f ms",
                   rel_ms(t->reads.endNs, due + t->slackNs));
@@ -922,10 +974,12 @@ void pace_rt_trace_sum_add(PaceRtTraceSum *s, const PaceRtAsk *q, const PaceRtTr
     s->presentNs += q->presentNs;
     s->stepNs += q->stepNs;
     s->afterNs += q->afterNs != 0 ? q->afterNs : q->stepNs;
+    s->frames += t->frame ? 1u : 0u;
     if (why != PACE_RT_MISS) {
         return;
     }
     s->held++;
+    s->framesHeld += t->frame ? 1u : 0u;
     if (t->test == PACE_RT_TEST_NEXT) {
         s->byNext++;
         s->bound[t->reads.bound]++;
@@ -993,6 +1047,14 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
         ns_ms(s->busyLeftNs) / n, ns_ms(s->readsNs) / n, ns_ms(s->cpuNs) / n,
         ns_ms(s->interpNs) / n, ns_ms(s->submitNs) / n, ns_ms(s->gpuNs) / n,
         ns_ms(s->presentNs) / n, ns_ms(s->stepNs) / n, ns_ms(s->afterNs) / n);
+    if (s->frames != 0) {
+        /* The frame planned whole (pace_step_frame_planned) */
+        trace_put(out, len, &at,
+                  "; %u asked with the frame planned whole (the step between after the next "
+                  "step waited for no picture: the closing step and it share the frame's two "
+                  "periods), %u of them held",
+                  s->frames, s->framesHeld);
+    }
     if (s->byGpu != 0) {
         /* The idle ask's test (pace_rt_step_trace PACE_RT_TEST_GPU) */
         trace_put(out, len, &at,

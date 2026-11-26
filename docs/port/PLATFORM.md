@@ -463,7 +463,12 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   (`rt_further_hold`); `port/platform/pace_policy.h` (`pace_rt_further_ask`,
   `pace_rt_step_miss`)). Posted once the picture in progress is done, its reads may end past the
   next step's due time by the step's slack, `period - (step + 2 ms)`: that step's first renderer
-  call waits for them and it still ends inside its period. The step after it, behind the next new
+  call waits for them and it still ends inside its period; before a closing step whose step
+  between frames waited for no picture, by the frame's, `2 periods - (step + step between + 2 ms)`
+  (the frame planned whole, `pace_step_frame_planned`). The render thread's plan
+  (`ico_render_thread_plan`) counts a picture posted and not yet taken as in progress from its
+  post (`picPending`, `picPostAt`; `pace_rt_plan_since`) and reads the slot ahead with
+  `rd_thread_slot_ahead_on`, which answers on any thread. The step after it, behind the next new
   frame's own picture (never held), must also start within its slack, unless it would start as
   late without the further picture. The step is its own time (the window's step less its read
   waits, `rd_thread_read_wait_ns`), estimated by its kind's typical time (`PaceStepTyp`: a decaying
