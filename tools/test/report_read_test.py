@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""report_read_test.py: tools/report_read.py over its fixtures (tools/test/report_read/).
+
+Each case runs the tool as a player's report would be read (python -I, from
+another folder) and compares its whole output with the case's .expected file,
+so a change of a line form the tool reads, or of the tool's tables, fails
+here.  The cases:
+
+  phone         a report folder: a log in the per-second form with a flat
+                and an erratic stretch, a CPU-gap block, stalls, a gameplay
+                line; then a start that lost the device inside the
+                discard-free twins' start-up self-test; last-run files, mark
+                files and a form whose disc the log contradicts
+  deck          the same kind of report packed into a zip at test time: two
+                runs in the older form (10 s blocks only, no per-second
+                lines), the stage 22 block at 42.5 of 60 a second, both runs
+                ending SIGBUS after the run's end began; the form's disc
+                contradicted, its platform and version agreeing
+  appimage_end  a bare log: the AppImage's unreadable end with the quit's
+                kind, and the `game:` journal lines
+  odd           a bare log of unknown and cut lines: nothing crashes, every
+                section says what it could not find
+
+Besides the exact comparison, each case names the facts it must hold (the
+path RAN, not a silent fallback), and no output may hold a section's
+failure line.  The zip is written to report_read_test/ under the current
+folder (ctest runs this in the build folder) and removed after.
+
+  python3 -I tools/test/report_read_test.py            check
+  python3 -I tools/test/report_read_test.py --write    rewrite the .expected files
+
+Prints `report_read_test: ok` and exits 0, or names each difference and
+exits 1.
+"""
+import difflib
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+TOOL = os.path.join(ROOT, "tools", "report_read.py")
+FIX = os.path.join(HERE, "report_read")
+
+CASES = [
+    ("phone", ["phone", "--form-disc", "ntsc", "--form-platform", "android", "--form-gpu",
+               "Mali-G52"],
+     ["MISMATCH: the form says disc 'ntsc', ico-pc-previous.log says disc SCES-50760",
+      "end (its own lines): device lost (line 27)",
+      "running then: the start-up self-test of the discard-free twins (`trying them` at line 22",
+      "    48-52k             2       39.0 / 39.2 / 39.4        0 %           62",
+      "    68-72k             6     69.2 / 108.2 / 148.3      100 %          242",
+      "stage 3 play (st13b (SACRIFICE))     19.0 25.0 in force     12.0 own    30.0 work    33.3"
+      "    25.0      6.0 <0.9",
+      "  compact-mark.txt: failed v0.11.16",
+      "  list 0                            2      113.5      122.5            3.3",
+      "one piece grew 3, a core wait over 100 ms 1, memory under the floor 1, none of these 1"]),
+    ("deck", ["@deck.zip", "--form-disc", "pal", "--form-platform", "steam deck",
+              "--form-version", "0.11.14", "--all-blocks"],
+     ["MISMATCH: the form says disc 'pal', ico-pc.log says disc SCUS-97113",
+      "form platform 'steam deck' against ico-pc.log: agrees",
+      "form version '0.11.14' against ico-pc.log: agrees",
+      "end (its own lines): crash: SIGBUS (0x7) at 0x7fd32cbb02c0 (line 42)",
+      "at exit: after the run's end began (line 36: `window: performance profile (the run's end`)",
+      "end (its own lines): crash: SIGBUS (0x7) at 0x7fbaa7bb02c0 (line 24)",
+      "end (ico-pc.log's start lines): crash (signal 7)",
+      "stage 22 play (st02a (WATERFALL))    42.5 60.0 in force     16.6 own    15.8 work    60.2"
+      "    60.0     17.5 <0.9",
+      "ico-pc.log: not found: no `window: per second` lines"]),
+    ("appimage_end", ["appimage_end.log"],
+     ["end (its own lines): closed: the AppImage's files could not be read at the very end",
+      "the quit (line 16): the title's Quit to desktop",
+      "  game: capture: 2",
+      "    12-16k             3          9.0 / 9.0 / 9.1        0 %           22", "tick rate: the game's rate 25.0 a second"]),
+    ("odd", ["odd.log"],
+     ["end (its own lines): the watchdog (line 16)",
+      "odd.log: not found: no `game:` or `gameplay:` lines",
+      "disc: not found"]),
+]
+FAIL_LINE = "could not be read from this input"
+
+
+def run_case(name, args, work):
+    argv = []
+    for a in args:
+        if a.startswith("@"):
+            zpath = os.path.join(work, "deck-report.zip")
+            src = os.path.join(FIX, "deck")
+            with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(os.listdir(src)):
+                    z.write(os.path.join(src, f), f)
+            argv.append(zpath)
+        elif a in ("phone", "appimage_end.log", "odd.log"):
+            argv.append(os.path.join(FIX, a))
+        else:
+            argv.append(a)
+    p = subprocess.run([sys.executable, "-I", TOOL] + argv, cwd=work, capture_output=True,
+                       text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def main():
+    write = "--write" in sys.argv[1:]
+    work = os.path.join(os.getcwd(), "report_read_test")
+    os.makedirs(work, exist_ok=True)
+    bad = 0
+    try:
+        for name, args, facts in CASES:
+            rc, out, err = run_case(name, args, work)
+            exp_path = os.path.join(FIX, name + ".expected")
+            if rc != 0 or err:
+                print("report_read_test: %s: exit %d, stderr: %s" % (name, rc, err.strip()))
+                bad += 1
+                continue
+            if write:
+                with open(exp_path, "w") as f:
+                    f.write(out)
+            with open(exp_path) as f:
+                exp = f.read()
+            if out != exp:
+                bad += 1
+                print("report_read_test: %s: the output differs from %s:" % (
+                    name, os.path.relpath(exp_path, ROOT)))
+                for line in difflib.unified_diff(exp.splitlines(), out.splitlines(), "expected",
+                                                 "output", lineterm="", n=1):
+                    print("  " + line)
+            for fact in facts:
+                if fact not in out:
+                    bad += 1
+                    print("report_read_test: %s: missing: %r" % (name, fact))
+            if FAIL_LINE in out:
+                bad += 1
+                print("report_read_test: %s: a section failed on its input" % name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if bad:
+        print("report_read_test: %d failures" % bad)
+        return 1
+    print("report_read_test: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

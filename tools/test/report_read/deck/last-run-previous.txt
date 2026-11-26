@@ -1,0 +1,7 @@
+ico-pc last run: format 1 (rewritten in place while the game runs)   [e8961180]
+version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)           [8c2d1802]
+pid: 1003                                                    [52b440a6]
+started: 2026-11-25 04:21:07 UTC, boot 0000bbbb              [b4c337eb]
+seconds since start: 9208.4                                  [b07eb06c]
+phase: play: stage 1, Main tick 275743 (since 9183.8 s)      [6ef23be9]
+end: crash (signal 7)                                        [4d1ddf19]

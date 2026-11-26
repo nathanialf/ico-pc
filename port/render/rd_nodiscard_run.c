@@ -177,7 +177,6 @@ void rd__nd_init(void)
     const char *ver = getenv("ICO_NODISCARD_VERSION");
     snprintf(s_n.version, sizeof(s_n.version), "%.*s", 63,
              ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-    const char *block = getenv("ICO_NODISCARD_BLOCK");
     s_n.held = false;
     s_n.forced = false;
     s_n.state = N_HELD;
@@ -215,14 +214,6 @@ void rd__nd_init(void)
     const long lost = row != NULL ? strtol(row, NULL, 10) : 0;
     if (s_runOff[0] != '\0') {
         setOff(s_runOff); /* said when they were turned off */
-    } else if (block != NULL && block[0] != '\0') {
-        /* the install's mark (port/platform/nodiscard_mark.h): a run of this
-           version ended badly while they were tried or used, or their
-           self-test failed */
-        char why[320];
-        snprintf(why, sizeof(why), "on this install (%.280s)", block);
-        setOff(why);
-        rd__log("discard-free twins: off %s", s_n.why);
     } else if (env != NULL && strcmp(env, "0") == 0) {
         setOff("ICO_RD_VU_NODISCARD=0");
     } else if (lost > 0) {
@@ -319,7 +310,7 @@ bool rd__nd_try_begin(void)
         }
     }
     if (!ok) {
-        (void)writeMark("failed", true); /* the device refused it: off for the version */
+        (void)writeMark("failed", true); /* the device refused it (a record) */
         return false;
     }
     rd__log("discard-free twins: trying them: vu_ps_nodual_nd and vu_texa_ps_nodual_nd made (2 "
@@ -668,7 +659,7 @@ void rd__nd_verdict(bool pass, const char *why)
         snprintf(w, sizeof(w), "for the run (their self-test: %.150s)", why);
         setRunOff(w);
         if (s_n.tried) {
-            (void)writeMark("failed", true); /* the install's: off until the version changes */
+            (void)writeMark("failed", true); /* the install's record (never read to decide) */
         }
         release();
     }

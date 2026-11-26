@@ -1,0 +1,7 @@
+ICO PC report (attach this whole zip to the issue)
+what ended the run: the graphics device was lost
+written 2026-11-25 21:17:28, 10 s into the run
+VERSION.txt:
+ico-pc v0.11.16
+disc: (not identified: the run ended before the disc image was read)
+summary: (not reached: the run ended before the renderer started)

@@ -4,12 +4,8 @@
  * are vu_zero_mark.c's).
  *
  *   ico_pc: the previous run: discard-free twins: were being tried when it
- *     ended (a crash): off on this install until the version changes
- *     (blocked v0.11.15)
- *   ico_pc: the previous run: discard-free twins: were on, their first
- *     pictures being counted, when it ended (Android: closed from the recent
- *     apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a
- *     bad end: tried again
+ *     ended (a crash) (v0.11.17 (commit ...)): a record of that run, not a
+ *     gate: tried again
  */
 #include "nodiscard_mark.h"
 
@@ -84,24 +80,16 @@ void nodiscard_mark_decide_beside(const char *mark, int endKind, const char *end
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    const int bad = vu_zero_mark_blocks_beside(stage, endKind, cullStage);
     char clip[256];
     clipperWords(mark, clip, sizeof clip);
-    if (!bad && vu_zero_mark_blocks(stage, endKind)) {
-        snprintf(line, lineSize, "%s%s: %s being tried then (its mark): tried again%s", kHead, what,
-                 vu_zero_mark_beside_who("the zero-area cull was"), clip);
-    } else if (bad && vu_zero_mark_same_version(mv, v)) {
-        snprintf(out, outSize, "blocked %s", v);
-        snprintf(line, lineSize,
-                 "%s%s: off on this install until the version changes (blocked %s)%s", kHead, what,
-                 v, clip);
-        *block = 1;
-    } else if (bad) {
-        /* an update since: the block was the version that ran then */
-        snprintf(line, lineSize, "%s%s in %s, this is %s: tried again%s", kHead, what, mv, v, clip);
-    } else {
-        snprintf(line, lineSize, "%s%s: no sign of a bad end: tried again%s", kHead, what, clip);
-    }
+    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+       the attempt is tried again whatever its stage, version or end; the file
+       is removed, as every release since the marks shipped did, and the
+       renderer writes it again while it tries the attempt) */
+    (void)endKind;
+    (void)outSize;
+    (void)cullStage;
+    snprintf(line, lineSize, "%s%s (%s): " VU_ZERO_MARK_RECORD "%s", kHead, what, mv, clip);
 }
 
 /* the twins' stage as the last step read it (fastps_mark.c judges by it) */
@@ -215,7 +203,6 @@ int nodiscard_mark_step(const char *activityPath, const char *version, int exitR
     }
     exportEnv("ICO_NODISCARD_MARK", path);
     exportEnv("ICO_NODISCARD_VERSION", version != NULL && version[0] != '\0' ? version : NULL);
-    exportEnv("ICO_NODISCARD_BLOCK", block ? line + strlen(kHead) : NULL);
     return block;
 }
 

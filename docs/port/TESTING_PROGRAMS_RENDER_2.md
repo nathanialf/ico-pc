@@ -319,9 +319,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   refused, 1 mixed and 1 filler write missing in replay 1's draw past the edge at triangle 0, the
   third cause named), `_compact_mali_stamps` (`ICO_RD_HEALTH_FAKE=selftest`: refused by the stamps
   with the lists and the pictures right), `_compact_mali_unchecked` (`=unchecked`: its lists never
-  copied back; not checked, off for the run, the ledger's "could not check it", the mark removed),
-  `_compact_mali_marked` (`ICO_COMPACT_BLOCK`: off on this
-  install with the mark's words, no own test, no copy).
+  copied back; not checked, off for the run, the ledger's "could not check it", the mark removed).
 - `rd_health.cmake`'s self-test row (`rd_vuprepass_selftest_compact_stamps`; lavapipe): with
   `ICO_RD_HEALTH_FAKE=selftest` every record collected inside the compaction's run reads as a hang,
   so the record's test with it fails (`the GPU's own sign of a reset in N of the test's M
@@ -586,7 +584,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     (ICO_RD_AB_FAKE_LOSS` logged, every replay without the cull, its trial refusals, no slot culled;
   - No device: SKIP.
 - `rd_vuprepass_selftest_zero`, `_zero_plain`, `_zero_mali`, `_zero_lattice`, `_zero_missing`,
-  `_zero_lossrow`, `_zero_marked`, `_zero_never`, `_zero_refused`, `_zero_picture`, `_zero_switch`
+  `_zero_lossrow`, `_zero_never`, `_zero_refused`, `_zero_picture`, `_zero_switch`
   (`rd_vu_zero.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`): the zero-area cull's
   start-up self-test after the pre-pass's (which must still be on), each run's start line saying
@@ -594,8 +592,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   and under the Arm fakes with the record by compute, its line naming the culled slots and the
   lattice, one module and one pipeline; off for the run with the zero build given a lattice half a
   texel off (the answers differ) and with no record copied (no answer read back), the module and
-  pipeline released; off for this start after a lost one (`ICO_LOSS_ROW=1`), off on the install
-  (`ICO_VU_ZERO_BLOCK`, the mark the platform hands over) and off by `ICO_RD_VU_ZERO=0`, no
+  pipeline released; off for this start after a lost one (`ICO_LOSS_ROW=1`) and off by `ICO_RD_VU_ZERO=0`, no
   module or pipeline of it made and no try logged; a refusal by the settings (`ICO_RD_VU_OFFGRID=1`:
   no lattice) not tried, no module made and the install's mark (`ICO_VU_ZERO_MARK` in the build
   folder) not written; the picture compare's way back (`ICO_RD_VU_ZERO_SABOTAGE=picture`): off,
@@ -630,14 +627,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `vu_ps_nodual_nd` byte for byte, above 0 passes through it over the list under each profile
   without dual-source blending (the stats line counts them apart: `(N of them through
   vu_ps_nodual_fast_nd)`). A profile that drew no frame fails. No device: SKIP.
-- `rd_vuprepass_selftest_fastps`, `_fastps_sabotage`, `_fastps_marked` (`rd_fastps.cmake`, through
+- `rd_vuprepass_selftest_fastps`, `_fastps_sabotage` (`rd_fastps.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
   dual-source blending, the mark in a file of each test's own): the self-test's on line (at least
   six passes through `vu_ps_nodual_fast`, the refusals counted, the colours and the depth byte for
   byte, its pipelines released), the start line and the mark `counting` with the test's version; the sabotage
   (`ICO_RD_VU_FASTPS_SABOTAGE=decal`) caught: the pictures differ, off for the run, released, the
-  mark `failed`; the install's mark (`ICO_FASTPS_BLOCK`): off, no module made, the mark
-  not written.
+  mark `failed`.
 - `rd_onepass_test.c` (`rd_onepass`; `rd_onepass.cmake`, CPU): the one-pass blend's pure part
   and its run's state without a device ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)): the
   blender model (the carried alpha against the alpha pass's for every As 0..255 at 13 precisions of
@@ -664,7 +660,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`ICO_RD_AB=off`): on, no pair in one pass, nothing unfused, every pair the second run took kept
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
-  `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail`, `_onepass_marked` (`rd_onepass.cmake`, through
+  `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
   dual-source blending, the mark in a file of each test's own): the device check with every state
   in the pipeline keys and with dynamic blend state: a code 36 frame fused today and unfused under B and C with pairs in one pass (the reporter's
@@ -677,7 +673,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   checked, no verdict, the mark removed; the
   constant 127/255 in A and C caught: nothing in use, the mark `failed`; 127/255 in C alone: the
   plain class alone in use; every one-pass pipeline not made: A and C not checked, no verdict, the
-  mark removed; the install's mark (`ICO_ONEPASS_BLOCK`): off, no check, the mark not written.
+  mark removed.
 - `rd_vuprepass_selftest_attempts_lost` (`rd_onepass.cmake`, the same program, script and fakes):
   the device taken as lost before each attempt's start-up self-test (`ICO_RD_ATTEMPTS_FAKE_LOST=1`,
   [PIPELINES.md](PIPELINES.md#why-the-mali-g52-is-off-by-default)): the zero-area cull, the
@@ -734,7 +730,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   without the clean verdict (`rd_nodiscard_ab`) that subject counts no replay at either arm. No
   device: SKIP.
 - `rd_vuprepass_selftest_nodiscard`, `_nodiscard_clipper`, `_nodiscard_empty`,
-  `_nodiscard_clean`, `_nodiscard_sabotage`, `_nodiscard_marked`, `_nodiscard_dual`,
+  `_nodiscard_clean`, `_nodiscard_sabotage`, `_nodiscard_dual`,
   `_nodiscard_fallback`, `_nodiscard_nodynamic`, `_nodiscard_unchecked` (the clipper check: `_nodiscard` requires that it ran (cases 1 and 13's
   lines, its cost line), no frame undrawn (a frame counts as drawn through either entry), the
   trace (case 1's code 32 draw under the camera rule with a facing table, its code 36 draw the
@@ -773,9 +769,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pipelines released after it, none of the twins' alive; the mark `counting <the test's
   version>`); with the CPU's proof not looking at the
   alpha test (`ICO_RD_VU_NODISCARD_SABOTAGE=alpha`) the broken twin's picture caught: off for the
-  run, the modules and pipelines released, the mark `failed <the test's version>`; off on the
-  install (`ICO_NODISCARD_BLOCK`, the mark the platform hands over): no module made, no try
-  logged; a device with dual-source blending (lavapipe as it is): not applicable, nothing tried
+  run, the modules and pipelines released, the mark `failed <the test's version>`; a device with dual-source blending (lavapipe as it is): not applicable, nothing tried
   or made, the mark not written; the same device after the blend's self-test fell back to the
   two-pass blend (`_nodiscard_fallback`: `ICO_RD_BLEND_SABOTAGE=fixed`, under which
   `rd_vuprepass_selftest_test` runs `rd_blend_selftest` first as the game does): still not
