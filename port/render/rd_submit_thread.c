@@ -453,8 +453,10 @@ static bool oneAtATime(const RdSubmitJob *j)
    and, one at a time, the wait for the picture before's GPU end (one
    unbounded wait on its submission, woken by that end: no poll), counted
    alone for the gate as the GPU's end first's wait is (the next picture is
-   walked, acquired and recorded beside it); then the job's value kept */
-static void gpuHandOver(const RdSubmitJob *j, bool mayWait)
+   walked, acquired and recorded beside it); then the job's value kept.
+   The count also goes with the job to its record (RdSubmitJob.onGpu, the
+   per-picture table's on_gpu) */
+static void gpuHandOver(RdSubmitJob *j, bool mayWait)
 {
     unsigned on = 0;
     double waitMs = 0.0;
@@ -480,6 +482,7 @@ static void gpuHandOver(const RdSubmitJob *j, bool mayWait)
     ico_mutex_lock(s_st.m);
     rd__sq_note_hand(&s_st.q, on, waited, waitMs);
     ico_mutex_unlock(s_st.m);
+    j->onGpu = (uint8_t)(on + 1u);
 }
 
 /* after a job's submits: its value the newest */

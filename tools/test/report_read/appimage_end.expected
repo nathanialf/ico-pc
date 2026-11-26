@@ -44,3 +44,6 @@ appimage_end.log: 4 lines
     line 7: game: stage change: stage 3 to stage 4 at Main tick 900
   gameplay: shadow speed original (x1.00): 1
     line 10: gameplay: shadow speed original (x1.00)
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+appimage_end.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)

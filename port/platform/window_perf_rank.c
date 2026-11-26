@@ -32,6 +32,8 @@
 #include "rhi.h"
 #include "window_clock_trap.h" /* window_clock_trap_ranked */
 #include "window_lines.h"      /* window_log_cost_part */
+#include "window_present.h"    /* window_slow_target_hz: the rate clause's rate in force */
+#include "pic_log_live.h"      /* the per-picture table and the rate clause */
 #include "window_stall.h"      /* window_stall_tally_take, the where table's texts */
 #include "window_thermal.h"    /* the phone's heat and clocks */
 
@@ -110,6 +112,7 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
     /* the stage into the seconds (perf_secs.h: a change cuts the block)
        and the stall lines' medians (window_stall.h: a new stage's own) */
     perf_secs_window_step(stage, ico_thread_now_ms());
+    pic_log_window_step((int)kind, stage); /* the per-picture rows' stage (pic_log_live.h) */
     /* the in-play judge times its attempts in scenery alone: play or a
        cutscene, never the title, the logo or a menu, and never in the boot
        logo and title's stage whatever its layout (rd_ab.h rd_ab_scenery_of:
@@ -389,7 +392,17 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     }
 
     static char line[4096], ranked[2400];
-    (void)rd_perf_rank_scene_text(&s_block, &info, &v, line, sizeof line);
+    {
+        /* the rate clause (pic_log.h pic_rate_clause): the shown rate
+           against 1000 / max(G, C) and the rate in force, marked under 0.9
+           of the lower */
+        const size_t at = (size_t)rd_perf_rank_scene_text(&s_block, &info, &v, line, sizeof line);
+
+        if (at < sizeof line) {
+            (void)pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0, v.ownMs,
+                                  window_slow_target_hz(), line + at, sizeof line - at);
+        }
+    }
     fprintf(stderr, "window: %s\n", line);
     s_block.tiler = info.tiler; /* before list 0 and list 0 as one there */
     (void)rd_perf_rank_classes_text(&s_block, rd_perf_pass_label, 6, line, sizeof line);

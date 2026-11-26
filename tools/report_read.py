@@ -26,6 +26,12 @@ folder or one bare log.  The tool prints, in this order:
   5. stages       the slowest stages
   6. stalls       the `window: stall:` lines by kind and the stall classes
   7. gameplay     the game's event journal and its values lines, when present
+  8. pictures     the per-picture table (pictures.txt): per stage the shown
+                  interval's distribution, the pictures on the GPU at each
+                  hand-over, the pictures held or left out by rule, and for
+                  every picture slower than 2x its stage's median which
+                  column explains it (the queued time, a CPU part, the GPU
+                  time, or the pacing rule that held pictures before it)
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -1132,6 +1138,237 @@ def section_gameplay(logs):
     return out
 
 
+# --- 8. the per-picture table (port/platform/pic_log.h) ------------------------------------
+
+PIC_HEAD = "# pictures:"
+PIC_COLUMNS = "# columns: "
+# the columns a slow picture is explained by: its queued time, its CPU parts (not the whole,
+# not fence_ms, which is inside wait and readback), its GPU time
+PIC_EXPLAIN = ("queued_ms", "interp_ms", "wait_ms", "acquire_ms", "upload_ms", "walk_ms",
+               "bind_ms", "submit_ms", "present_ms", "readback_ms", "gpu_ms")
+PIC_SHOWN = ("P", "K")  # the presented kinds
+PIC_SLOW = 2.0  # slower than this many times its stage's median interval
+PIC_SHARE = 0.25  # a column explains it when over its median by this share of the excess
+
+
+def pic_num(s):
+    """a table value: '-' not measured (None), '~' estimated (its number)"""
+    if s is None or s == "-":
+        return None
+    return fnum(s[1:] if s.startswith("~") else s)
+
+
+def parse_pictures(text):
+    """the table's columns, rows (dicts by column, in the table's order), the lines that did
+    not fit the columns, and its end line (None: cut)"""
+    cols, rows, bad, end = None, [], 0, None
+    for line in text.splitlines():
+        if line.startswith(PIC_COLUMNS):
+            cols = line[len(PIC_COLUMNS):].split()
+        elif line.startswith("# end: "):
+            end = line[2:]
+        elif line.startswith("#") or not line.strip():
+            continue
+        else:
+            f = line.split()
+            if cols is None or len(f) != len(cols):
+                bad += 1
+                continue
+            rows.append(dict(zip(cols, f)))
+    return cols, rows, bad, end
+
+
+def pic_stage(row):
+    return "%s %s" % (row.get("stage", "-"), row.get("scene", "?"))
+
+
+def pic_rank(v, q):
+    """the nearest-rank percentile q (0-100) of the sorted list v"""
+    k = max(1, int(-(-q * len(v) // 100)))
+    return v[min(k, len(v)) - 1]
+
+
+def pic_medians(rows):
+    """per stage, each column's median over its presented pictures (None where none known)"""
+    by = {}
+    for r in rows:
+        if r.get("kind") in PIC_SHOWN:
+            by.setdefault(pic_stage(r), []).append(r)
+    med = {}
+    for st, rs in by.items():
+        m = {}
+        for c in PIC_EXPLAIN + ("interval_ms",):
+            v = [x for x in (pic_num(r.get(c)) for r in rs) if x is not None]
+            m[c] = statistics.median(v) if v else None
+        med[st] = m
+    return med
+
+
+def explain_pictures(rows):
+    """every presented picture slower than PIC_SLOW x its stage's median interval: (row, its
+    stage, its interval, the median, the explanation's words), in the table's order"""
+    med = pic_medians(rows)
+    out = []
+    holds = {}  # the H and L rows since the presented picture before: rule -> count
+    for r in sorted(rows, key=lambda x: fnum(x.get("t_s")) or 0.0):
+        kind = r.get("kind")
+        if kind in ("H", "L"):
+            holds[r.get("rule", "?")] = holds.get(r.get("rule", "?"), 0) + 1
+            continue
+        if kind not in PIC_SHOWN:
+            continue
+        before, holds = holds, {}
+        st = pic_stage(r)
+        m = med.get(st, {})
+        iv, miv = pic_num(r.get("interval_ms")), m.get("interval_ms")
+        if iv is None or not miv or iv <= PIC_SLOW * miv:
+            continue
+        best = None
+        for c in PIC_EXPLAIN:
+            v, mc = pic_num(r.get(c)), m.get(c)
+            if v is None or mc is None:
+                continue
+            if best is None or v - mc > best[1]:
+                best = (c, v - mc, v, mc)
+        words = []
+        if best is not None and best[1] > 0 and best[1] >= PIC_SHARE * (iv - miv):
+            words.append("%s %.1f (its stage's median %.1f, +%.1f)" % (best[0], best[2], best[3],
+                                                                       best[1]))
+        if before:
+            words.append("held: %s before it" % ", ".join(
+                "%s x%d" % (k, v) for k, v in sorted(before.items(), key=lambda kv: (-kv[1],
+                                                                                     kv[0]))))
+        if not words:
+            if best is None:
+                words.append("no column measured")
+            else:
+                words.append("no column explains it (the most over its median: %s +%.1f)" % (
+                    best[0], best[1]))
+        out.append((r, st, iv, miv, "; ".join(words)))
+    return out
+
+
+# the game thread's 10 s line's submit part (rd_submit_queue.c rd__sq_hand_text)
+R_HANDS = re.compile(r"the pictures on the GPU at each hand-over to it: 0 in (\d+), 1 in (\d+), "
+                     r"2 in (\d+); (\d+) waited for the picture before's GPU end first, "
+                     r"([\d.]+) ms on average")
+
+
+def hand_counts(text):
+    """the 10 s lines' hand-overs to the GPU summed: blocks, [0, 1, 2], waits, wait ms"""
+    blocks, on, waits, wait_ms = 0, [0, 0, 0], 0, 0.0
+    for line in text.splitlines():
+        if not line.startswith("window: game thread: "):
+            continue
+        m = R_HANDS.search(line)
+        if not m:
+            continue
+        blocks += 1
+        for i in range(3):
+            on[i] += int(m.group(i + 1))
+        w = int(m.group(4))
+        waits += w
+        wait_ms += w * float(m.group(5))
+    return blocks, on, waits, wait_ms
+
+
+def section_pictures(r, logs):
+    out = ["== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the "
+           "pictures on the GPU at each hand-over, the holds by rule, the slow pictures "
+           "explained)"]
+    for lg in logs:
+        if r.files.get(lg.name, "").startswith(PIC_HEAD):
+            continue  # a bare table, not a log
+        blocks, on, waits, wait_ms = hand_counts(r.files.get(lg.name, ""))
+        if not blocks:
+            out.append("%s: not found: no hand-over counts in the 10 s lines (`the pictures on "
+                       "the GPU at each hand-over to it`)" % lg.name)
+            continue
+        n = sum(on)
+        out.append("%s: the 10 s lines' hand-overs to the GPU (%d blocks): 0 in %d, 1 in %d, 2 in "
+                   "%d; two or more in flight (1 or 2 before it) in %d of %d; %d waited for the "
+                   "picture before's GPU end first, %s ms on average" % (
+                       lg.name, blocks, on[0], on[1], on[2], on[1] + on[2], n, waits,
+                       f1(wait_ms / waits) if waits else "-"))
+    names = [n for n in sorted(r.files) if n == "pictures.txt" or
+             r.files[n].startswith(PIC_HEAD)]
+    if not names:
+        out.append("not found: no pictures.txt (the per-picture table)")
+        return out
+    for name in names:
+        cols, rows, bad, end = parse_pictures(r.files[name])
+        if cols is None:
+            out.append("%s: not found: no `# columns:` line" % name)
+            continue
+        missing = [c for c in ("t_s", "kind", "stage", "scene", "on_gpu", "interval_ms", "rule")
+                   if c not in cols]
+        if missing:
+            out.append("%s: not read: the columns lack %s" % (name, ", ".join(missing)))
+            continue
+        pics = [x for x in rows if x["kind"] in ("P", "K", "R")]
+        held = [x for x in rows if x["kind"] in ("H", "L")]
+        ts = [t for t in (fnum(x["t_s"]) for x in rows) if t is not None]
+        out.append("%s: %d rows (%d pictures, %d held or left out)%s; %s%s" % (
+            name, len(rows), len(pics), len(held),
+            ", t %.3f to %.3f s" % (min(ts), max(ts)) if ts else "",
+            end if end is not None else "no end line (the table was cut)",
+            "; %d lines not of the columns" % bad if bad else ""))
+        # per stage: the presented pictures' intervals
+        by = {}
+        for x in rows:
+            if x["kind"] in PIC_SHOWN:
+                v = pic_num(x["interval_ms"])
+                if v is not None:
+                    by.setdefault(pic_stage(x), []).append(v)
+        out.append("  the shown interval per stage (ms, the presented pictures' present returns "
+                   "apart; nearest rank):")
+        out.append("  %-18s %8s %7s %7s %7s %7s %8s %10s" % ("stage", "pictures", "p10", "p50",
+                                                         "p90", "p99", "longest",
+                                                         "over 2x p50"))
+        for st in sorted(by, key=lambda k: (fnum(k.split(" ")[0]) is None,
+                                            fnum(k.split(" ")[0]) or 0, k)):
+            v = sorted(by[st])
+            p50 = statistics.median(v)
+            out.append("  %-18s %8d %7.1f %7.1f %7.1f %7.1f %8.1f %10d" % (
+                short(st, 18), len(v), pic_rank(v, 10), p50, pic_rank(v, 90), pic_rank(v, 99),
+                v[-1], sum(1 for x in v if x > PIC_SLOW * p50)))
+        if not by:
+            out.append("  none: no presented picture with an interval")
+        # the pictures on the GPU at the hand-over
+        on = {}
+        for x in pics:
+            on[x["on_gpu"]] = on.get(x["on_gpu"], 0) + 1
+        known = sum(v for k, v in on.items() if k != "-")
+        two = sum(v for k, v in on.items() if k != "-" and (fnum(k) or 0) >= 1)
+        out.append("  the earlier pictures on the GPU at each hand-over to it (on_gpu): %s; "
+                   "two or more in flight (on_gpu 1 or more): %d of the %d measured" % (
+                       ", ".join("%s in %d" % (k, on[k]) for k in sorted(
+                           (k for k in on if k != "-"), key=lambda k: fnum(k) or 0)) or "none",
+                       two, known) +
+                   ("; not measured in %d (no submit thread)" % on["-"] if "-" in on else ""))
+        # the holds
+        rules = {}
+        for x in held:
+            k = "%s %s" % (x["kind"], x["rule"])
+            rules[k] = rules.get(k, 0) + 1
+        out.append("  held (H) or left out (L), by rule: %s" % (", ".join(
+            "%s %d" % (k, v) for k, v in sorted(rules.items(), key=lambda kv: (-kv[1], kv[0])))
+            or "none"))
+        # the slow pictures
+        slow = explain_pictures(rows)
+        out.append("  pictures slower than %.0fx their stage's median interval: %d" % (PIC_SLOW,
+                                                                                    len(slow)))
+        if slow:
+            out.append("  %-11s %-18s %8s %8s  %s" % ("t_s", "stage", "interval", "median",
+                                                       "explained by"))
+        for row, st, iv, miv, words in slow[:LIST_CAP]:
+            out.append("  %-11s %-18s %8.1f %8.1f  %s" % (row["t_s"], short(st, 18), iv, miv,
+                                                         words))
+        if len(slow) > LIST_CAP:
+            out.append("  ... %d more" % (len(slow) - LIST_CAP))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -1161,6 +1398,7 @@ def main(argv=None):
         ("stages", lambda: section_stages(logs)),
         ("stalls", lambda: section_stalls(logs)),
         ("gameplay", lambda: section_gameplay(logs)),
+        ("pictures", lambda: section_pictures(r, logs)),
     ]
     for name, fn in sections:
         try:

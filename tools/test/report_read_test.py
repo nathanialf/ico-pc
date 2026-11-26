@@ -56,7 +56,10 @@ CASES = [
       "    25.0      6.0 <0.9",
       "  compact-mark.txt: failed v0.11.16",
       "  list 0                            2      113.5      122.5            3.3",
-      "one piece grew 3, a core wait over 100 ms 1, memory under the floor 1, none of these 1"]),
+      "one piece grew 3, a core wait over 100 ms 1, memory under the floor 1, none of these 1",
+      "ico-pc-previous.log: the 10 s lines' hand-overs to the GPU (1 blocks): 0 in 185, 1 in 5, 2 in "
+      "0; two or more in flight (1 or 2 before it) in 5 of 190; 180 waited for the picture "
+      "before's GPU end first, 4.1 ms on average"]),
     ("deck", ["@deck.zip", "--form-disc", "pal", "--form-platform", "steam deck",
               "--form-version", "0.11.14", "--all-blocks"],
      ["MISMATCH: the form says disc 'pal', ico-pc.log says disc SCUS-97113",

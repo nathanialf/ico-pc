@@ -656,6 +656,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_stall.c
                                   port/platform/window_thermal.c
                                   port/platform/window_perf_rank.c
+                                  port/platform/pic_log_live.c
                                   port/platform/window_perf_hint.c
                                   port/platform/window_clock_trap.c
                                   port/platform/window_disc.c port/platform/window_blended.c

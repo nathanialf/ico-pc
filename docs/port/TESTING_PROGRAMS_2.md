@@ -49,6 +49,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   time (10 s blocks only, the stage 22 block at 42.5 of 60 marked, two SIGBUS ends after the run's
   end began), a bare log with the AppImage's unreadable end and journal lines, and a log of
   unknown and cut lines. Each case's named lines must be in its output and no section may fail.
+- `test/pic_log_read_test.py` (`pic_log_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
+  the per-picture table from `pic_log_test` (the C ring's own text) read by `tools/report_read.py`
+  as a file, a folder and a zip, the pictures section the same all three ways and equal to
+  `tools/test/pic_log_read.expected` (stage 5's four slow pictures named by the GPU time, the
+  queued time, the walk and the step rule's two holds before one; the pictures with two in
+  flight; the holds by rule); then the explanation's rule on rows made in the test.
 
 ## port/config/test
 
@@ -289,6 +295,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `report_test.c`, its scene ledger case (`report`): with a ledger text set
   (`ico_report_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) the report holds
   `scene-ledger.txt` byte for byte; with none set the next report has no such entry.
+- `dump_zip_test.c`, its per-picture case (`dump_zip`): with the table's text set
+  (`ico_dump_zip_set_pictures`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)) a
+  capture's zip that takes the log holds `pictures.txt` byte for byte beside it, its text made in a
+  block of the size asked for.
+- `report_test.c`, its per-picture case (`report`): with the table's reader set
+  (`ico_report_set_pictures`) the report holds `pictures.txt` byte for byte, read one line a call
+  until the reader's end; with none set the next report has no such entry.
+- `pic_log_test.c` (`pic_log`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)): the
+  ring past its 8192 rows (the newest kept, oldest first, the header's counts, the end line), a
+  row being written left out and counted, a picture's and a held row's lines word for word with
+  `-` where nothing was measured and `~` before an estimated queued time, the reads in whole lines
+  (none into a buffer under a line), the whole text cut at a line, and the rate clause at its 0.9
+  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known).
 
 - `state_fiber_test.c`, its `misses` case (`state_fiber`): another build's load counting the
   program words it cannot translate by their place ([PLATFORM.md](PLATFORM.md#across-versions)

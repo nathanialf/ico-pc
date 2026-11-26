@@ -1,7 +1,7 @@
 report_read: phone
 files: compact-mark.txt, ico-pc-previous.log, ico-pc.log, last-run-previous.txt, last-run.txt, report.txt, vu-zero-mark.txt
 == 1. identity
-ico-pc-previous.log (65 lines):
+ico-pc-previous.log (66 lines):
   version: v0.11.15 (commit v0.11.14-94-g5396fcfcd2)
   started: 2026-11-24 00:10:59
   platform: Android arm64; device Android 14 (API 34), a test phone (fixture)
@@ -115,3 +115,7 @@ ico-pc-previous.log: 1 lines
   gameplay: shadow speed original (x1.00): 1
     line 24: gameplay: shadow speed original (x1.00)
 ico-pc.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+ico-pc-previous.log: the 10 s lines' hand-overs to the GPU (1 blocks): 0 in 185, 1 in 5, 2 in 0; two or more in flight (1 or 2 before it) in 5 of 190; 180 waited for the picture before's GPU end first, 4.1 ms on average
+ico-pc.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)

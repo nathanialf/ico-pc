@@ -2909,6 +2909,12 @@ typedef struct RdPerfRecord {
      * or elsewhere (the render thread's own job, a present of the window's);
      * the window's line on a present that blocked names the first two */
     uint8_t presentThread;
+    /* the earlier pictures still on the GPU when the submit thread handed
+     * this one to it, + 1 (rd_submit_thread.c gpuHandOver: the last two jobs'
+     * submissions read, no wait; RdSubmitJob.onGpu); 0 not known (no submit
+     * thread: the render thread submits).  The per-picture table's on_gpu
+     * (port/platform/pic_log.h) */
+    uint8_t handOnGpu;
     uint32_t buffersCreated, buffersDestroyed, texturesCreated, texturesDestroyed;
     uint32_t memoryAllocs, memoryFrees, bindGroups, pipelineBinds, bindGroupBinds;
     /* the binds and state sets the RHI's bind cache found already in force

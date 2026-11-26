@@ -91,6 +91,10 @@ typedef struct RdSubmitJob {
        began (rhi_submitted_finished: 1 finished, 0 running, -1 the read
        failed; -2 not read) */
     int8_t gfPrevRead;
+    /* the earlier pictures still on the GPU at its hand-over to it, + 1
+       (rd_submit_thread.c gpuHandOver; 0 not counted): its record's
+       handOnGpu (rd.h RdPerfRecord) */
+    uint8_t onGpu;
 } RdSubmitJob;
 
 /* RdSubmitJob.gfSample: none; a job not of Frame rate Original; an

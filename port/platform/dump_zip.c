@@ -45,6 +45,36 @@ static int add_ledger(mz_zip_archive *z, mz_uint level)
     return ok;
 }
 
+static size_t (*volatile s_pictures_fn)(char *out, size_t cap);
+static volatile size_t s_pictures_cap;
+
+void ico_dump_zip_set_pictures(size_t (*fn)(char *out, size_t cap), size_t cap)
+{
+    s_pictures_cap = cap;
+    s_pictures_fn = fn;
+}
+
+/* the per-picture table into z beside the log (pic_log.h): 1 added or none
+   to add (or no memory for it: the zip without it), 0 the add failed */
+static int add_pictures(mz_zip_archive *z, mz_uint level)
+{
+    size_t (*fn)(char *, size_t) = s_pictures_fn;
+    const size_t cap = s_pictures_cap;
+
+    if (fn == NULL || cap < 2) {
+        return 1;
+    }
+    char *text = malloc(cap);
+    if (text == NULL) {
+        return 1;
+    }
+    const size_t n = fn(text, cap);
+    const int ok =
+        n == 0 || mz_zip_writer_add_mem(z, "pictures.txt", text, n < cap ? n : cap - 1, level) != 0;
+    free(text);
+    return ok;
+}
+
 static void say(char *why, size_t why_size, const char *what, const char *detail)
 {
     if (why != NULL && why_size > 0) {
@@ -175,6 +205,8 @@ static int mem_zip(const char *zip_path, const IcoZipMem *e, int n, const char *
             ok = mz_zip_writer_add_mem(&z, base_name(log_path), log, log_size, level) != 0;
             /* what the last stages held and left out, beside the log */
             ok = ok && add_ledger(&z, level);
+            /* every picture of the last minutes, beside the log */
+            ok = ok && add_pictures(&z, level);
         }
         if (!ok) {
             say(why, why_size, "cannot add to the archive",

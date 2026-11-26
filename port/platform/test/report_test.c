@@ -14,7 +14,9 @@
  * (ico_report_set_ledger, issue 221) goes in as scene-ledger.txt byte for
  * byte, and a report with no ledger set has no such entry; the game
  * journal's text (ico_report_set_journal) goes in as game-journal.txt the
- * same way, and a report with none set has none; the replay capsule
+ * same way, and a report with none set has none; the per-picture table
+ * (ico_report_set_pictures) goes in as pictures.txt, streamed in parts
+ * of whole lines, byte for byte, and a report with none set has none; the replay capsule
  * (ico_report_set_capsule) adds capsule/manifest.txt, inputs.txt and
  * status.txt, and capsule/anchor.ics stored while it fits the 24 MB bound
  * (a state said to be 30 MB is left out and named; a state held in memory
@@ -69,6 +71,29 @@ static size_t fakeJournal(char *out, size_t cap)
 {
     snprintf(out, cap, "%s", kJournal);
     return strlen(out);
+}
+
+/* the per-picture table as pic_log_window_report_read hands it: whole
+   lines, here one a call (the zip's reads ask for 64 KiB) */
+static const char kPictures[] = "# pictures: the last 2 rows of the 2 written\n"
+                                "# columns: t_s kind rule\n"
+                                "1.000 P none\n1.017 H step-miss\n# end: 2 rows, 0 left out\n";
+static size_t s_picAt, s_picCalls;
+
+static size_t fakePictures(char *buf, size_t n, int first)
+{
+    if (first) {
+        s_picAt = 0;
+    }
+    s_picCalls++;
+    const char *p = kPictures + s_picAt, *nl = strchr(p, '\n');
+    if (*p == '\0' || nl == NULL || (size_t)(nl - p) + 1u > n) {
+        return 0;
+    }
+    const size_t k = (size_t)(nl - p) + 1u; /* one line a call */
+    memcpy(buf, p, k);
+    s_picAt += k;
+    return k;
 }
 
 /* the replay capsule (ico_report_set_capsule): its three files in the
@@ -187,6 +212,7 @@ int main(int argc, char **argv)
     ico_report_set_paths(dir, dir, dir, NULL);
     ico_report_set_ledger(fakeLedger);
     ico_report_set_journal(fakeJournal);
+    ico_report_set_pictures(fakePictures);
     {
         char p[600];
 
@@ -248,6 +274,11 @@ int main(int argc, char **argv)
         /* the game journal's text, byte for byte */
         CHECK(entry(&z, "game-journal.txt", (const unsigned char *)kJournal, sizeof kJournal - 1,
                     &st));
+        /* the per-picture table, byte for byte, in its parts (5 lines and
+           the end's call) */
+        CHECK(
+            entry(&z, "pictures.txt", (const unsigned char *)kPictures, sizeof kPictures - 1, &st));
+        CHECK(s_picCalls == 6u);
         /* the capsule: its files byte for byte, the state stored, the
            status saying it is in the zip */
         CHECK(entry(&z, "capsule/anchor.ics", (const unsigned char *)kCapState,
@@ -316,9 +347,10 @@ int main(int argc, char **argv)
         /* the trace stays on disc: the report takes it only when named */
     }
     ico_report_set_exit_info("", "");
-    ico_report_set_ledger(NULL);  /* the next report has no scene-ledger.txt */
-    ico_report_set_journal(NULL); /* nor game-journal.txt */
-    s_capMode = 2;                /* a state too large for the zip */
+    ico_report_set_ledger(NULL);   /* the next report has no scene-ledger.txt */
+    ico_report_set_journal(NULL);  /* nor game-journal.txt */
+    ico_report_set_pictures(NULL); /* nor pictures.txt */
+    s_capMode = 2;                 /* a state too large for the zip */
 
     /* the log's key lines: the picture-health report's line first (issue
        179: a reporter's zip says at its top that the picture came back
@@ -350,6 +382,7 @@ int main(int argc, char **argv)
         CHECK(mz_zip_reader_locate_file(&z, "exit-trace-1794862215000.pb", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "scene-ledger.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "game-journal.txt", NULL, 0) < 0);
+        CHECK(mz_zip_reader_locate_file(&z, "pictures.txt", NULL, 0) < 0);
         /* the capsule without its state: the status names the file to attach */
         CHECK(mz_zip_reader_locate_file(&z, "capsule/anchor.ics", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "capsule/inputs.txt", NULL, 0) >= 0);
