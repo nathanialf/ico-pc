@@ -14,7 +14,11 @@
  * (ico_report_set_ledger, issue 221) goes in as scene-ledger.txt byte for
  * byte, and a report with no ledger set has no such entry; the game
  * journal's text (ico_report_set_journal) goes in as game-journal.txt the
- * same way, and a report with none set has none; issue 179's
+ * same way, and a report with none set has none; the replay capsule
+ * (ico_report_set_capsule) adds capsule/manifest.txt, inputs.txt and
+ * status.txt, and capsule/anchor.ics stored while it fits the 24 MB bound
+ * (a state said to be 30 MB is left out and named; a state held in memory
+ * only gives the manifest and the inputs, and the status says so); issue 179's
  * mark files (vu-zero-mark.txt, ahead-mark.txt, nodiscard-mark.txt) go in
  * byte for byte when they are there, and one not there has no entry.
  * argv[1]: a folder the test may write in (the build folder).
@@ -65,6 +69,29 @@ static size_t fakeJournal(char *out, size_t cap)
 {
     snprintf(out, cap, "%s", kJournal);
     return strlen(out);
+}
+
+/* the replay capsule (ico_report_set_capsule): its three files in the
+   test's folder; mode 1 a state that fits, mode 2 one said to be 30 MB */
+static const char kCapState[] = "ICOSTATE a stand-in for the anchor's state";
+static const char kCapManifest[] = "ICO PC replay capsule\nanchor: stage 22, Main tick 9000\n";
+static const char kCapInputs[] = "# the replay capsule's inputs\n9000 0000 128 128 128 128\n";
+static char s_capDir[512];
+static int s_capMode;
+
+static int fakeCapsule(IcoReportCapsule *out)
+{
+    snprintf(out->state, sizeof out->state, "%s/capsule-a.ics", s_capDir);
+    snprintf(out->manifest, sizeof out->manifest, "%s/capsule-a.txt", s_capDir);
+    snprintf(out->inputs, sizeof out->inputs, "%s/capsule-a-inputs.txt", s_capDir);
+    out->state_bytes = s_capMode == 1 ? sizeof kCapState - 1 : 30000000ull;
+    if (s_capMode == 3) {
+        /* the state in memory only: no path */
+        out->state[0] = '\0';
+        out->state_bytes = 0;
+    }
+    snprintf(out->status, sizeof out->status, "the anchor of a stage change, stage 22\n");
+    return 1;
 }
 
 static int put(const char *path, const void *data, size_t n)
@@ -160,6 +187,19 @@ int main(int argc, char **argv)
     ico_report_set_paths(dir, dir, dir, NULL);
     ico_report_set_ledger(fakeLedger);
     ico_report_set_journal(fakeJournal);
+    {
+        char p[600];
+
+        snprintf(s_capDir, sizeof s_capDir, "%s", dir);
+        snprintf(p, sizeof p, "%s/capsule-a.ics", dir);
+        CHECK(put(p, kCapState, sizeof kCapState - 1) == 0);
+        snprintf(p, sizeof p, "%s/capsule-a.txt", dir);
+        CHECK(put(p, kCapManifest, sizeof kCapManifest - 1) == 0);
+        snprintf(p, sizeof p, "%s/capsule-a-inputs.txt", dir);
+        CHECK(put(p, kCapInputs, sizeof kCapInputs - 1) == 0);
+        s_capMode = 1;
+        ico_report_set_capsule(fakeCapsule);
+    }
     memset(&in, 0, sizeof in);
     in.what = "the test";
     in.summary = "";
@@ -208,6 +248,23 @@ int main(int argc, char **argv)
         /* the game journal's text, byte for byte */
         CHECK(entry(&z, "game-journal.txt", (const unsigned char *)kJournal, sizeof kJournal - 1,
                     &st));
+        /* the capsule: its files byte for byte, the state stored, the
+           status saying it is in the zip */
+        CHECK(entry(&z, "capsule/anchor.ics", (const unsigned char *)kCapState,
+                    sizeof kCapState - 1, &st));
+        CHECK(st.m_method == 0);
+        CHECK(entry(&z, "capsule/manifest.txt", (const unsigned char *)kCapManifest,
+                    sizeof kCapManifest - 1, &st));
+        CHECK(entry(&z, "capsule/inputs.txt", (const unsigned char *)kCapInputs,
+                    sizeof kCapInputs - 1, &st));
+        {
+            size_t got = 0;
+            char *txt = mz_zip_reader_extract_file_to_heap(&z, "capsule/status.txt", &got, 0);
+
+            CHECK(txt != NULL && strstr(txt, "anchor.ics: in this zip") != NULL &&
+                  strstr(txt, "the anchor of a stage change, stage 22") != NULL);
+            mz_free(txt);
+        }
         /* the marks there, byte for byte; the one not there, no entry */
         CHECK(entry(&z, "vu-zero-mark.txt", (const unsigned char *)kZeroMark, sizeof kZeroMark - 1,
                     &st));
@@ -261,6 +318,7 @@ int main(int argc, char **argv)
     ico_report_set_exit_info("", "");
     ico_report_set_ledger(NULL);  /* the next report has no scene-ledger.txt */
     ico_report_set_journal(NULL); /* nor game-journal.txt */
+    s_capMode = 2;                /* a state too large for the zip */
 
     /* the log's key lines: the picture-health report's line first (issue
        179: a reporter's zip says at its top that the picture came back
@@ -292,6 +350,17 @@ int main(int argc, char **argv)
         CHECK(mz_zip_reader_locate_file(&z, "exit-trace-1794862215000.pb", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "scene-ledger.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "game-journal.txt", NULL, 0) < 0);
+        /* the capsule without its state: the status names the file to attach */
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/anchor.ics", NULL, 0) < 0);
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/inputs.txt", NULL, 0) >= 0);
+        {
+            size_t cgot = 0;
+            char *ctxt = mz_zip_reader_extract_file_to_heap(&z, "capsule/status.txt", &cgot, 0);
+
+            CHECK(ctxt != NULL && strstr(ctxt, "anchor.ics: not in this zip") != NULL &&
+                  strstr(ctxt, "capsule-a.ics (30000000 bytes)") != NULL);
+            mz_free(ctxt);
+        }
         CHECK(mz_zip_reader_locate_file(&z, "vu-zero-mark.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "ahead-mark.txt", NULL, 0) < 0);
         size_t got = 0;
@@ -319,6 +388,29 @@ int main(int argc, char **argv)
             mz_free(txt);
         }
         mz_zip_reader_end(&z);
+    }
+
+    /* a report made by a crash: the capsule's state in memory only, so the
+       zip has the manifest and the inputs and the status says so */
+    {
+        size_t cgot = 0;
+        char *ctxt;
+
+        s_capMode = 3;
+        (void)ico_remove(zipPath);
+        name[0] = '\0';
+        CHECK(ico_report_write(&in, name, sizeof name) == 0);
+        snprintf(zipPath, sizeof zipPath, "%s/%s", dir, name);
+        memset(&z, 0, sizeof z);
+        CHECK(mz_zip_reader_init_file(&z, zipPath, 0));
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/anchor.ics", NULL, 0) < 0);
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/manifest.txt", NULL, 0) >= 0);
+        CHECK(mz_zip_reader_locate_file(&z, "capsule/inputs.txt", NULL, 0) >= 0);
+        ctxt = mz_zip_reader_extract_file_to_heap(&z, "capsule/status.txt", &cgot, 0);
+        CHECK(ctxt != NULL && strstr(ctxt, "anchor.ics: not in this report") != NULL);
+        mz_free(ctxt);
+        mz_zip_reader_end(&z);
+        ico_report_set_capsule(NULL);
     }
 
     (void)ico_remove_tree(dir);

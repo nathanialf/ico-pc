@@ -102,4 +102,15 @@ unsigned int ico_pad_script_tick(void);
 void ico_pad_script_frame_at(unsigned int tick, IcoPadFrame *out);
 void ico_pad_script_frame(IcoPadFrame *out);
 
+/* The second port.  A line "p1 <tick> <buttons-hex> [lx ly rx ry]" (port 1
+   from that tick, connected) or "p1 <tick> off" (not connected from it),
+   the ticks of these lines increasing among themselves, as the replay
+   capsule's inputs write them (input_record.h
+   ico_input_record_sample_port1).  A script without such lines leaves
+   port 1 to the live input.  ico_pad_script_port1: 1 when the script has
+   them; ico_pad_script_port1_at: 1 and the value when port 1 is connected
+   at tick, else 0 and a released, centred frame. */
+int ico_pad_script_port1(void);
+int ico_pad_script_port1_at(unsigned int tick, IcoPadFrame *out);
+
 #endif /* ICO_PORT_INPUT_PAD_SCRIPT_H */

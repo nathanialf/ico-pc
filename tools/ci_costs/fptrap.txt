@@ -45,6 +45,7 @@ bones_ladder 0.01
 camera_reset 0.01  # estimate: a CPU-only unit test of 2000 ticks, as zoom_toggle (CAMRESET)
 camera_wall 0.00
 camera_wall_stage 0.01
+capsule 0.01  # estimate: a CPU-only unit test of a few thousand polls, as yorda_look (CAPSULE)
 capture_trigger 0.00
 cdvd_host 0.49
 charfile_image 0.00

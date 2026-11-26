@@ -26,7 +26,9 @@
  *                          profile (not again within a second of the
  *                          background's), the log flushed
  *   low memory             the texture pack's read-ahead held at what it
- *                          has, a line, the log flushed
+ *                          has (and the replay capsule's anchor released at
+ *                          the next poll, port/game/capsule.h), a line, the
+ *                          log flushed
  *
  * SDL3 delivers these four only to an event watch (SDL_AddEventWatch), on
  * the thread that pumps the events, as they happen; window_host.c installs

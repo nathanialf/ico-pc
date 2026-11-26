@@ -14,7 +14,8 @@
  * every zip of dumps modified since in place of the newest, the newest four
  * oldest first (the count at ICO_SHARE_REPORT_MAX), the newest zip when the
  * run has none; issue 179's three mark files last (the count at
- * ICO_SHARE_REPORT_MAX with every kind).
+ * ICO_SHARE_REPORT_MAX with every kind), and the replay capsule's newest set
+ * after them (its state only when it is there).
  * argv[1]: a folder the test may write in (the build folder).
  */
 #include <stdio.h>
@@ -357,6 +358,49 @@ int main(int argc, char **argv)
         expect(&r, want, 15, "every kind, four zips and the four marks");
         CHECK(r.count == ICO_SHARE_REPORT_MAX, "every kind and four zips fit (%d of %d)", r.count,
               ICO_SHARE_REPORT_MAX);
+    }
+
+    /* the replay capsule's newest set after a full list: its manifest and
+       inputs, its state only when it is there; the older set not */
+    {
+        char states[1100];
+
+        snprintf(states, sizeof(states), "%s/states", root);
+        ico_mkdir(states);
+        {
+            /* a run before this one's capsule files would change the answers */
+            static const char *const kCap[] = {"capsule-a.txt",        "capsule-a-inputs.txt",
+                                               "capsule-a.ics",        "capsule-b.txt",
+                                               "capsule-b-inputs.txt", "capsule-b.ics"};
+            char p[1200];
+
+            for (int i = 0; i < 6; i++) {
+                snprintf(p, sizeof(p), "%s/%s", states, kCap[i]);
+                (void)ico_remove(p);
+            }
+        }
+        CHECK(ico_share_report_add_capsule(&r, states) == 0, "no capsule: nothing added");
+        put(states, "capsule-a.txt", 8000);
+        put(states, "capsule-a-inputs.txt", 8100);
+        put(states, "capsule-a.ics", 8050);
+        put(states, "capsule-b.txt", 8200);
+        put(states, "capsule-b-inputs.txt", 8300);
+        {
+            static const char *const tail[] = {"capsule-b.txt", "capsule-b-inputs.txt"};
+
+            CHECK(ico_share_report_add_capsule(&r, states) == 2, "the b set without its state");
+            CHECK(r.count == ICO_SHARE_REPORT_MAX + 2, "after the full list (%d)", r.count);
+            for (int i = 0; i < 2; i++) {
+                CHECK(strcmp(base(r.path[ICO_SHARE_REPORT_MAX + i]), tail[i]) == 0, "file %d: %s",
+                      i, r.path[ICO_SHARE_REPORT_MAX + i]);
+            }
+        }
+        ico_share_report_collect_run(s_logs, s_dumps, 2500, &r);
+        put(states, "capsule-b.ics", 8400);
+        CHECK(ico_share_report_add_capsule(&r, states) == 3, "the b set with its state");
+        CHECK(r.count == ICO_SHARE_REPORT_SLOTS &&
+                  strcmp(base(r.path[ICO_SHARE_REPORT_SLOTS - 1]), "capsule-b.ics") == 0,
+              "the state last (%d)", r.count);
     }
 
     /* a short names buffer is cut, never overrun */

@@ -15,11 +15,14 @@
 /* this run's dump zips at most (ico_share_report_collect_run) */
 #define ICO_SHARE_REPORT_RUN_ZIPS 4
 #define ICO_SHARE_REPORT_MAX (11 + ICO_SHARE_REPORT_RUN_ZIPS)
+/* the replay capsule's three files, after those (ico_share_report_add_capsule) */
+#define ICO_SHARE_REPORT_CAPSULE 3
+#define ICO_SHARE_REPORT_SLOTS (ICO_SHARE_REPORT_MAX + ICO_SHARE_REPORT_CAPSULE)
 #define ICO_SHARE_REPORT_PATH 1024
 
 typedef struct IcoShareReport {
     int count;
-    char path[ICO_SHARE_REPORT_MAX][ICO_SHARE_REPORT_PATH];
+    char path[ICO_SHARE_REPORT_SLOTS][ICO_SHARE_REPORT_PATH];
 } IcoShareReport;
 
 /* The report's files, in this order, each one left out when it is not
@@ -61,5 +64,11 @@ int ico_share_report_collect_run(const char *logs_dir, const char *dumps_dir, lo
 /* The files' names (no folder) joined with ", " into out ("none" for no
    file), cut to size. */
 void ico_share_report_names(const IcoShareReport *r, char *out, size_t size);
+
+/* The replay capsule's newest set in states_dir (<pref>/states/<disc>;
+   docs/port/REPLAY_CAPSULE.md): the set of the newest capsule-<x>*.txt, its
+   capsule-<x>.txt (the manifest), capsule-<x>-inputs.txt and, when it is
+   there, capsule-<x>.ics, appended after what is in out.  The count added. */
+int ico_share_report_add_capsule(IcoShareReport *out, const char *states_dir);
 
 #endif /* ICO_PLATFORM_SHARE_REPORT_H */

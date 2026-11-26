@@ -26,6 +26,7 @@
 #include "state.h"
 #include "trace_host.h"
 #include "ui_fps.h"
+#include "../game/capsule.h" /* the replay capsule's state for a report */
 #include "upscale_pictures.h"
 #include "window_blended.h"
 #include "window_present.h"
@@ -74,6 +75,11 @@ void frame_dump(int forReport)
                              sizeof(png), zip, sizeof(zip)) != 0) {
         fprintf(stderr, "window: F12: the dumps folder %s is too deep for the file names\n", dir);
         return;
+    }
+    /* a picture for a report, F12's or Settings': the replay capsule's state
+       to disk at the next poll (capsule.h; the rc build's own captures not) */
+    if (forReport != 2) {
+        ico_state_anchor_write(forReport ? "a picture for a bug report" : "F12's frame dump");
     }
     const int ok = rd_dump_on_demand(dump, png);
     /* the tick before, <name>-prev.rddump (none when it is not the tick
@@ -183,20 +189,28 @@ void report_picture_pump(void)
    the files is logged and the log flushed first, so the log shared holds
    it. */
 static int s_shareArmed;
+static Uint64 s_shareAt;
 
 void share_report_arm(void)
 {
     s_shareArmed = 1;
+    /* the replay capsule's state to disk first (capsule.h); the pump waits
+       for it, at most 10 s */
+    ico_state_anchor_write("Share a bug report");
+    s_shareAt = SDL_GetTicksNS();
 }
 
 void share_report_pump(void)
 {
     static IcoShareReport s_files;
     char logs[ICO_PATH_MAX], pref[ICO_PATH_MAX], dumps[ICO_PATH_MAX], names[768], why[256];
-    const char *paths[ICO_SHARE_REPORT_MAX];
+    const char *paths[ICO_SHARE_REPORT_SLOTS];
 
     if (!s_shareArmed) {
         return;
+    }
+    if (ico_state_anchor_busy() && SDL_GetTicksNS() - s_shareAt < 10000000000ull) {
+        return; /* the capsule's state still being written */
     }
     s_shareArmed = 0;
     if (ico_host_logs_dir(logs, sizeof(logs)) != 0) {
@@ -207,6 +221,7 @@ void share_report_pump(void)
         dumps[0] = '\0';
     }
     ico_share_report_collect_run(logs, dumps, window_capture_run_start(), &s_files);
+    (void)ico_share_report_add_capsule(&s_files, ico_state_dir());
     ico_share_report_names(&s_files, names, sizeof(names));
     fprintf(stderr, "window: share: %d files offered (%s)\n", s_files.count, names);
     if (s_files.count == 0) {

@@ -92,6 +92,24 @@ void ico_report_set_ledger(size_t (*fn)(char *out, size_t cap));
    ico_journal_report_text: static data and snprintf only); NULL leaves the
    entry out. */
 void ico_report_set_journal(size_t (*fn)(char *out, size_t cap));
+/* The replay capsule (port/game/capsule.h, docs/port/REPLAY_CAPSULE.md): fn
+   fills the newest whole anchor's files and a status line and returns 1
+   (0: none this run); static data and snprintf only.  The report adds
+   capsule/manifest.txt, capsule/inputs.txt, capsule/status.txt and, while
+   the zip stays within ICO_REPORT_CAPSULE_ZIP_MAX bytes with it,
+   capsule/anchor.ics (stored: its sections are deflated); otherwise
+   status.txt names the state's path and size.  NULL: none. */
+#define ICO_REPORT_CAPSULE_ZIP_MAX 24000000u /* under GitHub's 25 MB attachment limit */
+
+typedef struct IcoReportCapsule {
+    char state[1024];
+    char inputs[1024];
+    char manifest[1024];
+    unsigned long long state_bytes;
+    char status[512];
+} IcoReportCapsule;
+
+void ico_report_set_capsule(int (*fn)(IcoReportCapsule *out));
 /* How the run before ended (exit_info.h, issue 215): the verdict for
    report.txt's head ("the previous run ended: ..."; copied, cut to 1023
    bytes) and the newest exit trace's file name in the logs folder (copied;

@@ -1,0 +1,268 @@
+/*
+ * port/game/test/capsule_test.c
+ *
+ * The replay capsule's decisions and manifest (port/game/capsule.h) on the
+ * CPU: the run's first room, a stage change and a card save each give one
+ * anchor once the load conditions hold and the writer is free, never one at
+ * or before the title, never one on a poll the conditions refuse; a stage
+ * change within the minute after an anchor is skipped and counted, a card
+ * save is not; a save outranks a pending stage change; a trigger whose
+ * conditions never hold is dropped after its wait; save states off forget
+ * a trigger; the manifest names the identity, the anchor, every simulation
+ * key and the replay's steps with the load tick before the anchor's; the
+ * 10 s line's clause; the platform rule (no anchor state on the phones).
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "capsule.h"
+
+static int failures;
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);                           \
+            failures++;                                                                            \
+        }                                                                                          \
+    } while (0)
+
+#define TITLE 1
+#define SAVED 41
+#define PLAY 50
+
+static IcoCapsuleSched s;
+static IcoCapsuleSeen in;
+
+/* one poll; the trigger the caller takes (and marks taken) */
+static IcoCapsuleWhy poll_once(IcoCapsuleWhy *dropped)
+{
+    IcoCapsuleWhy d;
+    const IcoCapsuleWhy w = ico_capsule_step(&s, &in, &d);
+
+    if (dropped != NULL) {
+        *dropped = d;
+    }
+    if (w != ICO_CAPSULE_NONE) {
+        ico_capsule_taken(&s, in.now_ms);
+    }
+    in.now_ms += 1000.0 / 60.0;
+    return w;
+}
+
+static void fresh(int stage)
+{
+    ico_capsule_sched_reset(&s);
+    memset(&in, 0, sizeof in);
+    in.on = 1;
+    in.stage = stage;
+    in.stage_title = TITLE;
+    in.layout = PLAY;
+    in.layout_saved = SAVED;
+    in.conds_ok = 1;
+    in.writer_free = 1;
+    in.now_ms = 1000.0;
+}
+
+static void test_stage_changes(void)
+{
+    int i, n = 0;
+
+    /* the title: nothing, ever */
+    fresh(TITLE);
+    for (i = 0; i < 100; i++) {
+        n += poll_once(NULL) != ICO_CAPSULE_NONE;
+    }
+    CHECK(n == 0);
+    /* the first room: one anchor after the room has loaded */
+    in.stage = 22;
+    in.conds_ok = 0; /* the stage switch, the drive busy */
+    for (i = 0; i < 100; i++) {
+        CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    }
+    in.conds_ok = 1;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_STAGE);
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE); /* once */
+    CHECK(s.taken == 1);
+    /* the writer busy: waits */
+    in.now_ms += 70000.0;
+    in.stage = 23;
+    in.writer_free = 0;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    in.writer_free = 1;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_STAGE);
+    /* within the minute: skipped, counted */
+    in.stage = 24;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    CHECK(s.skipped_gap == 1);
+    for (i = 0; i < 10; i++) {
+        CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    }
+    /* a minute on: the next change anchors */
+    in.now_ms += 60000.0;
+    in.stage = 25;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_STAGE);
+    CHECK(s.taken == 3);
+    /* back to the title: none */
+    in.now_ms += 60000.0;
+    in.stage = TITLE;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+}
+
+static void test_saves(void)
+{
+    IcoCapsuleWhy d;
+    int i;
+
+    fresh(30);
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE); /* the first poll notes the room */
+    CHECK(poll_once(NULL) == ICO_CAPSULE_STAGE);
+    /* a card save at once after it: not skipped for the gap */
+    in.layout = SAVED;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_SAVE);
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE); /* the layout stays: once */
+    in.layout = PLAY;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    /* a save while a stage change waits: the save's anchor */
+    in.now_ms += 70000.0;
+    in.conds_ok = 0;
+    in.stage = 31;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    in.layout = SAVED;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    in.conds_ok = 1;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_SAVE);
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    /* never held: dropped after its wait */
+    in.layout = PLAY;
+    in.now_ms += 70000.0;
+    in.conds_ok = 0;
+    in.stage = 32;
+    d = ICO_CAPSULE_NONE;
+    for (i = 0; i < ICO_CAPSULE_WAIT_POLLS && d == ICO_CAPSULE_NONE; i++) {
+        CHECK(poll_once(&d) == ICO_CAPSULE_NONE);
+    }
+    CHECK(d == ICO_CAPSULE_STAGE && i == ICO_CAPSULE_WAIT_POLLS && s.dropped == 1);
+    in.conds_ok = 1;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE); /* gone */
+    /* save states off: a trigger is forgotten */
+    in.now_ms += 70000.0;
+    in.stage = 33;
+    in.on = 0;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+    in.on = 1;
+    CHECK(poll_once(NULL) == ICO_CAPSULE_NONE);
+}
+
+static void test_manifest(void)
+{
+    char text[4096];
+    IcoCapsuleManifest m;
+    int n;
+
+    memset(&m, 0, sizeof m);
+    m.commit = "v0.11.17-test";
+    m.build_id = "0123456789abcdef";
+    m.platform = "linux-x64";
+    m.slug = "ntsc";
+    m.disc_id = "SCUS-97113";
+    m.stage = 22;
+    m.tick = 9000;
+    m.vsync = 18000;
+    m.why = ICO_CAPSULE_STAGE;
+    m.saved_at = 1795000000;
+    m.copy_ms = 22.1;
+    m.syms_ms = 5.0;
+    m.keys = "video.video_mode=60hz\ngameplay.stick_fix=false\n";
+    m.inputs_header = "# a header\n";
+    n = ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(n > 0 && (size_t)n < sizeof text);
+    CHECK(strstr(text, "version v0.11.17-test\nbuild 0123456789abcdef\nplatform linux-x64\n"
+                       "disc ntsc SCUS-97113\n") != NULL);
+    CHECK(strstr(text, "anchor: stage 22, Main tick 9000, vsync 18000, taken at a stage change") !=
+          NULL);
+    CHECK(strstr(text, "copy 22.1 ms and symbols 5.0 ms") != NULL);
+    CHECK(strstr(text, "  video.video_mode=60hz\n  gameplay.stick_fix=false\n") != NULL);
+    CHECK(strstr(text, "# a header\n") != NULL);
+    CHECK(strstr(text, "start_stage=22, state_load_at=200:4, pad_script=") != NULL);
+    CHECK(strstr(text, "fixed_clock=1") != NULL);
+    CHECK(strstr(text, "states/ntsc/slot4.ics") != NULL);
+    CHECK(ico_capsule_load_tick(9000) == 200 && ico_capsule_load_tick(200) == 0);
+    m.tick = 150;
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "load slot 4 by hand") != NULL);
+    /* cut, never overrun */
+    n = ico_capsule_manifest_text(text, 40, &m);
+    CHECK(n > 40 && strlen(text) == 39);
+}
+
+/* The 10 s line's clause: none without an anchor, then the block's count,
+   time, longest and its stage and the bytes held, then none again. */
+static void test_cost_line(void)
+{
+    char line[256];
+
+    strcpy(line, "untouched");
+    CHECK(ico_capsule_cost_line(line, sizeof line) == 0 && strcmp(line, "untouched") == 0);
+    ico_capsule_cost_note(22.5, 54525952ull, 22);
+    ico_capsule_cost_note(263.9, 54525952ull, 30);
+    ico_capsule_cost_note(30.0, 54525952ull, 31);
+    CHECK(ico_capsule_cost_line(line, sizeof line) > 0);
+    CHECK(strcmp(line, "capsule: 3 anchors in the block, 316.4 ms on the host loop's thread (the "
+                       "longest 263.9 ms at stage 30), 52.0 MB held in memory") == 0);
+    CHECK(ico_capsule_cost_line(line, sizeof line) == 0);
+    ico_capsule_cost_note(1.0, 1048576ull, 5);
+    CHECK(ico_capsule_cost_line(line, sizeof line) > 0 &&
+          strstr(line, "capsule: 1 anchor in the block, 1.0 ms") == line);
+}
+
+/* The platform rule: the desktops keep an anchor state, the phones none
+   (no copy, no memory); a stateless manifest says so and has no cost and no
+   replay steps. */
+static void test_platform(void)
+{
+    static const char *const kKeep[] = {"windows-x64", "linux-x64", "linux-arm64", "macos-arm64",
+                                        "macos-x64"};
+    static const char *const kNone[] = {"android-arm64", "android-x64", "ios-arm64"};
+    char text[4096];
+    IcoCapsuleManifest m;
+    size_t i;
+
+    for (i = 0; i < sizeof kKeep / sizeof kKeep[0]; i++) {
+        CHECK(ico_capsule_keeps_state(kKeep[i]) == 1);
+    }
+    for (i = 0; i < sizeof kNone / sizeof kNone[0]; i++) {
+        CHECK(ico_capsule_keeps_state(kNone[i]) == 0);
+    }
+    CHECK(ico_capsule_keeps_state(NULL) == 0);
+    memset(&m, 0, sizeof m);
+    m.commit = "c";
+    m.build_id = "b";
+    m.platform = "android-arm64";
+    m.slug = "pal";
+    m.disc_id = "SCES-50760";
+    m.stage = 22;
+    m.tick = 9000;
+    m.why = ICO_CAPSULE_STAGE;
+    m.keys = "video.video_mode=60hz\n";
+    m.no_state = 1;
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "no state on this platform: its copy would pause the game") != NULL);
+    CHECK(strstr(text, "anchor cost") == NULL && strstr(text, "state_load_at") == NULL);
+    CHECK(strstr(text, "  video.video_mode=60hz\n") != NULL);
+}
+
+int main(void)
+{
+    test_stage_changes();
+    test_saves();
+    test_manifest();
+    test_cost_line();
+    test_platform();
+    if (failures != 0) {
+        fprintf(stderr, "capsule_test: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("capsule_test: ok\n");
+    return 0;
+}

@@ -15,12 +15,13 @@
 #include "log_cost.h"
 #include "perf_secs.h" /* pictures a second by stage */
 #include "rd_perf_more.h"
-#include "rd.h"             /* rd_vu_prepass_on */
-#include "rd_ab.h"          /* rd_ab_scenery_of: the in-play judge's scenery */
-#include "rd_ab_run.h"      /* rd_ab_scenery: the in-play judge */
-#include "rd_occ_pay.h"     /* rd_occ_pay_play: the occlusion test's measure in play */
-#include "../core/region.h" /* stage_title: the boot logo and title's stage */
-#include "rd_ledger.h"      /* the scene ledger: the stage in play */
+#include "rd.h"              /* rd_vu_prepass_on */
+#include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
+#include "rd_ab_run.h"       /* rd_ab_scenery: the in-play judge */
+#include "rd_occ_pay.h"      /* rd_occ_pay_play: the occlusion test's measure in play */
+#include "../core/region.h"  /* stage_title: the boot logo and title's stage */
+#include "../game/capsule.h" /* ico_capsule_cost_line: the anchors in the block */
+#include "rd_ledger.h"       /* the scene ledger: the stage in play */
 #include "rd_list_draws.h"
 #include "rd_perf_rank.h"
 #include "rd_perf_where.h"    /* where the time went: one table a block */
@@ -277,6 +278,16 @@ void window_perf_rank_block(const WindowPerfBlock *in)
 {
     window_log_cost_mark("the display and slow scene lines"); /* before it (log_cost.h) */
     window_perf_rank_block_lines(in);
+    {
+        /* the replay capsule's anchors in the block: their copies stopped
+           the host loop for this long (capsule.h), the pictures of those
+           moments late by as much */
+        char cap[256];
+
+        if (ico_capsule_cost_line(cap, sizeof cap) > 0) {
+            fprintf(stderr, "window: %s\n", cap);
+        }
+    }
     {
         /* the block's pictures a second by stage, then each second's GPU
            span, triangles, fixed-work passes and longest present interval,

@@ -308,6 +308,191 @@ static void test_frame_lines(void)
     ico_pad_script_clear();
 }
 
+/* The replay capsule's inputs (ico_input_record_anchor_begin): with the
+   recording on and with it off, the anchor's file loaded as a pad script
+   gives the session's value at every tick from the anchor on, its first
+   line is the anchor tick's own (also when the pad does not change there),
+   a newer anchor replaces it, a state's load ends it with its comment, and
+   the status counts its lines. */
+static void anchor_case(int recording, unsigned int anchor)
+{
+    static char text[1 << 20];
+    char path[1100], rec[1100];
+    IcoInputAnchorStatus st;
+    IcoPadFrame f;
+    FILE *fp;
+    size_t n;
+    int t;
+
+    make_session();
+    path_in_dir(path, sizeof(path), recording ? "anchor-rec.txt" : "anchor-norec.txt");
+    path_in_dir(rec, sizeof(rec), "anchor-recording.txt");
+    if (recording) {
+        CHECK(ico_input_record_open(rec, "# the recording's header\n") == 0);
+    }
+    for (t = 0; t < SESSION_TICKS; t++) {
+        if ((unsigned int)t == anchor) {
+            /* the host poll after tick anchor - 1, as state_host.c takes it */
+            CHECK(ico_input_record_anchor_begin(path, anchor) == 0);
+        }
+        ico_input_record_sample((unsigned int)t, &session[t]);
+        ico_input_record_poll((unsigned int)t);
+        ico_input_record_poll((unsigned int)t + 1);
+    }
+    ico_input_record_anchor_status(&st);
+    CHECK(st.open && st.first == anchor && st.lines > 0 && st.bytes > 0 && !st.full);
+    ico_input_record_state_loaded(2, anchor);
+    ico_input_record_anchor_status(&st);
+    CHECK(!st.open);
+    fp = fopen(path, "rb");
+    CHECK(fp != NULL);
+    if (fp != NULL) {
+        n = fread(text, 1, sizeof(text) - 1, fp);
+        text[n] = '\0';
+        fclose(fp);
+        /* the recording's header first (kept for the run once a recording
+           was opened), then the anchor's comment */
+        CHECK(!recording || strstr(text, "# the recording's header\n") == text);
+        CHECK(strstr(text, "# the replay capsule's inputs from the anchor at Main tick") != NULL);
+        CHECK(strstr(text, "# end: a save state (slot 2) was loaded") != NULL);
+        {
+            /* the first data line is the anchor's tick */
+            const char *p = text;
+            unsigned int first = 0;
+
+            while (*p == '#') {
+                p = strchr(p, '\n') + 1;
+            }
+            CHECK(sscanf(p, "%u", &first) == 1 && first == anchor);
+        }
+    }
+    CHECK(ico_pad_script_load(path) == 0);
+    for (t = (int)anchor; t < SESSION_TICKS; t++) {
+        ico_pad_script_frame_at((unsigned int)t, &f);
+        if (!same(&f, &session[t])) {
+            fprintf(stderr, "anchor %u: tick %d differs\n", anchor, t);
+            failures++;
+            break;
+        }
+    }
+    ico_pad_script_clear();
+    if (recording) {
+        int comments = 0;
+
+        ico_input_record_close();
+        /* the recording itself is as without an anchor: every change, the
+           header, the load's comment and the end */
+        CHECK(data_lines(rec, &comments) > 1000 && comments == 3);
+    }
+}
+
+/* The second port into the anchor's file alone: present, gone, back, a
+   value change; read back as the script's port 1 at every tick from the
+   anchor on; the recording itself has no p1 line. */
+static void test_anchor_port1(void)
+{
+    char path[1100], rec[1100], line[256];
+    const IcoPadFrame rel = {0, 128, 128, 128, 128};
+    const IcoPadFrame circle = {ICO_PAD_CIRCLE, 10, 20, 30, 40};
+    IcoPadFrame f;
+    FILE *fp;
+    unsigned int t;
+    int p1_in_recording = 0;
+
+    path_in_dir(path, sizeof(path), "anchor-p1.txt");
+    path_in_dir(rec, sizeof(rec), "anchor-p1-recording.txt");
+    CHECK(ico_input_record_open(rec, NULL) == 0);
+    for (t = 0; t < 200; t++) {
+        const int present = t < 150 || t >= 170;
+
+        if (t == 100) {
+            CHECK(ico_input_record_anchor_begin(path, 100) == 0);
+        }
+        ico_input_record_sample(t, &rel);
+        ico_input_record_sample_port1(t, present, NULL);
+        if (present) {
+            ico_input_record_sample_port1(t, 1, t >= 120 ? &circle : &rel);
+        }
+        ico_input_record_poll(t);
+        ico_input_record_poll(t + 1);
+    }
+    ico_input_record_close();
+    CHECK(ico_pad_script_load(path) == 0);
+    CHECK(ico_pad_script_port1());
+    for (t = 100; t < 200; t++) {
+        const int present = t < 150 || t >= 170;
+        const int on = ico_pad_script_port1_at(t, &f);
+
+        if (on != present || (on && !same(&f, t >= 120 ? &circle : &rel))) {
+            fprintf(stderr, "port 1 at tick %u differs\n", t);
+            failures++;
+            break;
+        }
+    }
+    ico_pad_script_clear();
+    fp = fopen(rec, "rb");
+    CHECK(fp != NULL);
+    if (fp != NULL) {
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            p1_in_recording += strncmp(line, "p1 ", 3) == 0;
+        }
+        fclose(fp);
+    }
+    CHECK(p1_in_recording == 0);
+}
+
+static void test_anchor(void)
+{
+    int t;
+    unsigned int same_tick = 0;
+
+    make_session();
+    /* a tick whose value is the one before's: its line is still written */
+    for (t = 2000; t < SESSION_TICKS && same_tick == 0; t++) {
+        if (same(&session[t], &session[t - 1])) {
+            same_tick = (unsigned int)t;
+        }
+    }
+    CHECK(same_tick != 0);
+    anchor_case(1, same_tick);
+    anchor_case(0, same_tick);
+    anchor_case(0, 3001);
+    {
+        /* a newer anchor ends the one before */
+        char a[1100], b[1100], text[512];
+        const IcoPadFrame cross = {ICO_PAD_CROSS, 128, 128, 128, 128};
+        FILE *fp;
+        size_t n;
+
+        path_in_dir(a, sizeof(a), "anchor-a.txt");
+        path_in_dir(b, sizeof(b), "anchor-b.txt");
+        CHECK(ico_input_record_anchor_begin(a, 10) == 0);
+        ico_input_record_sample(10, &cross);
+        ico_input_record_poll(11);
+        CHECK(ico_input_record_anchor_begin(b, 20) == 0);
+        ico_input_record_poll(21);
+        ico_input_record_close();
+        fp = fopen(a, "rb");
+        CHECK(fp != NULL);
+        if (fp != NULL) {
+            n = fread(text, 1, sizeof(text) - 1, fp);
+            text[n] = '\0';
+            fclose(fp);
+            CHECK(strstr(text, "\n10 0040 128 128 128 128\n# end: a newer anchor was taken; 1 "
+                               "lines, ticks 10 to 10\n") != NULL);
+        }
+        fp = fopen(b, "rb");
+        CHECK(fp != NULL);
+        if (fp != NULL) {
+            n = fread(text, 1, sizeof(text) - 1, fp);
+            text[n] = '\0';
+            fclose(fp);
+            /* no read at its tick: the held value is its line */
+            CHECK(strstr(text, "\n20 0040 128 128 128 128\n# end: the program ended") != NULL);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     snprintf(dir, sizeof(dir), "%s", argc > 1 ? argv[1] : ".");
@@ -316,6 +501,8 @@ int main(int argc, char **argv)
     test_rules();
     test_through_libpad();
     test_frame_lines();
+    test_anchor();
+    test_anchor_port1();
     printf("input_record_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

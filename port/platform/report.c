@@ -112,6 +112,16 @@ void ico_report_set_journal(size_t (*fn)(char *out, size_t cap))
     s_journal_fn = fn;
 }
 
+/* the replay capsule's files (ico_report_set_capsule) and the status text */
+static int (*volatile s_capsule_fn)(IcoReportCapsule *out);
+static IcoReportCapsule s_capsule;
+static char s_capsule_text[2048];
+
+void ico_report_set_capsule(int (*fn)(IcoReportCapsule *out))
+{
+    s_capsule_fn = fn;
+}
+
 void ico_report_set_version_text(const char *text)
 {
     snprintf(s_version_text, sizeof s_version_text, "%s", text != NULL ? text : "");
@@ -339,7 +349,7 @@ void ico_report_stamp(char *out, size_t size)
 
 /* --- The zip -------------------------------------------------------------------------- */
 
-#define ZIP_ENTRIES 16
+#define ZIP_ENTRIES 28
 #define ZIP_NAME 64
 
 typedef struct ZipEntry {
@@ -546,6 +556,47 @@ static void zip_add_mem(const char *name, const char *data, size_t n)
     MemRead m = {data, n};
 
     zip_add(name, mem_read, &m, 0);
+}
+
+/* the capsule's entries, last: the state only while the zip stays within
+   ICO_REPORT_CAPSULE_ZIP_MAX with it (the central directory's few hundred
+   bytes aside) */
+static void add_capsule(void)
+{
+    int (*fn)(IcoReportCapsule *) = s_capsule_fn;
+    int in = 0;
+
+    if (fn == NULL) {
+        return;
+    }
+    memset(&s_capsule, 0, sizeof s_capsule);
+    if (fn(&s_capsule) != 1) {
+        return;
+    }
+    (void)zip_add_file("capsule/manifest.txt", s_capsule.manifest, 0);
+    (void)zip_add_file("capsule/inputs.txt", s_capsule.inputs, 0);
+    if (s_capsule.state_bytes > 0 &&
+        s_zip.at + s_capsule.state_bytes + 4096u <= ICO_REPORT_CAPSULE_ZIP_MAX) {
+        in = zip_add_file("capsule/anchor.ics", s_capsule.state, 1) == 1;
+    }
+    if (s_capsule.state[0] == '\0') {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: not in this "
+                 "report\n",
+                 s_capsule.status);
+    } else if (in) {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: in this zip, "
+                 "from %s (%llu bytes)\n",
+                 s_capsule.status, s_capsule.state, s_capsule.state_bytes);
+    } else {
+        snprintf(s_capsule_text, sizeof s_capsule_text,
+                 "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n%sanchor.ics: not in this "
+                 "zip (it would pass the 24 MB limit, or it could not be read): attach %s (%llu "
+                 "bytes)\n",
+                 s_capsule.status, s_capsule.state, s_capsule.state_bytes);
+    }
+    zip_add_mem("capsule/status.txt", s_capsule_text, strlen(s_capsule_text));
 }
 
 static int zip_end(void)
@@ -1098,6 +1149,7 @@ int ico_report_write(const IcoReportInputs *in, char *name, size_t name_size)
         }
         (void)zip_add_file(b, in->slow_zip, 1);
     }
+    add_capsule();
     if (zip_end() != 0) {
         r_remove(zpath);
         snprintf(name, name_size, "%s could not be written", zname);
