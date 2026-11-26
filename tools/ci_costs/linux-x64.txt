@@ -124,6 +124,7 @@ ee_layout_fresh_jun26 0.11
 ee_layout_fresh_kor 0.09
 ee_layout_fresh_ntsc 0.11
 env_bits 0.00
+exit_bus 0.92  # estimate: 0.6 s local (EXITBUS, the test run by hand: four crash children write report zips) x 1.54
 exit_info 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.54
 eye_trail 0.00
 eye_trail_aug6 0.00

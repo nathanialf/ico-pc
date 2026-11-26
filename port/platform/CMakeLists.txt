@@ -16,6 +16,7 @@ target_sources(ico_platform PRIVATE
     diag_bisect.c
     diag_log_limit.c
     diag_os.c
+    exit_bus.c
     exit_info.c
     fiber.c
     fps_counter.c
@@ -426,6 +427,26 @@ target_compile_options(last_run_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_
 target_link_libraries(last_run_test PRIVATE ico_platform ico_host_fs)
 if(ICO_RUN_TESTS)
     add_test(NAME last_run COMMAND last_run_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# The AppImage's files unreadable while the game closes (exit_bus.c, the
+# crash handler's case in diag_host.c, last_run.c's end): the pure
+# classifier over a maps text, the quit's kinds and words, the new end
+# parsed back and taken as a clean end by the install's marks; on Linux the
+# quit signals' handler in front of a stand-in for SDL's, a mapping of a
+# folder taken as APPDIR made resident, and children that fault on a
+# truncated file of that folder from an atexit handler (after the quit and
+# the clean end: status 0, the end's line, last-run's own end, no report
+# zip; without the quit, outside the folder, without the clean end, or a
+# SIGSEGV: the crash as before) and the next start's lines; it writes
+# under the build folder
+add_executable(exit_bus_test test/exit_bus_test.c)
+target_include_directories(exit_bus_test PRIVATE "${ICO_COMPAT_DIR}")
+target_compile_options(exit_bus_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(exit_bus_test PRIVATE ico_platform ico_host_fs ico_miniz)
+if(ICO_RUN_TESTS)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/exit_bus_test_files")
+    add_test(NAME exit_bus COMMAND exit_bus_test "${CMAKE_CURRENT_BINARY_DIR}/exit_bus_test_files")
 endif()
 
 # The zero-area cull's mark on the install (vu_zero_mark.c, issue 179): the

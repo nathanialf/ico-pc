@@ -25,6 +25,8 @@ static const char *endWords(int end)
     switch (end) {
     case LAST_RUN_END_CLEAN:
         return "closed normally";
+    case LAST_RUN_END_UNREADABLE:
+        return "closed normally, the AppImage's files unreadable at the very end";
     case LAST_RUN_END_CRASH:
         return "a crash";
     case LAST_RUN_END_LOSS:
@@ -53,8 +55,10 @@ int ahead_mark_bad_end(int prevEnd, int androidReason)
         prevEnd == LAST_RUN_END_WATCHDOG || prevEnd == LAST_RUN_END_CRASH) {
         return 1;
     }
-    /* no end of ours: Android's record alone (a clean end is ours) */
-    return prevEnd != LAST_RUN_END_CLEAN && androidBad(androidReason);
+    /* no end of ours: Android's record alone (a clean end is ours, and so
+       is the AppImage's unreadable files at the exit, exit_bus.h) */
+    return prevEnd != LAST_RUN_END_CLEAN && prevEnd != LAST_RUN_END_UNREADABLE &&
+           androidBad(androidReason);
 }
 
 /* the end's words with Android's reason where it has one */

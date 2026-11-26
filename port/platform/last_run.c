@@ -171,6 +171,7 @@ static const char *const s_end_words[LAST_RUN_END_UNKNOWN] = {
     "graphics device lost",
     "the graphics driver stopped responding",
     "the watchdog",
+    "closed", /* LAST_RUN_END_UNREADABLE_WORDS */
 };
 
 const char *last_run_phase_words(int phase)
@@ -1219,6 +1220,37 @@ void last_run_end_crash(unsigned long code)
     if (locked) {
         lock_give();
     }
+}
+
+int last_run_end_unreadable(void)
+{
+    static const char words[] = LAST_RUN_END_UNREADABLE_WORDS;
+    static char slot[192];
+    static const char clean[] = "clean";
+    unsigned spins = 0;
+    int locked;
+    if (!file_open()) {
+        return 0;
+    }
+    /* only after the window's clean end: no library call (the crash handler) */
+    for (size_t i = 0; i < sizeof clean; i++) {
+        if (s_end[i] != clean[i]) {
+            return 0;
+        }
+    }
+    last_run_slot_build(LAST_RUN_END, words, slot);
+    while (!(locked = lock_try()) && spins < 1000000u) {
+        spins++;
+    }
+    file_put(slot, last_run_slot_width(LAST_RUN_END), last_run_slot_offset(LAST_RUN_END), 1);
+    /* a later full write keeps it (the words fit: their NUL included) */
+    for (size_t i = 0; i < sizeof words && i < sizeof s_end; i++) {
+        s_end[i] = words[i];
+    }
+    if (locked) {
+        lock_give();
+    }
+    return 1;
 }
 
 void last_run_set_size_words(const char *words)

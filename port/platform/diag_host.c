@@ -40,6 +40,7 @@
 #include "pipeline_skip.h"
 #include "memory_floor.h"
 #include "host_fs.h"
+#include "exit_bus.h" /* the AppImage's files unreadable at the exit */
 #include "last_run.h"
 #include "mem_breakdown.h"
 #include "mem_watch.h"
@@ -6149,12 +6150,45 @@ static void restore_handlers(void);
 
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+/* A SIGBUS of exit_bus.h's kind (BUS_ADRERR after the quit, in a file
+   mapping under the AppImage's folder) after the window's clean end: its
+   line in the log (to the disc), last-run.txt's own end, no crash report,
+   and the caller ends the run with status 0.  0 for anything else: the
+   crash as ever.  Async-signal-safe: open, read, close, write, pwrite and
+   fsync only (exit_bus.c ico_exit_bus_at_fault builds the line by hand). */
+static int exit_unreadable_end(int sig, const siginfo_t *si)
+{
+    static char line[640];
+    size_t n = 0;
+    if (sig != SIGBUS ||
+        !ico_exit_bus_at_fault(si->si_code == BUS_ADRERR, (uintptr_t)si->si_addr, line,
+                               sizeof line) ||
+        !last_run_end_unreadable()) {
+        return 0;
+    }
+    while (n < sizeof line && line[n] != '\0') {
+        n++;
+    }
+    raw_write(line, n);
+    if (log_fd >= 0) {
+        (void)fsync(log_fd); /* the log is written unbuffered: to the disc too */
+    }
+    return 1;
+}
+#endif
+
 ICO_ENTRY static void crash_handler(int sig, siginfo_t *si, void *ucv)
 {
     ucontext_t *uc = (ucontext_t *)ucv;
     if (fatal_once++) {
         _exit(EXIT_CRASH);
     }
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (exit_unreadable_end(sig, si)) {
+        _exit(0);
+    }
+#endif
     crash.what = signal_name(sig);
     crash.code = (unsigned long)sig;
     last_run_end_crash((unsigned long)sig); /* async-signal-safe */
