@@ -1,0 +1,26 @@
+ico_pc: start: the log is open; next the settings, the game data and the window
+ico_pc: started 2026-11-25 15:40:13 in /games/ico
+ico_pc: AppImage /games/ico/ico-pc-linux-x86_64.AppImage; program folder /games/ico; a restart starts the AppImage again
+ico_pc: version v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+ico_pc: disc SCUS-97113 (the North American disc), by the only game data there; game data in two folders: SCUS-97113
+ico_pc: playing SCUS-97113 (the North American disc), boot file SCUS_971.13
+ico_pc: the previous run ended: it crashed (signal 7) (the system keeps no exit record (Android 11 and later only)); it was at play: stage 1, Main tick 275743 (since 9183.8 s), 9208.4 s after its start at its last write
+ico_pc: the previous run: version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+ico_pc: the previous run: pid: 1003
+ico_pc: the previous run: phase: play: stage 1, Main tick 275743 (since 9183.8 s)
+ico_pc: the previous run: end: crash (signal 7)
+window: Graphics API vulkan (automatic)
+video: Custom preset: resolution window, aspect 16:10, texture filter anisotropic, full height, framerate 60, motion blur original, glow smooth
+window: display refresh: 89.89 Hz, 1280x800 "gamescope 7"" (run time 0.0 s, 0 changes this run)
+rhi_vk: AMD Custom GPU 0932 (RADV VANGOGH) (Vulkan 1.4.350; device 1002:1435; driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel); index values up to 4294967295
+ico_pc: summary: version v0.11.14 (commit v0.11.13-42-g0aaa7ac704); Linux x64; GPU AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel); Vulkan; Custom preset, resolution window, aspect 16:10, framerate 60; window mode borderless; blend fixed-function (self-test: fixed-function ok 1)
+ico_pc: heartbeat 20.0 s | vsync 1200, tick 600, stage 1 (sys5 0 sys6 0 sys7 238 sys8 238), fade 0, mpeg 0/0
+window: 601 presents, 0 movie presents and 300 game frames (300 frame numbers) in 10.0 s: 60.0 presented fps, 30.0 game fps; 600 vsyncs (59.9 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, climbs refused 0); GPU span 8.5 ms (the median of the last 8 timed replays); framerate 60, present mailbox (images: 4, in use 0), display 89.89 Hz (0.668 presents a refresh), window 1280x800; step late max 10.9 ms
+window: perf scene: stage 1 title (logo), 601 pictures (0 keep frames): 60.0 of 89.9 fps (the game 30.0 of 30.0), bound by waits elsewhere; the GPU's work 8.5 ms a picture of the 16.6 ms between presents (51 %); the render thread's own CPU 4.0 ms (walk 1.0, uploads 1.0, binds 0.1, interpolation 1.0), its waits for the GPU 0.1 ms; the game step's CPU 2.0 ms of its 33.3 ms tick
+window: worst second of the block: 60 pictures for 30 game frames (2.00 a tick; 100 % of the 60.0 a second in force; 10 whole seconds judged), from 0.0 s into the block
+audio: SDL output closed (on the device's clock: 10262 callbacks, 4903741 frames, 0 callbacks late)
+rhi_vk: pipeline cache unchanged, not written (673272 bytes in pipelines-d1fe8337c955b984.vkcache)
+ico_pc: ======================================================================
+ico_pc: CRASH: SIGBUS (0x7) at 0x7fbaa7bb02c0
+ico_pc: the last step: window: start: up in 0.8 s; the game runs
+ico_pc: the faulting access: reading address 0x7fbaa7bb02c0

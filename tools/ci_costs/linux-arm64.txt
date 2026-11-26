@@ -1017,6 +1017,7 @@ region_literals_check 7.90
 region_literals_selftest 0.21
 region_select 0.00
 report 0.01
+report_read 0.25  # estimate: python over four small fixture reports, 0.20 s here (not run on CI yet)
 rhi_adapter_match 0.00
 rhi_d3d11_shader_plan 0.36
 rhi_d3d12_plan 0.00

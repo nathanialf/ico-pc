@@ -1,0 +1,4 @@
+ICO PC report (attach this whole zip to the issue)
+what ended the run: SIGBUS
+written 2026-11-25 15:41:57, 104 s into the run
+disc: SCUS-97113 (the North American disc)

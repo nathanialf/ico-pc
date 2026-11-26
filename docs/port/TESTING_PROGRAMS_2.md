@@ -40,6 +40,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
   changed fails naming it, `gRep#0` not).
 
+- `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
+  `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole
+  output against its `.expected` file: a report folder (a log in the per-second form, flat then
+  erratic above 52k triangles, a block marked short of its CPU and GPU times' rate, stalls and
+  their classes; a start that lost the device inside the discard-free twins' self-test; last-run
+  and mark files; the form's disc contradicted), the same kind of report as a zip made at test
+  time (10 s blocks only, the stage 22 block at 42.5 of 60 marked, two SIGBUS ends after the run's
+  end began), a bare log with the AppImage's unreadable end and journal lines, and a log of
+  unknown and cut lines. Each case's named lines must be in its output and no section may fail.
+
 ## port/config/test
 
 - `config_test.c`, added: the first-run template's `yorda_look = "off"` (`config`).
