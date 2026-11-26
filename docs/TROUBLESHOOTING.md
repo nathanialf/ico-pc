@@ -41,7 +41,7 @@ play (the European, Japanese, Korean, North American or Asian disc, the August 2
 
 On Linux with the AppImage (the Steam Deck among them), Steam or the
 system can take the game's own files away while it is closing. When that
-happens after everything was saved, it is not counted as an error: no
+happens after your saves were written, it is not counted as an error: no
 report file is written, and the last line of the log says the game's
 files could not be read while it was closing.
 

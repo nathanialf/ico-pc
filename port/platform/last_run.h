@@ -119,8 +119,8 @@ enum {
 
 /* LAST_RUN_END_UNREADABLE's words in the end slot */
 #define LAST_RUN_END_UNREADABLE_WORDS                                                              \
-    "closed, but the AppImage's files could not be read at the very end (after everything was "    \
-    "saved)"
+    "closed, but the AppImage's files could not be read at the very end (after the saves were "    \
+    "written)"
 
 /* a slot as last_run_parse found it */
 enum {
@@ -285,6 +285,10 @@ void last_run_end_crash(unsigned long code);
    ("clean, after: ...", no end, no file) is left for the crash's end: 0.
    Async-signal-safe. */
 int last_run_end_unreadable(void);
+/* 1 when the end written so far is exactly "clean" (the window's close):
+   the crash handler's question before it claims the end.  Reads only;
+   async-signal-safe. */
+int last_run_end_is_clean(void);
 /* the file's path ("" before last_run_begin) */
 const char *last_run_path(void);
 /* Issue 215 (set_size.h): the start-up set's size decision in short words

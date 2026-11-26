@@ -430,16 +430,18 @@ if(ICO_RUN_TESTS)
 endif()
 
 # The AppImage's files unreadable while the game closes (exit_bus.c, the
-# crash handler's case in diag_host.c, last_run.c's end): the pure
-# classifier over a maps text, the quit's kinds and words, the new end
-# parsed back and taken as a clean end by the install's marks; on Linux the
-# quit signals' handler in front of a stand-in for SDL's, a mapping of a
-# folder taken as APPDIR made resident, and children that fault on a
-# truncated file of that folder from an atexit handler (after the quit and
-# the clean end: status 0, the end's line, last-run's own end, no report
-# zip; without the quit, outside the folder, without the clean end, or a
-# SIGSEGV: the crash as before) and the next start's lines; it writes
-# under the build folder
+# crash handler's case in diag_host.c, last_run.c's end): the start's table
+# of the AppImage's mappings built from a maps text and looked up by address
+# (a maps text after a lazy detach found by the table, not by path), the
+# trust's words, the quit's kinds and words, the new end taken as a clean
+# end by the install's marks; on Linux the quit signals' handler, a noted
+# folder made resident on the helper thread, and children that fault on a
+# cut file of a noted folder from an atexit handler (status 0, the end's
+# line, last-run's own end, no report zip; the folder a tmpfs detached with
+# umount -l in a user namespace where the system allows one, else skipped;
+# two threads at once; without the quit, outside the folder, without the
+# clean end, or a SIGSEGV: the crash as before) and the next start's lines;
+# it writes under the build folder
 add_executable(exit_bus_test test/exit_bus_test.c)
 target_include_directories(exit_bus_test PRIVATE "${ICO_COMPAT_DIR}")
 target_compile_options(exit_bus_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

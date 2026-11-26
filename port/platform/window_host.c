@@ -1948,6 +1948,20 @@ static void window_attach(int mode)
     (void)ico_app_icon_apply(s_window);
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+/* ui_host.c's quit handler (it posts SDL's quit event) behind menu_quit */
+static void (*s_menuQuit)(void);
+
+/* the title's Quit to desktop: noted for the exit's line, then posted */
+static void menu_quit(void)
+{
+    ico_exit_quit_note_menu();
+    if (s_menuQuit != NULL) {
+        s_menuQuit();
+    }
+}
+#endif
+
 int ico_window_open(unsigned int gsW, unsigned int gsH)
 {
     RdSettings rs;
@@ -2646,6 +2660,16 @@ open_window:
     s_open = 1;
     /* the port's runtime text and popups (port/ui) */
     ui_host_init();
+#if defined(__linux__) && !defined(__ANDROID__)
+    /* the title's Quit to desktop noted for the exit's line (exit_bus.h),
+       then ui_host.c's handler as before */
+    if (ui_settings_quit_handler() != menu_quit) {
+        s_menuQuit = ui_settings_quit_handler();
+        if (s_menuQuit != NULL) {
+            ui_settings_set_quit_handler(menu_quit);
+        }
+    }
+#endif
     /* the Window mode row shows what the window is, not the
        option (the window manager can refuse or change it) */
     ui_settings_set_window_mode_query(window_mode_now);
@@ -2723,6 +2747,9 @@ open_window:
        event is noted in front of SDL's handler from here to
        ico_window_close (exit_bus.h; Linux) */
     ico_exit_quit_watch_signals();
+    /* the AppImage's program files read in on a helper thread, now that
+       the start's own reads are done (exit_bus.h; nothing waits for it) */
+    ico_exit_bus_populate_begin();
     return 0;
 }
 
