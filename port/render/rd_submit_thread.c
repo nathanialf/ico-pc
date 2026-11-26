@@ -1455,14 +1455,18 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
        it and the backend can read the GPU's progress: with the fence sync
        every read is "not known" (rhi_submitted_finished -1), no hand-over
        could wait, and the present-alone gate's premise (no earlier GPU work
-       before a present call) would not hold, so the order stays as it was */
+       before a present call) would not hold, so the order stays as it was.
+       The backend's kind (RhiLimits.progressRead) tells the fence sync
+       from a read that failed at the start (a lost device, the counter's
+       read): the same order, its own line */
     const bool oneWant = oneWanted();
-    bool oneBlind = false;
+    bool oneNoSync = false, oneReadFailed = false;
     if (oneWant) {
         uint64_t probe = 0;
-        oneBlind = rhi_submitted_finished(&probe) < 0;
+        oneNoSync = !l->progressRead;
+        oneReadFailed = !oneNoSync && rhi_submitted_finished(&probe) < 0;
     }
-    s_st.one = oneWant && !oneBlind;
+    s_st.one = oneWant && !oneNoSync && !oneReadFailed;
     char aheadWhy[512];
     int aheadCode = RD_AHEAD_OFF_NONE;
     const char *aheadOff =
@@ -1495,12 +1499,15 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     if (s_st.gpuFirst) {
         aheadStartLine(aheadOff);
     }
-    if (oneBlind) {
-        rd__log("submit thread: one picture on the GPU at a time not in force (%s): the backend "
-                "cannot read the GPU's progress (the fence sync, no timeline semaphore), so no "
+    if (oneNoSync || oneReadFailed) {
+        rd__log("submit thread: one picture on the GPU at a time not in force (%s): %s, so no "
                 "hand-over could wait for the picture before's GPU end; the pictures are handed "
                 "over as before and the ahead order is not held off by it",
-                oneWhere());
+                oneWhere(),
+                oneNoSync ? "the backend cannot read the GPU's progress (the fence sync, no "
+                            "timeline semaphore)"
+                          : "the GPU's progress could not be read at the start (the timeline "
+                            "semaphore's counter read failed, or the device is lost)");
     }
     if (s_st.one) {
         rd__log("submit thread: one picture on the GPU at a time (%s): each picture handed to "

@@ -567,7 +567,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `0 in 200, 1 in 0, 2 in 0; 199 waited` on the Mali, `1 in 199` and no wait elsewhere, the
   pictures on the GPU, the start lines, present-alone under mailbox and FIFO. A backend that cannot
   tell (reads -1, `RHI_WAIT_NONE`): the rule said not in force at the start, the order and rate as
-  before it, `199 not known`; one that makes no wait: none counted. Of the review's eight mutations
+  before it, `199 not known`; a timeline sync whose read fails at the start: not in force, the
+  line naming the failed read and not the fence sync; one that makes no wait: none counted. Of the review's eight mutations
   of `rd_submit_thread.c`, six fail a rate cell (the rule on every device: 30; its wait on every
   device: 20; the rule off on Arm: 10; present-alone not cleared: the step's rate; the ahead order
   not held off: 5; a wait on the picture two before: 5); the two that change only a count (waited
