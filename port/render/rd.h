@@ -1182,6 +1182,11 @@ enum { RD_GATE_PRESENT = 0, RD_GATE_LATE = 1, RD_GATE_BUSY = 2 };
 
 typedef int (*RdReplayGate)(int keep, bool busy);
 void rd_set_replay_gate(RdReplayGate gate);
+/* What made the gate's busy true for the frame it is asked about (RD_BUSY_*
+ * below: the render thread's walk, its slot ahead, the submit thread;
+ * RD_BUSY_NONE not busy): read inside the gate, on the game thread (the
+ * per-picture table's orig-busy-* rows, port/platform/pic_log.h) */
+int rd_original_busy_by(void);
 /* dl_Clear without dl_Swap (gsb_UpdateGSSystem(1)
  * on the movie path, gsb_UpdateGSSystem before gsSystemReady): the lists
  * recorded since rd_begin_frame are dropped unreplayed, as the PS2 drops a

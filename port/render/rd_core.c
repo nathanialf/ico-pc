@@ -64,6 +64,7 @@ RdContext g_rd;
 
 static RdHostCall s_hostCall;
 static RdReplayGate s_replayGate; /* rd_set_replay_gate: Frame rate Original's skip */
+static int s_origBusyBy;          /* rd_original_busy_by: the gate's busy, by what (game thread) */
 
 double rd__now_ms(void)
 {
@@ -2740,6 +2741,7 @@ static void originalPicture(const RdFrame *f)
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     const int busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
     const bool busy = busyBy != RD_BUSY_NONE;
+    s_origBusyBy = busyBy; /* the gate reads it (rd_original_busy_by) */
     const int gate = s_replayGate != NULL ? s_replayGate(f->keep, busy) : RD_GATE_PRESENT;
     if (gate != RD_GATE_PRESENT) {
         /* the window's skip: the last picture stays */
@@ -2764,6 +2766,11 @@ static void originalPicture(const RdFrame *f)
     if (s_replayGate != NULL) {
         postNote(f->number, RD_POST_INLINE, rd__now_ms() - t0, 0.0, false, RD_BUSY_NONE);
     }
+}
+
+int rd_original_busy_by(void)
+{
+    return s_origBusyBy;
 }
 
 /* rd_set_paused_source's: the game's pause, read as each frame closes */

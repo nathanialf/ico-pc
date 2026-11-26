@@ -394,13 +394,18 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     static char line[4096], ranked[2400];
     {
         /* the rate clause (pic_log.h pic_rate_clause): the shown rate
-           against 1000 / max(G, C) and the rate in force, marked under 0.9
-           of the lower */
+           against what the pictures' times allow (with pictures between
+           frames the game's two steps and the reads in series: (2P - S) /
+           C a frame) and the rate in force, marked under 0.9 of the lower */
         const size_t at = (size_t)rd_perf_rank_scene_text(&s_block, &info, &v, line, sizeof line);
+        const double frameMs = in->original || in->paceHz <= 0 ? 0.0
+                               : in->paceHz == 50              ? 40.0
+                                                               : 2.0 * 16.683333;
 
         if (at < sizeof line) {
             (void)pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0, v.ownMs,
-                                  window_slow_target_hz(), line + at, sizeof line - at);
+                                  window_slow_target_hz(), frameMs, 2.0 * in->stepCpuMs, line + at,
+                                  sizeof line - at);
         }
     }
     fprintf(stderr, "window: %s\n", line);

@@ -30,6 +30,9 @@ static const char *const kRules[PIC_RULE_COUNT] = {
     [PIC_RULE_EVEN] = "even",
     [PIC_RULE_ORIG_LATE] = "orig-late",
     [PIC_RULE_ORIG_BUSY] = "orig-busy",
+    [PIC_RULE_ORIG_BUSY_RENDER] = "orig-busy-render",
+    [PIC_RULE_ORIG_BUSY_SLOT] = "orig-busy-slot",
+    [PIC_RULE_ORIG_BUSY_SUBMIT] = "orig-busy-submit",
     [PIC_RULE_LOCK_LATE_SKIP] = "lock-late-skip",
     [PIC_RULE_LOCK_ALLOWANCE] = "lock-allowance",
     [PIC_RULE_LOCK_BEHIND] = "lock-behind",
@@ -165,12 +168,16 @@ static const char *const kHeader[] = {
     "# t_s: the picture's hand-over (its replay's start on the render thread), else the moment "
     "the rule decided; seconds on the heartbeat's clock (`ico_pc: heartbeat <s> s`)\n",
     "# kind: P presented, K a keep frame presented, R replayed and not presented, H a further "
-    "picture held (its frame already shown), L a new frame not presented in its step\n",
-    "# stage: the game's stage number at the drain (- not known); scene: its layout's kind (play "
-    "scene title pause settings vibration mcfiles loadfiles load savedone other; ? not known)\n",
+    "picture held (its frame already shown; in a step that presented one already, only where the "
+    "step rule or the present allowance held the next), L a new frame not presented in its step\n",
+    "# stage: the game's stage number at the row's write (- not known): for P, K and R rows at "
+    "the record's drain, which comes one or two pictures after the hand-over, so the first one or "
+    "two pictures after a stage change carry the new stage; scene: its layout's kind (play scene "
+    "title pause settings vibration mcfiles loadfiles load savedone other; ? not known)\n",
     "# replay, frame: the replay's number and the game frame it drew (- in H and L rows)\n",
     "# on_gpu: the earlier pictures still on the GPU when this one was handed to it (0, 1, 2); - "
-    "not measured: no submit thread (the render thread submits), or not a picture\n",
+    "not measured: no submit thread (the render thread submits), a read the backend could not "
+    "answer, or not a picture\n",
     "# queued_ms: from its first submit to the GPU's first stamp of it on the CPU's clock; ~ "
     "estimated from the slot wait's end (no calibrated clocks); - not measured: no timestamps, "
     "or neither clock nor a blocking wait\n",
@@ -187,8 +194,10 @@ static const char *const kHeader[] = {
     "ask: the render thread busy to the deadline), new-not-idle (a new frame's wait for the "
     "render thread past the deadline), deadline slow off-screen cost (the guard), step-late "
     "step-overrun step-behind step-miss (the step rule), allowance (the present allowance), gap "
-    "(the frame rate cap), even (the even cadence), orig-late orig-busy (Frame rate Original's "
-    "gate), lock-late-skip lock-allowance lock-behind lock-off-screen (the vsync lock, a row a "
+    "(the frame rate cap), even (the even cadence), orig-late and orig-busy-render "
+    "orig-busy-slot orig-busy-submit (Frame rate Original's gate: the step late, or busy: the "
+    "render thread's walk, its slot ahead, the submit thread; orig-busy where not known), "
+    "lock-late-skip lock-allowance lock-behind lock-off-screen (the vsync lock, a row a "
     "slot)\n",
     "# columns: t_s kind stage scene replay frame on_gpu queued_ms cpu_ms interp_ms wait_ms "
     "acquire_ms upload_ms walk_ms bind_ms submit_ms present_ms readback_ms fence_ms gpu_ms "
@@ -290,34 +299,59 @@ size_t pic_log_text(const PicLog *L, char *out, size_t cap)
 
 /* --- the rate clause -------------------------------------------------------- */
 
-/* the rate the pictures' times allow (0: neither known) */
-static double allowed(double gpuMs, double cpuMs)
+/* the rate the pictures' times allow (0: neither known): the GPU's 1000 /
+   G, and the CPU's: 1000 / C, or with pictures between frames (frameMs,
+   the game frame's two periods) the game's steps and the pictures' reads
+   one after another, (frame - S) / C pictures a frame (S the frame's steps'
+   CPU, stepsMs; PERF: the closing step waits for the further picture's
+   reads, so the most the chain allows at 2x is (2P - S) / C a frame) */
+static double cpu_allowed(double cpuMs, double frameMs, double stepsMs)
 {
-    const double m = gpuMs > cpuMs ? gpuMs : cpuMs;
-
-    return m > 0.0 ? 1000.0 / m : 0.0;
+    if (cpuMs <= 0.0) {
+        return 0.0;
+    }
+    if (frameMs > 0.0 && stepsMs > 0.0 && stepsMs < frameMs) {
+        return (frameMs - stepsMs) / cpuMs * 1000.0 / frameMs;
+    }
+    return 1000.0 / cpuMs;
 }
 
-static double expected(double gpuMs, double cpuMs, double inForceFps)
+static bool chained(double cpuMs, double frameMs, double stepsMs)
 {
-    const double a = allowed(gpuMs, cpuMs);
+    return cpuMs > 0.0 && frameMs > 0.0 && stepsMs > 0.0 && stepsMs < frameMs;
+}
+
+static double allowed(double gpuMs, double cpuMs, double frameMs, double stepsMs)
+{
+    const double c = cpu_allowed(cpuMs, frameMs, stepsMs);
+    const double g = gpuMs > 0.0 ? 1000.0 / gpuMs : 0.0;
+
+    return c > 0.0 && g > 0.0 ? (c < g ? c : g) : c > 0.0 ? c : g;
+}
+
+static double expected(double gpuMs, double cpuMs, double inForceFps, double frameMs,
+                       double stepsMs)
+{
+    const double a = allowed(gpuMs, cpuMs, frameMs, stepsMs);
 
     return inForceFps > 0.0 && inForceFps < a ? inForceFps : a;
 }
 
-bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps)
+bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps, double frameMs,
+                     double stepsMs)
 {
-    const double e = expected(gpuMs, cpuMs, inForceFps);
+    const double e = expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
 
     /* under 0.9 of it: 10 x shown against 9 x expected (no 0.9 rounding) */
     return e > 0.0 && shownFps * 10.0 < e * 9.0;
 }
 
-size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps, char *out,
-                       size_t cap)
+size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps,
+                       double frameMs, double stepsMs, char *out, size_t cap)
 {
     Out o = {out, cap, 0, cap == 0};
-    const double a = allowed(gpuMs, cpuMs), e = expected(gpuMs, cpuMs, inForceFps);
+    const double a = allowed(gpuMs, cpuMs, frameMs, stepsMs);
+    const double e = expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
 
     if (cap != 0) {
         out[0] = '\0';
@@ -326,7 +360,18 @@ size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inFor
         return 0;
     }
     put(&o, "; rate: shown %.1f a second, the pictures' times allow %.1f ", shownFps, a);
-    if (gpuMs >= 0.0) {
+    if (chained(cpuMs, frameMs, stepsMs)) {
+        /* the reachable rate with pictures between frames (pic_log.h) */
+        if (gpuMs >= 0.0) {
+            put(&o, "(the lower of 1000 / G %.1f ms and ", gpuMs);
+        } else {
+            put(&o, "(G not timed; ");
+        }
+        put(&o,
+            "the game's steps and the pictures' reads one after another, (%.1f - S %.1f ms) / C "
+            "%.1f ms a frame of %.1f ms)",
+            frameMs, stepsMs, cpuMs, frameMs);
+    } else if (gpuMs >= 0.0) {
         put(&o, "(1000 / max(G %.1f ms, C %.1f ms))", gpuMs, cpuMs);
     } else {
         put(&o, "(1000 / C %.1f ms; G not timed)", cpuMs);
@@ -336,7 +381,7 @@ size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inFor
     } else {
         put(&o, ": %.0f %% of it", 100.0 * shownFps / e);
     }
-    if (pic_rate_marked(shownFps, gpuMs, cpuMs, inForceFps)) {
+    if (pic_rate_marked(shownFps, gpuMs, cpuMs, inForceFps, frameMs, stepsMs)) {
         put(&o, " <0.9");
     }
     if (o.over) {
@@ -346,4 +391,26 @@ size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inFor
         return 0;
     }
     return o.len;
+}
+
+bool pic_rule_after_present(int rule)
+{
+    switch (rule) {
+    case PIC_RULE_STEP_LATE:
+    case PIC_RULE_STEP_OVERRUN:
+    case PIC_RULE_STEP_BEHIND:
+    case PIC_RULE_STEP_MISS:
+    case PIC_RULE_ALLOWANCE:
+        return true;
+    default:
+        return false;
+    }
+}
+
+int pic_rule_orig_busy(int busyBy)
+{
+    return busyBy == PIC_BUSY_RENDER   ? PIC_RULE_ORIG_BUSY_RENDER
+           : busyBy == PIC_BUSY_SLOT   ? PIC_RULE_ORIG_BUSY_SLOT
+           : busyBy == PIC_BUSY_SUBMIT ? PIC_RULE_ORIG_BUSY_SUBMIT
+                                       : PIC_RULE_ORIG_BUSY;
 }

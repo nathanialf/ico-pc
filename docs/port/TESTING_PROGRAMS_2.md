@@ -500,32 +500,50 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   clamp, the widest scales, each kind of fit): the longest under the window's 512 bytes, a time
   past the clamp printed as the clamp, a rate past it no hint.
 - `pace_rate_test.c` (`pace_rate`; [DISPLAY.md](DISPLAY.md#further-presents-and-the-game-step)):
-  the pacing's rates per picture time with `pace_policy.c`'s own decisions and models of the
-  window's timer path, the render thread's slot ahead, the submit thread and a GPU of one picture
-  at a time. The 2x case (NTSC, the game's 30 frames, Frame rate 60 on a 60 Hz mailbox and vsync
-  off uncapped): for the GPU's 9-90 ms a picture against the render thread's 5, 12 and 17 ms of
-  reads, the rate at least 0.9 of the most the stages allow (60, `1000 / G`, and `(2P - S) / C`
-  pictures a frame with the closing step's S), the longest interval at most two required ones, the
-  latency, the game's 30 frames a second and no lag dropped below 60 ms a picture, below 33 ms
-  at most 1 % of the steps late and none started a period late; not asserted, the same before the change: Frame rate 60 at 25 and 30 ms (the
-  present allowance) and the game's rate at 65 and 90 ms. The Steam Deck's waterfall (a 5 ms
-  closing step, reads of 17-20 and 25 ms, a 14.7 ms GPU): the window before (planned step by step,
-  the plan blind to a picture just posted) under that line (43, 37, 31, 31, 30 a second), the window
-  now over it (49, 47, 44, 42, 34). Frame rate Original at PAL and NTSC, the GPU's end first and
-  the next picture submitted ahead or a present that returns at once: 0.9 of `min(the tick's rate,
-  1000 / max(G, C))` in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean.
-  The step rule's pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`,
-  `pace_rt_plan_since`, a hold step by step that the frame planned whole passes, the trace's and
-  the 10 s line's words. Both cases at NTSC and PAL, on a GPU that is not tile-based and on a
-  tile-based one (one picture on it at a time, the hand-over after the picture before's GPU end;
-  Original's gate not skipping for a present call), Frame rate 60 at PAL's 60 too: every cell at
-  least 0.9 of `min(target, 1000 / max(G + gap, the chain's limit))`, the game's own rate within
-  0.5 % and no lag dropped in every cell (90 ms included), at most one picture waiting (none on a
-  tile-based GPU). Built with `-DPACE_RATE_TODAY` against an older `pace_policy.c`, the model
-  takes the window before (the ahead order, the drain past the deadline) for the before columns.
+  the pacing's rates per picture time. The timer path's decisions are the window's own
+  (`pace_policy.c` `pace_timer_next`, the function `window_present.c` calls a turn of its loop),
+  with `pace_policy.c`'s step rule, allowance and estimates, around models of the render thread
+  (its plan with the real pending state: a picture posted is pending until taken,
+  `pace_rt_plan_since`), its slot ahead, the submit thread and the GPU. The 2x case (NTSC and PAL,
+  Frame rate 60 on a 60 Hz mailbox and vsync off uncapped): for the GPU's 9-90 ms a picture against
+  the render thread's 5, 12 and 17 ms of reads, the rate at least 0.9 of the most the stages allow
+  (60, `1000 / (G + gap)`, and `(2P - S) / C` pictures a frame with the closing step's S), the
+  longest interval at most two required ones, the latency, the game's own rate within 0.5 % and no
+  lag dropped in every cell (90 ms included), at most one picture waiting behind the one on the GPU
+  where pictures queue, at most 1 % of the steps late below two periods a picture. The cells marked
+  one at a time (Arm's GPUs on Android) model its hand-over for the rate alone; its order and count
+  are `rd_submit_order`'s. The Steam Deck's waterfall (a 5 ms closing step, reads of 17-20 and 25
+  ms, a 14.7 ms GPU): the window before PERF (planned step by step, the plan blind to a picture
+  just posted) under the line (43, 37, 31, 31, 30 a second), the window now over it (49, 47, 44, 42,
+  34). Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
+  in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. The step rule's
+  pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
+  step by step that the frame planned whole passes, the trace's and the 10 s line's words.
+  Mutations of `pace_timer_next` it catches: a new frame's wait dropped (56 failures), the idle ask
+  dropped (50), the gap's end past the deadline (6), the further rule dropped (the model did not
+  end within minutes here); the model's pending state off (60). Not caught here: the present
+  allowance and the late skip dropped (no cell reaches them; `pace_policy` and `pace_loop` hold
+  their cells).
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
-  at each hand-over by 0, 1 and 2 (more as 2), the waits and their mean, the 10 s clause word for
-  word, nothing with none, the sums cleared by the take.
+  at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
+  known`, its words after the others'), the waits and their mean, the 10 s clause word for word,
+  nothing with none, the sums cleared by the take.
+- `rd_submit_order_test.c` (`rd_submit_order`; `port/render/rd_submit_thread.h` "one picture on the
+  GPU at a time"): the real `rd_submit_thread.c` and `rd_submit_queue.c` on their own thread, the
+  RHI calls the test's (a GPU that runs submissions one after another for G ms on a clock moved only
+  by the threads' costs: a submit 0.7 ms, a wake-up 0.2 ms, a present call 0.1 ms, and the GPU ends
+  waited for), the device the table's evaluation of a logged identity. At G 9, 17, 20, 38 and 54 ms,
+  200 pictures each: the Mali-G52 MC2 on Android one at a time, at least `0.9 x 1000 / (G + 0.9)`
+  presents a second, the clause `0 in 200, 1 in 0, 2 in 0; 199 waited`, one picture on the GPU,
+  its start line; the owner's PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX
+  3090 (all marked tile-based in the faked limits) in the order before the rule: at least `0.9 x
+  1000 / G`, no hand-over wait and no backend wait call, `1 in 199`, two on the GPU, no line of the
+  rule. Frame rate Original with the verdict on (the Android three): the ahead order held off on the
+  Mali (`RD_AHEAD_OFF_ONE`, its words, no job submitted ahead, one on the GPU), running on the
+  others (each job submitted ahead, two on the GPU). A present call that blocks: present-alone 1 on
+  the Mali under mailbox, 0 under FIFO, 0 on the PowerVR, both overridden by
+  `rd__submit_test_one_at_a_time`, and 0 once a job is posted behind it. A backend that cannot tell
+  (reads -1, `RHI_WAIT_NONE`): `199 not known`, no wait; one that makes no wait: none counted.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block
