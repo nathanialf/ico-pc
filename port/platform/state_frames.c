@@ -49,6 +49,12 @@ const char *ico_frames_err_text(int err)
         return "its frame is empty or not a multiple of 16 bytes";
     case ICO_FR_OUT:
         return "a branch leaves it with its frame set (a part of it placed elsewhere)";
+    case ICO_FR_CALLPOP:
+        return "it calls with its frame not set (popped)";
+    case ICO_FR_SETUPST:
+        return "a word of its setup stores a register that is not the save or record it sets up";
+    case ICO_FR_UNREACHED:
+        return "it holds code its branches do not reach (a C++ landing pad)";
     default:
         return "no memory";
     }
@@ -671,6 +677,108 @@ int ico_frames_fn_init(IcoFrameFn *f, const uint32_t *ws, size_t words)
         }
         /* pred_at[t + 1] is t's end, pred_at[t] its start */
     }
+    /* a call made with the frame not at its size: its callee's stack
+       arguments would be another frame's words */
+    for (j = 0; j < n; j++) {
+        if (f->state[j] >= 0 && is_call(ws[j]) && f->state[j] != (int32_t)f->su.size) {
+            f->err = ICO_FR_CALLPOP;
+            f->at = j;
+            goto done;
+        }
+    }
+    /* a setup word stores only the save or record it sets up */
+    for (j = 0; j < n; j++) {
+        Mem m;
+        Slot sl[2];
+        int ns, q, ok;
+
+        if (!f->is_setup[j]) {
+            continue;
+        }
+        mem_of(ws[j], &m);
+        if (m.kind != M_IMM || m.load) {
+            continue;
+        }
+        ns = sp_stores(ws[j], f->state[j], sl);
+        ok = ns > 0 && m.rn == 31u;
+        for (q = 0; q < ns; q++) {
+            const unsigned reg = sl[q].reg;
+
+            if (sl[q].d) {
+                ok = ok && reg >= 8u && reg <= 15u;
+            } else if (reg >= 19u && reg <= 28u) {
+                ok = ok && (int64_t)f->su.save[reg - 19u] == sl[q].off;
+            } else if (reg == 29u) {
+                ok = ok && sl[q].off == (int64_t)f->su.rec;
+            } else if (reg == 30u) {
+                ok = ok && sl[q].off == (int64_t)f->su.rec - 8;
+            } else {
+                ok = 0;
+            }
+        }
+        if (!ok) {
+            f->err = ICO_FR_SETUPST;
+            f->at = j;
+            goto done;
+        }
+    }
+    /* no access through x29 reachable from its reload (x29 is then the
+       caller's frame pointer) */
+    {
+        uint8_t *seen = (uint8_t *)calloc(n ? n : 1, 1);
+        size_t *stk = (size_t *)malloc((f->succ_at[n] + 1) * sizeof *stk), ns2 = 0;
+        uint32_t k2;
+
+        if (seen == NULL || stk == NULL) {
+            free(seen);
+            free(stk);
+            goto nomem;
+        }
+        for (j = 0; j < n; j++) {
+            if (f->state[j] >= 0 && !f->is_setup[j] &&
+                ((ico_code_a64_writes(ws[j]) >> 29) & 1u) != 0) {
+                for (k2 = f->succ_at[j]; k2 < f->succ_at[j + 1]; k2++) {
+                    stk[ns2++] = f->succ[k2];
+                }
+            }
+        }
+        while (ns2 > 0) {
+            const size_t q = stk[--ns2];
+            Mem m;
+
+            if (seen[q]) {
+                continue;
+            }
+            seen[q] = 1;
+            mem_of(ws[q], &m);
+            if (m.kind != M_NONE && ((ws[q] >> 5) & 31u) == 29u) {
+                f->err = ICO_FR_FP;
+                f->at = q;
+                free(seen);
+                free(stk);
+                goto done;
+            }
+            for (k2 = f->succ_at[q]; k2 < f->succ_at[q + 1]; k2++) {
+                if (!seen[f->succ[k2]]) {
+                    stk[ns2++] = f->succ[k2];
+                }
+            }
+        }
+        free(seen);
+        free(stk);
+    }
+    /* every word reached but padding (an unwinder enters a C++ landing pad
+       without a branch: its code would not be seen); a jump table reaches
+       every word already */
+    if (!tables) {
+        for (j = 0; j < n; j++) {
+            if (f->state[j] < 0 && ws[j] != 0 && ws[j] != 0xD503201Fu) {
+                f->err = ICO_FR_UNREACHED;
+                f->at = j;
+                goto done;
+            }
+        }
+    }
 done:
     free(work);
     free(tmp);
@@ -1123,6 +1231,112 @@ int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off)
         }
     }
     return 1;
+}
+
+int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at)
+{
+    const size_t n = f->n;
+    uint8_t *seen;
+    size_t *stk, ns = 0;
+    int rc = 1;
+
+    *at = 0;
+    if (f->err != 0 || f->succ_at == NULL || k >= n) {
+        *at = k;
+        return 0;
+    }
+    if (!f->reads_made && frame_reads(f) != 0) {
+        return -1;
+    }
+    if (f->escapes || f->every) {
+        *at = k;
+        return 0;
+    }
+    seen = (uint8_t *)calloc(n, 1);
+    stk = (size_t *)malloc((f->succ_at[n] + 2) * sizeof *stk);
+    if (seen == NULL || stk == NULL) {
+        free(seen);
+        free(stk);
+        return -1;
+    }
+    if (k + 1 < n) {
+        stk[ns++] = k + 1;
+    }
+    while (ns > 0 && rc == 1) {
+        const size_t j = stk[--ns];
+        const uint32_t w = f->ws[j];
+        int ok = 0, br = 0;
+        int64_t t = 0;
+        uint32_t q;
+
+        if (seen[j]) {
+            continue;
+        }
+        seen[j] = 1;
+        if (f->state[j] < 0) {
+            ok = 0;
+        } else if ((w & 0xFFFFF01Fu) == 0xD503201Fu) {
+            const unsigned h = (w >> 5) & 0x7Fu;
+
+            ok = h == 0u || h == 0x20u || h == 0x22u || h == 0x24u || h == 0x26u; /* NOP, BTI */
+        } else if ((w & 0xFC000000u) == 0x14000000u) {
+            t = (int64_t)j + sx(w & 0x3FFFFFFu, 26);
+            br = 1;
+        } else if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
+            t = (int64_t)j + sx((w >> 5) & 0x7FFFFu, 19);
+            br = 1;
+        } else if ((w & 0x7E000000u) == 0x36000000u) {
+            t = (int64_t)j + sx((w >> 5) & 0x3FFFu, 14);
+            br = 1;
+        } else if ((w & 0xFFFFFC1Fu) == 0xD65F0000u) {
+            ok = ((w >> 5) & 31u) == 30u; /* RET */
+        } else if ((w & 0x0A000000u) == 0x08000000u) {
+            Mem m;
+            const unsigned rn = (w >> 5) & 31u;
+
+            mem_of(w, &m);
+            if (m.kind == M_IMM && (rn == 29u || rn == 31u)) {
+                const int64_t c0 = (rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) - m.off;
+                int64_t nst;
+                const int e = sp_step(w, f->state[j], (int64_t)f->su.fp, &nst);
+
+                ok = e == 0 && nst <= f->state[j] && c0 - (int64_t)m.width >= 0 &&
+                     c0 <= f->state[j] && !(rn == 29u && m.wb);
+            } else if (rn != 29u && rn != 31u) {
+                ok = m.kind == M_IMM || m.kind == M_REG;
+            }
+        } else if ((w & 0x1C000000u) == 0x10000000u || (w & 0x0E000000u) == 0x0A000000u ||
+                   (w & 0x0E000000u) == 0x0E000000u) {
+            int64_t nst;
+            const int e = sp_step(w, f->state[j], (int64_t)f->su.fp, &nst);
+            const uint32_t wr = ico_code_a64_writes(w);
+
+            if (e != 0 || wr == ~0u) {
+                ok = 0;
+            } else if (nst != f->state[j]) {
+                ok = nst < f->state[j] && (w & 0x1F800000u) == 0x11000000u &&
+                     (((w >> 5) & 31u) == 29u || ((w >> 5) & 31u) == 31u);
+            } else {
+                ok = ((wr >> 29) & 1u) == 0 && !reads_sp(w) && ((reads_of(w) >> 29) & 1u) == 0;
+            }
+        }
+        if (br) {
+            ok = !is_call(w) && t >= 0 && t < (int64_t)n;
+        }
+        if (!ok) {
+            *at = j;
+            rc = 0;
+            break;
+        }
+        for (q = f->succ_at[j]; q < f->succ_at[j + 1]; q++) {
+            if (!seen[f->succ[q]]) {
+                stk[ns++] = f->succ[q];
+            }
+        }
+    }
+    free(seen);
+    free(stk);
+    return rc;
 }
 
 int ico_frames_reads_above(IcoFrameFn *f, uint32_t at)

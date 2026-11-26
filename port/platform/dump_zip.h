@@ -50,7 +50,7 @@ int ico_zip_move_file(const char *zip_path, const char *path, char *why, size_t 
    the frame so rd_replay_tool takes it) and, when it can be read, log_path
    under its own name. The same result as ico_loss_dump_zip (0 both, 1 the
    entries alone, -1 nothing written); no file is deleted. */
-#define ICO_ZIP_MEM_MAX 4
+#define ICO_ZIP_MEM_MAX 6 /* ICO_LOSS_DUMP_FILES_MAX: the loss dump's files */
 
 typedef struct IcoZipMem {
     const char *name;
@@ -83,6 +83,15 @@ int ico_zip_add_bundle(const char *zip_path, const char *const *paths, int n, co
 #define ICO_LOSS_DUMP_FILES 2
 int ico_loss_dump_zip(const char *zip_path, const char *lost_path, const char *before_path,
                       const char *log_path, int stored, char *why, size_t why_size);
+/* The same with the files paths[0..n) (n at most ICO_LOSS_DUMP_FILES_MAX):
+   the game's frames first when there are any (the next start's loss bisect
+   takes the first .rddump), then the start-up checks' frame copies
+   (.rdtest: no bisect replays them) and the app's own system log lines
+   (window_loss.c, docs/port/CRASH_LOGS.md); the loose files deleted after
+   a 0 or 1 */
+#define ICO_LOSS_DUMP_FILES_MAX 6
+int ico_loss_dump_zip_files(const char *zip_path, const char *const *paths, int n,
+                            const char *log_path, int stored, char *why, size_t why_size);
 /* dir/loss-<stamp>.zip into out; 0, or -1 when it does not fit */
 int ico_loss_dump_path(char *out, size_t size, const char *dir, const char *stamp);
 /* Deletes the oldest loss-*.zip files in dir until keep remain (a device

@@ -135,7 +135,6 @@ void rd__fps_init(void)
     const char *ver = getenv("ICO_FASTPS_VERSION");
     snprintf(s_f.version, sizeof(s_f.version), "%.*s", 63,
              ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-    const char *block = getenv("ICO_FASTPS_BLOCK");
     s_f.held = false;
     s_f.forced = false;
     s_f.state = F_HELD;
@@ -155,11 +154,6 @@ void rd__fps_init(void)
     const long lost = row != NULL ? strtol(row, NULL, 10) : 0;
     if (s_runOff[0] != '\0') {
         setOff(s_runOff);
-    } else if (block != NULL && block[0] != '\0') {
-        char why[320];
-        snprintf(why, sizeof(why), "on this install (%.280s)", block);
-        setOff(why);
-        rd__log("fast pixel build: off %s", s_f.why);
     } else if (env != NULL && strcmp(env, "0") == 0) {
         setOff("ICO_RD_VU_FASTPS=0");
     } else if (lost > 0) {

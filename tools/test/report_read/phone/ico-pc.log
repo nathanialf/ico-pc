@@ -1,0 +1,36 @@
+ico_pc: start: the log is open; next the settings, the game data and the window
+ico_pc: started 2026-11-25 21:17:18 in /storage/emulated/0/Android/data/com.defnf.icopc/files
+ico_pc: version v0.11.16 (commit v0.11.15-68-g7164bbdf4e)
+ico_pc: the previous run ended: it was closed from the recent apps list or with Force stop (or updated, before Android 14) (Android's record: REASON_USER_REQUESTED (10), status 0, in the background (importance 400)); it was at play: stage 3, Main tick 10072 (since 346.8 s)
+ico_pc: the previous run: version: v0.11.15 (commit v0.11.14-94-g5396fcfcd2)
+ico_pc: the previous run: pid: 1002
+ico_pc: the previous run: phase: play: stage 3, Main tick 10072 (since 346.8 s); start-up set sized by the memory fall: every family fits
+ico_pc: the previous run: end: none written: the run ended without a word (no clean end, crash, device loss or watchdog end was written; the fields above are its last write, 410.8 s after its start)
+ico_pc: the previous run: zero-area cull: was on when it ended (Android: closed from the recent apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end: tried again
+ico_pc: the previous run: discard-free twins: were on when it ended (Android: closed from the recent apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end: tried again
+window: Graphics API vulkan (automatic)
+video: Custom preset: resolution 1x, aspect 16:9, texture filter original, half height, framerate original, motion blur off, glow off
+window: display refresh: 60.00 Hz, 1612x720 "1" (run time 0.0 s, 0 changes this run)
+window: device: Android 14 (API 34), a test phone (fixture)
+rhi_vk: Mali-G52 MC2 (Vulkan 1.1.177; device 13b5:74021000; driver Mali-G52 MC2 v1.r32p1, version 32.1.0); index values up to 4294967295 (full 32-bit range offered); render passes legacy; sync timeline
+window: start: the blend and VU pre-pass self-tests
+ico_pc: heartbeat 8.0 s |  | on CPU: host loop | ready 0, waiting 0 | switches 0 | progress 0
+rd: VU index compaction: on: passed its own start-up test (the Mali-G52, its own start-up test passed (the lists written by the CPU first))
+rd: VU pre-pass: on (self-test: prelit, lit, skin, the tick cameras and particles byte for byte over 4 replays in both frame slots) on SCENE 512x512
+rd: VU zero-area cull: trying it: vu_tri_rule_zero_batch_compute_pre_cs made (1 module; its one pipeline with the self-test's, at the start)
+rd: VU zero-area cull: on (self-test: 20 of 62 triangle slots culled as the CPU answers, pictures byte for byte) on SCENE 512x512 at 512x512 texels in 551.4 ms
+rd: discard-free twins: trying them: vu_ps_nodual_nd and vu_texa_ps_nodual_nd made (2 modules; their pipelines with the self-test's, then in the background as passes ask for them)
+rd: GPU clock: replay 28: its first stamp not placed on the CPU's clock (no calibrated clocks, no wait); 14 of 21 recorded stamps came back unwritten
+rd: VU index compaction: off for the run (in play: replay 28, frame 0, 14 of its recorded stamps unwritten after its work was signalled finished, with it on): the next picture without it
+rd: A/B: every trial stopped for the run (the GPU's own sign of a reset: a hang): each attempt at its off arm from here (zero-area cull, discard-free twins, fast pixel build, one-pass blend)
+rhi_vk: vkDeviceWaitIdle(g_vkr.device) failed (VkResult -4) at vk_cmd.c:646
+rhi_vk: device lost
+rhi_vk: loss report: the last 8 submissions (sync timeline; the GPU reached 92; no wait failed):
+rhi_vk:   submission 92: replay 30, frame 0, 1 command list, finished
+rd: discard-free twins: off for the run (self-test: its plain case drew nothing: not tested; its 3 pipelines released) on SCENE 512x512 at 512x512 texels in 1030.0 ms
+rd: fast pixel build: trying it: vu_ps_nodual_fast and vu_ps_nodual_fast_nd made (2 modules)
+rd: fast pixel build: off for the run (self-test: the device failed in the replays with it; its 0 pipelines released) on SCENE 512x512 at 512x512 texels in 2.2 ms
+window: start: the blend and VU pre-pass self-tests took 8893 ms; the start-up screen drawn
+ico_pc: heartbeat 10.0 s |  | on CPU: host loop | ready 0, waiting 0 | switches 0 | progress 0 | pipelines 2 of 550
+window: the graphics device was lost; quitting
+window: loss dump: no lost frame could be named (the backend names no submission and the renderer holds 0 frames)

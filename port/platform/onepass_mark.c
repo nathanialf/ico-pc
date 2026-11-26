@@ -4,12 +4,8 @@
  * are vu_zero_mark.c's).
  *
  *   ico_pc: the previous run: one-pass blend: was being tried when it
- *     ended (a crash): off on this install until the version changes
- *     (blocked v0.11.16)
- *   ico_pc: the previous run: one-pass blend: was on, its first
- *     pictures being counted, when it ended (Android: closed from the recent
- *     apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a
- *     bad end: tried again
+ *     ended (a crash) (v0.11.17 (commit ...)): a record of that run, not a
+ *     gate: tried again
  */
 #include "onepass_mark.h"
 
@@ -72,25 +68,14 @@ void onepass_mark_decide_beside(const char *mark, int endKind, const char *endWo
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    const int bad = vu_zero_mark_blocks_beside(stage, endKind, cullStage);
-    const char *clip = "";
-    if (!bad && vu_zero_mark_blocks(stage, endKind)) {
-        snprintf(line, lineSize, "%s%s: %s being tried then (%s): tried again%s", kHead, what,
-                 vu_zero_mark_beside_who("the zero-area cull was"),
-                 strstr(vu_zero_mark_beside_who(""), "twins") != NULL ? "their mark" : "its mark",
-                 clip);
-    } else if (bad && vu_zero_mark_same_version(mv, v)) {
-        snprintf(out, outSize, "blocked %s", v);
-        snprintf(line, lineSize,
-                 "%s%s: off on this install until the version changes (blocked %s)%s", kHead, what,
-                 v, clip);
-        *block = 1;
-    } else if (bad) {
-        /* an update since: the block was the version that ran then */
-        snprintf(line, lineSize, "%s%s in %s, this is %s: tried again%s", kHead, what, mv, v, clip);
-    } else {
-        snprintf(line, lineSize, "%s%s: no sign of a bad end: tried again%s", kHead, what, clip);
-    }
+    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+       the attempt is tried again whatever its stage, version or end; the file
+       is removed, as every release since the marks shipped did, and the
+       renderer writes it again while it tries the attempt) */
+    (void)endKind;
+    (void)outSize;
+    (void)cullStage;
+    snprintf(line, lineSize, "%s%s (%s): " VU_ZERO_MARK_RECORD, kHead, what, mv);
 }
 
 static void exportEnv(const char *name, const char *value)
@@ -187,7 +172,6 @@ int onepass_mark_step(const char *activityPath, const char *version, int exitRea
     }
     exportEnv("ICO_ONEPASS_MARK", path);
     exportEnv("ICO_ONEPASS_VERSION", version != NULL && version[0] != '\0' ? version : NULL);
-    exportEnv("ICO_ONEPASS_BLOCK", block ? line + strlen(kHead) : NULL);
     return block;
 }
 

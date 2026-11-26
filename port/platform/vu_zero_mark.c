@@ -2,15 +2,9 @@
  * port/platform/vu_zero_mark.c: the zero-area cull's mark on the install
  * (vu_zero_mark.h says what and why).
  *
- *   ico_pc: the previous run: zero-area cull: was being tried when it ended
- *     (no end written and no record from Android): off on this install
- *     until the version changes (blocked v0.11.14)
- *   ico_pc: the previous run: zero-area cull: was on, its first pictures
- *     being counted, when it ended (Android: closed from the recent apps
- *     list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end:
- *     tried again
- *   ico_pc: the previous run: zero-area cull: was on when it ended (a
- *     crash) in v0.11.14, this is v0.11.15: tried again
+ *   ico_pc: the previous run: zero-area cull: was being tried when it
+ *     ended (no end written and no record from Android) (v0.11.17 (commit
+ *     ...)): a record of that run, not a gate: tried again
  */
 #include "vu_zero_mark.h"
 
@@ -120,15 +114,6 @@ int vu_zero_mark_blocks(int stage, int endKind)
     }
 }
 
-int vu_zero_mark_blocks_beside(int stage, int endKind, int otherStage)
-{
-    if ((stage == VU_ZERO_STAGE_COUNTING || stage == VU_ZERO_STAGE_ON) &&
-        otherStage == VU_ZERO_STAGE_TRYING) {
-        return 0; /* the other attempt was trying at that end: its end */
-    }
-    return vu_zero_mark_blocks(stage, endKind);
-}
-
 void vu_zero_mark_end_words(int endKind, int exitReason, int exitStatus, char *out, size_t size)
 {
     const char *name = exit_info_reason_name(exitReason);
@@ -214,17 +199,6 @@ int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize)
     return VU_ZERO_STAGE_UNREAD;
 }
 
-int vu_zero_mark_same_version(const char *markVersion, const char *version)
-{
-    const char *a = markVersion != NULL ? markVersion : "";
-    const char *b = version != NULL ? version : "";
-    size_t i = 0;
-    while (i < VU_ZERO_MARK_VERSION_CHARS && a[i] != '\0' && a[i] == b[i]) {
-        i++;
-    }
-    return i == VU_ZERO_MARK_VERSION_CHARS || (a[i] == '\0' && b[i] == '\0');
-}
-
 void vu_zero_mark_decide(const char *mark, int endKind, const char *endWords, const char *version,
                          char *out, size_t outSize, char *line, size_t lineSize, int *block)
 {
@@ -268,28 +242,15 @@ void vu_zero_mark_decide_beside(const char *mark, int endKind, const char *endWo
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    const int bad = vu_zero_mark_blocks_beside(stage, endKind, otherStage);
-    if (!bad && vu_zero_mark_blocks(stage, endKind)) {
-        snprintf(line, lineSize,
-                 "the previous run: zero-area cull: %s: %s being tried then (%s): tried again",
-                 what, vu_zero_mark_beside_who("the discard-free twins were"),
-                 vu_zero_mark_beside_who(NULL) != NULL ? "its mark" : "their mark");
-    } else if (bad && vu_zero_mark_same_version(mv, v)) {
-        snprintf(out, outSize, "blocked %s", v);
-        snprintf(line, lineSize,
-                 "the previous run: zero-area cull: %s: off on this install until the version "
-                 "changes (blocked %s)",
-                 what, v);
-        *block = 1;
-    } else if (bad) {
-        /* an update since: the block was the version that ran then */
-        snprintf(line, lineSize,
-                 "the previous run: zero-area cull: %s in %s, this is %s: tried again", what, mv,
-                 v);
-    } else {
-        snprintf(line, lineSize,
-                 "the previous run: zero-area cull: %s: no sign of a bad end: tried again", what);
-    }
+    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+       the attempt is tried again whatever its stage, version or end; the file
+       is removed, as every release since the marks shipped did, and the
+       renderer writes it again while it tries the attempt) */
+    (void)endKind;
+    (void)outSize;
+    (void)otherStage;
+    snprintf(line, lineSize, "the previous run: zero-area cull: %s (%s): " VU_ZERO_MARK_RECORD,
+             what, mv);
 }
 
 static void exportEnv(const char *name, const char *value)
@@ -481,8 +442,6 @@ int vu_zero_mark_step(const char *activityPath, const char *version, int exitRea
     }
     exportEnv("ICO_VU_ZERO_MARK", path);
     exportEnv("ICO_VU_ZERO_VERSION", version != NULL && version[0] != '\0' ? version : NULL);
-    exportEnv("ICO_VU_ZERO_BLOCK",
-              block ? line + strlen("the previous run: zero-area cull: ") : NULL);
     return block;
 }
 

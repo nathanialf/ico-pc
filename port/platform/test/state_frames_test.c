@@ -328,13 +328,15 @@ static void test_unwind(void)
         s_regs[ICO_FRC_X29] = sp0;
         s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_BAD + 20;
         s_regs[ICO_FRC_SP] = sp0;
+        /* (a call with the frame popped now refuses the whole function,
+           ICO_FR_CALLPOP: the unwinder's check at the paused call is implied) */
         CHECK(unwind(fr, &n, why, sizeof why) == -1 &&
-                  strstr(why, "not at its frame's stack pointer at its call +0x10") != NULL,
+                  strstr(why, "it calls with its frame not set (popped)") != NULL,
               "a call with the frame popped: %s", why);
-        /* the same chain from the call with its frame set: followed */
         s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_BAD + 12;
-        CHECK(unwind(fr, &n, why, sizeof why) == 0 && n == 2, "the call with its frame set: %s",
-              why);
+        CHECK(unwind(fr, &n, why, sizeof why) == -1 &&
+                  strstr(why, "it calls with its frame not set (popped)") != NULL,
+              "paused at its call with the frame set, the function still refused: %s", why);
         /* f_rec: its record 0x10 below its stack pointer, a chain readable
            there: refused */
         put(sp0 - 0x10, sp_e);
@@ -624,11 +626,118 @@ static void test_dead(void)
     printf("state_frames: a frame's words nothing reads\n");
 }
 
+/* the form for leaving a word (ico_frames_quiet_after): each clause, an
+   instruction of it after the paused call kept, one outside it refusing at
+   its word; and the refusals ico_frames_fn_init adds for it */
+static void test_form(void)
+{
+    const uint32_t base[] = {
+        STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP, BL_FAR, 0xD503201Fu,
+        LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+
+    const struct {
+        uint32_t w;
+        int quiet;
+        const char *what;
+    } c[] = {
+        {0xD503201Fu, 1, "1: NOP"},
+        {0xD503245Fu, 1, "1: BTI"},
+        {0x54000020u, 1, "2: a B.cond inside"},
+        {LDR_X(9, 31, 8), 1, "4: a load through sp inside the frame"},
+        {STR_X(9, 31, 0x18), 1, "4: a store through sp inside the frame"},
+        {LDR_X(9, 31, 0x20), 0, "4: a load through sp above the CFA"},
+        {LDR_X(9, 29, 0x20), 0, "4: a load through x29 above the CFA"},
+        {LDR_X(9, 1, 0), 1, "5: a load through another register"},
+        {0xF8626829u, 1, "5: a register-offset load through another register"},
+        {ADD_X(9, 1, 1), 1, "6: data processing"},
+        {ADD_X(9, 31, 0), 0, "6: sp read (mov x9, sp)"},
+        {MOV_X(9, 29), 0, "6: x29 read (mov x9, x29)"},
+        {BL_FAR, 0, "a call (BL)"},
+        {BLR_X8, 0, "a call (BLR)"},
+        {0xD4000001u, 0, "an exception word (SVC)"},
+        {0xD53BD049u, 0, "a system word (MRS)"},
+        {0xC85F7C29u, 0, "an exclusive load (LDXR)"},
+    };
+
+    uint32_t ws[8];
+    IcoFrameFn f;
+    size_t i, at = 9;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        memcpy(ws, base, sizeof ws);
+        ws[4] = c[i].w;
+        CHECK(ico_frames_fn_init(&f, ws, 8) == 0 && f.err == 0, "%s: followed (%d)", c[i].what,
+              f.err);
+        CHECK(ico_frames_quiet_after(&f, 3, &at) == c[i].quiet && (c[i].quiet || at == 4),
+              "%s: %s the form (at %zu)", c[i].what, c[i].quiet ? "inside" : "outside", at);
+        ico_frames_fn_free(&f);
+    }
+    /* 2: a branch out (a tail call, the frame popped): outside */
+    memcpy(ws, base, sizeof ws);
+    ws[7] = 0x14000400u; /* b +0x1000 */
+    CHECK(ico_frames_fn_init(&f, ws, 8) == 0 && f.err == 0 &&
+              ico_frames_quiet_after(&f, 3, &at) == 0 && at == 7,
+          "a tail call after the resume: outside the form at %zu", at);
+    ico_frames_fn_free(&f);
+    /* the frame's address passed to the paused call: outside, at once */
+    {
+        const uint32_t e[] = {
+            STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP, ADD_X(0, 31, 8), BL_FAR,
+            LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+
+        CHECK(ico_frames_fn_init(&f, e, 8) == 0 && f.err == 0 &&
+                  ico_frames_quiet_after(&f, 4, &at) == 0,
+              "an escaped frame: outside the form");
+        ico_frames_fn_free(&f);
+    }
+    /* ico_frames_fn_init's refusals for the form */
+    {
+        const uint32_t setupst[] = {STP_PRE(29, 30, -0x10),
+                                    MOV_FP,
+                                    0xF81F0FE8u /* str x8, [sp, #-0x10]! */,
+                                    BL_FAR,
+                                    ADD_SP(0x10),
+                                    LDP_POST(29, 30, 0x10),
+                                    RET};
+        const uint32_t fpreach[] = {STP_PRE(29, 30, -0x20),
+                                    MOV_FP,
+                                    BL_FAR,
+                                    LDP_POST(29, 30, 0x20),
+                                    0xF85F03A9u /* ldur x9, [x29, #-0x10] */,
+                                    RET};
+        const uint32_t callpop[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR,
+                                    LDP_POST(29, 30, 0x10), BL_FAR, RET};
+        const uint32_t unreached[] = {
+            STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, LDP_POST(29, 30, 0x10), RET,
+            LDR_X(9, 31, 0),        RET};
+
+        const struct {
+            const uint32_t *ws;
+            size_t n;
+            int err;
+            size_t at;
+            const char *what;
+        } r[] = {{setupst, 7, ICO_FR_SETUPST, 2, "a setup word storing no save"},
+                 {fpreach, 6, ICO_FR_FP, 4, "an access through x29 after its reload"},
+                 {callpop, 6, ICO_FR_CALLPOP, 4, "a call with the frame popped"},
+                 {unreached, 7, ICO_FR_UNREACHED, 5, "an unreached word (a landing pad)"}};
+
+        for (i = 0; i < sizeof r / sizeof r[0]; i++) {
+            CHECK(ico_frames_fn_init(&f, r[i].ws, r[i].n) == 0 && f.err == r[i].err &&
+                      f.at == r[i].at,
+                  "%s: error %d at %zu, want %d at %zu", r[i].what, f.err, f.at, r[i].err, r[i].at);
+            ico_frames_fn_free(&f);
+        }
+    }
+    printf("state_frames: the form for leaving a word, clause by clause\n");
+}
+
 int main(void)
 {
     test_unwind();
     test_refusals();
     test_sources();
     test_dead();
+    test_form();
     return ico_check_summary("state_frames");
 }

@@ -12,7 +12,9 @@
  * so do exit-info.txt and the newest exit trace (exit_info.h, issue 215),
  * with the verdict line in report.txt's head; the scene ledger's text
  * (ico_report_set_ledger, issue 221) goes in as scene-ledger.txt byte for
- * byte, and a report with no ledger set has no such entry; issue 179's
+ * byte, and a report with no ledger set has no such entry; the game
+ * journal's text (ico_report_set_journal) goes in as game-journal.txt the
+ * same way, and a report with none set has none; issue 179's
  * mark files (vu-zero-mark.txt, ahead-mark.txt, nodiscard-mark.txt) go in
  * byte for byte when they are there, and one not there has no entry.
  * argv[1]: a folder the test may write in (the build folder).
@@ -52,6 +54,16 @@ static const char kLedger[] = "The scene ledger: ...\n\nscene ledger: stage 40 (
 static size_t fakeLedger(char *out, size_t cap)
 {
     snprintf(out, cap, "%s", kLedger);
+    return strlen(out);
+}
+
+/* the game journal's text as ico_journal_report_text would hand it */
+static const char kJournal[] =
+    "ICO PC game journal ...\n\ngame: capture: tick 1006, stage 4; 1, ...\n";
+
+static size_t fakeJournal(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", kJournal);
     return strlen(out);
 }
 
@@ -147,6 +159,7 @@ int main(int argc, char **argv)
 
     ico_report_set_paths(dir, dir, dir, NULL);
     ico_report_set_ledger(fakeLedger);
+    ico_report_set_journal(fakeJournal);
     memset(&in, 0, sizeof in);
     in.what = "the test";
     in.summary = "";
@@ -192,6 +205,9 @@ int main(int argc, char **argv)
         /* the scene ledger's text, byte for byte */
         CHECK(
             entry(&z, "scene-ledger.txt", (const unsigned char *)kLedger, sizeof kLedger - 1, &st));
+        /* the game journal's text, byte for byte */
+        CHECK(entry(&z, "game-journal.txt", (const unsigned char *)kJournal, sizeof kJournal - 1,
+                    &st));
         /* the marks there, byte for byte; the one not there, no entry */
         CHECK(entry(&z, "vu-zero-mark.txt", (const unsigned char *)kZeroMark, sizeof kZeroMark - 1,
                     &st));
@@ -243,7 +259,8 @@ int main(int argc, char **argv)
         /* the trace stays on disc: the report takes it only when named */
     }
     ico_report_set_exit_info("", "");
-    ico_report_set_ledger(NULL); /* the next report has no scene-ledger.txt */
+    ico_report_set_ledger(NULL);  /* the next report has no scene-ledger.txt */
+    ico_report_set_journal(NULL); /* nor game-journal.txt */
 
     /* the log's key lines: the picture-health report's line first (issue
        179: a reporter's zip says at its top that the picture came back
@@ -274,6 +291,7 @@ int main(int argc, char **argv)
         CHECK(mz_zip_reader_locate_file(&z, "exit-info.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "exit-trace-1794862215000.pb", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "scene-ledger.txt", NULL, 0) < 0);
+        CHECK(mz_zip_reader_locate_file(&z, "game-journal.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "vu-zero-mark.txt", NULL, 0) < 0);
         CHECK(mz_zip_reader_locate_file(&z, "ahead-mark.txt", NULL, 0) < 0);
         size_t got = 0;

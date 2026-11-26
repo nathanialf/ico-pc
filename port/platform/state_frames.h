@@ -117,8 +117,11 @@ enum {
     ICO_FR_SPJOIN,   /* sp differs between two paths, or a branch by register is unclear */
     ICO_FR_SAVEOVER, /* a store covers its frame record or a save slot */
     ICO_FR_FP, /* x29 set other than from sp at its entry, or written after it but by a reload of its record */
-    ICO_FR_ALIGN, /* its frame is empty or not a multiple of 16 bytes */
-    ICO_FR_OUT,   /* a branch leaves it with its frame set (a cold part, not a tail call) */
+    ICO_FR_ALIGN,   /* its frame is empty or not a multiple of 16 bytes */
+    ICO_FR_OUT,     /* a branch leaves it with its frame set (a cold part, not a tail call) */
+    ICO_FR_CALLPOP, /* a call made with its frame not at its size (popped) */
+    ICO_FR_SETUPST, /* a setup word stores a register that is not the save or record it sets up */
+    ICO_FR_UNREACHED, /* a word its branches do not reach (a C++ landing pad, entered by the unwinder) */
     ICO_FR_NOMEM
 };
 
@@ -173,6 +176,33 @@ typedef struct IcoRegSrc {
    xzr). */
 int ico_frames_reg_sources(const IcoFrameFn *f, size_t k, unsigned reg, IcoRegSrc *out, size_t cap,
                            unsigned *excluded);
+
+/* The form a function must have for a word of its frame, or of its caller's
+   frame, to be left as it was (state_xbuild.c): from word k + 1 (its paused
+   call's return) on, every word it can reach is one of these, checked word
+   by word, the first other one refusing:
+     1. NOP or BTI;
+     2. a B, B.cond, CBZ or TBZ to a word inside the function;
+     3. RET;
+     4. a load or store with an immediate offset through sp, or through x29
+        (never after x29's reload: ico_frames_fn_init refuses that), whose
+        bytes lie inside the frame as it is set at that word (between sp and
+        the CFA), moving sp only up (an epilogue's pop);
+     5. a load or store with an immediate or register offset through any
+        other register;
+     6. data processing (immediate, register, SIMD and floating point) that
+        neither reads nor writes sp or x29, or an ADD/SUB of sp from sp or
+        x29 that moves sp up (the epilogue);
+   and the function's frame address never leaves it (no register made from
+   sp or x29 is stored, passed or used as a base; no access of its frame at
+   an offset not known).  Everything else refuses: a call (BL, BLR), a
+   branch out of the function (a tail call), BR, an exception or system
+   word, a PAC hint, an exclusive, ordered or atomic access, an access of
+   the stack outside the frame.  So once resumed the function runs only its
+   own code and reaches only its own frame and memory through other
+   registers.  1 when it has the form (*at 0), 0 (*at the first word that
+   is not), -1 no memory.  tools/code_hash_a64.py fr_quiet_after. */
+int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at);
 
 /* the frame word at CFA - off is dead (above): 1, 0, or -1 (no memory).
    Only the function's own reads: its callee's are ico_frames_reads_above's. */
