@@ -69,6 +69,7 @@ target_sources(ico_platform PRIVATE
     state_reloc.c
     state_syms.c
     state_legacy.c
+    state_held.c
     state_xbuild.c
     sys_cell.c
     thermal_read.c

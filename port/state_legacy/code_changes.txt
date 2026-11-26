@@ -13,5 +13,11 @@
 #
 #   changed <table> <function> <its new hash, as the gate prints it>
 #
+# The port's functions a paused game thread can sit in (on the yield chain,
+# reached from a game function, minicoro's start or a function whose address
+# the code takes) are gated the same way, but no source change explains one:
+# every port change to such a function on purpose needs its line here, the
+# release's states paused inside it then taking the checkpoint path.
+#
 # The lines of a table stop counting once a newer release's table is the
 # newest (the gate compares with that one).

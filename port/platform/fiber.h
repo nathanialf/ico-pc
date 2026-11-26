@@ -156,6 +156,8 @@ int ico_fiber_image_rewritten(const IcoFiberImage *img, size_t *off, size_t *n);
    state_frames.h): 0 and *off, or -1 on another architecture or when the
    image is not of this pool's layout. */
 int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off);
+/* their size (22 words; fiber.c asserts it against _mco_ctxbuf) */
+#define ICO_FIBER_IMAGE_REGS_BYTES 176u
 /* Commits the free slot `slot` and puts `in` back into it, moved by `r`
    (above): in->slot must be `slot`, the layout this build's, r's POOL
    range the saving process's pool (in->slot_base inside it, even when the

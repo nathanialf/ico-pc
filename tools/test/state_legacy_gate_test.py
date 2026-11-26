@@ -9,7 +9,11 @@ list, or when port/state_legacy/code_changes.txt (a copy under $TMPDIR) records 
 its new hash; a change of the function that can hold no frame is not gated; the indirect
 caller is gated; the new library holding the linker's erratum 843419 patch site where the
 release had the load (the bird's case, v0.11.16-rc8) passes, as rules 3 hash it as the
-load, while rules 2 count the branch. The files are written under $TMPDIR."""
+load, while rules 2 count the branch. A port function a game function calls that yields (pWait)
+is gated too: changed, it fails naming it; recorded in code_changes.txt, it passes. A port
+function that ends in a call right before one whose address the code takes (pEnd before pNext,
+ico_fiber_slot_restore before slot_dealloc) is only noted when it changes. The files are written
+under $TMPDIR."""
 import gzip
 import os
 import shutil
@@ -29,7 +33,8 @@ TEXT_LO, TEXT_HI = 0x1000, 0x4000
 FUNCS = [("ico_fiber_yield", 0x1000, None), ("gYield", 0x1ff0, "act_bird.c"),
          ("gIndirect", 0x2400, "camera-root.c"), ("gLeaf", 0x2800, "camera-root.c"),
          ("pPort", 0x2c00, None), ("gRep", 0x3000, "camera-root.c"), ("gRep", 0x3200, "camera-root.c"),
-         ("pTail", 0x3600, None)]
+         ("pTail", 0x3600, None), ("pWait", 0x3880, None), ("gCall", 0x3900, "camera-root.c"),
+         ("pEnd", 0x39f8, None), ("pNext", 0x3a00, None), ("pTake", 0x3a80, None)]
 STUB = 0x3800
 
 
@@ -57,6 +62,14 @@ def library(patch=False, change=None):
         # a static of one name in two places (thStart's case): both yield
         "gRep": ins(0xA9BF7BFD, 0x910003FD, None, 0xF9400420, 0xA8C17BFD, 0xD65F03C0),
         "pTail": ins(0xD65F03C0),
+        # a port wait a game function calls: it yields
+        "pWait": ins(0xA9BF7BFD, 0x910003FD, None, 0xF9400420, 0xA8C17BFD, 0xD65F03C0),
+        "gCall": ins(0xA9BF7BFD, 0x910003FD, b_to(0x3908, 0x3880, link=True), 0xA8C17BFD, 0xD65F03C0),
+        # ends in a call (of gLeaf), right before pNext, whose address pTake takes
+        "pEnd": ins(0xAA0103E0, b_to(0x39fc, 0x2800, link=True)),
+        "pNext": ins(0xD65F03C0),
+        "pTake": ins(0x10000000 | (((0x3a00 - 0x3a80) & 3) << 29) | ((((0x3a00 - 0x3a80) >> 2) & 0x7FFFF) << 5),
+                     0xD65F03C0),
     }
     for i, (name, at, _) in enumerate(FUNCS):
         ws = list(code[name])
@@ -80,6 +93,7 @@ def library(patch=False, change=None):
 def syms():
     lines = ["%016x T %s" % (at, name) for name, at, _ in FUNCS]
     lines.append("0000000000001000 T ico_diag_init")
+    lines.append("%016x t __CortexA53843419_%x" % (STUB, STUB))  # lld names its patch stubs
     lines.append("section %016x %06x AX .text" % (TEXT_LO, TEXT_HI - TEXT_LO))
     return "\n".join(lines) + "\n"
 
@@ -139,7 +153,8 @@ def main():
         if len(files) != 2:
             sys.exit("state_legacy_gate_test: the game sources act_bird.c and camera-root.c are not in ico2/")
         rc, out = gate(tmp, root, rel)
-        if rc != 0 or "4 game functions that can hold a paused frame, 0 differ" not in out:
+        if (rc != 0 or "5 game functions that can hold a paused frame, 0 differ" not in out or
+                "2 port functions a paused game thread can sit in, 0 differ" not in out):
             bad.append("the same code: exit %d: %s" % (rc, out))
         # gYield's ldr x0, [x9] -> [x9, #8]: a real change, its file unchanged
         changed = library(change=("gYield", 6, 0xF9400520))
@@ -172,6 +187,23 @@ def main():
         rc, out = gate(tmp, root, library(change=("gLeaf", 0, 0xF9400820)))
         if rc != 0:
             bad.append("a changed function that can hold no frame: exit %d: %s" % (rc, out))
+        # a port function a paused game thread can sit in: gated, recorded
+        changed = library(change=("pWait", 3, 0xF9400820))
+        rc, out = gate(tmp, root, changed)
+        if rc == 0 or "FAIL the port's pWait" not in out or "1 unrecorded" not in out:
+            bad.append("a changed port wait: exit %d: %s" % (rc, out))
+        new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
+                                                                   if l.startswith("section ")], changed, 3)
+               if h[0] == 0x3880][0][2]
+        write(os.path.join(root, "code_changes.txt"), "changed v9.9.9-android pWait %016x\n" % new)
+        rc, out = gate(tmp, root, changed)
+        if rc != 0 or "recorded in code_changes.txt: the port's pWait" not in out:
+            bad.append("a changed port wait, recorded: exit %d: %s" % (rc, out))
+        os.remove(os.path.join(root, "code_changes.txt"))
+        # a function before a pointer's target, ending in a call: noted, not failed
+        rc, out = gate(tmp, root, library(change=("pEnd", 0, 0xD503201F)))
+        if rc != 0 or "through a function pointer (the load reads the state's bytes for it): pEnd" not in out:
+            bad.append("a changed function before a pointer's target: exit %d: %s" % (rc, out))
         # the linker's patch site: rules 3 hash it as the load (the gate passes), rules 2 do not
         patched = library(patch=True)
         rc, out = gate(tmp, root, patched)

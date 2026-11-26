@@ -583,11 +583,13 @@ def plt_names(so):
     return out
 
 
-def frame_holders(units, so, loads):
+def frame_holders(units, so, loads, indirect=True):
     """the units' names that can hold a paused frame: ico_fiber_yield, every unit with an
     indirect call (BLR, BLRAA...), and every unit that reaches one by BL or B (the library's own
     words: a call through the PLT by the symbol it binds, through a linker thunk by the thunk's
-    target; a call through a pointer to a function that yields is the indirect call's)"""
+    target; a call through a pointer to a function that yields is the indirect call's).
+    indirect False: the yield chain alone (ico_fiber_yield and the units that reach it by BL or
+    B), the port's units a paused thread sits in (port_positions)"""
     starts = [a for a, _, _ in units]
     import bisect
     plt = plt_names(so)
@@ -597,7 +599,8 @@ def frame_holders(units, so, loads):
         for k in range(len(c) // 4):
             w = code_hash_a64.rd32(c, 4 * k)
             if w & 0xFE000000 == 0xD6000000 and (w >> 21) & 3 == 1:
-                seeds.add(nm)
+                if indirect:
+                    seeds.add(nm)
             elif w & 0x7C000000 == 0x14000000:
                 t = a + 4 * k + code_hash_a64.sext(w & 0x3FFFFFF, 26) * 4
                 if a <= t < e:
@@ -619,6 +622,92 @@ def frame_holders(units, so, loads):
                 seen.add(c)
                 work.append(c)
     return seen
+
+
+def port_positions(units, so, loads, game):
+    """the port's units a paused game thread can sit in: on the yield chain (frame_holders,
+    indirect False) and reached by BL or B through the library's units from a game function,
+    from minicoro's start (_mco_main, fiber_main) or from a unit whose address the code takes
+    (ADR, or an ADRP and the ADD after it: a thread's entry, a callback) unless the next call
+    after it is SDL's or pthread_create (a host thread's entry or an SDL callback: never on a
+    game thread); the linker's thunks and erratum patch stubs (a branch, a load and a branch: no
+    frame) left out.  Also the units whose address the code takes (every one)."""
+    import bisect
+    chain = frame_holders(units, so, loads, indirect=False)
+    starts = [a for a, _, _ in units]
+    plt = plt_names(so)
+    by_start = {a: nm for a, _, nm in units}
+    sx = code_hash_a64.sext
+    callees, taken, host = {}, set(), set()
+
+    def host_entry(c, k, a):
+        """the next call within 12 words of word k is SDL's or pthread_create"""
+        for j in range(k + 1, min(k + 13, len(c) // 4)):
+            x = code_hash_a64.rd32(c, 4 * j)
+            if x & 0xFC000000 == 0x94000000:
+                t = a + 4 * j + sx(x & 0x3FFFFFF, 26) * 4
+                return plt.get(t, "").startswith(("SDL_", "pthread_create"))
+        return False
+
+    for a, e, nm in units:
+        c = va_bytes(so, loads, a, e)
+        n = len(c) // 4
+        for k in range(n):
+            w = code_hash_a64.rd32(c, 4 * k)
+            pc = a + 4 * k
+            if w & 0x7C000000 == 0x14000000:
+                t = pc + sx(w & 0x3FFFFFF, 26) * 4
+                if a <= t < e:
+                    continue
+                i = bisect.bisect_right(starts, t) - 1
+                if t in plt:
+                    callees.setdefault(nm, set()).add(plt[t])
+                elif i >= 0 and units[i][0] <= t < units[i][1]:
+                    callees.setdefault(nm, set()).add(
+                        re.sub(r"^__AArch64(ADRP|AbsLong)Thunk_", "", units[i][2]))
+            elif w & 0x9F000000 == 0x10000000:
+                t = pc + sx(((w >> 5) & 0x7FFFF) << 2 | (w >> 29) & 3, 21)
+                if t in by_start:
+                    taken.add(by_start[t])
+                    if host_entry(c, k, a):
+                        host.add(by_start[t])
+            elif w & 0x9F000000 == 0x90000000 and k + 1 < n:
+                x = code_hash_a64.rd32(c, 4 * k + 4)
+                if x & 0xFF800000 == 0x91000000 and (x >> 5) & 31 == w & 31:
+                    imm = (x >> 10) & 0xFFF
+                    t = ((pc & ~0xFFF) + (sx(((w >> 5) & 0x7FFFF) << 2 | (w >> 29) & 3, 21) << 12)
+                         + (imm << 12 if (x >> 22) & 1 else imm)) & ((1 << 64) - 1)
+                    if t in by_start:
+                        taken.add(by_start[t])
+                        if host_entry(c, k + 1, a):
+                            host.add(by_start[t])
+    roots = {"fiber_main", "_mco_main"} | set(game) | (taken - host)
+    seen, work = set(roots), list(roots)
+    while work:
+        for c in callees.get(work.pop(), ()):
+            if c not in seen:
+                seen.add(c)
+                work.append(c)
+    return ({nm for nm in seen if nm in chain and nm not in game and
+             not nm.startswith(("__AArch64", "__CortexA53843419_"))},
+            taken)
+
+
+def after_call_units(units, so, loads, taken):
+    """the units an earlier version's record may name as positions through a function pointer:
+    each ends in a call (BL, BLR) right before the next unit, whose address the code takes (the
+    save before this version read a fiber's minicoro func and dealloc_cb as the return address of
+    a call that does not return: ico_fiber_create_host before fiber_main, ico_fiber_slot_restore
+    before slot_dealloc).  The load settles them by the state's bytes (state_held.h)."""
+    out = set()
+    for i in range(len(units) - 1):
+        a, e, nm = units[i]
+        if e != units[i + 1][0] or units[i + 1][2] not in taken or e - a < 4:
+            continue
+        w = code_hash_a64.rd32(va_bytes(so, loads, e - 4, e), 0)
+        if w & 0xFC000000 == 0x94000000 or w & 0xFFFFFC1F == 0xD63F0000:
+            out.add(nm)
+    return out
 
 
 def recorded_changes(root, table):
@@ -691,6 +780,15 @@ def gate(a):
     game = game_functions(a.map, ROOT if a.git is None else a.git)
     holders = frame_holders(units, so, loads)
     want = {nm for nm in game if nm in holders and count.get(nm) == 1 and old_by.get(nm) is not None}
+    # the port's units a paused game thread can sit in (port_positions), and the ones an older
+    # record names through a function pointer (after_call_units: noted, the load settles them)
+    port, taken = port_positions(units, so, loads, game)
+    port_want = {nm for nm in port if count.get(nm) == 1 and old_by.get(nm) is not None}
+    for nm in sorted(nm for nm in port if count.get(nm, 0) > 1):
+        print("state_legacy_table: gate:   not compared: the port's %s (%d of that name here)" %
+              (nm, count[nm]))
+    after = {nm for nm in after_call_units(units, so, loads, taken)
+             if count.get(nm) == 1 and old_by.get(nm) is not None} - port_want
     # repeated names: compared by ordinal when both builds hold as many of them; else named
     rep_names = {nm for nm in game if nm in holders and count.get(nm, 0) > 1}
     rep_want = {nm for nm in rep_names if old_count.get(nm) == count[nm]}
@@ -707,7 +805,7 @@ def gate(a):
         seen[nm] = o + 1
         by_start[st] = "%s#%d" % (nm, o) if count[nm] > 1 else nm
     rep_keys = set()
-    for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, want | rep_want):
+    for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, want | rep_want | port_want | after):
         k = by_start[st]
         if "#" in k:
             if k.rsplit("#", 1)[0] not in rep_want or old_ord.get(k) is None:
@@ -746,6 +844,25 @@ def gate(a):
     for nm in bad:
         print("state_legacy_table: gate: FAIL %s (%s, unchanged since %s): hash %016x, the release's %016x" %
               (nm, game[nm], commit, now[nm], old_by[nm]))
+    port_differ = sorted(nm for nm in port_want if now[nm] != old_by[nm])
+    port_noted = [nm for nm in port_differ if rec.get(nm) == now[nm]]
+    port_bad = [nm for nm in port_differ if nm not in port_noted]
+    print("state_legacy_table: gate against %s: %d port functions a paused game thread can sit in, %d "
+          "differ (%d recorded in %s, %d unrecorded)" %
+          (name, len(port_want), len(port_differ), len(port_noted), CHANGES, len(port_bad)))
+    for nm in port_noted:
+        print("state_legacy_table: gate:   recorded in %s: the port's %s" % (CHANGES, nm))
+    for nm in port_bad:
+        print("state_legacy_table: gate: FAIL the port's %s: hash %016x, the release's %016x" %
+              (nm, now[nm], old_by[nm]))
+    for nm in sorted(nm for nm in after if now[nm] != old_by[nm]):
+        print("state_legacy_table: gate:   differs, named by older records through a function pointer "
+              "(the load reads the state's bytes for it): %s" % nm)
+    if port_bad:
+        print("state_legacy_table: gate: %s's states with a paused thread inside these port functions would go "
+              "to their checkpoint. If the change is on purpose, add a line 'changed %s <function> <hash>' "
+              "for each to port/state_legacy/%s, knowing those states then take the checkpoint path; else "
+              "keep the function's code as the release's." % (name, name, CHANGES))
     if bad:
         print("state_legacy_table: gate: %s's states saved inside these functions would go to their checkpoint "
               "for a change of the build, not of the game. Find what differs (code_hash_a64.py masks only what "
@@ -754,6 +871,7 @@ def gate(a):
               "rebuilt). Only when the game code changed on purpose (a compiler or flag change), add a line "
               "'changed %s <function> <hash>' for each to port/state_legacy/%s, knowing those states then "
               "take the checkpoint path." % (name, name, CHANGES))
+    if bad or port_bad:
         sys.exit(1)
 
 

@@ -311,6 +311,12 @@ void ico_xb_where(IcoXbRefs *r, const char *what);
    `fiber` 1 and up names the fiber (state_host.c: its slot + 1), 0 ends
    them (the page words, above). */
 void ico_xb_frames(IcoXbRefs *r, int fiber);
+/* The next scans of the fiber (ico_xb_frames) read its control page outside
+   its saved registers (1) or its registers and stack again (0; each
+   ico_xb_frames call resets it): such a word is named and strict as any,
+   but a unit's start there is a function pointer, never the return address
+   of a call that does not return (plan_pages' rule for a frame's word). */
+void ico_xb_frames_outside(IcoXbRefs *r, int outside);
 /* A registered block: its name, size, flags, address now and offset in
    its packed section (reg or audio, by the AUDIO flag). */
 void ico_xb_block(IcoXbRefs *r, const char *name, uint64_t size, unsigned flags, uint64_t addr,
@@ -367,6 +373,15 @@ typedef struct IcoXbFiber {
     uint32_t stack_off, stack_bytes;
 } IcoXbFiber;
 
+/* One region of a state's saved bytes as its file holds them (the arena,
+   the game's data and bss, the registry's blocks, the model tables, the
+   scheduler's table, the fibers' section), for state_held.h. */
+typedef struct IcoXbRegion {
+    const char *name;
+    const unsigned char *p;
+    size_t n;
+} IcoXbRegion;
+
 /* This process and the saving one's ranges (from the state's own record). */
 typedef struct IcoXbNow {
     IcoSymTab *tab; /* NULL: no symbol table here */
@@ -403,6 +418,12 @@ typedef struct IcoXbNow {
        so, IcoXbVerdict.want_fibers) */
     const IcoXbFiber *fibers;
     size_t n_fibers;
+    /* every other region of the state's saved bytes (NULL: not read; a check
+       that needs them says so, IcoXbVerdict.want_regions): a function that
+       differs here and that the record names as one a word points inside is
+       settled by them (state_held.h) */
+    const IcoXbRegion *regions;
+    size_t n_regions;
     /* the state is Android's (a state loads only on its own platform:
        state_host.c sets it from this build's tag).  Two readings are its
        alone, the owner's choice for his Android states and the only code
@@ -550,6 +571,18 @@ typedef struct IcoXbVerdict {
        bytes were not given (IcoXbNow.fibers): the caller reads them and
        checks again */
     int want_fibers;
+    /* a function that differs here was named as one a word points inside,
+       and the state's bytes were not given (IcoXbNow.regions and .fibers):
+       the caller reads them and checks again (state_held.h) */
+    int want_regions;
+    /* the first changed function that blocks it: where the state holds the
+       word that names it ("" none, or the bytes were not read) */
+    char held[256];
+    /* functions that differ here which the record named as positions, each
+       cleared by the state's bytes (state_held.h): their count, the first's
+       name and where its end word is held */
+    unsigned not_held;
+    char not_held_txt[256];
 } IcoXbVerdict;
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX

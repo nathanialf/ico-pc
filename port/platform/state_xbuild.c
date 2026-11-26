@@ -15,6 +15,7 @@
 
 #include "code_hash.h"
 #include "state_frames.h"
+#include "state_held.h"
 #include "state_registry.h"
 #include "xxh3.h"
 
@@ -129,7 +130,11 @@ typedef struct SnapPair {
 typedef struct FrameWord {
     uint64_t w;
     uint32_t fiber;
-    uint32_t kind; /* 0 in the code (a return address), 1 a page-aligned word outside it */
+    uint16_t kind; /* 0 in the code (a return address), 1 a page-aligned word outside it */
+    /* 1: held in the fiber's control page outside its saved registers (a
+       field such as minicoro's func or dealloc_cb: a function pointer, never
+       a frame's return address; ico_xb_frames_outside) */
+    uint16_t outside;
 } FrameWord;
 
 typedef struct BlockRec {
@@ -149,6 +154,7 @@ struct IcoXbRefs {
     uint16_t cur_label;
     uint64_t cur_at;
     uint32_t fiber; /* the scans read this fiber's registers and stack (ico_xb_frames; 0 none) */
+    int outside;    /* ico_xb_frames_outside */
     int a64;        /* the table's code is arm64: page words (state_xbuild.h) */
     FrameWord *fw;  /* each fiber's return addresses and page-aligned words */
     size_t n_fw, cap_fw;
@@ -389,6 +395,7 @@ void ico_xb_word(IcoXbRefs *r, uint64_t w, int strict)
                 r->fw[r->n_fw].w = w;
                 r->fw[r->n_fw].fiber = r->fiber;
                 r->fw[r->n_fw].kind = code ? 0u : 1u;
+                r->fw[r->n_fw].outside = r->outside ? 1u : 0u;
                 r->n_fw++;
             }
         }
@@ -398,6 +405,12 @@ void ico_xb_word(IcoXbRefs *r, uint64_t w, int strict)
 void ico_xb_frames(IcoXbRefs *r, int fiber)
 {
     r->fiber = fiber > 0 ? (uint32_t)fiber : 0u;
+    r->outside = 0;
+}
+
+void ico_xb_frames_outside(IcoXbRefs *r, int outside)
+{
+    r->outside = outside != 0;
 }
 
 void ico_xb_where(IcoXbRefs *r, const char *what)
@@ -1033,11 +1046,16 @@ static int plan_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEnt 
 
             if (u != NULL && w != u->start) {
                 units[nu++] = (size_t)(u - t->unit);
-            } else if (u != NULL && w >= r->p.image.text_lo + 4) {
+            } else if (u != NULL && w >= r->p.image.text_lo + 4 && !r->fw[i].outside) {
                 /* a unit's start just after a call (BL, BLR) that ends the
                    unit before it: the return address of a call that does not
                    return, the caller's frame on this stack (its code must be
-                   alike, as any frame's) */
+                   alike, as any frame's).  Not a word of the control page
+                   outside the saved registers: there it is a function
+                   pointer (minicoro's func, dealloc_cb), and taken as a
+                   return address it made the function before it (fiber.c's
+                   ico_fiber_slot_restore, before slot_dealloc, ending in a
+                   call of __stack_chk_fail) one a paused thread sits in */
                 const IcoSymUnit *c = ico_symtab_unit_at(t, w - 4);
                 const uint32_t insn = code32(w - 4);
 
@@ -1462,9 +1480,10 @@ static int legacy_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEn
 
             if (u != NULL && w != u->start) {
                 units[nu++] = (size_t)(u - t->unit);
-            } else if (u != NULL) {
+            } else if (u != NULL && !r->fw[i].outside) {
                 /* a unit's start just after a call that ends the unit
-                   before it: read in this build's same function */
+                   before it: read in this build's same function (not a
+                   function pointer outside the saved registers: plan_pages) */
                 const IcoSymUnit *c = ico_symtab_unit_at(t, w - 1);
                 const IcoSymUnit *c2 =
                     c != NULL ? ico_symtab_unit_named(nt, c->name_hash, ico_symtab_name(t, c->name),
@@ -3164,6 +3183,71 @@ static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
     return sites > 0 ? 1 : 0;
 }
 
+/* A function that differs here and that the record flags (f): whether the
+   state's bytes hold a word that the flag stands for (state_held.h).  1:
+   the only source of its POSITION is the save's after-call rule reading a
+   function pointer (no word of the state inside
+   it, its end word on the fibers only in a control page outside the saved
+   registers, no cold part: `cold`), so no paused thread sits in it (a
+   START flag beside it is judged by the caller as ever); 0: a word holds it
+   (txt says where); -1: the bytes were not given. */
+static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsigned f, int cold,
+                      char *txt, size_t tn)
+{
+    IcoXbHeld h, fr, out;
+    char at[100];
+
+    txt[0] = '\0';
+    if (now->regions == NULL || now->fibers == NULL) {
+        return -1;
+    }
+    if ((f & XU_POSITION) == 0) {
+        /* a function pointer to its start, of a name it shares here */
+        if (ico_xb_held_in(now->regions, now->n_regions, now->fibers, now->n_fibers, start,
+                           start + 1, &h)) {
+            ico_xb_held_text(&h, at, sizeof at);
+            snprintf(txt, tn, "the state holds its start (a function pointer) in %s", at);
+        } else {
+            snprintf(txt, tn, "the state holds its start nowhere in its saved bytes");
+        }
+        return 0;
+    }
+    if (size > 1 && ico_xb_held_in(now->regions, now->n_regions, now->fibers, now->n_fibers,
+                                   start + 1, start + size, &h)) {
+        ico_xb_held_text(&h, at, sizeof at);
+        snprintf(txt, tn,
+                 "the state holds a word inside it (+0x%llx) in %s; whether a call ends there in "
+                 "the saving build is not known here",
+                 (unsigned long long)(h.word - start), at);
+        return 0;
+    }
+    if (ico_xb_held_fibers(now->fibers, now->n_fibers, start + size, &fr, &out) > 0) {
+        ico_xb_held_text(&fr, at, sizeof at);
+        snprintf(txt, tn,
+                 "the state holds its end (just past the call that ends it in the saving build: "
+                 "a return address after a call) in %s",
+                 at);
+        return 0;
+    }
+    if (out.place == ICO_HELD_NONE) {
+        snprintf(txt, tn,
+                 "no word of the state lies inside it or at its end (what the record's flag "
+                 "stands for is not found)");
+        return 0;
+    }
+    ico_xb_held_text(&out, at, sizeof at);
+    if (cold) {
+        snprintf(txt, tn, "the state holds its end in %s, and the record names a cold part of it",
+                 at);
+        return 0;
+    }
+    snprintf(txt, tn,
+             "its end (just past its last call in the saving build) is held only in %s: a "
+             "function pointer to the next function, not a return address",
+             at);
+    return 1;
+}
+
 int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *v)
 {
     PageCand *cand = NULL; /* a page word's producers (the page pass) */
@@ -3409,10 +3493,10 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     for (i = 0; i < nu; i++) {
         const unsigned char *r = u + (size_t)i * UNIT_BYTES;
         const uint64_t start = get64(r), size = get64(r + 8);
-        const unsigned f = get32(r + 40);
+        unsigned f = get32(r + 40);
         const char *nm = NAME_AT(get32(r + 32));
         const IcoSymUnit *w = ico_symtab_unit_named(t, get64(r + 16), nm, get32(r + 36));
-        const int strict = (f & (XU_START | XU_POSITION)) != 0;
+        int strict = (f & (XU_START | XU_POSITION)) != 0;
         int same = 0;
 
         if (w == NULL) {
@@ -3427,6 +3511,37 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                    ico_symtab_unit_hash(t, w);
         } else {
             same = ico_symtab_unit_hash_rules(t, w, (int)get32(sec + H_RULES)) == get64(r + 24);
+        }
+        if (!same && ((f & XU_POSITION) != 0 ||
+                      ((f & XU_START) != 0 && !((f & XU_UNIQUE) != 0 && w->unique)))) {
+            char held[256];
+            int cold = strstr(nm, ".cold") != NULL;
+            uint32_t q;
+            const size_t nml = strlen(nm);
+            int hk;
+
+            /* a cold part of it named in the record: a frame there
+               flagged it (cold_siblings) */
+            for (q = 0; q < nu && !cold; q++) {
+                const char *o = NAME_AT(get32(u + (size_t)q * UNIT_BYTES + 32));
+
+                cold = strncmp(o, nm, nml) == 0 && strncmp(o + nml, ".cold", 5) == 0;
+            }
+            hk = held_check(now, start, size, f, cold, held, sizeof held);
+            if (hk == 1) {
+                /* no paused thread in it, nothing points into it: as a
+                   function no word needs */
+                if (v->not_held++ == 0) {
+                    snprintf(v->not_held_txt, sizeof v->not_held_txt, "%.60s: %.190s", nm, held);
+                }
+                f &= ~XU_POSITION;
+                strict = 0;
+            } else if (hk < 0) {
+                v->want_fibers = 1;
+                v->want_regions = 1;
+            } else if (v->held[0] == '\0') {
+                snprintf(v->held, sizeof v->held, "%.60s: %.190s", nm, held);
+            }
         }
         if (!same && ((f & XU_POSITION) != 0 ||
                       ((f & XU_START) != 0 && !((f & XU_UNIQUE) != 0 && w->unique)))) {
