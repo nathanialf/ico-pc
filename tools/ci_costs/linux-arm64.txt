@@ -915,12 +915,11 @@ rd_vumerge_fallback 0.00
 rd_vumerge_mali 21.77
 rd_vuprepass_min_ab 43.21
 rd_vuprepass_selftest 1.52
-rd_vuprepass_selftest_attempts_lost 7.77  # estimate: as rd_vuprepass_selftest_onepass_marked (the attempts' self-tests skipped; not run here)
+rd_vuprepass_selftest_attempts_lost 7.77  # estimate: as a check-not-run start (the attempts' self-tests skipped; not run here)
 rd_vuprepass_selftest_compact 1.92
 rd_vuprepass_selftest_compact_mali 1.42
-rd_vuprepass_selftest_compact_mali_default 2.50  # estimate: as rd_vuprepass_selftest_compact_mali_marked (the record's self-test alone; not run here)
+rd_vuprepass_selftest_compact_mali_default 2.50  # estimate: (the record's self-test alone; not run here)
 rd_vuprepass_selftest_compact_mali_lists 6.00  # estimate: rd_vuprepass_selftest_compact_mali plus its own test of 14 replays of four 8064-triangle draws on lavapipe (not run here)
-rd_vuprepass_selftest_compact_mali_marked 2.50  # estimate: the record's self-test alone, like rd_vuprepass_selftest_compact_mali before its own test (not run here)
 rd_vuprepass_selftest_compact_mali_readback 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
 rd_vuprepass_selftest_compact_mali_stamps 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
 rd_vuprepass_selftest_compact_mali_unchecked 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
@@ -938,7 +937,6 @@ rd_vuprepass_selftest_compute_vk11 1.20
 rd_vuprepass_selftest_devtable 0.91
 rd_vuprepass_selftest_devtable_on 1.19
 rd_vuprepass_selftest_fastps 7.77  # estimate: the twins' self-test before it plus rd_vuprepass_selftest_nodiscard_sabotage x 1.5 (two pairs of small replays, two gathering rounds each; not run here)
-rd_vuprepass_selftest_fastps_marked 5.01  # estimate: the twins' self-test alone (the build not tried; not run here)
 rd_vuprepass_selftest_fastps_sabotage 6.85  # estimate: the twins' self-test plus one pair (it stops at the first; not run here)
 rd_vuprepass_selftest_gl 6.98
 rd_vuprepass_selftest_lossrung 0.28
@@ -950,10 +948,9 @@ rd_vuprepass_selftest_nocompute_fallback 1.16
 rd_vuprepass_selftest_nodiscard 5.01  # estimate: rd_vuprepass_selftest_zero_mali x 3 (the clipper check: 52 frames of 3 small replays, both twin entries; not run here)
 rd_vuprepass_selftest_nodiscard_clean 5.01  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test, the verdict taken as clean; not run here)
 rd_vuprepass_selftest_nodiscard_clipper 5.01  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test; not run here)
-rd_vuprepass_selftest_nodiscard_dual 1.52  # estimate: rd_vuprepass_selftest_zero_marked (the twins not tried; not run here)
+rd_vuprepass_selftest_nodiscard_dual 1.52  # estimate: (the twins not tried; not run here)
 rd_vuprepass_selftest_nodiscard_empty 5.01  # estimate: rd_vuprepass_selftest_nodiscard_clipper (every case run; not run here)
 rd_vuprepass_selftest_nodiscard_fallback 2.36  # estimate: rd_vuprepass_selftest_nodiscard_dual plus the blend self-test (rd_blend_selftest_sabotage; not run here)
-rd_vuprepass_selftest_nodiscard_marked 1.52  # estimate: rd_vuprepass_selftest_zero_marked (the twins not tried; not run here)
 rd_vuprepass_selftest_nodiscard_nodynamic 5.01  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test with every state in the pipeline keys, a few more twin pipelines made; not run here)
 rd_vuprepass_selftest_nodiscard_sabotage 1.84  # estimate: rd_vuprepass_selftest_zero_mali x 1.1 (three more replays; not run here)
 rd_vuprepass_selftest_nodiscard_unchecked 6.76  # estimate: rd_vuprepass_selftest_nodiscard x 1.35 (every clipper check frame drawn once more after its retry; not run here)
@@ -963,7 +960,6 @@ rd_vuprepass_selftest_off_gl 0.73
 rd_vuprepass_selftest_onepass 11.65  # estimate: rd_vuprepass_selftest_fastps x 1.5 (the fast build's self-test before it plus about 250 small replays of the check; not run here)
 rd_vuprepass_selftest_onepass_cut 11.65  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_dynamic 11.65  # estimate: rd_vuprepass_selftest_onepass (the same check with dynamic blend state; not run here)
-rd_vuprepass_selftest_onepass_marked 7.77  # estimate: rd_vuprepass_selftest_fastps (the check not run; not run here)
 rd_vuprepass_selftest_onepass_readfail 11.65  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_sabotage 11.65  # estimate: rd_vuprepass_selftest_onepass (every frame drawn, no control replays; not run here)
 rd_vuprepass_selftest_onepass_sliver 11.65  # estimate: rd_vuprepass_selftest_onepass (not run here)
@@ -994,7 +990,6 @@ rd_vuprepass_selftest_zero 1.67  # estimate: rd_vuprepass_selftest x 1.1 (two mo
 rd_vuprepass_selftest_zero_lattice 1.67  # estimate: rd_vuprepass_selftest x 1.1 (not run here)
 rd_vuprepass_selftest_zero_lossrow 1.52  # estimate: rd_vuprepass_selftest (the cull not tested; not run here)
 rd_vuprepass_selftest_zero_mali 1.67  # estimate: rd_vuprepass_selftest_mali x 1.1 (not run here)
-rd_vuprepass_selftest_zero_marked 1.52  # estimate: rd_vuprepass_selftest (the cull not tried; not run here)
 rd_vuprepass_selftest_zero_missing 1.67  # estimate: rd_vuprepass_selftest x 1.1 (not run here)
 rd_vuprepass_selftest_zero_never 1.52  # estimate: rd_vuprepass_selftest (the cull not tried; not run here)
 rd_vuprepass_selftest_zero_picture 1.67  # estimate: rd_vuprepass_selftest_zero (the same replays; not run here)

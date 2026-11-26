@@ -131,10 +131,6 @@ endif()
 #                                        SABOTAGE=alpha): a broken twin's
 #                                        picture caught, off for the run,
 #                                        released, the mark "failed v0.0.0"
-#   _nodiscard_marked                    the install's mark
-#                                        (ICO_NODISCARD_BLOCK, as
-#                                        port/platform/nodiscard_mark.c
-#                                        exports it): off, no module made
 #   _nodiscard_dual                      a device with dual-source blending
 #                                        (lavapipe as it is): not
 #                                        applicable, nothing made, the mark
@@ -200,11 +196,6 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=rd: discard-free twins: their modules and pipelines released.*rd: discard-free twins: off for the run \\(self-test: the pictures differ with them, the first at texel [0-9]+,[0-9]+, its [1-9][0-9]* pipelines released\\).*rd: discard-free twins: off, 2 modules of them made, 0 of their pipelines alive.*test: the discard-free twins' mark after the self-test: failed v0.0.0"
                      "-DNOT_=rd: discard-free twins: on \\(" -P "${_vst}")
-    add_test(NAME rd_vuprepass_selftest_nodiscard_marked
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
-                     "-DLINE=${_vst_on}"
-                     "-DEXTRA=rd: discard-free twins: off on this install \\(were being tried when it ended \\(a crash\\)\\)${_ndnone}.*test: the discard-free twins' mark after the self-test: none"
-                     "-DNOT_=rd: discard-free twins: (on|trying)" -P "${_vst}")
     add_test(NAME rd_vuprepass_selftest_nodiscard_fallback
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                      "-DLINE=${_vst_on}"
@@ -251,7 +242,7 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set_tests_properties(rd_vuprepass_selftest_nodiscard rd_vuprepass_selftest_nodiscard_clipper
                          rd_vuprepass_selftest_nodiscard_clean
                          rd_vuprepass_selftest_nodiscard_sabotage
-                         rd_vuprepass_selftest_nodiscard_marked rd_vuprepass_selftest_nodiscard_dual
+                         rd_vuprepass_selftest_nodiscard_dual
                          rd_vuprepass_selftest_nodiscard_fallback
                          rd_vuprepass_selftest_nodiscard_empty
                          rd_vuprepass_selftest_nodiscard_nodynamic
@@ -273,8 +264,6 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                          PROPERTIES ENVIRONMENT "${_ndenv};ICO_RD_VU_NODISCARD_CLIPPER=clean;${_ndmark}_clean.txt")
     set_tests_properties(rd_vuprepass_selftest_nodiscard_sabotage
                          PROPERTIES ENVIRONMENT "${_ndenv};ICO_RD_VU_NODISCARD_SABOTAGE=alpha;${_ndmark}_sabotage.txt")
-    set_tests_properties(rd_vuprepass_selftest_nodiscard_marked
-                         PROPERTIES ENVIRONMENT "${_ndenv};ICO_NODISCARD_BLOCK=were being tried when it ended (a crash);${_ndmark}_marked.txt")
     set_tests_properties(rd_vuprepass_selftest_nodiscard_dual
                          PROPERTIES ENVIRONMENT "${_env};${_ndmark}_dual.txt")
 endif()

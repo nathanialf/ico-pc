@@ -95,9 +95,6 @@ endif()
 #                                         the picture differs, caught, off
 #                                         for the run, released, the mark
 #                                         "failed v0.0.0"
-#   _fastps_marked                        the install's mark
-#                                         (ICO_FASTPS_BLOCK): off, no module
-#                                         made, the mark not written
 if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_fpon "rd: fast pixel build: on \\(self-test: ([6-9]|[1-9][0-9]+) passes through vu_ps_nodual_fast and [0-9]+ through vu_ps_nodual_fast_nd[^,]*, the texture's, the nearest filter's, the alpha test's and the clip plane's refused \\(([3-9]|[1-9][0-9]+), [1-9][0-9]*, [1-9][0-9]* and [1-9][0-9]*\\), the colours and the depth \\(through the probe\\) byte for byte, its [1-9][0-9]* pipelines released\\) on SCENE[^\n]*")
     set(_fpstart "rd: fast pixel build: on, 2 modules of it made, 0 of its pipelines alive")
@@ -114,18 +111,10 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=rd: fast pixel build: its modules and pipelines released.*rd: fast pixel build: off for the run \\(self-test: the pictures differ with it, the first at texel [0-9]+,[0-9]+, its [1-9][0-9]* pipelines released\\).*rd: fast pixel build: off, 2 modules of it made, 0 of its pipelines alive.*test: the fast pixel build's mark after the self-test: failed v0.0.0"
                      "-DNOT_=rd: fast pixel build: on \\(" -P "${_vst}")
-    add_test(NAME rd_vuprepass_selftest_fastps_marked
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
-                     "-DLINE=${_vst_on}"
-                     "-DEXTRA=rd: fast pixel build: off on this install \\(was being tried when it ended \\(a crash\\)\\)${_fpnone}.*test: the fast pixel build's mark after the self-test: none"
-                     "-DNOT_=rd: fast pixel build: (on|trying)" -P "${_vst}")
     set_tests_properties(rd_vuprepass_selftest_fastps rd_vuprepass_selftest_fastps_sabotage
-                         rd_vuprepass_selftest_fastps_marked
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
     set_tests_properties(rd_vuprepass_selftest_fastps
                          PROPERTIES ENVIRONMENT "${_fpenv};${_fpmark}_on.txt")
     set_tests_properties(rd_vuprepass_selftest_fastps_sabotage
                          PROPERTIES ENVIRONMENT "${_fpenv};ICO_RD_VU_FASTPS_SABOTAGE=decal;${_fpmark}_sabotage.txt")
-    set_tests_properties(rd_vuprepass_selftest_fastps_marked
-                         PROPERTIES ENVIRONMENT "${_fpenv};ICO_FASTPS_BLOCK=was being tried when it ended (a crash);${_fpmark}_marked.txt")
 endif()

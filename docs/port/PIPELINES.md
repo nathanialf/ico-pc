@@ -1597,26 +1597,17 @@ for other triangles too (counted, `shared lists given up`). A draw of a marked e
 multisampled pass all the same turns the cull off for the run and writes "failed".
 
 The ways back, each logged, none written to the settings:
-- The install's mark (`logs/vu-zero-mark.txt`, `port/platform/vu_zero_mark.h`), each word with
+- The install's mark (`logs/vu-zero-mark.txt`, `port/platform/vu_zero_mark.h`, a record), each word with
   the version that was running: "trying" is written and synced before the zero build is made,
   "counting" when the self-test passed, "on" after 250 pictures drawn with the cull, "failed" when
   the zero build could not be made, the self-test refused it or a culling draw met a multisampled
   pass. A refusal by the settings (no
   lattice for SCENE: MSAA, a scale that is not a whole number, jitter, the vertices off the grid)
   comes first and writes nothing: the cull is not tried in that run and a later run whose settings
-  allow it tries. The next start classes the previous run's end from its `last-run-previous.txt`
-  (clean, a crash, a device loss, a GPU hang, the watchdog; `clean, after: <end>` is that end) and,
-  where it wrote none, Android's exit record for that run. With "trying" every end but a clean close
-  keeps the cull off; with "counting" or "on" only a crash (ours, or Android's `REASON_CRASH` /
-  `REASON_CRASH_NATIVE`), an ANR, a signal other than SIGKILL, a device loss, a GPU hang or the
-  watchdog does; a close from the recent apps list, Force stop, a kill by the system, an update, the
-  app ending itself, a clean close or no evidence at all (no exit record: Android before 11, a desktop `kill -9`) do not,
-  and the cull runs its self-test again; "failed" keeps it off. An end while the discard-free
-  twins' mark said "trying" is theirs and does not block the cull at "counting" or "on" (each mark
-  blocks only its own subject, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)). Off means `blocked <the version in
-  the mark>`, handed to the renderer as `ICO_VU_ZERO_BLOCK` while that version runs: an update
-  tries again. One line each start that had a mark: `ico_pc: the previous run: zero-area cull:
-  ...`.
+  allow it tries. The mark is a record of the run, never a gate: the next start logs one line
+  (`ico_pc: the previous run: zero-area cull: ...: a record of that run, not a gate: tried
+  again`), removes the file and the cull runs its self-test again, whatever the stage, the
+  version or how the run before ended ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)).
 - The start-up self-test, after the pre-pass passed its own: a mesh of cases at SCENE's own
   sample points (inside a cell in both windings, a corner on a point, an edge through one, no area
   between points and through one, a big one, one within the margin, a sliver too wide, the
@@ -1722,9 +1713,9 @@ ledger row, whether it may be tried) and its value in `rd_ab_run.h`.
 - **The cost of a trial** is bounded: at most 300 replays without the cull (half of 600), eight
   with a clear difference. A picture at the off arm is not one drawn with the cull for the mark's
   count, and a verdict "off" writes nothing to the mark.
-- **The ways back**: the cull's own self-test and mark, and in play its one fault (a culling
+- **The ways back**: the cull's own self-test, and in play its one fault (a culling
   entry's draw in a multisampled pass, `rd__vu_zero_fault_msaa`; nothing is read back in play),
-  still decide whether it is used at all, and a cull that is held, blocked or off is never put on trial. A device lost
+  still decide whether it is used at all, and a cull that is held or off is never put on trial. A device lost
   at a replay's start, or a record with the GPU's own sign of a reset (`rd_perf_clock.h`: a hang
   the driver came back from), stops every trial and leaves every subject at its off arm for the
   run, logged once. A hang or watchdog end ends the run; the next start's loss ladder and the
@@ -1950,10 +1941,8 @@ rejected ones (OVERDRAW's measurement; the floor's 1.1 % and 1.8 % besides).
     stages and table: `trying` written and synced before the two modules are made, `counting` when
     the self-test's floor cases passed (before the clipper check, which never writes `failed`),
     `on` after 250 pictures drawn with a twin, `failed` when a module could not be made or the
-    self-test refused them; a bad end while trying (any end but
-    a clean close), counting or on (a crash, an ANR, a signal other than 9, a device loss, a GPU
-    hang, the watchdog) keeps them off until the version changes, except an end while the cull's
-    mark said "trying" (the cull's: each mark blocks only its own subject);
+    self-test refused them; a record for the next start's line and the report, never a gate (the
+    next start tries them again whatever it says);
   - the start-up self-test (`rd_nodiscard_selftest.c`, after the cull's on the pre-pass that
     passed): a plain code 34 mesh and a textured one under TEXA 7F/81 AEM with a linear filter
     (given vu_ps_nodual_nd and vu_texa_ps_nodual_nd), one under an alpha test that can fail, the
@@ -1997,7 +1986,7 @@ The lines (`rd: ` before each):
   eye-plane crossing's refused (2, 1 and 1), the side band and DATE refused by the rule, pictures
   byte for byte; its N pipelines released) on SCENE WxH at TWxTH texels in T ms` or `discard-free twins: off for the run (self-test: <why>; its N pipelines released)
   ...`, then the start line `discard-free twins: on|held|off, N modules of them made, P of their
-  pipelines alive`; `off on this install (...)`, `off for this start (the loss ladder: ...)`,
+  pipelines alive`; `off for this start (the loss ladder: ...)`,
   `off for the run (self-test not run: not applicable here: the device blends with two outputs,
   ...)` or `(... not applicable here: the device has dual-source blending (the two-pass blend is
   its fallback): the twins are for a device without it)`.
@@ -2051,8 +2040,7 @@ The lines (`rd: ` before each):
   only that class to the `*_nodual` builds, and the twins' verdict turns only the proven classes.
   So a verdict taken where one class has little work does not decide for the other. It may be
   tried where the twins may and the clipper check was clean (`rd__nd_triable` and
-  `rd__nd_class_on`), first in the first stage of scenery where those passes drew; its way back
-  after a bad end is the twins' own mark, which keeps every class of them off. The 10 s clause's
+  `rd__nd_class_on`), first in the first stage of scenery where those passes drew. The 10 s clause's
   `timed without them t` adds `(c of them the camera rule's)` when that class's off arm ran; the
   attempt ledger's row `the discard-free twins' camera rule class timed in play on N verdicts
   with them so far (M without them; T trials run)`; the judge's lines `A/B: discard-free twins,
@@ -2109,8 +2097,7 @@ twins are and kept only where it is faster. `port/render/rd_fastps.h` says it al
 - **Never waited for:** its pipelines go through the twins' background queue
   (`rd__pipeline_twin`, `rd__pipeline_twin_tick`): a pass whose fast pipeline is not made yet draws
   through its ordinary build.
-- **The ways back** (each logged, none in the settings): the install's mark
-  (`logs/fastps-mark.txt`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)); the start-up
+- **The ways back** (each logged, none in the settings): the start-up
   self-test after the twins' (`rd_fastps_selftest.c`: eleven code 34 meshes, the set's forms
   (opaque, the two-pass lerp's two passes, the additive and FIX premultiplied forms, FBA) and the
   cases the CPU must refuse (DECAL, untextured twice, nearest, a kept alpha test, a clip plane),
@@ -2205,9 +2192,7 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   own are made. With the device's dynamic blend
   state the bit folds into the colour pass's own pipeline (`rd__key_dynamic_normalise`), its blend
   state and constant set at each bind.
-- **The ways back** (each logged, none in the settings): the check (per arm, above); the install's
-  mark (`logs/onepass-mark.txt`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)): a bad end
-  while it was tried or in use keeps it off until the version changes; the loss ladder; a pipeline
+- **The ways back** (each logged, none in the settings): the check (per arm, above); the loss ladder; a pipeline
   of it the background could not make (off for the run); the in-play judge's fifth subject,
   "one-pass blend" (`RD_AB_ONEPASS`): at its off arm every pair is drawn in two passes and code 36
   fused as before, kept only where it is faster. A wrong picture in play is not detected: what the
@@ -2338,11 +2323,8 @@ unwritten (the draws not drawing the lists they were given: the first or second 
 (`port/platform/compact_mark.c`, `logs/compact-mark.txt`, the zero-area cull's stages: `trying`
 synced before the first replay with it, `counting` on a pass, `on` after `RD_VU_CMP_PROBATION`
 (250) pictures drawn with it whose recorded stamps all came back, `failed` on a refusal, removed
-when not checked) keeps it off on the install after a bad end while it was tried or on; the step
-runs before the other attempts' marks and reads theirs as the previous run left them (an end while
-one of them was trying is theirs), and their steps read its stage the same way
-(`compact_mark_stage_read`: its test can run after theirs wrote their marks, when a graphics API
-switch runs the start-up self-tests again). Only a lost device in its replays with it is a
+when not checked) is a record of the run, never a gate: the next start logs it and removes it.
+Only a lost device in its replays with it is a
 measured failure; a replay, a read or a build that fails without one, or a failure of the
 references drawn without it, is "not checked". The loss ladder's start without the pre-pass leaves
 it off too.
@@ -2351,17 +2333,16 @@ In play (`rd__vu_compact_play_health`, called from the picture-health report's
 `rd__health_note` for every collected record with VU draws outside the self-tests): a picture
 whose recorded stamps came back unwritten after its work was signalled finished, the sign the
 phone's black pictures carried, while the form is on turns it off for the run at once (the plane
-dropped, the next picture without it) and writes its mark `failed`, so later starts leave it off
-until the version changes:
+dropped, the next picture without it) and writes its mark `failed` (a record):
 
-    rd: VU index compaction: off for the run (in play: replay 812, frame 640, 16 of its recorded stamps unwritten after its work was signalled finished, the sign of ...): the next picture without it, every draw on its own index list; its mark says failed (off on this install until the version changes)
+    rd: VU index compaction: off for the run (in play: replay 812, frame 640, 16 of its recorded stamps unwritten after its work was signalled finished, the sign of ...): the next picture without it, every draw on its own index list; its mark says failed (a record for the report: the next start tries it again)
 
 The rate card holds it off for its frames (`rd__vu_compact_hold`; its vertex frame's triangles lie
 off the target and would all be fillers), its head line then ending `, the index compaction held
 off`. The tests' `ICO_RD_HEALTH_FAKE=play` reads every such record as that sign
 (`rd_vu_compact_play`). Tests' words:
 `ICO_RD_VU_COMPACT_SABOTAGE=lists` (the CPU's lists written one triangle off) and `=readback` (one filler of
-the test's read-back taken back to its corner 0); `ICO_COMPACT_BLOCK` as the mark exports it. `=unchecked` (its
+the test's read-back taken back to its corner 0). `=unchecked` (its
 lists never copied back: not checked). Not judged in play by the A/B judge: a subject would have
 to swap the plan, the CPU's lists and the record's memory between pictures. A record collected
 while another attempt's start-up self-test replays (the zero-area cull's, the discard-free twins',
