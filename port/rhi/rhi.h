@@ -1160,6 +1160,10 @@ const char *rhi_adapter_wanted(void);
  * reason once; every later call is a no-op or fails, and the caller ends
  * the session (port/platform/window_host.c). */
 bool rhi_device_lost(void);
+/* Tests only (no setting): while on, rhi_device_lost reports a lost device
+ * as the backend would, so a caller's real query is what a test drives
+ * (rd_vuprepass_selftest.c attemptTest under ICO_RD_ATTEMPTS_FAKE_LOST). */
+void rhi__test_lost_fake(bool on);
 
 /* Swapchain.  Resize is driven by rd_present from SDL window events. */
 bool rhi_resize_swapchain(uint32_t width, uint32_t height, bool vsync);

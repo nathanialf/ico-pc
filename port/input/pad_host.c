@@ -73,7 +73,8 @@ static unsigned short s_rumble_high[ICO_INPUT_PLAYERS], s_rumble_low[ICO_INPUT_P
 /* ico_input_tap_hold: the masked buttons at the last call, the presses kept
    for the next read, and how many the hold alone carried to one */
 static unsigned int s_tap_prev[ICO_INPUT_PLAYERS], s_tap_held[ICO_INPUT_PLAYERS];
-static unsigned long s_tap_kept;
+static unsigned int s_tap_age[ICO_INPUT_PLAYERS]; /* calls since the held press, no read */
+static unsigned long s_tap_kept, s_tap_dropped;
 
 void ico_input_set_live(int on)
 {
@@ -81,6 +82,7 @@ void ico_input_set_live(int on)
     if (!s_live) {
         memset(s_tap_prev, 0, sizeof(s_tap_prev));
         memset(s_tap_held, 0, sizeof(s_tap_held));
+        memset(s_tap_age, 0, sizeof(s_tap_age));
         memset(s_vpad, 0, sizeof(s_vpad));
         s_gamepad_mask = 0;
         memset(s_rumble_high, 0, sizeof(s_rumble_high));
@@ -102,10 +104,31 @@ void ico_input_set_vpad_for_port(int port, const IcoVirtualPad *v)
 
 void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask)
 {
-    if ((unsigned int)port < ICO_INPUT_PLAYERS) {
-        s_tap_held[port] |= buttons & mask & ~s_tap_prev[port];
-        s_tap_prev[port] = buttons & mask;
+    if ((unsigned int)port >= ICO_INPUT_PLAYERS) {
+        return;
     }
+    if ((port == 0 && ico_pad_script_active()) || (port == 1 && ico_pad_script_port1())) {
+        /* the script's frame is read, not the live pad's: nothing to keep
+           for a read after the script ends */
+        s_tap_held[port] = s_tap_prev[port] = 0;
+        s_tap_age[port] = 0;
+        return;
+    }
+    if (s_tap_held[port] != 0 && ++s_tap_age[port] > ICO_INPUT_TAP_MAX_CALLS) {
+        s_tap_dropped++;
+        if (s_tap_dropped <= 8 || s_tap_dropped % 100 == 0) {
+            fprintf(stderr,
+                    "input: short press %#x dropped: no read of port %d in %d vsyncs (%lu so "
+                    "far)\n",
+                    s_tap_held[port], port, ICO_INPUT_TAP_MAX_CALLS, s_tap_dropped);
+        }
+        s_tap_held[port] = 0;
+    }
+    if (s_tap_held[port] == 0) {
+        s_tap_age[port] = 0;
+    }
+    s_tap_held[port] |= buttons & mask & ~s_tap_prev[port];
+    s_tap_prev[port] = buttons & mask;
 }
 
 unsigned int ico_input_tap_held(int port)
@@ -125,6 +148,7 @@ static void tap_read(int port)
     const unsigned int alone = s_tap_held[port] & ~s_vpad[port].buttons;
 
     s_tap_held[port] = 0;
+    s_tap_age[port] = 0;
     if (alone != 0) {
         s_tap_kept++;
         if (s_tap_kept <= 8 || s_tap_kept % 100 == 0) {

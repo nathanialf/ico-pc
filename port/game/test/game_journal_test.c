@@ -539,6 +539,28 @@ static void test_forms_and_report(void)
     CHECK(ico_journal_report_text(text, 64) == 63 && strlen(text) == 63);
 }
 
+/* A slot caught mid-rewrite (its 480 bytes written, its NUL not yet) is
+   printed as its first 479 bytes, never run on into the next slot (or past
+   the ring for the last one). */
+static void test_torn_slot(void)
+{
+    static char text[96 * 1024];
+    char want[ICO_JN_RING_LINE + 2];
+    char *slot = ico_journal__ring_slot(0);
+
+    CHECK(ico_journal__ring_slot(1)[0] != '\0'); /* the ring is full: slot 1 follows */
+    memset(slot, 'x', ICO_JN_RING_LINE);
+    CHECK(ico_journal_report_text(text, sizeof text) > 0);
+    want[0] = '\n';
+    memset(want + 1, 'x', ICO_JN_RING_LINE - 1);
+    want[ICO_JN_RING_LINE] = '\n';
+    want[ICO_JN_RING_LINE + 1] = '\0';
+    CHECK(strstr(text, want) != NULL);
+    want[ICO_JN_RING_LINE] = 'x';
+    CHECK(strstr(text, want) == NULL);
+    slot[0] = '\0';
+}
+
 static void test_cost(void)
 {
     const int n = 200000;
@@ -582,6 +604,7 @@ int main(int argc, char **argv)
     test_story();
     test_budget();
     test_forms_and_report();
+    test_torn_slot();
     test_cost();
     if (failures != 0) {
         int i;

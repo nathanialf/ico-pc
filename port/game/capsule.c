@@ -7,6 +7,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void ico_capsule_sched_reset(IcoCapsuleSched *s)
@@ -130,9 +131,15 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
              m->commit, m->build_id, m->platform, m->slug, m->disc_id, m->stage, m->tick, m->vsync,
              ico_capsule_why_name(m->why), m->saved_at);
     if (!m->no_state) {
-        at = add(out, cap, at,
-                 "anchor cost: copy %.1f ms and symbols %.1f ms on the host loop's thread\n",
-                 m->copy_ms, m->syms_ms);
+        at = add(out, cap, at, "anchor cost: copy %.1f ms on the host loop's thread (%s); ",
+                 m->copy_ms, m->copy_reused ? "into the held buffers" : "into new buffers");
+        if (m->syms_built) {
+            at = add(out, cap, at,
+                     "symbols %.1f ms on the host loop's thread when the state was written\n",
+                     m->syms_ms);
+        } else {
+            at = add(out, cap, at, "the symbols record is built when a report writes the state\n");
+        }
     }
     at = add(out, cap, at,
              "\nmust match for an exact replay: the version and build above (another build "
@@ -149,7 +156,11 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
         at = add(out, cap, at, "the pad recording's header (inputs.txt has it too):\n%s",
                  m->inputs_header);
     }
-    if (m->no_state) {
+    if (m->no_inputs) {
+        at = add(out, cap, at,
+                 "\nno inputs: the pad recording is off ([dev] input_record = 0, or the headless "
+                 "build), so nothing replays from this anchor\n");
+    } else if (m->no_state) {
         at = add(out, cap, at,
                  "\nno state on this platform: its copy would pause the game, so the capsule is "
                  "the inputs, this manifest and the game journal (no replay from here)\n");
@@ -171,6 +182,17 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
                  m->tick);
     }
     return at > (size_t)0x7fffffff ? 0x7fffffff : (int)at;
+}
+
+void *ico_capsule_buf(void **p, uint64_t *cap, size_t n)
+{
+    if (*p != NULL && *cap >= (uint64_t)n) {
+        return *p;
+    }
+    free(*p);
+    *p = malloc(n ? n : 1);
+    *cap = *p != NULL ? (uint64_t)n : 0;
+    return *p;
 }
 
 /* the block's anchors (ico_capsule_cost_note): microseconds, so the

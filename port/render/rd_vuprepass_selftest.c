@@ -852,15 +852,22 @@ static const char kLostBefore[] =
 static void attemptTest(const char *name, void (*test)(RdTargetRec *), void (*skip)(const char *),
                         RdTargetRec *t)
 {
-    /* the tests' fake (no setting): the device taken as lost here */
+    /* the tests' fake (no setting): the device taken as lost here, through
+       the rhi's own answer (rhi__test_lost_fake), so the test drives the
+       production query below, not a word beside it */
     const char *fake = getenv("ICO_RD_ATTEMPTS_FAKE_LOST");
     const bool faked = fake != NULL && strcmp(fake, "1") == 0;
     if (faked) {
         rd__log("start-up self-tests: ICO_RD_ATTEMPTS_FAKE_LOST=1: the graphics device taken as "
                 "lost before %s self-test (the tests)",
                 name);
+        rhi__test_lost_fake(true);
     }
-    if (faked || rhi_device_lost()) {
+    const bool lost = rhi_device_lost();
+    if (faked) {
+        rhi__test_lost_fake(false);
+    }
+    if (lost) {
         skip(kLostBefore);
         return;
     }

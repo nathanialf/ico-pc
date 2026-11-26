@@ -788,8 +788,12 @@ def section_identity(r, logs, args):
         out.append("  disc: %s" % (("%s (%s), the `%s` line" % (lg.disc[0], lg.disc[1], lg.disc_how))
                                    if lg.disc else "not found (no `ico_pc: playing` or "
                                    "`ico_pc: disc` line: the run ended before the disc was read?)"))
+        # no perf line: the median of the blocks' simulated vsync, not the first block's (a
+        # block with resyncs reads low, and the first is often one)
+        hz = sorted(b.vsync_hz for b in lg.blocks if b.vsync_hz)
         rate = ("the game's rate %s a second (the perf lines)" % f1(lg.game_rate)) if lg.game_rate \
-            else ("vsync %s Hz simulated (the presents line)" % f1(lg.vsync_hz) if lg.vsync_hz
+            else ("vsync %s Hz simulated (the median of %d 10 s blocks' presents lines)"
+                  % (f1(hz[(len(hz) - 1) // 2]), len(hz)) if hz
                   else "not found (no 10 s block)")
         out.append("  tick rate: %s" % rate)
         out.append("  API: %s" % (lg.api or "not found"))

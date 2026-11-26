@@ -40,7 +40,8 @@
  *     broken stick press leaving its set complete but without that picture;
  *   - every valid piece rasterised at the atlases' nine heights, and the
  *     stick presses at every height from 1 to 256 rows (the atlas's
- *     largest): none trips the rasteriser's checks (pad_glyphs.c
+ *     largest, and the CPU raster's range: 257 refused): none trips the
+ *     rasteriser's checks (pad_glyphs.c
  *     PG_FLAT_EPS: the RS's leg did at 36, 72 .. 192 rows before; the
  *     other 24 never did from 1 to 400), each raster's alpha within 0x80;
  *   - pad_glyphs_has: the eight with any set in force, L3 and R3 with Xbox
@@ -720,6 +721,18 @@ static void testEveryHeight(void)
 {
     static const int kBuckets[9] = {16, 24, 32, 48, 64, 96, 128, 192, 256};
     int n = 0, bad = 0;
+    /* the CPU raster's range is the atlases' (1 .. 256), the heights this
+       sweep checks; past it a raster is refused, not attempted (the Xbox
+       RB tripped the rasteriser's check at 981 rows) */
+    {
+        int w = 0, h = 0;
+        CHECK(pad_glyphs_raster_size(ICO_PAD_GLYPHS_XBOX, R1, 256, &w, &h) == 0 && h > 0,
+              "256 rows: in range");
+        CHECK(pad_glyphs_raster_size(ICO_PAD_GLYPHS_XBOX, R1, 257, &w, &h) == -1 &&
+                  pad_glyphs_raster_size(ICO_PAD_GLYPHS_XBOX, R1, 981, &w, &h) == -1,
+              "257 and 981 rows: refused");
+        CHECK(pad_glyphs_bucket(100000) == 256, "the largest atlas is 256 rows");
+    }
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             if (!pad_glyphs_piece_valid(s, g)) {
