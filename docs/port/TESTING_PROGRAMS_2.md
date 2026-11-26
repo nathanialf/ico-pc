@@ -505,3 +505,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
   PlayStation, the files back after (`pad_glyphs`).
+- `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
+  build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
+  game's own tag left out) word for word and refused in a buffer too small; the tail copy of a
+  three-line stream whole under its bound, over it the last line alone (the line the bound cut
+  left out whole, the bytes left out counted), a bound ending exactly at a line's start keeping
+  that line; nothing read off Android (`not read on this system`); the bug report's words
+  appended after a blank line and cut to the box with its NUL, the end box naming the report zip
+  or the log and ending with the words, a full box unchanged.

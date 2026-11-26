@@ -463,6 +463,39 @@ does not work, send a [problem report](#send-a-problem-report) with
    ([below](#save-a-picture-of-a-problem)).
 5. If you are asked for it, also attach `config.toml` from the folder with
    your saves ([where that is](PORTABLE_MODE.md#where-your-saves-are)).
+6. On Android, if the game closed by itself or its graphics stopped, you
+   can also add the phone's own bug report
+   ([below](#adding-the-phones-own-bug-report)).
+
+### Adding the phone's own bug report
+
+When the graphics driver of a phone stops, its own record of what went
+wrong is kept where no app can read it, the game included. The phone's bug
+report is the only file that can hold it. To make one:
+
+1. Turn on Developer options: in the phone's **Settings**, open **About
+   phone** and tap **Build number** seven times (the steps can differ a
+   little from phone to phone).
+2. Soon after the problem (the phone keeps its records for a short time
+   only), open **Settings > System > Developer options** and tap **Take
+   bug report**.
+3. Choose the full report and wait for the notification that it is ready
+   (this can take a few minutes), then tap the notification to share the
+   zip.
+
+What it holds: the phone's own logs, including messages from every app
+that ran, the list of the apps installed and their versions, and details
+of the phone and its settings. It may hold things you consider personal,
+such as which apps you used and where the phone was. Look through it
+before you share it, and share it only where you are happy for others to
+read it; the game's own `report-` zip does not hold any of that.
+
+The game's own files say what they can without it: after the graphics
+stopped, the `loss-` zip in `logs` (inside the `report-` zip too) holds
+what the game was drawing, and on Android the phone's log lines of the
+game's own process from those moments; after the game closed by itself,
+the next start saves the phone's log lines of the run that closed as
+`system-log-previous.txt` in `logs`, which the next `report-` zip holds.
 
 If you are asked for a timing file, close the game, open `config.toml` in a
 text editor and add these two lines at the end:

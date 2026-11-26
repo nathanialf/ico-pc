@@ -1242,6 +1242,7 @@ the newest file in logs that starts with report-" and name it (`port/platform/di
 | `vu-zero-mark.txt`, `ahead-mark.txt`, `nodiscard-mark.txt` | issue 179's attempts' marks on the install, each when there is one (an rc build's Share a bug report sends them too, `share_report.c`) |
 | `scene-ledger.txt` | what the last stages held and left out of their pictures, when there is one ([SCENE_LEDGER.md](SCENE_LEDGER.md)) |
 | `exit-info.txt`, `exit-trace-<ms>.txt` or `.pb` | how the run before ended and Android's exit records read at this start; the newest trace Android kept with a record ([how the previous run ended](#how-the-previous-run-ended)) |
+| `system-log-previous.txt` | Android: the run before's own system log lines, read at this start when it did not end cleanly ([CRASH_LOGS.md](CRASH_LOGS.md#the-apps-own-system-log-lines-android)) |
 | `config.toml`, `ico-pc.ini` | the settings |
 | `loss-<stamp>.zip` | this run's [loss dump](RENDER.md#the-loss-dump), else the one the previous run left, deflated |
 | `slow-<stamp>.zip` | this run's [slow-scene dumps](ANDROID_DIAGNOSTICS.md#issue-179s-lines-what-each-decides), up to three (the newest three are kept), each stored as it is |

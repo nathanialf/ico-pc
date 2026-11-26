@@ -32,10 +32,15 @@
  *                            records read at this start (exit_info.h);
  *   exit-trace-<ms>.txt|.pb  the newest trace Android kept with one (an
  *                            ANR's text, a native crash's tombstone);
+ *   system-log-previous.txt  the run before's own system log lines, read
+ *                            at this start when it did not end cleanly
+ *                            (Android; system_log.h);
  *   config.toml, ico-pc.ini  the settings;
  *   loss-<stamp>.zip         the newest loss dump, when there is one
  *                            (deflated: the loss dump writes its zip
- *                            stored);
+ *                            stored; it holds the game's frames, the
+ *                            start-up checks' frame copies and, on
+ *                            Android, the app's own system log lines);
  *   slow-<stamp>.zip         this run's slow-scene dump, when one was
  *                            written (stored as it is);
  *   scene-ledger.txt         what each of the last stages played contained

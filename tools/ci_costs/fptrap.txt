@@ -574,6 +574,7 @@ rd_local_probe_rule 0.01
 rd_log_line 0.01
 rd_loss_keep_block 0.01  # estimate: 0.0 s local (KEEP2, by hand), CPU only like rd_loss_pick
 rd_loss_pick 0.01
+rd_loss_test_pick 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_made_outside 0.00
 rd_mesh.1of4 0.68
 rd_mesh.1of4_gl 3.50
@@ -794,6 +795,7 @@ rd_shadow_tile_selftest 6.56
 rd_shadow_vk10 84.11
 rd_shadow_vk11 140.16
 rd_shadow_vk11s 89.17
+rd_shape 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_sheet_bake 25.69
 rd_sideband_ab 70.87  # estimate: 35.3 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_sideband_cards 103.81  # estimate: 51.7 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
@@ -1234,6 +1236,7 @@ subtitles_ru_cobra838_kor 0.02
 subtitles_ru_jpn 0.01
 subtitles_ru_kor 0.02
 sys_cell 0.01
+system_log 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only, a few small files like share_report
 template_audit 61.68
 test_paths_check 1.38
 test_paths_selftest 0.03

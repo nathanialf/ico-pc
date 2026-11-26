@@ -30,6 +30,7 @@
 #include "rd_ab_run.h"
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_internal.h"
+#include "rd_shape.h"
 #include "rd_nodiscard.h"
 #include "shader_consts.h"
 
@@ -451,6 +452,7 @@ void rd__nd_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const RdDrawPass *p, uint
     }
     *key = t;
     *pipe = tp;
+    rd__shape_note(RD_SHAPE_TWIN); /* the optional paths' draw shapes (rd_shape.h) */
     /* the class: clip mode none (proven on every device) or another, taken
        on the device's clipper check */
     count(RD_ND_TWIN, cls, entry);
