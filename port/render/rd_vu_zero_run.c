@@ -48,6 +48,7 @@
 #include "rd_ab_run.h"
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_internal.h"
+#include "rd_shape.h"
 #include "rd_jitter.h"
 #include "rd_vu_record.h"
 #include "rd_vu_zero.h"
@@ -533,6 +534,7 @@ void rd__vu_zero_shared_given_up(void)
 void rd__vu_zero_draw(bool allowed, int why, uint32_t tris)
 {
     if (allowed) {
+        rd__shape_note(RD_SHAPE_ZERO); /* the optional paths' draw shapes (rd_shape.h) */
         add(&s_block.draws, &s_run.draws, 1u);
         add(&s_block.tris, &s_run.tris, tris);
     } else if (why >= 0 && why < RD_VU_ZERO_REASONS) {

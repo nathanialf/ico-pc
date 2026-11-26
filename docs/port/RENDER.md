@@ -1177,7 +1177,9 @@ which the platform layer links)
 On a device loss the window writes, after the pass ring and before the message, the frame of the
 submission that failed and the one replayed before it, as one zip in the logs folder,
 `logs/loss-<date>-<time>.zip`: the lost frame as `loss-<date>-<time>-lost.rddump`, then the frame
-before it as `loss-<date>-<time>-before.rddump`, then a copy of the log. They are ordinary dumps
+before it as `loss-<date>-<time>-before.rddump`, then a copy of the log. The start-up checks' own frame
+copies (`.rdtest`), the optional paths' draw shape lines and, on Android, the app's own system log
+lines go with them: [CRASH_LOGS.md](CRASH_LOGS.md). They are ordinary dumps
 written from the CPU side (the commands, the payload, the image texels and VU streams the renderer
 keeps), with the textures as F12 writes them, so the writing needs no device; the lost frame is the
 zip's first `.rddump`, the one `rd_replay_tool` and the loss bisect take. The newest three loss zips

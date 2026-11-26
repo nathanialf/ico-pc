@@ -5,6 +5,8 @@
 - LS and RS pictures for the stick presses with the Xbox and Nintendo button pictures, on the touch screen's L3 and R3 buttons and in photo mode. The Wii Classic Controller has no stick buttons, so L3 and R3 stay words there, as with the PlayStation pictures. The pictures are by MesaBlack.
 - Problem reports and the log now keep a diary of what happened in the game: each room entered, each time a Shadow carried Yorda off (how long, how far, how much it turned and how it ended), each fight, fall and save, and the game settings in force with where each came from. Nothing about how the game plays changes.
 
+- When the graphics stop or the game closes by itself, the files it saves for a problem report now say more about what was being drawn, also when it happened during the checks the game makes as it starts. On Android they also hold the phone's own messages about the game from those moments, and the message the game shows says how to add the phone's own bug report, the only place the graphics driver's own record of the problem is kept.
+
 ## Fixed
 
 - An attempted fix for the drop in frame rate at the Waterfall's bridge on the Steam Deck: a check that cost more time than it saved on this kind of device is now measured while you play and left out where it does not pay.

@@ -1573,3 +1573,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
   by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
   drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_shape_test.c` (ctest `rd_shape`; [CRASH_LOGS.md](CRASH_LOGS.md)): the draw shape audit's pure
+  part with the shapes of issue 179's start: the compaction's own test (one merged compacted draw a
+  pass at 0) and its coverage line word for word with nothing play drew that it did not; the
+  twins' test's replay 28 (seven compacted draws in one pass at 0, 15 .. 90, five not a multiple
+  of 4, two fillers alone read back, twin draw passes); play's frames (two passes of four draws,
+  three misaligned each, one filler-only, zero-area cull draws) and the 10 s line word for word,
+  emptied after; the ring's pass line word for word, the oldest of 37 passes dropped; the fillers
+  from counts texels (a call keeping nothing counted, calls past the texels not read); replays of
+  other frames numbered 0 in no tally; a test drawing a class makes it covered; every text cut
+  at its buffer.
+- `rd_loss_test_pick_test.c` (ctest `rd_loss_test_pick`; [CRASH_LOGS.md](CRASH_LOGS.md)): which
+  start-up check copy a loss names: the wait's submission before the first open one, the newest
+  stamped copy when the backend names none (an unstamped one never), none when it names another
+  replay or there is no copy.

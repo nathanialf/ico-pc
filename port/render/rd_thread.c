@@ -8,6 +8,8 @@
 #include "ico_thread.h"
 #include "rd_even.h"
 #include "rd_internal.h"
+#include "rd_loss_test.h"
+#include "rd_shape.h"
 #include "rd_pace_even.h"
 #include "rd_pace_gpu.h"
 #include "rd_pace_rules.h"
@@ -903,7 +905,21 @@ static void replayJob(void *arg)
     r->ok = rd__replay_frame_here(r->f, r->keep, r->present);
 }
 
+static bool replayFrameOn(const RdFrame *f, int keep, bool present);
+
+/* the loss dump's copy of a start-up check's frame and the draw shape
+ * audit's replay, around the replay (rd_loss_test.h, rd_shape.h; the call
+ * waits for its replay, so the pass ring names it after) */
 bool rd__replay_frame(const RdFrame *f, int keep, bool present)
+{
+    rd__shape_begin(f ? f->number : 0u);
+    const int copy = rd__loss_test_take(f, present);
+    const bool ok = replayFrameOn(f, keep, present);
+    rd__loss_test_stamp(copy);
+    return ok;
+}
+
+static bool replayFrameOn(const RdFrame *f, int keep, bool present)
 {
     noteSent(f);
     if (!s_on || t_onR) {
