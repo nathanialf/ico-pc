@@ -7,7 +7,9 @@
  * arithmetic), not from a reference picture.  A raster is the piece's ink
  * box (its outline, the stroke's half width and miter joins, clipped to the
  * viewBox) at a lettering height of `rows` pixels:
- *   - every shipped set: eight valid pieces, each ink box inside its
+ *   - every shipped set: eight valid pieces (Xbox and Nintendo ten, with
+ *     the stick presses LS and RS; the Wii Classic Controller's L3 and R3
+ *     missing, not refused, the set still complete), each ink box inside its
  *     viewBox, the aspect the box's, the capitals one lettering height
  *     tall and the Wii Classic Controller's a, x and y their sizes against
  *     its b, the fill colour and the black stroke present in each at 96
@@ -34,7 +36,16 @@
  *   - the absolute path forms (M L H V Q C Z, an implicit lineto repeat)
  *     drawing as the relative ones;
  *   - broken files through the test entry refused, their set incomplete
- *     and refused as the style in force, the embedded file back after.
+ *     and refused as the style in force, the embedded file back after; a
+ *     broken stick press leaving its set complete but without that picture;
+ *   - every valid piece rasterised at the atlases' nine heights, and the
+ *     stick presses at every height from 1 to 256 rows (the atlas's
+ *     largest): none trips the rasteriser's checks (pad_glyphs.c
+ *     PG_FLAT_EPS: the RS's leg did at 36, 72 .. 192 rows before; the
+ *     other 24 never did from 1 to 400), each raster's alpha within 0x80;
+ *   - pad_glyphs_has: the eight with any set in force, L3 and R3 with Xbox
+ *     and Nintendo only, nothing with PlayStation; the Xbox and Nintendo LS
+ *     and RS the same files (one ink box).
  */
 #include <math.h>
 #include <stdio.h>
@@ -55,7 +66,14 @@ static int s_fail;
         }                                                                                          \
     } while (0)
 
-enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2 };
+enum { CROSS = 0, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3 };
+
+/* the sets that ship the stick presses (pad_glyphs.cmake
+   _ui_pad_glyph_stick_sets) */
+static int hasSticks(int style)
+{
+    return style == ICO_PAD_GLYPHS_XBOX || style == ICO_PAD_GLYPHS_NINTENDO;
+}
 
 typedef struct Img {
     int w, h;
@@ -137,19 +155,48 @@ static void freeImg(Img *im)
 }
 
 /* the files' fill colours (port/assets/buttons/<set>/<button>.svg, .s0 fill) */
-static const unsigned kFill[3][8] = {
-    {0x0078ff, 0xff0000, 0x00ff01, 0xffed00, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1},
-    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1},
-    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1}};
+static const unsigned kFill[3][PAD_GLYPHS_PIECES] = {
+    {0x0078ff, 0xff0000, 0x00ff01, 0xffed00, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1,
+     0xe1e1e1},
+    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1,
+     0xe1e1e1},
+    {0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0xe1e1e1, 0, 0}};
 /* their viewBox sizes; the capitals and ascender letters (the Wii Classic
    Controller's a, x and y are not: their outlines start 7.63 and 7.98 units
    down, over a quarter of their heights 16.35, 15.68 and 22.02) */
-static const float kVb[3][8][2] = {
-    {{24, 24}, {24, 24}, {24, 24}, {24, 24}, {40, 24}, {40, 24}, {40, 24}, {40, 24}},
-    {{24, 24}, {24, 24}, {24, 24}, {24, 24}, {24, 24}, {24, 24}, {40, 24}, {40, 24}},
-    {{24, 32}, {24, 32}, {24, 32}, {24, 32}, {24, 24}, {24, 24}, {40, 24}, {40, 24}}};
-static const int kTall[3][8] = {
-    {1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}, {1, 0, 0, 0, 1, 1, 1, 1}};
+static const float kVb[3][PAD_GLYPHS_PIECES][2] = {{{24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24}},
+                                                   {{24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {40, 24}},
+                                                   {{24, 32},
+                                                    {24, 32},
+                                                    {24, 32},
+                                                    {24, 32},
+                                                    {24, 24},
+                                                    {24, 24},
+                                                    {40, 24},
+                                                    {40, 24},
+                                                    {0, 0},
+                                                    {0, 0}}};
+/* the LS and RS are capitals */
+static const int kTall[3][PAD_GLYPHS_PIECES] = {
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 0, 0, 0, 1, 1, 1, 1, 0, 0}};
 
 static void testSets(void)
 {
@@ -162,6 +209,17 @@ static void testSets(void)
         CHECK(pad_glyphs_set_complete(s) == 1, "%s complete", pad_glyphs_style_name(s));
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             const float *vb = kVb[s - 1][g];
+            if (g >= PAD_GLYPHS_REQUIRED && !hasSticks(s)) {
+                /* no file: missing, with its reason, no ink, no fit */
+                const char *why = pad_glyphs_piece_error(s, g);
+                float none[4];
+                CHECK(!pad_glyphs_piece_valid(s, g) && why && strstr(why, "no ") != NULL &&
+                          !pad_glyphs_ink_box(s, g, none) && pad_glyphs_aspect(s, g) == 0.0f &&
+                          pad_glyphs_height(s, g) == 0.0f &&
+                          pad_glyphs_fit_box(s, g, 40, 30) == 0.0f,
+                      "%s piece %d: missing (%s)", pad_glyphs_style_name(s), g, why ? why : "");
+                continue;
+            }
             CHECK(pad_glyphs_piece_valid(s, g), "%s piece %d valid (%s)", pad_glyphs_style_name(s),
                   g, pad_glyphs_piece_error(s, g) ? pad_glyphs_piece_error(s, g) : "");
             float box[4] = {0, 0, 0, 0};
@@ -400,6 +458,11 @@ static void testInk(int rows)
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         int lo = 1 << 30, hi = -1;
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+            if (!pad_glyphs_piece_valid(s, g)) {
+                CHECK(g >= PAD_GLYPHS_REQUIRED && !hasSticks(s), "%s piece %d invalid",
+                      pad_glyphs_style_name(s), g);
+                continue; /* the Wii Classic Controller's stick presses */
+            }
             Img im = raster(s, g, rows);
             if (!im.p) {
                 continue;
@@ -449,11 +512,15 @@ static void testFit(void)
     static const float kD[2] = {10, 80};
     CHECK(pad_glyphs_fit_box(ICO_PAD_GLYPHS_PLAYSTATION, CROSS, 32, 30) == 0.0f &&
               pad_glyphs_fit_circle(ICO_PAD_GLYPHS_PLAYSTATION, CROSS, 10) == 0.0f &&
-              pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, 8, 32, 30) == 0.0f &&
+              pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, PAD_GLYPHS_PIECES, 32, 30) == 0.0f &&
+              pad_glyphs_fit_box(ICO_PAD_GLYPHS_WII_CLASSIC, L3, 40, 30) == 0.0f &&
               pad_glyphs_fit_box(ICO_PAD_GLYPHS_XBOX, CROSS, 0, 30) == 0.0f,
-          "no fit for PlayStation, an arrow or an empty box");
+          "no fit for PlayStation, a piece out of range, a missing stick press or an empty box");
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
-        for (int first = 0; first < 8; first += 4) {
+        /* the faces, the shoulders, and the stick presses where the set
+           has them (a group of two) */
+        for (int first = 0; first < (hasSticks(s) ? PAD_GLYPHS_PIECES : 8); first += 4) {
+            const int count = first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
             for (int k = 0; k < 6; k++) {
                 const int circle = k >= 4;
                 const float w = circle ? 0.0f : kBox[k][0], h = circle ? 0.0f : kBox[k][1];
@@ -463,7 +530,7 @@ static void testFit(void)
                 const float L2 = circle ? pad_glyphs_fit_circle(s, first, 2.0f * d)
                                         : pad_glyphs_fit_box(s, first, 2.0f * w, 2.0f * h);
                 int inside = 1, touching = 0, same = 1;
-                for (int g = first; g < first + 4; g++) {
+                for (int g = first; g < first + count; g++) {
                     const float ph = L * pad_glyphs_height(s, g), pw = ph * pad_glyphs_aspect(s, g);
                     const float Lg =
                         circle ? pad_glyphs_fit_circle(s, g, d) : pad_glyphs_fit_box(s, g, w, h);
@@ -480,8 +547,8 @@ static void testFit(void)
                 CHECK(L > 0.0f && inside && touching && same && fabsf(L2 - 2.0f * L) <= 1e-4f * L,
                       "%s pieces %d..%d, button %d: the fit %g (twice the button %g): inside %d, "
                       "touching %d, one scale %d",
-                      pad_glyphs_style_name(s), first, first + 3, k, (double)L, (double)L2, inside,
-                      touching, same);
+                      pad_glyphs_style_name(s), first, first + count - 1, k, (double)L, (double)L2,
+                      inside, touching, same);
             }
         }
     }
@@ -635,6 +702,77 @@ static void testBroken(void)
     CHECK(pad_glyphs_style() == ICO_PAD_GLYPHS_PLAYSTATION, "a style out of range");
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     CHECK(!pad_glyphs_active(), "PlayStation draws no art of its own");
+    /* a broken stick press: the set stays complete and in force, without
+       that picture (its word instead) */
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, L3, kBad[0]) == 0, "xbox/l3.svg broken");
+    CHECK(pad_glyphs_set_complete(ICO_PAD_GLYPHS_XBOX) == 1, "Xbox complete without its L3");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);
+    CHECK(pad_glyphs_active() && !pad_glyphs_has(L3) && pad_glyphs_has(R3) && pad_glyphs_has(CROSS),
+          "Xbox in force, R3 but no L3 picture");
+    CHECK(load(ICO_PAD_GLYPHS_XBOX, L3, NULL) == 1 && pad_glyphs_has(L3), "xbox/l3.svg back");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
+/* every valid piece at the atlases' heights, the stick presses at every
+   height up to the largest (an abort in the rasteriser ends the program:
+   the failure is the ctest's) */
+static void testEveryHeight(void)
+{
+    static const int kBuckets[9] = {16, 24, 32, 48, 64, 96, 128, 192, 256};
+    int n = 0, bad = 0;
+    for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
+        for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+            if (!pad_glyphs_piece_valid(s, g)) {
+                continue;
+            }
+            const int every = g >= PAD_GLYPHS_REQUIRED;
+            for (int k = 0; k < (every ? 256 : 9); k++) {
+                const int rows = every ? k + 1 : kBuckets[k];
+                int w = 0, h = 0;
+                if (pad_glyphs_raster_size(s, g, rows, &w, &h) != 0) {
+                    bad++;
+                    continue;
+                }
+                uint8_t *p = calloc((size_t)w * (size_t)h, 4);
+                if (!p || pad_glyphs_raster(s, g, rows, p, w * 4) != 0) {
+                    bad++;
+                } else {
+                    for (int i = 0; i < w * h; i++) {
+                        bad += p[4 * i + 3] > OPAQUE;
+                    }
+                }
+                free(p);
+                n++;
+            }
+        }
+    }
+    CHECK(bad == 0 && n == 8 * 3 * 9 + 2 * 2 * 256, "%d rasters, %d bad", n, bad);
+}
+
+/* pad_glyphs_has with each style in force; the Xbox and Nintendo LS and RS
+   are the same two files */
+static void testSticks(void)
+{
+    for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
+        pad_glyphs_set_style(s);
+        CHECK(pad_glyphs_style() == s, "%s in force", pad_glyphs_style_name(s));
+        for (int g = -1; g <= PAD_GLYPHS_PIECES; g++) {
+            const int want = s != ICO_PAD_GLYPHS_PLAYSTATION && g >= 0 && g < PAD_GLYPHS_PIECES &&
+                             (g < PAD_GLYPHS_REQUIRED || hasSticks(s));
+            CHECK(pad_glyphs_has(g) == want, "%s: has(%d) %d, not %d", pad_glyphs_style_name(s), g,
+                  pad_glyphs_has(g), want);
+        }
+    }
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+    CHECK(PAD_GLYPHS_L3 == L3 && PAD_GLYPHS_R3 == R3 && PAD_GLYPHS_REQUIRED == 8,
+          "the stick presses are pieces 8 and 9");
+    for (int g = L3; g <= R3; g++) {
+        float a[4], b[4];
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_XBOX, g, a) &&
+                  pad_glyphs_ink_box(ICO_PAD_GLYPHS_NINTENDO, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the same file in both sets", g);
+        CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
+    }
 }
 
 int main(void)
@@ -655,6 +793,8 @@ int main(void)
     testAbsolute();
     testSameFile();
     testBroken();
+    testSticks();
+    testEveryHeight();
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s) == 1, "%s complete at the end", pad_glyphs_style_name(s));
     }

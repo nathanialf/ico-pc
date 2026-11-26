@@ -187,6 +187,22 @@ static int glyphOf(int zone)
     }
 }
 
+/* The button pictures' piece for a zone (pad_glyphs.h): the disc's glyph
+   number for the eight that have one, PAD_GLYPHS_L3 / _R3 for the stick
+   presses (no disc picture: the PlayStation set keeps their words), -1
+   for the rest.  Whether the set in force has it is pad_glyphs_has's. */
+static int artPieceOf(int zone)
+{
+    switch (zone) {
+    case ICO_TOUCH_B_L3:
+        return PAD_GLYPHS_L3;
+    case ICO_TOUCH_B_R3:
+        return PAD_GLYPHS_R3;
+    default:
+        return glyphOf(zone);
+    }
+}
+
 /* the word on a zone that has no picture on screen (yet) */
 static const char *labelOf(int zone)
 {
@@ -533,8 +549,9 @@ int ui__touch_art_quad(int zone, float q[4])
    while a set is in force: its ink fitted inside the button it stands on
    and centred on it, at its group's fit (pad_glyphs_fit_circle /
    pad_glyphs_fit_box: one scale for the four face pictures, one for the
-   four shoulders, the largest at which every one of them fits a button of
-   this shape and size, so A is not bigger than B), so the picture scales
+   four shoulders, one for the two stick presses L3 and R3 where the set has
+   them (pad_glyphs_has; else their words), the largest at which every one
+   of them fits a button of this shape and size, so A is not bigger than B), so the picture scales
    with the button (the size setting, the editor's per-button scale, the
    output's resolution) and never leaves it.  The room (touch_ui.h): a
    round button's circle of UI_TOUCH_ART_ROUND of its radius, a key's box
@@ -553,13 +570,16 @@ static uint32_t drawArtGlyphs(const IcoTouchOverlay *o, float th)
 
     for (int z = 0; z < ICO_TOUCH_BUTTONS; z++) {
         const IcoTouchButton *b = &o->layout.button[z];
-        const int g = glyphOf(z);
+        const int g = artPieceOf(z);
         const int held = (o->info.pressed >> z) & 1u;
         const float ca = shownAlpha(o, b->alpha);
         float uv[4];
         unsigned tex = 0;
 
-        if (g < 0 || b->rect.w <= 0.0f || b->rect.h <= 0.0f || ca < 0.0f) {
+        /* a set without the piece (the Wii Classic Controller's L3 and R3):
+           no art, the zone's word (drawLabels) */
+        if (g < 0 || !pad_glyphs_has(g) || b->rect.w <= 0.0f || b->rect.h <= 0.0f || ca < 0.0f ||
+            ico_touch_zone_absent(&o->layout, z)) {
             continue;
         }
         const float aa = pad_glyphs_aspect(style, g), hk = pad_glyphs_height(style, g);

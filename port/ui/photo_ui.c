@@ -323,9 +323,17 @@ static void addIcon(UiHudSet *set, UiHudItem *it, HudBtn b, int keyboard)
     }
     UiHudIcon *ic = &it->icon[it->nicon++];
     ic->glyph = -1;
+    ic->piece = -1;
     ic->word = keyboard ? keysFor(set, b) : NULL;
     if (ic->word) {
         return;
+    }
+    /* L3 and R3 have no picture on the disc's sheets: the set in force's
+       where it has one (Xbox, Nintendo: LS, RS) drawn in the word's place,
+       else the word */
+    if ((b == BTN_L3 || b == BTN_R3) &&
+        pad_glyphs_has(b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3)) {
+        ic->piece = b == BTN_L3 ? PAD_GLYPHS_L3 : PAD_GLYPHS_R3;
     }
     /* the disc's picture where its sheet has one, or the button pictures'
        art while a set is in force (layout_ext.h lt_ext_glyph_available) */
@@ -519,6 +527,46 @@ static int hudArt(int glyph, float x, float mid, float size)
     return 1;
 }
 
+/* A stick press's picture of the set in force (piece PAD_GLYPHS_L3 / _R3:
+   no disc picture to stand in for) in its word's place: a box as wide as
+   the word (w, grid units, from x) and as tall as the L1 picture's, centred
+   on mid; its ink at its group's fit (pad_glyphs_fit_box over L3 and R3, as
+   lt_ext_art_fit fits the eight in the disc's boxes), centred, at the size
+   it is shown on the output.  1 when drawn, 0 to draw the word. */
+static int hudPiece(int piece, float x, float mid, float size, float w)
+{
+    int bw = 0, h = 0;
+    lt_ext_glyph_box(LT_GLYPH_L1, size, &bw, &h);
+    const int style = pad_glyphs_style();
+    const float a = pad_glyphs_aspect(style, piece), hk = pad_glyphs_height(style, piece);
+    const float L =
+        w > 0.0f && h > 0 ? pad_glyphs_fit_box(style, piece, w / UI_X_PER_Y, (float)h) : 0.0f;
+    if (!(a > 0.0f) || !(hk > 0.0f) || !(L > 0.0f)) {
+        return 0;
+    }
+    const float ph = L * hk, pw = ph * UI_X_PER_Y * a, cx = x + w * 0.5f;
+    float y0 = 0.0f, y1 = 0.0f, uv[4];
+    ui_overlay_map(0.0f, 0.0f, NULL, &y0);
+    ui_overlay_map(0.0f, L, NULL, &y1);
+    const long px = lrintf((y1 - y0) / 16.0f);
+    unsigned tex = 0;
+    if (!pad_glyphs_texture(piece, px < 1 ? 1 : (int)px, &tex, uv, NULL)) {
+        return 0;
+    }
+    UiTexQuad q;
+    q.x0 = cx - pw * 0.5f;
+    q.x1 = cx + pw * 0.5f;
+    q.y0 = mid - ph * 0.5f;
+    q.y1 = mid + ph * 0.5f;
+    q.u0 = uv[0];
+    q.v0 = uv[1];
+    q.u1 = uv[2];
+    q.v1 = uv[3];
+    static const uint8_t grey[4] = {0x80, 0x80, 0x80, 0x80};
+    ui__draw_tex_quads(tex, &q, 1, grey, 0, NULL, 0);
+    return 1;
+}
+
 /* one picture of the game's button sheets, its box's left edge at x and its
    middle on mid (grid units): the texture the menus draw it from (the
    table's texNo, layout_ext.h lt_ext_glyph_texture) magnified onto the
@@ -597,6 +645,10 @@ void ui_photo_draw_overlay(const struct RdOverlayCtx *ctx)
             const UiHudIcon *ic = &it->icon[k];
             if (ic->glyph >= 0) {
                 hudGlyph(ic->glyph, HUD_X + at[i].iconX[k], mid, size);
+            } else if (ic->piece >= 0 && ic->word &&
+                       hudPiece(ic->piece, HUD_X + at[i].iconX[k], mid, size,
+                                ui_measure_menu_text(size, ic->word))) {
+                /* the picture in the word's place */
             } else if (ic->word && ic->word[0]) {
                 ui_draw_menu_text(HUD_X + at[i].iconX[k], mid, size, pic, ic->word,
                                   UI_VALIGN_MIDDLE, UI_INK_LIGHT, NULL);

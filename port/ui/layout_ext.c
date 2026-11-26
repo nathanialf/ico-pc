@@ -363,12 +363,13 @@ static uint64_t rowKey(const LtProperty *e, int glow)
    time (and the tests' fakes): the match is made from them at each call
    (eight comparisons) rather than kept in a map that a reload would leave
    stale.  The menu arrows never (no art for them). */
-_Static_assert((int)PAD_GLYPHS_PIECES == (int)LT_GLYPH_LEFT,
-               "pad_glyphs.h's pieces are the button glyphs before the arrows");
+_Static_assert((int)PAD_GLYPHS_REQUIRED == (int)LT_GLYPH_LEFT,
+               "pad_glyphs.h's required pieces are the button glyphs before the arrows (its "
+               "stick presses, pieces 8 and 9, are no LtExtGlyph: the arrows keep the disc's)");
 
 static int gameGlyphOf(const LtProperty *e)
 {
-    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+    for (int g = 0; g < PAD_GLYPHS_REQUIRED; g++) {
         const IcoGlyphRow *k = glyphOf(g);
         if (k->row < 0 || k->row >= LT_GAME_PROPERTY_COUNT) {
             continue;
@@ -392,7 +393,7 @@ static int buttonOf(const LtProperty *e)
 {
     if (lt_ext_is_port_prop(e)) {
         const ExtRow *r = &s_rows[e - s_props];
-        return r->kind == ROW_GLYPH && r->glyph < PAD_GLYPHS_PIECES ? r->glyph : -1;
+        return r->kind == ROW_GLYPH && r->glyph < PAD_GLYPHS_REQUIRED ? r->glyph : -1;
     }
     if (!e || e < texProperty || e >= texProperty + LT_GAME_PROPERTY_COUNT) {
         return -1;
@@ -410,7 +411,7 @@ int lt_ext_glyph_of_row(int row)
 
 int lt_ext_glyph_available(int glyph)
 {
-    if (glyph >= 0 && glyph < PAD_GLYPHS_PIECES && pad_glyphs_active()) {
+    if (glyph >= 0 && glyph < PAD_GLYPHS_REQUIRED && pad_glyphs_active()) {
         return 1;
     }
     return lt_ext_glyph_texture(glyph) >= 0;
@@ -440,7 +441,7 @@ static float pixelsPerY(void)
 
 int lt_ext_art_fit(int glyph, const float in[4], float out[4], float *letter)
 {
-    if (glyph < 0 || glyph >= PAD_GLYPHS_PIECES || !pad_glyphs_active()) {
+    if (glyph < 0 || glyph >= PAD_GLYPHS_REQUIRED || !pad_glyphs_active()) {
         return 0;
     }
     const int style = pad_glyphs_style();
