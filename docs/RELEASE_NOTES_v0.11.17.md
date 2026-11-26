@@ -4,7 +4,7 @@
 - L3 and R3 on the touch screen: an L3 button beside the stick appears while Look at Yorda is on Hold or Toggle, and an R3 button above Square while Camera reset is on, so both work on a phone without a controller. A quick tap is enough. With both options off the touch buttons look as before, and Edit layout can move the two buttons like the others.
 - LS and RS pictures for the stick presses with the Xbox and Nintendo button pictures, on the touch screen's L3 and R3 buttons and in photo mode. The Wii Classic Controller has no stick buttons, so L3 and R3 stay words there, as with the PlayStation pictures. The pictures are by MesaBlack.
 - Problem reports and the log now keep a diary of what happened in the game: each room entered, each time a Shadow carried Yorda off (how long, how far, how much it turned and how it ended), each fight, fall and save, and the game settings in force with where each came from. Nothing about how the game plays changes.
-- Problem reports now hold the buttons pressed (by both players) since you last entered a room or saved, and when you save a picture for a bug report they also hold a copy of the game from that moment, so a problem can be played again on another computer exactly as it happened. The copy is kept in memory while you play, not written to your storage.
+- Problem reports now hold the buttons pressed (by both players) since you last entered a room or saved, and when you save a picture for a bug report they also hold a copy of the game from that moment, so a problem can be played again on another computer exactly as it happened. The copy is kept in memory while you play, not written to your storage, and phones and tablets keep none, so their game never pauses for it.
 
 ## Fixed
 

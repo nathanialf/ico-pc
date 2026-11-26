@@ -13,6 +13,25 @@ taken in `port/game/state_host.c`. The inputs come from `port/input/input_record
 port is read back by `port/input/pad_script.c`. The report's entries are in
 `port/platform/report.c`, and Share a bug report's in `port/platform/share_report.c`.
 
+## Phones keep no state
+
+On Android and iOS no anchor state is taken. There the copy would cost about 264 ms at each stage
+change and hold about 54 MB, on phones that already run short of memory. The rule is in one
+place, `ico_capsule_keeps_state` (`capsule.h`), by the save-state platform tag (`android-*`,
+`ios-*`). So:
+
+- no anchor memory is ever allocated there, and nothing is copied;
+- at each anchor point the manifest and the inputs are still written;
+- the capsule is the inputs, the manifest and the game journal;
+- the manifest and the report's `status.txt` say "no state on this platform: its copy would pause
+  the game";
+- a request to write the state, and the low-memory release, do nothing there;
+- the only anchor line is one at the start:
+  `capsule: no anchor state on this platform (android-arm64): its copy would pause the game at
+  each stage change; the capsule is the inputs, the manifest and the game journal`.
+
+The desktops (Windows, Linux, macOS) keep the anchor as described below.
+
 ## When the anchor is taken
 
 The anchor is never taken on a timer in play. It is taken only at a pause that already happens:

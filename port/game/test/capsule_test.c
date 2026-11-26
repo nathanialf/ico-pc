@@ -9,7 +9,8 @@
  * save is not; a save outranks a pending stage change; a trigger whose
  * conditions never hold is dropped after its wait; save states off forget
  * a trigger; the manifest names the identity, the anchor, every simulation
- * key and the replay's steps with the load tick before the anchor's.
+ * key and the replay's steps with the load tick before the anchor's; the
+ * 10 s line's clause; the platform rule (no anchor state on the phones).
  */
 #include <stdio.h>
 #include <string.h>
@@ -215,12 +216,49 @@ static void test_cost_line(void)
           strstr(line, "capsule: 1 anchor in the block, 1.0 ms") == line);
 }
 
+/* The platform rule: the desktops keep an anchor state, the phones none
+   (no copy, no memory); a stateless manifest says so and has no cost and no
+   replay steps. */
+static void test_platform(void)
+{
+    static const char *const kKeep[] = {"windows-x64", "linux-x64", "linux-arm64", "macos-arm64",
+                                        "macos-x64"};
+    static const char *const kNone[] = {"android-arm64", "android-x64", "ios-arm64"};
+    char text[4096];
+    IcoCapsuleManifest m;
+    size_t i;
+
+    for (i = 0; i < sizeof kKeep / sizeof kKeep[0]; i++) {
+        CHECK(ico_capsule_keeps_state(kKeep[i]) == 1);
+    }
+    for (i = 0; i < sizeof kNone / sizeof kNone[0]; i++) {
+        CHECK(ico_capsule_keeps_state(kNone[i]) == 0);
+    }
+    CHECK(ico_capsule_keeps_state(NULL) == 0);
+    memset(&m, 0, sizeof m);
+    m.commit = "c";
+    m.build_id = "b";
+    m.platform = "android-arm64";
+    m.slug = "pal";
+    m.disc_id = "SCES-50760";
+    m.stage = 22;
+    m.tick = 9000;
+    m.why = ICO_CAPSULE_STAGE;
+    m.keys = "video.video_mode=60hz\n";
+    m.no_state = 1;
+    ico_capsule_manifest_text(text, sizeof text, &m);
+    CHECK(strstr(text, "no state on this platform: its copy would pause the game") != NULL);
+    CHECK(strstr(text, "anchor cost") == NULL && strstr(text, "state_load_at") == NULL);
+    CHECK(strstr(text, "  video.video_mode=60hz\n") != NULL);
+}
+
 int main(void)
 {
     test_stage_changes();
     test_saves();
     test_manifest();
     test_cost_line();
+    test_platform();
     if (failures != 0) {
         fprintf(stderr, "capsule_test: %d failure(s)\n", failures);
         return 1;

@@ -43,7 +43,9 @@ The report also holds the buttons pressed since you last entered a room or saved
 after the problem, it also holds a copy of the game from that moment, so the problem
 can be played again exactly as it happened. That copy is only for playing a problem
 again; it is not one of your saves and is never loaded by itself. The game keeps it
-in memory and writes it only when you ask for a report this way. On Android 11 and later it also says how Android
+in memory and writes it only when you ask for a report this way. On phones and
+tablets there is no such copy, so the game never pauses for it; the buttons pressed
+are still there. On Android 11 and later it also says how Android
 ended the game the time before (for example, when the phone ran low on
 memory). The message the game shows names it. The five
 newest are kept. Whenever you report a problem, also say which disc you

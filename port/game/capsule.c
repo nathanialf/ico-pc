@@ -83,6 +83,14 @@ void ico_capsule_taken(IcoCapsuleSched *s, double now_ms)
    (port/game/test/state_roundtrip_pad.txt); the load waits until 200 */
 #define LOAD_TICK 200u
 
+int ico_capsule_keeps_state(const char *platform_tag)
+{
+    if (platform_tag == NULL) {
+        return 0;
+    }
+    return strncmp(platform_tag, "android-", 8) != 0 && strncmp(platform_tag, "ios-", 4) != 0;
+}
+
 unsigned ico_capsule_load_tick(unsigned anchor_tick)
 {
     return anchor_tick > LOAD_TICK ? LOAD_TICK : 0u;
@@ -118,10 +126,14 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
     at = add(out, cap, at,
              "ICO PC replay capsule (docs/port/REPLAY_CAPSULE.md)\n"
              "version %s\nbuild %s\nplatform %s\ndisc %s %s\n"
-             "anchor: stage %d, Main tick %u, vsync %u, taken at a %s, time %lld\n"
-             "anchor cost: copy %.1f ms and symbols %.1f ms on the host loop's thread\n",
+             "anchor: stage %d, Main tick %u, vsync %u, taken at a %s, time %lld\n",
              m->commit, m->build_id, m->platform, m->slug, m->disc_id, m->stage, m->tick, m->vsync,
-             ico_capsule_why_name(m->why), m->saved_at, m->copy_ms, m->syms_ms);
+             ico_capsule_why_name(m->why), m->saved_at);
+    if (!m->no_state) {
+        at = add(out, cap, at,
+                 "anchor cost: copy %.1f ms and symbols %.1f ms on the host loop's thread\n",
+                 m->copy_ms, m->syms_ms);
+    }
     at = add(out, cap, at,
              "\nmust match for an exact replay: the version and build above (another build "
              "refuses or translates the state), the platform, the disc, and these settings (the "
@@ -137,7 +149,11 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
         at = add(out, cap, at, "the pad recording's header (inputs.txt has it too):\n%s",
                  m->inputs_header);
     }
-    if (load != 0) {
+    if (m->no_state) {
+        at = add(out, cap, at,
+                 "\nno state on this platform: its copy would pause the game, so the capsule is "
+                 "the inputs, this manifest and the game journal (no replay from here)\n");
+    } else if (load != 0) {
         at = add(out, cap, at,
                  "\nreplay (the same version, the same disc):\n"
                  "  1. copy anchor.ics to <user folder>/states/%s/slot4.ics (keep your own slot 4 "

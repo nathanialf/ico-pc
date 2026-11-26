@@ -86,11 +86,20 @@ typedef struct IcoCapsuleManifest {
     double copy_ms, syms_ms;   /* on the host loop's thread */
     const char *keys;          /* the simulation keys, "key=value\n" (the state header's) */
     const char *inputs_header; /* the pad recording's header lines, NULL none */
+    int no_state;              /* the platform keeps no anchor state (ico_capsule_keeps_state) */
 } IcoCapsuleManifest;
 
 /* The manifest text: identity, the anchor, the settings that must match,
    and the replay's steps; the length (snprintf's: past cap when cut). */
 int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m);
+
+/* 1 when the platform (state_file.h ico_state_platform_tag) keeps an
+   anchor state: the desktops.  On the phones ("android-*", "ios-*") no
+   anchor state is taken: its copy (about 264 ms on the host loop's thread
+   on a phone, about 54 MB held) would pause the game at every stage change
+   and add that memory; the capsule there is the manifest, the inputs and
+   the journal.  The one place this rule lives. */
+int ico_capsule_keeps_state(const char *platform_tag);
 
 /* The [dev] tick at which the replay loads the anchor: early in the run,
    and before the anchor's own tick (a load puts the tick back to it, and

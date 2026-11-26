@@ -89,7 +89,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   trigger whose conditions never hold dropped after its 1800 polls; save states off forget a
   trigger; the manifest's identity, anchor, cost, every simulation key, the recording's header and
   the replay's `[dev]` line with the load tick 200, and its cut; the 10 s line's clause (none,
-  three anchors' count, total, longest and stage and the bytes held, none again) (`capsule`).
+  three anchors' count, total, longest and stage and the bytes held, none again); the platform
+  rule (the five desktop tags keep a state, `android-arm64`, `android-x64` and `ios-arm64` none)
+  and a stateless manifest's text, with no cost and no replay steps (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.

@@ -1415,13 +1415,30 @@ static void anchor_write_start(void)
     s_anchor.writing = 1;
 }
 
+/* the manifest of an anchor with no state, and its inputs (a phone:
+   capsule.h ico_capsule_keeps_state); no copy, no memory, no line */
+static void capsule_files(IcoCapsuleWhy why, int no_state);
+
+static void perform_anchor_stateless(IcoCapsuleWhy why)
+{
+    s_anchor.n++;
+    s_anchor.why = why;
+    s_anchor.stage = stage_no;
+    s_anchor.tick = ico_host_main_ticks();
+    now_header();
+    s_anchor.h = s_now;
+    s_anchor.h.saved_at = (int64_t)time(NULL);
+    s_anchor.h.stage_no = stage_no;
+    s_anchor.h.main_tick = s_anchor.tick;
+    s_anchor.h.vsync = ico_host_vsync_count();
+    s_anchor.copy_ms = s_anchor.syms_ms = 0.0;
+    ico_capsule_taken(&s_capsched, ico_thread_now_ms());
+    capsule_files(why, 1);
+}
+
 static void perform_anchor(IcoCapsuleWhy why)
 {
-    static char text[8192];
-    IcoCapsuleManifest m;
-    char path[ICO_PATH_MAX], build[40];
     double t0;
-    FILE *f;
     int i;
 
     if (s_anchor.writing) {
@@ -1431,6 +1448,10 @@ static void perform_anchor(IcoCapsuleWhy why)
     anchor_release("a newer anchor is taken");
     s_anchor.set = (int)(s_anchor.n & 1u);
     s_anchor.written = 0;
+    if (!ico_capsule_keeps_state(ico_state_platform_tag())) {
+        perform_anchor_stateless(why);
+        return;
+    }
     t0 = ico_thread_now_ms();
     if (copy_live(&s_anchor.copy) != 0) {
         fprintf(stderr,
@@ -1464,6 +1485,23 @@ static void perform_anchor(IcoCapsuleWhy why)
     s_anchor.tick = s_anchor.h.main_tick;
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
     ico_capsule_cost_note(s_anchor.copy_ms + s_anchor.syms_ms, s_anchor.bytes, stage_no);
+    capsule_files(why, 0);
+    fprintf(stderr,
+            "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
+            "%.1f ms and symbols %.1f ms on the host loop's thread, %llu bytes held; its inputs "
+            "and manifest in capsule-%c\n",
+            s_anchor.n, ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.h.vsync,
+            s_anchor.copy_ms, s_anchor.syms_ms, s_anchor.bytes, s_anchor.set ? 'b' : 'a');
+}
+
+static void capsule_files(IcoCapsuleWhy why, int no_state)
+{
+    static char text[8192];
+    IcoCapsuleManifest m;
+    char path[ICO_PATH_MAX], build[40];
+    FILE *f;
+    int i;
+
     /* this set's state of an earlier anchor (or an earlier run) is not its */
     if (capsule_path(path, sizeof path, s_anchor.set, ".ics") == 0) {
         (void)ico_remove(path);
@@ -1489,18 +1527,13 @@ static void perform_anchor(IcoCapsuleWhy why)
     m.syms_ms = s_anchor.syms_ms;
     m.keys = s_anchor.h.keys;
     m.inputs_header = ico_input_record_header();
+    m.no_state = no_state;
     ico_capsule_manifest_text(text, sizeof text, &m);
     if (capsule_path(path, sizeof path, s_anchor.set, ".txt") == 0 &&
         (f = ico_fopen(path, "wb")) != NULL) {
         fputs(text, f);
         fclose(f);
     }
-    fprintf(stderr,
-            "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
-            "%.1f ms and symbols %.1f ms on the host loop's thread, %llu bytes held; its inputs "
-            "and manifest in capsule-%c\n",
-            s_anchor.n, ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.h.vsync,
-            s_anchor.copy_ms, s_anchor.syms_ms, s_anchor.bytes, s_anchor.set ? 'b' : 'a');
 }
 
 /* once a host step: a write asked for, the low-memory release, a trigger
@@ -1518,6 +1551,22 @@ static void anchor_poll(void)
     anchor_collect(0);
     if (!s_on) {
         return;
+    }
+    if (!ico_capsule_keeps_state(ico_state_platform_tag())) {
+        /* a phone: no state, so no write and nothing to release; one line
+           at the start says so */
+        static int said;
+
+        if (!said) {
+            said = 1;
+            fprintf(stderr,
+                    "capsule: no anchor state on this platform (%s): its copy would pause the "
+                    "game at each stage change; the capsule is the inputs, the manifest and the "
+                    "game journal\n",
+                    ico_state_platform_tag());
+        }
+        __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_anchor_low, 0, __ATOMIC_RELEASE);
     }
     if (__atomic_exchange_n(&s_anchor_low, 0, __ATOMIC_ACQ_REL) != 0) {
         if (s_anchor.writing) {
@@ -1591,7 +1640,9 @@ static int capsule_report(IcoReportCapsule *out)
              st.open ? "still being added at the report"
                      : "ended (inputs.txt's last line says why)",
              st.full ? ", cut at its size bound" : "",
-             s_anchor.written   ? "written to disk for a report in this session"
+             !ico_capsule_keeps_state(ico_state_platform_tag())
+                 ? "none on this platform: its copy would pause the game"
+             : s_anchor.written ? "written to disk for a report in this session"
              : s_anchor.writing ? "not saved: it was being written when this report was made"
              : s_anchor.held
                  ? "not saved: the game keeps it in memory and writes it only when a report is "
