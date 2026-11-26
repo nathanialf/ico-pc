@@ -494,7 +494,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   1000 / max(G, C))` in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean.
   The step rule's pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`,
   `pace_rt_plan_since`, a hold step by step that the frame planned whole passes, the trace's and
-  the 10 s line's words.
+  the 10 s line's words. Both cases at NTSC and PAL, on a GPU that is not tile-based and on a
+  tile-based one (one picture on it at a time, the hand-over after the picture before's GPU end;
+  Original's gate not skipping for a present call), Frame rate 60 at PAL's 60 too: every cell at
+  least 0.9 of `min(target, 1000 / max(G + gap, the chain's limit))`, the game's own rate within
+  0.5 % and no lag dropped in every cell (90 ms included), at most one picture waiting (none on a
+  tile-based GPU). Built with `-DPACE_RATE_TODAY` against an older `pace_policy.c`, the model
+  takes the window before (the ahead order, the drain past the deadline) for the before columns.
+- `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
+  at each hand-over by 0, 1 and 2 (more as 2), the waits and their mean, the 10 s clause word for
+  word, nothing with none, the sums cleared by the take.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block

@@ -183,6 +183,49 @@
  *                   picture's GPU end (rd__sq_present_from).
  *                   Undecided or off, nothing of it runs (no waiter, no
  *                   call made in another order).
+ *   the order on a tile-based GPU
+ *                   (RhiLimits.tiler, the renderer's tile-based class; issue
+ *                   179): one picture on the GPU at a time.  A tile-based
+ *                   GPU runs the next picture's vertex and tiler work beside
+ *                   the current one's fragment work, and every log of the
+ *                   Mali-G52 with two pictures queued (v0.11.5, 7, 10, 12:
+ *                   the present returning at the picture before's end;
+ *                   v0.11.14, 15: the ahead order) shows single render
+ *                   passes stalling at 13-44 times their median, the
+ *                   pictures' mean GPU span 87-90 ms against medians of
+ *                   47-66, where the logs with one at a time (v0.11.13,
+ *                   v0.11.16's second start) do not: a correlation, not a
+ *                   proven cause.  So the ahead order is held off there
+ *                   (RD_AHEAD_OFF_TILER, its start line), and in the order
+ *                   without the GPU's end first (its verdict off or not
+ *                   wanted) each job's hand-over waits for the picture
+ *                   before's GPU end before its submits (one unbounded wait
+ *                   on that submission, woken by its end), counted alone
+ *                   for the gate; the verdict's own round keeps the order
+ *                   it had (its samples time presents made with the picture
+ *                   before running).  The CPU work of the next picture (its
+ *                   interpolation, walk, acquire, recording) still runs
+ *                   beside the GPU's work; only the hand-over to the GPU
+ *                   waits.  The gate (rd_thread.c rd__thread_picture_busy)
+ *                   no longer skips a frame for a job alone in its present
+ *                   call there (rd_thread_submit_present_alone, a mailbox
+ *                   swapchain): issue 179's skip kept a picture's reads from
+ *                   waiting behind a present that held the swapchain's lock
+ *                   while it waited for GPU work (165-300 ms in v0.11.12's
+ *                   log); one at a time, no present call is made with an
+ *                   earlier picture's GPU work running (with the GPU's end
+ *                   first not even its own), so the call holds the lock for
+ *                   the driver's own time (1.5-1.8 ms in the Mali-G52's
+ *                   logs), and the hand-over waits for it on the game
+ *                   thread (rd__replay_frame_post's drain) before it posts,
+ *                   so the picture's reads still never wait behind a
+ *                   present.  Skipping there cost a whole frame whenever a
+ *                   tick fell in that call (Frame rate Original at 30 a
+ *                   second, a 20 ms GPU and a 12 ms walk: 17.5 pictures a
+ *                   second in the model, build-host/tmp/v01117/PERF/sim).
+ *                   Under FIFO (a present that waits for the display) the
+ *                   skip stays.  The 10 s line counts the pictures on the
+ *                   GPU at each hand-over (rd__sq_hand_text).
  *   the depth       at most RD_SUBMIT_DEPTH jobs queued and running
  *                   (rd_submit_queue.h); with the rule above there is one,
  *                   with the GPU's end first two (the job in its wait and
@@ -285,6 +328,11 @@ int rd_thread_submit_gpu_first_verdict(void);
  * its present, and no job is queued behind it (any thread, no lock; the
  * game's gate and the hand-over, rd_thread.c) */
 bool rd_thread_submit_gpu_wait_alone(void);
+/* The running job, alone, is in its present call one at a time on a
+ * tile-based GPU with a mailbox swapchain ("the order on a tile-based GPU"):
+ * the gate does not count it busy, and the hand-over waits for that call
+ * (any thread, no lock) */
+bool rd_thread_submit_present_alone(void);
 /* The ahead order (above) in effect: the submit thread took its last job in
  * it and it is not off (any thread, no lock: the gate and the hand-over,
  * rd_thread.c) */

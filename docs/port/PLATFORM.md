@@ -685,6 +685,26 @@ rd: submit thread: with Frame rate Original each picture's GPU work may be waite
 The last only on Android, followed by the first 8 samples' lines and the verdict's line once 16 presents are counted (the device table's `PRESENT_FREE`; `port/render/rd_submit_thread.h` "the
 GPU's end first", [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#issue-179s-judging-lines)).
 
+**One picture on the GPU at a time on a tile-based GPU** (`RhiLimits.tiler`;
+`port/render/rd_submit_thread.h` "the order on a tile-based GPU"). A tile-based GPU runs the next
+picture's vertex and tiler work beside the current one's fragment work, and every log of the
+Mali-G52 with two pictures queued (six releases' logs: four with the present returning at the
+picture before's end, two with the ahead order) shows single render passes stalling at 13-44 times their median, the mean GPU span 87-90 ms
+against medians of 47-66, where the two logs with one at a time do not: a correlation, not a proven cause. So there the ahead order is held off (its start line: `the
+next picture is not submitted ahead this start (a tile-based GPU: the next picture handed to the GPU
+only once the one before has ended its GPU work, ...)`), and without the GPU's end first each
+job's hand-over to the GPU waits for the picture before's GPU end (one wait on its submission,
+woken by that end), counted alone for the gate; the verdict's samples keep the order they had. The
+next picture's CPU work still runs beside the GPU's. The gate does not skip a frame for a job
+alone in its present call (`rd_thread_submit_present_alone`, a mailbox swapchain): issue 179's skip
+kept a picture's reads from waiting behind a present that held the swapchain's lock while it
+waited for GPU work; one at a time no present call has earlier GPU work to wait for, so the call
+holds the lock for the driver's own 1.5-1.8 ms and the hand-over waits for it on the game thread
+before it posts (the reads still never wait behind a present). Skipping there lost a whole frame
+whenever a tick fell in the call. The 10 s line's submit part ends with `; the pictures on the GPU
+at each hand-over to it: 0 in A, 1 in B, 2 in C; W waited for the picture before's GPU end first,
+X ms on average` (`rd__sq_hand_text`; nothing in a block without one).
+
 the line `rd: submit thread: the render thread's picture waited X ms for frame slot S's picture two
 before to be submitted and presented (N such waits so far)` (the first 8, then every 100th), and
 its end `rd: submit thread: ended (N pictures ended, submitted and presented there in all; P
