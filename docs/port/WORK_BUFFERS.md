@@ -1410,6 +1410,27 @@ target recorded or taken later, a new texture (`clearPending`) or a new context 
 read of the target therefore sees the clear's bytes, as without the skip. Expected: one 2364x1080
 pass fewer a picture in play (the phone's 0.11 ms plus a tiler's cost of a pass).
 
+In play the aura's clear is no RDC_CLEAR: `auraInspireBefore` draws a black sprite over all of
+AURA_WORK, which the walk makes a pending clear (`blurSpriteClears`), so to the scan every replay's
+first touch of AURA_WORK is a draw. Drawn at the start of each such replay, the lazy clear only moved
+the 10 MB store from the aura into the stretch before list 0 (the 10 s line `stores a picture by
+target`: `before list 0` one 9.7 MB colour store for each clear skipped, besides the shadow count's
+new-target clear once a game frame). Where the replay's first touch is a post sprite drawn into the
+target (not reading it), `rd__clear_skip_begin` keeps the lazy clear and the walk pends it just
+before that command (`rd__clear_skip_due`, the list loop in `rd_replay.c`): from there it is a
+pending clear like any other, taken as the load op of the next pass on the target or recorded before
+anything else touches it. When the sprite is the black one its own clear of the target, pended next
+with nothing between, replaces it (`pendClear`, `rd__clear_skip_overwritten`): the target's colour
+is written whole by that clear before anything reads it, so no clear of AURA_WORK is drawn in the
+replay at all, and the WORK0 sprite's constant read skips the new clear again. A sprite that is not
+a clear (an aura object drawn first, a part of the target) finds the pended clear first. A lazy
+clear kept for a command the walk did not reach turns this off for the run and says so (`rd: pass
+cut: <target>'s clear was to be pended before the frame's command N, which the replay did not
+reach: ...`); the first replacement is said once (`rd: pass cut: AURA_WORK's clear left undrawn by
+the replay before not drawn either: ...`). `rd_pass_cut_test` (2b) replays the aura's frame twice
+(the same render passes both times, one clear skipped each, WORK0 the same bytes) and then a first
+sprite over half of AURA_WORK (the other half the clear's colour).
+
 **The last store** (`[dev] last_store`, `ICO_RD_LAST_STORE`). The pass begun at command k on colour
 cid and depth did whose depth's last touch t lies at k or after has its depth and stencil stored
 DONT_CARE (loaded as before) when the walk is known to keep it open until command t is done; every

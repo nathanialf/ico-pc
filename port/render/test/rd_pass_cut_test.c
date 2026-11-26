@@ -22,6 +22,17 @@
  *      its right half is the clear's colour (recorded at the replay's
  *      start); the skip again, then a replay whose first touch is a clear
  *      of another colour: that colour, the lazy clear forgotten;
+ *   2b. the clear skip across replays of the aura's frame with no aura
+ *      object (staticBlur.c auraInspireBefore's black sprite over all of
+ *      AURA_WORK, then WORK0's sprite reading it): the first replay skips
+ *      the clear; the second keeps it undrawn at its start, pends it before
+ *      its first touch (the black sprite), where the sprite's own clear
+ *      replaces it: the same render passes as the first replay (one fewer
+ *      than a lazy clear drawn at the start), one clear skipped, WORK0 the
+ *      same bytes, AURA_WORK read back as the clear's colour; then a
+ *      replay whose first aura sprite covers only AURA_WORK's left half
+ *      (no clear): the pended clear goes first, the right half the clear's
+ *      colour and the left half not;
  *   3. the last store: list 0 clears SCENE and draws Z-tested, list 4 draws
  *      on WORK3, then on SCENE Z-tested (the depth's last touch, the pass's
  *      first draw) and with the Z test ALWAYS: that pass's depth store
@@ -356,6 +367,113 @@ static void cellSkip(uint32_t gw, uint32_t gh)
     rd__pass_cut_force(RD_CUT_SKIP, -1);
 }
 
+/* ------------------------------------------- 2b. the aura's black sprite */
+
+/* target id with no offset and no depth (the aura's FRAME, staticBlur.c
+ * sbHostFrame; blurSpriteClears takes no offset), frame w x h */
+static bool auraTarget(RdFrame *f, int list, RdTargetId id, uint32_t w, uint32_t h)
+{
+    RdCmd *c = rd__st_push(f, list, RDC_TARGET);
+    if (!c) {
+        return false;
+    }
+    c->u[0] = rd_target(id).id;
+    c->u[2] = w | (h << 16);
+    return true;
+}
+
+/* an unblended aura sprite over GS pixels 0 .. cw, 0 .. h of a frame w x h,
+ * RGBAQ rgba, its UVs over the source's w x h */
+static bool auraSprite(RdFrame *f, int list, uint32_t w, uint32_t h, uint32_t cw,
+                       const uint8_t rgba[4])
+{
+    RdPostRec p;
+    memset(&p, 0, sizeof(p));
+    p.rect[0] = (float)((2048 - (int32_t)(w / 2)) * 16);
+    p.rect[1] = (float)((2048 - (int32_t)(h / 2)) * 16);
+    p.rect[2] = p.rect[0] + (float)(cw * 16u);
+    p.rect[3] = (float)((2048 + (int32_t)(h / 2)) * 16);
+    p.uv[2] = (float)(w * 16u);
+    p.uv[3] = (float)(h * 16u);
+    memcpy(p.rgba, rgba, 4);
+    p.scalar[0] = p.scalar[1] = 1024.0f;
+    p.scalar[2] = 1.0f;
+    p.exactInt = 1;
+    p.lutOffset = ~0u;
+    RdCmd *c = rd__st_push(f, list, RDC_POST_STUB);
+    if (!c) {
+        return false;
+    }
+    c->b[0] = RD_POST_AURA;
+    c->u[1] = rd__frame_payload(f, &p, (uint32_t)sizeof(p));
+    c->u[2] = (uint32_t)sizeof(p);
+    return true;
+}
+
+/* list 8: the black sprite (kLazy) over all of AURA_WORK, or (half) its
+ * left half; then WORK0's sprite textured from AURA_WORK */
+static bool buildAura(RdFrame *f, uint32_t number, uint32_t gw, uint32_t gh, bool half)
+{
+    frameBegin(f, number, gw, gh);
+    return auraTarget(f, 8, RD_TARGET_AURA_WORK, gw, gh) && drawState(f, 8, RD_TEST_Z_ALWAYS) &&
+           auraSprite(f, 8, gw, gh, half ? gw / 2 : gw, half ? kGreen : kLazy) &&
+           auraTarget(f, 8, RD_TARGET_WORK0, 256, 128) && textured(f, 8, RD_TARGET_AURA_WORK) &&
+           auraSprite(f, 8, 256, 128, 256, kGrey);
+}
+
+static void cellAura(uint32_t gw, uint32_t gh)
+{
+    static RdFrame fill, f, half;
+    rd__pass_cut_force(RD_CUT_SKIP, 1);
+    frameBegin(&fill, 25, gw, gh);
+    CHECK(work(&fill, 8, RD_TARGET_AURA_WORK, gw, gh) && drawState(&fill, 8, RD_TEST_Z_ALWAYS) &&
+              pushSprite(&fill, 8, gw, gh, kGreen) && rd__replay_frame(&fill, 0, false),
+          "AURA_WORK filled");
+    CHECK(buildAura(&f, 26, gw, gh, false) && buildAura(&half, 27, gw, gh, true),
+          "the aura's frames built");
+    CHECK(rd__replay_frame(&f, 0, false), "the aura's frame replayed");
+    const uint32_t passesA = g_rdPerf.renderPasses, skippedA = g_rdPerf.clearsSkipped;
+    uint32_t w = 0, h = 0;
+    uint8_t *w0 = readTarget(RD_TARGET_WORK0, &w, &h);
+    CHECK(rd__replay_frame(&f, 0, false), "the aura's frame replayed again");
+    const uint32_t passesB = g_rdPerf.renderPasses, skippedB = g_rdPerf.clearsSkipped;
+    printf("  aura: first replay %u render passes, %u clears skipped; second %u, %u\n", passesA,
+           skippedA, passesB, skippedB);
+    CHECK(skippedA == 1 && skippedB == 1, "clears skipped %u and %u (1 and 1 expected)", skippedA,
+          skippedB);
+    CHECK(passesB == passesA,
+          "the second replay %u render passes, the first %u: the lazy clear drawn at its start?",
+          passesB, passesA);
+    CHECK(w0 && sameTarget(RD_TARGET_WORK0, w0, w, h), "WORK0 differs in the second replay");
+    free(w0);
+    uint8_t *px = readTarget(RD_TARGET_AURA_WORK, &w, &h);
+    CHECK(px && w && h && texelIs(px, w, 0, 0, kLazy) && texelIs(px, w, w - 1, h - 1, kLazy),
+          "AURA_WORK after the second replay: %02x%02x%02x%02x, the clear's expected",
+          px ? px[0] : 0, px ? px[1] : 0, px ? px[2] : 0, px ? px[3] : 0);
+    free(px);
+    /* skipped again, then the half sprite first: the pended clear goes first */
+    CHECK(rd__replay_frame(&f, 0, false) && g_rdPerf.clearsSkipped == 1,
+          "the aura's frame a third time: %u clears skipped", g_rdPerf.clearsSkipped);
+    CHECK(rd__replay_frame(&half, 0, false), "the half sprite's frame replayed");
+    px = readTarget(RD_TARGET_AURA_WORK, &w, &h);
+    CHECK(px && !texelIs(px, w, w / 8, h / 2, kLazy) && texelIs(px, w, w - 1 - w / 8, h / 2, kLazy),
+          "AURA_WORK after the half sprite: left %02x%02x%02x%02x, right %02x%02x%02x%02x "
+          "(the sprite's and the clear's expected)",
+          px ? px[((size_t)(h / 2) * w + w / 8) * 4] : 0,
+          px ? px[((size_t)(h / 2) * w + w / 8) * 4 + 1] : 0,
+          px ? px[((size_t)(h / 2) * w + w / 8) * 4 + 2] : 0,
+          px ? px[((size_t)(h / 2) * w + w / 8) * 4 + 3] : 0,
+          px ? px[((size_t)(h / 2) * w + w - 1 - w / 8) * 4] : 0,
+          px ? px[((size_t)(h / 2) * w + w - 1 - w / 8) * 4 + 1] : 0,
+          px ? px[((size_t)(h / 2) * w + w - 1 - w / 8) * 4 + 2] : 0,
+          px ? px[((size_t)(h / 2) * w + w - 1 - w / 8) * 4 + 3] : 0);
+    free(px);
+    rd__frame_free(&fill);
+    rd__frame_free(&f);
+    rd__frame_free(&half);
+    rd__pass_cut_force(RD_CUT_SKIP, -1);
+}
+
 /* ---------------------------------------------------- 3. the last store */
 
 enum { BETWEEN_NONE, BETWEEN_COPY, BETWEEN_DATE, BETWEEN_TEX, BETWEEN_OTHER, BETWEEN_READY };
@@ -673,6 +791,7 @@ int main(void)
     const uint32_t gw = w;
     cellCarry();
     cellSkip(gw, h);
+    cellAura(gw, h);
     cellLast(scene, gw, h);
     cellPost(scene, gw, h);
     cellAreaWhy(scene, gw, h);
