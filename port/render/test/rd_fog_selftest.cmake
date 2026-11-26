@@ -16,6 +16,7 @@
 # -DRESULTS=<regex of the self-test's results>
 # -DEXTRA=, -DEXTRA2=<regex> (optional: each must match the log at least once;
 #   the sabotage tests' failed result and the profile's "(self-test)" line)
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(ARGS)
   string(REPLACE "|" ";" ARGS "${ARGS}")
 endif()

@@ -9,6 +9,7 @@
 # The number of files scanned is printed and must include vk_device.c, so the
 # test cannot pass on an empty scan.
 # -DSRC=<the repository's root>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0054 NEW) # a quoted if() argument is a string, not a variable
 if(NOT IS_DIRECTORY "${SRC}/port/rhi/vk")
   message(FATAL_ERROR "rhi_qprio_source: ${SRC}/port/rhi/vk is not a directory")

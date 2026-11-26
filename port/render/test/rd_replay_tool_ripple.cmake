@@ -31,6 +31,7 @@
 #   tests' sabotage of issue 106's fix, rd_water.c): its water line must say
 #   0 block reads kept and its picture must differ from OUT's, so the test's
 #   picture would show the block's reads clamped where the game keeps REPEAT
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 # (a folder of this test's own: the twins of one fixture may run at once)
 rd_fixture_expand(${FIXTURE} "${OUT}.fixture" dump)

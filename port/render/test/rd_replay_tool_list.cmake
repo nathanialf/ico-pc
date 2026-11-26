@@ -2,6 +2,7 @@
 # the dump rd_pixel leaves behind loads it without a device, renders
 # nothing, exits 0 and prints one line per command ("L:INDEX TYPE key ...")
 # and the count.  -DTOOL=<rd_replay_tool> -DDUMP=<rddump>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   # ctest's SKIP_REGULAR_EXPRESSION maps this to Not Run
   message(STATUS "SKIP: ${DUMP}: no dump (rd_pixel skipped)")

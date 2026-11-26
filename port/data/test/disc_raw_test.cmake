@@ -8,6 +8,7 @@
 #
 #   cmake -DPYTHON=... -DHELPER=.../make_raw_cd.py -DVFS_TEST=... -DISO=...
 #         -DDIR=... -DNAME=Ico_JPN -DSLUG=jpn -DKIND=bin|cue|chd -P disc_raw_test.cmake
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${ISO}")
     message("SKIPPED: ${ISO} is absent")
     return()

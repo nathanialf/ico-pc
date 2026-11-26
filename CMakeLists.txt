@@ -459,6 +459,10 @@ if(Python3_FOUND)
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)
     add_test(NAME test_paths_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_test_paths.py")
     add_test(NAME test_paths_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_test_paths.py" --selftest)
+    # every script run with cmake -P opens with cmake_policy(VERSION 3.10), so the
+    # int build's CMake 3.31 reads its conditions as CI's CMake 4 does
+    # (tools/check_cmake_policy.py; no build, no game)
+    add_test(NAME cmake_policy_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_cmake_policy.py")
     # every committed fixture parses with no art section (tools/rdfix_check.py)
     add_test(NAME rdfix_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/rdfix_check.py" --all)
     # the earlier Android versions' legacy tables (port/state_legacy, issue 217):

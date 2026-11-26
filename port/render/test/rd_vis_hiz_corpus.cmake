@@ -17,6 +17,7 @@
 # No device: SKIP (77).  -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DTABLE=<the table>
 # -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${TABLE}")
   message(FATAL_ERROR "${TABLE}: no table")
 endif()

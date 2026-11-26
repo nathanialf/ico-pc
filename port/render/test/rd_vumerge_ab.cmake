@@ -22,6 +22,7 @@
 # by default; ICO_RD_UBER=on (rd_vumerge_ab_uber, rd_vumerge_ab_pixel_uber): GS
 # state as shader data, the VU draws through the colour read and merged
 # (port/render/rd_uber.c, rd_replay_vu.c vuMergeDst)
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT DEFINED BLEND_ENV OR BLEND_ENV STREQUAL "")
   set(BLEND_ENV "ICO_RD_BLEND=fixed")
 endif()

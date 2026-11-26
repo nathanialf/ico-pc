@@ -13,6 +13,7 @@
 #     refused, no dispatch refused; under FSR 3.1 no validation error
 # -DTOOL=<rd_replay_tool> -DDUMP=<rd_pixel_keep.rddump>
 # -DPREV=<rd_pixel_frame.rddump> -DOUT=<png> -DMODE=fsr3|test
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}" OR NOT EXISTS "${PREV}")
   # ctest's SKIP_REGULAR_EXPRESSION maps this to Not Run
   message(STATUS "SKIP: ${DUMP}: no dump (rd_pixel skipped)")

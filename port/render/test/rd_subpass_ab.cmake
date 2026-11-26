@@ -35,6 +35,7 @@
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures' folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the
 # fixture list> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in a -P script
 cmake_policy(SET CMP0054 NEW) # a quoted if() argument is a string, not a variable
 include("${FIXTURE_HELPERS}")

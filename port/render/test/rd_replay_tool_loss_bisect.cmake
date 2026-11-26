@@ -17,6 +17,7 @@
 #     read exits 1
 #   Exit 77 (no device) skips.
 # -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   message(STATUS "SKIP: ${DUMP}: no dump (rd_pixel skipped)")
   return()

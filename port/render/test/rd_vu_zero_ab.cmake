@@ -55,6 +55,7 @@
 # -DTOOL=<rd_replay_tool> -DOUT=<a folder the test may write> -DLIST=<list>
 # -DFIXTURE_TOOL=... -DFIXTURES=... -DFIXTURE_HELPERS=...
 # [-DBACKEND=vulkan|opengl (default vulkan)] [-DMODE=fault]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in a -P script
 # an entry's empty name field (a path list's "prof|dump|") kept as an element:
 # CMake 4 has no OLD behaviour, the Windows runner's CMake 3 dropped it and

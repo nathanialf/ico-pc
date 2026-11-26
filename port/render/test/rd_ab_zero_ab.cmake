@@ -37,6 +37,7 @@
 # No frame here, or no device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DOUT=<a folder the test may write> -DLIST=<list>
 # -DFIXTURE_TOOL=... -DFIXTURES=... -DFIXTURE_HELPERS=... [-DMODE=stop]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in a -P script
 cmake_policy(SET CMP0007 NEW) # an empty list field kept (rd_vu_zero_ab.cmake)
 set(profiles corpus mali mali169)

@@ -20,6 +20,7 @@
 # [-DGLYPH=<shader name>]
 # (rd_blend_selftest_moltenvk_storage: ICO_VK_FAKE_LIMITS=moltenvk, skipped
 # on a device without the interlock)
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 execute_process(COMMAND "${TOOL}" "${MODE}" RESULT_VARIABLE rc OUTPUT_VARIABLE out
                 ERROR_VARIABLE err)
 message(STATUS "${out}")

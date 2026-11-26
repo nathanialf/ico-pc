@@ -29,6 +29,7 @@ tests a change needs. Every test program, by area, is
 | `port/render/test/draw_pattern/*.txt`, `port/render/test/rd_draw_pattern.cmake` | the draw pattern gate's tables, a faked device profile each, and its script ([The draw pattern gate](#the-draw-pattern-gate)) |
 | `port/render/test/fixtures/`, `port/render/rd_fixture.h`, `port/render/tools/rd_fixture_tool.c` | the committed test frames, their format and tool ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)) |
 | `tools/check_test_paths.py`, `tools/check_test_paths_allow.txt`, `tools/rdfix_check.py` | no test names a path outside the repository, its allow-list of the lists not converted yet, a fixture holds no art |
+| `tools/check_cmake_policy.py` | every script run with `cmake -P` opens with `cmake_policy(VERSION 3.10)`, so CMake 3.31 and CMake 4 read its conditions alike (`cmake_policy_check`) |
 | `tools/vu_variant_diff.py`, `tools/vu_variant_equiv.py`, `tools/test/vu1/` | the June 2001 demo's VU1 programs against the retail ones: the diff, its per-hunk table, the symbolic comparison |
 | `port/platform/hotkeys.h`, `port/platform/dump_zip.h`, `port/render/rd_dump.c` | F12, the aspect sweep, the dump format |
 | `port/input/pad_script.h`, `port/input/input_record.h`, `port/platform/trace_host.h` | pad scripts, recordings, the trace |
@@ -918,6 +919,14 @@ rules on fixed lines. `rdfix_check` runs `tools/rdfix_check.py --all`: every com
 parses with no art section ([TESTING_FIXTURES.md](TESTING_FIXTURES.md#the-checks)). All three need
 Python only, and the first runs in the pre-commit hook and CI's hygiene steps.
 
+`cmake_policy_check` runs `tools/check_cmake_policy.py`: every script a CMake file or a `tools/`
+shell script runs with `cmake -P` opens with `cmake_policy(VERSION 3.10)` (or a later version). A
+`-P` script starts with no policy set: CMake 3.31 (the build host's) then reads every policy unset,
+CMake 4 (CI's, `tools/toolchain`) reads every policy of CMake 3.5 or earlier as NEW. So
+`if(expect STREQUAL "same")` read the quoted word as a variable named `same` on 3.31 and as the word
+on CMake 4, and a check covered less on one of them. A `-P` argument the guard cannot follow to a
+file of the repository fails too. Python only, no build.
+
 `rc_tools_gate` runs `tools/check_rc_text.py --selftest`: the rc label rule (`-rc[0-9]+$`), the
 text search in a plain file and in a zip's inflated entries (UTF-8; UTF-16 for the absent check),
 `--label`, `--expect`, `--cmake-flag` and `--gradle-flag`, `strings_en.c`'s row text inside `#if
@@ -1067,7 +1076,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
   (the number goes through `port/core/region.h`, or into the allow list with each disc's number).
 - A change to these documents: `docs_check`.
 - A change to a test list, a test script or a test's registration: `test_paths_check` (no path outside
-  the repository); to a fixture, its manifest or its tools: `rd_fixture_format`, `rd_fixtures_check`,
+  the repository) and `cmake_policy_check` (a new `-P` script's first line); to a fixture, its manifest or its tools: `rd_fixture_format`, `rd_fixtures_check`,
   `rdfix_check`, and the tests that list it ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
 
 ## CI

@@ -14,6 +14,7 @@
 # pass for this run".  The line itself is the path having run.  No device:
 # SKIP (77).  -DTOOL -DFIXTURE_TOOL -DFIXTURES -DFIXTURE_HELPERS -DOUT
 # -DSABOTAGE
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 rd_fixture_expand(fx-adreno "${OUT}/fixtures" dump)
 set(envs ICO_VK_FAKE_PASS_ROW=qualcomm ICO_RD_VOLUME_FS=1 ICO_RD_COMP_SPEC=1)

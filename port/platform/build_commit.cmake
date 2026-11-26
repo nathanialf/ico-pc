@@ -3,6 +3,7 @@
 # (the pad recording's header names the build). Run at every
 # build (port/platform/CMakeLists.txt); the file is rewritten only when the
 # value changes, so nothing recompiles otherwise.
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 set(_commit "unknown")
 find_package(Git QUIET)
 if(GIT_FOUND)

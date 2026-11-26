@@ -30,6 +30,7 @@
 # device (77): SKIP.
 # -DTOOL=<rd_vuprepass_selftest_test> -DFILE=<a results file> -DMODE=<mode>
 # -DHEADER=<rd_ratecard.h> [-DTWINS=1]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0054 NEW)
 function(run sabotage out rcOut)
   set(envs "ICO_RD_RATECARD=1" "ICO_RATECARD_FILE=${FILE}" "ICO_RATECARD_VERSION=v0.0.0")
