@@ -4479,6 +4479,11 @@ void ui_settings_set_quit_handler(void (*fn)(void))
     s_quitHandler = fn;
 }
 
+void (*ui_settings_quit_handler(void))(void)
+{
+    return s_quitHandler;
+}
+
 int ui_quit_screen_layout(void)
 {
     return s_built ? s_quitLayout : -1;

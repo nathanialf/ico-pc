@@ -430,7 +430,7 @@ static int how_from_mark(const LastRunFacts *last, const ExitInfoActivity *act, 
         case LAST_RUN_END_UNREADABLE:
             snprintf(out, size,
                      "it was closed normally; the AppImage's files could not be read at the very "
-                     "end, after everything was saved");
+                     "end, after the saves were written");
             return 1;
         case LAST_RUN_END_CLEAN:
             snprintf(out, size, "it was closed normally%s%.160s",

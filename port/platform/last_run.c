@@ -1222,6 +1222,20 @@ void last_run_end_crash(unsigned long code)
     }
 }
 
+int last_run_end_is_clean(void)
+{
+    static const char clean[] = "clean";
+    if (!file_open()) {
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof clean; i++) {
+        if (s_end[i] != clean[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int last_run_end_unreadable(void)
 {
     static const char words[] = LAST_RUN_END_UNREADABLE_WORDS;
