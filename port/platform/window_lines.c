@@ -19,6 +19,7 @@
 #include "host_loop.h"
 #include "rd.h" /* rd_pipelines_first_use_take */
 #include "rd_tex.h"
+#include "rd_shape.h"        /* rd_shape_block_line */
 #include "rd_vu_compact.h"   /* rd_vu_compact_block, rd_vu_cmp_block_text */
 #include "rd_vu_rec_early.h" /* rd_vu_record_memory, rd_loss_keep_held_bytes */
 #include "rhi.h"
@@ -128,12 +129,17 @@ static void window_vu_record_line(void)
 
 void window_vu_compact_line(void)
 {
+    char line[1024];
+    /* the optional paths' draw shapes in the block (rd_shape.h), when it
+       drew any: beside the compaction's line, whatever its state */
+    if (rd_shape_block_line(line, sizeof line)) {
+        fprintf(stderr, "%s\n", line);
+    }
     RdVuCmpCounts c;
     rd_vu_compact_block(&c);
     if (c.pictures == 0u) {
         return; /* nothing read back in the block (off, or not the compute record) */
     }
-    char line[512];
     (void)rd_vu_cmp_block_text(line, sizeof line, &c);
     fprintf(stderr, "%s\n", line);
 }

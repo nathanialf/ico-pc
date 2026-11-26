@@ -82,6 +82,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   camera, her hand, the European body's capture cut, on a pass the boy's objects did not run or
   without him; `yorda_look.state` one FRESH block of four ints whose bytes copied back resume the
   toggle (`yorda_look`).
+- `game_journal_test.c`: the game journal ([GAME_JOURNAL.md](GAME_JOURNAL.md)), CPU only, the
+  game's side (`game_journal_live.c`) compiled in with the game stubbed: every line in the reader's
+  `game: <event>: tick T, stage S` form; the values block at the first tick, again at a stage change
+  only when a value changed (Shadow speed Faster: the difficulty line names the row), at a card
+  load and a state's load; four captures (two circles of a portal then the dive and the game over:
+  `portal`, the turn, the full circles, the path nodes, the motions; the dive then let go:
+  `rescued`; let go on the way: `dropped`; a state's load: `cut off`); a fight's Shadows came,
+  killed and gone; a fall's height, a knock-down and a death; a couch save, a checkpoint and a
+  skipped cutscene; the knock-downs past their budget and its note; the report's text and its cut;
+  every disc's Shadow motions; and the cost of a tick with a capture and three Shadows
+  (`game_journal`).
 - `variants_test.c`, its developer-mode load (`variants` and its disc runs): a state saved with
   Developer mode on, loaded with it off (`ico_variants_developer_state_loaded`): achievements off
   as after the Debug menu's use, all seven bound switches back at this run's values (seven
@@ -182,7 +193,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
   with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
   counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only copied and compared, the words no load reads are dead
-  and the one read back is not; with the frame's address handed to a call, none is, nor when a
+  and the one read back is not; the form for leaving a word (`test_form`): NOP, BTI, a B.cond
+  inside, loads and stores through sp inside the frame, accesses through other registers and
+  data processing kept; a load above the CFA through sp or x29, a read of sp or x29, BL, BLR, a
+  tail call, SVC, MRS, LDXR and an escaped frame refused at their words; a setup word storing no
+  save, an access through x29 after its reload, a call with the frame popped and an unreached
+  word refused by the analysis; with the frame's address handed to a call, none is, nor when a
   PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
   function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
@@ -232,8 +248,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
   frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
   that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
-  register, or through a PLT entry to an import: refused; through a PLT entry to a function
-  that reads nothing there: left (`test_page_place`). A
+  register, or through a PLT entry to an import, or to a function that reads nothing there:
+  refused (a tail call is outside the form); a setup word storing the page with the sp move, a
+  load through x29 after its reload, a call with the frame popped, a later call that reads the
+  word: refused (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
@@ -437,6 +455,24 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   their widest (the GPU's time at and past its 9999.9 ms clamp, the game's rate up to its 999.9
   clamp, the widest scales, each kind of fit): the longest under the window's 512 bytes, a time
   past the clamp printed as the clamp, a rate past it no hint.
+- `pace_rate_test.c` (`pace_rate`; [DISPLAY.md](DISPLAY.md#further-presents-and-the-game-step)):
+  the pacing's rates per picture time with `pace_policy.c`'s own decisions and models of the
+  window's timer path, the render thread's slot ahead, the submit thread and a GPU of one picture
+  at a time. The 2x case (NTSC, the game's 30 frames, Frame rate 60 on a 60 Hz mailbox and vsync
+  off uncapped): for the GPU's 9-90 ms a picture against the render thread's 5, 12 and 17 ms of
+  reads, the rate at least 0.9 of the most the stages allow (60, `1000 / G`, and `(2P - S) / C`
+  pictures a frame with the closing step's S), the longest interval at most two required ones, the
+  latency, the game's 30 frames a second and no lag dropped below 60 ms a picture, below 33 ms
+  at most 1 % of the steps late and none started a period late; not asserted, the same before the change: Frame rate 60 at 25 and 30 ms (the
+  present allowance) and the game's rate at 65 and 90 ms. The Steam Deck's waterfall (a 5 ms
+  closing step, reads of 17-20 and 25 ms, a 14.7 ms GPU): the window before (planned step by step,
+  the plan blind to a picture just posted) under that line (43, 37, 31, 31, 30 a second), the window
+  now over it (49, 47, 44, 42, 34). Frame rate Original at PAL and NTSC, the GPU's end first and
+  the next picture submitted ahead or a present that returns at once: 0.9 of `min(the tick's rate,
+  1000 / max(G, C))` in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean.
+  The step rule's pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`,
+  `pace_rt_plan_since`, a hold step by step that the frame planned whole passes, the trace's and
+  the 10 s line's words.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block
@@ -515,3 +551,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
   PlayStation, the files back after (`pad_glyphs`).
+- `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
+  build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
+  game's own tag left out) word for word and refused in a buffer too small; the tail copy of a
+  three-line stream whole under its bound, over it the last line alone (the line the bound cut
+  left out whole, the bytes left out counted), a bound ending exactly at a line's start keeping
+  that line; nothing read off Android (`not read on this system`); the bug report's words
+  appended after a blank line and cut to the box with its NUL, the end box naming the report zip
+  or the log and ending with the words, a full box unchanged.

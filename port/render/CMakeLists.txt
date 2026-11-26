@@ -3561,6 +3561,8 @@ include(rd_draw_pattern.cmake)
 include(rd_ledger.cmake)
 # the display line at the frame width's first change, the ring's grow words (rd_diag_notes.c)
 include(rd_diag_notes.cmake)
+# what a device loss names of what was being drawn (rd_shape.c, rd_loss_test.c; issue 179)
+include(rd_crashlog.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

@@ -17,6 +17,8 @@
 # ico2/omori/src/camera-ico2.c
 # yorda_look.c: Look at Yorda's press, toggle and end rules ([gameplay] yorda_look,
 # yorda_look.h), called by its game side yorda_look_live.c below (no game code calls it)
+# game_journal.c: the game journal's lines, trackers and values block
+# (game_journal.h); its game side is game_journal_live.c below
 # zoom_toggle.c: Zoom type's latch ([gameplay] zoom_type, zoom_toggle.h) and its
 # save-state block, called by the camera's zoom blocks in
 # ico2/omori/src/camera-root.c and camera-ico2.c
@@ -34,7 +36,7 @@
 # Shadows' counters and log lines for its game-side hooks (no_shadows.h).
 add_library(ico_options STATIC options.c video_options.c photo_mode.c appearance.c door_grace.c
             variants.c yorda_trip.c ico_rows.c difficulty.c difficulty_file.c no_shadows.c
-            zoom_toggle.c camera_reset.c yorda_look.c)
+            zoom_toggle.c camera_reset.c yorda_look.c game_journal.c)
 target_include_directories(ico_options PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
                            "${CMAKE_SOURCE_DIR}/port/render")
 target_compile_options(ico_options PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -540,6 +542,24 @@ if(ICO_RUN_TESTS)
     add_test(NAME yorda_look COMMAND yorda_look_test)
 endif()
 
+# The game journal (game_journal.h): the game's side (game_journal_live.c,
+# compiled in with the game stubbed) reads synthetic objects; the lines'
+# reader form, the values block and its sources, captures taken in, rescued,
+# dropped and cut off (turn, circles, path nodes, the dive), a fight, a fall,
+# a knock-down, a death, the budgets, the report's text, every disc's
+# Shadow motions, a tick's cost. CPU only, no game sources.
+add_executable(game_journal_test test/game_journal_test.c game_journal_live.c
+               ../platform/host_config.c)
+target_include_directories(game_journal_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/port/platform" "${CMAKE_SOURCE_DIR}/port/include" ${_ico_yorda_look_incs})
+target_compile_definitions(game_journal_test PRIVATE ${ICO_GAME_DEFINITIONS})
+target_compile_options(game_journal_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS})
+target_link_libraries(game_journal_test PRIVATE ico_options ico_region ico_math)
+if(ICO_RUN_TESTS)
+    add_test(NAME game_journal COMMAND game_journal_test)
+endif()
+
 # Free movement and Ask Yorda for a hint (ico_rows.h): the row's key and its
 # Developer mode rule, the reload, the hint binding's presses and fires. CPU
 # only, no game sources.
@@ -900,6 +920,15 @@ if(TARGET ico_pc)
     target_compile_options(ico_yorda_look_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
                            ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_yorda_look_live>)
+    # The game journal: the game's side (game_journal_live.c), the game read
+    # into a sample at the end of each ico_gs_tick (gamestate.c); reads only
+    add_library(ico_game_journal_live OBJECT game_journal_live.c)
+    target_include_directories(ico_game_journal_live PRIVATE "${_ico_gs_include}"
+                               "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs})
+    target_compile_definitions(ico_game_journal_live PRIVATE ${ICO_GAME_DEFINITIONS})
+    target_compile_options(ico_game_journal_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+    target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_game_journal_live>)
 endif()
 
 # Save states (port/platform/state.h): state_host.c takes and puts back a

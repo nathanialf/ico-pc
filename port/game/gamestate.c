@@ -28,6 +28,12 @@
 #ifdef ICO_GS_LIVE
 #include "typedef.h"
 
+/* port/game/game_journal.h: the game journal's game side, after a tick's
+   snapshot and signals and after a state's load (game_journal_live.c, the
+   program only) */
+void ico_journal_live_tick(void);
+void ico_journal_live_state_loaded(void);
+
 /* The game's globals the snapshot copies (each defined in the file named). */
 extern int stage_no;                        /* common/src/main.c */
 extern int before_stage_no;                 /* common/src/main.c */
@@ -323,6 +329,9 @@ void ico_gs_rebaseline(void)
     ico_diag_log("stats: the baseline taken again after a save state's load (stage %d); the "
                  "run's counters kept",
                  s_snap.stage_no);
+#ifdef ICO_GS_LIVE
+    ico_journal_live_state_loaded();
+#endif
 }
 
 static int flag_in(const IcoGsSnapshot *s, int n)
@@ -440,6 +449,15 @@ static void knock_watch(void)
     }
 }
 
+/* the game journal's game side after this tick's snapshot and signals
+   (the program only) */
+static void journal_tick(void)
+{
+#ifdef ICO_GS_LIVE
+    ico_journal_live_tick();
+#endif
+}
+
 void ico_gs_tick(void)
 {
     int i;
@@ -487,6 +505,7 @@ void ico_gs_tick(void)
 
     if (!s_snap.valid) {
         s_stage_entered = 0;
+        journal_tick();
         return;
     }
     knock_watch();
@@ -584,6 +603,7 @@ void ico_gs_tick(void)
     s_enemies += (unsigned int)s_count[ICO_GS_EV_ENEMY_KILLED];
     s_game_overs += (unsigned int)s_count[ICO_GS_EV_GAME_OVER];
     s_saves += (unsigned int)s_count[ICO_GS_EV_SAVE_DONE];
+    journal_tick();
 }
 
 unsigned int ico_gs_ticks(void)

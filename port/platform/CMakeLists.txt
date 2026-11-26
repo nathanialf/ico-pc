@@ -229,11 +229,17 @@ endif()
 # for each run's evidence over sequences of starts (step 1, step 2, healed,
 # both tried, a port race, step 2 out of reach), the mark written and read
 # back, the start and action lines word for word
+# pace_rate: the pacing's rates per picture time (issues 179 and 230): the
+# GPU's 9-90 ms a picture against the render thread's 5, 12 and 17 ms, the
+# 2x in-between case at Frame rate 60 and uncapped, Frame rate Original at
+# PAL and NTSC, each cell's rate against the most the stages allow and its
+# longest present interval; the Steam Deck's waterfall before (60 to 30 a
+# second) and with the frame planned whole; the step rule's pieces
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
           gpu_hang state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
-          perf_secs)
+          perf_secs pace_rate)
     add_executable(${t}_test test/${t}_test.c)
     target_include_directories(${t}_test PRIVATE "${ICO_COMPAT_DIR}")
     target_compile_options(${t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -1034,6 +1040,9 @@ cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_backend_switch_te
 
 # what slow pictures and steps are judged against (slow_judge.c, issue 179)
 include(slow_judge.cmake)
+# the app's own system log lines and the bug report's words (system_log.c,
+# bugreport_words.c; issue 179)
+include(crash_log.cmake)
 
 # the save states' carry-over guard: state_carry_probe and its tests
 # (state_carry_check, state_carry_image, state_carry_xbuild; issue 217)

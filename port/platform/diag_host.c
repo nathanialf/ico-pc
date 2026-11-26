@@ -48,6 +48,7 @@
 #include "rd_bisect_plan.h"
 #include "rd_passring.h"
 #include "report.h"
+#include "bugreport_words.h" /* Android's end box: the phone's own bug report */
 #include "rhi_pass_crumb.h"
 #include "sched.h"
 #include "startup_retry.h"
@@ -884,18 +885,9 @@ void ico_diag_log_sync_ask(void)
 /* the box's words: what happened, the saves, and the log to send */
 static void fatal_text(char *out, size_t size, const char *what)
 {
-    if (report_name[0] != '\0') {
-        snprintf(out, size,
-                 "%s\n\nYour saves are kept. To report it, send the newest file in logs that "
-                 "starts with report- (this time: %s) with a few words about what you did just "
-                 "before.",
-                 what, report_name);
-    } else {
-        snprintf(out, size,
-                 "%s\n\nYour saves are kept. To report it, send the file %s with a few words "
-                 "about what you did just before.",
-                 what, log_path_copy[0] != '\0' ? log_path_copy : "logs/ico-pc.log");
-    }
+    /* and how to add the phone's own bug report (bugreport_words.h) */
+    ico_bugreport_fatal_text(out, size, what, report_name,
+                             log_path_copy[0] != '\0' ? log_path_copy : "logs/ico-pc.log");
 }
 
 #endif

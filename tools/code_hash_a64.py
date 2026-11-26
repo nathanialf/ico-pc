@@ -565,7 +565,7 @@ def page_carried(ws, k, any_out=False):
 # "sources" and "dead" lines, made here, are checked against the C twin by code_hash_corpus_test)
 
 FR_UNKNOWN, FR_PAC, FR_RECORD, FR_UNSAVED, FR_EARLY, FR_SP, FR_SHRINK, FR_SPJOIN, FR_SAVEOVER, \
-    FR_FP, FR_ALIGN, FR_OUT = range(1, 13)
+    FR_FP, FR_ALIGN, FR_OUT, FR_CALLPOP, FR_SETUPST, FR_UNREACHED = range(1, 16)
 FR_ADRP, FR_ENTRY, FR_FOREIGN = 1, 2, 3
 FR_F_LOAD, FR_F_CALL, FR_F_ARG, FR_F_FRAME, FR_F_ADD, FR_F_OTHER = range(1, 7)
 FR_ARGS = 0x1FF  # x0-x8: what a call, a branch out or a return hands on
@@ -863,6 +863,54 @@ class FrFn:
             if any(c0 - m["width"] < o and o - 8 < c0 for o in slots):
                 self.err, self.at = FR_SAVEOVER, j
                 return
+        # a call made with the frame not at its size (popped): its callee's stack arguments would be
+        # another frame's words
+        for j in range(n):
+            if state[j] is not None and fr_is_call(ws[j]) and state[j] != s["size"]:
+                self.err, self.at = FR_CALLPOP, j
+                return
+        # a setup word stores only the save or record it sets up
+        for j in sorted(s["is_setup"]):
+            m = fr_mem(ws[j])
+            if not isinstance(m, dict) or m["load"]:
+                continue
+            sl = fr_sp_stores(ws[j], state[j])
+            ok = bool(sl) and m["rn"] == 31
+            for reg, isd, off in sl:
+                if isd:
+                    ok = ok and 8 <= reg <= 15
+                elif 19 <= reg <= 28:
+                    ok = ok and s["save"][reg - 19] == off
+                elif reg == 29:
+                    ok = ok and off == s["rec"]
+                elif reg == 30:
+                    ok = ok and off == s["rec"] - 8
+                else:
+                    ok = False
+            if not ok:
+                self.err, self.at = FR_SETUPST, j
+                return
+        # no access through x29 reachable from its reload (x29 is then the caller's)
+        work = [t for j in range(n) if state[j] is not None and j not in s["is_setup"] and
+                (a64_writes_v3(ws[j]) >> 29) & 1 for t in succ[j]]
+        seen = set()
+        while work:
+            j = work.pop()
+            if j in seen:
+                continue
+            seen.add(j)
+            m = fr_mem(ws[j])
+            if m is not None and (ws[j] >> 5) & 31 == 29:
+                self.err, self.at = FR_FP, j
+                return
+            work.extend(succ[j])
+        # every word reached, but padding (a C++ landing pad is entered by the unwinder, not by a
+        # branch: its code would not be seen); a jump table reaches every word already
+        if not tables:
+            for j in range(n):
+                if state[j] is None and ws[j] not in (0, 0xD503201F):
+                    self.err, self.at = FR_UNREACHED, j
+                    return
         self.state, self.succ = state, succ
         self.pred = [[] for _ in range(n)]
         for j in range(n):
@@ -1113,6 +1161,68 @@ def fr_tails(fn):
     return out
 
 
+def fr_quiet_after(fn, k):
+    """state_frames.c ico_frames_quiet_after: (0, 0) when every word reachable from word k + 1 (the
+    paused call's return) is one of the form's (state_frames.h): NOP or BTI; a branch inside the
+    function; RET; an immediate-offset load or store through sp or x29 inside the frame as it is set
+    there (an epilogue's pop included), or through any other register; a register-offset one through
+    another register; data processing that neither reads nor writes sp or x29, but the epilogue's
+    move of sp up; and the function's frame address never leaves it.  Else (1, the first word that
+    is not one of them: a call, a branch out, a BR, a system or exception word, an exclusive or
+    atomic access, an access of the stack outside the frame...)"""
+    ws, n, s, st = fn.ws, fn.n, fn.su, fn.state
+    esc, every, _ = fr_frame_reads(fn)
+    if esc or every:
+        return 1, k
+    seen, work = set(), [k + 1] if k + 1 < n else []
+    while work:
+        j = work.pop()
+        if j in seen:
+            continue
+        seen.add(j)
+        w = ws[j]
+        ok = False
+        t = None
+        if st[j] is None:
+            return 1, j
+        if (w & 0xFFFFF01F) == 0xD503201F:
+            ok = ((w >> 5) & 0x7F) in (0x00, 0x20, 0x22, 0x24, 0x26)  # NOP, BTI
+        elif (w & 0xFC000000) == 0x14000000:
+            t = j + sext(w & 0x3FFFFFF, 26)
+        elif (w & 0xFF000000) == 0x54000000 or (w & 0x7E000000) == 0x34000000:
+            t = j + sext((w >> 5) & 0x7FFFF, 19)
+        elif (w & 0x7E000000) == 0x36000000:
+            t = j + sext((w >> 5) & 0x3FFF, 14)
+        elif (w & 0xFFFFFC1F) == 0xD65F0000:
+            ok = (w >> 5) & 31 == 30  # RET
+        elif (w & 0x0A000000) == 0x08000000:
+            m = fr_mem(w)
+            rn = (w >> 5) & 31
+            if isinstance(m, dict) and rn in (29, 31):
+                c0 = (st[j] if rn == 31 else s["fp"]) - m["off"]
+                nst, e = fr_sp_step(w, st[j], s["fp"])
+                ok = not e and nst <= st[j] and c0 - m["width"] >= 0 and c0 <= st[j] and \
+                    not (rn == 29 and m["wb"])
+            elif rn not in (29, 31):
+                ok = isinstance(m, dict) or m == "reg"
+        elif (w & 0x1C000000) == 0x10000000 or (w & 0x0E000000) in (0x0A000000, 0x0E000000):
+            nst, e = fr_sp_step(w, st[j], s["fp"])
+            wr = a64_writes_v3(w)
+            if e or wr == 0xFFFFFFFF:
+                ok = False
+            elif nst != st[j]:
+                ok = nst < st[j] and (w & 0x1F800000) == 0x11000000 and (w >> 5) & 31 in (29, 31)
+            else:
+                ok = not (wr >> 29) & 1 and not fr_reads_sp(w) and \
+                    not (fr_reads(w) >> 29) & 1
+        if t is not None:
+            ok = not fr_is_call(w) and 0 <= t < n
+        if not ok:
+            return 1, j
+        work.extend(fn.succ[j])
+    return 0, 0
+
+
 def fr_slot_dead(fn, off, fr=None):
     """1 when the frame word at CFA - off is one no instruction can read: the frame's address
     never leaves the function and no load through sp or x29 covers its 8 bytes"""
@@ -1170,7 +1280,7 @@ def read_corpus(path):
             rel.append((t[0], int(t[1], 16), int(t[2], 16), int(t[3], 16)))
         elif t[0] in ("carried", "carriedout"):
             rel.append((t[0], t[1], int(t[2]), int(t[3])))
-        elif t[0] in ("frame", "sources", "dead", "above", "stored", "tails"):
+        elif t[0] in ("frame", "sources", "dead", "above", "stored", "tails", "quiet"):
             rel.append((t[0], t[1], [int(x, 16) if ":" not in x else x for x in t[2:]], None))
         else:
             raise ValueError("code_hash_a64: corpus line %r" % line)
@@ -1193,6 +1303,9 @@ def corpus_frame_line(kind, name, fn, args):
     off = args[0]
     if kind == "above":
         return [off, int(fr_reads_above(fn, off))]
+    if kind == "quiet":
+        q, at = fr_quiet_after(fn, off)
+        return [off, int(not q), at]
     if kind == "stored":
         return [off, int(fr_slot_stored(fn, off))]
     if kind == "tails":
@@ -1217,7 +1330,7 @@ def check_corpus(path):
             fns[name] = FrFn(unpatch(ws, addr, corpus_text(stubs))[0])
         return fns[name]
     for kind, x, y, r in rel:
-        if kind in ("frame", "sources", "dead", "above", "stored", "tails"):
+        if kind in ("frame", "sources", "dead", "above", "stored", "tails", "quiet"):
             got_r = corpus_frame_line(kind, x, frfn(x), y)
             if got_r != y:
                 bad.append("corpus: %s %s: %s, the file says %s" % (kind, x, got_r, y))

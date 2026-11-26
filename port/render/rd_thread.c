@@ -8,6 +8,8 @@
 #include "ico_thread.h"
 #include "rd_even.h"
 #include "rd_internal.h"
+#include "rd_loss_test.h"
+#include "rd_shape.h"
 #include "rd_pace_even.h"
 #include "rd_pace_gpu.h"
 #include "rd_pace_rules.h"
@@ -666,8 +668,13 @@ uint64_t rd_thread_take_ahead_ns(void)
 bool rd_thread_slot_ahead_on(void)
 {
     /* as slotAhead: not under ICO_RD_SLOT_AHEAD=0, and not with the submit
-       thread on and the frame slots not apart */
-    return !s_aheadOff && (!rd_thread_submit_on() || rd_thread_submit_apart());
+       thread on and the frame slots not apart.  Asked on the game thread
+       (render_thread.c ico_render_thread_plan): the slots apart as any thread
+       reads them (rd_thread_submit_slots_apart), not rd_thread_submit_apart,
+       which answers for the render thread alone and was false here, so the
+       step rule planned every Vulkan device with the submit thread as if
+       the slot ahead were off (issue 230) */
+    return !s_aheadOff && (!rd_thread_submit_on() || rd_thread_submit_slots_apart());
 }
 
 void rd__thread_note_present(double ms)
@@ -903,7 +910,21 @@ static void replayJob(void *arg)
     r->ok = rd__replay_frame_here(r->f, r->keep, r->present);
 }
 
+static bool replayFrameOn(const RdFrame *f, int keep, bool present);
+
+/* the loss dump's copy of a start-up check's frame and the draw shape
+ * audit's replay, around the replay (rd_loss_test.h, rd_shape.h; the call
+ * waits for its replay, so the pass ring names it after) */
 bool rd__replay_frame(const RdFrame *f, int keep, bool present)
+{
+    rd__shape_begin(f ? f->number : 0u);
+    const int copy = rd__loss_test_take(f, present);
+    const bool ok = replayFrameOn(f, keep, present);
+    rd__loss_test_stamp(copy);
+    return ok;
+}
+
+static bool replayFrameOn(const RdFrame *f, int keep, bool present)
 {
     noteSent(f);
     if (!s_on || t_onR) {
