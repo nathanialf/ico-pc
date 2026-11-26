@@ -12,9 +12,12 @@
  * drawn.  The picture is the same, byte for byte (rd_cull_ab).
  *
  * [dev] cull = off | frustum | full (ICO_RD_CULL: off or 0, frustum or 1,
- * full; default frustum).  full adds the occlusion test (rd_vis_hiz.c): a
- * draw of list 0 whose every sample lies behind what the opaque draws
- * before it wrote to its depth buffer is skipped too. */
+ * full; default full, frustum on a tile-based device).  full adds the
+ * occlusion test (rd_vis_hiz.c): a draw of list 0 whose every sample lies
+ * behind what the opaque draws before it wrote to its depth buffer is
+ * skipped too.  Under the default full the test is measured in play and
+ * left out in a stage where it costs more than it saves (rd_occ_pay.h); a
+ * mode set by hand is kept as it is. */
 #ifndef PORT_RENDER_RD_VIS_H
 #define PORT_RENDER_RD_VIS_H
 
@@ -213,6 +216,10 @@ typedef struct RdVisCounts {
     double hizCollectMs, hizAlphaMs, hizVertMs, hizRasterMs, hizTestMs, hizSettleMs;
     uint32_t hizVerts, hizCheapVerts, hizTrisRead, hizTrisKept, hizTrisBatch, hizTrisArea;
     uint32_t hizCacheHits, hizCacheDraws, hizChecked, hizWrong;
+    /* list 0's VU draw commands walked and those drawn (not NOPs in the
+     * shadow): the occlusion test's in-play measure's rate per draw
+     * (rd_occ_pay.h; RdPerfRecord.occList0Kept) */
+    uint32_t list0Draws, list0Kept;
 } RdVisCounts;
 
 void rd__vis_counts(RdVisCounts *out);

@@ -640,6 +640,7 @@ rd_nodiscard_ab 83.14  # estimate: the round-1 estimate x 2 (four fixtures to tw
 rd_nodiscard_ab_gl 79.60  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
 rd_nodiscard_clean 83.14  # estimate: rd_nodiscard_ab (the same runs, the verdict taken as clean; not run here)
 rd_noplanes_ab 32.75  # estimate: 16.7 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.96
+rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
 rd_occlusion_tool 15.26  # estimate: 7.8 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.96
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 72.96  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)

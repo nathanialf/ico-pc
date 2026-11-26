@@ -5,4 +5,5 @@
 
 ## Fixed
 
+- An attempted fix for the drop in frame rate at the Waterfall's bridge on the Steam Deck: a check that cost more time than it saved on this kind of device is now measured while you play and left out where it does not pay.
 - An attempted fix for the Steam Deck (and other Linux systems running the AppImage): closing the game no longer ends with an error report when the game's own files are taken away while it closes, after everything was saved.

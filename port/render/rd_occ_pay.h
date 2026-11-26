@@ -1,0 +1,175 @@
+/* rd_occ_pay.h: the occlusion test kept only where it pays (issue 230;
+ * docs/port/RENDER.md, "Culling", and RENDER_PERF.md).
+ *
+ * The occlusion test (rd_vis_hiz.c, under the visibility test's default
+ * mode full) is exact: a draw it hides would have written nothing, so the
+ * picture is the same with it or without it (rd_cull_ab).  What it buys is
+ * the GPU and render-thread time of the draws it hides; what it costs is
+ * its own time on the render thread.  On the Steam Deck at the Waterfall's
+ * bridge it took 3.0 ms a picture and hid 6 draws (issue 230's log), with
+ * the render thread over its 16.7 ms period.  So the test is measured on
+ * the device that runs it, while the game is played, and left out where it
+ * costs more than it saves by a clear margin.  The frustum test is not
+ * touched: it decides what is drawn; this rule only takes an exact
+ * optimisation's cost away.
+ *
+ * The window: the 10 s performance block (window_host.c perf_log: the
+ * records popped since the block before, rd_perf.c rd_perf_pop, closed at
+ * rd_perf_backend_text).  A window is measured when every one of its
+ * replays was under the rule (the mode full by default), in play (the
+ * game's play layout at the replay's start: rd_occ_pay_play, from
+ * window_perf_rank.c's step) and of the decision's stage, the test ran in at least
+ * RD_OCC_PAY_MIN_TESTED of them and in three quarters of them, and some
+ * replay had its GPU times with list 0 drawing.  Over the replays the test
+ * ran in:
+ *   cost   = the test's render-thread time a replay (RdPerfRecord.cullHizMs:
+ *            the collect, the raster and the occludees' test; the decodes'
+ *            settle before it is not counted, the upload waits for them
+ *            anyway);
+ *   hidden = the draws it hid a replay (cullOccluded; list 0's alone);
+ *   rate   = what a list-0 draw costs on this device in this window: the
+ *            GPU's list 0 and VU pre-pass time over the timed replays
+ *            (gpuListMs[0] + gpuPrepassMs) divided by their list-0 VU draws
+ *            drawn (occList0Kept), plus the render thread's walk of list 0
+ *            (walkListMs[0]) over every replay of the window divided by its
+ *            list-0 VU draws drawn; the whole pre-pass and the whole list
+ *            (its sprites and clears too) are put on list 0's draws, so the
+ *            rate is if anything too high: the rule errs toward keeping the
+ *            test;
+ *   saving = hidden x rate.
+ * A window costs when cost > RD_OCC_PAY_OFF_RATIO x saving, pays when cost
+ * <= RD_OCC_PAY_KEEP_RATIO x saving, and is even between them (no
+ * change either way).  No constant of a device or a table: the rate and
+ * both times are the window's own.
+ *
+ * The decision, per stage (a new stage starts with the test on, so a room
+ * where it hides many draws keeps it as soon as it is entered):
+ *   on:   RD_OCC_PAY_WINDOWS costly windows in a row: left out (the line);
+ *         a window that pays or is even ends the row; a window not
+ *         measured neither adds nor ends it;
+ *   left out: after RD_OCC_PAY_RECHECK windows in play the test runs again
+ *         for one window (a measure; no line); that window pays: back on
+ *         (the line); costs or is even: left out again, the count from 0;
+ *         not measured: the measure goes on into the next window;
+ *   a window with a replay of another stage (in play or not): back on (the
+ *         line when it was left out), every count from 0, the window then
+ *         judged as the new stage's first; a window none of whose replays
+ *         was under the rule changes nothing.
+ * The render thread leaves the test out only in the stage it was left out
+ * in (rd__occ_pay_runs with the replay's stage), so a stage change turns
+ * it on at the next replay, before the window that sees it.
+ *
+ * No oscillation: while on, a change needs RD_OCC_PAY_WINDOWS costly
+ * windows in a row, so windows that alternate cost and pay never leave it
+ * out; while left out, the only way back on in a stage is a measure, at
+ * most one every RD_OCC_PAY_RECHECK + 1 windows; so in one stage the
+ * decision changes at most twice in RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK
+ * + 1 windows (rd_occ_pay_test).
+ *
+ * Tile-based phones keep the profile's own rule (rd_vis.c modeOf: the mode
+ * frustum by default, the test never runs, so this rule never applies);
+ * [dev] cull set by hand (ICO_RD_CULL) is the player's word and the rule
+ * does not apply either.  Where the test is in force by default (every
+ * other device) it decides. */
+#ifndef PORT_RENDER_RD_OCC_PAY_H
+#define PORT_RENDER_RD_OCC_PAY_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* The constants (the owner's to review; the hand-back says where each
+   comes from) */
+#define RD_OCC_PAY_OFF_RATIO 10.0 /* costs: over 10 times the saving */
+#define RD_OCC_PAY_KEEP_RATIO 5.0 /* pays: within 5 times the saving */
+#define RD_OCC_PAY_WINDOWS 2u     /* costly windows in a row before it is left out */
+#define RD_OCC_PAY_RECHECK 18u    /* windows in play left out before it is measured again */
+#define RD_OCC_PAY_MIN_TESTED 30u /* replays of a window the test ran in, at least */
+#define RD_OCC_PAY_LINE 640       /* a line's bytes */
+
+/* RdPerfRecord.occPay's bits */
+enum {
+    RD_OCC_PAY_REC_RAN = 1u,  /* the occlusion test ran in the replay */
+    RD_OCC_PAY_REC_PLAY = 2u, /* the game was in play at its start */
+    RD_OCC_PAY_REC_RULE = 4u  /* the replay was under the rule (mode full by default) */
+};
+
+/* a window's sums (the block's records) */
+typedef struct RdOccPayWin {
+    uint32_t replays; /* the window's replays */
+    uint32_t ruled;   /* of them under the rule (0: the rule had no say) */
+    bool play;        /* every one under the rule and in play */
+    bool mixed;       /* more than one stage among them */
+    int32_t stage;    /* the last one's stage (-1 not known) */
+    uint32_t tested;  /* replays the test ran in */
+    double testMs;    /* its time over them */
+    double hidden;    /* draws it hid over them */
+    uint32_t timed;   /* replays with GPU times and list-0 draws */
+    double gpuMs;     /* list 0's and the pre-pass's GPU time over them */
+    double gpuDraws;  /* their list-0 VU draws drawn */
+    double walkMs;    /* list 0's walk on the render thread over every replay */
+    double walkDraws; /* list-0 VU draws drawn over every replay */
+} RdOccPayWin;
+
+/* a window's verdict */
+enum { RD_OCC_PAY_V_NONE = 0, RD_OCC_PAY_V_COSTS, RD_OCC_PAY_V_EVEN, RD_OCC_PAY_V_PAYS };
+
+/* a window's measure: the verdict, and cost, hidden, saving a replay */
+typedef struct RdOccPayMeasure {
+    int verdict;
+    double cost, hidden, saving, gpuRate, walkRate;
+} RdOccPayMeasure;
+
+/* what rd_occ_pay_window did */
+enum { RD_OCC_PAY_SAME = 0, RD_OCC_PAY_LEFT_OUT, RD_OCC_PAY_BACK_ON };
+
+typedef struct RdOccPay {
+    bool on;          /* the test runs (decided on, or a measure) */
+    bool leftOut;     /* decided: left out in stage (on: a measure) */
+    int32_t stage;    /* the stage of the decision (-1 none yet) */
+    uint32_t costly;  /* costly windows in a row (on) */
+    uint32_t since;   /* windows in play left out since the last measure */
+    uint32_t windows; /* windows seen, measured, the run */
+    uint32_t measured;
+    uint32_t leftOuts, backOns; /* changes the run */
+    RdOccPayMeasure last;       /* the last measured window's */
+} RdOccPay;
+
+/* the state at the run's start: on, no stage */
+void rd_occ_pay_init(RdOccPay *p);
+/* a window's measure (pure) */
+RdOccPayMeasure rd_occ_pay_measure(const RdOccPayWin *w);
+/* a window closed: the decision; on a change the line (without "rd: ")
+   into line (cap bytes; may be NULL) */
+int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap);
+/* the state for the 10 s line ("; occlusion test: ..."), the length */
+size_t rd_occ_pay_state_text(const RdOccPay *p, char *out, size_t cap);
+
+/* ---------------------------------------------- the renderer's side
+ * (rd_occ_pay_run.c) */
+struct RdPerfRecord;
+/* the game's step (window_perf_rank.c, the game's thread): play or not */
+void rd_occ_pay_play(int play);
+/* whether the game is in play now (any thread) */
+bool rd__occ_pay_in_play(void);
+/* whether the occlusion test runs in a replay of stage (the render
+   thread, rd_vis.c hizCollect); rule: the replay is under the rule (else
+   true) */
+bool rd__occ_pay_runs(int32_t stage, bool rule);
+/* a record popped into the block's window (rd_perf.c rd_perf_pop) */
+void rd__occ_pay_add(const struct RdPerfRecord *r);
+/* the block's end (rd_perf.c rd_perf_backend_text): the window closed, the
+   decision taken (its line logged), the state's text at out + *at */
+void rd__occ_pay_block(char *out, size_t cap, size_t *at);
+/* the report's words for "cull full" (rd_core.c): "" when the rule never
+   measured a window, else " (the occlusion test measured in play over N
+   windows: left out L, back on B; now on)" or "now left out in stage S" */
+const char *rd__occ_pay_key_text(void);
+/* the last decision line logged ("" none since the start or the last
+   rd__occ_pay_set_forced(-1)): the tests' */
+const char *rd__occ_pay_last_line(void);
+/* a test's decision: 1 the test runs, 0 left out, -1 the rule's again
+   (every count forgotten) */
+void rd__occ_pay_set_forced(int runs);
+
+#endif

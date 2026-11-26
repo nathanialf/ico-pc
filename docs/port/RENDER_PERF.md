@@ -1007,6 +1007,60 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   `rd_vis` checks the default per class). If it must pay, the next steps are
   a union rule over adjacent triangles (a cell is covered today only by one triangle whole, so the
   cells on a wall's internal diagonals never count) and the occludee's box per batch.
+- *Measured in play: left out where it does not pay* (issue 230; `port/render/rd_occ_pay.h`,
+  `rd_occ_pay.c` the decision, pure, `rd_occ_pay_run.c` the renderer's side). Under the default
+  `full` (no `[dev] cull` set: a mode set by hand is kept as it is) the test is judged on the device
+  that runs it. The Steam Deck's log at the Waterfall's bridge had it at 3.02 ms of the render
+  thread a picture for 6 draws hidden, with the render thread at 17.4 ms against a 16.7 ms period;
+  over that log's 648 blocks in play the test took 0.6 to 4.3 ms a picture and hid 0 to 56 draws
+  (56 in the elevator, at most 17 elsewhere).
+  - *The window* is the 10 s performance block: the records `rd_perf_pop` hands the window
+    (`rd__occ_pay_add`), closed where the block's backend text is written
+    (`rd_perf_backend_text`: `rd__occ_pay_block`). A window is measured when every replay in it
+    was under the rule and began in play (the game's play layout: `rd_occ_pay_play` from
+    `window_perf_rank.c`'s step, kept in the record, `RdPerfRecord.occPay`), all of one stage
+    (`abStage`), the test ran in at least 30 of them and in three quarters of them, and some had
+    GPU times with list 0 drawing.
+  - *The measure*, over the replays the test ran in: the cost is its render-thread time a replay
+    (`cullHizMs`: the collect, the raster and the occludees' test; the decodes' settle is not in
+    it, the upload waits for them anyway); the saving is the draws it hid a replay
+    (`cullOccluded`) times what a list-0 draw costs in this window on this device: list 0's and
+    the VU pre-pass's GPU time over the timed replays divided by their list-0 VU draws drawn
+    (`occList0Kept`), plus the render thread's walk of list 0 over every replay divided by its
+    list-0 draws. The whole pre-pass and every command of list 0 are put on its VU draws, so the
+    rate is if anything too high and the rule errs toward keeping the test. No device name and no
+    table: every figure is the window's own.
+  - *The rule.* A window costs when the cost is over 10 times the saving, pays at 5 times or
+    under, and is even between (no change either way): the per-draw rate is an average, and a
+    hidden draw may be a large one. A new stage starts with the test on. On: 2 costly windows of
+    play in a row leave it out in that stage (the line); a paying or even window ends the row, a
+    window not measured neither adds to it nor ends it. Left out: after 18 windows of play in the
+    stage (3 minutes; a pause's windows do not count) it runs for one window again (no line); if
+    that window pays it is back on (the line), else it is left out again and the count starts
+    over; a measure window not measured goes on into the next. A replay of another stage runs the
+    test at once (`rd__occ_pay_runs` with the replay's stage), and the window that sees the stage
+    change puts the decision back on (the line when it was left out) with every count from 0.
+  - *No oscillation.* While on, a change needs 2 costly windows in a row, so windows that
+    alternate cost and pay never leave it out; while left out, the only way back in a stage is a
+    measure, at most one every 19 windows; so in one stage the decision changes at most twice in
+    any 21 windows in a row (`rd_occ_pay` checks it over 20000 random windows).
+  - *The picture.* Left out, the walk is the frustum mode's: the same NOPs in the shadow, the same
+    reasons; every draw the test would have hidden is drawn and writes nothing (`rd_vis` compares
+    the shadow byte for byte, `rd_cull_ab` the frustum mode's and the test's targets with every
+    draw replayed). What reads the result beyond the shadow are counters: the 10 s lines, the
+    scene ledger's occluded rows, `stats: cull why`. The interpolation pairs the frames as recorded,
+    before the culler; the store plan, the strip joining and the fades fold read the frame as
+    recorded where they must (above).
+  - *What the reporter's log says it would do* (the block lines read again with the rule's sums,
+    list 0's draws taken as the cull's kept draws over every list, which makes the saving smaller
+    than the rule's): of the 648 blocks in play 6 are at 10 times or under (the elevator's, 56
+    draws hidden for 2.85 ms at about 6.6 times) and none at 5 or under, so on that device the
+    test would be left out in every stage after its first two windows, the elevator too (its
+    blocks of 0 to 3 hidden draws make the row of two), and measured again every 3 minutes.
+  - *Tile-based phones* keep the profile's default (`frustum`: the test never runs, so the rule
+    never applies). The rule could stand in for it, but on the Mali-G52 the test cost 6.8 ms a
+    replay: two windows at the start of every stage and one window every 3 minutes at that cost is
+    what the profile's default avoids, so the profile's rule stays.
 - *The gate.* `rd_cull_ab` ([TESTING.md](TESTING.md)) replays the fixtures of
   `test/fixtures/lists/cull.txt` (frames whose list 0 is placed by `@scene place`:
   [TESTING_FIXTURES.md](TESTING_FIXTURES.md#the-placement-rules-opt-in)) with the test off, frustum and
@@ -1047,6 +1101,20 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   reasons: `stats: cull occlusion cost: collect C ms (settle S, alpha A, vertices V ms: F in full,
   B for the screen box alone; N triangles read, K kept, L left by their batch's box, M by their
   own; cache Hc of Dc draws), raster R ms, test X ms; fast on|off, check: N checked, W wrong`.
+  Under the default `full` the 10 s line then gives the in-play rule's state (above) at the
+  block's end: `; occlusion test: on in stage S (last measured C ms against V ms saved; K of 2
+  costly windows in a row)`, `; occlusion test: left out in stage S (...; measured again after N
+  more windows of play)` or `; occlusion test: measured again in stage S (left out; ...)`
+  (`not measured yet` in place of the figures before a window was measured). A change of the
+  decision is a line of its own: `rd: cull: the occlusion test left out in stage 22: it cost more
+  than 10 times what it saved in 2 windows of play in a row; in the last it took 3.02 ms of the
+  render thread a picture and hid 6.0 draws, worth about 0.044 ms (0.0036 ms a draw of the GPU's
+  list 0 and pre-pass, 0.0037 of the render thread's walk); measured again in another stage or
+  after 18 windows of play`, `rd: cull: the occlusion test back on in stage S: measured again it
+  took ...: within 5 times what it saves` and `rd: cull: the occlusion test back on: stage T is
+  another stage (it was left out in stage S), measured again`. The summary's `cull full` adds ` (the
+  occlusion test measured in play over N windows: left out L, back on B; now on)` (or `now left
+  out in stage S`) once a window was measured.
 - *The skin check.* `rd_replay_tool --skin-check` checks every skinned command of the dump
   through the skinned draws' bone-block check and prints `<dump>: skin check: ...`
   ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md#switches)).

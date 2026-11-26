@@ -386,6 +386,24 @@ question it decides:
   test (it is in `T`, not in `H`); `Hc` near `Dc` on a still scene says the cache holds. Decides
   whether the occlusion test still costs the render thread a share of the 40 ms Original cap in
   the scenes.
+- **The occlusion test measured in play** (issue 230, any device whose default is `full`; the rule
+  is [RENDER_PERF.md](RENDER_PERF.md#culling)'s). The 10 s cull part goes on with the rule's state
+  at the block's end: `; occlusion test: on in stage S (last measured C ms against V ms saved; K of
+  2 costly windows in a row)`, `; occlusion test: left out in stage S (last measured ...; measured
+  again after N more windows of play)` or `; occlusion test: measured again in stage S (left out;
+  ...)`. A decision that changes is its own line: `rd: cull: the occlusion test left out in stage S:
+  it cost more than 10 times what it saved in 2 windows of play in a row; in the last it took C ms
+  of the render thread a picture and hid H draws, worth about V ms (G ms a draw of the GPU's list 0
+  and pre-pass, W of the render thread's walk); measured again in another stage or after 18 windows
+  of play`, `rd: cull: the occlusion test back on in stage S: measured again it took ...: within 5
+  times what it saves`, `rd: cull: the occlusion test back on: stage T is another stage (it was left
+  out in stage S), measured again`; the report's `cull full` adds `(the occlusion test measured in
+  play over N windows: left out L, back on B; now on)` or `now left out in stage S`. How to read
+  it: in a block whose state is `left out`, `(occlusion H)` is 0.00 and `O occluded` 0, and the
+  render thread's CPU a picture on the window's replays line is lower by about the `C` of the
+  blocks before; `G` and `W` are this device's own price of a list-0 draw. A stage that should keep
+  it (many draws hidden behind walls) shows `on` with `V` near `C`. Decides whether the test's cost
+  or the draws it hides were what bound a slow block.
 
 ### The barrier scopes and the submission wait (issues 179 and 211)
 
