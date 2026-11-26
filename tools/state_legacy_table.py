@@ -60,7 +60,8 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       The package gate on the game's code hashes (tools/package_android.sh): every game
       function (an ico2/ or ico/ file's, by the link map MAP) that can hold a paused frame
       (it calls ico_fiber_yield or makes an indirect call, directly or through the functions
-      it calls by BL or B; LIB's own code) and whose name is unique in both, hashed under the
+      it calls by BL or B; LIB's own code) and whose name is unique in both (a repeated name by
+      its ordinal, "name#N", when both hold as many of it; else listed as not compared), hashed under the
       current rules from LIB, against the newest release table's hash (or NAME's).  Exit 1,
       naming them, when one differs while its source file did not change since that release
       (git diff of the table's commit against HEAD in WT, or the file list FILE) and
@@ -69,6 +70,7 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       game (v0.11.16-rc8: subBirdBrainMain, a linker patch site).
 """
 import argparse
+import bisect
 import gzip
 import hashlib
 import io
@@ -203,6 +205,28 @@ CARRY_MAX_WORDS = 16384  # a longer unit (the code after the last symbol: the PL
 UNJUDGED = 0xFFFF         # state_legacy.h ICO_LEGACY_UNJUDGED
 
 
+def unit_has_cold(ws, a, e, units, starts):
+    """state_xbuild.c unit_has_cold: the unit at [a, e) branches (B, B.cond, CBZ, TBZ) into another
+    unit whose name holds ".cold" (GCC's cold parts; none in clang's Android builds)"""
+    sx = code_hash_a64.sext
+    for k, w in enumerate(ws):
+        if w & 0xFC000000 == 0x14000000:
+            d = sx(w & 0x3FFFFFF, 26)
+        elif w & 0xFF000000 == 0x54000000 or w & 0x7E000000 == 0x34000000:
+            d = sx((w >> 5) & 0x7FFFF, 19)
+        elif w & 0x7E000000 == 0x36000000:
+            d = sx((w >> 5) & 0x3FFF, 14)
+        else:
+            continue
+        t = a + 4 * k + 4 * d
+        if a <= t < e:
+            continue
+        i = bisect.bisect_right(starts, t) - 1
+        if i >= 0 and t < units[i][1] and ".cold" in units[i][2]:
+            return True
+    return False
+
+
 def carry_rows(syms_text, sec_lines, so):
     """carry.z's bytes before deflate (state_legacy.h): per unit, in hashes.z's order, its ADRPs'
     count (16 bits) and one bit each, set when a paused thread can hold its page (code_hash_a64
@@ -211,17 +235,20 @@ def carry_rows(syms_text, sec_lines, so):
     loads = load_map(so)
     text = code_hash_a64.Text(va_bytes(so, loads, lo, hi), lo, hi)
     out = bytearray()
-    for a, e, nm in unit_starts(syms_text, lo, hi):
+    units = unit_starts(syms_text, lo, hi)
+    starts = [u[0] for u in units]
+    for a, e, nm in units:
         c = va_bytes(so, loads, a, e)
         ws = [code_hash_a64.rd32(c, 4 * k) for k in range(len(c) // 4)]
         ks = [k for k, w in enumerate(ws) if w & 0x9F000000 == 0x90000000]
         if len(ws) > CARRY_MAX_WORDS or len(ks) >= UNJUDGED:
             out += struct.pack("<H", UNJUDGED)
             continue
+        cold = unit_has_cold(ws, a, e, units, starts)
         ws = code_hash_a64.unpatch(ws, a, text)[0]
         bits = bytearray((len(ks) + 7) // 8)
         for i, k in enumerate(ks):
-            if code_hash_a64.page_carried(ws, k):
+            if code_hash_a64.page_carried(ws, k, cold):
                 bits[i // 8] |= 1 << (i % 8)
         out += struct.pack("<H", len(ks)) + bits
     return bytes(out)
@@ -520,7 +547,11 @@ def game_functions(map_path, root):
         m = MAP_SYMBOL.match(line)
         if m and cur is not None and not m.group(1).startswith("$"):
             out[m.group(1)] = cur
+            GAME_FILES.setdefault(m.group(1), set()).add(cur)
     return out
+
+
+GAME_FILES = {}  # game_functions' every file of a name (a static repeated in several files)
 
 
 def plt_names(so):
@@ -636,6 +667,14 @@ def gate(a):
     for _, _, nm in old_units:
         old_count[nm] = old_count.get(nm, 0) + 1
     old_by = {nm: old_hash.get(st) for st, _, nm in old_units if old_count[nm] == 1}
+    # a repeated name by its ordinal (its place among the units of that name in address order, as
+    # the loader names it: state_syms.h IcoSymUnit.ordinal)
+    old_ord, seen = {}, {}
+    for st, _, nm in old_units:
+        o = seen.get(nm, 0)
+        seen[nm] = o + 1
+        if old_count[nm] > 1:
+            old_ord["%s#%d" % (nm, o)] = old_hash.get(st)
     # this build's
     so = open(a.so, "rb").read()
     syms = gzip.decompress(open(a.syms, "rb").read()).decode()
@@ -649,13 +688,32 @@ def gate(a):
     game = game_functions(a.map, ROOT if a.git is None else a.git)
     holders = frame_holders(units, so, loads)
     want = {nm for nm in game if nm in holders and count.get(nm) == 1 and old_by.get(nm) is not None}
+    # repeated names: compared by ordinal when both builds hold as many of them; else named
+    rep_names = {nm for nm in game if nm in holders and count.get(nm, 0) > 1}
+    rep_want = {nm for nm in rep_names if old_count.get(nm) == count[nm]}
+    for nm in sorted(rep_names - rep_want):
+        print("state_legacy_table: gate:   not compared: %s (%d here, %d in %s)" %
+              (nm, count[nm], old_count.get(nm, 0), name))
     if not want:
         sys.exit("state_legacy_table: gate: no game function to compare (the map names none, or the table "
                  "%s shares none)" % name)
     now = {}
-    by_start = {st: nm for st, _, nm in units}
-    for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, want):
-        now[by_start[st]] = h
+    by_start, seen = {}, {}
+    for st, _, nm in units:
+        o = seen.get(nm, 0)
+        seen[nm] = o + 1
+        by_start[st] = "%s#%d" % (nm, o) if count[nm] > 1 else nm
+    rep_keys = set()
+    for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, want | rep_want):
+        k = by_start[st]
+        if "#" in k:
+            if k.rsplit("#", 1)[0] not in rep_want or old_ord.get(k) is None:
+                continue
+            rep_keys.add(k)
+            old_by[k] = old_ord[k]
+            game[k] = ", ".join(sorted(GAME_FILES.get(k.rsplit("#", 1)[0], set())))
+        now[k] = h
+    want |= rep_keys
     # the game sources changed since the release
     if a.git is not None:
         g = re.search(r"-g([0-9a-f]{7,40})$", commit)
@@ -669,7 +727,10 @@ def gate(a):
         changed = set(open(a.changed).read().split())
     rec = recorded_changes(root, name)
     differ = sorted(nm for nm in want if now[nm] != old_by[nm])
-    explained = [nm for nm in differ if game[nm] in changed]
+    # a repeated name ("name#ordinal") is explained by a change of any file holding one of them
+    explained = [nm for nm in differ
+                 if (GAME_FILES.get(nm.rsplit("#", 1)[0], set()) & changed if nm in rep_keys
+                     else game[nm] in changed)]
     noted = [nm for nm in differ if nm not in explained and rec.get(nm) == now[nm]]
     bad = [nm for nm in differ if nm not in explained and nm not in noted]
     print("state_legacy_table: gate against %s (%s): %d game functions that can hold a paused frame, %d "

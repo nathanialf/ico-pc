@@ -651,11 +651,13 @@ uint32_t ico_code_a64_must_writes(uint32_t w)
 }
 
 /* word j of n, entered with the page in regs: 1 when it may hand the page to
-   a paused thread */
-static int a64_carries(uint32_t w, uint32_t regs, size_t n, size_t j)
+   a paused thread; any_out: a branch out of the function hands on every
+   register (a jump to a cold part that comes back, not a tail call) */
+static int a64_carries(uint32_t w, uint32_t regs, size_t n, size_t j, int any_out)
 {
     const unsigned rt = w & 31u, rn = (w >> 5) & 31u, rt2 = (w >> 10) & 31u, rm = (w >> 16) & 31u;
     const int carry = (regs & A64_CARRY) != 0;
+    const int out = any_out ? regs != 0 : carry; /* what a branch out hands on */
     int64_t t;
 #define HELD(r) (((regs >> (r)) & 1u) != 0)
 
@@ -667,15 +669,15 @@ static int a64_carries(uint32_t w, uint32_t regs, size_t n, size_t j)
             return carry; /* BL */
         }
         t = (int64_t)j + sign_extend(w & 0x3FFFFFFu, 26);
-        return (t < 0 || t >= (int64_t)n) && carry; /* B out of it: a tail call */
+        return (t < 0 || t >= (int64_t)n) && out; /* B out of it: a tail call */
     }
     if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
         t = (int64_t)j + sign_extend((w >> 5) & 0x7FFFFu, 19);
-        return (t < 0 || t >= (int64_t)n) && carry;
+        return (t < 0 || t >= (int64_t)n) && out;
     }
     if ((w & 0x7E000000u) == 0x36000000u) {
         t = (int64_t)j + sign_extend((w >> 5) & 0x3FFFu, 14);
-        return (t < 0 || t >= (int64_t)n) && carry;
+        return (t < 0 || t >= (int64_t)n) && out;
     }
     if ((w & 0xFE000000u) == 0xD6000000u) {
         return carry; /* BLR, BR, RET */
@@ -734,6 +736,11 @@ static int a64_carry_push(uint32_t *into, uint8_t *seen, size_t *work, size_t *n
 
 int ico_code_a64_page_carried(const uint32_t *ws, size_t n, size_t k)
 {
+    return ico_code_a64_page_carried_out(ws, n, k, 0);
+}
+
+int ico_code_a64_page_carried_out(const uint32_t *ws, size_t n, size_t k, int any_out)
+{
     uint32_t *into;
     uint8_t *seen, *queued;
     size_t *work, nwork = 0;
@@ -764,7 +771,7 @@ int ico_code_a64_page_carried(const uint32_t *ws, size_t n, size_t k)
         if (v == 0) {
             continue;
         }
-        if (a64_carries(w, v, n, j)) {
+        if (a64_carries(w, v, n, j, any_out)) {
             out = 1;
             break;
         }

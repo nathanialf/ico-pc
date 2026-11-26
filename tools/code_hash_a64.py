@@ -453,8 +453,10 @@ def a64_must_writes(w):
     r = a64_writes_v3(w)
     return 0 if r == 0xFFFFFFFF else r
 
-def a64_carries(w, regs, n, j):
-    """1 when word j (entered with the page in regs) may hand it to a paused thread"""
+def a64_carries(w, regs, n, j, any_out=False):
+    """1 when word j (entered with the page in regs) may hand it to a paused thread; any_out: a
+    branch out of the function hands on every register (it may be a jump to a cold part of the
+    function that comes back, not a tail call)"""
     f = lambda b: (regs >> b) & 1
     rt, rn, rt2, rm = w & 31, (w >> 5) & 31, (w >> 10) & 31, (w >> 16) & 31
     carry = regs & A64_CARRY
@@ -464,13 +466,13 @@ def a64_carries(w, regs, n, j):
         if w & 0x80000000:
             return carry != 0  # BL
         t = j + sext(w & 0x3FFFFFF, 26)
-        return not (0 <= t < n) and carry != 0  # B out of the function: a tail call
+        return not (0 <= t < n) and (regs != 0 if any_out else carry != 0)  # B out: a tail call
     if w & 0xFF000000 == 0x54000000 or w & 0x7E000000 == 0x34000000:
         t = j + sext((w >> 5) & 0x7FFFF, 19)
-        return not (0 <= t < n) and carry != 0
+        return not (0 <= t < n) and (regs != 0 if any_out else carry != 0)
     if w & 0x7E000000 == 0x36000000:
         t = j + sext((w >> 5) & 0x3FFF, 14)
-        return not (0 <= t < n) and carry != 0
+        return not (0 <= t < n) and (regs != 0 if any_out else carry != 0)
     if w & 0xFE000000 == 0xD6000000:
         return carry != 0  # BLR, BR (tail call or jump table), RET
     if w & 0xFFE0FFE0 == 0xAA0003E0:
@@ -504,9 +506,10 @@ def a64_carries(w, regs, n, j):
         return bool(f(rt))  # MSR, SYS read Rt
     return bool(f(rt) or f(rn) or f(rt2) or f(rm))
 
-def page_carried(ws, k):
-    """code_hash.c ico_code_a64_page_carried: 1 when the page the ADRP at word k of the function
-    (its words ws, patch sites replaced) makes may be held by a paused thread (code_hash.h)"""
+def page_carried(ws, k, any_out=False):
+    """code_hash.c ico_code_a64_page_carried (any_out: _out): 1 when the page the ADRP at word k of
+    the function (its words ws, patch sites replaced) makes may be held by a paused thread
+    (code_hash.h)"""
     n = len(ws)
     rd = ws[k] & 31
     into = [0] * n
@@ -529,7 +532,7 @@ def page_carried(ws, k):
         w, v = ws[j], into[j]
         if v == 0:
             continue
-        if a64_carries(w, v, n, j):
+        if a64_carries(w, v, n, j, any_out):
             return True
         if w & 0xFC000000 == 0x94000000 or (w & 0xFE000000 == 0xD6000000 and (w >> 21) & 3 == 1):
             out = v & ~A64_CALL_KILL & ~a64_must_writes(w)
@@ -562,7 +565,7 @@ def page_carried(ws, k):
 # "sources" and "dead" lines, made here, are checked against the C twin by code_hash_corpus_test)
 
 FR_UNKNOWN, FR_PAC, FR_RECORD, FR_UNSAVED, FR_EARLY, FR_SP, FR_SHRINK, FR_SPJOIN, FR_SAVEOVER, \
-    FR_FP, FR_ALIGN = range(1, 12)
+    FR_FP, FR_ALIGN, FR_OUT = range(1, 13)
 FR_ADRP, FR_ENTRY, FR_FOREIGN = 1, 2, 3
 FR_F_LOAD, FR_F_CALL, FR_F_ARG, FR_F_FRAME, FR_F_ADD, FR_F_OTHER = range(1, 7)
 FR_ARGS = 0x1FF  # x0-x8: what a call, a branch out or a return hands on
@@ -734,15 +737,21 @@ def fr_succ(ws, n, j, st, size, end):
     register is neither a tail call (the frame popped) nor a jump table (the frame set)"""
     w = ws[j]
     nx = [j + 1] if j + 1 < n else []
+    # a branch that leaves the function is a tail call only with the frame popped (st 0); with
+    # it set it goes to code the analysis does not see (a GCC .cold part that comes back): "out"
     if (w & 0xFC000000) == 0x14000000:
         t = j + sext(w & 0x3FFFFFF, 26)
-        return [t] if 0 <= t < n else []
+        return [t] if 0 <= t < n else ([] if st == 0 else "out")
     if (w & 0xFF000000) == 0x54000000 or (w & 0x7E000000) == 0x34000000:
         t = j + sext((w >> 5) & 0x7FFFF, 19)
+        if not 0 <= t < n and st != 0:
+            return "out"
         out = [] if (w & 0xFF00001F) == 0x5400000E else nx
         return out + ([t] if 0 <= t < n else [])
     if (w & 0x7E000000) == 0x36000000:
         t = j + sext((w >> 5) & 0x3FFF, 14)
+        if not 0 <= t < n and st != 0:
+            return "out"
         return nx + ([t] if 0 <= t < n else [])
     if (w & 0xFE000000) == 0xD6000000:
         opc = (w >> 21) & 7  # BR, BLR, RET and their PAC forms alike
@@ -810,8 +819,8 @@ class FrFn:
                     self.err, self.at = (FR_SHRINK if j >= s["end"] and nst > st else FR_SPJOIN), j
                     return
                 sc = fr_succ(ws, n, j, nst, s["size"], s["end"])
-                if sc is None:
-                    self.err, self.at = FR_SPJOIN, j
+                if sc is None or sc == "out":
+                    self.err, self.at = (FR_SPJOIN if sc is None else FR_OUT), j
                     return
                 if sc == "table":
                     tables.append(j)
@@ -836,9 +845,19 @@ class FrFn:
             succ[j] = [t for t in range(s["end"], n) if state[t] == s["size"]]
         slots = [s["rec"], s["rec"] - 8] + [o for o in s["save"] if o]
         for j in range(n):
+            if state[j] is None or j in s["is_setup"]:
+                continue
             m = fr_mem(ws[j])
-            if state[j] is None or j in s["is_setup"] or not isinstance(m, dict) or m["load"] or \
-                    m["rn"] not in (29, 31):
+            # x29 after the setup: only reloaded from the record's slot (an epilogue)
+            if (a64_writes_v3(ws[j]) >> 29) & 1:
+                ok = isinstance(m, dict) and m["load"] and not m["v"] and m["rn"] == 31
+                if ok:
+                    c0 = state[j] - m["off"]
+                    ok = (m["rt"] == 29 and c0 == s["rec"]) or (m["rt2"] == 29 and c0 - 8 == s["rec"])
+                if not ok:
+                    self.err, self.at = FR_FP, j
+                    return
+            if not isinstance(m, dict) or m["load"] or m["rn"] not in (29, 31):
                 continue
             c0 = (state[j] if m["rn"] == 31 else s["fp"]) - m["off"]
             if any(c0 - m["width"] < o and o - 8 < c0 for o in slots):
@@ -869,8 +888,8 @@ def fr_w32(w, r):
 def fr_sources(fn, k, reg):
     """the definitions of x<reg> that reach word k (before it runs): (sorted [(kind, word, x)],
     excluded), kind FR_ADRP (word: the ADRP), FR_ENTRY (x: the register at the entry),
-    FR_FOREIGN (word: the writer, x: FR_F_*); excluded counts the words whose write cannot be a
-    page (a 32-bit write, a copy of xzr)"""
+    FR_FOREIGN (word: the writer, x: FR_F_*); excluded counts the 32-bit writes passed over (a
+    copy of xzr is passed over too, uncounted)"""
     ws, out, seen, excl = fn.ws, set(), set(), set()
     work = [(k, reg)]
     while work:
@@ -891,7 +910,7 @@ def fr_sources(fn, k, reg):
             elif (w & 0xFFE0FFE0) == 0xAA0003E0 and rd == r:
                 m = (w >> 16) & 31
                 if m == 31:
-                    excl.add(p)
+                    pass  # xzr: 0, never a page (not counted: no size of the word needed)
                 elif m in (29, 30):
                     out.add((FR_FOREIGN, p, FR_F_FRAME))
                 else:
@@ -1036,6 +1055,16 @@ def fr_frame_reads(fn):
     return False, every, reads
 
 
+def fr_reads_above(fn, at, fr=None):
+    """1 when the function may read the 8 bytes at CFA + at (at >= 0: its caller's frame, where
+    stack arguments lie): its frame's address leaves it, a load reads at an offset not known, or a
+    load through sp or x29 covers them"""
+    esc, every, reads = fr if fr is not None else fr_frame_reads(fn)
+    if esc or every:
+        return True
+    return any(-c < at + 8 and at < -c + wd for c, wd in reads)
+
+
 def fr_slot_dead(fn, off, fr=None):
     """1 when the frame word at CFA - off is one no instruction can read: the frame's address
     never leaves the function and no load through sp or x29 covers its 8 bytes"""
@@ -1091,9 +1120,9 @@ def read_corpus(path):
             rel.append((t[0], t[1], t[2], int(t[3])))
         elif t[0] == "writes":
             rel.append((t[0], int(t[1], 16), int(t[2], 16), int(t[3], 16)))
-        elif t[0] == "carried":
+        elif t[0] in ("carried", "carriedout"):
             rel.append((t[0], t[1], int(t[2]), int(t[3])))
-        elif t[0] in ("frame", "sources", "dead"):
+        elif t[0] in ("frame", "sources", "dead", "above"):
             rel.append((t[0], t[1], [int(x, 16) if ":" not in x else x for x in t[2:]], None))
         else:
             raise ValueError("code_hash_a64: corpus line %r" % line)
@@ -1114,6 +1143,8 @@ def corpus_frame_line(kind, name, fn, args):
         src, ex = fr_sources(fn, k, reg)
         return [k, reg, ex, len(src)] + ["%x:%x:%x" % t for t in src]
     off = args[0]
+    if kind == "above":
+        return [off, int(fr_reads_above(fn, off))]
     return [off, int(fr_slot_dead(fn, off))]
 
 
@@ -1133,16 +1164,17 @@ def check_corpus(path):
             fns[name] = FrFn(unpatch(ws, addr, corpus_text(stubs))[0])
         return fns[name]
     for kind, x, y, r in rel:
-        if kind in ("frame", "sources", "dead"):
+        if kind in ("frame", "sources", "dead", "above"):
             got_r = corpus_frame_line(kind, x, frfn(x), y)
             if got_r != y:
                 bad.append("corpus: %s %s: %s, the file says %s" % (kind, x, got_r, y))
             continue
-        if kind == "carried":
+        if kind in ("carried", "carriedout"):
             addr, ws, stubs, _ = ent[x]
             uw = unpatch(ws, addr, corpus_text(stubs))[0]
-            if int(page_carried(uw, y)) != r:
-                bad.append("corpus: carried %s %d: %d, the file says %d" % (x, y, int(page_carried(uw, y)), r))
+            got_c = int(page_carried(uw, y, kind == "carriedout"))
+            if got_c != r:
+                bad.append("corpus: %s %s %d: %d, the file says %d" % (kind, x, y, got_c, r))
             continue
         if kind == "writes":
             if a64_writes_v3(x) != y or a64_writes_v2(x) != r:

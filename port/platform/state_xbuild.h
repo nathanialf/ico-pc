@@ -404,6 +404,14 @@ typedef struct IcoXbNow {
        so, IcoXbVerdict.want_fibers) */
     const IcoXbFiber *fibers;
     size_t n_fibers;
+    /* the state is Android's (a state loads only on its own platform:
+       state_host.c sets it from this build's tag).  Two readings are its
+       alone, the owner's choice for his Android states and the only code
+       they were measured on: a read-only word placed by its forward bytes,
+       and a page word resolved by where it is held (Linux arm64's GCC
+       splits functions into cold parts; Apple passes variadic arguments on
+       the stack and keeps a red zone) */
+    int android;
 } IcoXbNow;
 
 /* what blocks a state (the first blocker found) */

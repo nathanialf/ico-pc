@@ -37,7 +37,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   file in the changed list, or recorded in `code_changes.txt` with its new hash (not with
   another); the indirect caller is gated, the leaf is not; the new library holding an erratum
   843419 patch site where the release had the load passes, rules 2 telling the two apart and
-  rules 3 not.
+  rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
+  changed fails naming it, `gRep#0` not).
 
 ## port/config/test
 
@@ -161,13 +162,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   leaves no frame (the producer calls a function that branches to frame 0) and two functions of
   one name unwind; a return address after no call, x30 and the return address apart, a frame
   pointer not the frame's, an address in no function, the entry's frame pointer wrong and the
-  dummy return address with a saved x29 not 0 are refused, each named. Alloca, a register
+  dummy return address with a saved x29 not 0, the dummy return address below the stack's top,
+  a call its function makes with its frame popped and a frame record below the stack pointer
+  (each with the rest of the chain valid) are refused, each named. Alloca, a register
   written and not saved, one written before it is saved, a frame set up away from the entry
-  (shrink-wrapped), a signed return address and no frame record are refused at their words.
+  (shrink-wrapped), a signed return address, no frame record, a store over its own save slot, a
+  branch out of the function with its frame set (a cold part) and a write of x29 after the setup
+  are refused at their words; a tail call with the frame popped is followed.
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
-  with a 32-bit write excluded, an argument, a call's result, the caller's register, an ADD of
-  an offset. Frame words: with sp only copied and compared, the words no load reads are dead
-  and the one read back is not; with the frame's address handed to a call, none is.
+  with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
+  counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only copied and compared, the words no load reads are dead
+  and the one read back is not; with the frame's address handed to a call, none is, nor when a
+  PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
+  function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
@@ -208,7 +215,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in d8, the page in the producer's save slot of its caller's x25 (minicoro's start): refused,
   each named; without frame 0's save, the two context slots take the two pages; a 32-bit write
   of x26 on one path is passed over when the heap image's page lies above 4 GB and refuses below
-  it (the line says which side ran) (`test_page_place`).
+  it (the line says which side ran); a page in the middle frame's outgoing stack argument that
+  frame 0 reads after its wait: refused (the review's false accept); x26 from an ADRP the
+  record names for no page: refused; from one it names only for another page of the fiber:
+  passed over; from two named ADRPs that make two pages here: refused; the page a variable's
+  address too, apart here: refused; a state not Android's: not tried (`test_page_place`). A
+  function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
+  producer; the same branch to another function (a tail call): not (`test_page_cold`). The
+  owner's forward-bytes word of a state not Android's: not placed (`test_window_page`).
 
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
