@@ -78,7 +78,7 @@ void fastps_mark_decide_beside(const char *mark, int endKind, const char *endWor
                  vu_zero_mark_beside_who("the zero-area cull was"),
                  strstr(vu_zero_mark_beside_who(""), "twins") != NULL ? "their mark" : "its mark",
                  clip);
-    } else if (bad && strcmp(mv, v) == 0) {
+    } else if (bad && vu_zero_mark_same_version(mv, v)) {
         snprintf(out, outSize, "blocked %s", v);
         snprintf(line, lineSize,
                  "%s%s: off on this install until the version changes (blocked %s)%s", kHead, what,

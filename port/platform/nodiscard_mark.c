@@ -90,7 +90,7 @@ void nodiscard_mark_decide_beside(const char *mark, int endKind, const char *end
     if (!bad && vu_zero_mark_blocks(stage, endKind)) {
         snprintf(line, lineSize, "%s%s: %s being tried then (its mark): tried again%s", kHead, what,
                  vu_zero_mark_beside_who("the zero-area cull was"), clip);
-    } else if (bad && strcmp(mv, v) == 0) {
+    } else if (bad && vu_zero_mark_same_version(mv, v)) {
         snprintf(out, outSize, "blocked %s", v);
         snprintf(line, lineSize,
                  "%s%s: off on this install until the version changes (blocked %s)%s", kHead, what,
