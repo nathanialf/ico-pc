@@ -37,6 +37,7 @@ int ui__step_repeats(int opt)
     case UI_OPT_VOLUME:
     case UI_OPT_MUSIC:
     case UI_OPT_EFFECTS:
+    case UI_OPT_VOICE:
     case UI_OPT_BRIGHTNESS:
     case UI_OPT_PIT_TIME:
     case UI_OPT_MOUSE_SENS:

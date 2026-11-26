@@ -23,7 +23,8 @@ the device asks for sound (the window build's default), or the game's, once per
 | `port/audio/sndn2_internal.h` | what the dispatcher and the stream engines share |
 | `port/audio/stream.c` | the driver's ADPCM stream engine and PCM mixer |
 | `port/audio/stream_watch.h`, `stream_watch.c` | the stream log lines, the heartbeat's stream part and the end-of-run stream counts |
-| `port/audio/mix_gain.h`, `mix_gain.c` | the music, effects and film gains on the voice volumes |
+| `port/audio/mix_gain.h`, `mix_gain.c` | the music, effects, voice and film gains on the voice volumes |
+| `port/game/voice_bank.h`, `voice_bank_live.c` | the voice gain's test of a vab: the characters' voice bank (`com_v.hd`) found by name in the running disc's `seFile` |
 | `port/audio/volume.c` | the output volume, the output's play ratio and the choice of its clock |
 | `port/audio/audio_lock.h`, `audio_lock.c` | the one lock over the SPU2 and the driver; the driver's tick clock |
 | `port/audio/audio_host.h`, `audio_host.c` | the output's clock: the per-vsync render and its sinks, the device's render and its watchdog; mirror mode's pan swap; the voices-cut line |
@@ -551,8 +552,8 @@ the levels the voices play at (`port/audio/stream_watch.h`, header comment):
 | `adpcm: close 43 (now)` or `(fade)` | the game (`AdpcmClose`) | the close; "fade" when a fade ran out |
 
 `vol` is, per voice, the louder side of its VOLL/VOLR registers as the SPU2 holds them, so it
-includes the Music volume setting (`mix_gain.h`); a stereo stream's voices are left-only and
-right-only, so both read the level. `env` is each voice's ENVX. A healthy stream reads `vol
+includes the Music volume setting (Voice volume for a hint voice; `mix_gain.h`); a stereo
+stream's voices are left-only and right-only, so both read the level. `env` is each voice's ENVX. A healthy stream reads `vol
 3fff/3fff` at 100 % music and a nonzero `env`; a fade's close reads a small `vol`. At most three
 driver lines per stream. Examples from `adpcm_stream_test`:
 
@@ -592,30 +593,57 @@ for the two effect ids the IRX knows (4 and 8).
 
 ## Mixing and volume
 
-### Music, effects and film gains
+### Music, effects, voice and film gains
 
-The SPU2 renders one stereo mix, so the music and effects volumes scale each voice's own volume
-registers by the category of what the voice plays (`port/audio/mix_gain.h`, header comment):
+The SPU2 renders one stereo mix, so the music, effects and voice volumes scale each voice's own
+volume registers by the category of what the voice plays (`port/audio/mix_gain.h`, header
+comment):
 
 - Each of the 48 slots carries a category tag, set where the game decides what plays on it: the
   sequencer's volume packet (`_SgSeqSeVolume`, `sce/libsndn2/sound.c`) tags a BGM sequence's
-  voice as music and an SE sequence's as effects; an ADPCM stream's open (`adpcmDataSet`,
+  voice as music and an SE sequence's as effects, or as voice when the SE plays from the
+  characters' voice bank (below); an ADPCM stream's open (`adpcmDataSet`,
   `ico2/fumi/sound/adpcm_init.c`, through `ico_audio_tag_stream`) tags its voices as music, or as
-  effects for Yorda's hint voice (streams 101 to 104).
+  voice for Yorda's hint voice (streams 101 to 104, the region tables' `stream_voice_first` to
+  `stream_voice_last` on the discs that have them; the North American disc and the 2001
+  previews have none).
+- The voice bank is the effect bank whose header file is `com_v.hd` (`sound/ICO_SE/com_v.hd`, a
+  common bank of `COMMON.DF`, the music gallery's Voice group). `port/game/voice_bank_live.c`
+  finds every `seFile` row naming that file in the running disc's table (no row number in the
+  code), and a vab is the bank's when one of those rows' effect bank entries in the sound data
+  area (`soundDataAreaSearch`, bank 11) is open with that vab id. `_SgSeqSeVolume` passes the vab
+  id `SgSePlay` keeps in the sequence (+0x18) to `ico_audio_se_category`, which asks the test
+  `host_loop.c` installs (`ico_voice_bank_install`); with none installed (the tests that run the
+  sequencer alone) every SE is effects. No game function changes.
 - The driver's voice volume writes (packet 0x01 and the stream volume 0x40) go through
   `ico_audio_gain_voice`, which caches the raw VOLL/VOLR and writes them scaled by the slot's
   gain. At 100 % the written word is the raw word, bit for bit. Untagged slots are unscaled.
 - A volume word in sweep mode (bit 15) is written unscaled (logged once while a gain is below
   100 %); the game's voice volumes are all fixed levels.
 - The film category scales the PCM mixer's channel volumes (`ico_audio_gain_pcm`). Nothing sets
-  it: the Settings menu and the `[audio]` keys set music and effects only
-  (`port/ui/settings.c`; `port/audio/audio_host.c` (`ico_audio_host_init`)).
+  it: the Settings menu and the `[audio]` keys set music, effects and voice only
+  (`port/ui/settings.c`, `settings_audio.c`; `port/audio/audio_host.c` (`ico_audio_host_init`)).
+  A film's sound is one stereo PCM track (the PSS files' one audio sub-stream,
+  [FMV.md](FMV.md#the-pss-demuxer)), so any speech in it cannot be told from its music.
+- What the voice gain does not reach: a scene's ADPCM stream is one file of one to four
+  channels opened as music, so speech mixed into it (if a scene's stream carries any) follows
+  Music volume; and a voice the game plays from another effect bank than `com_v.hd` (a stage's
+  own bank) follows Effects volume.
 - A gain change re-issues the cached volumes of the slots it covers, so it is heard at once
   (`ico_audio_set_gain`).
 
 Gains are 0.0 to 1.0, clamped (NaN as 0), stored in 1/4096 steps (`ICO_AUDIO_GAIN_ONE`); the
 scaling rounds the signed 15-bit level (`port/audio/mix_gain.c` (`ico_audio_gain_scale`)). The
-driver's init (0x1E) and reset forget the cache (`ico_audio_gain_forget`).
+driver's init (0x1E) and reset forget the cache (`ico_audio_gain_forget`). The voice category
+comes after film in the enum, so the tags a save state holds keep their values.
+
+The voice bank's log lines, once per disc and once per run:
+
+```
+audio: the characters' voice bank is sound/ICO_SE/com_v.hd (seFile row 5, 1 row(s)): set by Voice volume
+audio: no sound bank named com_v.hd on this disc: Voice volume sets Yorda's hint voice only
+audio: the first sound from the voice bank (vab 3): set by Voice volume
+```
 
 ### Output volume
 
@@ -648,7 +676,7 @@ config, powers the driver on and opens the sinks (`port/audio/audio_host.h`
 | --- | --- | --- |
 | `ICO_AUDIO_DUMP` | ini `audio_dump=` (a path; `1` is `logs/audio.wav`) | write the mixed output to that WAV |
 | `ICO_AUDIO` | ini `audio=` | `0`: no audio device in the window build |
-| `ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS` | `[audio] volume`, `music`, `effects` | the output volume and the two gains |
+| `ICO_AUDIO_VOLUME`, `ICO_AUDIO_MUSIC`, `ICO_AUDIO_EFFECTS`, `ICO_AUDIO_VOICE` | `[audio] volume`, `music`, `effects`, `voice` | the output volume and the three gains (a missing key leaves its gain at 100 %) |
 | `ICO_AUDIO_DEVICE` | `[audio] device` | the SDL output device by name |
 | `ICO_AUDIO_SYNC` | `[dev] audio_sync` | `1`: the audio on the game's clock |
 
@@ -981,7 +1009,8 @@ port"):
 - The DMA-status wait yields the fiber a vsync at a time; the reply that ends it arrives with the
   sound thread's next tick.
 - `SgSndn2RemoteInit` registers the host server before binding to it.
-- `_SgSeqSeVolume` tags the voice as music or effects for the gains; the packets are the EE's.
+- `_SgSeqSeVolume` tags the voice as music, effects or voice for the gains; the packets are the
+  EE's.
 
 ## Tests
 
@@ -994,10 +1023,11 @@ port"):
 | `audio_open` (`audio_open_test.c`, window build) | the start's open ([The open](#the-open)) with the device open replaced by a fake on its thread and the waits shortened: adopted in the init on the device's clock (the next vsync renders nothing, a device's take renders); adopted by the first vsync after a late open (the game's clock rendering each vsync until then, the move refused, the watchdog's vsync reset, nothing rendered on that vsync); failing at once and late (the game's clock, `no device`); never returning (the 10 s line twice in 20 s of vsyncs, the shutdown back within its bound, the thread left behind) |
 | `audio_queue` (`audio_queue_test.c`, window build) | `out_sdl.c`'s push on a real SDL stream without a device: the first cushion of two vsyncs, the refill and doubling after a dry queue up to 120 ms with its ramp down from the last pushed frame after the frames still queued, plain silence after a queue run empty, the resume's prime, the halving after 20 s, the trim and drop limit following the cushion, the queued-ms query |
 | `audio_pull` (`audio_pull_test.c`, window build) | `out_sdl.c`'s pull path on a real SDL stream without a device over the real SPU2: a writer thread under the audio lock and a pulling thread, fenced so no write lands late, render the frames one thread renders; 10 s free-running with the writes stamped as the serve stamps them: every pull full, the frames rendered and the silence equal to the frames taken plus the lead left, no miss (the lock's wait bound at 500 ms there, so scheduler delays cannot make one); with the lock held elsewhere the lead, then a 96-frame ramp to 0, then silence, two misses, and the ramp in after; the lead as the queue and a cushion of 0; the 10 s line's numbers and the mode choice; with the game's frames frozen, exactly the bound's 120 ms rendered, then the ramp and silence held back and counted, the hold kept until 40 ms under the bound, the sound ramping in after, and the trim on over 64 ms ahead and off under 32 (every other part steps the game by the frames each pull takes). The program to run under ThreadSanitizer ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md#portaudiotest)) |
-| `mix_gain` (`mix_gain_test.c`) | the gains: identity at 100 %, scaling, sweep words, the stream categories, the cache and its re-issue |
+| `mix_gain` (`mix_gain_test.c`) | the gains: identity at 100 % (a voice slot too), scaling, sweep words, the stream categories (the hint voice as voice), the SE category with and without a voice bank test, the cache and its re-issue (a voice gain change re-issues the voice slots only) |
+| `voice_bank` (`port/game/test/voice_bank_test.c`) | the voice bank's file told by its name (any folder or case, nothing else); the rows of a synthetic `seFile` naming it (one, two, none, read again for another disc only); a vab is the bank's only while a voice row's effect bank entry is open with that id; the installed test through the real gains; every disc's hint voice streams against its region row |
 | `adpcm_slots` (`adpcm_slots_test.c`) | the game's `adpcm_init.c` with the driver stubbed: a stream already fading out gives its slot up at once when both stream slots are taken; the ending's six streams opened one over the other alternate the two slots and the two voice pairs, each open's line names its voices and hands the log watch its length |
 | `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines |
-| `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams, a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
+| `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams (its voice tagged effects, then voice once its vab is the voice bank under a faked test, scaled by the voice gain alone), a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
 | `libsd_irx` (`libsd_irx_test.c`) | the LIBSD.IRX reader on a synthetic module, the structural checks, the fallback without a disc |
 | `audio_pan` (`pan_test.c`) | mirror mode's swap and the per-vsync frame counts at 50 and 59.94 Hz |
 
@@ -1012,6 +1042,6 @@ the named scenes' frame-by-frame CRCs, which replace the golden table `scene_gol
 `port/audio/test/spu2_bench.c` (`port/audio/test/spu2_bench.c`, header comment).
 
 Run the set with
-`ctest --preset linux-x64 -R '^(adpcm|spu2|spu2_render_crc|volume|mix_gain|adpcm_slots|adpcm_stream|sndn2|libsd_irx|audio_pan)$'`;
+`ctest --preset linux-x64 -R '^(adpcm|spu2|spu2_render_crc|volume|mix_gain|voice_bank|adpcm_slots|adpcm_stream|sndn2|libsd_irx|audio_pan)$'`;
 the window build adds `audio_queue`, `audio_pull` and `audio_open` ([TESTING.md](TESTING.md) has the presets and
 labels).

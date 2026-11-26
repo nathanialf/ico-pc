@@ -1285,6 +1285,9 @@ void ico_ini_export(const IcoIni *ini, const char *path, int r)
         if (t != NULL && ico_toml_get(t, "audio.effects") != NULL) {
             put_env("ICO_AUDIO_EFFECTS", ico_toml_get(t, "audio.effects"));
         }
+        if (t != NULL && ico_toml_get(t, "audio.voice") != NULL) {
+            put_env("ICO_AUDIO_VOICE", ico_toml_get(t, "audio.voice"));
+        }
         if (t != NULL && ico_toml_get(t, "audio.device") != NULL) {
             put_env("ICO_AUDIO_DEVICE", ico_toml_get(t, "audio.device"));
         }

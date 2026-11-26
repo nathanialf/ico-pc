@@ -407,6 +407,7 @@ void ico_audio_host_init(void)
     const char *vol = getenv("ICO_AUDIO_VOLUME");
     const char *music = getenv("ICO_AUDIO_MUSIC");
     const char *effects = getenv("ICO_AUDIO_EFFECTS");
+    const char *voice = getenv("ICO_AUDIO_VOICE");
 
     if (started) {
         return;
@@ -415,12 +416,16 @@ void ico_audio_host_init(void)
     if (vol != NULL && vol[0] != '\0') {
         ico_audio_set_volume(strtod(vol, NULL));
     }
-    /* [audio] music and effects (mix_gain.h), handed over by host_config.c */
+    /* [audio] music, effects and voice (mix_gain.h), handed over by
+       host_config.c; a missing key leaves its gain at 100 % */
     if (music != NULL && music[0] != '\0') {
         ico_audio_set_gain(ICO_AUDIO_CAT_MUSIC, strtod(music, NULL));
     }
     if (effects != NULL && effects[0] != '\0') {
         ico_audio_set_gain(ICO_AUDIO_CAT_EFFECTS, strtod(effects, NULL));
+    }
+    if (voice != NULL && voice[0] != '\0') {
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, strtod(voice, NULL));
     }
     ico_sndn2_host_register();
     if (dump != NULL && dump[0] != '\0') {

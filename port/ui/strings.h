@@ -434,6 +434,7 @@ typedef enum UiStrId {
        game's own words (UI_STR_MT_STEREO, UI_STR_MT_MONO) */
     UI_STR_OPT_MUSIC_VOL,
     UI_STR_OPT_EFFECTS_VOL,
+    UI_STR_OPT_VOICE_VOL,
     UI_STR_OPT_OUTPUT,
     UI_STR_VAL_STEREO,
     UI_STR_VAL_MONO,

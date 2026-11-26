@@ -1,15 +1,17 @@
 /*
  * port/audio/mix_gain.h
  *
- * The music and effects gains: the SPU2 renders one stereo mix, so the port scales the voices'
- * own volume registers by the category of sound each voice is playing.
+ * The music, effects and voice gains: the SPU2 renders one stereo mix, so the port scales the
+ * voices' own volume registers by the category of sound each voice is playing.
  *
  *   - Each of the 48 voice slots carries a category tag, set where the game
  *     decides what plays on it: the sequencer's volume packet
  *     (_SgSeqSeVolume, sce/libsndn2/sound.c) tags a BGM sequence's voice
- *     music and an SE sequence's voice effects; an ADPCM stream's open
+ *     music and an SE sequence's voice effects, or voice when the SE plays
+ *     from the characters' voice bank (com_v.hd, the test the game build
+ *     installs: port/game/voice_bank_live.c); an ADPCM stream's open
  *     (adpcmDataSet, ico2/fumi/sound/adpcm_init.c) tags its voices music,
- *     or effects for Yorda's hint voice (streams 101 to 104).
+ *     or voice for Yorda's hint voice (streams 101 to 104).
  *   - The driver's two voice volume writes, packet 0x01 (sndn2_host.c) and
  *     packet 0x40 (stream.c), go through ico_audio_gain_voice, which keeps
  *     the raw VOLL/VOLR and writes them scaled by the slot's gain.  At
@@ -39,6 +41,7 @@ enum {
     ICO_AUDIO_CAT_MUSIC = 0,
     ICO_AUDIO_CAT_EFFECTS,
     ICO_AUDIO_CAT_FILM,
+    ICO_AUDIO_CAT_VOICE, /* after FILM: a save state's tags keep their values */
     ICO_AUDIO_CAT_COUNT
 };
 
@@ -49,8 +52,19 @@ enum {
 void ico_audio_tag_slot(int slot, int cat);
 int ico_audio_slot_tag(int slot);
 /* The ADPCM stream hook: stream number `no` (adpcmFile's index) on slot:
-   101..104 (event2/hint*.int, Yorda's hint voice) effects, the rest music. */
+   101..104 (event2/hint*.int, Yorda's hint voice) voice, the rest music.
+   Those rows are the hint voices on every disc that has them (the
+   region tables' stream_voice_first..last); the North American disc and
+   the 2001 previews have fewer rows (96, 96, 90) and no hint voice. */
 void ico_audio_tag_stream(int slot, int no);
+
+/* The sequencer's SE hook (_SgSeqSeVolume): the category of an SE
+   sequence's voice playing from vab `vabid`: voice when the installed
+   test says that vab is the characters' voice bank, else effects. */
+int ico_audio_se_category(int vabid);
+/* The test the game build installs (port/game/voice_bank_live.c,
+   host_loop.c); NULL, the default, makes every SE effects. */
+void ico_audio_set_voice_vab_test(int (*is_voice_vab)(int vabid));
 
 /* `gain` 0.0 .. 1.0 (clamped, NaN as 0), stored in 1/4096 steps.  A change
    re-issues the cached volumes of that category's slots. */

@@ -1315,6 +1315,7 @@ vfs_disc_jpn_cue 0.01
 vfs_disc_kor 0.01
 vfs_synthetic 0.06
 vmstat_read 0.00  # estimate: a CPU unit test of one pure file, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
+voice_bank 0.05  # estimate: a CPU-only unit test of a few hundred look-ups over a synthetic table, as yorda_look (VOICEVOL)
 volume 0.01
 vu1 214.36
 vu1_mali 139.87

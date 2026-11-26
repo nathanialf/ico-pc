@@ -127,10 +127,12 @@ static void testBuild(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,
+    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS, UI_OPT_VOICE,
                                     UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_BACK};
-    static const int audioStrs[] = {UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
-                                    UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_BACK};
+    static const int audioStrs[] = {
+        UI_STR_OPT_VOLUME,    UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
+        UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
+        UI_STR_BACK};
     static const int ctlOpts[] = {
         UI_OPT_LINK,        UI_OPT_BUTTON_CONFIG, UI_OPT_VIBRATION,    UI_OPT_BUTTON_PICTURES,
         UI_OPT_HOLD_TYPE,   UI_OPT_ZOOM_TYPE,     UI_OPT_CAMERA_RESET, UI_OPT_YORDA_LOOK,
@@ -263,7 +265,7 @@ static void testBuild(void)
     }
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
-    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 6), "audio rows");
+    CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 7), "audio rows");
     CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 19), "controls rows");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
     CHECK(ui_settings_page_rows(UI_PAGE_TOUCH_LAYOUT, NULL, NULL, NULL, 16) == 0,
@@ -2686,6 +2688,31 @@ static void testAudio(void)
     ui_settings_step(UI_OPT_EFFECTS, 1);
     CHECK(strcmp(ui_settings_value_text(UI_OPT_EFFECTS), "30 %") == 0, "effects 30 %% (%s)",
           ui_settings_value_text(UI_OPT_EFFECTS));
+    /* voice: 100 % with no key, 0 % to 100 % in tens, live, the voice gain
+       alone */
+    CHECK(ico_config_get_string("audio.voice", NULL) == NULL, "no voice key yet");
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "100 %") == 0, "voice 100 %% (%s)",
+          ui_settings_value_text(UI_OPT_VOICE));
+    ui_settings_step(UI_OPT_VOICE, -1);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "90 %") == 0, "voice 90 %%");
+    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 3686, "voice gain 0.9 live (%d)",
+          ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE));
+    CHECK(ico_audio_gain_q12(ICO_AUDIO_CAT_EFFECTS) == 1229 &&
+              ico_audio_gain_q12(ICO_AUDIO_CAT_MUSIC) == 4096,
+          "effects (30 %%) and music untouched by voice");
+    for (int i = 0; i < 12; i++) {
+        ui_settings_step(UI_OPT_VOICE, -1);
+    }
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "0 %") == 0 &&
+              ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 0,
+          "voice clamps at 0 %%");
+    for (int i = 0; i < 12; i++) {
+        ui_settings_step(UI_OPT_VOICE, 1);
+    }
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "100 %") == 0 &&
+              ico_audio_gain_q12(ICO_AUDIO_CAT_VOICE) == 4096,
+          "voice clamps at 100 %%");
+    CHECK(ico_config_get_float("audio.voice", 0.0) == 1.0, "voice key written once stepped");
 
     /* output: Auto shows the game's own mode (the Options screen's, the
        card's); Stereo and Mono are overrides that leave it alone */
@@ -2854,8 +2881,23 @@ static void testAudio(void)
                          "stereo") == 0 &&
                   ico_toml_get_float(t, "audio.effects", 0) == 1.0,
               "[audio] music, output, effects in the file");
+        /* Voice volume not stepped: no voice key written */
+        CHECK(t != NULL && ico_toml_get(t, "audio.voice") == NULL, "no voice key in the file");
         ico_toml_free(t);
     }
+    /* stepped: written, and read back by a fresh menu at its value */
+    ui_settings_step(UI_OPT_VOICE, -1);
+    ui_settings_step(UI_OPT_VOICE, -1);
+    CHECK(ui_settings_save() == 0, "save the voice row");
+    {
+        IcoToml *t = ico_toml_load(p);
+        CHECK(t != NULL && ico_toml_get_float(t, "audio.voice", 0) > 0.79 &&
+                  ico_toml_get_float(t, "audio.voice", 0) < 0.81,
+              "[audio] voice 0.8 in the file");
+        ico_toml_free(t);
+    }
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_VOICE), "80 %") == 0, "voice 80 %% (%s)",
+          ui_settings_value_text(UI_OPT_VOICE));
     ico_audio_gain_reset();
     s_outputMode = 0;
 }

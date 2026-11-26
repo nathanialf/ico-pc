@@ -542,6 +542,25 @@ if(ICO_RUN_TESTS)
     add_test(NAME yorda_look COMMAND yorda_look_test)
 endif()
 
+# Voice volume's sound effects (voice_bank.h): the voice bank's file told by
+# its name (any folder, any case, no other file); the rows of a synthetic
+# seFile naming it, at another row too, and none (logged); a vab is the voice
+# bank's only while a voice row's effect bank entry is resident with that id;
+# the installed test making the sequencer's SE category voice through the
+# real gains (mix_gain.c), and effects for any other vab; the hint voice's
+# streams per disc against the region tables. CPU only, the game stubbed.
+add_executable(voice_bank_test test/voice_bank_test.c voice_bank_live.c)
+ico_include_dirs(fumi _ico_voice_bank_incs)
+target_include_directories(voice_bank_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/port/include" ${_ico_voice_bank_incs})
+target_compile_definitions(voice_bank_test PRIVATE ${ICO_GAME_DEFINITIONS})
+target_compile_options(voice_bank_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS})
+target_link_libraries(voice_bank_test PRIVATE ico_audio ico_region)
+if(ICO_RUN_TESTS)
+    add_test(NAME voice_bank COMMAND voice_bank_test)
+endif()
+
 # The game journal (game_journal.h): the game's side (game_journal_live.c,
 # compiled in with the game stubbed) reads synthetic objects; the lines'
 # reader form, the values block and its sources, captures taken in, rescued,
@@ -920,6 +939,16 @@ if(TARGET ico_pc)
     target_compile_options(ico_yorda_look_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
                            ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_yorda_look_live>)
+    # Voice volume's sound effects: the characters' voice bank among the
+    # sequencer's vabs (voice_bank_live.c), the gains' test that host_loop.c
+    # installs; reads the game's tables only
+    add_library(ico_voice_bank_live OBJECT voice_bank_live.c)
+    target_include_directories(ico_voice_bank_live PRIVATE "${_ico_gs_include}"
+                               "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs})
+    target_compile_definitions(ico_voice_bank_live PRIVATE ${ICO_GAME_DEFINITIONS})
+    target_compile_options(ico_voice_bank_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+    target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_voice_bank_live>)
     # The game journal: the game's side (game_journal_live.c), the game read
     # into a sample at the end of each ico_gs_tick (gamestate.c); reads only
     add_library(ico_game_journal_live OBJECT game_journal_live.c)

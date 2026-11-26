@@ -51,6 +51,7 @@
 #include "settings_remap.h"      /* Remap controls: the capture, the rows' texts */
 #include "settings_wrap.h"       /* a note's lines */
 #include "settings_step.h"       /* held Left/Right, L1/R1 */
+#include "settings_audio.h"      /* the Audio page's gain rows */
 #include "sim_keys.h"            /* a loaded state's keys (reapply after a load) */
 #include "touch_edit_ui.h"       /* the Edit layout page */
 #include "variants.h"            /* the game variants rows (Gameplay and its pages) */
@@ -1978,9 +1979,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     }
     case UI_OPT_MUSIC:
     case UI_OPT_EFFECTS:
-        snprintf(
-            buf, size, "%d %%",
-            (int)(unit01(opt == UI_OPT_MUSIC ? "audio.music" : "audio.effects") * 100.0 + 0.5));
+    case UI_OPT_VOICE:
+        snprintf(buf, size, "%d %%", (int)(unit01(ui__gain_key(opt)) * 100.0 + 0.5));
         return buf;
     case UI_OPT_OUTPUT: {
         /* Auto shows the game's mode in force */
@@ -2618,12 +2618,13 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     }
     case UI_OPT_MUSIC:
-    case UI_OPT_EFFECTS: {
-        const char *key = opt == UI_OPT_MUSIC ? "audio.music" : "audio.effects";
+    case UI_OPT_EFFECTS:
+    case UI_OPT_VOICE: {
+        const char *key = ui__gain_key(opt);
         double v = stepTenth(unit01(key), dir);
         ico_config_set_float(key, v);
         /* live: the voices' volumes are re-issued (mix_gain.h) */
-        ico_audio_set_gain(opt == UI_OPT_MUSIC ? ICO_AUDIO_CAT_MUSIC : ICO_AUDIO_CAT_EFFECTS, v);
+        ico_audio_set_gain(ui__gain_cat(opt), v);
         s_dirtyConfig = 1;
         break;
     }
@@ -3993,10 +3994,12 @@ static void build(void)
         UI_STR_OPT_PRESET,      UI_STR_OPT_RESOLUTION, UI_STR_OPT_ASPECT,
         UI_STR_OPT_WINDOW_MODE, UI_STR_OPT_VSYNC,      UI_STR_OPT_FRAMERATE,
         UI_STR_OPT_SHOW_FPS,    UI_STR_OPT_VIDEO_MODE, UI_STR_BACK};
-    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS,
+    static const int audioOpts[] = {UI_OPT_VOLUME, UI_OPT_MUSIC,  UI_OPT_EFFECTS, UI_OPT_VOICE,
                                     UI_OPT_OUTPUT, UI_OPT_DEVICE, UI_OPT_BACK};
-    static const int audioStrs[] = {UI_STR_OPT_VOLUME, UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
-                                    UI_STR_OPT_OUTPUT, UI_STR_OPT_DEVICE,    UI_STR_BACK};
+    static const int audioStrs[] = {
+        UI_STR_OPT_VOLUME,    UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
+        UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
+        UI_STR_BACK};
     /* the game's Button configuration and Vibration after Remap, from the
        pause menu, then Button pictures, Hold type, Zoom type, Camera reset and Look at Yorda; the Touch screen page's
        link before Back, with a touch screen; the mouse camera's rows (not on

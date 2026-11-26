@@ -29,7 +29,7 @@
  * yields the fiber a vsync at a time (the reply that ends it arrives with
  * the sound thread's next tick), and SgSndn2RemoteInit registers the host
  * IOP server (sndn2_host.c) before binding to it.  _SgSeqSeVolume tags the
- * voice music or effects for the port's gains (port/audio/mix_gain.h);
+ * voice music, effects or voice for the port's gains (port/audio/mix_gain.h);
  * the packets are the EE's.  _SgSetPkAdd hands a packet that finds the
  * page full to the host driver, which carries it to the next tick instead
  * of losing it (AU-7), and the key-off sites report a key-off that lands
@@ -1296,13 +1296,15 @@ int _SgSeqSeVolume(int voice, int *seq)
         l = (*(unsigned short *)(slot + 0x2E) << 8) | (l >> 7);
         r = (*(unsigned short *)(slot + 0x2E) << 8) | (r >> 7);
     }
-    /* the port's music and effects gains (port/audio/mix_gain.h): the
-       voice's category from the sequence's kind, read as
-       _SgSetRealtimeVolume reads it (1 BGM, 4 SE); the packet is unchanged */
+    /* the port's music, effects and voice gains (port/audio/mix_gain.h):
+       the voice's category from the sequence's kind, read as
+       _SgSetRealtimeVolume reads it (1 BGM, 4 SE), an SE's from the vab
+       SgSePlay keeps at +0x18 (the characters' voice bank, or effects); the
+       packet is unchanged */
     if ((*(volatile int *)seq & 5) == 1) {
         ico_audio_tag_slot(voice, ICO_AUDIO_CAT_MUSIC);
     } else if ((*(volatile int *)seq & 5) == 4) {
-        ico_audio_tag_slot(voice, ICO_AUDIO_CAT_EFFECTS);
+        ico_audio_tag_slot(voice, ico_audio_se_category(*(unsigned short *)((char *)seq + 0x18)));
     }
     _SgSetPkAdd(1, voice, l, r);
     return 0;

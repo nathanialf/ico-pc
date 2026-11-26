@@ -13,7 +13,7 @@ Up and Down move between rows. Left and Right change a value. On the
 slider rows, holding Left or Right keeps changing the value: Brightness,
 Gamma, Picture brightness, Contrast, Saturation, CRT strength, Sharpness
 (upscaling), Motion blur strength, Volume, Music volume, Effects volume,
-Time to rescue Yorda, Mouse sensitivity and Mouse camera speed. Cross opens
+Voice volume, Time to rescue Yorda, Mouse sensitivity and Mouse camera speed. Cross opens
 a page or confirms. Triangle goes back, and so does Circle (see **Circle
 goes back** under [Controls](#controls)). On the Japanese, Korean and Asian
 discs it is the other way round, as on those PS2 releases: Circle opens a
@@ -409,6 +409,13 @@ A change takes effect the next time you start the game.
 ## Audio
 
 - **Volume, Music volume and Effects volume** set how loud everything is.
+- **Voice volume** sets how loud the characters' voices are while you play:
+  Ico calling Yorda, Yorda calling and answering him, and her voice when she
+  points the way (the North American disc and the 2001 previews have no such
+  voice). It starts at 100 %. Some voices are not part of it: the pre-made
+  movies keep their voices and music together in one sound, which only the
+  main Volume changes, and a voice that a cutscene plays together with its
+  music changes with Music volume.
 - **Sound output** is Auto, Stereo or Mono. Auto is the normal choice: it
   follows the sound setting of your memory card, as the PS2 did, and the row
   shows which one is in use, for example **Auto (Stereo)**. Stereo and Mono
