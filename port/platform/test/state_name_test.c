@@ -2488,11 +2488,16 @@ enum {
     PF_TAILOK,     /* ... through a PLT entry to f_ok, which reads nothing there: left */
     PF_TAILBR,     /* ... by register (br x16) */
     PF_TAILIMP,    /* ... through a PLT entry to an import outside this program */
+    PF_SETUPST,
+    PF_SETUPCTL,
+    PF_FPREAD,
+    PF_BLPOP,
+    PF_LATERSTALE,
     PF_KINDS
 };
 
 /* the kinds of PF_ARG's stack: f_mid's frame with an outgoing word f_y0 may reach */
-#define PF_ARGS(k) ((k) == PF_ARG || ((k) >= PF_ARGREAD && (k) <= PF_TAILIMP))
+#define PF_ARGS(k) ((k) == PF_ARG || ((k) >= PF_ARGREAD && (k) <= PF_TAILIMP) || (k) >= PF_SETUPST)
 /* the kinds where f_y0 ends in a tail call after its wait */
 #define PF_TAILS(k) ((k) >= PF_TAIL && (k) <= PF_TAILIMP)
 /* f_wp's kinds with a second path into x26 before its call (the call at +0x1c) */
@@ -2562,6 +2567,27 @@ static void pf_code(Pg *g, uint64_t base, int kind)
                                      : kind == PF_TAILOK ? g->lo + PF_Y + base + 0xC0u
                                                          : g->lo + PF_Y + base + 0x80u);
         }
+        if (kind >= PF_SETUPST) {
+            put32le(g->mem + PF_Y + base + 0x80, 0xA9BF7BFDu);
+            put32le(g->mem + PF_Y + base + 0x84, 0x910003FDu);
+            put32le(g->mem + PF_Y + base + 0x88, 0xF9400BA9u); /* ldr x9, [x29, #0x10] */
+            put32le(g->mem + PF_Y + base + 0x8C, 0xA8C17BFDu);
+            put32le(g->mem + PF_Y + base + 0x90, 0xD65F03C0u);
+        }
+        if (kind == PF_FPREAD) {
+            c[5] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+            c[6] = 0xA8C27BFDu; /* ldp x29, x30, [sp], #0x20: x29 is f_mid's again */
+            c[7] = 0xF85F03A9u; /* ldur x9, [x29, #-0x10]: f_mid's sp word */
+            c[8] = 0xD65F03C0u;
+            n = 9;
+        }
+        if (kind == PF_BLPOP) {
+            c[5] = 0xF9400BF9u;
+            c[6] = 0xA8C27BFDu;              /* the frame popped: sp at its CFA */
+            c[7] = pf_bl(y + 28, y + 0x80u); /* bl f_k: its CFA is f_y0's */
+            c[8] = 0xD4200020u;              /* brk #1 */
+            n = 9;
+        }
         if (kind == PF_ARG || kind == PF_ARGREAD) {
             c[5] = 0xF94013A9u; /* ldr x9, [x29, #0x20]: its stack argument, after the wait */
             c[6] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
@@ -2592,6 +2618,24 @@ static void pf_code(Pg *g, uint64_t base, int kind)
         c[7] = 0x910083FFu; /* add sp, sp, #0x20 */
         c[8] = 0xD65F03C0u;
         n = 9;
+    }
+    if (kind == PF_SETUPST || kind == PF_SETUPCTL || kind == PF_LATERSTALE) {
+        c[0] = 0xA9BF7BFDu; /* stp x29, x30, [sp, #-0x10]! */
+        c[1] = 0x910003FDu; /* mov x29, sp */
+        c[2] = 0xAA1A03E8u; /* mov x8, x26 */
+        if (kind == PF_SETUPST) {
+            c[3] = 0xF81F0FE8u; /* str x8, [sp, #-0x10]!: the sp move and the store in one */
+            c[4] = 0xD503201Fu;
+        } else {
+            c[3] = 0xD10043FFu;                                       /* sub sp, sp, #0x10 */
+            c[4] = kind == PF_LATERSTALE ? 0xD503201Fu : 0xF90003E8u; /* str x8, [sp] (or none) */
+        }
+        c[5] = pf_bl(m + 20, y);         /* the paused call */
+        c[6] = pf_bl(m + 24, y + 0x80u); /* bl f_k: reads its first stack argument */
+        c[7] = 0x910043FFu;              /* add sp, sp, #0x10 */
+        c[8] = 0xA8C17BFDu;              /* ldp x29, x30, [sp], #0x10 */
+        c[9] = 0xD65F03C0u;
+        n = 10;
     }
     for (k = 0; k < n; k++) {
         put32le(g->mem + PF_M + base + 4 * k, c[k]);
@@ -2670,7 +2714,11 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
         pf_put(spy + 16, p); /* f_y0's save slot of x25: f_mid's, f_wp's */
         /* f_y0's padding: a stale copy (PF_OTHER: the other page, which
            f_wp's second ADRP makes) */
-        pf_put(spy + 24, kind == PF_OTHER ? p + 0x1000u : p);
+        if (!PF_ARGS(kind)) {
+            /* (not with f_mid's stack word: that word's own judgement is the
+               case, frame 0's padding would refuse first) */
+            pf_put(spy + 24, kind == PF_OTHER ? p + 0x1000u : p);
+        }
         r[25 - 19] = 0x1234; /* f_y0's own x25 */
         r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 20;
     }
@@ -2855,9 +2903,9 @@ static void test_page_place(void)
         size_t n = 0;
         uint8_t *sec;
 
-        s_pg_extra = kind == PF_ORD ? eao : PF_TAILS(kind) ? eat : ea;
+        s_pg_extra = kind == PF_ORD ? eao : PF_TAILS(kind) || kind >= PF_SETUPST ? eat : ea;
         k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
-        s_pg_extra = kind == PF_ORD ? ebo : PF_TAILS(kind) ? ebt : eb;
+        s_pg_extra = kind == PF_ORD ? ebo : PF_TAILS(kind) || kind >= PF_SETUPST ? ebt : eb;
         if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
             s_pg_extra = NULL;
             pg_free(&a);
@@ -2967,8 +3015,9 @@ static void test_page_place(void)
             /* f_mid's outgoing stack argument holds the page (it stores it
                there) and f_y0 reads it after its wait: no dead word */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "which f_mid stores into (a stack argument") != NULL,
-                  "a stack argument its frame stores: refused: %d %s", k, v.plwhy[0].why);
+                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
+                                             "leaving it does not accept (+0x14)") != NULL,
+                  "a stack argument the callee reads: refused: %d %s", k, v.plwhy[0].why);
             break;
         case PF_ARGREAD:
         case PF_TAIL:
@@ -2976,29 +3025,51 @@ static void test_page_place(void)
             /* a stale word f_mid never stores: read by f_y0 itself, or by the
                f_k it tail-calls (directly, or through a PLT entry) */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "which its callee f_y0 (at +0x10) or its tail "
-                                             "callees may reach: ") != NULL &&
-                      strstr(v.plwhy[0].why, kind == PF_ARGREAD ? ": f_y0 may read it"
-                                                                : ": f_k may read it") != NULL,
+                      strstr(v.plwhy[0].why,
+                             kind == PF_ARGREAD ? "and f_y0, once resumed, runs a word the form "
+                                                  "for leaving it does not accept (+0x14)"
+                                                : "and f_y0, once resumed, runs a word the form "
+                                                  "for leaving it does not accept (+0x1c)") != NULL,
                   "kind %d: a stack argument the callee or its tail callee reads: refused: %d %s",
                   kind, k, v.plwhy[0].why);
             break;
         case PF_TAILOK:
-            /* the tail callee (through the PLT entry) reads nothing there:
-               the stale word in f_mid's frame is left with f_y0's padding */
-            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 4 && v.places_left == 2,
-                  "a tail call through a PLT entry to a function that reads nothing there: %d %u "
-                  "%u %s",
-                  k, v.places, v.places_left, v.plwhy[0].why);
-            break;
         case PF_TAILBR:
         case PF_TAILIMP:
+            /* any tail call after the resume is outside the form, whatever its
+               target reads (the form does not follow callees) */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, kind == PF_TAILBR
-                                                 ? "f_y0 tail-calls by register at +0x1c"
-                                                 : "no function of this program") != NULL,
-                  "kind %d: a tail call that cannot be followed: refused: %d %s", kind, k,
-                  v.plwhy[0].why);
+                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
+                                             "leaving it does not accept (+0x1c)") != NULL,
+                  "kind %d: a tail call after the resume: refused: %d %s", kind, k, v.plwhy[0].why);
+            break;
+        case PF_SETUPST:
+            /* REVIEW-fixes H1: a setup word that stores the page with the sp
+               move: f_mid is not followed */
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "a word of its setup stores a register") != NULL,
+                  "a setup store of no save: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_SETUPCTL:
+        case PF_LATERSTALE:
+            /* f_mid calls f_k after its paused call: not the form */
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "and f_mid, once resumed, runs a word the form for "
+                                             "leaving it does not accept (+0x18)") != NULL,
+                  "kind %d: a call after the resume: refused: %d %s", kind, k, v.plwhy[0].why);
+            break;
+        case PF_FPREAD:
+            /* REVIEW-fixes H2: an access through x29 after its reload */
+            CHECK(k == ICO_XB_DATA && strstr(v.plwhy[0].why, "f_y0") != NULL &&
+                      strstr(v.plwhy[0].why, "sets x29 other than from sp in its entry, or writes "
+                                             "it") != NULL,
+                  "a load through the reloaded x29: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_BLPOP:
+            /* REVIEW-fixes H3: a call with the frame popped */
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "it calls with its frame not set (popped)") != NULL,
+                  "a call with the frame popped: refused: %d %s", k, v.plwhy[0].why);
             break;
         case PF_UNNAMED:
             CHECK(k == ICO_XB_DATA &&

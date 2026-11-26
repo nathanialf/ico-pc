@@ -14,44 +14,29 @@
  *                 lost "on" leaves "counting", judged the same way)
  *   failed <v>    the module could not be made, or the self-test or a check
  *                 refused it (synced)
- *   blocked <v>   written here: the cull stays off on this install while
- *                 version v runs
+ *   blocked <v>   a stage earlier rules meant to write here; read, never
+ *                 written, never a reason to leave it off
  *
  * The next start (vu_zero_mark_begin, diag_host.c right after
  * last_run_begin, which kept the previous run's last-run.txt as
- * last-run-previous.txt) classes the previous run's end from what the
- * "previous run" lines already read: last-run.txt's end (clean, a crash
- * from the crash handler's last words, a device loss, a GPU hang, the
- * watchdog; "clean, after: <end>" is that end) and, where it says nothing
- * (no end written), Android's exit record with that run's pid
- * (exit_info.h exit_info_last_reason).  The stage table
- * (vu_zero_mark_blocks):
+ * last-run-previous.txt) classes the previous run's end (last-run.txt's
+ * end, "clean, after: <end>" as that end, else Android's exit record with
+ * that run's pid, exit_info_last_reason) for the line's words, logs one
+ * line when a mark was found and removes the file:
  *
- *   trying        every end but a clean close blocks (a hang in the
- *                 driver's compiler the player swipes away, a kill, an end
- *                 with no evidence at all)
- *   counting, on  only an end the evidence calls bad blocks: a crash (ours
- *                 or Android's REASON_CRASH / REASON_CRASH_NATIVE), an ANR,
- *                 a signal other than SIGKILL, a device loss, a GPU hang, the
- *                 watchdog; a close from the recent apps list, Force stop, a
- *                 kill by the system (low memory, background, SIGKILL), an
- *                 update, the app ending itself, a clean close or no
- *                 evidence do not: the mark is removed and the cull runs its
- *                 self-test again at this start
- *   failed        blocks
- *   blocked       blocks
+ *   ico_pc: the previous run: zero-area cull: was on, its first pictures
+ *     being counted, when it ended (a lost graphics device) (v0.11.17
+ *     (commit ...)): a record of that run, not a gate: tried again
  *
- * Each mark blocks only its own subject: an end while the other attempt's
- * mark said trying (the discard-free twins' logs/nodiscard-mark.txt, read
- * here before either is rewritten) is that attempt's, so it does not block
- * this one at counting or on (vu_zero_mark_blocks_beside).
- *
- * A block holds only while the version in the mark is the running one: an
- * update clears it.  A mark without a version (none was handed over) is
- * taken as the running version's.  The line ("the previous run:
- * zero-area cull: ...") is logged when a mark was found; ICO_VU_ZERO_MARK
- * (the file's path), ICO_VU_ZERO_VERSION (the version to write) and, when
- * the cull is kept off, ICO_VU_ZERO_BLOCK (its words) go to the
+ * A mark is a record, never a gate: whatever its stage, version or the
+ * end, the attempt is tried again at this start by its own start-up
+ * self-test (issue 179, v0.11.17: no release since the marks shipped let
+ * one block, because their version was read to its first space; with that
+ * read fixed the rules would have kept attempts off for a whole version
+ * after any loss, crash or close while one was on or tried).  The stage
+ * table (vu_zero_mark_blocks) is kept for the rate card's start rule
+ * (ratecard_env.c), not for the attempts.  ICO_VU_ZERO_MARK (the file's
+ * path) and ICO_VU_ZERO_VERSION (the version to write) go to the
  * environment for the renderer.  Nothing here is a setting; the file is
  * never in a config.
  */
@@ -100,15 +85,12 @@ enum {
    text (for "clean, after: <end>"; NULL none) and Android's record for that
    run (EXIT_INFO_REASON_*, -1 none; status its signal or exit code) */
 int vu_zero_mark_end_kind(int lastEnd, const char *lastEndText, int exitReason, int exitStatus);
-/* 1 when the end blocks the cull at that stage (the table above; the
-   version is checked apart) */
+/* 1 when the end is a bad one at that stage (the stage table: trying all
+   but a clean close; counting and on a crash, an ANR, a signal other than
+   SIGKILL, a device loss, a GPU hang or the watchdog; failed and blocked
+   always): the rate card's start rule reads it (ratecard_env.c); no
+   attempt is kept off by it */
 int vu_zero_mark_blocks(int stage, int endKind);
-/* vu_zero_mark_blocks with the other attempt's stage at that end (the
-   cull's for the twins' mark, the twins' for the cull's; VU_ZERO_STAGE_NONE
-   none): an end while the other was trying is the other's, so it does not
-   block a subject that was counting or on (its own trying, failed and
-   blocked stages are judged as before) */
-int vu_zero_mark_blocks_beside(int stage, int endKind, int otherStage);
 /* the end's words ("a crash", "Android: closed from the recent apps list or
    with Force stop (REASON_USER_REQUESTED)") */
 void vu_zero_mark_end_words(int endKind, int exitReason, int exitStatus, char *out, size_t size);
@@ -116,18 +98,17 @@ void vu_zero_mark_end_words(int endKind, int exitReason, int exitStatus, char *o
    rest of the mark's first line after the stage word ("v0.11.16 (commit
    v0.11.15-68-g7164bbdf4e)", the version main_host.c logs) */
 int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize);
-/* the characters of a version a mark keeps: the renderer writes at most
-   this many (its 64-byte buffers), the parsers read at most this many */
-#define VU_ZERO_MARK_VERSION_CHARS 63
-/* 1 when a mark's version (vu_zero_mark_parse) is the running version: the
-   same text, compared on the first VU_ZERO_MARK_VERSION_CHARS characters
-   (the five marks' same-version block; before v0.11.17 a mark's version was
-   cut at its first space and never matched, issue 179) */
-int vu_zero_mark_same_version(const char *markVersion, const char *version);
+/* the words every mark's start line ends with (the five decides): a mark
+   is a record of the run before, never a gate; the attempt is tried again
+   whatever its stage, version or end (issue 179: no release since the
+   marks shipped ever let one block, and the review of the one that would
+   have found it harmful) */
+#define VU_ZERO_MARK_RECORD "a record of that run, not a gate: tried again"
 
 /* The decision (pure): the mark's text (NULL none), the end's kind and its
    words, this version: the new mark's text into out ("" removes the file),
-   the line's words into line, *block 1 when the cull stays off */
+   the line's words into line, *block always 0 (a mark is a
+   record, vu_zero_mark.h) */
 void vu_zero_mark_decide(const char *mark, int endKind, const char *endWords, const char *version,
                          char *out, size_t outSize, char *line, size_t lineSize, int *block);
 /* the same with the twins' stage at that end (vu_zero_mark_blocks_beside) */
@@ -161,7 +142,8 @@ const char *vu_zero_mark_beside_who(const char *fallback);
    the mark beside activityPath and the previous run's
    last-run-previous.txt, writes the decision (synced), exports the
    environment, logs one line through log (without "ico_pc: ") when a mark
-   was found.  Returns 1 when the cull stays off. */
+   was found.  Returns 0 (a mark is
+   a record). */
 int vu_zero_mark_step(const char *activityPath, const char *version, int exitReason, int exitStatus,
                       void (*log)(const char *line));
 /* vu_zero_mark_step with exit_info_last_reason (exit_info_begin ran

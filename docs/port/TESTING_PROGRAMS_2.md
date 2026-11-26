@@ -40,6 +40,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
   changed fails naming it, `gRep#0` not).
 
+- `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
+  `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole
+  output against its `.expected` file: a report folder (a log in the per-second form, flat then
+  erratic above 52k triangles, a block marked short of its CPU and GPU times' rate, stalls and
+  their classes; a start that lost the device inside the discard-free twins' self-test; last-run
+  and mark files; the form's disc contradicted), the same kind of report as a zip made at test
+  time (10 s blocks only, the stage 22 block at 42.5 of 60 marked, two SIGBUS ends after the run's
+  end began), a bare log with the AppImage's unreadable end and journal lines, and a log of
+  unknown and cut lines. Each case's named lines must be in its output and no section may fail.
+
 ## port/config/test
 
 - `config_test.c`, added: the first-run template's `yorda_look = "off"` (`config`).
@@ -183,7 +193,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
   with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
   counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only copied and compared, the words no load reads are dead
-  and the one read back is not; with the frame's address handed to a call, none is, nor when a
+  and the one read back is not; the form for leaving a word (`test_form`): NOP, BTI, a B.cond
+  inside, loads and stores through sp inside the frame, accesses through other registers and
+  data processing kept; a load above the CFA through sp or x29, a read of sp or x29, BL, BLR, a
+  tail call, SVC, MRS, LDXR and an escaped frame refused at their words; a setup word storing no
+  save, an access through x29 after its reload, a call with the frame popped and an unreached
+  word refused by the analysis; with the frame's address handed to a call, none is, nor when a
   PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
   function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
@@ -233,8 +248,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
   frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
   that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
-  register, or through a PLT entry to an import: refused; through a PLT entry to a function
-  that reads nothing there: left (`test_page_place`). A
+  register, or through a PLT entry to an import, or to a function that reads nothing there:
+  refused (a tail call is outside the form); a setup word storing the page with the sp move, a
+  load through x29 after its reload, a call with the frame popped, a later call that reads the
+  word: refused (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
@@ -321,73 +338,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   crashes exactly as before (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass
   blend blocked at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
   Writes under the build folder. CPU only.
-- `vu_zero_mark_test.c` (`vu_zero_mark`): the zero-area cull's mark on the install
-  (`port/platform/vu_zero_mark.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-last-run-file)):
-  the end kind from last-run.txt's end (our own first, `clean, after: <end>` as that end) and
-  Android's exit record (every reason; SIGKILL apart from other signals); the stage table, every
-  stage against every end, printed (`trying` blocks all but a clean close, `counting` and `on` only
-  a crash, an ANR, a signal other than SIGKILL, a device loss, a GPU hang or the watchdog, `failed` and `blocked`
-  always); the marks with versions (a block for the version in the mark, never the next; a mark
-  without one the running version's; a text not known taken as `trying`); a release's version
-  with its commit (`v<x.y.z> (commit ...)`) read whole from the mark and compared whole (on the
-  first 63 characters, as the renderer writes them): a block for it, its line, an update clearing
-  it. Then the start's step on
-  files in the build folder: closed from the recent apps list while counting: not blocked, the
-  mark removed, no block exported; a crash while counting: `blocked <version>`, kept at that
-  version's next start, removed at a later version's; no evidence while trying: blocked, while counting:
-  not; the watchdog and a cleanly closed device loss while on: blocked; a SIGKILL while on: not;
-  `ICO_VU_ZERO_MARK` and `ICO_VU_ZERO_VERSION` exported. CPU only.
-- `compact_mark_test.c` (`compact_mark`): the index compaction's mark on the install, for its
-  Mali-G52 form (`port/platform/compact_mark.c`, the cull's stages and table with its own file and
-  words): every stage at a crash blocked for the version in the mark and tried again by the next
-  version, a lost graphics device while trying blocked, the lines word for word; a clean close
-  while counting not blocked; no mark nothing; a text not known taken as `trying`; an end while
-  another attempt's mark said trying (counting or on tried again, trying blocked). Then the start's
-  step on files in a folder of its own: no mark, no line, the environment exported; closed from the
-  recent apps list while counting: not blocked, removed; a lost device while trying: `blocked
-  <version>`, `ICO_COMPACT_BLOCK` word for word, kept, removed at a later version's start; a crash
-  while on with the twins' mark (as the previous run left it) trying: not blocked, the twins named,
-  the cull's step after it leaving its file alone; the same with the one-pass blend's mark and the
-  rate card's file; a leanvs-mark.txt not read; the crash with nothing else trying: blocked; a lost
-  device while its own test was trying and the four others counting or on: the five steps in
-  diag_host.c's order, it blocked and none of them, each of their lines naming it; issue 179's
-  install after its first start (the five marks as written, with the release's version and commit,
-  the end `clean, after: graphics device lost`): each blocked for that version and still at its
-  next start, each tried again and its file removed at the next version's. CPU only.
-- `fastps_mark_test.c` (`fastps_mark`): the fast pixel build's mark on the install
-  (`port/platform/fastps_mark.c`, the cull's stages and table with its own file and words): every
-  stage at a crash blocked for the version in the mark and tried again by the next version, the
-  lines word for word; a clean close while counting not blocked; no mark nothing; a text not known
-  taken as `trying`; an end while another attempt's mark said trying (counting tried again,
-  trying blocked). Then the start's step on files in a folder of its own: no mark, no line; closed
-  from the recent apps list while counting: not blocked; a crash while on: `blocked <version>`,
-  kept, removed at a later version's start; no evidence while trying: blocked;
-  `ICO_FASTPS_MARK`, `ICO_FASTPS_VERSION`, `ICO_FASTPS_BLOCK` exported; then the three steps in the
-  start's order after a crash: the build trying and the cull and the twins counting blocks the
-  build only (their lines name it), the twins trying and the build on the twins only. CPU only.
-- `onepass_mark_test.c` (`onepass_mark`): the one-pass blend's mark on the install
-  (`port/platform/onepass_mark.c`, the cull's stages and table with its own file and words): every
-  stage at a crash (blocked for that version, the next one tries again), a close from the recent
-  apps while counting and a device loss while counting, an end while another attempt's mark said
-  trying (theirs), and the start's step on files after the other three marks' (a crash while it was
-  trying: it blocked, the cull, the twins and the fast build not; a crash while the fast build was
-  trying: the build blocked, it not).
-- `nodiscard_mark_test.c` (`nodiscard_mark`): the discard-free twins' mark on the install
-  (`port/platform/nodiscard_mark.c`, the cull's stages and table with its own file and words):
-  every stage at a crash blocked for the version in the mark and tried again by the next version,
-  the lines word for word; a clean close while counting not blocked; no mark nothing; a text not
-  known taken as `trying`; a mark without a version the running one's; each mark blocking only its
-  own subject (`vu_zero_mark_blocks_beside` over every stage and end: counting or on not blocked
-  while the other was trying, the rest as the table; `nodiscard_mark_decide_beside`'s line). Then
-  the start's step on
-  files in a folder of its own: no mark, no line; closed from the recent apps list while counting:
-  not blocked, the mark removed; a crash while on: `blocked <version>`, kept at that version's next
-  start, removed at a later version's; no evidence while trying: blocked, a clean close: not; a
-  SIGKILL while on: not, another signal: blocked; `ICO_NODISCARD_MARK`, `ICO_NODISCARD_VERSION` and
-  `ICO_NODISCARD_BLOCK` exported, the cull's `vu-zero-mark.txt` and environment untouched; then
-  the cull's step and the twins' in the start's order after a crash: the twins trying and the cull
-  counting blocks the twins only, the cull trying and the twins on the cull only, both counting
-  both. CPU only.
+- `vu_zero_mark_test.c` (`vu_zero_mark`), `nodiscard_mark_test.c` (`nodiscard_mark`),
+  `fastps_mark_test.c` (`fastps_mark`), `onepass_mark_test.c` (`onepass_mark`),
+  `compact_mark_test.c` (`compact_mark`): the five attempts' marks on the install
+  (`port/platform/*_mark.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-last-run-file)),
+  a record of the run before, never a gate, through the shared checks of
+  `port/platform/test/mark_record_check.h`: every stage (trying, counting, on, failed, blocked, a
+  mark without a version, a text not known, a release's version with its commit, the twins'
+  clipper line) at every end kind and with the running version, another one and a release's:
+  never blocked, the file removed, the line the attempt's head and `a record of that run, not a
+  gate: tried again`; no mark: `not tried`. The start's step on files in a folder of its own: every
+  stage after a lost device, a crash, a cleanly closed loss, a close from the recent apps list, an
+  ANR and a clean close: 0 returned, the file removed, no `_BLOCK` variable, the mark's path and
+  version exported, the record's line; no mark: no line. `vu_zero_mark` also tests the end kind
+  from last-run.txt's end and Android's record and the stage table the rate card's start rule
+  reads; `compact_mark` the reporter's install after his first start (its five marks word for
+  word, `clean, after: graphics device lost`): every one tried again and removed at the same
+  version and at the next, the compaction's line word for word. CPU only.
 - `last_run_test.c`, its skin case (`last_run`): `last_run_summary_text_with` with the skin check's
   figure between the resets and the free memory word for word, none or `""` as before, issue
   217's reporter's figures with the phase cut and the stage and tick whole, a long phase cut with

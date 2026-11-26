@@ -17,29 +17,19 @@
  *                 differed, nothing checked, the device failed) (synced;
  *                 a pipeline not made in play only turns it off for the
  *                 run, nothing written)
- *   blocked <v>   written here: the one-pass blend stays off on this install while
- *                 version v runs
+ *   blocked <v>   a stage earlier rules meant to write here; read, never
+ *                 written, never a reason to leave it off
  *
- * The next start (onepass_mark_begin, diag_host.c right after the
- * fast pixel build's mark) classes the previous run's end as the cull's mark does
- * (vu_zero_mark_end_kind: last-run.txt's end, Android's exit record) and
- * judges it by vu_zero_mark_blocks: while trying every end but a clean
- * close blocks; while counting or on only a crash, an ANR, a signal other
- * than SIGKILL, a device loss, a GPU hang or the watchdog do (a clean
- * close, a close from the recent apps list, a kill by the system, an
- * update: tried again); failed and blocked always.  Each mark blocks only
- * its own subject: at counting or on, an end while the cull's, the twins'
- * or the fast pixel build's mark said trying (their steps read them first:
- * vu_zero_mark_stage_read, nodiscard_mark_stage_read,
- * fastps_mark_stage_read) or the rate card was measuring is theirs, and
- * the one-pass blend is tried again; their steps read this mark's file
- * before this step rewrites it, an end while it was trying being its own.  A block holds only
- * while the version in the mark is the running one.  The line ("the
- * previous run: one-pass blend: ...") is logged when a mark was found;
- * ICO_ONEPASS_MARK (the file's path), ICO_ONEPASS_VERSION (the version
- * to write) and, when the one-pass blend is kept off, ICO_ONEPASS_BLOCK (its
- * words) go to the environment for the renderer.  Nothing here is a
- * setting; the file is never in a config.
+ * The next start (onepass_mark_begin, diag_host.c) classes the
+ * previous run's end as the cull's mark does (vu_zero_mark_end_kind) for
+ * the line's words, logs one line when a mark was found ("the previous
+ * run: ...: <what it was doing> (<its version>): a record of that run, not
+ * a gate: tried again") and removes onepass-mark.txt.  A mark is a record,
+ * never a gate: the attempt is tried again whatever its stage, version or
+ * the end (vu_zero_mark.h says why); the "blocked" stage is only read, no
+ * release writes it.  ICO_ONEPASS_MARK (the file's path) and
+ * ICO_ONEPASS_VERSION (the version to write) go to the environment for the
+ * renderer.  Nothing here is a setting; the file is never in a config.
  */
 #ifndef ICO_PLATFORM_ONEPASS_MARK_H
 #define ICO_PLATFORM_ONEPASS_MARK_H
@@ -48,8 +38,8 @@
 
 /* The decision (pure): the mark's text (NULL none), the end's kind
    (VU_ZERO_END_*) and its words, this version: the new mark's text into
-   out ("" removes the file), the line's words into line, *block 1 when the
-   one-pass blend stays off */
+   out ("" removes the file), the line's words into line, *block always 0
+   (a mark is a record, vu_zero_mark.h) */
 void onepass_mark_decide(const char *mark, int endKind, const char *endWords, const char *version,
                          char *out, size_t outSize, char *line, size_t lineSize, int *block);
 /* the same with another attempt's stage at that end (vu_zero_mark_blocks_beside:
@@ -61,8 +51,8 @@ void onepass_mark_decide_beside(const char *mark, int endKind, const char *endWo
 /* The start's step on files with Android's record given (the tests): reads
    the mark beside activityPath and the previous run's last-run-previous.txt,
    writes the decision (synced), exports the environment, logs one line
-   through log (without "ico_pc: ") when a mark was found.  Returns 1 when
-   the one-pass blend stays off. */
+   through log (without "ico_pc: ") when a mark was found.  Returns 0 (a mark is
+   a record). */
 int onepass_mark_step(const char *activityPath, const char *version, int exitReason, int exitStatus,
                       void (*log)(const char *line));
 /* onepass_mark_step with exit_info_last_reason (exit_info_begin ran

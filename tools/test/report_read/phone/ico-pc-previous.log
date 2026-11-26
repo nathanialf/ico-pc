@@ -1,0 +1,65 @@
+ico_pc: start: the log is open; next the settings, the game data and the window
+ico_pc: started 2026-11-24 00:10:59 in /storage/emulated/0/Android/data/com.defnf.icopc/files
+ico_pc: version v0.11.15 (commit v0.11.14-94-g5396fcfcd2)
+ico_pc: the previous run ended: it was closed from the recent apps list or with Force stop (or updated, before Android 14) (Android's record: REASON_USER_REQUESTED (10), status 0, in the background (importance 400)); it was at play: stage 3, Main tick 12268 (since 301.4 s)
+ico_pc: the previous run: version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+ico_pc: the previous run: pid: 1006
+ico_pc: the previous run: phase: play: stage 3, Main tick 12268 (since 301.4 s); start-up set sized by the memory fall: every family fits
+ico_pc: the previous run: end: none written: the run ended without a word (no clean end, crash, device loss or watchdog end was written; the fields above are its last write, 498.7 s after its start)
+ico_pc: the previous run: zero-area cull: was on when it ended (Android: closed from the recent apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end: tried again
+window: Graphics API vulkan (automatic)
+video: Custom preset: resolution 1x, aspect 16:9, texture filter original, half height, framerate original, motion blur off, glow off
+window: display refresh: 60.00 Hz, 1612x720 "1" (run time 0.0 s, 0 changes this run)
+window: device: Android 14 (API 34), a test phone (fixture)
+rhi_vk: Mali-G52 MC2 (Vulkan 1.1.177; device 13b5:74021000; driver Mali-G52 MC2 v1.r32p1, version 32.1.0); index values up to 4294967295 (full 32-bit range offered); render passes legacy; sync timeline
+rd: VU index compaction: off (the Mali-G52's form waits for its own start-up test)
+rd: VU pre-pass: on (self-test: prelit, lit, skin, the tick cameras and particles byte for byte over 4 replays in both frame slots) on SCENE 512x512
+rd: VU zero-area cull: trying it: vu_tri_rule_zero_batch_compute_pre_cs made (1 module; its one pipeline with the self-test's, at the start)
+rd: VU zero-area cull: on (self-test: 20 of 62 triangle slots culled as the CPU answers, pictures byte for byte) on SCENE 512x512 at 512x512 texels in 551.4 ms
+rd: discard-free twins: trying them: vu_ps_nodual_nd and vu_texa_ps_nodual_nd made (2 modules; their pipelines with the self-test's)
+rd: discard-free twins: on (self-test: every case byte for byte) on SCENE 512x512 at 512x512 texels in 1030.0 ms
+ico_pc: disc SCES-50760 (the European disc), by the only game data there; game data in two folders: SCES-50760
+ico_pc: playing SCES-50760 (the European disc), boot file SCES_507.60
+ico_pc: summary: version v0.11.15 (commit v0.11.14-94-g5396fcfcd2); Android arm64; GPU Mali-G52 MC2 (device 13b5:74021000; driver Mali-G52 MC2 v1.r32p1, version 32.1.0); Vulkan; Custom preset, resolution 1x, aspect 16:9, framerate original; window mode windowed; blend fixed-function (self-test: fixed-function ok 1)
+gameplay: shadow speed original (x1.00)
+ico_pc: heartbeat 20.0 s | vsync 1000, tick 500, stage 42 (sys5 0 sys6 0 sys7 257 sys8 257), fade 0, mpeg 0/0
+window: disc: 11 reads (1108 KB), 2 from read-ahead; the game thread waited 4 ms in 1 steps (longest 4 ms); 0 late steps excused by disc waits
+window: 250 presents, 0 movie presents and 250 game frames (250 frame numbers) in 10.0 s: 25.0 presented fps, 25.0 game fps; 500 vsyncs (50.0 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); GPU span 30.0 ms (the median of the last 8 timed replays); framerate original, present mailbox (images: 11, in use 0), display 60.00 Hz (0.415 presents a refresh), window 1612x720 fullscreen; step late max 1.0 ms
+window: perf scene: stage 42 scene (24a4demo), 250 pictures (0 keep frames): 25.0 of 25.0 fps (the game 25.0 of 25.0), GPU-bound; the GPU's work 30.0 ms a picture of the 40.0 ms between presents (75 %); the render thread's own CPU 12.0 ms (walk 6.0, uploads 3.0, binds 0.5, interpolation 0.0), its waits for the GPU 0.1 ms; the game step's CPU 4.0 ms of its 40.0 ms tick
+window: perf ranked: stage 42 scene (24a4demo): 25.0 of 25.0 fps (the game 25.0 of 25.0), GPU-bound (the GPU's work 30.0 ms a picture of the 40.0 ms between presents): 1. before list 0 + list 0 16.5 ms measured (243 draws)
+window: where: stage 42 scene (24a4demo): limit GPU-bound; 25.0 of 25.0 fps (the game 25.0 of 25.0); GPU work 30.0 ms (75 % of the 40.0 ms between presents)
+window: where: GPU a picture 30.5 ms (work 30.0 ms): list 0 16.5 ms 54 % [243 draws]
+window: where: CPU a picture: render thread 12.0 ms (walk 6.0, uploads 3.0, binds 0.5, interpolation 0.0, submit 0.0); submit thread 9.0 ms in 250 pictures
+window: pictures a second: 42: 25 25 25 25 25 25 25 25 25 25
+window: per second (the timed pictures' medians: GPU span ms, VU triangles, reduction ms, present pass ms; then the longest present interval ms): 42: 28.0/20.5k/1.30/2.50/45 28.4/24.1k/1.31/2.51/48 30.2/28.0k/1.30/2.49/52 33.9/31.5k/1.28/2.50/41 36.2/33.1k/1.92/3.34/60 36.5/36.4k/1.92/3.32/51 36.9/41.0k/1.95/3.26/47 37.0/44.8k/1.93/3.27/52 38.8/48.2k/1.92/3.30/62 39.6/51.3k/1.93/3.28/58
+window: present intervals (the CPU's present returns): 250 in the block, p50 40.0 ms, p90 44.0 ms, longest 62.0 ms
+window: 250 replays: CPU 50.00 ms (max 90.00): interp 0.00, wait 0.05, acquire 0.30, upload 3.00, walk 6.00, bind 0.50, submit 1.00, present 37.95, readback 0.00 (fence waits 0.00; the CPU adds the submit thread's submit and present in 250 of 250 replays); longest: wait 0.1, acquire 1.0, upload 9.0, walk 9.0, bind 0.8, submit 2.0, present 80.0; GPU 30.50 ms (max 45.00): before list 0 0.30, lists 0-10 25.00, 11-12 3.00, present 2.20; simulation step 4.0 ms (max 9.0)
+window: worst second of the block: 25 pictures for 25 game frames (1.00 a tick; 100 % of the 25.0 a second in force; 10 whole seconds judged), from 0.0 s into the block
+ico_pc: heartbeat 30.0 s | vsync 1500, tick 750, stage 42 (sys5 0 sys6 0 sys7 257 sys8 257), fade 0, mpeg 0/0
+window: stall: a present of 159 ms (replay 2301: its acquire 0.4 ms, the swapchain lock 0.0 ms, the driver's present call 1.6 ms, the surface poll 0.0 ms; the replay's GPU span 157.0 ms); at that moment: the game thread on core 6 (998 MHz)
+window: stall: list 0 688x512 104.5 ms against the block's median 31.7 ms (replay 2335, GPU span 140.0 ms); at that moment: the game thread on core 6 (1087 MHz)
+window: stall: a present of 231 ms (replay 2342: its acquire 0.3 ms, the swapchain lock 0.0 ms, the driver's present call 1.4 ms, the surface poll 0.0 ms; the replay's GPU span 231.8 ms); at that moment: the game thread on core 6 (1800 MHz)
+window: stall: aura 688x512 54.7 ms against the block's median 3.5 ms (replay 2342, GPU span 231.8 ms); at that moment: the game thread on core 6 (1800 MHz)
+window: stall: list 0 688x512 122.5 ms against the block's median 37.0 ms (replay 2356, GPU span 160.0 ms); at that moment: the game thread on core 6 (850 MHz)
+window: 108 presents, 0 movie presents and 247 game frames (247 frame numbers) in 10.0 s: 10.8 presented fps, 24.7 game fps; 494 vsyncs (49.4 Hz simulated), 1 resyncs dropping 128 ms; skipped 0 presents (late 0, slow 0); GPU span 90.6 ms (the median of the last 8 timed replays); framerate original, present mailbox (images: 11, in use 0), display 60.00 Hz (0.180 presents a refresh), window 1612x720 fullscreen; step late max 128.0 ms
+window: perf scene: stage 42 scene (24a4demo), 108 pictures (0 keep frames): 10.8 of 25.0 fps (the game 24.7 of 25.0), GPU-bound; the GPU's work 90.5 ms a picture of the 92.7 ms between presents (98 %); the render thread's own CPU 17.3 ms (walk 11.6, uploads 5.1, binds 0.6, interpolation 0.0), its waits for the GPU 0.0 ms; the game step's CPU 4.7 ms of its 40.0 ms tick
+window: perf ranked: stage 42 scene (24a4demo): 10.8 of 25.0 fps (the game 24.7 of 25.0), GPU-bound (the GPU's work 90.5 ms a picture of the 92.7 ms between presents): 1. before list 0 + list 0 58.4 ms measured (243 draws)
+window: where: stage 42 scene (24a4demo): limit GPU-bound; 10.8 of 25.0 fps (the game 24.7 of 25.0); GPU work 90.5 ms (98 % of the 92.7 ms between presents)
+window: where: GPU a picture 90.6 ms (work 90.5 ms): list 0 57.9 ms 64 % [243 draws]
+window: where: CPU a picture: render thread 17.3 ms (walk 11.6, uploads 5.1, binds 0.6, interpolation 0.0, submit 0.0); submit thread 94.3 ms in 108 pictures
+window: pictures a second: 42: 13 12 10 10 7 10 7 8 11 20
+window: per second (the timed pictures' medians: GPU span ms, VU triangles, reduction ms, present pass ms; then the longest present interval ms): 42: 54.0/54.5k/1.34/2.67/165 62.7/61.7k/1.29/2.60/136 55.7/71.7k/2.65/2.54/208 65.9/71.7k/2.55/2.53/230 158.9/71.7k/2.53/2.58/204 79.3/71.7k/2.53/2.71/242 137.2/71.8k/2.59/2.43/181 -/-/-/-/- 152.0/71.8k/2.61/2.50/199 60.1/56.0k/2.60/2.52/170
+window: stalls by what coincided: 5 in the block, 0 of them hangs (the GPU's own sign of a reset with a stamp unwritten) and 5 other; all 5 by class: a core wait over 100 ms 1, memory under the floor 0, memory pressure rising 0, the GPU clock low 0 (not readable), the GPU's own sign of a reset 0, one piece grew 3, the GPU slow as a whole 0, none of these 1; 2 stall lines left out (16 written: a block's first 16 while the run has written fewer than 500)
+window: 108 replays: CPU 112.07 ms (max 258.69): interp 0.00, wait 0.05, acquire 0.38, upload 5.07, walk 11.63, bind 0.62, submit 1.32, present 92.94, readback 0.00 (fence waits 0.00; the CPU adds the submit thread's submit and present in 108 of 108 replays); longest: wait 0.1, acquire 1.6, upload 121.7, walk 13.5, bind 0.8, submit 2.0, present 240.0; GPU 90.63 ms (max 235.90): before list 0 0.50, lists 0-10 70.00, 11-12 3.50, present 3.65; simulation step 4.7 ms (max 9.0)
+window: worst second of the block: 7 pictures for 7 game frames (1.00 a tick; 28 % of the 25.0 a second in force; 10 whole seconds judged), from 4.0 s into the block
+ico_pc: heartbeat 40.0 s | vsync 2000, tick 1000, stage 3 (sys5 0 sys6 0 sys7 257 sys8 257), fade 0, mpeg 0/0
+window: 190 presents, 0 movie presents and 250 game frames (250 frame numbers) in 10.0 s: 19.0 presented fps, 25.0 game fps; 500 vsyncs (50.0 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); GPU span 30.0 ms (the median of the last 8 timed replays); framerate original, present mailbox (images: 11, in use 0), display 60.00 Hz (0.316 presents a refresh), window 1612x720 fullscreen; step late max 2.0 ms
+window: perf scene: stage 3 play (st13b (SACRIFICE)), 190 pictures (0 keep frames): 19.0 of 25.0 fps (the game 25.0 of 25.0), bound by waits elsewhere; the GPU's work 30.0 ms a picture of the 52.6 ms between presents (57 %); the render thread's own CPU 12.0 ms (walk 6.0, uploads 3.0, binds 0.5, interpolation 0.0), its waits for the GPU 0.1 ms; the game step's CPU 4.0 ms of its 40.0 ms tick
+window: where: stage 3 play (st13b (SACRIFICE)): limit bound by waits elsewhere; 19.0 of 25.0 fps (the game 25.0 of 25.0)
+window: pictures a second: 42: 19 | 3: 19 19 19 19 19 19 19 19 19
+window: per second (the timed pictures' medians: GPU span ms, VU triangles, reduction ms, present pass ms; then the longest present interval ms): 42: 40.1/30.2k/1.30/2.50/80 | 3: 30.0/30.1k/1.30/2.50/90 30.1/30.2k/1.30/2.50/95 29.9/30.3k/1.30/2.50/88 30.0/30.0k/1.30/2.50/91 30.2/30.1k/1.30/2.50/93 30.0/30.2k/1.30/2.50/90 29.8/30.0k/1.30/2.50/89 30.1/30.3k/1.30/2.50/92 30.0/30.1k/1.30/2.50/90
+window: stalls by what coincided: 1 in the block, 0 of them hangs (the GPU's own sign of a reset with a stamp unwritten) and 1 other; all 1 by class: a core wait over 100 ms 0, memory under the floor 1, memory pressure rising 0, the GPU clock low 0 (not readable), the GPU's own sign of a reset 0, one piece grew 0, the GPU slow as a whole 0, none of these 0
+window: 190 replays: CPU 30.00 ms (max 50.00): interp 0.00, wait 0.05, acquire 0.30, upload 3.00, walk 6.00, bind 0.50, submit 1.00, present 17.95, readback 0.00 (fence waits 0.00; the CPU adds the submit thread's submit and present in 190 of 190 replays); longest: wait 0.1, acquire 1.0, upload 9.0, walk 9.0, bind 0.8, submit 2.0, present 40.0; GPU 30.40 ms (max 40.00): before list 0 0.30, lists 0-10 25.00, 11-12 3.00, present 2.10; simulation step 4.0 ms (max 9.0)
+window: worst second of the block: 19 pictures for 25 game frames (0.76 a tick; 76 % of the 25.0 a second in force; 10 whole seconds judged), from 1.0 s into the block
+ico_pc: heartbeat 50.0 s | vsync 2500, tick 1250, stage 3 (sys5 0 sys6 0 sys7 257 sys8 257), fade 0, mpeg 0/0
+window: lifecycle: low memory

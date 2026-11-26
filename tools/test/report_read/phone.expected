@@ -1,0 +1,117 @@
+report_read: phone
+files: compact-mark.txt, ico-pc-previous.log, ico-pc.log, last-run-previous.txt, last-run.txt, report.txt, vu-zero-mark.txt
+== 1. identity
+ico-pc-previous.log (65 lines):
+  version: v0.11.15 (commit v0.11.14-94-g5396fcfcd2)
+  started: 2026-11-24 00:10:59
+  platform: Android arm64; device Android 14 (API 34), a test phone (fixture)
+  GPU: Mali-G52 MC2 (driver Mali-G52 MC2 v1.r32p1, version 32.1.0)
+  disc: SCES-50760 (the European disc), the `playing` line
+  tick rate: the game's rate 25.0 a second (the perf lines)
+  API: vulkan (automatic)
+  video: Custom preset: resolution 1x, aspect 16:9, texture filter original, half height, framerate original, motion blur off, glow off
+  display: window mode windowed; display 60.00 Hz, 1612x720; framerate original; present mailbox
+ico-pc.log (36 lines):
+  version: v0.11.16 (commit v0.11.15-68-g7164bbdf4e)
+  started: 2026-11-25 21:17:18
+  platform: Android; device Android 14 (API 34), a test phone (fixture)
+  GPU: Mali-G52 MC2 (driver Mali-G52 MC2 v1.r32p1, version 32.1.0)
+  disc: not found (no `ico_pc: playing` or `ico_pc: disc` line: the run ended before the disc was read?)
+  tick rate: not found (no 10 s block)
+  API: vulkan (automatic)
+  video: Custom preset: resolution 1x, aspect 16:9, texture filter original, half height, framerate original, motion blur off, glow off
+  display: display 60.00 Hz, 1612x720
+report.txt: what ended the run: the graphics device was lost
+report.txt: written 2026-11-25 21:17:28, 10 s into the run
+report.txt: disc: (not identified: the run ended before the disc image was read)
+MISMATCH: the form says disc 'ntsc', ico-pc-previous.log says disc SCES-50760 (the European disc)
+form disc 'ntsc' against ico-pc.log: the log does not say
+form platform 'android' against ico-pc-previous.log: agrees (platform Android arm64 Android 14 (API 34), a test phone (fixture))
+form platform 'android' against ico-pc.log: agrees (platform Android 14 (API 34), a test phone (fixture))
+form GPU 'Mali-G52' against ico-pc-previous.log: agrees (GPU Mali-G52 MC2 (driver Mali-G52 MC2 v1.r32p1, version 32.1.0))
+form GPU 'Mali-G52' against ico-pc.log: agrees (GPU Mali-G52 MC2 (driver Mali-G52 MC2 v1.r32p1, version 32.1.0))
+== 2. how each run ended
+the run before ico-pc-previous.log (its start lines):
+  version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+  end: none written: the run ended without a word (no clean end, crash, device loss or watchdog end was written; the fields above are its last write, 498.7 s after its start)
+  phase: play: stage 3, Main tick 12268 (since 301.4 s); start-up set sized by the memory fall: every family fits
+  ended: it was closed from the recent apps list or with Force stop (or updated, before Android 14) (Android's record: REASON_USER_REQUESTED (10), status 0, in the background (importance 400)); it was at play: stage 3, Main ti...
+run 1 of 2: ico-pc-previous.log (version v0.11.15, started 2026-11-24 00:10:59)
+  end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
+    attempts at the log's end: VU index compaction off (line 15); VU pre-pass on (line 16); VU zero-area cull on (line 18); discard-free twins on (line 20)
+  end (last-run-previous.txt): running (nothing written at an end: a run that stops here ended without a word)
+    phase: play: stage 3, Main tick 10072 (since 346.8 s)
+  end (ico-pc.log's start lines): none written: the run ended without a word (no clean end, crash, device loss or watchdog end was written; the fields above are its last write, 410.8 s after its start)
+    the next start on its zero-area cull: was on when it ended (Android: closed from the recent apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end: tried again
+    the next start on its discard-free twins: were on when it ended (Android: closed from the recent apps list or with Force stop (REASON_USER_REQUESTED)): no sign of a bad end: tried again
+run 2 of 2: ico-pc.log (version v0.11.16, started 2026-11-25 21:17:18)
+  end (its own lines): device lost (line 27)
+    running then: the start-up self-test of the discard-free twins (`trying them` at line 22, no verdict before the loss)
+    the window's last start step (line 16): the blend and VU pre-pass self-tests
+    the last heartbeat: 8.0 s
+    attempts then: VU pre-pass on (line 19); VU zero-area cull on (line 21); discard-free twins trying them (line 22); VU index compaction off for the run (line 24); A/B every trial stopped for the run (line 25)
+  end (last-run.txt): graphics device lost
+    phase: the start-up set: pipeline 2 of 550 (since 9.9 s)
+the attempts' mark files:
+  compact-mark.txt: failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)
+  vu-zero-mark.txt: counting v0.11.16 (commit v0.11.15-68-g7164bbdf4e)
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+ico-pc-previous.log: 29 timed seconds (1 without a timed picture or triangles)
+  every kind (29 seconds; stages 3 42):
+    triangles    seconds  GPU span ms p25/med/p75  over slot   longest ms
+    20-24k             1       28.0 / 28.0 / 28.0        0 %           45
+    24-28k             1       28.4 / 28.4 / 28.4        0 %           48
+    28-32k            12       30.0 / 30.1 / 30.2        8 %           95
+    32-36k             1       36.2 / 36.2 / 36.2        0 %           60
+    36-40k             1       36.5 / 36.5 / 36.5        0 %           51
+    40-44k             1       36.9 / 36.9 / 36.9        0 %           47
+    44-48k             1       37.0 / 37.0 / 37.0        0 %           52
+    48-52k             2       39.0 / 39.2 / 39.4        0 %           62
+    52-56k             1       54.0 / 54.0 / 54.0      100 %          165
+    56-60k             1       60.1 / 60.1 / 60.1      100 %          170
+    60-64k             1       62.7 / 62.7 / 62.7      100 %          136
+    68-72k             6     69.2 / 108.2 / 148.3      100 %          242
+  scene (20 seconds; stages 42):
+    triangles    seconds  GPU span ms p25/med/p75  over slot   longest ms
+    20-24k             1       28.0 / 28.0 / 28.0        0 %           45
+    24-28k             1       28.4 / 28.4 / 28.4        0 %           48
+    28-32k             3       32.0 / 33.9 / 37.0       33 %           80
+    32-36k             1       36.2 / 36.2 / 36.2        0 %           60
+    36-40k             1       36.5 / 36.5 / 36.5        0 %           51
+    40-44k             1       36.9 / 36.9 / 36.9        0 %           47
+    44-48k             1       37.0 / 37.0 / 37.0        0 %           52
+    48-52k             2       39.0 / 39.2 / 39.4        0 %           62
+    52-56k             1       54.0 / 54.0 / 54.0      100 %          165
+    56-60k             1       60.1 / 60.1 / 60.1      100 %          170
+    60-64k             1       62.7 / 62.7 / 62.7      100 %          136
+    68-72k             6     69.2 / 108.2 / 148.3      100 %          242
+  play (9 seconds; stages 3):
+    triangles    seconds  GPU span ms p25/med/p75  over slot   longest ms
+    28-32k             9       30.0 / 30.0 / 30.1        0 %           95
+ico-pc.log: not found: no `window: per second` lines
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+ico-pc-previous.log: 3 blocks, 3 with a CPU or GPU time, 1 marked
+  (the marked blocks; --all-blocks prints every block)
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
+  56         40.0 stage 3 play (st13b (SACRIFICE))     19.0 25.0 in force     12.0 own    30.0 work    33.3    25.0      6.0 <0.9
+ico-pc.log: not found: no `window: N presents ... presented fps` lines
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+== 5. the slowest stages (by their lowest block against the rate in force)
+ico-pc-previous.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage 42 scene (24a4demo)                     2     17.9    10.8      60.2      14.7       0
+  stage 3 play (st13b (SACRIFICE))              1     19.0    19.0      30.0      12.0       1
+ico-pc.log: not found: no 10 s block
+== 6. stalls by kind (the `window: stall:` lines)
+ico-pc-previous.log:
+  kind                          count  median ms longest ms   x its median
+  a present                         2      195.0      231.0              -
+  list 0                            2      113.5      122.5            3.3
+  aura                              1       54.7       54.7           15.6
+  the blocks' classes (2 blocks with a stall line, 6 stalls, 0 of them hangs): one piece grew 3, a core wait over 100 ms 1, memory under the floor 1, none of these 1
+ico-pc.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+ico-pc-previous.log: 1 lines
+  gameplay: shadow speed original (x1.00): 1
+    line 24: gameplay: shadow speed original (x1.00)
+ico-pc.log: not found: no `game:` or `gameplay:` lines

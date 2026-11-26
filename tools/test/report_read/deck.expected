@@ -1,0 +1,81 @@
+report_read: deck-report.zip
+files: ico-pc-previous.log, ico-pc.log, last-run-previous.txt, last-run.txt, report.txt
+== 1. identity
+ico-pc-previous.log (45 lines):
+  version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+  started: 2026-11-24 20:21:07
+  platform: Linux x64; an AppImage
+  GPU: AMD Custom GPU 0932 (RADV VANGOGH) (driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel)
+  disc: SCUS-97113 (the North American disc), the `playing` line
+  tick rate: the game's rate 30.0 a second (the perf lines)
+  API: vulkan (automatic)
+  video: Custom preset: resolution window, aspect 16:10, texture filter anisotropic, full height, framerate 60, motion blur original, glow smooth
+  display: window mode borderless; display 89.89 Hz, 1280x800; framerate 60; present mailbox
+ico-pc.log (26 lines):
+  version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+  started: 2026-11-25 15:40:13
+  platform: Linux x64; an AppImage
+  GPU: AMD Custom GPU 0932 (RADV VANGOGH) (driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel)
+  disc: SCUS-97113 (the North American disc), the `playing` line
+  tick rate: the game's rate 30.0 a second (the perf lines)
+  API: vulkan (automatic)
+  video: Custom preset: resolution window, aspect 16:10, texture filter anisotropic, full height, framerate 60, motion blur original, glow smooth
+  display: window mode borderless; display 89.89 Hz, 1280x800; framerate 60; present mailbox
+report.txt: what ended the run: SIGBUS
+report.txt: written 2026-11-25 15:41:57, 104 s into the run
+report.txt: disc: SCUS-97113 (the North American disc)
+MISMATCH: the form says disc 'pal', ico-pc-previous.log says disc SCUS-97113 (the North American disc)
+MISMATCH: the form says disc 'pal', ico-pc.log says disc SCUS-97113 (the North American disc)
+form version '0.11.14' against ico-pc-previous.log: agrees (version v0.11.14)
+form version '0.11.14' against ico-pc.log: agrees (version v0.11.14)
+form platform 'steam deck' against ico-pc-previous.log: agrees (platform Linux x64, GPU AMD Custom GPU 0932 (RADV VANGOGH) (driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel))
+form platform 'steam deck' against ico-pc.log: agrees (platform Linux x64, GPU AMD Custom GPU 0932 (RADV VANGOGH) (driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel))
+== 2. how each run ended
+the run before ico-pc-previous.log (its start lines):
+  version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+  end: crash (signal 7)
+  phase: play: stage 19, Main tick 233358 (since 7757.1 s)
+  ended: it crashed (signal 7) (the system keeps no exit record (Android 11 and later only)); it was at play: stage 19, Main tick 233358 (since 7757.1 s), 7790.4 s after its start at its last write
+run 1 of 2: ico-pc-previous.log (version v0.11.14, started 2026-11-24 20:21:07)
+  end (its own lines): crash: SIGBUS (0x7) at 0x7fd32cbb02c0 (line 42)
+    at exit: after the run's end began (line 36: `window: performance profile (the run's end`)
+    the last step: window: start: up in 1.0 s; the game runs
+    the quit's kind: not logged by this version (no `ico_pc: exit: the quit came from` line)
+    attempts then: VU index compaction off (line 16); VU pre-pass on (line 17); VU zero-area cull off (line 18)
+  end (last-run-previous.txt): crash (signal 7)
+    phase: play: stage 1, Main tick 275743 (since 9183.8 s)
+  end (ico-pc.log's start lines): crash (signal 7)
+run 2 of 2: ico-pc.log (version v0.11.14, started 2026-11-25 15:40:13)
+  end (its own lines): crash: SIGBUS (0x7) at 0x7fbaa7bb02c0 (line 24)
+    at exit: after the run's end began (line 21: `audio: SDL output closed`)
+    the last step: window: start: up in 0.8 s; the game runs
+    the quit's kind: not logged by this version (no `ico_pc: exit: the quit came from` line)
+    attempts then: none logged
+  end (last-run.txt): crash (signal 7)
+    phase: play: stage 1, Main tick 3040 (since 1.0 s)
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+ico-pc-previous.log: not found: no `window: per second` lines
+ico-pc.log: not found: no `window: per second` lines
+(the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+ico-pc-previous.log: 2 blocks, 2 with a CPU or GPU time, 1 marked
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
+  21        821.5 stage 22 play (st02a (WATERFALL))    60.0 60.0 in force      6.6 own    12.1 work    82.6    60.0      0.0 
+  29        831.5 stage 22 play (st02a (WATERFALL))    42.5 60.0 in force     16.6 own    15.8 work    60.2    60.0     17.5 <0.9
+ico-pc.log: 1 blocks, 1 with a CPU or GPU time, 0 marked
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
+  18         20.0 stage 1 title (logo)                 60.0 60.0 in force      4.0 own     8.5 work   117.6    60.0      0.0 
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+== 5. the slowest stages (by their lowest block against the rate in force)
+ico-pc-previous.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage 22 play (st02a (WATERFALL))             2     51.2    42.5      13.9      11.6       1
+ico-pc.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage 1 title (logo)                          1     60.0    60.0       8.5       4.0       0
+== 6. stalls by kind (the `window: stall:` lines)
+ico-pc-previous.log: not found: no `window: stall` lines
+ico-pc.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+ico-pc-previous.log: not found: no `game:` or `gameplay:` lines
+ico-pc.log: not found: no `game:` or `gameplay:` lines

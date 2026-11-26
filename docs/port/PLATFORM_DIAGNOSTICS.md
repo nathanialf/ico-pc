@@ -873,107 +873,40 @@ an earlier run's, is kept` (the newest record there is). `last_run_parse` gives 
 (`LastRunFacts`: pid, seconds, phase with stage and tick, background, trim level, resets, free
 memory, the end, a crash's signal and the boot id) for the verdict of the next start.
 
-The zero-area cull's mark (`port/platform/vu_zero_mark.c`; [PIPELINES.md](PIPELINES.md#the-zero-area-cull))
-is read right after: `logs/vu-zero-mark.txt` holds a stage and the version that wrote it:
-`trying <v>` (written and synced by the renderer before it makes the cull's one module),
-`counting <v>` (its self-test passed), `on <v>` (250 pictures drawn with it), `failed <v>` (the
-module could not be made, the self-test refused it, or a culling draw met a multisampled pass) or
-`blocked <v>`. The previous run's end is
-classed from last-run-previous.txt's end (`clean, after: <end>` counts as that end) and, where no
-end was written, from Android's exit record with that run's pid (`exit_info_last_reason`, read by
-`exit_info_begin` before; none below Android 11 and off Android). `trying` blocks after every end
-but a clean close; `counting` and `on` only after a crash, an ANR, a signal other than SIGKILL, a
-device loss, a GPU hang or the watchdog (a close from the recent apps list, Force stop, a kill by
-the system, an update, the app ending itself or no evidence do not); `failed` and `blocked`
-always. A block holds while
-the mark's version runs (`blocked <v>`, the renderer gets `ICO_VU_ZERO_BLOCK`), so an update
-clears it; `<v>` is the whole version the log's `ico_pc: version` line gives, its commit included
-(`v<x.y.z> (commit ...)`), read to the end of the mark's first line and compared on its first 63
-characters, what the renderer writes (`vu_zero_mark_same_version`; every mark below compares the
-same way; a version read only to its first space, as it once was, never matched, and no
-same-version block held); the renderer also gets `ICO_VU_ZERO_MARK` (the path) and `ICO_VU_ZERO_VERSION`. Nothing
-here touches the loss ladder. One line where there was a mark: `ico_pc: the previous run:
-zero-area cull: was being tried when it ended (no end written and no record from Android): off on
-this install until the version changes (blocked <version>)`, `... was on, its first pictures being
-counted, when it ended (Android: closed from the recent apps list or with Force stop
-(REASON_USER_REQUESTED)): no sign of a bad end: tried again`, `... was on when it ended (a crash)
-in <version>, this is <another>: tried again`, `... was refused by its self-test or a check: ...`,
-`... kept off by its mark: ...`. Nothing is written to the settings.
+The attempts' marks are a record of the run before, never a gate. Five attempts write one each
+beside the activity file, a stage word and the version that wrote it: the zero-area cull
+(`port/platform/vu_zero_mark.c`, `logs/vu-zero-mark.txt`; [PIPELINES.md](PIPELINES.md#the-zero-area-cull)),
+the discard-free twins (`nodiscard_mark.c`, `logs/nodiscard-mark.txt`, with a second line
+`clipper clean|not clean <v> (...)`), the fast pixel build (`fastps_mark.c`,
+`logs/fastps-mark.txt`), the index compaction's Mali-G52 form (`compact_mark.c`,
+`logs/compact-mark.txt`) and the one-pass blend (`onepass_mark.c`, `logs/onepass-mark.txt`). The
+renderer writes `trying <v>` (synced) before an attempt's start-up self-test makes or draws
+anything of it, `counting <v>` when the test passed, `on <v>` after its first 250 pictures in play
+(the compaction's: whose recorded stamps all came back), `failed <v>` when its test refused it
+(the compaction's also when a picture in play came back with stamps unwritten while it was on);
+`<v>` is the whole version the log's `ico_pc: version` line gives, its commit included. The crash
+report's zip takes the five files.
 
-The discard-free twins' mark (`port/platform/nodiscard_mark.c`;
-[PIPELINES.md](PIPELINES.md#the-discard-free-twins)) is read right after the cull's, by the same
-rules and table (`vu_zero_mark.c`'s pure functions): `logs/nodiscard-mark.txt` holds `trying <v>`
-(before the twins' two modules are made), `counting <v>` (their self-test passed), `on <v>` (250
-pictures drawn with them), `failed <v>` (a module not made, or the self-test refused them, a twin
-pipeline it needed and could not make included; a pipeline the background could not make in play
-writes nothing) or `blocked <v>`; the renderer gets `ICO_NODISCARD_BLOCK`, `ICO_NODISCARD_MARK` and
-`ICO_NODISCARD_VERSION`. One line where there was a mark: `ico_pc: the previous run: discard-free
-twins: were on when it ended (a crash): off on this install until the version changes (blocked
-<version>)`, `... were being tried when it ended (...)`, `... were on, their first pictures being
-counted, when it ended (...): no sign of a bad end: tried again`, `... were refused by their
-start-up self-test (a module or one of its pipelines not made, or its pictures differed): ...`,
-`... kept off by their mark: ...`.
+At the next start (`diag_host.c`, right after `last_run_begin`, the compaction's step first) each
+step reads its mark, classes the previous run's end for the words (`vu_zero_mark_end_kind`:
+last-run.txt's end, `clean, after: <end>` as that end, else Android's exit record with that run's
+pid), logs one line and removes the file; the renderer gets the file's path and the version to
+write (`ICO_VU_ZERO_MARK`/`ICO_VU_ZERO_VERSION`, `ICO_NODISCARD_*`, `ICO_FASTPS_*`,
+`ICO_COMPACT_*`, `ICO_ONEPASS_*`). Whatever the stage, the version or the end, the attempt is
+tried again by its own start-up self-test at this start: nothing reads a mark to keep an attempt
+off. The line, for example:
 
-The fast pixel build's mark (`port/platform/fastps_mark.c`;
-[PIPELINES.md](PIPELINES.md#the-fast-pixel-build)) is read after the twins', by the same rules and
-table: `logs/fastps-mark.txt` holds `trying <v>` (before its two modules are made), `counting <v>`
-(its self-test passed), `on <v>` (250 pictures drawn with it), `failed <v>` or `blocked <v>`; the
-renderer gets `ICO_FASTPS_BLOCK`, `ICO_FASTPS_MARK` and `ICO_FASTPS_VERSION`. One line where there
-was a mark: `ico_pc: the previous run: fast pixel build: was on when it ended (a crash): off on
-this install until the version changes (blocked <version>)`, `... was being tried when it ended
-(...)`, `... was on, its first pictures being counted, when it ended (...): no sign of a bad end:
-tried again`. The cull's and the twins' steps read its mark too before it is rewritten: a bad end
-while it said `trying` is its own (`...: the fast pixel build was being tried then (its mark):
-tried again` on their lines), and its step takes the cull's and the twins' stages as their steps
-read them.
+    ico_pc: the previous run: discard-free twins: were refused by their start-up self-test (a module or one of its pipelines not made, or its pictures differed) (<version> (commit <describe>)): a record of that run, not a gate: tried again; their clipper check: not clean ...
 
-The index compaction's mark, for its Mali-G52 form (`port/platform/compact_mark.c`;
-[PIPELINES.md](PIPELINES.md#the-mali-g52s-form)), is read first of the marks, by the same rules and
-table: `logs/compact-mark.txt` holds `trying <v>` (before its own start-up test's first replay with
-it), `counting <v>` (the test passed), `on <v>` (250 pictures drawn with it whose recorded stamps
-all came back), `failed <v>` (the test refused it, or a picture in play came back with its stamps
-unwritten while it was on; a test that could not check removes the file) or `blocked <v>`; the
-renderer gets
-`ICO_COMPACT_BLOCK`, `ICO_COMPACT_MARK` and `ICO_COMPACT_VERSION`. Its test runs before the other
-attempts' self-tests write their marks, so its step reads their files as the previous run left them
-(`vu_zero_mark_stage_beside`: the cull's, the twins', the fast pixel build's, the one-pass
-blend's) and the rate card's: at `counting` or `on`, a bad end while one of them was trying is
-theirs. One line where there was a mark: `ico_pc: the previous run: index compaction: was being
-tried when it ended (a lost graphics device): off on this install until the version changes
-(blocked <version>)`, `... was on, its first pictures being counted, when it ended (a crash): the
-discard-free twins were being tried then (their mark): tried again`.
-
-The one-pass blend's mark (`port/platform/onepass_mark.c`;
-[PIPELINES.md](PIPELINES.md#the-one-pass-blend)) is read last, after the fast pixel build's, by
-the same rules and table: `logs/onepass-mark.txt` holds `trying <v>` (before its device check),
-`counting <v>` (the check put a class in use), `on <v>` (250 pictures drawn with it), `failed <v>`
-(the check put nothing in use for a measured reason; a check whose arms were only "not checked"
-removes the mark instead) or `blocked <v>`; the renderer gets `ICO_ONEPASS_BLOCK`,
-`ICO_ONEPASS_MARK` and `ICO_ONEPASS_VERSION`. One line where there was a mark: `ico_pc: the
-previous run: one-pass blend: was on when it ended (a crash): off on this install until the
-version changes (blocked <version>)`, `... was refused by its device check (nothing in use: an
-arm's pictures differed, nothing checked, or the device failed): ...`. The cull's, the twins' and
-the fast build's steps read its mark before it is rewritten (a bad end while it said `trying` is
-its own: `...: the one-pass blend was being tried then (its mark): tried again` on their lines),
-and its step takes their stages as their steps read them (`fastps_mark_stage_read` the fast
-build's). The crash report's zip takes the file with the other marks.
-
-The other four steps read the compaction's stage as its step read it (`compact_mark_stage_read`,
-its step runs first): a bad end while it said `trying` (its test run again after a graphics API
-switch, their marks already `counting` or `on`) is its own, `...: the index compaction was being
-tried then (its mark): tried again` on their lines. The crash report's zip takes
-`compact-mark.txt` with the other marks.
-
-Each mark blocks only its own subject (`vu_zero_mark_blocks_beside`): the cull's step reads both
-marks before either is rewritten, so a bad end while the other attempt's mark said `trying` is that
-attempt's, and a subject at `counting` or `on` is tried again with `...: the discard-free twins were
-being tried then (their mark): tried again` or `...: the zero-area cull was being tried then (its
-mark): tried again` (the twins' step takes the cull's stage as the cull's step read it,
-`vu_zero_mark_stage_read`). A crash in the twins' start-up check, theirs `trying` and the cull's
-`counting`, blocks the twins only. With both at `counting` or `on` (play, the twins' clipper check
-or a background compile) the end is not attributed and both block. The renderer's second
-line, `clipper clean|not clean <v> (...)` (the twins' clipper check), is added to that line as `;
-their clipper check: ...`: said, never a reason to block.
+Why a record and not a gate: until a mark's version was read whole, its compare never matched,
+so no mark ever kept an attempt off in any release; read whole, the rules would have kept every
+attempt that was on or being tried off for the rest of a version after any lost device, crash,
+ANR, or close from the recent apps list, attempts that had passed their own tests among them (a
+loss inside one attempt's test also blocked those that passed before it in that start). What keeps
+an attempt from harming a start is its own start-up self-test, run on a device that is not lost
+(a test that would run on a lost device is skipped, nothing written), and the loss ladder below.
+The stage table (`vu_zero_mark_blocks`) remains for the rate card's start rule
+(`ratecard_env.c`).
 
 The next picture submitted ahead has a mark of its own (`port/platform/ahead_mark.c`, read once a
 process as the render thread starts, before the submit thread): `logs/ahead-mark.txt` holds `on
@@ -1325,6 +1258,10 @@ folder's order and byte order are not age), and removes the oldest. It lists the
 only on the normal paths (at start, after a lost device's or a failed start's report)
 (`port/platform/report.h`). The line `ico_pc: report: report-<stamp>.zip (N.N MB) in the logs folder (...)`
 names it and its size.
+
+The first read of a report is `tools/report_read.py` over the zip as attached: the run's identity
+against the issue form, how each run ended and the tables of time against load
+([REPORT_READING.md](REPORT_READING.md)).
 
 ### The summary line
 

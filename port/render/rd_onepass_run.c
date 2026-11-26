@@ -131,7 +131,6 @@ void rd__op_init(void)
     const char *ver = getenv("ICO_ONEPASS_VERSION");
     snprintf(s_o.version, sizeof(s_o.version), "%.*s", 63,
              ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-    const char *block = getenv("ICO_ONEPASS_BLOCK");
     s_o.state = O_HELD;
     snprintf(s_o.why, sizeof(s_o.why), "until its device check");
     const char *sb = getenv("ICO_RD_ONEPASS_SABOTAGE");
@@ -161,11 +160,6 @@ void rd__op_init(void)
     const long lost = row != NULL ? strtol(row, NULL, 10) : 0;
     if (s_runOff[0] != '\0') {
         setOff(s_runOff);
-    } else if (block != NULL && block[0] != '\0') {
-        char why[320];
-        snprintf(why, sizeof(why), "on this install (%.280s)", block);
-        setOff(why);
-        rd__log("one-pass blend: off %s", s_o.why);
     } else if (env != NULL && strcmp(env, "0") == 0) {
         setOff("ICO_RD_ONEPASS=0");
     } else if (lost > 0) {

@@ -1,0 +1,1176 @@
+#!/usr/bin/env python3
+"""report_read.py: the first read of a player's report (docs/port/REPORT_READING.md).
+
+  python3 -I tools/report_read.py REPORT [--form-disc D] [--form-version V]
+                                         [--form-platform P] [--form-gpu G]
+                                         [--all-blocks] [--bucket K]
+
+REPORT is a report zip (read in memory, never unpacked), an unzipped report
+folder or one bare log.  The tool prints, in this order:
+
+  1. identity     per run: version, platform, GPU and driver, the disc as the
+                  log names it, the game's rate, the video settings; then every
+                  claim of the issue form (the --form-* arguments) the log
+                  contradicts
+  2. ends         how each run ended (clean / crash with its signal and where /
+                  device lost and what was running / the watchdog / the
+                  AppImage's unreadable end), from its own lines, last-run.txt
+                  and the next run's start lines, with the attempts' states
+  3. load         seconds bucketed by triangles a picture (the `window: per
+                  second` lines), per stage kind: the GPU span's quartiles,
+                  the share of seconds over the slot, the longest present
+                  interval
+  4. rate         per 10 s block: the shown rate against the rate the
+                  picture's CPU and GPU times allow, min(rate in force,
+                  1000 / max(G, C)); a block under 0.9 of it is marked
+  5. stages       the slowest stages
+  6. stalls       the `window: stall:` lines by kind and the stall classes
+  7. gameplay     the game's event journal and its values lines, when present
+
+Every section says what it could not find; an unknown line is skipped, and a
+section that fails on an input prints why instead of stopping the others.
+Standard library only.  Reporter files are data: run it with -I, from a
+directory that is not the report's.
+"""
+import argparse
+import os
+import re
+import statistics
+import sys
+import zipfile
+
+MEMBER_CAP = 512 * 1024 * 1024  # bytes read of one file at most
+LIST_CAP = 200  # rows of a long list printed at most
+
+# --- reading the input ---------------------------------------------------------------
+
+
+class Report:
+    """the files of one report, by base name (logs and the small text files)"""
+
+    def __init__(self, label):
+        self.label = label
+        self.files = {}  # base name -> text
+        self.skipped = []  # base names not read (nested zips, pictures, dumps)
+
+
+def _decode(b):
+    return b.decode("utf-8", errors="replace")
+
+
+TEXT_NAMES = re.compile(r"(\.log|\.txt|\.toml)$")
+
+
+def read_report(path):
+    if os.path.isdir(path):
+        r = Report(path)
+        for name in sorted(os.listdir(path)):
+            p = os.path.join(path, name)
+            if not os.path.isfile(p):
+                continue
+            if TEXT_NAMES.search(name):
+                with open(p, "rb") as f:
+                    r.files[name] = _decode(f.read(MEMBER_CAP))
+            else:
+                r.skipped.append(name)
+        return r
+    if zipfile.is_zipfile(path):
+        r = Report(path)
+        with zipfile.ZipFile(path) as z:
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                name = os.path.basename(info.filename)
+                if not TEXT_NAMES.search(name):
+                    r.skipped.append(name)
+                    continue
+                with z.open(info) as f:
+                    r.files[name] = _decode(f.read(MEMBER_CAP))
+        return r
+    r = Report(path)
+    with open(path, "rb") as f:
+        r.files[os.path.basename(path)] = _decode(f.read(MEMBER_CAP))
+    r.bare = True
+    return r
+
+
+def run_logs(r):
+    """the logs oldest first: ico-pc-previous.log then ico-pc.log; a bare
+    input's one file; any other *.log after them"""
+    if getattr(r, "bare", False):
+        return list(r.files.keys())
+    names = []
+    for n in ("ico-pc-previous.log", "ico-pc.log"):
+        if n in r.files:
+            names.append(n)
+    for n in sorted(r.files):
+        if n.endswith(".log") and n not in names:
+            names.append(n)
+    return names
+
+
+# --- small helpers -------------------------------------------------------------------
+
+LASTRUN_HASH = re.compile(r"\s+\[[0-9a-f]{8}\]\s*$")
+
+
+def last_run_fields(text):
+    out = {}
+    for line in text.splitlines():
+        line = LASTRUN_HASH.sub("", line).rstrip()
+        k, sep, v = line.partition(": ")
+        if sep and k and k == k.strip():
+            out.setdefault(k, v.strip())
+    return out
+
+
+def paren_body(s, i):
+    """the text inside the balanced parentheses opening at s[i]; (body, end)"""
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] == "(":
+            depth += 1
+        elif s[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return s[i + 1:j], j + 1
+    return s[i + 1:], len(s)
+
+
+def fnum(s):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def tris_num(s):
+    if s is None or s == "-":
+        return None
+    if s.endswith("k"):
+        v = fnum(s[:-1])
+        return None if v is None else v * 1000.0
+    return fnum(s)
+
+
+def quartiles(v):
+    v = sorted(v)
+    if len(v) == 1:
+        return v[0], v[0], v[0]
+    q = statistics.quantiles(v, n=4, method="inclusive")
+    return q[0], q[1], q[2]
+
+
+def f1(x):
+    return "-" if x is None else "%.1f" % x
+
+
+def short(s, n=160):
+    s = s.strip()
+    return s if len(s) <= n else s[:n - 3] + "..."
+
+
+KIND_WORDS = ("play", "scene", "title", "pause", "settings", "vibration setting",
+              "memory card files", "Continue files", "loading", "save done", "other")
+SCENE_RE = re.compile(r"^(?:stage (\d+) )?(" + "|".join(re.escape(k) for k in KIND_WORDS) +
+                      r")(?: \((.*)\))?$")
+
+
+def parse_scene(text):
+    """a scene key (window_scene.c): stage, kind, name; None when unknown"""
+    keep = text.endswith(" (keep frames)")
+    if keep:
+        text = text[:-len(" (keep frames)")]
+    m = SCENE_RE.match(text)
+    if not m:
+        return None
+    stage = int(m.group(1)) if m.group(1) else None
+    return stage, m.group(2), m.group(3) or "", keep
+
+
+# --- the line forms (docs/port/REPORT_READING.md "The lines it reads") ------------------
+
+R_VERSION = re.compile(r"^ico_pc: version (\S+)(?: \(commit ([^)]*)\))?")
+R_STARTED = re.compile(r"^ico_pc: started (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
+R_PLAYING = re.compile(r"^ico_pc: playing (\S+) \(([^)]*)\)")
+R_DISC = re.compile(r"^ico_pc: disc (\S+) \(([^)]*)\)")
+R_DEVICE = re.compile(r"^window: device: (.+)$")
+R_API = re.compile(r"^window: Graphics API (.+)$")
+R_VIDEO = re.compile(r"^video: (.* preset: .*)$")
+R_DISPLAY = re.compile(r"^window: display refresh: ([\d.]+) Hz, (\d+x\d+)")
+R_RHI_GPU = re.compile(r"^(rhi_\w+): (.+?) \(((?:Vulkan|Direct3D|OpenGL|Metal)[^;]*); device ")
+R_HEART = re.compile(r"^ico_pc: heartbeat ([\d.]+) s \|(?: vsync \d+, tick \d+, stage (-?\d+))?")
+R_PRESENTS = re.compile(r"^window: (\d+) presents, (\d+) movie presents and (\d+) game frames .*? "
+                        r"in ([\d.]+) s: ([\d.]+) presented fps, ([\d.]+) game fps; (\d+) vsyncs "
+                        r"\(([\d.]+) Hz simulated\)")
+R_FRAMERATE = re.compile(r"; framerate ([^\s,;]+), present ([^\s,;(]+)")
+R_PRES_DISPLAY = re.compile(r"display ([\d.]+) Hz")
+R_SCENE_LINE = re.compile(r"^window: perf scene: (.*?), (\d+) pictures \((\d+) keep frames\): "
+                          r"([\d.]+) of ([\d.]+) fps \(the game ([\d.]+) of ([\d.]+)\), ([^;]+)")
+R_SCENE_GPU = re.compile(r"the GPU's work ([\d.]+) ms a picture")
+R_SCENE_CPU = re.compile(r"the render thread's own CPU ([\d.]+) ms")
+R_WHERE_HEAD = re.compile(r"^window: where: (.*?): limit ")
+R_WHERE_CPU = re.compile(r"^window: where: CPU a picture: render thread ([\d.]+) ms")
+R_WHERE_GPU = re.compile(r"^window: where: GPU a picture ([\d.]+) ms \(work ([\d.]+) ms\)")
+R_RANKED = re.compile(r"^window: perf ranked: (.*?): ([\d.]+) of ([\d.]+) fps \(the game ([\d.]+) "
+                      r"of ([\d.]+)\), ")
+R_REPLAYS = re.compile(r"^window: (\d+) replays: CPU ([\d.]+) ms \(max ([\d.]+)\): (.*)$")
+R_REPL_GPU = re.compile(r"; GPU ([\d.]+) ms \(max ([\d.]+)\)")
+R_INFORCE = re.compile(r"of the ([\d.]+) a second in force")
+R_PERSEC = re.compile(r"^window: per second \(")
+R_STALL_PRESENT = re.compile(r"^window: stall: a present of ([\d.]+) ms")
+R_STALL_PIECE = re.compile(r"^window: stall: (.+?) (\d+x\d+) ([\d.]+) ms against the block's "
+                           r"median ([\d.]+) ms")
+R_STALL_CLASSES = re.compile(r"^window: stalls by what coincided: (\d+) in the block, (\d+) of "
+                             r"them hangs .*?by class: (.*)$")
+R_CRASH = re.compile(r"^ico_pc: CRASH: (\S+) \((0x[0-9a-fA-F]+)\) at (\S+)")
+R_WHILE = re.compile(r"^ico_pc: while: (.*)$")
+R_LASTSTEP = re.compile(r"^ico_pc: the last step: (.*)$")
+R_WATCHDOG = re.compile(r"^ico_pc: WATCHDOG: (.*)$")
+R_LOSS = re.compile(r"^(?:rhi_\w+: device lost|window: the graphics device was lost)")
+R_EXIT_QUIT = re.compile(r"^ico_pc: exit: the quit came from (.*)$")
+R_EXIT = re.compile(r"^ico_pc: exit: (.*)$")
+R_APPIMAGE_END = re.compile(r"^ico_pc: the end: (the AppImage's files could not be read .*)$")
+R_APPIMAGE = re.compile(r"^ico_pc: AppImage ")
+R_APPIMAGE_NOTED = re.compile(r"^ico_pc: start: the AppImage's files (noted|not noted) for the exit")
+R_SHUTDOWN = re.compile(r"^(window: performance profile \(the run's end|audio: SDL output closed|"
+                        r"rd: submit thread: ended|rhi_\w+: pipeline cache (?:unchanged|written))")
+R_PREV = re.compile(r"^ico_pc: the previous run: ([a-z][a-z -]*?): (.*)$")
+R_PREV_ENDED = re.compile(r"^ico_pc: the previous run ended: (.*)$")
+R_START_STEP = re.compile(r"^window: start: (.*)$")
+ATTEMPTS = ("VU pre-pass", "VU index compaction", "VU zero-area cull", "discard-free twins",
+            "fast pixel build", "one-pass blend", "A/B")
+R_ATTEMPT = re.compile(r"^(?:rd|rhi_\w+): (" + "|".join(re.escape(a) for a in ATTEMPTS) +
+                       r"): ((?:on|off|trying|every trial|the in-play judge)\b.*)$")
+R_GAME = re.compile(r"^(game|gameplay): (.*)$")
+
+
+def attempt_state(text):
+    """the state words of an attempt line: up to the first '(', ';' or ':'"""
+    m = re.match(r"([^(;:,]*)", text)
+    s = m.group(1).strip().rstrip(",")
+    return s or text[:40]
+
+
+# --- one log ---------------------------------------------------------------------------
+
+
+class Block:
+    """one 10 s block: from a `window: N presents` line to the next"""
+
+    def __init__(self, line_no, m, line, time_s, stage):
+        self.line = line_no
+        self.time = time_s
+        self.hb_stage = stage
+        self.presents = int(m.group(1))
+        self.movie = int(m.group(2))
+        self.seconds = fnum(m.group(4))
+        self.shown = fnum(m.group(5))
+        self.game_fps = fnum(m.group(6))
+        self.vsync_hz = fnum(m.group(8))
+        fm = R_FRAMERATE.search(line)
+        self.framerate = fm.group(1) if fm else None
+        self.present_mode = fm.group(2) if fm else None
+        dm = R_PRES_DISPLAY.search(line[fm.end() if fm else 0:])
+        self.display_hz = fnum(dm.group(1)) if dm else None
+        self.scene = None  # (stage, kind, name)
+        self.target = None
+        self.game_rate = None
+        self.scene_gpu = None
+        self.scene_cpu = None
+        self.where_cpu = None
+        self.where_gpu = None
+        self.repl_cpu = None
+        self.repl_gpu = None
+        self.in_force = None
+        self.secs = []  # (stage or None, gpu, tris, longest)
+
+    def stage_key(self):
+        if self.scene:
+            st, kind, name, _ = self.scene
+            return st, kind, name
+        return self.hb_stage, None, ""
+
+    def rate_in_force(self):
+        if self.in_force:
+            return self.in_force, "in force"
+        if self.framerate and re.match(r"^\d+(\.\d+)?$", self.framerate):
+            v = float(self.framerate)
+            if self.display_hz:
+                v = min(v, self.display_hz)
+            return v, "framerate"
+        if self.framerate == "original" and self.game_rate:
+            return self.game_rate, "the game's rate"
+        if self.target:
+            return self.target, "target"
+        if self.display_hz:
+            return self.display_hz, "display"
+        return None, None
+
+    def g_c(self):
+        g, gs = (self.scene_gpu, "work") if self.scene_gpu is not None else (
+            (self.where_gpu, "where") if self.where_gpu is not None else (self.repl_gpu, "span"))
+        c, cs = (self.scene_cpu, "own") if self.scene_cpu is not None else (
+            (self.where_cpu, "where") if self.where_cpu is not None else (self.repl_cpu, "replays"))
+        return g, gs, c, cs
+
+
+class Log:
+    def __init__(self, name, text):
+        self.name = name
+        self.lines = 0
+        self.version = None
+        self.commit = None
+        self.started = None
+        self.summary = None
+        self.platform = None
+        self.gpu = None
+        self.gpu_api = None
+        self.device = None
+        self.api = None
+        self.video = None
+        self.window_mode = None
+        self.display = None
+        self.disc = None
+        self.disc_how = None
+        self.game_rate = None
+        self.vsync_hz = None
+        self.appimage = False
+        self.appimage_noted = None
+        self.blocks = []
+        self.stalls_present = []
+        self.stalls_piece = {}
+        self.stall_classes = {}
+        self.stall_blocks = 0
+        self.stall_total = 0
+        self.stall_hangs = 0
+        self.attempts = {}  # name -> (state, line)
+        self.self_test_open = {}  # name -> line of its `trying`
+        self.start_step = None
+        self.heart = None  # (time, stage, line)
+        self.crash = None
+        self.crash_while = None
+        self.crash_step = None
+        self.crash_after_end = None
+        self.watchdog = None
+        self.loss = None  # (line, snapshot)
+        self.exit = None
+        self.quit = None
+        self.appimage_end = None
+        self.shutdown_first = None
+        self.prev = {}
+        self.prev_ended = None
+        self.prev_attempts = []
+        self.game = {}
+        self.game_n = 0
+        self.persec_lines = 0
+        self._parse(text)
+
+    def _snapshot(self):
+        return {
+            "attempts": dict(self.attempts),
+            "open": dict(self.self_test_open),
+            "start_step": self.start_step,
+            "heart": self.heart,
+        }
+
+    def _parse(self, text):
+        cur = None
+        for n, line in enumerate(text.splitlines(), 1):
+            self.lines = n
+            line = line.rstrip("\r")
+            if not line:
+                continue
+            c0 = line[0]
+            if c0 == "w":
+                cur = self._window(n, line, cur)
+            elif c0 == "i":
+                self._ico(n, line)
+            elif c0 == "r":
+                self._rd(n, line)
+            elif c0 == "v":
+                m = R_VIDEO.match(line)
+                if m and self.video is None:
+                    self.video = m.group(1)
+            elif c0 == "a":
+                m = R_SHUTDOWN.match(line)
+                if m and self.shutdown_first is None:
+                    self.shutdown_first = (n, m.group(1))
+            elif c0 == "g":
+                m = R_GAME.match(line)
+                if m:
+                    self.game_n += 1
+                    kind = m.group(1) + ": " + m.group(2).split(":", 1)[0][:48]
+                    e = self.game.setdefault(kind, [0, []])
+                    e[0] += 1
+                    e[1].append((n, line))
+                    if len(e[1]) > 8:
+                        del e[1][0]
+        if cur is not None:
+            self._close(cur)
+
+    def _close(self, b):
+        b.game_rate = b.game_rate or self.game_rate
+        self.blocks.append(b)
+
+    def _window(self, n, line, cur):
+        m = R_PRESENTS.match(line)
+        if m:
+            if cur is not None:
+                self._close(cur)
+            self.shutdown_first = None  # a block after it: the run went on
+            t, st = (self.heart[0], self.heart[1]) if self.heart else (None, None)
+            b = Block(n, m, line, t, st)
+            if self.vsync_hz is None:
+                self.vsync_hz = b.vsync_hz
+            return b
+        if line.startswith("window: perf scene: "):
+            m = R_SCENE_LINE.match(line)
+            if m and cur is not None:
+                cur.scene = parse_scene(m.group(1))
+                cur.target = fnum(m.group(5))
+                cur.game_rate = fnum(m.group(7))
+                if self.game_rate is None:
+                    self.game_rate = cur.game_rate
+                g = R_SCENE_GPU.search(line)
+                c = R_SCENE_CPU.search(line)
+                cur.scene_gpu = fnum(g.group(1)) if g else None
+                cur.scene_cpu = fnum(c.group(1)) if c else None
+            return cur
+        if line.startswith("window: perf ranked: "):
+            m = R_RANKED.match(line)
+            if m and cur is not None and cur.scene is None:
+                cur.scene = parse_scene(m.group(1))
+                cur.target = fnum(m.group(3))
+                cur.game_rate = fnum(m.group(5))
+            if m and self.game_rate is None:
+                self.game_rate = fnum(m.group(5))
+            return cur
+        if line.startswith("window: where: "):
+            if cur is not None:
+                m = R_WHERE_HEAD.match(line)
+                if m and cur.scene is None:
+                    cur.scene = parse_scene(m.group(1))
+                m = R_WHERE_CPU.match(line)
+                if m:
+                    cur.where_cpu = fnum(m.group(1))
+                m = R_WHERE_GPU.match(line)
+                if m:
+                    cur.where_gpu = fnum(m.group(2))
+            return cur
+        m = R_REPLAYS.match(line)
+        if m:
+            if cur is not None:
+                rest = m.group(4)
+                mean = rest.split("; longest:", 1)[0]
+                w = re.search(r"\bwait ([\d.]+)", mean)
+                p = re.search(r"\bpresent ([\d.]+)", mean)
+                cpu = fnum(m.group(2))
+                if cpu is not None:
+                    cpu -= (fnum(w.group(1)) if w else 0.0) + (fnum(p.group(1)) if p else 0.0)
+                    cur.repl_cpu = max(cpu, 0.0)
+                g = R_REPL_GPU.search(rest)
+                cur.repl_gpu = fnum(g.group(1)) if g else None
+            return cur
+        if R_PERSEC.match(line):
+            self.persec_lines += 1
+            if cur is not None:
+                self._persec(line, cur)
+            return cur
+        if line.startswith("window: worst second of the block"):
+            m = R_INFORCE.search(line)
+            if m and cur is not None:
+                cur.in_force = fnum(m.group(1))
+            return cur
+        if line.startswith("window: stall"):
+            self._stall(line)
+            return cur
+        m = R_START_STEP.match(line)
+        if m:
+            self.start_step = (n, m.group(1))
+            return cur
+        if line.startswith("window: device: ") and self.device is None:
+            self.device = line[len("window: device: "):]
+        elif line.startswith("window: Graphics API ") and self.api is None:
+            self.api = line[len("window: Graphics API "):]
+        elif line.startswith("window: display refresh: ") and self.display is None:
+            m = R_DISPLAY.match(line)
+            if m:
+                self.display = "%s Hz, %s" % (m.group(1), m.group(2))
+        elif R_LOSS.match(line):
+            self._lost(n)
+        elif R_SHUTDOWN.match(line) and self.shutdown_first is None:
+            self.shutdown_first = (n, R_SHUTDOWN.match(line).group(1))
+        return cur
+
+    def _persec(self, line, b):
+        i = line.find("):", len("window: per second ("))
+        if i < 0:
+            return
+        body = line[i + 2:].split("; ", 1)[0]
+        for seg in body.split(" | "):
+            seg = seg.strip()
+            st, sep, vals = seg.partition(":")
+            if not sep:
+                continue
+            stage = int(st) if re.match(r"^-?\d+$", st) else None
+            for e in vals.split():
+                f = e.split("/")
+                if len(f) != 5:
+                    continue
+                b.secs.append((stage, fnum(f[0]) if f[0] != "-" else None, tris_num(f[1]),
+                               fnum(f[4]) if f[4] != "-" else None))
+
+    def _stall(self, line):
+        m = R_STALL_PRESENT.match(line)
+        if m:
+            self.stalls_present.append(fnum(m.group(1)))
+            return
+        m = R_STALL_PIECE.match(line)
+        if m:
+            e = self.stalls_piece.setdefault(m.group(1), [])
+            e.append((fnum(m.group(3)), fnum(m.group(4))))
+            return
+        m = R_STALL_CLASSES.match(line)
+        if m:
+            self.stall_blocks += 1
+            self.stall_total += int(m.group(1))
+            self.stall_hangs += int(m.group(2))
+            for item in m.group(3).split(";", 1)[0].split(", "):
+                mm = re.match(r"^(.*?) (\d+)$", item.strip())
+                if mm:
+                    self.stall_classes[mm.group(1)] = (self.stall_classes.get(mm.group(1), 0) +
+                                                       int(mm.group(2)))
+
+    def _lost(self, n):
+        if self.loss is None:
+            self.loss = (n, self._snapshot())
+
+    def _ico(self, n, line):
+        if line.startswith("ico_pc: heartbeat "):
+            m = R_HEART.match(line)
+            if m:
+                self.heart = (fnum(m.group(1)), int(m.group(2)) if m.group(2) else None, n)
+            return
+        if line.startswith("ico_pc: the previous run"):
+            m = R_PREV.match(line)
+            if m:
+                k = m.group(1)
+                if k in ATTEMPT_PREV_KEYS:
+                    self.prev_attempts.append((k, m.group(2)))
+                else:
+                    self.prev.setdefault(k, m.group(2))
+                return
+            m = R_PREV_ENDED.match(line)
+            if m and self.prev_ended is None:
+                self.prev_ended = m.group(1)
+            return
+        m = R_VERSION.match(line)
+        if m and self.version is None:
+            self.version, self.commit = m.group(1), m.group(2)
+            return
+        m = R_STARTED.match(line)
+        if m and self.started is None:
+            self.started = m.group(1)
+            return
+        if line.startswith("ico_pc: summary: ") and self.summary is None:
+            self._summary(line[len("ico_pc: summary: "):])
+            return
+        m = R_PLAYING.match(line)
+        if m:
+            self.disc, self.disc_how = (m.group(1), m.group(2)), "playing"
+            return
+        m = R_DISC.match(line)
+        if m and self.disc is None:
+            self.disc, self.disc_how = (m.group(1), m.group(2)), "disc"
+            return
+        m = R_CRASH.match(line)
+        if m and self.crash is None:
+            self.crash = (n, m.group(1), m.group(2), m.group(3), self._snapshot())
+            self.crash_after_end = self.shutdown_first or (self.exit and (self.exit[0], "ico_pc: exit"))
+            return
+        m = R_WHILE.match(line)
+        if m and self.crash is not None and self.crash_while is None:
+            self.crash_while = m.group(1)
+            return
+        m = R_LASTSTEP.match(line)
+        if m and self.crash is not None and self.crash_step is None:
+            self.crash_step = m.group(1)
+            return
+        m = R_WATCHDOG.match(line)
+        if m and self.watchdog is None:
+            self.watchdog = (n, m.group(1), self._snapshot())
+            return
+        m = R_APPIMAGE_END.match(line)
+        if m:
+            self.appimage_end = (n, m.group(1))
+            return
+        m = R_EXIT_QUIT.match(line)
+        if m:
+            self.quit = (n, m.group(1))
+            return
+        m = R_EXIT.match(line)
+        if m and self.exit is None:
+            self.exit = (n, m.group(1))
+            return
+        if R_APPIMAGE.match(line):
+            self.appimage = True
+            return
+        m = R_APPIMAGE_NOTED.match(line)
+        if m:
+            self.appimage = True
+            self.appimage_noted = m.group(1)
+
+    def _rd(self, n, line):
+        m = R_ATTEMPT.match(line)
+        if m:
+            name, text = m.group(1), m.group(2)
+            state = attempt_state(text)
+            self.attempts[name] = (state, n)
+            if state.startswith("trying"):
+                self.self_test_open[name] = n
+            else:
+                self.self_test_open.pop(name, None)
+            return
+        if R_LOSS.match(line):
+            self._lost(n)
+            return
+        m = R_SHUTDOWN.match(line)
+        if m and self.shutdown_first is None:
+            self.shutdown_first = (n, m.group(1))
+            return
+        if self.gpu is None:
+            m = R_RHI_GPU.match(line)
+            if m:
+                rest = line[m.end():]
+                body, _ = paren_body("(" + rest, 0)
+                drv = re.search(r"driver (.*)$", body)
+                self.gpu = m.group(2) + ((" (driver " + drv.group(1) + ")") if drv else "")
+                self.gpu_api = m.group(3)
+
+    def _summary(self, s):
+        self.summary = s
+        parts = []
+        i = 0
+        # fields split on '; ' outside parentheses
+        depth, start = 0, 0
+        while i < len(s):
+            ch = s[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == ";" and depth == 0:
+                parts.append(s[start:i].strip())
+                start = i + 1
+            i += 1
+        parts.append(s[start:].strip())
+        if len(parts) > 1:
+            self.platform = parts[1]
+        for k, p in enumerate(parts):
+            if p.startswith("GPU ") and self.gpu is None:
+                self.gpu = p[4:]
+            if p.startswith("window mode "):
+                self.window_mode = p[len("window mode "):]
+            if k == 3 and self.api is None:
+                self.api = p
+            if k == 4 and self.video is None:
+                self.video = p
+
+
+ATTEMPT_PREV_KEYS = ("zero-area cull", "discard-free twins", "fast pixel build", "one-pass blend",
+                     "VU index compaction", "index compaction", "submit ahead")
+
+
+# --- the sections --------------------------------------------------------------------
+
+DISC_WORDS = {
+    "pal": "SCES-50760", "europe": "SCES-50760", "european": "SCES-50760", "eu": "SCES-50760",
+    "ntsc": "SCUS-97113", "ntsc-u": "SCUS-97113", "usa": "SCUS-97113", "us": "SCUS-97113",
+    "north american": "SCUS-97113", "america": "SCUS-97113",
+    "jpn": "SCPS-11003", "japan": "SCPS-11003", "japanese": "SCPS-11003", "ntsc-j": "SCPS-11003",
+    "kor": "SCPS-56001", "korea": "SCPS-56001", "korean": "SCPS-56001",
+    "cn": "SCPS-55001", "asia": "SCPS-55001", "asian": "SCPS-55001", "chinese": "SCPS-55001",
+    "jun26": "SCUS-97158", "demo": "SCUS-97158", "aug6": "PROTO-20010806",
+    "preview": "PROTO-20010806",
+}
+PLATFORM_WORDS = {
+    "windows": ["windows"], "win": ["windows"], "linux": ["linux"], "macos": ["macos"],
+    "mac": ["macos"], "android": ["android"], "ios": ["ios"],
+    "steam deck": ["linux", "@deck"], "deck": ["linux", "@deck"], "steamdeck": ["linux", "@deck"],
+}
+DECK_GPU = ("vangogh", "custom gpu 0932", "custom gpu 0405", "sephiroth")
+
+
+def form_checks(logs, args, out):
+    claims = []
+    if args.form_disc:
+        claims.append(("disc", args.form_disc))
+    if args.form_version:
+        claims.append(("version", args.form_version))
+    if args.form_platform:
+        claims.append(("platform", args.form_platform))
+    if args.form_gpu:
+        claims.append(("GPU", args.form_gpu))
+    if not claims:
+        out.append("the form's claims: none given (--form-disc, --form-version, --form-platform, "
+                   "--form-gpu)")
+        return
+    for what, claim in claims:
+        for lg in logs:
+            res = check_claim(what, claim, lg)
+            if res is None:
+                out.append("form %s %r against %s: the log does not say" % (what, claim, lg.name))
+            elif res[0]:
+                out.append("form %s %r against %s: agrees (%s)" % (what, claim, lg.name, res[1]))
+            else:
+                out.append("MISMATCH: the form says %s %r, %s says %s" % (what, claim, lg.name,
+                                                                         res[1]))
+
+
+def check_claim(what, claim, lg):
+    c = claim.strip().lower()
+    if what == "disc":
+        if lg.disc is None:
+            return None
+        serial = DISC_WORDS.get(c, claim.strip().upper())
+        said = "disc %s (%s)" % lg.disc
+        return lg.disc[0].upper() == serial, said
+    if what == "version":
+        if lg.version is None:
+            return None
+        v = c if c.startswith("v") else "v" + c
+        return lg.version.lower() == v, "version " + lg.version
+    if what == "platform":
+        text = " ".join(x for x in (lg.platform, lg.device) if x)
+        if not text:
+            return None
+        want = PLATFORM_WORDS.get(c, [c])
+        hay = text.lower()
+        gpu = (lg.gpu or "").lower()
+        ok = True
+        for w in want:
+            if w == "@deck":
+                ok = ok and any(d in gpu for d in DECK_GPU)
+            else:
+                ok = ok and w in hay
+        return ok, "platform %s%s" % (text, (", GPU " + lg.gpu) if "@deck" in want and lg.gpu else "")
+    if what == "GPU":
+        if lg.gpu is None:
+            return None
+        toks = re.findall(r"[a-z0-9]+", c)
+        g = lg.gpu.lower()
+        return all(t in g for t in toks), "GPU " + lg.gpu
+    return None
+
+
+def section_identity(r, logs, args):
+    out = ["== 1. identity"]
+    if not logs:
+        out.append("not found: no log in the input (looked for ico-pc.log, ico-pc-previous.log, "
+                   "*.log)")
+    for lg in logs:
+        out.append("%s (%d lines):" % (lg.name, lg.lines))
+        out.append("  version: %s" % ((lg.version + (" (commit %s)" % lg.commit if lg.commit else ""))
+                                      if lg.version else "not found (no `ico_pc: version` line)"))
+        out.append("  started: %s" % (lg.started or "not found"))
+        plat = lg.platform or ("Android" if lg.device and lg.device.startswith("Android") else None)
+        out.append("  platform: %s%s%s" % (plat or "not found (no `ico_pc: summary:` line)",
+                                            ("; device " + lg.device) if lg.device else "",
+                                            "; an AppImage" if lg.appimage else ""))
+        out.append("  GPU: %s" % (lg.gpu or "not found (no summary or rhi device line)"))
+        out.append("  disc: %s" % (("%s (%s), the `%s` line" % (lg.disc[0], lg.disc[1], lg.disc_how))
+                                   if lg.disc else "not found (no `ico_pc: playing` or "
+                                   "`ico_pc: disc` line: the run ended before the disc was read?)"))
+        rate = ("the game's rate %s a second (the perf lines)" % f1(lg.game_rate)) if lg.game_rate \
+            else ("vsync %s Hz simulated (the presents line)" % f1(lg.vsync_hz) if lg.vsync_hz
+                  else "not found (no 10 s block)")
+        out.append("  tick rate: %s" % rate)
+        out.append("  API: %s" % (lg.api or "not found"))
+        out.append("  video: %s" % (lg.video or "not found (no `video: ... preset:` line, no summary)"))
+        extra = []
+        if lg.window_mode:
+            extra.append("window mode " + lg.window_mode)
+        if lg.display:
+            extra.append("display " + lg.display)
+        modes = sorted({b.present_mode for b in lg.blocks if b.present_mode})
+        rates = sorted({b.framerate for b in lg.blocks if b.framerate})
+        if rates:
+            extra.append("framerate " + ", ".join(rates))
+        if modes:
+            extra.append("present " + ", ".join(modes))
+        if extra:
+            out.append("  display: " + "; ".join(extra))
+    rep = r.files.get("report.txt")
+    if rep:
+        for line in rep.splitlines()[:12]:
+            if line.startswith(("what ended the run:", "disc:", "written ")):
+                out.append("report.txt: " + short(line, 200))
+    form_checks(logs, args, out)
+    return out
+
+
+def describe_attempts(snap):
+    if not snap or not snap["attempts"]:
+        return "none logged"
+    items = sorted(snap["attempts"].items(), key=lambda kv: kv[1][1])
+    return "; ".join("%s %s (line %d)" % (k, v[0], v[1]) for k, v in items)
+
+
+def end_of(lg):
+    """(the end's words, its detail lines) from the log's own lines"""
+    det = []
+    if lg.appimage_end:
+        n, t = lg.appimage_end
+        det.append("the AppImage's end (line %d): %s" % (n, short(t, 220)))
+        if lg.quit:
+            det.append("the quit (line %d): %s" % lg.quit)
+        return "closed: the AppImage's files could not be read at the very end (not a crash)", det
+    if lg.crash:
+        n, sig, code, at, snap = lg.crash
+        where = []
+        if lg.crash_after_end:
+            where.append("at exit: after the run's end began (line %d: `%s`)" % lg.crash_after_end)
+        elif lg.heart and lg.heart[1] is not None:
+            where.append("in the run: the last heartbeat at %s s, stage %d" % (f1(lg.heart[0]),
+                                                                              lg.heart[1]))
+        det.extend(where)
+        if lg.crash_while:
+            det.append("while: " + short(lg.crash_while))
+        if lg.crash_step:
+            det.append("the last step: " + short(lg.crash_step))
+        if lg.quit:
+            det.append("the quit (line %d): %s" % lg.quit)
+        elif lg.appimage and lg.crash_after_end:
+            det.append("the quit's kind: not logged by this version (no `ico_pc: exit: the quit "
+                       "came from` line)")
+        det.append("attempts then: " + describe_attempts(snap))
+        return "crash: %s (%s) at %s (line %d)" % (sig, code, at, n), det
+    if lg.watchdog:
+        n, why, snap = lg.watchdog
+        det.append("attempts then: " + describe_attempts(snap))
+        return "the watchdog (line %d): %s" % (n, short(why)), det
+    if lg.loss:
+        n, snap = lg.loss
+        running = []
+        for name, at in sorted(snap["open"].items(), key=lambda kv: kv[1]):
+            running.append("the start-up self-test of the %s (`%s` at line %d, no verdict before "
+                           "the loss)" % (name, snap["attempts"][name][0], at))
+        det.append("running then: " + ("; ".join(running) if running else
+                                        "no attempt's self-test was open"))
+        if snap["start_step"]:
+            det.append("the window's last start step (line %d): %s" % (snap["start_step"][0],
+                                                                       short(snap["start_step"][1])))
+        if snap["heart"]:
+            h = snap["heart"]
+            det.append("the last heartbeat: %s s%s" % (f1(h[0]), (", stage %d" % h[1])
+                                                         if h[1] is not None else ""))
+        det.append("attempts then: " + describe_attempts(snap))
+        return "device lost (line %d)" % n, det
+    if lg.exit:
+        det.append("attempts at the end: " + describe_attempts({"attempts": lg.attempts}))
+        if lg.quit:
+            det.append("the quit (line %d): %s" % lg.quit)
+        return "clean: ico_pc: exit: %s (line %d)" % (lg.exit[1], lg.exit[0]), det
+    det.append("attempts at the log's end: " + describe_attempts({"attempts": lg.attempts}))
+    return ("no end in this log (still running when the report was made, or it ended without a "
+            "word: see the other sources)"), det
+
+
+def section_ends(r, logs):
+    out = ["== 2. how each run ended"]
+    if not logs:
+        out.append("not found: no log")
+        return out
+    first = logs[0]
+    if first.prev or first.prev_ended:
+        out.append("the run before %s (its start lines):" % first.name)
+        out.append("  version: %s" % first.prev.get("version", "not said"))
+        out.append("  end: %s" % first.prev.get("end", "not said"))
+        if first.prev.get("phase"):
+            out.append("  phase: %s" % short(first.prev["phase"]))
+        if first.prev_ended:
+            out.append("  ended: %s" % short(first.prev_ended, 220))
+    lastrun = {"ico-pc.log": "last-run.txt", "ico-pc-previous.log": "last-run-previous.txt"}
+    for i, lg in enumerate(logs):
+        words, det = end_of(lg)
+        out.append("run %d of %d: %s (version %s, started %s)" % (i + 1, len(logs), lg.name,
+                                                                  lg.version or "?",
+                                                                  lg.started or "?"))
+        out.append("  end (its own lines): " + words)
+        for d in det:
+            out.append("    " + d)
+        lr = r.files.get(lastrun.get(lg.name, ""))
+        if lr:
+            f = last_run_fields(lr)
+            agree = "" if f.get("version", "").split(" ")[0] == (lg.version or "") else \
+                " (its version %s is not the log's)" % f.get("version", "?")
+            out.append("  end (%s): %s%s" % (lastrun[lg.name], f.get("end", "not said"), agree))
+            if f.get("phase"):
+                out.append("    phase: %s" % short(f["phase"]))
+        if i + 1 < len(logs):
+            nxt = logs[i + 1]
+            if nxt.prev.get("end"):
+                agree = "" if nxt.prev.get("version", "").split(" ")[0] == (lg.version or "") else \
+                    " (its version %s is not this log's)" % nxt.prev.get("version", "?")
+                out.append("  end (%s's start lines): %s%s" % (nxt.name, nxt.prev["end"], agree))
+            for k, v in nxt.prev_attempts:
+                out.append("    the next start on its %s: %s" % (k, short(v)))
+    marks = sorted(n for n in r.files if n.endswith("-mark.txt"))
+    if marks:
+        out.append("the attempts' mark files:")
+        for n in marks:
+            out.append("  %s: %s" % (n, short(r.files[n].strip().replace("\n", " | "))))
+    if r.skipped:
+        out.append("not read: %s" % ", ".join(sorted(r.skipped)))
+    return out
+
+
+def section_load(logs, bucket_k):
+    out = ["== 3. time against load (the `window: per second` lines; seconds bucketed by the median "
+           "VU triangles of a picture, %dk wide)" % bucket_k]
+    width = bucket_k * 1000.0
+    any_lines = False
+    for lg in logs:
+        if lg.persec_lines == 0:
+            out.append("%s: not found: no `window: per second` lines" % lg.name)
+            continue
+        any_lines = True
+        # stage -> kind for the seconds whose stage is not the block's scene
+        last_kind = {}
+        rows = {}  # kind -> list of (tris, gpu, over, longest, stage)
+        untimed = 0
+        for b in lg.blocks:
+            bst, bkind, _ = b.stage_key()
+            if bkind and bst is not None:
+                last_kind[bst] = bkind
+            rate, _ = b.rate_in_force()
+            slot = 1000.0 / rate if rate else None
+            for st, gpu, tris, longest in b.secs:
+                if gpu is None or tris is None:
+                    untimed += 1
+                    continue
+                kind = bkind if (st == bst and bkind) else last_kind.get(st, "?")
+                over = None if slot is None else gpu > slot
+                rows.setdefault(kind, []).append((tris, gpu, over, longest, st))
+        n_all = sum(len(v) for v in rows.values())
+        out.append("%s: %d timed seconds (%d without a timed picture or triangles)" % (
+            lg.name, n_all, untimed))
+        groups = [("every kind", [x for v in rows.values() for x in v])]
+        for kind in sorted(rows, key=lambda k: -len(rows[k])):
+            groups.append((kind, rows[kind]))
+        for kind, vals in groups:
+            if not vals:
+                continue
+            stages = sorted({v[4] for v in vals if v[4] is not None})
+            out.append("  %s (%d seconds; stages %s):" % (kind, len(vals),
+                                                         " ".join(str(s) for s in stages) or "?"))
+            out.append("    %-12s %7s %24s %10s %12s" % ("triangles", "seconds",
+                                                         "GPU span ms p25/med/p75",
+                                                         "over slot", "longest ms"))
+            buckets = {}
+            for v in vals:
+                buckets.setdefault(int(v[0] // width), []).append(v)
+            for k in sorted(buckets):
+                bv = buckets[k]
+                q1, q2, q3 = quartiles([v[1] for v in bv])
+                overs = [v[2] for v in bv if v[2] is not None]
+                share = ("%d %%" % round(100.0 * sum(overs) / len(overs))) if overs else "-"
+                lmax = max((v[3] for v in bv if v[3] is not None), default=None)
+                out.append("    %-12s %7d %24s %10s %12s" % (
+                    "%d-%dk" % (k * bucket_k, (k + 1) * bucket_k), len(bv),
+                    "%s / %s / %s" % (f1(q1), f1(q2), f1(q3)), share,
+                    "-" if lmax is None else "%.0f" % lmax))
+    if not any_lines:
+        out.append("(the per-second lines are in the logs of the releases that write them; an "
+                   "older log has only the 10 s blocks: see the rate table)")
+    return out
+
+
+def block_rate(b):
+    g, gs, c, cs = b.g_c()
+    rate, rsrc = b.rate_in_force()
+    lim = None
+    m = max(x for x in (g, c) if x is not None) if (g is not None or c is not None) else None
+    if m and m > 0:
+        lim = 1000.0 / m
+    exp = None
+    if lim is not None:
+        exp = min(lim, rate) if rate else lim
+    marked = exp is not None and b.shown is not None and b.shown < 0.9 * exp
+    return g, gs, c, cs, rate, rsrc, lim, exp, marked
+
+
+def scene_text(b):
+    st, kind, name = b.stage_key()
+    s = ("stage %d" % st) if st is not None else "stage ?"
+    if kind:
+        s += " " + kind
+    if name:
+        s += " (%s)" % name
+    if b.scene and b.scene[3]:
+        s += " (keep frames)"
+    return s
+
+
+def section_rate(logs, all_blocks):
+    out = ["== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); "
+           "'<0.9' marks a block under 0.9 of it)"]
+    for lg in logs:
+        if not lg.blocks:
+            out.append("%s: not found: no `window: N presents ... presented fps` lines" % lg.name)
+            continue
+        rows = []
+        timed = 0
+        for b in lg.blocks:
+            g, gs, c, cs, rate, rsrc, lim, exp, marked = block_rate(b)
+            if exp is not None:
+                timed += 1
+            rows.append((b, g, gs, c, cs, rate, rsrc, lim, exp, marked))
+        nm = sum(1 for x in rows if x[9])
+        out.append("%s: %d blocks, %d with a CPU or GPU time, %d marked" % (lg.name, len(rows),
+                                                                           timed, nm))
+        show = rows if all_blocks else [x for x in rows if x[9]]
+        if not all_blocks:
+            out.append("  (the marked blocks; --all-blocks prints every block)")
+        if not show:
+            continue
+        out.append("  %-6s %8s %-34s %6s %13s %12s %12s %7s %7s %8s %s" % (
+            "line", "time s", "scene", "shown", "in force", "CPU ms", "GPU ms", "1/max", "expect",
+            "short", ""))
+        for b, g, gs, c, cs, rate, rsrc, lim, exp, marked in show[:LIST_CAP]:
+            out.append("  %-6d %8s %-34s %6s %13s %12s %12s %7s %7s %8s %s" % (
+                b.line, f1(b.time), short(scene_text(b), 34), f1(b.shown),
+                ("%s %s" % (f1(rate), rsrc)) if rate else "-",
+                ("%s %s" % (f1(c), cs)) if c is not None else "-",
+                ("%s %s" % (f1(g), gs)) if g is not None else "-",
+                f1(lim), f1(exp), f1(exp - b.shown) if exp is not None and b.shown is not None
+                else "-", "<0.9" if marked else ""))
+        if len(show) > LIST_CAP:
+            out.append("  ... %d more not printed" % (len(show) - LIST_CAP))
+    out.append("(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, "
+               "'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the "
+               "perf scene line's GPU work, 'span' the replays line's GPU span)")
+    return out
+
+
+def section_stages(logs):
+    out = ["== 5. the slowest stages (by their lowest block against the rate in force)"]
+    for lg in logs:
+        groups = {}
+        for b in lg.blocks:
+            if b.shown is None:
+                continue
+            groups.setdefault(scene_text(b), []).append(b)
+        if not groups:
+            out.append("%s: not found: no 10 s block" % lg.name)
+            continue
+        rows = []
+        for key, bs in groups.items():
+            rated = [(b.shown / b.rate_in_force()[0]) for b in bs if b.rate_in_force()[0]]
+            low = min(b.shown for b in bs)
+            ratio = min(rated) if rated else 1.0
+            gs = [b.g_c()[0] for b in bs if b.g_c()[0] is not None]
+            cs = [b.g_c()[2] for b in bs if b.g_c()[2] is not None]
+            nmark = sum(1 for b in bs if block_rate(b)[8])
+            rows.append((ratio, low, key, bs, gs, cs, nmark))
+        rows.sort(key=lambda x: (x[0], x[1], x[2]))
+        out.append("%s:" % lg.name)
+        out.append("  %-40s %6s %8s %7s %9s %9s %7s" % ("scene", "blocks", "median", "lowest",
+                                                         "GPU med", "CPU med", "marked"))
+        for ratio, low, key, bs, gs, cs, nmark in rows[:10]:
+            out.append("  %-40s %6d %8s %7s %9s %9s %7d" % (
+                short(key, 40), len(bs), f1(statistics.median([b.shown for b in bs])), f1(low),
+                f1(statistics.median(gs)) if gs else "-", f1(statistics.median(cs)) if cs else "-",
+                nmark))
+    return out
+
+
+def section_stalls(logs):
+    out = ["== 6. stalls by kind (the `window: stall:` lines)"]
+    for lg in logs:
+        if not lg.stalls_present and not lg.stalls_piece and not lg.stall_blocks:
+            out.append("%s: not found: no `window: stall` lines" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        out.append("  %-28s %6s %10s %10s %14s" % ("kind", "count", "median ms", "longest ms",
+                                                   "x its median"))
+        rows = []
+        if lg.stalls_present:
+            v = [x for x in lg.stalls_present if x is not None]
+            rows.append(("a present", len(v), statistics.median(v), max(v), None))
+        for k, v in lg.stalls_piece.items():
+            ms = [x[0] for x in v if x[0] is not None]
+            ratio = [x[0] / x[1] for x in v if x[0] is not None and x[1]]
+            rows.append((k, len(ms), statistics.median(ms), max(ms),
+                         statistics.median(ratio) if ratio else None))
+        rows.sort(key=lambda x: (-x[1], x[0]))
+        for k, n, med, mx, ratio in rows[:20]:
+            out.append("  %-28s %6d %10s %10s %14s" % (short(k, 28), n, f1(med), f1(mx),
+                                                       f1(ratio) if ratio else "-"))
+        if lg.stall_blocks:
+            out.append("  the blocks' classes (%d blocks with a stall line, %d stalls, %d of them "
+                       "hangs): %s" % (lg.stall_blocks, lg.stall_total, lg.stall_hangs,
+                                      ", ".join("%s %d" % (k, v) for k, v in
+                                                sorted(lg.stall_classes.items(),
+                                                       key=lambda kv: -kv[1]) if v) or "none"))
+    return out
+
+
+def section_gameplay(logs):
+    out = ["== 7. gameplay (the `game:` journal and the `gameplay:` values lines)"]
+    for lg in logs:
+        if not lg.game:
+            out.append("%s: not found: no `game:` or `gameplay:` lines" % lg.name)
+            continue
+        out.append("%s: %d lines" % (lg.name, lg.game_n))
+        for kind in sorted(lg.game, key=lambda k: (-lg.game[k][0], k)):
+            n, last = lg.game[kind]
+            out.append("  %s: %d" % (kind, n))
+            for ln, text in last[-3:]:
+                out.append("    line %d: %s" % (ln, short(text, 200)))
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
+    ap.add_argument("--form-disc", help="the issue form's disc (pal, ntsc, jpn, kor, cn, or a serial)")
+    ap.add_argument("--form-version", help="the issue form's version (v0.11.16)")
+    ap.add_argument("--form-platform", help="the issue form's platform (windows, linux, macos, "
+                    "android, ios, steam deck)")
+    ap.add_argument("--form-gpu", help="the issue form's GPU (words the GPU's name must hold)")
+    ap.add_argument("--all-blocks", action="store_true", help="every 10 s block in the rate table")
+    ap.add_argument("--bucket", type=int, default=4, help="the triangle bucket in thousands (4)")
+    args = ap.parse_args(argv)
+    if args.bucket < 1:
+        ap.error("--bucket must be 1 or more")
+    try:
+        r = read_report(args.report)
+    except (OSError, zipfile.BadZipFile) as e:
+        print("report_read: cannot read %s: %s" % (args.report, e))
+        return 2
+    logs = [Log(n, r.files[n]) for n in run_logs(r)]
+    out = ["report_read: %s" % os.path.basename(os.path.normpath(args.report)),
+           "files: %s" % (", ".join(sorted(r.files)) or "none")]
+    sections = [
+        ("identity", lambda: section_identity(r, logs, args)),
+        ("ends", lambda: section_ends(r, logs)),
+        ("load", lambda: section_load(logs, args.bucket)),
+        ("rate", lambda: section_rate(logs, args.all_blocks)),
+        ("stages", lambda: section_stages(logs)),
+        ("stalls", lambda: section_stalls(logs)),
+        ("gameplay", lambda: section_gameplay(logs)),
+    ]
+    for name, fn in sections:
+        try:
+            out.extend(fn())
+        except Exception as e:  # a section's failure must not hide the others
+            out.append("== %s: could not be read from this input (%s: %s)" % (name,
+                                                                             type(e).__name__, e))
+    sys.stdout.write("\n".join(out) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
