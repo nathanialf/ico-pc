@@ -201,7 +201,10 @@ int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize)
         }
         const char e = mark[n];
         if (e == ' ') {
-            snprintf(ver, verSize, "%.*s", (int)strcspn(mark + n + 1, " \r\n"), mark + n + 1);
+            /* the rest of the line: the version is "v0.11.16 (commit ...)"
+               (main_host.c); before v0.11.17 only its first word was read,
+               so no same-version block ever held (issue 179) */
+            snprintf(ver, verSize, "%.*s", (int)strcspn(mark + n + 1, "\r\n"), mark + n + 1);
             return kStage[i].stage;
         }
         if (e == '\0' || e == '\r' || e == '\n') {
@@ -209,6 +212,17 @@ int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize)
         }
     }
     return VU_ZERO_STAGE_UNREAD;
+}
+
+int vu_zero_mark_same_version(const char *markVersion, const char *version)
+{
+    const char *a = markVersion != NULL ? markVersion : "";
+    const char *b = version != NULL ? version : "";
+    size_t i = 0;
+    while (i < VU_ZERO_MARK_VERSION_CHARS && a[i] != '\0' && a[i] == b[i]) {
+        i++;
+    }
+    return i == VU_ZERO_MARK_VERSION_CHARS || (a[i] == '\0' && b[i] == '\0');
 }
 
 void vu_zero_mark_decide(const char *mark, int endKind, const char *endWords, const char *version,
@@ -260,7 +274,7 @@ void vu_zero_mark_decide_beside(const char *mark, int endKind, const char *endWo
                  "the previous run: zero-area cull: %s: %s being tried then (%s): tried again",
                  what, vu_zero_mark_beside_who("the discard-free twins were"),
                  vu_zero_mark_beside_who(NULL) != NULL ? "its mark" : "their mark");
-    } else if (bad && strcmp(mv, v) == 0) {
+    } else if (bad && vu_zero_mark_same_version(mv, v)) {
         snprintf(out, outSize, "blocked %s", v);
         snprintf(line, lineSize,
                  "the previous run: zero-area cull: %s: off on this install until the version "

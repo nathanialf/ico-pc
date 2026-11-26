@@ -887,7 +887,11 @@ device loss, a GPU hang or the watchdog (a close from the recent apps list, Forc
 the system, an update, the app ending itself or no evidence do not); `failed` and `blocked`
 always. A block holds while
 the mark's version runs (`blocked <v>`, the renderer gets `ICO_VU_ZERO_BLOCK`), so an update
-clears it; the renderer also gets `ICO_VU_ZERO_MARK` (the path) and `ICO_VU_ZERO_VERSION`. Nothing
+clears it; `<v>` is the whole version the log's `ico_pc: version` line gives, its commit included
+(`v<x.y.z> (commit ...)`), read to the end of the mark's first line and compared on its first 63
+characters, what the renderer writes (`vu_zero_mark_same_version`; every mark below compares the
+same way; a version read only to its first space, as it once was, never matched, and no
+same-version block held); the renderer also gets `ICO_VU_ZERO_MARK` (the path) and `ICO_VU_ZERO_VERSION`. Nothing
 here touches the loss ladder. One line where there was a mark: `ico_pc: the previous run:
 zero-area cull: was being tried when it ended (no end written and no record from Android): off on
 this install until the version changes (blocked <version>)`, `... was on, its first pictures being

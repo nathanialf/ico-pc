@@ -296,12 +296,13 @@ static const RhiDeviceSetting kMaliG52[] = {
      "v0.11.16", "a G52 log with it on"},
 #else
     {RHI_DC_COMPACTION_DEFAULT, 0, "the index compaction off by default",
-     "off by default on the Mali-G52: it blacked out the picture there in v0.11.6 (issue 179; "
-     "RD_VU_COMPACT_ARM_DEFAULT 0)",
+     "off by default on the Mali-G52: it blacked out the picture there in v0.11.6 and lost the "
+     "graphics device in v0.11.16 (issue 179; RD_VU_COMPACT_ARM_DEFAULT 0)",
      "issue 179",
      "the moto g24 power's v0.11.6 pictures black from the first 3D picture on "
-     "(v0117/evidence/179)",
-     "v0.11.7", "the cause found, or a G52 log of complete pictures with it on"},
+     "(v0117/evidence/179), its v0.11.16 start lost in the first self-test replay after the "
+     "compaction's own test (v01117/evidence/179)",
+     "v0.11.17", "the cause found on a Mali-G52 the project can run"},
 #endif
 };
 

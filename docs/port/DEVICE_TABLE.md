@@ -541,7 +541,7 @@ Matches vendor 0x13B5, not MoltenVK, a device name with "Mali-G52": vendor 0x13B
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
 | `COMPACTION_CLASS` | g52 | the index compaction's Mali-G52 class | issue 179 | v0.11.6 | commit 67dedc5d5 | never: a class |
-| `COMPACTION_DEFAULT` | yes | the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes ("RD_VU_COMPACT_ARM_DEFAULT 1") | issue 179 | v0.11.16 | v0.11.6's black pictures with the lists the GPU wrote (v0117/evidence/179); the CPU's lists draw as without it if a list is read early or a store is lost | a G52 log with it on |
+| `COMPACTION_DEFAULT` | no | the index compaction off by default ("off by default on the Mali-G52: it blacked out the picture there in v0.11.6 and lost the graphics device in v0.11.16 (issue 179; RD_VU_COMPACT_ARM_DEFAULT 0)") | issue 179 | v0.11.17 | the moto g24 power's v0.11.6 pictures black from the first 3D picture on (v0117/evidence/179), its v0.11.16 start lost in the first self-test replay after the compaction's own test (v01117/evidence/179) | the cause found on a Mali-G52 the project can run |
 
 #### `powervr`
 

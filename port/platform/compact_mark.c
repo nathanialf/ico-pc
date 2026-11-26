@@ -74,7 +74,7 @@ void compact_mark_decide(const char *mark, int endKind, const char *endWords, co
         const char *who = besideWho != NULL ? besideWho : "another attempt was";
         snprintf(line, lineSize, "%s%s: %s being tried then (%s): tried again", kHead, what, who,
                  strstr(who, " were") != NULL ? "their mark" : "its mark");
-    } else if (bad && strcmp(mv, v) == 0) {
+    } else if (bad && vu_zero_mark_same_version(mv, v)) {
         snprintf(out, outSize, "blocked %s", v);
         snprintf(line, lineSize, "%s%s: off on this install until the version changes (blocked %s)",
                  kHead, what, v);

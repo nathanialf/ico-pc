@@ -319,10 +319,21 @@ int rd_vu_cmp_class(const char *name, uint32_t vendor, bool moltenvk, bool dxt, 
 
 /* the class defaults, from the device table's rows (their values are
    RD_VU_COMPACT_ARM_DEFAULT and RD_VU_COMPACT_DEFAULT, rhi_device_table.h) */
-static int armDefault(void)
+static int armRow(void)
 {
     return (int)rhi_device_table_row_value("mali-g52", RHI_DC_COMPACTION_DEFAULT,
                                            RD_VU_COMPACT_ARM_DEFAULT);
+}
+
+/* ICO_RD_VU_COMPACT_ARM=form (the tests only, no setting): the Mali-G52's
+   class with its default taken as on, so the tests still run the class's
+   form and its own start-up test while the row says off (0 since v0.11.17,
+   issue 179) */
+static bool s_armForm;
+
+static int armDefault(void)
+{
+    return s_armForm ? 1 : armRow();
 }
 
 static int dxtDefault(void)
@@ -338,7 +349,7 @@ static struct {
     int cls;           /* ICO_ATT_CMP_*: the device's class */
     uint32_t vendor;   /* RhiLimits.vendorId, for the line */
     char name[96];     /* the Vulkan device name, for the line */
-    bool armByTests;   /* ICO_RD_VU_COMPACT_ARM=1: the Mali-G52's class on this device */
+    bool armByTests;   /* ICO_RD_VU_COMPACT_ARM=1 or form: the Mali-G52's class on this device */
     bool on;           /* to be tried at the start (the keep stage made) */
     bool runs;         /* the decider's verdict (on outside the self-test's replays) */
     bool refused;      /* the self-test refused it for the run */
@@ -382,7 +393,7 @@ static struct {
     RdVuCmpCounts run;  /* the run's (the tool's) */
     uint32_t lastLeftOut;
     bool ever; /* a copy was recorded this run */
-    char why[200];
+    char why[256];
 } s_cmp;
 
 static void blockLock(void)
@@ -464,9 +475,12 @@ static void startLine(const char *what)
     char cls[256];
     if (s_cmp.cls == ICO_ATT_CMP_G52) {
         snprintf(cls, sizeof cls,
-                 "the Mali-G52 (%s, vendor 0x%04X%s): RD_VU_COMPACT_ARM_DEFAULT %d", s_cmp.name,
-                 (unsigned)s_cmp.vendor, s_cmp.armByTests ? ", ICO_RD_VU_COMPACT_ARM=1" : "",
-                 armDefault());
+                 "the Mali-G52 (%s, vendor 0x%04X%s): RD_VU_COMPACT_ARM_DEFAULT %d%s", s_cmp.name,
+                 (unsigned)s_cmp.vendor,
+                 s_armForm          ? ", ICO_RD_VU_COMPACT_ARM=form"
+                 : s_cmp.armByTests ? ", ICO_RD_VU_COMPACT_ARM=1"
+                                    : "",
+                 armRow(), s_armForm ? " (taken as 1 by the tests' form switch)" : "");
     } else if (s_cmp.cls == ICO_ATT_CMP_DXT) {
         snprintf(cls, sizeof cls, "the PowerVR D-Series DXT-48-1536 (%s): RD_VU_COMPACT_DEFAULT %d",
                  s_cmp.name, dxtDefault());
@@ -500,7 +514,8 @@ void rd__vu_compact_init(const RhiLimits *lim)
        any device; the PowerVR D-Series DXT-48-1536 by the device table's
        row powervr-dxt-48-1536 */
     const char *armEnv = getenv("ICO_RD_VU_COMPACT_ARM");
-    s_cmp.armByTests = armEnv != NULL && strcmp(armEnv, "1") == 0;
+    s_armForm = armEnv != NULL && strcmp(armEnv, "form") == 0;
+    s_cmp.armByTests = armEnv != NULL && (strcmp(armEnv, "1") == 0 || s_armForm);
     s_cmp.vendor = lim != NULL ? lim->vendorId : 0u;
     const char *name = lim != NULL ? rhi_adapter_name() : NULL;
     snprintf(s_cmp.name, sizeof s_cmp.name, "%s", name != NULL ? name : "no device name");
@@ -676,10 +691,20 @@ void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, ui
     /* v0.11.6's sign on the Mali-G52 with it on: off for the run from the
        next picture, the install's mark failed (this version leaves it
        off), the record made again without the plane */
+    /* inside another attempt's start-up self-test (issue 179: v0.11.16's
+       replay 28 was the discard-free twins' first with them, said "in
+       play"): that test's name, so the line says whose replay it was */
+    const char *test = rd__attempt_selftest_name();
+    char where[96];
+    if (test != NULL) {
+        snprintf(where, sizeof where, "in %.60s start-up self-test", test);
+    } else {
+        snprintf(where, sizeof where, "in play");
+    }
     snprintf(s_cmp.why, sizeof(s_cmp.why),
-             "in play: replay %u, frame %u, %u of its recorded stamps unwritten after its work was "
+             "%s: replay %u, frame %u, %u of its recorded stamps unwritten after its work was "
              "signalled finished",
-             (unsigned)replay, (unsigned)frame, missing);
+             where, (unsigned)replay, (unsigned)frame, missing);
     s_cmp.refused = true;
     s_cmp.selftest = ICO_ATT_CMP_ST_PLAY_REFUSED;
     s_cmp.runs = false;

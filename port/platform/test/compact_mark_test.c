@@ -24,7 +24,11 @@
  *           own step after it then blocks nothing of the compaction's; a
  *           lost device while its own test was trying with the four others
  *           counting or on: the five steps in diag_host.c's order, it
- *           blocked, none of them (each line names it)
+ *           blocked, none of them (each line names it); issue 179's
+ *           install after v0.11.16's first start (its five marks with the
+ *           version and commit as written, "clean, after: graphics device
+ *           lost"): each blocked for v0.11.16, still at its next start,
+ *           each tried again and removed at v0.11.17's
  * argv[1]: a folder the test may write in (a folder of its own).
  */
 #include <stdio.h>
@@ -324,6 +328,67 @@ static void step(const char *dir)
     (void)ico_remove(nd);
     (void)ico_remove(fp);
     (void)ico_remove(op);
+
+    /* issue 179's install after v0.11.16's first start (its report's five
+       marks, word for word, and its end "clean, after: graphics device
+       lost"), the version as main_host.c writes it: the same version keeps
+       every one of them off (before v0.11.17 the mark's version was read to
+       its first space, never matched, and each was "tried again" and
+       removed: the compaction was tried and lost the device again at every
+       other start); the next version tries every one again and removes the
+       files */
+    {
+        static const char kV16[] = "v0.11.16 (commit v0.11.15-68-g7164bbdf4e)";
+        static const char kV17[] = "v0.11.17 (commit v0.11.16-40-gcda1a94df0)";
+        const char *const files[5] = {mark, zero, nd, fp, op};
+        static const char *const texts[5] = {"failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n",
+                                             "counting v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n",
+                                             "failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n",
+                                             "failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n",
+                                             "failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n"};
+        for (int i = 0; i < 5; i++) {
+            writeText(files[i], texts[i]);
+        }
+        prevRun(prev, "clean, after: graphics device lost");
+        s_lines[0] = '\0';
+        CHECK(compact_mark_step(act, kV16, -1, 0, logLine) == 1);
+        CHECK(vu_zero_mark_step(act, kV16, -1, 0, logLine) == 1);
+        CHECK(nodiscard_mark_step(act, kV16, -1, 0, logLine) == 1);
+        CHECK(fastps_mark_step(act, kV16, -1, 0, logLine) == 1);
+        CHECK(onepass_mark_step(act, kV16, -1, 0, logLine) == 1);
+        for (int i = 0; i < 5; i++) {
+            readText(files[i], got, sizeof got);
+            CHECK(strcmp(got, "blocked v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n") == 0);
+        }
+        CHECK(strstr(s_lines, "this is v0.11.16") == NULL);
+        CHECK(strstr(s_lines, "index compaction: was refused by its own start-up test (the lists "
+                              "read back, the pictures or the stamps) or turned off in play by a "
+                              "picture whose stamps came back unwritten: off on this install "
+                              "until the version changes (blocked v0.11.16 (commit "
+                              "v0.11.15-68-g7164bbdf4e))") != NULL);
+        CHECK(blockSet());
+        /* the next start of the same version: still off */
+        prevRun(prev, "clean");
+        CHECK(compact_mark_step(act, kV16, -1, 0, logLine) == 1);
+        /* v0.11.17's first start: each tried again, every file removed */
+        s_lines[0] = '\0';
+        CHECK(compact_mark_step(act, kV17, -1, 0, logLine) == 0);
+        CHECK(!blockSet());
+        CHECK(vu_zero_mark_step(act, kV17, -1, 0, logLine) == 0);
+        CHECK(nodiscard_mark_step(act, kV17, -1, 0, logLine) == 0);
+        CHECK(fastps_mark_step(act, kV17, -1, 0, logLine) == 0);
+        CHECK(onepass_mark_step(act, kV17, -1, 0, logLine) == 0);
+        for (int i = 0; i < 5; i++) {
+            readText(files[i], got, sizeof got);
+            CHECK(got[0] == '\0');
+        }
+        CHECK(strstr(s_lines, "index compaction: kept off by its mark in v0.11.16 (commit "
+                              "v0.11.15-68-g7164bbdf4e), this is v0.11.17 (commit "
+                              "v0.11.16-40-gcda1a94df0): tried again") != NULL);
+        if (fails) {
+            printf("%s", s_lines);
+        }
+    }
 }
 
 int main(int argc, char **argv)

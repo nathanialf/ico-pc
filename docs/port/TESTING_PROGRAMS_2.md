@@ -312,7 +312,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   stage against every end, printed (`trying` blocks all but a clean close, `counting` and `on` only
   a crash, an ANR, a signal other than SIGKILL, a device loss, a GPU hang or the watchdog, `failed` and `blocked`
   always); the marks with versions (a block for the version in the mark, never the next; a mark
-  without one the running version's; a text not known taken as `trying`). Then the start's step on
+  without one the running version's; a text not known taken as `trying`); a release's version
+  with its commit (`v<x.y.z> (commit ...)`) read whole from the mark and compared whole (on the
+  first 63 characters, as the renderer writes them): a block for it, its line, an update clearing
+  it. Then the start's step on
   files in the build folder: closed from the recent apps list while counting: not blocked, the
   mark removed, no block exported; a crash while counting: `blocked <version>`, kept at that
   version's next start, removed at a later version's; no evidence while trying: blocked, while counting:
@@ -331,7 +334,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the cull's step after it leaving its file alone; the same with the one-pass blend's mark and the
   rate card's file; a leanvs-mark.txt not read; the crash with nothing else trying: blocked; a lost
   device while its own test was trying and the four others counting or on: the five steps in
-  diag_host.c's order, it blocked and none of them, each of their lines naming it. CPU only.
+  diag_host.c's order, it blocked and none of them, each of their lines naming it; issue 179's
+  install after its first start (the five marks as written, with the release's version and commit,
+  the end `clean, after: graphics device lost`): each blocked for that version and still at its
+  next start, each tried again and its file removed at the next version's. CPU only.
 - `fastps_mark_test.c` (`fastps_mark`): the fast pixel build's mark on the install
   (`port/platform/fastps_mark.c`, the cull's stages and table with its own file and words): every
   stage at a crash blocked for the version in the mark and tried again by the next version, the

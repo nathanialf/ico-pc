@@ -747,7 +747,8 @@ int ico_attempt_decide_compaction(int compute, const char *notWhy, int cls, int 
         st = ICO_ATT_OFF_DEFAULT;
         why = cls == ICO_ATT_CMP_G52
                   ? "off by default on the Mali-G52: it blacked out the picture there in v0.11.6 "
-                    "(issue 179; RD_VU_COMPACT_ARM_DEFAULT 0)"
+                    "and lost the graphics device in v0.11.16 (issue 179; "
+                    "RD_VU_COMPACT_ARM_DEFAULT 0)"
                   : "off by default on the PowerVR D-Series DXT-48-1536 "
                     "(RD_VU_COMPACT_DEFAULT 0)";
     } else if (selftest < 0 && env != 1) {

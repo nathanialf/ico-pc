@@ -112,8 +112,18 @@ int vu_zero_mark_blocks_beside(int stage, int endKind, int otherStage);
 /* the end's words ("a crash", "Android: closed from the recent apps list or
    with Force stop (REASON_USER_REQUESTED)") */
 void vu_zero_mark_end_words(int endKind, int exitReason, int exitStatus, char *out, size_t size);
-/* the mark's stage (VU_ZERO_STAGE_*) and version (into ver; "" none) */
+/* the mark's stage (VU_ZERO_STAGE_*) and version (into ver; "" none): the
+   rest of the mark's first line after the stage word ("v0.11.16 (commit
+   v0.11.15-68-g7164bbdf4e)", the version main_host.c logs) */
 int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize);
+/* the characters of a version a mark keeps: the renderer writes at most
+   this many (its 64-byte buffers), the parsers read at most this many */
+#define VU_ZERO_MARK_VERSION_CHARS 63
+/* 1 when a mark's version (vu_zero_mark_parse) is the running version: the
+   same text, compared on the first VU_ZERO_MARK_VERSION_CHARS characters
+   (the five marks' same-version block; before v0.11.17 a mark's version was
+   cut at its first space and never matched, issue 179) */
+int vu_zero_mark_same_version(const char *markVersion, const char *version);
 
 /* The decision (pure): the mark's text (NULL none), the end's kind and its
    words, this version: the new mark's text into out ("" removes the file),
