@@ -698,6 +698,9 @@ def fr_setup(ws, n):
         nst, e = fr_sp_step(w, st, fp)
         if e:
             return e, j
+        wr = a64_writes_v3(w)
+        if nst < st or ((wr >> 29) & 1 and (w & 0xFFC003FF) != 0x910003FD):
+            break  # sp moved up or x29 written: the epilogue of a function with no call before it
         setup = nst != st
         for reg, isd, off in fr_sp_stores(w, st):
             if off <= 0:
@@ -715,11 +718,8 @@ def fr_setup(ws, n):
                 r29, setup = off, True
             elif reg == 30 and r30 is None:
                 r30, setup = off, True
-        wr = a64_writes_v3(w)
         if (w & 0xFFC003FF) == 0x910003FD:  # ADD x29, sp, #imm
             fp, setup = st - ((w >> 10) & 0xFFF), True
-        elif (wr >> 29) & 1:
-            return FR_FP, j
         written |= (wr >> 19) & 0x3FF
         if setup:
             end = j + 1
@@ -1065,6 +1065,54 @@ def fr_reads_above(fn, at, fr=None):
     return any(-c < at + 8 and at < -c + wd for c, wd in reads)
 
 
+def fr_slot_stored(fn, off):
+    """1 when a word of the function after its setup may store into the frame word at CFA - off: a
+    store through sp or x29 at a known offset covering it, or any other access through sp or x29
+    (its offset not known): what its callees may then read as their stack arguments"""
+    ws, s, st = fn.ws, fn.su, fn.state
+    for j in range(fn.n):
+        if st[j] is None or j in s["is_setup"]:
+            continue
+        m = fr_mem(ws[j])
+        if m is None:
+            continue
+        rn = (ws[j] >> 5) & 31
+        if not isinstance(m, dict):
+            if rn in (29, 31):
+                return True
+            continue
+        if m["load"] or m["rn"] not in (29, 31):
+            continue
+        c0 = (st[j] if m["rn"] == 31 else s["fp"]) - m["off"]
+        if c0 - m["width"] < off and off - 8 < c0:
+            return True
+    return False
+
+
+def fr_tails(fn):
+    """the function's tail calls (reached, with its frame popped): [(word, kind, disp)], kind 1 a
+    B, B.cond, CBZ or TBZ out of it (disp: its target's offset from the word, in words), 2 a BR
+    (its target not known)"""
+    ws, n, out = fn.ws, fn.n, []
+    for j in range(n):
+        if fn.state is None or fn.state[j] != 0:
+            continue
+        w = ws[j]
+        d = None
+        if (w & 0xFC000000) == 0x14000000:
+            d = sext(w & 0x3FFFFFF, 26)
+        elif (w & 0xFF000000) == 0x54000000 or (w & 0x7E000000) == 0x34000000:
+            d = sext((w >> 5) & 0x7FFFF, 19)
+        elif (w & 0x7E000000) == 0x36000000:
+            d = sext((w >> 5) & 0x3FFF, 14)
+        elif (w & 0xFE000000) == 0xD6000000 and ((w >> 21) & 7) == 0:
+            out.append((j, 2, 0))
+            continue
+        if d is not None and not 0 <= j + d < n:
+            out.append((j, 1, d))
+    return out
+
+
 def fr_slot_dead(fn, off, fr=None):
     """1 when the frame word at CFA - off is one no instruction can read: the frame's address
     never leaves the function and no load through sp or x29 covers its 8 bytes"""
@@ -1122,7 +1170,7 @@ def read_corpus(path):
             rel.append((t[0], int(t[1], 16), int(t[2], 16), int(t[3], 16)))
         elif t[0] in ("carried", "carriedout"):
             rel.append((t[0], t[1], int(t[2]), int(t[3])))
-        elif t[0] in ("frame", "sources", "dead", "above"):
+        elif t[0] in ("frame", "sources", "dead", "above", "stored", "tails"):
             rel.append((t[0], t[1], [int(x, 16) if ":" not in x else x for x in t[2:]], None))
         else:
             raise ValueError("code_hash_a64: corpus line %r" % line)
@@ -1145,6 +1193,11 @@ def corpus_frame_line(kind, name, fn, args):
     off = args[0]
     if kind == "above":
         return [off, int(fr_reads_above(fn, off))]
+    if kind == "stored":
+        return [off, int(fr_slot_stored(fn, off))]
+    if kind == "tails":
+        t = fr_tails(fn)
+        return [len(t)] + ["%x:%x:%x" % (j, k, d & 0xFFFFFFFF) for j, k, d in t]
     return [off, int(fr_slot_dead(fn, off))]
 
 
@@ -1164,7 +1217,7 @@ def check_corpus(path):
             fns[name] = FrFn(unpatch(ws, addr, corpus_text(stubs))[0])
         return fns[name]
     for kind, x, y, r in rel:
-        if kind in ("frame", "sources", "dead", "above"):
+        if kind in ("frame", "sources", "dead", "above", "stored", "tails"):
             got_r = corpus_frame_line(kind, x, frfn(x), y)
             if got_r != y:
                 bad.append("corpus: %s %s: %s, the file says %s" % (kind, x, got_r, y))

@@ -206,9 +206,12 @@ UNJUDGED = 0xFFFF         # state_legacy.h ICO_LEGACY_UNJUDGED
 
 
 def unit_has_cold(ws, a, e, units, starts):
-    """state_xbuild.c unit_has_cold: the unit at [a, e) branches (B, B.cond, CBZ, TBZ) into another
-    unit whose name holds ".cold" (GCC's cold parts; none in clang's Android builds)"""
+    """state_xbuild.c unit_has_cold: the unit at [a, e) is a ".cold" unit or branches (B, B.cond,
+    CBZ, TBZ) into one (GCC's cold parts; none in clang's Android builds)"""
     sx = code_hash_a64.sext
+    i = bisect.bisect_right(starts, a) - 1
+    if i >= 0 and units[i][0] == a and ".cold" in units[i][2]:
+        return True  # a cold part itself: it branches back into its function
     for k, w in enumerate(ws):
         if w & 0xFC000000 == 0x14000000:
             d = sx(w & 0x3FFFFFF, 26)

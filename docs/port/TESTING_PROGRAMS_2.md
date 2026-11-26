@@ -219,9 +219,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   frame 0 reads after its wait: refused (the review's false accept); x26 from an ADRP the
   record names for no page: refused; from one it names only for another page of the fiber:
   passed over; from two named ADRPs that make two pages here: refused; the page a variable's
-  address too, apart here: refused; a state not Android's: not tried (`test_page_place`). A
+  address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
+  frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
+  that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
+  register, or through a PLT entry to an import: refused; through a PLT entry to a function
+  that reads nothing there: left (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
-  producer; the same branch to another function (a tail call): not (`test_page_cold`). The
+  producer; the same branch to another function (a tail call): not; the cold part's own ADRP
+  into x19: a producer too (`test_page_cold`). The
   owner's forward-bytes word of a state not Android's: not placed (`test_window_page`).
 
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
