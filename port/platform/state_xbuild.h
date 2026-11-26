@@ -144,10 +144,9 @@
  * ADD of an offset, a frame address, any other write) refuses.  32-bit
  * writes are passed over (the word is above 4 GB).  The place resolves to
  * its candidates' one page here, or refuses when they make two.  A stack
- * word below frame 0's sp, or one of a frame whose address never leaves
- * it and that no load reads (state_frames.h ico_frames_slot_dead), is
- * left as it is; any other place refuses (a frame record, a local or
- * spill of a frame that may read it, d8-d15 or another word of the control
+ * word below frame 0's sp is left as it is (no frame's); any other place
+ * refuses (a frame record, any other word of a frame: a local, a spill,
+ * padding or an outgoing argument, d8-d15 or another word of the control
  * page).  A word that is also an ordinary address must get the same at
  * every place.  Every place resolved, the word is set place by place at
  * the restore (state_reloc.h IcoStatePlace) and the same value at any

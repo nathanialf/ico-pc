@@ -65,25 +65,8 @@
  * an offset, a frame address, anything else).  A call does not write
  * x19-x28.
  *
- * A dead frame word (ico_frames_slot_dead): no instruction of the
- * function can read it (what other functions may read is the form's:
- * state_xbuild.c asks slot_dead and ico_frames_quiet_after).  Its frame's
- * address never leaves the function's own loads and stores through sp and
- * x29: a register made from sp or x29 (MOV, ADD/SUB #imm), or loaded from
- * the frame record's x29 slot (the caller's frame pointer), may only be
- * compared (CMP, CMN, TST, CCMP) or copied, never stored, used as a base,
- * handed to a call in any of x0-x28 (a callee may read every register it
- * is handed, not only its arguments), to a branch out or a return in
- * x0-x8, or read otherwise; and no load through sp or x29 at a known
- * offset covers its 8 bytes, and none at an unknown one exists.  Its
- * callers hold no pointer to it either (C has none to a callee's frame).
- * A branch that leaves the function with its frame set (a cold part that
- * comes back: no path through it would be seen) is refused (ICO_FR_OUT),
- * and so is a write of x29 after the setup other than its reload from the
- * record's slot (ICO_FR_FP).
- *
  * tools/code_hash_a64.py has the function analysis in Python (FrFn,
- * fr_sources, fr_slot_dead); the corpus' frame, sources and dead lines
+ * fr_sources); the corpus' frame and sources lines
  * keep the two alike (code_hash_corpus_test).
  */
 #ifndef ICO_PLATFORM_STATE_FRAMES_H
@@ -151,10 +134,6 @@ typedef struct IcoFrameFn {
     uint8_t *is_setup;        /* per word: a word of the setup */
     uint32_t *succ_at, *succ; /* successors: succ[succ_at[j] .. succ_at[j + 1]) */
     uint32_t *pred_at, *pred;
-    /* ico_frames_slot_dead's facts, made on its first call */
-    int reads_made, escapes, every;
-    size_t n_reads;
-    int32_t *reads; /* pairs: CFA - first byte, width */
 } IcoFrameFn;
 
 /* 0, or -1 (no memory, f->err ICO_FR_NOMEM); the verdict is f->err. */
@@ -179,68 +158,6 @@ typedef struct IcoRegSrc {
    xzr). */
 int ico_frames_reg_sources(const IcoFrameFn *f, size_t k, unsigned reg, IcoRegSrc *out, size_t cap,
                            unsigned *excluded);
-
-/* The form a function must have for a word of its frame, or of its caller's
-   frame, to be left as it was (state_xbuild.c): from word k + 1 (its paused
-   call's return) on, every word it can reach is one of these, checked word
-   by word, the first other one refusing:
-     1. NOP or BTI;
-     2. a B, B.cond, CBZ or TBZ to a word inside the function;
-     3. RET, with sp back at the CFA and x29 and x30 reloaded from the
-        frame record on every path to it (so the caller resumes with the sp,
-        x29 and return address it paused with);
-     4. a load or store with an immediate offset through sp, or through x29
-        (never after x29's reload: ico_frames_fn_init refuses that), whose
-        bytes lie inside the frame as it is set at that word (between sp and
-        the CFA), moving sp only up (an epilogue's pop);
-     5. data processing (immediate, register, SIMD and floating point) that
-        neither reads nor writes sp or x29, or an ADD/SUB of sp from sp or
-        x29 that moves sp up (the epilogue);
-   and the function's frame address never leaves it (no register made from
-   sp or x29, or loaded from its frame record's x29, is stored, passed or
-   used as a base; no access of its frame at an offset not known).
-   Everything else refuses: a call (BL, BLR), a branch out of the function
-   (a tail call), BR, an exception or system word, a PAC hint, an
-   exclusive, ordered or atomic access, an access of the stack outside the
-   frame, and any load or store through a register other than sp and x29
-   (whatever that register holds: a frame pointer loaded from a record, a
-   frame address kept in x19-x28 by a caller, minicoro's x10, which holds
-   the stack pointer after the switch, or a pointer read from memory that
-   an earlier function may have made from its own frame).  So once resumed
-   the function runs only its own code and touches memory only inside its
-   own frame.  1 when it has the form (*at 0), 0 (*at the first word that
-   is not), -1 no memory.  tools/code_hash_a64.py fr_quiet_after. */
-int ico_frames_quiet_after(IcoFrameFn *f, size_t k, size_t *at);
-
-/* the frame word at CFA - off is dead (above): 1, 0, or -1 (no memory).
-   Only the function's own reads: its callee's are ico_frames_reads_above's. */
-int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off);
-
-/* the function may read the 8 bytes at CFA + at (at >= 0: its caller's
-   frame, where AAPCS64 passes the arguments after the eighth and large
-   by-value ones, and Apple every variadic one): 1 when its frame's address
-   leaves it, a load of its frame lies at an offset not known, or a load
-   through sp or x29 covers them; 0; -1 (no memory) */
-int ico_frames_reads_above(IcoFrameFn *f, uint32_t at);
-
-/* a word of the function after its setup may store into the frame word at
-   CFA - off: a store through sp or x29 at a known offset covering it, or any
-   other access through sp or x29 (its offset not known): 1, else 0 (also
-   0 for a function that cannot be followed: ask f->err first).  What its
-   callees may read as their stack arguments. */
-int ico_frames_slot_stored(const IcoFrameFn *f, uint32_t off);
-
-/* a tail call of the function: a reached branch out of it with its frame
-   popped (sp at its CFA) */
-typedef struct IcoFrameTail {
-    uint32_t at;  /* the word */
-    uint8_t kind; /* 1: B, B.cond, CBZ or TBZ out of it; 2: BR (target not known) */
-    int32_t disp; /* kind 1: the target's offset from the word, in words */
-} IcoFrameTail;
-
-/* the function's tail calls in word order: their count (at most cap
-   written), -1 when it cannot be followed */
-int ico_frames_tail_calls(const IcoFrameFn *f, IcoFrameTail *out, size_t cap);
 
 /* --- unwinding ---------------------------------------------------------------- */
 
