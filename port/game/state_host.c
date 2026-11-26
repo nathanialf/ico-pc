@@ -4350,7 +4350,7 @@ static void perform_load(int slot)
 #endif
     ico_audio_unlock();
     ico_audio_host_flush();
-    (void)ico_audio_gain_reapply();
+    (void)ico_audio_gain_loaded();
     /* the cut: the presenter does not blend the old picture into the
        restored one (now and at the next poll, when the first restored frame
        is the one being recorded) */

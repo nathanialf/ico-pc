@@ -608,7 +608,11 @@ comment):
   `stream_voice_last` on the discs that have them; the North American disc and the 2001
   previews have none).
 - The voice bank is the effect bank whose header file is `com_v.hd` (`sound/ICO_SE/com_v.hd`, a
-  common bank of `COMMON.DF`, the music gallery's Voice group). `port/game/voice_bank_live.c`
+  common bank of `COMMON.DF`, the music gallery's Voice group). On every disc it holds Ico's
+  `bvo_` rows (breaths, falls, damage, effort, sword swings, and his calls to Yorda,
+  `bvo_call_far1-8` and `bvo_call_nea1-8`) and Yorda's `gvo_` rows (breaths, gasps, cries when
+  she is held or falls, damage, effort) and nothing else. No row on any disc is a call or an
+  answer of Yorda's; her only speech in play is the hint voice. `port/game/voice_bank_live.c`
   finds every `seFile` row naming that file in the running disc's table (no row number in the
   code), and a vab is the bank's when one of those rows' effect bank entries in the sound data
   area (`soundDataAreaSearch`, bank 11) is open with that vab id. `_SgSeqSeVolume` passes the vab
@@ -625,17 +629,38 @@ comment):
   (`port/ui/settings.c`, `settings_audio.c`; `port/audio/audio_host.c` (`ico_audio_host_init`)).
   A film's sound is one stereo PCM track (the PSS files' one audio sub-stream,
   [FMV.md](FMV.md#the-pss-demuxer)), so any speech in it cannot be told from its music.
-- What the voice gain does not reach: a scene's ADPCM stream is one file of one to four
-  channels opened as music, so speech mixed into it (if a scene's stream carries any) follows
-  Music volume; and a voice the game plays from another effect bank than `com_v.hd` (a stage's
-  own bank) follows Effects volume.
+- What the voice gain does not reach:
+  - A cutscene's speech. A scene's sound is an ADPCM stream, a two-channel (stereo) file on
+    every disc (every `adpcmFile` row with a file is `channels = 2`), opened as music (streams
+    other than 101 to 104), and its subtitles are timed text that plays no sound. The speech is
+    mixed into that stereo track on the disc, so it follows Music volume and no gain can take it
+    apart from the music.
+  - The other characters' cries, which sit in a stage's own effect bank beside that stage's
+    other effects: the Queen's `qv_attack1-5` and `qv_damage1-6` (`st25a_b-g.hd`, with her
+    sword and barrier sounds) and `boss_damage_voice1-12` (`st13b_obj.hd`, with 14 other
+    effects of that room). They follow Effects volume. The voice test is by bank (the vab id is
+    all `_SgSeqSeVolume` has), so tagging them would move their banks' other effects too.
 - A gain change re-issues the cached volumes of the slots it covers, so it is heard at once
   (`ico_audio_set_gain`).
 
 Gains are 0.0 to 1.0, clamped (NaN as 0), stored in 1/4096 steps (`ICO_AUDIO_GAIN_ONE`); the
 scaling rounds the signed 15-bit level (`port/audio/mix_gain.c` (`ico_audio_gain_scale`)). The
-driver's init (0x1E) and reset forget the cache (`ico_audio_gain_forget`). The voice category
-comes after film in the enum, so the tags a save state holds keep their values.
+driver's init (0x1E) and reset forget the cache (`ico_audio_gain_forget`).
+
+Save states carry the tags (`mix_gain.tag`), the cache (`mix_gain.cache`) and whether the tags are
+set up (`mix_gain.ready`), at the sizes a build with three gains (music, effects, film) has:
+
+- A voice slot's tag is stored as effects, the category a three-gain build gives those sounds,
+  so every stored tag is none, music, effects or film. A three-gain build that loads the state
+  indexes its gains in range (the voices play at its Effects volume).
+- The voice mark is bit 1 of the slot's cache flag word, set only while the slot is cached (bit
+  0); a three-gain build reads that word only as zero or not zero.
+- After a load `ico_audio_gain_loaded` (`port/game/state_host.c`) marks the voice slots again
+  from that bit, makes a stored tag outside the categories (a later build's) effects, and
+  re-issues the cached volumes. A state from a three-gain build has no marks: its voices play at
+  the Effects volume until the game next sets their volume (their next key-on or re-level).
+- A tag outside the categories reads as effects everywhere (`slot_cat`), so it never indexes past
+  the gains.
 
 The voice bank's log lines, once per disc and once per run:
 

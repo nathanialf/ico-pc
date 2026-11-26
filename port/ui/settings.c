@@ -1980,7 +1980,7 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     case UI_OPT_MUSIC:
     case UI_OPT_EFFECTS:
     case UI_OPT_VOICE:
-        snprintf(buf, size, "%d %%", (int)(unit01(ui__gain_key(opt)) * 100.0 + 0.5));
+        snprintf(buf, size, "%d %%", (int)(unit01(ui__gain_read_key(opt)) * 100.0 + 0.5));
         return buf;
     case UI_OPT_OUTPUT: {
         /* Auto shows the game's mode in force */
@@ -2620,11 +2620,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
     case UI_OPT_MUSIC:
     case UI_OPT_EFFECTS:
     case UI_OPT_VOICE: {
-        const char *key = ui__gain_key(opt);
-        double v = stepTenth(unit01(key), dir);
-        ico_config_set_float(key, v);
+        double v = stepTenth(unit01(ui__gain_read_key(opt)), dir);
+        ico_config_set_float(ui__gain_key(opt), v);
         /* live: the voices' volumes are re-issued (mix_gain.h) */
-        ico_audio_set_gain(ui__gain_cat(opt), v);
+        ui__gain_set_live(opt, v);
         s_dirtyConfig = 1;
         break;
     }

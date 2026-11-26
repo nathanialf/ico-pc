@@ -3,15 +3,41 @@
  *
  * The Audio page's gain rows (settings_audio.h).  A row's key is read with
  * 1.0 when it is missing and written only when the player steps the row
- * (settings.c ui_settings_step), so a config without audio.voice keeps
- * Voice volume at 100 % and is not rewritten for it.
+ * (settings.c ui_settings_step).  A config without audio.voice (one from
+ * before the row) gives Voice volume its Effects volume, which those sounds
+ * followed until then, and is not rewritten for it: until the player steps
+ * Voice volume, an Effects step moves the voice gain too
+ * (host_config.c exports the same at start).
  */
 #include "settings_audio.h"
 
 #include <stddef.h>
 
+#include "config.h"
 #include "mix_gain.h"
 #include "settings.h"
+
+/* whether the config has no audio.voice, so Voice volume reads Effects' */
+static int voice_follows_effects(void)
+{
+    return ico_config_get_string("audio.voice", NULL) == NULL;
+}
+
+const char *ui__gain_read_key(int opt)
+{
+    if (opt == UI_OPT_VOICE && voice_follows_effects()) {
+        return "audio.effects";
+    }
+    return ui__gain_key(opt);
+}
+
+void ui__gain_set_live(int opt, double v)
+{
+    ico_audio_set_gain(ui__gain_cat(opt), v);
+    if (opt == UI_OPT_EFFECTS && voice_follows_effects()) {
+        ico_audio_set_gain(ICO_AUDIO_CAT_VOICE, v);
+    }
+}
 
 const char *ui__gain_key(int opt)
 {

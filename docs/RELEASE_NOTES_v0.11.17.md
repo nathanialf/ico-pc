@@ -8,7 +8,7 @@
 - On a computer, saving a picture for a bug report (or F12) also saves a copy of the game from about when you entered the room, so a problem can be tried again from there. Until then the game keeps it in memory only; phones and tablets keep none.
 - When the graphics stop or the game closes by itself, its files for a problem report now say more about what was being drawn, also during the checks the game makes as it starts.
 - On Android those files also hold the phone's log lines of the game itself from those moments, and the game's message says how to add the phone's own bug report.
-- Voice volume in Options > Audio, beside Music volume and Effects volume: it sets how loud Ico's and Yorda's voices are while you play, Ico calling her and Yorda calling and answering him and pointing the way included. It starts at 100 %. The pre-made movies and the voices that a cutscene plays with its music are not part of it.
+- Voice volume in Options > Audio, beside Music volume and Effects volume: it sets how loud Ico's calls to Yorda are, the breathing, cries and effort sounds of Ico and Yorda, and Yorda's voice when she points the way (the North American disc and the 2001 previews have no such voice). These sounds followed Effects volume until now, so if you played an earlier version Voice volume follows your Effects volume until you change it; otherwise it starts at 100 %. The speech in cutscenes is part of the scene's music on the disc and changes with Music volume, and the pre-made movies change only with the main Volume.
 
 ## Fixed
 

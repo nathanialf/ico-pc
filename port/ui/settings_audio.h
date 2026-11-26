@@ -13,5 +13,11 @@
 const char *ui__gain_key(int opt);
 /* ICO_AUDIO_CAT_MUSIC, _EFFECTS or _VOICE; -1 for another row */
 int ui__gain_cat(int opt);
+/* the key a row shows and steps from: Voice volume's is audio.effects while
+   the config has no audio.voice (a file from before the row) */
+const char *ui__gain_read_key(int opt);
+/* the row's gain set live to v; an Effects step also sets the voice gain
+   while the config has no audio.voice */
+void ui__gain_set_live(int opt, double v);
 
 #endif
