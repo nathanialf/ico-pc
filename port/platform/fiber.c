@@ -683,6 +683,11 @@ int ico_fiber_image_rewritten(const IcoFiberImage *img, size_t *off, size_t *n)
     return 0;
 }
 
+#if defined(__aarch64__)
+_Static_assert(sizeof(_mco_ctxbuf) == ICO_FIBER_IMAGE_REGS_BYTES,
+               "fiber.h's register area is minicoro's arm64 _mco_ctxbuf");
+#endif
+
 int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off)
 {
     *off = 0;
