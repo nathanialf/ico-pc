@@ -182,7 +182,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
   with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
   counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only copied and compared, the words no load reads are dead
-  and the one read back is not; with the frame's address handed to a call, none is, nor when a
+  and the one read back is not; the form for leaving a word (`test_form`): NOP, BTI, a B.cond
+  inside, loads and stores through sp inside the frame, accesses through other registers and
+  data processing kept; a load above the CFA through sp or x29, a read of sp or x29, BL, BLR, a
+  tail call, SVC, MRS, LDXR and an escaped frame refused at their words; a setup word storing no
+  save, an access through x29 after its reload, a call with the frame popped and an unreached
+  word refused by the analysis; with the frame's address handed to a call, none is, nor when a
   PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
   function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
@@ -232,8 +237,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
   frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
   that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
-  register, or through a PLT entry to an import: refused; through a PLT entry to a function
-  that reads nothing there: left (`test_page_place`). A
+  register, or through a PLT entry to an import, or to a function that reads nothing there:
+  refused (a tail call is outside the form); a setup word storing the page with the sp move, a
+  load through x29 after its reload, a call with the frame popped, a later call that reads the
+  word: refused (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The

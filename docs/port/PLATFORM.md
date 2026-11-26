@@ -1469,12 +1469,11 @@ that made it:
     `_mco_main` refuses (minicoro's starting registers hold no page); a 32-bit write is passed
     over (the word is above 4 GB); anything else refuses (a 64-bit load, a call's result, an
     argument, an ADD of an offset). The candidates must make one page. A stack word below frame
-    0's sp, or one of a frame whose address never leaves it, that its function neither loads
-    nor stores into after its setup (a word it stores is a stack argument its later callees may
-    read), and that neither its callee (frame i - 1) nor any function that callee tail-calls,
-    transitively, loads above its CFA (stack arguments; a tail call by register, through a PLT
-    entry to an import, or to no function of the program refuses; a PLT entry is followed
-    through its bound GOT word), is left as it is; a
+    0's sp is left as it is; a word of frame i that its function never loads is left only when
+    frames 0 to i all have, from their paused calls' returns on, the form `ico_frames_quiet_after`
+    checks word by word (state_frames.h: no call, no tail call, no access of the stack outside
+    their own frames, their frames' addresses never leaving them, nothing the form does not name),
+    and refused otherwise; a
     branch out of a function with its frame set (a cold part) and a write of x29 after the setup
     other than its reload from the record refuse the frame; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
     word of the control page refuse. The restore checks each place holds its old word and sets
