@@ -50,6 +50,7 @@
 #include "rd_upscale_temporal.h"
 #include "rd_upscale.h"
 #include "rd_velocity.h"
+#include "rd_occ_pay.h"
 #include "rd_vis.h"
 #include "rd_vu_record.h" /* the record's write on the display line */
 #include "rd_vu_skin_check.h"
@@ -159,7 +160,7 @@ void rd_summary_text(char *out, size_t size)
     snprintf(out, size,
              "blend %s; profile %s; index values dense (marks in the stream); fog %s; VU shaders "
              "%s%s%s%s; VU pre-pass %s%s; VU merge %s; VU fuse %s; constant reads %s; fades "
-             "fold %s; cull %s; pipelines %s (pool %d, cache %d); menu text %s; FSR 3.1 fp16 "
+             "fold %s; cull %s%s; pipelines %s (pool %d, cache %d); menu text %s; FSR 3.1 fp16 "
              "%s%s%s",
              g_rdSumBlend[0] ? g_rdSumBlend : "(self-test not reached)",
              rd__profile_text()[0] ? rd__profile_text() : "(not decided)",
@@ -177,6 +178,7 @@ void rd_summary_text(char *out, size_t size)
              rd__const_reads_on() ? "on" : "off", /* rd_const_read.c */
              rd__fades_fold_on() ? "on" : "off",  /* rd_fades_fold.c */
              rd__vis_mode_name(rd__vis_mode()),   /* rd_vis.c */
+             rd__occ_pay_key_text(), /* the occlusion test measured in play (rd_occ_pay.h) */
              careful && rd__pipelines_lazy_on()
                  ? "the careful start-up set, stopped at its budget (the rest on first use)"
              : rd__pipelines_lazy_on() ? "on first use (no start-up set)"

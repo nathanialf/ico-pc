@@ -3601,6 +3601,13 @@ typedef struct RdPerfRecord {
     int32_t abStage;
     uint8_t abOff, abUsed;
     uint16_t abEpoch; /* the renderer it was drawn by (rd_ab.h rd_ab_forget) */
+    /* The occlusion test's in-play measure (rd_occ_pay.h, issue 230):
+     * occPay's bits RD_OCC_PAY_REC_* (the test ran, the game in play at the
+     * replay's start, the replay under the rule), occList0Kept list 0's VU
+     * draw commands drawn (rd_vis.h RdVisCounts.list0Kept); 0 with [dev]
+     * cull off */
+    uint8_t occPay;
+    uint32_t occList0Kept;
 } RdPerfRecord;
 
 /* The oldest finished record not yet popped (a queue of 64; the oldest are

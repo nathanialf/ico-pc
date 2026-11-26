@@ -115,6 +115,7 @@
 
 #include "rd_ledger_live.h" /* the scene ledger: the skips by model */
 #include "rd_mesh.h"
+#include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_perf_hooks.h"
 #include "rd_vis.h"
 #include "shader_consts.h"
@@ -588,6 +589,10 @@ static struct {
     bool range;                     /* the batch-range box (ICO_RD_CULL_RANGE) */
     int msaaForced;                 /* rd__vis_set_msaa's, -1 none */
     bool msaa;                      /* the walk's: samples in force (MSAA_EPOCH) */
+    /* the mode is the default, not [dev] cull's nor a test's: the
+     * occlusion test, when the mode is full, is kept only where it pays
+     * (rd_occ_pay.h) */
+    bool byDefault;
 } s_vis = {.forced = -1, .range = true, .msaaForced = -1};
 
 void rd__vis_set_msaa(int on)
@@ -766,6 +771,7 @@ void rd__vis_init(void)
 {
     const char *e = getenv("ICO_RD_CULL");
     s_vis.mode = s_vis.forced >= 0 ? s_vis.forced : modeOf(e);
+    s_vis.byDefault = s_vis.forced < 0 && !(e && e[0]);
     s_vis.inited = true;
     s_vis.src = NULL;
     memset(&s_vis.last, 0, sizeof(s_vis.last));
@@ -796,7 +802,9 @@ void rd__vis_init(void)
 int rd__vis_mode(void)
 {
     if (!s_vis.inited) {
-        s_vis.mode = s_vis.forced >= 0 ? s_vis.forced : modeOf(getenv("ICO_RD_CULL"));
+        const char *e = getenv("ICO_RD_CULL");
+        s_vis.mode = s_vis.forced >= 0 ? s_vis.forced : modeOf(e);
+        s_vis.byDefault = s_vis.forced < 0 && !(e && e[0]);
         s_vis.inited = true;
     }
     return s_vis.mode;
@@ -1517,7 +1525,10 @@ static void hizCollect(VisWalk *w, const RdFrame *f, int keep)
     if (!s_hiz.budgetRead) {
         hizSwitches();
     }
-    s_hiz.active = rd__vis_mode() == RD_VIS_FULL && !s_hiz.depthAlways && rd__first_list(keep) == 0;
+    /* and where it pays on this device in this stage (rd_occ_pay.h: left
+     * out, every draw it would have hidden is drawn, and writes nothing) */
+    s_hiz.active = rd__vis_mode() == RD_VIS_FULL && !s_hiz.depthAlways &&
+                   rd__first_list(keep) == 0 && rd__occ_pay_runs(g_rdPerf.abStage, s_vis.byDefault);
     if (!s_hiz.active) {
         return;
     }
@@ -1689,6 +1700,7 @@ static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const 
         return;
     }
     w->n.draws++;
+    w->n.list0Draws += list == 0 ? 1u : 0u;
     VisDraw d;
     int v;
     if (!(list == 0 && s_hiz.active && seenTake(w, index, &d, &v))) {
@@ -1767,6 +1779,7 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
     w.f = f;
     s_vis.nSkip = 0;
     hizCollect(&w, f, keep);
+    const bool hizRan = s_hiz.active;
     RdStateBlock st = f->startState;
     rd__walk(f, keep, &st, visWalk, &w);
     s_hiz.active = false;
@@ -1846,5 +1859,19 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
     for (int k = 0; k < RD_PERF_HIZ_OCC; k++) {
         g_rdPerf.cullHizOcc[k] = s_vis.hz[RD_VIS_HZ_OCC_USED + k];
     }
+    /* the occlusion test's in-play measure (rd_occ_pay.h): whether it ran,
+     * the game in play, the replay under the rule, and list 0's draws
+     * drawn (the walk's less the shadow's NOPs of list 0) */
+    uint32_t skip0 = 0;
+    for (uint32_t k = 0; out != f && k < s_vis.nSkip; k++) {
+        skip0 += s_vis.skipL[k] == 0 ? 1u : 0u;
+    }
+    w.n.list0Kept = w.n.list0Draws - skip0;
+    s_vis.last.list0Kept = w.n.list0Kept;
+    g_rdPerf.occList0Kept = w.n.list0Kept;
+    g_rdPerf.occPay =
+        (uint8_t)((hizRan ? RD_OCC_PAY_REC_RAN : 0u) |
+                  (rd__occ_pay_in_play() ? RD_OCC_PAY_REC_PLAY : 0u) |
+                  (s_vis.byDefault && rd__vis_mode() == RD_VIS_FULL ? RD_OCC_PAY_REC_RULE : 0u));
     return out;
 }

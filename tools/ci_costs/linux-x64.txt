@@ -634,6 +634,7 @@ rd_nodiscard_ab 41.74  # estimate: the round-1 estimate x 2 (four fixtures to tw
 rd_nodiscard_ab_gl 72.10  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
 rd_nodiscard_clean 41.74  # estimate: rd_nodiscard_ab (the same runs, the verdict taken as clean; not run here)
 rd_noplanes_ab 11.63
+rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
 rd_occlusion_tool 7.81
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 36.63  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
