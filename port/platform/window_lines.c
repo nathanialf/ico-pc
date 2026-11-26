@@ -16,6 +16,7 @@
 #include "log_cost.h"
 #include "mem_watch.h" /* mem_watch_block_clause */
 #include "pace_policy.h"
+#include "pic_log_live.h" /* a frame the gate left out: its row */
 #include "host_loop.h"
 #include "rd.h" /* rd_pipelines_first_use_take */
 #include "rd_tex.h"
@@ -456,9 +457,11 @@ int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz
     switch (pace_original_gate(keep != 0, busy, nowNs, dueNs, period_ns(hz))) {
     case PACE_ORIG_LATE:
         s_origSkipLate++;
+        pic_log_window_hold(true, PIC_RULE_ORIG_LATE, 1u); /* its row (pic_log.h) */
         return RD_GATE_LATE;
     case PACE_ORIG_BUSY:
         s_origSkipBusy++;
+        pic_log_window_hold(true, PIC_RULE_ORIG_BUSY, 1u);
         return RD_GATE_BUSY;
     default:
         return RD_GATE_PRESENT;

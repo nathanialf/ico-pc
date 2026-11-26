@@ -293,6 +293,8 @@ perf_block 0.00
 perf_hint 0.01
 perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.55
 photo 0.02
+pic_log 0.06  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
+pic_log_read 0.30  # estimate: pic_log_test and python over its table three times, 0.23 s here (not run on CI yet)
 pin_release 0.01
 pipe_resume 0.01
 pipeline_skip 0.00

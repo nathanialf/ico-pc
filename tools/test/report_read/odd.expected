@@ -37,3 +37,6 @@ odd.log:
   the blocks' classes (1 blocks with a stall line, 1 stalls, 0 of them hangs): none
 == 7. gameplay (the `game:` journal and the `gameplay:` values lines)
 odd.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+odd.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)

@@ -42,6 +42,7 @@ target_sources(ico_platform PRIVATE
     pace_policy.c
     perf_hint.c
     perf_secs.c
+    pic_log.c
     power_read.c
     memory_floor.c
     display_rate.c
@@ -670,6 +671,29 @@ target_include_directories(stall_coincide_test PRIVATE "${CMAKE_CURRENT_SOURCE_D
 target_compile_options(stall_coincide_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME stall_coincide COMMAND stall_coincide_test)
+endif()
+
+# pic_log_test: every picture of the last minutes (pic_log.h): the ring
+# wrapped (the newest rows, oldest first, the header's counts and the end
+# line), a row being written left out and counted, each row's line word for
+# word with the markers of what was not measured, the reads in whole lines,
+# the 10 s line's rate clause at its 0.9 boundary (CPU only).
+# pic_log_read: the C ring's own table written by pic_log_test and read by
+# tools/report_read.py as a file, a folder and a zip (the shown intervals
+# per stage, the pictures on the GPU, the holds by rule, each slow picture's
+# column), compared with tools/test/pic_log_read.expected; the
+# explanation's rule on rows made in the test (no build of the game, no game)
+add_executable(pic_log_test test/pic_log_test.c pic_log.c)
+target_include_directories(pic_log_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(pic_log_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME pic_log COMMAND pic_log_test)
+    if(Python3_FOUND)
+        add_test(NAME pic_log_read
+                 COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/pic_log_read_test.py"
+                         $<TARGET_FILE:pic_log_test>
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
 endif()
 
 # power_read_test: the battery for the log (power_read.h, issue 179): the

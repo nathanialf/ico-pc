@@ -35,7 +35,9 @@
  * added after the present when it is WRITTEN; an outcome other than
  * PENDING adds at once, an EXPIRED one with none on disk adds nothing; in a folder whose name is
  * not ASCII ("José", UTF-8) the four are found (sized through
- * ico_path_kind: a plain stat() missed them on Windows).
+ * ico_path_kind: a plain stat() missed them on Windows).  The scene
+ * ledger's and the per-picture table's texts beside the log
+ * (ico_dump_zip_set_ledger, ico_dump_zip_set_pictures).
  * argv[1]: a folder the test may write in (the build folder).
  */
 #include <stdio.h>
@@ -729,6 +731,18 @@ static size_t fakeLedger(char *out, size_t cap)
     return strlen(out);
 }
 
+/* the per-picture table's text (ico_dump_zip_set_pictures) */
+static const char kPictures[] = "# pictures: the last 1 rows of the 1 written\n"
+                                "# columns: t_s kind rule\n1.000 P none\n# end: 1 rows\n";
+static size_t s_picCap;
+
+static size_t fakePictures(char *out, size_t cap)
+{
+    s_picCap = cap;
+    snprintf(out, cap, "%s", kPictures);
+    return strlen(out);
+}
+
 static void test_ledger(const char *base)
 {
     char dump[1200], log[1200], zip[1200], why[160];
@@ -752,6 +766,19 @@ static void test_ledger(const char *base)
     CHECK(entry_is(&z, "ledger.log", text, sizeof(text) - 1));
     mz_zip_reader_end(&z);
     remove(zip);
+    /* the per-picture table beside them (ico_dump_zip_set_pictures), byte
+       for byte, in a block of the size asked for */
+    ico_dump_zip_set_pictures(fakePictures, 4096);
+    CHECK(put(dump, rd, sizeof(rd)) == 0);
+    CHECK(ico_frame_dump_zip(zip, dump, NULL, log, why, sizeof(why)) == 0);
+    memset(&z, 0, sizeof(z));
+    CHECK(mz_zip_reader_init_file(&z, zip, 0));
+    CHECK(mz_zip_reader_get_num_files(&z) == 4);
+    CHECK(entry_is(&z, "pictures.txt", kPictures, sizeof(kPictures) - 1));
+    mz_zip_reader_end(&z);
+    remove(zip);
+    CHECK(s_picCap == 4096u);
+    ico_dump_zip_set_pictures(NULL, 0);
     /* no log: no ledger either (the zip is the frame alone) */
     CHECK(put(dump, rd, sizeof(rd)) == 0);
     CHECK(ico_frame_dump_zip(zip, dump, NULL, NULL, why, sizeof(why)) == 1);

@@ -4,7 +4,8 @@ Run `tools/report_read.py` first on every report a player attaches, before readi
 hand. It reads what the log already holds and prints the tables a diagnosis starts from: which
 build on which device and disc, how each run ended and what was running then, how the GPU's time
 grew with the scene's load, which 10 s blocks showed fewer pictures than their CPU and GPU times
-allow, the slowest stages and the stalls. The rest of the subject is
+allow, the slowest stages, the stalls and, from the report's per-picture table, which pictures
+were slow and which column explains each. The rest of the subject is
 [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-report-file)'s (what a report holds) and
 [ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md)'s (the stall lines).
 
@@ -82,8 +83,87 @@ read from this input (...)` while the others still run.
 7. **Gameplay**: the game's event journal (`game: <event>: ...`, the event being the words before
    its first colon) and the values lines (`gameplay: ...`): per kind the count and the last three
    lines. The journal's lines are read by this form alone, so a journal line keeps it.
+8. **Pictures**: first, per log, the 10 s lines' counts of the pictures on the GPU at each
+   hand-over to it, summed over the run (the game thread's line, below). Then, from
+   `pictures.txt` ([the per-picture table](#the-per-picture-table); a report folder's, a zip's or
+   a bare table given as `REPORT`):
+   - the rows, the pictures and the held rows, the time they span and the table's end line (none:
+     the table was cut);
+   - per stage (its number and layout kind), the presented pictures' shown interval: the count,
+     the 10th, 50th, 90th and 99th percentiles (nearest rank), the longest, and how many are over
+     twice the stage's median;
+   - the pictures by `on_gpu` (the earlier pictures still on the GPU at their hand-over) and how
+     many had two or more in flight (`on_gpu` 1 or more), with the rows where it was not
+     measured;
+   - the held (`H`) and left-out (`L`) rows by rule;
+   - every presented picture whose interval is over twice its stage's median, with what explains
+     it: of `queued_ms`, the CPU parts (`interp_ms` to `readback_ms`; not `cpu_ms`, their sum, nor
+     `fence_ms`, which is inside `wait_ms` and `readback_ms`) and `gpu_ms`, the column furthest
+     over its own stage median, named when that is at least a quarter of the interval's excess
+     over its median; and the held rows since the presented picture before it, by rule (`held:
+     step-miss x2 before it`). Both can be named; with neither, `no column explains it` and the
+     column nearest to it.
 
 Long lists stop at 200 rows with a count of the rest.
+
+## The per-picture table
+
+Every report (`pictures.txt` in `report-*.zip`) and every capture zip that holds the log (the
+slow-scene and skin-check captures, F12's frame dumps, the loss dumps: `pictures.txt` beside the
+log) holds the window's ring of the last 8192 rows: a row for each picture whose record the window
+drained, and a row for each picture a pacing rule held or left out. At 60 pictures a second that
+is about 2 minutes 15 seconds, at 110 about 74 seconds, less where held rows take a share. The
+ring is fixed (768 KiB, no allocation a picture); a row costs a few stores
+(`port/platform/pic_log.h`, `pic_log_live.c`). A report written by a crash handler streams the
+table into its entry in whole lines; a row the game thread was changing as it was read is left
+out and counted in the end line.
+
+The table is lines starting with `# ` (the header: what each column holds and its unit, then
+`# columns: ` naming the columns in order), one line a row, oldest first, and `# end: <n> rows,
+<m> left out (changed while they were read)`. Values are separated by one space; `-` is a value
+not measured (the header says why); `~` before `queued_ms` marks an estimate. The columns and
+where each is measured:
+
+| column | what | measured in |
+| --- | --- | --- |
+| `t_s` | the picture's hand-over (its replay's start on the render thread), else the moment the rule decided; seconds on the heartbeat's clock | `RdPerfRecord.startMs`; the decision's `ico_thread_now_ms` |
+| `kind` | `P` presented, `K` a keep frame presented, `R` replayed and not presented, `H` a further picture held (its frame already shown), `L` a new frame not presented in its step | `RdPerfRecord.presented`, `.keep`; the rule |
+| `stage`, `scene` | the game's stage number and its layout's kind when the row was written (a picture's two pictures after its hand-over, so a stage change can mark one or two pictures with the next stage) | `window_perf_rank_step` |
+| `replay`, `frame` | the replay's number and the game frame it drew | `RdPerfRecord.replay`, `.frame` |
+| `on_gpu` | the earlier pictures still on the GPU when the submit thread handed this one to it (0, 1 or 2; 1 means two in flight); `-` without the submit thread | the submit thread's hand-over count (`rd_submit_thread.c` `gpuHandOver`), carried in `RdSubmitJob.onGpu` to `RdPerfRecord.handOnGpu` |
+| `queued_ms` | from the picture's first submit to the GPU's first stamp of it, on the CPU's clock; `~` estimated from the slot wait's end where the clocks are not calibrated; `-` with no timestamps, or neither | `RdPerfRecord.gpuLateMs`, `.gpuLateValid` (`rd_perf_clock.c`) |
+| `cpu_ms`, `interp_ms`, `wait_ms`, `acquire_ms`, `upload_ms`, `walk_ms`, `bind_ms`, `submit_ms`, `present_ms`, `readback_ms`, `fence_ms` | the replay's CPU time and its parts as the `window: <n> replays:` line has them; `fence_ms` the backend's waits for the GPU inside `wait_ms` and `readback_ms`; with the submit thread `submit_ms` and `present_ms` are that thread's | `RdPerfRecord.totalMs` to `.fenceWaitMs` |
+| `gpu_ms` | the GPU's first stamp to its last; `-` not timed (no timestamps on the backend, or the replay's stamps not read) | `RdPerfRecord.gpuMs`, `.gpuValid` |
+| `vu_tris`, `draws` | the VU triangles drawn and the draw calls | `RdPerfRecord.vuTris`, `.draws` |
+| `interval_ms` | from the presented picture before's present return to this one's; `-` none | `RdPerfRecord.presentEndMs` |
+| `rule` | `none` for a picture; for `H` and `L` the rule, below | `window_present.c`, `window_lines.c` |
+
+The rules. The timer path names the rule that ended a step which presented nothing:
+`late-skip` and `slow-skip` (the late-present skip: the next step a whole period late, or the
+presents slow), `fifo-hold` (a new frame held to the next vsync under FIFO), `not-idle` (the idle
+ask: the render thread busy to the step's deadline), `new-not-idle` (a new frame's wait for the
+render thread past the deadline), `deadline`, `slow`, `off-screen` and `cost` (the guard: the
+step's time gone, the presents slow, the window off the screen, the last present's cost past the
+deadline), `step-late`, `step-overrun`, `step-behind` and `step-miss` (the step rule's tests),
+`allowance` (the present allowance), `gap` (the frame rate cap's next present past the deadline),
+`even` (the even cadence). Frame rate Original's gate: `orig-late` (the step late) and `orig-busy`
+(the render thread busy; its kind, the render thread, its slot ahead or the submit thread, is in
+the 10 s line's counts only). The vsync lock, one row per slot without a present:
+`lock-late-skip`, `lock-allowance`, `lock-behind`, `lock-off-screen`. A step or slot whose present
+found nothing to show (a movie, nothing closed yet) has no row.
+
+### The rate clause
+
+The `window: perf scene:` line of each 10 s block ends with the block's rate against what its
+pictures' times allow (`port/platform/pic_log.c` `pic_rate_clause`, written by
+`window_perf_rank.c`):
+
+`; rate: shown 47.3 a second, the pictures' times allow 68.0 (1000 / max(G 14.7 ms, C 13.9 ms)), the rate in force 60.0: 79 % of the lower <0.9`
+
+G is the line's GPU work a picture and C the render thread's own CPU a picture. Without GPU
+times it reads `(1000 / C 40.0 ms; G not timed)`; with no rate in force known, `: 80 % of it`.
+`<0.9` marks a shown rate under 0.9 of the lower of the rate in force and 1000 / max(G, C), the
+same test as the rate table above. A block with neither time has no clause.
 
 ## The lines it reads
 
@@ -106,6 +186,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `window: perf ranked: <scene>: <f> of <f> fps (the game <f> of <f>), ...` | `rd_perf_rank.c` | the scene without a perf scene line |
 | `window: where: <scene>: limit ...`, `window: where: GPU a picture <s> ms (work <G> ms) ...`, `window: where: CPU a picture: render thread <C> ms ...` | `rd_perf_where.c` | G and C without a perf scene line |
 | `window: <n> replays: CPU <c> ms (max <m>): ... wait <w>, ... present <p>, ...; longest: ...; GPU <g> ms (max <m>) ...` | `window_host.c` | G and C, last |
+| `window: game thread: ...; submit thread: ...; the pictures on the GPU at each hand-over to it: 0 in <a>, 1 in <b>, 2 in <c>; <w> waited for the picture before's GPU end first, <x> ms on average` | `render_thread.c`, the clause `rd_submit_queue.c` (`rd__sq_hand_text`; none in a block without hand-overs) | the pictures on the GPU at each hand-over (0, 1, 2 earlier ones) and the mean wait for the GPU's end before one, summed over the run |
 | `window: worst second of the block: ... of the <R> a second in force ...` | `clock_trap.c` | the rate in force |
 | `window: per second (...): <stage>: <G>/<tris>/<red>/<pres>/<longest> ... \| <stage>: ...` | [pictures a second](PLATFORM_DIAGNOSTICS.md#pictures-a-second) | the seconds (`-` none, `k` thousands) |
 | `window: stall: a present of <ms> ms ...`, `window: stall: <piece> <w>x<h> <ms> ms against the block's median <ms> ms ...` | `window_stall.c` | the stalls |
@@ -123,6 +204,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `last-run.txt`, `last-run-previous.txt`: `<field>: <value>   [<hash>]` | [the last-run file](PLATFORM_DIAGNOSTICS.md#the-last-run-file) | version, phase, end |
 | `report.txt`: `what ended the run: ...`, `written ...`, `disc: ...` | `report.c` | the report's own words |
 | `*-mark.txt` | the attempts' marks | printed whole |
+| `pictures.txt`: `# columns: <names>`, a row a line, `# end: ...` | [the per-picture table](#the-per-picture-table) (`pic_log.c`) | the pictures section |
 
 ## The test
 
@@ -141,3 +223,14 @@ build folder over four fixtures and compares each whole output with its `.expect
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 `--write` rewrites the `.expected` files after a deliberate change.
+
+`pic_log_read` (`tools/test/pic_log_read_test.py`, given the `pic_log_test` program) reads the C
+ring's own output: `pic_log_test` writes a table it built (stage 5 in play at 60 a second with
+four slow pictures, one by its GPU time, one by its queued time, one by its walk, one after two
+pictures the step rule held; a few with one or two pictures on the GPU before them; stage 6, a
+scene at 30), and the tool reads it as a bare file, in a folder and in a zip; the pictures
+section must be the same all three ways and equal `tools/test/pic_log_read.expected`, so a change
+of the table's form on either side fails it. It then checks the explanation's rule on rows made
+in the test (a column under a quarter of the excess, a column not measured, a hold and a column
+both, an estimated queued time, holds going to the next picture only, twice the median not being
+slower).

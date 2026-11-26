@@ -24,6 +24,7 @@
 #include "video_options.h"
 #include "window_disc.h"
 #include "window_lines.h"
+#include "pic_log_live.h" /* the per-picture table's held rows */
 #ifdef __ANDROID__
 #include "android/gpu_driver_android.h"
 #endif
@@ -764,6 +765,15 @@ static void timing_use(int on)
     }
 }
 
+/* the lock's slots without a present in one step: a row each in the
+   per-picture table (a count that went back, a reset, adds none) */
+static void lock_rows(bool newFrame, int rule, unsigned now, unsigned before)
+{
+    if (now > before) {
+        pic_log_window_hold(newFrame, rule, now - before);
+    }
+}
+
 /* One simulated vsync under the vsync lock (pace_policy.h): n presents in
    the step's slots, then the next step's due time on the grid.  s_deadline
    is when the step was due. */
@@ -863,7 +873,17 @@ static void pace_locked(unsigned n, Uint64 period)
     const unsigned drops = s_pres.lock.budget.drops, climbs = s_pres.lock.budget.climbs;
     const unsigned refusals = s_pres.lock.budget.climbRefusals;
 
+    /* the per-picture table: a row a slot the lock left without a present,
+       by its counts' growth (pace_policy.h PaceLock; a slot whose present
+       found nothing to show, a movie, has none) */
+    const unsigned lateAt = s_pres.lock.skippedLate, refusedAt = s_pres.lock.budget.refused;
+    const unsigned behindAt = s_pres.lock.skipped, offAt = s_pres.lock.unshown;
+
     s_deadline = pace_lock_vsync(&s_pres.lock, &io, newFrame != 0);
+    lock_rows(true, PIC_RULE_LOCK_LATE_SKIP, s_pres.lock.skippedLate, lateAt);
+    lock_rows(false, PIC_RULE_LOCK_ALLOWANCE, s_pres.lock.budget.refused, refusedAt);
+    lock_rows(false, PIC_RULE_LOCK_BEHIND, s_pres.lock.skipped, behindAt);
+    lock_rows(false, PIC_RULE_LOCK_OFF_SCREEN, s_pres.lock.unshown, offAt);
     /* the gate's period: the lock's step (pace_lock_vsync) */
     budget_lines(&s_pres.lock.budget, drops, climbs, refusals, s_pres.lock.budget.pacedChanges,
                  (Uint64)(s_pres.lock.slotNs * (double)s_pres.lock.n));
@@ -930,6 +950,31 @@ static int window_off_screen(void)
     }
     SDL_GetWindowSizeInPixels(win, &w, &h);
     return w <= 0 || h <= 0;
+}
+
+/* the rule that held a further present (the per-picture table's rule,
+   pic_log.h): the guard's part, else the step rule's test, else the
+   present allowance */
+static int pic_further_rule(bool guard, Uint64 now, PaceRtHold rtWhy)
+{
+    if (guard) {
+        return now >= s_deadline  ? PIC_RULE_DEADLINE
+               : s_pres.paceSlow  ? PIC_RULE_SLOW
+               : s_pres.offScreen ? PIC_RULE_OFF_SCREEN
+                                  : PIC_RULE_COST;
+    }
+    switch (rtWhy) {
+    case PACE_RT_LATE:
+        return PIC_RULE_STEP_LATE;
+    case PACE_RT_OVERRUN:
+        return PIC_RULE_STEP_OVERRUN;
+    case PACE_RT_BEHIND:
+        return PIC_RULE_STEP_BEHIND;
+    case PACE_RT_MISS:
+        return PIC_RULE_STEP_MISS;
+    default:
+        return PIC_RULE_ALLOWANCE;
+    }
 }
 
 void window_present_pace(int hz)
@@ -1130,6 +1175,12 @@ void window_present_pace(int hz)
     }
     Uint64 tick = s_pres.tickPrev ? s_pres.tickAt - s_pres.tickPrev : 2 * period;
     tick = tick < period ? period : (tick > 4 * period ? 4 * period : tick);
+    /* the per-picture table's row for a step that ended with no present:
+       the rule that ended it (pic_log.h PIC_RULE_*), and whether a new
+       frame was waiting (an L row) or its frame was already shown (H) */
+    int picWhy = PIC_RULE_NONE;
+    bool picNew = false;
+    unsigned picShown = 0;
     for (;;) {
         now = SDL_GetTicksNS();
         /* the late-present skip (pace_policy.h pace_late_skip): a new frame
@@ -1155,6 +1206,8 @@ void window_present_pace(int hz)
                 } else {
                     s_pres.statSkipSlow++;
                 }
+                picWhy = why == PACE_SKIP_LATE ? PIC_RULE_LATE_SKIP : PIC_RULE_SLOW_SKIP;
+                picNew = true;
                 break;
             }
         }
@@ -1179,6 +1232,8 @@ void window_present_pace(int hz)
             if (s_pres.presentedFrame != s_pres.frame) {
                 s_pres.heldFrame = s_pres.frame + 1u;
             }
+            picWhy = PIC_RULE_FIFO_HOLD;
+            picNew = s_pres.presentedFrame != s_pres.frame;
             if (now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
             }
@@ -1213,6 +1268,8 @@ void window_present_pace(int hz)
 
                 ico_render_thread_note_fill(after - now, !idle);
                 if (!idle) {
+                    picWhy = PIC_RULE_NOT_IDLE;
+                    picNew = false;
                     if (after < s_deadline) {
                         SDL_DelayPrecise(s_deadline - after);
                     }
@@ -1240,6 +1297,8 @@ void window_present_pace(int hz)
                 if (!guard && !rtLate) {
                     s_pres.budget.refused++;
                 }
+                picWhy = pic_further_rule(guard != 0, now, rtWhy);
+                picNew = false;
                 if (now < s_deadline) {
                     SDL_DelayPrecise(s_deadline - now);
                 }
@@ -1250,6 +1309,8 @@ void window_present_pace(int hz)
             const Uint64 wake = s_pres.nextPresent;
 
             if (wake >= s_deadline) {
+                picWhy = PIC_RULE_GAP;
+                picNew = s_pres.presentedFrame != s_pres.frame;
                 if (now < s_deadline) {
                     SDL_DelayPrecise(s_deadline - now);
                 }
@@ -1284,6 +1345,8 @@ void window_present_pace(int hz)
                 const Uint64 wake = now + (Uint64)(holdMs * 1e6);
 
                 if (wake >= s_deadline) {
+                    picWhy = PIC_RULE_EVEN;
+                    picNew = s_pres.presentedFrame != s_pres.frame;
                     if (now < s_deadline) {
                         SDL_DelayPrecise(s_deadline - now);
                     }
@@ -1313,6 +1376,8 @@ void window_present_pace(int hz)
 
                 ico_render_thread_note_fill(after - now, !idle);
                 if (!idle) {
+                    picWhy = PIC_RULE_NEW_NOT_IDLE;
+                    picNew = true;
                     if (after < s_deadline) {
                         SDL_DelayPrecise(s_deadline - after);
                     }
@@ -1342,9 +1407,11 @@ void window_present_pace(int hz)
             s_pres.skipOpen = false;
             pace_budget_present(&s_pres.budget, fresh);
             rt_pipe_posted(now, refresh, period);
+            picShown++;
         }
         if (!ok) {
-            /* a movie on the output, or nothing closed yet */
+            /* a movie on the output, or nothing closed yet: no row */
+            picWhy = PIC_RULE_NONE;
             if (now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
             }
@@ -1352,6 +1419,9 @@ void window_present_pace(int hz)
         }
         s_pres.nextPresent =
             gap ? pace_next_present(s_pres.nextPresent, s_pres.lastPresent, gap) : 0;
+    }
+    if (picShown == 0 && picWhy != PIC_RULE_NONE) {
+        pic_log_window_hold(picNew, picWhy, 1u); /* the step presented nothing: why */
     }
     now = SDL_GetTicksNS();
     {
