@@ -186,10 +186,10 @@ player only has to feed port 1 and make it connected (`port/input/kb2.c`):
   default; a line is written only for a row that holds a key or that the file already names
   (`ico_input_write_bindings`), so a config nobody bound a key for Yorda in comes back byte for
   byte. `ico_kb2_assign` binds one key to one of her rows and takes it off her others; Ico's
-  table is not touched. A key captured for one of Ico's rows with the switch on leaves every
+  table is not touched. A key captured for one of Ico's rows leaves every
   row of hers (`ico_kb2_release`, from `ui__kb2_assign`: one key, one player), logged as
-  `settings: remap controls: G taken for Ico, off Yorda's keys (1)`; with the switch off her
-  table is kept. A `[input.kb2]` line is read only for her rows and the d-pad's four
+  `settings: remap controls: G taken for Ico, off Yorda's keys (1)`, with the switch on or off (kept
+  with it off, the key would be masked from Ico once the switch is on again). A `[input.kb2]` line is read only for her rows and the d-pad's four
   (`ico_kb2_row_read`: the European disc reads her d-pad, a hand-written line only); any other
   target is ignored with `input: ignoring "kb2.start" (Yorda's keys: the game reads no start
   from her pad; her rows are the left stick, walk, Cross, Circle, Triangle, Square, R1 and the

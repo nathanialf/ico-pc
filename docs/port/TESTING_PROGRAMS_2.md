@@ -101,7 +101,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and a stateless manifest's text, with no cost and no replay steps; with the pad recording
   off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
   the symbols record is built and after, new buffers and the held ones; the held buffers (the
-  same buffer and capacity while large enough, a new one for a larger section) (`capsule`).
+  same buffer and capacity while large enough, a new one for a larger section); the anchor a
+  report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
+  before described (its set, cause, stage, tick and its own state words), only a finished copy
+  moves the report to the new set, and a new anchor goes into the set not described (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
@@ -387,7 +390,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   classed as a clean end by the marks, a crash as a crash, neither blocking (a mark is a record).
   On Linux: the quit signals' handler in
   front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
-  bytes, the helper thread's result and line), one outside not; a file without the mark refused,
+  bytes, the helper thread's result and line), one outside not; the handler's own lookup
+  (`ico_exit_bus_at_fault`) after the quit by the start's table noted from the Deck's maps
+  (`ico_exit_bus__note_maps`), which this process's maps do not hold, so it can fail where the
+  detach child is skipped; a file without the mark refused,
   and one with it in a plain folder refused with the FUSE words; each folder check alone (a plain
   folder neither on FUSE nor a mount's root, `/proc` a mount's root and not FUSE); children that note a folder, latch a quit, write the
   window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
@@ -628,7 +634,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in developer mode loaded with it off also marks the run (achievements off) and puts the bound
   Debug-menu switches back; one saved without it marks nothing.
 - `pad_glyphs_test.c`: the button pictures' core (`port/ui/pad_glyphs.c`,
-  [UI.md](UI.md#button-pictures)), CPU only: the 24 embedded files read, each set complete, each
+  [UI.md](UI.md#button-pictures)), CPU only: the 28 embedded files read, each set complete, each
   piece's aspect, fill colour and black stroke present at 96 rows, the alpha never past 0x80; the
   Xbox B at 24 and 96 rows (the fill in its stem, the stroke left of it, the four corners clear,
   the upper hole's middle clear at 96 rows) and A (the fill in its left leg, the stroke's black in
@@ -639,7 +645,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   an open subpath, no viewBox, two paths, a style property, a fill attribute, no closing tag, over
   8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
-  PlayStation, the files back after (`pad_glyphs`).
+  PlayStation, the files back after; the atlas the menus upload (`pad_glyphs_atlas_cpu`) at 48
+  rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
+  alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
+  range 1 to 256 rows (`pad_glyphs`).
 - `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
   build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
   game's own tag left out) word for word and refused in a buffer too small; the tail copy of a

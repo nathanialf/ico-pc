@@ -105,6 +105,42 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
    the journal.  The one place this rule lives. */
 int ico_capsule_keeps_state(const char *platform_tag);
 
+/* The anchor a report describes (state_host.c keeps one; any thread may
+   read it at a crash, so the fields change in an order a report made at
+   any point between can trust): its set of files, what it was taken at,
+   and where its state is.  A new anchor's copy goes into the held
+   buffers, so while it runs the anchor before is no longer held but is
+   still the one described: its set, cause, stage and tick change only
+   once the copy is done (ico_capsule_slot_taken), never before. */
+typedef struct IcoCapsuleSlot {
+    unsigned n; /* anchors taken this run */
+    int set;    /* the described anchor's set of files: 0 a, 1 b */
+    IcoCapsuleWhy why;
+    int stage;
+    unsigned tick;
+    int held;      /* its copy is in memory */
+    int replacing; /* a newer anchor's copy is going into its buffers */
+    int writing;   /* its state's write is in flight */
+    int written;   /* its state is in its set's .ics */
+    int released;  /* not held: 1 the system was low on memory, 2 a newer copy failed */
+} IcoCapsuleSlot;
+
+/* The set a new anchor goes into: the one the described anchor is not in. */
+int ico_capsule_slot_next_set(const IcoCapsuleSlot *s);
+/* A newer anchor's copy starts over the held buffers. */
+void ico_capsule_slot_replacing(IcoCapsuleSlot *s);
+/* It is done: the new anchor is the one described (keeps_state 0: a
+   phone, no state held). */
+void ico_capsule_slot_taken(IcoCapsuleSlot *s, IcoCapsuleWhy why, int stage, unsigned tick,
+                            int keeps_state);
+/* It failed: the buffers are gone; the anchor before is still described,
+   with no state. */
+void ico_capsule_slot_copy_failed(IcoCapsuleSlot *s);
+/* The held copy freed (the system is low on memory). */
+void ico_capsule_slot_released(IcoCapsuleSlot *s);
+/* The report's words for the described anchor's state. */
+const char *ico_capsule_slot_state_words(const IcoCapsuleSlot *s, int keeps_state);
+
 /* A held anchor section's buffer for n bytes (state_host.c copy_live):
    *p itself when its capacity *cap is at least n, so the next anchor's copy
    goes into the pages the last one touched (no allocation and no

@@ -1826,10 +1826,91 @@ int pad_glyphs_test_source(int style, int glyph, const char *svg, size_t len)
 
 /* ============================================================ the atlases */
 
+#define PG_GUTTER 2
+
+static int s_failRaster = -1; /* pad_glyphs__test_fail_raster */
+
+void pad_glyphs__test_fail_raster(int glyph)
+{
+    s_failRaster = glyph;
+}
+
+int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
+{
+    int w[PAD_GLYPHS_PIECES], hh[PAD_GLYPHS_PIECES];
+    int rowW[3] = {PG_GUTTER, PG_GUTTER, PG_GUTTER}, rowH[3] = {0, 0, 0};
+    int has[PAD_GLYPHS_PIECES];
+    memset(a, 0, sizeof(*a));
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        const PgPiece *pc = pieceOf(style, g);
+        has[g] = g < PAD_GLYPHS_REQUIRED || (pc && pc->valid);
+        if (!has[g]) {
+            continue; /* a stick press the set lacks: no cell */
+        }
+        if (pad_glyphs_raster_size(style, g, h, &w[g], &hh[g]) != 0) {
+            if (g >= PAD_GLYPHS_REQUIRED) {
+                has[g] = 0; /* an optional piece: its word, the rest of the set kept */
+                continue;
+            }
+            return -1;
+        }
+        const int r = g / 4 < 2 ? g / 4 : 2;
+        const float s = (float)h / pc->ref;
+        a->cellX[g] = rowW[r];
+        a->inkW[g] = (pc->ix1 - pc->ix0) * s;
+        a->inkH[g] = (pc->iy1 - pc->iy0) * s;
+        rowW[r] += w[g] + PG_GUTTER;
+        rowH[r] = hh[g] > rowH[r] ? hh[g] : rowH[r];
+    }
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        if (has[g]) {
+            a->cellY[g] = g < 4   ? PG_GUTTER
+                          : g < 8 ? 2 * PG_GUTTER + rowH[0]
+                                  : 3 * PG_GUTTER + rowH[0] + rowH[1];
+        }
+    }
+    int texW = rowW[0] > rowW[1] ? rowW[0] : rowW[1];
+    texW = rowW[2] > texW ? rowW[2] : texW;
+    int texH = rowH[0] + rowH[1] + 3 * PG_GUTTER + (rowH[2] > 0 ? rowH[2] + PG_GUTTER : 0);
+    if ((texH & (texH - 1)) == 0) {
+        texH++;
+    }
+    uint8_t *rgba = calloc((size_t)texW * (size_t)texH, 4);
+    if (!rgba) {
+        return -1;
+    }
+    a->texW = texW;
+    a->texH = texH;
+    a->rgba = rgba;
+    int ok = 1;
+    for (int g = 0; g < PAD_GLYPHS_PIECES && ok; g++) {
+        if (!has[g]) {
+            continue;
+        }
+        uint8_t *cell = rgba + ((size_t)a->cellY[g] * (size_t)texW + (size_t)a->cellX[g]) * 4;
+        if (g != s_failRaster && pad_glyphs_raster(style, g, h, cell, texW * 4) == 0) {
+            continue;
+        }
+        if (g < PAD_GLYPHS_REQUIRED) {
+            ok = 0; /* one of the eight: the set's pictures fall back to the disc's */
+            continue;
+        }
+        /* an optional piece (a stick press) that did not rasterise: its
+           word (pad_glyphs_texture finds no ink), its cell cleared, the
+           eight kept (review L9 of v0.11.17) */
+        for (int y = 0; y < hh[g]; y++) {
+            memset(cell + (size_t)y * (size_t)texW * 4, 0, (size_t)w[g] * 4);
+        }
+        has[g] = 0;
+        a->inkW[g] = a->inkH[g] = 0.0f;
+        a->cellX[g] = a->cellY[g] = 0;
+    }
+    return ok;
+}
+
 #ifdef ICO_RD
 #define PG_ATLASES 6
 #define PG_EVICT_FRAMES 4 /* as font.c's: a frame still replayed may name a texture */
-#define PG_GUTTER 2
 
 typedef struct PgAtlas {
     int style, h;   /* h 0: free */
@@ -1886,72 +1967,18 @@ static int evictable(const PgAtlas *a, uint32_t now)
    texLevels) */
 static int atlasMake(PgAtlas *a, int style, int h)
 {
-    int w[PAD_GLYPHS_PIECES], hh[PAD_GLYPHS_PIECES];
-    int rowW[3] = {PG_GUTTER, PG_GUTTER, PG_GUTTER}, rowH[3] = {0, 0, 0};
-    int has[PAD_GLYPHS_PIECES];
-    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-        const PgPiece *pc = pieceOf(style, g);
-        has[g] = g < PAD_GLYPHS_REQUIRED || (pc && pc->valid);
-        a->cellX[g] = a->cellY[g] = 0;
-        a->inkW[g] = a->inkH[g] = 0.0f;
-        if (!has[g]) {
-            continue; /* a stick press the set lacks: no cell */
-        }
-        if (pad_glyphs_raster_size(style, g, h, &w[g], &hh[g]) != 0) {
-            if (g >= PAD_GLYPHS_REQUIRED) {
-                has[g] = 0; /* an optional piece: its word, the rest of the set kept */
-                continue;
-            }
-            return 0;
-        }
-        const int r = g / 4 < 2 ? g / 4 : 2;
-        const float s = (float)h / pc->ref;
-        a->cellX[g] = rowW[r];
-        a->inkW[g] = (pc->ix1 - pc->ix0) * s;
-        a->inkH[g] = (pc->iy1 - pc->iy0) * s;
-        rowW[r] += w[g] + PG_GUTTER;
-        rowH[r] = hh[g] > rowH[r] ? hh[g] : rowH[r];
-    }
-    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-        if (has[g]) {
-            a->cellY[g] = g < 4   ? PG_GUTTER
-                          : g < 8 ? 2 * PG_GUTTER + rowH[0]
-                                  : 3 * PG_GUTTER + rowH[0] + rowH[1];
-        }
-    }
-    int texW = rowW[0] > rowW[1] ? rowW[0] : rowW[1];
-    texW = rowW[2] > texW ? rowW[2] : texW;
-    int texH = rowH[0] + rowH[1] + 3 * PG_GUTTER + (rowH[2] > 0 ? rowH[2] + PG_GUTTER : 0);
-    if ((texH & (texH - 1)) == 0) {
-        texH++;
-    }
-    uint8_t *rgba = calloc((size_t)texW * (size_t)texH, 4);
-    if (!rgba) {
+    PadGlyphsAtlasCpu c;
+    const int built = pad_glyphs_atlas_cpu(style, h, &c);
+    if (built < 0) {
         return 0;
     }
-    int ok = 1;
-    for (int g = 0; g < PAD_GLYPHS_PIECES && ok; g++) {
-        if (!has[g]) {
-            continue;
-        }
-        uint8_t *cell = rgba + ((size_t)a->cellY[g] * (size_t)texW + (size_t)a->cellX[g]) * 4;
-        if (pad_glyphs_raster(style, g, h, cell, texW * 4) == 0) {
-            continue;
-        }
-        if (g < PAD_GLYPHS_REQUIRED) {
-            ok = 0; /* one of the eight: the set's pictures fall back to the disc's */
-            continue;
-        }
-        /* an optional piece (a stick press) that did not rasterise: its
-           word (pad_glyphs_texture finds no ink), its cell cleared, the
-           eight kept (review L9 of v0.11.17) */
-        for (int y = 0; y < hh[g]; y++) {
-            memset(cell + (size_t)y * (size_t)texW * 4, 0, (size_t)w[g] * 4);
-        }
-        has[g] = 0;
-        a->inkW[g] = a->inkH[g] = 0.0f;
-        a->cellX[g] = a->cellY[g] = 0;
-    }
+    memcpy(a->cellX, c.cellX, sizeof(a->cellX));
+    memcpy(a->cellY, c.cellY, sizeof(a->cellY));
+    memcpy(a->inkW, c.inkW, sizeof(a->inkW));
+    memcpy(a->inkH, c.inkH, sizeof(a->inkH));
+    const int texW = c.texW, texH = c.texH;
+    uint8_t *rgba = c.rgba;
+    int ok = built == 1;
     if (ok) {
         char name[48];
         snprintf(name, sizeof(name), "ui pad glyphs %s %dpx", kSetDir[style - 1], h);

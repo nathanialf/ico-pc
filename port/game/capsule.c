@@ -184,6 +184,70 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
     return at > (size_t)0x7fffffff ? 0x7fffffff : (int)at;
 }
 
+int ico_capsule_slot_next_set(const IcoCapsuleSlot *s)
+{
+    return (int)(s->n & 1u);
+}
+
+void ico_capsule_slot_replacing(IcoCapsuleSlot *s)
+{
+    s->held = 0;
+    s->replacing = 1;
+}
+
+void ico_capsule_slot_taken(IcoCapsuleSlot *s, IcoCapsuleWhy why, int stage, unsigned tick,
+                            int keeps_state)
+{
+    s->set = ico_capsule_slot_next_set(s);
+    s->why = why;
+    s->stage = stage;
+    s->tick = tick;
+    s->written = 0;
+    s->held = keeps_state != 0;
+    s->replacing = 0;
+    s->released = 0;
+    s->n++;
+}
+
+void ico_capsule_slot_copy_failed(IcoCapsuleSlot *s)
+{
+    s->held = 0;
+    s->replacing = 0;
+    s->released = 2;
+}
+
+void ico_capsule_slot_released(IcoCapsuleSlot *s)
+{
+    s->held = 0;
+    s->released = 1;
+}
+
+const char *ico_capsule_slot_state_words(const IcoCapsuleSlot *s, int keeps_state)
+{
+    if (!keeps_state) {
+        return "none on this platform: its copy would pause the game";
+    }
+    if (s->written) {
+        return "written to disk for a report in this session";
+    }
+    if (s->writing) {
+        return "not saved: it was being written when this report was made";
+    }
+    if (s->replacing) {
+        return "not saved: a newer anchor's copy was going into its memory when this report was "
+               "made";
+    }
+    if (s->held) {
+        return "not saved: the game keeps it in memory and writes it only when a report is made "
+               "in the game (Save a picture for a bug report, F12, Share a bug report); this "
+               "report was made by a crash, a hang or a lost graphics device";
+    }
+    if (s->released == 2) {
+        return "not saved: its memory went to a newer anchor's copy, which failed";
+    }
+    return "not saved: it was released (the system was low on memory) before the report";
+}
+
 void *ico_capsule_buf(void **p, uint64_t *cap, size_t n)
 {
     if (*p != NULL && *cap >= (uint64_t)n) {
