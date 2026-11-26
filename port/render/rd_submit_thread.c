@@ -1451,7 +1451,18 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     __atomic_store_n(&s_waitAlone, 0, __ATOMIC_RELEASE);
     /* the ahead order: held off for this start (decided before the thread
        exists, its line below) */
-    s_st.one = oneWanted();
+    /* one picture on the GPU at a time where the table (or a test) wants
+       it and the backend can read the GPU's progress: with the fence sync
+       every read is "not known" (rhi_submitted_finished -1), no hand-over
+       could wait, and the present-alone gate's premise (no earlier GPU work
+       before a present call) would not hold, so the order stays as it was */
+    const bool oneWant = oneWanted();
+    bool oneBlind = false;
+    if (oneWant) {
+        uint64_t probe = 0;
+        oneBlind = rhi_submitted_finished(&probe) < 0;
+    }
+    s_st.one = oneWant && !oneBlind;
     char aheadWhy[512];
     int aheadCode = RD_AHEAD_OFF_NONE;
     const char *aheadOff =
@@ -1483,6 +1494,13 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     gpuFirstLine(want, notApart);
     if (s_st.gpuFirst) {
         aheadStartLine(aheadOff);
+    }
+    if (oneBlind) {
+        rd__log("submit thread: one picture on the GPU at a time not in force (%s): the backend "
+                "cannot read the GPU's progress (the fence sync, no timeline semaphore), so no "
+                "hand-over could wait for the picture before's GPU end; the pictures are handed "
+                "over as before and the ahead order is not held off by it",
+                oneWhere());
     }
     if (s_st.one) {
         rd__log("submit thread: one picture on the GPU at a time (%s): each picture handed to "
