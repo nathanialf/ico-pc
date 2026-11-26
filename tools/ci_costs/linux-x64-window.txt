@@ -821,6 +821,7 @@ rd_still 0.01
 rd_store_plan 13.14
 rd_store_plan_ab 169.36  # estimate: 86.2 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 1.96
 rd_stream_audit 4.46  # estimate: 2.3 s local (merge-wt_CIFIX2-20261116T071502Z.lvp.log) x 1.96
+rd_submit_order 0.06  # estimate: a CPU unit test, the submit thread on a faked GPU and clock, 0.06 s here (2200 pictures; not run on CI yet)
 rd_submit_queue 0.00
 rd_subpass_ab 224.98  # estimate: 114.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_subpass_probe_end 10.03

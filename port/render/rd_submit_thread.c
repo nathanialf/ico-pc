@@ -74,9 +74,13 @@ static struct {
     uint64_t wValue;
     int32_t wResult;
     double wEndMs;
-    /* one picture on the GPU at a time (rd_submit_thread.h "the order on a
-       tile-based GPU"): the last two jobs' submission values (rhi_last_submitted
-       after their submits; [0] the newest, 0 none), read at each hand-over */
+    /* one picture on the GPU at a time (rd_submit_thread.h "one picture on
+       the GPU at a time"): on for this start (the device table's
+       ONE_AT_A_TIME, or a test's choice; set before the thread exists), and
+       the last two jobs' submission values (rhi_last_submitted after their
+       submits; [0] the newest, 0 none), read at each hand-over on every
+       device (the 10 s line's clause) */
+    bool one;
     uint64_t gpuPrev[2];
 } s_st;
 
@@ -113,7 +117,7 @@ static int s_aheadLastOff;
    the wait, ever (the tests' read, rd__submit_gpu_first_waits) */
 static int s_waitAlone;
 /* the running job, alone, in its present call with no earlier picture's GPU
-   work running (one at a time on a tile-based GPU, a mailbox present:
+   work running (one picture on the GPU at a time, a mailbox present:
    rd_thread_submit_present_alone): the gate does not skip for it, the
    hand-over waits for that call (rd_thread.c rd__replay_frame_post) */
 static int s_presentAlone;
@@ -150,6 +154,9 @@ static void (*s_testHook)(void);
    forced (rd__submit_test_gpu_first: -1 the device table's) */
 static const RdSubmitTestGpu *s_gpuFake;
 static int s_gpuFirstForce = -1;
+/* one picture on the GPU at a time forced (rd__submit_test_one_at_a_time:
+   -1 the device table's) */
+static int s_oneForce = -1;
 
 void rd__submit_test_hook(void (*fn)(void))
 {
@@ -170,6 +177,16 @@ int rd_thread_submit_gpu_first_verdict(void)
 void rd__submit_test_gpu_first(int force)
 {
     s_gpuFirstForce = force < 0 ? -1 : force >= 2 ? 2 : force != 0;
+}
+
+void rd__submit_test_one_at_a_time(int force)
+{
+    s_oneForce = force < 0 ? -1 : force != 0;
+}
+
+bool rd_thread_submit_one_at_a_time(void)
+{
+    return s_st.th != NULL && s_st.one;
 }
 
 void rd__submit_gpu_first_tally(RdGpuFirstTally *out)
@@ -435,15 +452,15 @@ static void gpuSampleTake(RdSubmitJob *j, const RdSubmitTestGpu *fake, double ca
     gpuVerdictTake();
 }
 
-/* One picture on the GPU at a time (rd_submit_thread.h "the order on a
-   tile-based GPU"): on a tile-based GPU (RhiLimits.tiler, the renderer's
-   tile-based class), every job but the GPU's end first's samples (an
-   Original job while its verdict is not taken: they time presents made
-   with the picture before still running, so its round keeps the order it
-   had) */
+/* One picture on the GPU at a time (rd_submit_thread.h "one picture on
+   the GPU at a time"): where the device table's ONE_AT_A_TIME holds (Arm's
+   GPUs on Android, row arm-android), every job but the GPU's end first's
+   samples (an Original job while its verdict is not taken: they time
+   presents made with the picture before still running, so its round keeps
+   the order it had); everywhere else no job (v0.11.16's order) */
 static bool oneAtATime(const RdSubmitJob *j)
 {
-    return t_onS && rhi_limits()->tiler &&
+    return t_onS && s_st.one &&
            !(j->gpuFirst && s_st.gpuFirst &&
              __atomic_load_n(&s_st.verdict, __ATOMIC_RELAXED) == RD_GPU_FIRST_UNDECIDED);
 }
@@ -456,33 +473,52 @@ static bool oneAtATime(const RdSubmitJob *j)
    walked, acquired and recorded beside it); then the job's value kept.
    The count also goes with the job to its record (RdSubmitJob.onGpu, the
    per-picture table's on_gpu) */
-static void gpuHandOver(RdSubmitJob *j, bool mayWait)
+/* the earlier pictures still on the GPU (the last two jobs' submissions
+   read, no wait); *unknown where a read failed (the backend could not
+   answer: the fence sync) */
+static unsigned gpuOnCount(bool *unknown)
 {
     unsigned on = 0;
+
+    *unknown = false;
+    for (int i = 0; i < 2; i++) {
+        uint64_t v = s_st.gpuPrev[i];
+        const int r = v != 0 ? rhi_submitted_finished(&v) : 1;
+
+        if (r == 0) {
+            on++;
+        } else if (r < 0) {
+            *unknown = true;
+        }
+    }
+    return on;
+}
+
+static void gpuHandOver(RdSubmitJob *j, bool mayWait)
+{
+    bool unknown = false;
+    unsigned on = gpuOnCount(&unknown);
     double waitMs = 0.0;
     bool waited = false;
 
-    for (int i = 0; i < 2; i++) {
-        uint64_t v = s_st.gpuPrev[i];
-
-        if (v != 0 && rhi_submitted_finished(&v) == 0) {
-            on++;
-        }
-    }
     if (on != 0 && mayWait && oneAtATime(j)) {
         uint64_t ns = 0;
         const double a = rd__now_ms();
 
         gpuWaitPhase(true);
-        (void)rhi_wait_value_ns(s_st.gpuPrev[0], &ns);
+        /* counted as waited only where the backend made the wait (0): its
+           RHI_WAIT_NONE returns at once, nothing held */
+        waited = rhi_wait_value_ns(s_st.gpuPrev[0], &ns) == 0;
         gpuWaitPhase(false);
-        waitMs = rd__now_ms() - a;
-        waited = true;
+        waitMs = waited ? rd__now_ms() - a : 0.0;
+        /* the count at the hand-over itself, after the wait: 0 where one at
+           a time holds (the clause's evidence, "0 in N") */
+        on = gpuOnCount(&unknown);
     }
     ico_mutex_lock(s_st.m);
-    rd__sq_note_hand(&s_st.q, on, waited, waitMs);
+    rd__sq_note_hand(&s_st.q, on, unknown, waited, waitMs);
     ico_mutex_unlock(s_st.m);
-    j->onGpu = (uint8_t)(on + 1u);
+    j->onGpu = unknown ? 0u : (uint8_t)(on + 1u);
 }
 
 /* after a job's submits: its value the newest */
@@ -650,8 +686,9 @@ static const char *aheadWhyText(int code)
     case RD_AHEAD_OFF_PREV:
         return "a start after one that lost the graphics device, hung its driver or was ended "
                "by the watchdog";
-    case RD_AHEAD_OFF_TILER:
-        return "a tile-based GPU: one picture on the GPU at a time";
+    case RD_AHEAD_OFF_ONE:
+        return "one picture on the GPU at a time on this device (the device table's "
+               "ONE_AT_A_TIME)";
     default:
         return NULL;
     }
@@ -1241,6 +1278,35 @@ static bool gpuFirstWanted(void)
     return s_gpuFirstForce >= 0 ? s_gpuFirstForce != 0 : rd__device_value(RHI_DC_PRESENT_FREE) != 0;
 }
 
+/* where one picture on the GPU at a time came from: the device table's row
+   (arm-android: Arm's GPUs on Android, the Mali-G52's logs the evidence),
+   or a test's */
+static const char *oneWhere(void)
+{
+    if (s_oneForce >= 0) {
+        return "a test's choice (rd__submit_test_one_at_a_time)";
+    }
+    const RhiDeviceChoices *c = rhi_device_table_current();
+    size_t n = 0;
+    const RhiDeviceRow *rows = rhi_device_table_rows(&n);
+    if (c == NULL || c->row[RHI_DC_ONE_AT_A_TIME] < 0 ||
+        (size_t)c->row[RHI_DC_ONE_AT_A_TIME] >= n) {
+        return "the device table";
+    }
+    const char *id = rows[c->row[RHI_DC_ONE_AT_A_TIME]].id;
+    return strcmp(id, "arm-android") == 0
+               ? "the device table's row arm-android: Arm's GPUs on Android, where the Mali-G52's "
+                 "logs are the evidence; every other GPU keeps the order it had"
+               : id;
+}
+
+/* one picture on the GPU at a time wanted for this start (the device
+   table's ONE_AT_A_TIME, or a test's choice) */
+static bool oneWanted(void)
+{
+    return s_oneForce >= 0 ? s_oneForce != 0 : rd__device_value(RHI_DC_ONE_AT_A_TIME) != 0;
+}
+
 /* its line where it is wanted (none elsewhere: the desktop's log as
    before); on with the frame slots apart (notApart NULL), else why not */
 static void gpuFirstLine(bool want, const char *notApart)
@@ -1278,16 +1344,16 @@ static void gpuFirstLine(bool want, const char *notApart)
    ahead_mark.h's block until the version changes) */
 static const char *aheadHeldOff(char *buf, size_t size, int *code)
 {
-    if (rhi_limits()->tiler) {
-        /* rd_submit_thread.h "the order on a tile-based GPU": the next
-           picture's vertex and tiler work would run beside this one's
-           fragment work; every log of the Mali-G52 with two pictures queued
-           shows single render passes stalling at 13-44 times their median,
-           the logs with one at a time do not (a correlation) */
-        *code = RD_AHEAD_OFF_TILER;
+    if (s_st.one) {
+        /* rd_submit_thread.h "one picture on the GPU at a time": every log
+           of the Mali-G52 with two pictures queued shows single render
+           passes stalling at 13-44 times their median, the logs with one at
+           a time do not (a correlation, the Mali-G52's logs alone) */
+        *code = RD_AHEAD_OFF_ONE;
         snprintf(buf, size,
-                 "a tile-based GPU: the next picture handed to the GPU only once the one before "
-                 "has ended its GPU work, as every tile-based GPU's pictures are");
+                 "one picture on the GPU at a time on this device, %s: the next picture handed "
+                 "to the GPU only once the one before has ended its GPU work",
+                 oneWhere());
         return buf;
     }
     *code = RD_AHEAD_OFF_PREV;
@@ -1385,7 +1451,8 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     __atomic_store_n(&s_waitAlone, 0, __ATOMIC_RELEASE);
     /* the ahead order: held off for this start (decided before the thread
        exists, its line below) */
-    char aheadWhy[384];
+    s_st.one = oneWanted();
+    char aheadWhy[512];
     int aheadCode = RD_AHEAD_OFF_NONE;
     const char *aheadOff =
         s_st.gpuFirst ? aheadHeldOff(aheadWhy, sizeof(aheadWhy), &aheadCode) : NULL;
@@ -1416,6 +1483,14 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     gpuFirstLine(want, notApart);
     if (s_st.gpuFirst) {
         aheadStartLine(aheadOff);
+    }
+    if (s_st.one) {
+        rd__log("submit thread: one picture on the GPU at a time (%s): each picture handed to "
+                "the GPU only once the one before has ended its GPU work (one wait on its "
+                "submission, woken by its end), the next picture walked, acquired and recorded "
+                "meanwhile; a job alone in that wait or in a mailbox present call is not counted "
+                "busy by Frame rate Original's gate",
+                oneWhere());
     }
     if (s_st.apart) {
         static const RhiSlotGuard guard = {NULL, slotFree, slotPending, slotWorker};
@@ -1749,9 +1824,11 @@ void rd__submit_post_pending(void)
     if (seq != 0) {
         __atomic_add_fetch(&s_slotJobs[t_job.slot], 1u, __ATOMIC_RELAXED);
         __atomic_store_n(&s_st.busy, 1, __ATOMIC_RELEASE);
-        /* a job behind the one in its GPU wait: that wait is no longer
-           the queue's last (rd_thread_submit_gpu_wait_alone) */
+        /* a job behind the one in its GPU wait or its present call: that
+           job is no longer the queue's last (rd_thread_submit_gpu_wait_alone,
+           rd_thread_submit_present_alone; the gate then counts it busy) */
         __atomic_store_n(&s_waitAlone, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&s_presentAlone, 0, __ATOMIC_RELEASE);
         ico_cond_broadcast(s_st.c);
         ico_mutex_unlock(s_st.m);
         return;

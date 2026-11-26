@@ -125,6 +125,8 @@ target_compile_options(rd_perf_gap_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PO
 add_executable(rd_submit_queue_test test/rd_submit_queue_test.c rd_submit_queue.c)
 target_include_directories(rd_submit_queue_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rd_submit_queue_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+# rd_submit_order_test: the submit thread's order on a faked GPU (CPU only)
+include(rd_submit_order.cmake)
 
 # ico_gltf: glTF 2.0 for model packs (gltf.h), the dump's
 # .gltf + .bin writer and the .gltf/.glb reader.  CPU only, built in every

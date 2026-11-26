@@ -1,0 +1,652 @@
+/*
+ * port/render/test/rd_submit_order_test.c
+ *
+ * The submit thread's order on a faked GPU and clock (rd_submit_thread.h
+ * "one picture on the GPU at a time"; CPU only, no backend).  The real
+ * rd_submit_thread.c and rd_submit_queue.c run on their own thread; the RHI
+ * calls they make are this file's: a GPU that runs its submissions one after
+ * another for G ms each, on a clock that only moves when a thread spends
+ * time (a submit 0.7 ms, a wake-up 0.2 ms after a wait, a present call 0.1
+ * ms) or waits for a GPU end (the clock taken to that end).  The poster plays
+ * the render thread: 200 pictures back to back, each after its frame slot's
+ * picture two before is submitted and presented and its GPU work has ended
+ * (the slot's fence), so at most two pictures are ever on the GPU, as on a
+ * device.  The device is the device table's evaluation of a logged identity
+ * (rd__device_value reads rhi_device_table_current, as rd_profile.c does).
+ *
+ * Asserted, each at G in {9, 17, 20, 38, 54} ms (rates on the faked clock,
+ * never the order of the formula's steps):
+ *   - Arm's GPU on Android (the Mali-G52 MC2 of issue 179, row arm-android):
+ *     one picture on the GPU at a time.  Presents a second at least
+ *     0.9 x 1000 / (G + wake + submit); the 10 s clause "0 in 200, 1 in 0,
+ *     2 in 0" with 199 waits; the faked GPU's most in flight 1; with the
+ *     verdict on, the ahead order held off with RD_AHEAD_OFF_ONE and its
+ *     words, and the rate the GPU's end first gives.
+ *   - Every other device, tile-based ones included (the owner's PowerVR
+ *     Pixel and an Adreno on Android, an Apple Silicon Mac through MoltenVK,
+ *     an RTX 3090): v0.11.16's order, as before the rule existed.  Presents a
+ *     second at least 0.9 x 1000 / G (the GPU's own pace: the next picture
+ *     queued behind the running one), no hand-over wait and no wait call of
+ *     the backend at all, the clause "1 in 199"; with the verdict on (the
+ *     Android ones), the ahead order runs (its jobs submitted ahead, two
+ *     pictures on the GPU).
+ *   - A present call that blocks, one at a time on a mailbox swapchain:
+ *     the job alone in it reads present-alone 1 (the gate's input, rd_thread.c
+ *     rd__thread_picture_busy, RD_BUSY_NONE), under FIFO 0 (RD_BUSY_SUBMIT);
+ *     a job posted behind it clears it (REVIEW-final L1); on every other
+ *     device 0.
+ *   - The hand-over clause where the backend cannot tell (the fence sync:
+ *     reads -1, waits RHI_WAIT_NONE): "not known", no wait counted.
+ */
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ico_thread.h"
+#include "rd_internal.h"
+#include "rd_submit_thread.h"
+#include "rhi.h"
+#include "rhi_device_table.h"
+
+static int s_fail;
+
+#define CHECK(cond, ...)                                                                           \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            s_fail++;                                                                              \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__);                                            \
+            printf(__VA_ARGS__);                                                                   \
+            printf("\n");                                                                          \
+        }                                                                                          \
+    } while (0)
+
+#define SUBMIT_MS 0.7
+#define WAKE_MS 0.2
+#define CALL_MS 0.1
+#define JOBS 200u
+#define RING 1024u
+
+/* ------------------------------------------------ the faked GPU and clock */
+
+static IcoMutex *s_m;
+static double s_now;             /* the clock, ms */
+static double s_gpuMs;           /* G */
+static double s_gpuFree;         /* the GPU's end of its newest submission */
+static double s_end[RING];       /* each submission's GPU end */
+static uint64_t s_sub;           /* the newest submission (rhi_last_submitted) */
+static unsigned s_inFlightMax;   /* submissions not ended at a submit, the new one included */
+static unsigned s_waitCalls;     /* rhi_wait_value_ns calls */
+static unsigned s_presents;      /* rhi_present calls */
+static double s_presentAt[JOBS]; /* the clock at each */
+static bool s_fenceSync;         /* the backend cannot tell: reads -1, waits RHI_WAIT_NONE */
+static bool s_waitNone;          /* reads answered, the wait not made (RHI_WAIT_NONE at once) */
+static IcoCond *s_subC;          /* a submission made (the poster's wait for one) */
+static bool s_mailbox = true;
+static RhiLimits s_lim;
+
+RdContext g_rd;
+RdPerfRecord g_rdPerf;
+
+static double nowLocked(void)
+{
+    return s_now;
+}
+
+/* the clock taken to at least t (a wait that ends at t), then the wake-up */
+static void waitTo(double t, double wake)
+{
+    ico_mutex_lock(s_m);
+    s_now = (s_now > t ? s_now : t) + wake;
+    ico_mutex_unlock(s_m);
+}
+
+static double endOf(uint64_t v)
+{
+    ico_mutex_lock(s_m);
+    const double e = v != 0 && v <= s_sub ? s_end[v % RING] : 0.0;
+    ico_mutex_unlock(s_m);
+    return e;
+}
+
+double rd__now_ms(void)
+{
+    ico_mutex_lock(s_m);
+    const double t = nowLocked();
+    ico_mutex_unlock(s_m);
+    return t;
+}
+
+void rhi_end_commands(RhiCommandList cl)
+{
+    (void)cl;
+}
+
+void rhi_submit(RhiCommandList cl)
+{
+    (void)cl;
+    ico_mutex_lock(s_m);
+    s_now += SUBMIT_MS;
+    const double start = s_now > s_gpuFree ? s_now : s_gpuFree;
+    s_sub++;
+    ico_cond_broadcast(s_subC);
+    s_end[s_sub % RING] = start + s_gpuMs;
+    s_gpuFree = start + s_gpuMs;
+    unsigned on = 0;
+    for (uint64_t v = s_sub > 8 ? s_sub - 8 : 1; v <= s_sub; v++) {
+        on += s_end[v % RING] > s_now ? 1u : 0u;
+    }
+    s_inFlightMax = on > s_inFlightMax ? on : s_inFlightMax;
+    ico_mutex_unlock(s_m);
+}
+
+uint64_t rhi_last_submitted(void)
+{
+    ico_mutex_lock(s_m);
+    const uint64_t v = s_sub;
+    ico_mutex_unlock(s_m);
+    return v;
+}
+
+int rhi_submitted_finished(uint64_t *value)
+{
+    if (s_fenceSync) {
+        return -1;
+    }
+    ico_mutex_lock(s_m);
+    const int r = s_end[*value % RING] <= s_now ? 1 : 0;
+    ico_mutex_unlock(s_m);
+    return r;
+}
+
+int32_t rhi_wait_value_ns(uint64_t value, uint64_t *ns)
+{
+    ico_mutex_lock(s_m);
+    s_waitCalls++;
+    ico_mutex_unlock(s_m);
+    if (s_fenceSync || s_waitNone) {
+        return RHI_WAIT_NONE;
+    }
+    const double before = rd__now_ms();
+    waitTo(endOf(value), WAKE_MS);
+    *ns = (uint64_t)((rd__now_ms() - before) * 1e6);
+    return 0;
+}
+
+bool rhi_wait_submitted(void)
+{
+    waitTo(endOf(rhi_last_submitted()), WAKE_MS);
+    return true;
+}
+
+void rhi_present(void)
+{
+    ico_mutex_lock(s_m);
+    s_now += CALL_MS;
+    if (s_presents < JOBS) {
+        s_presentAt[s_presents] = s_now;
+    }
+    s_presents++;
+    ico_mutex_unlock(s_m);
+}
+
+void rhi_present_desire(uint64_t desiredNs)
+{
+    (void)desiredNs;
+}
+
+bool rhi_present_mailbox(void)
+{
+    return s_mailbox;
+}
+
+const char *rhi_present_mode_name(void)
+{
+    /* no mode's name, as the tests' offscreen output has none: the verdict
+       a test forces on (rd__submit_test_gpu_first 2) is then not taken
+       again for a mode it was never taken under (gpuVerdictMode) */
+    return NULL;
+}
+
+const RhiLimits *rhi_limits(void)
+{
+    return &s_lim;
+}
+
+bool rhi_device_lost(void)
+{
+    return false;
+}
+
+RhiBackendKind rhi_backend(void)
+{
+    return RHI_BACKEND_VULKAN;
+}
+
+const char *rhi_backend_kind_name(RhiBackendKind kind)
+{
+    (void)kind;
+    return "Vulkan";
+}
+
+void rhi_set_slot_guard(const RhiSlotGuard *guard)
+{
+    (void)guard;
+}
+
+/* the poster's frame slot (the render thread's) */
+static uint32_t s_slot;
+static _Thread_local bool t_render;
+
+uint32_t rhi_frame_slot(void)
+{
+    return s_slot;
+}
+
+/* ------------------------------------------------- the renderer's side */
+
+static char s_lines[64][1024];
+static unsigned s_lineN;
+
+void rd__log(const char *fmt, ...)
+{
+    char line[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    ico_mutex_lock(s_m);
+    if (s_lineN < 64u) {
+        snprintf(s_lines[s_lineN++], sizeof s_lines[0], "%s", line);
+    }
+    ico_mutex_unlock(s_m);
+}
+
+/* the first line holding every one of the words (NULL none) */
+static const char *lineWith(const char *a, const char *b)
+{
+    for (unsigned i = 0; i < s_lineN; i++) {
+        if (strstr(s_lines[i], a) != NULL && (b == NULL || strstr(s_lines[i], b) != NULL)) {
+            return s_lines[i];
+        }
+    }
+    return NULL;
+}
+
+static bool s_original;
+
+bool rd__thread_original_job(void)
+{
+    return s_original;
+}
+
+bool rd__thread_handed(void)
+{
+    return true;
+}
+
+bool rd_thread_on_render(void)
+{
+    return t_render;
+}
+
+bool rd__capture_pending(void)
+{
+    return false;
+}
+
+bool rd__present_will_show(void)
+{
+    return true;
+}
+
+void rd__present_split_take(RdSubmitJob *j, bool presented)
+{
+    (void)presented;
+    j->presentSplit = 0;
+}
+
+void rd__perf_submit_times(const RdSubmitJob *j)
+{
+    (void)j;
+}
+
+void rd__thread_note_submit(double ms)
+{
+    (void)ms;
+}
+
+int32_t rd__device_value(RhiDeviceChoice choice)
+{
+    const RhiDeviceChoices *c = rhi_device_table_current();
+    return c != NULL ? c->value[choice] : 0;
+}
+
+/* --------------------------------------------------------- the devices */
+
+typedef struct Dev {
+    const char *tag;
+    uint8_t os;
+    uint32_t vendor;
+    uint8_t moltenvk;
+    const char *name;
+    bool one; /* the device table's ONE_AT_A_TIME, as this file expects it */
+} Dev;
+
+static const Dev k_devs[] = {
+    {"the Mali-G52 MC2 (Android)", RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G52 MC2", true},
+    {"the owner's PowerVR (Android)", RHI_DT_ANDROID, 0x1010u, 0,
+     "PowerVR D-Series DXT-48-1536 MC1", false},
+    {"an Adreno 740 (Android)", RHI_DT_ANDROID, 0x5143u, 0, "Adreno (TM) 740", false},
+    {"an Apple Silicon Mac (MoltenVK)", RHI_DT_MACOS, 0x106Bu, 1, "Apple M2 Pro", false},
+    {"an RTX 3090 (Windows)", RHI_DT_WINDOWS, 0x10DEu, 0, "NVIDIA GeForce RTX 3090", false},
+};
+
+static void deviceStart(const Dev *d)
+{
+    RhiDeviceId id;
+    memset(&id, 0, sizeof id);
+    id.backend = RHI_DT_VULKAN;
+    id.os = d->os;
+    id.vendorId = d->vendor;
+    id.moltenvk = d->moltenvk;
+    id.deviceName = d->name;
+    (void)rhi_device_table_start(&id, NULL, NULL, NULL);
+}
+
+static void clockReset(double gpuMs)
+{
+    ico_mutex_lock(s_m);
+    s_now = 1000.0;
+    s_gpuMs = gpuMs;
+    s_gpuFree = 0.0;
+    memset(s_end, 0, sizeof s_end);
+    s_sub = 0;
+    s_inFlightMax = 0;
+    s_waitCalls = 0;
+    s_presents = 0;
+    s_lineN = 0;
+    ico_mutex_unlock(s_m);
+}
+
+/* the render thread's part of one picture: its slot's picture two before
+   submitted and presented (rd_thread_submit_wait_slot), its GPU work ended
+   (the slot's fence: the clock taken to that end), the list kept and
+   posted */
+static void post(unsigned n)
+{
+    s_slot = n % RHI_FRAMES_IN_FLIGHT;
+    (void)rd_thread_submit_wait_slot(s_slot);
+    if (n >= 2u) {
+        /* the fence of picture n - 2 (submission n - 1) waited for once the
+           picture before (submission n) is handed to the GPU: on a device
+           the render thread posts it and blocks on this fence while the
+           submit thread hands it over within microseconds, so the hand-over
+           comes first; the clock then taken to that GPU end */
+        ico_mutex_lock(s_m);
+        while (s_sub < n) {
+            ico_cond_wait(s_subC, s_m);
+        }
+        ico_mutex_unlock(s_m);
+        waitTo(endOf(n - 1u), 0.0);
+    }
+    CHECK(rd__submit_defer((RhiCommandList){n + 1u}, (RhiCommandList){0}, true), "picture %u kept",
+          n);
+    rd__submit_post_pending();
+}
+
+typedef struct Out {
+    double fps;
+    unsigned inFlight, waitCalls, presents;
+    RdSubmitBlock block;
+    RdAheadTally ahead;
+    char clause[512];
+} Out;
+
+static Out run(double gpuMs, bool original)
+{
+    Out o;
+    RdAheadTally before;
+    memset(&o, 0, sizeof o);
+    rd__submit_ahead_tally(&before);
+    clockReset(gpuMs);
+    s_original = original;
+    t_render = true;
+    rd__submit_test_ahead_fresh();
+    CHECK(rd__submit_thread_start(NULL, NULL), "the thread started");
+    for (unsigned n = 0; n < JOBS; n++) {
+        post(n);
+    }
+    (void)rd_thread_submit_drain();
+    rd_thread_submit_block_take(&o.block);
+    rd__submit_ahead_tally(&o.ahead);
+    o.ahead.submits -= before.submits; /* the counts are ever: this run's */
+    rd__submit_thread_stop();
+    t_render = false;
+    (void)rd__sq_hand_text(&o.block, o.clause, sizeof o.clause);
+    o.presents = s_presents;
+    o.inFlight = s_inFlightMax;
+    o.waitCalls = s_waitCalls;
+    /* the steady rate: the presents after the first 20 */
+    if (s_presents >= JOBS && s_presentAt[JOBS - 1] > s_presentAt[20]) {
+        o.fps = (double)(JOBS - 1 - 20) * 1000.0 / (s_presentAt[JOBS - 1] - s_presentAt[20]);
+    }
+    return o;
+}
+
+static const double k_g[] = {9.0, 17.0, 20.0, 38.0, 54.0};
+
+/* Frame rate 60 / the timer path's jobs (no GPU's end first): one at a time
+   where the table says so, v0.11.16's queue everywhere else */
+static void testRates(void)
+{
+    for (size_t d = 0; d < sizeof k_devs / sizeof k_devs[0]; d++) {
+        const Dev *dev = &k_devs[d];
+        deviceStart(dev);
+        CHECK((rhi_device_table_current()->value[RHI_DC_ONE_AT_A_TIME] != 0) == dev->one,
+              "%s: the table's ONE_AT_A_TIME", dev->tag);
+        for (size_t i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
+            const double g = k_g[i];
+            const Out o = run(g, false);
+            const double most = dev->one ? 1000.0 / (g + WAKE_MS + SUBMIT_MS) : 1000.0 / g;
+            printf("%s, G %.0f ms: %.1f presents a second (required %.1f), on the GPU at most %u; "
+                   "clause%s\n",
+                   dev->tag, g, o.fps, 0.9 * most, o.inFlight, o.clause);
+            CHECK(o.presents == JOBS, "%s G %.0f: %u presents", dev->tag, g, o.presents);
+            CHECK(o.fps >= 0.9 * most, "%s G %.0f: %.1f a second, required %.1f", dev->tag, g,
+                  o.fps, 0.9 * most);
+            CHECK(o.block.hands == JOBS && o.block.handUnknown == 0, "%s G %.0f: %u hand-overs",
+                  dev->tag, g, o.block.hands);
+            if (dev->one) {
+                /* each hand-over after the picture before's GPU end: none on it */
+                CHECK(o.block.onGpu[0] == JOBS && o.block.onGpu[1] == 0 && o.block.onGpu[2] == 0,
+                      "%s G %.0f: the clause%s", dev->tag, g, o.clause);
+                CHECK(o.block.handWaits == JOBS - 1u, "%s G %.0f: %u waits", dev->tag, g,
+                      o.block.handWaits);
+                CHECK(o.inFlight == 1u, "%s G %.0f: %u on the GPU", dev->tag, g, o.inFlight);
+                CHECK(strstr(o.clause, "0 in 200, 1 in 0, 2 in 0; 199 waited") != NULL,
+                      "%s G %.0f: the words%s", dev->tag, g, o.clause);
+                CHECK(lineWith("one picture on the GPU at a time (the device table's row "
+                               "arm-android: Arm's GPUs on Android",
+                               NULL) != NULL,
+                      "%s: the start line", dev->tag);
+            } else {
+                /* the next picture queued behind the running one, as before
+                   the rule: no wait made, two on the GPU */
+                CHECK(o.block.handWaits == 0 && o.waitCalls == 0, "%s G %.0f: %u waits, %u calls",
+                      dev->tag, g, o.block.handWaits, o.waitCalls);
+                CHECK(o.block.onGpu[1] == JOBS - 1u && o.block.onGpu[2] == 0,
+                      "%s G %.0f: the clause%s", dev->tag, g, o.clause);
+                CHECK(o.inFlight == 2u, "%s G %.0f: %u on the GPU", dev->tag, g, o.inFlight);
+                CHECK(lineWith("one picture on the GPU at a time", NULL) == NULL,
+                      "%s: no line of the rule", dev->tag);
+            }
+        }
+    }
+}
+
+/* Frame rate Original with the GPU's end first's verdict on (the Android
+   devices, PRESENT_FREE): on Arm the ahead order held off by the rule (its
+   words, RD_AHEAD_OFF_ONE), each picture's own GPU end waited for before its
+   present; elsewhere the ahead order runs as in v0.11.16 */
+static void testOriginal(void)
+{
+    rd__submit_test_gpu_first(2);
+    for (size_t d = 0; d < 3; d++) {
+        const Dev *dev = &k_devs[d];
+        deviceStart(dev);
+        for (size_t i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
+            const double g = k_g[i];
+            const Out o = run(g, true);
+            const double most =
+                dev->one ? 1000.0 / (g + WAKE_MS + SUBMIT_MS + CALL_MS) : 1000.0 / (g + WAKE_MS);
+            printf("%s, Original, G %.0f ms: %.1f presents a second (required %.1f), on the GPU at "
+                   "most %u, %llu jobs submitted ahead\n",
+                   dev->tag, g, o.fps, 0.9 * most, o.inFlight, (unsigned long long)o.ahead.submits);
+            CHECK(o.presents == JOBS, "%s G %.0f: %u presents", dev->tag, g, o.presents);
+            CHECK(o.fps >= 0.9 * most, "%s Original G %.0f: %.1f a second, required %.1f", dev->tag,
+                  g, o.fps, 0.9 * most);
+            if (dev->one) {
+                CHECK(o.ahead.off == RD_AHEAD_OFF_ONE && o.ahead.submits == 0 && o.inFlight == 1u,
+                      "%s Original G %.0f: off %d, %llu ahead, %u on the GPU", dev->tag, g,
+                      o.ahead.off, (unsigned long long)o.ahead.submits, o.inFlight);
+                CHECK(lineWith("not submitted ahead this start (one picture on the GPU at a time "
+                               "on this device, the device table's row arm-android",
+                               NULL) != NULL,
+                      "%s: the ahead order's start line", dev->tag);
+            } else {
+                CHECK(o.ahead.off == RD_AHEAD_OFF_NONE && o.ahead.submits >= JOBS - 2u &&
+                          o.inFlight == 2u,
+                      "%s Original G %.0f: off %d, %llu ahead, %u on the GPU", dev->tag, g,
+                      o.ahead.off, (unsigned long long)o.ahead.submits, o.inFlight);
+                CHECK(lineWith("the next picture is submitted ahead (its lists", NULL) != NULL,
+                      "%s: the ahead order's start line", dev->tag);
+            }
+        }
+    }
+    rd__submit_test_gpu_first(-1);
+}
+
+/* the present call that blocks: released by the test */
+static IcoCond *s_pc;
+static int s_inCall, s_release;
+
+static void blockingPresent(void)
+{
+    ico_mutex_lock(s_m);
+    s_inCall = 1;
+    ico_cond_broadcast(s_pc);
+    while (!s_release) {
+        ico_cond_wait(s_pc, s_m);
+    }
+    s_inCall = 0;
+    ico_mutex_unlock(s_m);
+}
+
+static const RdSubmitTestGpu k_blocking = {NULL, NULL, blockingPresent, NULL, NULL, NULL, NULL};
+
+/* present-alone, the gate's input: one picture's job in a present call
+   that blocks.  wantAlone: what it must read before a second post */
+static void presentAloneCase(const char *tag, bool mailbox, bool wantAlone)
+{
+    clockReset(9.0);
+    s_mailbox = mailbox;
+    s_original = false;
+    s_release = 0;
+    t_render = true;
+    CHECK(rd__submit_thread_start(NULL, NULL), "the thread started");
+    rd__submit_test_gpu(&k_blocking);
+    post(0);
+    ico_mutex_lock(s_m);
+    while (!s_inCall) {
+        ico_cond_wait(s_pc, s_m);
+    }
+    ico_mutex_unlock(s_m);
+    CHECK(rd_thread_submit_present_alone() == wantAlone, "%s: present-alone %d alone, want %d", tag,
+          (int)rd_thread_submit_present_alone(), (int)wantAlone);
+    /* a job posted behind it: no longer alone (the gate counts it busy) */
+    s_slot = 1;
+    CHECK(rd__submit_defer((RhiCommandList){2}, (RhiCommandList){0}, true), "picture 1 kept");
+    rd__submit_post_pending();
+    CHECK(!rd_thread_submit_present_alone(), "%s: present-alone after a second post", tag);
+    ico_mutex_lock(s_m);
+    s_release = 1;
+    ico_cond_broadcast(s_pc);
+    ico_mutex_unlock(s_m);
+    (void)rd_thread_submit_drain();
+    rd__submit_test_gpu(NULL);
+    rd__submit_thread_stop();
+    t_render = false;
+    s_mailbox = true;
+}
+
+static void testPresentAlone(void)
+{
+    deviceStart(&k_devs[0]);
+    presentAloneCase("the Mali-G52, mailbox", true, true);
+    presentAloneCase("the Mali-G52, FIFO", false, false);
+    deviceStart(&k_devs[1]);
+    presentAloneCase("the owner's PowerVR, mailbox", true, false);
+    /* the tests' seam overrides the table both ways */
+    rd__submit_test_one_at_a_time(1);
+    presentAloneCase("the PowerVR with the rule forced on", true, true);
+    rd__submit_test_one_at_a_time(0);
+    deviceStart(&k_devs[0]);
+    presentAloneCase("the Mali-G52 with the rule forced off", true, false);
+    rd__submit_test_one_at_a_time(-1);
+}
+
+/* a backend that cannot tell (the fence sync): every hand-over not known,
+   no wait counted, the pictures still presented at the GPU's pace */
+static void testNotKnown(void)
+{
+    deviceStart(&k_devs[0]);
+    s_fenceSync = true;
+    const Out o = run(17.0, false);
+    s_fenceSync = false;
+    printf("the fence sync on the Mali-G52: clause%s\n", o.clause);
+    CHECK(o.block.handUnknown == JOBS - 1u && o.block.handWaits == 0 && o.presents == JOBS,
+          "not known %u, waits %u, presents %u", o.block.handUnknown, o.block.handWaits,
+          o.presents);
+    CHECK(strstr(o.clause, "; 199 not known (a read of the pictures before that the backend "
+                           "could not answer)") != NULL,
+          "the words%s", o.clause);
+}
+
+/* a wait the backend does not make (RHI_WAIT_NONE at once, the reads
+   answered): not counted as waited (REVIEW-final L2); the count at the
+   hand-over then still one picture on the GPU */
+static void testWaitNotMade(void)
+{
+    deviceStart(&k_devs[0]);
+    s_waitNone = true;
+    const Out o = run(17.0, false);
+    s_waitNone = false;
+    printf("the Mali-G52 with no wait made: clause%s\n", o.clause);
+    CHECK(o.block.handWaits == 0 && o.waitCalls == JOBS - 1u && o.block.onGpu[1] == JOBS - 1u,
+          "waits %u, calls %u, 1 in %u", o.block.handWaits, o.waitCalls, o.block.onGpu[1]);
+}
+
+int main(void)
+{
+    s_m = ico_mutex_create();
+    s_pc = ico_cond_create();
+    s_subC = ico_cond_create();
+    g_rd.hasDevice = true;
+    s_lim.slotOverlap = true;
+    s_lim.singleThreadCommands = false;
+    s_lim.tiler = true; /* every device here as a tile-based one: the rule is the table's alone */
+    testRates();
+    testOriginal();
+    testPresentAlone();
+    testNotKnown();
+    testWaitNotMade();
+    if (s_fail) {
+        printf("rd_submit_order_test: %d failures\n", s_fail);
+        return 1;
+    }
+    printf("rd_submit_order_test: ok\n");
+    return 0;
+}

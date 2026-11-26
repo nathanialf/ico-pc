@@ -816,6 +816,7 @@ rd_still 0.08
 rd_store_plan 11.12
 rd_store_plan_ab 315.61
 rd_stream_audit 5.41
+rd_submit_order 0.20  # estimate: a CPU unit test, the submit thread on a faked GPU and clock, 0.06 s here (2200 pictures; not run on CI yet)
 rd_submit_queue 0.01
 rd_subpass_ab 118.16
 rd_subpass_probe_end 6.33

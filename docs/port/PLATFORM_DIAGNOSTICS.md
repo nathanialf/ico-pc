@@ -909,7 +909,9 @@ The stage table (`vu_zero_mark_blocks`) remains for the rate card's start rule
 (`ratecard_env.c`).
 
 The next picture submitted ahead has a mark of its own (`port/platform/ahead_mark.c`, read once a
-process as the render thread starts, before the submit thread): `logs/ahead-mark.txt` holds `on
+process as the render thread starts, before the submit thread; on Arm's GPUs on Android the order
+is held off before the mark is read, by one picture on the GPU at a time, [PLATFORM.md](PLATFORM.md),
+so the mark gates the other Android GPUs only): `logs/ahead-mark.txt` holds `on
 <version>` (written once a process on the submit thread as the order first takes effect, before
 that picture's first submit; flushed, not synced) or `blocked <version>`. With the previous run's
 end in `last-run-previous.txt` and Android's exit reason for that run (`exit_info_last_reason`:
