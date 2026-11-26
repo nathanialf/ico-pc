@@ -2482,9 +2482,19 @@ enum {
     PF_TWOCAND,    /* ... from two named ADRPs that make two pages here */
     PF_ORD,        /* the page is a variable's address too (a symbol starts at it) */
     PF_NOTANDROID, /* the state is not Android's */
+    PF_ARGREAD,    /* PF_ARG without f_mid's store: a stale word there f_y0 reads */
+    PF_TAIL,       /* ... f_y0 tail-calls f_k after its wait, which reads it */
+    PF_TAILPLT,    /* ... through a PLT entry whose GOT word holds f_k */
+    PF_TAILOK,     /* ... through a PLT entry to f_ok, which reads nothing there: left */
+    PF_TAILBR,     /* ... by register (br x16) */
+    PF_TAILIMP,    /* ... through a PLT entry to an import outside this program */
     PF_KINDS
 };
 
+/* the kinds of PF_ARG's stack: f_mid's frame with an outgoing word f_y0 may reach */
+#define PF_ARGS(k) ((k) == PF_ARG || ((k) >= PF_ARGREAD && (k) <= PF_TAILIMP))
+/* the kinds where f_y0 ends in a tail call after its wait */
+#define PF_TAILS(k) ((k) >= PF_TAIL && (k) <= PF_TAILIMP)
 /* f_wp's kinds with a second path into x26 before its call (the call at +0x1c) */
 #define PF_PATH2(k)                                                                                \
     ((k) == PF_LOAD || (k) == PF_W32 || (k) == PF_UNNAMED || (k) == PF_OTHER || (k) == PF_TWOCAND)
@@ -2521,7 +2531,38 @@ static void pf_code(Pg *g, uint64_t base, int kind)
         c[6] = 0xA8C27BFDu;                   /* ldp x29, x30, [sp], #0x20 */
         c[7] = 0xD65F03C0u;
         n = 8;
-        if (kind == PF_ARG) {
+        if (PF_TAILS(kind)) {
+            /* after the wait: pop and tail-call f_k (PF_TAIL), a PLT entry at
+               PF_Y + 0xD0 (in f_ok's unit, after its RET), or by register */
+            const uint64_t tg = kind == PF_TAIL ? y + 0x80u : y + 0xD0u;
+
+            c[5] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+            c[6] = 0xA8C27BFDu; /* ldp x29, x30, [sp], #0x20 */
+            c[7] = kind == PF_TAILBR
+                       ? 0xD61F0200u /* br x16 */
+                       : 0x14000000u | ((uint32_t)((tg - (y + 28u)) / 4u) & 0x3FFFFFFu);
+            n = 8;
+            /* f_k: a frame, then its first stack argument (CFA + 0) */
+            put32le(g->mem + PF_Y + base + 0x80, 0xA9BF7BFDu);
+            put32le(g->mem + PF_Y + base + 0x84, 0x910003FDu);
+            put32le(g->mem + PF_Y + base + 0x88, 0xF9400BA9u); /* ldr x9, [x29, #0x10] */
+            put32le(g->mem + PF_Y + base + 0x8C, 0xA8C17BFDu);
+            put32le(g->mem + PF_Y + base + 0x90, 0xD65F03C0u);
+            /* f_ok: a frame, no stack argument */
+            put32le(g->mem + PF_Y + base + 0xC0, 0xA9BF7BFDu);
+            put32le(g->mem + PF_Y + base + 0xC4, 0x910003FDu);
+            put32le(g->mem + PF_Y + base + 0xC8, 0xA8C17BFDu);
+            put32le(g->mem + PF_Y + base + 0xCC, 0xD65F03C0u);
+            /* the PLT entry and its GOT word (this image's 0x9000) */
+            put32le(g->mem + PF_Y + base + 0xD0, adrp(y + 0xD0u, g->lo + 0x9000u, 16));
+            put32le(g->mem + PF_Y + base + 0xD4, 0xF9400211u); /* ldr x17, [x16] */
+            put32le(g->mem + PF_Y + base + 0xD8, 0x91000210u); /* add x16, x16, #0 */
+            put32le(g->mem + PF_Y + base + 0xDC, 0xD61F0220u); /* br x17 */
+            put64le(g->mem + 0x9000, kind == PF_TAILIMP  ? 0x1234u
+                                     : kind == PF_TAILOK ? g->lo + PF_Y + base + 0xC0u
+                                                         : g->lo + PF_Y + base + 0x80u);
+        }
+        if (kind == PF_ARG || kind == PF_ARGREAD) {
             c[5] = 0xF94013A9u; /* ldr x9, [x29, #0x20]: its stack argument, after the wait */
             c[6] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
             c[7] = 0xA8C27BFDu;
@@ -2539,12 +2580,13 @@ static void pf_code(Pg *g, uint64_t base, int kind)
     c[3] = 0xA8C17BFDu;
     c[4] = 0xD65F03C0u;
     n = 5;
-    if (kind == PF_ARG) {
-        c[0] = 0xD10083FFu; /* sub sp, sp, #0x20 */
-        c[1] = 0xA9017BFDu; /* stp x29, x30, [sp, #0x10] */
-        c[2] = 0x910043FDu; /* add x29, sp, #0x10 */
-        c[3] = 0xAA1A03E8u; /* mov x8, x26 */
-        c[4] = 0xF90003E8u; /* str x8, [sp]: the callee's stack argument */
+    if (PF_ARGS(kind)) {
+        c[0] = 0xD10083FFu;                  /* sub sp, sp, #0x20 */
+        c[1] = 0xA9017BFDu;                  /* stp x29, x30, [sp, #0x10] */
+        c[2] = 0x910043FDu;                  /* add x29, sp, #0x10 */
+        c[3] = 0xAA1A03E8u;                  /* mov x8, x26 */
+        c[4] = kind == PF_ARG ? 0xF90003E8u  /* str x8, [sp]: the callee's stack argument */
+                              : 0xD503201Fu; /* nop: the word there is a stale one */
         c[5] = pf_bl(m + 20, y);
         c[6] = 0xA9417BFDu; /* ldp x29, x30, [sp, #0x10] */
         c[7] = 0x910083FFu; /* add sp, sp, #0x20 */
@@ -2600,7 +2642,7 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
 {
     const uint64_t base = (uint64_t)(uintptr_t)s_pf, hi = base + PF_BYTES;
     const uint64_t sp_e = hi - 0x10, spw = sp_e - 0x20,
-                   sp_m = spw - (kind == PF_ARG ? 0x20u : 0x10u);
+                   sp_m = spw - (PF_ARGS(kind) ? 0x20u : 0x10u);
     const uint64_t spy = sp_m - (kind == PF_TWO ? 0x10u : 0x20u);
     uint64_t *r = s_pf + PF_REGS / 8;
 
@@ -2609,7 +2651,7 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
     pf_put(sp_e + 8, 0xDEADDEADDEADDEADull);
     pf_put(spw, sp_e);
     pf_put(spw + 8, a->lo + PF_E + 12);
-    if (kind == PF_ARG) {
+    if (PF_ARGS(kind)) {
         pf_put(sp_m + 0x10, spw);
         pf_put(sp_m + 0x18, a->lo + PF_W + 0x18u);
         pf_put(sp_m, p); /* f_mid's outgoing stack argument: f_y0 reads it after its wait */
@@ -2739,14 +2781,16 @@ static void test_page_cold(void)
     static const char tail[] = "0000000000002800 T f_hot\n0000000000002900 t f_next\n";
     int i;
 
-    for (i = 0; i < 2; i++) {
+    /* i 2: f_hot.cold holds an ADRP of its own (into x19, then back into
+       f_hot): its page may be live at f_hot's paused call, a producer too */
+    for (i = 0; i < 3; i++) {
         Pg a;
         IcoXbStats st;
         uint64_t regs[2];
         size_t n = 0;
         void *sec;
 
-        s_pg_extra = i == 0 ? cold : tail;
+        s_pg_extra = i == 1 ? tail : cold;
         if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0) {
             s_pg_extra = NULL;
             pg_free(&a);
@@ -2759,12 +2803,21 @@ static void test_page_cold(void)
                 0x94000000u | ((uint32_t)(((int64_t)0x1800 - 0x2808) / 4) & 0x3FFFFFFu));
         put32le(a.mem + 0x280C, 0xD65F03C0u);
         put32le(a.mem + 0x2900, 0xD65F03C0u);
+        if (i == 2) {
+            put32le(a.mem + 0x2900, adrp(a.lo + 0x2900, a.lo + PG_BSS + 0x200u, 19));
+            put32le(a.mem + 0x2904, 0x14000000u | ((uint32_t)((0x2808 - 0x2904) / 4) & 0x3FFFFFFu));
+        }
         regs[0] = a.lo + 0x280C; /* the return address after f_hot's call */
         regs[1] = a.lo + PG_BSS;
         sec = pg_save(&a, regs, 2, NULL, 0, NULL, 0, &n, &st);
-        CHECK(sec != NULL && st.producers == (i == 0 ? 1u : 0u),
-              "%s: the scratch ADRP %s: %u producers", i == 0 ? "a cold part" : "a tail call",
-              i == 0 ? "held" : "not held", st.producers);
+        CHECK(sec != NULL && st.producers == (i == 0   ? 1u
+                                              : i == 1 ? 0u
+                                                       : 2u),
+              "%s: %u producers",
+              i == 0   ? "a cold part: the scratch ADRP held"
+              : i == 1 ? "a tail call: the scratch ADRP not held"
+                       : "a cold part's own ADRP too",
+              st.producers);
         free(sec);
         pg_free(&a);
     }
@@ -2779,6 +2832,12 @@ static void test_page_place(void)
                              "0000000000002600 T f_wp\n0000000000002700 T f_en\n";
     /* PF_ORD: a variable at the bss's first page's start (the page word is
        its address too) */
+    static const char eat[] = "0000000000002000 T f_y0\n0000000000002080 T f_k\n"
+                              "00000000000020c0 T f_ok\n0000000000002100 T f_mid\n"
+                              "0000000000002200 T f_wp\n0000000000002300 T f_en\n";
+    static const char ebt[] = "0000000000002400 T f_y0\n0000000000002480 T f_k\n"
+                              "00000000000024c0 T f_ok\n0000000000002500 T f_mid\n"
+                              "0000000000002600 T f_wp\n0000000000002700 T f_en\n";
     static const char eao[] = "0000000000002000 T f_y0\n0000000000002100 T f_mid\n"
                               "0000000000002200 T f_wp\n0000000000002300 T f_en\n"
                               "0000000000010000 0000000000000008 b s_pgo\n";
@@ -2796,9 +2855,9 @@ static void test_page_place(void)
         size_t n = 0;
         uint8_t *sec;
 
-        s_pg_extra = kind == PF_ORD ? eao : ea;
+        s_pg_extra = kind == PF_ORD ? eao : PF_TAILS(kind) ? eat : ea;
         k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
-        s_pg_extra = kind == PF_ORD ? ebo : eb;
+        s_pg_extra = kind == PF_ORD ? ebo : PF_TAILS(kind) ? ebt : eb;
         if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
             s_pg_extra = NULL;
             pg_free(&a);
@@ -2905,12 +2964,41 @@ static void test_page_place(void)
             }
             break;
         case PF_ARG:
-            /* f_mid's outgoing stack argument holds the page and f_y0 reads
-               it after its wait: no dead word (the review's false accept) */
+            /* f_mid's outgoing stack argument holds the page (it stores it
+               there) and f_y0 reads it after its wait: no dead word */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "where f_y0 (waiting in its call at +0x10) may read "
-                                             "it (a stack argument)") != NULL,
-                  "a stack argument the callee reads: refused: %d %s", k, v.plwhy[0].why);
+                      strstr(v.plwhy[0].why, "which f_mid stores into (a stack argument") != NULL,
+                  "a stack argument its frame stores: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_ARGREAD:
+        case PF_TAIL:
+        case PF_TAILPLT:
+            /* a stale word f_mid never stores: read by f_y0 itself, or by the
+               f_k it tail-calls (directly, or through a PLT entry) */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "which its callee f_y0 (at +0x10) or its tail "
+                                             "callees may reach: ") != NULL &&
+                      strstr(v.plwhy[0].why, kind == PF_ARGREAD ? ": f_y0 may read it"
+                                                                : ": f_k may read it") != NULL,
+                  "kind %d: a stack argument the callee or its tail callee reads: refused: %d %s",
+                  kind, k, v.plwhy[0].why);
+            break;
+        case PF_TAILOK:
+            /* the tail callee (through the PLT entry) reads nothing there:
+               the stale word in f_mid's frame is left with f_y0's padding */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 4 && v.places_left == 2,
+                  "a tail call through a PLT entry to a function that reads nothing there: %d %u "
+                  "%u %s",
+                  k, v.places, v.places_left, v.plwhy[0].why);
+            break;
+        case PF_TAILBR:
+        case PF_TAILIMP:
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, kind == PF_TAILBR
+                                                 ? "f_y0 tail-calls by register at +0x1c"
+                                                 : "no function of this program") != NULL,
+                  "kind %d: a tail call that cannot be followed: refused: %d %s", kind, k,
+                  v.plwhy[0].why);
             break;
         case PF_UNNAMED:
             CHECK(k == ICO_XB_DATA &&

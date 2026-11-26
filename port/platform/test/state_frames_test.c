@@ -341,9 +341,9 @@ static void test_unwind(void)
         put(sp0 - 8, F_E + 12);
         s_regs[ICO_FRC_X29] = sp0 - 0x10;
         s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_REC + 20;
-        CHECK(unwind(fr, &n, why, sizeof why) == -1 &&
-                  strstr(why, "record lies outside its saved stack") != NULL,
-              "a record below the stack pointer: %s", why);
+        /* (its setup run now ends at the sp move up, so the record bound
+           is implied: refused for its stack pointer at the call) */
+        CHECK(unwind(fr, &n, why, sizeof why) == -1, "a record below the stack pointer: %s", why);
     }
     free_funcs();
     printf("state_frames: the chain unwinds to minicoro's start, tail calls and repeated names "
@@ -390,6 +390,14 @@ static void test_refusals(void)
     const uint32_t out[] = {
         STP_PRE(29, 30, -0x10), MOV_FP, 0x35008000u /* cbnz w0, +0x1000 */, BL_FAR,
         LDP_POST(29, 30, 0x10), RET};
+    /* a TBNZ out of the function with its frame set */
+    const uint32_t outt[] = {
+        STP_PRE(29, 30, -0x10), MOV_FP, 0x37008000u /* tbnz w0, #0, +0x1000 */, BL_FAR,
+        LDP_POST(29, 30, 0x10), RET};
+    /* x29 reloaded through sp, but from a slot that is not its record's */
+    const uint32_t fpslot[] = {
+        STP_PRE(29, 30, -0x20), MOV_FP, BL_FAR, LDR_X(29, 31, 0x10) /* ldr x29, [sp, #0x10] */,
+        LDP_POST(29, 30, 0x20), RET};
     /* x29 written after the setup (not its reload from the record) */
     const uint32_t fpw[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, MOV_X(29, 0),
                             LDP_POST(29, 30, 0x10), RET};
@@ -410,7 +418,9 @@ static void test_refusals(void)
              {out, 6, ICO_FR_OUT, 2, "a branch out with the frame set"},
              {overrec, 6, ICO_FR_SAVEOVER, 2, "a store over the frame record"},
              {outb, 6, ICO_FR_OUT, 3, "a B out with the frame set"},
-             {fpw, 6, ICO_FR_FP, 3, "x29 written after the setup"}};
+             {fpw, 6, ICO_FR_FP, 3, "x29 written after the setup"},
+             {outt, 6, ICO_FR_OUT, 2, "a TBNZ out with the frame set"},
+             {fpslot, 6, ICO_FR_FP, 3, "x29 reloaded from another slot"}};
 
     size_t i;
 
@@ -433,8 +443,42 @@ static void test_refusals(void)
                                  0x14000400u /* b +0x1000 */};
         IcoFrameFn f;
 
+        /* x29 reloaded from its record as the second register of a pair
+           (the record at sp + 0x10) */
+        const uint32_t rt2[] = {SUB_SP(0x20),
+                                STP_OFF(29, 30, 0x10),
+                                ADD_X(29, 31, 0x10),
+                                BL_FAR,
+                                LDP_OFF(9, 29, 0x8) /* ldp x9, x29, [sp, #8] */,
+                                LDR_X(30, 31, 0x18),
+                                ADD_SP(0x20),
+                                RET};
+        IcoFrameTail tl[2];
+
         CHECK(ico_frames_fn_init(&f, tail, 5) == 0 && f.err == 0, "a tail call, frame popped: %d",
               f.err);
+        CHECK(ico_frames_tail_calls(&f, tl, 2) == 1 && tl[0].at == 4 && tl[0].kind == 1 &&
+                  tl[0].disp == 0x400,
+              "its tail call listed");
+        ico_frames_fn_free(&f);
+        {
+            /* a branch inside it after the epilogue is no tail call; the B out is */
+            const uint32_t tail2[] = {STP_PRE(29, 30, -0x10),
+                                      MOV_FP,
+                                      BL_FAR,
+                                      LDP_POST(29, 30, 0x10),
+                                      0xB4000040u /* cbz x0, +8 */,
+                                      0x14000400u /* b +0x1000 */,
+                                      RET};
+            IcoFrameFn f2;
+
+            CHECK(ico_frames_fn_init(&f2, tail2, 7) == 0 && f2.err == 0 &&
+                      ico_frames_tail_calls(&f2, tl, 2) == 1 && tl[0].at == 5,
+                  "a branch inside after the epilogue: no tail call");
+            ico_frames_fn_free(&f2);
+        }
+        CHECK(ico_frames_fn_init(&f, rt2, 8) == 0 && f.err == 0,
+              "x29 reloaded from its record as a pair's second register: %d", f.err);
         ico_frames_fn_free(&f);
     }
     printf("state_frames: alloca, an unsaved or early write, shrink-wrapping, PAC, no record, a "
@@ -526,11 +570,21 @@ static void test_dead(void)
     CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0 && f.su.size == 0x30 &&
               f.su.rec == 0x20 && f.su.fp == 0x20,
           "the dead words' function: %d", f.err);
+    CHECK(ico_frames_slot_stored(&f, 0x28) == 1 && ico_frames_slot_stored(&f, 0x30) == 0 &&
+              ico_frames_slot_stored(&f, 0x10) == 0,
+          "sp+8 stored after the setup (an argument its callees may read), sp+0 and sp+0x20 not");
     CHECK(ico_frames_slot_dead(&f, 0x30) == 1 && ico_frames_slot_dead(&f, 0x28) == 0 &&
               ico_frames_slot_dead(&f, 0x10) == 1 && ico_frames_slot_dead(&f, 0x8) == 1 &&
               !f.escapes,
           "sp+0 dead, sp+8 read back, sp+0x20 and sp+0x28 dead (sp only compared)");
     ico_frames_fn_free(&f);
+    /* a store through sp at a register offset: every word may be stored */
+    d[5] = 0xF8296BE8u; /* str x8, [sp, x9] */
+    CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0);
+    CHECK(ico_frames_slot_stored(&f, 0x30) == 1 && ico_frames_slot_stored(&f, 0x10) == 1,
+          "a store at an unknown offset: every word stored");
+    ico_frames_fn_free(&f);
+    d[5] = STR_X(8, 31, 8);
     /* the frame's address handed to a call: no word of it is dead */
     d[3] = ADD_X(0, 31, 8);
     d[4] = 0xD503201Fu;

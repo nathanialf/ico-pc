@@ -116,9 +116,9 @@ enum {
     ICO_FR_SHRINK,   /* it sets up (more of) its frame away from its entry */
     ICO_FR_SPJOIN,   /* sp differs between two paths, or a branch by register is unclear */
     ICO_FR_SAVEOVER, /* a store covers its frame record or a save slot */
-    ICO_FR_FP,       /* its entry sets x29 other than from sp */
-    ICO_FR_ALIGN,    /* its frame is empty or not a multiple of 16 bytes */
-    ICO_FR_OUT,      /* a branch leaves it with its frame set (a cold part, not a tail call) */
+    ICO_FR_FP, /* x29 set other than from sp at its entry, or written after it but by a reload of its record */
+    ICO_FR_ALIGN, /* its frame is empty or not a multiple of 16 bytes */
+    ICO_FR_OUT,   /* a branch leaves it with its frame set (a cold part, not a tail call) */
     ICO_FR_NOMEM
 };
 
@@ -184,6 +184,25 @@ int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off);
    leaves it, a load of its frame lies at an offset not known, or a load
    through sp or x29 covers them; 0; -1 (no memory) */
 int ico_frames_reads_above(IcoFrameFn *f, uint32_t at);
+
+/* a word of the function after its setup may store into the frame word at
+   CFA - off: a store through sp or x29 at a known offset covering it, or any
+   other access through sp or x29 (its offset not known): 1, else 0 (also
+   0 for a function that cannot be followed: ask f->err first).  What its
+   callees may read as their stack arguments. */
+int ico_frames_slot_stored(const IcoFrameFn *f, uint32_t off);
+
+/* a tail call of the function: a reached branch out of it with its frame
+   popped (sp at its CFA) */
+typedef struct IcoFrameTail {
+    uint32_t at;  /* the word */
+    uint8_t kind; /* 1: B, B.cond, CBZ or TBZ out of it; 2: BR (target not known) */
+    int32_t disp; /* kind 1: the target's offset from the word, in words */
+} IcoFrameTail;
+
+/* the function's tail calls in word order: their count (at most cap
+   written), -1 when it cannot be followed */
+int ico_frames_tail_calls(const IcoFrameFn *f, IcoFrameTail *out, size_t cap);
 
 /* --- unwinding ---------------------------------------------------------------- */
 

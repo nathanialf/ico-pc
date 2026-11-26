@@ -915,6 +915,9 @@ static int unit_has_cold(const IcoSymTab *t, const IcoSymUnit *u)
 {
     uint64_t k;
 
+    if (strstr(ico_symtab_name(t, u->name), ".cold") != NULL) {
+        return 1; /* a cold part itself: it branches back into its function */
+    }
     for (k = 0; k + 4 <= u->size; k += 4) {
         const uint32_t w = code32(u->start + k);
         int64_t d;
@@ -937,6 +940,62 @@ static int unit_has_cold(const IcoSymTab *t, const IcoSymUnit *u)
     return 0;
 }
 
+#define COLD_SIBS 4 /* the cold parts (or the hot part) of one frame unit scanned with it */
+
+/* A frame unit's other parts (GCC's splitting): the ".cold" units it
+   branches into, and for a ".cold" unit the unit its name is cut from.  A
+   register their ADRPs set may be live at the paused call (the part came
+   back), so they are scanned for producers with the frame's units (and
+   recorded as positions: the load maps and compares them).  Their count,
+   at most COLD_SIBS into out. */
+static size_t cold_siblings(const IcoSymTab *t, const IcoSymUnit *u, size_t *out)
+{
+    const char *nm = ico_symtab_name(t, u->name);
+    const char *dot = strstr(nm, ".cold");
+    size_t n = 0;
+    uint64_t k;
+
+    if (dot != NULL) {
+        char base[160];
+        const size_t len = (size_t)(dot - nm);
+        const IcoSymUnit *h;
+
+        if (len > 0 && len < sizeof base) {
+            memcpy(base, nm, len);
+            base[len] = '\0';
+            h = ico_symtab_unit_named(t, xxh3_64(base, len), base, 0);
+            if (h != NULL) {
+                out[n++] = (size_t)(h - t->unit);
+            }
+        }
+    }
+    for (k = 0; k + 4 <= u->size && n < COLD_SIBS; k += 4) {
+        const uint32_t w = code32(u->start + k);
+        int64_t d;
+        const IcoSymUnit *c;
+        size_t j;
+
+        if ((w & 0xFC000000u) == 0x14000000u) {
+            d = sext(w & 0x3FFFFFFu, 26);
+        } else if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
+            d = sext((w >> 5) & 0x7FFFFu, 19);
+        } else if ((w & 0x7E000000u) == 0x36000000u) {
+            d = sext((w >> 5) & 0x3FFFu, 14);
+        } else {
+            continue;
+        }
+        c = ico_symtab_unit_at(t, u->start + k + (uint64_t)(d * 4));
+        if (c == NULL || c == u || strstr(ico_symtab_name(t, c->name), ".cold") == NULL) {
+            continue;
+        }
+        for (j = 0; j < n && out[j] != (size_t)(c - t->unit); j++) {}
+        if (j == n) {
+            out[n++] = (size_t)(c - t->unit);
+        }
+    }
+    return n;
+}
+
 /* The page words of every fiber and their producers: for each fiber, the
    units its return addresses lie in (past their start: functions with a
    frame on its stack), each such unit's ADRPs, and those whose page is one
@@ -955,7 +1014,7 @@ static int plan_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEnt 
         return 0;
     }
     qsort(r->fw, r->n_fw, sizeof *r->fw, fw_cmp);
-    units = (size_t *)malloc(r->n_fw * sizeof *units);
+    units = (size_t *)malloc(r->n_fw * (1 + COLD_SIBS) * sizeof *units);
     if (units == NULL) {
         return -1;
     }
@@ -986,6 +1045,21 @@ static int plan_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEnt 
                     ((insn & 0xFC000000u) == 0x94000000u || (insn & 0xFFFFFC1Fu) == 0xD63F0000u)) {
                     units[nu++] = (size_t)(c - t->unit);
                     uflag[c - t->unit] |= XU_POSITION;
+                }
+            }
+        }
+        {
+            /* each frame unit's other parts (cold_siblings) */
+            const size_t nf = nu;
+            size_t q;
+
+            for (q = 0; q < nf; q++) {
+                size_t sib[COLD_SIBS], ns, z;
+
+                ns = cold_siblings(t, &t->unit[units[q]], sib);
+                for (z = 0; z < ns; z++) {
+                    units[nu++] = sib[z];
+                    uflag[sib[z]] |= XU_POSITION;
                 }
             }
         }
@@ -2584,7 +2658,16 @@ typedef struct PlCtx {
     const IcoXbNow *now;
     PlFiber **fib; /* per fiber slot */
     size_t n_fib;
+    struct PlNow *nows; /* this build's functions a tail call reaches, analysed */
+    size_t n_nows, cap_nows;
 } PlCtx;
+
+/* a function of this build (a tail call's target), analysed */
+typedef struct PlNow {
+    const IcoSymUnit *u;
+    uint32_t *ws;
+    IcoFrameFn fn;
+} PlNow;
 
 /* the umap entry whose function holds old address a, or -1 */
 static long umap_at(const UMap *m, size_t n, uint64_t a)
@@ -2888,6 +2971,145 @@ static int pl_place(PlCtx *c, PlFiber *pf, uint32_t fib, uint64_t w, uint32_t fl
     return 1;
 }
 
+/* this build's function u, analysed (cached); NULL: no memory */
+static PlNow *pl_now_fn(PlCtx *c, const IcoSymUnit *u)
+{
+    const size_t words = (size_t)(u->size / 4);
+    PlNow *p;
+    IcoA64Text tx;
+    size_t i;
+
+    for (i = 0; i < c->n_nows; i++) {
+        if (c->nows[i].u == u) {
+            return &c->nows[i];
+        }
+    }
+    if (c->n_nows == c->cap_nows) {
+        const size_t cap = c->cap_nows ? c->cap_nows * 2 : 8;
+        PlNow *q = (PlNow *)realloc(c->nows, cap * sizeof *q);
+
+        if (q == NULL) {
+            return NULL;
+        }
+        c->nows = q;
+        c->cap_nows = cap;
+    }
+    p = &c->nows[c->n_nows];
+    memset(p, 0, sizeof *p);
+    p->u = u;
+    p->ws = (uint32_t *)malloc((words ? words : 1) * sizeof *p->ws);
+    if (p->ws == NULL) {
+        return NULL;
+    }
+    c->n_nows++;
+    tx.bytes = (const void *)(uintptr_t)c->t->env.text_lo;
+    tx.lo = c->t->env.text_lo;
+    tx.hi = c->t->env.text_hi;
+    (void)ico_code_a64_unpatch((const void *)(uintptr_t)u->start, words, u->start, &tx, p->ws);
+    (void)ico_frames_fn_init(&p->fn, p->ws, words);
+    return p;
+}
+
+/* a branch target t in this build to the function it enters: 1 and *u
+   (a function's start, or a PLT entry `adrp x16; ldr x17, [x16, #o]; add
+   x16, x16, #o; br x17` through its GOT word, which this process's linker
+   has bound: Android binds every import at load), 0 when it cannot be told
+   (no function starts there, a stub of another shape, an import outside
+   this program) */
+static int pl_resolve(const PlCtx *c, uint64_t t, const IcoSymUnit **u, int depth)
+{
+    const IcoStateImage *im = &c->now->image;
+    uint32_t w0, w1, w2, w3;
+    uint64_t got, t2;
+
+    *u = ico_symtab_unit_at(c->t, t);
+    if (*u != NULL && (*u)->start == t) {
+        return 1;
+    }
+    *u = NULL;
+    if (depth > 2 || t < im->lo || t + 16 > im->hi || (t & 3u) != 0) {
+        return 0;
+    }
+    w0 = code32(t);
+    w1 = code32(t + 4);
+    w2 = code32(t + 8);
+    w3 = code32(t + 12);
+    if ((w0 & 0x9F00001Fu) != 0x90000010u || (w1 & 0xFFC003FFu) != 0xF9400211u ||
+        (w2 & 0xFFC003FFu) != 0x91000210u || w3 != 0xD61F0220u) {
+        return 0;
+    }
+    got = adrp_page(t, w0) + (uint64_t)((w1 >> 10) & 0xFFFu) * 8u;
+    if (got < im->lo || got + 8 > im->hi) {
+        return 0;
+    }
+    memcpy(&t2, (const void *)(uintptr_t)got, sizeof t2);
+    if (t2 < im->text_lo || t2 >= im->text_hi) {
+        return 0; /* an import from another library */
+    }
+    return pl_resolve(c, t2, u, depth + 1);
+}
+
+#define PL_TAILS 32
+
+/* the function f (this build's copy at `start`) or any function it
+   tail-calls, transitively, may read the 8 bytes at its CFA + at (a tail
+   callee runs at the same CFA, so its stack arguments are the same
+   words): 1 with why, 0, -1 no memory */
+static int pl_reads_above(PlCtx *c, IcoFrameFn *f, uint64_t start, const char *name, uint32_t at,
+                          int depth, char *why, size_t wn)
+{
+    IcoFrameTail tl[PL_TAILS];
+    int d = ico_frames_reads_above(f, at), nt, k;
+
+    if (d < 0) {
+        return -1;
+    }
+    if (d != 0) {
+        snprintf(why, wn, "%s may read it (a stack argument)", name);
+        return 1;
+    }
+    nt = ico_frames_tail_calls(f, tl, PL_TAILS);
+    if (nt < 0 || nt > PL_TAILS) {
+        snprintf(why, wn, "%s's tail calls cannot be followed", name);
+        return 1;
+    }
+    for (k = 0; k < nt; k++) {
+        const uint64_t t = start + 4u * tl[k].at + (uint64_t)((int64_t)tl[k].disp * 4);
+        const IcoSymUnit *u = NULL;
+        PlNow *p;
+
+        if (tl[k].kind == 2) {
+            snprintf(why, wn, "%s tail-calls by register at +0x%x (its target not known)", name,
+                     4u * tl[k].at);
+            return 1;
+        }
+        if (!pl_resolve(c, t, &u, 0)) {
+            snprintf(why, wn, "%s tail-calls 0x%llx at +0x%x, no function of this program", name,
+                     (unsigned long long)t, 4u * tl[k].at);
+            return 1;
+        }
+        if (depth >= 8) {
+            snprintf(why, wn, "%s's tail calls go deeper than 8", name);
+            return 1;
+        }
+        p = pl_now_fn(c, u);
+        if (p == NULL) {
+            return -1;
+        }
+        if (p->fn.err != 0) {
+            snprintf(why, wn, "%s tail-calls %s, which cannot be followed (%s)", name,
+                     ico_symtab_name(c->t, u->name), ico_frames_err_text(p->fn.err));
+            return 1;
+        }
+        d = pl_reads_above(c, &p->fn, u->start, ico_symtab_name(c->t, u->name), at, depth + 1, why,
+                           wn);
+        if (d != 0) {
+            return d;
+        }
+    }
+    return 0;
+}
+
 /* Page word w of fiber fib (its slot + 1), flags fl, made by nprod ADRPs
    whose pages here differ: every place on the fiber that holds it,
    resolved (state_xbuild.h).  1 with its places in *l (left ones counted
@@ -2994,22 +3216,62 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
                          (unsigned long long)cc, fr->name, 4 * fr->call);
                 return 0;
             }
-            /* nor its callee's: frame i - 1 reads its caller's frame above
-               its own CFA (stack arguments: the ninth and later, large
-               by-value ones, Apple's variadic ones).  Frame 0's callee is
-               minicoro's switch, which reads no stack word */
+            /* A stack word W of frame i may be left as it was only if no
+               code that can run before frame i's function next writes W can
+               read W.  The code that can run, and how each is held to it:
+               - frame i's function after its callee returns: its own loads
+                 (ico_frames_slot_dead, above; escapes and loads at unknown
+                 offsets refuse);
+               - the functions frame i calls after that: they read only the
+                 stack arguments frame i stores for them, so W must be no
+                 word frame i's function ever stores into after its setup
+                 (ico_frames_slot_stored; a store through sp or x29 at an
+                 unknown offset refuses);
+               - frame i - 1 (its callee, running) until it returns: its loads
+                 above its CFA (ico_frames_reads_above), and every function it
+                 tail-calls, transitively, which runs at the same CFA
+                 (pl_reads_above: B targets, PLT entries through their bound
+                 GOT word; a BR, an import or a target that is no function of
+                 this program refuses).  Frame 0's callee is minicoro's
+                 switch, which reads no stack word;
+               - the functions frame i - 1 and those tail callees call: their
+                 CFA lies below frame i - 1's frame, and they read above it
+                 only frame i - 1's own outgoing words;
+               - frames i - 2 .. 0 and what they call or tail-call: they run
+                 below frame i - 1's frame, and reach frame i only through an
+                 address frame i or frame i - 1 let escape (both refuse);
+               - frames above i (i + 1 ...): they run only after frame i
+                 returns, when W lies below their stack pointer, no frame's;
+                 before that only through an escaped address of frame i
+                 (refused above);
+               - other threads, fibers, signal handlers (a paused fiber's
+                 stack is not running), the frame-record walk (records are
+                 never left): none reads W but through an escaped address. */
+            if (ico_frames_slot_stored(fr->fn, (uint32_t)cc)) {
+                snprintf(why, wn,
+                         "it is held at CFA-0x%llx of %s's frame, which %s stores into (a stack "
+                         "argument of a function it calls)",
+                         (unsigned long long)cc, fr->name, fr->name);
+                return 0;
+            }
             if (i > 0) {
                 const IcoFrame *ce = &pf->fr[i - 1];
+                const UMap *cm = umap_find(c->umap, c->n_umap, ce->start);
+                char cwhy[160];
 
-                d = ico_frames_reads_above(ce->fn, (uint32_t)(a - ce->cfa));
+                if (cm == NULL) {
+                    return -1;
+                }
+                d = pl_reads_above(c, ce->fn, cm->now, ce->name, (uint32_t)(a - ce->cfa), 0, cwhy,
+                                   sizeof cwhy);
                 if (d < 0) {
                     return -1;
                 }
                 if (d != 0) {
                     snprintf(why, wn,
-                             "it is held at CFA-0x%llx of %s's frame, where %s (waiting in its "
-                             "call at +0x%zx) may read it (a stack argument)",
-                             (unsigned long long)cc, fr->name, ce->name, 4 * ce->call);
+                             "it is held at CFA-0x%llx of %s's frame, which its callee %s (at "
+                             "+0x%zx) or its tail callees may reach: %.100s",
+                             (unsigned long long)cc, fr->name, ce->name, 4 * ce->call, cwhy);
                     return 0;
                 }
             }
@@ -3039,6 +3301,11 @@ static void pl_free(PlCtx *c)
         free(c->fib[i]);
     }
     free(c->fib);
+    for (i = 0; c->nows != NULL && i < c->n_nows; i++) {
+        ico_frames_fn_free(&c->nows[i].fn);
+        free(c->nows[i].ws);
+    }
+    free(c->nows);
     memset(c, 0, sizeof *c);
 }
 

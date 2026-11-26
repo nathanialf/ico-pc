@@ -43,7 +43,8 @@ const char *ico_frames_err_text(int err)
     case ICO_FR_SAVEOVER:
         return "a store covers its frame record or a save slot";
     case ICO_FR_FP:
-        return "its entry sets x29 other than from sp";
+        return "it sets x29 other than from sp in its entry, or writes it after that other than "
+               "reloading it from its frame record";
     case ICO_FR_ALIGN:
         return "its frame is empty or not a multiple of 16 bytes";
     case ICO_FR_OUT:
@@ -267,6 +268,10 @@ static int setup_of(const uint32_t *ws, size_t n, IcoFrameSetup *su, uint8_t *is
             *at = j;
             return e;
         }
+        if (nst < st || (((wr >> 29) & 1u) != 0 && (w & 0xFFC003FFu) != 0x910003FDu)) {
+            break; /* sp moved up or x29 written: the epilogue of a function with no call before
+                      it (a later x29 write is the pass after the flow's) */
+        }
         setup = nst != st;
         ns = sp_stores(w, st, sl);
         for (k = 0; k < ns; k++) {
@@ -298,9 +303,6 @@ static int setup_of(const uint32_t *ws, size_t n, IcoFrameSetup *su, uint8_t *is
         if ((w & 0xFFC003FFu) == 0x910003FDu) { /* ADD x29, sp, #imm */
             fp = st - (int64_t)((w >> 10) & 0xFFFu);
             setup = 1;
-        } else if (((wr >> 29) & 1u) != 0) {
-            *at = j;
-            return ICO_FR_FP;
         }
         written |= (wr >> 19) & 0x3FFu;
         if (setup) {
@@ -1144,6 +1146,84 @@ int ico_frames_reads_above(IcoFrameFn *f, uint32_t at)
         }
     }
     return 0;
+}
+
+int ico_frames_slot_stored(const IcoFrameFn *f, uint32_t off)
+{
+    size_t j;
+
+    if (f->err != 0 || f->state == NULL) {
+        return 0;
+    }
+    for (j = 0; j < f->n; j++) {
+        Mem m;
+        int64_t c0;
+
+        if (f->state[j] < 0 || f->is_setup[j]) {
+            continue;
+        }
+        mem_of(f->ws[j], &m);
+        if (m.kind == M_NONE) {
+            continue;
+        }
+        if (m.kind != M_IMM) {
+            if (((f->ws[j] >> 5) & 31u) == 29u || ((f->ws[j] >> 5) & 31u) == 31u) {
+                return 1;
+            }
+            continue;
+        }
+        if (m.load || (m.rn != 29u && m.rn != 31u)) {
+            continue;
+        }
+        c0 = (m.rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) - m.off;
+        if (c0 - (int64_t)m.width < (int64_t)off && (int64_t)off - 8 < c0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ico_frames_tail_calls(const IcoFrameFn *f, IcoFrameTail *out, size_t cap)
+{
+    size_t j, c = 0;
+
+    if (f->err != 0 || f->state == NULL) {
+        return -1;
+    }
+    for (j = 0; j < f->n; j++) {
+        const uint32_t w = f->ws[j];
+        int64_t d;
+        int kind = 0;
+
+        if (f->state[j] != 0) {
+            continue;
+        }
+        if ((w & 0xFC000000u) == 0x14000000u) {
+            d = sx(w & 0x3FFFFFFu, 26);
+            kind = 1;
+        } else if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
+            d = sx((w >> 5) & 0x7FFFFu, 19);
+            kind = 1;
+        } else if ((w & 0x7E000000u) == 0x36000000u) {
+            d = sx((w >> 5) & 0x3FFFu, 14);
+            kind = 1;
+        } else if ((w & 0xFE000000u) == 0xD6000000u && ((w >> 21) & 7u) == 0u) {
+            d = 0;
+            kind = 2;
+        } else {
+            continue;
+        }
+        if (kind == 1 && (int64_t)j + d >= 0 && (int64_t)j + d < (int64_t)f->n) {
+            continue; /* inside the function */
+        }
+        if (c < cap) {
+            out[c].at = (uint32_t)j;
+            out[c].kind = (uint8_t)kind;
+            out[c].disp = (int32_t)d;
+        }
+        c++;
+    }
+    return (int)c;
 }
 
 /* --- unwinding ---------------------------------------------------------------- */
