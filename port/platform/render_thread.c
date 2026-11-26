@@ -51,6 +51,12 @@ static struct {
        picture in progress, since when (0: none), the last finished */
     unsigned long long beatSeq, beatDone;
     Uint64 beatSince;
+    /* a picture posted that this thread has not taken yet, and when it was
+       posted (the game thread writes both, this thread clears the first as
+       it takes the job): the plan reads it as in progress from its post
+       (ico_render_thread_plan, pace_policy.h pace_rt_plan_since) */
+    int picPending;
+    Uint64 picPostAt;
     /* the game thread's waits for the render thread in the 10 s block */
     unsigned slotWaits;
     Uint64 slotWaitNs;
@@ -1306,6 +1312,9 @@ static int SDLCALL rt_main(void *u)
         if (job.kind == FM_JOB_PICTURE) {
             __atomic_store_n(&s_rt.beatSeq, (unsigned long long)job.seq, __ATOMIC_RELAXED);
             __atomic_store_n(&s_rt.beatSince, t0 != 0 ? t0 : 1, __ATOMIC_RELEASE);
+            /* taken: the plan reads its start from here (after the start's
+               store, so a plan that reads it cleared reads the start) */
+            __atomic_store_n(&s_rt.picPending, 0, __ATOMIC_RELEASE);
         }
         SDL_UnlockMutex(s_rt.lock);
         if (s_gl.on && gl_owner() != GL_RENDER) {
@@ -1524,6 +1533,12 @@ bool ico_render_thread_post(void (*fn)(void *arg), void *arg, FmJobKind kind, bo
         return false;
     }
     __atomic_store_n(&s_rt.busy, 1, __ATOMIC_RELEASE);
+    if (kind == FM_JOB_PICTURE) {
+        /* in progress for the plan from now, not from when this thread's
+           wake-up lets the render thread take it (pace_rt_plan_since) */
+        __atomic_store_n(&s_rt.picPostAt, SDL_GetTicksNS(), __ATOMIC_RELAXED);
+        __atomic_store_n(&s_rt.picPending, 1, __ATOMIC_RELEASE);
+    }
     SDL_BroadcastCondition(s_rt.cond);
     if (wait) {
         while (!fm_done_up_to(&s_rt.mb, seq)) {
@@ -1600,6 +1615,8 @@ FmMode ico_render_thread_start(void)
         s_rt.busy = 0;
         s_rt.beatSeq = s_rt.beatDone = 0;
         s_rt.beatSince = 0;
+        s_rt.picPending = 0;
+        s_rt.picPostAt = 0;
         s_rt.slotWaits = 0;
         s_rt.slotWaitNs = 0;
         s_rt.readsEst = s_rt.pictureEst = s_rt.presentEst = 0;
@@ -1798,8 +1815,16 @@ bool ico_render_thread_plan(IcoRtPlan *out)
     if (whole == 0) {
         return false; /* no picture handed over yet */
     }
-    /* the picture in progress, if any (the heartbeat's start: pictures only) */
-    out->sinceNs = __atomic_load_n(&s_rt.beatSince, __ATOMIC_ACQUIRE);
+    /* the picture in progress, if any (the heartbeat's start: pictures only),
+       or one posted and not yet taken, from its post (pace_policy.h
+       pace_rt_plan_since): the pending mark first, the start after it */
+    {
+        const bool pending = __atomic_load_n(&s_rt.picPending, __ATOMIC_ACQUIRE) != 0;
+        const Uint64 since = __atomic_load_n(&s_rt.beatSince, __ATOMIC_ACQUIRE);
+
+        out->sinceNs = pace_rt_plan_since(
+            since, pending, pending ? __atomic_load_n(&s_rt.picPostAt, __ATOMIC_RELAXED) : 0);
+    }
     out->readsNs = __atomic_load_n(&s_rt.readsEst, __ATOMIC_RELAXED);
     out->pictureNs = whole;
     out->presentNs = __atomic_load_n(&s_rt.presentEst, __ATOMIC_RELAXED);

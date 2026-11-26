@@ -280,6 +280,7 @@ options_kor 0.35
 options_ntsc 0.16
 pace_loop 1.65
 pace_policy 0.01
+pace_rate 0.36  # estimate: 0.21 s local (PERF, the gcc build at -O2) x 1.70, pace_loop's ratio
 package_textures 1.15
 pad_glyphs 1.40  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls

@@ -249,7 +249,7 @@ uint64_t rd_thread_take_ahead_ns(void);
  * ICO_RD_SLOT_AHEAD=0, nor with the submit thread on and the frame slots
  * not apart): a present handed over after it waits in its drain for the
  * GPU's end of the picture before the one in progress (pace_policy.h
- * PaceRtAsk.slotAhead) */
+ * PaceRtAsk.slotAhead).  Any thread: the game thread asks it */
 bool rd_thread_slot_ahead_on(void);
 /* The game thread's waits for a picture's reads in all since the start,
  * ns (the 10 s line's read waits, summed): the window takes a step's

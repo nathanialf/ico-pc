@@ -89,6 +89,11 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
         q->stepNs = pace_step_plan_ns(&s_pres.stepEst, next, period);
         q->afterNs = pace_step_plan_ns(&s_pres.stepEst, after, period);
         q->nextBetween = !next;
+        /* the frame planned whole: the closing step and the step between
+           after it, which waited for no picture last time, share the frame's
+           two periods (pace_policy.h pace_step_frame_planned) */
+        q->afterBetween =
+            pace_step_frame_planned(s_pres.sinceClose, s_pres.frameSteps, s_pres.betweenWaited);
     }
     q->sinceNs = p->sinceNs;
     q->readsNs = p->readsNs;
@@ -342,8 +347,22 @@ static void step_note(Uint64 period, bool closed)
         return; /* no step measured yet */
     }
     const uint64_t own = s_pres.stepNs > waited ? s_pres.stepNs - waited : 0;
-    const bool missed = now > s_deadline;
-    const uint64_t late = missed ? now - s_deadline : 0;
+    /* when it had to end: its deadline, or for a step that closed a frame
+       planned whole (the step between before it waited for no picture) the
+       frame's end less the step between's plan (pace_policy.h
+       pace_step_end_by_ns): the closing step may end past its own period by
+       design there, and only the step between has to fit its own */
+    const Uint64 endBy = pace_step_end_by_ns(
+        s_deadline, period, closed && s_pres.frameSteps >= 2u && !s_pres.betweenWaited,
+        pace_step_plan_ns(&s_pres.stepEst, false, period));
+    const bool missed = now > endBy;
+    const uint64_t late = missed ? now - endBy : 0;
+
+    if (!closed) {
+        /* the frame after it is planned whole only while the step between
+           waits for no picture's reads (pace_step_frame_planned) */
+        s_pres.betweenWaited = waited >= PACE_STEP_WAKE_NS;
+    }
     const bool backedOff = s_pres.stepEst.backoff != 0;
     /* whose miss: the pictures' only when their holds on this step (the
        presents' run past its due time, its waits for a picture's reads)

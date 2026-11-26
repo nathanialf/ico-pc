@@ -477,6 +477,24 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   their widest (the GPU's time at and past its 9999.9 ms clamp, the game's rate up to its 999.9
   clamp, the widest scales, each kind of fit): the longest under the window's 512 bytes, a time
   past the clamp printed as the clamp, a rate past it no hint.
+- `pace_rate_test.c` (`pace_rate`; [DISPLAY.md](DISPLAY.md#further-presents-and-the-game-step)):
+  the pacing's rates per picture time with `pace_policy.c`'s own decisions and models of the
+  window's timer path, the render thread's slot ahead, the submit thread and a GPU of one picture
+  at a time. The 2x case (NTSC, the game's 30 frames, Frame rate 60 on a 60 Hz mailbox and vsync
+  off uncapped): for the GPU's 9-90 ms a picture against the render thread's 5, 12 and 17 ms of
+  reads, the rate at least 0.9 of the most the stages allow (60, `1000 / G`, and `(2P - S) / C`
+  pictures a frame with the closing step's S), the longest interval at most two required ones, the
+  latency, the game's 30 frames a second and no lag dropped below 60 ms a picture, below 33 ms
+  at most 1 % of the steps late and none started a period late; not asserted, the same before the change: Frame rate 60 at 25 and 30 ms (the
+  present allowance) and the game's rate at 65 and 90 ms. The Steam Deck's waterfall (a 5 ms
+  closing step, reads of 17-20 and 25 ms, a 14.7 ms GPU): the window before (planned step by step,
+  the plan blind to a picture just posted) under that line (43, 37, 31, 31, 30 a second), the window
+  now over it (49, 47, 44, 42, 34). Frame rate Original at PAL and NTSC, the GPU's end first and
+  the next picture submitted ahead or a present that returns at once: 0.9 of `min(the tick's rate,
+  1000 / max(G, C))` in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean.
+  The step rule's pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`,
+  `pace_rt_plan_since`, a hold step by step that the frame planned whole passes, the trace's and
+  the 10 s line's words.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block
