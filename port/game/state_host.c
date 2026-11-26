@@ -1726,24 +1726,25 @@ static int capsule_report(IcoReportCapsule *out)
     if (st.off) {
         out->inputs[0] = '\0'; /* none: the recording was off at the anchor */
     }
-    snprintf(out->status, sizeof out->status,
-             "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
-             "%s%s\nthe state: %s\n",
-             ico_capsule_why_name(s_anchor.why), s_anchor.stage, s_anchor.tick, st.lines, st.first,
-             st.last,
-             st.off    ? "none: the pad recording is off ([dev] input_record)"
-             : st.open ? "still being added at the report"
-                       : "ended (inputs.txt's last line says why)",
-             st.full ? ", cut at its size bound" : "",
-             !ico_capsule_keeps_state(ico_state_platform_tag())
-                 ? "none on this platform: its copy would pause the game"
-             : s_anchor.written ? "written to disk for a report in this session"
-             : s_anchor.writing ? "not saved: it was being written when this report was made"
-             : s_anchor.held
-                 ? "not saved: the game keeps it in memory and writes it only when a report is "
-                   "made in the game (Save a picture for a bug report, F12, Share a bug report); "
-                   "this report was made by a crash, a hang or a lost graphics device"
-                 : "not saved: it was released (the system was low on memory) before the report");
+    snprintf(
+        out->status, sizeof out->status,
+        "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
+        "%s%s\nthe state: %s\n",
+        ico_capsule_why_name(s_anchor.why), s_anchor.stage, s_anchor.tick, st.lines, st.first,
+        st.last,
+        st.off    ? "none: the pad recording is off ([dev] input_record)"
+        : st.open ? "still being added at the report"
+                  : "ended (inputs.txt's last line says why)",
+        st.full ? ", cut at its size bound" : "",
+        !ico_capsule_keeps_state(ico_state_platform_tag())
+            ? "none on this platform: its copy would pause the game"
+        : s_anchor.written ? "written to disk for a report in this session"
+        : s_anchor.writing ? "not saved: it was being written when this report was made"
+        : s_anchor.held
+            ? "not saved: the game keeps it in memory and writes it only when a report is "
+              "made in the game (Save a picture for a bug report, F12, or a release candidate's share row); "
+              "this report was made by a crash, a hang or a lost graphics device"
+            : "not saved: it was released (the system was low on memory) before the report");
     return 1;
 }
 

@@ -432,7 +432,12 @@ there is no such line. They say where the game stopped. If it closed while
 the screen said "Preparing graphics", also say which numbers the screen
 showed last. Also tell us what you pressed just before, and whether your
 saves in `memcard` came from this phone or were copied from somewhere
-else.
+else. When the game closed by itself or its graphics stopped, the
+message it shows also says how to add the phone's own bug report, the
+only file that can hold the graphics driver's own record of the problem
+([how, and what it holds](TROUBLESHOOTING.md#adding-the-phones-own-bug-report)).
+The game's own files hold the phone's log lines of the game's own
+process from those moments, never those of other apps.
 
 **Something looks wrong in the picture** (a line, a bright band or a mark
 that stays on the screen). Save a picture of it for the report:
@@ -471,8 +476,9 @@ number) have one more row on the first page of **Options**: **Share a bug
 report**, just below Save a picture for a bug report. The normal releases
 do not have it. Choose it after the picture is saved. The phone's share
 menu opens with the log, the log of the start before, the newest `.zip`
-and the newest picture ending in `-present.png` from `dumps`, and the
-newest `report-` file from `logs` if there is one. Pick an email or chat
+and the newest picture ending in `-present.png` from `dumps`, the
+newest `report-` file from `logs` if there is one, and the buttons pressed
+since you entered the room (two `capsule-` files). Pick an email or chat
 app, or save them to the phone's files, and attach them to your report.
 No computer is needed.
 
@@ -482,7 +488,9 @@ that start. It lists the buttons you pressed. With it and your `memcard`
 folder as it was when you started, we can play the same session again on
 a computer, step for step, and see whether the problem happens there too.
 Send it with the log for any problem you can make happen again: closing
-by itself, a pose, a place.
+by itself, a pose, a place. A `report-` zip already holds the buttons
+pressed since you entered the room you were in (or last saved at a save
+point).
 
 **A save that shows a problem.** If something looks wrong in the game (a
 pose, a place, a character), save near it if you can, then send the

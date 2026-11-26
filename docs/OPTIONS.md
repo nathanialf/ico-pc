@@ -1211,7 +1211,10 @@ two `.png` pictures (the frame the game drew, and one ending in
 `-present.png` as your screen showed it) and a `.zip` file that also holds
 the log, with a list of what the area contained up to that moment and what
 was left out of its pictures; attach the `.zip` to your report. It is the same as F12 on a
-computer, and it is how a phone or a handheld makes one.
+computer, and it is how a phone or a handheld makes one. On a computer it also writes the game's
+copy of the game from about when you entered the room, with the buttons pressed since then, into
+the save states folder
+([which files, and when to attach them](TROUBLESHOOTING.md#save-a-picture-of-a-problem)).
 
 ## Developer mode
 
