@@ -16,6 +16,8 @@
 #include "rd_vu_rec_early.h"   /* rd__vu_rec_release */
 #include "rd_vu_record.h"
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
+#include "rd_passring.h"      /* rd__passring_replay_now: the fillers' replay */
+#include "rd_shape.h"         /* the draw shapes' fillers */
 
 /* ------------------------------------------------------------ the plan */
 
@@ -380,6 +382,11 @@ static struct {
     RhiBuffer rb[RHI_FRAMES_IN_FLIGHT];
     uint64_t rbBytes[RHI_FRAMES_IN_FLIGHT];
     uint32_t rbTexels[RHI_FRAMES_IN_FLIGHT];
+    /* the draw shape audit's fillers (rd_shape.h): each planned call's
+       workgroups at the slot's copy, in plan order, and the replay */
+    uint32_t *rbGroups[RHI_FRAMES_IN_FLIGHT];
+    uint32_t rbCalls[RHI_FRAMES_IN_FLIGHT], rbGroupsCap[RHI_FRAMES_IN_FLIGHT];
+    uint32_t rbReplay[RHI_FRAMES_IN_FLIGHT];
     /* the plan */
     RdVuCmpPlan plan;
     RdVuCmpCall *calls;
@@ -447,6 +454,10 @@ static void freeObjects(void)
         s_cmp.rb[i] = (RhiBuffer){0};
         s_cmp.rbBytes[i] = 0;
         s_cmp.rbTexels[i] = 0;
+        free(s_cmp.rbGroups[i]);
+        s_cmp.rbGroups[i] = NULL;
+        s_cmp.rbGroupsCap[i] = 0;
+        s_cmp.rbCalls[i] = 0;
     }
     rd__vu_cmp_own_free();
 }
@@ -872,6 +883,14 @@ static void slotRead(uint32_t slot)
     RdVuCmpCounts d;
     memset(&d, 0, sizeof(d));
     rd_vu_cmp_counts_add(&d, m, n);
+    if (s_cmp.rbCalls[slot] > 0u) {
+        /* the planned draws of fillers alone, from the same texels */
+        uint32_t read = 0;
+        const uint32_t all =
+            rd_shape_cmp_fillers(m, n, s_cmp.rbGroups[slot], s_cmp.rbCalls[slot], &read);
+        rd__shape_cmp_fillers(s_cmp.rbReplay[slot], read, all);
+        s_cmp.rbCalls[slot] = 0;
+    }
     rhi_unmap_buffer(s_cmp.rb[slot]);
     const uint64_t left = rd_vu_cmp_left_out(&d);
     s_cmp.lastLeftOut = left > UINT32_MAX ? UINT32_MAX : (uint32_t)left;
@@ -925,6 +944,24 @@ void rd__vu_compact_readback(RhiCommandList cl, uint32_t slot, RhiBuffer rec, ui
     }
     rhi_cmd_copy_buffer(cl, rec, off, s_cmp.rb[slot], 0, bytes);
     s_cmp.rbTexels[slot] = texels;
+    /* each planned call's workgroups, for the fillers at the read (CPU
+       only: the plan's counts) */
+    s_cmp.rbCalls[slot] = 0;
+    if (s_cmp.plan.calls > s_cmp.rbGroupsCap[slot]) {
+        uint32_t *g = realloc(s_cmp.rbGroups[slot], (size_t)s_cmp.plan.calls * sizeof(*g));
+        if (g != NULL) {
+            s_cmp.rbGroups[slot] = g;
+            s_cmp.rbGroupsCap[slot] = s_cmp.plan.calls;
+        }
+    }
+    if (s_cmp.plan.calls <= s_cmp.rbGroupsCap[slot]) {
+        for (uint32_t i = 0; i < s_cmp.plan.calls; i++) {
+            s_cmp.rbGroups[slot][i] =
+                (s_cmp.calls[i].count / 3u + RD_VU_CMP_GROUP - 1u) / RD_VU_CMP_GROUP;
+        }
+        s_cmp.rbCalls[slot] = s_cmp.plan.calls;
+        s_cmp.rbReplay[slot] = rd__passring_replay_now();
+    }
     s_cmp.ever = true;
 }
 

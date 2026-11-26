@@ -7,6 +7,7 @@
  */
 #include "game_journal.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -288,7 +289,7 @@ static int s_started;
 static IcoJnSample s_prev;
 static int s_have_prev;
 
-static int s_stage = -1000;
+static int s_stage = INT_MIN; /* no stage seen yet (no disc has this number) */
 static const char *s_stage_name_prev;
 static int s_stage_pending, s_stage_from;
 static unsigned s_stage_tick;
@@ -317,7 +318,7 @@ void ico_journal_reset(void)
     s_ring_n = 0;
     s_started = 0;
     s_have_prev = 0;
-    s_stage = -1000;
+    s_stage = INT_MIN;
     s_stage_name_prev = NULL;
     s_stage_pending = 0;
     s_room_falls = s_room_downs = s_room_kills = s_room_captures = 0;

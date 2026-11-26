@@ -184,21 +184,22 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * step, 60 a second, where it could present about 80; a phone needing 20 ms
  * a picture was held to the game's own 30 where it could present 50.  With
  * the GPU's time known (gpuNs > 0) the budget is a signed running balance
- * of GPU time, balanceNs, within [-periodNs, +periodNs]: every present (the
+ * of GPU time, balanceNs, within [-periodNs, max(periodNs, gpuNs)]: every present (the
  * new frame's, always made, too) owes gpuNs, every step pays a period, and
  * an in-between present may start while
  *     balanceNs - (presents so far this step + 1) * gpuNs >= -periodNs
  * (pace_budget_allows_paced): the GPU's backlog never passes one period,
  * the latency bound.  At the step's end (pace_budget_step)
- *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, +periodNs),
+ *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, max(periodNs, gpuNs)),
  * 0 after a late step (as above: half a period or more, not excused), a
  * positive one halved by a step that ended past its due time by less.  No
  * step term: the simulation step runs while the GPU draws.  So the presents
  * average periodNs / gpuNs a step, the GPU's own pace, with a game frame
  * every two steps: 12 ms pictures 83 a second (1,1,2 a step), 9 ms 111,
  * 17 ms 58, 20 ms 50, 25 ms 40 (the new frames and one in-between every
- * six steps), 29 ms the new frames only (a step after a new frame never
- * has the time for one more within a period owed); and no step is late by
+ * six steps), 29 ms 34.5 (a picture's time in hand: with a period at most a
+ * step after a new frame never had the time for one more, the new frames
+ * only, issue 230's model); and no step is late by
  * the rule's own count.  The arm, drop and hold above stay as the safety
  * net (the held allowance binds as well as the budget); after the hold the
  * climb is straight home at the first step on time (the budget is the gate: no
@@ -1311,6 +1312,49 @@ uint64_t pace_step_plan_ns(const PaceStepEst *e, bool closes, uint64_t periodNs)
  * kind has no sample, the whole period before the first step) */
 uint64_t pace_step_plan_normal_ns(const PaceStepEst *e, bool closes, uint64_t periodNs);
 
+/* The frame planned whole (issue 230; docs/port/DISPLAY.md "Further
+ * presents and the game step").  A further picture's reads hold the
+ * renderer's state, so the step that closes the next frame waits for them,
+ * and the game step and the pictures' reads run one after another: two
+ * pictures a frame need S + 2R inside the frame's two periods (S the
+ * closing step, R a picture's reads).  Planned step by step, the closing
+ * step had to end inside its own period, so after a held picture the next
+ * one was held too as soon as S + 2R passed 3P - S - 2 ms, and the rate
+ * fell from two pictures a frame to one at a step of the reads (the
+ * Steam Deck's waterfall: 60 to 30 a second at reads of about 19 ms with a
+ * 5 ms closing step, where one picture more every other frame, 45 a second,
+ * kept every step inside the frame).  The step between frames after a
+ * closing step makes no renderer call in play (it waited for no picture:
+ * betweenWaited false), so it starts when the closing step ends and only
+ * it has to end inside its own period: the closing step, the step between
+ * (afterNs) and the margin share the frame's two periods.  True when the
+ * next step closes a frame (sinceClose and frameSteps as
+ * pace_step_closes), the frame's length is known and longer than a step,
+ * the step after it closes none, and the last step between frames waited
+ * for no picture's reads (a step between that did wait plans the next
+ * frame step by step, as before).  window_present.c rt_ask
+ * (PaceRtAsk.afterBetween). */
+bool pace_step_frame_planned(unsigned sinceClose, unsigned frameSteps, bool betweenWaited);
+
+/* When the step that just ran must have ended (window_present.c
+ * step_note's miss): its deadline; for a step that closed a frame planned
+ * whole (frame: it closed one, the frame's length is known and longer than
+ * a step, the step between before it waited for no picture), the frame's
+ * end less the step between's plan (betweenNs), at least the deadline */
+uint64_t pace_step_end_by_ns(uint64_t deadlineNs, uint64_t periodNs, bool frame,
+                             uint64_t betweenNs);
+
+/* The render thread's picture in progress for the plan (render_thread.c
+ * ico_render_thread_plan, PaceRtAsk.sinceNs): the job's start as the
+ * render thread wrote it (beatSinceNs), or, a picture posted that the
+ * render thread has not taken yet (pending), the post's time (postNs);
+ * 0: none.  Before this a picture posted a moment ago read as none until
+ * the render thread woke: the ask right after each hand-over saw the
+ * render thread idle, planned a further picture as if posted at once and
+ * moved the pipe's reads' end back to the job before's (the Steam Deck's
+ * log: 600 asks a block corrected by 15-24 ms each) */
+uint64_t pace_rt_plan_since(uint64_t beatSinceNs, bool pending, uint64_t postNs);
+
 /* The render thread's pipeline as the game thread predicts it (PaceRtPipe):
  * a picture handed over makes no graphics call for its interpolation
  * (interpNs), then waits for the submit thread to finish the picture
@@ -1337,6 +1381,9 @@ typedef struct PaceRtAsk {
     uint64_t stepNs;    /* the next step's time to plan by (pace_step_plan_ns) */
     uint64_t afterNs;   /* the step after it's (0: stepNs) */
     bool nextBetween;   /* the next step closes no frame (false: it does, or not known) */
+    bool afterBetween;  /* the frame planned whole (pace_step_frame_planned): the next step
+                           closes a frame and the step after it is a step between frames that
+                           waits for no picture */
     uint64_t sinceNs;   /* the render thread's picture in progress started (0: none) */
     uint64_t readsNs;   /* a picture's reads, waits included (the hand-over) */
     uint64_t pictureNs; /* its whole job on the render thread */
@@ -1451,6 +1498,9 @@ typedef struct PaceRtTrace {
        frames' pictures */
     bool gpuAsked;
     uint64_t jobEndNs, gpuEndNs, limitANs, limitBNs;
+    /* planned with the frame whole (PaceRtAsk.afterBetween): slackNs is the
+       frame's, and no test of the step after it */
+    bool frame;
     PaceRtTest test; /* the test that held it */
 } PaceRtTrace;
 
@@ -1551,6 +1601,8 @@ typedef struct PaceRtTraceSum {
     unsigned fillWaits, fillLate, fixes;
     uint64_t fillWaitNs, fixNs;
     uint64_t busyLeftNs, readsNs, cpuNs, interpNs, submitNs, gpuNs, presentNs, stepNs, afterNs;
+    /* the asks planned with the frame whole (PaceRtTrace.frame), of them held */
+    unsigned frames, framesHeld;
 } PaceRtTraceSum;
 
 /* One ask of the rule (why its answer: PACE_RT_MISS held by t->test) */

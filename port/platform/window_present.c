@@ -89,6 +89,11 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
         q->stepNs = pace_step_plan_ns(&s_pres.stepEst, next, period);
         q->afterNs = pace_step_plan_ns(&s_pres.stepEst, after, period);
         q->nextBetween = !next;
+        /* the frame planned whole: the closing step and the step between
+           after it, which waited for no picture last time, share the frame's
+           two periods (pace_policy.h pace_step_frame_planned) */
+        q->afterBetween =
+            pace_step_frame_planned(s_pres.sinceClose, s_pres.frameSteps, s_pres.betweenWaited);
     }
     q->sinceNs = p->sinceNs;
     q->readsNs = p->readsNs;
@@ -342,8 +347,25 @@ static void step_note(Uint64 period, bool closed)
         return; /* no step measured yet */
     }
     const uint64_t own = s_pres.stepNs > waited ? s_pres.stepNs - waited : 0;
-    const bool missed = now > s_deadline;
-    const uint64_t late = missed ? now - s_deadline : 0;
+    /* when it had to end: its deadline, or for a step that closed a frame
+       planned whole (the step between before it waited for no picture) the
+       frame's end less the step between's plan (pace_policy.h
+       pace_step_end_by_ns): the closing step may end past its own period by
+       design there, and only the step between has to fit its own.  Only
+       where further pictures are planned (interpolation on): Frame rate
+       Original's steps are judged as before */
+    const Uint64 endBy = pace_step_end_by_ns(s_deadline, period,
+                                             closed && s_pres.frameSteps >= 2u &&
+                                                 !s_pres.betweenWaited && rd_interpolation_active(),
+                                             pace_step_plan_ns(&s_pres.stepEst, false, period));
+    const bool missed = now > endBy;
+    const uint64_t late = missed ? now - endBy : 0;
+
+    if (!closed) {
+        /* the frame after it is planned whole only while the step between
+           waits for no picture's reads (pace_step_frame_planned) */
+        s_pres.betweenWaited = waited >= PACE_STEP_WAKE_NS;
+    }
     const bool backedOff = s_pres.stepEst.backoff != 0;
     /* whose miss: the pictures' only when their holds on this step (the
        presents' run past its due time, its waits for a picture's reads)
@@ -1268,6 +1290,34 @@ void window_present_pace(int hz)
                     break;
                 }
                 SDL_DelayPrecise(wake - now);
+                continue;
+            }
+        }
+        if (s_pres.presentedFrame != s_pres.frame && !s_pres.fifoLock) {
+            /* A new frame's hand-over waits for the render thread's picture
+               before, whose job ends with the slot ahead (the GPU's end of
+               the picture before it), only up to this step's deadline: not
+               idle by then, the frame is not presented this step (the next
+               step's pace asks again, with it or a newer one).  Before, its
+               drain waited past the deadline, so a GPU slower than two
+               frames a picture held the game step itself (the 2x model at 90
+               ms a picture: 18.9 game frames a second, issue 230's model);
+               the pictures are dropped instead, the game's own rate kept.
+               Counted with the idle ask's waits (not idle by the deadline:
+               none asked) */
+            IcoRtPlan np;
+
+            if (ico_render_thread_plan(&np) && np.sinceNs != 0) {
+                const bool idle = ico_render_thread_wait_idle(s_deadline);
+                const Uint64 after = SDL_GetTicksNS();
+
+                ico_render_thread_note_fill(after - now, !idle);
+                if (!idle) {
+                    if (after < s_deadline) {
+                        SDL_DelayPrecise(s_deadline - after);
+                    }
+                    break;
+                }
                 continue;
             }
         }

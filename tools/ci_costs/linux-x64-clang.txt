@@ -282,6 +282,7 @@ options_kor 0.07
 options_ntsc 0.05
 pace_loop 0.89
 pace_policy 0.01
+pace_rate 0.63  # estimate: 0.69 s local (PERF2, the gcc build at -O2) x 0.92, pace_loop's ratio
 package_textures 0.95  # estimate: 0.6 s local (merge-wt_EXEICON-20261108T213830Z.rest.log) x 1.59
 pad_glyphs 1.40  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
@@ -575,6 +576,7 @@ rd_local_probe_rule 0.00
 rd_log_line 0.00
 rd_loss_keep_block 0.01  # estimate: 0.0 s local (KEEP2, by hand), CPU only like rd_loss_pick
 rd_loss_pick 0.00
+rd_loss_test_pick 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_made_outside 0.00
 rd_mesh.1of4 0.62
 rd_mesh.1of4_gl 2.00
@@ -795,6 +797,7 @@ rd_shadow_tile_selftest 4.32
 rd_shadow_vk10 85.13
 rd_shadow_vk11 73.24
 rd_shadow_vk11s 79.72
+rd_shape 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_sheet_bake 18.60
 rd_sideband_ab 57.03  # estimate: 35.3 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_sideband_cards 83.53  # estimate: 51.7 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
@@ -1236,6 +1239,7 @@ subtitles_ru_cobra838_kor 0.01
 subtitles_ru_jpn 0.01
 subtitles_ru_kor 0.01
 sys_cell 0.01
+system_log 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only, a few small files like share_report
 template_audit 56.79  # estimate: 35.8 s local (merge-wt_DOCS-20261110T085625Z.rest.log) x 1.59
 test_paths_check 1.38
 test_paths_selftest 0.02

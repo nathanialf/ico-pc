@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
 #include "rd_internal.h"
+#include "rd_shape.h" /* the optional paths' draw shapes */
 #include "rd_mesh.h"
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
 #include "rd_passring.h"
@@ -974,6 +975,14 @@ void rd__replay_vu_flush(Replay *r)
     if (scMoved) {
         rhi_cmd_set_scissor(cl, &s_run.sc);
     }
+    if (d0->ix.cmp) {
+        /* the optional paths' draw shapes (rd_shape.h): the draw the GPU
+           gets, its values the plan's raised range (no list scanned) */
+        if (n == 1) {
+            vuRunRange(&s_run.d[0]);
+        }
+        rd__shape_cmp_draw(first, count, s_run.d[0].lo, n > 1 ? next - 1u : s_run.d[0].hi);
+    }
     rhi_cmd_set_index_buffer(cl, ib, ibOff, true);
     if (rd_vu_audit_on()) {
         if (n == 1) {
@@ -1544,6 +1553,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     if (indexed) {
         rhi_cmd_set_index_buffer(rd__replay_cl(), ix->buf, ix->off, true);
         vuSpanOf(ix);
+        if (ix->cmp) {
+            /* the optional paths' draw shapes (rd_shape.h) */
+            rd__shape_cmp_draw(first, count, ix->cmp->lo + ix->cmp->raise,
+                               ix->cmp->hi + ix->cmp->raise);
+        }
         if (rd_vu_audit_on()) {
             /* the tests' bounds audit (rd_vu_audit.h) */
             VuRunDraw ad;

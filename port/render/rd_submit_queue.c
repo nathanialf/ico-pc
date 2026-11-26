@@ -243,6 +243,33 @@ uint32_t rd__sq_tail_steps(const RdSubmitJob *j, RdSqStep out[RD_SQ_TAIL_MAX])
     return n;
 }
 
+void rd__sq_note_hand(RdSubmitQ *q, unsigned onGpu, bool waited, double waitMs)
+{
+    q->block.hands++;
+    q->block.onGpu[onGpu < 2u ? onGpu : 2u]++;
+    if (waited) {
+        q->block.handWaits++;
+        q->block.handWaitMs += waitMs > 0.0 ? waitMs : 0.0;
+    }
+}
+
+size_t rd__sq_hand_text(const RdSubmitBlock *b, char *out, size_t cap)
+{
+    if (cap != 0) {
+        out[0] = '\0';
+    }
+    if (b->hands == 0 || cap == 0) {
+        return 0;
+    }
+    const int n = snprintf(out, cap,
+                           "; the pictures on the GPU at each hand-over to it: 0 in %u, 1 in %u, "
+                           "2 in %u; %u waited for the picture before's GPU end first, %.1f ms on "
+                           "average",
+                           b->onGpu[0], b->onGpu[1], b->onGpu[2], b->handWaits,
+                           b->handWaits != 0 ? b->handWaitMs / b->handWaits : 0.0);
+    return n > 0 ? (size_t)n : 0;
+}
+
 void rd__sq_note_ahead(RdSubmitQ *q, bool early)
 {
     q->block.aheadJobs++;

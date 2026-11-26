@@ -1370,6 +1370,14 @@ static void threadSlotAhead(void)
         /* nothing waited for ahead with the submit thread on and the frame
            slots one at a time, or with the switch off */
         const bool ahead = run != 2 && !(rd_thread_submit_on() && !rd_thread_submit_slots_apart());
+        /* the window's step rule asks it on its own thread (this one):
+           the same answer as the render thread's (issue 230: false here
+           with the submit thread and the slots apart) */
+        CHECK(rd_thread_slot_ahead_on() == ahead,
+              "slot ahead, %s: asked on the game side it reads %d, the render thread's slot "
+              "ahead %d (the submit thread %d, its slots apart %d)",
+              name, (int)rd_thread_slot_ahead_on(), (int)ahead, (int)rd_thread_submit_on(),
+              (int)rd_thread_submit_slots_apart());
         RdThreadBlock b, mid;
         uint8_t *pat = malloc(64 * 64 * 4);
         RdTex u = rd_create_texture(64, 64, NULL, RD_TEXA_80_80, "slot ahead");

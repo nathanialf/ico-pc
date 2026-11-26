@@ -218,12 +218,12 @@ int ico_zip_mem_files(const char *zip_path, const IcoZipMem *e, int n, const cha
 static int files_zip(const char *zip_path, const char *const *paths, int n, const char *log_path,
                      mz_uint level, char *why, size_t why_size)
 {
-    void *data[ICO_LOSS_DUMP_FILES] = {NULL, NULL};
-    size_t size[ICO_LOSS_DUMP_FILES] = {0, 0};
-    IcoZipMem e[ICO_LOSS_DUMP_FILES];
+    void *data[ICO_LOSS_DUMP_FILES_MAX] = {NULL};
+    size_t size[ICO_LOSS_DUMP_FILES_MAX] = {0};
+    IcoZipMem e[ICO_LOSS_DUMP_FILES_MAX];
     int r = -1, have = 1;
 
-    if (n < 1 || n > ICO_LOSS_DUMP_FILES) {
+    if (n < 1 || n > ICO_LOSS_DUMP_FILES_MAX) {
         say(why, why_size, "no dump to add", NULL);
         return -1;
     }
@@ -434,6 +434,14 @@ int ico_loss_dump_zip(const char *zip_path, const char *lost_path, const char *b
     const char *paths[ICO_LOSS_DUMP_FILES] = {lost_path, before_path};
     const int n = before_path != NULL && before_path[0] != '\0' ? 2 : 1;
 
+    return files_zip(zip_path, paths, n, log_path,
+                     stored ? (mz_uint)MZ_NO_COMPRESSION : (mz_uint)MZ_DEFAULT_LEVEL, why,
+                     why_size);
+}
+
+int ico_loss_dump_zip_files(const char *zip_path, const char *const *paths, int n,
+                            const char *log_path, int stored, char *why, size_t why_size)
+{
     return files_zip(zip_path, paths, n, log_path,
                      stored ? (mz_uint)MZ_NO_COMPRESSION : (mz_uint)MZ_DEFAULT_LEVEL, why,
                      why_size);

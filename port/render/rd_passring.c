@@ -38,6 +38,21 @@ int rd__passring_list_now(void)
     return s_curList == 255 ? -1 : (int)s_curList;
 }
 
+uint32_t rd__passring_replay_now(void)
+{
+    return s_curReplay;
+}
+
+uint32_t rd__passring_frame_now(void)
+{
+    return s_curFrame;
+}
+
+uint64_t rd__passring_seq_now(void)
+{
+    return s_seq;
+}
+
 const void *rd__passring_push(RdPassKind kind, uint32_t color, uint32_t cw, uint32_t ch,
                               uint32_t depth, uint32_t dw, uint32_t dh, int storage, int post)
 {

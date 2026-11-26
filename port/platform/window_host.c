@@ -94,6 +94,7 @@
 #include "state.h"    /* save states: F5/F9 and the picture */
 #include "exit_bus.h" /* the quit's kind; SDL's quit signals watched (Linux) */
 #ifdef __ANDROID__
+#include "bugreport_words.h"
 #include "android/gpu_driver_android.h"
 #include "android/host_android.h"
 #elif !defined(ICO_IOS)
@@ -3159,7 +3160,7 @@ static int device_lost_quit(void)
         /* a phone: no card, no overclock, no restart step; the player's
            next move is to start again and, if it repeats, send the log,
            which names what was being drawn (the pass ring above) */
-        char text[1024];
+        char text[2048];
         char logs[ICO_PATH_MAX];
         char also[160];
         if (ico_host_logs_dir(logs, sizeof(logs)) != 0) {
@@ -3193,6 +3194,7 @@ static int device_lost_quit(void)
         if (note != NULL) {
             snprintf(text + strlen(text), sizeof(text) - strlen(text), "\n\n%s", note);
         }
+        ico_bugreport_words_append(text, sizeof(text)); /* bugreport_words.h */
 #endif
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ICO PC", text, s_window);
 #else

@@ -33,6 +33,8 @@
 #include "rd_log_line.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
 #include "rd_internal.h"
+#include "rd_loss_test.h"
+#include "rd_shape.h"
 #include "rd_hold.h"
 #include "rd_icon_hold.h"   /* rd__icon_pass_drop */
 #include "rd_loss_keep.h"   /* rd__loss_keep_recycle */
@@ -1988,6 +1990,8 @@ void rd_shutdown(void)
         rd__frame_free(&g_rd.frames[i]);
     }
     rd__loss_keep_shutdown();
+    rd__loss_test_reset(); /* the start-up checks' copies (rd_loss_test.h) */
+    rd__shape_shutdown();  /* the draw shapes' tallies (rd_shape.h) */
     rd__interp_shutdown();
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         if (g_rd.targets[i].live || g_rd.targets[i].parked) {

@@ -1118,6 +1118,11 @@ int ico_report_write(const IcoReportInputs *in, char *name, size_t name_size)
     if (s_exit_trace[0] != '\0' && join(path, sizeof path, s_logs, s_exit_trace) == 0) {
         (void)zip_add_file(s_exit_trace, path, 0);
     }
+    /* the run before's own system log lines, read at this start after a
+       run that did not end cleanly (Android; system_log.h) */
+    if (join(path, sizeof path, s_logs, "system-log-previous.txt") == 0) {
+        (void)zip_add_file("system-log-previous.txt", path, 0);
+    }
     if (join(path, sizeof path, s_pref, "config.toml") == 0) {
         (void)zip_add_file("config.toml", path, 0);
     }

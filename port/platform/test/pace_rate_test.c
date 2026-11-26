@@ -1,0 +1,823 @@
+/*
+ * port/platform/test/pace_rate_test.c
+ *
+ * The pacing's rates per picture time (issues 179 and 230): a rate table
+ * over the GPU's time a picture G (9 to 90 ms) and the render thread's
+ * CPU time a picture C (5, 12, 17 ms), each cell asserting the presented
+ * rate (at least 0.9 of the most the stages allow), the longest present
+ * interval, the game's own rate and the steps' lateness.  The pacing's
+ * decisions are pace_policy.c's own (the step rule, the late skip, the
+ * present allowance, the step estimates, Frame rate Original's gate); the
+ * threads around them are models of window_present.c's timer path,
+ * render_thread.c, rd_thread.c's slot ahead, rd_submit_thread.c and a GPU
+ * that takes one picture at a time.
+ *
+ * The 2x case (testInBetween): NTSC, the game's 30 frames over 59.94
+ * steps a second, Frame rate 60 on a 60 Hz mailbox (the present allowance
+ * paced by the GPU, a present every 16.7 ms at most) and vsync off
+ * uncapped (pictures as made).  A picture's reads hold the renderer's
+ * state and the step that closes the next frame waits for them, so the
+ * game's step and the pictures' reads run one after another: the most
+ * the stages allow is min(60, 1000 / G, two pictures a frame while
+ * S + 2C fits the frame's two periods, else (2P - S) / C a frame).  The
+ * window as it is (the frame planned whole, pace_step_frame_planned; the
+ * plan reading a picture posted as in progress, pace_rt_plan_since; the
+ * slot ahead read on the game thread) meets it in every cell but three
+ * (below); the window before, planned step by step with the plan blind to
+ * a picture for the moment after its post, is held under it where the
+ * Steam Deck's log fell (the reads of 17-20 ms against a 5 ms closing
+ * step: 60 to 30 a second), and this test asserts that too: the model
+ * reproduces the fall and the change is what lifts it.  Every cell asserts
+ * the game's own rate (within 0.5 %, no lag dropped, 90 ms included: a new
+ * frame waits for the render thread only up to the step's deadline) and at
+ * most one picture waiting behind the one on the GPU (none on a tile-based
+ * GPU, one picture on it at a time: the hand-over after the picture
+ * before's GPU end, the gap in the most); NTSC and PAL, Frame rate 60
+ * (60 a second at most on both) and uncapped.  Built with
+ * -DPACE_RATE_TODAY against wt/PERF's pace_policy.c the model takes the
+ * window before (the ahead order and the plain order on a tile-based GPU,
+ * the drain past the deadline, the allowance's period in hand): its
+ * failures are the before columns of the PERF2 hand-back.
+ *
+ * Frame rate Original (testOriginal): PAL (T = 40 ms) and NTSC (T = 33.4
+ * ms), one picture a game frame, skipped while the render thread is busy
+ * (its walk, or its slot ahead's wait for the picture two before's job),
+ * on the Mali-G52's order (each picture's GPU work waited for before its
+ * present, the next submitted ahead) and with a present that returns at
+ * once: min(T's rate, 1000 / max(G, C)) within 0.9 in every cell.  The
+ * Mali-G52's boat (issue 179) shows 10.8 a second at a median GPU span of
+ * 54-66 ms; this model gives 18.4 at a steady 54 ms and 1 / G for the
+ * log's own spread of spans (testOriginalSpread): the fall is in the GPU's
+ * time a picture, not in the pacing.
+ */
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pace_policy.h"
+
+static int fails;
+
+#define CHECK(cond)                                                                                \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                 \
+            fails++;                                                                               \
+        }                                                                                          \
+    } while (0)
+
+#define MS 1000000ull
+#define NTSC 16683333ull
+#define PAL 20000000ull
+#define NPIC 4096u
+#define NIVL 8192u
+/* the window at wt/PERF (the build against that pace_policy.c, for the
+   before columns): no wait of a new frame bounded by the step's deadline,
+   the ahead order and the plain order on a tile-based GPU, the gate's skip
+   for a present call */
+#ifdef PACE_RATE_TODAY
+#define NOW 0
+#else
+#define NOW 1
+#endif
+
+static uint32_t s_rng;
+
+static double urand(void)
+{
+    s_rng ^= s_rng << 13;
+    s_rng ^= s_rng >> 17;
+    s_rng ^= s_rng << 5;
+    return (double)(s_rng & 0xffffffu) / (double)0x1000000u;
+}
+
+/* ms with a uniform spread of +-j (a share of it), in ns */
+static uint64_t spread(double ms, double j)
+{
+    return (uint64_t)(ms * (1.0 + j * (2.0 * urand() - 1.0)) * 1e6);
+}
+
+typedef struct Pic {
+    uint64_t post, readsEnd, subStart, subEnd, gpuStart, gpuEnd, gpuNs, free, shown;
+} Pic;
+
+static Pic s_pic[NPIC];
+static uint64_t s_ivl[NIVL];
+
+typedef struct Run {
+    double fps, gameFps, longestMs, lateMaxMs, latMs;
+    unsigned presents, misses, resyncs, steps, frames;
+    unsigned onGpuMax; /* the earlier pictures still on the GPU as one is handed to it, at most */
+} Run;
+
+/* a cell's check, named: "FAIL <what>: <cell>" */
+static void cell(bool ok, const char *what, const char *name)
+{
+    if (!ok) {
+        printf("FAIL %s: %s\n", what, name);
+        fails++;
+    }
+}
+
+/* the earlier pictures of s_pic[0..n) still on the GPU at time at */
+static unsigned on_gpu(unsigned n, uint64_t at)
+{
+    unsigned on = 0;
+    for (unsigned m = n > 4 ? n - 4 : 0; m < n; m++) {
+        on += s_pic[m % NPIC].gpuEnd > at ? 1u : 0u;
+    }
+    return on;
+}
+
+static int cmp_u64(const void *a, const void *b)
+{
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void finish(Run *r, unsigned nivl, uint64_t latSum)
+{
+    if (nivl != 0) {
+        qsort(s_ivl, nivl, sizeof s_ivl[0], cmp_u64);
+        r->longestMs = (double)s_ivl[nivl - 1] / 1e6;
+    }
+    r->latMs = r->presents != 0 ? (double)latSum / r->presents / 1e6 : 0.0;
+}
+
+/* --------------------------------------------- the 2x case: the timer path */
+
+typedef struct Load {
+    double closeMs, closeJ; /* the step that closes a frame, its spread */
+    double readsMs, readsJ; /* C: a picture's reads (its own CPU), its spread */
+    double gpuMs;           /* G */
+    bool asMade;            /* vsync off, uncapped: no gap, no allowance */
+    bool before;            /* the window before: planned step by step, the plan blind to a
+                               picture just posted, the slot ahead not read */
+    double seconds;
+    uint64_t period; /* the step's period (0: NTSC's) */
+    bool tile;       /* a tile-based GPU: one picture on it at a time */
+} Load;
+
+/* window_present.c's timer path with the render thread on, one step at a
+   time: the step (the closing one waits for the picture's reads), step_note,
+   then the pace until the deadline (the late skip, the idle ask, the step
+   rule, the allowance, the gap, the present) */
+static Run run_timer(const Load *L)
+{
+    const uint64_t P = L->period != 0 ? L->period : NTSC, refresh = 16666667ull;
+    const uint64_t gap = L->asMade ? 0 : pace_present_gap(60, false, true, refresh);
+    const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
+    const unsigned warm = (unsigned)(10e9 / (double)P);
+    const uint64_t hand = 200000ull, sub = 700000ull;
+    PaceStepEst se;
+    PaceHist gpuHist, presHist;
+    PaceRtPipe pipe;
+    PaceBudget bud;
+    PaceRtTyp tReads, tWhole, tCpu, tInterp;
+    Run r;
+    uint64_t presentEst = 0, t = 0, paceEnd = 0, prevEnd = 0, nextPresent = 0, gpuFree = 0;
+    uint64_t subFree = 0, gpuNsMed = 0, handCost = 0, shift = 0, tWarm = 0, lastShown = 0;
+    uint64_t latSum = 0;
+    unsigned made = 0, folded = 0, recs = 0, frame = 0, presented = 0, skipFrame = 0;
+    unsigned sinceClose = 0, frameSteps = 0, frameAtWarm = 0, nivl = 0, lastClose = 0;
+    bool skipOpen = false, slow = false, betweenWaited = false;
+
+    memset(&r, 0, sizeof r);
+    memset(s_pic, 0, sizeof s_pic);
+    memset(&se, 0, sizeof se);
+    memset(&gpuHist, 0, sizeof gpuHist);
+    memset(&presHist, 0, sizeof presHist);
+    memset(&pipe, 0, sizeof pipe);
+    memset(&tReads, 0, sizeof tReads);
+    memset(&tWhole, 0, sizeof tWhole);
+    memset(&tCpu, 0, sizeof tCpu);
+    memset(&tInterp, 0, sizeof tInterp);
+    pace_budget_reset_paced(&bud, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < steps; k++) {
+        const uint64_t D = (uint64_t)k * P + shift;
+        const bool closes = k % 2 == 0;
+        const bool counting = k >= warm;
+        uint64_t waited = 0;
+
+        if (k == warm) {
+            tWarm = t > D ? t : D;
+            frameAtWarm = frame;
+        }
+        t = t < D ? D : t;
+        const uint64_t start = t;
+        /* the closing step's first renderer call waits for a picture's reads;
+           the step between frames makes none */
+        if (closes && made > 0 && s_pic[(made - 1) % NPIC].readsEnd > t) {
+            waited = s_pic[(made - 1) % NPIC].readsEnd - t;
+            t += waited;
+        }
+        const uint64_t own = closes ? spread(L->closeMs, L->closeJ) : 200000ull;
+        t += own;
+        if (closes) {
+            frame++;
+            frameSteps = frame > 1 ? k - lastClose : 0;
+            lastClose = k;
+        }
+        const uint64_t deadline = D + P;
+        {
+            /* step_note: when the step had to end (the frame planned whole:
+               pace_step_end_by_ns), a miss, the estimates */
+            const uint64_t endBy = pace_step_end_by_ns(
+                deadline, P, !L->before && closes && frameSteps >= 2u && !betweenWaited,
+                pace_step_plan_ns(&se, false, P));
+            const bool missed = t > endBy;
+            const uint64_t late = missed ? t - endBy : 0;
+            const uint64_t pl = pace_step_start_late(paceEnd ? start : 0, D, prevEnd);
+
+            if (!closes) {
+                betweenWaited = waited >= PACE_STEP_WAKE_NS;
+            }
+            pace_step_typ_note(&se.typ[closes ? 1 : 0], own, P, false);
+            (void)pace_step_est_note(&se, own, missed, late,
+                                     pace_step_by_pictures(missed, late, pl, waited));
+            if (closes) {
+                (void)pace_step_est_frame(&se, 2 * P);
+            }
+            if (counting) {
+                r.steps++;
+                r.misses += missed ? 1u : 0u;
+                const double lm = start > D ? (double)(start - D) / 1e6 : 0.0;
+                r.lateMaxMs = lm > r.lateMaxMs ? lm : r.lateMaxMs;
+            }
+        }
+        prevEnd = t;
+        sinceClose = closes ? 0u : sinceClose + 1u;
+        /* perf_drain: the GPU's records, two pictures late */
+        while (recs + 2 <= made && s_pic[recs % NPIC].gpuEnd <= t) {
+            gpuNsMed = pace_step_est_gpu(&se, &gpuHist, s_pic[recs % NPIC].gpuNs);
+            recs++;
+        }
+        bud.paced = pace_budget_paced_mode(false, true);
+        bud.presents = 0;
+        bud.optional = 0;
+        for (;;) {
+            /* render_thread.c: the estimates folded as each job ends */
+            while (folded < made && s_pic[folded % NPIC].free <= t) {
+                const Pic *p = &s_pic[folded % NPIC];
+                pace_rt_typ_note(&tReads, p->readsEnd - p->post);
+                pace_rt_typ_note(&tWhole, p->free - p->post);
+                pace_rt_typ_note(&tCpu, p->readsEnd - p->post);
+                pace_rt_typ_note(&tInterp, (uint64_t)(0.43 * (double)(p->readsEnd - p->post)));
+                presentEst = pace_rt_estimate(presentEst, 500000ull);
+                folded++;
+            }
+            const bool newFrame = presented != frame;
+            const Pic *real = made ? &s_pic[(made - 1) % NPIC] : NULL;
+            const uint64_t rFree = real ? real->free : 0;
+            /* the plan's view (ico_render_thread_plan): before, a picture
+               posted this moment read as none until the render thread took
+               it; now from its post (pace_rt_plan_since) */
+            const bool blind = L->before && real != NULL && t < real->post + 50000ull;
+            const Pic *last = blind ? (made >= 2 ? &s_pic[(made - 2) % NPIC] : NULL) : real;
+            const uint64_t since =
+                blind ? 0 : pace_rt_plan_since(real && rFree > t ? real->post : 0, false, 0);
+
+            if (pace_late_skip(newFrame, pace_skipped_last(skipOpen, skipFrame, frame), slow, t,
+                               deadline, P) != PACE_SKIP_NONE) {
+                skipOpen = true;
+                skipFrame = frame;
+                break;
+            }
+            if (!newFrame && tWhole.n != 0 && t < deadline && !slow &&
+                pace_rt_fill(t, since, deadline) == PACE_FILL_WAIT) {
+                if (rFree >= deadline) {
+                    t = deadline; /* not idle by the deadline: none this step */
+                    break;
+                }
+                t = rFree;
+                continue;
+            }
+            if (!newFrame) {
+                const bool guard = t >= deadline || slow || t + handCost > deadline;
+                PaceRtHold why = PACE_RT_GO;
+
+                if (!guard && tWhole.n != 0) {
+                    /* rt_ask, rt_further_hold */
+                    PaceRtAsk q;
+                    PaceRtTrace tr;
+                    const bool nx = pace_step_closes(sinceClose, 1, frameSteps);
+                    const bool af = pace_step_closes(sinceClose, 2, frameSteps);
+
+                    memset(&q, 0, sizeof q);
+                    q.nowNs = t;
+                    q.dueNs = deadline;
+                    q.periodNs = P;
+                    q.stepNs = pace_step_plan_ns(&se, nx, P);
+                    q.afterNs = pace_step_plan_ns(&se, af, P);
+                    q.nextBetween = !nx;
+                    q.afterBetween = !L->before &&
+                                     pace_step_frame_planned(sinceClose, frameSteps, betweenWaited);
+                    q.sinceNs = since;
+                    q.readsNs = pace_rt_typ_ns(&tReads);
+                    q.pictureNs = pace_rt_typ_ns(&tWhole);
+                    q.presentNs = presentEst;
+                    q.refreshNs = refresh;
+                    q.cpuNs = pace_rt_typ_ns(&tCpu);
+                    q.interpNs = pace_rt_typ_ns(&tInterp);
+                    q.submitOn = true; /* Vulkan: the submit thread, the frame slots apart */
+                    q.gpuNs = gpuHist.count != 0 ? pace_rt_fill_gpu_ns(&gpuHist) : gpuNsMed;
+                    q.paced = true;
+                    q.asMade = L->asMade;
+                    q.slotAhead = !L->before;
+                    if (q.slotAhead) {
+                        q.gpuTypNs = pace_rt_typ_ns(&se.gpuTyp);
+                        q.gpuLongNs = se.gpuLongNs;
+                    }
+                    if (since == 0 && last != NULL) {
+                        (void)pace_rt_pipe_idle(&pipe, &q, last->free,
+                                                last->free > last->readsEnd + 200000ull);
+                    }
+                    why = pace_rt_further_trace(&q, &pipe, &tr);
+                    if (se.backoff != 0 && se.judgedFrame == 0) {
+                        pace_step_est_judge(&se, pace_step_normal_fits(&se, &q, &pipe, nx, af));
+                    }
+                }
+                if (guard || why != PACE_RT_GO ||
+                    (!L->asMade && !pace_budget_allows_paced(&bud, false, gpuNsMed, P))) {
+                    t = t < deadline ? deadline : t;
+                    break;
+                }
+            }
+            if (gap && nextPresent && t < nextPresent) {
+                if (nextPresent >= deadline) {
+                    t = t < deadline ? deadline : t;
+                    break;
+                }
+                t = nextPresent;
+                continue;
+            }
+            if (NOW && newFrame && rFree > t) {
+                /* a new frame waits for the render thread up to the deadline
+                   only: not idle by then, not presented this step */
+                if (rFree >= deadline) {
+                    t = t < deadline ? deadline : t;
+                    break;
+                }
+                t = rFree;
+                continue;
+            }
+            /* present_once: the drain (the job before, its slot ahead
+               included), the hand-over; the render thread's job, the submit
+               thread's, the GPU's */
+            const uint64_t at = t;
+            uint64_t drained = 0;
+            if (rFree > t) {
+                drained = rFree - t;
+                t = rFree;
+            }
+            t += hand;
+            Pic *p = &s_pic[made % NPIC];
+            memset(p, 0, sizeof *p);
+            p->post = t;
+            p->readsEnd = t + spread(L->readsMs, L->readsJ);
+            p->subStart = p->readsEnd > subFree ? p->readsEnd : subFree;
+            if (NOW && L->tile && gpuFree + 200000ull > p->subStart) {
+                /* one at a time: the hand-over waits for the picture before's
+                   GPU end, woken by it */
+                p->subStart = gpuFree + 200000ull;
+            }
+            p->subEnd = p->subStart + sub;
+            subFree = p->subEnd;
+            p->gpuNs = spread(L->gpuMs, 0.1);
+            p->gpuStart = p->subStart + sub / 3 > gpuFree ? p->subStart + sub / 3 : gpuFree;
+            {
+                const unsigned on = on_gpu(made, p->subStart + sub / 3);
+                r.onGpuMax = counting && on > r.onGpuMax ? on : r.onGpuMax;
+            }
+            p->gpuEnd = p->gpuStart + p->gpuNs;
+            gpuFree = p->gpuEnd;
+            /* the slot ahead: the next picture's slot, the picture before's job
+               and GPU end */
+            p->free = p->readsEnd;
+            if (made >= 1) {
+                const Pic *b = &s_pic[(made - 1) % NPIC];
+                p->free = b->subEnd > p->free ? b->subEnd : p->free;
+                p->free = b->gpuEnd > p->free ? b->gpuEnd : p->free;
+            }
+            p->shown = p->gpuEnd > p->subEnd ? p->gpuEnd : p->subEnd;
+            if (counting) {
+                r.presents++;
+                if (lastShown != 0 && nivl < NIVL) {
+                    s_ivl[nivl++] = p->shown > lastShown ? p->shown - lastShown : 0;
+                }
+                latSum += p->shown - p->post;
+            }
+            lastShown = p->shown;
+            made++;
+            handCost = (t - at) - drained;
+            slow = pace_slow_present(&presHist, t - at, refresh, P, false);
+            pace_budget_present(&bud, newFrame);
+            presented = frame;
+            skipOpen = false;
+            {
+                /* rt_pipe_posted */
+                PaceRtAsk q;
+                memset(&q, 0, sizeof q);
+                q.nowNs = t;
+                q.readsNs = pace_rt_typ_ns(&tReads);
+                q.cpuNs = pace_rt_typ_ns(&tCpu);
+                q.interpNs = pace_rt_typ_ns(&tInterp);
+                q.presentNs = presentEst;
+                q.refreshNs = refresh;
+                q.submitOn = true;
+                q.gpuNs = gpuHist.count != 0 ? pace_rt_fill_gpu_ns(&gpuHist) : gpuNsMed;
+                pace_rt_pipe_post(
+                    &pipe, pace_rt_pipe_reads_end(&pipe, t, &q, pace_rt_pipe_behind(&q)), &q);
+            }
+            nextPresent = gap ? pace_next_present(nextPresent, at, gap) : 0;
+        }
+        (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed, own,
+                               0);
+        paceEnd = t;
+        if (t > deadline && t - deadline > 100 * MS) {
+            r.resyncs++;
+            shift += t - deadline;
+        }
+    }
+    const double secs = (double)(t - tWarm) / 1e9;
+    r.fps = r.presents / secs;
+    r.frames = frame - frameAtWarm;
+    r.gameFps = r.frames / secs;
+    finish(&r, nivl, latSum);
+    return r;
+}
+
+/* the most the stages allow, the in-between case (frames of two steps of
+   period P, the closing step S): the display's cap (target; 0 none: as
+   made), the GPU's 1000 / (G + gap), and the game step and the reads one
+   after another, (2P - S) / C pictures a frame (under a cap at most the
+   cap's share of a frame: 2 on NTSC's 30 frames, 2.4 on PAL's 25) */
+static double most_frames(double target, double g, double gap, double c, double s, uint64_t P)
+{
+    const double frame = 2.0 * (double)P / 1e6, fps = 1e9 / (2.0 * (double)P);
+    double perFrame = (frame - s) / c;
+    double m = 1000.0 / (g + gap);
+
+    if (target > 0.0) {
+        perFrame = perFrame > target / fps ? target / fps : perFrame;
+        m = m < target ? m : target;
+    }
+    return m < fps * perFrame ? m : fps * perFrame;
+}
+
+static const double k_g[] = {9, 12, 17, 20, 25, 30, 36, 38, 41, 45, 54, 65, 90};
+static const double k_c[] = {5, 12, 17};
+
+/* the 2x case and PAL's in-between case, tile-based and not: Frame rate 60
+   on a 60 Hz mailbox and vsync off uncapped */
+static void testInBetween(void)
+{
+    static const uint64_t periods[] = {NTSC, PAL};
+
+    for (int v = 0; v < 2; v++) {
+        const uint64_t P = periods[v];
+        const double gameFps = 1e9 / (2.0 * (double)P);
+
+        for (int tile = 0; tile < 2; tile++) {
+            for (int mode = 0; mode < 2; mode++) {
+                for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
+                    for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
+                        Load L = {4.0,       0.3,   k_c[j], 0.1, k_g[i],
+                                  mode == 1, false, 70.0,   P,   tile == 1};
+                        const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
+                        const double gap = tile ? 0.43 : 0.0;
+                        const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
+                        char name[160];
+                        Run r;
+
+                        s_rng = 4242u;
+                        r = run_timer(&L);
+                        snprintf(name, sizeof name, "%s %s %s G %.0f C %.0f",
+                                 P == NTSC ? "NTSC" : "PAL", tile ? "tile" : "non-tile",
+                                 mode ? "uncapped" : "Frame rate 60", k_g[i], k_c[j]);
+                        printf("in-between, %s: %5.1f a second (the most %5.1f), the longest "
+                               "interval %5.1f ms, the game %5.2f, %u steps late of %u (the latest "
+                               "started %.1f ms late), latency %.1f ms, on the GPU %u\n",
+                               name, r.fps, most, r.longestMs, r.gameFps, r.misses, r.steps,
+                               r.lateMaxMs, r.latMs, r.onGpuMax);
+                        /* the game's own rate, every cell: pictures are dropped, never
+                           the game's ticks */
+                        cell(r.gameFps > gameFps * 0.995 && r.gameFps < gameFps * 1.005,
+                             "the game's rate", name);
+                        cell(r.resyncs == 0, "no lag dropped", name);
+                        cell(r.fps >= 0.9 * most, "the rate", name);
+                        cell(r.longestMs <= 2.0 * 1000.0 / (0.9 * most), "the longest interval",
+                             name);
+                        cell(r.latMs <= 2.0 * (k_g[i] + gap > k_c[j] ? k_g[i] + gap : k_c[j]) +
+                                            2.0 * (double)P / 1e6 + 5.0,
+                             "the latency", name);
+                        /* at most one picture waiting behind the one on the GPU; one at a
+                           time on a tile-based GPU */
+                        cell(r.onGpuMax <= (tile ? 0u : 1u), "the pictures on the GPU", name);
+                        if (k_g[i] < 2.0 * (double)P / 1e6) {
+                            cell(r.misses * 100u <= r.steps && r.lateMaxMs < (double)P / 1e6,
+                                 "the steps on time", name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* The Steam Deck's waterfall (issue 230's log: a 5 ms closing step, reads
+   of 17-20 ms in its slow seconds, a 14.7 ms GPU, Frame rate 60): the
+   window before falls to the game's 30 a second where one picture more
+   every other frame keeps every step inside the frame; the window as it is
+   gives 0.9 of the most the stages allow */
+static void testDeckWaterfall(void)
+{
+    static const double reads[] = {17.0, 18.0, 19.0, 20.0};
+
+    for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
+        const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
+        Load L = {5.0, 0.59, reads[i], 0.09, 14.7, false, true, 70.0, NTSC, false};
+        Run before, now;
+
+        s_rng = 777u;
+        before = run_timer(&L);
+        L.before = false;
+        s_rng = 777u;
+        now = run_timer(&L);
+        printf("the Deck's waterfall at reads of %.0f ms: before %.1f a second, now %.1f (the most "
+               "%.1f); steps late now %u of %u, the latest started %.1f ms late\n",
+               reads[i], before.fps, now.fps, most, now.misses, now.steps, now.lateMaxMs);
+        CHECK(before.fps < 0.9 * most); /* the model reproduces the fall */
+        CHECK(now.fps >= 0.9 * most);
+        CHECK(now.gameFps > 29.97 * 0.995);
+        CHECK(now.misses * 100u <= now.steps);
+    }
+    {
+        /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
+           frame or so, (2P - S) / C a frame, where step by step it was the
+           game's 30; the game's own rate kept */
+        Load L = {5.0, 0.59, 25.0, 0.09, 14.7, false, true, 70.0, NTSC, false};
+        const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
+        Run before, now;
+
+        s_rng = 777u;
+        before = run_timer(&L);
+        L.before = false;
+        s_rng = 777u;
+        now = run_timer(&L);
+        printf("the Deck's waterfall at reads of 25 ms: before %.1f a second, now %.1f (the most "
+               "%.1f), the game %.2f\n",
+               before.fps, now.fps, most, now.gameFps);
+        CHECK(before.fps < 30.5);
+        CHECK(now.fps >= 0.9 * most && now.fps <= most + 0.5);
+        CHECK(now.gameFps > 29.97 * 0.995);
+    }
+}
+
+/* the step rule's pieces as the window calls them */
+static void testFramePlan(void)
+{
+    /* frames of two steps: planned whole only asked before a closing step
+       whose step after is between frames, and only while that step waited
+       for no picture */
+    CHECK(pace_step_frame_planned(1, 2, false));
+    CHECK(!pace_step_frame_planned(0, 2, false)); /* the next step is between frames */
+    CHECK(!pace_step_frame_planned(1, 2, true));  /* the step between waited */
+    CHECK(!pace_step_frame_planned(0, 0, false)); /* the frame's length not known */
+    CHECK(!pace_step_frame_planned(0, 1, false)); /* a frame every step */
+    CHECK(pace_step_frame_planned(2, 3, false));  /* frames of three steps */
+    CHECK(!pace_step_frame_planned(1, 3, false));
+    /* the end a closing step is judged by */
+    CHECK(pace_step_end_by_ns(100 * MS, NTSC, false, MS) == 100 * MS);
+    CHECK(pace_step_end_by_ns(100 * MS, NTSC, true, MS) == 100 * MS + NTSC - MS);
+    CHECK(pace_step_end_by_ns(100 * MS, NTSC, true, NTSC) == 100 * MS);
+    /* the plan's picture in progress */
+    CHECK(pace_rt_plan_since(5 * MS, true, 7 * MS) == 5 * MS);
+    CHECK(pace_rt_plan_since(0, true, 7 * MS) == 7 * MS);
+    CHECK(pace_rt_plan_since(0, false, 7 * MS) == 0);
+    {
+        /* the Deck's slow second: asked when the render thread went idle
+           9.4 ms before the closing step's due time (a 5 ms closing step, 19
+           ms reads); step by step its reads end past the closing step's
+           slack, the frame whole they end inside the frame's */
+        PaceRtAsk q;
+        PaceRtPipe p;
+        PaceRtTrace t;
+
+        memset(&q, 0, sizeof q);
+        memset(&p, 0, sizeof p);
+        q.nowNs = 200 * MS;
+        q.dueNs = q.nowNs + 9400000ull;
+        q.periodNs = NTSC;
+        q.stepNs = 5800000ull;
+        q.afterNs = 200000ull;
+        q.readsNs = q.cpuNs = 19500000ull;
+        q.interpNs = 8400000ull;
+        q.pictureNs = 19500000ull;
+        q.submitOn = true;
+        q.paced = true;
+        CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_MISS && t.test == PACE_RT_TEST_NEXT &&
+              !t.frame);
+        q.afterBetween = true;
+        CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_GO && t.frame);
+        CHECK(t.slackNs == 2 * NTSC - (5800000ull + 200000ull + PACE_RT_STEP_MARGIN_NS));
+        /* past the frame's slack, held there too */
+        q.readsNs = q.cpuNs = q.pictureNs = 40 * MS;
+        CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_MISS && t.test == PACE_RT_TEST_NEXT &&
+              t.frame);
+        {
+            char text[1200];
+            PaceRtTraceSum s;
+
+            (void)pace_rt_trace_text(&q, &t, 1, text, sizeof text);
+            CHECK(strstr(text, "the frame planned whole: it may start") != NULL);
+            memset(&s, 0, sizeof s);
+            pace_rt_trace_sum_add(&s, &q, &t, PACE_RT_MISS);
+            (void)pace_rt_trace_sum_text(&s, 10.0, text, sizeof text);
+            CHECK(strstr(text, "; 1 asked with the frame planned whole") != NULL &&
+                  strstr(text, "1 of them held") != NULL);
+            printf("%s\n", text);
+        }
+    }
+}
+
+/* ------------------------------------------- Frame rate Original's gate */
+
+typedef struct OLoad {
+    uint64_t vsync; /* PAL 20 ms, NTSC 16.683 ms: a game frame every two */
+    double walkMs;  /* C */
+    double gpuMs;   /* G (0: from spans) */
+    const double *spans;
+    unsigned nspans;
+    bool ahead; /* the GPU's end first and the next submitted ahead (the Mali-G52 before);
+                         false: a present that returns at once, the slots' two in flight */
+    bool tile;  /* a tile-based GPU with the GPU's end first (the Mali-G52 now): one picture
+                   on the GPU at a time, the gate not skipping for a present call (built
+                   PACE_RATE_TODAY: the ahead order, as before) */
+} OLoad;
+
+static Run run_original(const OLoad *L)
+{
+    const uint64_t T = 2 * L->vsync;
+    const unsigned frames = (unsigned)(120e9 / (double)T), warm = (unsigned)(10e9 / (double)T);
+    const bool tile = NOW && L->tile, ahead = L->ahead || (L->tile && !NOW);
+    const uint64_t call = ahead || tile ? 1800000ull : 500000ull;
+    uint64_t gpuFree = 0, subFree = 0, lastShown = 0, latSum = 0;
+    unsigned made = 0, nivl = 0;
+    Run r;
+
+    memset(&r, 0, sizeof r);
+    memset(s_pic, 0, sizeof s_pic);
+    for (unsigned f = 0; f < frames; f++) {
+        const uint64_t due = (uint64_t)f * T;
+        uint64_t g = due + 100000ull;
+        const bool counting = f >= warm;
+        /* rd__thread_picture_busy: the render thread's job (its walk and its
+           slot ahead) not ended; with the ahead order the submit thread's
+           job is not counted */
+        const bool busy = made > 0 && s_pic[(made - 1) % NPIC].free > g;
+        uint64_t post = g;
+
+        if (pace_original_gate(false, busy, g, due, T) != PACE_ORIG_PRESENT) {
+            continue;
+        }
+        if (tile && made > 0) {
+            /* one at a time: a job alone in its present call (after its GPU
+               end) is not busy; the hand-over waits for that call */
+            const Pic *b = &s_pic[(made - 1) % NPIC];
+            if (g >= b->gpuEnd && g < b->subEnd) {
+                post = b->subEnd;
+            }
+        }
+        Pic *p = &s_pic[made % NPIC];
+        memset(p, 0, sizeof *p);
+        p->post = post;
+        g = post;
+        p->readsEnd = g + spread(L->walkMs, 0.05);
+        p->gpuNs = L->nspans != 0
+                       ? (uint64_t)(L->spans[(unsigned)(urand() * L->nspans) % L->nspans] * 1e6)
+                       : spread(L->gpuMs, 0.05);
+        p->subStart = ahead ? p->readsEnd : (p->readsEnd > subFree ? p->readsEnd : subFree);
+        p->gpuStart = p->subStart > gpuFree ? p->subStart : gpuFree;
+        p->gpuEnd = p->gpuStart + p->gpuNs;
+        {
+            const unsigned on = on_gpu(made, p->subStart);
+            r.onGpuMax = counting && on > r.onGpuMax ? on : r.onGpuMax;
+        }
+        if (tile) {
+            /* its GPU work waited for, then its present */
+            p->subEnd = p->gpuEnd + call;
+        } else if (ahead) {
+            /* presented once its work ended and the job before finished */
+            p->subEnd = (p->gpuEnd > subFree ? p->gpuEnd : subFree) + call;
+        } else {
+            p->subEnd = p->subStart + call;
+        }
+        subFree = p->subEnd;
+        gpuFree = p->gpuEnd;
+        p->free = p->readsEnd;
+        if (made >= 1) {
+            const Pic *b = &s_pic[(made - 1) % NPIC];
+            p->free = b->subEnd > p->free ? b->subEnd : p->free;
+            p->free = b->gpuEnd > p->free ? b->gpuEnd : p->free;
+        }
+        p->shown = p->gpuEnd > p->subEnd ? p->gpuEnd : p->subEnd;
+        if (counting) {
+            r.presents++;
+            if (lastShown != 0 && nivl < NIVL) {
+                s_ivl[nivl++] = p->shown > lastShown ? p->shown - lastShown : 0;
+            }
+            latSum += p->shown - p->post;
+        }
+        lastShown = p->shown;
+        made++;
+    }
+    r.fps = r.presents / ((double)(frames - warm) * (double)T / 1e9);
+    finish(&r, nivl, latSum);
+    return r;
+}
+
+/* Frame rate Original at PAL and NTSC: a present that returns at once (not
+   tile-based), and a tile-based GPU with the GPU's end first, one picture on
+   it at a time (the gap: the present call after its GPU end, 1.8 ms) */
+static void testOriginal(void)
+{
+    const uint64_t vs[] = {PAL, NTSC};
+
+    for (int v = 0; v < 2; v++) {
+        const double tick = 1e9 / (2.0 * (double)vs[v]);
+
+        for (int a = 0; a < 2; a++) {
+            for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
+                for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
+                    const OLoad L = {vs[v], k_c[j], k_g[i], NULL, 0, false, a == 1};
+                    const double gap = a == 1 ? 1.8 : 0.0;
+                    const double m = k_g[i] + gap > k_c[j] ? k_g[i] + gap : k_c[j];
+                    const double most = 1000.0 / m < tick ? 1000.0 / m : tick;
+                    char name[128];
+                    Run r;
+
+                    s_rng = 99u;
+                    r = run_original(&L);
+                    snprintf(name, sizeof name, "Original %s %s G %.0f C %.0f", v ? "NTSC" : "PAL",
+                             a ? "tile" : "non-tile", k_g[i], k_c[j]);
+                    printf("%s: %5.1f a second (the most %5.1f), the longest interval %5.1f ms, "
+                           "on the GPU %u\n",
+                           name, r.fps, most, r.longestMs, r.onGpuMax);
+                    cell(r.fps >= 0.9 * most, "the rate", name);
+                    cell(r.longestMs <= 2.0 * 1000.0 / (0.9 * most), "the longest interval", name);
+                    cell(r.onGpuMax <= (a == 1 ? 0u : 1u), "the pictures on the GPU", name);
+                }
+            }
+        }
+    }
+}
+
+/* The Mali-G52's boat (v0.11.15's log, the block at :1382): 108 present
+   calls, 23 under 50 ms, 45 of 50-100, 40 over 100 (the longest 240), the
+   GPU 98 % of the time busy, 10.8 a second.  With those spans the model's
+   rate is the GPU's 1 / its mean span; with a steady 54 ms, 18.4 a second */
+static void testOriginalSpread(void)
+{
+    static double spans[108];
+    double sum = 0.0;
+    Run r;
+
+    for (unsigned i = 0; i < 108; i++) {
+        spans[i] = i < 23   ? 35.0 + 14.0 * i / 22.0
+                   : i < 68 ? 50.0 + 50.0 * (i - 23) / 44.0
+                            : 100.0 + 140.0 * (i - 68) / 39.0;
+        sum += spans[i];
+    }
+    {
+        const OLoad L = {PAL, 17.0, 0.0, spans, 108, true, false};
+        s_rng = 99u;
+        r = run_original(&L);
+    }
+    printf("the boat's spread of spans (mean %.1f ms): %.1f a second, 1000 / mean %.1f\n",
+           sum / 108, r.fps, 1000.0 * 108 / sum);
+    CHECK(r.fps >= 0.95 * 1000.0 * 108 / sum && r.fps <= 1.02 * 1000.0 * 108 / sum);
+    {
+        const OLoad L = {PAL, 17.0, 54.0, NULL, 0, true, false};
+        s_rng = 99u;
+        r = run_original(&L);
+    }
+    CHECK(r.fps >= 0.95 * 1000.0 / 54.0);
+}
+
+int main(void)
+{
+    testFramePlan();
+    testDeckWaterfall();
+    testInBetween();
+    testOriginal();
+    testOriginalSpread();
+    if (fails) {
+        printf("pace_rate_test: %d failures\n", fails);
+        return 1;
+    }
+    printf("pace_rate_test: ok\n");
+    return 0;
+}

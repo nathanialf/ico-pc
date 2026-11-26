@@ -14,6 +14,7 @@ In reading order.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | What runs, what stands in for each PS2 component, and the Terms glossary. |
 | [PLATFORM.md](PLATFORM.md) | Entry points, fibers and the scheduler, the host loop, the arena, the game data ranges, save states, folders, diagnostics and the Steam shortcut. |
 | [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md) | The log, the heartbeat and watchdog, crash and bug reports, the loss ladder and the lines the window prints. |
+| [CRASH_LOGS.md](CRASH_LOGS.md) | What a device loss or a crash names of what was being drawn: the start-up checks' frame copies, the optional paths' draw shapes, the app's own system log lines on Android, the phone's bug report. |
 | [REPORT_READING.md](REPORT_READING.md) | The first read of a player's report: `tools/report_read.py`, what it prints and the log lines it depends on. |
 | [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md) | Android graphics driver packages: the picker, the drivers folder, the driver page, the fallback to the phone's own driver. |
 | [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) | Android's log diagnostics: the kernel GPU driver's sampler on its own thread, the thermal state and screen recording from the Java side. |

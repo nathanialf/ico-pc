@@ -186,6 +186,10 @@ typedef struct WindowPres {
        run closed one) and a frame's length in steps (the last two frames'
        closes apart; 0 not known) */
     unsigned sinceClose, frameSteps;
+    /* the last step between frames waited for a picture's reads (step_note):
+       the next frame is then planned step by step, not whole (pace_policy.h
+       pace_step_frame_planned) */
+    bool betweenWaited;
     /* the last present's cost less its drain (its wait for the render
        thread's picture before, rd_submit_waited_ns): the idle ask's guard reads
        the hand-over's own time (pace_policy.h pace_rt_fill) */
