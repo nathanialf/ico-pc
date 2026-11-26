@@ -282,7 +282,7 @@ options_ntsc 0.10
 pace_loop 1.07
 pace_policy 0.01
 package_textures 1.56
-pad_glyphs 0.05  # estimate: unmeasured (BTNCORE could not build or run it): CPU only, 24 SVG files parsed and about 40 small rasters
+pad_glyphs 1.60  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
 pad_mirror 0.01
 pad_script 0.01

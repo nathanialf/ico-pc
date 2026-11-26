@@ -34,7 +34,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
-| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (Xbox, Nintendo, Wii Classic Controller: eight each) and their credit |
+| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (Xbox and Nintendo ten each, the eight buttons and L3 / R3; Wii Classic Controller eight) and their credit |
 | `port/assets/fonts/Arimo-Regular.ttf`, `OFL.txt` | the font and its licence |
 | `port/assets/fonts/NotoSansJP-Regular-subset.ttf`, `NotoSansJP-OFL.txt` | the second font (the characters Arimo lacks) and its licence |
 | `tools/subset_font_arimo.py` | makes and checks Arimo's subset |
@@ -988,16 +988,30 @@ The menus draw the disc's own PlayStation button pictures. For other controllers
 pictures of its own (issue 187): `port/assets/buttons/<set>/<button>.svg`, eight files a set
 (`xbox`, `nintendo`, `wii_classic`), each named by the PlayStation 2 button whose place it takes
 (`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`), so the art follows the button's
-position: `nintendo/cross.svg` is the B letter (the south button), `xbox/cross.svg` the A.
+position: `nintendo/cross.svg` is the B letter (the south button), `xbox/cross.svg` the A. The sets
+whose controllers have stick buttons also have the stick presses, `l3.svg` and `r3.svg` (the LS
+and RS letters, the same two files in `xbox` and `nintendo`); the Wii Classic Controller has none,
+and a set without them shows the words L3 and R3 where the others show the pictures. They are
+pieces 8 and 9 (`PAD_GLYPHS_L3`, `PAD_GLYPHS_R3`, `PAD_GLYPHS_PIECES` 10), after the eight
+`PAD_GLYPHS_REQUIRED` ones that share `LtExtGlyph`'s numbers; the disc has no picture for them,
+so the PlayStation set keeps the words, and `layout_ext.c` maps only the eight (its 8 and 9 are
+the menu arrows). `pad_glyphs_has(glyph)` says whether the set in force has a picture. They are
+drawn on the touch screen's L3 and R3 buttons (`touch_ui.c` `artPieceOf`, the stick presses'
+own group fit inside the button's circle) and in photo mode's panel, in the word's place (the
+word's width, the L1 picture's height, so the panel lays out as with the word: `photo_ui.c`
+`hudPiece`, `UiHudIcon.piece`). Everywhere else L3 and R3 are words for every set, as the other
+buttons are there: the Remap controls rows (every button's name a word) and the option notes'
+sentences.
 `port/assets/buttons/CREDIT.txt` credits the artist. `port/ui/pad_glyphs.c` reads, draws and caches
 them; the Button pictures setting chooses the set in force (`pad_glyphs_set_style`, its Auto from
 the controller pressed last, [INPUT.md](INPUT.md#devices) `ico_input_last_pad_kind`), and the glyph
 rows ask for the picture they show (`pad_glyphs_texture`).
 
-**Embedding.** `port/ui/pad_glyphs.cmake` turns the 24 files into C arrays at build time
-(`embed_font.cmake`, `ui_pad_<set>_<button>_svg`), part of every program that compiles
-`pad_glyphs.c` (`_ui_sources`, `pad_glyphs_test`). Configure stops with a message naming the file
-when one of the 24 is missing.
+**Embedding.** `port/ui/pad_glyphs.cmake` turns the 28 files into C arrays at build time
+(`embed_font.cmake`, `ui_pad_<set>_<button>_svg`; `_ui_pad_glyph_stick_sets` names the sets with
+`l3` and `r3`), part of every program that compiles `pad_glyphs.c` (`_ui_sources`,
+`pad_glyphs_test`). Configure stops with a message naming the file when one of the 28 is
+missing.
 
 **The reader.** A file may hold exactly what the contributed files use, and anything else refuses
 the piece: an `<?xml?>` line and comments; one root `<svg>` with a `viewBox` (required; `version`,
@@ -1035,7 +1049,12 @@ draws the file: the curves flattened into segments of about
 along every segment and a join piece at every vertex on the outer side of the turn, a miter up to
 `stroke-miterlimit` and a bevel past it (SVG's `stroke-linejoin` default; the files' limit of 100
 gives miters at every corner they have); `paint-order: stroke` puts the fill over the stroke;
-everything clipped to the viewBox (the ink box, which is the same clip). Both layers go through stb_truetype's own scanline rasteriser
+everything clipped to the viewBox (the ink box, which is the same clip). An edge within
+1/65536 pixel of vertical or horizontal is made exactly so first (`polysLevel`, `PG_FLAT_EPS`):
+the rasteriser's branch for an edge crossing several pixels in one scanline fails its own check
+on a slope blown up by float rounding (the RS at 36, 72 .. 192 rows), and over the other 24
+pictures at every height from 1 to 400 rows it moved 10 texel bytes of 8 rasters by one step.
+Both layers go through stb_truetype's own scanline rasteriser
 (`font.c` `ui__raster_polys`, around `stbtt__rasterize`, the step of `stbtt_Rasterize` after its
 curve flattening, so the points stay floats). That rasteriser sums each polygon's signed area over
 a pixel and takes its magnitude, clamped (`k = scanline[i] + sum; fabs(k) * 255`): polygons of one
@@ -1051,8 +1070,9 @@ through `ui__draw_tex_quads` (modulate, the texture's alpha, the blend `RD_BLEND
 vertex colour of 0x80 draws the art as it is. A transparent texel carries the stroke's colour, so
 bilinear filtering at the outline brings in no other colour.
 
-**The cache.** One atlas per set and lettering height holds the eight pictures, the four face
-buttons on one row and the four shoulders on the next, each cell its ink rounded up to whole texels
+**The cache.** One atlas per set and lettering height holds the set's pictures, the four face
+buttons on one row, the four shoulders on the next and the stick presses on a third where the set
+has them (without them the atlas is the two rows alone), each cell its ink rounded up to whole texels
 with two transparent texels around it; a request of a `pixelH` lettering is drawn from the first of
 16, 24, 32, 48, 64, 96, 128, 192 and 256 at or above it (`pad_glyphs_bucket`). Each row is as tall
 as its tallest cell, and an atlas whose height would be a power of two gets one more row, so the
@@ -1068,13 +1088,14 @@ forgets them (rd started again) and `ui_font_shutdown` destroys them, through
 `ui__set_pad_glyph_hooks`, the pair beside the menu font's. A failed upload is logged once and
 not tried again for that set and height until the textures are forgotten.
 
-**The completeness gate.** A set is complete when all eight of its pieces were read
-(`pad_glyphs_set_complete`; PlayStation always is: the disc's own). A set that is not complete can
+**The completeness gate.** A set is complete when all eight of its required pieces were read
+(`pad_glyphs_set_complete`; PlayStation always is: the disc's own); the stick presses are not
+needed for it (a refused one leaves the set complete without that picture, its word shown). A set that is not complete can
 never be in force: `pad_glyphs_set_style` sets PlayStation instead (one line per refused set), and
 `pad_glyphs_active` checks completeness again at every call. The start-up line names each set:
 
 ```
-ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete; PlayStation: the disc's own
+ui: button pictures: Xbox complete with L3 and R3, Nintendo complete with L3 and R3, Wii Classic Controller complete; PlayStation: the disc's own
 ```
 
 and a refused piece has its own line before it, e.g. `ui: button pictures: xbox/cross.svg refused:
@@ -1082,7 +1103,7 @@ the element <circle>`, the set then `Xbox incomplete, cannot be chosen (7 of 8)`
 `ui: button pictures: Xbox (1) asked for, not a complete set: PlayStation's drawn`.
 
 **The API** (`port/ui/pad_glyphs.h`): `pad_glyphs_init`, `pad_glyphs_set_complete`,
-`pad_glyphs_set_style`, `pad_glyphs_style`, `pad_glyphs_active`, `pad_glyphs_style_name`,
+`pad_glyphs_set_style`, `pad_glyphs_style`, `pad_glyphs_active`, `pad_glyphs_has`, `pad_glyphs_style_name`,
 `pad_glyphs_aspect` (the ink's width over its height), `pad_glyphs_height` (the ink's height in
 lettering heights: 1 for a capital), `pad_glyphs_bucket`, `pad_glyphs_texture` (the atlas, the
 ink's texel rectangle, the aspect, for a lettering height); for tests and tools, CPU only:
@@ -1251,7 +1272,8 @@ device layer takes once a vsync: each button a translucent disc or key, the D-pa
 game's own button pictures on them while their sheet is loaded (sprites in output pixels from the
 game's textures, fitted to the shape), or another controller's while a set is in force
 ([Where the pictures are drawn](#where-the-pictures-are-drawn)), words on Select, Start, L3 and
-R3 (`UI_STR_PAD_L3` / `_R3`) and any zone whose sheet is not loaded yet, the left stick's ring, run
+R3 (`UI_STR_PAD_L3` / `_R3`; with Xbox or Nintendo in force L3 and R3 carry the LS and RS
+pictures instead, [Button pictures](#button-pictures)) and any zone whose sheet is not loaded yet, the left stick's ring, run
 ring and knob, the look pad's ring and dot, a held button brighter (`port/ui/touch_ui.h`, header
 comment). L3 and R3 are drawn only while their settings put them on the layout (`IcoTouchLayout
 .absent`, [INPUT.md](INPUT.md#touch)); left out, not even the editor draws their dashed outline,
@@ -1878,7 +1900,10 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   it (`pad_glyphs_fit_box`), the cell inside the atlas holding the
   art, the sprite's colour and the packet's blend.
 - `pad_glyphs` (`test/pad_glyphs_test.c`): the button pictures' core, CPU only
-  ([Button pictures](#button-pictures)): every set's eight pieces read, each ink box inside its
+  ([Button pictures](#button-pictures)): every set's eight pieces read (Xbox and Nintendo ten with
+  LS and RS, the Wii Classic Controller's stick presses missing and falling back), every piece at
+  the atlases' heights and the stick presses at every height to 256 rows, `pad_glyphs_has` per
+  set in force, each ink box inside its
   viewBox, their aspects (the ink's), the capitals one lettering height and the Wii Classic a, x, y
   against its b, fill and stroke present and the alpha within 0x80; every piece at 24, 48 and 96
   rows reaching all four sides of its raster within a pixel, every capital of a set the same height
@@ -1932,14 +1957,18 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   panel in every language. The button pictures: the model viewer's prompt lines at 1x with each
   set (`settings_pad_glyphs_<set>.png`: every glyph row one sprite from an atlas in its box and
   centred on it, the pixels there not the stand-in sheet's, flat opaque art the texel times the
-  sprite's colour); photo mode's panel with Xbox (seven pictures from the atlas, none from the
-  sheets, each centred on a disc picture's box within half a pixel and inside it, the faces one
-  height and the shoulders one height, one of each filling its box); the touch overlay at 1080p
+  sprite's colour); photo mode's panel with Xbox (nine pictures from the atlas, none from the
+  sheets, seven centred on a disc picture's box within half a pixel and inside it, the faces one
+  height and the shoulders one height, one of each filling its box, and the LS and RS in L3's and
+  R3's word places; per set the L3 and R3 items' pieces, the words kept: Xbox and Nintendo the
+  pictures, the Wii Classic Controller and PlayStation the words); the touch overlay at 1080p
   (`settings_touch_<set>_1080.png`: with Xbox every zone with a picture takes the art,
   `ui__touch_art_zones`; for each set each picture centred on its button within half a pixel and
   inside its circle or key box, the faces at one scale and the shoulder keys at one, the tightest
   at its limit, and every button at 0.5 and 2 times its size giving pictures 0.5 and 2 times as
-  large within a pixel, `ui__touch_art_quad`).
+  large within a pixel, `ui__touch_art_quad`; then L3 and R3 on the screen, `ico_touch_gate_set`:
+  their LS and RS art with Xbox and Nintendo, centred on the button and inside its circle, none
+  with PlayStation or the Wii Classic Controller).
 - `settings_jpn`, `settings_extras_jpn`, `settings_extra_jpn`, `settings_render_jpn` (each program
   with `jpn`): the Japanese disc over the fixture's tables at its numbers (`fxLayout`, `fxRow`):
   the rows it has not and the Menu language row, Circle confirming and Cross or Triangle going

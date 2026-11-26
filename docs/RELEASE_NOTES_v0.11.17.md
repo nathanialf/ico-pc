@@ -2,6 +2,7 @@
 
 - Two players on one keyboard: with Players set to 2, turn on Options > Controls > Keyboard for player 2 and give Yorda her own keys under Remap controls (its new Player row switches between Ico's controls and Yorda's keys). While the row is on, a key given to Yorda does not move Ico. It starts off, and Yorda has no keys until you give her some.
 - L3 and R3 on the touch screen: an L3 button beside the stick appears while Look at Yorda is on Hold or Toggle, and an R3 button above Square while Camera reset is on, so both work on a phone without a controller. A quick tap is enough. With both options off the touch buttons look as before, and Edit layout can move the two buttons like the others.
+- LS and RS pictures for the stick presses with the Xbox and Nintendo button pictures, on the touch screen's L3 and R3 buttons and in photo mode. The Wii Classic Controller has no stick buttons, so L3 and R3 stay words there, as with the PlayStation pictures. The pictures are by MesaBlack.
 
 ## Fixed
 

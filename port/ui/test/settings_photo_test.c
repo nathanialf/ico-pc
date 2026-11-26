@@ -10,6 +10,7 @@
  * screen), and photo mode's help panel is laid out in every language. */
 #include "settings_fixture.h"
 
+#include "options.h" /* ICO_YORDA_LOOK_HOLD, for the touch gate */
 #include "pad_glyphs.h"
 #include "touch.h"
 #include "touch_ui.h"
@@ -728,10 +729,37 @@ static void testPhotoPanel(void)
                   "filling its box %d",
                   grpN[gi], (double)grpW[gi], (double)grpLo[gi], (double)grpHi[gi], grpFill[gi]);
         }
-        CHECK(sheets == 0 && art == 2 * 7 && shape == 7 && placed == 7,
+        /* nine pictures: the seven on the disc pictures' boxes and the
+           stick presses' LS and RS in L3's and R3's word places (no disc
+           picture there) */
+        CHECK(sheets == 0 && art == 2 * 9 && shape == 9 && placed == 7,
               "pad with Xbox: %d sheet vertices (0), %d art vertices (%d), %d of the art's shape, "
               "%d centred on a disc picture's box",
-              sheets, art, 2 * 7, shape, placed);
+              sheets, art, 2 * 9, shape, placed);
+    }
+    /* the panel's items with Xbox: L3 and R3 the stick presses' pieces,
+       their words kept (the layout is the words'); with the Wii Classic
+       Controller (no stick pictures) and PlayStation the words alone */
+    {
+        static const int kStyles[] = {ICO_PAD_GLYPHS_XBOX, ICO_PAD_GLYPHS_NINTENDO,
+                                      ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_PLAYSTATION};
+        UiHudSet hs;
+        for (size_t i = 0; i < sizeof(kStyles) / sizeof(kStyles[0]); i++) {
+            const int st = kStyles[i];
+            const int pic = st == ICO_PAD_GLYPHS_XBOX || st == ICO_PAD_GLYPHS_NINTENDO;
+            pad_glyphs_set_style(st);
+            ui__photo_hud_build(&hs, 1, 0, "t", "f");
+            const UiHudIcon *l3 = &hs.item[6].icon[0], *r3 = &hs.item[7].icon[0];
+            CHECK(l3->glyph == -1 && r3->glyph == -1 && l3->word && r3->word &&
+                      strcmp(l3->word, "L3") == 0 && strcmp(r3->word, "R3") == 0 &&
+                      l3->piece == (pic ? PAD_GLYPHS_L3 : -1) &&
+                      r3->piece == (pic ? PAD_GLYPHS_R3 : -1),
+                  "%s: the panel's L3 and R3 (piece %d, %d)", pad_glyphs_style_name(st), l3->piece,
+                  r3->piece);
+            ui__photo_hud_build(&hs, 1, 1, "t", "f");
+            CHECK(hs.item[6].icon[0].piece == -1, "%s: keys: no picture for L3",
+                  pad_glyphs_style_name(st));
+        }
     }
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     ui__set_overlay_sink(NULL);
@@ -1173,6 +1201,49 @@ static void testTouchArt(void)
         }
         CHECK(differ > 0, "Xbox: Cross's middle differs from PlayStation's (%d pixels)", differ);
     }
+    /* L3 and R3 on the screen (Look at Yorda and Camera reset on, touch.h
+       ico_touch_gate_set): with Xbox and Nintendo their LS and RS art,
+       centred on the button within half a pixel and inside its circle;
+       with PlayStation and the Wii Classic Controller (no stick pictures)
+       no art on them (their words) */
+    ico_touch_gate_set(ICO_YORDA_LOOK_HOLD, 1);
+    {
+        static const int kAll[] = {ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,
+                                   ICO_PAD_GLYPHS_NINTENDO, ICO_PAD_GLYPHS_WII_CLASSIC};
+        const unsigned sticks = (1u << ICO_TOUCH_B_L3) | (1u << ICO_TOUCH_B_R3);
+        for (size_t i = 0; i < sizeof(kAll) / sizeof(kAll[0]); i++) {
+            const int style = kAll[i];
+            const unsigned want =
+                style == ICO_PAD_GLYPHS_XBOX || style == ICO_PAD_GLYPHS_NINTENDO ? sticks : 0u;
+            pad_glyphs_set_style(style);
+            frame(0);
+            touchSource(&o);
+            CHECK(o.layout.absent == 0 && o.layout.button[ICO_TOUCH_B_L3].alpha > 0.0f,
+                  "%s: L3 and R3 on the layout", pad_glyphs_style_name(style));
+            CHECK((ui__touch_art_zones() & sticks) == want,
+                  "%s: the stick presses' art zones %#x (%#x)", pad_glyphs_style_name(style),
+                  ui__touch_art_zones() & sticks, want);
+            for (int z = ICO_TOUCH_B_L3; want && z <= ICO_TOUCH_B_R3; z++) {
+                const IcoTouchButton *bt = &o.layout.button[z];
+                float q[4];
+                if (!ui__touch_art_quad(z, q)) {
+                    CHECK(0, "%s: zone %d's art quad", pad_glyphs_style_name(style), z);
+                    continue;
+                }
+                const float r = bt->rect.w * 0.5f;
+                const float cx = bt->rect.x + r, cy = bt->rect.y + bt->rect.h * 0.5f;
+                const float R = fminf(UI_TOUCH_ART_ROUND * r, r - th - 1.0f);
+                const float half = 0.5f * hypotf(q[2] - q[0], q[3] - q[1]);
+                CHECK(bt->round && fabsf((q[0] + q[2]) * 0.5f - cx) <= 0.5f &&
+                          fabsf((q[1] + q[3]) * 0.5f - cy) <= 0.5f && half <= R + 0.5f &&
+                          q[2] > q[0] && q[3] > q[1],
+                      "%s: zone %d's art %.1f,%.1f-%.1f,%.1f centred on %.1f,%.1f inside %.1f",
+                      pad_glyphs_style_name(style), z, (double)q[0], (double)q[1], (double)q[2],
+                      (double)q[3], (double)cx, (double)cy, (double)R);
+            }
+        }
+    }
+    ico_touch_gate_set(ICO_YORDA_LOOK_OFF, 0);
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
     rd_set_present_overlay(prev, prevUser);
     ui_touch_set_source(NULL);
