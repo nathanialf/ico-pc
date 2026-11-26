@@ -424,8 +424,13 @@ buffer barriers and brought the polled submission wait. The Mali ran the release
 without a loss (its log); there is no log of the Adreno 710 on the release before. Every tile-based
 phone GPU (every Android GPU, iOS through MoltenVK: [DEVICE_TABLE.md](DEVICE_TABLE.md)) now runs the wide barrier scopes, the texture
 uploads before the VU pre-pass and the single submission wait (RHI.md "Barrier scopes and the
-submission wait"); Macs and desktops keep the narrow scopes and the polled wait. The start of a log
-says which ran and why, one line each:
+submission wait"), but for Imagination's GPUs on Android, which run the narrow scopes and the
+uploads after the pre-pass with the single wait (the device table's `NARROW_SCOPES`, row
+`powervr-android`; the wide scopes again on a start after a lost one; whether the record then runs
+beside the picture before's fragment work is the `window: VU pre-pass: the record of K of M
+replays ended before the one before ended` line, [RENDER_PERF.md](RENDER_PERF.md#the-split-lines));
+Macs and desktops keep the narrow scopes and the polled wait. The start of a log says which ran
+and why, one line each:
 
     rhi_vk: barriers: wide (a tile-based phone GPU, Arm, vendor 0x13B5): every buffer barrier waits for ...
     rhi_vk: submission wait: single (a tile-based phone GPU, Arm, vendor 0x13B5): one wait without a time limit for a frame slot, ...

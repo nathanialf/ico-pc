@@ -563,6 +563,17 @@ static void compare(const RefIn *in, bool withRun)
        (rd_submit_thread.c), Arm's GPUs on Android under Vulkan, nothing else */
     SAME(in, "ONE_AT_A_TIME", vulkan && in->os == RHI_DT_ANDROID && in->vendor == 0x13B5u,
          v[RHI_DC_ONE_AT_A_TIME]);
+    /* no rule before the table: v0.11.17's row powervr-android
+       (rhi_tile_rule.c through vk_device.c vkr_tile_rule_apply), Imagination's
+       GPUs on Android under Vulkan; ICO_VK_FAKE_VENDOR gives the faked vendor's
+       Android value */
+    {
+        bool faked;
+        const uint32_t fv = ref_fake_vendor(in, &faked);
+        SAME(in, "NARROW_SCOPES",
+             vulkan && (faked ? fv == 0x1010u : in->os == RHI_DT_ANDROID && in->vendor == 0x1010u),
+             v[RHI_DC_NARROW_SCOPES]);
+    }
     rendererReads(in, &c, true, NULL);
 
     if (withRun) {

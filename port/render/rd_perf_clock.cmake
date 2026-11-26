@@ -4,7 +4,7 @@
 # file of its own: port/render/CMakeLists.txt is at the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_perf_clock.c rd_perf_rank.c rd_perf_rare.c rd_perf_more.c
-                                  rd_perf_hooks.c rd_perf_where.c)
+                                  rd_perf_hooks.c rd_perf_where.c rd_perf_split.c)
 
 # rd_perf_clock_test: the verdict and its line from made-up slot clocks: the
 # issue 123 stall (stale stamps at the wait's start, nothing for 250 ms, the
@@ -87,6 +87,20 @@ if(NOT WIN32)
 endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_perf_more COMMAND rd_perf_more_test)
+endif()
+
+# rd_perf_split_test: the 10 s block's split lines (rd_perf_split.h): the VU
+# pre-pass's end at the compute stage against the replay before's (records
+# with and without the stamp), the shadow levels' step and tent by level (a
+# missing stamp, the count's check left out), the stores by class and target
+# (the largest first, more entries than kept), each line word for word from
+# made-up records and pieces (CPU only)
+add_executable(rd_perf_split_test test/rd_perf_split_test.c rd_perf_split.c)
+target_include_directories(rd_perf_split_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                      "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_options(rd_perf_split_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_perf_split COMMAND rd_perf_split_test)
 endif()
 
 # rd_replay_tool_traffic_stats: --stats names one picture's attachment

@@ -186,6 +186,9 @@ static struct {
      * level's texels per GS pixel */
     float cx, cy, cox, sx[RD_SR_LEVELS], sy[RD_SR_LEVELS];
     uint32_t chainPasses;
+    /* the passes' part for the timed pieces (rd.h RD_PERF_SUB_*: the step,
+     * the tent; drawPassIn hands it to rd__perf_pass_sub) */
+    uint8_t perfSub;
     RhiShader fsStep, fsTent, fsTent2;
     RhiPipeline pipeStep, pipeTent, pipeTent2;
     /* the first level's step from the stencil (shadowres_step_stencil_ps)
@@ -601,6 +604,7 @@ static void drawPassIn(struct Replay *r, RhiPipeline pipe, RhiTexture dst, RhiSt
     }
     rd__transition(cl, dst, dstState, RHI_STATE_RENDER_TARGET);
     rd__perf_pass(cl, RD_PERF_PASS_RENDER, name, w, h, r->perfPost);
+    rd__perf_pass_sub(s_sr.perfSub); /* the step or the tent (timed pieces alone) */
     rhi_cmd_checkpoint(cl,
                        rd__replay_pass_push(RD_PASSK_PASS, name, w, h, 0, 0, 0, 0, r->perfPost));
     RhiRenderPassDesc p;
@@ -876,6 +880,9 @@ static void checkDraw(struct Replay *r, uint32_t name, uint32_t count, uint32_t 
     if (!rd__shadow_count_check_take(count, &sc, &td, &step)) {
         return;
     }
+    /* the check's passes are neither the step nor the tent (every step and
+       tent below sets its own part before its pass) */
+    s_sr.perfSub = RD_PERF_SUB_NONE;
     if (!pipesStencil()) {
         rd__shadow_count_check_refuse("the stencil step's shader or pipeline could not be made");
         return;
@@ -1135,6 +1142,7 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
         cb.uvRect[2] = (float)src->w;
         cb.uvRect[3] = (float)src->h;
     }
+    s_sr.perfSub = RD_PERF_SUB_SR_STEP;
     if (fromStencil) {
         IcoDrawCB cbs = cb;
         const RhiBindGroup g = stencilGroup(&s_sr.stencil, mask, &cbs);
@@ -1161,6 +1169,7 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
     }
     for (int j = 0; j < RD_SR_LEVELS; j++) {
         const uint32_t name = rd_target((RdTargetId)(RD_TARGET_SHADOW0 + j)).id;
+        s_sr.perfSub = RD_PERF_SUB_SR_TENT;
         if (!s_sr.cuts) {
             tent(r, j, name);
         } else if (!s_sr.empty) {
@@ -1173,6 +1182,7 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
                      &s_sr.trTmp[j]);
         }
     }
+    s_sr.perfSub = RD_PERF_SUB_NONE;
     s_sr.ready = true;
     s_sr.stepDone = true;
     s_sr.readyChain = s_sr.chain;

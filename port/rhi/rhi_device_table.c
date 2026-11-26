@@ -33,7 +33,8 @@ static const RhiDeviceSetting kAndroid[] = {
     {RHI_DC_TILER, 1, "a tile-based GPU (every Android GPU)", NULL, "", "commit 6ba1c875a",
      "v0.5.2", "never: a phone GPU missing from the vendor list would take the desktop defaults"},
     {RHI_DC_TILE_PHONE, 1,
-     "a tile-based phone GPU: v0.11.2's wide barriers and single submission wait, the loss rung",
+     "a tile-based phone GPU: v0.11.2's wide barriers (where no row sets NARROW_SCOPES) and "
+     "single submission wait, the loss rung",
      NULL, "issues 179 and 211",
      "commit 6fb557768; the Mali-G52 and the Adreno 710 lost the device in the first 3D scene "
      "on v0.11.3 and not on v0.11.2 (v0114/evidence/179, v0114/evidence/211)",
@@ -350,6 +351,29 @@ static const RhiDeviceSetting kPowervr[] = {
      "", "commit f575b4d3a", "v0.11.6", "the window measured on the class"},
 };
 
+/* rhi_tile_rule.c rhi_tile_rule (vk_device.c vkr_tile_rule_apply): v0.11.3's
+   narrow barrier scopes on Imagination's GPUs on Android alone; every other
+   phone GPU (every Mali and Adreno: the two that lost the device under them
+   in v0.11.3 among them) keeps v0.11.2's wide ones, and a start after a lost
+   one takes the wide ones back (the phones' loss rung) */
+static const RhiDeviceSetting kPowervrAndroid[] = {
+    {RHI_DC_NARROW_SCOPES, 1,
+     "v0.11.3's narrow barrier scopes: each buffer barrier names only the stages that can touch "
+     "the buffer, so a picture's uploads and VU pre-pass may run beside the picture before's "
+     "fragment work (ordering only: the same picture); the uploads of textures and the fog's "
+     "table after the pre-pass; after a lost start the wide scopes again",
+     NULL, "",
+     "the owner's Pixel 10 Pro Fold (PowerVR D-Series DXT-48-1536) on v0.11.17-rc8 in the boat "
+     "scene: bound by its GPU at 19.4 of 19.6 ms a picture, the VU pre-pass 3.29 ms and the "
+     "uploads 0.53 ms held behind the picture before's fragment work by 2.99 barriers a picture "
+     "(v01117/review/BOATPERF.md); the losses under these scopes were a Mali-G52 and an Adreno "
+     "710 (v0114/evidence/179, v0114/evidence/211), no PowerVR log under them; the gain is "
+     "unmeasured",
+     "v0.11.17",
+     "the Pixel's next log: the VU pre-pass's compute-stage line (the record of K of M replays "
+     "ended before the one before ended) and the GPU span; a PowerVR that loses the device"},
+};
+
 /* vk_pipeline.c vkr_compile_serial_init (rhi_driver_compiler_serial) */
 static const RhiDeviceSetting kPowervrB[] = {
     {RHI_DC_COMPILER_SERIAL, 1, "pipeline compiles one at a time, a 60 s pre-game limit",
@@ -552,6 +576,12 @@ static const RhiDeviceRow kRows[] = {
      "other-tiler",
      kPowervr,
      N(kPowervr)},
+    {"powervr-android",
+     "Vulkan on Android, vendor 0x1010",
+     {.backends = VK, .oses = OS_ANDROID, .vendorCount = 1, .vendors = {0x1010u}},
+     "",
+     kPowervrAndroid,
+     N(kPowervrAndroid)},
     {"powervr-b-series",
      "Vulkan, vendor 0x1010, \"b-series\" in the driver text",
      {.backends = VK, .vendorCount = 1, .vendors = {0x1010u}, .textHas = "b-series"},
@@ -672,6 +702,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_CULL_FRUSTUM] = "CULL_FRUSTUM",
     [RHI_DC_PRESENT_FREE] = "PRESENT_FREE",
     [RHI_DC_ONE_AT_A_TIME] = "ONE_AT_A_TIME",
+    [RHI_DC_NARROW_SCOPES] = "NARROW_SCOPES",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)
@@ -1070,6 +1101,21 @@ void rhi_device_table_eval(const RhiDeviceId *id, const RhiDeviceFakes *fk, RhiD
                     fr2.value = RHI_DT_SUBPASS_OTHER;
                     fr2.row = fr2.setting = -1;
                 }
+                fake(o, c, fr2.value, fr2.row, fr2.setting, RHI_DT_FAKE_VENDOR);
+            }
+            break;
+        case RHI_DC_NARROW_SCOPES:
+            /* vk_device.c vkr_tile_rule_apply: the faked vendor's phone GPU,
+               as that vendor's GPU on Android under Vulkan has it (the rows
+               that set it read no derived fact) */
+            if (fk->vendorSet) {
+                RhiDeviceId f = *id;
+                int8_t fcache[RHI_DT_MAX_ROWS];
+                Resolved fr2;
+                f.os = RHI_DT_ANDROID;
+                f.vendorId = fk->vendor;
+                memset(fcache, -1, sizeof fcache);
+                resolve(c, &f, o->value, fcache, &fr2);
                 fake(o, c, fr2.value, fr2.row, fr2.setting, RHI_DT_FAKE_VENDOR);
             }
             break;

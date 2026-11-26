@@ -141,7 +141,7 @@ after the last piece (`rd__perf_pass_end`, before the last list ends); a piece's
 to the next one's, so it includes the barriers before its first command and nothing of another
 piece. Its draws and pipeline binds are the RHI's counters between the two, its CPU time the
 replay's recording of it. Each frame slot has 256 timestamps (`RHI_MAX_TIMESTAMPS`,
-[RHI.md](RHI.md#the-interface)), so a replay times up to 223 pieces; a replay that begins more times
+[RHI.md](RHI.md#the-interface)), so a replay times up to 222 pieces; a replay that begins more times
 the rest with the last and says so (`passPartial`). The pieces wait for their times with the
 record and then in a queue of 8 replays for `rd_perf_passes_of` (`port/render/rd_perf.c`, "the
 passes").
@@ -252,6 +252,50 @@ submits (`submits 2.0`: the two lists), the CSV `gpu_display_wait_ms` and `submi
 ([DISPLAY.md](DISPLAY.md#the-perf-csv)), and the replay tool's `gpu:` line `display wait` before
 `present`. Without the list stamps (`[dev] perf_list_stamps = false`) the present's list's stamp
 is not written and the display wait reads 0 (the present figure keeps the lists, as before).
+
+### The split lines
+
+Three lines of the 10 s block split a figure the others give whole (`port/render/rd_perf_split.c`,
+added by `port/platform/window_perf_rank.c` with the perf lines; pure, `rd_perf_split_test`; the
+report reader's section 9, [REPORT_READING.md](REPORT_READING.md)):
+
+    window: VU pre-pass: the record of 0 of 510 replays ended before the one before ended (its end stamped at the compute stage; a driver that writes that stamp at the pipeline's end reads 0 of 510)
+    window: shadow levels a picture (510 timed replays, 509 with the levels; GPU ms, each pass timed apart): SHADOW0 step 1.20 ms, tent 2.24 ms; SHADOW1 step 0.31 ms, tent 0.35 ms; SHADOW2 step 0.08 ms, tent 0.09 ms; all 4.27 ms in 6.0 passes
+    window: stores a picture by target (510 timed replays; MB of colour/depth each piece's render passes stored, by its class and colour target, the largest first): list 0 SCENE 9.7/12.2, before list 0 15.5/0.0, ... (8 of 14; all 86.9/22.2 MB)
+
+- **The VU pre-pass's end at the compute stage.** On Vulkan under the narrow barrier scopes
+  (`RhiLimits.wideBarriers` false: desktops, Imagination's phone GPUs; never under the wide ones,
+  whose lists stay as they were), with the pre-pass's record by compute and some of it
+  dispatched, the replay writes one more stamp just before the one that
+  ends the pre-pass (`RD_PERF_TS_LATE` or `RD_PERF_TS_LISTS`): `RD_PERF_TS_PREPASS_STAGE`, the
+  slot's last index, at `VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT` (`RHI_TIMESTAMP_COMPUTE_STAGE`)
+  where every other stamp is at the pipeline's end. It is written once every command before it
+  has finished its compute work, so it can land before the picture before's fragment work ends;
+  it orders nothing (the barriers held back stay held back) and joins no stretch: the GPU figures
+  and the slot's clock line do not read it. `RdPerfRecord.gpuStageLeadNs` is the timed replay
+  before's last stamp less it, taken only when that replay was timed right before this one;
+  over 0 the record ended before that replay ended, which no stamp at the pipeline's end can
+  show (the `0 begun before the one before ended` of the `GPU between replays` line is 0 by
+  construction). Under the wide barrier scopes every buffer barrier holds the record behind
+  the earlier fragment work, so the stamp is not written there and the line is absent; under the narrow scopes
+  ([RHI.md](RHI.md#barrier-scopes-and-the-submission-wait), the device table's `NARROW_SCOPES`
+  on Imagination's phone GPUs) a count over 0 is the overlap, and its lead how much. A driver
+  may write a stage's stamp at the pipeline's end; 0 then says nothing either way, and the
+  `VU pre-pass` figure and the GPU span decide.
+- **The shadow levels by pass.** Each level's step (from the count or the level before) and its
+  tent (the blur across and down, the cuts' one pass, or the clear of an empty count) is a piece
+  of its own; `rd_shadowres.c` marks it (`RdPerfPass.sub`, `RD_PERF_SUB_SR_STEP` or `_TENT`,
+  through `rd__perf_pass_sub`), so the top passes' `SHADOW0 ... 2.0 passes` splits into the two.
+  The shadow count's check passes on SHADOW0 carry no mark. A pass whose stamp is missing is
+  counted with no time. The share of the step's texels that took the empty-area early-out is not
+  in a line: it needs a replay of a dump (`--fine-check`).
+- **The stores by target.** The timed pieces' colour and depth stores (the bytes their render
+  passes ask a tile-based GPU to write back, [The per-pass timing](#the-per-pass-timing)) by the
+  piece's label (the classes line's names: `list 0`, an effect, `before list 0` for the uploads'
+  stretch on a tile-based GPU, which holds the new targets' clears) and its colour target, eight
+  at most with the count kept; the whole is every piece's. A piece's render passes all count for
+  its own target: a pass begun without a piece of its own (the new targets' clears) counts for the
+  piece it falls in.
 
 ### The pixel cuts' records
 

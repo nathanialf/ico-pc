@@ -50,6 +50,7 @@
 #include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_vis.h"
 #include "rd_vu_skin_check.h"
+#include "rd_vu_record.h" /* rd__vu_record_compute: the pre-pass by compute */
 
 RdPerfRecord g_rdPerf;
 
@@ -98,11 +99,14 @@ typedef struct PerfStamps {
     int8_t post[RD_PERF_TS_PASS0];
     uint32_t count;
     uint32_t written; /* bit i: index i written */
+    bool stage;       /* RD_PERF_TS_PREPASS_STAGE written (outside the order) */
 } PerfStamps;
 
 _Static_assert(RD_PERF_TS_COUNT < RD_PERF_TS_PASS0 && RD_PERF_TS_PASS0 <= 32u,
                "the list and effect stamps fit PerfStamps.written");
 _Static_assert(RD_PERF_TS_PASS0 + 2u <= RHI_MAX_TIMESTAMPS, "room for a piece and its end");
+_Static_assert(RD_PERF_TS_PASS0 + RD_PERF_PASS_MAX < RD_PERF_TS_PREPASS_STAGE,
+               "the pieces' last end below the pre-pass's compute-stage stamp");
 
 /* the walk's list timing: the CPU clock at the lists' start or the last
    list's end */
@@ -1045,6 +1049,14 @@ void rd__perf_pass_area(const RhiRect *area)
     p->ah = clamp16(area->h);
 }
 
+void rd__perf_pass_sub(int sub)
+{
+    if (!s_passOn || s_passRec.count == 0 || s_passRec.closed || g_rdPerf.passPartial) {
+        return; /* as rd__perf_pass_area */
+    }
+    s_passRec.pass[s_passRec.count - 1u].sub = (uint8_t)(sub > 0 && sub < 256 ? sub : 0);
+}
+
 void rd__perf_pass_end(RhiCommandList cl)
 {
     if (!s_passOn || s_passRec.count == 0 || s_passRec.closed) {
@@ -1346,7 +1358,9 @@ static void gpuGap(RdPerfRecord *r, uint64_t t0, uint64_t last)
 static void clockName(uint32_t index, void *user, char *buf, size_t n)
 {
     const PassTable *t = user;
-    if (index >= RD_PERF_TS_PASS0) {
+    if (index == RD_PERF_TS_PREPASS_STAGE) {
+        snprintf(buf, n, "the VU pre-pass's end at the compute stage");
+    } else if (index >= RD_PERF_TS_PASS0) {
         const uint32_t k = index - RD_PERF_TS_PASS0;
         if (t != NULL && k < t->count) {
             /* its target and size, and the draws of the pieces before it
@@ -1607,7 +1621,16 @@ void rd__perf_collect_gpu(void)
         }
         r->gpuMs = (double)(last - t0) / 1e6;
         r->gpuValid = 1;
+        /* the timed replay before's last stamp, before gpuGap makes this one
+           the last: the pre-pass's end at the compute stage against it
+           (RD_PERF_TS_PREPASS_STAGE, outside the order above) */
+        const uint64_t beforeLast = s_gap.lastNs;
         gpuGap(r, t0, last);
+        const uint32_t st = RD_PERF_TS_PREPASS_STAGE;
+        if (ps->stage && st < n && ts[st] != 0 && r->gpuGapValid && r->gpuGapSkipped == 0) {
+            r->gpuStageValid = 1;
+            r->gpuStageLeadNs = (int64_t)(beforeLast - ts[st]);
+        }
         if (lastIndex < nb && busy[RD_PERF_TS_BEGIN] != 0 &&
             busy[lastIndex] >= busy[RD_PERF_TS_BEGIN]) {
             r->gpuBusyMs = (double)(busy[lastIndex] - busy[RD_PERF_TS_BEGIN]) / 1e6;
@@ -1884,8 +1907,34 @@ static void stamp(RhiCommandList cl, uint32_t index)
     s_stamps.post[index] = (int8_t)s_post;
 }
 
+/* The VU pre-pass's end at the compute stage (rd_internal.h
+   RD_PERF_TS_PREPASS_STAGE), with the stamp that ends the pre-pass and just
+   before it: Vulkan under the narrow barrier scopes (rhi.h
+   RhiLimits.wideBarriers false: where the record may run beside the picture
+   before's fragment work; under the wide ones, every Mali and Adreno, the
+   lists stay as they were), the pre-pass on, its record by compute and some
+   of it dispatched this replay, its start stamped.  The barriers held back
+   stay held back (the list's barriers are those of a list without it) and it
+   joins no order: a timestamp orders no work, so the picture and the GPU's
+   order are the same with it */
+static void stageStamp(RhiCommandList cl)
+{
+    if (!g_rd.hasDevice || s_stamps.stage || !(s_stamps.written & (1u << RD_PERF_TS_PREPASS)) ||
+        rhi_backend() != RHI_BACKEND_VULKAN || rhi_limits()->wideBarriers || !rd_vu_prepass_on() ||
+        !rd__vu_record_compute() || g_rdPerf.vuPrePasses == 0) {
+        /* (a pre-pass that dispatched nothing: its stamp would end nothing) */
+        return;
+    }
+    rhi_cmd_write_timestamp(cl, RD_PERF_TS_PREPASS_STAGE | RHI_TIMESTAMP_KEEP_BARRIERS |
+                                    RHI_TIMESTAMP_COMPUTE_STAGE);
+    s_stamps.stage = true;
+}
+
 void rd__perf_stamp(RhiCommandList cl, uint32_t index)
 {
+    if (index == RD_PERF_TS_LATE || index == RD_PERF_TS_LISTS) {
+        stageStamp(cl); /* the pre-pass's end */
+    }
     stamp(cl, index);
     s_post = -1;
     if (index >= RD_PERF_TS_LIST0 && index < RD_PERF_TS_LIST0 + RD_LIST_COUNT) {

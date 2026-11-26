@@ -108,7 +108,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   `rhi_vk_scopes_wide` the wide scopes faked on lavapipe (`ICO_VK_FAKE_SCOPES=wide`, a test-only
   switch), `rhi_vk_scopes_arm_narrow` Arm faked with the narrow scopes faked
   (`ICO_VK_FAKE_SCOPES=narrow`: the override rules, the narrow counts), and `rhi_vk_scopes_mac`
-  MoltenVK faked off iOS (`ICO_VK_FAKE_LIMITS=moltenvk`: a Mac, narrow). Every one but the global
+  MoltenVK faked off iOS (`ICO_VK_FAKE_LIMITS=moltenvk`: a Mac, narrow); the device table's
+  `NARROW_SCOPES`: `rhi_vk_scopes_powervr` Imagination's phone GPU faked
+  (`ICO_VK_FAKE_VENDOR=0x1010`: narrow, the next picture's list holding no fragment work),
+  `rhi_vk_scopes_powervr_loss` the same after a lost start (`ICO_LOSS_ROW=1`: wide) and
+  `rhi_vk_scopes_qualcomm` Qualcomm's phone GPU faked (`ICO_VK_FAKE_VENDOR=0x5143`: wide). Every one but the global
   run then traces three lists' barriers (`rhi_vk.h` `vkr_test_barrier_trace`) and checks them field
   for field: a mesh upload alone (the wide scopes: exactly the opening barrier, the copy's wait,
   its visibility and the closing barrier, each with the masks of the release before the narrowing), a texture copied into the
@@ -267,7 +271,12 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   of the last release (1810 bytes before the clause), grown by the longest GPU name and driver text of the
   logged devices and the clause with every row in force, leaves at least 128 of the summary's
   2047 bytes; the longest header (every row, the longest name) fits `report.c`'s key line and each
-  row's line the start lines' 2048-byte buffer with the same margin (it prints the three sizes). `rhi_device_table_docs` runs it with
+  row's line the start lines' 2048-byte buffer with the same margin (it prints the three sizes);
+  `NARROW_SCOPES` on Imagination's GPUs on Android under Vulkan alone (row `powervr-android`; not
+  on Linux, under OpenGL, on any Mali, Adreno, Xclipse, iPhone or desktop, `TILE_PHONE` unchanged
+  on each) and `ICO_VK_FAKE_VENDOR`'s Android value (lavapipe faked as Imagination's narrow, as
+  Arm's or Qualcomm's not, a real PowerVR faked as Arm's not, an Adreno faked as Imagination's
+  narrow, each faked from the row). `rhi_device_table_docs` runs it with
   `--check-docs docs/port/DEVICE_TABLE.md`: the list between the markers must be what `--docs`
   prints.
 - `rhi_device_table_equiv_test.c` (ctest `rhi_device_table_equiv`): the device table changes no
@@ -339,7 +348,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   wait still polled and its reason saying a second gives the single wait; two and nine: both, never
   the pre-pass rung) and on a phone (one or more: the VU pre-pass off, its reason the loss's words),
   the reasons saying this start only and nothing written; the tests' `ICO_VK_FAKE_SCOPES` (`wide`, `narrow`)
-  picking the scopes alone on any device, another value or an empty one no override; the vendor
+  picking the scopes alone on any device, another value or an empty one no override; the device
+  table's `NARROW_SCOPES` on a phone (Imagination's: the narrow scopes with the single wait and
+  the pre-pass as every phone's, the reason and tag word for word; after one and two lost starts
+  exactly what a phone without the row runs, the reason word for word; Qualcomm's phone without
+  it wide; the fakes over it both ways; not read off a phone); the vendor
   table (Qualcomm, Arm, Imagination, Samsung, Apple, Broadcom; not lavapipe, AMD, NVIDIA, Intel or
   0) and `ICO_LOSS_ROW`'s parse (not a number 0, at most 9) (`rhi_vk_tile_rule`).
 - `rhi_traffic_test.c`: the attachment bytes each render pass asks a tile-based GPU to move and

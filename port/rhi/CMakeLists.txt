@@ -772,6 +772,28 @@ if(_ico_have_vk)
                              "${_ico_vk_scopesan_env}")
         set_tests_properties(rhi_vk_clock_arm PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_vk_clockarm_env}")
+        # the device table's NARROW_SCOPES (row powervr-android: v0.11.3's
+        # narrow scopes on Imagination's phone GPUs alone, rhi_tile_rule.h):
+        # _powervr with Imagination's phone GPU faked (ICO_VK_FAKE_VENDOR=0x1010)
+        # runs the narrow scopes and list B holds no fragment work;
+        # _powervr_loss the same after a lost start (ICO_LOSS_ROW=1) takes
+        # the wide scopes back; _qualcomm with Qualcomm's phone GPU faked
+        # keeps the wide ones (as _arm does Arm's)
+        set(_ico_vk_scopespvr_env ${_ico_vk_scopes_env} "ICO_VK_FAKE_VENDOR=0x1010"
+                                  "ICO_TEST_SCOPE_WANT=narrow")
+        set(_ico_vk_scopespvrl_env ${_ico_vk_scopes_env} "ICO_VK_FAKE_VENDOR=0x1010"
+                                   "ICO_LOSS_ROW=1" "ICO_TEST_SCOPE_WANT=wide")
+        set(_ico_vk_scopesqc_env ${_ico_vk_scopes_env} "ICO_VK_FAKE_VENDOR=0x5143"
+                                 "ICO_TEST_SCOPE_WANT=wide")
+        add_test(NAME rhi_vk_scopes_powervr COMMAND rhi_vk_test scopes)
+        add_test(NAME rhi_vk_scopes_powervr_loss COMMAND rhi_vk_test scopes)
+        add_test(NAME rhi_vk_scopes_qualcomm COMMAND rhi_vk_test scopes)
+        set_tests_properties(rhi_vk_scopes_powervr PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "${_ico_vk_scopespvr_env}")
+        set_tests_properties(rhi_vk_scopes_powervr_loss PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "${_ico_vk_scopespvrl_env}")
+        set_tests_properties(rhi_vk_scopes_qualcomm PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "${_ico_vk_scopesqc_env}")
         # rhi_vk_offer: the device start's read-only line of what it offers
         # for the stall diagnostics (vk_device.c vkr_offer_line, issue 123):
         # the calibrated time domains and the global queue priority

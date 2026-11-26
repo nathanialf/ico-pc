@@ -159,6 +159,8 @@ typedef enum RhiDeviceChoice {
     RHI_DC_CULL_FRUSTUM,       /* bool: cull frustum by default */
     RHI_DC_PRESENT_FREE,       /* bool: Original's GPU end waited for before the present */
     RHI_DC_ONE_AT_A_TIME,      /* bool: one picture on the GPU at a time (the submit thread) */
+    RHI_DC_NARROW_SCOPES,      /* bool: v0.11.3's narrow barrier scopes on a tile-based phone GPU
+                                  (rhi_tile_rule.h; the loss rung takes them back) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
@@ -266,8 +268,10 @@ typedef struct RhiDeviceRow {
 /* the tests' environment fakes the backend reads and hands over (the table
  * itself reads no environment); each keeps today's scope exactly:
  *   vendorSet/vendor  ICO_VK_FAKE_VENDOR=<id>: TILE_PHONE where the id is a
- *                     tile-based vendor's, and SUBPASS_CLASS's Arm and
- *                     Qualcomm parts from that id (not over the Intel row)
+ *                     tile-based vendor's, SUBPASS_CLASS's Arm and
+ *                     Qualcomm parts from that id (not over the Intel row),
+ *                     and NARROW_SCOPES as that vendor's GPU on Android
+ *                     under Vulkan has it (the fake is that vendor's phone)
  *   passRowQualcomm   ICO_VK_FAKE_PASS_ROW=qualcomm: PASS_OBJECTS Qualcomm's
  *                     unless the Intel row holds
  *   adreno            ICO_VK_FAKE_ADRENO=1: ATTACHMENT_READ_OFF
@@ -410,10 +414,10 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 /* The start-up lines (no prefix, no newline; each cut at cap - 1; the length
  * written):
  *   the header: "device table: <name> (device vvvv:dddd; driver ID n,
- *     version v; Vulkan a.b.c; <OS>): 8 of the table's 28 rows: id, id, ..."
+ *     version v; Vulkan a.b.c; <OS>): 8 of the table's 29 rows: id, id, ..."
  *     (another backend: "(device vvvv:dddd; OpenGL; <OS>)", no driver ID)
  *     (the rows in force; "; overridden here: id, ..." for rows that matched
- *     with every setting overridden), or "...: none of the table's 28 rows:
+ *     with every setting overridden), or "...: none of the table's 29 rows:
  *     every choice as capability and self-tests decide"
  *   a row in force: "device table: <id> (<match words>): <what> (<issue>,
  *     <since>; revisit: <revisit>); ..." (a setting another row or a test's
@@ -422,8 +426,8 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 size_t rhi_device_table_header(char *out, size_t cap, const RhiDeviceId *id,
                                const RhiDeviceChoices *c);
 size_t rhi_device_table_row_line(char *out, size_t cap, const RhiDeviceChoices *c, int row);
-/* the summary's clause: "device table rows: 13 of 28 (the start lines name
-   them)" or "device table rows: none of 28"; the ids are the start-up
+/* the summary's clause: "device table rows: 13 of 29 (the start lines name
+   them)" or "device table rows: none of 29"; the ids are the start-up
    header's alone (a line of its own, and a key line of report.txt,
    port/platform/report.c): the summary line holds at most
    diag_host.c's 2048 bytes, and issue 123's tablet filled 1810 of them in

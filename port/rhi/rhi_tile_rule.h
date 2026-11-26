@@ -33,7 +33,13 @@
  *
  * The rule, for each, with no setting: v0.11.2's on a tile-based phone GPU
  * (rhi_tile_phone: every Android GPU, and iOS through MoltenVK), v0.11.3's
- * elsewhere (desktops, Macs and Qualcomm or Turnip desktops included), and
+ * elsewhere (desktops, Macs and Qualcomm or Turnip desktops included); the
+ * scopes alone v0.11.3's narrow ones on a phone GPU whose device-table row
+ * sets NARROW_SCOPES (narrowRow: powervr-android, Imagination's GPUs on
+ * Android; every Mali and Adreno keeps the wide ones, the Mali-G52 and the
+ * Adreno 710 having lost the device under the narrow ones), until a start
+ * after a lost one, which draws as every other phone GPU does then (the
+ * wide scopes and the pre-pass rung below); and
  * the loss ladder on every device: on a desktop after one lost start in a
  * row the wide scopes, after two or more the single wait too; on a phone,
  * whose scopes and wait are v0.11.2's already, after one or more the VU
@@ -63,7 +69,8 @@ typedef struct RhiTileRule {
     /* the start-up lines' reasons ("wide (a tile-based GPU: ...)") */
     char wideWhy[256];
     char polledWhy[256];
-    /* the summary's words: "wide (tile-based phone)", "single (lost starts)" */
+    /* the summary's words: "wide (tile-based phone)", "narrow (the phone's
+     * row)", "single (lost starts)" */
     char wideTag[48];
     char polledTag[48];
 } RhiTileRule;
@@ -76,11 +83,12 @@ typedef struct RhiTileRule {
 bool rhi_tile_phone(bool android, bool ios, bool fakedTileVendor);
 
 /* fakeScopes: ICO_VK_FAKE_SCOPES's value (NULL unset); phone: a tile-based
- * phone GPU (rhi_tile_phone); device: its words for the reasons ("Arm,
- * vendor 0x13B5"; NULL "the GPU"); lossRow: the lost starts in a row
- * before this one */
-void rhi_tile_rule(const char *fakeScopes, bool phone, const char *device, uint32_t lossRow,
-                   RhiTileRule *out);
+ * phone GPU (rhi_tile_phone); narrowRow: the device table's NARROW_SCOPES
+ * (read on a phone alone); device: its words for the reasons ("Arm, vendor
+ * 0x13B5"; NULL "the GPU"); lossRow: the lost starts in a row before this
+ * one */
+void rhi_tile_rule(const char *fakeScopes, bool phone, bool narrowRow, const char *device,
+                   uint32_t lossRow, RhiTileRule *out);
 
 /* the vendor ids rd_profile.c calls tile-based outside Android (Qualcomm,
  * Arm, Imagination, Samsung, Apple, Broadcom) */

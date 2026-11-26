@@ -3349,9 +3349,18 @@ enum {
 /* The effects' indices run from RD_PERF_TS_COUNT to RD_PERF_TS_PASS0; a
  * timed replay's pieces (rd__perf_pass) take RD_PERF_TS_PASS0 + their index
  * and the stamp after the last one the next index, up to
- * RHI_MAX_TIMESTAMPS - 1 (223 pieces). */
+ * RHI_MAX_TIMESTAMPS - 2 (222 pieces).  The last index is the VU
+ * pre-pass's end at the compute stage (RD_PERF_TS_PREPASS_STAGE, rhi.h
+ * RHI_TIMESTAMP_COMPUTE_STAGE: Vulkan under the narrow barrier scopes, the
+ * record by compute): written with
+ * the stamp that ends the pre-pass (RD_PERF_TS_LATE or RD_PERF_TS_LISTS),
+ * just before it, and outside the stamps' order (it may land before the
+ * stamps recorded ahead of it: the GPU's stretches and the clock line do not
+ * read it); RdPerfRecord.gpuStageLeadNs compares it with the end of the
+ * replay before. */
 #define RD_PERF_TS_PASS0 32u
-#define RD_PERF_PASS_MAX (RHI_MAX_TIMESTAMPS - RD_PERF_TS_PASS0 - 1u)
+#define RD_PERF_PASS_MAX (RHI_MAX_TIMESTAMPS - RD_PERF_TS_PASS0 - 2u)
+#define RD_PERF_TS_PREPASS_STAGE (RHI_MAX_TIMESTAMPS - 1u)
 /* without [dev] perf_passes a replay is timed piece by piece when the last
  * timed one started at least this long before (rd_perf.c rd__perf_begin) */
 #define RD_PERF_PASS_EVERY_MS 250.0
@@ -3411,6 +3420,9 @@ void rd__perf_pass_end(RhiCommandList cl);
 /* the render area of the piece rd__perf_pass just opened (a timed replay:
  * RdPerfPass.ax .. ah; rd_pass_area.c) */
 void rd__perf_pass_area(const RhiRect *area);
+/* what part of its target's work the piece rd__perf_pass just opened is (a
+ * timed replay: RdPerfPass.sub, RD_PERF_SUB_*; rd_shadowres.c) */
+void rd__perf_pass_sub(int sub);
 /* [dev] perf_passes from ICO_RD_PERF_PASSES, logged once (rd_replay.c's
  * device start); rd__set_perf_passes sets it (tests, the replay tool) */
 void rd__perf_passes_init(void);

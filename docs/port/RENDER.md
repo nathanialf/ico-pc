@@ -55,6 +55,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_perf.c` | the per-replay performance records |
 | `port/render/rd_perf_gap.h`, `rd_perf_gap.c` | the GPU's time between two timed replays, across untimed ones (pure) |
 | `port/render/rd_perf_rank.h`, `rd_perf_rank.c` | the 10 s block's performance lines by scene and the run's profile: the bound, the classes, this device's rates, the ranked savings (pure; [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-performance-lines-issues-179-211-and-123)) |
+| `port/render/rd_perf_split.h`, `rd_perf_split.c` | the 10 s split lines: the VU pre-pass's end at the compute stage against the picture before's, the shadow levels' step and tent by level, the stores by class and target (pure; [RENDER_PERF.md](RENDER_PERF.md#the-split-lines)) |
 | `port/render/rd_perf_more.h`, `rd_perf_more.c`, `rd_perf_hooks.h`, `rd_perf_hooks.c` | the cost counters: SCENE's pass breaks by reason with their bytes, the two-pass blend's draws, the VU draws' screen boxes against their triangles by list, and the 10 s costs and compare lines (the sums and lines pure; [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS_LEDGERS.md#the-cost-counters)) |
 | `port/render/rd_ab.h`, `rd_ab.c`, `rd_ab_run.h`, `rd_ab_run.c` | the in-play A/B judge: the zero-area cull timed on the device while the game is played, alternating replays with it and without it 2 s into each stage and kept on the stage only where it is faster (`rd_ab_test`, `rd_ab_zero_ab`, `rd_ab_zero_stop`; [The zero-area cull timed in play](PIPELINES.md#the-zero-area-cull-timed-in-play)); its other subjects the discard-free twins' proven classes, the fast pixel build and the twins' camera rule class, each its own verdict; never in the boot logo and title's stage, a trial ended with no verdict when the scenery ends |
 | `port/render/rd_fastps.h`, `rd_fastps.c`, `rd_fastps_run.c`, `rd_fastps_selftest.c` | the fast pixel build: on a device without dual-source blending, a vu_ps pass whose DrawCB is the boat's form takes `vu_ps_nodual_fast` (that form's words held as constants), self-tested, marked and timed in play ([PIPELINES.md](PIPELINES.md#the-fast-pixel-build); `rd_fastps`, `rd_fastps_ab`) |
@@ -657,7 +658,11 @@ again only after a morph rewrote them); the interpolation's scratch meshes stay 
 (`port/render/rd_upload.c` (`rd__upload_dirty_textures`, `rd__upload_meshes`)). The order (issue
 179; `port/render/rd_upload_late.h`): the mesh uploads, the new targets' clears and the VU
 pre-pass first (the dummy texture's one upload still before them), then the texture uploads and the fog's table
-(`rd__upload_late`), then list 0. A texture uploaded over a sampled one first leaves
+(`rd__upload_late`), then list 0; with the wide barrier scopes (`RhiLimits.wideBarriers`: every
+tile-based phone GPU but Imagination's on Android, whose device-table row gives the narrow ones,
+and a start after a lost one; [RHI.md](RHI.md#barrier-scopes-and-the-submission-wait)) the texture
+uploads and the fog's table go first, before the meshes, as before the narrow scopes existed: the
+order belongs to the scopes, and either order draws the same bytes. A texture uploaded over a sampled one first leaves
 `SHADER_READ`, a barrier whose first scope holds the fragment shader: every later copy of the list
 waits behind it, and recorded before the mesh uploads it held them, and the VU record that reads
 the meshes, behind the picture before's fragment work. Nothing the pre-pass draws or dispatches

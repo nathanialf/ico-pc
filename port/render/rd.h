@@ -2685,6 +2685,9 @@ typedef struct RdPerfPass {
     float gpuUs, cpuUs;
     float gpuBusyUs;
     uint8_t busyValid;
+    /* what part of its target's work it is (RD_PERF_SUB_*: the shadow levels'
+     * step or tent, rd_shadowres.c through rd__perf_pass_sub; 0 none) */
+    uint8_t sub;
     /* OpenGL: the bound groups' entries in it and those skipped as already
      * bound (RhiStats.entryBinds, entryBindsSkipped; 0 elsewhere) */
     uint32_t entryBinds, entrySkipped;
@@ -2699,6 +2702,12 @@ typedef struct RdPerfPass {
     uint32_t colorLoadKB, colorStoreKB, depthLoadKB, depthStoreKB, clearKB, copyKB;
     uint32_t kTexels;
 } RdPerfPass;
+
+/* RdPerfPass.sub: the shadow levels' passes (rd_shadowres.c): a level's step
+ * (its first pass of the chain, from the count or the level before) and its
+ * tent (the blur across and down, or the cuts' one pass, or the clear of an
+ * empty count) */
+enum { RD_PERF_SUB_NONE = 0, RD_PERF_SUB_SR_STEP, RD_PERF_SUB_SR_TENT };
 
 /* A piece's label as the window's summary writes it: the effect for a
  * render pass of one, "shadow" for the shadow count's (its target "count":
@@ -3457,7 +3466,7 @@ typedef struct RdPerfRecord {
      * begun while a picture effect was in force, by RD_PERF_POST_*.
      * passTimed: the replay was timed piece by piece (every replay with
      * [dev] perf_passes, else one every 250 ms), passCount its pieces,
-     * passPartial: it began more than the stamps allow (223) and the later
+     * passPartial: it began more than the stamps allow (222) and the later
      * ones were timed with the last. */
     uint16_t passKinds[RD_PERF_PASS_KIND_COUNT];
     uint16_t passEffects[RD_PERF_POST_COUNT];
@@ -3498,6 +3507,14 @@ typedef struct RdPerfRecord {
      * one (rd_perf_gap.h rd_perf_gap_step_ex): by this many ns (0: it did
      * not); gpuGapValid is 0 then */
     uint64_t gpuGapBackNs;
+    /* the VU pre-pass's end stamped at the compute stage (rd_internal.h
+     * RD_PERF_TS_PREPASS_STAGE; Vulkan, the record by compute): gpuStageValid
+     * when it was written and read and the replay before was timed right
+     * before this one (gpuGapValid, none between); gpuStageLeadNs that
+     * replay's last stamp less this stamp: over 0 the record ended before
+     * the replay before ended (it ran beside that replay's last work) */
+    uint8_t gpuStageValid;
+    int64_t gpuStageLeadNs;
     /* the slot's clock (rd_perf_clock.h, issue 123): the replay's first
      * stamp after its first submit on the CPU's clock, ms (gpuLateValid 1
      * from the calibrated clocks, 2 estimated from its wait's end, 0 not

@@ -291,7 +291,15 @@ device is picked and before it is made (`vk_device.c` `vkr_tile_rule_apply`, the
 There is no setting: both are `wide` and `single` on every tile-based phone GPU
 (`rhi_tile_phone`: every Android GPU, and iOS through MoltenVK; the device table's `TILE_PHONE`,
 rows `android` and `ios`, [DEVICE_TABLE.md](DEVICE_TABLE.md)) and `narrow` with the polled wait
-elsewhere, Macs (MoltenVK on macOS, whatever the GPU) and Qualcomm or Turnip desktops included. The
+elsewhere, Macs (MoltenVK on macOS, whatever the GPU) and Qualcomm or Turnip desktops included.
+One phone exception, the scopes alone: Imagination's GPUs on Android run the narrow scopes (the
+device table's `NARROW_SCOPES`, row `powervr-android`; the wait stays single), because the owner's
+Pixel 10 Pro Fold is bound by its GPU in the boat scene with the VU pre-pass and the uploads held
+behind the picture before's fragment work, and the two phones that lost the device under the
+narrow scopes were a Mali-G52 and an Adreno 710; every Mali and Adreno keeps the wide ones. A
+start after a lost one there runs exactly what every other phone GPU runs after one (the wide
+scopes, the single wait, the VU pre-pass off). The gain is measured by the VU pre-pass's
+compute-stage line ([RENDER_PERF.md](RENDER_PERF.md#the-split-lines)). The
 loss ladder (`ICO_LOSS_ROW` from `port/platform/diag_host.c`, the line `ico_pc: loss ladder:
 ...`; never written to the settings): on a desktop a start after a lost one runs the wide scopes,
 after two lost starts in a row the single wait too; on a phone, whose scopes and wait are those
@@ -308,14 +316,21 @@ nothing. The start-up loss bisect replays under the lost start's row (one less t
     rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Arm, vendor 0x13B5; the previous start lost the graphics device; nothing written to the settings): ...
 
 (the last only after a lost start; on a desktop after a lost start: `wide (the previous start lost
-the graphics device: this start only, nothing written to the settings)`), and the summary's
+the graphics device: this start only, nothing written to the settings)`; on Imagination's phone
+GPUs `narrow (a tile-based phone GPU, Imagination, vendor 0x1010: the device table's
+NARROW_SCOPES, Imagination's GPUs on Android; every other phone GPU keeps the wide scopes)`, the
+summary's words `narrow (the phone's row)`, and after a lost start there `wide (a tile-based phone
+GPU, Imagination, vendor 0x1010; the previous start lost the graphics device: the device table's
+narrow scopes not taken this start, nothing written to the settings)`), and the summary's
 profile words end `, barriers wide (tile-based phone), submission wait single (tile-based
 phone)`. With both present and no loss, one of the two was the cause. The tests alone pick a path:
 `ICO_VK_FAKE_VENDOR=<id>` (`0x13B5`) makes the device that vendor's phone GPU for this rule alone,
 nothing else, and `ICO_VK_FAKE_SCOPES=wide` or `narrow` the scopes alone (the wait stays the
 device's) (`rhi_vk_scopes_arm`, `rhi_vk_scopes_wide`, `rhi_vk_scopes_arm_narrow`,
 `rhi_vk_scopes_mac`, `rhi_vk_clock_arm`, `rd_scope_ab`, `rd_scope_ab_tiler`,
-`rd_vuprepass_selftest_lossrung`).
+`rd_vuprepass_selftest_lossrung`; `ICO_VK_FAKE_VENDOR=0x1010` gives Imagination's phone GPU and
+its narrow scopes: `rhi_vk_scopes_powervr`, `rhi_vk_scopes_powervr_loss` with `ICO_LOSS_ROW=1`,
+`rhi_vk_scopes_qualcomm` the wide scopes on Qualcomm's).
 
 `RhiLimits.tilePhone` carries the phone decision to the renderer, whose other changes of the
 narrowing release in that scene also run as the release before ran them there: the VU skin check issues no ring stamp, no stamp clear
@@ -326,7 +341,8 @@ included, they begin without an attachment, as before.
 
 ### Buffer barriers' scopes
 
-The narrow scopes (where the GPU is not a tile-based phone GPU;
+The narrow scopes (where the GPU is not a tile-based phone GPU, and on Imagination's phone GPUs
+by the device table's `NARROW_SCOPES`;
 [the section above](#barrier-scopes-and-the-submission-wait)): every Vulkan buffer barrier names
 only the stages that can have touched that buffer, and a command list's opening barrier only the
 attachment stages (issue 179). A pipeline barrier's

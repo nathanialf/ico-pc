@@ -229,6 +229,16 @@ R_STALL_PIECE = re.compile(r"^window: stall: (.+?) (\d+x\d+) ([\d.]+) ms against
                            r"median ([\d.]+) ms")
 R_STALL_CLASSES = re.compile(r"^window: stalls by what coincided: (\d+) in the block, (\d+) of "
                              r"them hangs .*?by class: (.*)$")
+R_SPLIT_STAGE = re.compile(r"^window: VU pre-pass: the record of (\d+) of (\d+) replays ended before "
+                           r"the one before ended \(its end stamped at the compute stage"
+                           r"(?:, by ([\d.]+) ms on average where it did)?")
+R_SPLIT_SHADOW = re.compile(r"^window: shadow levels a picture \((\d+) timed replays, (\d+) with the "
+                            r"levels; [^)]*\): SHADOW0 step ([\d.]+) ms, tent ([\d.]+) ms; SHADOW1 "
+                            r"step ([\d.]+) ms, tent ([\d.]+) ms; SHADOW2 step ([\d.]+) ms, tent "
+                            r"([\d.]+) ms; all ([\d.]+) ms in ([\d.]+) passes")
+R_SPLIT_STORES = re.compile(r"^window: stores a picture by target \((\d+) timed replays; [^)]*\): (.*) "
+                            r"\((\d+) of (\d+)(?: kept, more summed in the whole)?; all "
+                            r"([\d.]+)/([\d.]+) MB\)$")
 R_CRASH = re.compile(r"^ico_pc: CRASH: (\S+) \((0x[0-9a-fA-F]+)\) at (\S+)")
 R_WHILE = re.compile(r"^ico_pc: while: (.*)$")
 R_LASTSTEP = re.compile(r"^ico_pc: the last step: (.*)$")
@@ -290,6 +300,9 @@ class Block:
         self.repl_gpu = None
         self.in_force = None
         self.secs = []  # (stage or None, gpu, tris, longest)
+        self.split_stage = None  # (before, of, ms on average where it did or None)
+        self.split_shadow = None  # (timed, with levels, [step, tent] x 3, all ms, passes)
+        self.split_stores = None  # (timed, [(name, colour, depth)], all colour, all depth)
 
     def stage_key(self):
         if self.scene:
@@ -491,6 +504,12 @@ class Log:
         if line.startswith("window: stall"):
             self._stall(line)
             return cur
+        if (line.startswith("window: VU pre-pass: the record of ") or
+                line.startswith("window: shadow levels a picture ") or
+                line.startswith("window: stores a picture by target ")):
+            if cur is not None:
+                self._split(line, cur)
+            return cur
         m = R_START_STEP.match(line)
         if m:
             self.start_step = (n, m.group(1))
@@ -508,6 +527,28 @@ class Log:
         elif R_SHUTDOWN.match(line) and self.shutdown_first is None:
             self.shutdown_first = (n, R_SHUTDOWN.match(line).group(1))
         return cur
+
+    def _split(self, line, b):
+        m = R_SPLIT_STAGE.match(line)
+        if m:
+            b.split_stage = (int(m.group(1)), int(m.group(2)),
+                             fnum(m.group(3)) if m.group(3) else None)
+            return
+        m = R_SPLIT_SHADOW.match(line)
+        if m:
+            v = [fnum(m.group(i)) for i in range(3, 9)]
+            b.split_shadow = (int(m.group(1)), int(m.group(2)), v, fnum(m.group(9)),
+                              fnum(m.group(10)))
+            return
+        m = R_SPLIT_STORES.match(line)
+        if m:
+            ents = []
+            for e in m.group(2).split(", "):
+                name, sep, cd = e.rpartition(" ")
+                c, sep2, d = cd.partition("/")
+                if sep and sep2 and fnum(c) is not None and fnum(d) is not None:
+                    ents.append((name, fnum(c), fnum(d)))
+            b.split_stores = (int(m.group(1)), ents, fnum(m.group(5)), fnum(m.group(6)))
 
     def _persec(self, line, b):
         i = line.find("):", len("window: per second ("))
@@ -1378,6 +1419,71 @@ def section_pictures(r, logs):
     return out
 
 
+def section_split(logs):
+    out = ["== 9. the split lines (the VU pre-pass's end at the compute stage against the picture "
+           "before's, the shadow levels by pass, the stores by target; each block's figures "
+           "weighted by its timed replays)"]
+    for lg in logs:
+        st = [b.split_stage for b in lg.blocks if b.split_stage]
+        sh = [b.split_shadow for b in lg.blocks if b.split_shadow]
+        so = [b.split_stores for b in lg.blocks if b.split_stores]
+        if not (st or sh or so):
+            out.append("%s: not found: no split lines (`window: VU pre-pass: the record of`, "
+                       "`window: shadow levels a picture`, `window: stores a picture by "
+                       "target`)" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        if st:
+            k = sum(x[0] for x in st)
+            m = sum(x[1] for x in st)
+            lead = sum(x[0] * x[2] for x in st if x[2] is not None)
+            out.append("  the VU pre-pass's record ended before the picture before ended: %d of %d "
+                       "replays in %d blocks%s" % (
+                           k, m, len(st),
+                           " (by %.2f ms on average where it did)" % (lead / k) if k else
+                           "; none: no record ran beside the picture before's last work (or the "
+                           "driver writes that stamp at the pipeline's end)"))
+        else:
+            out.append("  the VU pre-pass's record: not found (no `window: VU pre-pass: the record "
+                       "of` line: not Vulkan, the record not by compute, or no replay timed after "
+                       "another)")
+        if sh:
+            t = sum(x[0] for x in sh)
+            v = [sum(x[0] * x[2][i] for x in sh) / t for i in range(6)] if t else [0.0] * 6
+            out.append("  the shadow levels a picture (%d blocks, %d timed replays, %d with the "
+                       "levels; GPU ms): SHADOW0 step %.2f, tent %.2f; SHADOW1 step %.2f, tent "
+                       "%.2f; SHADOW2 step %.2f, tent %.2f; all %.2f ms in %.1f passes" % (
+                           len(sh), t, sum(x[1] for x in sh), v[0], v[1], v[2], v[3], v[4], v[5],
+                           sum(x[0] * x[3] for x in sh) / t if t else 0.0,
+                           sum(x[0] * x[4] for x in sh) / t if t else 0.0))
+        else:
+            out.append("  the shadow levels: not found (no `window: shadow levels a picture` line: "
+                       "no shadow level's pass in a timed replay)")
+        if so:
+            t = sum(x[0] for x in so)
+            ents = {}
+            order = []
+            for x in so:
+                for name, c, d in x[1]:
+                    if name not in ents:
+                        ents[name] = [0.0, 0.0]
+                        order.append(name)
+                    ents[name][0] += x[0] * c
+                    ents[name][1] += x[0] * d
+            names = sorted(order, key=lambda n: (-(ents[n][0] + ents[n][1]), order.index(n)))
+            out.append("  the stores a picture by target (%d blocks, %d timed replays; MB of "
+                       "colour/depth, the entries each block named, the largest first): %s; all "
+                       "%.1f/%.1f MB" % (
+                           len(so), t, ", ".join("%s %.1f/%.1f" % (
+                               n, ents[n][0] / t, ents[n][1] / t) for n in names[:8]) or "none",
+                           sum(x[0] * x[2] for x in so) / t if t else 0.0,
+                           sum(x[0] * x[3] for x in so) / t if t else 0.0))
+        else:
+            out.append("  the stores by target: not found (no `window: stores a picture by "
+                       "target` line)")
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -1408,6 +1514,7 @@ def main(argv=None):
         ("stalls", lambda: section_stalls(logs)),
         ("gameplay", lambda: section_gameplay(logs)),
         ("pictures", lambda: section_pictures(r, logs)),
+        ("split", lambda: section_split(logs)),
     ]
     for name, fn in sections:
         try:

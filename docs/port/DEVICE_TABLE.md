@@ -96,7 +96,7 @@ strings name no vendor does the same.
 
 The header is the line that names the rows; it is a key line of a report's `report.txt`
 (`port/platform/report.c`). The renderer's summary line carries their count alone, "device table
-rows: 13 of 28 (the start lines name them)" or "device table rows: none of 28": the summary holds
+rows: 13 of 29 (the start lines name them)" or "device table rows: none of 29": the summary holds
 at most 2047 bytes (`diag_host.c` `SUMMARY_MAX_BYTES`), issue 123's tablet filled 1810 of them in
 v0.11.6, and the clause of ids would have taken 210 more. `rhi_device_table` builds the longest
 summary (that line, the longest GPU name and driver text of every logged device, the clause with
@@ -104,7 +104,7 @@ every row in force) and fails with less than 128 bytes left. Example on the Mali
 179:
 
 ```
-rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 28 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
+rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 29 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
 rhi_vk: device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "Mali-G52"): the index compaction's Mali-G52 class (issue 179, ...); the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes (issue 179, ...)
 ```
 
@@ -162,6 +162,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `FOG_ORDER_TILER` | `rd_fog_path.c` |
 | `PRESENT_FREE` | `rd_submit_thread.c` `rd__submit_thread_start` (the GPU's end first, `rd_submit_thread.h`: with the frame slots apart only; the tests force it with `rd__submit_test_gpu_first`) |
 | `ONE_AT_A_TIME` | `rd_submit_thread.c` `rd__submit_thread_start` (one picture on the GPU at a time and the ahead order held off, `rd_submit_thread.h` "one picture on the GPU at a time"; row `arm-android` only; the tests force it with `rd__submit_test_one_at_a_time`) |
+| `NARROW_SCOPES` | `rhi_tile_rule.c` `rhi_tile_rule` through `vk_device.c` `vkr_tile_rule_apply` (v0.11.3's narrow barrier scopes and upload order on a tile-based phone GPU, `rhi_tile_rule.h`; row `powervr-android` only; a start after a lost one takes the wide scopes back; `ICO_VK_FAKE_VENDOR` gives the faked vendor's Android value, `ICO_VK_FAKE_SCOPES` still overrides) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -263,7 +264,8 @@ Left where they are, and why:
   noted clause, a row's value by id; the header of WARP on Direct3D 12, a GTX 750 Ti on Direct3D
   11 and llvmpipe on OpenGL; the summary's room (the longest summary leaves 128 bytes or more of
   2047, the longest header and row line fit the report's key line and the start lines' buffer
-  with the same margin).
+  with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone and `NARROW_SCOPES` on
+  Imagination's alone, with `ICO_VK_FAKE_VENDOR`'s value for each.
 - `rhi_device_table_equiv` (`port/rhi/test/rhi_device_table_equiv_test.c`, pure): copies of every
   rule the table replaces (`rhi_device_table_ref.inc`, each naming its source lines) against the
   table, value and words byte for byte, over about 1.4 million identities (every vendor that sent
@@ -354,8 +356,9 @@ Left where they are, and why:
 | `CULL_FRUSTUM` | no | - |
 | `PRESENT_FREE` | no | - |
 | `ONE_AT_A_TIME` | no | - |
+| `NARROW_SCOPES` | no | - |
 
-### The rows (28, in table order)
+### The rows (29, in table order)
 
 #### `tile-vendors`
 
@@ -372,7 +375,7 @@ Matches Vulkan on Android: backend Vulkan; OS Android.
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
 | `TILER` | yes | a tile-based GPU (every Android GPU) | - | v0.5.2 | commit 6ba1c875a | never: a phone GPU missing from the vendor list would take the desktop defaults |
-| `TILE_PHONE` | yes | a tile-based phone GPU: v0.11.2's wide barriers and single submission wait, the loss rung | issues 179 and 211 | v0.11.4 | commit 6fb557768; the Mali-G52 and the Adreno 710 lost the device in the first 3D scene on v0.11.3 and not on v0.11.2 (v0114/evidence/179, v0114/evidence/211) | a phone log without a loss under v0.11.3's scopes and wait |
+| `TILE_PHONE` | yes | a tile-based phone GPU: v0.11.2's wide barriers (where no row sets NARROW_SCOPES) and single submission wait, the loss rung | issues 179 and 211 | v0.11.4 | commit 6fb557768; the Mali-G52 and the Adreno 710 lost the device in the first 3D scene on v0.11.3 and not on v0.11.2 (v0114/evidence/179, v0114/evidence/211) | a phone log without a loss under v0.11.3's scopes and wait |
 | `PRESENT_FREE` | yes | Frame rate Original: each picture's GPU work waited for before its present, outside the swapchain's lock, where the first presents show the driver's present waits for the GPU (decided at run time; the next picture recorded meanwhile, not skipped as busy) | issue 179 | v0.11.12 | the Mali-G52's v0.11.11 log: its present returned at the picture's GPU end, the swapchain's lock held through it, and 21 to 30 game frames a 10 s block were skipped as busy at 22.0 to 22.6 of 25 fps (v01112/evidence/179); the owner's Pixel (PowerVR, v01112/evidence/owner-rc5): 0.8 ms present calls, the wait added 9 to 13 ms a picture, so the rule takes each device's own verdict | an Android log whose verdict line reads wrong for its driver (on with presents that return early, off where they wait for the GPU) |
 
 #### `ios`
@@ -567,6 +570,14 @@ Matches Vulkan, vendor 0x1010, not MoltenVK: backend Vulkan; vendor 0x1010; Molt
 | `STENCIL_CUT` | yes | stencil outside the shadow window cut where its self-test passes | - | v0.11.5 | commit e6409f79b | another class measured with it |
 | `VU_COMPUTE_CLASS` | class | the VU record by compute's class (off by default but on the measured device) | - | v0.11.6 | commit 2aea87a7b | a B-Series or Rogue log with it on |
 | `NO_VOLUME_CLASS` | yes | the no-volume window's class (RD_NO_VOLUME_DEFAULT decides) | - | v0.11.6 | commit f575b4d3a | the window measured on the class |
+
+#### `powervr-android`
+
+Matches Vulkan on Android, vendor 0x1010: backend Vulkan; OS Android; vendor 0x1010.
+
+| Choice | Value | What | Issue | Since | Evidence | Revisit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `NARROW_SCOPES` | yes | v0.11.3's narrow barrier scopes: each buffer barrier names only the stages that can touch the buffer, so a picture's uploads and VU pre-pass may run beside the picture before's fragment work (ordering only: the same picture); the uploads of textures and the fog's table after the pre-pass; after a lost start the wide scopes again | - | v0.11.17 | the owner's Pixel 10 Pro Fold (PowerVR D-Series DXT-48-1536) on v0.11.17-rc8 in the boat scene: bound by its GPU at 19.4 of 19.6 ms a picture, the VU pre-pass 3.29 ms and the uploads 0.53 ms held behind the picture before's fragment work by 2.99 barriers a picture (v01117/review/BOATPERF.md); the losses under these scopes were a Mali-G52 and an Adreno 710 (v0114/evidence/179, v0114/evidence/211), no PowerVR log under them; the gain is unmeasured | the Pixel's next log: the VU pre-pass's compute-stage line (the record of K of M replays ended before the one before ended) and the GPU span; a PowerVR that loses the device |
 
 #### `powervr-b-series`
 
