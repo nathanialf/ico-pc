@@ -319,10 +319,21 @@ int rd_vu_cmp_class(const char *name, uint32_t vendor, bool moltenvk, bool dxt, 
 
 /* the class defaults, from the device table's rows (their values are
    RD_VU_COMPACT_ARM_DEFAULT and RD_VU_COMPACT_DEFAULT, rhi_device_table.h) */
-static int armDefault(void)
+static int armRow(void)
 {
     return (int)rhi_device_table_row_value("mali-g52", RHI_DC_COMPACTION_DEFAULT,
                                            RD_VU_COMPACT_ARM_DEFAULT);
+}
+
+/* ICO_RD_VU_COMPACT_ARM=form (the tests only, no setting): the Mali-G52's
+   class with its default taken as on, so the tests still run the class's
+   form and its own start-up test while the row says off (0 since v0.11.17,
+   issue 179) */
+static bool s_armForm;
+
+static int armDefault(void)
+{
+    return s_armForm ? 1 : armRow();
 }
 
 static int dxtDefault(void)
@@ -338,7 +349,7 @@ static struct {
     int cls;           /* ICO_ATT_CMP_*: the device's class */
     uint32_t vendor;   /* RhiLimits.vendorId, for the line */
     char name[96];     /* the Vulkan device name, for the line */
-    bool armByTests;   /* ICO_RD_VU_COMPACT_ARM=1: the Mali-G52's class on this device */
+    bool armByTests;   /* ICO_RD_VU_COMPACT_ARM=1 or form: the Mali-G52's class on this device */
     bool on;           /* to be tried at the start (the keep stage made) */
     bool runs;         /* the decider's verdict (on outside the self-test's replays) */
     bool refused;      /* the self-test refused it for the run */
@@ -464,9 +475,12 @@ static void startLine(const char *what)
     char cls[256];
     if (s_cmp.cls == ICO_ATT_CMP_G52) {
         snprintf(cls, sizeof cls,
-                 "the Mali-G52 (%s, vendor 0x%04X%s): RD_VU_COMPACT_ARM_DEFAULT %d", s_cmp.name,
-                 (unsigned)s_cmp.vendor, s_cmp.armByTests ? ", ICO_RD_VU_COMPACT_ARM=1" : "",
-                 armDefault());
+                 "the Mali-G52 (%s, vendor 0x%04X%s): RD_VU_COMPACT_ARM_DEFAULT %d%s", s_cmp.name,
+                 (unsigned)s_cmp.vendor,
+                 s_armForm          ? ", ICO_RD_VU_COMPACT_ARM=form"
+                 : s_cmp.armByTests ? ", ICO_RD_VU_COMPACT_ARM=1"
+                                    : "",
+                 armRow(), s_armForm ? " (taken as 1 by the tests' form switch)" : "");
     } else if (s_cmp.cls == ICO_ATT_CMP_DXT) {
         snprintf(cls, sizeof cls, "the PowerVR D-Series DXT-48-1536 (%s): RD_VU_COMPACT_DEFAULT %d",
                  s_cmp.name, dxtDefault());
@@ -500,7 +514,8 @@ void rd__vu_compact_init(const RhiLimits *lim)
        any device; the PowerVR D-Series DXT-48-1536 by the device table's
        row powervr-dxt-48-1536 */
     const char *armEnv = getenv("ICO_RD_VU_COMPACT_ARM");
-    s_cmp.armByTests = armEnv != NULL && strcmp(armEnv, "1") == 0;
+    s_armForm = armEnv != NULL && strcmp(armEnv, "form") == 0;
+    s_cmp.armByTests = armEnv != NULL && (strcmp(armEnv, "1") == 0 || s_armForm);
     s_cmp.vendor = lim != NULL ? lim->vendorId : 0u;
     const char *name = lim != NULL ? rhi_adapter_name() : NULL;
     snprintf(s_cmp.name, sizeof s_cmp.name, "%s", name != NULL ? name : "no device name");
