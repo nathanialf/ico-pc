@@ -32,6 +32,7 @@
 # with /usr/bin/cmake) reads "held" in if() as the variable held below, the
 # pictures' count, and every "held" fixture failed as not "held or refused
 # WHY" (the v0.11.17 suite); the toolchain's CMake 4.4.4 (CI's) did not
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0054 NEW)
 include("${FIXTURE_HELPERS}")
 set(failures 0)

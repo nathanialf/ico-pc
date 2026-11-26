@@ -10,6 +10,7 @@
 # those functions a host return type and a `return`, and spell the EE's
 # 64-bit `long` arguments `long long`. Each edit must apply exactly once.
 
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 function(dpbit_edit var from to)
     string(FIND "${${var}}" "${from}" at)
     if(at EQUAL -1)

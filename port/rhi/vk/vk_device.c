@@ -3359,6 +3359,7 @@ static void vkr_fill_limits(void)
         const bool off = e != NULL && strcmp(e, "0") == 0;
         g_vkr.slotOverlap = !off && g_vkr.syncKind == VKR_SYNC_TIMELINE;
         o->slotOverlap = g_vkr.slotOverlap;
+        o->progressRead = g_vkr.syncKind == VKR_SYNC_TIMELINE; /* rhi_submitted_finished */
         VKR_LOG("frame slots: %s",
                 g_vkr.slotOverlap
                     ? "apart (a picture's list may be submitted and presented on another thread "

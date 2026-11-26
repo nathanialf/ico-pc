@@ -2489,6 +2489,7 @@ enum {
     PF_TAILBR,     /* ... by register (br x16) */
     PF_TAILIMP,    /* ... through a PLT entry to an import outside this program */
     PF_BELOW,      /* a stale copy below frame 0's sp (no frame's): left */
+    PF_ATSP,       /* frame 0 keeps a local at its sp (sub sp first): the page there, refused */
     PF_SETUPST,
     PF_SETUPCTL,
     PF_FPREAD,
@@ -2542,6 +2543,21 @@ static void pf_code(Pg *g, uint64_t base, int kind)
         c[6] = 0xA8C27BFDu;                   /* ldp x29, x30, [sp], #0x20 */
         c[7] = 0xD65F03C0u;
         n = 8;
+        if (kind == PF_ATSP) {
+            /* the frame record at the top, a local at [sp] (the word exactly
+               at frame 0's sp is its frame's, not below it) */
+            c[0] = 0xD100C3FFu; /* sub sp, sp, #0x30 */
+            c[1] = 0xA9027BFDu; /* stp x29, x30, [sp, #0x20] */
+            c[2] = 0xF9000BF9u; /* str x25, [sp, #0x10] */
+            c[3] = 0x910083FDu; /* add x29, sp, #0x20 */
+            c[4] = 0xF9400019u; /* ldr x25, [x0] */
+            c[5] = pf_bl(y + 20, g->lo + 0x1800);
+            c[6] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+            c[7] = 0xA9427BFDu; /* ldp x29, x30, [sp, #0x20] */
+            c[8] = 0x9100C3FFu; /* add sp, sp, #0x30 */
+            c[9] = 0xD65F03C0u;
+            n = 10;
+        }
         if (PF_TAILS(kind)) {
             /* after the wait: pop and tail-call f_k (PF_TAIL), a PLT entry at
                PF_Y + 0xD0 (in f_ok's unit, after its RET), or by register */
@@ -2729,7 +2745,9 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
     const uint64_t base = (uint64_t)(uintptr_t)s_pf, hi = base + PF_BYTES;
     const uint64_t sp_e = hi - 0x10, spw = sp_e - 0x20,
                    sp_m = spw - (PF_ARGS(kind) ? 0x20u : 0x10u);
-    const uint64_t spy = sp_m - (kind == PF_TWO ? 0x10u : 0x20u);
+    const uint64_t spy = sp_m - (kind == PF_TWO ? 0x10u : kind == PF_ATSP ? 0x30u : 0x20u);
+    /* frame 0's record (PF_ATSP: at the top of its frame) */
+    const uint64_t rec_y = kind == PF_ATSP ? spy + 0x20u : spy;
     uint64_t *r = s_pf + PF_REGS / 8;
 
     memset(s_pf, 0, sizeof s_pf);
@@ -2746,8 +2764,8 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
     } else {
         pf_put(sp_m, spw);
         pf_put(sp_m + 8, a->lo + PF_W + (PF_PATH2(kind) ? 0x20u : 0x18u));
-        pf_put(spy, sp_m);
-        pf_put(spy + 8, a->lo + PF_M + 12);
+        pf_put(rec_y, sp_m);
+        pf_put(rec_y + 8, a->lo + PF_M + 12);
     }
     if (kind == PF_TWO) {
         r[25 - 19] = p;
@@ -2764,10 +2782,13 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
             }
         }
         r[25 - 19] = 0x1234; /* f_y0's own x25 */
-        r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 20;
+        r[ICO_XB_FIBER_LR] = a->lo + PF_Y + (kind == PF_ATSP ? 24 : 20);
     }
     if (kind == PF_BELOW) {
         pf_put(spy - 8, p); /* below the paused sp: no frame's */
+    }
+    if (kind == PF_ATSP) {
+        pf_put(spy, p); /* exactly at the paused sp: frame 0's local */
     }
     if (kind == PF_D8) {
         r[14] = p; /* d8 */
@@ -2776,7 +2797,7 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
         pf_put(spw + 24, p); /* f_wp's save slot of x25: f_en's (minicoro's start) */
     }
     r[26 - 19] = p;
-    r[10] = spy;                /* x29 */
+    r[10] = rec_y;              /* x29 */
     r[11] = r[ICO_XB_FIBER_LR]; /* x30 */
     r[12] = spy;                /* sp */
     *sp_y = spy;
@@ -3094,6 +3115,17 @@ static void test_page_place(void)
                       v.fiber_place[0][1].off == sp_y - 8 - base && v.fiber_place[0][1].now == p,
                   "a copy below frame 0's sp: left: %d %u %u %s", k, v.places, v.places_left,
                   v.why);
+            break;
+        case PF_ATSP:
+            /* REVIEW-last L1: the word at frame 0's sp is the frame's own
+               (its local at CFA-0x30), not below it: refused, never left (a
+               `<=` at the split would leave it) */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 && v.places_left == 0 &&
+                      strstr(v.plwhy[0].why, "a stale page word in a stack slot that no rule "
+                                             "resolves: fiber slot 0") != NULL &&
+                      strstr(v.plwhy[0].why, "CFA-0x30 of f_y0's frame (waiting in its call at "
+                                             "+0x14)") != NULL,
+                  "a page at frame 0's sp: refused: %d %u %s", k, v.places_left, v.plwhy[0].why);
             break;
         case PF_SETUPST:
             /* REVIEW-fixes H1: a setup word that stores the page with the sp

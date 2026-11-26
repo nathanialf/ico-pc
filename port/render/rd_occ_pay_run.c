@@ -93,7 +93,11 @@ static void clearOut(void)
 void rd__occ_pay_forget(const char *why)
 {
     __atomic_store_n(&s_forgetWhy, why, __ATOMIC_RELEASE);
-    (void)__atomic_add_fetch(&s_forgetAsk, 1u, __ATOMIC_ACQ_REL);
+    (void)__atomic_add_fetch(&s_forgetAsk, 1u, __ATOMIC_SEQ_CST);
+    /* publish's fence pairs with this one: publish either sees the ask, or
+       its bits are before this clear's in each word's order (a store
+       buffer on x86 cannot hold its bits past the clear) */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     clearOut(); /* from the next replay, before the block's end forgets */
 }
 
@@ -112,7 +116,12 @@ static void publish(void)
         __atomic_store_n(&s_outBits[i], bits, __ATOMIC_RELEASE);
     }
     /* an ask that came in meanwhile: its clear holds until the next block
-       forgets */
+       forgets.  The fence orders the stores above before the load below
+       (release and acquire alone do not: on x86 the load may pass them in
+       the store buffer, read the old count, and the bits land after the
+       forget's clear); with rd__occ_pay_forget's fence, a forget either is
+       seen here or clears after these bits */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     if (__atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE) != s_forgetSeen) {
         clearOut();
     }

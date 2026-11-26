@@ -25,6 +25,7 @@
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<list>
 # -DOUT=<dir> -DARGS=<a|b|...> -DPRESENTS=<N> -DREACH=<texels>
 # -DPYTHON=<python3> (optional)
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 rd_fixture_list("${LIST}" fixtures)

@@ -62,6 +62,3 @@ void ui__settings_wrap_text(const char *text, float size, float width, char *out
     }
     out[n] = '\0';
 }
-
-/* A note row's text, wrapped; redone only when the string or the language
-   changes (the wrap measures the text). */

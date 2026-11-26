@@ -989,6 +989,12 @@ typedef struct RhiLimits {
      * guard then lets the slot calls (rhi_set_slot_guard) of the thread
      * that records run beside the other thread's work of another slot. */
     bool slotOverlap;
+    /* The backend reads a submission's end at once (rhi_submitted_finished
+     * answers 1 or 0 while the device works): Vulkan with the timeline
+     * sync, whatever ICO_VK_SLOT_OVERLAP says; false with the fence sync,
+     * OpenGL, Direct3D 11 and 12 (every read -1 there).  A -1 where this is
+     * true is a lost device or a counter read that failed. */
+    bool progressRead;
     /* RhiPipelineDesc.uniformRobustOff takes effect: robust access is on
      * and the device offers VK_EXT_pipeline_robustness's pipelineRobustness
      * (Vulkan; false elsewhere) */

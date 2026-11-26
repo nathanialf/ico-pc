@@ -3026,7 +3026,17 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
             continue;
         }
         if (a < pf->fr[0].sp) {
-            /* below the paused stack pointer: no frame's (AAPCS64), left */
+            /* below frame 0's sp: a dead frame's word, left as the
+               relocation leaves every dead-frame word (state_reloc.h),
+               which a later frame's unset local may read (fiber.c's save).
+               The split is sp itself, not ico_state_stack_dead_bytes'
+               sp - ICO_STATE_RED_ZONE: this rule runs only on an Android
+               state (ico_xb_check's now->android test), where AAPCS64 has
+               no red zone and frame 0's sp is the one _mco_switch saved
+               (it writes nothing to the stack), so [sp - 128, sp) is dead
+               as well; the shared split keeps those 128 bytes live for
+               System V's red zone.  The word at sp itself is frame 0's
+               (state_name's PF_ATSP). */
             if (pl_push(l, so, w, w) != 0) {
                 return -1;
             }

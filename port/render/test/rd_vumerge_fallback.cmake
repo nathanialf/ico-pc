@@ -13,6 +13,7 @@
 # A Direct3D 11 debug-layer error in any run fails it.  No dump: SKIP; no
 # device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DDUMP=<rd_pixel_vu.rddump> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   message(STATUS "SKIP: ${DUMP}: no dump")
   return()

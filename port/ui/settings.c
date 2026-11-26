@@ -2995,6 +2995,8 @@ int ui_settings_save_on_quit(void)
 
 /* -------------------------------------------------------------- texts */
 
+/* A note row's text, wrapped; redone only when the string or the language
+   changes (the wrap measures the text). */
 static int s_noteStr[LT_EXT_MAX_PROPERTIES];
 static int s_noteLang[LT_EXT_MAX_PROPERTIES];
 

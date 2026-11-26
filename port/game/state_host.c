@@ -1428,7 +1428,7 @@ static void anchor_collect(int wait)
     }
 }
 
-static void capsule_manifest(IcoCapsuleWhy why, int no_state);
+static void capsule_manifest(int set, unsigned tick, IcoCapsuleWhy why, int no_state);
 
 /* the held anchor to its set's .ics on the writer thread (the copy stays:
    it is still the anchor).  Its symbols record is built here first, on the
@@ -1465,7 +1465,7 @@ static void anchor_write_start(void)
         }
         s_anchor.syms_ms = ico_thread_now_ms() - t0;
         s_anchor.syms_built = 1;
-        capsule_manifest(s_anchor.slot.why, 0);
+        capsule_manifest(s_anchor.slot.set, s_anchor.slot.tick, s_anchor.slot.why, 0);
     }
     for (i = 0; i < SEC_COUNT; i++) {
         secs[i].name = sec_names[i];
@@ -1486,22 +1486,24 @@ static void anchor_write_start(void)
     s_anchor.slot.writing = 1;
 }
 
+/* the new anchor described: its set's files made, then the switch */
+static void anchor_switch(IcoCapsuleWhy why, unsigned tick, int keeps_state);
+
 /* the manifest of an anchor with no state, and its inputs (a phone:
    capsule.h ico_capsule_keeps_state); no copy, no memory, no line */
-static void capsule_files(IcoCapsuleWhy why, int no_state);
-
 static void perform_anchor_stateless(IcoCapsuleWhy why)
 {
-    ico_capsule_slot_taken(&s_anchor.slot, why, stage_no, ico_host_main_ticks(), 0);
+    const unsigned tick = ico_host_main_ticks();
+
     now_header();
     s_anchor.h = s_now;
     s_anchor.h.saved_at = (int64_t)time(NULL);
     s_anchor.h.stage_no = stage_no;
-    s_anchor.h.main_tick = s_anchor.slot.tick;
+    s_anchor.h.main_tick = tick;
     s_anchor.h.vsync = ico_host_vsync_count();
     s_anchor.copy_ms = s_anchor.syms_ms = 0.0;
+    anchor_switch(why, tick, 0);
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
-    capsule_files(why, 1);
 }
 
 static void perform_anchor(IcoCapsuleWhy why)
@@ -1548,10 +1550,9 @@ static void perform_anchor(IcoCapsuleWhy why)
     /* the new anchor described from here on (its set chosen now, not
        before the copy: a report made during the copy pairs the anchor
        before's words with its own files) */
-    ico_capsule_slot_taken(&s_anchor.slot, why, stage_no, s_anchor.h.main_tick, 1);
+    anchor_switch(why, s_anchor.h.main_tick, 1);
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
     ico_capsule_cost_note(s_anchor.copy_ms, s_anchor.bytes, stage_no);
-    capsule_files(why, 0);
     fprintf(stderr,
             "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
             "%.1f ms on the host loop's thread %s, %llu bytes held, the symbols record built "
@@ -1562,23 +1563,34 @@ static void perform_anchor(IcoCapsuleWhy why)
             s_anchor.slot.set ? 'b' : 'a');
 }
 
-static void capsule_files(IcoCapsuleWhy why, int no_state)
+static void anchor_switch(IcoCapsuleWhy why, unsigned tick, int keeps_state)
 {
+    const int set = ico_capsule_slot_next_set(&s_anchor.slot);
     char path[ICO_PATH_MAX];
 
-    /* this set's state of an earlier anchor (or an earlier run) is not its */
-    if (capsule_path(path, sizeof path, s_anchor.slot.set, ".ics") == 0) {
+    /* the new set's state and manifest first: no report names that set
+       until the switch below, so the anchor before and its own files stay
+       described while they are written.  This set's state of an earlier
+       anchor (or an earlier run) is not the new one's. */
+    if (capsule_path(path, sizeof path, set, ".ics") == 0) {
         (void)ico_remove(path);
     }
-    if (capsule_path(path, sizeof path, s_anchor.slot.set, "-inputs.txt") == 0) {
-        (void)ico_input_record_anchor_begin(path, s_anchor.slot.tick);
+    capsule_manifest(set, tick, why, !keeps_state);
+    /* the switch: the inputs end the anchor before's file and begin the new
+       one's (the status a report reads changes here), then the slot moves;
+       a report made in between says its pairing is not certain
+       (ico_capsule_slot_read) */
+    ico_capsule_slot_change_begin(&s_anchor.slot);
+    if (capsule_path(path, sizeof path, set, "-inputs.txt") == 0) {
+        (void)ico_input_record_anchor_begin(path, tick);
     }
-    capsule_manifest(why, no_state);
+    ico_capsule_slot_taken(&s_anchor.slot, why, stage_no, tick, keeps_state);
+    ico_capsule_slot_change_end(&s_anchor.slot);
 }
 
 /* the held anchor's manifest, at its taking and again when its symbols
    record is built */
-static void capsule_manifest(IcoCapsuleWhy why, int no_state)
+static void capsule_manifest(int set, unsigned tick, IcoCapsuleWhy why, int no_state)
 {
     static char text[8192];
     IcoCapsuleManifest m;
@@ -1596,7 +1608,7 @@ static void capsule_manifest(IcoCapsuleWhy why, int no_state)
     m.slug = ico_region_cur()->slug;
     m.disc_id = ico_region_cur()->disc_id;
     m.stage = stage_no;
-    m.tick = s_anchor.slot.tick;
+    m.tick = tick;
     m.vsync = s_anchor.h.vsync;
     m.why = why;
     m.saved_at = (long long)s_anchor.h.saved_at;
@@ -1609,8 +1621,7 @@ static void capsule_manifest(IcoCapsuleWhy why, int no_state)
     m.no_state = no_state;
     m.no_inputs = !ico_input_record_active();
     ico_capsule_manifest_text(text, sizeof text, &m);
-    if (capsule_path(path, sizeof path, s_anchor.slot.set, ".txt") == 0 &&
-        (f = ico_fopen(path, "wb")) != NULL) {
+    if (capsule_path(path, sizeof path, set, ".txt") == 0 && (f = ico_fopen(path, "wb")) != NULL) {
         fputs(text, f);
         fclose(f);
     }
@@ -1701,33 +1712,49 @@ static void anchor_at_exit(void)
 static int capsule_report(IcoReportCapsule *out)
 {
     IcoInputAnchorStatus st;
-    const int set = s_anchor.slot.set;
+    IcoCapsuleSlot sl;
+    unsigned long long written_bytes = 0;
+    int one = 0, tries, set, k;
 
-    if (s_anchor.slot.n == 0 ||
-        capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
+    /* the slot and the inputs' status as one anchor's: a switch to a newer
+       anchor under way (or made during these reads) may mix the two, and
+       is never waited for (the crash path) */
+    for (tries = 0; tries < 3 && !one; tries++) {
+        const unsigned g = ico_capsule_slot_read_begin(&s_anchor.slot);
+
+        memcpy(&sl, &s_anchor.slot, sizeof sl);
+        written_bytes = s_anchor.written_bytes;
+        ico_input_record_anchor_status(&st);
+        one = ico_capsule_slot_read_end(&s_anchor.slot, g);
+    }
+    set = sl.set;
+    if (sl.n == 0 || capsule_path(out->manifest, sizeof out->manifest, set, ".txt") != 0 ||
         capsule_path(out->inputs, sizeof out->inputs, set, "-inputs.txt") != 0) {
         return 0;
     }
     out->state_bytes = 0;
     out->state[0] = '\0';
-    if (s_anchor.slot.written && capsule_path(out->state, sizeof out->state, set, ".ics") == 0) {
-        out->state_bytes = s_anchor.written_bytes;
+    if (sl.written && capsule_path(out->state, sizeof out->state, set, ".ics") == 0) {
+        out->state_bytes = written_bytes;
     }
-    ico_input_record_anchor_status(&st);
     if (st.off) {
         out->inputs[0] = '\0'; /* none: the recording was off at the anchor */
     }
-    snprintf(out->status, sizeof out->status,
-             "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
-             "%s%s\nthe state: %s\n",
-             ico_capsule_why_name(s_anchor.slot.why), s_anchor.slot.stage, s_anchor.slot.tick,
-             st.lines, st.first, st.last,
-             st.off    ? "none: the pad recording is off ([dev] input_record)"
-             : st.open ? "still being added at the report"
-                       : "ended (inputs.txt's last line says why)",
-             st.full ? ", cut at its size bound" : "",
-             ico_capsule_slot_state_words(&s_anchor.slot,
-                                          ico_capsule_keeps_state(ico_state_platform_tag())));
+    k = snprintf(
+        out->status, sizeof out->status,
+        "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to "
+        "%u, %s%s\nthe state: %s\n",
+        ico_capsule_why_name(sl.why), sl.stage, sl.tick, st.lines, st.first, st.last,
+        st.off    ? "none: the pad recording is off ([dev] input_record)"
+        : st.open ? "still being added at the report"
+                  : "ended (inputs.txt's last line says why)",
+        st.full ? ", cut at its size bound" : "",
+        ico_capsule_slot_state_words(&sl, ico_capsule_keeps_state(ico_state_platform_tag())));
+    if (!one && k > 0 && (size_t)k < sizeof out->status) {
+        snprintf(out->status + k, sizeof out->status - (size_t)k,
+                 "the pairing: not certain: a newer anchor was being taken when this report was "
+                 "made, so these words and these files may be of two anchors\n");
+    }
     return 1;
 }
 

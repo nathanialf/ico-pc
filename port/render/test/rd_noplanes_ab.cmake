@@ -26,6 +26,7 @@
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 rd_fixture_list("${LIST}" names)
@@ -130,9 +131,9 @@ foreach(name IN LISTS names)
       continue()
     endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dirOn}/${png}"
-                            "${dirOff}/${png}" RESULT_VARIABLE same)
+                            "${dirOff}/${png}" RESULT_VARIABLE cmpRc)
     math(EXPR compared "${compared} + 1")
-    if(NOT same EQUAL 0)
+    if(NOT cmpRc EQUAL 0)
       list(APPEND differ "${png}")
     endif()
   endforeach()

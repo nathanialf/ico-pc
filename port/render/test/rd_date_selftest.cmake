@@ -10,6 +10,7 @@
 # -DEXTRA=, -DEXTRA2=<regex> (optional: each must match the log at least once;
 #   rd_date_selftest_sabotage's switch line and "profile: DATE stencil off
 #   (self-test)")
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 execute_process(COMMAND "${TOOL}" inplace RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 message(STATUS "${out}")
 if(rc EQUAL 77)

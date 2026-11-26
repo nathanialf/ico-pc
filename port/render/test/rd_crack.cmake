@@ -15,6 +15,7 @@
 #   %FIXTURE% in ARGS; after the run the fixture's declared crack_pixels and
 #   crack_msaa_fills are checked against the --stats lines (the path ran,
 #   rd_fixture_require)
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NEED_FILE AND NOT EXISTS "${NEED_FILE}")
   message(STATUS "SKIP: ${NEED_FILE} is not on this machine")
   return()

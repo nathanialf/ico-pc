@@ -367,7 +367,11 @@ then `; N not known (a read of the pictures before that the backend could not an
 backend cannot tell (the fence sync); W counts only waits the backend made. On an Arm GPU whose backend cannot read the GPU's progress (the fence sync, no timeline
 semaphore) the rule is not put in force, and its start line says so: `submit thread: one picture on
 the GPU at a time not in force (the device table's row arm-android: ...): the backend cannot read
-the GPU's progress ...`; the order there is the one before the rule. One at a time it reads
+the GPU's progress ...`; the order there is the one before the rule. The backend's kind tells
+that apart (`RhiLimits.progressRead`, Vulkan with the timeline sync): where it can read the
+progress but the read fails at the start (a lost device, the counter's read), the rule is not put
+in force either and the line ends `: the GPU's progress could not be read at the start (the
+timeline semaphore's counter read failed, or the device is lost) ...`. One at a time it reads
 `0 in N`; anywhere else two pictures queued show as `1 in`.
 
 the line `rd: submit thread: the render thread's picture waited X ms for frame slot S's picture two

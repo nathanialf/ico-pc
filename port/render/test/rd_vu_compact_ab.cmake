@@ -52,6 +52,7 @@
 # Vulkan's).
 # -DTOOL=<rd_replay_tool> -DOUT=<a folder the test may write> -DLIST=<list>
 # [-DCOUNTS=<counts>] [-DFIXTURE_TOOL=... -DFIXTURES=... -DFIXTURE_HELPERS=...]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in a -P script
 set(BACKEND vulkan)
 set(profiles corpus mali pixel)

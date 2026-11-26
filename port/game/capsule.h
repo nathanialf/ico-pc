@@ -106,15 +106,21 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
 int ico_capsule_keeps_state(const char *platform_tag);
 
 /* The anchor a report describes (state_host.c keeps one; any thread may
-   read it at a crash, so the fields change in an order a report made at
-   any point between can trust): its set of files, what it was taken at,
-   and where its state is.  A new anchor's copy goes into the held
+   read it at a crash, with no lock): its set of files, what it was taken
+   at, and where its state is.  A new anchor's copy goes into the held
    buffers, so while it runs the anchor before is no longer held but is
    still the one described: its set, cause, stage and tick change only
-   once the copy is done (ico_capsule_slot_taken), never before. */
+   once the copy is done (ico_capsule_slot_taken), never before.  The
+   switch to the new anchor (its inputs file begun, the fields moved) runs
+   between ico_capsule_slot_change_begin and _end; a report's reads of the
+   slot (and of the inputs' status) between ico_capsule_slot_read_begin and
+   _end are told when they may mix the two anchors (the switch was under
+   way, or happened during the reads): the report then says its pairing is
+   not certain. */
 typedef struct IcoCapsuleSlot {
-    unsigned n; /* anchors taken this run */
-    int set;    /* the described anchor's set of files: 0 a, 1 b */
+    unsigned gen; /* __atomic: odd while the described anchor changes */
+    unsigned n;   /* anchors taken this run */
+    int set;      /* the described anchor's set of files: 0 a, 1 b */
     IcoCapsuleWhy why;
     int stage;
     unsigned tick;
@@ -124,6 +130,19 @@ typedef struct IcoCapsuleSlot {
     int written;   /* its state is in its set's .ics */
     int released;  /* not held: 1 the system was low on memory, 2 a newer copy failed */
 } IcoCapsuleSlot;
+
+/* The switch to a new anchor starts (gen odd) and ends (gen even): the
+   writer's (the host loop's thread) only. */
+void ico_capsule_slot_change_begin(IcoCapsuleSlot *s);
+void ico_capsule_slot_change_end(IcoCapsuleSlot *s);
+/* A report's reads of the slot (any thread, no lock, no wait: the crash
+   path calls them): _begin before them, its count to _end after them,
+   which gives 1 when they are one anchor's and 0 when they may mix two (a
+   switch under way or made between; the writer may be the thread that
+   crashed, so it is never waited for: the caller may try again a few
+   times and then says so). */
+unsigned ico_capsule_slot_read_begin(const IcoCapsuleSlot *s);
+int ico_capsule_slot_read_end(const IcoCapsuleSlot *s, unsigned begun);
 
 /* The set a new anchor goes into: the one the described anchor is not in. */
 int ico_capsule_slot_next_set(const IcoCapsuleSlot *s);

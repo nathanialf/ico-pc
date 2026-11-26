@@ -22,6 +22,7 @@
 # fixture so skipped at every setting fails, unchecked)]
 # [-DFORBID_B=<regex>: the B run's output must have no line matching it
 # (rd_vu_rec_size_ab: no growth in play past the record made at start-up)]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_inputs.cmake")
 set(dumps "")
 set(first 0)
