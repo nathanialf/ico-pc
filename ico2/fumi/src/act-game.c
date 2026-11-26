@@ -4848,6 +4848,10 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
         _ACTCharStatus_Set(self, 21, 0.0f, 0);
     }
 
+    /* PC port: the loader holds this disc's hand nibbles where the European disc keeps
+       them (config/motion_bits.ntsc.txt: its bits 8-11 at host 12-15, its 12-15 at 8-11),
+       so its left hand (bits 8-11, the disc's own read) is host 12-15, as the European
+       arm reads */
     handL = 0;
     handR = 0;
     if (((int)(s->wish0.ll >> 35) & 1) && ((int)(s->wish2.ll >> 35) & 1)) {
@@ -4855,7 +4859,7 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
         handL = (((&motionKind[ICO_RAW(int, ((IntFloat *)&((struct GObj *)self)->dobj)->i, 0x4A0,
                                        GOBJ_SUB(self)->ctrl.motion)])
                       ->modeBits.w >>
-                  8) &
+                  12) &
                  0xF) != 0;
     }
     if (((int)(s->wish0.ll >> 36) & 1) && ((int)(s->wish2.ll >> 36) & 1)) {
@@ -4863,14 +4867,14 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
         handR = (((&motionKind[ICO_RAW(int, ((IntFloat *)&((struct GObj *)self)->dobj)->i, 0x4A0,
                                        GOBJ_SUB(self)->ctrl.motion)])
                       ->modeBits.w >>
-                  12) &
+                  8) &
                  0xF) != 0;
     }
 
     if (handL) {
         RequestChangeHandMode(
             self, 0, 1,
-            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 8) & 0xF]
+            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 12) & 0xF]
                 .mode,
             0, 0, 0);
     } else {
@@ -4879,7 +4883,7 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
     if (handR) {
         RequestChangeHandMode(
             self, 1, 1,
-            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 12) & 0xF]
+            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 8) & 0xF]
                 .mode,
             0, 0, 0);
     } else {
@@ -4917,9 +4921,11 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
         int limit;
         int connect;
 
+        /* PC port: this disc's flags bit 7 (its own read) is host flags2 bit 7
+           (config/motion_bits.ntsc.txt), as the European arm reads */
         if (self == boyGObj && s->actMode == 1 &&
             (((unsigned long long)(&motionKind[*(int *)((char *)&GOBJ_SUB(self)->ctrl.motion)])
-                  ->flags >>
+                  ->flags2 >>
               7) &
              1)) {
             limit = 100;
@@ -5017,7 +5023,9 @@ static void ACTGame_CommonLoop_ntsc(GObj *self)
     }
     (GOBJ_ACT(self)->enemy->liftTimer)--;
 
-    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags >> 29) & 1) {
+    /* PC port: this disc's flags bit 29 (its own read) is host flags2 bit 0
+       (config/motion_bits.ntsc.txt), as the European arm reads */
+    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags2 & 1)) {
         s->msgBlockTimer = (60 - systemStatus[0] * 10) / systemStatus[1] / 3;
     }
 
@@ -5180,8 +5188,10 @@ static void ACTGame_CommonLoop_jun26(GObj *self)
         float orient[4];
         int limit;
 
+        /* PC port: this disc's flags bit 4 (its own read) is host flags2 bit 7
+           (config/motion_bits.jun26.txt), as the European arm reads */
         if (self == boyGObj && s->actMode == 1 &&
-            (((&motionKind[*(int *)((char *)&GOBJ_SUB(self)->ctrl.motion)])->flags >> 4) & 1)) {
+            (((&motionKind[*(int *)((char *)&GOBJ_SUB(self)->ctrl.motion)])->flags2 >> 7) & 1)) {
             limit = 100;
             if (((char *)girlGObj) != 0) {
                 _OrientXZGV(orient, test_CURRENTROOT(girlGObj), test_CURRENTROOT(boyGObj));
@@ -5259,7 +5269,9 @@ static void ACTGame_CommonLoop_jun26(GObj *self)
     }
     (GOBJ_ACT(self)->enemy->liftTimer)--;
 
-    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags >> 13) & 1) {
+    /* PC port: this disc's flags bit 13 (its own read) is host flags2 bit 0
+       (config/motion_bits.jun26.txt), as the European arm reads */
+    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags2 & 1)) {
         s->msgBlockTimer = (60 - systemStatus[0] * 10) / systemStatus[1] / 3;
     }
 
@@ -5315,6 +5327,10 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
         _ACTCharStatus_Set(self, 21, 0.0f, 0);
     }
 
+    /* PC port: the loader holds this disc's hand nibbles where the European disc keeps
+       them (config/motion_bits.aug6.txt: its bits 8-11 at host 12-15, its 12-15 at 8-11),
+       so its left hand (bits 8-11, the disc's own read) is host 12-15, as the European
+       arm reads */
     handL = 0;
     handR = 0;
     if (((int)(s->wish0.ll >> 35) & 1) && ((int)(s->wish2.ll >> 35) & 1)) {
@@ -5322,7 +5338,7 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
         handL = (((&motionKind[ICO_RAW(int, ((IntFloat *)&((struct GObj *)self)->dobj)->i, 0x4A0,
                                        GOBJ_SUB(self)->ctrl.motion)])
                       ->modeBits.w >>
-                  8) &
+                  12) &
                  0xF) != 0;
     }
     if (((int)(s->wish0.ll >> 36) & 1) && ((int)(s->wish2.ll >> 36) & 1)) {
@@ -5330,14 +5346,14 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
         handR = (((&motionKind[ICO_RAW(int, ((IntFloat *)&((struct GObj *)self)->dobj)->i, 0x4A0,
                                        GOBJ_SUB(self)->ctrl.motion)])
                       ->modeBits.w >>
-                  12) &
+                  8) &
                  0xF) != 0;
     }
 
     if (handL) {
         RequestChangeHandMode(
             self, 0, 1,
-            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 8) & 0xF]
+            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 12) & 0xF]
                 .mode,
             0, 0, 0);
     } else {
@@ -5346,7 +5362,7 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
     if (handR) {
         RequestChangeHandMode(
             self, 1, 1,
-            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 12) & 0xF]
+            motionIKEffKind[((&motionKind[GOBJ_SUB(self)->ctrl.motion])->modeBits.w >> 8) & 0xF]
                 .mode,
             0, 0, 0);
     } else {
@@ -5383,9 +5399,11 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
         float *tgt;
         int limit;
 
+        /* PC port: this disc's flags bit 7 (its own read) is host flags2 bit 7
+           (config/motion_bits.aug6.txt), as the European arm reads */
         if (self == boyGObj && s->actMode == 1 &&
             (((unsigned long long)(&motionKind[*(int *)((char *)&GOBJ_SUB(self)->ctrl.motion)])
-                  ->flags >>
+                  ->flags2 >>
               7) &
              1)) {
             limit = 100;
@@ -5472,7 +5490,9 @@ static void ACTGame_CommonLoop_aug6(GObj *self)
     }
     (GOBJ_ACT(self)->enemy->liftTimer)--;
 
-    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags >> 29) & 1) {
+    /* PC port: this disc's flags bit 29 (its own read) is host flags2 bit 0
+       (config/motion_bits.aug6.txt), as the European arm reads */
+    if (((&motionKind[GOBJ_SUB(self)->ctrl.motion])->flags2 & 1)) {
         s->msgBlockTimer = (60 - systemStatus[0] * 10) / systemStatus[1] / 3;
     }
 
@@ -6579,10 +6599,13 @@ static void ACTItemThrow(Act *sub, GObj *self)
     if (sub->heldItem.i == 0) {
         return;
     }
-    sceVu0ScaleVector(v, test_CURRENTORIENT(self),
-                      PAL_JPNKORCN(_ACTGame_GetParamF(9) + _ACTGame_GetParamF(9),
-                                   _ACTGame_GetParamF(PAL_JUN26(9, 8)) * 60.0f /
-                                       (float)((60 - systemStatus[0] * 10) / systemStatus[1])));
+    /* PC port: only the European disc doubles parameter 9; every other disc, the 2001
+       ones included, scales its own (the June 2001 demo's parameter 8) by the tick rate */
+    sceVu0ScaleVector(
+        v, test_CURRENTORIENT(self),
+        PAL_JPNKORNTSCAUG6JUN26CN(_ACTGame_GetParamF(9) + _ACTGame_GetParamF(9),
+                                  _ACTGame_GetParamF(PAL_JUN26(9, 8)) * 60.0f /
+                                      (float)((60 - systemStatus[0] * 10) / systemStatus[1])));
     kind = GetItemKind(sub->heldItem.p);
     if (ICO_JUN26 ? GOBJ_SUB(sub->heldItem.p)->modelId == 65 : (kind == 1 || kind == 6)) {
         debug_StdPrintfDummy("BOMB!!\n");
