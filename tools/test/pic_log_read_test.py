@@ -35,7 +35,7 @@ FACTS = [
     "  5 play                  200    16.7    16.7    16.7    50.0     50.0          4",
     "  6 scene                  60    33.4    33.4    33.4    33.4     33.4          0",
     "(on_gpu): 0 in 195, 1 in 4, 2 in 1; two or more in flight (on_gpu 1 or more): 5 of the 200 "
-    "measured; not measured in 60 (no submit thread)",
+    "measured; not measured in 60 (no submit thread, a read the backend could not answer, or not a picture)",
     "held (H) or left out (L), by rule: H step-miss 2, L late-skip 1",
     "pictures slower than 2x their stage's median interval: 4",
     "gpu_ms 45.0 (its stage's median 10.0, +35.0)",
