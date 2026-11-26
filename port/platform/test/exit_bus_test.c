@@ -83,14 +83,14 @@ static int fails;
 /* --- classify ------------------------------------------------------------------------- */
 
 static const char kMaps[] =
-    "00400000-00407000 r--p 00000000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
-    "00407000-00a5f000 r-xp 00007000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
-    "02069000-020da000 rw-p 01c69000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
+    "00400000-00407000 r--p 00000000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
+    "00407000-00a5f000 r-xp 00007000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
+    "02069000-020da000 rw-p 01c69000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
     "020da000-03590000 rw-p 00000000 00:00 0 \n"
-    "3f2a0000-3f2c0000 r-xp 00000000 00:3f 99 /tmp/.mount_ico-pcAbCdX/usr/bin/other.so\n"
-    "7fbaa7a00000-7fbaa7a35000 r--p 00000000 00:3f 13 /tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n"
+    "3f2a0000-3f2c0000 r-xp 00000000 00:3f 99 /tmp/.mount_ico-pcAbCdX/usr/bin/other.so\n" /* test-paths: ok (a maps fixture's text) */
+    "7fbaa7a00000-7fbaa7a35000 r--p 00000000 00:3f 13 /tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n" /* test-paths: ok (a maps fixture's text) */
     "7fbaa7a35000-7fbaa7ccd000 r-xp 00035000 00:3f 13 "
-    "/tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n"
+    "/tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n" /* test-paths: ok (a maps fixture's text) */
     "7fbab0000000-7fbab0200000 r-xp 00028000 103:02 4242 /usr/lib/libc.so.6\n"
     "7ffd10000000-7ffd10021000 rw-p 00000000 00:00 0                          [stack]\n"
     "7ffd10100000-7ffd10102000 r-xp 00000000 00:00 0                          [vdso]";
@@ -107,7 +107,9 @@ static const char kMapsDetached[] =
 
 static void classify_cases(void)
 {
-    static const char dir[] = "/tmp/.mount_ico-pcAbCd";
+    static const char dir[] = "/tmp/.mount_ico-pcAbCd"; /* test-paths: ok (a maps fixture's text) */
+    static const char dirSlash[] = "/tmp/.mount_ico-pcAbCd/"; /* test-paths: ok (the fixture's) */
+    static const char dirShort[] = "/tmp/.mount_ico-pc";      /* test-paths: ok (the fixture's) */
     static ExitBusRange t[EXIT_BUS_RANGES];
     ExitBusWhere w;
     char line[640];
@@ -151,10 +153,8 @@ static void classify_cases(void)
        '/'; one that only starts the same */
     CHECK(exit_bus_table_build(kMaps, len, "", NULL, t, EXIT_BUS_RANGES, NULL) == 0);
     CHECK(exit_bus_table_build(kMaps, len, "/run/elsewhere", dir, t, EXIT_BUS_RANGES, NULL) == 5);
-    CHECK(exit_bus_table_build(kMaps, len, "/tmp/.mount_ico-pcAbCd/", NULL, t, EXIT_BUS_RANGES,
-                               NULL) == 5);
-    CHECK(exit_bus_table_build(kMaps, len, "/tmp/.mount_ico-pc", NULL, t, EXIT_BUS_RANGES, NULL) ==
-          0);
+    CHECK(exit_bus_table_build(kMaps, len, dirSlash, NULL, t, EXIT_BUS_RANGES, NULL) == 5);
+    CHECK(exit_bus_table_build(kMaps, len, dirShort, NULL, t, EXIT_BUS_RANGES, NULL) == 0);
     CHECK(exit_bus_table_build(NULL, 0, dir, NULL, t, EXIT_BUS_RANGES, NULL) == 0);
     /* the cap: the rest counted, not noted */
     CHECK(exit_bus_table_build(kMaps, len, dir, NULL, t, 2, &dropped) == 2 && dropped == 3);
