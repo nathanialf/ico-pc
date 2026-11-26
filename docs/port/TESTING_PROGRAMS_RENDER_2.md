@@ -303,7 +303,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with it fails, the run without it passes and the compaction is refused, the pre-pass on with the
   compute record; under the phone's limits and Arm's vendor id (`ICO_VK_FAKE_LIMITS=mali
   ICO_VK_FAKE_VENDOR=0x13B5`, `ICO_VK_FAKE_NO_DYNAMIC=1`, synchronisation validation with the
-  submit-time checks) the Arm class (`ICO_RD_VU_COMPACT_ARM=1`) takes its own form: the record's
+  submit-time checks) the Arm class alone (`ICO_RD_VU_COMPACT_ARM=1`,
+  `_compact_mali_default`) is off by default (its define 0: its line names the class and the
+  define, no own test, nothing tried, no mark written); with its default taken as on
+  (`ICO_RD_VU_COMPACT_ARM=form`) it takes its own form: the record's
   frame without the copy, its own test passing (6 replays, 193536 triangles read back as written or
   as fillers where the GPU counted them, the pictures byte for byte, every stamp written), on after
   it, its mark `counting` with the tests' version; with the vertex stores the compaction is not applicable and the
@@ -675,6 +678,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   constant 127/255 in A and C caught: nothing in use, the mark `failed`; 127/255 in C alone: the
   plain class alone in use; every one-pass pipeline not made: A and C not checked, no verdict, the
   mark removed; the install's mark (`ICO_ONEPASS_BLOCK`): off, no check, the mark not written.
+- `rd_vuprepass_selftest_attempts_lost` (`rd_onepass.cmake`, the same program, script and fakes):
+  the device taken as lost before each attempt's start-up self-test (`ICO_RD_ATTEMPTS_FAKE_LOST=1`,
+  [PIPELINES.md](PIPELINES.md#why-the-mali-g52-is-off-by-default)): the zero-area cull, the
+  discard-free twins, the fast pixel build and the one-pass blend each skipped with `the graphics
+  device was lost before it (not its verdict: tried again at the next start)`, none tried, none of
+  their four marks written.
 - `rd_nodiscard_test.c` (`rd_nodiscard`; `rd_nodiscard.cmake`, CPU): the discard-free twins' pure
   part ([PIPELINES.md](PIPELINES.md#the-discard-free-twins)): the eligibility of a VU pass (a vu_ps
   or vu_texa_ps pass through its *_nodual build given its twin; every refusal reason and the order
