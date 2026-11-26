@@ -8937,7 +8937,9 @@ static inline int isRopeDownEndOnFloor_ntsc(GObj *self) /* derived name */
     ClipWork work;
     MotionDef *rec = &motionKind[GOBJ_SUB(self)->ctrl.motion];
 
-    if (rec->flags.word & 1) {
+    /* PC port: this disc's flags bit 0 (its own read) is host flags bit 4
+       (config/motion_bits.ntsc.txt), as the European arm reads */
+    if ((rec->flags.word >> 4) & 1) {
         GetSkeltonPosition(work.pt[0], self, 44);
         GetSkeltonPosition(work.pt[1], self, 51);
         work.pt[1][1] = work.pt[1][1] - 5.0f;
@@ -8954,7 +8956,9 @@ static inline int isRopeDownEndOnFloor_aug6jun26(GObj *self) /* derived name */
     ClipWork work;
     MotionDef *rec = &motionKind[GOBJ_SUB(self)->ctrl.motion];
 
-    if (rec->flags.word & 1) {
+    /* PC port: this disc's flags bit 0 (its own read) is host flags bit 4
+       (config/motion_bits.aug6.txt), as the European arm reads */
+    if ((rec->flags.word >> 4) & 1) {
         GetSkeltonPosition(work.pt[0], self, 0x2C);
         GetSkeltonPosition(work.pt[1], self, 0x33);
         work.pt[1][1] = work.pt[1][1] - 5.0f;
@@ -9965,7 +9969,9 @@ inline void actAfterFly(GObj *volatile self)
         return;
     }
     Act *s = GOBJ_ACT(self);
-    s->flags20.ll |= 0x200;
+    /* PC port: the US disc's brain restarts on bit 0 (subEnemyBrainMain_ntsc), the
+       European one on bit 9 */
+    s->flags20.ll |= PAL_NTSC(0x200, 1);
     SetEnemyFootPrintSwitch(self, 1);
     ResetFlyLimit(self);
 }

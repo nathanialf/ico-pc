@@ -444,6 +444,11 @@ if(Python3_FOUND)
     # (tools/check_region_literals.py, its allow list; no build, no game)
     add_test(NAME region_literals_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_region_literals.py")
     add_test(NAME region_literals_selftest COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/region_literals_test.py")
+    # the North American, August 2001 and June 2001 arms read their own disc's motion-record
+    # bits through the loader's moved positions, a landing shadow's brain restarts on the bit
+    # its disc's brain tests, and only the European disc doubles the throw speed
+    # (tools/test/disc_bit_reads_test.py; no build, no game)
+    add_test(NAME disc_bit_reads COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/disc_bit_reads_test.py")
     # the first read of a player's report (tools/report_read.py) over its
     # fixtures, a zip among them made in the build folder
     # (tools/test/report_read/, docs/port/REPORT_READING.md; no build, no game)
