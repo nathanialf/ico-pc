@@ -108,11 +108,31 @@ def run_case(name, args, work):
     return p.returncode, p.stdout, p.stderr
 
 
+def check_hands():
+    """the hand-over clause's fourth count (rd_submit_queue.c rd__sq_hand_text: only where some
+    were not known) summed apart, and the line without it read as before"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402 (the tool itself, its reader of the clause)
+    text = ("window: game thread: x; submit thread: y; the pictures on the GPU at each hand-over "
+            "to it: 0 in 1, 1 in 0, 2 in 0; 0 waited for the picture before's GPU end first, 0.0 "
+            "ms on average; 199 not known (a read of the pictures before that the backend could "
+            "not answer)\n"
+            "window: game thread: x; submit thread: y; the pictures on the GPU at each hand-over "
+            "to it: 0 in 3, 1 in 2, 2 in 0; 2 waited for the picture before's GPU end first, 4.0 "
+            "ms on average\n")
+    got = report_read.hand_counts(text)
+    want = (2, [4, 2, 0, 199], 2, 8.0)
+    if got != want:
+        print("report_read_test: hand_counts %r, want %r" % (got, want))
+        return 1
+    return 0
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = 0
+    bad = check_hands()
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

@@ -153,6 +153,8 @@ typedef struct Load {
     double seconds;
     uint64_t period; /* the step's period (0: NTSC's) */
     bool tile;       /* one picture on the GPU at a time (Arm's GPUs on Android) */
+    double hitchMs;  /* every hitchEvery-th closing step this long instead (0: none) */
+    unsigned hitchEvery;
 } Load;
 
 /* pace_timer_next's reads on the model (window_present.c's timer_plan,
@@ -290,7 +292,11 @@ static Run run_timer(const Load *L)
             waited = s_pic[(made - 1) % NPIC].readsEnd - t;
             t += waited;
         }
-        const uint64_t own = closes ? spread(L->closeMs, L->closeJ) : 200000ull;
+        const uint64_t own =
+            !closes ? 200000ull
+            : L->hitchMs > 0.0 && L->hitchEvery != 0u && (frame + 1u) % L->hitchEvery == 0u
+                ? (uint64_t)(L->hitchMs * 1e6)
+                : spread(L->closeMs, L->closeJ);
         t += own;
         if (closes) {
             frame++;
@@ -541,8 +547,8 @@ static void testInBetween(void)
             for (int mode = 0; mode < 2; mode++) {
                 for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
                     for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                        Load L = {4.0,       0.3,   k_c[j], 0.1, k_g[i],
-                                  mode == 1, false, 70.0,   P,   tile == 1};
+                        Load L = {4.0,   0.3,  k_c[j], 0.1,       k_g[i], mode == 1,
+                                  false, 70.0, P,      tile == 1, 0.0,    0u};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -599,7 +605,7 @@ static void testDeckWaterfall(void)
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
-        Load L = {5.0, 0.59, reads[i], 0.09, 14.7, false, true, 70.0, NTSC, false};
+        Load L = {5.0, 0.59, reads[i], 0.09, 14.7, false, true, 70.0, NTSC, false, 0.0, 0u};
         Run before, now;
 
         s_rng = 777u;
@@ -619,7 +625,7 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0, 0.59, 25.0, 0.09, 14.7, false, true, 70.0, NTSC, false};
+        Load L = {5.0, 0.59, 25.0, 0.09, 14.7, false, true, 70.0, NTSC, false, 0.0, 0u};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -869,6 +875,58 @@ static void testOriginalSpread(void)
     CHECK(r.fps >= 0.95 * 1000.0 / 54.0);
 }
 
+/* The two decisions of pace_timer_next the cells above never reach, each in
+   a cell where the rate falls without it (REVIEW-fixpass L3).  NTSC, reads
+   of 12 ms, a closing step of 4 ms but every other frame's closing step
+   long (a game hitch):
+   - the late skip: a 50 ms closing step every other frame, so the frame
+     after it starts a whole period late: its new frame left unpresented,
+     the game keeps its 29.97 frames a second with no lag dropped (without
+     the skip, presenting that frame starts its reads, the next closing step
+     waits for them, and the game falls behind: 24.5-27.2 a second, 40-85
+     resyncs in 40 s); Frame rate 60 and uncapped, a GPU of 9 and 20 ms;
+   - the present allowance: a 25 ms closing step every other frame at Frame
+     rate 60 with a 30 ms GPU: after the late step the in-betweens are held
+     below what it made, so the steps keep their periods (at most 1 % late,
+     none a period late; without it 60 of 1798 late, the latest 21 ms) */
+static void testHitch(void)
+{
+    static const double gs[] = {9.0, 20.0};
+
+    for (int mode = 0; mode < 2; mode++) {
+        for (unsigned i = 0; i < 2; i++) {
+            Load L = {4.0, 0.3, 12.0, 0.1, gs[i], mode == 1, false, 40.0, NTSC, false, 50.0, 2u};
+            char name[96];
+            Run r;
+
+            s_rng = 4242u;
+            r = run_timer(&L);
+            snprintf(name, sizeof name, "a 50 ms hitch every other frame, %s G %.0f",
+                     mode ? "uncapped" : "Frame rate 60", gs[i]);
+            printf("%s: %.1f a second, the game %.2f, %u resyncs\n", name, r.fps, r.gameFps,
+                   r.resyncs);
+            cell(r.gameFps > 29.97 * 0.995, "the game's rate (the late skip)", name);
+            cell(r.resyncs == 0, "no lag dropped (the late skip)", name);
+            /* every other new frame shown at least: 15 a second */
+            cell(r.fps >= 0.9 * 15.0, "the rate", name);
+        }
+    }
+    {
+        Load L = {4.0, 0.3, 12.0, 0.1, 30.0, false, false, 40.0, NTSC, false, 25.0, 2u};
+        const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
+        Run r;
+
+        s_rng = 4242u;
+        r = run_timer(&L);
+        printf("%s: %.1f a second, the game %.2f, %u of %u steps late, the latest %.1f ms\n", name,
+               r.fps, r.gameFps, r.misses, r.steps, r.lateMaxMs);
+        cell(r.misses * 100u <= r.steps && r.lateMaxMs < (double)NTSC / 1e6,
+             "the steps on time (the present allowance)", name);
+        cell(r.gameFps > 29.97 * 0.995, "the game's rate", name);
+        cell(r.fps >= 0.9 * 1000.0 / 33.4, "the rate", name);
+    }
+}
+
 int main(void)
 {
     testFramePlan();
@@ -876,6 +934,7 @@ int main(void)
     testInBetween();
     testOriginal();
     testOriginalSpread();
+    testHitch();
     if (fails) {
         printf("pace_rate_test: %d failures\n", fails);
         return 1;
