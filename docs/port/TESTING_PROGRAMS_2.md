@@ -309,7 +309,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   until the reader's end; with none set the next report has no such entry.
 - `pic_log_race_test.c` (`pic_log_race`): the per-picture ring read while a writer thread laps it
   (`port/platform/pic_log.h`: one writer, readers taking each row by its sequence number): the
-  table formatted 200 times beside the writer, every printed row's frame, triangles, draws, CPU and
+  table formatted beside the writer 200 times or until 20000 rows are printed (the threads
+  time-sliced on one CPU print most of the table each time), every printed row's frame, triangles, draws, CPU and
   GPU times those of its replay number (a row torn between two writes fails), some rows printed and
   some left out and counted; no sleep, the writer stopped by the reader or after 400 million rows.
   A reader without its recheck and a writer without its "being written" mark both fail it.

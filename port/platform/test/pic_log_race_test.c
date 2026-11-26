@@ -10,8 +10,12 @@
  * its frame, triangles, draws, CPU time and GPU time all k's, so a row torn
  * between two writes (a field of one lap, another of the next) fails.  At
  * least some rows printed and some left out and counted (the reader really
- * ran beside the writer).  Bounded: the writer stops when the reader is done
- * or after 400 million rows.  CPU only, no sleep.
+ * ran beside the writer).  Bounded: the reader stops after 200 passes or
+ * once it has printed 20000 rows, whichever comes first (with the two
+ * threads time-sliced on one CPU a pass prints most of the table, and 200
+ * such passes took 1.4 s of the writer's slices; beside a free CPU a pass
+ * prints a few rows and all 200 run), and the writer stops when the reader
+ * is done or after 400 million rows.  CPU only, no sleep.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -92,7 +96,7 @@ int main(void)
     /* the writer under way before the first read */
     while (__atomic_load_n(&s_wrote, __ATOMIC_ACQUIRE) < PIC_LOG_ROWS) {}
     int cReplay = -1, cFrame = -1, cTris = -1, cDraws = -1, cCpu = -1, cGpu = -1;
-    for (passes = 0; passes < 200u; passes++) {
+    for (passes = 0; passes < 200u && rows < 20000u; passes++) {
         const size_t len = pic_log_text(&s_log, text, sizeof(text));
         text[len < sizeof(text) ? len : sizeof(text) - 1] = '\0';
         for (char *line = text; *line != '\0';) {
