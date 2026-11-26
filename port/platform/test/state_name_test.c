@@ -48,6 +48,7 @@
 #include "code_hash.h"
 #include "state_legacy.h"
 #include "state_reloc.h"
+#include "state_frames.h"
 #include "state_syms.h"
 #include "state_xbuild.h"
 
@@ -3196,6 +3197,214 @@ static void test_page_place(void)
     printf("state_name: a page word two ADRPs made, two pages here: by where it is held\n");
 }
 
+/* A function pointer read as a return address (state_held.h): g_end ends
+   in a BL (of ico_diag_init), g_next follows it, and a fiber's control
+   page holds g_next outside its saved registers (minicoro's dealloc_cb,
+   slot_dealloc after ico_fiber_slot_restore).  B's g_end differs. */
+#define AC_END 0x4000u
+#define AC_REGS 8u        /* the saved registers' first word in the control page */
+static uint64_t s_ac[64]; /* the slot: control page (32 words), stack (32 words) */
+
+static void ac_code(Pg *g, int changed)
+{
+    put32le(g->mem + AC_END, changed ? 0xD503201Fu : 0xAA0103E0u); /* nop / mov x0, x1 */
+    put32le(g->mem + AC_END + 4, pf_bl(g->lo + AC_END + 4, g->lo + 0x1800));
+    put32le(g->mem + AC_END + 8, 0xD65F03C0u); /* g_next: ret */
+}
+
+/* the slot's words: g_next at control word 0, x19 VAR1's page, x30 a
+   return address in f_a, sp the stack's bottom; `stack_next` puts g_next in
+   the live stack too, `arena_in` a word inside g_end in the arena */
+static void ac_slot(const Pg *a, int stack_next)
+{
+    const uint64_t base = (uint64_t)(uintptr_t)s_ac;
+
+    memset(s_ac, 0, sizeof s_ac);
+    s_ac[0] = a->lo + AC_END + 8;
+    s_ac[AC_REGS + 0] = a->lo + PG_BSS;
+    s_ac[AC_REGS + 11] = a->lo + a->f_a + 8;
+    s_ac[AC_REGS + 12] = base + 256u;
+    s_ac[32] = a->lo + a->f_a + 8;
+    if (stack_next) {
+        s_ac[33] = a->lo + AC_END + 8;
+    }
+}
+
+/* split: the save of this version (the control page outside the saved
+   registers read as such); 0: the save before it (the whole page a frame's) */
+static void *ac_save(const Pg *a, int split, const uint64_t *arena, int na, size_t *n)
+{
+    IcoXbProc p;
+    IcoXbRefs *r;
+    IcoXbStats st;
+    void *sec = NULL;
+    const uint64_t base = (uint64_t)(uintptr_t)s_ac;
+
+    memset(&p, 0, sizeof p);
+    p.tab = a->tab;
+    pg_image(a, &p.image);
+    p.game_lo[1] = a->lo + a->bss;
+    p.game_hi[1] = p.game_lo[1] + PG_BSS_N;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    *n = 0;
+    r = ico_xb_begin(&p);
+    if (r == NULL) {
+        return NULL;
+    }
+    ico_xb_frames(r, 1);
+    ico_xb_where(r, "fiber slot 0's control page");
+    ico_xb_frames_outside(r, split);
+    ico_xb_scan(r, s_ac, AC_REGS * 8u, base, 1);
+    ico_xb_frames_outside(r, 0);
+    ico_xb_scan(r, s_ac + AC_REGS, ICO_FRAMES_CTX_WORDS * 8u, base + AC_REGS * 8u, 1);
+    ico_xb_frames_outside(r, split);
+    ico_xb_scan(r, s_ac + AC_REGS + ICO_FRAMES_CTX_WORDS,
+                (32u - AC_REGS - ICO_FRAMES_CTX_WORDS) * 8u,
+                base + (AC_REGS + ICO_FRAMES_CTX_WORDS) * 8u, 1);
+    ico_xb_frames_outside(r, 0);
+    ico_xb_where(r, "fiber slot 0's stack");
+    ico_xb_scan(r, s_ac + 32, 256u, base + 256u, 1);
+    ico_xb_frames(r, 0);
+    ico_xb_where(r, "the arena");
+    ico_xb_scan(r, arena, (size_t)na * 8u, (uint64_t)(uintptr_t)arena, 1);
+    CHECK(ico_xb_finish(r, &sec, n, &st) == 0, "ico_xb_finish (after-call)");
+    return sec;
+}
+
+/* bytes: the slot and the arena given as the state's saved bytes */
+static int ac_check(const void *sec, size_t n, const Pg *b, const Pg *a, int bytes,
+                    const uint64_t *arena, int na, IcoXbVerdict *v)
+{
+    IcoXbNow now;
+    IcoXbFiber f;
+    IcoXbRegion rg;
+
+    memset(&now, 0, sizeof now);
+    now.tab = b->tab;
+    pg_image(b, &now.image);
+    now.game_lo[1] = b->lo + b->bss;
+    now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+    now.old_game_lo[1] = a->lo + a->bss;
+    now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+    now.old_image_lo = 0x0000007400000000ull;
+    now.android = 1;
+    memset(&f, 0, sizeof f);
+    f.slot = 0;
+    f.slot_base = (uint64_t)(uintptr_t)s_ac;
+    f.ctrl = (const unsigned char *)s_ac;
+    f.ctrl_bytes = 256u;
+    f.regs_off = AC_REGS * 8u;
+    f.stack = (const unsigned char *)(s_ac + 32);
+    f.stack_off = 256u;
+    f.stack_bytes = 256u;
+    rg.name = "the arena";
+    rg.p = (const unsigned char *)arena;
+    rg.n = (size_t)na * 8u;
+    if (bytes) {
+        now.fibers = &f;
+        now.n_fibers = 1;
+        now.regions = &rg;
+        now.n_regions = 1;
+    }
+    return ico_xb_check(sec, n, &now, v);
+}
+
+static void test_after_call(void)
+{
+    static const char extra[] = "0000000000004000 T g_end\n0000000000004008 T g_next\n";
+    Pg a, b;
+    IcoXbVerdict v;
+    uint64_t arena[2];
+    void *sec;
+    size_t n = 0;
+    int k;
+
+    s_pg_extra = extra;
+    k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
+    if (k == 0) {
+        k = pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000);
+        if (k != 0) {
+            pg_free(&a);
+        }
+    }
+    s_pg_extra = NULL;
+    if (k != 0) {
+        return;
+    }
+    ac_code(&a, 0);
+    ac_code(&b, 1);
+    arena[0] = a.lo + 0x13000;
+    arena[1] = 0;
+
+    /* this version's save: g_next in the control page is a pointer, g_end
+       no position; B loads without reading the bytes */
+    ac_slot(&a, 0);
+    sec = ac_save(&a, 1, arena, 2, &n);
+    if (sec != NULL) {
+        k = ac_check(sec, n, &b, &a, 0, arena, 2, &v);
+        CHECK(k == ICO_XB_OK && !v.want_regions && v.not_held == 0,
+              "a function pointer in the control page names no position: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+    }
+    free(sec);
+
+    /* the save before it: g_end a position in the record */
+    sec = ac_save(&a, 0, arena, 2, &n);
+    if (sec != NULL) {
+        k = ac_check(sec, n, &b, &a, 0, arena, 2, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.why, "the function g_end changed") != NULL &&
+                  v.want_regions && v.want_fibers,
+              "an older record's g_end, the bytes not read: refused, asks for them: %d %s", k,
+              v.why);
+        ico_xb_verdict_free(&v);
+        k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
+        CHECK(k == ICO_XB_OK && v.not_held == 1 && strstr(v.not_held_txt, "g_end") != NULL &&
+                  strstr(v.not_held_txt, "fiber slot 0's control page at +0x0") != NULL,
+              "the bytes show g_next held only as a pointer: B loads: %d %s / %s", k, v.why,
+              v.not_held_txt);
+        ico_xb_verdict_free(&v);
+    }
+    free(sec);
+
+    /* the same with g_next in the live stack too: a return address after
+       g_end's last call, refused, the place named */
+    ac_slot(&a, 1);
+    sec = ac_save(&a, 0, arena, 2, &n);
+    if (sec != NULL) {
+        k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.held, "g_end: the state holds its end") != NULL &&
+                  strstr(v.held, "a return address after a call") != NULL &&
+                  strstr(v.held, "fiber slot 0's stack at sp+0x8 (a live word)") != NULL,
+              "g_next in the live stack: refused where it is held: %d %s / %s", k, v.why, v.held);
+        ico_xb_verdict_free(&v);
+    }
+    free(sec);
+    /* this version's save of it: still a position */
+    sec = ac_save(&a, 1, arena, 2, &n);
+    if (sec != NULL) {
+        k = ac_check(sec, n, &b, &a, 0, arena, 2, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.why, "the function g_end changed") != NULL,
+              "this version's save, g_next in the live stack: g_end a position: %d %s", k, v.why);
+        ico_xb_verdict_free(&v);
+    }
+    free(sec);
+
+    /* a word inside g_end in the arena: refused, the place named */
+    ac_slot(&a, 0);
+    arena[1] = a.lo + AC_END + 4;
+    sec = ac_save(&a, 0, arena, 2, &n);
+    if (sec != NULL) {
+        k = ac_check(sec, n, &b, &a, 1, arena, 2, &v);
+        CHECK(k == ICO_XB_CODE && strstr(v.held, "inside it (+0x4) in the arena at +0x8") != NULL,
+              "a word inside g_end: refused where it is held: %d %s / %s", k, v.why, v.held);
+        ico_xb_verdict_free(&v);
+    }
+    free(sec);
+    pg_free(&a);
+    pg_free(&b);
+}
+
 int main(void)
 {
     test_sections();
@@ -3215,5 +3424,6 @@ int main(void)
     test_page_split();
     test_page_place();
     test_page_cold();
+    test_after_call();
     return ico_check_summary("state_name");
 }

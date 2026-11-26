@@ -825,6 +825,7 @@ unchanged. Each distinct word is classed:
 | the word points | recorded as | a later build needs |
 | --- | --- | --- |
 | inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash |
+| on a fiber, at a unit's start right after a call (BL, BLR) that ends the unit before it, in its stack or saved registers (the return address of a call that does not return) | the unit before it; POSITION | as above |
 | at a unit's start (a function pointer) | the unit; START | the unit; the same hash too when its name is not unique |
 | into the game's data or bss range (the end included) | nothing: the range moves whole | the same layout hash |
 | into a registered block | the block (every block is recorded: name, size, flags, old address, offset in its packed section) | the block by name, with the same size and flags; every block of either build in the other |
@@ -835,6 +836,25 @@ unchanged. Each distinct word is classed:
 
 The start-up values are a copy of the game data range taken by a constructor in `state_host.c`,
 after the loader relocated the initialised pointers and before any game code.
+
+**A function pointer read as a return address** (`state_held.c`). A fiber's control page
+outside its saved registers holds minicoro's `func` and `dealloc_cb` (`fiber_main`,
+`slot_dealloc`), and each of those follows a function that ends in a call of
+`__stack_chk_fail` (`ico_fiber_create_host`, `ico_fiber_slot_restore`). The save reads that part
+of the page as such (`ico_xb_frames_outside`): its words are named as any, but never taken as
+a return address after a call. Earlier saves took them so, and named both functions as ones a
+paused thread sits in, so a change of either refused every such state. When a function that
+differs here is named as a position, the load reads the state's saved bytes (every region the
+save scans, and the fibers) and clears it when no word at any byte offset lies inside the
+function and its end word lies on the fibers only in a control page outside the saved
+registers (never in a live stack word or a saved register), logged as `state: N functions that
+differ here were named by its record as ones a paused thread may sit in, and its saved bytes
+show none can; the first, <function>: its end ... is held only in fiber slot N's control page
+at +0x..`. Any other finding keeps the refusal and says where the state holds the word: `state:
+the changed function <function>: the state holds its end (just past the call that ends it in the
+saving build: a return address after a call) in fiber slot N's stack at sp+0x.. (a live word)`,
+`... a word inside it (+0x..) in the arena at +0x..`, `... in fiber slot N's saved x30`, or `the
+state holds its start (a function pointer) in ...` for a start of a repeated name.
 
 **The windows.** A text is the bytes from the word to the first NUL inside its read-only range, none
 of them a control character but tab, newline, carriage return and escape: what C's string
@@ -1094,7 +1114,22 @@ release's states saved inside it would take their checkpoint for a change of the
 the game. A gap in the hash rules is fixed in both twins (the tables rebuilt). A game code change
 made on purpose with no source change (a compiler or flag change) is recorded in
 `port/state_legacy/code_changes.txt` (`changed <table> <function> <hash>`), as
-`layout.txt` records a layout change made on purpose. After each Android release, its
+`layout.txt` records a layout change made on purpose. The port's functions a paused game thread
+can sit in are gated too: those on the yield chain (they reach `ico_fiber_yield` by BL or B) that
+are reached by BL or B from a game function, from `_mco_main` or `fiber_main`, or from a function
+whose address the library takes (ADR, an ADRP and a later ADD, a dynamic relocation: a thread's
+entry, a callback) unless the next call after the taking is SDL's or `pthread_create` (a host
+thread's entry). The graph is of units, never of names: two statics of one name (the render
+code's `begin` and the game's) are two units. Linker thunks and erratum patch stubs are left
+out. One that differs fails the package (`FAIL the port's <function>`) unless
+`code_changes.txt` records it with its new hash: a port change is never explained by its source
+file, since the release's states paused inside it take their checkpoint whatever the reason.
+`port/state_legacy/not_positions.txt` lists the ones the graph reaches but no state can be saved
+inside, each with its proof (the only way it reaches the yield, and why no save is taken then:
+a state is saved at the host loop's quiescent point with the game paused past the title); the
+gate names them with the proof and does not compare them. A
+function that ends in a call right before one whose address the code takes (an older record
+may name it through a function pointer, above) is only noted when it differs. After each Android release, its
 `--record 3` table is added (the next release's gate compares with it, and its states compare
 through it if the rules change again).
 

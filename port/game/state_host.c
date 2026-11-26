@@ -913,17 +913,41 @@ static IcoStateBlocker blocker_of(int kind)
 /* a fiber's control page, less the bytes a restore rewrites (back_ctx: the
    resumer's registers, fiber.h ico_fiber_image_rewritten), which no load
    keeps and which would make the resumer's frames look like the fiber's */
-static void xb_scan_ctrl(IcoXbRefs *r, const IcoFiberImage *f)
+static void xb_scan_ctrl_part(IcoXbRefs *r, const IcoFiberImage *f, size_t lo, size_t hi,
+                              size_t regs, size_t regs_n)
 {
     const unsigned char *p = (const unsigned char *)f->ctrl;
-    size_t off, n;
+    /* the saved registers' words are a frame's; the rest of the page is
+       minicoro's and the scheduler's fields (ico_xb_frames_outside) */
+    const size_t r0 = regs < lo ? lo : regs, r1 = regs + regs_n;
+    const size_t cut[2] = {r0 < hi ? r0 : hi, r1 < r0 ? r0 : r1 < hi ? r1 : hi};
+
+    ico_xb_frames_outside(r, 1);
+    ico_xb_scan(r, p + lo, cut[0] - lo, f->slot_base + lo, 1);
+    ico_xb_frames_outside(r, 0);
+    ico_xb_scan(r, p + cut[0], cut[1] - cut[0], f->slot_base + cut[0], 1);
+    ico_xb_frames_outside(r, 1);
+    ico_xb_scan(r, p + cut[1], hi - cut[1], f->slot_base + cut[1], 1);
+    ico_xb_frames_outside(r, 0);
+}
+
+static void xb_scan_ctrl(IcoXbRefs *r, const IcoFiberImage *f)
+{
+    size_t off, n, regs;
 
     if (ico_fiber_image_rewritten(f, &off, &n) != 0 || off + n > f->ctrl_bytes) {
         ico_xb_scan(r, f->ctrl, f->ctrl_bytes, f->slot_base, 1);
         return;
     }
-    ico_xb_scan(r, p, off, f->slot_base, 1);
-    ico_xb_scan(r, p + off + n, f->ctrl_bytes - off - n, f->slot_base + off + n, 1);
+    if (ico_fiber_image_regs(f, &regs) != 0 || regs + ICO_FIBER_IMAGE_REGS_BYTES > f->ctrl_bytes) {
+        /* no register area known: the whole page is read as frames' (the
+           after-call rule then reads its function pointers too) */
+        xb_scan_ctrl_part(r, f, 0, off, 0, off);
+        xb_scan_ctrl_part(r, f, off + n, f->ctrl_bytes, off + n, f->ctrl_bytes - off - n);
+        return;
+    }
+    xb_scan_ctrl_part(r, f, 0, off, regs, ICO_FIBER_IMAGE_REGS_BYTES);
+    xb_scan_ctrl_part(r, f, off + n, f->ctrl_bytes, regs, ICO_FIBER_IMAGE_REGS_BYTES);
 }
 
 /* the words of n copied bytes that lay at `addr`, split at the stack
@@ -2631,19 +2655,47 @@ static void xb_log_extra(const IcoXbVerdict *v)
             "state: %u things block it, the first named in the slot's refusal line; the others: %s\n",
             v->blocked, v->more);
     }
+    if (v->held[0] != '\0') {
+        fprintf(stderr, "state: the changed function %s\n", v->held);
+    }
+    if (v->not_held > 0) {
+        fprintf(stderr,
+                "state: %u functions that differ here were named by its record as ones a paused "
+                "thread may sit in, and its saved bytes show none can; the first, %s\n",
+                v->not_held, v->not_held_txt);
+    }
 }
 
 /* ico_xb_check, and again with the fibers' saved bytes when the check
-   wants them (state_xbuild.h: a page word resolved by where it is held):
-   the Save states list reads a state's fibers only for such a state */
+   wants them (state_xbuild.h: a page word resolved by where it is held),
+   and with every saved region too when it wants those (state_held.h: a
+   function that differs here, named as one a word points inside): the
+   Save states list reads a state's bytes only for such a state */
 static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow *now,
                            IcoXbVerdict *v)
 {
     static IcoSchedImage img;
+
+    /* the regions the save scans (build_syms_locked), whole */
+    static const struct {
+        int sec;
+        const char *name;
+    } reg_secs[] = {{SEC_ARENA, "the arena"},
+                    {SEC_GDATA, "the game's data"},
+                    {SEC_GBSS, "the game's bss"},
+                    {SEC_REG, "the registered blocks"},
+                    {SEC_AUDIO, "the audio blocks"},
+                    {SEC_POBJ, "the model tables"},
+                    {SEC_SCHED, "the scheduler's table"},
+                    {SEC_FIBERS, "the fibers' section"}};
+
+    IcoXbRegion rg[sizeof reg_secs / sizeof reg_secs[0]];
+    size_t nrg = 0;
     IcoXbFiber *xf = NULL;
     Copy c;
     LoadCtx lc;
     int k = ico_xb_check(sec, n, now, v), i, ok = 1;
+    const int regions = v->want_regions;
 
     if (!v->want_fibers) {
         return k;
@@ -2652,9 +2704,23 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
     memset(&lc, 0, sizeof lc);
     lc.c = &c;
     lc.want = 1u << SEC_FIBERS | 1u << SEC_SCHED;
+    if (regions) {
+        lc.xb = 1;
+        for (i = 0; i < (int)(sizeof reg_secs / sizeof reg_secs[0]); i++) {
+            lc.want |= 1u << reg_secs[i].sec;
+        }
+    }
     if (ico_state_file_read(path, NULL, load_section, &lc) != ICO_STATE_OK || lc.bad ||
         parse_fibers(&c, &img) != 0) {
         ok = 0;
+    }
+    for (i = 0; ok && regions && i < (int)(sizeof reg_secs / sizeof reg_secs[0]); i++) {
+        if (c.p[reg_secs[i].sec] != NULL) {
+            rg[nrg].name = reg_secs[i].name;
+            rg[nrg].p = (const unsigned char *)c.p[reg_secs[i].sec];
+            rg[nrg].n = (size_t)c.n[reg_secs[i].sec];
+            nrg++;
+        }
     }
     if (ok) {
         xf = (IcoXbFiber *)calloc(img.n_fibers > 0 ? (size_t)img.n_fibers : 1u, sizeof *xf);
@@ -2680,15 +2746,22 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
         xf[i].stack_bytes = f->stack_bytes;
     }
     if (!ok) {
-        fprintf(stderr, "state: its fibers' saved bytes could not be read here, so its page words "
-                        "are not tried by where they are held\n");
+        fprintf(stderr,
+                "state: its %s could not be read here%s%s, so its page words are not tried by "
+                "where they are held%s\n",
+                regions ? "saved bytes" : "fibers' saved bytes", lc.why[0] != '\0' ? ": " : "",
+                lc.why, regions ? ", nor its code words by where it holds them" : "");
     } else {
         now->fibers = xf;
         now->n_fibers = (size_t)img.n_fibers;
+        now->regions = regions ? rg : NULL;
+        now->n_regions = regions ? nrg : 0;
         ico_xb_verdict_free(v);
         k = ico_xb_check(sec, n, now, v);
         now->fibers = NULL;
         now->n_fibers = 0;
+        now->regions = NULL;
+        now->n_regions = 0;
     }
     free(xf);
     copy_free(&c);

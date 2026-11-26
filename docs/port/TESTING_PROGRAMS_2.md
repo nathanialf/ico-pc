@@ -38,7 +38,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   another); the indirect caller is gated, the leaf is not; the new library holding an erratum
   843419 patch site where the release had the load passes, rules 2 telling the two apart and
   rules 3 not. A yielding static of one name in two places is gated by its ordinal (`gRep#1`
-  changed fails naming it, `gRep#0` not).
+  changed fails naming it, `gRep#0` not). A port wait a game function calls, which yields
+  (`pWait`): changed, it fails naming it (`FAIL the port's pWait`); recorded in
+  `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,
+  named with its proof. A port function ending in a call right before
+  one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
 
 - `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
   `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole
@@ -291,8 +295,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
-  owner's forward-bytes word of a state not Android's: not placed (`test_window_page`).
-
+  owner's forward-bytes word of a state not Android's: not placed (`test_window_page`). A
+  function pointer read as a return address (`test_after_call`): g_end ends in a BL, g_next
+  follows it and a fiber's control page holds g_next outside its saved registers, B's g_end
+  different. The save names no position and B loads; a save reading the whole page as a frame's
+  (as older saves did) names g_end a position: refused without the state's bytes (`want_regions`), loaded with them (`not_held`
+  1, the control page offset named); g_next in a live stack word too: refused, the place named
+  (`a return address after a call`, `sp+0x8`), and the save names it a position too;
+  a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`).
 - `dump_zip_test.c`, its scene ledger case (`dump_zip`): with a ledger text set
   (`ico_dump_zip_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) a capture's zip that
   takes the log holds `scene-ledger.txt` byte for byte beside it; one without the log holds
