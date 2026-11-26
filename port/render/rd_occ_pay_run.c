@@ -8,7 +8,7 @@
  * writes the 10 s block (rd_perf.c rd_perf_pop, rd_perf_backend_text), sums
  * the window and decides (rd__occ_pay_add, rd__occ_pay_block).  What
  * crosses a thread is an atomic: the play flag, the stage the test is left
- * out in, the test's forced decision and the report's counts. */
+ * out in and the test's forced decision. */
 #include "rd_occ_pay.h"
 
 #include <limits.h>
@@ -22,9 +22,6 @@
 static int s_play;                    /* __atomic: the game is in play (rd_occ_pay_play) */
 static int32_t s_outStage = NO_STAGE; /* __atomic: the stage the test is left out in */
 static int s_forced = -1;             /* __atomic: a test's decision (rd__occ_pay_set_forced) */
-/* __atomic: the report's words (rd__occ_pay_key_text): windows measured,
-   the changes, and whether it is left out now in s_outStage */
-static uint32_t s_keyMeasured, s_keyLeftOuts, s_keyBackOns;
 
 /* the window's thread's (rd_perf_pop, rd_perf_backend_text) */
 static RdOccPay s_pay;
@@ -109,9 +106,6 @@ void rd__occ_pay_block(char *out, size_t cap, size_t *at)
         snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
     }
     __atomic_store_n(&s_outStage, s_pay.on ? NO_STAGE : s_pay.stage, __ATOMIC_RELEASE);
-    __atomic_store_n(&s_keyMeasured, s_pay.measured, __ATOMIC_RELAXED);
-    __atomic_store_n(&s_keyLeftOuts, s_pay.leftOuts, __ATOMIC_RELAXED);
-    __atomic_store_n(&s_keyBackOns, s_pay.backOns, __ATOMIC_RELAXED);
     memset(&s_win, 0, sizeof(s_win));
     s_win.play = true;
     s_win.stage = -1;
@@ -119,26 +113,6 @@ void rd__occ_pay_block(char *out, size_t cap, size_t *at)
     if (out && at && *at < cap) {
         *at += rd_occ_pay_state_text(&s_pay, out + *at, cap - *at);
     }
-}
-
-const char *rd__occ_pay_key_text(void)
-{
-    static char s_text[160];
-    const uint32_t measured = __atomic_load_n(&s_keyMeasured, __ATOMIC_RELAXED);
-    if (measured == 0) {
-        return "";
-    }
-    const int32_t outStage = __atomic_load_n(&s_outStage, __ATOMIC_ACQUIRE);
-    char now[48] = "on";
-    if (outStage != NO_STAGE) {
-        snprintf(now, sizeof(now), "left out in stage %d", (int)outStage);
-    }
-    snprintf(s_text, sizeof(s_text),
-             " (the occlusion test measured in play over %u windows: left out %u, back on %u; "
-             "now %s)",
-             measured, __atomic_load_n(&s_keyLeftOuts, __ATOMIC_RELAXED),
-             __atomic_load_n(&s_keyBackOns, __ATOMIC_RELAXED), now);
-    return s_text;
 }
 
 const char *rd__occ_pay_last_line(void)
@@ -153,8 +127,5 @@ void rd__occ_pay_set_forced(int runs)
         s_made = false; /* every count forgotten */
         s_lastLine[0] = '\0';
         __atomic_store_n(&s_outStage, NO_STAGE, __ATOMIC_RELEASE);
-        __atomic_store_n(&s_keyMeasured, 0u, __ATOMIC_RELAXED);
-        __atomic_store_n(&s_keyLeftOuts, 0u, __ATOMIC_RELAXED);
-        __atomic_store_n(&s_keyBackOns, 0u, __ATOMIC_RELAXED);
     }
 }

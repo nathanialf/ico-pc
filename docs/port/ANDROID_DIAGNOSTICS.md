@@ -397,8 +397,8 @@ question it decides:
   and pre-pass, W of the render thread's walk); measured again in another stage or after 18 windows
   of play`, `rd: cull: the occlusion test back on in stage S: measured again it took ...: within 5
   times what it saves`, `rd: cull: the occlusion test back on: stage T is another stage (it was left
-  out in stage S), measured again`; the report's `cull full` adds `(the occlusion test measured in
-  play over N windows: left out L, back on B; now on)` or `now left out in stage S`. How to read
+  out in stage S), measured again` (or, for a window that went over another stage and back, `rd: cull: the occlusion test back on: the window went over another stage and back to stage S (it was left out there), measured again`) (the summary line, written as the window opens, says nothing of
+  it). How to read
   it: in a block whose state is `left out`, `(occlusion H)` is 0.00 and `O occluded` 0, and the
   render thread's CPU a picture on the window's replays line is lower by about the `C` of the
   blocks before; `G` and `W` are this device's own price of a list-0 draw. A stage that should keep

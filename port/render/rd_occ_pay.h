@@ -161,10 +161,6 @@ void rd__occ_pay_add(const struct RdPerfRecord *r);
 /* the block's end (rd_perf.c rd_perf_backend_text): the window closed, the
    decision taken (its line logged), the state's text at out + *at */
 void rd__occ_pay_block(char *out, size_t cap, size_t *at);
-/* the report's words for "cull full" (rd_core.c): "" when the rule never
-   measured a window, else " (the occlusion test measured in play over N
-   windows: left out L, back on B; now on)" or "now left out in stage S" */
-const char *rd__occ_pay_key_text(void);
 /* the last decision line logged ("" none since the start or the last
    rd__occ_pay_set_forced(-1)): the tests' */
 const char *rd__occ_pay_last_line(void);

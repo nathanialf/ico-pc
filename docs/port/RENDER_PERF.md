@@ -1112,9 +1112,8 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   list 0 and pre-pass, 0.0037 of the render thread's walk); measured again in another stage or
   after 18 windows of play`, `rd: cull: the occlusion test back on in stage S: measured again it
   took ...: within 5 times what it saves` and `rd: cull: the occlusion test back on: stage T is
-  another stage (it was left out in stage S), measured again`. The summary's `cull full` adds ` (the
-  occlusion test measured in play over N windows: left out L, back on B; now on)` (or `now left
-  out in stage S`) once a window was measured.
+  another stage (it was left out in stage S), measured again` (or, for a window that went over another stage and back, `rd: cull: the occlusion test back on: the window went over another stage and back to stage S (it was left out there), measured again`). The summary's `cull full` says
+  nothing of it: that line is written once, as the window opens, before any window is measured.
 - *The skin check.* `rd_replay_tool --skin-check` checks every skinned command of the dump
   through the skinned draws' bone-block check and prints `<dump>: skin check: ...`
   ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md#switches)).
