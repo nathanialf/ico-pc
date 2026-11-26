@@ -48,6 +48,7 @@
 # Skipped without the disc image and on a sanitizer build (save states are
 # off there by design, port/game/state_host.c).
 
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 set(_name "state_roundtrip_headless")
 if(MODE STREQUAL "settings")
     set(_name "state_roundtrip_headless_settings")

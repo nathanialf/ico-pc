@@ -7,6 +7,7 @@
 # split it).
 # -DTOOL=<rd_vuprepass_selftest_test> -DMODE=<on|off|notrun> [-DVARIANT=plain]
 # -DLINE=<regex> [-DEXTRA=<regex>] [-DNOT_=<regex>]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 execute_process(COMMAND "${TOOL}" "${MODE}" ${VARIANT} RESULT_VARIABLE rc OUTPUT_VARIABLE out
                 ERROR_VARIABLE err)
 message(STATUS "${out}")

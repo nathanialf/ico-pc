@@ -126,12 +126,19 @@ player asking, and a phone writes them in play. A 13 MB state each time is the c
 removes.
 
 After a crash, a hang or a lost graphics device, the crash report has the manifest and the inputs
-but no state. Its `status.txt` says that the state was not saved and why. A report always
-describes the anchor whose files it names (`IcoCapsuleSlot` in `capsule.h`): while a newer
-anchor's copy goes into the held buffers, the anchor before stays the one described, with its own
-set, cause, stage and tick, and its state reads `not saved: a newer anchor's copy was going into
-its memory when this report was made` (or `... its memory went to a newer anchor's copy, which
-failed` after a failed copy); the report moves to the new set only once the copy is done.
+but no state. Its `status.txt` says that the state was not saved and why. A report describes
+the anchor whose files it names (`IcoCapsuleSlot` in `capsule.h`): while a newer anchor's copy
+goes into the held buffers, the anchor before stays the one described, with its own set, cause,
+stage and tick, and its state reads `not saved: a newer anchor's copy was going into its memory
+when this report was made` (or `... its memory went to a newer anchor's copy, which failed` after
+a failed copy). Once the copy is done, the new anchor's state file is removed from its set and its
+manifest written there while the anchor before is still the one described; then the switch
+begins the new inputs file and moves the description to the new set. A report made during that
+switch (a crash on another thread, or a hang report while the inputs file is opened) cannot be
+sure its words and files are one anchor's, and its `status.txt` ends with `the pairing: not
+certain: a newer anchor was being taken when this report was made, so these words and these files
+may be of two anchors`. The report reads without a lock and never waits (the crash path), so this
+line is how it says so.
 
 ## The files
 

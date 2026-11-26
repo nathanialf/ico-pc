@@ -42,6 +42,7 @@
 # -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the fixture list>
 # -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 get_filename_component(_rc_here "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)
 include("${_rc_here}/rd_fixture_list_props.cmake")

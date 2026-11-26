@@ -29,6 +29,7 @@
 # -DTOOL=<rd_replay_tool> -DLIST=<list> [-DEXTRA=<a second list>]
 # -DOUT=<a folder the test may write>
 # [-DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<folder> -DFIXTURE_HELPERS=<file>]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_inputs.cmake")
 rd_vu_inputs("${LIST}" "${EXTRA}")
 set(dumps "${vuDumps}")

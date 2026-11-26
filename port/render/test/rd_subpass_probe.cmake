@@ -28,6 +28,7 @@
 # validation error); none prints a line of another mode's verdict.  No
 # device (77): SKIP.
 # -DTOOL=<rd_fog_selftest_test> -DFILE=<a verdict file path> -DMODE=<mode>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0054 NEW) # a quoted if() argument is a string, not a variable
 function(run sabotage dateSabotage out rcOut)
   set(envs "ICO_VK_SUBPASS_VERDICT=${FILE}")

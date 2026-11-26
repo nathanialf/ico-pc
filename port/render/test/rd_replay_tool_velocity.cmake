@@ -10,6 +10,7 @@
 #     VELOCITY; with it off nothing of it runs)
 # -DTOOL=<rd_replay_tool> -DDUMP=<rd_velocity_moving.rddump>
 # -DPIXEL=<rd_pixel_frame.rddump> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   message(STATUS "SKIP: ${DUMP}: no dump (rd_velocity found no device)")
   return()

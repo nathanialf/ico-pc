@@ -44,6 +44,7 @@
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DPY=<python3> -DDIFF=<png_level_diff.py>
 # -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(dumps "")
 set(failures 0)

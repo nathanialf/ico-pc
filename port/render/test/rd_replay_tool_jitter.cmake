@@ -17,6 +17,7 @@
 #         PNG, and says the same jitter line.
 #   Exit 77 (no device) skips the second half.
 # -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   message(STATUS "SKIP: ${DUMP}: no dump (rd_pixel skipped)")
   return()

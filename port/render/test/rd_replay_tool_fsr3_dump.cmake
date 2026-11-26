@@ -13,6 +13,7 @@
 #     "fp16 off (the port's default; [dev] fsr3_fp16 = on ...)"
 # 77 (SKIP) where FSR 3.1 cannot run, as rd_replay_tool_fsr3.
 # -DTOOL=<rd_replay_tool> -DDUMP=<rd_pixel_frame.rddump> -DOUT=<a folder>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${DUMP}")
   message(STATUS "SKIP: ${DUMP}: no dump")
   return()

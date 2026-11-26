@@ -14,6 +14,7 @@
 # WATCHDOG or CRASH block, and the run to its last tick with exit 0. Without
 # the disc image the test is skipped.
 
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT EXISTS "${ISO}")
     message("backend_switch_window: skipped (no disc image at ${ISO})")
     return()

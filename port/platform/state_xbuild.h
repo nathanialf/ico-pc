@@ -541,7 +541,7 @@ typedef struct IcoXbVerdict {
     size_t *fiber_n_mark;
     unsigned page_placed;                  /* the words */
     unsigned places;                       /* their places */
-    unsigned places_left;                  /* of them, left as they were (dead or never read) */
+    unsigned places_left;                  /* of them, left as they were (below frame 0's sp) */
     unsigned place_logged;                 /* of them, the registers' kept in plres */
     IcoXbPlaceRes plres[ICO_XB_PLACE_LOG]; /* the first resolved register places */
     unsigned place_refused;                /* page words refused by place too */

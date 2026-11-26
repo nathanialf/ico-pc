@@ -15,6 +15,7 @@
 # -DMANIFEST=<docs/native_frame_baseline.json> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
 # -DLIST=<the fixture list> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")

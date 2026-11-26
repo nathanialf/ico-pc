@@ -58,6 +58,7 @@ In reading order.
 | [TESTING_FIXTURES.md](TESTING_FIXTURES.md) | The committed test frames: what a fixture keeps and holds not, the patterns and rules, the generated geometry, declared properties, making one, the checks. |
 | [TESTING_PROGRAMS.md](TESTING_PROGRAMS.md) | Every test program by area: what it checks and its ctest names. |
 | [TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md) | Test programs, continued: cases added to programs listed there (another build's load counting its untranslated words by place). |
+| [TESTING_PROGRAMS_RHI.md](TESTING_PROGRAMS_RHI.md) | The graphics layer's test programs (the port/rhi/test section in its own file). |
 | [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md) | The renderer's test programs (the port/render/test section in its own file). |
 | [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) | The renderer's test programs, continued (the store plan to the glow light entries). |
 | [DIVERGENCES.md](DIVERGENCES.md) | Every known way the port's behaviour or output differs from the PS2 game. |

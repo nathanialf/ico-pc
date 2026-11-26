@@ -9,6 +9,7 @@
 # -DTEST=<rd_stream_audit_test> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<fixture list> -DOUT=<a folder the test may
 # write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 rd_fixture_list("${LIST}" names)
 set(dumps "")

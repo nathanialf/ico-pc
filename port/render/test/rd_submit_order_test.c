@@ -82,6 +82,7 @@ static unsigned s_waitCalls;     /* rhi_wait_value_ns calls */
 static unsigned s_presents;      /* rhi_present calls */
 static double s_presentAt[JOBS]; /* the clock at each */
 static bool s_fenceSync;         /* the backend cannot tell: reads -1, waits RHI_WAIT_NONE */
+static bool s_readFails;         /* the timeline sync, its counter read failing: reads -1 */
 static bool s_waitNone;          /* reads answered, the wait not made (RHI_WAIT_NONE at once) */
 static IcoCond *s_subC;          /* a submission made (the poster's wait for one) */
 static bool s_allPosted;         /* the poster has posted its last picture */
@@ -155,7 +156,7 @@ uint64_t rhi_last_submitted(void)
 
 int rhi_submitted_finished(uint64_t *value)
 {
-    if (s_fenceSync) {
+    if (s_fenceSync || s_readFails) {
         return -1;
     }
     ico_mutex_lock(s_m);
@@ -701,8 +702,10 @@ static void testNotKnown(void)
 {
     deviceStart(&k_devs[0]);
     s_fenceSync = true;
+    s_lim.progressRead = false;
     const Out o = run(17.0, false);
     s_fenceSync = false;
+    s_lim.progressRead = true;
     printf("the fence sync on the Mali-G52: clause%s, %.1f presents a second\n", o.clause, o.fps);
     /* the rule not in force there, said so; the order as before it: queued
        at the GPU's pace */
@@ -720,6 +723,25 @@ static void testNotKnown(void)
     CHECK(strstr(o.clause, "; 199 not known (a read of the pictures before that the backend "
                            "could not answer)") != NULL,
           "the words%s", o.clause);
+}
+
+/* the timeline sync whose read fails at the start (a lost device, the
+   counter's read): the rule not in force, and the line names the failed
+   read, not the fence sync (REVIEW-last L4) */
+static void testReadFailed(void)
+{
+    deviceStart(&k_devs[0]);
+    s_readFails = true;
+    const Out o = run(17.0, false);
+    s_readFails = false;
+    CHECK(lineWith("one picture on the GPU at a time not in force (the device table's row "
+                   "arm-android",
+                   "the GPU's progress could not be read at the start") != NULL &&
+              lineWith("one picture on the GPU at a time not in force", "the fence sync") == NULL &&
+              lineWith("one picture on the GPU at a time (the device table", NULL) == NULL,
+          "a failed read: the start line names it, not the fence sync");
+    CHECK(o.presents == JOBS && o.block.handWaits == 0, "presents %u, waits %u", o.presents,
+          o.block.handWaits);
 }
 
 /* a wait the backend does not make (RHI_WAIT_NONE at once, the reads
@@ -743,12 +765,14 @@ int main(void)
     s_subC = ico_cond_create();
     g_rd.hasDevice = true;
     s_lim.slotOverlap = true;
+    s_lim.progressRead = true;
     s_lim.singleThreadCommands = false;
     s_lim.tiler = true; /* every device here as a tile-based one: the rule is the table's alone */
     testRates();
     testOriginal();
     testPresentAlone();
     testNotKnown();
+    testReadFailed();
     testWaitNotMade();
     testGateStep();
     if (s_fail) {

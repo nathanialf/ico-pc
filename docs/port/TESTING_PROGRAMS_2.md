@@ -104,7 +104,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   same buffer and capacity while large enough, a new one for a larger section); the anchor a
   report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
   before described (its set, cause, stage, tick and its own state words), only a finished copy
-  moves the report to the new set, and a new anchor goes into the set not described (`capsule`).
+  moves the report to the new set, and a new anchor goes into the set not described; a report's
+  reads of the slot are one anchor's with no switch, not while a switch is under way, not when a
+  whole switch happened between their start and end, and are again after it (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
@@ -282,7 +284,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   refused by the analysis; the middle frame's outgoing word holding the page, whoever reads it
   or none (the reviews' counter-examples: frame 0, its tail callee or a later call reading it,
   frame 0 reaching it through its record's x29, through x10 or through x19, frame 0 running past
-  its last word, and the shapes where nothing reads it): refused with the stale-word line (`test_page_place`). A
+  its last word, and the shapes where nothing reads it): refused with the stale-word line; a
+  stale copy one word below frame 0's stack pointer: left as it was (the one place no frame
+  holds); the page exactly at frame 0's stack pointer, a local of a frame 0 that moves its stack
+  pointer before it saves its record: refused, its frame's word (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
@@ -304,7 +309,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   until the reader's end; with none set the next report has no such entry.
 - `pic_log_race_test.c` (`pic_log_race`): the per-picture ring read while a writer thread laps it
   (`port/platform/pic_log.h`: one writer, readers taking each row by its sequence number): the
-  table formatted 200 times beside the writer, every printed row's frame, triangles, draws, CPU and
+  table formatted beside the writer 200 times or until 20000 rows are printed (the threads
+  time-sliced on one CPU print most of the table each time), every printed row's frame, triangles, draws, CPU and
   GPU times those of its replay number (a row torn between two writes fails), some rows printed and
   some left out and counted; no sleep, the writer stopped by the reader or after 400 million rows.
   A reader without its recheck and a writer without its "being written" mark both fail it.
@@ -562,7 +568,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `0 in 200, 1 in 0, 2 in 0; 199 waited` on the Mali, `1 in 199` and no wait elsewhere, the
   pictures on the GPU, the start lines, present-alone under mailbox and FIFO. A backend that cannot
   tell (reads -1, `RHI_WAIT_NONE`): the rule said not in force at the start, the order and rate as
-  before it, `199 not known`; one that makes no wait: none counted. Of the review's eight mutations
+  before it, `199 not known`; a timeline sync whose read fails at the start: not in force, the
+  line naming the failed read and not the fence sync; one that makes no wait: none counted. Of the review's eight mutations
   of `rd_submit_thread.c`, six fail a rate cell (the rule on every device: 30; its wait on every
   device: 20; the rule off on Arm: 10; present-alone not cleared: the step's rate; the ahead order
   not held off: 5; a wait on the picture two before: 5); the two that change only a count (waited

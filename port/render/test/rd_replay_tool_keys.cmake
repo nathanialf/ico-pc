@@ -22,6 +22,7 @@
 #   - the union of the asked keys goes to ${OUT}/keys-<config>.txt, a line a key,
 #     sorted
 # -DTOOL=<rd_replay_tool> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT DEFINED ENV{ICO_DUMPS} OR "$ENV{ICO_DUMPS}" STREQUAL "")
   message(STATUS "SKIP: ICO_DUMPS is not set")
   return()

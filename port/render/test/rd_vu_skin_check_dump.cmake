@@ -13,6 +13,7 @@
 # declares it.  The skinned draws' weights and positions are generated
 # (half on two bones, rd_fixture.c genMesh), the poses kept, so the counts
 # in LINE are the fixture's: re-derived from its run, not the reporter's.
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 if(NOT FIXTURE_TOOL)
   message(FATAL_ERROR "-DFIXTURE_TOOL, -DFIXTURES, -DFIXTURE_HELPERS and -DLIST are needed")
 endif()

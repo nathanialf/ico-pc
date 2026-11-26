@@ -23,6 +23,7 @@
 #      end
 # No Vulkan device (77): SKIP.  No validation error in any run.
 # -DTOOL=<rhi_vk_test> -DFILE=<the verdict file, a path the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 cmake_policy(SET CMP0054 NEW) # a quoted if() argument is a string, not a variable
 function(run want out)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env "ICO_VK_SUBPASS_VERDICT=${FILE}"
