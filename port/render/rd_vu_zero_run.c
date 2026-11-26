@@ -48,6 +48,7 @@
 #include "rd_ab_run.h"
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_internal.h"
+#include "rd_shape.h"
 #include "rd_jitter.h"
 #include "rd_vu_record.h"
 #include "rd_vu_zero.h"
@@ -208,7 +209,6 @@ void rd__vu_zero_init(void)
     const char *ver = getenv("ICO_VU_ZERO_VERSION");
     snprintf(s_z.version, sizeof(s_z.version), "%.*s", 63,
              ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-    const char *block = getenv("ICO_VU_ZERO_BLOCK");
     s_z.held = false;
     s_z.forced = false;
     s_z.state = Z_HELD;
@@ -236,13 +236,6 @@ void rd__vu_zero_init(void)
     const long lost = row != NULL ? strtol(row, NULL, 10) : 0;
     if (s_runOff[0] != '\0') {
         setOff(s_runOff); /* said when it was turned off */
-    } else if (block != NULL && block[0] != '\0') {
-        /* the install's mark (port/platform/vu_zero_mark.h): a run of this
-           version ended while the cull was tried, or its self-test failed */
-        char why[320];
-        snprintf(why, sizeof(why), "on this install (%.280s)", block);
-        setOff(why);
-        rd__log("VU zero-area cull: off %s", s_z.why);
     } else if (env != NULL && strcmp(env, "0") == 0) {
         setOff("ICO_RD_VU_ZERO=0");
     } else if (lost > 0) {
@@ -356,7 +349,7 @@ bool rd__vu_zero_try_begin(void)
     s_z.variants++;
     if (!slot->id) {
         rd__log("VU zero-area cull: %s could not be made", kZeroNames[kind]);
-        (void)writeMark("failed", true); /* the device refused it: off for the version */
+        (void)writeMark("failed", true); /* the device refused it (a record) */
         return false;
     }
     s_z.madeKind = kind;
@@ -541,6 +534,7 @@ void rd__vu_zero_shared_given_up(void)
 void rd__vu_zero_draw(bool allowed, int why, uint32_t tris)
 {
     if (allowed) {
+        rd__shape_note(RD_SHAPE_ZERO); /* the optional paths' draw shapes (rd_shape.h) */
         add(&s_block.draws, &s_run.draws, 1u);
         add(&s_block.tris, &s_run.tris, tris);
     } else if (why >= 0 && why < RD_VU_ZERO_REASONS) {
@@ -775,7 +769,7 @@ void rd__vu_zero_verdict(bool pass, const char *why)
         snprintf(w, sizeof(w), "for the run (its self-test: %.150s)", why);
         setRunOff(w);
         if (s_z.tried) {
-            (void)writeMark("failed", true); /* the install's: off until the version changes */
+            (void)writeMark("failed", true); /* the install's record (never read to decide) */
         }
         zeroRelease();
     }

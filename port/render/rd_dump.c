@@ -152,6 +152,7 @@
 #include "rd_loss_keep.h"
 #include "rd_loss_keep_block.h"
 #include "rd_loss_pick.h"
+#include "rd_loss_test.h" /* rd__dump_frame_copy */
 #include "rd_passring.h"
 #include "rd_dump_mem.h"
 #include "rd_tex.h"
@@ -666,6 +667,13 @@ static RdDumpInto dumpFrameInto(const RdFrame *f, void *block, size_t cap, size_
     }
     *len = out.len;
     return RD_DUMP_INTO_OK;
+}
+
+/* a start-up check's frame copied for the loss dump (rd_loss_test.h): the
+   loss keep's reads-only mode, one allocation of at most max bytes */
+bool rd__dump_frame_copy(const RdFrame *f, size_t max, void **buf, size_t *len, bool *big)
+{
+    return dumpFrameMemMax(f, buf, len, max, big, true, NULL);
 }
 
 static bool dumpFrameMem(const RdFrame *f, void **outBuf, size_t *outLen)

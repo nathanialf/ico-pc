@@ -1,0 +1,45 @@
+ico_pc: start: the log is open; next the settings, the game data and the window
+ico_pc: started 2026-11-24 20:21:07 in /games/ico
+ico_pc: AppImage /games/ico/ico-pc-linux-x86_64.AppImage; program folder /games/ico; a restart starts the AppImage again
+ico_pc: version v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+ico_pc: disc SCUS-97113 (the North American disc), by the only game data there; game data in two folders: SCUS-97113
+ico_pc: playing SCUS-97113 (the North American disc), boot file SCUS_971.13
+ico_pc: the previous run ended: it crashed (signal 7) (the system keeps no exit record (Android 11 and later only)); it was at play: stage 19, Main tick 233358 (since 7757.1 s), 7790.4 s after its start at its last write
+ico_pc: the previous run: version: v0.11.14 (commit v0.11.13-42-g0aaa7ac704)
+ico_pc: the previous run: pid: 1005
+ico_pc: the previous run: phase: play: stage 19, Main tick 233358 (since 7757.1 s)
+ico_pc: the previous run: end: crash (signal 7)
+window: Graphics API vulkan (automatic)
+video: Custom preset: resolution window, aspect 16:10, texture filter anisotropic, full height, framerate 60, motion blur original, glow smooth
+window: display refresh: 89.89 Hz, 1280x800 "gamescope 7"" (run time 0.0 s, 0 changes this run)
+rhi_vk: AMD Custom GPU 0932 (RADV VANGOGH) (Vulkan 1.4.350; device 1002:1435; driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel); index values up to 4294967295
+rd: VU index compaction: off (not this device's class)
+rd: VU pre-pass: on (self-test: prelit, lit, skin, the tick cameras and particles byte for byte over 4 replays in both frame slots) on SCENE 512x512
+rd: VU zero-area cull: off, 0 modules of it made, 0 of its pipelines alive
+ico_pc: summary: version v0.11.14 (commit v0.11.13-42-g0aaa7ac704); Linux x64; GPU AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0-devel (git-5c65d4fc31), version 26.1.99, Mesa 26.2.0-devel); Vulkan; Custom preset, resolution window, aspect 16:10, framerate 60; window mode borderless; blend fixed-function (self-test: fixed-function ok 1)
+ico_pc: heartbeat 821.5 s | vsync 49200, tick 24600, stage 22 (sys5 0 sys6 0 sys7 463 sys8 463), fade 0, mpeg 0/0
+window: 601 presents, 0 movie presents and 300 game frames (300 frame numbers) in 10.0 s: 60.0 presented fps, 30.0 game fps; 600 vsyncs (59.9 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, climbs refused 0); GPU span 12.0 ms (the median of the last 8 timed replays); framerate 60, present mailbox (images: 4, in use 0), display 89.89 Hz (0.668 presents a refresh), window 1280x800; step late max 10.9 ms
+window: perf scene: stage 22 play (st02a (WATERFALL)), 601 pictures (0 keep frames): 60.0 of 89.9 fps (the game 30.0 of 30.0), bound by waits elsewhere; the GPU's work 12.1 ms a picture of the 16.6 ms between presents (73 %); the render thread's own CPU 6.6 ms (walk 2.0, uploads 1.6, binds 0.1, interpolation 2.1), its waits for the GPU 0.1 ms; the game step's CPU 3.0 ms of its 33.3 ms tick
+window: perf ranked: stage 22 play (st02a (WATERFALL)): 60.0 of 89.9 fps (the game 30.0 of 30.0), bound by waits elsewhere (the GPU's work 12.1 ms; the render thread's CPU 6.6 ms, the game step's 3.0 ms, of the 16.6 ms between presents): 1. list 3 4.0 ms measured
+window: pictures a second: 22: 60 60 60 60 60 60 60 60 60 60
+window: 601 replays: CPU 6.58 ms (max 12.00): interp 2.06, wait 0.01, acquire 0.13, upload 1.57, walk 1.99, bind 0.04, submit 0.17, present 0.55, readback 0.00 (fence waits 0.00; the CPU adds the submit thread's submit and present in 601 of 601 replays); longest: wait 0.0, acquire 0.2, upload 5.5, walk 8.3, bind 0.1, submit 0.3, present 1.0; GPU 12.07 ms (max 14.00): uploads 0.02, lists 0-10 11.00, 11-12 0.60, display wait 0.01, present 0.11; simulation step 2.90 ms (max 27.30)
+window: worst second of the block: 60 pictures for 30 game frames (2.00 a tick; 100 % of the 60.0 a second in force; 10 whole seconds judged), from 0.0 s into the block
+ico_pc: heartbeat 831.5 s | vsync 49800, tick 24900, stage 22 (sys5 0 sys6 0 sys7 463 sys8 463), fade 0, mpeg 0/0
+window: disc: 1 reads (1792 KB), 0 from read-ahead; the game thread never waited; 0 late steps excused by disc waits
+window: 425 presents, 0 movie presents and 300 game frames (300 frame numbers) in 10.0 s: 42.5 presented fps, 30.0 game fps; 600 vsyncs (59.9 Hz simulated), 0 resyncs dropping 0 ms; skipped 0 presents (late 0, slow 0); presents paced to 1.2 a step (lowest not held, 209 refused, 0 drops, 0 climbs, climbs refused 0); GPU span 14.4 ms (the median of the last 8 timed replays); framerate 60, present mailbox (images: 4, in use 0), display 89.89 Hz (0.473 presents a refresh), window 1280x800; step late max 10.0 ms
+window: perf scene: stage 22 play (st02a (WATERFALL)), 426 pictures (0 keep frames): 42.5 of 89.9 fps (the game 30.0 of 30.0), bound by waits elsewhere; the GPU's work 15.8 ms a picture of the 23.6 ms between presents (67 %); the render thread's own CPU 16.6 ms (walk 5.1, uploads 4.5, binds 0.1, interpolation 6.9), its waits for the GPU 0.3 ms; the game step's CPU 3.1 ms of its 33.3 ms tick
+window: perf ranked: stage 22 play (st02a (WATERFALL)): 42.5 of 89.9 fps (the game 30.0 of 30.0), bound by waits elsewhere (the GPU's work 15.8 ms; the GPU idle 7.7 ms a picture before its work; the render thread's CPU 16.6 ms, the game step's 3.1 ms, of the 23.6 ms between presents): 1. the GPU idle before a picture's work 7.7 ms measured a picture (idle before 426 of 426)
+window: pictures a second: 22: 43 39 43 40 39 43 41 40 41 56 (and 1 in the block's last 0.0 s)
+window: 426 replays: CPU 17.42 ms (max 20.87): interp 6.90, wait 0.01, acquire 0.13, upload 4.46, walk 5.12, bind 0.07, submit 0.17, present 0.55, readback 0.00 (fence waits 0.34; the CPU adds the submit thread's submit and present in 426 of 426 replays); longest: wait 0.0, acquire 0.6, upload 5.6, walk 6.2, bind 0.2, submit 0.4, present 0.9; GPU 15.83 ms (max 17.54): uploads 0.18, lists 0-10 14.10, 11-12 0.60, display wait 0.01, present 0.11; simulation step 3.10 ms (max 10.00)
+window: worst second of the block: 39 pictures for 29 game frames (1.34 a tick; 65 % of the 60.0 a second in force; 10 whole seconds judged), from 4.0 s into the block; the step rule held 39 of 74 further pictures asked
+ico_pc: heartbeat 9200.0 s | vsync 551000, tick 275500, stage 1 (sys5 0 sys6 0 sys7 238 sys8 238), fade 0, mpeg 0/0
+window: performance profile (the run's end, 2 scenes, profile 1 of the run):
+window: performance profile: stage 22 play (st02a (WATERFALL)): 2 blocks (20 s, 1027 pictures); a picture's GPU work median 14.0 ms, worst 16 ms; presented fps median 51.3, lowest block 42.5, of 89.9
+audio: SDL output closed (on the device's clock: 10262 callbacks, 4903741 frames, 0 callbacks late)
+rd: submit thread: ended (6114 pictures ended, submitted and presented there in all)
+rhi_vk: pipeline cache unchanged, not written (673272 bytes in pipelines-d1fe8337c955b984.vkcache)
+ico_pc: ======================================================================
+ico_pc: CRASH: SIGBUS (0x7) at 0x7fd32cbb02c0
+ico_pc: the last step: window: start: up in 1.0 s; the game runs
+ico_pc: the faulting access: reading address 0x7fd32cbb02c0
+ico_pc: game thread then: #0 host loop

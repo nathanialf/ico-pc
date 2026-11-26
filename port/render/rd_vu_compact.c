@@ -16,6 +16,8 @@
 #include "rd_vu_rec_early.h"   /* rd__vu_rec_release */
 #include "rd_vu_record.h"
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
+#include "rd_passring.h"      /* rd__passring_replay_now: the fillers' replay */
+#include "rd_shape.h"         /* the draw shapes' fillers */
 
 /* ------------------------------------------------------------ the plan */
 
@@ -368,13 +370,11 @@ static struct {
     uint32_t ownShift;     /* the lists' first value moved in the test's replays */
     int ownArm;            /* the replay whose lists are copied next (-1 none) */
     RdVuCmpOwnCopy own[RD_VU_CMP_OWN_REPLAYS];
-    bool markBlocked;     /* ICO_COMPACT_BLOCK: kept off on this install */
-    char markPath[1024];  /* ICO_COMPACT_MARK: the platform's mark file, "" none */
-    char version[64];     /* ICO_COMPACT_VERSION */
-    char blockWords[320]; /* ICO_COMPACT_BLOCK's words */
-    uint32_t pictures;    /* pictures with it and every stamp written since its test */
-    bool markedOn;        /* "on" written */
-    bool held;            /* rd__vu_compact_hold: the rate card's frames */
+    char markPath[1024]; /* ICO_COMPACT_MARK: the platform's mark file, "" none */
+    char version[64];    /* ICO_COMPACT_VERSION */
+    uint32_t pictures;   /* pictures with it and every stamp written since its test */
+    bool markedOn;       /* "on" written */
+    bool held;           /* rd__vu_compact_hold: the rate card's frames */
     RhiShader cs;
     RhiPipeline pipe;
     /* the counts' readback, a buffer a frame slot (grown by powers of
@@ -382,6 +382,11 @@ static struct {
     RhiBuffer rb[RHI_FRAMES_IN_FLIGHT];
     uint64_t rbBytes[RHI_FRAMES_IN_FLIGHT];
     uint32_t rbTexels[RHI_FRAMES_IN_FLIGHT];
+    /* the draw shape audit's fillers (rd_shape.h): each planned call's
+       workgroups at the slot's copy, in plan order, and the replay */
+    uint32_t *rbGroups[RHI_FRAMES_IN_FLIGHT];
+    uint32_t rbCalls[RHI_FRAMES_IN_FLIGHT], rbGroupsCap[RHI_FRAMES_IN_FLIGHT];
+    uint32_t rbReplay[RHI_FRAMES_IN_FLIGHT];
     /* the plan */
     RdVuCmpPlan plan;
     RdVuCmpCall *calls;
@@ -449,6 +454,10 @@ static void freeObjects(void)
         s_cmp.rb[i] = (RhiBuffer){0};
         s_cmp.rbBytes[i] = 0;
         s_cmp.rbTexels[i] = 0;
+        free(s_cmp.rbGroups[i]);
+        s_cmp.rbGroups[i] = NULL;
+        s_cmp.rbGroupsCap[i] = 0;
+        s_cmp.rbCalls[i] = 0;
     }
     rd__vu_cmp_own_free();
 }
@@ -556,10 +565,6 @@ void rd__vu_compact_init(const RhiLimits *lim)
         const char *ver = getenv("ICO_COMPACT_VERSION");
         snprintf(s_cmp.version, sizeof s_cmp.version, "%.*s", 63,
                  ver != NULL && strchr(ver, '\n') == NULL ? ver : "");
-        const char *block = getenv("ICO_COMPACT_BLOCK");
-        s_cmp.markBlocked = block != NULL && block[0] != '\0';
-        snprintf(s_cmp.blockWords, sizeof s_cmp.blockWords, "%.300s",
-                 s_cmp.markBlocked ? block : "");
         s_cmp.pictures = 0;
         s_cmp.markedOn = false;
     }
@@ -577,16 +582,9 @@ void rd__vu_compact_init(const RhiLimits *lim)
                                   dxtDefault(), armDefault()) != 0;
     s_cmp.plane = false;
     /* the Mali-G52's form (rd_vu_compact.h): the lists written by the CPU
-       first, tried by its own start-up test; kept off on this install by
-       its mark after a bad end while it was tried or on */
+       first, tried by its own start-up test (its mark is a record of the
+       run, never read to decide: compact_mark.h) */
     s_cmp.cpuLists = s_cmp.on && s_cmp.cls == ICO_ATT_CMP_G52;
-    if (s_cmp.cpuLists && s_cmp.markBlocked) {
-        s_cmp.on = false;
-        s_cmp.cpuLists = false;
-        s_cmp.selftest = ICO_ATT_CMP_ST_MARKED;
-        s_cmp.runs = decide();
-        rd__log("VU index compaction: off on this install (%s)", s_cmp.blockWords);
-    }
     if (s_cmp.on) {
         /* group 0 FrameCB and group 1's store layout, as the record's
            compute builds (rd_pipeline.c) */
@@ -714,7 +712,7 @@ void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, ui
     s_cmp.cpuLists = false;
     rd__log("VU index compaction: off for the run (%s, the sign of v0.11.6's black pictures on the "
             "Mali-G52, with it on): the next picture without it, every draw on its own index "
-            "list; its mark says failed (off on this install until the version changes)",
+            "list; its mark says failed (a record for the report: the next start tries it again)",
             s_cmp.why);
 }
 
@@ -885,6 +883,14 @@ static void slotRead(uint32_t slot)
     RdVuCmpCounts d;
     memset(&d, 0, sizeof(d));
     rd_vu_cmp_counts_add(&d, m, n);
+    if (s_cmp.rbCalls[slot] > 0u) {
+        /* the planned draws of fillers alone, from the same texels */
+        uint32_t read = 0;
+        const uint32_t all =
+            rd_shape_cmp_fillers(m, n, s_cmp.rbGroups[slot], s_cmp.rbCalls[slot], &read);
+        rd__shape_cmp_fillers(s_cmp.rbReplay[slot], read, all);
+        s_cmp.rbCalls[slot] = 0;
+    }
     rhi_unmap_buffer(s_cmp.rb[slot]);
     const uint64_t left = rd_vu_cmp_left_out(&d);
     s_cmp.lastLeftOut = left > UINT32_MAX ? UINT32_MAX : (uint32_t)left;
@@ -938,6 +944,24 @@ void rd__vu_compact_readback(RhiCommandList cl, uint32_t slot, RhiBuffer rec, ui
     }
     rhi_cmd_copy_buffer(cl, rec, off, s_cmp.rb[slot], 0, bytes);
     s_cmp.rbTexels[slot] = texels;
+    /* each planned call's workgroups, for the fillers at the read (CPU
+       only: the plan's counts) */
+    s_cmp.rbCalls[slot] = 0;
+    if (s_cmp.plan.calls > s_cmp.rbGroupsCap[slot]) {
+        uint32_t *g = realloc(s_cmp.rbGroups[slot], (size_t)s_cmp.plan.calls * sizeof(*g));
+        if (g != NULL) {
+            s_cmp.rbGroups[slot] = g;
+            s_cmp.rbGroupsCap[slot] = s_cmp.plan.calls;
+        }
+    }
+    if (s_cmp.plan.calls <= s_cmp.rbGroupsCap[slot]) {
+        for (uint32_t i = 0; i < s_cmp.plan.calls; i++) {
+            s_cmp.rbGroups[slot][i] =
+                (s_cmp.calls[i].count / 3u + RD_VU_CMP_GROUP - 1u) / RD_VU_CMP_GROUP;
+        }
+        s_cmp.rbCalls[slot] = s_cmp.plan.calls;
+        s_cmp.rbReplay[slot] = rd__passring_replay_now();
+    }
     s_cmp.ever = true;
 }
 

@@ -78,6 +78,12 @@ void rd__passring_frame(uint32_t replay, uint32_t frame, int keep);
 void rd__passring_list(int list);
 /* the list rd__passring_list last named in this replay, -1 none */
 int rd__passring_list_now(void);
+/* the replay rd__passring_frame last began (its counter and frame number,
+ * 0 none) and the newest entry's sequence number (0 none): the draw shape
+ * audit's keys (rd_shape.h) */
+uint32_t rd__passring_replay_now(void);
+uint32_t rd__passring_frame_now(void);
+uint64_t rd__passring_seq_now(void);
 /* an entry; the marker returned is its sequence number as a pointer (what
  * rhi_cmd_checkpoint is given) */
 const void *rd__passring_push(RdPassKind kind, uint32_t color, uint32_t cw, uint32_t ch,

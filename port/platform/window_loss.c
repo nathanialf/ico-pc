@@ -13,13 +13,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __ANDROID__
+#include <unistd.h> /* getpid: the app's own system log lines */
+#endif
 #include "diag_host.h"
 #include "dump_zip.h"
 #include "host_config.h"
 #include "host_fs.h"
 #include "rd.h"
 #include "rd_loss_pick.h" /* RdLossHow: which picks are guesses */
+#include "rd_loss_test.h" /* the start-up checks' frame copies */
+#include "rd_shape.h"     /* the optional paths' draw shapes */
 #include "rhi.h"
+#include "system_log.h" /* the app's own system log lines (Android) */
 
 /* the overlap step's rounds of the two frames (rd.h rd_loss_overlap): eight
    replays, a few seconds at the most on a phone */
@@ -143,6 +149,89 @@ bool window_bisect_overlap(const char *zip, const char *dump, const RdLossBisect
     return ran;
 }
 
+/* the start-up checks' copies held at the loss, in one line (rd_loss_test.h) */
+static void loss_test_line(const RdLossTestInfo *ti)
+{
+    if (ti->held == 0) {
+        fprintf(stderr, "window: loss dump: start-up check copies: none held (%u made%s)\n",
+                (unsigned)ti->made, ti->freed ? ", all freed as play went on" : "");
+        return;
+    }
+    char list[480] = "";
+    size_t at = 0;
+    for (int i = 0; i < ti->held && at < sizeof(list); i++) {
+        const int n = snprintf(list + at, sizeof(list) - at, "%sreplay %u (%s%s, %u KB)",
+                               i ? ", " : "", (unsigned)ti->replay[i],
+                               ti->test[i] ? ti->test[i] : "another check of the renderer's",
+                               ti->test[i] ? " start-up test" : "", (unsigned)ti->kb[i]);
+        at += n > 0 ? (size_t)n : 0u;
+    }
+    const char *how = ti->how == RD_LOSS_TEST_HOW_WAIT   ? "the submission whose wait failed"
+                      : ti->how == RD_LOSS_TEST_HOW_OPEN ? "the first submission not seen finished"
+                                                         : "the newest copy: a guess, the backend "
+                                                           "names no submission";
+    if (ti->pick >= 0) {
+        fprintf(stderr,
+                "window: loss dump: start-up check copies: %d held, oldest first: %s; the lost "
+                "one is replay %u (%s)\n",
+                ti->held, list, (unsigned)ti->replay[ti->pick], how);
+    } else {
+        fprintf(stderr,
+                "window: loss dump: start-up check copies: %d held, oldest first: %s; none is "
+                "the submission the backend names\n",
+                ti->held, list);
+    }
+}
+
+/* the files beside the game's frames, written loose into paths (at most
+   cap; their count): the start-up checks' copies when copies (as
+   loss-<stamp>-check-r<replay>.rdtest: the next start's bisect replays
+   only .rddump entries) and, on Android, the app's own system log lines
+   (loss-<stamp>-system-log.txt, system_log.h) */
+static int loss_extras(const char *logs, const char *stamp, const RdLossTestInfo *ti, bool copies,
+                       char (*paths)[ICO_PATH_MAX + 64], int cap)
+{
+    int n = 0;
+    for (int i = 0; copies && i < ti->held && n < cap; i++) {
+        snprintf(paths[n], sizeof(paths[n]), "%s/loss-%s-check-r%u.rdtest", logs, stamp,
+                 (unsigned)ti->replay[i]);
+        fprintf(stderr, "window: loss dump: writing the start-up check copy of replay %u to %s\n",
+                (unsigned)ti->replay[i], paths[n]);
+        ico_host_log_flush();
+        if (rd_loss_test_write(i, paths[n])) {
+            n++;
+        } else {
+            fprintf(stderr, "window: loss dump: the copy of replay %u was not written\n",
+                    (unsigned)ti->replay[i]);
+            ico_remove(paths[n]);
+        }
+    }
+#ifdef __ANDROID__
+    if (n < cap) {
+        char why[240];
+        IcoSyslogCopy c;
+        snprintf(paths[n], sizeof(paths[n]), "%s/loss-%s-system-log.txt", logs, stamp);
+        ico_host_log_flush();
+        if (ico_system_log_save(paths[n], (long)getpid(), &c, why, sizeof(why)) == 0) {
+            fprintf(stderr,
+                    "window: loss dump: the app's own system log lines: %u lines, %u KB (%u KB "
+                    "older left out) in %.0f ms, to %s\n",
+                    (unsigned)c.lines, (unsigned)((c.bytes + 1023u) >> 10), (unsigned)(c.cut >> 10),
+                    c.ms, paths[n]);
+            n++;
+        } else {
+            fprintf(stderr, "window: loss dump: the app's own system log lines not read: %s\n",
+                    why);
+            ico_remove(paths[n]);
+        }
+    }
+#else
+    (void)logs;
+    (void)stamp;
+#endif
+    return n;
+}
+
 /* The loss dump (docs/port/RENDER.md, "The loss dump"): the frame of the
    submission that failed and the one replayed before it, as one zip in the
    logs folder, logs/loss-<date>-<time>.zip, with a copy of the log
@@ -199,9 +288,42 @@ void window_loss_dump(char *name, size_t name_size)
                 (unsigned long long)plan.copiesSeen, (unsigned long long)plan.copiesBig,
                 (unsigned long long)plan.copiesFailed, (unsigned long long)plan.copiesThrottled);
     }
+    /* the optional paths' draw shapes (rd_shape.h) and the start-up
+       checks' copies (rd_loss_test.h): written beside the game's frames
+       when one is the named submission, alone when the game's are none */
+    rd_shape_print(stderr);
+    RdLossTestInfo ti;
+    rd_loss_test_info(&ti);
+    loss_test_line(&ti);
+    const bool copies = ti.held > 0 && (plan.writeFrame == 0 ||
+                                        (ti.pick >= 0 && ti.how != RD_LOSS_TEST_HOW_NEWEST));
+    char extra[ICO_LOSS_DUMP_FILES_MAX][ICO_PATH_MAX + 64];
+    const char *files[ICO_LOSS_DUMP_FILES_MAX];
     if (plan.writeFrame == 0) {
         fprintf(stderr, "window: loss dump: the renderer holds no frame to write\n");
-        ico_diag_note_device_loss(NULL);
+        const int ne = loss_extras(logs, stamp, &ti, copies, extra, ICO_LOSS_DUMP_FILES_MAX);
+        for (int i = 0; i < ne; i++) {
+            files[i] = extra[i];
+        }
+        ico_host_log_flush();
+        if (ne == 0 ||
+            ico_loss_dump_zip_files(zip, files, ne, ico_diag_log_path(), 1, why, sizeof(why)) < 0) {
+            if (ne > 0) {
+                fprintf(stderr, "window: loss dump: zip not written: %s\n", why);
+            }
+            for (int i = 0; i < ne; i++) {
+                ico_remove(extra[i]);
+            }
+            ico_diag_note_device_loss(NULL);
+            return;
+        }
+        (void)ico_loss_dump_prune_except(logs, ICO_LOSS_DUMP_KEEP, zip, NULL);
+        fprintf(stderr,
+                "window: loss dump: no frame of the game; %d file%s (the start-up check copies "
+                "and the system log lines above) written to %s in %.1f s\n",
+                ne, ne == 1 ? "" : "s", zip, (double)(SDL_GetTicksNS() - t0) / 1e9);
+        snprintf(name, name_size, "loss-%s.zip", stamp);
+        ico_diag_note_device_loss(zip);
         return;
     }
     /* a submit that failed outside a picture, or no submission named: the
@@ -266,11 +388,21 @@ void window_loss_dump(char *name, size_t name_size)
                 (double)(a + b + l) / (1024.0 * 1024.0),
                 beforeFrame ? "the two frames" : "the frame");
     }
+    int nf = 0;
+    files[nf++] = lost;
+    if (beforeFrame) {
+        files[nf++] = before;
+    }
+    const int ne = loss_extras(logs, stamp, &ti, copies, extra, ICO_LOSS_DUMP_FILES_MAX - nf);
+    for (int i = 0; i < ne; i++) {
+        files[nf++] = extra[i];
+    }
     ico_host_log_flush();
-    if (ico_loss_dump_zip(zip, lost, beforeFrame ? before : NULL, ico_diag_log_path(), 1, why,
-                          sizeof(why)) < 0) {
+    if (ico_loss_dump_zip_files(zip, files, nf, ico_diag_log_path(), 1, why, sizeof(why)) < 0) {
         fprintf(stderr, "window: loss dump: zip not written: %s\n", why);
-        ico_remove(lost);
+        for (int i = 0; i < nf; i++) {
+            ico_remove(files[i]);
+        }
         ico_remove(before);
         ico_diag_note_device_loss(NULL);
         return;

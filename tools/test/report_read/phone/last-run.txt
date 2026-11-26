@@ -1,0 +1,7 @@
+ico-pc last run: format 1 (rewritten in place while the game runs)   [e8961180]
+version: v0.11.16 (commit v0.11.15-68-g7164bbdf4e)           [1137e01a]
+pid: 1001                                                   [74d627fb]
+started: 2026-11-26 01:17:18 UTC, boot 0000aaaa              [7d2212ee]
+seconds since start: 10.1                                    [f76a1d53]
+phase: the start-up set: pipeline 2 of 550 (since 9.9 s)     [0505bbac]
+end: graphics device lost                                    [c6c33a72]

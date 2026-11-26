@@ -4,11 +4,8 @@
  * the table are vu_zero_mark.c's).
  *
  *   ico_pc: the previous run: index compaction: was being tried when it
- *     ended (a lost graphics device): off on this install until the version
- *     changes (blocked v0.11.16)
- *   ico_pc: the previous run: index compaction: was on, its first pictures
- *     being counted, when it ended (a crash): the discard-free twins were
- *     being tried then (their mark): tried again
+ *     ended (a lost graphics device) (v0.11.16 (commit ...)): a record of
+ *     that run, not a gate: tried again
  */
 #include "compact_mark.h"
 
@@ -69,22 +66,15 @@ void compact_mark_decide(const char *mark, int endKind, const char *endWords, co
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    const int bad = vu_zero_mark_blocks_beside(stage, endKind, besideStage);
-    if (!bad && vu_zero_mark_blocks(stage, endKind)) {
-        const char *who = besideWho != NULL ? besideWho : "another attempt was";
-        snprintf(line, lineSize, "%s%s: %s being tried then (%s): tried again", kHead, what, who,
-                 strstr(who, " were") != NULL ? "their mark" : "its mark");
-    } else if (bad && vu_zero_mark_same_version(mv, v)) {
-        snprintf(out, outSize, "blocked %s", v);
-        snprintf(line, lineSize, "%s%s: off on this install until the version changes (blocked %s)",
-                 kHead, what, v);
-        *block = 1;
-    } else if (bad) {
-        /* an update since: the block was the version that ran then */
-        snprintf(line, lineSize, "%s%s in %s, this is %s: tried again", kHead, what, mv, v);
-    } else {
-        snprintf(line, lineSize, "%s%s: no sign of a bad end: tried again", kHead, what);
-    }
+    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+       the attempt is tried again whatever its stage, version or end; the file
+       is removed, as every release since the marks shipped did, and the
+       renderer writes it again while it tries the attempt) */
+    (void)endKind;
+    (void)outSize;
+    (void)besideStage;
+    (void)besideWho;
+    snprintf(line, lineSize, "%s%s (%s): " VU_ZERO_MARK_RECORD, kHead, what, mv);
 }
 
 static void exportEnv(const char *name, const char *value)
@@ -192,7 +182,6 @@ int compact_mark_step(const char *activityPath, const char *version, int exitRea
     }
     exportEnv("ICO_COMPACT_MARK", path);
     exportEnv("ICO_COMPACT_VERSION", version != NULL && version[0] != '\0' ? version : NULL);
-    exportEnv("ICO_COMPACT_BLOCK", block ? line + strlen(kHead) : NULL);
     return block;
 }
 

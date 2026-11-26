@@ -14,6 +14,7 @@
 #include "diag_host.h"
 #include "host_fs.h"
 #include "report.h"
+#include "system_log.h" /* the run before's own system log lines */
 
 /* --- The reasons ---------------------------------------------------------------- */
 
@@ -729,6 +730,28 @@ void exit_info_begin(const char *logsDir, const char *activityPath)
                                      s_verdict, sizeof s_verdict);
     }
     ico_diag_log("ico_pc: %s", s_verdict);
+    /* the run before's own system log lines (system_log.h) when it did not
+       end cleanly; an older run's file removed first, so a report never
+       carries a stale one */
+    if (join(cur, sizeof cur, logsDir, "system-log-previous.txt") == 0) {
+        (void)ico_remove(cur);
+#ifdef __ANDROID__
+        if (haveLast && last_found(&last) && last.pid > 0 && last.end != LAST_RUN_END_CLEAN) {
+            IcoSyslogCopy c;
+            char why[240];
+            if (ico_system_log_save(cur, last.pid, &c, why, sizeof why) == 0) {
+                ico_diag_log("ico_pc: the run before's own system log lines (pid %ld): %u lines, "
+                             "%u KB (%u KB older left out) in %.0f ms, to system-log-previous.txt",
+                             last.pid, (unsigned)c.lines, (unsigned)((c.bytes + 1023u) >> 10),
+                             (unsigned)(c.cut >> 10), c.ms);
+            } else {
+                (void)ico_remove(cur);
+                ico_diag_log("ico_pc: the run before's own system log lines (pid %ld) not read: %s",
+                             last.pid, why);
+            }
+        }
+#endif
+    }
     if (haveLast && last_found(&last) && list.system == EXIT_INFO_SYSTEM_READ) {
         const int m = exit_info_find_pid(&list, last.pid);
         if (m >= 0) {
