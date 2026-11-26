@@ -479,19 +479,40 @@ static void *dup_bytes(const void *p, size_t n)
     return q;
 }
 
-/* the registered blocks with (audio 1) or without the AUDIO flag, back to
-   back */
-static void *pack_reg(int audio, uint64_t *bytes)
+/* a section's buffer of n bytes: with cap (the anchor's held copy,
+   capsule.h ico_capsule_buf) the buffer c holds when it is large enough,
+   else a new one */
+static void *sec_buf(Copy *c, uint64_t *cap, int i, size_t n)
 {
-    const size_t total = audio ? s_audio_bytes : s_reg_bytes;
-    unsigned char *out = (unsigned char *)malloc(total ? total : 1);
+    uint64_t none = 0;
+
+    return ico_capsule_buf(&c->p[i], cap != NULL ? &cap[i] : &none, n);
+}
+
+/* n bytes from p into section i (sec_buf); NULL when memory ran out */
+static void *sec_dup(Copy *c, uint64_t *cap, int i, const void *p, size_t n)
+{
+    void *q = sec_buf(c, cap, i, n);
+
+    if (q != NULL && n != 0) {
+        memcpy(q, p, n);
+    }
+    c->n[i] = n;
+    return q;
+}
+
+static size_t reg_bytes(int audio)
+{
+    return audio ? s_audio_bytes : s_reg_bytes;
+}
+
+/* the registered blocks with (audio 1) or without the AUDIO flag, back to
+   back, into out (reg_bytes(audio) bytes) */
+static void pack_reg_to(unsigned char *out, int audio)
+{
     size_t at = 0;
     int i;
 
-    *bytes = total;
-    if (out == NULL) {
-        return NULL;
-    }
     for (i = 0; i < ico_state_registry_count(); i++) {
         const IcoStateEntry *e = ico_state_registry_entry(i);
 
@@ -499,6 +520,17 @@ static void *pack_reg(int audio, uint64_t *bytes)
             memcpy(out + at, e->p, e->n);
             at += e->n;
         }
+    }
+}
+
+static void *pack_reg(int audio, uint64_t *bytes)
+{
+    const size_t total = reg_bytes(audio);
+    unsigned char *out = (unsigned char *)malloc(total ? total : 1);
+
+    *bytes = total;
+    if (out != NULL) {
+        pack_reg_to(out, audio);
     }
     return out;
 }
@@ -527,8 +559,8 @@ static void unpack_reg(int audio, const unsigned char *in, const uint64_t *off)
 #define PAD16(n) ICO_STATE_PAD16(n) /* in 64 bits: a file's size near 4 GB does not wrap */
 
 /* the scheduler's tables and every fiber, copied (the images point into
-   live memory, fiber.h) */
-static int copy_sched(Copy *c)
+   live memory, fiber.h); cap: as copy_live's */
+static int copy_sched(Copy *c, uint64_t *cap)
 {
     static IcoSchedImage img;
     uint64_t total = 16;
@@ -542,14 +574,13 @@ static int copy_sched(Copy *c)
         total +=
             sizeof(FiberRec) + PAD16(img.fibers[i].ctrl_bytes) + PAD16(img.fibers[i].stack_bytes);
     }
-    c->p[SEC_SCHED] = dup_bytes(img.tables, img.tables_bytes);
-    c->n[SEC_SCHED] = img.tables_bytes;
-    blob = (unsigned char *)calloc(1, (size_t)total);
-    c->p[SEC_FIBERS] = blob;
+    (void)sec_dup(c, cap, SEC_SCHED, img.tables, img.tables_bytes);
+    blob = (unsigned char *)sec_buf(c, cap, SEC_FIBERS, (size_t)total);
     c->n[SEC_FIBERS] = total;
     if (c->p[SEC_SCHED] == NULL || blob == NULL) {
         return -1;
     }
+    memset(blob, 0, (size_t)total); /* the padding, as a fresh calloc had it */
     memcpy(blob, &img.n_fibers, sizeof img.n_fibers);
     blob += 16;
     for (i = 0; i < img.n_fibers; i++) {
@@ -624,43 +655,61 @@ static void fill_ranges(StateRanges *r, const void *pobj, size_t pobj_bytes)
 static size_t ckpt_record(void *out);
 
 /* Every section of a state from the live memory (the audio blocks under
-   the audio lock).  0, or -1 (c freed) when memory ran out or the
-   scheduler is not at its quiescent point. */
-static int copy_live(Copy *c)
+   the audio lock).  0, or -1 (c freed, cap zeroed) when memory ran out or
+   the scheduler is not at its quiescent point.  cap NULL: c is empty and
+   every section gets a new buffer (a save).  cap set (the replay capsule's
+   held anchor, SEC_COUNT capacities): the copy goes into the buffers c
+   already holds where they are large enough, in place, and c's symbols
+   record (the anchor before's) is dropped. */
+static int copy_live(Copy *c, uint64_t *cap)
 {
     size_t pobj_bytes = 0;
     void **pobj = PObj_GetImageTables(&pobj_bytes);
     StateRanges *rg;
     int i;
 
-    memset(c, 0, sizeof *c);
+    if (cap == NULL) {
+        memset(c, 0, sizeof *c);
+    }
+    free(c->p[SEC_SYMS]);
+    c->p[SEC_SYMS] = NULL;
+    c->n[SEC_SYMS] = 0;
     ico_audio_lock();
-    c->p[SEC_AUDIO] = pack_reg(1, &c->n[SEC_AUDIO]);
+    c->n[SEC_AUDIO] = reg_bytes(1);
+    if (sec_buf(c, cap, SEC_AUDIO, (size_t)c->n[SEC_AUDIO]) != NULL) {
+        pack_reg_to((unsigned char *)c->p[SEC_AUDIO], 1);
+    }
     ico_audio_unlock();
-    c->p[SEC_REG] = pack_reg(0, &c->n[SEC_REG]);
-    c->n[SEC_ARENA] = ico_arena_size();
-    c->p[SEC_ARENA] = dup_bytes(ico_arena_base(), (size_t)c->n[SEC_ARENA]);
-    c->n[SEC_GDATA] = s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo;
-    c->p[SEC_GDATA] = dup_bytes((const void *)s_gdata[ICO_GAME_DATA].lo, (size_t)c->n[SEC_GDATA]);
-    c->n[SEC_GBSS] = s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo;
-    c->p[SEC_GBSS] = dup_bytes((const void *)s_gdata[ICO_GAME_BSS].lo, (size_t)c->n[SEC_GBSS]);
-    c->n[SEC_POBJ] = pobj != NULL ? pobj_bytes : 0;
-    c->p[SEC_POBJ] = dup_bytes(pobj, (size_t)c->n[SEC_POBJ]);
-    rg = (StateRanges *)malloc(sizeof *rg);
-    c->p[SEC_RANGES] = rg;
+    c->n[SEC_REG] = reg_bytes(0);
+    if (sec_buf(c, cap, SEC_REG, (size_t)c->n[SEC_REG]) != NULL) {
+        pack_reg_to((unsigned char *)c->p[SEC_REG], 0);
+    }
+    (void)sec_dup(c, cap, SEC_ARENA, ico_arena_base(), ico_arena_size());
+    (void)sec_dup(c, cap, SEC_GDATA, (const void *)s_gdata[ICO_GAME_DATA].lo,
+                  (size_t)(s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo));
+    (void)sec_dup(c, cap, SEC_GBSS, (const void *)s_gdata[ICO_GAME_BSS].lo,
+                  (size_t)(s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo));
+    (void)sec_dup(c, cap, SEC_POBJ, pobj, pobj != NULL ? pobj_bytes : 0);
+    rg = (StateRanges *)sec_buf(c, cap, SEC_RANGES, sizeof *rg);
     c->n[SEC_RANGES] = sizeof *rg;
     if (rg != NULL) {
         fill_ranges(rg, pobj, pobj_bytes);
     }
-    c->p[SEC_CKPT] = malloc(ICO_CKPT_RECORD_BYTES);
-    c->n[SEC_CKPT] = c->p[SEC_CKPT] != NULL ? ckpt_record(c->p[SEC_CKPT]) : 0;
-    if (copy_sched(c) != 0) {
+    c->n[SEC_CKPT] =
+        sec_buf(c, cap, SEC_CKPT, ICO_CKPT_RECORD_BYTES) != NULL ? ckpt_record(c->p[SEC_CKPT]) : 0;
+    if (copy_sched(c, cap) != 0) {
         copy_free(c);
+        if (cap != NULL) {
+            memset(cap, 0, SEC_COUNT * sizeof *cap);
+        }
         return -1;
     }
     for (i = 0; i < SEC_COUNT; i++) {
         if (c->p[i] == NULL && i != SEC_SYMS) {
             copy_free(c);
+            if (cap != NULL) {
+                memset(cap, 0, SEC_COUNT * sizeof *cap);
+            }
             return -1;
         }
     }
@@ -947,12 +996,14 @@ static int build_syms_locked(Copy *c, IcoXbStats *st)
     ico_xb_scan(r, c->p[SEC_GDATA], (size_t)c->n[SEC_GDATA], s_gdata[ICO_GAME_DATA].lo, 1);
     ico_xb_where(r, "the game's bss");
     ico_xb_scan(r, c->p[SEC_GBSS], (size_t)c->n[SEC_GBSS], s_gdata[ICO_GAME_BSS].lo, 1);
-    if (c->n[SEC_POBJ] != 0) {
-        size_t pobj_bytes = 0;
-        void **pobj = PObj_GetImageTables(&pobj_bytes);
+    if (c->n[SEC_POBJ] != 0 && c->p[SEC_RANGES] != NULL) {
+        /* where the block was at the copy (its ranges), not where it is now:
+           the replay capsule builds an anchor's record when a report writes
+           it, after the game may have made the block again */
+        const StateRanges *rg = (const StateRanges *)c->p[SEC_RANGES];
 
         ico_xb_where(r, "the model tables");
-        ico_xb_scan(r, c->p[SEC_POBJ], (size_t)c->n[SEC_POBJ], (uint64_t)(uintptr_t)pobj, 1);
+        ico_xb_scan(r, c->p[SEC_POBJ], (size_t)c->n[SEC_POBJ], rg->pobj_lo, 1);
     }
     ico_sched_state_block(&sched, &sched_n);
     ico_xb_where(r, "the scheduler's table");
@@ -1225,7 +1276,7 @@ static void perform_save(int slot)
         return;
     }
     t0 = ico_thread_now_ms();
-    if (copy_live(&s_save.copy) != 0) {
+    if (copy_live(&s_save.copy, NULL) != 0) {
         done(0, slot, ICO_STATE_NOT_PAUSED, "the scheduler is not at rest or memory ran out");
         return;
     }
@@ -1273,7 +1324,10 @@ static void perform_save(int slot)
 /* --- the replay capsule's anchor (capsule.h, docs/port/REPLAY_CAPSULE.md) ------ */
 
 /* The anchor is held in memory (its copy, as a save makes it), one at a
-   time, replaced at the next.  Its manifest and its inputs are written as
+   time, replaced at the next: the next anchor's copy goes into the held
+   buffers in place (copy_live with cap), so it allocates nothing and
+   touches no new page; the symbols record (build_syms) is built only when
+   the state is written (anchor_write_start), from the held copy.  Its manifest and its inputs are written as
    it is taken, into one of two sets of files taking turns (capsule-a,
    capsule-b, by the anchor's number), so an anchor's inputs file is never
    reused while a report may name it.  The state goes to that set's .ics
@@ -1287,6 +1341,9 @@ static struct {
     int set;     /* the set of the anchor held: 0 a, 1 b */
     unsigned n;  /* anchors taken this run */
     Copy copy;
+    uint64_t cap[SEC_COUNT];  /* the held buffers' capacities (copy_live) */
+    int reused;               /* the copy went into the held buffers */
+    int syms_built;           /* the held copy's symbols record is built */
     unsigned long long bytes; /* the copy's bytes */
     IcoStateHeader h;         /* its header, as at the copy */
     double copy_ms, syms_ms;
@@ -1334,7 +1391,9 @@ static void anchor_release(const char *why)
         return;
     }
     copy_free(&s_anchor.copy);
+    memset(s_anchor.cap, 0, sizeof s_anchor.cap);
     s_anchor.held = 0;
+    s_anchor.syms_built = 0;
     fprintf(stderr, "capsule: the anchor's %.1f MB in memory released (%s)\n",
             (double)s_anchor.bytes / (1024.0 * 1024.0), why);
     s_anchor.bytes = 0;
@@ -1347,9 +1406,10 @@ static void anchor_finished(const IcoStateWriteResult *w)
         s_anchor.written_bytes = (unsigned long long)w->file_bytes;
         fprintf(stderr,
                 "capsule: anchor written for %s (capsule-%c.ics, Main tick %u): file %llu bytes, "
-                "write %.1f ms on the writer thread\n",
+                "symbols %.1f ms on the host loop's thread before it, write %.1f ms on the "
+                "writer thread\n",
                 s_anchor.write_why, s_anchor.set ? 'b' : 'a', s_anchor.tick,
-                (unsigned long long)w->file_bytes, w->write_ms);
+                (unsigned long long)w->file_bytes, s_anchor.syms_ms, w->write_ms);
     } else {
         fprintf(stderr, "capsule: the anchor of Main tick %u could not be written (%s)\n",
                 s_anchor.tick, w->why);
@@ -1375,13 +1435,18 @@ static void anchor_collect(int wait)
     }
 }
 
+static void capsule_manifest(IcoCapsuleWhy why, int no_state);
+
 /* the held anchor to its set's .ics on the writer thread (the copy stays:
-   it is still the anchor) */
+   it is still the anchor).  Its symbols record is built here first, on the
+   host loop's thread, from the held copy: only a report pays it, not
+   every stage change; the manifest is written again with its time. */
 static void anchor_write_start(void)
 {
     IcoStateSection secs[SEC_COUNT];
     char path[ICO_PATH_MAX];
     IcoStateResult r;
+    double t0;
     int i;
 
     __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
@@ -1395,6 +1460,19 @@ static void anchor_write_start(void)
     }
     if (capsule_path(path, sizeof path, s_anchor.set, ".ics") != 0) {
         return;
+    }
+    if (!s_anchor.syms_built) {
+        t0 = ico_thread_now_ms();
+        if (build_syms(&s_anchor.copy, &s_anchor.syms) != 0) {
+            fprintf(stderr,
+                    "capsule: the anchor could not be written for %s: memory ran out for the "
+                    "symbols record\n",
+                    s_anchor.write_why);
+            return;
+        }
+        s_anchor.syms_ms = ico_thread_now_ms() - t0;
+        s_anchor.syms_built = 1;
+        capsule_manifest(s_anchor.why, 0);
     }
     for (i = 0; i < SEC_COUNT; i++) {
         secs[i].name = sec_names[i];
@@ -1444,29 +1522,29 @@ static void perform_anchor(IcoCapsuleWhy why)
     if (s_anchor.writing) {
         return; /* the scheduler waits for a free writer: not reached */
     }
-    /* the anchor before goes first: one copy in memory at a time */
-    anchor_release("a newer anchor is taken");
     s_anchor.set = (int)(s_anchor.n & 1u);
     s_anchor.written = 0;
     if (!ico_capsule_keeps_state(ico_state_platform_tag())) {
+        anchor_release("a newer anchor is taken");
         perform_anchor_stateless(why);
         return;
     }
+    /* one copy in memory at a time: the anchor before's buffers take the
+       new copy in place (its pages already touched), so it is no longer
+       held from here on */
+    s_anchor.reused = s_anchor.held;
+    s_anchor.held = 0;
+    s_anchor.syms_built = 0;
+    s_anchor.syms_ms = 0.0;
     t0 = ico_thread_now_ms();
-    if (copy_live(&s_anchor.copy) != 0) {
+    if (copy_live(&s_anchor.copy, s_anchor.cap) != 0) {
+        s_anchor.bytes = 0;
         fprintf(stderr,
                 "capsule: no anchor at the %s: the scheduler is not at rest or memory ran out\n",
                 ico_capsule_why_name(why));
         return;
     }
     s_anchor.copy_ms = ico_thread_now_ms() - t0;
-    t0 = ico_thread_now_ms();
-    if (build_syms(&s_anchor.copy, &s_anchor.syms) != 0) {
-        copy_free(&s_anchor.copy);
-        fprintf(stderr, "capsule: no anchor: memory ran out for the symbols record\n");
-        return;
-    }
-    s_anchor.syms_ms = ico_thread_now_ms() - t0;
     s_anchor.held = 1;
     s_anchor.n++;
     s_anchor.bytes = 0;
@@ -1484,23 +1562,20 @@ static void perform_anchor(IcoCapsuleWhy why)
     s_anchor.stage = stage_no;
     s_anchor.tick = s_anchor.h.main_tick;
     ico_capsule_taken(&s_capsched, ico_thread_now_ms());
-    ico_capsule_cost_note(s_anchor.copy_ms + s_anchor.syms_ms, s_anchor.bytes, stage_no);
+    ico_capsule_cost_note(s_anchor.copy_ms, s_anchor.bytes, stage_no);
     capsule_files(why, 0);
     fprintf(stderr,
             "capsule: anchor %u kept in memory at a %s (stage %d, Main tick %u, vsync %u): copy "
-            "%.1f ms and symbols %.1f ms on the host loop's thread, %llu bytes held; its inputs "
-            "and manifest in capsule-%c\n",
+            "%.1f ms on the host loop's thread %s, %llu bytes held, the symbols record built "
+            "only when a report writes the state; its inputs and manifest in capsule-%c\n",
             s_anchor.n, ico_capsule_why_name(why), stage_no, s_anchor.tick, s_anchor.h.vsync,
-            s_anchor.copy_ms, s_anchor.syms_ms, s_anchor.bytes, s_anchor.set ? 'b' : 'a');
+            s_anchor.copy_ms, s_anchor.reused ? "into the held buffers" : "into new buffers",
+            s_anchor.bytes, s_anchor.set ? 'b' : 'a');
 }
 
 static void capsule_files(IcoCapsuleWhy why, int no_state)
 {
-    static char text[8192];
-    IcoCapsuleManifest m;
-    char path[ICO_PATH_MAX], build[40];
-    FILE *f;
-    int i;
+    char path[ICO_PATH_MAX];
 
     /* this set's state of an earlier anchor (or an earlier run) is not its */
     if (capsule_path(path, sizeof path, s_anchor.set, ".ics") == 0) {
@@ -1509,6 +1584,19 @@ static void capsule_files(IcoCapsuleWhy why, int no_state)
     if (capsule_path(path, sizeof path, s_anchor.set, "-inputs.txt") == 0) {
         (void)ico_input_record_anchor_begin(path, s_anchor.tick);
     }
+    capsule_manifest(why, no_state);
+}
+
+/* the held anchor's manifest, at its taking and again when its symbols
+   record is built */
+static void capsule_manifest(IcoCapsuleWhy why, int no_state)
+{
+    static char text[8192];
+    IcoCapsuleManifest m;
+    char path[ICO_PATH_MAX], build[40];
+    FILE *f;
+    int i;
+
     for (i = 0; i < 8; i++) {
         snprintf(build + 2 * i, sizeof build - (size_t)(2 * i), "%02x", s_anchor.h.build_id[i]);
     }
@@ -1525,9 +1613,12 @@ static void capsule_files(IcoCapsuleWhy why, int no_state)
     m.saved_at = (long long)s_anchor.h.saved_at;
     m.copy_ms = s_anchor.copy_ms;
     m.syms_ms = s_anchor.syms_ms;
+    m.copy_reused = s_anchor.reused;
+    m.syms_built = s_anchor.syms_built;
     m.keys = s_anchor.h.keys;
     m.inputs_header = ico_input_record_header();
     m.no_state = no_state;
+    m.no_inputs = !ico_input_record_active();
     ico_capsule_manifest_text(text, sizeof text, &m);
     if (capsule_path(path, sizeof path, s_anchor.set, ".txt") == 0 &&
         (f = ico_fopen(path, "wb")) != NULL) {
@@ -1632,13 +1723,17 @@ static int capsule_report(IcoReportCapsule *out)
         out->state_bytes = s_anchor.written_bytes;
     }
     ico_input_record_anchor_status(&st);
+    if (st.off) {
+        out->inputs[0] = '\0'; /* none: the recording was off at the anchor */
+    }
     snprintf(out->status, sizeof out->status,
              "the anchor of a %s, stage %d, Main tick %u; inputs %u lines, Main ticks %u to %u, "
              "%s%s\nthe state: %s\n",
              ico_capsule_why_name(s_anchor.why), s_anchor.stage, s_anchor.tick, st.lines, st.first,
              st.last,
-             st.open ? "still being added at the report"
-                     : "ended (inputs.txt's last line says why)",
+             st.off    ? "none: the pad recording is off ([dev] input_record)"
+             : st.open ? "still being added at the report"
+                       : "ended (inputs.txt's last line says why)",
              st.full ? ", cut at its size bound" : "",
              !ico_capsule_keeps_state(ico_state_platform_tag())
                  ? "none on this platform: its copy would pause the game"
@@ -4166,8 +4261,9 @@ static void perform_load(int slot)
     backup.n[SEC_GBSS] = stage.n[SEC_GBSS];
     backup.p[SEC_GBSS] =
         dup_bytes((const void *)s_gdata[ICO_GAME_BSS].lo, (size_t)backup.n[SEC_GBSS]);
-    if (copy_sched(&backup) != 0 || backup.p[SEC_REG] == NULL || backup.p[SEC_AUDIO] == NULL ||
-        backup.p[SEC_ARENA] == NULL || backup.p[SEC_GDATA] == NULL || backup.p[SEC_GBSS] == NULL) {
+    if (copy_sched(&backup, NULL) != 0 || backup.p[SEC_REG] == NULL ||
+        backup.p[SEC_AUDIO] == NULL || backup.p[SEC_ARENA] == NULL || backup.p[SEC_GDATA] == NULL ||
+        backup.p[SEC_GBSS] == NULL) {
         ico_audio_unlock();
         copy_free(&stage);
         copy_free(&backup);

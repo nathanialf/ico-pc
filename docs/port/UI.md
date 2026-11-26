@@ -1054,6 +1054,10 @@ everything clipped to the viewBox (the ink box, which is the same clip). An edge
 the rasteriser's branch for an edge crossing several pixels in one scanline fails its own check
 on a slope blown up by float rounding (the RS at 36, 72 .. 192 rows), and over the other 24
 pictures at every height from 1 to 400 rows it moved 10 texel bytes of 8 rasters by one step.
+The tolerance is a fixed one, so a raster is asked for only at the heights checked: 1 to 256 rows,
+the largest atlas (`PG_MAX_PX`; `pad_glyphs_test` rasterises the stick presses at every one of
+them and the rest at the nine atlas heights). A larger height is refused (the Xbox RB's outline
+tripped the rasteriser's check at 981 rows).
 Both layers go through stb_truetype's own scanline rasteriser
 (`font.c` `ui__raster_polys`, around `stbtt__rasterize`, the step of `stbtt_Rasterize` after its
 curve flattening, so the points stay floats). That rasteriser sums each polygon's signed area over
@@ -1078,6 +1082,10 @@ with two transparent texels around it; a request of a `pixelH` lettering is draw
 as its tallest cell, and an atlas whose height would be a power of two gets one more row, so the
 texture filter gives it no mip chain to average cells together (`rd_upload.c` `texLevels`). The
 texel rectangle a caller gets is the ink's own (its right and bottom edges are not whole texels).
+A stick press (L3, R3) that does not rasterise at an atlas's height is left out of that atlas
+alone: its cell is cleared, `pad_glyphs_texture` gives no texture for it there (the caller draws
+its word), and the eight others stay; only one of the eight failing drops the atlas, so those
+pictures fall back to the disc's.
 It is made
 inside `pad_glyphs_texture` the first time a set and height are asked for, on the thread that
 draws the menus, as the menu font's pages are. Six atlases live at most: a full cache drops the
@@ -1253,6 +1261,10 @@ in one column and the gamepad in the other, then Reset to defaults and Back; Cro
 With Controls > Keyboard for player 2 on (`[input] keyboard_p2`, [INPUT.md](INPUT.md#the-keyboard-for-player-2)),
 the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or Cross on it
 changes the view (its status line says so; `settings: remap controls: Yorda's keys` is logged).
+Each entry to the page opens on Ico's view (the `first` branch of the page step in `settings.c`
+calls `ui__kb2_set_yorda(0)`), so a page left on Yorda's view does not reopen there. A key
+captured for one of Ico's rows with the switch on is taken off Yorda's rows (`ui__kb2_assign`,
+[INPUT.md](INPUT.md#the-keyboard-for-player-2)).
 Ico's view is the page as before, one item lower. Yorda's view lists her rows (`ico_kb2_rows`: Left
 stick Up, Down, Left, Right, Walk, Cross, Circle, Triangle, Square, R1), her keys in the Keyboard
 column ("-" for none; her table starts empty) and in the Gamepad column the gamepad's sources of
@@ -1949,7 +1961,8 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
 - `settings_kb2` (`test/settings_kb2_test.c`): Controls > Keyboard for player 2 and the Remap
   page's Player row and Yorda's keys ([Remap controls](#remap-controls)): the row from the title
   and the pause menu, the page off and on, her capture (keys only), one key one row, Square, Reset,
-  what Back writes and reads back; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
+  what Back writes and reads back, the page left on her view opening again on Ico's, a key of hers
+  captured for Ico leaving her rows with the switch on and kept with it off; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
 - `settings_backup` (`test/settings_backup_test.c`): Extras' backup rows over a fake host
   ([Extras > Back up your data and Restore from a backup](#extras--back-up-your-data-and-restore-from-a-backup)).
 - `settings_render` (`test/settings_photo_test.c` with `SETTINGS_RENDER`): every screen through rd

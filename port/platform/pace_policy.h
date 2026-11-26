@@ -1788,6 +1788,95 @@ void pace_samples_reset(PaceSamples *s, uint64_t nowNs);
 /* One present's cost at time nowNs (any monotonic clock in ns, above 0). */
 void pace_samples_add(PaceSamples *s, uint64_t nowNs, uint64_t costNs);
 
+/* The timer path's next move (window_present.c window_present_pace: one
+ * call a turn of its loop, the decision order the window ships; the rate
+ * model pace_rate_test drives this same function on its simulated clock).
+ * In order:
+ *   1. the late skip (pace_late_skip): a new frame a whole period late, or
+ *      presents slow, is left unpresented (END, why PACE_TIMER_LATE_SKIP or
+ *      _SLOW_SKIP, skip set; no sleep);
+ *   2. the FIFO hold (pace_fifo_hold, fifoLock with a refresh shorter than
+ *      the period): END _FIFO_HOLD, sleep to the deadline;
+ *   3. the idle ask (a frame already shown, fill, before the deadline, not
+ *      slow, on the screen): the render thread's plan shows a picture in
+ *      progress (pace_rt_fill PACE_FILL_WAIT): WAIT_IDLE, why _NOT_IDLE
+ *      (the caller waits for the render thread up to the deadline: idle,
+ *      it asks again; not idle, the step ends);
+ *   4. a further present (a frame already shown): the guard (the deadline
+ *      passed, slow, off the screen, or the hand-over's cost past the
+ *      deadline without fifoLock), else the step rule (io->further), else
+ *      the present allowance (io->allows, not asked as made): END _FURTHER,
+ *      sleep (guard, rtWhy: the step rule's answer, PACE_RT_GO for the
+ *      allowance; refused: the allowance's);
+ *   5. the gap (gapNs, nextPresentNs ahead): its wake past the deadline END
+ *      _GAP, sleep; else SLEEP_UNTIL it;
+ *   6. the even cadence, as made only (io->even, its hold from now in ms;
+ *      over 0.01): its wake past the deadline END _EVEN, sleep; else
+ *      SLEEP_UNTIL it;
+ *   7. a new frame (not under fifoLock) with a picture in progress in the
+ *      plan (sinceNs not 0): WAIT_IDLE, why _NEW_NOT_IDLE (the frame waits
+ *      for the render thread only up to the deadline);
+ *   8. PRESENT.
+ * io->plan: the render thread's plan (false: none), its sinceNs
+ * (render_thread.h ico_render_thread_plan); io->further the step rule's
+ * answer for a further picture handed over at nowNs (window_present.c
+ * rt_further_hold); io->allows the present allowance (pace_budget_allows_
+ * paced); io->even NULL: none.  No side effect: the caller counts and logs
+ * by what it returns. */
+typedef enum PaceTimerDo {
+    PACE_TIMER_PRESENT = 0,
+    PACE_TIMER_END,         /* the step ends here (why); sleep: to the deadline first */
+    PACE_TIMER_WAIT_IDLE,   /* wait for the render thread up to the deadline, then ask again */
+    PACE_TIMER_SLEEP_UNTIL, /* sleep to untilNs, then ask again */
+} PaceTimerDo;
+
+typedef enum PaceTimerWhy {
+    PACE_TIMER_NONE = 0,
+    PACE_TIMER_LATE_SKIP,
+    PACE_TIMER_SLOW_SKIP,
+    PACE_TIMER_FIFO_HOLD,
+    PACE_TIMER_NOT_IDLE,
+    PACE_TIMER_FURTHER,
+    PACE_TIMER_GAP,
+    PACE_TIMER_EVEN,
+    PACE_TIMER_NEW_NOT_IDLE,
+} PaceTimerWhy;
+
+typedef struct PaceTimerIn {
+    uint64_t nowNs, deadlineNs, periodNs, refreshNs;
+    bool newFrame;    /* the newest frame not presented yet */
+    bool skippedLast; /* pace_skipped_last of the frame */
+    bool slow, offScreen;
+    bool fill;             /* the idle ask (PACE_FILL_DEFAULT) */
+    bool fifoLock;         /* the FIFO cap lock: a blocking present */
+    bool asMade;           /* pace_rt_as_made: no allowance, the even cadence */
+    uint64_t lastReturnNs; /* pace_fifo_hold's */
+    bool heldNext;         /* the frame after this one held once (pace_fifo_hold) */
+    uint64_t costNs;       /* the guard's: a further present's cost on this thread */
+    uint64_t gapNs, nextPresentNs;
+} PaceTimerIn;
+
+typedef struct PaceTimerIo {
+    void *user;
+    bool (*plan)(void *user, uint64_t *sinceNs);
+    PaceRtHold (*further)(void *user, uint64_t nowNs);
+    bool (*allows)(void *user);
+    double (*even)(void *user, uint64_t nowNs);
+} PaceTimerIo;
+
+typedef struct PaceTimerStep {
+    PaceTimerDo what;
+    PaceTimerWhy why;
+    bool sleep;       /* END: sleep to the deadline (if before it) */
+    PaceSkip skip;    /* _LATE_SKIP / _SLOW_SKIP */
+    bool guard;       /* _FURTHER: the guard's */
+    PaceRtHold rtWhy; /* _FURTHER: the step rule's (PACE_RT_GO: not it) */
+    bool refused;     /* _FURTHER: the present allowance's */
+    uint64_t untilNs; /* SLEEP_UNTIL */
+} PaceTimerStep;
+
+PaceTimerStep pace_timer_next(const PaceTimerIn *in, const PaceTimerIo *io);
+
 /* The median of the samples (0 with none). */
 uint64_t pace_samples_median(const PaceSamples *s);
 

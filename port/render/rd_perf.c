@@ -1262,6 +1262,7 @@ static void presentSplitInto(RdPerfRecord *r, const RdSubmitJob *j)
     r->presentEndMs = j->presentEndMs;
     r->glassId = j->glassId;
     r->presentThread = RD_PRESENT_ON_SUBMIT;
+    r->handOnGpu = j->onGpu; /* the pictures on the GPU at its hand-over, + 1 */
 }
 
 void rd__perf_submit_times(const RdSubmitJob *j)

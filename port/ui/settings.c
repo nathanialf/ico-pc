@@ -6405,6 +6405,9 @@ static int settingsProc(int first, int item)
             ui_list_reset(&pg->list);
         }
         memset(&s_capture, 0, sizeof(s_capture));
+        if (id == UI_PAGE_REMAP) {
+            ui__kb2_set_yorda(0); /* each entry opens on Ico's view (settings_kb2.h) */
+        }
         if (id == UI_PAGE_GRAPHICS) {
             ui__gfx_page_entered(); /* Revert's values: as the page is found now */
         }

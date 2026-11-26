@@ -390,6 +390,17 @@ static inline int ico_touch_zone_absent(const IcoTouchLayout *l, int z)
            (z == ICO_TOUCH_B_R3 && (l->absent & (1u << ICO_TOUCH_CTL_R3)) != 0);
 }
 
+/* The button zone the overlay draws i-th (port/ui/touch_ui.c): the hit
+   test's order reversed.  A touch where two zones overlap presses the
+   lowest zone (touch.c hit), so that zone is drawn last, on top: an edited
+   layout's overlap, or L3/R3 brought back by their setting onto a control
+   the player moved there, looks like what a touch there does.  Zones that
+   do not overlap give the same picture in any order. */
+static inline int ico_touch_draw_zone(int i)
+{
+    return ICO_TOUCH_BUTTONS - 1 - i;
+}
+
 /* The ICO_PAD_* bits the last step's fingers hold on buttons (the touch
    screen's part of the pad alone, before any merge). */
 unsigned int ico_touch_pressed_pad(const IcoTouchState *t, const IcoTouchLayout *l);

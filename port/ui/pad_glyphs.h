@@ -160,7 +160,7 @@ int pad_glyphs_texture(int glyph, int pixelH, unsigned *tex, float uv[4], float 
 /* ---- CPU only: tests and tools (no texture, any thread that owns them) */
 
 /* The size piece (style, glyph) rasterises to at a lettering height of
-   pixelH (1 .. 1024) pixels: its ink box at that size, each side rounded up
+   pixelH (1 .. 256, the largest atlas) pixels: its ink box at that size, each side rounded up
    to whole texels (*h = pixelH for a capital), at least 1.  0, or -1 for
    PlayStation, an invalid piece or a bad argument. */
 int pad_glyphs_raster_size(int style, int glyph, int pixelH, int *w, int *h);

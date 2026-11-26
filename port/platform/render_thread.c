@@ -2129,9 +2129,9 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
                                     sizeof(st) - at);
         }
         {
-            /* the pictures on the GPU at each hand-over to it, and the waits
-               for the picture before's GPU end (rd_submit_thread.h "the order
-               on a tile-based GPU") */
+            /* the pictures on the GPU at each hand-over to it on every
+               device, and the waits for the picture before's GPU end
+               (rd_submit_thread.h "one picture on the GPU at a time") */
             const size_t at = strlen(st);
 
             (void)rd__sq_hand_text(&sb, st + at, sizeof(st) - at);

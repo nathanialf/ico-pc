@@ -47,8 +47,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   their classes; a start that lost the device inside the discard-free twins' self-test; last-run
   and mark files; the form's disc contradicted), the same kind of report as a zip made at test
   time (10 s blocks only, the stage 22 block at 42.5 of 60 marked, two SIGBUS ends after the run's
-  end began), a bare log with the AppImage's unreadable end and journal lines, and a log of
-  unknown and cut lines. Each case's named lines must be in its output and no section may fail.
+  end began), a bare log with the AppImage's unreadable end and journal lines, a log of
+  unknown and cut lines, and four 10 s blocks without a perf line whose tick rate is their
+  median, not the first block's. Each case's named lines must be in its output and no section may fail.
+- `test/pic_log_read_test.py` (`pic_log_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
+  the per-picture table from `pic_log_test` (the C ring's own text) read by `tools/report_read.py`
+  as a file, a folder and a zip, the pictures section the same all three ways and equal to
+  `tools/test/pic_log_read.expected` (stage 5's four slow pictures named by the GPU time, the
+  queued time, the walk and the step rule's two holds before one; the pictures with two in
+  flight; the holds by rule); then the explanation's rule on rows made in the test.
 
 ## port/config/test
 
@@ -91,13 +98,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the replay's `[dev]` line with the load tick 200, and its cut; the 10 s line's clause (none,
   three anchors' count, total, longest and stage and the bytes held, none again); the platform
   rule (the five desktop tags keep a state, `android-arm64`, `android-x64` and `ios-arm64` none)
-  and a stateless manifest's text, with no cost and no replay steps (`capsule`).
+  and a stateless manifest's text, with no cost and no replay steps; with the pad recording
+  off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
+  the symbols record is built and after, new buffers and the held ones; the held buffers (the
+  same buffer and capacity while large enough, a new one for a larger section) (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
 - `input_record_test.c`, its anchor case (`input_record`): the replay capsule's inputs with the
-  recording on and off, loaded as a pad script, give the session's value at every tick from the
-  anchor on; the first line is the anchor's tick, also where the pad did not change; a newer
+  recording on, loaded as a pad script, give the session's value at every tick from the anchor
+  on; with it off, none: no file, an earlier run's file at the path removed, the status `off`; the first line is the anchor's tick, also where the pad did not change; a newer
   anchor ends the one before; a state's load ends it with its comment; the recording itself is as
   without an anchor; the second port (present, gone, back, a value change) read back as the
   script's port 1 at every tick from the anchor on, and no `p1` line in the recording.
@@ -298,6 +308,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `report_test.c`, its scene ledger case (`report`): with a ledger text set
   (`ico_report_set_ledger`, [SCENE_LEDGER.md](SCENE_LEDGER.md#the-report)) the report holds
   `scene-ledger.txt` byte for byte; with none set the next report has no such entry.
+- `dump_zip_test.c`, its per-picture case (`dump_zip`): with the table's text set
+  (`ico_dump_zip_set_pictures`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)) a
+  capture's zip that takes the log holds `pictures.txt` byte for byte beside it, its text made in a
+  block of the size asked for.
+- `report_test.c`, its per-picture case (`report`): with the table's reader set
+  (`ico_report_set_pictures`) the report holds `pictures.txt` byte for byte, read one line a call
+  until the reader's end; with none set the next report has no such entry.
+- `pic_log_test.c` (`pic_log`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)): the
+  ring past its 8192 rows (the newest kept, oldest first, the header's counts, the end line), a
+  row being written left out and counted, a picture's and a held row's lines word for word with
+  `-` where nothing was measured and `~` before an estimated queued time, the reads in whole lines
+  (none into a buffer under a line), the whole text cut at a line, and the rate clause at its 0.9
+  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known).
 
 - `state_fiber_test.c`, its `misses` case (`state_fiber`): another build's load counting the
   program words it cannot translate by their place ([PLATFORM.md](PLATFORM.md#across-versions)
@@ -357,20 +380,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   whose name only starts the same, anonymous, APPDIR as written, the cap and its count), the lookup
   by address (a range's end outside it) and the verdict (before the quit or not `BUS_ADRERR`: a
   crash); a maps text taken after a lazy detach (paths without the folder) that finds nothing by
-  path while the start's table still holds the address; the end's line word for word and cut
+  path, so a table read at the fault would call the Deck's fault a crash, while the start's table
+  still holds the address; the end's line word for word and cut
   short; the trust's words (no mark, no FUSE, not the mount's root); the quit's kinds and words
   (the menu row, a signal, an event with the signals watched or not); the new end parsed back and
-  taken as a clean end by the marks, a crash still blocking. On Linux: the quit signals' handler in
+  classed as a clean end by the marks, a crash as a crash, neither blocking (a mark is a record).
+  On Linux: the quit signals' handler in
   front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
-  bytes, the helper thread's result and line), one outside not; a file without the mark and one
-  with it outside a FUSE mount refused; children that note a folder, latch a quit, write the
+  bytes, the helper thread's result and line), one outside not; a file without the mark refused,
+  and one with it in a plain folder refused with the FUSE words; each folder check alone (a plain
+  folder neither on FUSE nor a mount's root, `/proc` a mount's root and not FUSE); children that note a folder, latch a quit, write the
   window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
   and the end's lines, last-run's own end, no report zip, the next start's lines, a SIGTERM named
   with its sender; the folder a tmpfs detached with `umount -l` before the fault, in a user
   namespace (reported skipped where the system allows none: then only the maps fixture covers the
-  detach); two threads faulting at once, six runs, always status 0 and one end line; and as
-  crashes exactly as before (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass
-  blend blocked at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
+  detach); two threads faulting at once, six runs, always status 0 and one end line; a second
+  thread's fault while the thread that claimed the end holds after writing last-run's end (a
+  tests-only hold, `ico_exit_bus__test_hold`): status 0, one end line, naming the claimant's
+  address and not the other's; and as crashes exactly as before (status 3, `CRASH`, `crash
+  (signal <n>)`, a report zip; the one-pass blend's record names the crash at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
   Writes under the build folder. CPU only.
 - `vu_zero_mark_test.c` (`vu_zero_mark`), `nodiscard_mark_test.c` (`nodiscard_mark`),
   `fastps_mark_test.c` (`fastps_mark`), `onepass_mark_test.c` (`onepass_mark`),
@@ -490,32 +518,50 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   clamp, the widest scales, each kind of fit): the longest under the window's 512 bytes, a time
   past the clamp printed as the clamp, a rate past it no hint.
 - `pace_rate_test.c` (`pace_rate`; [DISPLAY.md](DISPLAY.md#further-presents-and-the-game-step)):
-  the pacing's rates per picture time with `pace_policy.c`'s own decisions and models of the
-  window's timer path, the render thread's slot ahead, the submit thread and a GPU of one picture
-  at a time. The 2x case (NTSC, the game's 30 frames, Frame rate 60 on a 60 Hz mailbox and vsync
-  off uncapped): for the GPU's 9-90 ms a picture against the render thread's 5, 12 and 17 ms of
-  reads, the rate at least 0.9 of the most the stages allow (60, `1000 / G`, and `(2P - S) / C`
-  pictures a frame with the closing step's S), the longest interval at most two required ones, the
-  latency, the game's 30 frames a second and no lag dropped below 60 ms a picture, below 33 ms
-  at most 1 % of the steps late and none started a period late; not asserted, the same before the change: Frame rate 60 at 25 and 30 ms (the
-  present allowance) and the game's rate at 65 and 90 ms. The Steam Deck's waterfall (a 5 ms
-  closing step, reads of 17-20 and 25 ms, a 14.7 ms GPU): the window before (planned step by step,
-  the plan blind to a picture just posted) under that line (43, 37, 31, 31, 30 a second), the window
-  now over it (49, 47, 44, 42, 34). Frame rate Original at PAL and NTSC, the GPU's end first and
-  the next picture submitted ahead or a present that returns at once: 0.9 of `min(the tick's rate,
-  1000 / max(G, C))` in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean.
-  The step rule's pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`,
-  `pace_rt_plan_since`, a hold step by step that the frame planned whole passes, the trace's and
-  the 10 s line's words. Both cases at NTSC and PAL, on a GPU that is not tile-based and on a
-  tile-based one (one picture on it at a time, the hand-over after the picture before's GPU end;
-  Original's gate not skipping for a present call), Frame rate 60 at PAL's 60 too: every cell at
-  least 0.9 of `min(target, 1000 / max(G + gap, the chain's limit))`, the game's own rate within
-  0.5 % and no lag dropped in every cell (90 ms included), at most one picture waiting (none on a
-  tile-based GPU). Built with `-DPACE_RATE_TODAY` against an older `pace_policy.c`, the model
-  takes the window before (the ahead order, the drain past the deadline) for the before columns.
+  the pacing's rates per picture time. The timer path's decisions are the window's own
+  (`pace_policy.c` `pace_timer_next`, the function `window_present.c` calls a turn of its loop),
+  with `pace_policy.c`'s step rule, allowance and estimates, around models of the render thread
+  (its plan with the real pending state: a picture posted is pending until taken,
+  `pace_rt_plan_since`), its slot ahead, the submit thread and the GPU. The 2x case (NTSC and PAL,
+  Frame rate 60 on a 60 Hz mailbox and vsync off uncapped): for the GPU's 9-90 ms a picture against
+  the render thread's 5, 12 and 17 ms of reads, the rate at least 0.9 of the most the stages allow
+  (60, `1000 / (G + gap)`, and `(2P - S) / C` pictures a frame with the closing step's S), the
+  longest interval at most two required ones, the latency, the game's own rate within 0.5 % and no
+  lag dropped in every cell (90 ms included), at most one picture waiting behind the one on the GPU
+  where pictures queue, at most 1 % of the steps late below two periods a picture. The cells marked
+  one at a time (Arm's GPUs on Android) model its hand-over for the rate alone; its order and count
+  are `rd_submit_order`'s. The Steam Deck's waterfall (a 5 ms closing step, reads of 17-20 and 25
+  ms, a 14.7 ms GPU): the window before PERF (planned step by step, the plan blind to a picture
+  just posted) under the line (43, 37, 31, 31, 30 a second), the window now over it (49, 47, 44, 42,
+  34). Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
+  in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. The step rule's
+  pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
+  step by step that the frame planned whole passes, the trace's and the 10 s line's words.
+  Mutations of `pace_timer_next` it catches: a new frame's wait dropped (56 failures), the idle ask
+  dropped (50), the gap's end past the deadline (6), the further rule dropped (the model did not
+  end within minutes here); the model's pending state off (60). Not caught here: the present
+  allowance and the late skip dropped (no cell reaches them; `pace_policy` and `pace_loop` hold
+  their cells).
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
-  at each hand-over by 0, 1 and 2 (more as 2), the waits and their mean, the 10 s clause word for
-  word, nothing with none, the sums cleared by the take.
+  at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
+  known`, its words after the others'), the waits and their mean, the 10 s clause word for word,
+  nothing with none, the sums cleared by the take.
+- `rd_submit_order_test.c` (`rd_submit_order`; `port/render/rd_submit_thread.h` "one picture on the
+  GPU at a time"): the real `rd_submit_thread.c` and `rd_submit_queue.c` on their own thread, the
+  RHI calls the test's (a GPU that runs submissions one after another for G ms on a clock moved only
+  by the threads' costs: a submit 0.7 ms, a wake-up 0.2 ms, a present call 0.1 ms, and the GPU ends
+  waited for), the device the table's evaluation of a logged identity. At G 9, 17, 20, 38 and 54 ms,
+  200 pictures each: the Mali-G52 MC2 on Android one at a time, at least `0.9 x 1000 / (G + 0.9)`
+  presents a second, the clause `0 in 200, 1 in 0, 2 in 0; 199 waited`, one picture on the GPU,
+  its start line; the owner's PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX
+  3090 (all marked tile-based in the faked limits) in the order before the rule: at least `0.9 x
+  1000 / G`, no hand-over wait and no backend wait call, `1 in 199`, two on the GPU, no line of the
+  rule. Frame rate Original with the verdict on (the Android three): the ahead order held off on the
+  Mali (`RD_AHEAD_OFF_ONE`, its words, no job submitted ahead, one on the GPU), running on the
+  others (each job submitted ahead, two on the GPU). A present call that blocks: present-alone 1 on
+  the Mali under mailbox, 0 under FIFO, 0 on the PowerVR, both overridden by
+  `rd__submit_test_one_at_a_time`, and 0 once a job is posted behind it. A backend that cannot tell
+  (reads -1, `RHI_WAIT_NONE`): `199 not known`, no wait; one that makes no wait: none counted.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block

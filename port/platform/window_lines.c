@@ -16,6 +16,7 @@
 #include "log_cost.h"
 #include "mem_watch.h" /* mem_watch_block_clause */
 #include "pace_policy.h"
+#include "pic_log_live.h" /* a frame the gate left out: its row */
 #include "host_loop.h"
 #include "rd.h" /* rd_pipelines_first_use_take */
 #include "rd_tex.h"
@@ -451,14 +452,22 @@ static uint64_t period_ns(int hz)
     return hz == 50 ? 20000000ull : 16683333ull;
 }
 
+_Static_assert((int)PIC_BUSY_RENDER == (int)RD_BUSY_RENDER &&
+                   (int)PIC_BUSY_SLOT == (int)RD_BUSY_SLOT &&
+                   (int)PIC_BUSY_SUBMIT == (int)RD_BUSY_SUBMIT,
+               "pic_log.h PIC_BUSY_* are rd.h RD_BUSY_*");
+
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz)
 {
     switch (pace_original_gate(keep != 0, busy, nowNs, dueNs, period_ns(hz))) {
     case PACE_ORIG_LATE:
         s_origSkipLate++;
+        pic_log_window_hold(true, PIC_RULE_ORIG_LATE, 1u); /* its row (pic_log.h) */
         return RD_GATE_LATE;
     case PACE_ORIG_BUSY:
         s_origSkipBusy++;
+        /* its row names what was busy (pic_log.h pic_rule_orig_busy) */
+        pic_log_window_hold(true, pic_rule_orig_busy(rd_original_busy_by()), 1u);
         return RD_GATE_BUSY;
     default:
         return RD_GATE_PRESENT;

@@ -34,6 +34,7 @@
 #include "pace_policy.h"
 #include "perf_block.h"
 #include "present_hist.h"
+#include "pic_log_live.h" /* the per-picture table */
 #include "photo_mode.h"
 #include "photo_ui.h"
 #include "pointer.h"
@@ -4266,6 +4267,7 @@ static void perf_drain(void)
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }
         window_stall_after(&r, &s_perf.gpuGap); /* the record after a present that blocked */
+        pic_log_window_record(&r);              /* its row in the per-picture table (pic_log.h) */
         if (r.presented && r.presentMs > WINDOW_STALL_MS) {
             present_blocked(&r);
         }

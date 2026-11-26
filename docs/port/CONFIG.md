@@ -614,7 +614,7 @@ store (`backend`, `unlock_credits`):
 | `watchdog_pump` | seconds, default 600; 0 is no limit: the longest one wait the system holds (the window's event pump) may last before the watchdog ends the run; the time inside such a wait does not count towards `watchdog`; with `watchdog = 0`, before the game starts and in the background it ends nothing ([PLATFORM.md](PLATFORM.md#diagnostics)) |
 | `trace` | `0` off, `1` or a path on; on by default only in the headless build |
 | `pad_script` | the [pad script](ARCHITECTURE.md#terms) to run |
-| `input_record` | the pad recording: `0`/`false`/`none` off, `1`/`true` on, or a path; on by default in the window build |
+| `input_record` | the pad recording: `0`/`false`/`none` off, `1`/`true` on, or a path; on by default in the window build. Off also stops the replay capsule's inputs ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) |
 | `verify` | `0` skips the disc image's SHA-1 check when it is mounted directly |
 | `use_iso` | `1` mounts the disc image instead of `ico.o2r`; default 1 headless, 0 in the window build |
 | `write_config` | `1` writes the first-run `config.toml`; default 1 in the window build, 0 headless |

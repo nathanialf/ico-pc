@@ -158,6 +158,9 @@ instead:
 While Keyboard for player 2 is On, a key you gave Yorda does nothing
 for Ico. So if Yorda takes W A S D, switch the Player row back to
 **Ico** and give Ico's left stick other keys, the arrow keys for example.
+Ico's rows still list the keys Yorda took until you give them new ones.
+If you give Ico a key that Yorda has, it becomes Ico's and is taken off
+Yorda's actions. Each time you open Remap controls it starts on **Ico**.
 Turn the row Off and Yorda's keys do nothing; Ico's keys work as before.
 The mouse always stays Ico's. A second gamepad still controls Yorda as
 well, at the same time as her keys. The menus are still Ico's.
@@ -469,7 +472,11 @@ you arrange the buttons.
 - **Select:** touch a button. It gets a bright outline and its name. Tap an
   empty spot to select nothing. L3 and R3 are in the editor only while the
   option that uses them is on; with the option off they are not shown, and
-  the place you gave them is kept for when you turn it on again.
+  the place you gave them is kept for when you turn it on again (Reset
+  layout puts them back to where the game puts them too). If you moved
+  another button to where L3 or R3 appears when you turn its option on,
+  that button is drawn on top of it and a touch there presses that
+  button: move L3 or R3 in the editor to free it.
 - **Move:** drag it. A short touch counts as a tap, not a move. The button
   cannot leave the screen, and it cannot sit on a fold. When you let go it
   snaps to the grid, if Snap is on; the dots show the grid.

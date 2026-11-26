@@ -27,3 +27,21 @@ endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_occ_pay COMMAND rd_occ_pay_test)
 endif()
+
+# rd_occ_pay_run_test: the renderer's half of the rule (rd_occ_pay_run.c,
+# with rd_occ_pay.c), CPU only: records summed into the 10 s window
+# through rd__occ_pay_add and decided by rd__occ_pay_block; the bridge's
+# costly records left out at the second block, and each record or window
+# the rule must not measure (no play bit, no rule bit, no ran bit, two
+# stages) keeping it on; the walk's part of the saving, the window cleared
+# at each block's end, the block's sums rather than its last record
+add_executable(rd_occ_pay_run_test test/rd_occ_pay_run_test.c rd_occ_pay_run.c rd_occ_pay.c)
+target_include_directories(rd_occ_pay_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                       "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_options(rd_occ_pay_run_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(NOT WIN32)
+    target_link_libraries(rd_occ_pay_run_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_occ_pay_run COMMAND rd_occ_pay_run_test)
+endif()

@@ -96,7 +96,7 @@ strings name no vendor does the same.
 
 The header is the line that names the rows; it is a key line of a report's `report.txt`
 (`port/platform/report.c`). The renderer's summary line carries their count alone, "device table
-rows: 13 of 27 (the start lines name them)" or "device table rows: none of 27": the summary holds
+rows: 13 of 28 (the start lines name them)" or "device table rows: none of 28": the summary holds
 at most 2047 bytes (`diag_host.c` `SUMMARY_MAX_BYTES`), issue 123's tablet filled 1810 of them in
 v0.11.6, and the clause of ids would have taken 210 more. `rhi_device_table` builds the longest
 summary (that line, the longest GPU name and driver text of every logged device, the clause with
@@ -104,7 +104,7 @@ every row in force) and fails with less than 128 bytes left. Example on the Mali
 179:
 
 ```
-rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 8 of the table's 27 rows: tile-vendors, android, tiler, tile-phone, arm, mali, mali-g52, tile-classes; overridden here: other-tiler
+rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 28 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
 rhi_vk: device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "Mali-G52"): the index compaction's Mali-G52 class (issue 179, ...); the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes (issue 179, ...)
 ```
 
@@ -161,6 +161,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `UBER_AUTO` | `rd_uber.c` |
 | `FOG_ORDER_TILER` | `rd_fog_path.c` |
 | `PRESENT_FREE` | `rd_submit_thread.c` `rd__submit_thread_start` (the GPU's end first, `rd_submit_thread.h`: with the frame slots apart only; the tests force it with `rd__submit_test_gpu_first`) |
+| `ONE_AT_A_TIME` | `rd_submit_thread.c` `rd__submit_thread_start` (one picture on the GPU at a time and the ahead order held off, `rd_submit_thread.h` "one picture on the GPU at a time"; row `arm-android` only; the tests force it with `rd__submit_test_one_at_a_time`) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -352,8 +353,9 @@ Left where they are, and why:
 | `FOG_ORDER_TILER` | no | - |
 | `CULL_FRUSTUM` | no | - |
 | `PRESENT_FREE` | no | - |
+| `ONE_AT_A_TIME` | no | - |
 
-### The rows (27, in table order)
+### The rows (28, in table order)
 
 #### `tile-vendors`
 
@@ -524,6 +526,14 @@ Matches Vulkan, vendor 0x13B5: backend Vulkan; vendor 0x13B5.
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
 | `SUBPASS_CLASS` | arm | the subpass read off by default | issue 179 | v0.11.6 | commit 7a717025c | a probe on an Arm driver without a loss |
+
+#### `arm-android`
+
+Matches Vulkan on Android, vendor 0x13B5: backend Vulkan; OS Android; vendor 0x13B5.
+
+| Choice | Value | What | Issue | Since | Evidence | Revisit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ONE_AT_A_TIME` | yes | one picture on the GPU at a time: each picture handed to the GPU once the one before has ended its GPU work, the ahead order held off (the next picture walked, acquired and recorded meanwhile) | issue 179 | v0.11.17 | the Mali-G52's logs alone: with two pictures queued (v0.11.5, 7, 10, 12, 14 and 15) single render passes stalled at 13 to 44 times their median and the pictures' mean GPU span was 87 to 90 ms against medians of 47 to 66; with one at a time (v0.11.13, v0.11.16's second start) they did not (a correlation, not a proven cause; v01117/handbacks/PERF.md). No log of another vendor or of a Mac shows it, so they keep v0.11.16's order | the Mali-G52's next log: the stall table and the hand-over clause (0 in N) with one at a time; another Arm GPU's log whose rate falls by the GPU's idle gap |
 
 #### `mali`
 

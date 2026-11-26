@@ -48,6 +48,11 @@
  *                            in effect, when the journal set its text
  *                            (ico_report_set_journal; port/game/
  *                            game_journal.h);
+ *   pictures.txt             every picture of the last minutes: its
+ *                            hand-over, CPU and GPU times, queued time,
+ *                            present interval, and each picture a pacing
+ *                            rule held or left out (port/platform/pic_log.h;
+ *                            ico_report_set_pictures), when one is set;
  *   scene-ledger.txt         what each of the last stages played contained
  *                            and what was left out of its pictures, and the
  *                            stage in play so far (the window's renderer
@@ -92,6 +97,12 @@ void ico_report_set_ledger(size_t (*fn)(char *out, size_t cap));
    ico_journal_report_text: static data and snprintf only); NULL leaves the
    entry out. */
 void ico_report_set_journal(size_t (*fn)(char *out, size_t cap));
+/* The per-picture table for pictures.txt (port/platform/pic_log_live.h
+   pic_log_window_report_read: static data and snprintf only), streamed:
+   fn(buf, n, first) writes the table's next whole lines into buf (first:
+   from its start) and returns their length, 0 at its end.  NULL leaves
+   the entry out. */
+void ico_report_set_pictures(size_t (*fn)(char *buf, size_t n, int first));
 /* The replay capsule (port/game/capsule.h, docs/port/REPLAY_CAPSULE.md): fn
    fills the newest whole anchor's files and a status line and returns 1
    (0: none this run); static data and snprintf only.  The report adds

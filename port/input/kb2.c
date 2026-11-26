@@ -48,18 +48,47 @@ int ico_kb2_count(const IcoBindings *b)
 int ico_kb2_assign(IcoBindings *b, int row, int kind, int code)
 {
     unsigned char *dst = ico_kb2_row(b, row);
-    int t, i, o;
 
     if (dst == NULL || kind != ICO_SRC_KEY || code <= 0 || code >= ICO_KEY_COUNT) {
         return -1;
     }
     /* one key, one action among Yorda's rows (her table has no defaults to
        keep whole, so the row that held the key is left without it) */
+    (void)ico_kb2_release(b, code);
+    memset(dst, 0, ICO_BIND_MAX);
+    dst[0] = (unsigned char)code;
+    return 0;
+}
+
+int ico_kb2_row_read(int row)
+{
+    int i;
+
+    if (row >= ICO_T_UP && row <= ICO_T_LEFT) {
+        return 1;
+    }
+    for (i = 0; i < ICO_KB2_ROWS; i++) {
+        if (ico_kb2_rows[i] == row) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ico_kb2_release(IcoBindings *b, int code)
+{
+    int t, i, o, n = 0;
+
+    if (code <= 0 || code >= ICO_KEY_COUNT) {
+        return 0;
+    }
     for (t = 0; t <= ICO_KB2_WALK; t++) {
         unsigned char *r = ico_kb2_row(b, t);
 
         for (i = o = 0; i < ICO_BIND_MAX; i++) {
-            if (r[i] != code) {
+            if (r[i] == code) {
+                n++;
+            } else {
                 r[o++] = r[i];
             }
         }
@@ -67,9 +96,7 @@ int ico_kb2_assign(IcoBindings *b, int row, int kind, int code)
             r[o++] = 0;
         }
     }
-    memset(dst, 0, ICO_BIND_MAX);
-    dst[0] = (unsigned char)code;
-    return 0;
+    return n;
 }
 
 void ico_kb2_clear(IcoBindings *b, int row)

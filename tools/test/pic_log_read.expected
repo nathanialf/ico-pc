@@ -1,0 +1,14 @@
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+pictures.txt: 263 rows (260 pictures, 3 held or left out), t 10.000 to 15.455 s; end: 263 rows, 0 left out (changed while they were read)
+  the shown interval per stage (ms, the presented pictures' present returns apart; nearest rank):
+  stage              pictures     p10     p50     p90     p99  longest over 2x p50
+  5 play                  200    16.7    16.7    16.7    50.0     50.0          4
+  6 scene                  60    33.4    33.4    33.4    33.4     33.4          0
+  the earlier pictures on the GPU at each hand-over to it (on_gpu): 0 in 195, 1 in 4, 2 in 1; two or more in flight (on_gpu 1 or more): 5 of the 200 measured; not measured in 60 (no submit thread)
+  held (H) or left out (L), by rule: H step-miss 2, L late-skip 1
+  pictures slower than 2x their stage's median interval: 4
+  t_s         stage              interval   median  explained by
+  10.701      5 play                 50.0     16.7  gpu_ms 45.0 (its stage's median 10.0, +35.0)
+  11.401      5 play                 50.0     16.7  queued_ms 31.0 (its stage's median 1.0, +30.0)
+  12.102      5 play                 50.0     16.7  walk_ms 33.0 (its stage's median 3.0, +30.0)
+  12.802      5 play                 50.0     16.7  held: step-miss x2 before it

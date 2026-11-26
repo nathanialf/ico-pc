@@ -113,6 +113,15 @@ void ico_report_set_journal(size_t (*fn)(char *out, size_t cap))
 }
 
 /* the replay capsule's files (ico_report_set_capsule) and the status text */
+/* the per-picture table's reader (ico_report_set_pictures): streamed into
+   its entry, no buffer of its own */
+static size_t (*volatile s_pictures_fn)(char *buf, size_t n, int first);
+
+void ico_report_set_pictures(size_t (*fn)(char *buf, size_t n, int first))
+{
+    s_pictures_fn = fn;
+}
+
 static int (*volatile s_capsule_fn)(IcoReportCapsule *out);
 static IcoReportCapsule s_capsule;
 static char s_capsule_text[2048];
@@ -349,7 +358,7 @@ void ico_report_stamp(char *out, size_t size)
 
 /* --- The zip -------------------------------------------------------------------------- */
 
-#define ZIP_ENTRIES 28
+#define ZIP_ENTRIES 30
 #define ZIP_NAME 64
 
 typedef struct ZipEntry {
@@ -556,6 +565,21 @@ static void zip_add_mem(const char *name, const char *data, size_t n)
     MemRead m = {data, n};
 
     zip_add(name, mem_read, &m, 0);
+}
+
+/* the per-picture table in parts, whole lines each (pic_log.h pic_log_read) */
+typedef struct PicturesRead {
+    size_t (*fn)(char *buf, size_t n, int first);
+    int first;
+} PicturesRead;
+
+static long pictures_read(void *user, void *buf, size_t n)
+{
+    PicturesRead *p = (PicturesRead *)user;
+    const size_t k = p->fn((char *)buf, n, p->first);
+
+    p->first = 0;
+    return (long)k;
 }
 
 /* the capsule's entries, last: the state only while the zip stays within
@@ -1079,6 +1103,15 @@ int ico_report_write(const IcoReportInputs *in, char *name, size_t name_size)
                 zip_add_mem("game-journal.txt", s_journal,
                             n < sizeof s_journal ? n : sizeof s_journal - 1);
             }
+        }
+    }
+    {
+        /* every picture of the last minutes and the pacing rules that held
+           one (port/platform/pic_log.h) */
+        size_t (*fn)(char *, size_t, int) = s_pictures_fn;
+        if (fn != NULL) {
+            PicturesRead p = {fn, 1};
+            zip_add("pictures.txt", pictures_read, &p, 0);
         }
     }
     (void)zip_add_file("ico-pc.log", in->log_path, 0);

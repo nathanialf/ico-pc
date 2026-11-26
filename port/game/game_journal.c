@@ -310,6 +310,11 @@ static char s_values[3072];
 static int s_have_values;
 static unsigned s_values_tick;
 
+char *ico_journal__ring_slot(unsigned k)
+{
+    return s_ring[k % ICO_JN_RING];
+}
+
 void ico_journal_reset(void)
 {
     s_lines = s_left_out = 0;
@@ -1001,7 +1006,9 @@ size_t ico_journal_report_text(char *out, size_t cap)
     first = s_ring_n > ICO_JN_RING ? s_ring_n - ICO_JN_RING : 0;
     at = add(out, cap, at, "the last %u lines:\n", s_ring_n - first);
     for (i = first; i < s_ring_n && at < cap; i++) {
-        at = add(out, cap, at, "%s\n", s_ring[i % ICO_JN_RING]);
+        /* bounded: a crash's report on another thread may read a slot the
+           host thread is rewriting, before its NUL (put) */
+        at = add(out, cap, at, "%.*s\n", ICO_JN_RING_LINE - 1, s_ring[i % ICO_JN_RING]);
     }
     return at < cap ? at : cap - 1;
 }

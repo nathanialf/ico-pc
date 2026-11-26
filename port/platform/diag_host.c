@@ -6166,7 +6166,7 @@ static void unreadable_wait(void)
    looks the address up in its table and builds the line by hand). */
 static int exit_unreadable_end(int sig, const siginfo_t *si)
 {
-    static char line[1024];
+    char line[1024]; /* this thread's: a second fault's classify builds its own */
     size_t n = 0;
     if (sig != SIGBUS ||
         !ico_exit_bus_at_fault(si->si_code == BUS_ADRERR, (uintptr_t)si->si_addr, line,
@@ -6184,6 +6184,7 @@ static int exit_unreadable_end(int sig, const siginfo_t *si)
     if (!last_run_end_unreadable()) {
         _exit(EXIT_CRASH); /* not reached: the end was clean just above */
     }
+    ico_exit_bus__test_hold(); /* tests only: a second fault in this window */
     while (n < sizeof line && line[n] != '\0') {
         n++;
     }

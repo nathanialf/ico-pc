@@ -909,7 +909,9 @@ The stage table (`vu_zero_mark_blocks`) remains for the rate card's start rule
 (`ratecard_env.c`).
 
 The next picture submitted ahead has a mark of its own (`port/platform/ahead_mark.c`, read once a
-process as the render thread starts, before the submit thread): `logs/ahead-mark.txt` holds `on
+process as the render thread starts, before the submit thread; on Arm's GPUs on Android the order
+is held off before the mark is read, by one picture on the GPU at a time, [PLATFORM.md](PLATFORM.md),
+so the mark gates the other Android GPUs only): `logs/ahead-mark.txt` holds `on
 <version>` (written once a process on the submit thread as the order first takes effect, before
 that picture's first submit; flushed, not synced) or `blocked <version>`. With the previous run's
 end in `last-run-previous.txt` and Android's exit reason for that run (`exit_info_last_reason`:
@@ -921,6 +923,11 @@ ordinary close (no end written: a swipe from the recent apps, Force stop, the sy
 app in the background or for memory, an update, whose Android reasons are none of those three),
 as does `on` of another version or a block of another version. A bad end with the order not in
 effect holds it off for the next start only, as before (the loss ladder, the watchdog's mark).
+The submit thread asks for the mark's verdict last (`aheadHeldOff` in `rd_submit_thread.c`): where
+the device's own rule already holds the order off (the start line's `a tile-based GPU: ...`), the
+verdict is not consulted and the mark is never written, since the order never takes effect there.
+So the mark gates something only on a device where the order can take effect; while every device
+that reaches the order is held off by that rule, the mark's block is dead code.
 One line where there was a mark: `ico_pc: the previous run: the next picture submitted ahead: in
 effect when it ended (a lost graphics device): off on this install until the version changes
 (blocked <version>)`, `... in effect when it ended (no end written; Android's exit reason 10: an
@@ -1242,6 +1249,7 @@ the newest file in logs that starts with report-" and name it (`port/platform/di
 | `vu-zero-mark.txt`, `ahead-mark.txt`, `nodiscard-mark.txt` | issue 179's attempts' marks on the install, each when there is one (an rc build's Share a bug report sends them too, `share_report.c`) |
 | `scene-ledger.txt` | what the last stages held and left out of their pictures, when there is one ([SCENE_LEDGER.md](SCENE_LEDGER.md)) |
 | `game-journal.txt` | the gameplay values in effect and the game journal's last 160 lines ([GAME_JOURNAL.md](GAME_JOURNAL.md#the-report)) |
+| `pictures.txt` | every picture of the last minutes (its hand-over, the pictures on the GPU then, its queued, CPU and GPU times, triangles, draws, present interval) and each picture a pacing rule held or left out, by rule; also beside the log in every capture zip ([the per-picture table](REPORT_READING.md#the-per-picture-table)) |
 | `capsule/manifest.txt`, `capsule/inputs.txt`, `capsule/status.txt`, `capsule/anchor.ics` | the replay capsule: the newest anchor's manifest, the pad inputs since it, its status, and its state when a report in that session wrote it and the zip stays within 24 MB ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md#the-report)) |
 | `exit-info.txt`, `exit-trace-<ms>.txt` or `.pb` | how the run before ended and Android's exit records read at this start; the newest trace Android kept with a record ([how the previous run ended](#how-the-previous-run-ended)) |
 | `system-log-previous.txt` | Android: the run before's own system log lines, read at this start when it did not end cleanly ([CRASH_LOGS.md](CRASH_LOGS.md#the-apps-own-system-log-lines-android)) |

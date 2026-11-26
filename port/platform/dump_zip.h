@@ -19,6 +19,12 @@
    scene-ledger.txt; fn writes at most cap - 1 bytes and returns the
    length.  NULL (the default; a build without the renderer) leaves it out. */
 void ico_dump_zip_set_ledger(size_t (*fn)(char *out, size_t cap));
+/* The per-picture table (port/platform/pic_log_live.h pic_log_window_text):
+   every zip that takes the log takes it beside the log as pictures.txt, in
+   a block of cap bytes made for it (no block: the zip without it); fn
+   writes at most cap - 1 bytes and returns the length.  NULL (the
+   default) leaves it out. */
+void ico_dump_zip_set_pictures(size_t (*fn)(char *out, size_t cap), size_t cap);
 
 /* Writes zip_path holding the file dump_path under its own name, then
    prev_path (NULL or "": none; the tick before, second so a zip's first

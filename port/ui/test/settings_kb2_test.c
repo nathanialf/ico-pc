@@ -12,7 +12,10 @@
  *   a mouse button are skipped, a key binds in her table alone (Ico's rows
  *   untouched); one key, one row of hers; Square clears a row; Reset clears
  *   her keys only; Back writes [input.kb2] and keyboard_p2, nothing else;
- * - the config read back gives the same table.
+ * - the config read back gives the same table;
+ * - the page left on Yorda's view opens again on Ico's (Right shows her);
+ * - one key, one player: a key of hers captured for Ico leaves her rows
+ *   with the switch On (not masked from him), kept with it Off.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "input.h"
@@ -127,7 +130,48 @@ static void testRow(void)
         CHECK(settle(ctlL, 60), "title %d: back", title);
         ui_settings_step(UI_OPT_KEYBOARD_P2, 1);
         CHECK(b->keyboard_p2 == 0, "title %d: Off again", title);
-        ui__kb2_set_yorda(0);
+        /* the page left on Yorda's view, the switch Off and On again: the
+           page opens on Ico's view, so Right shows Yorda (CONTROLS.md) */
+        CHECK(ui__kb2_yorda() == 1, "title %d: left on Yorda's view", title);
+        ui_settings_step(UI_OPT_KEYBOARD_P2, 1);
+        openRemap(ctlL);
+        CHECK(ui__kb2_yorda() == 0 && strcmp(valueAt(0), ui_str(UI_STR_REMAP_P_ICO)) == 0,
+              "title %d: opened again on Ico's view (%s)", title, valueAt(0));
+        press(0x10);
+        CHECK(settle(ctlL, 60), "title %d: back once more", title);
+        ui_settings_step(UI_OPT_KEYBOARD_P2, 1);
+        CHECK(b->keyboard_p2 == 0, "title %d: Off at the end", title);
+    }
+}
+
+/* One key, one player: with the switch On a key of Yorda's captured for
+   one of Ico's rows (the capture's own path) leaves her rows, so it is not
+   masked from him; with the switch Off her table is kept as it is. */
+static void testOneKey(void)
+{
+    static IcoBindings t;
+    UiRemapCapture c;
+    unsigned char key[ICO_KEY_COUNT];
+
+    for (int on = 1; on >= 0; on--) {
+        ico_bindings_defaults(&t);
+        t.keyboard_p2 = on;
+        CHECK(ico_kb2_assign(&t, ICO_T_CROSS, ICO_SRC_KEY, ICO_KEY_G) == 0 &&
+                  ico_kb2_assign(&t, ICO_T_LSTICK_UP, ICO_SRC_KEY, ICO_KEY_I) == 0,
+              "on %d: G and I are Yorda's", on);
+        ui_remap_capture_start(&c, ICO_T_CROSS);
+        ico_input_note_press(ICO_SRC_KEY, ICO_KEY_G);
+        CHECK(ui_remap_capture_step(&c, &t) == UI_CAPTURE_BOUND &&
+                  t.kb[ICO_T_CROSS][0] == ICO_KEY_G,
+              "on %d: G captured for Ico's Cross", on);
+        CHECK(t.kb2[ICO_T_CROSS][0] == (on ? 0 : ICO_KEY_G) &&
+                  t.kb2[ICO_T_LSTICK_UP][0] == ICO_KEY_I,
+              "on %d: G %s Yorda's Cross, I still hers", on, on ? "off" : "kept on");
+        memset(key, 0, sizeof(key));
+        key[ICO_KEY_G] = key[ICO_KEY_I] = 1;
+        ico_kb2_mask(&t, key);
+        CHECK(key[ICO_KEY_G] == 1 && key[ICO_KEY_I] == !on, "on %d: G reaches Ico, I %s", on,
+              on ? "masked" : "not masked");
     }
 }
 
@@ -139,8 +183,10 @@ static void testKeys(void)
     IcoBindings ico = *b;
     const int ctlL = openPage(mainL, 4, UI_PAGE_CONTROLS);
     ui_settings_step(UI_OPT_KEYBOARD_P2, 1);
-    ui__kb2_set_yorda(1);
     openRemap(ctlL);
+    press(LT_PAD_RIGHT); /* the Player row: Yorda's view */
+    frame(0);
+    remapRows();
     CHECK(strcmp(valueAt(0), ui_str(UI_STR_REMAP_P_YORDA)) == 0, "Yorda's view (%s)", valueAt(0));
 
     /* her Cross: the sixth of her rows */
@@ -208,6 +254,8 @@ static void testKeys(void)
 
     /* Reset in her view: her keys only */
     openRemap(ctlL);
+    press(LT_PAD_RIGHT);
+    frame(0);
     for (int i = 0; i < 1 + ICO_KB2_ROWS; i++) {
         press(0x4000);
     }
@@ -236,12 +284,14 @@ int main(int argc, char **argv)
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
         testRow();
         testKeys();
+        testOneKey();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         printf("settings_kb2_test %s: %s\n", argv[2], failures ? "failed" : "ok");
         return failures ? 1 : 0;
     }
     testRow();
     testKeys();
+    testOneKey();
     if (failures) {
         printf("settings_kb2_test: %d failure(s)\n", failures);
         return 1;

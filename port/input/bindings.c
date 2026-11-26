@@ -378,7 +378,7 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
     char what[96];
 
     if (strncmp(key, "kb2.", 4) == 0) {
-        /* Yorda's keys (kb2.c): a row of any target, or walk */
+        /* Yorda's keys (kb2.c): a row she has (ico_kb2_row_read), or walk */
         snprintf(what, sizeof(what), "%s", key);
         name = key + 4;
         if (name_eq(name, "walk")) {
@@ -387,6 +387,14 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
         t = ico_target_from_name(name);
         if (t < 0) {
             fprintf(stderr, "input: ignoring \"%s\" (no such target)\n", key);
+            return -1;
+        }
+        if (!ico_kb2_row_read(t)) {
+            fprintf(stderr,
+                    "input: ignoring \"%s\" (Yorda's keys: the game reads no %s from her pad; "
+                    "her rows are the left stick, walk, Cross, Circle, Triangle, Square, R1 and "
+                    "the d-pad)\n",
+                    key, name);
             return -1;
         }
         return bind_list(b->kb2[t], 0, what, value);
