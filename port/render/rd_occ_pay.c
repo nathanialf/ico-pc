@@ -54,6 +54,81 @@ static void numbers(const RdOccPayMeasure *m, char *out, size_t cap)
              m->cost, m->hidden, m->saving, m->gpuRate, m->walkRate);
 }
 
+static bool inTable(int32_t stage)
+{
+    return stage >= 0 && (uint32_t)stage < RD_OCC_PAY_STAGES;
+}
+
+/* the decision's stage left: its verdict into its row (a stage outside the
+   table keeps nothing) */
+static void keep(RdOccPay *p)
+{
+    if (!inTable(p->stage)) {
+        return;
+    }
+    RdOccPayKept *k = &p->kept[p->stage];
+    memset(k, 0, sizeof(*k));
+    if (p->leftOut) {
+        k->leftOut = true;
+        k->due = p->on;
+        k->since = p->since;
+        k->made = p->last;
+    }
+}
+
+/* stage entered: its kept verdict taken again, or on with every count from
+   0 (the stage before already kept) */
+static int enter(RdOccPay *p, int32_t stage, char *line, size_t cap)
+{
+    char buf[RD_OCC_PAY_LINE];
+    const int32_t was = p->stage;
+    const bool wasOut = p->leftOut;
+    p->stage = stage;
+    p->costly = 0;
+    if (inTable(stage) && p->kept[stage].leftOut) {
+        const RdOccPayKept k = p->kept[stage];
+        p->on = k.due;
+        p->leftOut = true;
+        p->since = k.since;
+        p->last = k.made;
+        p->restores++;
+        char nums[256], when[96];
+        numbers(&k.made, nums, sizeof(nums));
+        if (k.due) {
+            snprintf(when, sizeof(when), "measured again in its next window of play");
+        } else {
+            snprintf(when, sizeof(when), "measured again after %u more windows of play",
+                     RD_OCC_PAY_RECHECK - k.since);
+        }
+        snprintf(buf, sizeof(buf),
+                 "cull: the occlusion test left out in stage %d again, the verdict kept from "
+                 "earlier in the run: when it was made %s; %s",
+                 (int)stage, nums, when);
+        put(line, cap, buf);
+        return RD_OCC_PAY_RESTORED;
+    }
+    p->on = true;
+    p->leftOut = false;
+    p->since = 0;
+    if (!wasOut) {
+        return RD_OCC_PAY_SAME;
+    }
+    if (inTable(was)) {
+        snprintf(buf, sizeof(buf),
+                 "cull: the occlusion test back on: stage %d is another stage (stage %d keeps its "
+                 "verdict, left out, for the run), measured again",
+                 (int)stage, (int)was);
+    } else {
+        snprintf(buf, sizeof(buf),
+                 "cull: the occlusion test back on: stage %d is another stage (it was left out in "
+                 "stage %d), measured again",
+                 (int)stage, (int)was);
+    }
+    put(line, cap, buf);
+    p->backOns++;
+    return RD_OCC_PAY_BACK_ON;
+}
+
 int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
 {
     if (line && cap) {
@@ -65,19 +140,17 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     p->windows++;
     int change = RD_OCC_PAY_SAME;
     char buf[RD_OCC_PAY_LINE];
-    if (w->stage >= 0 && (w->stage != p->stage || w->mixed)) {
-        /* another stage: on, every count from 0 */
-        if (p->leftOut && w->stage != p->stage) {
-            snprintf(buf, sizeof(buf),
-                     "cull: the occlusion test back on: stage %d is another stage (it was left "
-                     "out in stage %d), measured again",
-                     (int)w->stage, (int)p->stage);
-            put(line, cap, buf);
-            p->backOns++;
-            change = RD_OCC_PAY_BACK_ON;
-        } else if (p->leftOut) {
-            /* a window over two stages that ends in the stage it was left
-               out in (22, 23, 22): the other stage was entered meanwhile */
+    if (w->stage >= 0 && w->stage != p->stage) {
+        /* another stage: the one left keeps its verdict, the new one takes
+           its own */
+        keep(p);
+        change = enter(p, w->stage, line, cap);
+    } else if (w->stage >= 0 && w->mixed && !inTable(p->stage)) {
+        /* a window over two stages that ends in a stage outside the table,
+           the one of the decision: back on, every count from 0 (a stage in
+           the table keeps its verdict: the render thread took each stage's
+           own meanwhile) */
+        if (p->leftOut) {
             snprintf(buf, sizeof(buf),
                      "cull: the occlusion test back on: the window went over another stage and "
                      "back to stage %d (it was left out there), measured again",
@@ -86,7 +159,6 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
             p->backOns++;
             change = RD_OCC_PAY_BACK_ON;
         }
-        p->stage = w->stage;
         p->on = true;
         p->leftOut = false;
         p->costly = 0;
@@ -121,7 +193,15 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
                      "cull: the occlusion test back on in stage %d: measured again %s: within %.0f "
                      "times what it saves",
                      (int)p->stage, nums, RD_OCC_PAY_KEEP_RATIO);
-            put(line, cap, buf);
+            if (change == RD_OCC_PAY_RESTORED && line && cap && line[0]) {
+                /* restored and measured in one window: both, in order */
+                const size_t n = strlen(line);
+                if (n + 1 < cap) {
+                    snprintf(line + n, cap - n, "; then %s", buf + strlen("cull: "));
+                }
+            } else {
+                put(line, cap, buf);
+            }
             p->backOns++;
             return RD_OCC_PAY_BACK_ON;
         }
@@ -142,9 +222,11 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     p->since = 0;
     snprintf(buf, sizeof(buf),
              "cull: the occlusion test left out in stage %d: it cost more than %.0f times what it "
-             "saved in %u windows of play in a row; in the last %s; measured again in another "
-             "stage or after %u windows of play",
-             (int)p->stage, RD_OCC_PAY_OFF_RATIO, RD_OCC_PAY_WINDOWS, nums, RD_OCC_PAY_RECHECK);
+             "saved in %u windows of play in a row; in the last %s; %s %u windows of play%s",
+             (int)p->stage, RD_OCC_PAY_OFF_RATIO, RD_OCC_PAY_WINDOWS, nums,
+             inTable(p->stage) ? "kept for the run, measured again after"
+                               : "measured again in another stage or after",
+             RD_OCC_PAY_RECHECK, inTable(p->stage) ? " in this stage" : "");
     put(line, cap, buf);
     p->leftOuts++;
     return RD_OCC_PAY_LEFT_OUT;
@@ -182,5 +264,56 @@ size_t rd_occ_pay_state_text(const RdOccPay *p, char *out, size_t cap)
         out[0] = '\0';
         return 0;
     }
-    return (size_t)n < cap ? (size_t)n : cap - 1;
+    size_t at = (size_t)n < cap ? (size_t)n : cap - 1;
+    uint32_t others = 0;
+    for (uint32_t i = 0; i < RD_OCC_PAY_STAGES; i++) {
+        others += (int32_t)i != p->stage && p->kept[i].leftOut;
+    }
+    if (others > 0u && at + 1 < cap) {
+        n = snprintf(out + at, cap - at, "; kept for the run: left out in %u other %s", others,
+                     others == 1u ? "stage" : "stages");
+        if (n > 0) {
+            at += (size_t)n < cap - at ? (size_t)n : cap - at - 1;
+        }
+    }
+    return at;
+}
+
+bool rd_occ_pay_left_out_in(const RdOccPay *p, int32_t stage)
+{
+    if (stage < 0) {
+        return false;
+    }
+    if (stage == p->stage) {
+        return !p->on;
+    }
+    return inTable(stage) && p->kept[stage].leftOut && !p->kept[stage].due;
+}
+
+bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap)
+{
+    if (line && cap) {
+        line[0] = '\0';
+    }
+    uint32_t out = p->leftOut ? 1u : 0u;
+    for (uint32_t i = 0; i < RD_OCC_PAY_STAGES; i++) {
+        out += (int32_t)i != p->stage && p->kept[i].leftOut;
+    }
+    memset(p->kept, 0, sizeof(p->kept));
+    p->on = true;
+    p->leftOut = false;
+    p->stage = -1; /* the next window's stage is entered as never seen */
+    p->costly = 0;
+    p->since = 0;
+    if (out == 0u) {
+        return false;
+    }
+    p->forgets++;
+    char buf[RD_OCC_PAY_LINE];
+    snprintf(buf, sizeof(buf),
+             "cull: the occlusion test's verdicts forgotten (%s): it was left out in %u %s; every "
+             "stage measured again from the next window",
+             why ? why : "the measure's basis changed", out, out == 1u ? "stage" : "stages");
+    put(line, cap, buf);
+    return true;
 }

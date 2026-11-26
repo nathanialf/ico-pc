@@ -38,6 +38,7 @@
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
 #include "rd_mesh.h"
+#include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
 #include "rd_vu_rec_early.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -2528,6 +2529,9 @@ uint32_t rd_vu_mesh_gen_high(void)
 void rd_drop_vu_meshes(uint32_t savedGenHigh)
 {
     rd__texlock_wait();
+    /* the exact load's renderer half (its one caller, game/state_host.c):
+       the occlusion test's verdicts are measured again (rd_occ_pay.h) */
+    rd__occ_pay_forget("a save state was loaded");
     const uint32_t high = rd_vu_mesh_gen_high();
     rd_vu_mesh_retire(NULL, NULL);
     s_genFloor = (savedGenHigh > high ? savedGenHigh : high) & 0xFFFF;

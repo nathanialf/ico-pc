@@ -254,7 +254,9 @@ void rd_vu_mesh_retire(bool (*pred)(uint64_t hash, bool replaced, void *user), v
  * retired (rd_vu_mesh_retire with no predicate) and every slot's next
  * generation put above savedGenHigh and this run's highest, so no id the
  * saving run made names a mesh made after the load (16-bit generations:
- * 65535 of them before a wrap).  Recording only, no device needed. */
+ * 65535 of them before a wrap).  Recording only, no device needed.  It
+ * also has the occlusion test's verdicts forgotten (rd__occ_pay_forget,
+ * rd_occ_pay.h): a load is a change of the measure's basis. */
 uint32_t rd_vu_mesh_gen_high(void);
 void rd_drop_vu_meshes(uint32_t savedGenHigh);
 

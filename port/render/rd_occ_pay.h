@@ -42,8 +42,9 @@
  * change either way).  No constant of a device or a table: the rate and
  * both times are the window's own.
  *
- * The decision, per stage (a new stage starts with the test on, so a room
- * where it hides many draws keeps it as soon as it is entered):
+ * The decision, per stage (a stage not left out earlier in the run starts
+ * with the test on, so a room where it hides many draws keeps it as soon as
+ * it is entered):
  *   on:   RD_OCC_PAY_WINDOWS costly windows in a row: left out (the line);
  *         a window that pays or is even ends the row; a window not
  *         measured neither adds nor ends it;
@@ -51,17 +52,38 @@
  *         for one window (a measure; no line); that window pays: back on
  *         (the line); costs or is even: left out again, the count from 0;
  *         not measured: the measure goes on into the next window;
- *   a window with a replay of another stage (in play or not): back on (the
- *         line when it was left out), every count from 0, the window then
- *         judged as the new stage's first; a window none of whose replays
- *         was under the rule changes nothing.
- * The render thread leaves the test out only in the stage it was left out
- * in (rd__occ_pay_runs with the replay's stage), so a stage change turns
- * it on at the next replay, before the window that sees it.
+ *   a window with a replay of another stage (in play or not): the stage
+ *         left keeps its verdict for the run (RdOccPay.kept: left out, the
+ *         windows of play towards its next measure and the measure it was
+ *         made from) and the new stage takes its own: one left out earlier
+ *         in the run is left out again at once (the line, with the numbers
+ *         it was made from), its count towards the next measure going on
+ *         from where it was (a measure that was due is taken in its first
+ *         window of play); one never left out starts on with every count
+ *         from 0 (the line when the stage before was left out); the window
+ *         is then judged as the new stage's; a window over two stages that
+ *         ends in the decision's stage (22, 23, 22) changes nothing; a
+ *         window none of whose replays was under the rule changes nothing;
+ *   a stage number outside the table (below 0 or RD_OCC_PAY_STAGES and
+ *         over) keeps nothing: it is decided as before the table, its
+ *         decision forgotten when the stage changes and put back on by a
+ *         window over two stages;
+ *   the measure's basis changed (rd__occ_pay_forget: the scene's
+ *         resolution, the preset or the anti-aliasing, the scene's size, the
+ *         renderer made again, the device lost or reset, a save state
+ *         loaded): every stage's verdict forgotten (the line when one was
+ *         left out), the decision on with every count from 0, the window
+ *         that holds the change not measured.
+ * The render thread leaves the test out in each stage whose verdict is left
+ * out (rd__occ_pay_runs with the replay's stage: the decision's stage and
+ * the table's, published at each window's end), so a stage change takes
+ * the new stage's verdict at its first replay, before the window that sees
+ * it.
  *
- * No oscillation: while on, a change needs RD_OCC_PAY_WINDOWS costly
- * windows in a row, so windows that alternate cost and pay never leave it
- * out; while left out, the only way back on in a stage is a measure, at
+ * No oscillation (a kept verdict taken again is not a change, and its count
+ * goes on over the stage's visits): while on, a change needs
+ * RD_OCC_PAY_WINDOWS costly windows in a row, so windows that alternate
+ * cost and pay never leave it out; while left out, the only way back on in a stage is a measure, at
  * most one every RD_OCC_PAY_RECHECK + 1 windows; so in one stage the
  * decision changes at most twice in RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK
  * + 1 windows (rd_occ_pay_test).
@@ -85,7 +107,10 @@
 #define RD_OCC_PAY_WINDOWS 2u     /* costly windows in a row before it is left out */
 #define RD_OCC_PAY_RECHECK 18u    /* windows in play left out before it is measured again */
 #define RD_OCC_PAY_MIN_TESTED 30u /* replays of a window the test ran in, at least */
-#define RD_OCC_PAY_LINE 640       /* a line's bytes */
+#define RD_OCC_PAY_LINE 1024      /* a line's bytes */
+/* stages 0 .. RD_OCC_PAY_STAGES - 1 keep their verdict for the run (the
+   discs have 104 or 106 stages; another number is decided as before) */
+#define RD_OCC_PAY_STAGES 128u
 
 /* RdPerfRecord.occPay's bits */
 enum {
@@ -120,8 +145,17 @@ typedef struct RdOccPayMeasure {
     double cost, hidden, saving, gpuRate, walkRate;
 } RdOccPayMeasure;
 
-/* what rd_occ_pay_window did */
-enum { RD_OCC_PAY_SAME = 0, RD_OCC_PAY_LEFT_OUT, RD_OCC_PAY_BACK_ON };
+/* what rd_occ_pay_window did (RESTORED: a stage's kept verdict, left out,
+   taken again) */
+enum { RD_OCC_PAY_SAME = 0, RD_OCC_PAY_LEFT_OUT, RD_OCC_PAY_BACK_ON, RD_OCC_PAY_RESTORED };
+
+/* a stage's verdict kept for the run (RdOccPay.kept) */
+typedef struct RdOccPayKept {
+    bool leftOut;         /* left out (false: nothing kept, the test on) */
+    bool due;             /* left out, its measure due: the test runs */
+    uint32_t since;       /* windows of play left out since its last measure */
+    RdOccPayMeasure made; /* the measure it was made from (its last) */
+} RdOccPayKept;
 
 typedef struct RdOccPay {
     bool on;          /* the test runs (decided on, or a measure) */
@@ -133,6 +167,11 @@ typedef struct RdOccPay {
     uint32_t measured;
     uint32_t leftOuts, backOns; /* changes the run */
     RdOccPayMeasure last;       /* the last measured window's */
+    uint32_t restores;          /* kept verdicts taken again the run */
+    uint32_t forgets;           /* rd_occ_pay_forget calls that forgot a verdict */
+    /* each stage's verdict but the decision's (the decision's is the
+       fields above; written to its row when the stage changes) */
+    RdOccPayKept kept[RD_OCC_PAY_STAGES];
 } RdOccPay;
 
 /* the state at the run's start: on, no stage */
@@ -144,6 +183,13 @@ RdOccPayMeasure rd_occ_pay_measure(const RdOccPayWin *w);
 int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap);
 /* the state for the 10 s line ("; occlusion test: ..."), the length */
 size_t rd_occ_pay_state_text(const RdOccPay *p, char *out, size_t cap);
+/* whether the test is left out in a replay of stage (the decision's stage
+   or a kept verdict) */
+bool rd_occ_pay_left_out_in(const RdOccPay *p, int32_t stage);
+/* the measure's basis changed (why: what changed, a literal): every verdict
+   forgotten, the decision on from 0; true (the line into line) when a stage
+   was left out */
+bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap);
 
 /* ---------------------------------------------- the renderer's side
  * (rd_occ_pay_run.c) */
@@ -161,6 +207,17 @@ void rd__occ_pay_add(const struct RdPerfRecord *r);
 /* the block's end (rd_perf.c rd_perf_backend_text): the window closed, the
    decision taken (its line logged), the state's text at out + *at */
 void rd__occ_pay_block(char *out, size_t cap, size_t *at);
+/* the measure's basis changed (any thread; why a literal): every stage's
+   verdict forgotten at the next block's end, that block's window not
+   measured, the test run in every stage from the next replay.  Called
+   where the scene's resolution (the targets' scale, the fallback when they
+   do not fit), the preset or the anti-aliasing changes (rd_core.c
+   rd_begin_frame), the scene's size (rd_reset_scene), a renderer is made
+   (rd_core.c initCommon: rd_init at the start, a Graphics API switch, the
+   device made again after a failed switch), the device is lost or the GPU
+   reset after a hang (rd_ab_run.c) and an exact save state is loaded
+   (rd_mesh.c rd_drop_vu_meshes) */
+void rd__occ_pay_forget(const char *why);
 /* the last decision line logged ("" none since the start or the last
    rd__occ_pay_set_forced(-1)): the tests' */
 const char *rd__occ_pay_last_line(void);

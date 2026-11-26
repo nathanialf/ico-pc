@@ -14,10 +14,16 @@ target_sources(ico_render PRIVATE rd_occ_pay.c rd_occ_pay_run.c)
 # kept); alternating costly and paying windows for 200 windows: no change;
 # the windows between the margins: no change either way; the measure every
 # RD_OCC_PAY_RECHECK windows of play (not the pause's), left out again when
-# it still costs, back on when it pays; a new stage: back on at once with
-# its line, a stage visited again measured again; at most two changes in
-# RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK + 1 windows over random inputs;
-# a window outside the rule changes nothing; the state's text in each state
+# it still costs, back on when it pays; each stage's verdict kept for the
+# run (RdOccPay.kept): another stage on while the one left keeps its
+# verdict, back in it left out at once with its line and numbers, its
+# count towards the measure going on, measured on schedule and flipped by
+# a paying measure, a due measure taken at the re-entry; rd_occ_pay_forget
+# clearing every verdict; stages outside the table (128 and over) as
+# before it: back on at once, measured again; at most two changes in
+# RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK + 1 windows over random inputs, of
+# one stage and of three visited at random; a window outside the rule
+# changes nothing; the state's text in each state
 add_executable(rd_occ_pay_test test/rd_occ_pay_test.c rd_occ_pay.c)
 target_include_directories(rd_occ_pay_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rd_occ_pay_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -34,7 +40,11 @@ endif()
 # costly records left out at the second block, and each record or window
 # the rule must not measure (no play bit, no rule bit, no ran bit, two
 # stages) keeping it on; the walk's part of the saving, the window cleared
-# at each block's end, the block's sums rather than its last record
+# at each block's end, the block's sums rather than its last record; each
+# stage's verdict as the render thread reads it (rd__occ_pay_runs: kept,
+# restored, measured on schedule), rd__occ_pay_forget (the test at once in
+# every stage, the next block's line, its window not measured) and the
+# table's bounds
 add_executable(rd_occ_pay_run_test test/rd_occ_pay_run_test.c rd_occ_pay_run.c rd_occ_pay.c)
 target_include_directories(rd_occ_pay_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                        "${CMAKE_SOURCE_DIR}/port/rhi")

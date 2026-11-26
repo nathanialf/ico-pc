@@ -1747,6 +1747,10 @@ RdTex rd_target_texture(RdTarget target, RdTexView view)
 static void initCommon(uint32_t gsW, uint32_t gsH, const RdSettings *settings)
 {
     memset(&g_rd, 0, sizeof(g_rd));
+    /* a renderer made (rd_init: the start, a Graphics API switch, the
+       device made again after a failed switch; rd__init_record_only): the
+       occlusion test's verdicts were the renderer's before (rd_occ_pay.h) */
+    rd__occ_pay_forget("the renderer was made again");
     g_rd.gsW = gsW ? gsW : 512;
     g_rd.gsH = gsH ? gsH : 512;
     if (settings) {
@@ -2128,6 +2132,9 @@ void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
     if (g_rd.hasDevice) {
         rhi_wait_idle();
     }
+    if (gsWidth != g_rd.gsW || gsHeight != g_rd.gsH) {
+        rd__occ_pay_forget("the scene's size changed"); /* the verdicts' basis (rd_occ_pay.h) */
+    }
     g_rd.gsW = gsWidth;
     g_rd.gsH = gsHeight;
     rd__apply_display();
@@ -2481,6 +2488,7 @@ void rd_begin_frame(void)
         const bool glowChanged = g_rd.settings.glowSmooth != g_rd.pendingSettings.glowSmooth;
         const uint32_t strengthWas = rd__blur_strength_pct();
         const bool presetChanged = g_rd.settings.preset != g_rd.pendingSettings.preset;
+        const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
         rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
         g_rd.settings = g_rd.pendingSettings;
         g_rd.settingsPending = false;
@@ -2508,7 +2516,8 @@ void rd_begin_frame(void)
         /* the Settings menu applies here; a change of the
          * targets' scales recreates them (their content is lost: the next
          * frame redraws SCENE; DISPLAY's motion-blur history restarts) */
-        if (rd__apply_display() && g_rd.hasDevice) {
+        const bool rescaled = rd__apply_display();
+        if (rescaled && g_rd.hasDevice) {
             rd__log("display: targets recreated at scene %gx%g", (double)g_rd.sceneSx,
                     (double)g_rd.sceneSy);
             rd__on_host(recreateTargets, NULL);
@@ -2527,6 +2536,13 @@ void rd_begin_frame(void)
          * on a settings change, never per frame) */
         if (recreated || presetChanged) {
             logDerived();
+        }
+        /* the occlusion test's verdicts were measured at the old scene
+           resolution, preset or sample count (rd_occ_pay.h) */
+        if (rescaled || presetChanged || aaChanged) {
+            rd__occ_pay_forget(rescaled        ? "the scene's resolution changed"
+                               : presetChanged ? "the preset changed"
+                                               : "the anti-aliasing changed");
         }
         if (g_rd.hasDevice) {
             static char recreatedMark;
@@ -2547,6 +2563,7 @@ void rd_begin_frame(void)
             g_rd.sceneSx = nx;
             g_rd.sceneSy = ny;
             g_rd.sceneFellBack = true;
+            rd__occ_pay_forget("the scene's resolution changed"); /* rd_occ_pay.h */
             rd__on_host(recreateTargets, NULL);
             onGameHost(displayPipelines, NULL); /* 3x halved is 1.5x: the twins */
             g_rd.interpFloor = g_rd.frameCounter + 1;
