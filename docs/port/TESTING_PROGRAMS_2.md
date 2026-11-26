@@ -200,21 +200,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   argument, a tail call, MOV and ADD of 0 copies, a store, LDAR and PRFM that write nothing, an
   unknown word, an overwrite, a return, a jump table) equal the Python twin's. The paused-frame
   analysis (`state_frames.c`, [PLATFORM.md](PLATFORM.md#across-versions) **By where it is
-  held**) against its Python twin (`FrFn`, `fr_sources`, `fr_slot_dead` in
+  held**) against its Python twin (`FrFn`, `fr_sources` in
   `tools/code_hash_a64.py`) on the same entries and the functions of a bird thread's yield
   chain (frame 0's `ico_fiber_yield`, `ico_sched_sleep`, `_ACTWait`, `iosThreadMain`,
   `thread_main`, `_mco_main`, `SleepThread`, and the shrink-wrapped `ico_sched_signal_sema`):
   every entry's frame setup or refusal and its word (`frame`), x19-x28's sources at the bird's
-  eight waits and x19-x28, x0 and x8's at every call of the chain (`sources`), and whether each
-  frame word of the chain that no save slot or record holds is one nothing reads (`dead`); the
-  test asserts it read every entry's frame, at least 400 sources and 10 frame words.
+  eight waits and x19-x28, x0 and x8's at every call of the chain (`sources`); the test asserts
+  it read every entry's frame and at least 400 sources.
 - `state_frames_test.c` (`state_frames`): a paused fiber's frames from its saved bytes
   (`state_frames.c`) on hand-made functions laid out as a bird thread's chain: an entry frame
   with minicoro's dummy return address at the stack's top, a producer with ADRPs into x25 and
   x26 kept across its call, a middle frame that touches neither, frame 0 that saves x25 and
   loads its own. The chain unwinds into four frames at their calls; x26 in the switch's
   registers is frame 0's and the middle's entry value, the producer's ADRP two frames up; x25
-  in frame 0's save slot is the producer's ADRP; frame 0's padding is dead. A tail call that
+  in frame 0's save slot is the producer's ADRP. A tail call that
   leaves no frame (the producer calls a function that branches to frame 0) and two functions of
   one name unwind; a return address after no call, x30 and the return address apart, a frame
   pointer not the frame's, an address in no function, the entry's frame pointer wrong and the
@@ -227,21 +226,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   are refused at their words; a tail call with the frame popped is followed.
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
   with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
-  counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only compared (`cmp sp, x9`), the words no load reads are
-  dead and the one read back is not; with sp copied into x10 and still there at a call
-  (`ico_fiber_yield`'s shape), none is; the form for leaving a word (`test_form`): NOP, BTI, a B.cond
-  inside, loads and stores through sp inside the frame, a load of the record's x29 and data
-  processing kept; a load above the CFA through sp or x29, a load or store through another
-  register (x1, x10), a read of sp or x29, BL, BLR, a tail call, SVC, MRS, LDXR and an escaped
-  frame refused at their words; the record's x29 loaded (alone or by a pair) and used as a base,
-  and a frame address in x19 or x9 at a call: the frame's address leaves it (nothing dead, not
-  the form); the record's x29 only added to, and a frame address in x9 at a return: dead words
-  kept; a return with x30 written after its reload, with sp not back at the CFA, or with x29
-  not reloaded: outside the form at the RET, and with both reloaded one by one: inside; a setup word storing no
-  save, an access through x29 after its reload, a call with the frame popped and an unreached
-  word refused by the analysis; with the frame's address handed to a call, none is, nor when a
-  PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
-  function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
+  counted, an argument, a call's result, the caller's register, an ADD of an offset. The analysis' own refusals: a setup
+  word storing no save, an access through x29 after its reload, a call with the frame popped
+  and an unreached word (a landing pad), each at its word.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
@@ -276,26 +263,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   saving x25), its fiber's control page and stack laid out as minicoro leaves them: in B the two
   ADRPs make two pages, and the word is resolved by where it is held: the switch's saved x26
   (passed through frame 0 and the middle) takes x26's page, frame 0's save slot of x25 takes
-  x25's, frame 0's padding is left; the places, the word marked for the fiber (no translation
+  x25's; the places, the word marked for the fiber (no translation
   there, the bss's address off the fibers) and the two log entries checked. Without the fibers'
-  bytes: refused, wanting them; a 64-bit load on one path, a frame word frame 0 reads, the page
+  bytes: refused, wanting them; a 64-bit load on one path, the page in frame 0's padding (`a stale
+  page word in a stack slot that no rule resolves`, naming the fiber slot and the word), the page
   in d8, the page in the producer's save slot of its caller's x25 (minicoro's start): refused,
   each named; without frame 0's save, the two context slots take the two pages; a 32-bit write
   of x26 on one path is passed over when the heap image's page lies above 4 GB and refuses below
   it (the line says which side ran); a page in the middle frame's outgoing stack argument that
-  frame 0 reads after its wait: refused (the review's false accept); x26 from an ADRP the
+  frame 0 reads after its wait: refused; x26 from an ADRP the
   record names for no page: refused; from one it names only for another page of the fiber:
   passed over; from two named ADRPs that make two pages here: refused; the page a variable's
-  address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
-  frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
-  that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
-  register, or through a PLT entry to an import, or to a function that reads nothing there:
-  refused (a tail call is outside the form); a setup word storing the page with the sp move, a
-  load through x29 after its reload, a call with the frame popped, a later call that reads the
-  word: refused; frame 0 reading the middle frame's word through its own record's x29, through
-  x10 (the stack pointer after minicoro's switch), or through x19 that the middle frame set to
-  its stack pointer: refused, each for its own reason; frame 0 loading its record's x29 and
-  reading nothing through it: left (`test_page_place`). A
+  address too, apart here: refused; a state not Android's: not tried; a setup word storing the
+  page with the sp move, a load through x29 after its reload, a call with the frame popped:
+  refused by the analysis; the middle frame's outgoing word holding the page, whoever reads it
+  or none (the reviews' counter-examples: frame 0, its tail callee or a later call reading it,
+  frame 0 reaching it through its record's x29, through x10 or through x19, frame 0 running past
+  its last word, and the shapes where nothing reads it): refused with the stale-word line (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The

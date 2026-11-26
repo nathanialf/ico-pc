@@ -2286,14 +2286,9 @@ carried c_cold 0 0
 carriedout c_cold 0 1
 # The frame twin (state_frames.c, tools/code_hash_a64.py FrFn): the yield chain of a bird
 # thread in v0.11.16 (raw words, no erratum site), then "frame NAME ERR AT SIZE FP REC
-# DSAVED S19..S28" (a function's frame setup, or its refusal and word), "sources NAME K
-# REG EXCL N KIND:AT:X..." (x<REG>'s definitions reaching word K) and "dead NAME OFF R"
-# (whether the frame word at CFA - OFF is one nothing reads), each as the Python twin
-# makes them, and "above NAME AT R" (whether it may read the 8 bytes at its CFA + AT,
-# its caller's frame: stack arguments); code_hash_corpus_test checks the C twin gives
-# the same; "stored NAME OFF R" (a word of it after its setup may store into CFA -
-# OFF) and "tails NAME N AT:KIND:DISP..." (its tail calls) likewise; "quiet NAME K R AT"
-# (from word K + 1 on, the form for leaving a word: R 1, or 0 and the first word AT outside it).
+# DSAVED S19..S28" (a function's frame setup, or its refusal and word) and "sources NAME K
+# REG EXCL N KIND:AT:X..." (x<REG>'s definitions reaching word K), each as the Python twin
+# makes them; code_hash_corpus_test checks the C twin gives the same.
 fn ico_fiber_yield_v16 11d6f98
 w d10103ff a9017bfd f90013f5 a9034ff4 910043fd d53bd054 f9401688 f90007e8 d503201f 10ffb768 f90003e8 f94003e8
 w d63f0100 b40005a0 f9402009 f9404008 910003ea 5296352c 52800193 eb09015f 72afc78c 1a9f27eb eb0c011f 90ff8328
@@ -2346,15 +2341,6 @@ fn SleepThread_v16 11dc6fc
 w a9bf7bfd 910003fd d50320ff f0ff81e0 911e2400 2a1f03e1 aa1e03e2 940b2116 a8c17bfd 140b564c
 hash 1da3b0758cc79186 1da3b0758cc79186 1da3b0758cc79186
 frame subBirdBrainMain_a 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
-tails subBirdBrainMain_a 0
-quiet subBirdBrainMain_a 2a 0 2a
-quiet subBirdBrainMain_a 3df 0 3df
-quiet subBirdBrainMain_a 80d 0 80d
-quiet subBirdBrainMain_a c63 0 c63
-quiet subBirdBrainMain_a 63 0 63
-quiet subBirdBrainMain_a 41d 0 41d
-quiet subBirdBrainMain_a 84a 0 84a
-quiet subBirdBrainMain_a ca1 0 ca1
 sources subBirdBrainMain_a 2a 13 0 1 1:13:13
 sources subBirdBrainMain_a 2a 14 1 0
 sources subBirdBrainMain_a 2a 15 0 1 2:0:15
@@ -2435,21 +2421,7 @@ sources subBirdBrainMain_a ca1 19 1 0
 sources subBirdBrainMain_a ca1 1a 1 0
 sources subBirdBrainMain_a ca1 1b 0 1 3:c91:5
 sources subBirdBrainMain_a ca1 1c 1 0
-above subBirdBrainMain_a 0 1
-above subBirdBrainMain_a 8 1
-dead subBirdBrainMain_a 68 0
-dead subBirdBrainMain_a 100 0
-dead subBirdBrainMain_a 7a8 0
 frame subBirdBrainMain_b 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
-tails subBirdBrainMain_b 0
-quiet subBirdBrainMain_b 2a 0 2a
-quiet subBirdBrainMain_b 3df 0 3df
-quiet subBirdBrainMain_b 80d 0 80d
-quiet subBirdBrainMain_b c63 0 c63
-quiet subBirdBrainMain_b 63 0 63
-quiet subBirdBrainMain_b 41d 0 41d
-quiet subBirdBrainMain_b 84a 0 84a
-quiet subBirdBrainMain_b ca1 0 ca1
 sources subBirdBrainMain_b 2a 13 0 1 1:13:13
 sources subBirdBrainMain_b 2a 14 1 0
 sources subBirdBrainMain_b 2a 15 0 1 2:0:15
@@ -2530,56 +2502,32 @@ sources subBirdBrainMain_b ca1 19 1 0
 sources subBirdBrainMain_b ca1 1a 1 0
 sources subBirdBrainMain_b ca1 1b 0 1 3:c91:5
 sources subBirdBrainMain_b ca1 1c 1 0
-above subBirdBrainMain_b 0 1
-above subBirdBrainMain_b 8 1
-dead subBirdBrainMain_b 68 0
-dead subBirdBrainMain_b 100 0
-dead subBirdBrainMain_b 7a8 0
 frame GetCloth4D_a 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame GetCloth4D_b 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame gameblock_read_a 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails gameblock_read_a 0
 frame gameblock_read_b 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails gameblock_read_b 0
 frame debug_Menu_a 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
-tails debug_Menu_a 0
 frame debug_Menu_b 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
-tails debug_Menu_b 0
 frame reg_DispMultiPri_a 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
-tails reg_DispMultiPri_a 0
 frame reg_DispMultiPri_b 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
-tails reg_DispMultiPri_b 0
 frame file_LoadFile_a 0 0 190 50 50 0 8 10 18 20 28 30 38 0 0 40
-tails file_LoadFile_a 0
 frame file_LoadFile_b 0 0 190 50 50 0 8 10 18 20 28 30 38 0 0 40
-tails file_LoadFile_b 0
 frame MotionViewer_a 0 0 260 60 60 7 8 10 18 20 28 30 38 40 48 50
-tails MotionViewer_a 0
 frame MotionViewer_b 0 0 260 60 60 7 8 10 18 20 28 30 38 40 48 50
-tails MotionViewer_b 0
 frame bird_b_otherreg 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
-tails bird_b_otherreg 0
 frame bird_b_store 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
-tails bird_b_store 0
 frame bird_b_backelse c 13f 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame bird_b_nostub c 13f 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame bird_b_noadrp c 13f 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame bird_a_slot 0 0 880 60 60 ff 8 10 18 20 28 30 38 40 48 50
-tails bird_a_slot 0
 frame GetCloth4D_a_w 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame GetCloth4D_b_w 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame gameblock_read_a_w 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails gameblock_read_a_w 0
 frame gameblock_read_b_w 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails gameblock_read_b_w 0
 frame debug_Menu_a_w 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
-tails debug_Menu_a_w 0
 frame debug_Menu_b_w 0 0 70 50 50 0 8 10 18 20 28 30 38 40 0 0
-tails debug_Menu_b_w 0
 frame reg_DispMultiPri_a_w 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
-tails reg_DispMultiPri_a_w 0
 frame reg_DispMultiPri_b_w 0 0 d0 60 60 f 8 10 18 20 28 30 38 40 48 50
-tails reg_DispMultiPri_b_w 0
 frame c_callee_saved 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame c_scratch_call 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame c_scratch_only 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -2598,19 +2546,6 @@ frame c_ret_x0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame c_br_table 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame c_cold 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame ico_fiber_yield_v16 0 0 40 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails ico_fiber_yield_v16 0
-quiet ico_fiber_yield_v16 c 0 c
-quiet ico_fiber_yield_v16 2c 0 2c
-quiet ico_fiber_yield_v16 30 0 30
-quiet ico_fiber_yield_v16 41 0 41
-quiet ico_fiber_yield_v16 44 0 44
-quiet ico_fiber_yield_v16 45 0 45
-quiet ico_fiber_yield_v16 4a 0 4a
-quiet ico_fiber_yield_v16 4f 0 4f
-quiet ico_fiber_yield_v16 55 0 55
-quiet ico_fiber_yield_v16 59 0 59
-quiet ico_fiber_yield_v16 5a 0 5a
-quiet ico_fiber_yield_v16 5b 0 5b
 sources ico_fiber_yield_v16 c 13 0 1 2:0:13
 sources ico_fiber_yield_v16 c 14 0 1 3:5:6
 sources ico_fiber_yield_v16 c 15 0 1 2:0:15
@@ -2755,30 +2690,7 @@ sources ico_fiber_yield_v16 5b 1b 0 1 2:0:1b
 sources ico_fiber_yield_v16 5b 1c 0 1 2:0:1c
 sources ico_fiber_yield_v16 5b 0 0 2 3:30:2 3:5a:2
 sources ico_fiber_yield_v16 5b 8 0 2 3:31:1 3:5a:2
-dead ico_fiber_yield_v16 18 0
-dead ico_fiber_yield_v16 38 0
-dead ico_fiber_yield_v16 40 0
-above ico_fiber_yield_v16 0 1
-above ico_fiber_yield_v16 8 1
-above ico_fiber_yield_v16 10 1
-above ico_fiber_yield_v16 18 1
-above ico_fiber_yield_v16 20 1
-stored ico_fiber_yield_v16 8 0
-stored ico_fiber_yield_v16 10 0
-stored ico_fiber_yield_v16 18 0
-stored ico_fiber_yield_v16 20 0
-stored ico_fiber_yield_v16 28 0
-stored ico_fiber_yield_v16 30 0
-stored ico_fiber_yield_v16 38 1
-stored ico_fiber_yield_v16 40 1
 frame ico_sched_sleep_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
-tails ico_sched_sleep_v16 0
-quiet ico_sched_sleep_v16 49 1 0
-quiet ico_sched_sleep_v16 50 0 54
-quiet ico_sched_sleep_v16 59 0 5a
-quiet ico_sched_sleep_v16 5b 0 5f
-quiet ico_sched_sleep_v16 5f 0 60
-quiet ico_sched_sleep_v16 60 1 0
 sources ico_sched_sleep_v16 49 13 1 0
 sources ico_sched_sleep_v16 49 14 0 1 2:0:14
 sources ico_sched_sleep_v16 49 15 0 1 2:0:15
@@ -2851,19 +2763,7 @@ sources ico_sched_sleep_v16 60 1b 0 1 2:0:1b
 sources ico_sched_sleep_v16 60 1c 0 1 2:0:1c
 sources ico_sched_sleep_v16 60 0 0 1 3:5f:2
 sources ico_sched_sleep_v16 60 8 0 1 3:5f:2
-above ico_sched_sleep_v16 0 0
-above ico_sched_sleep_v16 8 0
-above ico_sched_sleep_v16 10 0
-above ico_sched_sleep_v16 18 0
-above ico_sched_sleep_v16 20 0
-stored ico_sched_sleep_v16 8 0
-stored ico_sched_sleep_v16 10 0
-stored ico_sched_sleep_v16 18 0
-stored ico_sched_sleep_v16 20 0
 frame ACTWait_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
-tails ACTWait_v16 0
-quiet ACTWait_v16 19 0 19
-quiet ACTWait_v16 1f 0 1f
 sources ACTWait_v16 19 13 2 0
 sources ACTWait_v16 19 14 0 1 2:0:14
 sources ACTWait_v16 19 15 0 1 2:0:15
@@ -2888,20 +2788,7 @@ sources ACTWait_v16 1f 1b 0 1 2:0:1b
 sources ACTWait_v16 1f 1c 0 1 2:0:1c
 sources ACTWait_v16 1f 0 0 2 3:0:3 3:1f:2
 sources ACTWait_v16 1f 8 1 1 3:1f:2
-dead ACTWait_v16 8 1
-above ACTWait_v16 0 0
-above ACTWait_v16 8 0
-above ACTWait_v16 10 0
-above ACTWait_v16 18 0
-above ACTWait_v16 20 0
-stored ACTWait_v16 8 0
-stored ACTWait_v16 10 0
-stored ACTWait_v16 18 0
-stored ACTWait_v16 20 0
 frame iosThreadMain_v16 0 0 20 20 20 0 8 10 0 0 0 0 0 0 0 0
-tails iosThreadMain_v16 1 13:1:144423
-quiet iosThreadMain_v16 4 0 7
-quiet iosThreadMain_v16 a 0 b
 sources iosThreadMain_v16 4 13 0 1 3:0:3
 sources iosThreadMain_v16 4 14 0 1 2:0:14
 sources iosThreadMain_v16 4 15 0 1 2:0:15
@@ -2926,20 +2813,7 @@ sources iosThreadMain_v16 a 1b 0 1 2:0:1b
 sources iosThreadMain_v16 a 1c 0 1 2:0:1c
 sources iosThreadMain_v16 a 0 0 1 3:0:3
 sources iosThreadMain_v16 a 8 0 1 3:9:1
-above iosThreadMain_v16 0 0
-above iosThreadMain_v16 8 0
-above iosThreadMain_v16 10 0
-above iosThreadMain_v16 18 0
-above iosThreadMain_v16 20 0
-stored iosThreadMain_v16 8 0
-stored iosThreadMain_v16 10 0
-stored iosThreadMain_v16 18 0
-stored iosThreadMain_v16 20 0
 frame thread_main_v16 0 0 20 20 20 0 10 0 0 0 0 0 0 0 0 0
-tails thread_main_v16 0
-quiet thread_main_v16 7 0 8
-quiet thread_main_v16 9 0 b
-quiet thread_main_v16 b 1 0
 sources thread_main_v16 7 13 0 1 3:0:3
 sources thread_main_v16 7 14 0 1 2:0:14
 sources thread_main_v16 7 15 0 1 2:0:15
@@ -2976,20 +2850,7 @@ sources thread_main_v16 b 1b 0 1 2:0:1b
 sources thread_main_v16 b 1c 0 1 2:0:1c
 sources thread_main_v16 b 0 1 0
 sources thread_main_v16 b 8 0 1 3:9:2
-dead thread_main_v16 8 1
-above thread_main_v16 0 0
-above thread_main_v16 8 0
-above thread_main_v16 10 0
-above thread_main_v16 18 0
-above thread_main_v16 20 0
-stored thread_main_v16 8 0
-stored thread_main_v16 10 0
-stored thread_main_v16 18 0
-stored thread_main_v16 20 0
 frame mco_main_v16 0 0 30 30 30 0 8 10 20 0 0 0 0 0 0 0
-tails mco_main_v16 1 18:1:fffff728
-quiet mco_main_v16 6 0 7
-quiet mco_main_v16 10 0 14
 sources mco_main_v16 6 13 0 1 2:0:13
 sources mco_main_v16 6 14 0 1 3:0:3
 sources mco_main_v16 6 15 0 1 2:0:15
@@ -3014,22 +2875,8 @@ sources mco_main_v16 10 1b 0 1 2:0:1b
 sources mco_main_v16 10 1c 0 1 2:0:1c
 sources mco_main_v16 10 0 0 1 3:f:5
 sources mco_main_v16 10 8 1 1 3:6:2
-dead mco_main_v16 18 1
-above mco_main_v16 0 0
-above mco_main_v16 8 0
-above mco_main_v16 10 0
-above mco_main_v16 18 0
-above mco_main_v16 20 0
-stored mco_main_v16 8 0
-stored mco_main_v16 10 0
-stored mco_main_v16 18 0
-stored mco_main_v16 20 0
-stored mco_main_v16 28 0
-stored mco_main_v16 30 0
 frame ico_sched_signal_sema_v16 7 57 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 frame SleepThread_v16 0 0 10 10 10 0 0 0 0 0 0 0 0 0 0 0
-tails SleepThread_v16 1 9:1:b564c
-quiet SleepThread_v16 7 0 9
 sources SleepThread_v16 7 13 0 1 2:0:13
 sources SleepThread_v16 7 14 0 1 2:0:14
 sources SleepThread_v16 7 15 0 1 2:0:15
@@ -3042,10 +2889,3 @@ sources SleepThread_v16 7 1b 0 1 2:0:1b
 sources SleepThread_v16 7 1c 0 1 2:0:1c
 sources SleepThread_v16 7 0 0 1 3:4:5
 sources SleepThread_v16 7 8 0 1 3:0:3
-above SleepThread_v16 0 0
-above SleepThread_v16 8 0
-above SleepThread_v16 10 0
-above SleepThread_v16 18 0
-above SleepThread_v16 20 0
-stored SleepThread_v16 8 0
-stored SleepThread_v16 10 0
