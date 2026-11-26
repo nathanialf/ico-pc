@@ -160,6 +160,7 @@ gallery_sweep 0.04
 game_data_range 0.00
 game_data_ranges_binary 0.13
 game_data_ranges_selftest 0.03
+game_journal 0.05  # estimate: a CPU-only unit test, 0.03 s locally (200000 cost ticks), as yorda_look (GAMELOG)
 gltf 0.13
 gpu_driver 0.07
 gpu_hang 0.01

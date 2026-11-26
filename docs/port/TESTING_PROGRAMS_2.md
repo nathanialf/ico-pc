@@ -72,6 +72,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   camera, her hand, the European body's capture cut, on a pass the boy's objects did not run or
   without him; `yorda_look.state` one FRESH block of four ints whose bytes copied back resume the
   toggle (`yorda_look`).
+- `game_journal_test.c`: the game journal ([GAME_JOURNAL.md](GAME_JOURNAL.md)), CPU only, the
+  game's side (`game_journal_live.c`) compiled in with the game stubbed: every line in the reader's
+  `game: <event>: tick T, stage S` form; the values block at the first tick, again at a stage change
+  only when a value changed (Shadow speed Faster: the difficulty line names the row), at a card
+  load and a state's load; four captures (two circles of a portal then the dive and the game over:
+  `portal`, the turn, the full circles, the path nodes, the motions; the dive then let go:
+  `rescued`; let go on the way: `dropped`; a state's load: `cut off`); a fight's Shadows came,
+  killed and gone; a fall's height, a knock-down and a death; a couch save, a checkpoint and a
+  skipped cutscene; the knock-downs past their budget and its note; the report's text and its cut;
+  every disc's Shadow motions; and the cost of a tick with a capture and three Shadows
+  (`game_journal`).
 - `variants_test.c`, its developer-mode load (`variants` and its disc runs): a state saved with
   Developer mode on, loaded with it off (`ico_variants_developer_state_loaded`): achievements off
   as after the Debug menu's use, all seven bound switches back at this run's values (seven
