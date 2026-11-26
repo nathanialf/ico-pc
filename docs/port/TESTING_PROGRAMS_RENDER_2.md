@@ -493,7 +493,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   ending the row of costly ones; a pause block then two costly ones left out at the third (the
   window cleared at each block's end); the block's sums, not its last record. Each case decides the
   other way under the window's mutations (the play, rule and ran bits ignored, the stage never
-  mixed, the walk not summed, the window not cleared, the last record's time).
+  mixed, the walk not summed, the window not cleared, the last record's time). Each stage's verdict
+  kept: left out in 22, a block of 23 runs the test there while 22 stays left out; 22 again
+  restored at once with its line, measured again on its schedule (17 more blocks of play) and back
+  on when that measure pays. `rd__occ_pay_forget`: every stage runs the test at once, the next
+  block's line names the change and its window is not measured (one costly block after it still
+  on), a test's start takes a pending ask. The table's last row (127) kept over a stage change,
+  128 forgotten as before the table. Each of these fails under its mutation (the restore never
+  taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
+  clearing the render side, never taken or its window measured, a test's start keeping an ask).
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the
@@ -509,8 +517,18 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     stage: at most two changes in any 21 in a row;
   - measured again after 18 windows of play (a pause's not counted), a pause in the measure
     window, still costly or even there: left out again with no line; paying: back on, its line;
-  - another stage: back on at once with its line, judged as the new stage's first; the stage
-    before again from 0; a window over two stages or a cutscene of another stage: back on;
+  - each stage's verdict kept for the run: another stage on with its line while the stage left
+    keeps its verdict; back in it, left out at once with the line and the numbers it was made
+    from, its count towards the next measure going on (13 more windows after 5; a pause not
+    counted), measured on that schedule and flipped back on by a paying measure; a measure due when
+    the stage was left taken in its first window back (still costly: left out again; paying: back
+    on, both in one line); a window over 23 that ends in 22 changes nothing; 20000 windows of three
+    stages visited at random: at most two changes in any 21 of a stage's windows;
+  - `rd_occ_pay_forget`: every verdict and the row of costly windows forgotten, the line with the
+    number of stages left out, no line when none was;
+  - stages outside the table (128 and over): another stage back on at once with its line, judged as
+    the new stage's first; the stage before again from 0; a window over two stages or a cutscene of
+    another stage: back on; the table's last row (127) kept, 128 not;
   - windows outside the rule change nothing; the state text empty before any window.
 - `rd_vis_test.c`'s `pay` case (`rd_vis`): under the default `full`, two blocks of the bridge's
   numbers through the renderer's own window (`rd__occ_pay_add`, `rd__occ_pay_block`) leave the test
@@ -518,7 +536,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   work (every count and time 0, the record's bit clear) and its shadow and reasons are the frustum
   mode's byte for byte; stage 23 runs the test; the test's hook (`rd__occ_pay_set_forced`) both
   ways; with `ICO_RD_CULL=full` set by hand the test runs in the stage the rule left it out in and
-  the record's rule bit is clear, and out of play its play bit is clear.
+  the record's rule bit is clear, and out of play its play bit is clear. Its `forget` case, last:
+  left out in stage 22 each time, then through the renderer's own entries a preset change, an
+  anti-aliasing change, a resolution change (`rd_set_settings` and `rd_begin_frame`), a scene size
+  change (`rd_reset_scene`), a save state's load (`rd_drop_vu_meshes`), the GPU's reset sign
+  (`rd__ab_collect`) and a renderer made again (`rd__init_record_only`): each runs the test in
+  stage 22 at once and the next block logs the line with its words; a vsync change and the same
+  scene size forget nothing. Removing any one of those calls fails it.
 - `rd_ab_test.c` (`rd_ab`; `rd_ab.cmake`, CPU): the in-play judge
   ([PIPELINES.md](PIPELINES.md#the-zero-area-cull-timed-in-play)) over made-up streams of replays
   whose GPU times come back two or three replays later, each span from its arm:

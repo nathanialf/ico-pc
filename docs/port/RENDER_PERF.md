@@ -1032,18 +1032,43 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     table: every figure is the window's own.
   - *The rule.* A window costs when the cost is over 10 times the saving, pays at 5 times or
     under, and is even between (no change either way): the per-draw rate is an average, and a
-    hidden draw may be a large one. A new stage starts with the test on. On: 2 costly windows of
+    hidden draw may be a large one. A stage not left out earlier in the run starts with the test on. On: 2 costly windows of
     play in a row leave it out in that stage (the line); a paying or even window ends the row, a
     window not measured neither adds to it nor ends it. Left out: after 18 windows of play in the
     stage (3 minutes; a pause's windows do not count) it runs for one window again (no line); if
     that window pays it is back on (the line), else it is left out again and the count starts
-    over; a measure window not measured goes on into the next. A replay of another stage runs the
-    test at once (`rd__occ_pay_runs` with the replay's stage), and the window that sees the stage
-    change puts the decision back on (the line when it was left out) with every count from 0.
+    over; a measure window not measured goes on into the next.
+  - *Each stage's verdict is kept for the run* (`RdOccPay.kept`, a fixed table of 128 rows by stage
+    number, no allocation and no file). The window that sees another stage writes the stage left
+    into its row (left out, the windows of play towards its next measure, the measure it was made
+    from) and the new stage takes its own: one left out earlier in the run is left out again at
+    once (a line with the numbers it was made from), its count towards the next measure going on
+    from where it was, so it is still measured every 18 windows of play in it and a verdict cannot
+    go stale; a measure that was due when the stage was left is taken in its first window back.
+    A stage never left out starts on with every count from 0, as a stage never seen. The render
+    thread reads each stage's word (`rd__occ_pay_runs` with the replay's stage: the decision's
+    stage and a bit for each kept stage, published at each window's end), so a stage taken again
+    is left out from its first replay. A window over two stages that ends in the decision's stage
+    (22, 23, 22) changes nothing. A stage number outside the table (128 and over; the discs have 104
+    or 106) keeps nothing: it is decided as before the table, its decision forgotten when the stage
+    changes and put back on by a window over two stages.
+  - *What forgets every verdict* (`rd__occ_pay_forget`: the render thread runs the test in every
+    stage from its next replay; at the next block's end every row is cleared, the decision is on
+    with every count from 0, that block's window is not measured, and a line names the change when
+    a stage was left out): the scene's resolution (the targets' scale changed, or brought down when
+    they did not fit the GPU) and the preset or the anti-aliasing changed (`rd_core.c`
+    `rd_begin_frame`), the scene's size changed (`rd_reset_scene`), a renderer made (`initCommon`:
+    the start, a Graphics API switch, the device made again after a failed switch), the device lost
+    or the GPU reset after a hang (`rd_ab_run.c`), and an exact save state loaded (`rd_mesh.c`
+    `rd_drop_vu_meshes`, the load's renderer half). A save state continued from its checkpoint goes
+    through the game's own load: its stages reach the rule as stage changes and keep their
+    verdicts.
   - *No oscillation.* While on, a change needs 2 costly windows in a row, so windows that
     alternate cost and pay never leave it out; while left out, the only way back in a stage is a
     measure, at most one every 19 windows; so in one stage the decision changes at most twice in
-    any 21 windows in a row (`rd_occ_pay` checks it over 20000 random windows).
+    any 21 windows in a row (`rd_occ_pay` checks it over 20000 random windows, and over 20000
+    windows of three stages visited at random with their verdicts kept: a verdict taken again is
+    not a change, and a stage's count goes on over its visits).
   - *The picture.* Left out, the walk is the frustum mode's: the same NOPs in the shadow, the same
     reasons; every draw the test would have hidden is drawn and writes nothing (`rd_vis` compares
     the shadow byte for byte, `rd_cull_ab` the frustum mode's and the test's targets with every
@@ -1056,7 +1081,11 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     than the rule's): of the 648 blocks in play 6 are at 10 times or under (the elevator's, 56
     draws hidden for 2.85 ms at about 6.6 times) and none at 5 or under, so on that device the
     test would be left out in every stage after its first two windows, the elevator too (its
-    blocks of 0 to 3 hidden draws make the row of two), and measured again every 3 minutes.
+    blocks of 0 to 3 hidden draws make the row of two), and measured again every 3 minutes. Over
+    that log's blocks, fed in order through the decision itself, the test runs in 197 to 201 of the
+    648 blocks in play (30 to 31 %) when a stage change forgets the verdict, and in 84 to 87 (13 %)
+    with each stage's verdict kept: what is left is each stage's first two windows and its
+    measures, 20 of them (11 when a stage change forgot the count).
   - *Tile-based phones* keep the profile's default (`frustum`: the test never runs, so the rule
     never applies). The rule could stand in for it, but on the Mali-G52 the test cost 6.8 ms a
     replay: two windows at the start of every stage and one window every 3 minutes at that cost is
@@ -1109,10 +1138,21 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   decision is a line of its own: `rd: cull: the occlusion test left out in stage 22: it cost more
   than 10 times what it saved in 2 windows of play in a row; in the last it took 3.02 ms of the
   render thread a picture and hid 6.0 draws, worth about 0.044 ms (0.0036 ms a draw of the GPU's
-  list 0 and pre-pass, 0.0037 of the render thread's walk); measured again in another stage or
-  after 18 windows of play`, `rd: cull: the occlusion test back on in stage S: measured again it
-  took ...: within 5 times what it saves` and `rd: cull: the occlusion test back on: stage T is
-  another stage (it was left out in stage S), measured again` (or, for a window that went over another stage and back, `rd: cull: the occlusion test back on: the window went over another stage and back to stage S (it was left out there), measured again`). The summary's `cull full` says
+  list 0 and pre-pass, 0.0037 of the render thread's walk); kept for the run, measured again after
+  18 windows of play in this stage`, `rd: cull: the occlusion test back on in stage S: measured again it
+  took ...: within 5 times what it saves`, `rd: cull: the occlusion test back on: stage T is
+  another stage (stage S keeps its verdict, left out, for the run), measured again`, `rd: cull: the
+  occlusion test left out in stage S again, the verdict kept from earlier in the run: when it was
+  made it took C ms of the render thread a picture and hid H draws, worth about V ms (...); measured
+  again after N more windows of play` (or `measured again in its next window of play`, with `; then
+  the occlusion test back on in stage S: ...` when that window's measure pays), and `rd: cull: the
+  occlusion test's verdicts forgotten (the preset changed): it was left out in N stages; every stage
+  measured again from the next window`. A stage number of 128 or more keeps the words of before the
+  table: `measured again in another stage or after 18 windows of play`, `back on: stage T is another
+  stage (it was left out in stage S)`, and for a window that went over another stage and back, `rd:
+  cull: the occlusion test back on: the window went over another stage and back to stage S (it was
+  left out there), measured again`. The 10 s state gains `; kept for the run: left out in K other
+  stages` while other stages keep a verdict. The summary's `cull full` says
   nothing of it: that line is written once, as the window opens, before any window is measured.
 - *The skin check.* `rd_replay_tool --skin-check` checks every skinned command of the dump
   through the skinned draws' bone-block check and prints `<dump>: skin check: ...`

@@ -394,11 +394,22 @@ question it decides:
   ...)`. A decision that changes is its own line: `rd: cull: the occlusion test left out in stage S:
   it cost more than 10 times what it saved in 2 windows of play in a row; in the last it took C ms
   of the render thread a picture and hid H draws, worth about V ms (G ms a draw of the GPU's list 0
-  and pre-pass, W of the render thread's walk); measured again in another stage or after 18 windows
-  of play`, `rd: cull: the occlusion test back on in stage S: measured again it took ...: within 5
-  times what it saves`, `rd: cull: the occlusion test back on: stage T is another stage (it was left
-  out in stage S), measured again` (or, for a window that went over another stage and back, `rd: cull: the occlusion test back on: the window went over another stage and back to stage S (it was left out there), measured again`) (the summary line, written as the window opens, says nothing of
-  it). How to read
+  and pre-pass, W of the render thread's walk); kept for the run, measured again after 18 windows of
+  play in this stage`, `rd: cull: the occlusion test back on in stage S: measured again it took ...:
+  within 5 times what it saves`, `rd: cull: the occlusion test back on: stage T is another stage
+  (stage S keeps its verdict, left out, for the run), measured again`. Each stage keeps its verdict
+  for the run: back in a stage it was left out in, `rd: cull: the occlusion test left out in stage S
+  again, the verdict kept from earlier in the run: when it was made it took C ms ...; measured again
+  after N more windows of play` gives the numbers the verdict was made from, and the 10 s state
+  shows `; kept for the run: left out in K other stages`. A change of the scene's resolution, the
+  preset, the anti-aliasing or the scene's size, a renderer made again, a lost device or a GPU
+  reset, and a loaded save state forget them all: `rd: cull: the occlusion test's verdicts forgotten
+  (the preset changed): it was left out in N stages; every stage measured again from the next
+  window`. A stage number of 128 or more is decided as before the table (`measured again in another
+  stage or after 18 windows of play`; `back on: stage T is another stage (it was left out in stage
+  S)`; a window that went over another stage and back, `rd: cull: the occlusion test back on: the
+  window went over another stage and back to stage S (it was left out there), measured again`) (the
+  summary line, written as the window opens, says nothing of it). How to read
   it: in a block whose state is `left out`, `(occlusion H)` is 0.00 and `O occluded` 0, and the
   render thread's CPU a picture on the window's replays line is lower by about the `C` of the
   blocks before; `G` and `W` are this device's own price of a list-0 draw. A stage that should keep

@@ -12,6 +12,7 @@
 #include "rd_fastps.h"
 #include "rd_internal.h"
 #include "rd_nodiscard.h"
+#include "rd_occ_pay.h" /* rd__occ_pay_forget: a loss or a reset */
 #include "rd_onepass.h"
 #include "rd_perf_clock.h"
 #include "rd_vu_zero.h"
@@ -126,10 +127,14 @@ void rd__ab_begin(RdPerfRecord *r)
 {
     made();
     s_replays++;
-    if (g_rd.hasDevice && rhi_device_lost()) {
-        rd_ab_stop(&s_ab, "the graphics device was lost");
-    } else if (s_fakeLoss > 0 && (long)s_replays == s_fakeLoss) {
-        rd_ab_stop(&s_ab, "ICO_RD_AB_FAKE_LOSS: a device loss faked at this replay's start");
+    const char *lost = g_rd.hasDevice && rhi_device_lost() ? "the graphics device was lost"
+                       : s_fakeLoss > 0 && (long)s_replays == s_fakeLoss
+                           ? "ICO_RD_AB_FAKE_LOSS: a device loss faked at this replay's start"
+                           : NULL;
+    if (lost) {
+        rd_ab_stop(&s_ab, lost);
+        /* the occlusion test's verdicts too (rd_occ_pay.h) */
+        rd__occ_pay_forget("the graphics device was lost");
     }
     const uint64_t sc = __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE);
     if (sc != 0u && r->frame >= (uint32_t)sc) {
@@ -161,6 +166,7 @@ void rd__ab_collect(const RdPerfRecord *r)
         /* the GPU's own sign of a reset (rd_perf_clock.h: a hang the driver
            came back from) */
         rd_ab_stop(&s_ab, "the GPU's own sign of a reset: a hang");
+        rd__occ_pay_forget("the GPU reset after a hang");
     }
     /* the measure: the scene's GPU work alone (rd_ab.h rd_ab_scene_ms): the
        present's pass and the display wait before it are left out on both

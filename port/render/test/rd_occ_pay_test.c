@@ -20,8 +20,20 @@
  *     windows between not counted) then a measure; it still costs: left out
  *     again with no line; it pays: back on with its line; a measure window
  *     out of play: the measure goes on;
- *   - another stage: back on at once with its line, every count from 0; a
- *     window over two stages too; a stage visited again measured again;
+ *   - a stage's verdict kept for the run: another stage runs the test, the
+ *     one left keeps its verdict (the render side's word for each stage);
+ *     back in it, left out at once with its line and the numbers it was
+ *     made from, the count towards its measure going on (a pause not
+ *     counted), measured on schedule and flipped by a paying measure; a
+ *     measure due when the stage was left taken in its first window again;
+ *     a window over two stages that ends in the decision's stage changes
+ *     nothing; random visits of three stages: no flapping in any stage;
+ *   - the basis changed (rd_occ_pay_forget): every verdict and the row
+ *     forgotten, the line with the stages left out, none when none was;
+ *   - stages outside the table (RD_OCC_PAY_STAGES and over): as before it,
+ *     another stage back on at once with its line, every count from 0, a
+ *     window over two stages too, a stage visited again measured again;
+ *     the table's last row kept, the first number past it not;
  *   - a window outside the rule ([dev] cull set by hand): nothing changes;
  *   - the 10 s state's text in each state, empty before any window. */
 #include "rd_occ_pay.h"
@@ -188,7 +200,8 @@ static void checkBridge(void)
                   line &&
               strstr(line, "(0.0036 ms a draw of the GPU's list 0 and pre-pass, 0.0037 of the "
                            "render thread's walk)") != NULL &&
-              strstr(line, "measured again in another stage or after 18 windows of play") != NULL,
+              strstr(line, "; kept for the run, measured again after 18 windows of play in this "
+                           "stage") != NULL,
           "bridge: the line: %s", line);
     printf("  bridge: rd: %s\n", line);
     (void)rd_occ_pay_state_text(&p, text, sizeof(text));
@@ -353,52 +366,290 @@ static void checkRecheck(void)
     printf("  recheck: rd: %s\n", line);
 }
 
-static void checkStage(void)
+/* stages outside the table (RD_OCC_PAY_STAGES and over) behave as before
+   the table: a stage change forgets the verdict */
+static void checkStageOutside(void)
 {
     char line[RD_OCC_PAY_LINE];
     RdOccPay p;
     rd_occ_pay_init(&p);
-    RdOccPayWin w = bridge(22);
-    (void)feed(&p, &w, 2);
-    CHECK(p.leftOut, "stage: left out in 22");
-    /* a window of stage 23 (the render side runs the test there): back on
-       at once, then judged as 23's first */
-    w = pays(23);
-    int c = rd_occ_pay_window(&p, &w, line, sizeof(line));
-    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut && p.stage == 23 && p.costly == 0u,
-          "stage: another stage: back on (%d)", c);
-    CHECK(strcmp(line, "cull: the occlusion test back on: stage 23 is another stage (it was left "
-                       "out in stage 22), measured again") == 0,
-          "stage: the line: %s", line);
-    printf("  stage: rd: %s\n", line);
-    /* a costly window of 23, then 22 again: the row from 0, no line */
-    w = bridge(23);
+    RdOccPayWin w = bridge(222);
     (void)feed(&p, &w, 1);
-    CHECK(p.costly == 1u, "stage: one costly in 23");
-    w = bridge(22);
+    CHECK(rd_occ_pay_window(&p, &w, line, sizeof(line)) == RD_OCC_PAY_LEFT_OUT && p.leftOut &&
+              strstr(line, "; measured again in another stage or after 18 windows of play") !=
+                  NULL &&
+              strstr(line, "kept for the run") == NULL,
+          "outside: left out in 222, nothing kept: %s", line);
+    /* a window of stage 223 (the render side runs the test there): back on
+       at once, then judged as 223's first */
+    w = pays(223);
+    int c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut && p.stage == 223 && p.costly == 0u,
+          "outside: another stage: back on (%d)", c);
+    CHECK(strcmp(line, "cull: the occlusion test back on: stage 223 is another stage (it was "
+                       "left out in stage 222), measured again") == 0,
+          "outside: the line: %s", line);
+    printf("  outside: rd: %s\n", line);
+    CHECK(!rd_occ_pay_left_out_in(&p, 222) && !rd_occ_pay_left_out_in(&p, 223),
+          "outside: 222 not kept");
+    /* a costly window of 223, then 222 again: the row from 0, no line */
+    w = bridge(223);
+    (void)feed(&p, &w, 1);
+    CHECK(p.costly == 1u, "outside: one costly in 223");
+    w = bridge(222);
     c = rd_occ_pay_window(&p, &w, line, sizeof(line));
-    CHECK(c == RD_OCC_PAY_SAME && p.stage == 22 && p.costly == 1u && p.on,
-          "stage: 22 again: measured again from 0 (costly %u)", p.costly);
-    /* left out in 22, a window over two stages (out of play: a change of
+    CHECK(c == RD_OCC_PAY_SAME && p.stage == 222 && p.costly == 1u && p.on,
+          "outside: 222 again: measured again from 0 (costly %u)", p.costly);
+    /* left out in 222, a window over two stages (out of play: a change of
        room in a cutscene): back on */
     (void)feed(&p, &w, 1);
-    CHECK(p.leftOut, "stage: left out in 22 again");
-    w = offWin(22);
+    CHECK(p.leftOut, "outside: left out in 222 again");
+    w = offWin(222);
     w.mixed = true;
     w.play = false;
     c = rd_occ_pay_window(&p, &w, line, sizeof(line));
-    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut, "stage: a window over two stages");
-    /* 22, 23, 22: its own words, not "stage 22 is another stage" */
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut, "outside: a window over two stages");
+    /* 222, 223, 222: its own words, not "stage 222 is another stage" */
     CHECK(strcmp(line, "cull: the occlusion test back on: the window went over another stage and "
-                       "back to stage 22 (it was left out there), measured again") == 0,
-          "stage: the two-stage window's line: %s", line);
+                       "back to stage 222 (it was left out there), measured again") == 0,
+          "outside: the two-stage window's line: %s", line);
     /* left out, a window of another stage out of play: back on too */
-    w = bridge(22);
+    w = bridge(222);
     (void)feed(&p, &w, 2);
-    w = offWin(30);
+    w = offWin(230);
     w.play = false;
     c = rd_occ_pay_window(&p, &w, line, sizeof(line));
-    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && p.stage == 30, "stage: a cutscene of another stage");
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && p.stage == 230,
+          "outside: a cutscene of another stage");
+    /* the table's last row and the first number past it */
+    rd_occ_pay_init(&p);
+    const int32_t last = (int32_t)RD_OCC_PAY_STAGES - 1, past = (int32_t)RD_OCC_PAY_STAGES;
+    w = bridge(last);
+    (void)feed(&p, &w, 2);
+    w = bridge(past);
+    (void)feed(&p, &w, 2);
+    CHECK(p.leftOut && p.stage == past && rd_occ_pay_left_out_in(&p, last) &&
+              rd_occ_pay_left_out_in(&p, past),
+          "bounds: left out in %d (kept) and %d (the decision's)", last, past);
+    w = offWin(last);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_RESTORED && !p.on && p.leftOut && !rd_occ_pay_left_out_in(&p, past),
+          "bounds: %d restored (%d), %d forgotten", last, c, past);
+    w = offWin(past);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut && rd_occ_pay_left_out_in(&p, last),
+          "bounds: %d again starts on (%d), %d still kept", past, c, last);
+    CHECK(!rd_occ_pay_left_out_in(&p, -1) && !rd_occ_pay_left_out_in(&p, 100000),
+          "bounds: no stage and a huge one: the test runs");
+}
+
+/* a stage's verdict kept for the run */
+static void checkKeep(void)
+{
+    char line[RD_OCC_PAY_LINE], text[512];
+    RdOccPay p;
+    rd_occ_pay_init(&p);
+    RdOccPayWin w = bridge(22);
+    (void)feed(&p, &w, 2);
+    w = offWin(22);
+    (void)feed(&p, &w, 5); /* 5 windows of play towards the measure */
+    CHECK(p.leftOut && !p.on && p.since == 5u, "keep: left out in 22, 5 windows on");
+    /* stage 23: the test runs there, 22 keeps its verdict */
+    w = pays(23);
+    int c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut && p.stage == 23, "keep: stage 23 on (%d)",
+          c);
+    CHECK(strcmp(line, "cull: the occlusion test back on: stage 23 is another stage (stage 22 "
+                       "keeps its verdict, left out, for the run), measured again") == 0,
+          "keep: the line: %s", line);
+    printf("  keep: rd: %s\n", line);
+    CHECK(rd_occ_pay_left_out_in(&p, 22) && !rd_occ_pay_left_out_in(&p, 23),
+          "keep: the render side: left out in 22, on in 23");
+    (void)rd_occ_pay_state_text(&p, text, sizeof(text));
+    CHECK(strstr(text, "; occlusion test: on in stage 23 (") == text &&
+              strstr(text, "; kept for the run: left out in 1 other stage") != NULL,
+          "keep: the state: %s", text);
+    /* 40 windows in 23 and a window over two stages that ends in 23: 22
+       still kept, its count where it was */
+    (void)feed(&p, &w, 40);
+    RdOccPayWin m = offWin(23);
+    m.mixed = true;
+    CHECK(rd_occ_pay_window(&p, &m, line, sizeof(line)) == RD_OCC_PAY_SAME && p.stage == 23 &&
+              p.on && rd_occ_pay_left_out_in(&p, 22) && p.kept[22].since == 5u,
+          "keep: 23 for 40 windows: 22 kept (since %u)", p.kept[22].since);
+    /* back to 22: left out at once, its line with the numbers it was made
+       from, the count going on from 5 */
+    w = offWin(22);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_RESTORED && !p.on && p.leftOut && p.stage == 22 && p.since == 6u &&
+              p.restores == 1u && rd_occ_pay_left_out_in(&p, 22),
+          "keep: 22 again: left out at once (%d, since %u)", c, p.since);
+    CHECK(strcmp(line, "cull: the occlusion test left out in stage 22 again, the verdict kept "
+                       "from earlier in the run: when it was made it took 3.02 ms of the render "
+                       "thread a picture and hid 6.0 draws, worth about 0.044 ms (0.0036 ms a "
+                       "draw of the GPU's list 0 and pre-pass, 0.0037 of the render thread's "
+                       "walk); measured again after 13 more windows of play") == 0,
+          "keep: the restore's line: %s", line);
+    printf("  keep: rd: %s\n", line);
+    (void)rd_occ_pay_state_text(&p, text, sizeof(text));
+    CHECK(strstr(text, "; occlusion test: left out in stage 22 (last measured 3.02 ms against "
+                       "0.044 ms saved; measured again after 12 more windows of play)") == text &&
+              strstr(text, "kept for the run") == NULL,
+          "keep: the state after the restore: %s", text);
+    /* a window over 23 and back to 22 (22, 23, 22): nothing changes, no
+       line (the render side took each stage's own verdict meanwhile) */
+    m = offWin(22);
+    m.mixed = true;
+    c = rd_occ_pay_window(&p, &m, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_SAME && line[0] == '\0' && !p.on && p.leftOut && p.since == 6u,
+          "keep: 22, 23, 22 in one window: still left out (%d): %s", c, line);
+    /* the recheck on schedule: 11 more windows of play (and a pause) not
+       yet, the 12th makes the next window a measure */
+    (void)feed(&p, &w, 11);
+    RdOccPayWin pause = offWin(22);
+    pause.play = false;
+    (void)feed(&p, &pause, 3);
+    CHECK(!p.on && p.since == RD_OCC_PAY_RECHECK - 1u, "keep: not measured before its schedule");
+    (void)feed(&p, &w, 1);
+    CHECK(p.on && p.leftOut && !rd_occ_pay_left_out_in(&p, 22),
+          "keep: measured again on schedule after the restore");
+    /* the measure pays: the verdict flips, back on, nothing kept after */
+    w = pays(22);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut &&
+              strstr(line, "cull: the occlusion test back on in stage 22: measured again") == line,
+          "keep: the measure after a restore flips it (%d): %s", c, line);
+    w = pays(23);
+    (void)feed(&p, &w, 1);
+    w = bridge(22);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_SAME && p.on && !p.leftOut && p.costly == 1u && p.restores == 1u,
+          "keep: 22 back on is not kept as left out: on, judged from 0 (%d)", c);
+
+    /* a measure due when the stage is left: taken at the re-entry */
+    rd_occ_pay_init(&p);
+    w = bridge(40);
+    (void)feed(&p, &w, 2);
+    w = offWin(40);
+    (void)feed(&p, &w, (int)RD_OCC_PAY_RECHECK);
+    CHECK(p.on && p.leftOut, "due: the measure due in 40");
+    w = pays(41);
+    (void)feed(&p, &w, 3);
+    CHECK(!rd_occ_pay_left_out_in(&p, 40), "due: the render side runs the test in 40");
+    w = bridge(40);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    /* the entry window is the measure: still costly, left out again */
+    CHECK(c == RD_OCC_PAY_RESTORED && !p.on && p.leftOut && p.since == 0u &&
+              strstr(line, "; measured again in its next window of play") != NULL,
+          "due: 40 again: measured in its first window (%d): %s", c, line);
+    /* and the measure can flip it: left 41 with a due measure, it pays */
+    w = offWin(40);
+    (void)feed(&p, &w, (int)RD_OCC_PAY_RECHECK);
+    w = pays(41);
+    (void)feed(&p, &w, 1);
+    w = pays(40);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut &&
+              strstr(line, "cull: the occlusion test left out in stage 40 again, the verdict kept "
+                           "from earlier in the run: ") == line &&
+              strstr(line, "; measured again in its next window of play; then the occlusion test "
+                           "back on in stage 40: measured again it took 0.20 ms") != NULL,
+          "due: a paying measure at the re-entry: back on, both in the line (%d): %s", c, line);
+    printf("  due: rd: %s\n", line);
+
+    /* stages in the table, random visits: per stage at most two decision
+       changes in any RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK + 1 of its
+       windows (a restore is not a decision) */
+    enum { N = 20000, S = 3 };
+
+    static int at[S][N];
+    int nAt[S] = {0, 0, 0}, seen[S] = {0, 0, 0};
+    uint32_t rng = 88172645u;
+    rd_occ_pay_init(&p);
+    int stage = 0;
+    for (int i = 0; i < N; i++) {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        if (rng % 7u == 0u) {
+            stage = (int)((rng >> 8) % S);
+        }
+        const int32_t st = 60 + stage;
+        const uint32_t k = (rng >> 4) % 4u;
+        RdOccPayWin r = k == 0 || k == 3 ? bridge(st) : k == 1 ? pays(st) : even(st);
+        if (rd_occ_pay_left_out_in(&p, st)) {
+            r = offWin(st); /* the render side: no test while left out */
+        }
+        const int32_t before = p.stage;
+        c = rd_occ_pay_window(&p, &r, line, sizeof(line));
+        if (before == st && (c == RD_OCC_PAY_LEFT_OUT || c == RD_OCC_PAY_BACK_ON)) {
+            at[stage][nAt[stage]++] = seen[stage];
+        }
+        seen[stage]++;
+    }
+    const int span = (int)(RD_OCC_PAY_WINDOWS + RD_OCC_PAY_RECHECK + 1u);
+    int worst = 0, total = 0;
+    for (int q = 0; q < S; q++) {
+        total += nAt[q];
+        for (int a = 0; a < nAt[q]; a++) {
+            int n = 0;
+            for (int b = a; b < nAt[q] && at[q][b] < at[q][a] + span; b++) {
+                n++;
+            }
+            worst = n > worst ? n : worst;
+        }
+    }
+    CHECK(total > 6 && worst <= 2 && p.restores > 0u,
+          "keep: no flapping over three stages: %d changes, at most %d in %d of a stage's windows, "
+          "%u restores",
+          total, worst, span, p.restores);
+    printf("  keep: %d changes over %d windows of three stages, at most %d in any %d of a stage's, "
+           "%u restores\n",
+           total, N, worst, span, p.restores);
+}
+
+/* the measure's basis changed: every verdict forgotten */
+static void checkForget(void)
+{
+    char line[RD_OCC_PAY_LINE], text[512];
+    RdOccPay p;
+    rd_occ_pay_init(&p);
+    CHECK(!rd_occ_pay_forget(&p, "the preset changed", line, sizeof(line)) && line[0] == '\0',
+          "forget: nothing left out: no line");
+    RdOccPayWin w = bridge(22);
+    (void)feed(&p, &w, 2);
+    w = bridge(30);
+    (void)feed(&p, &w, 2);
+    CHECK(rd_occ_pay_left_out_in(&p, 22) && rd_occ_pay_left_out_in(&p, 30),
+          "forget: left out in 22 and 30");
+    w = bridge(31);
+    (void)feed(&p, &w, 1); /* a costly window in the row */
+    CHECK(rd_occ_pay_forget(&p, "the preset changed", line, sizeof(line)) && p.forgets == 1u,
+          "forget: two stages left out: true");
+    CHECK(strcmp(line,
+                 "cull: the occlusion test's verdicts forgotten (the preset changed): it was "
+                 "left out in 2 stages; every stage measured again from the next window") == 0,
+          "forget: the line: %s", line);
+    printf("  forget: rd: %s\n", line);
+    CHECK(!rd_occ_pay_left_out_in(&p, 22) && !rd_occ_pay_left_out_in(&p, 30) && p.on &&
+              !p.leftOut && p.costly == 0u && p.stage == -1,
+          "forget: every stage runs the test, the row from 0");
+    (void)rd_occ_pay_state_text(&p, text, sizeof(text));
+    CHECK(text[0] == '\0', "forget: no state before the next window's stage: %s", text);
+    /* 31 again: one costly window does not leave it out (its row was
+       forgotten); 22 again: on, judged from 0, no restore */
+    w = bridge(31);
+    int c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_SAME && p.on && p.costly == 1u, "forget: 31's row from 0 (%d)", c);
+    w = bridge(22);
+    c = rd_occ_pay_window(&p, &w, line, sizeof(line));
+    CHECK(c == RD_OCC_PAY_SAME && p.on && !p.leftOut && p.restores == 0u && line[0] == '\0',
+          "forget: 22 again starts on (%d): %s", c, line);
+    /* the decision's own stage alone left out: one stage */
+    (void)feed(&p, &w, 1);
+    CHECK(p.leftOut && rd_occ_pay_forget(&p, NULL, line, sizeof(line)) &&
+              strstr(line, "(the measure's basis changed): it was left out in 1 stage;") != NULL,
+          "forget: one stage, no why: %s", line);
 }
 
 static void checkRule(void)
@@ -423,7 +674,9 @@ int main(void)
     checkManyHidden();
     checkNoFlap();
     checkRecheck();
-    checkStage();
+    checkStageOutside();
+    checkKeep();
+    checkForget();
     checkRule();
     return ico_check_summary("rd_occ_pay_test");
 }

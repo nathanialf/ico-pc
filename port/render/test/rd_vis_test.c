@@ -70,6 +70,15 @@
  *             (every count and time 0) and its shadow and reasons are the
  *             frustum mode's byte for byte; stage 23 runs it again; the
  *             test's hook both ways.
+ *   forget    the kept verdicts forgotten where the measure's basis
+ *             changes (rd__occ_pay_forget), through the renderer's own
+ *             entries: a preset, anti-aliasing and resolution change
+ *             (rd_begin_frame), a scene size change (rd_reset_scene), a
+ *             save state's load (rd_drop_vu_meshes), the GPU's reset sign
+ *             (rd__ab_collect) and a renderer made again: the test at once
+ *             in the stage left out, the next block's line; a vsync change
+ *             and the same scene size forget nothing (last: the reset
+ *             leaves the A/B judge's subjects off).
  *   msaa      the MSAA epoch (rd__vis_msaa_may_close; rd__vis_set_msaa):
  *             the state's test on its own (DATE on; a texture of SCENE's
  *             depth; SCENE's colour with another depth, SCENE's depth with
@@ -84,8 +93,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_ab_run.h" /* rd__ab_collect: the GPU's reset sign */
 #include "rd_mesh.h"
 #include "rd_occ_pay.h"
+#include "rd_perf_clock.h" /* RD_RESET_HANG */
 #include "rd_replay.h"
 #include "rd_vis.h"
 #include "shader_consts.h"
@@ -1834,6 +1845,117 @@ static void checkPayOff(void)
     rd__frame_free(&f);
 }
 
+/* The occlusion test's kept verdicts forgotten where the measure's basis
+ * changes (rd_occ_pay.h rd__occ_pay_forget), each call site through the
+ * renderer's own entry: left out in stage 22 by two costly blocks, then
+ * the event; the render side runs the test at once and the next block
+ * logs the line with the event's words.  Last in main: the GPU's reset
+ * sign leaves the A/B judge's subjects off for the run, and the renderer
+ * is made again. */
+static void leaveOut22(RdPerfRecord *r)
+{
+    char text[1024];
+    rd__occ_pay_set_forced(-1);
+    for (int b = 0; b < 2; b++) {
+        for (int i = 0; i < 100; i++) {
+            rd__occ_pay_add(r);
+        }
+        size_t at = 0;
+        rd__occ_pay_block(text, sizeof(text), &at);
+    }
+}
+
+static void forgotten(RdPerfRecord *r, const char *what, const char *why)
+{
+    char text[1024], want[256];
+    CHECK(rd__occ_pay_runs(22, true), "forget: %s: the test runs at once", what);
+    for (int i = 0; i < 100; i++) {
+        rd__occ_pay_add(r);
+    }
+    size_t at = 0;
+    rd__occ_pay_block(text, sizeof(text), &at);
+    snprintf(want, sizeof(want),
+             "cull: the occlusion test's verdicts forgotten (%s): it was left "
+             "out in 1 stage",
+             why);
+    CHECK(strstr(rd__occ_pay_last_line(), want) == rd__occ_pay_last_line() &&
+              rd__occ_pay_runs(22, true),
+          "forget: %s: %s", what, rd__occ_pay_last_line());
+}
+
+static void checkPayForget(void)
+{
+    RdPerfRecord r;
+    memset(&r, 0, sizeof(r));
+    r.occPay = RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE;
+    r.abStage = 22;
+    r.cullHizMs = 3.02;
+    r.cullOccluded = 6;
+    r.gpuValid = 1;
+    r.gpuListMs[0] = 0.83;
+    r.gpuPrepassMs = 1.01;
+    r.occList0Kept = 515;
+    r.walkListMs[0] = 1.91;
+    leaveOut22(&r);
+    CHECK(!rd__occ_pay_runs(22, true), "forget: left out in 22 to start with");
+
+    /* nothing that changes the basis: still left out */
+    RdSettings st = *rd_get_settings();
+    st.vsync = st.vsync ? 0 : 1;
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+    rd_reset_scene(g_rd.gsW, g_rd.gsH);
+    CHECK(!rd__occ_pay_runs(22, true), "forget: vsync and the same scene size: still left out");
+
+    st.preset = st.preset == RD_PRESET_ENHANCED ? RD_PRESET_ORIGINAL : RD_PRESET_ENHANCED;
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+    forgotten(&r, "the preset", "the preset changed");
+
+    leaveOut22(&r);
+    st.antiAlias = st.antiAlias == RD_AA_MSAA4 ? RD_AA_OFF : RD_AA_MSAA4;
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+    forgotten(&r, "the anti-aliasing", "the anti-aliasing changed");
+
+    leaveOut22(&r);
+    st.sceneScale = st.sceneScale == 2.0f ? 1.0f : 2.0f;
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+    forgotten(&r, "the resolution", "the scene's resolution changed");
+
+    leaveOut22(&r);
+    const uint32_t gw = g_rd.gsW, gh = g_rd.gsH;
+    rd_reset_scene(gw, gh == 448u ? 512u : 448u);
+    forgotten(&r, "the scene's size", "the scene's size changed");
+    rd_reset_scene(gw, gh);
+
+    leaveOut22(&r);
+    rd_drop_vu_meshes(0u);
+    forgotten(&r, "a save state", "a save state was loaded");
+
+    leaveOut22(&r);
+    RdPerfRecord hang;
+    memset(&hang, 0, sizeof(hang));
+    hang.gpuResetSign = RD_RESET_HANG;
+    rd__ab_collect(&hang);
+    forgotten(&r, "the GPU reset", "the GPU reset after a hang");
+
+    leaveOut22(&r);
+    st = *rd_get_settings();
+    const bool made = rd__init_record_only(gw, gh);
+    CHECK(made, "forget: the renderer made again");
+    forgotten(&r, "the renderer made again", "the renderer was made again");
+    rd_set_settings(&st);
+    printf("  pay: forgotten at a preset, anti-aliasing, resolution, scene size, save state, GPU "
+           "reset and renderer change; not at a vsync change\n");
+    rd__occ_pay_set_forced(-1);
+}
+
 /* A mesh of two batches (the first in view, the second left of the frame)
  * drawn by batch ranges: the stream's box reaches the frame, the second
  * batch's own box does not, so a draw of it alone is skipped (SKIP_RANGE),
@@ -2349,6 +2471,7 @@ int main(void)
     checkHizPendingTexture();
     checkHizNone();
     checkMsaaEpoch();
+    checkPayForget();
     rd_shutdown();
     return ico_check_summary("rd_vis_test");
 }
