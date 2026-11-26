@@ -361,8 +361,13 @@ bool rd__vu_compact_hold(bool on);
    unwritten after its work was signalled finished (missing of them), the
    v0.11.6 sign.  With the Mali-G52's form on: a hang turns it off for the
    run at once and writes its mark failed; a picture without one counts
-   for the probation */
+   for the probation; the line names the attempt's start-up self-test
+   whose replay it was (rd__attempt_selftest_name), else "in play" */
 void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, uint32_t frame);
+/* rd_vuprepass_selftest.c: the attempt whose start-up self-test is
+   replaying now ("the discard-free twins'"; NULL none: play, or the
+   record's own test, rd__vu_prepass_selftest_running) */
+const char *rd__attempt_selftest_name(void);
 #endif
 
 #endif /* PORT_RENDER_RD_VU_COMPACT_H */

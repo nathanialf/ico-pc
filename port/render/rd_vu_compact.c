@@ -393,7 +393,7 @@ static struct {
     RdVuCmpCounts run;  /* the run's (the tool's) */
     uint32_t lastLeftOut;
     bool ever; /* a copy was recorded this run */
-    char why[200];
+    char why[256];
 } s_cmp;
 
 static void blockLock(void)
@@ -691,10 +691,20 @@ void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, ui
     /* v0.11.6's sign on the Mali-G52 with it on: off for the run from the
        next picture, the install's mark failed (this version leaves it
        off), the record made again without the plane */
+    /* inside another attempt's start-up self-test (issue 179: v0.11.16's
+       replay 28 was the discard-free twins' first with them, said "in
+       play"): that test's name, so the line says whose replay it was */
+    const char *test = rd__attempt_selftest_name();
+    char where[96];
+    if (test != NULL) {
+        snprintf(where, sizeof where, "in %.60s start-up self-test", test);
+    } else {
+        snprintf(where, sizeof where, "in play");
+    }
     snprintf(s_cmp.why, sizeof(s_cmp.why),
-             "in play: replay %u, frame %u, %u of its recorded stamps unwritten after its work was "
+             "%s: replay %u, frame %u, %u of its recorded stamps unwritten after its work was "
              "signalled finished",
-             (unsigned)replay, (unsigned)frame, missing);
+             where, (unsigned)replay, (unsigned)frame, missing);
     s_cmp.refused = true;
     s_cmp.selftest = ICO_ATT_CMP_ST_PLAY_REFUSED;
     s_cmp.runs = false;
