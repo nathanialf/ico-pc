@@ -141,6 +141,11 @@ size_t ico_code_a64_unpatch(const void *code, size_t words, uint64_t addr, const
    package), never on another build's.  tools/code_hash_a64.py page_carried
    is the same in Python. */
 int ico_code_a64_page_carried(const uint32_t *ws, size_t words, size_t k);
+/* The same, with any_out set for a function that branches to a part of its
+   own placed elsewhere (GCC's .cold parts, Linux arm64): a branch out of the
+   function then hands on every register it holds, not only x0-x8 and
+   x19-x28 (the part may come back into the function). */
+int ico_code_a64_page_carried_out(const uint32_t *ws, size_t words, size_t k, int any_out);
 
 /* --- the decoders (tests) ----------------------------------------------------- */
 

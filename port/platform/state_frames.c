@@ -46,6 +46,8 @@ const char *ico_frames_err_text(int err)
         return "its entry sets x29 other than from sp";
     case ICO_FR_ALIGN:
         return "its frame is empty or not a multiple of 16 bytes";
+    case ICO_FR_OUT:
+        return "a branch leaves it with its frame set (a part of it placed elsewhere)";
     default:
         return "no memory";
     }
@@ -332,15 +334,22 @@ static int succ_of(const uint32_t *ws, size_t n, size_t j, int64_t st, const Ico
     int64_t t;
     int c = 0;
 
+    /* a branch out of the function is a tail call only with the frame
+       popped (st 0); with it set it leads to code not seen here (-3) */
     if ((w & 0xFC000000u) == 0x14000000u) {
         t = (int64_t)j + sx(w & 0x3FFFFFFu, 26);
         if (t >= 0 && t < (int64_t)n) {
             out[c++] = (uint32_t)t;
+        } else if (st != 0) {
+            return -3;
         }
         return c;
     }
     if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
         t = (int64_t)j + sx((w >> 5) & 0x7FFFFu, 19);
+        if ((t < 0 || t >= (int64_t)n) && st != 0) {
+            return -3;
+        }
         if (nx && (w & 0xFF00001Fu) != 0x5400000Eu) {
             out[c++] = (uint32_t)(j + 1);
         }
@@ -351,6 +360,9 @@ static int succ_of(const uint32_t *ws, size_t n, size_t j, int64_t st, const Ico
     }
     if ((w & 0x7E000000u) == 0x36000000u) {
         t = (int64_t)j + sx((w >> 5) & 0x3FFFu, 14);
+        if ((t < 0 || t >= (int64_t)n) && st != 0) {
+            return -3;
+        }
         if (nx) {
             out[c++] = (uint32_t)(j + 1);
         }
@@ -521,6 +533,8 @@ int ico_frames_fn_init(IcoFrameFn *f, const uint32_t *ws, size_t words)
             c = e == 0 ? succ_of(ws, n, i, nst, &f->su, tmp) : 0;
             if (e == 0 && c == -1) {
                 e = ICO_FR_SPJOIN;
+            } else if (e == 0 && c == -3) {
+                e = ICO_FR_OUT;
             }
             if (e != 0) {
                 f->err = e;
@@ -587,9 +601,26 @@ int ico_frames_fn_init(IcoFrameFn *f, const uint32_t *ws, size_t words)
         int64_t c0;
         unsigned r;
 
+        if (f->state[j] < 0 || f->is_setup[j]) {
+            continue;
+        }
         mem_of(ws[j], &m);
-        if (f->state[j] < 0 || f->is_setup[j] || m.kind != M_IMM || m.load ||
-            (m.rn != 29u && m.rn != 31u)) {
+        /* x29 after the setup: only reloaded from the record's slot */
+        if (((ico_code_a64_writes(ws[j]) >> 29) & 1u) != 0) {
+            int ok = m.kind == M_IMM && m.load && !m.v && m.rn == 31u;
+
+            if (ok) {
+                c0 = (int64_t)f->state[j] - m.off;
+                ok = (m.rt == 29u && c0 == (int64_t)f->su.rec) ||
+                     (m.rt2 == 29u && c0 - 8 == (int64_t)f->su.rec);
+            }
+            if (!ok) {
+                f->err = ICO_FR_FP;
+                f->at = j;
+                goto done;
+            }
+        }
+        if (m.kind != M_IMM || m.load || (m.rn != 29u && m.rn != 31u)) {
             continue;
         }
         c0 = (m.rn == 31u ? (int64_t)f->state[j] : (int64_t)f->su.fp) - m.off;
@@ -774,7 +805,7 @@ int ico_frames_reg_sources(const IcoFrameFn *f, size_t k, unsigned reg, IcoRegSr
                 const unsigned m = (w >> 16) & 31u;
 
                 if (m == 31u) {
-                    excl[q] = 1;
+                    /* xzr: 0, no page; passed over uncounted */
                 } else if (m == 29u || m == 30u) {
                     kind = ICO_SRC_FOREIGN;
                     x = ICO_SRC_FRAME;
@@ -1090,6 +1121,29 @@ int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off)
         }
     }
     return 1;
+}
+
+int ico_frames_reads_above(IcoFrameFn *f, uint32_t at)
+{
+    size_t i;
+
+    if (f->err != 0 || f->succ_at == NULL) {
+        return 1;
+    }
+    if (!f->reads_made && frame_reads(f) != 0) {
+        return -1;
+    }
+    if (f->escapes || f->every) {
+        return 1;
+    }
+    for (i = 0; i < f->n_reads; i++) {
+        const int64_t c = f->reads[2 * i], wd = f->reads[2 * i + 1];
+
+        if (-c < (int64_t)at + 8 && (int64_t)at < -c + wd) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* --- unwinding ---------------------------------------------------------------- */

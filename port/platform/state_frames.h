@@ -57,21 +57,27 @@
  * caller's register: AAPCS64 makes a call keep them, and a function that
  * does not write one leaves the caller's value in it, a tail-calling
  * function included, since it restored them before its branch) and
- * FOREIGN for any other (an argument); a 32-bit write or a copy of xzr is
- * excluded (its value is below 4 GB, which an image address never is);
+ * FOREIGN for any other (an argument); a 32-bit write is excluded and
+ * counted (its value is below 4 GB, which an image address never is:
+ * state_xbuild.c refuses a word below 4 GB when one was), a copy of xzr
+ * excluded uncounted (0 is no page);
  * every other write is FOREIGN (a 64-bit load, a call's result, an ADD of
  * an offset, a frame address, anything else).  A call does not write
  * x19-x28.
  *
  * A dead frame word (ico_frames_slot_dead): no instruction of the
- * function can read it.  Its frame's address never leaves the function's
+ * function can read it (its callee's loads of it, stack arguments above the
+ * callee's CFA, are ico_frames_reads_above's: state_xbuild.c asks both).  Its frame's address never leaves the function's
  * own loads and stores through sp and x29: a register made from sp or x29
  * (MOV, ADD/SUB #imm) may only be compared (CMP, CMN, TST, CCMP) or
  * copied, never stored, used as a base, handed to a call, a branch out or
  * a return in x0-x8, or read otherwise; and no load through sp or x29 at a
  * known offset covers its 8 bytes, and none at an unknown one exists.  Its
  * callers hold no pointer to it either (C has none to a callee's frame),
- * and a frame record walk reads records only.
+ * and a frame record walk reads records only.  A branch that leaves the
+ * function with its frame set (a cold part that comes back: no path through
+ * it would be seen) is refused (ICO_FR_OUT), and so is a write of x29 after
+ * the setup other than its reload from the record's slot (ICO_FR_FP).
  *
  * tools/code_hash_a64.py has the function analysis in Python (FrFn,
  * fr_sources, fr_slot_dead); the corpus' frame, sources and dead lines
@@ -112,6 +118,7 @@ enum {
     ICO_FR_SAVEOVER, /* a store covers its frame record or a save slot */
     ICO_FR_FP,       /* its entry sets x29 other than from sp */
     ICO_FR_ALIGN,    /* its frame is empty or not a multiple of 16 bytes */
+    ICO_FR_OUT,      /* a branch leaves it with its frame set (a cold part, not a tail call) */
     ICO_FR_NOMEM
 };
 
@@ -167,8 +174,16 @@ typedef struct IcoRegSrc {
 int ico_frames_reg_sources(const IcoFrameFn *f, size_t k, unsigned reg, IcoRegSrc *out, size_t cap,
                            unsigned *excluded);
 
-/* the frame word at CFA - off is dead (above): 1, 0, or -1 (no memory) */
+/* the frame word at CFA - off is dead (above): 1, 0, or -1 (no memory).
+   Only the function's own reads: its callee's are ico_frames_reads_above's. */
 int ico_frames_slot_dead(IcoFrameFn *f, uint32_t off);
+
+/* the function may read the 8 bytes at CFA + at (at >= 0: its caller's
+   frame, where AAPCS64 passes the arguments after the eighth and large
+   by-value ones, and Apple every variadic one): 1 when its frame's address
+   leaves it, a load of its frame lies at an offset not known, or a load
+   through sp or x29 covers them; 0; -1 (no memory) */
+int ico_frames_reads_above(IcoFrameFn *f, uint32_t at);
 
 /* --- unwinding ---------------------------------------------------------------- */
 

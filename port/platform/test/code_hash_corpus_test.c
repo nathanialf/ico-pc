@@ -171,7 +171,7 @@ int main(int argc, char **argv)
     char line[512];
     Ent *cur = NULL;
     int rels = 0, writes = 0, carried = 0, i, sites_b = -1, sites_a = -1;
-    int frames = 0, sources = 0, deads = 0, followed = 0;
+    int frames = 0, sources = 0, deads = 0, followed = 0, carried_out = 0, aboves = 0;
 
     if (argc < 2 || (f = fopen(argv[1], "r")) == NULL) {
         fprintf(stderr,
@@ -264,7 +264,7 @@ int main(int argc, char **argv)
                   "writes %08x: %08x (rules 2: %08x), the file says %s %s", w,
                   ico_code_a64_writes_rules(3, w), ico_code_a64_writes_rules(2, w), t[2], t[3]);
             writes++;
-        } else if (strcmp(t[0], "carried") == 0 && n == 4) {
+        } else if ((strcmp(t[0], "carried") == 0 || strcmp(t[0], "carriedout") == 0) && n == 4) {
             const Ent *x = find(t[1]);
             const unsigned long k = strtoul(t[2], NULL, 10);
 
@@ -289,12 +289,15 @@ int main(int argc, char **argv)
                     }
                     (void)ico_code_a64_unpatch(x->w, x->n, x->addr, x->n_stub == 1 ? &tx : NULL,
                                                ws);
-                    got = ico_code_a64_page_carried(ws, x->n, (size_t)k);
+                    got = strcmp(t[0], "carried") == 0
+                              ? ico_code_a64_page_carried(ws, x->n, (size_t)k)
+                              : ico_code_a64_page_carried_out(ws, x->n, (size_t)k, 1);
                     free(ws);
                 }
-                CHECK(got == atoi(t[3]), "carried %s %lu: %d, the Python twin's %s", t[1], k, got,
+                CHECK(got == atoi(t[3]), "%s %s %lu: %d, the Python twin's %s", t[0], t[1], k, got,
                       t[3]);
                 carried++;
+                carried_out += strcmp(t[0], "carriedout") == 0;
             }
         } else if (strcmp(t[0], "frame") == 0 && n == 18) {
             Ent *x = find(t[1]);
@@ -338,6 +341,14 @@ int main(int argc, char **argv)
             CHECK(ok, "sources %s %s x%s: %d (excluded %u), the Python twin's %s (excluded %s)",
                   t[1], t[2], t[3], ns, ex, t[5], t[4]);
             sources++;
+        } else if (strcmp(t[0], "above") == 0 && n == 4) {
+            Ent *x = find(t[1]);
+            IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
+            const int d = fn != NULL ? ico_frames_reads_above(fn, (uint32_t)hex(t[2])) : -2;
+
+            CHECK(d == (int)hex(t[3]), "above %s CFA+0x%s: %d, the Python twin's %s", t[1], t[2], d,
+                  t[3]);
+            aboves++;
         } else if (strcmp(t[0], "dead") == 0 && n == 4) {
             Ent *x = find(t[1]);
             IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
@@ -380,12 +391,14 @@ int main(int argc, char **argv)
           "the corpus: %d functions, %d relations, %d "
           "instructions",
           s_n, rels, writes);
-    CHECK(carried >= 600, "the corpus: %d carry verdicts", carried);
+    CHECK(carried >= 600 && carried_out >= 1, "the corpus: %d carry verdicts (%d with a cold part)",
+          carried, carried_out);
     /* the frame lines ran: every entry's frame, the bird's and the chain's
        registers, the chain's frame words */
-    CHECK(frames == s_n && followed >= 20 && sources >= 400 && deads >= 10,
-          "the corpus: %d frames (%d followed) of %d functions, %d sources, %d frame words", frames,
-          followed, s_n, sources, deads);
+    CHECK(frames == s_n && followed >= 20 && sources >= 400 && deads >= 10 && aboves >= 30,
+          "the corpus: %d frames (%d followed) of %d functions, %d sources, %d frame words, %d "
+          "words above",
+          frames, followed, s_n, sources, deads, aboves);
     printf("code_hash_corpus: %d functions under rules 1 to 3, %d relations, %d instructions' "
            "writes, %d carry verdicts; %d frames (%d followed), %d registers' sources, %d frame "
            "words\n",
