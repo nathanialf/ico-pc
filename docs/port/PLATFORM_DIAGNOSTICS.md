@@ -854,7 +854,7 @@ write or the other, or failing its check, which the reader marks as such: never 
 | `process memory` | `VmRSS` now and `VmHWM` |
 | `GPU memory` | this process's files in the kernel driver's `/sys/class/kgsl/kgsl/proc/<pid>/` (each read as its first integer and taken for bytes), read on the sampler's thread every 2 s; or why not |
 | `pipelines` | the start-up set's count (`start-up set <n> of <m>`; a set stopped early by its budget or the memory size rule `start-up set <k> made of <m>, the rest on first use`, the count `rd_precreate_pipelines` made, where it said `684 of 684` for 51 made before: `ico_diag_set_pipelines_over`), the pipelines made as the frames needed them, where the skin check runs its counts this run (issue 217, `port/platform/last_run_skin.h`, read at each write through the window's source: `the skin check: <n> checks, <b> box checks drawn, <t> twins drawn, <p> of its own pipelines begun`, with ` (a tile-based phone GPU: none compiled)` on a phone), the last pipeline note |
-| `end` | `running (...)` until an end is written: `clean` (the window's clean close; `clean, after: <words>` after a loss), `crash (signal <n>)` (POSIX; `crash (exception 0x<code>)` on Windows) written by the crash handler with async-signal-safe calls only (a slot built by hand, one `pwrite`, a bounded wait for a heartbeat's write in flight), `graphics device lost`, `the graphics driver stopped responding (a GPU hang)`, `the watchdog: <reason>`, `closed, but the AppImage's files could not be read at the very end (after everything was saved)` (`LAST_RUN_END_UNREADABLE`, written by the crash handler in place of `clean` for a SIGBUS of [that kind](#the-appimages-files-at-the-exit); the install's marks take it as a clean end) |
+| `end` | `running (...)` until an end is written: `clean` (the window's clean close; `clean, after: <words>` after a loss), `crash (signal <n>)` (POSIX; `crash (exception 0x<code>)` on Windows) written by the crash handler with async-signal-safe calls only (a slot built by hand, one `pwrite`, a bounded wait for a heartbeat's write in flight), `graphics device lost`, `the graphics driver stopped responding (a GPU hang)`, `the watchdog: <reason>`, `closed, but the AppImage's files could not be read at the very end (after the saves were written)` (`LAST_RUN_END_UNREADABLE`, written by the crash handler in place of `clean` for a SIGBUS of [that kind](#the-appimages-files-at-the-exit); the install's marks take it as a clean end) |
 
 At the next start the file is read before it is rewritten, renamed to `logs/last-run-previous.txt`
 (the folder synced, `ico_rename_replace`; a synced copy where the rename fails), and this run's file
@@ -1110,7 +1110,7 @@ ico_pc: the previous run ended: <how> (<Android's part>); it was at <phase>, <s>
 
 `<how>` comes from the first of these that holds: our own end mark (`last-run.txt`'s end: `it
 crashed (signal 11)`, `the graphics device was lost`, `the graphics driver stopped responding (a
-GPU hang)`, `the watchdog ended it: <reason>`, `it was closed normally`, `it was closed normally; the AppImage's files could not be read at the very end, after everything was saved`; or the start-up activity
+GPU hang)`, `the watchdog ended it: <reason>`, `it was closed normally`, `it was closed normally; the AppImage's files could not be read at the very end, after the saves were written`; or the start-up activity
 file's loss line); then a restart of the device (`last-run.txt`'s boot id is not this boot's:
 `the device has restarted (or was powered off) since, most likely while it ran: no crash, device loss, watchdog or clean
 end was written (boot 1a2b3c4d then, 5e6f7a8b now)`, issue 215; either id unreadable, as before,
@@ -1159,67 +1159,96 @@ Off Android the system keeps no record: the line says so and uses the files alon
 
 ### The AppImage's files at the exit
 
-A Steam Deck player's runs ended `CRASH: SIGBUS` at every exit, after everything was saved: an
+A Steam Deck player's runs ended `CRASH: SIGBUS` at every exit, after the saves were written: an
 instruction fetch from a page of the AppImage's own `libSDL3.so.0` that had never run (its offset
 matches `SDL_CancelClipboardData`, which `SDL_VideoQuit` calls), inside `SDL_Quit` at the end of
 `ico_window_close`, in the atexit chain. Most likely (inference) the AppImage's mount was ended
 from outside while the game was closing (Steam's Exit game signalling the game's processes, the
 mount's helper among them): then any page of the program or libSDL3 not read yet cannot be read
-any more (`port/platform/exit_bus.h`, `exit_bus.c`). Linux outside Android only; on every other
-system the calls are no-ops and the crash handler is as before.
+any more (`port/platform/exit_bus.h`, `exit_bus.c`). The runtime the port ships ends its mount
+lazily (libfuse's `fusermount -u -q -z`, `umount -l`), and after a lazy detach the kernel prints a
+mapped file's path relative to the detached mount, without APPDIR in front: so the AppImage's
+mappings are known by their address ranges, noted at the start while the mount is alive. Linux
+outside Android only; on every other system the calls are no-ops and the crash handler is as
+before.
 
-At the start (`ico_exit_bus_start`, right after the diagnostics are up), inside an AppImage the
-port trusts (`ico_appimage_file`: APPIMAGE and APPDIR set, the program under APPDIR), every readable
-file mapping under APPDIR (the program's and libSDL3's code, read-only data and data) is made
-resident with `madvise(MADV_POPULATE_READ)` (Linux 5.14), on an older kernel by reading one byte a
-page up to the file's end:
+At the start (`ico_exit_bus_start`, right after the diagnostics are up), only inside an AppImage
+the port trusts for this: `ico_appimage_file`'s checks (APPIMAGE and APPDIR set, the program under
+APPDIR), and APPIMAGE carries the AppImage's mark (`AI` 2 at byte 8 of its ELF header), and APPDIR
+is on a FUSE file system and is its mount's root (`ico_exit_bus_trusted`). APPIMAGE and APPDIR set
+by hand outside an AppImage are refused, and so is an extracted AppImage (no mount to end). Every
+readable file mapping under APPDIR (the program's and libSDL3's code, read-only data and data) goes
+into a table of at most 64 address ranges, filled before the game runs and only read after:
 
 ```
-ico_pc: start: the AppImage's program files made resident: 8 mappings, 34.2 MB in 41.3 ms (MADV_POPULATE_READ), so closing the game does not need to read them from the AppImage again
+ico_pc: start: the AppImage's files noted for the exit: 8 mappings, 34.2 MB (the program and its libraries under /tmp/.mount_ico-pcAbCd); they are read in on a helper thread once the window is up
 ```
 
-with `; <n> of them not (error <errno>)` before the `, so` when a call failed, or `ico_pc: start:
-the AppImage's files not made resident: <why>` when APPIMAGE is set but not trusted (no line
-outside an AppImage). It is not a guarantee: clean file pages can be reclaimed under memory
-pressure (`mlock` would hold them but meets `RLIMIT_MEMLOCK`).
+(`; <n> more past the table's 64 not noted` inside the brackets when the table is full), or
+`ico_pc: start: the AppImage's files not noted for the exit: <why>` (`APPIMAGE is not an AppImage
+file (no "AI" 2 mark at byte 8)`, `APPDIR is not on a FUSE mount (an extracted AppImage: no mount
+to end)`, `APPDIR is not the root of its mount`, or `ico_appimage_file`'s words); no line outside
+an AppImage. A mapping made later (a library loaded after the start) is not in the table, so a
+fault there stays a crash.
+
+When the window is up (`ico_exit_bus_populate_begin`), a detached helper thread makes the table's
+ranges resident with `madvise(MADV_POPULATE_READ)` (Linux 5.14), on an older kernel
+`MADV_WILLNEED` (read ahead into the page cache); neither can fault. Its line when it ends:
+
+```
+ico_pc: the AppImage's program files made resident on a helper thread after the window opened: 8 mappings, 34.2 MB in 41.3 ms (MADV_POPULATE_READ), so closing the game does not need to read them from the AppImage again
+```
+
+with `; <n> of them not (error <errno>)` before the `, so` when a call failed. Nothing waits for
+it and the exit does not depend on it. It is not a guarantee: clean file pages can be reclaimed
+under memory pressure (`mlock` would hold them but meets `RLIMIT_MEMLOCK`); the pages count in the
+process's resident memory the later lines report.
 
 Which quit ended the run is logged once, where the window's pump latches it
-(`ico_exit_quit_latch`), before any end-of-run step:
+(`ico_exit_quit_latch`), before any end-of-run step, in the words of what was seen:
 
 ```
 ico_pc: exit: the quit came from <words>
 ```
 
 `<words>`: `the window's close (its close button, or the desktop or Steam closing the window)`,
-`a quit event, with no signal and no window close before it (the title's Quit to desktop)`, `a
-signal: SIGTERM from process <pid> (<its name from /proc/<pid>/comm>)` (or `SIGINT`; `(its name
-not readable)`, `(no sender named)`), `a close or quit while a progress screen was up`, `the
-graphics device lost`. SDL turns SIGINT and SIGTERM into its quit event (`SDL_quit.c`, only where
-the handlers were the defaults); from the end of the window's start to `ico_window_close`
-(`ico_exit_quit_watch_signals`, `ico_exit_quit_unwatch_signals`) a handler in front of SDL's notes
-the signal and its sender, puts SDL's own handler back and calls it, so SDL's handling and
-`SDL_Quit`'s restoring of the defaults are as they were.
+`the title's Quit to desktop` (noted by the window's wrapper of the row's quit handler), `a signal:
+SIGTERM from process <pid> (<its name from /proc/<pid>/comm>)` (or `SIGINT`; `(its name not
+readable)`, `(no sender named)`), `a close or quit while a progress screen was up`, `the graphics
+device lost`, and for SDL's quit event with none of those before it `SDL's quit event, with no
+window close, no Quit to desktop and no SIGINT or SIGTERM noted before it` or, when the signals
+were not both watched then, `SDL's quit event, with no window close and no Quit to desktop noted
+before it (SIGINT and SIGTERM were not watched then, so either may have sent it)`. SDL turns SIGINT
+and SIGTERM into its quit event (`SDL_quit.c`, only where the handlers were the defaults); from the
+end of the window's start to `ico_window_close` (`ico_exit_quit_watch_signals`,
+`ico_exit_quit_unwatch_signals`) a handler in front of SDL's notes the signal and its sender, puts
+SDL's own handler back and calls it, so SDL's handling and `SDL_Quit`'s restoring of the defaults
+are as they were.
 
 The end: in the crash handler, a SIGBUS with `si_code` `BUS_ADRERR`, after the quit was latched,
-after `ico_window_close` wrote last-run's `clean` end (exactly `clean`: it does so after every end
-step that saves, the save states, the achievements, the audio and the packs, which run before it
-being registered after it), at an address inside a file mapping under APPDIR
-(`/proc/self/maps` read with `open`/`read` only), is one line in the log (written with `write`,
-then `fsync`), last-run's end `closed, but ...` (above), no crash report, exit status 0:
+while last-run's end is exactly `clean` (which `ico_window_close` writes after the end-of-run
+steps registered after the window: the save states, the achievements, the audio and the packs; the
+graphics pipeline cache is written after it, in `rd_shutdown`), at an address in the table, is one
+line in the log (written with `write`, then `fsync`), last-run's end `closed, but ...` (above), no
+crash report, exit status 0:
 
 ```
-ico_pc: the end: the AppImage's files could not be read while the game was closing (most likely its mount was ended from outside; at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: a signal: SIGTERM from process 4242 (steam)); everything was saved before it: not a crash, no crash report
+ico_pc: the end: the AppImage's files could not be read while the game was closing (most likely its mount was ended from outside; at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: a signal: SIGTERM from process 4242 (steam)); the saves, save states, achievements and settings were written before it, the graphics pipeline cache's update may be missing: not a crash, no crash report
 ```
 
-Everything there is async-signal-safe (`open`, `read`, `close`, `write`, `pwrite`, `fsync`; the
-line and the slot built by hand). Any other SIGBUS, one before the quit or before the clean end
-(or after `clean, after: <words>`), one outside APPDIR's mappings, and every other signal stay a
-crash exactly as before. The steps registered before the window's close, and so not run then:
-the summary (the trace file's close and the `ico_pc: exit: <reason>` and tick count lines, as in
-a crash), the pad recording's close (its unwritten tail; a diagnostic file), the disc reader's
-stop (read only), the relaunch after a device loss or a restart asked for (the crash did not run
-it either) and the C library's stdio flush (stdout and stderr are unbuffered on Linux). None of
-them holds the player's data. Test: `exit_bus`.
+Everything there is async-signal-safe: the table lookup and the line built by hand, then `write`,
+`pwrite`, `fsync`; no system call reads anything. The first thread to take this end owns it: a
+fault on another thread meanwhile (of the same kind or any other) waits, at most 10 s, for it to
+end the run, so the end is the same however many threads fault; a crash whose report began first
+ends as a second fault always did. Any other SIGBUS, one before the quit or before the clean end
+(or after `clean, after: <words>`), one outside the table, and every other signal stay a crash
+exactly as before. Not written then (registered before the window's close, so after it): the
+summary (the trace file's close and the `ico_pc: exit: <reason>` and tick count lines, as in a
+crash), the pad recording's close (its unwritten tail; a diagnostic file), the disc reader's stop
+(read only), the relaunch after a device loss or a restart asked for (the crash did not run it
+either) and the C library's stdio flush (stdout and stderr are unbuffered on Linux); the pipeline
+cache's update when the fault came before it (the next start then prepares those pipelines
+again). None of them holds the player's data. Test: `exit_bus`.
 
 ### The symbol lines
 

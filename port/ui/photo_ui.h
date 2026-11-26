@@ -61,9 +61,14 @@ void ui_photo_draw_overlay(const struct RdOverlayCtx *ctx);
 
 /* One button: a picture from the game's sheets (glyph, an LtExtGlyph) or,
    glyph -1, its name in the menu font (a button with no picture, or your
-   key in square brackets: "[Space]", "[W A S D]"). */
+   key in square brackets: "[Space]", "[W A S D]").  piece (-1 none): a
+   button with no disc picture that the button pictures' set in force has
+   (pad_glyphs.h PAD_GLYPHS_L3 / _R3, the stick presses): its word is kept
+   for the layout, and the picture is drawn in that word's place (its width,
+   the L1 picture's height), so the panel's layout is the word's. */
 typedef struct UiHudIcon {
     int glyph;
+    int piece;
     const char *word;
 } UiHudIcon;
 

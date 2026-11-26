@@ -8,11 +8,15 @@ contribution. The files are the contributor's SVG files, unchanged, renamed
 by the PlayStation 2 button whose place each one takes:
 
   xbox/         cross A, circle B, square X, triangle Y,
-                l1 LB, r1 RB, l2 LT, r2 RT
+                l1 LB, r1 RB, l2 LT, r2 RT, l3 LS, r3 RS
   nintendo/     cross B, circle A, square Y, triangle X,
-                l1 L, r1 R, l2 ZL, r2 ZR
+                l1 L, r1 R, l2 ZL, r2 ZR, l3 LS, r3 RS
   wii_classic/  cross b, circle a, square y, triangle x,
                 l1 L, r1 R, l2 ZL, r2 ZR
+                (no l3 or r3: that controller has no stick buttons)
+
+The LS and RS pictures (l3.svg, r3.svg, the same two files in xbox/ and
+nintendo/) were added in November 2026 from the same issue.
 
 The pictures are letters only. Xbox, Nintendo, Nintendo Switch, Wii and
 Wii U are trademarks of their owners; ICO PC is not affiliated with or

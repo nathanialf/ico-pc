@@ -6,12 +6,13 @@
  * at build time (pad_glyphs.cmake), parsed once by a small reader of exactly
  * what those files use, rasterised at run time at the size they are drawn
  * with stb_truetype's rasteriser (font.c ui__raster_polys), and cached as
- * one RGBA atlas of the eight pictures per set and height.  docs/port/UI.md
+ * one RGBA atlas of a set's pictures per height (the eight buttons, and
+ * L3 and R3 where the set has them).  docs/port/UI.md
  * "Button pictures".
  *
  * Threading: every call on the thread that draws the menus (the one that
  * records rd lists, as font.c's), except the CPU-only entries at the end,
- * which touch no texture.  The first call of any of them reads the 24 files
+ * which touch no texture.  The first call of any of them reads the 28 files
  * and writes the start-up line.
  */
 #ifndef PORT_UI_PAD_GLYPHS_H
@@ -35,20 +36,37 @@ typedef enum IcoPadGlyphStyle {
 } IcoPadGlyphStyle;
 
 /* The pictured buttons, by the PlayStation 2 button whose place each takes:
-   the same numbers as layout_ext.h's LtExtGlyph LT_GLYPH_CROSS ..
-   LT_GLYPH_R2 (0 .. 7; LT_GLYPH_LEFT / RIGHT, the menu arrows, have no
-   picture here).  The art is mapped by position: nintendo/cross.svg is the
-   B letter (the south button), xbox/cross.svg the A. */
-#define PAD_GLYPHS_PIECES 8
+   0 .. 7 the same numbers as layout_ext.h's LtExtGlyph LT_GLYPH_CROSS ..
+   LT_GLYPH_R2, which every set has (PAD_GLYPHS_REQUIRED: a set is complete
+   with these); then the stick presses PAD_GLYPHS_L3 (8) and PAD_GLYPHS_R3
+   (9), which a set may lack (the Wii Classic Controller has no stick
+   buttons): a caller asks pad_glyphs_has and shows the button's word
+   without one.  8 and 9 are not LtExtGlyph's numbers (LT_GLYPH_LEFT /
+   RIGHT, the menu arrows, have no picture here): layout_ext.c maps only the
+   required eight.  The art is mapped by position: nintendo/cross.svg is the
+   B letter (the south button), xbox/cross.svg the A, xbox/l3.svg the LS. */
+#define PAD_GLYPHS_REQUIRED 8
+#define PAD_GLYPHS_L3 8
+#define PAD_GLYPHS_R3 9
+#define PAD_GLYPHS_PIECES 10
 
-/* Reads and checks the 24 files once and logs which sets are complete (also
-   done by the first call of anything below). */
+/* Reads and checks the 28 files once and logs which sets are complete and
+   which have the stick presses (also done by the first call of anything
+   below). */
 void pad_glyphs_init(void);
 
-/* 1 when all eight pictures of the set parsed (PlayStation: always 1, the
-   disc's own); 0 otherwise and for a style out of range.  A set that is not
-   complete can never be the style in force (pad_glyphs_set_style). */
+/* 1 when the set's eight required pictures parsed (PlayStation: always 1,
+   the disc's own); 0 otherwise and for a style out of range.  A set that is
+   not complete can never be the style in force (pad_glyphs_set_style); the
+   stick presses are not needed for it. */
 int pad_glyphs_set_complete(int style);
+
+/* 1 when the style in force is active (pad_glyphs_active) and has a valid
+   picture for glyph (0 .. PAD_GLYPHS_PIECES - 1): the eight buttons always,
+   L3 and R3 only in a set that ships them (Xbox, Nintendo); 0 otherwise
+   (PlayStation, the Wii Classic Controller's stick presses): the caller
+   then shows the disc's picture or the word as before. */
+int pad_glyphs_has(int glyph);
 
 /* The style in force.  The caller (the Button pictures setting) resolves
    Auto and sets the result; a style out of range or a set that is not
@@ -78,15 +96,15 @@ const char *pad_glyphs_style_name(int style);
    pad_glyphs_aspect: the ink's width over its height (square pixels);
    pad_glyphs_height: the ink's height in lettering heights (1 for a
    capital or ascender letter, about 0.76 for the a and x, 1.0015 for the
-   y's ascender-to-descender).  Both 0 for PlayStation, an invalid piece or
-   a glyph out of 0 .. 7.  A caller centres the ink box (a texture cell is
+   y's ascender-to-descender).  Both 0 for PlayStation, an invalid or
+   missing piece or a glyph out of 0 .. PAD_GLYPHS_PIECES - 1.  A caller centres the ink box (a texture cell is
    exactly that box) on its button. */
 float pad_glyphs_aspect(int style, int glyph);
 float pad_glyphs_height(int style, int glyph);
 
 /* The fit of a picture to the button it stands on, as one scale for its
-   group (the four face buttons, glyphs 0 .. 3, or the four shoulders,
-   4 .. 7), so on same-sized buttons a set's face letters come out one
+   group (the four face buttons, glyphs 0 .. 3, the four shoulders, 4 .. 7,
+   or the two stick presses, 8 and 9), so on same-sized buttons a set's face letters come out one
    size, and its shoulder pieces another: the largest lettering height at
    which EVERY piece of the group's ink lies inside the button.
    pad_glyphs_fit_box: a w x h box (square units: the caller converts its
@@ -94,8 +112,8 @@ float pad_glyphs_height(int style, int glyph);
    corners inside it.  The picture of glyph is then pad_glyphs_height times
    that tall and pad_glyphs_aspect times as wide, centred on the button.
    Proportional: twice the button, twice the picture.  0 for PlayStation,
-   a glyph out of 0 .. 7, a group with an invalid piece or an empty
-   button. */
+   a glyph out of range, a group with an invalid or missing piece or an
+   empty button. */
 float pad_glyphs_fit_box(int style, int glyph, float w, float h);
 float pad_glyphs_fit_circle(int style, int glyph, float d);
 
@@ -104,7 +122,8 @@ float pad_glyphs_fit_circle(int style, int glyph, float d);
    that, 16 below 1). */
 int pad_glyphs_bucket(int pixelH);
 
-/* The picture of glyph (0 .. 7, LtExtGlyph) in the style in force, for a
+/* The picture of glyph (0 .. 7, LtExtGlyph; PAD_GLYPHS_L3 / _R3 where the
+   set has them) in the style in force, for a
    draw whose lettering height is about pixelH output pixels: 1 with *tex
    the atlas's rd texture id (RdTex.id), uv the ink's texel rectangle (u0,
    v0, u1, v1: texels, the ink box's own edges, which are not whole texels
@@ -112,8 +131,8 @@ int pad_glyphs_bucket(int pixelH);
    rasterised at the bucket's lettering height, rounded up to whole texels,
    with two transparent texels around it) and *aspect as pad_glyphs_aspect.
    The quad is pad_glyphs_height lettering heights tall.  0 (and *tex 0) when no
-   style is active, for the menu arrows or any other glyph, without ICO_RD,
-   or when no atlas can be made.
+   style is active, for a glyph out of range or one the set lacks, without
+   ICO_RD, or when no atlas can be made.
 
    The texels: RGBA8, straight (not premultiplied) colour, the alpha at the
    GS's scale (0x80 opaque), made with rd_create_texture(..., RD_TEXA_80_80)
@@ -123,7 +142,9 @@ int pad_glyphs_bucket(int pixelH);
    filtering at the edge brings in no other colour.
 
    The atlas is made inside this call the first time a (style, bucket) is
-   asked for (eight pictures rasterised, one texture upload; the menu font's
+   asked for (the set's pictures rasterised: the faces on one row, the
+   shoulders on the next, the stick presses on a third where the set has
+   them; one texture upload; the menu font's
    pages are made at the same point of a draw), and lives until: the cache's
    six slots are full and it is the least recently drawn that no frame of
    the last four can still name; the style in force changes (then it goes

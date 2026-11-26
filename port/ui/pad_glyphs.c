@@ -1,7 +1,7 @@
 /*
  * port/ui/pad_glyphs.c
  *
- * The button pictures of other controllers (pad_glyphs.h): the 24
+ * The button pictures of other controllers (pad_glyphs.h): the 28
  * contributed SVG files read by a reader of what they use, rasterised at
  * the size they are drawn and kept as one RGBA atlas per set and height.
  *
@@ -64,9 +64,16 @@
     PG_SVG(set, r1)                                                                                \
     PG_SVG(set, l2)                                                                                \
     PG_SVG(set, r2)
+/* the stick presses, in the sets whose controllers have them
+   (pad_glyphs.cmake _ui_pad_glyph_stick_sets) */
+#define PG_STICKS(set)                                                                             \
+    PG_SVG(set, l3)                                                                                \
+    PG_SVG(set, r3)
 PG_SET(xbox)
 PG_SET(nintendo)
 PG_SET(wii_classic)
+PG_STICKS(xbox)
+PG_STICKS(nintendo)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -77,15 +84,21 @@ typedef struct PgSource {
 #define PG_ROW(set)                                                                                \
     {PG_REF(set, cross), PG_REF(set, circle), PG_REF(set, square), PG_REF(set, triangle),          \
      PG_REF(set, l1),    PG_REF(set, r1),     PG_REF(set, l2),     PG_REF(set, r2)}
+/* a set with the stick presses; a set without them leaves L3 and R3 zero
+   (no file: those pieces are missing, not refused) */
+#define PG_ROW_STICKS(set)                                                                         \
+    {PG_REF(set, cross), PG_REF(set, circle), PG_REF(set, square), PG_REF(set, triangle),          \
+     PG_REF(set, l1),    PG_REF(set, r1),     PG_REF(set, l2),     PG_REF(set, r2),                \
+     PG_REF(set, l3),    PG_REF(set, r3)}
 
 #define PG_SETS (ICO_PAD_GLYPHS_COUNT - 1) /* the styles with files: Xbox .. Wii Classic */
 
-static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {PG_ROW(xbox), PG_ROW(nintendo),
-                                                                PG_ROW(wii_classic)};
+static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
+    PG_ROW_STICKS(xbox), PG_ROW_STICKS(nintendo), PG_ROW(wii_classic)};
 
 static const char *const kSetDir[PG_SETS] = {"xbox", "nintendo", "wii_classic"};
-static const char *const kPieceName[PAD_GLYPHS_PIECES] = {"cross", "circle", "square", "triangle",
-                                                          "l1",    "r1",     "l2",     "r2"};
+static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
+    "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3"};
 static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation", "Xbox", "Nintendo",
                                                              "Wii Classic Controller"};
 
@@ -891,6 +904,48 @@ typedef struct PgPolys {
     int n, npts, capPts, capN;
 } PgPolys;
 
+/* A polygon edge whose ends lie less than this apart in x (or in y,
+   pixels) is made exactly vertical (or horizontal) before the raster.
+   stb_truetype's scanline rasteriser works an edge out from its slope: an
+   edge a float's rounding off vertical or horizontal (a stroke band's
+   sides clipped at the ink box, 2e-6 and 2e-7 pixel off: the RS's leg,
+   xbox/r3.svg, at lettering heights 36, 72, 108, 144 and 156 .. 192, the
+   atlas's 192 among them) gives a slope so steep or so flat that its
+   branch for an edge crossing several pixels in one scanline fails its own
+   check (stb_truetype.h `sy1 > y_final-0.01f`, an abort where asserts are
+   on); an exactly vertical edge takes its own branch and an exactly
+   horizontal one is skipped.  A point moves by less than this, so nothing
+   visible changes: over the 24 pictures before the stick presses at every
+   height from 1 to 400 rows, 10 texel bytes of 8 rasters moved by one step
+   (measured before this was added); pad_glyphs_test rasterises every piece
+   at every height up to 256 rows. */
+#define PG_FLAT_EPS (1.0f / 65536.0f)
+
+/* every edge of ps within PG_FLAT_EPS of vertical or horizontal made so:
+   the later point takes the earlier one's x (or y); the closing edge: the
+   last point takes the first one's */
+static void levelAxis(float *xy, int n, int k)
+{
+    for (int i = 1; i < n; i++) {
+        if (fabsf(xy[2 * i + k] - xy[2 * (i - 1) + k]) < PG_FLAT_EPS) {
+            xy[2 * i + k] = xy[2 * (i - 1) + k];
+        }
+    }
+    if (n > 1 && fabsf(xy[2 * (n - 1) + k] - xy[k]) < PG_FLAT_EPS) {
+        xy[2 * (n - 1) + k] = xy[k];
+    }
+}
+
+static void polysLevel(PgPolys *ps)
+{
+    int at = 0;
+    for (int p = 0; p < ps->n; p++) {
+        levelAxis(ps->xy + 2 * at, ps->cnt[p], 0);
+        levelAxis(ps->xy + 2 * at, ps->cnt[p], 1);
+        at += ps->cnt[p];
+    }
+}
+
 static int polysReserve(PgPolys *ps, int morePts)
 {
     if (ps->npts + morePts > PG_MAX_POLY) {
@@ -1404,14 +1459,20 @@ static int pgRaster(const PgPiece *pc, int pixelH, int W, int H, uint8_t *rgba, 
     memset(&ps, 0, sizeof(ps));
     int ok = covF && covS;
     if (ok && pc->hasFill) {
-        ok = fillPolys(pc, &f, s, s, cw, ch, &ps) &&
-             ui__raster_polys(covF, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
+        ok = fillPolys(pc, &f, s, s, cw, ch, &ps);
+        if (ok) {
+            polysLevel(&ps);
+            ok = ui__raster_polys(covF, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
+        }
     }
     const int stroke = pc->hasStroke && pc->strokeW > 0.0f;
     if (ok && stroke) {
         ps.n = ps.npts = 0;
-        ok = strokePolys(pc, &f, s, s, cw, ch, &ps) &&
-             ui__raster_polys(covS, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
+        ok = strokePolys(pc, &f, s, s, cw, ch, &ps);
+        if (ok) {
+            polysLevel(&ps);
+            ok = ui__raster_polys(covS, W, H, W, ps.xy, ps.cnt, ps.n) == 0;
+        }
     }
     polysFree(&ps);
     flatFree(&f);
@@ -1496,20 +1557,33 @@ static void pgRefs(int s)
     }
 }
 
+/* complete: the eight required pieces (the stick presses are optional) */
 static void pgCheckSet(int s)
 {
     int n = 0;
-    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+    for (int g = 0; g < PAD_GLYPHS_REQUIRED; g++) {
         n += s_pg.piece[s][g].valid;
     }
-    s_pg.complete[s] = n == PAD_GLYPHS_PIECES;
+    s_pg.complete[s] = n == PAD_GLYPHS_REQUIRED;
     pgRefs(s);
+}
+
+/* the set has no file for the piece (the Wii Classic Controller's stick
+   presses): missing, which is not a refusal */
+static int pgMissing(int s, int g)
+{
+    return s_embedded[s][g].data == NULL;
 }
 
 static void pgLoad(int s, int g, const char *src, size_t n)
 {
     PgPiece *pc = &s_pg.piece[s][g];
     free(pc->ops);
+    if (src == NULL) {
+        memset(pc, 0, sizeof(*pc));
+        snprintf(pc->why, sizeof(pc->why), "this set has no %s picture", kPieceName[g]);
+        return;
+    }
     if (pgParse(pc, src, n)) {
         pgInk(pc);
     }
@@ -1526,27 +1600,31 @@ void pad_glyphs_init(void)
     for (int s = 0; s < PG_SETS; s++) {
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             const PgSource *e = &s_embedded[s][g];
-            pgLoad(s, g, (const char *)e->data, *e->size);
+            pgLoad(s, g, (const char *)e->data, e->data ? *e->size : 0u);
             const PgPiece *pc = &s_pg.piece[s][g];
-            if (!pc->valid) {
+            if (!pc->valid && !pgMissing(s, g)) {
                 fprintf(stderr, "ui: button pictures: %s/%s.svg refused: %s\n", kSetDir[s],
                         kPieceName[g], pc->why);
             }
         }
         pgCheckSet(s);
         int valid = 0;
-        for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        for (int g = 0; g < PAD_GLYPHS_REQUIRED; g++) {
             valid += s_pg.piece[s][g].valid;
         }
+        const int sticks = s_pg.piece[s][PAD_GLYPHS_L3].valid + s_pg.piece[s][PAD_GLYPHS_R3].valid;
         const int k =
-            snprintf(line + at, sizeof(line) - at, "%s%s %s", s ? ", " : "", kStyleName[s + 1],
-                     s_pg.complete[s] ? "complete" : "incomplete, cannot be chosen");
+            snprintf(line + at, sizeof(line) - at, "%s%s %s%s", s ? ", " : "", kStyleName[s + 1],
+                     s_pg.complete[s] ? "complete" : "incomplete, cannot be chosen",
+                     sticks == 2   ? " with L3 and R3"
+                     : sticks == 1 ? " with one of L3 and R3"
+                                   : "");
         if (k > 0 && (size_t)k < sizeof(line) - at) {
             at += (size_t)k;
         }
         if (!s_pg.complete[s]) {
             const int k2 =
-                snprintf(line + at, sizeof(line) - at, " (%d of %d)", valid, PAD_GLYPHS_PIECES);
+                snprintf(line + at, sizeof(line) - at, " (%d of %d)", valid, PAD_GLYPHS_REQUIRED);
             if (k2 > 0 && (size_t)k2 < sizeof(line) - at) {
                 at += (size_t)k2;
             }
@@ -1599,6 +1677,12 @@ int pad_glyphs_active(void)
     return s_pg.style != ICO_PAD_GLYPHS_PLAYSTATION && pad_glyphs_set_complete(s_pg.style);
 }
 
+int pad_glyphs_has(int glyph)
+{
+    return glyph >= 0 && glyph < PAD_GLYPHS_PIECES && pad_glyphs_active() &&
+           s_pg.piece[s_pg.style - 1][glyph].valid;
+}
+
 const char *pad_glyphs_style_name(int style)
 {
     return style >= 0 && style < ICO_PAD_GLYPHS_COUNT ? kStyleName[style] : "?";
@@ -1633,9 +1717,10 @@ static float groupFit(int style, int glyph, float w, float h, float d)
     if (!pieceOf(style, glyph)) {
         return 0.0f;
     }
-    const int first = glyph < 4 ? 0 : 4;
+    const int first = glyph < 4 ? 0 : glyph < 8 ? 4 : 8;
+    const int count = first < 8 ? 4 : PAD_GLYPHS_PIECES - 8;
     float L = -1.0f;
-    for (int g = first; g < first + 4; g++) {
+    for (int g = first; g < first + count; g++) {
         const float hk = pad_glyphs_height(style, g), a = pad_glyphs_aspect(style, g);
         if (!(hk > 0.0f) || !(a > 0.0f)) {
             return 0.0f;
@@ -1724,7 +1809,7 @@ int pad_glyphs_test_source(int style, int glyph, const char *svg, size_t len)
         pgLoad(s, glyph, svg, len);
     } else {
         const PgSource *e = &s_embedded[s][glyph];
-        pgLoad(s, glyph, (const char *)e->data, *e->size);
+        pgLoad(s, glyph, (const char *)e->data, e->data ? *e->size : 0u);
     }
     pgCheckSet(s);
     s_pg.stale[style]++;
@@ -1785,8 +1870,10 @@ static int evictable(const PgAtlas *a, uint32_t now)
     return now - a->lastFrame >= PG_EVICT_FRAMES;
 }
 
-/* the eight pictures of style at lettering height h in one texture: the
-   face buttons on the first row, the shoulders on the second, each cell its
+/* the pictures of style at lettering height h in one texture: the face
+   buttons on the first row, the shoulders on the second, the stick presses
+   on a third where the set has them (a set without them: the two rows
+   alone, the texture as before they existed), each cell its
    ink rounded up to whole texels, PG_GUTTER transparent texels around each
    (bilinear sampling inside a cell reaches one texel past it); the rows as
    tall as their tallest cell, one more row when the height would be a
@@ -1794,14 +1881,21 @@ static int evictable(const PgAtlas *a, uint32_t now)
    texLevels) */
 static int atlasMake(PgAtlas *a, int style, int h)
 {
-    int w[PAD_GLYPHS_PIECES], hh[PAD_GLYPHS_PIECES], rowW[2] = {PG_GUTTER, PG_GUTTER};
-    int rowH[2] = {0, 0};
+    int w[PAD_GLYPHS_PIECES], hh[PAD_GLYPHS_PIECES];
+    int rowW[3] = {PG_GUTTER, PG_GUTTER, PG_GUTTER}, rowH[3] = {0, 0, 0};
+    int has[PAD_GLYPHS_PIECES];
     for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
         const PgPiece *pc = pieceOf(style, g);
+        has[g] = g < PAD_GLYPHS_REQUIRED || (pc && pc->valid);
+        a->cellX[g] = a->cellY[g] = 0;
+        a->inkW[g] = a->inkH[g] = 0.0f;
+        if (!has[g]) {
+            continue; /* a stick press the set lacks: no cell */
+        }
         if (pad_glyphs_raster_size(style, g, h, &w[g], &hh[g]) != 0) {
             return 0;
         }
-        const int r = g / 4;
+        const int r = g / 4 < 2 ? g / 4 : 2;
         const float s = (float)h / pc->ref;
         a->cellX[g] = rowW[r];
         a->inkW[g] = (pc->ix1 - pc->ix0) * s;
@@ -1810,10 +1904,15 @@ static int atlasMake(PgAtlas *a, int style, int h)
         rowH[r] = hh[g] > rowH[r] ? hh[g] : rowH[r];
     }
     for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
-        a->cellY[g] = PG_GUTTER + (g / 4) * (rowH[0] + PG_GUTTER);
+        if (has[g]) {
+            a->cellY[g] = g < 4   ? PG_GUTTER
+                          : g < 8 ? 2 * PG_GUTTER + rowH[0]
+                                  : 3 * PG_GUTTER + rowH[0] + rowH[1];
+        }
     }
-    const int texW = rowW[0] > rowW[1] ? rowW[0] : rowW[1];
-    int texH = rowH[0] + rowH[1] + 3 * PG_GUTTER;
+    int texW = rowW[0] > rowW[1] ? rowW[0] : rowW[1];
+    texW = rowW[2] > texW ? rowW[2] : texW;
+    int texH = rowH[0] + rowH[1] + 3 * PG_GUTTER + (rowH[2] > 0 ? rowH[2] + PG_GUTTER : 0);
     if ((texH & (texH - 1)) == 0) {
         texH++;
     }
@@ -1823,6 +1922,9 @@ static int atlasMake(PgAtlas *a, int style, int h)
     }
     int ok = 1;
     for (int g = 0; g < PAD_GLYPHS_PIECES && ok; g++) {
+        if (!has[g]) {
+            continue;
+        }
         uint8_t *cell = rgba + ((size_t)a->cellY[g] * (size_t)texW + (size_t)a->cellX[g]) * 4;
         ok = pad_glyphs_raster(style, g, h, cell, texW * 4) == 0;
     }
@@ -1942,7 +2044,7 @@ int pad_glyphs_texture(int glyph, int pixelH, unsigned *tex, float uv[4], float 
     if (tex) {
         *tex = 0;
     }
-    if (!tex || !uv || glyph < 0 || glyph >= PAD_GLYPHS_PIECES || !pad_glyphs_active()) {
+    if (!tex || !uv || !pad_glyphs_has(glyph)) {
         return 0;
     }
 #ifdef ICO_RD

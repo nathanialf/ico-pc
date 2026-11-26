@@ -128,7 +128,7 @@ ee_layout_fresh_jun26 0.09
 ee_layout_fresh_kor 0.16
 ee_layout_fresh_ntsc 0.14
 env_bits 0.00
-exit_bus 1.06  # estimate: 0.6 s local (EXITBUS, the test run by hand: four crash children write report zips) x 1.77
+exit_bus 1.59  # estimate: 0.9 s local (EXITBUS2, the test run by hand: four crash children write report zips, six two-thread children, the lazy detach child) x 1.77
 exit_info 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.77
 eye_trail 0.00
 eye_trail_aug6 0.00
@@ -286,7 +286,7 @@ options_ntsc 0.12
 pace_loop 1.21
 pace_policy 0.01
 package_textures 2.23
-pad_glyphs 0.05  # estimate: unmeasured (BTNCORE could not build or run it): CPU only, 24 SVG files parsed and about 40 small rasters
+pad_glyphs 1.40  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
 pad_mirror 0.01
 pad_script 0.00
