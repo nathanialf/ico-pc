@@ -110,6 +110,7 @@ difficulty_knock_kor 0.02
 difficulty_knock_ntsc 0.02
 difficulty_kor 0.02
 difficulty_ntsc 0.02
+disc_bit_reads 0.10  # estimate: 0.04 s local (NTSCBITS), Python over three game sources and three configs
 display_rate 0.01
 docs_check 2.56
 door_grace 0.01

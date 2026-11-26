@@ -475,6 +475,18 @@ pattern:
 upstream later puts inside either body is a `twin` line of `report` (mirror the change into the
 other body), and `check` fails on a row whose path or functions do not exist.
 
+A twin is its disc's own text, its reads of a motion record's bit words included, but the host
+record holds those bits where the European disc keeps them (the loader moves them,
+`config/motion_bits.<slug>.txt`). So a twin's shift or mask on `modeBits`, `flags` or `flags2`
+is written as the host bit that holds the bit its disc reads (usually the European arm's own
+read), with a `PC port:` comment naming the row. The same goes for a flag a twin sets for code
+of its own disc to read (`actAfterFly`'s restart bit, bit 0 of the US disc's `flags20`, 9 of the
+European one's). `tools/test/disc_bit_reads_test.py` (ctest `disc_bit_reads`) holds the sites found
+reading a disc's raw positions to that disc's bits as its ELF reads them: `ACTGame_CommonLoop`'s
+hand nibbles, turn gate and message-block timer in the North American, August 2001 and June 2001
+twins, `isRopeDownEndOnFloor`'s floor test, `actAfterFly`'s restart bit and `ACTItemThrow`'s
+throw speed (the European disc alone doubles parameter 9).
+
 `report [--root DIR]` prints `path:line<TAB>kind<TAB>subkind<TAB>detail` for every `hand`,
 `layout`, `review` and `twin` line, `--all` adds one `auto` line per converted block (its class),
 and `--bits` prints candidate rows for `config/motion_bits.<slug>.txt`: every differing numeral
