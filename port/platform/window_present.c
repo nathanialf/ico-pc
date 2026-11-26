@@ -351,10 +351,13 @@ static void step_note(Uint64 period, bool closed)
        planned whole (the step between before it waited for no picture) the
        frame's end less the step between's plan (pace_policy.h
        pace_step_end_by_ns): the closing step may end past its own period by
-       design there, and only the step between has to fit its own */
-    const Uint64 endBy = pace_step_end_by_ns(
-        s_deadline, period, closed && s_pres.frameSteps >= 2u && !s_pres.betweenWaited,
-        pace_step_plan_ns(&s_pres.stepEst, false, period));
+       design there, and only the step between has to fit its own.  Only
+       where further pictures are planned (interpolation on): Frame rate
+       Original's steps are judged as before */
+    const Uint64 endBy = pace_step_end_by_ns(s_deadline, period,
+                                             closed && s_pres.frameSteps >= 2u &&
+                                                 !s_pres.betweenWaited && rd_interpolation_active(),
+                                             pace_step_plan_ns(&s_pres.stepEst, false, period));
     const bool missed = now > endBy;
     const uint64_t late = missed ? now - endBy : 0;
 
