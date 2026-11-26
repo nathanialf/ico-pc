@@ -28,7 +28,8 @@ TEXT_LO, TEXT_HI = 0x1000, 0x4000
 # the functions: name, address, the file whose object holds it (None: a port function)
 FUNCS = [("ico_fiber_yield", 0x1000, None), ("gYield", 0x1ff0, "act_bird.c"),
          ("gIndirect", 0x2400, "camera-root.c"), ("gLeaf", 0x2800, "camera-root.c"),
-         ("pPort", 0x2c00, None)]
+         ("pPort", 0x2c00, None), ("gRep", 0x3000, "camera-root.c"), ("gRep", 0x3200, "camera-root.c"),
+         ("pTail", 0x3600, None)]
 STUB = 0x3800
 
 
@@ -53,8 +54,11 @@ def library(patch=False, change=None):
         "gIndirect": ins(0xA9BF7BFD, 0x910003FD, 0xD63F0100, 0xF9400420, 0xA8C17BFD, 0xD65F03C0),
         "gLeaf": ins(0xF9400420, 0xD65F03C0),
         "pPort": ins(0xF9400820, 0xD65F03C0),
+        # a static of one name in two places (thStart's case): both yield
+        "gRep": ins(0xA9BF7BFD, 0x910003FD, None, 0xF9400420, 0xA8C17BFD, 0xD65F03C0),
+        "pTail": ins(0xD65F03C0),
     }
-    for name, at, _ in FUNCS:
+    for i, (name, at, _) in enumerate(FUNCS):
         ws = list(code[name])
         for k, w in enumerate(ws):
             if w is None:
@@ -62,7 +66,7 @@ def library(patch=False, change=None):
         if patch and name == "gYield":
             ws[4] = b_to(at + 16, STUB)
             struct.pack_into("<II", img, STUB, 0xF9422529, b_to(STUB + 4, at + 20))
-        if change and change[0] == name:
+        if change and change[0] in (name, "%s#%d" % (name, i - 5)):
             ws[change[1]] = change[2]
         for k, w in enumerate(ws):
             struct.pack_into("<I", img, at + 4 * k, w)
@@ -135,7 +139,7 @@ def main():
         if len(files) != 2:
             sys.exit("state_legacy_gate_test: the game sources act_bird.c and camera-root.c are not in ico2/")
         rc, out = gate(tmp, root, rel)
-        if rc != 0 or "2 game functions that can hold a paused frame, 0 differ" not in out:
+        if rc != 0 or "4 game functions that can hold a paused frame, 0 differ" not in out:
             bad.append("the same code: exit %d: %s" % (rc, out))
         # gYield's ldr x0, [x9] -> [x9, #8]: a real change, its file unchanged
         changed = library(change=("gYield", 6, 0xF9400520))
@@ -161,6 +165,10 @@ def main():
         rc, out = gate(tmp, root, library(change=("gIndirect", 3, 0xF9400820)))
         if rc == 0 or "FAIL gIndirect" not in out:
             bad.append("a changed indirect caller: exit %d: %s" % (rc, out))
+        # a repeated name: compared by its ordinal; the second one changed fails naming it
+        rc, out = gate(tmp, root, library(change=("gRep#1", 3, 0xF9400820)))
+        if rc == 0 or "FAIL gRep#1" not in out or "FAIL gRep#0" in out:
+            bad.append("a changed repeated name, by ordinal: exit %d: %s" % (rc, out))
         rc, out = gate(tmp, root, library(change=("gLeaf", 0, 0xF9400820)))
         if rc != 0:
             bad.append("a changed function that can hold no frame: exit %d: %s" % (rc, out))

@@ -1424,6 +1424,9 @@ that made it:
   now lie on two pages. In the owner's state, page 0x2589000 becomes 0x258d000 on fibers 87 and 90
   and 0x258e000 on fiber 94.
 - **Refusals.**
+  - The save's verdict counts every register a branch out of the function holds as handed on
+    when the function branches to a part of itself placed elsewhere (a unit named `*.cold*`,
+    GCC's; `ico_code_a64_page_carried_out`), since such a part may come back.
   - Producers on one fiber that make two pages: `fiber slot N holds the page 0x.., which ADRPs in
     f+0x.. and g+0x.. make: here they make two pages, and which one it came from cannot be told`.
     Only unwinding the frames with the call frame information could say which frame set the
@@ -1449,7 +1452,9 @@ that made it:
     ones named. The memory card manager's thread (`iosMcManager`) has two ADRPs of one page: one
     of a message buffer that an ADD turns into the call's argument (x1, not the page), and one
     kept in x25 across its wait, the only one a paused thread can hold.
-  - **By where it is held** (`state_frames.c`, `state_xbuild.h`). When neither settles it and the
+  - **By where it is held** (`state_frames.c`, `state_xbuild.h`; Android states alone, the
+    platform its code was measured on: Linux arm64's GCC splits functions into cold parts, Apple
+    passes variadic arguments on the stack). When neither settles it and the
     load has the fibers' saved bytes (the Save states list reads them only for such a state),
     every place on the fiber that holds the word is resolved by itself. The fiber is unwound
     from minicoro's saved registers (each frame's function one the record names alike, its
@@ -1464,8 +1469,10 @@ that made it:
     `_mco_main` refuses (minicoro's starting registers hold no page); a 32-bit write is passed
     over (the word is above 4 GB); anything else refuses (a 64-bit load, a call's result, an
     argument, an ADD of an offset). The candidates must make one page. A stack word below frame
-    0's sp, or one of a frame whose address never leaves it and that no load reads, is left as
-    it is; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
+    0's sp, or one of a frame whose address never leaves it and that no load of it reads, nor a
+    load of its callee above the callee's own frame (stack arguments), is left as it is; a
+    branch out of a function with its frame set (a cold part) and a write of x29 after the setup
+    other than its reload from the record refuse the frame; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
     word of the control page refuse. The restore checks each place holds its old word and sets
     it (`IcoStatePlace`); the same value elsewhere on that fiber has no translation, so a live
     one is a miss. Logged per place: `state: fiber slot N's page 0x.. at its saved x25
@@ -1643,8 +1650,8 @@ the address where one such constant starts, after another, gets a window over bo
 may name the one starting there, or be the end pointer of the one before), and in a later build
 the two lie apart: the window is found nowhere. A page-aligned word that no ADRP of a function
 on its thread's stack makes (most likely a stale value in a live frame's unwritten slot) is read
-this way. Only then, by the owner's choice, a second attempt places the word **by content, not
-proven**: the window's bytes from the word on (at least 8) found exactly once in this build's
+this way. Only then, by the owner's choice (made for his Android states: only an Android state
+gets it), a second attempt places the word **by content, not proven**: the window's bytes from the word on (at least 8) found exactly once in this build's
 read-only data place it there, when they are not one repeated byte (zeros, 0xff or other fill,
 whose place says nothing of an object; "exactly once" turns away most other common patterns
 itself) and the record holds no page word of that value (an ADRP of a function with a live

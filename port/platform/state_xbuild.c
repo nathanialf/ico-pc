@@ -906,6 +906,37 @@ static int pages_mixed(PageEnt *pe, size_t npe, uint64_t *mixed, size_t nm)
     return 0;
 }
 
+/* 1 when the unit branches (B, B.cond, CBZ, TBZ) to a part of itself
+   placed elsewhere: a unit whose name holds ".cold" (GCC's hot and cold
+   splitting, Linux arm64).  Such a branch may come back, so the producers'
+   verdict hands on every register at a branch out
+   (ico_code_a64_page_carried_out). */
+static int unit_has_cold(const IcoSymTab *t, const IcoSymUnit *u)
+{
+    uint64_t k;
+
+    for (k = 0; k + 4 <= u->size; k += 4) {
+        const uint32_t w = code32(u->start + k);
+        int64_t d;
+        const IcoSymUnit *c;
+
+        if ((w & 0xFC000000u) == 0x14000000u) {
+            d = sext(w & 0x3FFFFFFu, 26);
+        } else if ((w & 0xFF000000u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u) {
+            d = sext((w >> 5) & 0x7FFFFu, 19);
+        } else if ((w & 0x7E000000u) == 0x36000000u) {
+            d = sext((w >> 5) & 0x3FFFu, 14);
+        } else {
+            continue;
+        }
+        c = ico_symtab_unit_at(t, u->start + k + (uint64_t)(d * 4));
+        if (c != NULL && c != u && strstr(ico_symtab_name(t, c->name), ".cold") != NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The page words of every fiber and their producers: for each fiber, the
    units its return addresses lie in (past their start: functions with a
    frame on its stack), each such unit's ADRPs, and those whose page is one
@@ -986,6 +1017,7 @@ static int plan_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEnt 
         for (i = 0; i < nu; i++) {
             const IcoSymUnit *u;
             uint32_t *uws = NULL; /* its words, patch sites replaced (made on first need) */
+            int cold = -1;        /* it branches to a cold part of itself (made on first need) */
 
             if (i > 0 && units[i] == units[i - 1]) {
                 continue;
@@ -1028,7 +1060,11 @@ static int plan_pages(IcoXbRefs *r, const IcoSymTab *t, uint8_t *uflag, PageEnt 
                     (void)ico_code_a64_unpatch((const void *)(uintptr_t)u->start,
                                                (size_t)(u->size / 4), u->start, &tx, uws);
                 }
-                if (ico_code_a64_page_carried(uws, (size_t)(u->size / 4), (size_t)(k / 4)) == 0) {
+                if (cold < 0) {
+                    cold = unit_has_cold(t, u);
+                }
+                if (ico_code_a64_page_carried_out(uws, (size_t)(u->size / 4), (size_t)(k / 4),
+                                                  cold) == 0) {
                     continue;
                 }
                 if (*npr == cap_pr) {
@@ -2958,6 +2994,25 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
                          (unsigned long long)cc, fr->name, 4 * fr->call);
                 return 0;
             }
+            /* nor its callee's: frame i - 1 reads its caller's frame above
+               its own CFA (stack arguments: the ninth and later, large
+               by-value ones, Apple's variadic ones).  Frame 0's callee is
+               minicoro's switch, which reads no stack word */
+            if (i > 0) {
+                const IcoFrame *ce = &pf->fr[i - 1];
+
+                d = ico_frames_reads_above(ce->fn, (uint32_t)(a - ce->cfa));
+                if (d < 0) {
+                    return -1;
+                }
+                if (d != 0) {
+                    snprintf(why, wn,
+                             "it is held at CFA-0x%llx of %s's frame, where %s (waiting in its "
+                             "call at +0x%zx) may read it (a stack argument)",
+                             (unsigned long long)cc, fr->name, ce->name, 4 * ce->call);
+                    return 0;
+                }
+            }
             if (pl_push(l, so, w, w) != 0) {
                 return -1;
             }
@@ -3455,6 +3510,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                    the Android states; the desktop programs' records were never
                    in it, so they keep the proven reading only */
                 if (found == 0 && stored == len && (int)get32(sec + H_ARCH) == ICO_CODE_A64 &&
+                    now->android &&
                     forward_place(&im, freq, pool + pool_at, stored, at, text, hashed, pg, npg, old,
                                   &fw, &fc)) {
                     /* placed by its bytes from the word on alone (not proven) */
@@ -3697,7 +3753,10 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                     int e = 0;
 
                     pwhy[0] = '\0';
-                    if (now->fibers == NULL) {
+                    if (!now->android) {
+                        snprintf(pwhy, sizeof pwhy,
+                                 "not tried (the rule is Android's alone: IcoXbNow.android)");
+                    } else if (now->fibers == NULL) {
                         v->want_fibers = 1;
                         snprintf(pwhy, sizeof pwhy, "not tried (the fibers were not read)");
                     } else {

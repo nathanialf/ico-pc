@@ -2224,6 +2224,8 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
     memset(&now, 0, sizeof now);
     now.tab = sym_table();
     (void)ico_state_image_range(&now.image);
+    /* another build's state loads only on its own platform (state_xbuild.h) */
+    now.android = strcmp(ico_state_platform_tag(), "android-arm64") == 0;
     for (i = 0; i < 2; i++) {
         now.game_lo[i] = s_gdata[i].lo;
         now.game_hi[i] = s_gdata[i].hi;

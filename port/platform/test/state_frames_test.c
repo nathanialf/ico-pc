@@ -58,13 +58,15 @@ static uint32_t bl_to(uint64_t from, uint64_t to)
 }
 
 /* the functions, at their addresses in the "saving build" */
-#define F_Y 0x10000u  /* frame 0 */
-#define F_M 0x10100u  /* the middle */
-#define F_W 0x10200u  /* the producer */
-#define F_E 0x10300u  /* the entry */
-#define F_T 0x10400u  /* a tail call to Y */
-#define F_M2 0x10500u /* a second function named as F_M */
-#define F_W2 0x10600u /* the producer calling F_T */
+#define F_Y 0x10000u   /* frame 0 */
+#define F_M 0x10100u   /* the middle */
+#define F_W 0x10200u   /* the producer */
+#define F_E 0x10300u   /* the entry */
+#define F_T 0x10400u   /* a tail call to Y */
+#define F_M2 0x10500u  /* a second function named as F_M */
+#define F_W2 0x10600u  /* the producer calling F_T */
+#define F_BAD 0x10700u /* paused at a call made with its frame popped */
+#define F_REC 0x10800u /* its record below its stack pointer */
 
 typedef struct Fn {
     uint64_t start;
@@ -74,7 +76,7 @@ typedef struct Fn {
     IcoFrameFn fn;
 } Fn;
 
-static Fn s_fn[8];
+static Fn s_fn[12];
 static int s_nfn;
 
 static Fn *fn_add(uint64_t start, const char *name, const uint32_t *ws, size_t n)
@@ -109,7 +111,8 @@ static int look(void *user, uint64_t ra, IcoFrameFn **fn, uint64_t *start, const
 #define HI 0x7F0000001000ull
 #define LO (HI - 0x200u)
 
-static unsigned char s_stack[0x200];
+static unsigned char s_stack[0x210]; /* 0x10 more above HI: the stack's top moved (s_hi) */
+static uint64_t s_hi = HI;
 static uint64_t s_regs[ICO_FRAMES_CTX_WORDS];
 
 static void put(uint64_t at, uint64_t v)
@@ -141,6 +144,17 @@ static void build_funcs(void)
     fn_add(F_M2, "thread_main", m, 5);
     w[5] = bl_to(F_W2 + 20, F_T);
     fn_add(F_W2, "f_w2", w, 9);
+    {
+        /* a call after its epilogue (sp back at its CFA there) */
+        const uint32_t bad[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR,
+                                LDP_POST(29, 30, 0x10), BL_FAR, RET};
+        /* the record stored, then sp moved above it: the record below sp */
+        const uint32_t rec[] = {SUB_SP(0x20), STP_OFF(29, 30, 0),     MOV_FP, ADD_SP(0x10),
+                                BL_FAR,       LDP_OFF(29, 30, -0x10), RET};
+
+        fn_add(F_BAD, "f_bad", bad, 6);
+        fn_add(F_REC, "f_rec", rec, 7);
+    }
 }
 
 static void free_funcs(void)
@@ -197,7 +211,7 @@ static int unwind(IcoFrame *fr, size_t *n, char *why, size_t wn)
     st.regs = s_regs;
     st.stack = s_stack;
     st.lo = LO;
-    st.hi = HI;
+    st.hi = s_hi;
     return ico_frames_unwind(&st, look, NULL, fr, ICO_FRAMES_MAX, n, why, wn);
 }
 
@@ -292,6 +306,45 @@ static void test_unwind(void)
     put(HI - 0x10, 0x5); /* the entry's saved x29 (minicoro's 0) */
     CHECK(unwind(fr, &n, why, sizeof why) == -1 && strstr(why, "minicoro's start") != NULL,
           "the dummy return address with a saved x29 not 0: %s", why);
+    /* the dummy return address where the stack's top is not: the saved
+       bytes run 0x10 past f_e's CFA */
+    build_stack(0, 0x7400295000ull);
+    s_hi = HI + 0x10;
+    CHECK(unwind(fr, &n, why, sizeof why) == -1 && strstr(why, "away from the stack's top") != NULL,
+          "the dummy return address below the stack's top: %s", why);
+    s_hi = HI;
+    /* paused at a call its function makes with its frame popped: every
+       other check holds (x29, the record, the chain above), the sp one
+       refuses */
+    {
+        const uint64_t sp_e = HI - 0x10, sp0 = sp_e - 0x10;
+
+        memset(s_stack, 0, sizeof s_stack);
+        memset(s_regs, 0, sizeof s_regs);
+        put(sp_e, 0);
+        put(sp_e + 8, DUMMY);
+        put(sp0, sp_e);
+        put(sp0 + 8, F_E + 12);
+        s_regs[ICO_FRC_X29] = sp0;
+        s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_BAD + 20;
+        s_regs[ICO_FRC_SP] = sp0;
+        CHECK(unwind(fr, &n, why, sizeof why) == -1 &&
+                  strstr(why, "not at its frame's stack pointer at its call +0x10") != NULL,
+              "a call with the frame popped: %s", why);
+        /* the same chain from the call with its frame set: followed */
+        s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_BAD + 12;
+        CHECK(unwind(fr, &n, why, sizeof why) == 0 && n == 2, "the call with its frame set: %s",
+              why);
+        /* f_rec: its record 0x10 below its stack pointer, a chain readable
+           there: refused */
+        put(sp0 - 0x10, sp_e);
+        put(sp0 - 8, F_E + 12);
+        s_regs[ICO_FRC_X29] = sp0 - 0x10;
+        s_regs[ICO_FRC_X30] = s_regs[ICO_FRC_LR] = F_REC + 20;
+        CHECK(unwind(fr, &n, why, sizeof why) == -1 &&
+                  strstr(why, "record lies outside its saved stack") != NULL,
+              "a record below the stack pointer: %s", why);
+    }
     free_funcs();
     printf("state_frames: the chain unwinds to minicoro's start, tail calls and repeated names "
            "too; its refusals named\n");
@@ -323,6 +376,23 @@ static void test_refusals(void)
     const uint32_t pac[] = {0xD503233Fu /* paciasp */, STP_PRE(29, 30, -0x10),    MOV_FP, BL_FAR,
                             LDP_POST(29, 30, 0x10),    0xD50323BFu /* autiasp */, RET};
     const uint32_t norec[] = {SUB_SP(0x10), BL_FAR, ADD_SP(0x10), RET};
+    /* a store over its own save slot of x19 after the setup */
+    const uint32_t over[] = {STP_PRE(29, 30, -0x20), STR_X(19, 31, 0x10),    MOV_FP,
+                             MOV_X(19, 0),           STR_X(8, 31, 0x10),     BL_FAR,
+                             LDR_X(19, 31, 0x10),    LDP_POST(29, 30, 0x20), RET};
+    /* a store over its frame record (x29's slot at sp) after the setup */
+    const uint32_t overrec[] = {STP_PRE(29, 30, -0x20), MOV_FP, STR_X(8, 31, 0), BL_FAR,
+                                LDP_POST(29, 30, 0x20), RET};
+    /* a B out of the function with its frame set, after its call */
+    const uint32_t outb[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, 0x14000400u /* b +0x1000 */,
+                             LDP_POST(29, 30, 0x10), RET};
+    /* a branch out of the function with its frame set (GCC's .cold part) */
+    const uint32_t out[] = {
+        STP_PRE(29, 30, -0x10), MOV_FP, 0x35008000u /* cbnz w0, +0x1000 */, BL_FAR,
+        LDP_POST(29, 30, 0x10), RET};
+    /* x29 written after the setup (not its reload from the record) */
+    const uint32_t fpw[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, MOV_X(29, 0),
+                            LDP_POST(29, 30, 0x10), RET};
 
     const struct {
         const uint32_t *ws;
@@ -335,7 +405,12 @@ static void test_refusals(void)
              {early, 8, ICO_FR_EARLY, 2, "x19 written before saved"},
              {shrink, 6, ICO_FR_SHRINK, 1, "shrink-wrapped"},
              {pac, 7, ICO_FR_PAC, 0, "a signed return address"},
-             {norec, 4, ICO_FR_RECORD, 1, "no frame record"}};
+             {norec, 4, ICO_FR_RECORD, 1, "no frame record"},
+             {over, 9, ICO_FR_SAVEOVER, 4, "a store over a save slot"},
+             {out, 6, ICO_FR_OUT, 2, "a branch out with the frame set"},
+             {overrec, 6, ICO_FR_SAVEOVER, 2, "a store over the frame record"},
+             {outb, 6, ICO_FR_OUT, 3, "a B out with the frame set"},
+             {fpw, 6, ICO_FR_FP, 3, "x29 written after the setup"}};
 
     size_t i;
 
@@ -351,8 +426,19 @@ static void test_refusals(void)
               "%s: no sources, no dead word", c[i].what);
         ico_frames_fn_free(&f);
     }
-    printf("state_frames: alloca, an unsaved or early write, shrink-wrapping, PAC and no record "
-           "refused\n");
+    {
+        /* a tail call made with the frame popped, and the epilogue's reload
+           of x29 from the record: followed */
+        const uint32_t tail[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, LDP_POST(29, 30, 0x10),
+                                 0x14000400u /* b +0x1000 */};
+        IcoFrameFn f;
+
+        CHECK(ico_frames_fn_init(&f, tail, 5) == 0 && f.err == 0, "a tail call, frame popped: %d",
+              f.err);
+        ico_frames_fn_free(&f);
+    }
+    printf("state_frames: alloca, an unsaved or early write, shrink-wrapping, PAC, no record, a "
+           "store over a save slot, a branch out with the frame set and a later x29 refused\n");
 }
 
 static void test_sources(void)
@@ -395,6 +481,22 @@ static void test_sources(void)
     k = ico_frames_reg_sources(&f, 9, 21, src, 8, &ex);
     CHECK(k == 1 && src_is(&src[0], ICO_SRC_ENTRY, 0, 21), "x21: the caller's: %d", k);
     ico_frames_fn_free(&f);
+    /* a 64-bit constant write (MOVZ x20) is no 32-bit write: FOREIGN */
+    s[8] = 0xD28000B4u; /* movz x20, #5 */
+    CHECK(ico_frames_fn_init(&f, s, 13) == 0 && f.err == 0);
+    k = ico_frames_reg_sources(&f, 9, 20, src, 8, &ex);
+    CHECK(k == 2 && src_is(&src[0], ICO_SRC_ADRP, 3, 8) &&
+              src_is(&src[1], ICO_SRC_FOREIGN, 8, ICO_SRC_OTHER) && ex == 0,
+          "x20: a 64-bit constant on one path: FOREIGN: %d %u", k, ex);
+    ico_frames_fn_free(&f);
+    /* a copy of xzr is passed over and not counted */
+    s[8] = MOV_X(20, 31);
+    CHECK(ico_frames_fn_init(&f, s, 13) == 0 && f.err == 0);
+    k = ico_frames_reg_sources(&f, 9, 20, src, 8, &ex);
+    CHECK(k == 1 && src_is(&src[0], ICO_SRC_ADRP, 3, 8) && ex == 0,
+          "x20: a copy of xzr passed over, uncounted: %d %u", k, ex);
+    ico_frames_fn_free(&f);
+    s[8] = 0x528000B4u;
     /* an ADD of an offset ends the page */
     s[5] = ADD_X(20, 8, 0x10);
     CHECK(ico_frames_fn_init(&f, s, 13) == 0 && f.err == 0);
@@ -435,6 +537,36 @@ static void test_dead(void)
     CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0);
     CHECK(ico_frames_slot_dead(&f, 0x30) == 0 && f.escapes, "an escaped frame: nothing dead");
     ico_frames_fn_free(&f);
+    /* a frame address in x1, then a PRFM whose prefetch operation field is
+       1: the decoder claims a write of x1, no sure write: still a frame
+       address at the call (escaped) */
+    d[3] = ADD_X(1, 31, 8);
+    d[4] = 0xF9800061u; /* prfm pldl1strm, [x3] */
+    CHECK(ico_frames_fn_init(&f, d, 11) == 0 && f.err == 0);
+    CHECK(ico_frames_slot_dead(&f, 0x30) == 0 && f.escapes,
+          "a claimed write ends no frame address: escaped");
+    ico_frames_fn_free(&f);
+    {
+        /* its caller's frame above its CFA: a stack argument read after
+           its call, and none */
+        const uint32_t g[] = {STP_PRE(29, 30, -0x10),
+                              MOV_FP,
+                              BL_FAR,
+                              LDR_X(9, 29, 0x18) /* ldr x9, [x29, #0x18]: CFA + 8 */,
+                              LDP_POST(29, 30, 0x10),
+                              RET};
+        const uint32_t h[] = {STP_PRE(29, 30, -0x10), MOV_FP, BL_FAR, LDP_POST(29, 30, 0x10), RET};
+
+        CHECK(ico_frames_fn_init(&f, g, 6) == 0 && f.err == 0);
+        CHECK(ico_frames_reads_above(&f, 8) == 1 && ico_frames_reads_above(&f, 0) == 0 &&
+                  ico_frames_reads_above(&f, 0x10) == 0,
+              "a stack argument at CFA + 8 read, its neighbours not");
+        ico_frames_fn_free(&f);
+        CHECK(ico_frames_fn_init(&f, h, 5) == 0 && f.err == 0);
+        CHECK(ico_frames_reads_above(&f, 0) == 0 && ico_frames_reads_above(&f, 8) == 0,
+              "no stack argument read");
+        ico_frames_fn_free(&f);
+    }
     printf("state_frames: a frame's words nothing reads\n");
 }
 

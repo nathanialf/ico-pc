@@ -352,6 +352,7 @@ static int check_words(const void *sec, size_t n, const Nb *b, const Nb *a, int 
     now.old_game_lo[1] = a->lo + a->o_gbss;
     now.old_game_hi[1] = now.old_game_lo[1] + GBSS_BYTES;
     now.old_image_lo = judge(lay);
+    now.android = lay == LAY_ANDROID; /* forward placement and page places: Android's alone */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -1288,6 +1289,7 @@ static int pg_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVe
     now.old_game_lo[1] = a->lo + a->bss;
     now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
     now.old_image_lo = 0x0000007400000000ull;
+    now.android = 1; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -1613,6 +1615,7 @@ static int lg_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
     now.old_image_lo = 0x0000007400000000ull;
     now.snap = snap;
     now.snap_words = snap_n;
+    now.android = 1; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -1813,6 +1816,7 @@ static int xt_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
     now.n_xlate = nrow;
     now.xlate_rules = rules;
     now.xlate_name = "v0.0.2-test";
+    now.android = 1; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -2000,6 +2004,8 @@ static void *wp_save2(const Pg *a, const uint64_t *stack, int ns, const uint64_t
     return sec;
 }
 
+static int s_wp_not_android; /* wp_check as for a state of another platform */
+
 static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVerdict *v)
 {
     IcoXbNow now;
@@ -2012,6 +2018,7 @@ static int wp_check(const void *sec, size_t n, const Pg *b, const Pg *a, IcoXbVe
     now.old_game_lo[1] = a->lo + a->bss;
     now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
     now.old_image_lo = 0x0000007400000000ull;
+    now.android = !s_wp_not_android; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -2078,6 +2085,14 @@ static void test_window_page(void)
               strcmp(v.fwd[0].old_sym, "kObjA") == 0 && v.fwd[0].old_off == 0x100,
           "the owner's word: placed by its forward bytes, kept for the log: %d %u %s", k, v.forward,
           v.why);
+    ico_xb_verdict_free(&v);
+    /* the same state of another platform (Linux or Apple arm64): the owner's
+       choice was his Android states', so no placement by forward bytes */
+    s_wp_not_android = 1;
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    s_wp_not_android = 0;
+    CHECK(k == ICO_XB_DATA && v.forward == 0, "not Android's: no forward placement: %d %u %s", k,
+          v.forward, v.why);
     ico_xb_verdict_free(&v);
     /* its forward bytes twice in B: refused, said so */
     wp_put(&b, WP_RO + 0x1C00u, 0x60, 8);
@@ -2233,6 +2248,7 @@ static int pp_check(const void *sec, size_t n, const Pg *b, const Pg *a, const P
     now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
     now.old_image_lo = a->lo;
     now.carry_lt = t != NULL ? &t->lt : NULL;
+    now.android = 1; /* an Android state (the synthetic arm64 builds) */
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -2451,7 +2467,27 @@ static void test_pages_plain(void)
 static uint64_t s_pf[PF_BYTES / 8];
 #define ICO_XB_FIBER_LR 13 /* the switch's saved return address (lr): minicoro's _mco_ctxbuf */
 
-enum { PF_MAIN, PF_NOFIB, PF_LOAD, PF_READ, PF_D8, PF_START, PF_TWO, PF_W32, PF_KINDS };
+enum {
+    PF_MAIN,
+    PF_NOFIB,
+    PF_LOAD,
+    PF_READ,
+    PF_D8,
+    PF_START,
+    PF_TWO,
+    PF_W32,
+    PF_ARG,        /* f_mid passes the page to f_y0 on the stack, read after the wait */
+    PF_UNNAMED,    /* x26 may come from an ADRP the record names for no page */
+    PF_OTHER,      /* ... from one it names only for another page of the fiber */
+    PF_TWOCAND,    /* ... from two named ADRPs that make two pages here */
+    PF_ORD,        /* the page is a variable's address too (a symbol starts at it) */
+    PF_NOTANDROID, /* the state is not Android's */
+    PF_KINDS
+};
+
+/* f_wp's kinds with a second path into x26 before its call (the call at +0x1c) */
+#define PF_PATH2(k)                                                                                \
+    ((k) == PF_LOAD || (k) == PF_W32 || (k) == PF_UNNAMED || (k) == PF_OTHER || (k) == PF_TWOCAND)
 
 static uint32_t pf_bl(uint64_t from, uint64_t to)
 {
@@ -2485,6 +2521,13 @@ static void pf_code(Pg *g, uint64_t base, int kind)
         c[6] = 0xA8C27BFDu;                   /* ldp x29, x30, [sp], #0x20 */
         c[7] = 0xD65F03C0u;
         n = 8;
+        if (kind == PF_ARG) {
+            c[5] = 0xF94013A9u; /* ldr x9, [x29, #0x20]: its stack argument, after the wait */
+            c[6] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+            c[7] = 0xA8C27BFDu;
+            c[8] = 0xD65F03C0u;
+            n = 9;
+        }
     }
     for (k = 0; k < n; k++) {
         put32le(g->mem + PF_Y + base + 4 * k, c[k]);
@@ -2495,7 +2538,20 @@ static void pf_code(Pg *g, uint64_t base, int kind)
     c[2] = pf_bl(m + 8, y);
     c[3] = 0xA8C17BFDu;
     c[4] = 0xD65F03C0u;
-    for (k = 0; k < 5; k++) {
+    n = 5;
+    if (kind == PF_ARG) {
+        c[0] = 0xD10083FFu; /* sub sp, sp, #0x20 */
+        c[1] = 0xA9017BFDu; /* stp x29, x30, [sp, #0x10] */
+        c[2] = 0x910043FDu; /* add x29, sp, #0x10 */
+        c[3] = 0xAA1A03E8u; /* mov x8, x26 */
+        c[4] = 0xF90003E8u; /* str x8, [sp]: the callee's stack argument */
+        c[5] = pf_bl(m + 20, y);
+        c[6] = 0xA9417BFDu; /* ldp x29, x30, [sp, #0x10] */
+        c[7] = 0x910083FFu; /* add sp, sp, #0x20 */
+        c[8] = 0xD65F03C0u;
+        n = 9;
+    }
+    for (k = 0; k < n; k++) {
         put32le(g->mem + PF_M + base + 4 * k, c[k]);
     }
     /* f_wp: x25 of bss + 0x100, x26 of bss + 0xE00 (in B the next page) */
@@ -2505,10 +2561,13 @@ static void pf_code(Pg *g, uint64_t base, int kind)
     c[3] = adrp(w + 12, g->lo + g->bss + 0x100u, 25);
     c[4] = adrp(w + 16, g->lo + g->bss + 0xE00u, 26);
     n = 5;
-    if (kind == PF_LOAD || kind == PF_W32) {
-        c[n++] = 0xB4000040u;                   /* cbz x0, +8 */
-        c[n++] = kind == PF_LOAD ? 0xF940003Au  /* ldr x26, [x1]: a 64-bit load on one path */
-                                 : 0x528000BAu; /* mov w26, #5: a 32-bit write on one path */
+    if (PF_PATH2(kind)) {
+        c[n++] = 0xB4000040u;                /* cbz x0, +8 */
+        c[n] = kind == PF_LOAD ? 0xF940003Au /* ldr x26, [x1]: a 64-bit load on one path */
+               : kind == PF_W32
+                   ? 0x528000BAu /* mov w26, #5: a 32-bit write on one path */
+                   : adrp(w + 4 * n, g->lo + g->bss + (kind == PF_TWOCAND ? 0x100u : 0x1D00u), 26);
+        n++;
     }
     c[n] = pf_bl(w + 4 * n, m);
     n++;
@@ -2540,7 +2599,8 @@ static void pf_put(uint64_t at, uint64_t v)
 static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t *sp_w)
 {
     const uint64_t base = (uint64_t)(uintptr_t)s_pf, hi = base + PF_BYTES;
-    const uint64_t sp_e = hi - 0x10, spw = sp_e - 0x20, sp_m = spw - 0x10;
+    const uint64_t sp_e = hi - 0x10, spw = sp_e - 0x20,
+                   sp_m = spw - (kind == PF_ARG ? 0x20u : 0x10u);
     const uint64_t spy = sp_m - (kind == PF_TWO ? 0x10u : 0x20u);
     uint64_t *r = s_pf + PF_REGS / 8;
 
@@ -2549,16 +2609,26 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
     pf_put(sp_e + 8, 0xDEADDEADDEADDEADull);
     pf_put(spw, sp_e);
     pf_put(spw + 8, a->lo + PF_E + 12);
-    pf_put(sp_m, spw);
-    pf_put(sp_m + 8, a->lo + PF_W + (kind == PF_LOAD || kind == PF_W32 ? 0x20u : 0x18u));
-    pf_put(spy, sp_m);
-    pf_put(spy + 8, a->lo + PF_M + 12);
+    if (kind == PF_ARG) {
+        pf_put(sp_m + 0x10, spw);
+        pf_put(sp_m + 0x18, a->lo + PF_W + 0x18u);
+        pf_put(sp_m, p); /* f_mid's outgoing stack argument: f_y0 reads it after its wait */
+        pf_put(spy, sp_m + 0x10);
+        pf_put(spy + 8, a->lo + PF_M + 0x18);
+    } else {
+        pf_put(sp_m, spw);
+        pf_put(sp_m + 8, a->lo + PF_W + (PF_PATH2(kind) ? 0x20u : 0x18u));
+        pf_put(spy, sp_m);
+        pf_put(spy + 8, a->lo + PF_M + 12);
+    }
     if (kind == PF_TWO) {
         r[25 - 19] = p;
         r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 12;
     } else {
         pf_put(spy + 16, p); /* f_y0's save slot of x25: f_mid's, f_wp's */
-        pf_put(spy + 24, p); /* f_y0's padding: a stale copy */
+        /* f_y0's padding: a stale copy (PF_OTHER: the other page, which
+           f_wp's second ADRP makes) */
+        pf_put(spy + 24, kind == PF_OTHER ? p + 0x1000u : p);
         r[25 - 19] = 0x1234; /* f_y0's own x25 */
         r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 20;
     }
@@ -2606,7 +2676,7 @@ static void *pf_save(const Pg *a, size_t *n, IcoXbStats *st)
     return sec;
 }
 
-static int pf_check(const void *sec, size_t n, const Pg *b, const Pg *a, int fibers,
+static int pf_check(const void *sec, size_t n, const Pg *b, const Pg *a, int fibers, int android,
                     IcoXbVerdict *v)
 {
     IcoXbNow now;
@@ -2633,6 +2703,7 @@ static int pf_check(const void *sec, size_t n, const Pg *b, const Pg *a, int fib
         now.fibers = &f;
         now.n_fibers = 1;
     }
+    now.android = android;
     return ico_xb_check(sec, n, &now, v);
 }
 
@@ -2657,12 +2728,63 @@ static int pf_xlate(const IcoXbVerdict *v, uint64_t w, int fiber, uint64_t *to)
     return ico_state_xlate(&xl, w, to);
 }
 
+/* the save's producers in a function that branches to a part of itself
+   placed elsewhere (GCC's .cold parts): f_hot's ADRP into x9, a scratch
+   register, then a CBZ to f_hot.cold: the part may come back with it, so
+   the ADRP counts as held; with the target named otherwise (a tail call)
+   it does not (state_xbuild.c unit_has_cold) */
+static void test_page_cold(void)
+{
+    static const char cold[] = "0000000000002800 T f_hot\n0000000000002900 t f_hot.cold\n";
+    static const char tail[] = "0000000000002800 T f_hot\n0000000000002900 t f_next\n";
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        Pg a;
+        IcoXbStats st;
+        uint64_t regs[2];
+        size_t n = 0;
+        void *sec;
+
+        s_pg_extra = i == 0 ? cold : tail;
+        if (pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000) != 0) {
+            s_pg_extra = NULL;
+            pg_free(&a);
+            return;
+        }
+        s_pg_extra = NULL;
+        put32le(a.mem + 0x2800, adrp(a.lo + 0x2800, a.lo + PG_BSS + 0x100u, 9));
+        put32le(a.mem + 0x2804, 0xB4000800u); /* cbz x0, +0x100: f_hot.cold */
+        put32le(a.mem + 0x2808,
+                0x94000000u | ((uint32_t)(((int64_t)0x1800 - 0x2808) / 4) & 0x3FFFFFFu));
+        put32le(a.mem + 0x280C, 0xD65F03C0u);
+        put32le(a.mem + 0x2900, 0xD65F03C0u);
+        regs[0] = a.lo + 0x280C; /* the return address after f_hot's call */
+        regs[1] = a.lo + PG_BSS;
+        sec = pg_save(&a, regs, 2, NULL, 0, NULL, 0, &n, &st);
+        CHECK(sec != NULL && st.producers == (i == 0 ? 1u : 0u),
+              "%s: the scratch ADRP %s: %u producers", i == 0 ? "a cold part" : "a tail call",
+              i == 0 ? "held" : "not held", st.producers);
+        free(sec);
+        pg_free(&a);
+    }
+    printf("state_name: a function with a cold part: every register it branches out with held\n");
+}
+
 static void test_page_place(void)
 {
     static const char ea[] = "0000000000002000 T f_y0\n0000000000002100 T f_mid\n"
                              "0000000000002200 T f_wp\n0000000000002300 T f_en\n";
     static const char eb[] = "0000000000002400 T f_y0\n0000000000002500 T f_mid\n"
                              "0000000000002600 T f_wp\n0000000000002700 T f_en\n";
+    /* PF_ORD: a variable at the bss's first page's start (the page word is
+       its address too) */
+    static const char eao[] = "0000000000002000 T f_y0\n0000000000002100 T f_mid\n"
+                              "0000000000002200 T f_wp\n0000000000002300 T f_en\n"
+                              "0000000000010000 0000000000000008 b s_pgo\n";
+    static const char ebo[] = "0000000000002400 T f_y0\n0000000000002500 T f_mid\n"
+                              "0000000000002600 T f_wp\n0000000000002700 T f_en\n"
+                              "0000000000010400 0000000000000008 b s_pgo\n";
     const uint64_t base = (uint64_t)(uintptr_t)s_pf;
     Pg a, b;
     IcoXbVerdict v;
@@ -2674,9 +2796,9 @@ static void test_page_place(void)
         size_t n = 0;
         uint8_t *sec;
 
-        s_pg_extra = ea;
+        s_pg_extra = kind == PF_ORD ? eao : ea;
         k = pg_make(&a, 0x1000, 0x1100, PG_BSS, 0x13000);
-        s_pg_extra = eb;
+        s_pg_extra = kind == PF_ORD ? ebo : eb;
         if (k != 0 || pg_make(&b, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) != 0) {
             s_pg_extra = NULL;
             pg_free(&a);
@@ -2691,9 +2813,14 @@ static void test_page_place(void)
         p1 = b.lo + PG_BSS + 0x1000u; /* x26's */
         pf_fiber(&a, kind, p, &sp_y, &sp_w);
         sec = (uint8_t *)pf_save(&a, &n, &st);
-        CHECK(sec != NULL && st.producers == 2 && st.pages == 1,
+        CHECK(sec != NULL &&
+                  st.producers == (kind == PF_TWOCAND || kind == PF_OTHER ? 3u
+                                   : kind == PF_UNNAMED                   ? 2u
+                                                                          : 2u) &&
+                  st.pages == (kind == PF_OTHER ? 2u : 1u),
               "kind %d: 2 producers of 1 page: %u %u", kind, st.producers, st.pages);
-        k = sec != NULL ? pf_check(sec, n, &b, &a, kind != PF_NOFIB, &v) : ICO_XB_BAD;
+        k = sec != NULL ? pf_check(sec, n, &b, &a, kind != PF_NOFIB, kind != PF_NOTANDROID, &v)
+                        : ICO_XB_BAD;
         switch (kind) {
         case PF_MAIN:
             /* the context's x26 passes through f_y0 and f_mid to f_wp's
@@ -2777,6 +2904,44 @@ static void test_page_place(void)
                       "a 32-bit write passed over above 4 GB: %d %s", k, v.why);
             }
             break;
+        case PF_ARG:
+            /* f_mid's outgoing stack argument holds the page and f_y0 reads
+               it after its wait: no dead word (the review's false accept) */
+            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "where f_y0 (waiting in its call at +0x10) may read "
+                                             "it (a stack argument)") != NULL,
+                  "a stack argument the callee reads: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_UNNAMED:
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "comes from the ADRP at +0x18, which the save names "
+                                             "for no page of this fiber") != NULL,
+                  "an ADRP the record does not name: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_OTHER:
+            /* its second ADRP made the other page there (the padding's):
+               passed over; the first decides */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 &&
+                      v.fiber_place[0][0].now == p1 && v.fiber_place[0][1].now == p0,
+                  "an ADRP named only for another page: passed over: %d %u %s", k, v.places, v.why);
+            break;
+        case PF_TWOCAND:
+            CHECK(k == ICO_XB_DATA &&
+                      strstr(v.plwhy[0].why, "may come from ADRPs that make two pages here") !=
+                          NULL,
+                  "two candidates, two pages here: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_ORD:
+            CHECK(
+                k == ICO_XB_DATA && strstr(v.plwhy[0].why, "is an address of its own too") != NULL,
+                "the page a variable's address too, apart here: refused: %d %s", k, v.plwhy[0].why);
+            break;
+        case PF_NOTANDROID:
+            CHECK(k == ICO_XB_DATA && v.want_fibers == 0 && v.page_placed == 0 &&
+                      v.place_refused == 1 &&
+                      strstr(v.plwhy[0].why, "not tried (the rule is Android's alone") != NULL,
+                  "not an Android state: not tried: %d %s", k, v.plwhy[0].why);
+            break;
         default:
             /* two context slots, one old value, two pages here */
             CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 && v.places_left == 0 &&
@@ -2814,5 +2979,6 @@ int main(void)
     test_window_page();
     test_page_split();
     test_page_place();
+    test_page_cold();
     return ico_check_summary("state_name");
 }
