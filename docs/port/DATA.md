@@ -661,6 +661,11 @@ PAL's twin of a function the USA disc writes otherwise; the audit counts such a 
 row was checked against that column comparison: no row disagrees with it, and where the column is
 empty on both discs (modeBits 11, 12, 15; flags 30) the row is the code's pairing alone.
 
+The rows move the bits; code copied from this disc's own source (a function twin) must then read
+the host bits that hold them. A twin that kept the disc's raw bit numbers reads another bit
+of the moved word (one such read took flags bit 7 as host bit 7, which is this disc's bit 10;
+[GAME_CODE.md](GAME_CODE.md#regions) has the rule and the `disc_bit_reads` test).
+
 `port/core/region_ntsc.c` is its region file (its numbers resolved by name against this disc's
 tables and sources).
 
