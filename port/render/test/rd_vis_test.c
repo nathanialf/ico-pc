@@ -65,8 +65,8 @@
  *   pay       the occlusion test left out where it does not pay
  *             (rd_occ_pay.h) under the default mode full: two blocks of
  *             issue 230's bridge numbers through the renderer's window
- *             leave it out in stage 22 (the 10 s state, the report's
- *             words); a replay of stage 22 then does no occlusion work
+ *             leave it out in stage 22 (the 10 s state, the line); a
+ *             replay of stage 22 then does no occlusion work
  *             (every count and time 0) and its shadow and reasons are the
  *             frustum mode's byte for byte; stage 23 runs it again; the
  *             test's hook both ways.
@@ -1629,7 +1629,9 @@ static void checkHizFrame(void)
  * the test on the box behind is a NOP.  Two blocks' windows of the
  * bridge's numbers (issue 230: 3.02 ms, 6 hidden) through the renderer's
  * own window (rd__occ_pay_add, rd__occ_pay_block, as rd_perf.c feeds it):
- * left out in stage 22, the 10 s state and the report's words say so.
+ * left out in stage 22, the 10 s state and the line say so; with
+ * ICO_RD_CULL=full set by hand the test runs there all the same and the
+ * record's rule bit is clear; out of play its play bit is clear.
  * Then a replay of stage 22 runs no occlusion work at all (every hiz count
  * and time 0, the record's bit clear) and its shadow is the frustum mode's
  * byte for byte, so its picture is the frustum mode's, which rd_cull_ab
@@ -1741,10 +1743,7 @@ static void checkPayOff(void)
                  "more than 10 times what it saved in 2 windows of play "
                  "in a row; in the last it took 3.02 ms") == rd__occ_pay_last_line(),
           "pay: the line logged: %s", rd__occ_pay_last_line());
-    CHECK(strcmp(rd__occ_pay_key_text(), " (the occlusion test measured in play over 2 windows: "
-                                         "left out 1, back on 0; now left out in stage 22)") == 0,
-          "pay: the report's words: %s", rd__occ_pay_key_text());
-    printf("  pay: the 10 s state%s; the report: cull full%s\n", text, rd__occ_pay_key_text());
+    printf("  pay: the 10 s state%s\n", text);
 
     /* a replay of stage 22: no occlusion work, the frustum mode's shadow */
     s = rd__vis_frame(&f, 0);
@@ -1792,6 +1791,37 @@ static void checkPayOff(void)
     printf("  pay: left out in stage 22: 0 occluded, 0 tested, the frustum mode's shadow; stage "
            "23: %u occluded\n",
            1u);
+
+    /* [dev] cull = full set by hand (ICO_RD_CULL=full): not under the rule,
+       so the test runs in stage 22 although the rule left it out there,
+       and the record says so (the rule bit clear, the ran bit set); out of
+       play the record's play bit is clear (REVIEW-platform M1) */
+    rd__occ_pay_set_forced(-1);
+    for (int b = 0; b < 2; b++) {
+        for (int i = 0; i < 100; i++) {
+            rd__occ_pay_add(&r);
+        }
+        at = 0;
+        rd__occ_pay_block(text, sizeof(text), &at);
+    }
+    CHECK(!rd__occ_pay_runs(22, true), "pay: left out again in stage 22: %s", text);
+    setEnvVar("ICO_RD_CULL", "full");
+    rd__vis_set_mode(-1);
+    rd__vis_init();
+    g_rdPerf.abStage = 22;
+    rd_occ_pay_play(1);
+    s = rd__vis_frame(&f, 0);
+    rd__vis_counts(&vc);
+    CHECK(rd__vis_mode() == RD_VIS_FULL && vc.occluded == 1u && vc.hizTested > 0u &&
+              g_rdPerf.occPay == (RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY),
+          "pay: cull full by hand: the test runs in stage 22, bits %u (%u occluded)",
+          (unsigned)g_rdPerf.occPay, vc.occluded);
+    rd_occ_pay_play(0);
+    s = rd__vis_frame(&f, 0);
+    CHECK(g_rdPerf.occPay == RD_OCC_PAY_REC_RAN, "pay: out of play: the play bit clear, bits %u",
+          (unsigned)g_rdPerf.occPay);
+    setEnvVar("ICO_RD_CULL", NULL);
+    (void)s;
 
     rd__occ_pay_set_forced(-1);
     rd_occ_pay_play(0);

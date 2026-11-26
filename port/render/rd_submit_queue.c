@@ -243,10 +243,14 @@ uint32_t rd__sq_tail_steps(const RdSubmitJob *j, RdSqStep out[RD_SQ_TAIL_MAX])
     return n;
 }
 
-void rd__sq_note_hand(RdSubmitQ *q, unsigned onGpu, bool waited, double waitMs)
+void rd__sq_note_hand(RdSubmitQ *q, unsigned onGpu, bool unknown, bool waited, double waitMs)
 {
     q->block.hands++;
-    q->block.onGpu[onGpu < 2u ? onGpu : 2u]++;
+    if (unknown) {
+        q->block.handUnknown++;
+    } else {
+        q->block.onGpu[onGpu < 2u ? onGpu : 2u]++;
+    }
     if (waited) {
         q->block.handWaits++;
         q->block.handWaitMs += waitMs > 0.0 ? waitMs : 0.0;
@@ -267,7 +271,17 @@ size_t rd__sq_hand_text(const RdSubmitBlock *b, char *out, size_t cap)
                            "average",
                            b->onGpu[0], b->onGpu[1], b->onGpu[2], b->handWaits,
                            b->handWaits != 0 ? b->handWaitMs / b->handWaits : 0.0);
-    return n > 0 ? (size_t)n : 0;
+    if (n <= 0) {
+        return 0;
+    }
+    if (b->handUnknown == 0 || (size_t)n >= cap) {
+        return (size_t)n;
+    }
+    const int m = snprintf(out + n, cap - (size_t)n,
+                           "; %u not known (a read of the pictures before that the backend could "
+                           "not answer)",
+                           b->handUnknown);
+    return m > 0 ? (size_t)n + (size_t)m : (size_t)n;
 }
 
 void rd__sq_note_ahead(RdSubmitQ *q, bool early)

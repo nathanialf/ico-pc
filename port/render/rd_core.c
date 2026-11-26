@@ -64,6 +64,7 @@ RdContext g_rd;
 
 static RdHostCall s_hostCall;
 static RdReplayGate s_replayGate; /* rd_set_replay_gate: Frame rate Original's skip */
+static int s_origBusyBy;          /* rd_original_busy_by: the gate's busy, by what (game thread) */
 
 double rd__now_ms(void)
 {
@@ -162,7 +163,7 @@ void rd_summary_text(char *out, size_t size)
     snprintf(out, size,
              "blend %s; profile %s; index values dense (marks in the stream); fog %s; VU shaders "
              "%s%s%s%s; VU pre-pass %s%s; VU merge %s; VU fuse %s; constant reads %s; fades "
-             "fold %s; cull %s%s; pipelines %s (pool %d, cache %d); menu text %s; FSR 3.1 fp16 "
+             "fold %s; cull %s; pipelines %s (pool %d, cache %d); menu text %s; FSR 3.1 fp16 "
              "%s%s%s",
              g_rdSumBlend[0] ? g_rdSumBlend : "(self-test not reached)",
              rd__profile_text()[0] ? rd__profile_text() : "(not decided)",
@@ -180,7 +181,6 @@ void rd_summary_text(char *out, size_t size)
              rd__const_reads_on() ? "on" : "off", /* rd_const_read.c */
              rd__fades_fold_on() ? "on" : "off",  /* rd_fades_fold.c */
              rd__vis_mode_name(rd__vis_mode()),   /* rd_vis.c */
-             rd__occ_pay_key_text(), /* the occlusion test measured in play (rd_occ_pay.h) */
              careful && rd__pipelines_lazy_on()
                  ? "the careful start-up set, stopped at its budget (the rest on first use)"
              : rd__pipelines_lazy_on() ? "on first use (no start-up set)"
@@ -2740,6 +2740,7 @@ static void originalPicture(const RdFrame *f)
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     const int busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
     const bool busy = busyBy != RD_BUSY_NONE;
+    s_origBusyBy = busyBy; /* the gate reads it (rd_original_busy_by) */
     const int gate = s_replayGate != NULL ? s_replayGate(f->keep, busy) : RD_GATE_PRESENT;
     if (gate != RD_GATE_PRESENT) {
         /* the window's skip: the last picture stays */
@@ -2764,6 +2765,11 @@ static void originalPicture(const RdFrame *f)
     if (s_replayGate != NULL) {
         postNote(f->number, RD_POST_INLINE, rd__now_ms() - t0, 0.0, false, RD_BUSY_NONE);
     }
+}
+
+int rd_original_busy_by(void)
+{
+    return s_origBusyBy;
 }
 
 /* rd_set_paused_source's: the game's pause, read as each frame closes */

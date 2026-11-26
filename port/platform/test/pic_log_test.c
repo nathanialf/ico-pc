@@ -227,6 +227,23 @@ static void row_cases(void)
         text_is(line, "1.500 L 22 scene - - - - - - - - - - - - - - - - - - - orig-busy\n",
                 __LINE__);
     }
+    /* Frame rate Original's busy rows by what was busy (rd.h RD_BUSY_*) */
+    CHECK(pic_rule_orig_busy(PIC_BUSY_RENDER) == PIC_RULE_ORIG_BUSY_RENDER &&
+          strcmp(pic_rule_name(PIC_RULE_ORIG_BUSY_RENDER), "orig-busy-render") == 0);
+    CHECK(pic_rule_orig_busy(PIC_BUSY_SLOT) == PIC_RULE_ORIG_BUSY_SLOT &&
+          strcmp(pic_rule_name(PIC_RULE_ORIG_BUSY_SLOT), "orig-busy-slot") == 0);
+    CHECK(pic_rule_orig_busy(PIC_BUSY_SUBMIT) == PIC_RULE_ORIG_BUSY_SUBMIT &&
+          strcmp(pic_rule_name(PIC_RULE_ORIG_BUSY_SUBMIT), "orig-busy-submit") == 0);
+    CHECK(pic_rule_orig_busy(0) == PIC_RULE_ORIG_BUSY &&
+          pic_rule_orig_busy(4) == PIC_RULE_ORIG_BUSY);
+    /* a step that presented and then ended by rule: a row for the step
+       rule's and the allowance's holds only, not for the step's own end */
+    for (int k = 0; k < PIC_RULE_COUNT; k++) {
+        const bool want = k == PIC_RULE_STEP_LATE || k == PIC_RULE_STEP_OVERRUN ||
+                          k == PIC_RULE_STEP_BEHIND || k == PIC_RULE_STEP_MISS ||
+                          k == PIC_RULE_ALLOWANCE;
+        CHECK(pic_rule_after_present(k) == want);
+    }
     /* every rule and kind has its word */
     for (int k = 0; k < PIC_RULE_COUNT; k++) {
         CHECK(strcmp(pic_rule_name(k), "?") != 0 && strchr(pic_rule_name(k), ' ') == NULL);
@@ -240,36 +257,72 @@ static void rate_cases(void)
     char t[256];
 
     /* G 20 ms, C 10 ms, 60 in force: the lower is 50, the mark under 45 */
-    CHECK(!pic_rate_marked(45.0, 20.0, 10.0, 60.0));
-    CHECK(pic_rate_marked(44.99, 20.0, 10.0, 60.0));
-    (void)pic_rate_clause(45.0, 20.0, 10.0, 60.0, t, sizeof t);
+    CHECK(!pic_rate_marked(45.0, 20.0, 10.0, 60.0, 0.0, 0.0));
+    CHECK(pic_rate_marked(44.99, 20.0, 10.0, 60.0, 0.0, 0.0));
+    (void)pic_rate_clause(45.0, 20.0, 10.0, 60.0, 0.0, 0.0, t, sizeof t);
     text_is(t,
             "; rate: shown 45.0 a second, the pictures' times allow 50.0 (1000 / max(G 20.0 ms, C "
             "10.0 ms)), the rate in force 60.0: 90 % of the lower",
             __LINE__);
-    (void)pic_rate_clause(44.9, 20.0, 10.0, 60.0, t, sizeof t);
+    (void)pic_rate_clause(44.9, 20.0, 10.0, 60.0, 0.0, 0.0, t, sizeof t);
     text_is(t,
             "; rate: shown 44.9 a second, the pictures' times allow 50.0 (1000 / max(G 20.0 ms, C "
             "10.0 ms)), the rate in force 60.0: 90 % of the lower <0.9",
             __LINE__);
     /* the rate in force the lower: 60 of 200, the mark under 54 */
-    CHECK(!pic_rate_marked(54.0, 5.0, 4.0, 60.0));
-    CHECK(pic_rate_marked(53.9, 5.0, 4.0, 60.0));
+    CHECK(!pic_rate_marked(54.0, 5.0, 4.0, 60.0, 0.0, 0.0));
+    CHECK(pic_rate_marked(53.9, 5.0, 4.0, 60.0, 0.0, 0.0));
     /* the CPU the larger: 1000 / C */
-    CHECK(!pic_rate_marked(36.0, 10.0, 25.0, 60.0));
-    CHECK(pic_rate_marked(35.9, 10.0, 25.0, 60.0));
+    CHECK(!pic_rate_marked(36.0, 10.0, 25.0, 60.0, 0.0, 0.0));
+    CHECK(pic_rate_marked(35.9, 10.0, 25.0, 60.0, 0.0, 0.0));
     /* G not timed: 1000 / C, no rate in force */
-    (void)pic_rate_clause(20.0, -1.0, 40.0, 0.0, t, sizeof t);
+    (void)pic_rate_clause(20.0, -1.0, 40.0, 0.0, 0.0, 0.0, t, sizeof t);
     text_is(t,
             "; rate: shown 20.0 a second, the pictures' times allow 25.0 (1000 / C 40.0 ms; G not "
             "timed): 80 % of it <0.9",
             __LINE__);
-    CHECK(pic_rate_marked(22.4, -1.0, 40.0, 0.0) && !pic_rate_marked(22.5, -1.0, 40.0, 0.0));
+    CHECK(pic_rate_marked(22.4, -1.0, 40.0, 0.0, 0.0, 0.0) &&
+          !pic_rate_marked(22.5, -1.0, 40.0, 0.0, 0.0, 0.0));
     /* nothing known: no clause, never marked */
-    CHECK(pic_rate_clause(20.0, -1.0, 0.0, 60.0, t, sizeof t) == 0 && t[0] == '\0');
-    CHECK(!pic_rate_marked(1.0, -1.0, 0.0, 60.0));
+    CHECK(pic_rate_clause(20.0, -1.0, 0.0, 60.0, 0.0, 0.0, t, sizeof t) == 0 && t[0] == '\0');
+    CHECK(!pic_rate_marked(1.0, -1.0, 0.0, 60.0, 0.0, 0.0));
+    /* pictures between frames (2x, NTSC's frame of two 16.683 ms periods):
+       the game's steps and the reads in series, (2P - S) / C a frame, the
+       rate a pacing can reach (PERF): the Steam Deck's slow seconds, S 5.4
+       ms the frame's steps, C 19 ms, G 14.7 ms, 60 in force: 1000 / max(G,
+       C) gives 52.6 and marks 44 a second; the chain gives 44.1, and 44 is
+       99 % of it, not marked */
+    {
+        const double fr = 2.0 * 16.683333;
+        const double chain = (fr - 5.4) / 19.0 * 1000.0 / fr;
+
+        CHECK(pic_rate_marked(44.0, 14.7, 19.0, 60.0, 0.0, 0.0));
+        CHECK(!pic_rate_marked(44.0, 14.7, 19.0, 60.0, fr, 5.4));
+        CHECK(pic_rate_marked(0.9 * chain - 0.01, 14.7, 19.0, 60.0, fr, 5.4) &&
+              !pic_rate_marked(0.9 * chain + 0.01, 14.7, 19.0, 60.0, fr, 5.4));
+        (void)pic_rate_clause(44.0, 14.7, 19.0, 60.0, fr, 5.4, t, sizeof t);
+        text_is(t,
+                "; rate: shown 44.0 a second, the pictures' times allow 44.1 (the lower of 1000 / "
+                "G 14.7 ms and the game's steps and the pictures' reads one after another, (33.4 - "
+                "S 5.4 ms) / C 19.0 ms a frame of 33.4 ms), the rate in force 60.0: 100 % of the "
+                "lower",
+                __LINE__);
+        /* the GPU the lower: 1000 / G (a 30 ms GPU, C 5 ms: chain 186) */
+        CHECK(pic_rate_marked(29.9, 30.0, 5.0, 60.0, fr, 5.4) &&
+              !pic_rate_marked(30.1, 30.0, 5.0, 60.0, fr, 5.4));
+        /* G not timed: the chain alone */
+        (void)pic_rate_clause(40.0, -1.0, 19.0, 0.0, fr, 5.4, t, sizeof t);
+        text_is(t,
+                "; rate: shown 40.0 a second, the pictures' times allow 44.1 (G not timed; the "
+                "game's steps and the pictures' reads one after another, (33.4 - S 5.4 ms) / C "
+                "19.0 ms a frame of 33.4 ms): 91 % of it",
+                __LINE__);
+        /* the steps' CPU past the frame (a stall): the plain 1000 / C */
+        CHECK(pic_rate_marked(40.0, 14.7, 19.0, 60.0, fr, 40.0) ==
+              pic_rate_marked(40.0, 14.7, 19.0, 60.0, 0.0, 0.0));
+    }
     /* too small a buffer: nothing */
-    CHECK(pic_rate_clause(45.0, 20.0, 10.0, 60.0, t, 20) == 0 && t[0] == '\0');
+    CHECK(pic_rate_clause(45.0, 20.0, 10.0, 60.0, 0.0, 0.0, t, 20) == 0 && t[0] == '\0');
 }
 
 /* the reader's table (pic_log_read_test.py names what it must find) */

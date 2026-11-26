@@ -273,6 +273,25 @@ static const RhiDeviceSetting kArm[] = {
      "commit 7a717025c", "v0.11.6", "a probe on an Arm driver without a loss"},
 };
 
+/* rd_submit_thread.c (rd_submit_thread.h "one picture on the GPU at a
+   time"): Arm's GPUs on Android alone, where the evidence is; every other
+   device keeps v0.11.16's submit order and the ahead order */
+static const RhiDeviceSetting kArmAndroid[] = {
+    {RHI_DC_ONE_AT_A_TIME, 1,
+     "one picture on the GPU at a time: each picture handed to the GPU once the one before has "
+     "ended its GPU work, the ahead order held off (the next picture walked, acquired and "
+     "recorded meanwhile)",
+     NULL, "issue 179",
+     "the Mali-G52's logs alone: with two pictures queued (v0.11.5, 7, 10, 12, 14 and 15) single "
+     "render passes stalled at 13 to 44 times their median and the pictures' mean GPU span was "
+     "87 to 90 ms against medians of 47 to 66; with one at a time (v0.11.13, v0.11.16's second "
+     "start) they did not (a correlation, not a proven cause; v01117/handbacks/PERF.md). No log "
+     "of another vendor or of a Mac shows it, so they keep v0.11.16's order",
+     "v0.11.17",
+     "the Mali-G52's next log: the stall table and the hand-over clause (0 in N) with one at a "
+     "time; another Arm GPU's log whose rate falls by the GPU's idle gap"},
+};
+
 /* rd_profile.c classOf and the blur fold's row */
 static const RhiDeviceSetting kMali[] = {
     {RHI_DC_PROFILE_CLASS, RHI_DT_CLASS_MALI, "profile class Mali", NULL, "", "commit 85e9bc65e",
@@ -509,6 +528,12 @@ static const RhiDeviceRow kRows[] = {
      "",
      kArm,
      N(kArm)},
+    {"arm-android",
+     "Vulkan on Android, vendor 0x13B5",
+     {.backends = VK, .oses = OS_ANDROID, .vendorCount = 1, .vendors = {0x13B5u}},
+     "",
+     kArmAndroid,
+     N(kArmAndroid)},
     {"mali",
      "Vulkan, vendor 0x13B5, not MoltenVK",
      {.backends = VK, .vendorCount = 1, .vendors = {0x13B5u}, .moltenvk = RHI_DT_NO},
@@ -646,6 +671,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_FOG_ORDER_TILER] = "FOG_ORDER_TILER",
     [RHI_DC_CULL_FRUSTUM] = "CULL_FRUSTUM",
     [RHI_DC_PRESENT_FREE] = "PRESENT_FREE",
+    [RHI_DC_ONE_AT_A_TIME] = "ONE_AT_A_TIME",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

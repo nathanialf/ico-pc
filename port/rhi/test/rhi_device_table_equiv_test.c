@@ -559,6 +559,10 @@ static void compare(const RefIn *in, bool withRun)
     /* no rule before the table: v0.11.12's row (rd_submit_thread.c), every
        Android device under Vulkan */
     SAME(in, "PRESENT_FREE", vulkan && in->os == RHI_DT_ANDROID, v[RHI_DC_PRESENT_FREE]);
+    /* no rule before the table either: v0.11.17's row arm-android
+       (rd_submit_thread.c), Arm's GPUs on Android under Vulkan, nothing else */
+    SAME(in, "ONE_AT_A_TIME", vulkan && in->os == RHI_DT_ANDROID && in->vendor == 0x13B5u,
+         v[RHI_DC_ONE_AT_A_TIME]);
     rendererReads(in, &c, true, NULL);
 
     if (withRun) {

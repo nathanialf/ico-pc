@@ -388,6 +388,10 @@ static void checkStage(void)
     w.play = false;
     c = rd_occ_pay_window(&p, &w, line, sizeof(line));
     CHECK(c == RD_OCC_PAY_BACK_ON && p.on && !p.leftOut, "stage: a window over two stages");
+    /* 22, 23, 22: its own words, not "stage 22 is another stage" */
+    CHECK(strcmp(line, "cull: the occlusion test back on: the window went over another stage and "
+                       "back to stage 22 (it was left out there), measured again") == 0,
+          "stage: the two-stage window's line: %s", line);
     /* left out, a window of another stage out of play: back on too */
     w = bridge(22);
     (void)feed(&p, &w, 2);

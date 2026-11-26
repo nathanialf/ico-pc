@@ -952,6 +952,59 @@ static int window_off_screen(void)
     return w <= 0 || h <= 0;
 }
 
+/* pace_timer_next's reads of the render thread, the step rule, the
+   allowance and the even cadence for window_present_pace */
+typedef struct TimerIo {
+    Uint64 refresh, period, tick;
+    bool asMade;
+} TimerIo;
+
+static bool timer_plan(void *u, uint64_t *sinceNs)
+{
+    IcoRtPlan p;
+
+    (void)u;
+    if (!ico_render_thread_plan(&p)) {
+        return false;
+    }
+    *sinceNs = p.sinceNs;
+    return true;
+}
+
+static PaceRtHold timer_further(void *u, uint64_t nowNs)
+{
+    const TimerIo *t = u;
+
+    return rt_further_hold(nowNs, t->refresh, t->period, t->asMade);
+}
+
+static bool timer_allows(void *u)
+{
+    const TimerIo *t = u;
+
+    return pace_budget_allows_paced(&s_pres.budget, false, s_pres.gpuNs, t->period);
+}
+
+static double timer_even(void *u, uint64_t nowNs)
+{
+    const TimerIo *t = u;
+    const double untilMs = nowNs < s_deadline ? (double)(s_deadline - nowNs) / 1e6 : 0.0;
+    double holdMs = rd_present_even_hold(untilMs, (double)t->tick / 1e6, 0.0);
+
+    if (holdMs > 0.01 && s_pres.presentedFrame == s_pres.frame) {
+        /* a further picture: asked again with the time the step rule would
+           hold it from (the plan moves it before that where its refreshes
+           go round the game's tick) */
+        const double ruleMs = even_rule_ms(nowNs, (Uint64)(holdMs * 1e6) + 1000000ull, t->refresh,
+                                           t->period, t->asMade);
+
+        if (ruleMs > 0.0) {
+            holdMs = rd_present_even_hold(untilMs, (double)t->tick / 1e6, ruleMs);
+        }
+    }
+    return holdMs;
+}
+
 /* the rule that held a further present (the per-picture table's rule,
    pic_log.h): the guard's part, else the step rule's test, else the
    present allowance */
@@ -1181,210 +1234,141 @@ void window_present_pace(int hz)
     int picWhy = PIC_RULE_NONE;
     bool picNew = false;
     unsigned picShown = 0;
+    TimerIo tio = {refresh, period, tick, asMade};
+    const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
+
     for (;;) {
         now = SDL_GetTicksNS();
-        /* the late-present skip (pace_policy.h pace_late_skip): a new frame
-           behind the deadline is left unpresented (the next step at once;
-           the next present shows the newer frame) when the next step is
-           already a whole period late (the step debt: now against its due
-           time, s_deadline, as "step late" measures it) or presents are
-           slow; never two frames in a row (pace_skipped_last), the same
-           frame again while it holds; with or without sound.  The vsync
-           lock has the late arm too (pace_lock_vsync).  No step or audio is
-           dropped, only presents */
-        {
-            const PaceSkip why =
-                pace_late_skip(s_pres.presentedFrame != s_pres.frame,
-                               pace_skipped_last(s_pres.skipOpen, s_pres.skipFrame, s_pres.frame),
-                               s_pres.paceSlow, now, s_deadline, period);
-
-            if (why != PACE_SKIP_NONE) {
-                s_pres.skipOpen = true;
-                s_pres.skipFrame = s_pres.frame;
-                if (why == PACE_SKIP_LATE) {
-                    s_pres.statSkipLate++;
-                } else {
-                    s_pres.statSkipSlow++;
-                }
-                picWhy = why == PACE_SKIP_LATE ? PIC_RULE_LATE_SKIP : PIC_RULE_SLOW_SKIP;
-                picNew = true;
-                break;
-            }
-        }
-        /* behind the deadline, or on a renderer slower than a vsync period
-           per present (a software driver): one present per new frame, none
-           more, so the presents never slow the simulation below the
-           original's one replay per frame */
-        /* under FIFO with a cap that is not a whole multiple of the
+        /* The decision order (pace_policy.h pace_timer_next, the one the
+           rate model pace_rate_test drives):
+           the late-present skip (pace_late_skip): a new frame behind the
+           deadline is left unpresented (the next step at once; the next
+           present shows the newer frame) when the next step is already a
+           whole period late (the step debt: now against its due time,
+           s_deadline, as "step late" measures it) or presents are slow;
+           never two frames in a row (pace_skipped_last), the same frame
+           again while it holds; with or without sound.  The vsync lock has
+           the late arm too (pace_lock_vsync).  No step or audio is dropped,
+           only presents.
+           Under FIFO with a cap that is not a whole multiple of the
            simulation's rate (144 on 59.94, 60 on PAL's 50) and a refresh
            shorter than the period: no present that would return on a
-           vblank past the deadline.  A FIFO present returns on the
-           first vblank after it is made, so on the last return's grid of
-           refreshes; starting one just before the deadline blocked a whole
-           refresh and ran the step late.  A new frame is held
-           back (to the next vsync) at most once and never once the deadline
-           has passed, so a game behind still shows each frame
-           (pace_policy.h pace_fifo_hold) */
-        if (s_pres.fifoLock && refresh < period &&
-            pace_fifo_hold(now, s_pres.lastReturn, refresh, s_deadline,
-                           s_pres.presentedFrame == s_pres.frame,
-                           s_pres.heldFrame == s_pres.frame + 1u)) {
-            if (s_pres.presentedFrame != s_pres.frame) {
-                s_pres.heldFrame = s_pres.frame + 1u;
+           vblank past the deadline (a FIFO present returns on the first
+           vblank after it is made; starting one just before the deadline
+           blocked a whole refresh and ran the step late).  A new frame is
+           held back (to the next vsync) at most once and never once the
+           deadline has passed (pace_fifo_hold).
+           The idle ask (pace_rt_fill): with a picture in progress the
+           further present is neither asked nor handed over: the pace waits
+           for the render thread (at most to the deadline; not idle by then,
+           none this step) and asks again, so the rule plans its post at the
+           time it is made and the hand-over never waits in its drain past
+           what the rule allowed.
+           Nor a further present of a frame already shown that would end
+           past the deadline (the guard: the hand-over's own cost), or make
+           a step miss its period (rt_further_hold), or pass the present
+           allowance (pace_policy.h PaceBudget: after a step that ended half
+           a period late, the in-betweens a step are held below what that
+           step made; paced, one more only while the GPU has the time for
+           it; not with the pictures as made, where the GPU's own
+           back-pressure, the slot fences, is the limit and the allowance
+           only measures); off the screen: no present again.
+           The gap (pace_next_present), the even cadence (rd.h
+           rd_present_even_hold, rd_pace_even.h; off by default,
+           ICO_RD_PACE_EVEN=1: with pictures as made the hand-over held
+           until its picture's GPU end is due a refresh before the refresh
+           it is aimed at).
+           A new frame's hand-over waits for the render thread's picture
+           before, whose job ends with the slot ahead (the GPU's end of the
+           picture before it), only up to this step's deadline: not idle by
+           then, the frame is not presented this step (the next step's pace
+           asks again, with it or a newer one).  Before, its drain waited
+           past the deadline, so a GPU slower than two frames a picture held
+           the game step itself (the 2x model at 90 ms a picture: 18.9 game
+           frames a second, issue 230's model); the pictures are dropped
+           instead, the game's own rate kept.  Counted with the idle ask's
+           waits (not idle by the deadline: none asked) */
+        const PaceTimerIn in = {
+            .nowNs = now,
+            .deadlineNs = s_deadline,
+            .periodNs = period,
+            .refreshNs = refresh,
+            .newFrame = s_pres.presentedFrame != s_pres.frame,
+            .skippedLast = pace_skipped_last(s_pres.skipOpen, s_pres.skipFrame, s_pres.frame),
+            .slow = s_pres.paceSlow != 0,
+            .offScreen = s_pres.offScreen != 0,
+            .fill = k_fill,
+            .fifoLock = s_pres.fifoLock != 0,
+            .asMade = asMade,
+            .lastReturnNs = s_pres.lastReturn,
+            .heldNext = s_pres.heldFrame == s_pres.frame + 1u,
+            .costNs = k_fill ? s_pres.handCost : s_pres.cost,
+            .gapNs = gap,
+            .nextPresentNs = s_pres.nextPresent,
+        };
+        const PaceTimerStep st = pace_timer_next(&in, &io);
+
+        if (st.what == PACE_TIMER_SLEEP_UNTIL) {
+            SDL_DelayPrecise(st.untilNs - now);
+            continue;
+        }
+        if (st.what == PACE_TIMER_WAIT_IDLE) {
+            const bool idle = ico_render_thread_wait_idle(s_deadline);
+            const Uint64 after = SDL_GetTicksNS();
+
+            ico_render_thread_note_fill(after - now, !idle);
+            if (!idle) {
+                picWhy =
+                    st.why == PACE_TIMER_NEW_NOT_IDLE ? PIC_RULE_NEW_NOT_IDLE : PIC_RULE_NOT_IDLE;
+                picNew = st.why == PACE_TIMER_NEW_NOT_IDLE;
+                if (after < s_deadline) {
+                    SDL_DelayPrecise(s_deadline - after);
+                }
+                break;
             }
-            picWhy = PIC_RULE_FIFO_HOLD;
-            picNew = s_pres.presentedFrame != s_pres.frame;
-            if (now < s_deadline) {
+            continue;
+        }
+        if (st.what == PACE_TIMER_END) {
+            picNew = in.newFrame;
+            switch (st.why) {
+            case PACE_TIMER_LATE_SKIP:
+            case PACE_TIMER_SLOW_SKIP:
+                s_pres.skipOpen = true;
+                s_pres.skipFrame = s_pres.frame;
+                if (st.why == PACE_TIMER_LATE_SKIP) {
+                    s_pres.statSkipLate++;
+                    picWhy = PIC_RULE_LATE_SKIP;
+                } else {
+                    s_pres.statSkipSlow++;
+                    picWhy = PIC_RULE_SLOW_SKIP;
+                }
+                break;
+            case PACE_TIMER_FIFO_HOLD:
+                if (in.newFrame) {
+                    s_pres.heldFrame = s_pres.frame + 1u;
+                }
+                picWhy = PIC_RULE_FIFO_HOLD;
+                break;
+            case PACE_TIMER_FURTHER:
+                if (st.rtWhy != PACE_RT_GO) {
+                    ico_render_thread_note_held((int)st.rtWhy);
+                }
+                if (st.refused) {
+                    s_pres.budget.refused++;
+                }
+                picWhy = pic_further_rule(st.guard, now, st.rtWhy);
+                break;
+            case PACE_TIMER_GAP:
+                picWhy = PIC_RULE_GAP;
+                break;
+            default:
+                picWhy = PIC_RULE_EVEN;
+                break;
+            }
+            if (st.sleep && now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
             }
             break;
-        }
-        /* nor a further present of a frame already shown that would
-           end past the deadline (its cost the last present's; with the
-           render thread, one that would make a step miss its period:
-           rt_further_hold): the game's step keeps its period */
-        /* off the screen: no present again */
-        /* nor one past the present allowance (pace_policy.h PaceBudget):
-           after a step that ended half a period late, the in-betweens a
-           step are held below what that step made; paced, one more only
-           while the GPU has the time for it (pace_policy.h).  Not with the
-           pictures as made (vsync off, uncapped): there the GPU's own
-           back-pressure (the slot fences) is the limit and the allowance
-           only measures */
-        if (s_pres.presentedFrame == s_pres.frame && k_fill && now < s_deadline &&
-            !s_pres.paceSlow && !s_pres.offScreen) {
-            /* The idle ask (pace_policy.h pace_rt_fill): with a picture in
-               progress the further present is neither asked nor handed over:
-               the pace waits for the render thread (at most to the deadline;
-               not idle by then, none this step) and asks again, so the rule
-               plans its post at the time it is made and the hand-over never
-               waits in its drain past what the rule allowed */
-            IcoRtPlan fp;
-
-            if (ico_render_thread_plan(&fp) &&
-                pace_rt_fill(now, fp.sinceNs, s_deadline) == PACE_FILL_WAIT) {
-                const bool idle = ico_render_thread_wait_idle(s_deadline);
-                const Uint64 after = SDL_GetTicksNS();
-
-                ico_render_thread_note_fill(after - now, !idle);
-                if (!idle) {
-                    picWhy = PIC_RULE_NOT_IDLE;
-                    picNew = false;
-                    if (after < s_deadline) {
-                        SDL_DelayPrecise(s_deadline - after);
-                    }
-                    break;
-                }
-                continue;
-            }
-        }
-        if (s_pres.presentedFrame == s_pres.frame) {
-            /* The idle ask: the guard's cost the hand-over's own (its drain was
-               the wait the pace now makes before the ask) */
-            const int guard =
-                now >= s_deadline || s_pres.paceSlow || s_pres.offScreen ||
-                (!s_pres.fifoLock && now + (k_fill ? s_pres.handCost : s_pres.cost) > s_deadline);
-            const PaceRtHold rtWhy =
-                guard ? PACE_RT_GO : rt_further_hold(now, refresh, period, asMade);
-            const int rtLate = rtWhy != PACE_RT_GO;
-
-            if (rtLate) {
-                ico_render_thread_note_held((int)rtWhy);
-            }
-            if (guard || rtLate ||
-                (!asMade &&
-                 !pace_budget_allows_paced(&s_pres.budget, false, s_pres.gpuNs, period))) {
-                if (!guard && !rtLate) {
-                    s_pres.budget.refused++;
-                }
-                picWhy = pic_further_rule(guard != 0, now, rtWhy);
-                picNew = false;
-                if (now < s_deadline) {
-                    SDL_DelayPrecise(s_deadline - now);
-                }
-                break;
-            }
-        }
-        if (gap && s_pres.nextPresent && now < s_pres.nextPresent) {
-            const Uint64 wake = s_pres.nextPresent;
-
-            if (wake >= s_deadline) {
-                picWhy = PIC_RULE_GAP;
-                picNew = s_pres.presentedFrame != s_pres.frame;
-                if (now < s_deadline) {
-                    SDL_DelayPrecise(s_deadline - now);
-                }
-                break;
-            }
-            SDL_DelayPrecise(wake - now);
-            continue;
-        }
-        /* the even cadence (rd.h rd_present_even_hold, rd_pace_even.h; off by
-           default, ICO_RD_PACE_EVEN=1): with pictures as made the hand-over
-           held until its picture's GPU end is due a refresh before the
-           refresh it is aimed at (its present carries that refresh as its
-           desired time); past this step's deadline the step ends and the
-           next one asks again */
-        if (asMade) {
-            const double untilMs = now < s_deadline ? (double)(s_deadline - now) / 1e6 : 0.0;
-            double holdMs = rd_present_even_hold(untilMs, (double)tick / 1e6, 0.0);
-
-            if (holdMs > 0.01 && s_pres.presentedFrame == s_pres.frame) {
-                /* a further picture: asked again with the time the step
-                   rule would hold it from (the plan moves it before that
-                   where its refreshes go round the game's tick) */
-                const double ruleMs =
-                    even_rule_ms(now, (Uint64)(holdMs * 1e6) + 1000000ull, refresh, period, asMade);
-
-                if (ruleMs > 0.0) {
-                    holdMs = rd_present_even_hold(untilMs, (double)tick / 1e6, ruleMs);
-                }
-            }
-
-            if (holdMs > 0.01) {
-                const Uint64 wake = now + (Uint64)(holdMs * 1e6);
-
-                if (wake >= s_deadline) {
-                    picWhy = PIC_RULE_EVEN;
-                    picNew = s_pres.presentedFrame != s_pres.frame;
-                    if (now < s_deadline) {
-                        SDL_DelayPrecise(s_deadline - now);
-                    }
-                    break;
-                }
-                SDL_DelayPrecise(wake - now);
-                continue;
-            }
-        }
-        if (s_pres.presentedFrame != s_pres.frame && !s_pres.fifoLock) {
-            /* A new frame's hand-over waits for the render thread's picture
-               before, whose job ends with the slot ahead (the GPU's end of
-               the picture before it), only up to this step's deadline: not
-               idle by then, the frame is not presented this step (the next
-               step's pace asks again, with it or a newer one).  Before, its
-               drain waited past the deadline, so a GPU slower than two
-               frames a picture held the game step itself (the 2x model at 90
-               ms a picture: 18.9 game frames a second, issue 230's model);
-               the pictures are dropped instead, the game's own rate kept.
-               Counted with the idle ask's waits (not idle by the deadline:
-               none asked) */
-            IcoRtPlan np;
-
-            if (ico_render_thread_plan(&np) && np.sinceNs != 0) {
-                const bool idle = ico_render_thread_wait_idle(s_deadline);
-                const Uint64 after = SDL_GetTicksNS();
-
-                ico_render_thread_note_fill(after - now, !idle);
-                if (!idle) {
-                    picWhy = PIC_RULE_NEW_NOT_IDLE;
-                    picNew = true;
-                    if (after < s_deadline) {
-                        SDL_DelayPrecise(s_deadline - after);
-                    }
-                    break;
-                }
-                continue;
-            }
         }
         /* alpha from the present clock (the measured time smoothed
            to the presents' steady cadence) against the simulated time the
@@ -1420,8 +1404,11 @@ void window_present_pace(int hz)
         s_pres.nextPresent =
             gap ? pace_next_present(s_pres.nextPresent, s_pres.lastPresent, gap) : 0;
     }
-    if (picShown == 0 && picWhy != PIC_RULE_NONE) {
-        pic_log_window_hold(picNew, picWhy, 1u); /* the step presented nothing: why */
+    if (picWhy != PIC_RULE_NONE && (picShown == 0 || pic_rule_after_present(picWhy))) {
+        /* the step presented nothing (why), or presented and then the step
+           rule or the allowance held the next (pic_log.h
+           pic_rule_after_present) */
+        pic_log_window_hold(picNew, picWhy, 1u);
     }
     now = SDL_GetTicksNS();
     {

@@ -643,6 +643,7 @@ rd_nodiscard_ab_gl 65.46  # estimate: the round-1 estimate x 2 (four fixtures to
 rd_nodiscard_clean 68.40  # estimate: rd_nodiscard_ab (the same runs, the verdict taken as clean; not run here)
 rd_noplanes_ab 26.94  # estimate: 16.7 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.62
 rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
+rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-up records (run by hand here: under 0.01 s)
 rd_occlusion_tool 12.56  # estimate: 7.8 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.62
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 60.02  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
@@ -816,6 +817,7 @@ rd_still 0.00
 rd_store_plan 9.21
 rd_store_plan_ab 139.31  # estimate: 86.2 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 1.62
 rd_stream_audit 3.67  # estimate: 2.3 s local (merge-wt_CIFIX2-20261116T071502Z.lvp.log) x 1.62
+rd_submit_order 0.06  # estimate: a CPU unit test, the submit thread on a faked GPU and clock, 0.06 s here (2200 pictures; not run on CI yet)
 rd_submit_queue 0.00
 rd_subpass_ab 185.06  # estimate: 114.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_subpass_probe_end 5.54

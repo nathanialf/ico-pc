@@ -67,11 +67,21 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     char buf[RD_OCC_PAY_LINE];
     if (w->stage >= 0 && (w->stage != p->stage || w->mixed)) {
         /* another stage: on, every count from 0 */
-        if (p->leftOut) {
+        if (p->leftOut && w->stage != p->stage) {
             snprintf(buf, sizeof(buf),
                      "cull: the occlusion test back on: stage %d is another stage (it was left "
                      "out in stage %d), measured again",
                      (int)w->stage, (int)p->stage);
+            put(line, cap, buf);
+            p->backOns++;
+            change = RD_OCC_PAY_BACK_ON;
+        } else if (p->leftOut) {
+            /* a window over two stages that ends in the stage it was left
+               out in (22, 23, 22): the other stage was entered meanwhile */
+            snprintf(buf, sizeof(buf),
+                     "cull: the occlusion test back on: the window went over another stage and "
+                     "back to stage %d (it was left out there), measured again",
+                     (int)p->stage);
             put(line, cap, buf);
             p->backOns++;
             change = RD_OCC_PAY_BACK_ON;

@@ -139,7 +139,10 @@ where each is measured:
 | `interval_ms` | from the presented picture before's present return to this one's; `-` none | `RdPerfRecord.presentEndMs` |
 | `rule` | `none` for a picture; for `H` and `L` the rule, below | `window_present.c`, `window_lines.c` |
 
-The rules. The timer path names the rule that ended a step which presented nothing:
+The rules. The timer path names the rule that ended a step which presented nothing, and, in a
+step that presented a picture, the rule that then held the next where the step had the time to
+make it (`step-*` and `allowance` only: the Steam Deck's case of every further picture held; a
+step's own end, the deadline, the gap or the render thread busy to the deadline, has no row):
 `late-skip` and `slow-skip` (the late-present skip: the next step a whole period late, or the
 presents slow), `fifo-hold` (a new frame held to the next vsync under FIFO), `not-idle` (the idle
 ask: the render thread busy to the step's deadline), `new-not-idle` (a new frame's wait for the
@@ -147,9 +150,10 @@ render thread past the deadline), `deadline`, `slow`, `off-screen` and `cost` (t
 step's time gone, the presents slow, the window off the screen, the last present's cost past the
 deadline), `step-late`, `step-overrun`, `step-behind` and `step-miss` (the step rule's tests),
 `allowance` (the present allowance), `gap` (the frame rate cap's next present past the deadline),
-`even` (the even cadence). Frame rate Original's gate: `orig-late` (the step late) and `orig-busy`
-(the render thread busy; its kind, the render thread, its slot ahead or the submit thread, is in
-the 10 s line's counts only). The vsync lock, one row per slot without a present:
+`even` (the even cadence). Frame rate Original's gate: `orig-late` (the step late) and, busy, by
+what was busy: `orig-busy-render` (the render thread's walk), `orig-busy-slot` (its slot ahead,
+the picture two before's job) and `orig-busy-submit` (the submit thread's job), `orig-busy` where
+it is not known. The vsync lock, one row per slot without a present:
 `lock-late-skip`, `lock-allowance`, `lock-behind`, `lock-off-screen`. A step or slot whose present
 found nothing to show (a movie, nothing closed yet) has no row.
 
@@ -163,8 +167,16 @@ pictures' times allow (`port/platform/pic_log.c` `pic_rate_clause`, written by
 
 G is the line's GPU work a picture and C the render thread's own CPU a picture. Without GPU
 times it reads `(1000 / C 40.0 ms; G not timed)`; with no rate in force known, `: 80 % of it`.
-`<0.9` marks a shown rate under 0.9 of the lower of the rate in force and 1000 / max(G, C), the
-same test as the rate table above. A block with neither time has no clause.
+With pictures between the game's frames (any Frame rate but Original) the CPU's part is the rate a
+pacing can reach, not 1000 / C: the step that closes a frame waits for the further picture's reads,
+so the game's steps and the pictures' reads run one after another, (2P - S) / C pictures a frame (P
+the step's period, S the frame's two steps' CPU, from the block's step CPU):
+
+`; rate: shown 44.0 a second, the pictures' times allow 44.1 (the lower of 1000 / G 14.7 ms and the game's steps and the pictures' reads one after another, (33.4 - S 5.4 ms) / C 19.0 ms a frame of 33.4 ms), the rate in force 60.0: 100 % of the lower`
+
+`<0.9` marks a shown rate under 0.9 of the lower of the rate in force and that allowed rate. The
+rate table above keeps its own test, min(rate in force, 1000 / max(G, C)). A block with neither
+time has no clause.
 
 ## The lines it reads
 

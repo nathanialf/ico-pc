@@ -2553,3 +2553,91 @@ void pace_shown_add(PaceShown *s, uint64_t presentCount, uint64_t presentRefresh
     s->lastRefresh = presentRefresh;
     s->have = true;
 }
+
+PaceTimerStep pace_timer_next(const PaceTimerIn *in, const PaceTimerIo *io)
+{
+    PaceTimerStep st;
+    const uint64_t now = in->nowNs, due = in->deadlineNs;
+
+    memset(&st, 0, sizeof(st));
+    st.what = PACE_TIMER_END;
+    st.rtWhy = PACE_RT_GO;
+    /* 1. the late skip */
+    st.skip = pace_late_skip(in->newFrame, in->skippedLast, in->slow, now, due, in->periodNs);
+    if (st.skip != PACE_SKIP_NONE) {
+        st.why = st.skip == PACE_SKIP_LATE ? PACE_TIMER_LATE_SKIP : PACE_TIMER_SLOW_SKIP;
+        return st;
+    }
+    /* 2. the FIFO hold */
+    if (in->fifoLock && in->refreshNs < in->periodNs &&
+        pace_fifo_hold(now, in->lastReturnNs, in->refreshNs, due, !in->newFrame, in->heldNext)) {
+        st.why = PACE_TIMER_FIFO_HOLD;
+        st.sleep = true;
+        return st;
+    }
+    /* 3. the idle ask */
+    if (!in->newFrame && in->fill && now < due && !in->slow && !in->offScreen) {
+        uint64_t since = 0;
+
+        if (io->plan != NULL && io->plan(io->user, &since) &&
+            pace_rt_fill(now, since, due) == PACE_FILL_WAIT) {
+            st.what = PACE_TIMER_WAIT_IDLE;
+            st.why = PACE_TIMER_NOT_IDLE;
+            return st;
+        }
+    }
+    /* 4. a further present: the guard, the step rule, the allowance */
+    if (!in->newFrame) {
+        st.guard =
+            now >= due || in->slow || in->offScreen || (!in->fifoLock && now + in->costNs > due);
+        st.rtWhy = st.guard || io->further == NULL ? PACE_RT_GO : io->further(io->user, now);
+        if (!st.guard && st.rtWhy == PACE_RT_GO && !in->asMade && io->allows != NULL) {
+            st.refused = !io->allows(io->user);
+        }
+        if (st.guard || st.rtWhy != PACE_RT_GO || st.refused) {
+            st.why = PACE_TIMER_FURTHER;
+            st.sleep = true;
+            return st;
+        }
+    }
+    /* 5. the gap */
+    if (in->gapNs != 0 && in->nextPresentNs != 0 && now < in->nextPresentNs) {
+        if (in->nextPresentNs >= due) {
+            st.why = PACE_TIMER_GAP;
+            st.sleep = true;
+            return st;
+        }
+        st.what = PACE_TIMER_SLEEP_UNTIL;
+        st.untilNs = in->nextPresentNs;
+        return st;
+    }
+    /* 6. the even cadence, as made */
+    if (in->asMade && io->even != NULL) {
+        const double holdMs = io->even(io->user, now);
+
+        if (holdMs > 0.01) {
+            const uint64_t wake = now + (uint64_t)(holdMs * 1e6);
+
+            if (wake >= due) {
+                st.why = PACE_TIMER_EVEN;
+                st.sleep = true;
+                return st;
+            }
+            st.what = PACE_TIMER_SLEEP_UNTIL;
+            st.untilNs = wake;
+            return st;
+        }
+    }
+    /* 7. a new frame waits for the render thread up to the deadline only */
+    if (in->newFrame && !in->fifoLock) {
+        uint64_t since = 0;
+
+        if (io->plan != NULL && io->plan(io->user, &since) && since != 0) {
+            st.what = PACE_TIMER_WAIT_IDLE;
+            st.why = PACE_TIMER_NEW_NOT_IDLE;
+            return st;
+        }
+    }
+    st.what = PACE_TIMER_PRESENT;
+    return st;
+}

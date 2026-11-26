@@ -78,8 +78,9 @@ enum {
    PaceRtHold), ALLOWANCE the present allowance's (PaceBudget), GAP the
    frame rate cap's gap past the deadline, EVEN the even cadence's hold.
    Frame rate Original's gate (window_lines.c window_orig_gate,
-   pace_original_gate): ORIG_LATE the step late, ORIG_BUSY the render
-   thread busy.  The vsync lock's (pace_policy.c pace_lock_vsync), per
+   pace_original_gate): ORIG_LATE the step late, ORIG_BUSY_RENDER /
+   _SLOT / _SUBMIT what was busy (rd.h rd_original_busy_by), ORIG_BUSY not
+   known.  The vsync lock's (pace_policy.c pace_lock_vsync), per
    slot without a present: LOCK_LATE_SKIP, LOCK_ALLOWANCE, LOCK_BEHIND,
    LOCK_OFF_SCREEN */
 enum {
@@ -106,8 +107,26 @@ enum {
     PIC_RULE_LOCK_ALLOWANCE,
     PIC_RULE_LOCK_BEHIND,
     PIC_RULE_LOCK_OFF_SCREEN,
+    PIC_RULE_ORIG_BUSY_RENDER,
+    PIC_RULE_ORIG_BUSY_SLOT,
+    PIC_RULE_ORIG_BUSY_SUBMIT,
     PIC_RULE_COUNT
 };
+
+/* A step that presented a picture and then ended by rule: a row only for
+   the rules that held a picture the step had the time to make (the step
+   rule's STEP_*, the present allowance), the case the table exists for
+   (the Steam Deck's 60 to 30 a second: each step's new frame shown, every
+   further picture held); not for the step's natural end (the deadline,
+   the gap, the render thread busy to the deadline) */
+bool pic_rule_after_present(int rule);
+
+/* Frame rate Original's busy gate by what was busy (rd.h RD_BUSY_*, the
+   same numbers: 1 the render thread's walk, 2 its slot ahead, 3 the submit
+   thread; else not known): ORIG_BUSY_RENDER, _SLOT, _SUBMIT, ORIG_BUSY */
+enum { PIC_BUSY_RENDER = 1, PIC_BUSY_SLOT = 2, PIC_BUSY_SUBMIT = 3 };
+
+int pic_rule_orig_busy(int busyBy);
 
 /* the scene column's words (window_scene.h SceneKind's order, one token
    each); PIC_SCENE_UNKNOWN '?' */
@@ -173,19 +192,29 @@ size_t pic_log_read(const PicLog *L, PicLogCursor *c, char *buf, size_t n);
 size_t pic_log_text(const PicLog *L, char *out, size_t cap);
 
 /* The 10 s line's rate clause (window_perf_rank.c, after the perf scene
-   line's figures): the block's shown rate against what its pictures' CPU
-   and GPU times allow, 1000 / max(G, C), and against the rate in force
-   when one is known:
+   line's figures): the block's shown rate against the rate its pictures'
+   times allow, and against the rate in force when one is known:
      "; rate: shown 47.3 a second, the pictures' times allow 68.0 (1000 /
       max(G 14.7 ms, C 13.9 ms)), the rate in force 60.0: 79 % of the
       lower <0.9"
-   G the GPU's work a picture (< 0: no GPU times, "G not timed": the
-   allowed rate is then 1000 / C), C the render thread's own CPU a
-   picture, inForce 0 when not known.  Marked "<0.9" when the shown rate
-   is under 0.9 of min(inForce, 1000 / max(G, C)) (pic_rate_marked).  The
-   length; "" when C and G are both unknown or 0 */
-bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps);
-size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps, char *out,
-                       size_t cap);
+   G the GPU's work a picture (< 0: no GPU times, "G not timed"), C the
+   render thread's own CPU a picture, inForce 0 when not known.  With
+   pictures between the game's frames (frameMs: the game frame's two step
+   periods, 0 at Frame rate Original or not known) the CPU's part is the
+   rate a pacing can reach: the step that closes a frame waits for the
+   further picture's reads, so the game's steps (S, stepsMs: the frame's
+   steps' CPU) and the pictures' reads run one after another, (frame - S) /
+   C pictures a frame (build-host/tmp/v01117/handbacks/PERF.md), not 1000 /
+   C:
+     "... allow 44.7 (the lower of 1000 / G 14.7 ms and the game's steps and
+      the pictures' reads one after another, (33.4 - S 5.4 ms) / C 19.0 ms a
+      frame of 33.4 ms), the rate in force 60.0: 99 % of the lower"
+   Marked "<0.9" when the shown rate is under 0.9 of the lower of the rate
+   in force and that (pic_rate_marked).  The length; "" when C and G are
+   both unknown or 0 */
+bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps, double frameMs,
+                     double stepsMs);
+size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps,
+                       double frameMs, double stepsMs, char *out, size_t cap);
 
 #endif /* ICO_PLATFORM_PIC_LOG_H */
