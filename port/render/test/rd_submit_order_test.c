@@ -84,6 +84,8 @@ static double s_presentAt[JOBS]; /* the clock at each */
 static bool s_fenceSync;         /* the backend cannot tell: reads -1, waits RHI_WAIT_NONE */
 static bool s_waitNone;          /* reads answered, the wait not made (RHI_WAIT_NONE at once) */
 static IcoCond *s_subC;          /* a submission made (the poster's wait for one) */
+static bool s_allPosted;         /* the poster has posted its last picture */
+static _Thread_local bool t_submitter; /* this thread made a submission (the submit thread) */
 static bool s_mailbox = true;
 static RhiLimits s_lim;
 
@@ -127,6 +129,7 @@ void rhi_end_commands(RhiCommandList cl)
 void rhi_submit(RhiCommandList cl)
 {
     (void)cl;
+    t_submitter = true;
     ico_mutex_lock(s_m);
     s_now += SUBMIT_MS;
     const double start = s_now > s_gpuFree ? s_now : s_gpuFree;
@@ -168,6 +171,19 @@ int32_t rhi_wait_value_ns(uint64_t value, uint64_t *ns)
     ico_mutex_unlock(s_m);
     if (s_fenceSync || s_waitNone) {
         return RHI_WAIT_NONE;
+    }
+    if (!t_submitter) {
+        /* the ahead order's waiter: on a device its wait runs beside the
+           submit thread, which submits the picture after the one waited
+           for as soon as the render thread posts it (microseconds after the
+           picture before finished); on this one clock that submit comes
+           first (else the waiter's jump to the GPU end would put it after
+           that end and idle the GPU, which no device does) */
+        ico_mutex_lock(s_m);
+        while (!s_allPosted && s_sub < value + 1u) {
+            ico_cond_wait(s_subC, s_m);
+        }
+        ico_mutex_unlock(s_m);
     }
     const double before = rd__now_ms();
     waitTo(endOf(value), WAKE_MS);
@@ -364,6 +380,7 @@ static void clockReset(double gpuMs)
     s_gpuFree = 0.0;
     memset(s_end, 0, sizeof s_end);
     s_sub = 0;
+    s_allPosted = false;
     s_inFlightMax = 0;
     s_waitCalls = 0;
     s_presents = 0;
@@ -419,6 +436,10 @@ static Out run(double gpuMs, bool original)
     for (unsigned n = 0; n < JOBS; n++) {
         post(n);
     }
+    ico_mutex_lock(s_m);
+    s_allPosted = true;
+    ico_cond_broadcast(s_subC);
+    ico_mutex_unlock(s_m);
     (void)rd_thread_submit_drain();
     rd_thread_submit_block_take(&o.block);
     rd__submit_ahead_tally(&o.ahead);
@@ -450,13 +471,22 @@ static void testRates(void)
         for (size_t i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
             const double g = k_g[i];
             const Out o = run(g, false);
+            /* what the model says each order reaches on this clock: queued,
+               the GPU's own pace (the next picture submitted while the one
+               before runs); one at a time, the GPU time plus the gap the
+               order costs (the wake-up after the picture before's end and
+               the submit) and no more */
             const double most = dev->one ? 1000.0 / (g + WAKE_MS + SUBMIT_MS) : 1000.0 / g;
-            printf("%s, G %.0f ms: %.1f presents a second (required %.1f), on the GPU at most %u; "
-                   "clause%s\n",
-                   dev->tag, g, o.fps, 0.9 * most, o.inFlight, o.clause);
+            printf("%s, G %.0f ms: %.1f presents a second (the order's rate %.1f), on the GPU at "
+                   "most %u; clause%s\n",
+                   dev->tag, g, o.fps, most, o.inFlight, o.clause);
             CHECK(o.presents == JOBS, "%s G %.0f: %u presents", dev->tag, g, o.presents);
-            CHECK(o.fps >= 0.9 * most, "%s G %.0f: %.1f a second, required %.1f", dev->tag, g,
-                  o.fps, 0.9 * most);
+            CHECK(o.fps >= 0.99 * most, "%s G %.0f: %.1f a second, required %.1f", dev->tag, g,
+                  o.fps, 0.99 * most);
+            /* one at a time costs its gap, no less (it states the cost): a
+               queue on Arm would pass 1000 / (G + gap) */
+            CHECK(!dev->one || o.fps <= 1.01 * most, "%s G %.0f: %.1f a second, at most %.1f",
+                  dev->tag, g, o.fps, 1.01 * most);
             CHECK(o.block.hands == JOBS && o.block.handUnknown == 0, "%s G %.0f: %u hand-overs",
                   dev->tag, g, o.block.hands);
             if (dev->one) {
@@ -500,14 +530,24 @@ static void testOriginal(void)
         for (size_t i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
             const double g = k_g[i];
             const Out o = run(g, true);
+            /* one at a time with the GPU's end first: G plus the submit,
+               the wake-up after its own end and the present call, exactly
+               (at most 1 % over); the ahead order: the GPU's own pace,
+               1000 / G (the next picture submitted while the one before
+               runs) */
             const double most =
-                dev->one ? 1000.0 / (g + WAKE_MS + SUBMIT_MS + CALL_MS) : 1000.0 / (g + WAKE_MS);
-            printf("%s, Original, G %.0f ms: %.1f presents a second (required %.1f), on the GPU at "
-                   "most %u, %llu jobs submitted ahead\n",
-                   dev->tag, g, o.fps, 0.9 * most, o.inFlight, (unsigned long long)o.ahead.submits);
+                dev->one ? 1000.0 / (g + WAKE_MS + SUBMIT_MS + CALL_MS) : 1000.0 / g;
+            const double bar = 0.99;
+            printf(
+                "%s, Original, G %.0f ms: %.1f presents a second (the order's rate %.1f), on the "
+                "GPU at most %u, %llu jobs submitted ahead\n",
+                dev->tag, g, o.fps, most, o.inFlight, (unsigned long long)o.ahead.submits);
             CHECK(o.presents == JOBS, "%s G %.0f: %u presents", dev->tag, g, o.presents);
-            CHECK(o.fps >= 0.9 * most, "%s Original G %.0f: %.1f a second, required %.1f", dev->tag,
-                  g, o.fps, 0.9 * most);
+            CHECK(o.fps >= bar * most, "%s Original G %.0f: %.1f a second, required %.1f", dev->tag,
+                  g, o.fps, bar * most);
+            CHECK(!dev->one || o.fps <= 1.01 * most,
+                  "%s Original G %.0f: %.1f a second, at most %.1f", dev->tag, g, o.fps,
+                  1.01 * most);
             if (dev->one) {
                 CHECK(o.ahead.off == RD_AHEAD_OFF_ONE && o.ahead.submits == 0 && o.inFlight == 1u,
                       "%s Original G %.0f: off %d, %llu ahead, %u on the GPU", dev->tag, g,
@@ -555,6 +595,7 @@ static void presentAloneCase(const char *tag, bool mailbox, bool wantAlone)
     s_mailbox = mailbox;
     s_original = false;
     s_release = 0;
+    s_allPosted = true; /* no rate here: the waiter does not wait for a next post */
     t_render = true;
     CHECK(rd__submit_thread_start(NULL, NULL), "the thread started");
     rd__submit_test_gpu(&k_blocking);
@@ -598,6 +639,62 @@ static void testPresentAlone(void)
     rd__submit_test_one_at_a_time(-1);
 }
 
+/* the game's step at Frame rate Original while a present call runs (the
+   gate, rd_thread.c rd__thread_picture_busy: with the submit thread busy, a
+   job alone in its GPU wait or its present call is not busy, else the
+   frame is skipped; its last two lines here on the real flags).  The Mali,
+   the GPU's end first, G 38 ms over a 33.4 ms tick: job 0 is in its present
+   call when job 1 is posted behind it.  The next frame's gate then reads
+   busy (present-alone cleared by the post) and the step goes on at once,
+   the game at its tick's rate; read as not busy, the frame's hand-over
+   would drain the submit thread inside the step (job 1's whole GPU wait:
+   REVIEW-final L1) and the game's step would run 38 ms */
+static void testGateStep(void)
+{
+    const double tickMs = 2.0 * 16.683333;
+    deviceStart(&k_devs[0]);
+    rd__submit_test_gpu_first(2);
+    clockReset(38.0);
+    s_mailbox = true;
+    s_original = true;
+    s_release = 0;
+    s_allPosted = true; /* no rate here: the waiter does not wait for a next post */
+    t_render = true;
+    CHECK(rd__submit_thread_start(NULL, NULL), "gate: the thread started");
+    rd__submit_test_gpu(&k_blocking);
+    post(0);
+    ico_mutex_lock(s_m);
+    while (!s_inCall) {
+        ico_cond_wait(s_pc, s_m);
+    }
+    ico_mutex_unlock(s_m);
+    s_slot = 1;
+    CHECK(rd__submit_defer((RhiCommandList){2}, (RhiCommandList){0}, true), "gate: picture 1 kept");
+    rd__submit_post_pending();
+    /* the next frame's gate, then the call ends; the step's own time is
+       the drain it makes (none where the gate skips: the step goes on at
+       once; read from the drain, as the threads share one clock) */
+    const bool busy = rd_thread_submit_unfinished() && !rd_thread_submit_gpu_wait_alone() &&
+                      !rd_thread_submit_present_alone();
+    ico_mutex_lock(s_m);
+    s_release = 1;
+    ico_cond_broadcast(s_pc);
+    ico_mutex_unlock(s_m);
+    const double stepMs = busy ? 0.0 : (double)rd_thread_submit_drain() / 1e6;
+    const double stepRate = 1000.0 / (stepMs > tickMs ? stepMs : tickMs);
+    printf("gate: the game's step %.1f ms while a present call ran with a job behind it: %.1f "
+           "steps a second (the tick's %.1f)\n",
+           stepMs, stepRate, 1000.0 / tickMs);
+    CHECK(stepRate >= 0.99 * 1000.0 / tickMs, "gate: the game's step rate %.1f, required %.1f",
+          stepRate, 0.99 * 1000.0 / tickMs);
+    (void)rd_thread_submit_drain();
+    rd__submit_test_gpu(NULL);
+    rd__submit_thread_stop();
+    rd__submit_test_gpu_first(-1);
+    t_render = false;
+    s_original = false;
+}
+
 /* a backend that cannot tell (the fence sync): every hand-over not known,
    no wait counted, the pictures still presented at the GPU's pace */
 static void testNotKnown(void)
@@ -606,7 +703,17 @@ static void testNotKnown(void)
     s_fenceSync = true;
     const Out o = run(17.0, false);
     s_fenceSync = false;
-    printf("the fence sync on the Mali-G52: clause%s\n", o.clause);
+    printf("the fence sync on the Mali-G52: clause%s, %.1f presents a second\n", o.clause, o.fps);
+    /* the rule not in force there, said so; the order as before it: queued
+       at the GPU's pace */
+    CHECK(lineWith("one picture on the GPU at a time not in force (the device table's row "
+                   "arm-android",
+                   "cannot read the GPU's progress") != NULL &&
+              lineWith("one picture on the GPU at a time (the device table", NULL) == NULL,
+          "fence sync: the start line says the rule is not in force");
+    CHECK(o.fps >= 0.99 * 1000.0 / 17.0 && o.inFlight == 2u,
+          "fence sync: %.1f a second, required %.1f, %u on the GPU", o.fps, 0.99 * 1000.0 / 17.0,
+          o.inFlight);
     CHECK(o.block.handUnknown == JOBS - 1u && o.block.handWaits == 0 && o.presents == JOBS,
           "not known %u, waits %u, presents %u", o.block.handUnknown, o.block.handWaits,
           o.presents);
@@ -643,6 +750,7 @@ int main(void)
     testPresentAlone();
     testNotKnown();
     testWaitNotMade();
+    testGateStep();
     if (s_fail) {
         printf("rd_submit_order_test: %d failures\n", s_fail);
         return 1;

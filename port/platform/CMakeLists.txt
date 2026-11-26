@@ -695,6 +695,15 @@ if(ICO_RUN_TESTS)
                  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
 endif()
+# pic_log_race: the ring read while a writer thread laps it (CPU only, no
+# sleep, bounded): every printed row's fields its own, some rows left out
+add_executable(pic_log_race_test test/pic_log_race_test.c pic_log.c)
+target_include_directories(pic_log_race_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(pic_log_race_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(pic_log_race_test PRIVATE ico_thread)
+if(ICO_RUN_TESTS)
+    add_test(NAME pic_log_race COMMAND pic_log_race_test)
+endif()
 
 # power_read_test: the battery for the log (power_read.h, issue 179): the
 # sysfs numbers and words, the Java side's four ints, a block's currents,

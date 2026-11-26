@@ -1255,12 +1255,13 @@ def explain_pictures(rows):
 # the game thread's 10 s line's submit part (rd_submit_queue.c rd__sq_hand_text)
 R_HANDS = re.compile(r"the pictures on the GPU at each hand-over to it: 0 in (\d+), 1 in (\d+), "
                      r"2 in (\d+); (\d+) waited for the picture before's GPU end first, "
-                     r"([\d.]+) ms on average")
+                     r"([\d.]+) ms on average(?:; (\d+) not known)?")
 
 
 def hand_counts(text):
-    """the 10 s lines' hand-overs to the GPU summed: blocks, [0, 1, 2], waits, wait ms"""
-    blocks, on, waits, wait_ms = 0, [0, 0, 0], 0, 0.0
+    """the 10 s lines' hand-overs to the GPU summed: blocks, [0, 1, 2, not known], waits,
+    wait ms (not known: a read of the pictures before the backend could not answer)"""
+    blocks, on, waits, wait_ms = 0, [0, 0, 0, 0], 0, 0.0
     for line in text.splitlines():
         if not line.startswith("window: game thread: "):
             continue
@@ -1270,6 +1271,7 @@ def hand_counts(text):
         blocks += 1
         for i in range(3):
             on[i] += int(m.group(i + 1))
+        on[3] += int(m.group(6) or 0)
         w = int(m.group(4))
         waits += w
         wait_ms += w * float(m.group(5))
@@ -1288,12 +1290,14 @@ def section_pictures(r, logs):
             out.append("%s: not found: no hand-over counts in the 10 s lines (`the pictures on "
                        "the GPU at each hand-over to it`)" % lg.name)
             continue
-        n = sum(on)
+        n = sum(on[:3])
         out.append("%s: the 10 s lines' hand-overs to the GPU (%d blocks): 0 in %d, 1 in %d, 2 in "
                    "%d; two or more in flight (1 or 2 before it) in %d of %d; %d waited for the "
                    "picture before's GPU end first, %s ms on average" % (
                        lg.name, blocks, on[0], on[1], on[2], on[1] + on[2], n, waits,
-                       f1(wait_ms / waits) if waits else "-"))
+                       f1(wait_ms / waits) if waits else "-") +
+                   ("; %d not known (a read the backend could not answer: not in the %d)" % (
+                       on[3], n) if on[3] else ""))
     names = [n for n in sorted(r.files) if n == "pictures.txt" or
              r.files[n].startswith(PIC_HEAD)]
     if not names:
@@ -1349,7 +1353,8 @@ def section_pictures(r, logs):
                        ", ".join("%s in %d" % (k, on[k]) for k in sorted(
                            (k for k in on if k != "-"), key=lambda k: fnum(k) or 0)) or "none",
                        two, known) +
-                   ("; not measured in %d (no submit thread)" % on["-"] if "-" in on else ""))
+                   ("; not measured in %d (no submit thread, a read the backend could not answer, "
+                    "or not a picture)" % on["-"] if "-" in on else ""))
         # the holds
         rules = {}
         for x in held:

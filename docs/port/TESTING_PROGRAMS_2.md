@@ -302,6 +302,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `report_test.c`, its per-picture case (`report`): with the table's reader set
   (`ico_report_set_pictures`) the report holds `pictures.txt` byte for byte, read one line a call
   until the reader's end; with none set the next report has no such entry.
+- `pic_log_race_test.c` (`pic_log_race`): the per-picture ring read while a writer thread laps it
+  (`port/platform/pic_log.h`: one writer, readers taking each row by its sequence number): the
+  table formatted 200 times beside the writer, every printed row's frame, triangles, draws, CPU and
+  GPU times those of its replay number (a row torn between two writes fails), some rows printed and
+  some left out and counted; no sleep, the writer stopped by the reader or after 400 million rows.
+  A reader without its recheck and a writer without its "being written" mark both fail it.
 - `pic_log_test.c` (`pic_log`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)): the
   ring past its 8192 rows (the newest kept, oldest first, the header's counts, the end line), a
   row being written left out and counted, a picture's and a held row's lines word for word with
@@ -527,11 +533,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. The step rule's
   pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
   step by step that the frame planned whole passes, the trace's and the 10 s line's words.
-  Mutations of `pace_timer_next` it catches: a new frame's wait dropped (56 failures), the idle ask
-  dropped (50), the gap's end past the deadline (6), the further rule dropped (the model did not
-  end within minutes here); the model's pending state off (60). Not caught here: the present
-  allowance and the late skip dropped (no cell reaches them; `pace_policy` and `pace_loop` hold
-  their cells).
+  Two cells reach the decisions the others do not: a 50 ms closing step every other frame (the
+  late skip: the game's 29.97 frames a second and no lag dropped, at Frame rate 60 and uncapped, G
+  9 and 20 ms) and a 25 ms one every other frame at Frame rate 60 with a 30 ms GPU (the present
+  allowance: at most 1 % of the steps late, none a period late). Mutations of `pace_timer_next` it
+  catches: a new frame's wait dropped (56 failures), the idle ask dropped (50), the gap's end past
+  the deadline (6), the further rule dropped (the model did not end within minutes here), the late
+  skip dropped (8), the allowance dropped (1); the model's pending state off (60).
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
   at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
   known`, its words after the others'), the waits and their mean, the 10 s clause word for word,
@@ -540,18 +548,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   GPU at a time"): the real `rd_submit_thread.c` and `rd_submit_queue.c` on their own thread, the
   RHI calls the test's (a GPU that runs submissions one after another for G ms on a clock moved only
   by the threads' costs: a submit 0.7 ms, a wake-up 0.2 ms, a present call 0.1 ms, and the GPU ends
-  waited for), the device the table's evaluation of a logged identity. At G 9, 17, 20, 38 and 54 ms,
-  200 pictures each: the Mali-G52 MC2 on Android one at a time, at least `0.9 x 1000 / (G + 0.9)`
-  presents a second, the clause `0 in 200, 1 in 0, 2 in 0; 199 waited`, one picture on the GPU,
-  its start line; the owner's PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX
-  3090 (all marked tile-based in the faked limits) in the order before the rule: at least `0.9 x
-  1000 / G`, no hand-over wait and no backend wait call, `1 in 199`, two on the GPU, no line of the
-  rule. Frame rate Original with the verdict on (the Android three): the ahead order held off on the
-  Mali (`RD_AHEAD_OFF_ONE`, its words, no job submitted ahead, one on the GPU), running on the
-  others (each job submitted ahead, two on the GPU). A present call that blocks: present-alone 1 on
-  the Mali under mailbox, 0 under FIFO, 0 on the PowerVR, both overridden by
-  `rd__submit_test_one_at_a_time`, and 0 once a job is posted behind it. A backend that cannot tell
-  (reads -1, `RHI_WAIT_NONE`): `199 not known`, no wait; one that makes no wait: none counted.
+  waited for; the ahead order's waiter waits for the next picture's submit, as on a device), the
+  device the table's evaluation of a logged identity. Rate cells at G 9, 17, 20, 38 and 54 ms, 200
+  pictures each, each bar what the order reaches on this clock: the Mali-G52 MC2 on Android one at
+  a time, between 0.99 and 1.01 of `1000 / (G + 0.9)` (the order's cost stated); the owner's
+  PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX 3090 (all marked tile-based in
+  the faked limits) in the order before the rule, at least 0.99 of `1000 / G`. Frame rate Original
+  with the verdict on (the Android three): the Mali between 0.99 and 1.01 of `1000 / (G + 1.0)` (the
+  ahead order held off, `RD_AHEAD_OFF_ONE`), the others at least 0.99 of `1000 / G` (the ahead
+  order running). The game's step at Original while a present call runs with a job posted behind
+  it: the gate reads busy and the step goes on at the tick's rate (a stale present-alone would
+  drain the next job's 38 ms GPU wait inside the step). Beside the rates, the counts: the clause
+  `0 in 200, 1 in 0, 2 in 0; 199 waited` on the Mali, `1 in 199` and no wait elsewhere, the
+  pictures on the GPU, the start lines, present-alone under mailbox and FIFO. A backend that cannot
+  tell (reads -1, `RHI_WAIT_NONE`): the rule said not in force at the start, the order and rate as
+  before it, `199 not known`; one that makes no wait: none counted. Of the review's eight mutations
+  of `rd_submit_thread.c`, six fail a rate cell (the rule on every device: 30; its wait on every
+  device: 20; the rule off on Arm: 10; present-alone not cleared: the step's rate; the ahead order
+  not held off: 5; a wait on the picture two before: 5); the two that change only a count (waited
+  counted whatever the wait returns; the count taken before the wait) fail the clause's cells.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block
