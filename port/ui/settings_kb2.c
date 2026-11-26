@@ -196,10 +196,11 @@ int ui__kb2_assign(IcoBindings *b, int target, int kind, int code)
         return ico_kb2_assign(b, target & 0xFF, kind, code);
     }
     r = ico_bindings_assign(b, target, kind, code);
-    if (r == 0 && b->keyboard_p2 && kind == ICO_SRC_KEY && (n = ico_kb2_release(b, code)) > 0) {
+    if (r == 0 && kind == ICO_SRC_KEY && (n = ico_kb2_release(b, code)) > 0) {
         /* one key, one player: a key of Yorda's taken for Ico leaves her
-           rows, or it would be masked from him and his row would show a
-           key that does nothing */
+           rows, whatever the switch says (taken with it Off and kept, it
+           would be masked from him once the switch is On again, and his
+           row would show a key that does nothing) */
         fprintf(stderr, "settings: remap controls: %s taken for Ico, off Yorda's keys (%d)\n",
                 ico_key_name(code), n);
     }

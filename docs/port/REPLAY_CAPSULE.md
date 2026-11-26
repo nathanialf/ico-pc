@@ -126,7 +126,12 @@ player asking, and a phone writes them in play. A 13 MB state each time is the c
 removes.
 
 After a crash, a hang or a lost graphics device, the crash report has the manifest and the inputs
-but no state. Its `status.txt` says that the state was not saved and why.
+but no state. Its `status.txt` says that the state was not saved and why. A report always
+describes the anchor whose files it names (`IcoCapsuleSlot` in `capsule.h`): while a newer
+anchor's copy goes into the held buffers, the anchor before stays the one described, with its own
+set, cause, stage and tick, and its state reads `not saved: a newer anchor's copy was going into
+its memory when this report was made` (or `... its memory went to a newer anchor's copy, which
+failed` after a failed copy); the report moves to the new set only once the copy is done.
 
 ## The files
 

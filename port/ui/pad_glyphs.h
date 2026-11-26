@@ -171,6 +171,25 @@ int pad_glyphs_raster_size(int style, int glyph, int pixelH, int *w, int *h);
    0, or -1 as pad_glyphs_raster_size or when the outline is over the
    reader's bounds. */
 int pad_glyphs_raster(int style, int glyph, int pixelH, uint8_t *rgba, int stride);
+
+/* The atlas of style at lettering height h as the menus' texture holds it
+   (pad_glyphs_texture uploads exactly this): the texture's size, its texels
+   (calloc'd, the caller frees rgba; NULL when -1), each piece's cell and
+   ink (a piece not in it: all 0, so the caller draws its word).  1, 0 when
+   one of the eight did not rasterise (the set falls back to the disc's
+   pictures), -1 when one of the eight has no size at h or memory ran out.
+   A stick press that does not rasterise is left out alone. */
+typedef struct PadGlyphsAtlasCpu {
+    int texW, texH;
+    uint8_t *rgba;
+    int cellX[PAD_GLYPHS_PIECES], cellY[PAD_GLYPHS_PIECES];
+    float inkW[PAD_GLYPHS_PIECES], inkH[PAD_GLYPHS_PIECES];
+} PadGlyphsAtlasCpu;
+
+int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *out);
+/* Tests only (no setting): pad_glyphs_atlas_cpu treats piece glyph's
+   raster as failed (-1: none). */
+void pad_glyphs__test_fail_raster(int glyph);
 /* The ink box of piece (style, glyph) in its file's user units from the
    viewBox's top left corner: box = x0, y0, x1, y1.  1, or 0 as
    pad_glyphs_raster_size's -1. */

@@ -19,6 +19,8 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_unused.h`, `settings_unused.c` | Settings > Extras > Unused content's host: whether each row and the link show, Cross's open ([Extras > Unused content](#extras--unused-content)) |
 | `port/ui/settings_pads.h`, `settings_pads.c` | Controls > Button pictures: the row's value and stepping, and the set in force once a frame ([The setting](#the-setting)) |
 | `port/ui/settings_kb2.h`, `settings_kb2.c` | Remap controls with Keyboard for player 2 on: the Player row and Yorda's keys ([Remap controls](#remap-controls)) |
+| `port/ui/settings_remap.h`, `settings_remap.c` | Remap controls' capture (`ui_remap_capture_start`, `ui_remap_capture_step`) and its rows' texts (a target's name, a device's sources) |
+| `port/ui/settings_wrap.h`, `settings_wrap.c` | a menu note broken into lines (`ui__settings_wrap_text`: notes, popups, status lines) |
 | `port/ui/settings_step.h`, `settings_step.c` | holding Left or Right on the value rows (the tracker and the rows that repeat), L1/R1 on the Picture colour rows, the colour rows' field and step |
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
 | `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and F6's latch (`settings.c` builds, opens, leaves and ticks the page) |
@@ -1118,8 +1120,10 @@ ink's texel rectangle, the aspect, for a lettering height); for tests and tools,
 `pad_glyphs_raster_size`, `pad_glyphs_raster` (a piece into the caller's RGBA buffer, the atlas
 cell's texels exactly), `pad_glyphs_ink_box` (the ink box in the file's units),
 `pad_glyphs_piece_valid`, `pad_glyphs_piece_error`,
-`pad_glyphs_test_source` (a piece read from given text instead of its file) and
-`pad_glyphs_atlas_count`. Without `ICO_RD` no texture is made (`pad_glyphs_texture` returns 0).
+`pad_glyphs_test_source` (a piece read from given text instead of its file),
+`pad_glyphs_atlas_cpu` (the atlas's texels, cells and ink exactly as the texture holds them; the
+upload is the only part left to `ICO_RD`), `pad_glyphs__test_fail_raster` (a piece's raster taken
+as failed) and `pad_glyphs_atlas_count`. Without `ICO_RD` no texture is made (`pad_glyphs_texture` returns 0).
 
 ### The setting
 
@@ -1263,7 +1267,7 @@ the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or 
 changes the view (its status line says so; `settings: remap controls: Yorda's keys` is logged).
 Each entry to the page opens on Ico's view (the `first` branch of the page step in `settings.c`
 calls `ui__kb2_set_yorda(0)`), so a page left on Yorda's view does not reopen there. A key
-captured for one of Ico's rows with the switch on is taken off Yorda's rows (`ui__kb2_assign`,
+captured for one of Ico's rows is taken off Yorda's rows (the switch on or off) (`ui__kb2_assign`,
 [INPUT.md](INPUT.md#the-keyboard-for-player-2)).
 Ico's view is the page as before, one item lower. Yorda's view lists her rows (`ico_kb2_rows`: Left
 stick Up, Down, Left, Right, Walk, Cross, Circle, Triangle, Square, R1), her keys in the Keyboard
@@ -1962,7 +1966,7 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   page's Player row and Yorda's keys ([Remap controls](#remap-controls)): the row from the title
   and the pause menu, the page off and on, her capture (keys only), one key one row, Square, Reset,
   what Back writes and reads back, the page left on her view opening again on Ico's, a key of hers
-  captured for Ico leaving her rows with the switch on and kept with it off; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
+  captured for Ico leaving her rows with the switch on or off; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
 - `settings_backup` (`test/settings_backup_test.c`): Extras' backup rows over a fake host
   ([Extras > Back up your data and Restore from a backup](#extras--back-up-your-data-and-restore-from-a-backup)).
 - `settings_render` (`test/settings_photo_test.c` with `SETTINGS_RENDER`): every screen through rd

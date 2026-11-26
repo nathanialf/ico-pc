@@ -717,6 +717,45 @@ static void testBroken(void)
 /* every valid piece at the atlases' heights, the stick presses at every
    height up to the largest (an abort in the rasteriser ends the program:
    the failure is the ctest's) */
+/* The atlas the menus upload (pad_glyphs_atlas_cpu): with Xbox's set at
+   48 rows all ten pieces have ink and pixels; an L3 raster that fails
+   leaves L3 out alone (no ink, its cell's texels clear) and keeps the eight
+   and R3; a Cross raster that fails drops the atlas. */
+static void testAtlasCpu(void)
+{
+    PadGlyphsAtlasCpu a;
+    int x, y, inked = 0;
+
+    CHECK(pad_glyphs_atlas_cpu(ICO_PAD_GLYPHS_XBOX, 48, &a) == 1 && a.rgba != NULL, "atlas 48");
+    for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
+        CHECK(a.inkW[g] > 0.0f && a.inkH[g] > 0.0f, "atlas 48: piece %d has ink", g);
+    }
+    const int lx = a.cellX[L3], ly = a.cellY[L3], lw = (int)a.inkW[L3], lh = (int)a.inkH[L3];
+    for (y = 0; y < lh; y++) {
+        for (x = 0; x < lw; x++) {
+            inked += a.rgba[((size_t)(ly + y) * (size_t)a.texW + (size_t)(lx + x)) * 4 + 3] != 0;
+        }
+    }
+    CHECK(inked > 0, "atlas 48: L3's cell drawn");
+    free(a.rgba);
+    pad_glyphs__test_fail_raster(L3);
+    CHECK(pad_glyphs_atlas_cpu(ICO_PAD_GLYPHS_XBOX, 48, &a) == 1, "L3 failed: the atlas kept");
+    CHECK(a.inkW[L3] == 0.0f && a.inkH[L3] == 0.0f, "L3 failed: no ink, its word");
+    CHECK(a.inkW[CROSS] > 0.0f && a.inkW[R2] > 0.0f && a.inkW[R3] > 0.0f, "the others kept");
+    inked = 0;
+    for (y = 0; y < lh; y++) {
+        for (x = 0; x < lw; x++) {
+            inked += a.rgba[((size_t)(ly + y) * (size_t)a.texW + (size_t)(lx + x)) * 4 + 3] != 0;
+        }
+    }
+    CHECK(inked == 0, "L3 failed: its cell clear");
+    free(a.rgba);
+    pad_glyphs__test_fail_raster(CROSS);
+    CHECK(pad_glyphs_atlas_cpu(ICO_PAD_GLYPHS_XBOX, 48, &a) == 0, "Cross failed: no atlas");
+    free(a.rgba);
+    pad_glyphs__test_fail_raster(-1);
+}
+
 static void testEveryHeight(void)
 {
     static const int kBuckets[9] = {16, 24, 32, 48, 64, 96, 128, 192, 256};
@@ -808,6 +847,7 @@ int main(void)
     testBroken();
     testSticks();
     testEveryHeight();
+    testAtlasCpu();
     for (int s = ICO_PAD_GLYPHS_XBOX; s < ICO_PAD_GLYPHS_COUNT; s++) {
         CHECK(pad_glyphs_set_complete(s) == 1, "%s complete at the end", pad_glyphs_style_name(s));
     }

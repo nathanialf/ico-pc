@@ -25,6 +25,8 @@
  *   signals   the handler in front of a stand-in for SDL's
  *   populate  a file mapped from a folder noted (one range, its bytes), one
  *             outside it not; the helper thread's result; the line
+ *   at_fault  the handler's lookup by the start's table (the Deck's maps)
+ *             after the quit, with this process's maps holding nothing there
  *   children  a child maps a file of a folder noted at its start, latches a
  *             quit, writes the clean end as the window's close does, cuts
  *             the file and reads its page from an atexit handler: status 0,
@@ -445,6 +447,26 @@ static void populate_cases(const char *base)
     remove(in);
     remove(out);
     rmdir(dir);
+}
+
+/* The handler's own lookup (ico_exit_bus_at_fault) after the mount went:
+   the start's table (the Deck's maps, noted as ico_exit_bus_note notes
+   them) still names the Deck's address once the quit is latched, though
+   this process's maps hold nothing there now, so the handler reads no maps
+   at the fault (a lookup by the maps of the fault's time, the old rule,
+   finds nothing: classify_cases).  The table and the latch stay for this
+   process; the children run in their own. */
+static void at_fault_after_detach(void)
+{
+    static const char dir[] = "/tmp/.mount_ico-pcAbCd"; /* test-paths: ok (a maps fixture's text) */
+    char line[640];
+    CHECK(ico_exit_bus__note_maps(kMaps, sizeof kMaps - 1, dir) == 5);
+    CHECK(!ico_exit_bus_at_fault(1, (uintptr_t)0x7fbaa7bb02c0ull, line, sizeof line));
+    ico_exit_quit_latch(ICO_EXIT_QUIT_EVENT);
+    CHECK(ico_exit_bus_at_fault(1, (uintptr_t)0x7fbaa7bb02c0ull, line, sizeof line) &&
+          strstr(line, "at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0") != NULL);
+    CHECK(!ico_exit_bus_at_fault(0, (uintptr_t)0x7fbaa7bb02c0ull, line, sizeof line));
+    CHECK(!ico_exit_bus_at_fault(1, (uintptr_t)0x7fbab0000100ull, line, sizeof line));
 }
 
 /* --- children ------------------------------------------------------------------------- */
@@ -914,6 +936,7 @@ int main(int argc, char **argv)
         const char *base = argc > 1 ? argv[1] : ".";
         signal_cases();
         populate_cases(base);
+        at_fault_after_detach();
         child_cases(argv[0], base);
     }
 #else

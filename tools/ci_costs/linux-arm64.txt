@@ -288,7 +288,7 @@ options_kor 0.16
 options_ntsc 0.10
 pace_loop 0.69
 pace_policy 0.01
-pace_rate 0.49  # estimate: 0.69 s local (PERF2, the gcc build at -O2) x 0.71, pace_loop's ratio
+pace_rate 0.73  # estimate: 1.03 s local (FIXPACE round 2, the gcc build at -O2) x 0.71, pace_loop's ratio
 package_textures 1.18
 pad_glyphs 1.80  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
@@ -299,6 +299,7 @@ perf_hint 0.05
 perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.66
 photo 0.02
 pic_log 0.06  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
+pic_log_race 0.05  # estimate: two threads over the ring, 0.05 s here (0.1 s under ASan; not run on CI yet)
 pic_log_read 0.30  # estimate: pic_log_test and python over its table three times, 0.23 s here (not run on CI yet)
 pin_release 0.00
 pipe_resume 0.00

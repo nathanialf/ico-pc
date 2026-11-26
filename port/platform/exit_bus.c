@@ -457,6 +457,12 @@ int ico_exit_bus_note(const char *dir, const char *dir2, unsigned long long *byt
     return (int)s_tableN;
 }
 
+int ico_exit_bus__note_maps(const char *maps, size_t n, const char *dir)
+{
+    s_tableN = exit_bus_table_build(maps, n, dir, NULL, s_table, EXIT_BUS_RANGES, NULL);
+    return (int)s_tableN;
+}
+
 static double now_ms(void)
 {
     struct timespec t;
@@ -821,6 +827,14 @@ void ico_exit_quit_note_menu(void) {}
 void ico_exit_quit_latch(int event)
 {
     (void)event;
+}
+
+int ico_exit_bus__note_maps(const char *maps, size_t n, const char *dir)
+{
+    (void)maps;
+    (void)n;
+    (void)dir;
+    return 0;
 }
 
 int ico_exit_quit_latched(void)

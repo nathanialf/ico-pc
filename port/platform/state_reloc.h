@@ -72,7 +72,8 @@ typedef struct IcoStateSpan {
 /* A word of a fiber's slot given its own value (an arm64 page word resolved
    by where it is held, state_xbuild.h): `off` bytes from the slot's start
    (its control page and its stack lie in it), the word the save holds
-   there and its value here (equal: left as it is, a word nothing reads). */
+   there and its value here (equal: left as it is, a word below the
+   paused stack pointer). */
 typedef struct IcoStatePlace {
     uint64_t off;
     uint64_t old, now;

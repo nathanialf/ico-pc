@@ -16,8 +16,8 @@
  * file's under rules 3 and under rules 1 and 2.  The paused-frame analysis
  * (state_frames.c) against its Python twin on the same functions and the
  * yield chain of a bird thread: each function's frame setup or refusal
- * ("frame"), a register's sources at a call ("sources") and whether a frame
- * word is one nothing reads ("dead").  No build output, no game.
+ * ("frame") and a register's sources at a call ("sources").  No build
+ * output, no game.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -171,8 +171,7 @@ int main(int argc, char **argv)
     char line[512];
     Ent *cur = NULL;
     int rels = 0, writes = 0, carried = 0, i, sites_b = -1, sites_a = -1;
-    int frames = 0, sources = 0, deads = 0, followed = 0, carried_out = 0, aboves = 0, storeds = 0,
-        quiets = 0, tailsl = 0;
+    int frames = 0, sources = 0, followed = 0, carried_out = 0;
 
     if (argc < 2 || (f = fopen(argv[1], "r")) == NULL) {
         fprintf(stderr,
@@ -342,55 +341,6 @@ int main(int argc, char **argv)
             CHECK(ok, "sources %s %s x%s: %d (excluded %u), the Python twin's %s (excluded %s)",
                   t[1], t[2], t[3], ns, ex, t[5], t[4]);
             sources++;
-        } else if (strcmp(t[0], "quiet") == 0 && n == 5) {
-            Ent *x = find(t[1]);
-            IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
-            size_t at = 0;
-            const int q = fn != NULL ? ico_frames_quiet_after(fn, (size_t)hex(t[2]), &at) : -2;
-
-            CHECK(q == (int)hex(t[3]) && (q == 1 || at == (size_t)hex(t[4])),
-                  "quiet %s after %s: %d at %zu, the Python twin's %s at %s", t[1], t[2], q, at,
-                  t[3], t[4]);
-            quiets++;
-        } else if (strcmp(t[0], "stored") == 0 && n == 4) {
-            Ent *x = find(t[1]);
-            const IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
-            const int d = fn != NULL ? ico_frames_slot_stored(fn, (uint32_t)hex(t[2])) : -2;
-
-            CHECK(d == (int)hex(t[3]), "stored %s CFA-0x%s: %d, the Python twin's %s", t[1], t[2],
-                  d, t[3]);
-            storeds++;
-        } else if (strcmp(t[0], "tails") == 0 && n >= 3) {
-            Ent *x = find(t[1]);
-            const IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
-            IcoFrameTail tl[16];
-            const int nt = fn != NULL ? ico_frames_tail_calls(fn, tl, 16) : -2;
-            int ok = nt >= 0 && nt <= 16 && nt == (int)hex(t[2]) && n == 3 + nt;
-
-            for (i = 0; ok && i < nt; i++) {
-                char want[48];
-
-                snprintf(want, sizeof want, "%x:%x:%x", tl[i].at, tl[i].kind, (uint32_t)tl[i].disp);
-                ok = strcmp(want, t[3 + i]) == 0;
-            }
-            CHECK(ok, "tails %s: %d, the Python twin's %s", t[1], nt, t[2]);
-            tailsl++;
-        } else if (strcmp(t[0], "above") == 0 && n == 4) {
-            Ent *x = find(t[1]);
-            IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
-            const int d = fn != NULL ? ico_frames_reads_above(fn, (uint32_t)hex(t[2])) : -2;
-
-            CHECK(d == (int)hex(t[3]), "above %s CFA+0x%s: %d, the Python twin's %s", t[1], t[2], d,
-                  t[3]);
-            aboves++;
-        } else if (strcmp(t[0], "dead") == 0 && n == 4) {
-            Ent *x = find(t[1]);
-            IcoFrameFn *fn = x != NULL ? ent_fn(x) : NULL;
-            const int d = fn != NULL ? ico_frames_slot_dead(fn, (uint32_t)hex(t[2])) : -2;
-
-            CHECK(d == (int)hex(t[3]), "dead %s CFA-0x%s: %d, the Python twin's %s", t[1], t[2], d,
-                  t[3]);
-            deads++;
         } else {
             CHECK(0, "corpus line %s", t[0]);
         }
@@ -428,16 +378,13 @@ int main(int argc, char **argv)
     CHECK(carried >= 600 && carried_out >= 1, "the corpus: %d carry verdicts (%d with a cold part)",
           carried, carried_out);
     /* the frame lines ran: every entry's frame, the bird's and the chain's
-       registers, the chain's frame words */
-    CHECK(frames == s_n && followed >= 20 && sources >= 400 && deads >= 10 && aboves >= 30 &&
-              storeds >= 20 && tailsl >= 20 && quiets >= 40,
-          "the corpus: %d frames (%d followed) of %d functions, %d sources, %d frame words, %d "
-          "words above",
-          frames, followed, s_n, sources, deads, aboves);
+       registers */
+    CHECK(frames == s_n && followed >= 20 && sources >= 400,
+          "the corpus: %d frames (%d followed) of %d functions, %d sources", frames, followed, s_n,
+          sources);
     printf("code_hash_corpus: %d functions under rules 1 to 3, %d relations, %d instructions' "
-           "writes, %d carry verdicts; %d frames (%d followed), %d registers' sources, %d frame "
-           "words\n",
-           s_n, rels, writes, carried, frames, followed, sources, deads);
+           "writes, %d carry verdicts; %d frames (%d followed), %d registers' sources\n",
+           s_n, rels, writes, carried, frames, followed, sources);
     for (i = 0; i < s_n; i++) {
         free(s_ent[i].w);
         free(s_ent[i].uw);

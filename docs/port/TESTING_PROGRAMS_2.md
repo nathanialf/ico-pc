@@ -101,7 +101,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and a stateless manifest's text, with no cost and no replay steps; with the pad recording
   off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
   the symbols record is built and after, new buffers and the held ones; the held buffers (the
-  same buffer and capacity while large enough, a new one for a larger section) (`capsule`).
+  same buffer and capacity while large enough, a new one for a larger section); the anchor a
+  report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
+  before described (its set, cause, stage, tick and its own state words), only a finished copy
+  moves the report to the new set, and a new anchor goes into the set not described (`capsule`).
 - `pad_script_test.c`, its port 1 case (`pad_script`): `p1` lines into their own timeline, port 1
   connected and read through libpad exactly where they say, off at an `off` line and before the
   first, port 0 unchanged, their errors, a script without them leaving port 1 to the live input.
@@ -200,21 +203,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   argument, a tail call, MOV and ADD of 0 copies, a store, LDAR and PRFM that write nothing, an
   unknown word, an overwrite, a return, a jump table) equal the Python twin's. The paused-frame
   analysis (`state_frames.c`, [PLATFORM.md](PLATFORM.md#across-versions) **By where it is
-  held**) against its Python twin (`FrFn`, `fr_sources`, `fr_slot_dead` in
+  held**) against its Python twin (`FrFn`, `fr_sources` in
   `tools/code_hash_a64.py`) on the same entries and the functions of a bird thread's yield
   chain (frame 0's `ico_fiber_yield`, `ico_sched_sleep`, `_ACTWait`, `iosThreadMain`,
   `thread_main`, `_mco_main`, `SleepThread`, and the shrink-wrapped `ico_sched_signal_sema`):
   every entry's frame setup or refusal and its word (`frame`), x19-x28's sources at the bird's
-  eight waits and x19-x28, x0 and x8's at every call of the chain (`sources`), and whether each
-  frame word of the chain that no save slot or record holds is one nothing reads (`dead`); the
-  test asserts it read every entry's frame, at least 400 sources and 10 frame words.
+  eight waits and x19-x28, x0 and x8's at every call of the chain (`sources`); the test asserts
+  it read every entry's frame and at least 400 sources.
 - `state_frames_test.c` (`state_frames`): a paused fiber's frames from its saved bytes
   (`state_frames.c`) on hand-made functions laid out as a bird thread's chain: an entry frame
   with minicoro's dummy return address at the stack's top, a producer with ADRPs into x25 and
   x26 kept across its call, a middle frame that touches neither, frame 0 that saves x25 and
   loads its own. The chain unwinds into four frames at their calls; x26 in the switch's
   registers is frame 0's and the middle's entry value, the producer's ADRP two frames up; x25
-  in frame 0's save slot is the producer's ADRP; frame 0's padding is dead. A tail call that
+  in frame 0's save slot is the producer's ADRP. A tail call that
   leaves no frame (the producer calls a function that branches to frame 0) and two functions of
   one name unwind; a return address after no call, x30 and the return address apart, a frame
   pointer not the frame's, an address in no function, the entry's frame pointer wrong and the
@@ -227,21 +229,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   are refused at their words; a tail call with the frame popped is followed.
   Sources: an ADRP through a MOV with a 64-bit load on the other path, an ADRP through ADD #0
   with a 32-bit write excluded, a 64-bit constant (FOREIGN), a copy of xzr passed over and not
-  counted, an argument, a call's result, the caller's register, an ADD of an offset. Frame words: with sp only compared (`cmp sp, x9`), the words no load reads are
-  dead and the one read back is not; with sp copied into x10 and still there at a call
-  (`ico_fiber_yield`'s shape), none is; the form for leaving a word (`test_form`): NOP, BTI, a B.cond
-  inside, loads and stores through sp inside the frame, a load of the record's x29 and data
-  processing kept; a load above the CFA through sp or x29, a load or store through another
-  register (x1, x10), a read of sp or x29, BL, BLR, a tail call, SVC, MRS, LDXR and an escaped
-  frame refused at their words; the record's x29 loaded (alone or by a pair) and used as a base,
-  and a frame address in x19 or x9 at a call: the frame's address leaves it (nothing dead, not
-  the form); the record's x29 only added to, and a frame address in x9 at a return: dead words
-  kept; a return with x30 written after its reload, with sp not back at the CFA, or with x29
-  not reloaded: outside the form at the RET, and with both reloaded one by one: inside; a setup word storing no
-  save, an access through x29 after its reload, a call with the frame popped and an unreached
-  word refused by the analysis; with the frame's address handed to a call, none is, nor when a
-  PRFM (a claimed, not a sure, write) follows the address's register; a stack argument a
-  function reads above its CFA after its call (`ico_frames_reads_above`) and its neighbours not.
+  counted, an argument, a call's result, the caller's register, an ADD of an offset. The analysis' own refusals: a setup
+  word storing no save, an access through x29 after its reload, a call with the frame popped
+  and an unreached word (a landing pad), each at its word.
 - `state_legacy_test.c`, its later cases (`state_legacy`): a format 2 table kept at rules 2 loads
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
@@ -276,26 +266,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   saving x25), its fiber's control page and stack laid out as minicoro leaves them: in B the two
   ADRPs make two pages, and the word is resolved by where it is held: the switch's saved x26
   (passed through frame 0 and the middle) takes x26's page, frame 0's save slot of x25 takes
-  x25's, frame 0's padding is left; the places, the word marked for the fiber (no translation
+  x25's; the places, the word marked for the fiber (no translation
   there, the bss's address off the fibers) and the two log entries checked. Without the fibers'
-  bytes: refused, wanting them; a 64-bit load on one path, a frame word frame 0 reads, the page
+  bytes: refused, wanting them; a 64-bit load on one path, the page in frame 0's padding (`a stale
+  page word in a stack slot that no rule resolves`, naming the fiber slot and the word), the page
   in d8, the page in the producer's save slot of its caller's x25 (minicoro's start): refused,
   each named; without frame 0's save, the two context slots take the two pages; a 32-bit write
   of x26 on one path is passed over when the heap image's page lies above 4 GB and refuses below
   it (the line says which side ran); a page in the middle frame's outgoing stack argument that
-  frame 0 reads after its wait: refused (the review's false accept); x26 from an ADRP the
+  frame 0 reads after its wait: refused; x26 from an ADRP the
   record names for no page: refused; from one it names only for another page of the fiber:
   passed over; from two named ADRPs that make two pages here: refused; the page a variable's
-  address too, apart here: refused; a state not Android's: not tried; a stale word in the middle
-  frame's outgoing area read by frame 0, by the function frame 0 tail-calls after its wait, or by
-  that function reached through a PLT entry and its GOT word: refused; frame 0 tail-calling by
-  register, or through a PLT entry to an import, or to a function that reads nothing there:
-  refused (a tail call is outside the form); a setup word storing the page with the sp move, a
-  load through x29 after its reload, a call with the frame popped, a later call that reads the
-  word: refused; frame 0 reading the middle frame's word through its own record's x29, through
-  x10 (the stack pointer after minicoro's switch), or through x19 that the middle frame set to
-  its stack pointer: refused, each for its own reason; frame 0 loading its record's x29 and
-  reading nothing through it: left (`test_page_place`). A
+  address too, apart here: refused; a state not Android's: not tried; a setup word storing the
+  page with the sp move, a load through x29 after its reload, a call with the frame popped:
+  refused by the analysis; the middle frame's outgoing word holding the page, whoever reads it
+  or none (the reviews' counter-examples: frame 0, its tail callee or a later call reading it,
+  frame 0 reaching it through its record's x29, through x10 or through x19, frame 0 running past
+  its last word, and the shapes where nothing reads it): refused with the stale-word line (`test_page_place`). A
   function branching to its own `.cold` part with a page in a scratch register: the ADRP is a
   producer; the same branch to another function (a tail call): not; the cold part's own ADRP
   into x19: a producer too (`test_page_cold`). The
@@ -315,6 +302,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `report_test.c`, its per-picture case (`report`): with the table's reader set
   (`ico_report_set_pictures`) the report holds `pictures.txt` byte for byte, read one line a call
   until the reader's end; with none set the next report has no such entry.
+- `pic_log_race_test.c` (`pic_log_race`): the per-picture ring read while a writer thread laps it
+  (`port/platform/pic_log.h`: one writer, readers taking each row by its sequence number): the
+  table formatted 200 times beside the writer, every printed row's frame, triangles, draws, CPU and
+  GPU times those of its replay number (a row torn between two writes fails), some rows printed and
+  some left out and counted; no sleep, the writer stopped by the reader or after 400 million rows.
+  A reader without its recheck and a writer without its "being written" mark both fail it.
 - `pic_log_test.c` (`pic_log`, [REPORT_READING.md](REPORT_READING.md#the-per-picture-table)): the
   ring past its 8192 rows (the newest kept, oldest first, the header's counts, the end line), a
   row being written left out and counted, a picture's and a held row's lines word for word with
@@ -387,7 +380,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   classed as a clean end by the marks, a crash as a crash, neither blocking (a mark is a record).
   On Linux: the quit signals' handler in
   front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
-  bytes, the helper thread's result and line), one outside not; a file without the mark refused,
+  bytes, the helper thread's result and line), one outside not; the handler's own lookup
+  (`ico_exit_bus_at_fault`) after the quit by the start's table noted from the Deck's maps
+  (`ico_exit_bus__note_maps`), which this process's maps do not hold, so it can fail where the
+  detach child is skipped; a file without the mark refused,
   and one with it in a plain folder refused with the FUSE words; each folder check alone (a plain
   folder neither on FUSE nor a mount's root, `/proc` a mount's root and not FUSE); children that note a folder, latch a quit, write the
   window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
@@ -537,11 +533,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. The step rule's
   pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
   step by step that the frame planned whole passes, the trace's and the 10 s line's words.
-  Mutations of `pace_timer_next` it catches: a new frame's wait dropped (56 failures), the idle ask
-  dropped (50), the gap's end past the deadline (6), the further rule dropped (the model did not
-  end within minutes here); the model's pending state off (60). Not caught here: the present
-  allowance and the late skip dropped (no cell reaches them; `pace_policy` and `pace_loop` hold
-  their cells).
+  Two cells reach the decisions the others do not: a 50 ms closing step every other frame (the
+  late skip: the game's 29.97 frames a second and no lag dropped, at Frame rate 60 and uncapped, G
+  9 and 20 ms) and a 25 ms one every other frame at Frame rate 60 with a 30 ms GPU (the present
+  allowance: at most 1 % of the steps late, none a period late). Mutations of `pace_timer_next` it
+  catches: a new frame's wait dropped (56 failures), the idle ask dropped (50), the gap's end past
+  the deadline (6), the further rule dropped (the model did not end within minutes here), the late
+  skip dropped (8), the allowance dropped (1); the model's pending state off (60).
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
   at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
   known`, its words after the others'), the waits and their mean, the 10 s clause word for word,
@@ -550,18 +548,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   GPU at a time"): the real `rd_submit_thread.c` and `rd_submit_queue.c` on their own thread, the
   RHI calls the test's (a GPU that runs submissions one after another for G ms on a clock moved only
   by the threads' costs: a submit 0.7 ms, a wake-up 0.2 ms, a present call 0.1 ms, and the GPU ends
-  waited for), the device the table's evaluation of a logged identity. At G 9, 17, 20, 38 and 54 ms,
-  200 pictures each: the Mali-G52 MC2 on Android one at a time, at least `0.9 x 1000 / (G + 0.9)`
-  presents a second, the clause `0 in 200, 1 in 0, 2 in 0; 199 waited`, one picture on the GPU,
-  its start line; the owner's PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX
-  3090 (all marked tile-based in the faked limits) in the order before the rule: at least `0.9 x
-  1000 / G`, no hand-over wait and no backend wait call, `1 in 199`, two on the GPU, no line of the
-  rule. Frame rate Original with the verdict on (the Android three): the ahead order held off on the
-  Mali (`RD_AHEAD_OFF_ONE`, its words, no job submitted ahead, one on the GPU), running on the
-  others (each job submitted ahead, two on the GPU). A present call that blocks: present-alone 1 on
-  the Mali under mailbox, 0 under FIFO, 0 on the PowerVR, both overridden by
-  `rd__submit_test_one_at_a_time`, and 0 once a job is posted behind it. A backend that cannot tell
-  (reads -1, `RHI_WAIT_NONE`): `199 not known`, no wait; one that makes no wait: none counted.
+  waited for; the ahead order's waiter waits for the next picture's submit, as on a device), the
+  device the table's evaluation of a logged identity. Rate cells at G 9, 17, 20, 38 and 54 ms, 200
+  pictures each, each bar what the order reaches on this clock: the Mali-G52 MC2 on Android one at
+  a time, between 0.99 and 1.01 of `1000 / (G + 0.9)` (the order's cost stated); the owner's
+  PowerVR, an Adreno 740, an Apple M2 Mac through MoltenVK and an RTX 3090 (all marked tile-based in
+  the faked limits) in the order before the rule, at least 0.99 of `1000 / G`. Frame rate Original
+  with the verdict on (the Android three): the Mali between 0.99 and 1.01 of `1000 / (G + 1.0)` (the
+  ahead order held off, `RD_AHEAD_OFF_ONE`), the others at least 0.99 of `1000 / G` (the ahead
+  order running). The game's step at Original while a present call runs with a job posted behind
+  it: the gate reads busy and the step goes on at the tick's rate (a stale present-alone would
+  drain the next job's 38 ms GPU wait inside the step). Beside the rates, the counts: the clause
+  `0 in 200, 1 in 0, 2 in 0; 199 waited` on the Mali, `1 in 199` and no wait elsewhere, the
+  pictures on the GPU, the start lines, present-alone under mailbox and FIFO. A backend that cannot
+  tell (reads -1, `RHI_WAIT_NONE`): the rule said not in force at the start, the order and rate as
+  before it, `199 not known`; one that makes no wait: none counted. Of the review's eight mutations
+  of `rd_submit_thread.c`, six fail a rate cell (the rule on every device: 30; its wait on every
+  device: 20; the rule off on Arm: 10; present-alone not cleared: the step's rate; the ahead order
+  not held off: 5; a wait on the picture two before: 5); the two that change only a count (waited
+  counted whatever the wait returns; the count taken before the wait) fail the clause's cells.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block
@@ -628,7 +633,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in developer mode loaded with it off also marks the run (achievements off) and puts the bound
   Debug-menu switches back; one saved without it marks nothing.
 - `pad_glyphs_test.c`: the button pictures' core (`port/ui/pad_glyphs.c`,
-  [UI.md](UI.md#button-pictures)), CPU only: the 24 embedded files read, each set complete, each
+  [UI.md](UI.md#button-pictures)), CPU only: the 28 embedded files read, each set complete, each
   piece's aspect, fill colour and black stroke present at 96 rows, the alpha never past 0x80; the
   Xbox B at 24 and 96 rows (the fill in its stem, the stroke left of it, the four corners clear,
   the upper hole's middle clear at 96 rows) and A (the fill in its left leg, the stroke's black in
@@ -639,7 +644,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   an open subpath, no viewBox, two paths, a style property, a fill attribute, no closing tag, over
   8192 bytes, over 512 commands) refused through `pad_glyphs_test_source` with a reason, their
   set incomplete and refused as the style in force, a set broken while in force falling back to
-  PlayStation, the files back after (`pad_glyphs`).
+  PlayStation, the files back after; the atlas the menus upload (`pad_glyphs_atlas_cpu`) at 48
+  rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
+  alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
+  range 1 to 256 rows (`pad_glyphs`).
 - `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
   build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
   game's own tag left out) word for word and refused in a buffer too small; the tail copy of a
