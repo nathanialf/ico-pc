@@ -3041,7 +3041,6 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
         {
             const IcoFrame *fr = &pf->fr[i];
             const uint64_t cc = fr->cfa - a;
-            int d;
 
             if (cc == fr->fn->su.rec || cc == fr->fn->su.rec - 8u) {
                 snprintf(why, wn, "it is held in the frame record of %s", fr->name);
@@ -3057,106 +3056,20 @@ static int pl_word(PlCtx *c, uint32_t fib, uint64_t w, uint32_t fl, int have_n, 
                 }
                 continue;
             }
-            d = ico_frames_slot_dead(fr->fn, (uint32_t)cc);
-            if (d < 0) {
-                return -1;
-            }
-            if (d == 0) {
-                snprintf(why, wn,
-                         "it is held at CFA-0x%llx of %s's frame (waiting in its call at +0x%zx), "
-                         "a word it may read (a local or a spill)",
-                         (unsigned long long)cc, fr->name, 4 * fr->call);
-                return 0;
-            }
-            /* A stack word W of frame i may be left as it was only if no
-               code that can run before frame i's function next writes W can
-               read W.  Five reviews found readers an argument by cases
-               missed, so the rule is a form, checked word by word
-               (state_frames.h ico_frames_quiet_after), and everything outside
-               it refuses.  Frames 0 .. i are the code that runs from the
-               resume until frame i returns.  Every way an instruction can
-               reach W, and what refuses it:
-               1. frame i's own code through sp or x29 at a known offset: a
-                  load covering W makes it no dead word (ico_frames_slot_dead,
-                  above, over the whole function);
-               2. through sp or x29 at an offset not known (a register
-                  offset, any other form): `every`, so nothing in that frame
-                  is dead (slot_dead) and that frame has not the form;
-               3. frames 0 .. i-1 through sp or x29: each frame lies below
-                  its caller's sp (ico_frames_unwind: a caller's sp is its
-                  callee's CFA, sp at each paused call is the frame's), and
-                  the form takes an access through sp or x29 only inside the
-                  frame as set at that word;
-               4. x29 not the frame's: the unwinder checks x29 at every
-                  paused call; after the setup x29 is written only by its
-                  reload from the record, and no access through x29 is
-                  reachable from that reload (ICO_FR_FP, ico_frames_fn_init);
-                  sp moves only by immediates, followed on every path
-                  (ICO_FR_SP, ICO_FR_SPJOIN);
-               5. a return into code not seen, or into the caller with
-                  another sp or x29: the form takes a RET only with sp back
-                  at the CFA and x29 and x30 reloaded from the frame record on
-                  the path, the record is never stored over (ICO_FR_SAVEOVER),
-                  and the unwinder checked each record's x29 and return
-                  address, so each frame resumes its caller at its paused
-                  call with the sp and x29 it paused with;
-               6. a frame pointer loaded from a frame record (the caller's,
-                  an address in the frame above): a register loaded from the
-                  record's x29 slot is a frame address, so storing it,
-                  passing it or using it as a base is the frame's escape
-                  (frame_reads), and the form takes no access through it;
-               7. a register holding a frame address across the paused call
-                  (x19-x28 kept by a frame, x0-x18 left by a callee, x10
-                  after minicoro's switch): a frame address in x0-x28 at a
-                  call is the frame's escape (frame_reads), and once resumed
-                  frames 0 .. i touch memory through no register but sp and
-                  x29 (the form);
-               8. a pointer to W read from memory: frame i never lets its
-                  frame's address leave it (slot_dead: no escape anywhere in
-                  the function, before its call too), and frames 0 .. i make
-                  no access through such a pointer once resumed (the form);
-               9. a callee: frames 0 .. i make no call once resumed (the
-                  form refuses BL and BLR); frame 0's callee is minicoro's
-                  switch, which returns into frame 0 reading only its two
-                  context buffers (minicoro.h:1172-1222);
-               10. a tail callee: no branch out of the function, no BR (the
-                  form), and a branch out with the frame set is ICO_FR_OUT;
-               11. code no branch reaches (a C++ landing pad entered by the
-                  unwinder): ICO_FR_UNREACHED;
-               12. the caller, frames i+1 .. and everything they call: they
-                  run only after frame i returns, when W lies below every
-                  live frame's sp.
-               Not checked, assumed: minicoro's switch as read above;
-               AAPCS64's frame layout; that no code reads a stack word below
-               its sp, a dead frame's word or an uninitialised local (C:
-               undefined; the same assumption leaves every word below frame
-               0's sp, above), which covers 12; and that no other thread,
-               fiber or signal handler reads the paused stack (it has no
-               address of W: frame i's never leaves it, and another
-               function's address of frame i is no C object of its own). */
-            {
-                size_t bad = 0, z;
-
-                for (z = 0; z <= i; z++) {
-                    const IcoFrame *fz = &pf->fr[z];
-                    const int q = ico_frames_quiet_after(fz->fn, fz->call, &bad);
-
-                    if (q < 0) {
-                        return -1;
-                    }
-                    if (q == 0) {
-                        snprintf(why, wn,
-                                 "it is held at CFA-0x%llx of %s's frame, and %s, once resumed, "
-                                 "runs a word the form for leaving it does not accept (+0x%zx)",
-                                 (unsigned long long)cc, fr->name, fz->name, 4 * bad);
-                        return 0;
-                    }
-                }
-            }
-            if (pl_push(l, so, w, w) != 0) {
-                return -1;
-            }
-            (*left)++;
+            /* Any other word of a frame (a local, a spill, padding, an
+               outgoing argument) is refused, whatever reads it.  Six reviews
+               in a row broke an argument that such a word is read by no one,
+               and on every release here no word was ever left by it (frame
+               0 of every fiber, ico_fiber_yield, never had the form), so no
+               argument about readers is made: what is left is only what
+               needs none, a word below frame 0's sp (above), and every
+               other place is a save slot or a context slot, which is set. */
+            snprintf(
+                why, wn,
+                "a stale page word in a stack slot that no rule resolves: fiber slot %u, "
+                "stack offset 0x%llx, CFA-0x%llx of %s's frame (waiting in its call at +0x%zx)",
+                fib - 1u, (unsigned long long)so, (unsigned long long)cc, fr->name, 4 * fr->call);
+            return 0;
         }
     }
     if (l->n == 0) {

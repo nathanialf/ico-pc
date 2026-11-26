@@ -2590,7 +2590,7 @@ static void xb_log_extra(const IcoXbVerdict *v)
     if (v->page_placed > 0) {
         fprintf(stderr,
                 "state: %u page words taken by where they are held: %u places, %u of them left as "
-                "they were (below the stack pointer, or a frame word nothing reads)\n",
+                "they were (below the stack pointer)\n",
                 v->page_placed, v->places, v->places_left);
     }
     for (i = 0; i < v->place_refused && i < ICO_XB_PAGE_LOG; i++) {

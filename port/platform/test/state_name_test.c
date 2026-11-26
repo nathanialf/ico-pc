@@ -2488,6 +2488,7 @@ enum {
     PF_TAILOK,     /* ... through a PLT entry to f_ok, which reads nothing there: left */
     PF_TAILBR,     /* ... by register (br x16) */
     PF_TAILIMP,    /* ... through a PLT entry to an import outside this program */
+    PF_BELOW,      /* a stale copy below frame 0's sp (no frame's): left */
     PF_SETUPST,
     PF_SETUPCTL,
     PF_FPREAD,
@@ -2496,7 +2497,8 @@ enum {
     PF_FPWALK,   /* f_y0, once resumed, reads f_mid's word through its record's x29 */
     PF_FPWALK19, /* f_mid keeps its frame's address in x19; f_y0 reads through it */
     PF_X10,      /* f_y0 reads f_mid's word through x10 (sp after minicoro's switch) */
-    PF_FPCTL,    /* f_y0 loads its record's x29 and reads nothing through it: left */
+    PF_FPCTL,    /* f_y0 loads its record's x29 and reads nothing through it */
+    PF_FALL,     /* f_y0 runs past its last word into f_k, which reads it */
     PF_KINDS
 };
 
@@ -2600,6 +2602,11 @@ static void pf_code(Pg *g, uint64_t base, int kind)
             c[8] = 0xA8C27BFDu;                    /* ldp x29, x30, [sp], #0x20 */
             c[9] = 0xD65F03C0u;
             n = 10;
+        }
+        if (kind == PF_FALL) {
+            c[5] = 0xF9400BF9u; /* ldr x25, [sp, #0x10] */
+            c[6] = 0xA8C27BFDu; /* ldp x29, x30, [sp], #0x20: no RET, padding up to f_k */
+            n = 7;
         }
         if (kind == PF_FPWALK19 || kind == PF_X10) {
             c[5] = kind == PF_X10
@@ -2752,10 +2759,15 @@ static void pf_fiber(const Pg *a, int kind, uint64_t p, uint64_t *sp_y, uint64_t
         if (!PF_ARGS(kind)) {
             /* (not with f_mid's stack word: that word's own judgement is the
                case, frame 0's padding would refuse first) */
-            pf_put(spy + 24, kind == PF_OTHER ? p + 0x1000u : p);
+            if (kind == PF_READ || kind == PF_OTHER) {
+                pf_put(spy + 24, kind == PF_OTHER ? p + 0x1000u : p);
+            }
         }
         r[25 - 19] = 0x1234; /* f_y0's own x25 */
         r[ICO_XB_FIBER_LR] = a->lo + PF_Y + 20;
+    }
+    if (kind == PF_BELOW) {
+        pf_put(spy - 8, p); /* below the paused sp: no frame's */
     }
     if (kind == PF_D8) {
         r[14] = p; /* d8 */
@@ -2967,20 +2979,19 @@ static void test_page_place(void)
         case PF_MAIN:
             /* the context's x26 passes through f_y0 and f_mid to f_wp's
                ADRP at +0x10; f_y0's save slot of x25 is f_mid's x25, f_wp's
-               ADRP at +0xc; f_y0's padding is read by nothing: left */
-            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 && v.places_left == 1 &&
+               ADRP at +0xc */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 && v.places_left == 0 &&
                       v.pages == 0 && v.n_fiber == 1 && v.fiber_n_place != NULL &&
-                      v.fiber_n_place[0] == 3,
+                      v.fiber_n_place[0] == 2,
                   "by where it is held: %d %u %u %u %s", k, v.page_placed, v.places, v.places_left,
                   v.why);
-            if (k == ICO_XB_OK && v.fiber_n_place != NULL && v.fiber_n_place[0] == 3) {
+            if (k == ICO_XB_OK && v.fiber_n_place != NULL && v.fiber_n_place[0] == 2) {
                 const IcoStatePlace *pl = v.fiber_place[0];
 
                 CHECK(pl[0].off == PF_REGS + 7u * 8u && pl[0].old == p && pl[0].now == p1,
                       "the context's x26: x26's page here");
                 CHECK(pl[1].off == sp_y + 16 - base && pl[1].old == p && pl[1].now == p0,
                       "f_y0's save slot of x25: x25's page here");
-                CHECK(pl[2].off == sp_y + 24 - base && pl[2].now == p, "the padding left");
                 CHECK(v.fiber_n_mark[0] == 1 && v.fiber_mark[0][0] == p, "the word marked");
                 CHECK(v.place_logged == 2, "its two register places logged: %u", v.place_logged);
                 CHECK(strcmp(v.plres[0].where,
@@ -3011,10 +3022,13 @@ static void test_page_place(void)
                   "a 64-bit load on one path: refused: %d %s", k, v.plwhy[0].why);
             break;
         case PF_READ:
+            /* frame 0's padding holds the page: no rule resolves a frame word */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "CFA-0x8 of f_y0's frame") != NULL &&
-                      strstr(v.plwhy[0].why, "a word it may read") != NULL,
-                  "a frame word its function reads: refused: %d %s", k, v.plwhy[0].why);
+                      strstr(v.plwhy[0].why, "a stale page word in a stack slot that no rule "
+                                             "resolves: fiber slot 0") != NULL &&
+                      strstr(v.plwhy[0].why, "CFA-0x8 of f_y0's frame (waiting in its call at "
+                                             "+0x10)") != NULL,
+                  "a page in a frame's padding: refused: %d %s", k, v.plwhy[0].why);
             break;
         case PF_D8:
             CHECK(k == ICO_XB_DATA &&
@@ -3041,42 +3055,45 @@ static void test_page_place(void)
                                                  "below 4 GB") != NULL,
                       "a 32-bit write, the word below 4 GB: refused: %d %s", k, v.plwhy[0].why);
             } else {
-                CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 &&
+                CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 2 &&
                           v.fiber_place[0][0].now == p1,
                       "a 32-bit write passed over above 4 GB: %d %s", k, v.why);
             }
             break;
         case PF_ARG:
-            /* f_mid's outgoing stack argument holds the page (it stores it
-               there) and f_y0 reads it after its wait: no dead word */
-            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
-                                             "leaving it does not accept (+0x14)") != NULL,
-                  "a stack argument the callee reads: refused: %d %s", k, v.plwhy[0].why);
-            break;
         case PF_ARGREAD:
         case PF_TAIL:
         case PF_TAILPLT:
-            /* a stale word f_mid never stores: read by f_y0 itself, or by the
-               f_k it tail-calls (directly, or through a PLT entry) */
-            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why,
-                             kind == PF_ARGREAD ? "and f_y0, once resumed, runs a word the form "
-                                                  "for leaving it does not accept (+0x14)"
-                                                : "and f_y0, once resumed, runs a word the form "
-                                                  "for leaving it does not accept (+0x1c)") != NULL,
-                  "kind %d: a stack argument the callee or its tail callee reads: refused: %d %s",
-                  kind, k, v.plwhy[0].why);
-            break;
         case PF_TAILOK:
         case PF_TAILBR:
         case PF_TAILIMP:
-            /* any tail call after the resume is outside the form, whatever its
-               target reads (the form does not follow callees) */
+        case PF_SETUPCTL:
+        case PF_LATERSTALE:
+        case PF_FPWALK:
+        case PF_FPWALK19:
+        case PF_X10:
+        case PF_FPCTL:
+        case PF_FALL:
+            /* f_mid's outgoing word holds the page (stored there, or stale):
+               a frame word, refused whatever reads it (the review counter-
+               examples: a callee's stack argument, a tail callee, a later
+               call, the record's x29 walked, x19 or x10 holding the frame's
+               address, a fall past the last word; and the shapes where
+               nothing reads it) */
             CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
-                                             "leaving it does not accept (+0x1c)") != NULL,
-                  "kind %d: a tail call after the resume: refused: %d %s", kind, k, v.plwhy[0].why);
+                      strstr(v.plwhy[0].why, "a stale page word in a stack slot that no rule "
+                                             "resolves: fiber slot 0") != NULL &&
+                      strstr(v.plwhy[0].why, "CFA-0x20 of f_mid's frame (waiting in its call at "
+                                             "+0x14)") != NULL,
+                  "kind %d: f_mid's outgoing word: refused: %d %s", kind, k, v.plwhy[0].why);
+            break;
+        case PF_BELOW:
+            /* the one word left without a place: below frame 0's sp */
+            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 && v.places_left == 1 &&
+                      v.fiber_n_place != NULL && v.fiber_n_place[0] == 3 &&
+                      v.fiber_place[0][1].off == sp_y - 8 - base && v.fiber_place[0][1].now == p,
+                  "a copy below frame 0's sp: left: %d %u %u %s", k, v.places, v.places_left,
+                  v.why);
             break;
         case PF_SETUPST:
             /* REVIEW-fixes H1: a setup word that stores the page with the sp
@@ -3084,14 +3101,6 @@ static void test_page_place(void)
             CHECK(k == ICO_XB_DATA &&
                       strstr(v.plwhy[0].why, "a word of its setup stores a register") != NULL,
                   "a setup store of no save: refused: %d %s", k, v.plwhy[0].why);
-            break;
-        case PF_SETUPCTL:
-        case PF_LATERSTALE:
-            /* f_mid calls f_k after its paused call: not the form */
-            CHECK(k == ICO_XB_DATA &&
-                      strstr(v.plwhy[0].why, "and f_mid, once resumed, runs a word the form for "
-                                             "leaving it does not accept (+0x18)") != NULL,
-                  "kind %d: a call after the resume: refused: %d %s", kind, k, v.plwhy[0].why);
             break;
         case PF_FPREAD:
             /* REVIEW-fixes H2: an access through x29 after its reload */
@@ -3105,37 +3114,6 @@ static void test_page_place(void)
             CHECK(k == ICO_XB_DATA &&
                       strstr(v.plwhy[0].why, "it calls with its frame not set (popped)") != NULL,
                   "a call with the frame popped: refused: %d %s", k, v.plwhy[0].why);
-            break;
-        case PF_FPWALK:
-            /* REVIEW-final H1: the record's x29 loaded makes a frame address,
-               and f_y0 uses it as a base: its frame's address leaves it, so it
-               has not the form from its paused call on (+0x10) */
-            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "CFA-0x20 of f_mid's frame, and f_y0, once resumed, "
-                                             "runs a word the form for leaving it does not accept "
-                                             "(+0x10)") != NULL,
-                  "f_mid's word read through the record's x29: refused: %d %s", k, v.plwhy[0].why);
-            break;
-        case PF_FPWALK19:
-            /* the callee-saved twin: a frame address in x19 at f_mid's call is
-               its escape, so no word of f_mid's frame is dead */
-            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "CFA-0x20 of f_mid's frame (waiting in its call at "
-                                             "+0x14), a word it may read") != NULL,
-                  "f_mid's frame address kept in x19: refused: %d %s", k, v.plwhy[0].why);
-            break;
-        case PF_X10:
-            /* no access through a register but sp and x29 once resumed */
-            CHECK(k == ICO_XB_DATA && v.place_refused == 1 &&
-                      strstr(v.plwhy[0].why, "and f_y0, once resumed, runs a word the form for "
-                                             "leaving it does not accept (+0x14)") != NULL,
-                  "f_mid's word read through x10: refused: %d %s", k, v.plwhy[0].why);
-            break;
-        case PF_FPCTL:
-            /* the record's x29 loaded and not used: f_mid's word stays dead */
-            CHECK(k == ICO_XB_OK && v.page_placed == 1 && v.places == 3 && v.places_left == 1,
-                  "the record's x29 loaded, nothing read through it: left: %d %u %u %s", k,
-                  v.places, v.places_left, v.why);
             break;
         case PF_UNNAMED:
             CHECK(k == ICO_XB_DATA &&

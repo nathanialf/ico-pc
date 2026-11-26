@@ -239,7 +239,8 @@ const char *ico_capsule_slot_state_words(const IcoCapsuleSlot *s, int keeps_stat
     }
     if (s->held) {
         return "not saved: the game keeps it in memory and writes it only when a report is made "
-               "in the game (Save a picture for a bug report, F12, Share a bug report); this "
+               "in the game (Save a picture for a bug report, F12, or a release candidate's share row); "
+               "this "
                "report was made by a crash, a hang or a lost graphics device";
     }
     if (s->released == 2) {
