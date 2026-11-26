@@ -40,14 +40,22 @@ endif()
 #                      the run with it fails, the
 #                      run without it passes, the compaction refused for the
 #                      run, the pre-pass on with the record by compute
-#   rd_vuprepass_selftest_compact_mali  under the phone's limits
+#   rd_vuprepass_selftest_compact_mali_default  under the phone's limits
 #                      (ICO_VK_FAKE_LIMITS=mali, ICO_VK_FAKE_VENDOR=0x13B5 for
 #                      the tile rule, ICO_VK_FAKE_NO_DYNAMIC=1: every state in
 #                      the pipeline keys, as on the phone) and the Mali-G52's
 #                      class by the tests' switch (ICO_RD_VU_COMPACT_ARM=1:
 #                      RhiLimits.vendorId and the device name stay
-#                      lavapipe's), synchronisation validation with the
-#                      submit-time checks: the class's form since v0.11.16
+#                      lavapipe's): off by default since v0.11.17
+#                      (RD_VU_COMPACT_ARM_DEFAULT 0: issue 179's v0.11.16
+#                      start lost the device with it on), its line naming
+#                      the Mali-G52, v0.11.6 and v0.11.16 and the define; no
+#                      own test, no copy, nothing tried, no mark written
+#   rd_vuprepass_selftest_compact_mali  the same with the class's form
+#                      taken as on by the tests' form switch
+#                      (ICO_RD_VU_COMPACT_ARM=form; the row says 0),
+#                      synchronisation validation with the
+#                      submit-time checks: the class's form
 #                      (rd_vu_compact.h: the CPU writes the lists first, the
 #                      GPU only the fillers), so the record's test runs
 #                      without it (no copy in its frame) and its own test
@@ -96,16 +104,23 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=rd: VU index compaction: ICO_RD_VU_COMPACT_SABOTAGE: .*rd: VU pre-pass: the record with the index compaction failed the self-test \\(the pictures differ: .*rd: VU index compaction: refused by its start-up self-test \\(the record's test with it: the pictures differ: .*rd: VU pre-pass: on \\(self-test: [^\n]*${_cmp_rec}"
                      "-DNOT_=${_cmp_copy}" -P "${_vst}")
-    # the Mali-G52's form (RD_VU_COMPACT_ARM_DEFAULT 1 since v0.11.16).  The
+    # the Mali-G52's form (RD_VU_COMPACT_ARM_DEFAULT 1 in v0.11.16, 0 since
+    # v0.11.17: the tests take it as on by ICO_RD_VU_COMPACT_ARM=form).  The
     # script matches the log with every ";" turned to "," (rd_vuprepass_selftest.cmake:
     # a ";" would split the argument), so these patterns write ", " where the
     # log has "; "
-    set(_cmp_g52 "the Mali-G52 \\([^\n]*, vendor 0x[0-9A-F]+, ICO_RD_VU_COMPACT_ARM=1\\): RD_VU_COMPACT_ARM_DEFAULT 1")
+    set(_cmp_g52 "the Mali-G52 \\([^\n]*, vendor 0x[0-9A-F]+, ICO_RD_VU_COMPACT_ARM=form\\): RD_VU_COMPACT_ARM_DEFAULT 0 \\(taken as 1 by the tests' form switch\\)")
+    set(_cmp_g52_default "the Mali-G52 \\([^\n]*, vendor 0x[0-9A-F]+, ICO_RD_VU_COMPACT_ARM=1\\): RD_VU_COMPACT_ARM_DEFAULT 0")
     set(_cmp_try "rd: VU index compaction: to be tried by its own start-up test, on where it passes: [^\n]*the Mali-G52's form: every planned list written whole by the CPU first, only the fillers by the GPU \\(its start-up self-test not run \\(yet\\), ${_cmp_g52}\\)")
     set(_cmp_own "rd: VU index compaction: its own start-up test passed \\(the Mali-G52's form: 6 replays in both frame slots on the record at [0-9]+ rows, 4 draws of 8064 triangles a replay, the lists from value [0-9]+ moved 1237 values a replay, the lists read back: 193536 triangles read back: [1-9][0-9]* as the CPU wrote them, [1-9][0-9]* fillers where the GPU counted [1-9][0-9]* left out \\(replay 1 left out: the centre 0, across the edge [1-9][0-9]*, past the edge 8064, past the region 8064\\), the pictures byte for byte with it off, [1-9][0-9]* of [0-9]+ pixels drawn, no stamp of the test's [1-9][0-9]* pictures unwritten\\)")
     set(_cmp_ownoff "rd: VU index compaction: off after the start-up self-tests \\(its own start-up test refused it \\(the lists the CPU writes first read back, the pictures or the stamps\\): every draw reads its own index list, ${_cmp_g52}\\)")
     set(_cmp_mark "test: the index compaction's mark after the self-test: ")
     set(_cmp_markenv "ICO_COMPACT_VERSION=v0.0.0;ICO_COMPACT_MARK=${CMAKE_CURRENT_BINARY_DIR}/compact_mark")
+    add_test(NAME rd_vuprepass_selftest_compact_mali_default
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
+                     "-DLINE=${_vst_on}"
+                     "-DEXTRA=rd: VU index compaction: off \\(off by default on the Mali-G52: it blacked out the picture there in v0.11.6 and lost the graphics device in v0.11.16 \\(issue 179, RD_VU_COMPACT_ARM_DEFAULT 0\\), ${_cmp_g52_default}\\).*rd: VU pre-pass: on \\(self-test: [^\n]*${_cmp_rec}.*${_cmp_mark}none"
+                     "-DNOT_=${_cmp_copy}|its own start-up test|to be tried|ICO_RD_VU_COMPACT_ARM=form" -P "${_vst}")
     add_test(NAME rd_vuprepass_selftest_compact_mali
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                      "-DLINE=${_vst_on}"
@@ -147,7 +162,8 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
                    rd_vuprepass_selftest_compact_mali_readback
                    rd_vuprepass_selftest_compact_mali_stamps
                    rd_vuprepass_selftest_compact_mali_marked
-                   rd_vuprepass_selftest_compact_mali_unchecked)
+                   rd_vuprepass_selftest_compact_mali_unchecked
+                   rd_vuprepass_selftest_compact_mali_default)
     set_tests_properties(${_cmp_tests} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
     set_tests_properties(rd_vuprepass_selftest_compact
                          PROPERTIES ENVIRONMENT "${_env};ICO_RD_VU_RECORD=compute;ICO_RD_VU_COMPACT=1")
@@ -155,10 +171,14 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
         rd_vuprepass_selftest_compact_refused
         PROPERTIES ENVIRONMENT "${_env};ICO_RD_VU_RECORD=compute;ICO_RD_VU_COMPACT=1;ICO_RD_VU_COMPACT_SABOTAGE=1")
     if(DEFINED _env_mali_pre)
-        set(_cmp_mali "${_env_mali_pre};ICO_VK_FAKE_VENDOR=0x13B5;ICO_RD_VU_COMPACT_ARM=1;ICO_RD_VU_RECORD=compute;ICO_VK_FAKE_NO_DYNAMIC=1")
+        set(_cmp_mali_base "${_env_mali_pre};ICO_VK_FAKE_VENDOR=0x13B5;ICO_RD_VU_RECORD=compute;ICO_VK_FAKE_NO_DYNAMIC=1")
     else()
-        set(_cmp_mali "${_env};ICO_VK_FAKE_LIMITS=mali;ICO_VK_FAKE_VENDOR=0x13B5;ICO_RD_VU_COMPACT_ARM=1;ICO_RD_VU_RECORD=compute;ICO_VK_FAKE_NO_DYNAMIC=1")
+        set(_cmp_mali_base "${_env};ICO_VK_FAKE_LIMITS=mali;ICO_VK_FAKE_VENDOR=0x13B5;ICO_RD_VU_RECORD=compute;ICO_VK_FAKE_NO_DYNAMIC=1")
     endif()
+    set(_cmp_mali "${_cmp_mali_base};ICO_RD_VU_COMPACT_ARM=form")
+    set_tests_properties(
+        rd_vuprepass_selftest_compact_mali_default
+        PROPERTIES ENVIRONMENT "${_cmp_mali_base};ICO_RD_VU_COMPACT_ARM=1;${_cmp_markenv}_default.txt")
     set_tests_properties(rd_vuprepass_selftest_compact_mali
                          PROPERTIES ENVIRONMENT "${_cmp_mali};${_cmp_markenv}_on.txt")
     set_tests_properties(

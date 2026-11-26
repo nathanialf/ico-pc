@@ -17,8 +17,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#define ICO_WANT_LIBC_SCHED 1 /* sched.h says why */
+#include <pthread.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/vfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,6 +35,8 @@
 #if defined(EXIT_BUS_LINUX) && !defined(MADV_POPULATE_READ)
 #define MADV_POPULATE_READ 22
 #endif
+/* statfs's f_type of a FUSE mount (linux/magic.h FUSE_SUPER_MAGIC) */
+#define EXIT_BUS_FUSE_MAGIC 0x65735546L
 
 /* --- Byte helpers (no library call: the crash handler uses them) ----------------------- */
 
@@ -70,6 +76,16 @@ static void put_hex(char *out, size_t size, size_t *k, unsigned long long v)
     while (n > 0 && *k + 1 < size) {
         out[(*k)++] = d[--n];
     }
+}
+
+static void copy_name(char *out, size_t size, const char *s, size_t n)
+{
+    size_t j = 0;
+    while (j < n && j + 1 < size) {
+        out[j] = s[j];
+        j++;
+    }
+    out[j] = '\0';
 }
 
 static int hex_digit(char c)
@@ -114,7 +130,7 @@ static void skip_field(const char *line, size_t n, size_t *i)
     }
 }
 
-/* path (k bytes) is dir or below it ("<dir>/...") */
+/* path (k bytes) is below dir ("<dir>/...") */
 static int under(const char *path, size_t k, const char *dir)
 {
     const size_t d = slen(dir);
@@ -131,8 +147,11 @@ static int under(const char *path, size_t k, const char *dir)
 
 /* --- The quit's kind ------------------------------------------------------------------ */
 
-int ico_exit_quit_kind(int event, int sig)
+int ico_exit_quit_kind(int event, int sig, int menu)
 {
+    if (event == ICO_EXIT_QUIT_EVENT && menu) {
+        return ICO_EXIT_QUIT_MENU;
+    }
     if (event == ICO_EXIT_QUIT_EVENT && sig != 0) {
         return ICO_EXIT_QUIT_SIGNAL;
     }
@@ -154,16 +173,23 @@ static const char *signal_word(int sig)
     return "a signal";
 }
 
-void ico_exit_quit_words(int kind, int sig, long pid, const char *comm, char *out, size_t size)
+void ico_exit_quit_words(int kind, int sig, long pid, const char *comm, int watched, char *out,
+                         size_t size)
 {
     if (size == 0) {
         return;
     }
     switch (kind) {
     case ICO_EXIT_QUIT_EVENT:
-        snprintf(out, size,
-                 "a quit event, with no signal and no window close before it (the title's "
-                 "Quit to desktop)");
+        snprintf(out, size, "%s",
+                 watched ? "SDL's quit event, with no window close, no Quit to desktop and no "
+                           "SIGINT or SIGTERM noted before it"
+                         : "SDL's quit event, with no window close and no Quit to desktop noted "
+                           "before it (SIGINT and SIGTERM were not watched then, so either may "
+                           "have sent it)");
+        break;
+    case ICO_EXIT_QUIT_MENU:
+        snprintf(out, size, "the title's Quit to desktop");
         break;
     case ICO_EXIT_QUIT_CLOSE:
         snprintf(out, size,
@@ -193,82 +219,98 @@ void ico_exit_quit_words(int kind, int sig, long pid, const char *comm, char *ou
     }
 }
 
-/* --- The end's classifier ------------------------------------------------------------- */
+/* --- The table and the end's classifier ------------------------------------------------- */
 
-int exit_bus_maps_line(const char *line, size_t n, uintptr_t addr, const char *dir,
-                       const char *dir2, ExitBusWhere *w)
+/* One maps line: 1 with its range, whether readable, its offset and its
+   path (p, k bytes; k 0 for none) */
+static int maps_line(const char *line, size_t n, unsigned long long *lo, unsigned long long *hi,
+                     int *readable, unsigned long long *off, size_t *p, size_t *k)
 {
-    unsigned long long lo, hi, off;
-    size_t i = 0, p, k, b;
-    if (line == NULL) {
-        return 0;
-    }
-    if (!get_hex(line, n, &i, &lo) || i >= n || line[i] != '-') {
+    size_t i = 0;
+    if (!get_hex(line, n, &i, lo) || i >= n || line[i] != '-') {
         return 0;
     }
     i++;
-    if (!get_hex(line, n, &i, &hi) || i >= n || line[i] != ' ') {
-        return 0;
-    }
-    if ((unsigned long long)addr < lo || (unsigned long long)addr >= hi) {
+    if (!get_hex(line, n, &i, hi) || i >= n || line[i] != ' ') {
         return 0;
     }
     i++;
+    *readable = i < n && line[i] == 'r';
     skip_field(line, n, &i); /* the permissions */
-    if (!get_hex(line, n, &i, &off)) {
-        off = 0;
+    if (!get_hex(line, n, &i, off)) {
+        *off = 0;
     }
     while (i < n && line[i] == ' ') {
         i++;
     }
     skip_field(line, n, &i); /* the device */
     skip_field(line, n, &i); /* the inode, and the blanks before the path */
-    p = i;
-    k = 0;
-    while (p + k < n && line[p + k] != '\n') {
-        k++;
-    }
-    w->found = 1;
-    w->off = (unsigned long long)addr - lo + off;
-    w->file[0] = '\0';
-    w->inDir = 0;
-    if (k == 0 || line[p] != '/') {
-        return 1; /* anonymous, [stack], [vdso], ... */
-    }
-    w->inDir = under(line + p, k, dir) || under(line + p, k, dir2);
-    b = k;
-    while (b > 0 && line[p + b - 1] != '/') {
-        b--;
-    }
-    {
-        size_t j = 0;
-        while (b < k && j + 1 < sizeof w->file) {
-            w->file[j++] = line[p + b++];
-        }
-        w->file[j] = '\0';
+    *p = i;
+    *k = 0;
+    while (i + *k < n && line[i + *k] != '\n') {
+        (*k)++;
     }
     return 1;
 }
 
-int exit_bus_classify(int busAdrErr, int exiting, uintptr_t addr, const char *maps, size_t n,
-                      const char *dir, const char *dir2, ExitBusWhere *w)
+size_t exit_bus_table_build(const char *maps, size_t n, const char *dir, const char *dir2,
+                            ExitBusRange *t, size_t max, size_t *dropped)
 {
-    size_t at = 0;
-    w->found = 0;
-    w->inDir = 0;
-    w->file[0] = '\0';
-    w->off = 0;
+    size_t at = 0, count = 0, over = 0;
     while (maps != NULL && at < n) {
-        size_t e = at;
+        unsigned long long lo, hi, off;
+        int readable;
+        size_t e = at, p, k;
         while (e < n && maps[e] != '\n') {
             e++;
         }
-        if (exit_bus_maps_line(maps + at, e - at, addr, dir, dir2, w)) {
-            break;
+        if (maps_line(maps + at, e - at, &lo, &hi, &readable, &off, &p, &k) && readable &&
+            hi > lo && k > 0 && maps[at + p] == '/' &&
+            (under(maps + at + p, k, dir) || under(maps + at + p, k, dir2))) {
+            if (count < max) {
+                const char *path = maps + at + p;
+                size_t b = k;
+                while (b > 0 && path[b - 1] != '/') {
+                    b--;
+                }
+                t[count].lo = (uintptr_t)lo;
+                t[count].hi = (uintptr_t)hi;
+                t[count].off = off;
+                copy_name(t[count].file, sizeof t[count].file, path + b, k - b);
+                count++;
+            } else {
+                over++;
+            }
         }
         at = e + 1;
     }
-    return busAdrErr && exiting && w->found && w->inDir ? EXIT_BUS_UNREADABLE : EXIT_BUS_CRASH;
+    if (dropped != NULL) {
+        *dropped = over;
+    }
+    return count;
+}
+
+int exit_bus_table_find(const ExitBusRange *t, size_t n, uintptr_t addr, ExitBusWhere *w)
+{
+    for (size_t i = 0; t != NULL && i < n; i++) {
+        if (addr >= t[i].lo && addr < t[i].hi) {
+            w->found = 1;
+            w->off = (unsigned long long)(addr - t[i].lo) + t[i].off;
+            copy_name(w->file, sizeof w->file, t[i].file, slen(t[i].file));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int exit_bus_classify(int busAdrErr, int exiting, uintptr_t addr, const ExitBusRange *t, size_t n,
+                      ExitBusWhere *w)
+{
+    w->found = 0;
+    w->file[0] = '\0';
+    w->off = 0;
+    (void)exit_bus_table_find(t, n, addr, w);
+    return busAdrErr && exiting && w->found ? EXIT_BUS_UNREADABLE : EXIT_BUS_CRASH;
 }
 
 size_t exit_bus_end_line(const ExitBusWhere *w, uintptr_t addr, const char *quit, char *out,
@@ -290,7 +332,9 @@ size_t exit_bus_end_line(const ExitBusWhere *w, uintptr_t addr, const char *quit
         put(out, size, &k, "; the quit: ");
         put(out, size, &k, quit);
     }
-    put(out, size, &k, "); everything was saved before it: not a crash, no crash report");
+    put(out, size, &k,
+        "); the saves, save states, achievements and settings were written before it, the "
+        "graphics pipeline cache's update may be missing: not a crash, no crash report");
     /* the newline even when the words were cut */
     if (k + 1 >= size) {
         k = size - 2 < k ? size - 2 : k;
@@ -302,6 +346,20 @@ size_t exit_bus_end_line(const ExitBusWhere *w, uintptr_t addr, const char *quit
     return k;
 }
 
+const char *exit_bus_trust_why(int mark, int fuse, int root)
+{
+    if (!mark) {
+        return "APPIMAGE is not an AppImage file (no \"AI\" 2 mark at byte 8)";
+    }
+    if (!fuse) {
+        return "APPDIR is not on a FUSE mount (an extracted AppImage: no mount to end)";
+    }
+    if (!root) {
+        return "APPDIR is not the root of its mount";
+    }
+    return NULL;
+}
+
 /* --- The run's ------------------------------------------------------------------------ */
 
 void ico_exit_bus_populate_text(const ExitBusPopulate *p, char *out, size_t size)
@@ -311,23 +369,86 @@ void ico_exit_bus_populate_text(const ExitBusPopulate *p, char *out, size_t size
         snprintf(fail, sizeof fail, "; %u of them not (error %d)", p->failed, p->error);
     }
     snprintf(out, size,
-             "start: the AppImage's program files made resident: %u mapping%s, %.1f MB in %.1f "
-             "ms (%s)%s, so closing the game does not need to read them from the AppImage again",
+             "the AppImage's program files made resident on a helper thread after the window "
+             "opened: %u mapping%s, %.1f MB in %.1f ms (%s)%s, so closing the game does not "
+             "need to read them from the AppImage again",
              p->maps, p->maps == 1 ? "" : "s", (double)p->bytes / (1024.0 * 1024.0), p->ms,
-             p->touched ? "a byte read a page: no MADV_POPULATE_READ" : "MADV_POPULATE_READ", fail);
+             p->willneed ? "MADV_WILLNEED, read ahead into the page cache: no MADV_POPULATE_READ"
+                         : "MADV_POPULATE_READ",
+             fail);
 }
 
 #ifdef EXIT_BUS_LINUX
 
-/* the folders (ico_exit_bus_set_dir): written before the handler can read
-   them (the start), read only by the crash handler and the populate */
-static char s_dir[PATH_MAX], s_dir2[PATH_MAX];
+/* the table: filled by ico_exit_bus_note before the game runs, only read
+   after (the crash handler, the helper thread) */
+static ExitBusRange s_table[EXIT_BUS_RANGES];
+static size_t s_tableN;
 
-void ico_exit_bus_set_dir(const char *dir, const char *dir2)
+int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **why)
 {
-    snprintf(s_dir, sizeof s_dir, "%s", dir != NULL ? dir : "");
-    snprintf(s_dir2, sizeof s_dir2, "%s",
-             dir2 != NULL && (dir == NULL || strcmp(dir, dir2) != 0) ? dir2 : "");
+    unsigned char head[11];
+    int mark = 0, fuse = 0, root = 0;
+    struct statfs fs;
+    struct stat a, b;
+    char parent[PATH_MAX + 4];
+    const int fd = appimage != NULL ? open(appimage, O_RDONLY | O_CLOEXEC) : -1;
+    if (fd >= 0) {
+        mark = read(fd, head, sizeof head) == (ssize_t)sizeof head && head[0] == 0x7f &&
+               head[1] == 'E' && head[2] == 'L' && head[3] == 'F' && head[8] == 'A' &&
+               head[9] == 'I' && head[10] == 2;
+        close(fd);
+    }
+    fuse = appdir != NULL && statfs(appdir, &fs) == 0 && (long)fs.f_type == EXIT_BUS_FUSE_MAGIC;
+    if (appdir != NULL && snprintf(parent, sizeof parent, "%s/..", appdir) < (int)sizeof parent &&
+        stat(appdir, &a) == 0 && stat(parent, &b) == 0) {
+        root = a.st_dev != b.st_dev;
+    }
+    *why = exit_bus_trust_why(mark, fuse, root);
+    return *why == NULL;
+}
+
+int ico_exit_bus_note(const char *dir, const char *dir2, unsigned long long *bytes, size_t *dropped)
+{
+    size_t cap = 1 << 16, n = 0, over = 0;
+    char *buf = malloc(cap);
+    FILE *f = fopen("/proc/self/maps", "re");
+    if (bytes != NULL) {
+        *bytes = 0;
+    }
+    if (buf == NULL || f == NULL) {
+        free(buf);
+        if (f != NULL) {
+            fclose(f);
+        }
+        return -1;
+    }
+    for (;;) {
+        size_t r;
+        if (n == cap) {
+            char *more = realloc(buf, cap * 2);
+            if (more == NULL) {
+                break;
+            }
+            buf = more;
+            cap *= 2;
+        }
+        r = fread(buf + n, 1, cap - n, f);
+        if (r == 0) {
+            break;
+        }
+        n += r;
+    }
+    fclose(f);
+    s_tableN = exit_bus_table_build(buf, n, dir, dir2, s_table, EXIT_BUS_RANGES, &over);
+    free(buf);
+    for (size_t i = 0; bytes != NULL && i < s_tableN; i++) {
+        *bytes += s_table[i].hi - s_table[i].lo;
+    }
+    if (dropped != NULL) {
+        *dropped = over;
+    }
+    return (int)s_tableN;
 }
 
 static double now_ms(void)
@@ -337,121 +458,146 @@ static double now_ms(void)
     return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
 }
 
-/* one mapping's bytes resident: madvise, else (an older kernel: EINVAL) a
-   byte read a page, only up to the file's end (a page past it would fault) */
-static int populate_one(uintptr_t lo, uintptr_t hi, unsigned long long off, const char *path,
-                        int *touched)
+int ico_exit_bus_populate(ExitBusPopulate *out)
 {
-    const size_t len = (size_t)(hi - lo);
-    if (!*touched) {
-        if (madvise((void *)lo, len, MADV_POPULATE_READ) == 0) {
-            return 0;
-        }
-        if (errno != EINVAL) {
-            return errno;
-        }
-        *touched = 1;
-    }
-    {
-        unsigned long long fsize = 0;
-        const long pg = sysconf(_SC_PAGESIZE);
-        const size_t step = pg > 0 ? (size_t)pg : 4096u;
-        volatile const unsigned char *b = (volatile const unsigned char *)lo;
-        unsigned sum = 0;
-        if (ico_path_kind(path, &fsize, NULL) != 0) {
-            return ENOENT;
-        }
-        for (size_t at = 0; at < len && off + at < fsize; at += step) {
-            sum += b[at];
-        }
-        (void)sum;
-    }
-    return 0;
-}
-
-int ico_exit_bus_populate(const char *dir, ExitBusPopulate *out)
-{
-    char line[PATH_MAX + 256];
-    FILE *f;
     const double t0 = now_ms();
-    int touched = 0;
+    int advice = MADV_POPULATE_READ;
     memset(out, 0, sizeof *out);
-    f = fopen("/proc/self/maps", "re");
-    if (f == NULL) {
-        return -1;
-    }
-    while (fgets(line, sizeof line, f) != NULL) {
-        unsigned long long lo, hi, off = 0;
-        char perms[8] = "";
-        int at = 0;
-        const char *path;
-        size_t k = strlen(line);
-        if (k > 0 && line[k - 1] == '\n') {
-            line[--k] = '\0';
-        }
-        if (sscanf(line, "%llx-%llx %7s %llx %*s %*s %n", &lo, &hi, perms, &off, &at) < 4 ||
-            at <= 0) {
-            continue;
-        }
-        path = line + at;
-        if (perms[0] != 'r' || path[0] != '/' || !under(path, strlen(path), dir) || hi <= lo) {
-            continue;
+    for (size_t i = 0; i < s_tableN; i++) {
+        void *const lo = (void *)s_table[i].lo;
+        const size_t len = s_table[i].hi - s_table[i].lo;
+        int r = madvise(lo, len, advice);
+        if (r != 0 && errno == EINVAL && advice == MADV_POPULATE_READ) {
+            /* before Linux 5.14: read ahead instead (it never faults) */
+            advice = MADV_WILLNEED;
+            out->willneed = 1;
+            r = madvise(lo, len, advice);
         }
         out->maps++;
-        out->bytes += hi - lo;
-        {
-            const int e = populate_one((uintptr_t)lo, (uintptr_t)hi, off, path, &touched);
-            if (e != 0) {
-                out->failed++;
-                if (out->error == 0) {
-                    out->error = e;
-                }
+        out->bytes += len;
+        if (r != 0) {
+            out->failed++;
+            if (out->error == 0) {
+                out->error = errno;
             }
         }
     }
-    fclose(f);
-    out->touched = touched;
     out->ms = now_ms() - t0;
     return 0;
 }
 
+static pthread_mutex_t s_popLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t s_popDone = PTHREAD_COND_INITIALIZER;
+static int s_popEnded, s_popStarted;
+static ExitBusPopulate s_pop;
+
+static void *populate_main(void *arg)
+{
+    ExitBusPopulate p;
+    char text[512];
+    (void)arg;
+    (void)ico_exit_bus_populate(&p);
+    ico_exit_bus_populate_text(&p, text, sizeof text);
+    ico_diag_log("ico_pc: %s", text);
+    pthread_mutex_lock(&s_popLock);
+    s_pop = p;
+    s_popEnded = 1;
+    pthread_cond_broadcast(&s_popDone);
+    pthread_mutex_unlock(&s_popLock);
+    return NULL;
+}
+
+void ico_exit_bus_populate_begin(void)
+{
+    pthread_t th;
+    pthread_attr_t at;
+    if (s_tableN == 0 || s_popStarted) {
+        return;
+    }
+    s_popStarted = 1;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &at, populate_main, NULL) != 0) {
+        ico_diag_log("ico_pc: the AppImage's program files not made resident: no helper thread");
+    }
+    pthread_attr_destroy(&at);
+}
+
+int ico_exit_bus_populate_wait(ExitBusPopulate *out, int ms)
+{
+    struct timespec until;
+    int ended;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += ms / 1000;
+    until.tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (until.tv_nsec >= 1000000000L) {
+        until.tv_sec++;
+        until.tv_nsec -= 1000000000L;
+    }
+    pthread_mutex_lock(&s_popLock);
+    while (!s_popEnded && pthread_cond_timedwait(&s_popDone, &s_popLock, &until) == 0) {}
+    ended = s_popEnded;
+    if (ended) {
+        *out = s_pop;
+    }
+    pthread_mutex_unlock(&s_popLock);
+    return ended;
+}
+
 void ico_exit_bus_start(void)
 {
-    char file[PATH_MAX], dir[PATH_MAX], text[512];
+    char file[PATH_MAX], dir[PATH_MAX];
     const char *why = NULL;
     const char *appdir = getenv("APPDIR");
-    ExitBusPopulate p;
+    unsigned long long bytes = 0;
+    size_t over = 0;
+    int n;
     if (!ico_appimage_file(file, sizeof file, &why)) {
         if (why != NULL) {
-            ico_diag_log("ico_pc: start: the AppImage's files not made resident: %s", why);
+            ico_diag_log("ico_pc: start: the AppImage's files not noted for the exit: %s", why);
         }
         return;
     }
     if (appdir == NULL || realpath(appdir, dir) == NULL) {
-        ico_diag_log("ico_pc: start: the AppImage's files not made resident: APPDIR does not "
-                     "exist");
+        ico_diag_log("ico_pc: start: the AppImage's files not noted for the exit: APPDIR does "
+                     "not exist");
         return;
     }
-    ico_exit_bus_set_dir(dir, appdir);
-    if (ico_exit_bus_populate(dir, &p) != 0) {
-        ico_diag_log("ico_pc: start: the AppImage's files not made resident: /proc/self/maps "
-                     "could not be read");
+    if (!ico_exit_bus_trusted(file, dir, &why)) {
+        ico_diag_log("ico_pc: start: the AppImage's files not noted for the exit: %s", why);
         return;
     }
-    ico_exit_bus_populate_text(&p, text, sizeof text);
-    ico_diag_log("ico_pc: %s", text);
+    n = ico_exit_bus_note(dir, appdir, &bytes, &over);
+    if (n < 0) {
+        ico_diag_log("ico_pc: start: the AppImage's files not noted for the exit: "
+                     "/proc/self/maps could not be read");
+        return;
+    }
+    if (over > 0) {
+        ico_diag_log("ico_pc: start: the AppImage's files noted for the exit: %d mapping%s, %.1f "
+                     "MB (the program and its libraries under %s; %zu more past the table's %d "
+                     "not noted); they are read in on a helper thread once the window is up",
+                     n, n == 1 ? "" : "s", (double)bytes / (1024.0 * 1024.0), dir, over,
+                     EXIT_BUS_RANGES);
+    } else {
+        ico_diag_log("ico_pc: start: the AppImage's files noted for the exit: %d mapping%s, %.1f "
+                     "MB (the program and its libraries under %s); they are read in on a helper "
+                     "thread once the window is up",
+                     n, n == 1 ? "" : "s", (double)bytes / (1024.0 * 1024.0), dir);
+    }
 }
 
 /* --- The quit ------------------------------------------------------------------------- */
 
 static volatile sig_atomic_t s_latched;
 static volatile sig_atomic_t s_sig;
+static volatile sig_atomic_t s_menu;
 static volatile long s_sigPid;
-static char s_quitWords[192];
+static char s_quitWords[224];
 /* SDL's own handlers, SIGINT's and SIGTERM's (index 0, 1); s_watched: ours
-   is in front of it */
+   is in front of it; s_seen: ours was in front of it, or noted a signal */
 static struct sigaction s_sdlAct[2];
-static volatile sig_atomic_t s_watched[2];
+static volatile sig_atomic_t s_watched[2], s_seen[2];
 static const int s_quitSigs[2] = {SIGINT, SIGTERM};
 
 static void quit_signal(int sig, siginfo_t *si, void *uc)
@@ -501,6 +647,8 @@ void ico_exit_quit_watch_signals(void)
         s_watched[i] = 1;
         if (sigaction(s_quitSigs[i], &ours, NULL) != 0) {
             s_watched[i] = 0;
+        } else {
+            s_seen[i] = 1;
         }
     }
 }
@@ -517,6 +665,11 @@ void ico_exit_quit_unwatch_signals(void)
         }
         s_watched[i] = 0;
     }
+}
+
+void ico_exit_quit_note_menu(void)
+{
+    s_menu = 1;
 }
 
 /* the sender's name (/proc/<pid>/comm), "" when gone or unreadable */
@@ -545,13 +698,16 @@ void ico_exit_quit_latch(int event)
     char comm[64];
     const int sig = (int)s_sig;
     const long pid = s_sigPid;
+    /* both signals had our handler in front of SDL's up to now (a SIGINT
+       or SIGTERM would have been noted) */
+    const int watched = s_seen[0] && s_seen[1];
     int kind;
     if (s_latched) {
         return;
     }
-    kind = ico_exit_quit_kind(event, sig);
+    kind = ico_exit_quit_kind(event, sig, s_menu);
     sender_name(kind == ICO_EXIT_QUIT_SIGNAL ? pid : 0, comm, sizeof comm);
-    ico_exit_quit_words(kind, sig, pid, comm, s_quitWords, sizeof s_quitWords);
+    ico_exit_quit_words(kind, sig, pid, comm, watched, s_quitWords, sizeof s_quitWords);
     s_latched = 1;
     ico_diag_log("ico_pc: exit: the quit came from %s", s_quitWords);
 }
@@ -563,65 +719,11 @@ int ico_exit_quit_latched(void)
 
 /* --- The crash handler's question --------------------------------------------------------- */
 
-/* /proc/self/maps read through fd a buffer at a time, each whole line
-   classified (a line longer than the buffer is skipped) */
-static int scan_maps(int fd, uintptr_t addr, ExitBusWhere *w)
-{
-    static char buf[16384];
-    size_t have = 0;
-    int skipping = 0;
-    for (;;) {
-        const ssize_t r = read(fd, buf + have, sizeof buf - have);
-        size_t at = 0;
-        if (r < 0 && errno == EINTR) {
-            continue;
-        }
-        if (r <= 0) {
-            if (have > 0 && !skipping) {
-                return exit_bus_maps_line(buf, have, addr, s_dir, s_dir2, w);
-            }
-            return 0;
-        }
-        have += (size_t)r;
-        for (size_t i = 0; i < have; i++) {
-            if (buf[i] != '\n') {
-                continue;
-            }
-            if (!skipping && exit_bus_maps_line(buf + at, i - at, addr, s_dir, s_dir2, w)) {
-                return 1;
-            }
-            skipping = 0;
-            at = i + 1;
-        }
-        if (at == 0 && have == sizeof buf) {
-            skipping = 1; /* no newline in a whole buffer */
-            have = 0;
-            continue;
-        }
-        for (size_t i = at; i < have; i++) {
-            buf[i - at] = buf[i];
-        }
-        have -= at;
-    }
-}
-
 int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size)
 {
     ExitBusWhere w;
-    int fd;
-    if (!busAdrErr || !s_latched || s_dir[0] == '\0') {
-        return 0;
-    }
-    w.found = w.inDir = 0;
-    w.file[0] = '\0';
-    w.off = 0;
-    fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
-    if (fd < 0) {
-        return 0;
-    }
-    (void)scan_maps(fd, addr, &w);
-    (void)close(fd);
-    if (!w.found || !w.inDir) {
+    if (exit_bus_classify(busAdrErr, s_latched != 0, addr, s_table, s_tableN, &w) !=
+        EXIT_BUS_UNREADABLE) {
         return 0;
     }
     (void)exit_bus_end_line(&w, addr, s_quitWords, line, size);
@@ -630,17 +732,40 @@ int ico_exit_bus_at_fault(int busAdrErr, uintptr_t addr, char *line, size_t size
 
 #else /* not Linux, or Android: nothing changes */
 
-void ico_exit_bus_set_dir(const char *dir, const char *dir2)
+int ico_exit_bus_trusted(const char *appimage, const char *appdir, const char **why)
+{
+    (void)appimage;
+    (void)appdir;
+    *why = "not on Linux";
+    return 0;
+}
+
+int ico_exit_bus_note(const char *dir, const char *dir2, unsigned long long *bytes, size_t *dropped)
 {
     (void)dir;
     (void)dir2;
+    if (bytes != NULL) {
+        *bytes = 0;
+    }
+    if (dropped != NULL) {
+        *dropped = 0;
+    }
+    return -1;
 }
 
-int ico_exit_bus_populate(const char *dir, ExitBusPopulate *out)
+int ico_exit_bus_populate(ExitBusPopulate *out)
 {
-    (void)dir;
     memset(out, 0, sizeof *out);
     return -1;
+}
+
+void ico_exit_bus_populate_begin(void) {}
+
+int ico_exit_bus_populate_wait(ExitBusPopulate *out, int ms)
+{
+    (void)ms;
+    memset(out, 0, sizeof *out);
+    return 0;
 }
 
 void ico_exit_bus_start(void) {}
@@ -648,6 +773,8 @@ void ico_exit_bus_start(void) {}
 void ico_exit_quit_watch_signals(void) {}
 
 void ico_exit_quit_unwatch_signals(void) {}
+
+void ico_exit_quit_note_menu(void) {}
 
 void ico_exit_quit_latch(int event)
 {

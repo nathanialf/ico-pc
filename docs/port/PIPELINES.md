@@ -2272,7 +2272,7 @@ draws' invocation figures after the compaction).
 
 Where: the compute record only. The vertex stores and the render targets: not applicable (their
 record passes are draws; a compute pass after them would bring the compute record's work to a
-device that does not take it). By class: `RD_VU_COMPACT_ARM_DEFAULT` (the Mali-G52: Arm's vendor id under Vulkan and `Mali-G52` in the Vulkan device name, issue 179's `Mali-G52 MC2`, 1, with its own form and its own test, [below](#the-mali-g52s-form); the reporter's phone drew a black picture from its first 3D picture on with the form above, every picture's GPU work stopping after list 0's start, the first index buffer the GPU wrote on that device; lavapipe draws the reporter's dumps the same with it on and off, and a bounds audit of the record and the index lists found nothing out of range, so the cause is not proven, [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-picture-health-report-issue-179)), `RD_VU_COMPACT_DEFAULT` (the PowerVR D-Series DXT-48-1536, whose compute record the PowerVR rule ships, 1); every other device on the compute record (another Mali, PanVK, a PowerVR without vertex stores, a `[dev] vu_record = "compute"`) is off by default (`measured on the Mali-G52 only`). The Mali-G52's class and both defines are the device table's rows `mali-g52` and `powervr-dxt-48-1536` (`port/rhi/rhi_device_table.h`, [DEVICE_TABLE.md](DEVICE_TABLE.md)). It
+device that does not take it). By class: `RD_VU_COMPACT_ARM_DEFAULT` (the Mali-G52: Arm's vendor id under Vulkan and `Mali-G52` in the Vulkan device name, issue 179's `Mali-G52 MC2`, 0: off by default, as the form [below](#the-mali-g52s-form) lost that phone's graphics device in the start-up self-tests on its first start, the second time the compaction did not survive on it; the reporter's phone drew a black picture from its first 3D picture on with the form above, every picture's GPU work stopping after list 0's start, the first index buffer the GPU wrote on that device; lavapipe draws the reporter's dumps the same with it on and off, and a bounds audit of the record and the index lists found nothing out of range, so the cause is not proven, [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-picture-health-report-issue-179)), `RD_VU_COMPACT_DEFAULT` (the PowerVR D-Series DXT-48-1536, whose compute record the PowerVR rule ships, 1); every other device on the compute record (another Mali, PanVK, a PowerVR without vertex stores, a `[dev] vu_record = "compute"`) is off by default (`measured on the Mali-G52 only`). The Mali-G52's class and both defines are the device table's rows `mali-g52` and `powervr-dxt-48-1536` (`port/rhi/rhi_device_table.h`, [DEVICE_TABLE.md](DEVICE_TABLE.md)). It
 is a new kind of GPU work on that driver (an extra compute output read by the vertex input stage),
 so it runs only where the start-up self-test passes (a self-test that never ran, such as one with no SCENE target, keeps it off; the tests' `ICO_RD_VU_COMPACT=1` alone runs it untested): the record's test runs with it and with a copy
 of the prelit mesh past the target's right edge (merged with the ticks copy), at the play record's
@@ -2363,7 +2363,37 @@ off`. The tests' `ICO_RD_HEALTH_FAKE=play` reads every such record as that sign
 `ICO_RD_VU_COMPACT_SABOTAGE=lists` (the CPU's lists written one triangle off) and `=readback` (one filler of
 the test's read-back taken back to its corner 0); `ICO_COMPACT_BLOCK` as the mark exports it. `=unchecked` (its
 lists never copied back: not checked). Not judged in play by the A/B judge: a subject would have
-to swap the plan, the CPU's lists and the record's memory between pictures.
+to swap the plan, the CPU's lists and the record's memory between pictures. A record collected
+while another attempt's start-up self-test replays (the zero-area cull's, the discard-free twins',
+the fast pixel build's or the one-pass blend's: `rd__attempt_selftest_name`) is judged the same,
+and the line names that test in place of `in play`:
+
+    rd: VU index compaction: off for the run (in the discard-free twins' start-up self-test: replay 28, frame 0, 14 of its recorded stamps unwritten after its work was signalled finished, the sign of ...): ...
+
+##### Why the Mali-G52 is off by default
+
+On issue 179's phone the form's own test passed, and the next start-up self-test's first replay
+with it on (the discard-free twins' first replay with the twins, the zero-area cull on too, the
+record at the play's size with the fourth plane in host-visible memory) came back with every stamp
+after its SCENE pass's start unwritten; the device was reported lost at the next wait, and the
+game closed on its first start. The twins and the cull had passed their tests and drawn in play on
+that phone before, on a record in device memory without the fourth plane; the compaction had run
+only in its own test, without them. Which part faulted is not proven. So
+`RD_VU_COMPACT_ARM_DEFAULT` is 0 again: the class draws every draw from its own index list, its
+self-tests run as before the form. The tests run the form through `ICO_RD_VU_COMPACT_ARM=form`
+(the class with its default taken as on; `rd_vuprepass_selftest_compact_mali*`), and
+`rd_vuprepass_selftest_compact_mali_default` holds the default off.
+
+Before the compaction is tried on that class again, its own test has to hold the conditions that
+broke it, so that a fault there is found inside its own check and never inside another
+attempt's: it runs after every other attempt's start-up test, with their pipelines made and their
+passes on, on the record at the play's size and in the memory play uses, and its replays include
+those attempts' own frames (the cull's, the twins', the fast build's and the one-pass blend's)
+drawn with it on, inside its window (its mark `trying`, its lists read back, every stamp checked).
+Each of the other attempts' tests is held to the same rule: a test runs only on a device that is
+not lost (`attemptTest`: one that would run on a lost device is skipped, `the graphics device was
+lost before it (not its verdict: tried again at the next start)`, and writes nothing to its mark;
+`rd_vuprepass_selftest_attempts_lost`).
 
 #### The record stores' restart rung
 

@@ -2,41 +2,44 @@
  * port/platform/test/exit_bus_test.c: the AppImage's files unreadable
  * while the game closes (exit_bus.c, last_run.c's end, diag_host.c's crash
  * handler).
- *   classify  the pure classifier over a maps text: a fault in a file under
- *             the folder after the quit is the AppImage's files; outside
- *             the folder, a folder whose name only starts the same, an
- *             anonymous mapping, no mapping, before the quit, or not a
- *             BUS_ADRERR is a crash; the second folder (APPDIR as written);
- *             the file's offset; the end's line word for word and cut short
- *   quit      the quit's kinds and words (a quit event after a signal is
- *             the signal)
+ *   classify  the table built from a maps text (readable file mappings under
+ *             the folder; outside it, a folder whose name only starts the
+ *             same, anonymous, unreadable; the second folder; the cap and
+ *             its count), the lookup by address and the verdict: in the
+ *             table after the quit is the AppImage's files; outside it,
+ *             before the quit, or not a BUS_ADRERR is a crash; a maps text
+ *             taken after a lazy detach (the paths without the folder) finds
+ *             nothing by path while the table of the start still holds the
+ *             address; the end's line word for word and cut short
+ *   trust     the AppImage's mark, FUSE and the mount's root: each missing
+ *             refuses with its words; a file without the mark, and one with
+ *             it in a folder that is no FUSE mount's root, refused
+ *   quit      the quit's kinds and words (the menu row, a signal, an event
+ *             with the signals watched or not)
  *   marks     the new end parsed back from its slot; the install's marks
- *             take it as a clean end (the zero-area cull's table at every
- *             stage, the one-pass blend's decision, the next picture
- *             submitted ahead's), a crash still blocks
+ *             take it as a clean end, a crash still blocks
  * Linux outside Android, further:
- *   signals   the handler in front of a stand-in for SDL's: a SIGTERM
- *             noted with its sender and handed on, SDL's own put back by
- *             it; without a signal ico_exit_quit_unwatch_signals puts it
- *             back; a default handler is left alone
- *   populate  a file mapped from a folder taken as APPDIR made resident
- *             (one mapping, its bytes), one outside it not; the line
- *   children  a child maps a file of a folder taken as APPDIR, latches a
- *             quit, writes the clean end as the window's close does,
- *             truncates the file and reads its page from an atexit handler:
- *             status 0, the end's line, the quit's line, no CRASH, last-run
- *             end LAST_RUN_END_UNREADABLE, no report zip; the next start's
- *             lines (the end, the one-pass blend tried again); after a
- *             SIGTERM the quit's words name it; and as crashes exactly as
- *             before (status 3, CRASH: SIGBUS, last-run "crash (signal 7)",
- *             a report zip, the one-pass blend blocked at the next start):
- *             no quit latched, the file outside the folder, no clean end,
- *             a SIGSEGV after the quit
+ *   signals   the handler in front of a stand-in for SDL's
+ *   populate  a file mapped from a folder noted (one range, its bytes), one
+ *             outside it not; the helper thread's result; the line
+ *   children  a child maps a file of a folder noted at its start, latches a
+ *             quit, writes the clean end as the window's close does, cuts
+ *             the file and reads its page from an atexit handler: status 0,
+ *             the end's line, the quit's line, no CRASH, last-run's own end,
+ *             no report zip; the next start's lines; after a SIGTERM the
+ *             quit's words name it; the folder a tmpfs detached lazily
+ *             (umount -l) before the fault, in a user namespace where the
+ *             system allows one (else reported skipped); two threads
+ *             faulting at once, six runs: always status 0 and one end line;
+ *             and as crashes exactly as before: no quit latched, the file
+ *             outside the folder, no clean end, a SIGSEGV after the quit
  * argv[1]: a folder the test may write in (the build folder).
  */
 #if defined(__linux__) && !defined(__ANDROID__)
 #define _GNU_SOURCE 1
 #define EXIT_BUS_TEST_LINUX 1
+/* the C library's <sched.h> (unshare), not port/platform's (sched.h says why) */
+#define ICO_WANT_LIBC_SCHED 1
 #endif
 
 #include <stdio.h>
@@ -51,9 +54,13 @@
 
 #ifdef EXIT_BUS_TEST_LINUX
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -76,89 +83,101 @@ static int fails;
 /* --- classify ------------------------------------------------------------------------- */
 
 static const char kMaps[] =
-    "00400000-00407000 r--p 00000000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
-    "00407000-00a5f000 r-xp 00007000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
-    "02069000-020da000 rw-p 01c69000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n"
+    "00400000-00407000 r--p 00000000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
+    "00407000-00a5f000 r-xp 00007000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
+    "02069000-020da000 rw-p 01c69000 00:3f 12 /tmp/.mount_ico-pcAbCd/usr/bin/ico_pc\n" /* test-paths: ok (a maps fixture's text) */
     "020da000-03590000 rw-p 00000000 00:00 0 \n"
-    "3f2a0000-3f2c0000 r-xp 00000000 00:3f 99 /tmp/.mount_ico-pcAbCdX/usr/bin/other.so\n"
-    "7fbaa7a00000-7fbaa7a35000 r--p 00000000 00:3f 13 /tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n"
+    "3f2a0000-3f2c0000 r-xp 00000000 00:3f 99 /tmp/.mount_ico-pcAbCdX/usr/bin/other.so\n" /* test-paths: ok (a maps fixture's text) */
+    "7fbaa7a00000-7fbaa7a35000 r--p 00000000 00:3f 13 /tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n" /* test-paths: ok (a maps fixture's text) */
     "7fbaa7a35000-7fbaa7ccd000 r-xp 00035000 00:3f 13 "
-    "/tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n"
+    "/tmp/.mount_ico-pcAbCd/usr/bin/libSDL3.so.0\n" /* test-paths: ok (a maps fixture's text) */
     "7fbab0000000-7fbab0200000 r-xp 00028000 103:02 4242 /usr/lib/libc.so.6\n"
     "7ffd10000000-7ffd10021000 rw-p 00000000 00:00 0                          [stack]\n"
     "7ffd10100000-7ffd10102000 r-xp 00000000 00:00 0                          [vdso]";
 
+/* the same process after the mount's lazy detach: the kernel prints the
+   paths relative to the detached mount (the review's tmpfs and umount -l) */
+static const char kMapsDetached[] =
+    "00400000-00407000 r--p 00000000 00:3f 12 /usr/bin/ico_pc\n"
+    "00407000-00a5f000 r-xp 00007000 00:3f 12 /usr/bin/ico_pc\n"
+    "02069000-020da000 rw-p 01c69000 00:3f 12 /usr/bin/ico_pc\n"
+    "7fbaa7a00000-7fbaa7a35000 r--p 00000000 00:3f 13 /usr/bin/libSDL3.so.0\n"
+    "7fbaa7a35000-7fbaa7ccd000 r-xp 00035000 00:3f 13 /usr/bin/libSDL3.so.0\n"
+    "7fbab0000000-7fbab0200000 r-xp 00028000 103:02 4242 /usr/lib/libc.so.6\n";
+
 static void classify_cases(void)
 {
-    static const char dir[] = "/tmp/.mount_ico-pcAbCd";
+    static const char dir[] = "/tmp/.mount_ico-pcAbCd"; /* test-paths: ok (a maps fixture's text) */
+    static const char dirSlash[] = "/tmp/.mount_ico-pcAbCd/"; /* test-paths: ok (the fixture's) */
+    static const char dirShort[] = "/tmp/.mount_ico-pc";      /* test-paths: ok (the fixture's) */
+    static ExitBusRange t[EXIT_BUS_RANGES];
     ExitBusWhere w;
     char line[640];
-    size_t n;
+    size_t n, dropped = 99;
     const size_t len = sizeof kMaps - 1;
 
+    /* the five readable mappings under the folder, in order */
+    n = exit_bus_table_build(kMaps, len, dir, NULL, t, EXIT_BUS_RANGES, &dropped);
+    CHECK(n == 5 && dropped == 0);
+    CHECK(t[0].lo == 0x400000u && t[0].hi == 0x407000u && strcmp(t[0].file, "ico_pc") == 0);
+    CHECK(t[4].lo == (uintptr_t)0x7fbaa7a35000ull && t[4].off == 0x35000u &&
+          strcmp(t[4].file, "libSDL3.so.0") == 0);
     /* libSDL3's clipboard cancel, the Deck's fault: file offset 0x1b02c0 */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, dir, NULL, &w) ==
-          EXIT_BUS_UNREADABLE);
-    CHECK(w.found && w.inDir && strcmp(w.file, "libSDL3.so.0") == 0 && w.off == 0x1b02c0ull);
-    /* ico_pc's own code and data, and the last line without a newline */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x407010u, kMaps, len, dir, "", &w) ==
-              EXIT_BUS_UNREADABLE &&
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_UNREADABLE);
+    CHECK(w.found && strcmp(w.file, "libSDL3.so.0") == 0 && w.off == 0x1b02c0ull);
+    /* ico_pc's own code and data */
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x407010u, t, n, &w) == EXIT_BUS_UNREADABLE &&
           strcmp(w.file, "ico_pc") == 0 && w.off == 0x7010u);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x0206a000u, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_UNREADABLE &&
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x0206a000u, t, n, &w) == EXIT_BUS_UNREADABLE &&
           w.off == 0x1c6a000ull);
-    /* the C library: outside the folder */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbab0000100ull, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          w.found && !w.inDir && strcmp(w.file, "libc.so.6") == 0 && w.off == 0x28100ull);
-    /* a folder whose name only starts the same */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x3f2a0010u, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          w.found && !w.inDir);
-    /* anonymous, the stack, the vdso, no mapping */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x020db000u, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          w.found && !w.inDir && w.file[0] == '\0');
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7ffd10000100ull, kMaps, len, dir, NULL, &w) ==
-          EXIT_BUS_CRASH);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7ffd10100100ull, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
+    /* the C library, a folder whose name only starts the same, anonymous
+       memory, the stack, the vdso, no mapping: not in the table */
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbab0000100ull, t, n, &w) == EXIT_BUS_CRASH &&
+          !w.found);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x3f2a0010u, t, n, &w) == EXIT_BUS_CRASH);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x020db000u, t, n, &w) == EXIT_BUS_CRASH);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7ffd10000100ull, t, n, &w) == EXIT_BUS_CRASH);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7ffd10100100ull, t, n, &w) == EXIT_BUS_CRASH);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x1000u, t, n, &w) == EXIT_BUS_CRASH);
+    /* the end of a range is outside it */
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x407000u - 1u, t, n, &w) == EXIT_BUS_UNREADABLE &&
+          strcmp(w.file, "ico_pc") == 0 && w.off == 0x6fffu);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x020da000u, t, n, &w) == EXIT_BUS_CRASH);
+    /* before the quit, or not a SIGBUS with BUS_ADRERR: a crash */
+    CHECK(exit_bus_classify(1, 0, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_CRASH &&
           w.found);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x1000u, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          !w.found);
-    /* before the quit, or not a SIGBUS with BUS_ADRERR: a crash, the
-       mapping found all the same */
-    CHECK(exit_bus_classify(1, 0, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          w.found && w.inDir);
-    CHECK(exit_bus_classify(0, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, dir, NULL, &w) ==
-          EXIT_BUS_CRASH);
-    /* no folder; the second folder (APPDIR as written, a link to it) */
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, "", NULL, &w) ==
-          EXIT_BUS_CRASH);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, "/run/elsewhere", dir,
-                            &w) == EXIT_BUS_UNREADABLE);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, "/tmp/.mount_ico-pc/",
-                            NULL, &w) == EXIT_BUS_CRASH);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len,
-                            "/tmp/.mount_ico-pcAbCd/", NULL, &w) == EXIT_BUS_UNREADABLE);
-    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, NULL, 0, dir, NULL, &w) ==
-              EXIT_BUS_CRASH &&
-          !w.found);
+    CHECK(exit_bus_classify(0, 1, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_CRASH);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, NULL, 0, &w) == EXIT_BUS_CRASH);
+
+    /* the folders: none; the second one (APPDIR as written); a trailing
+       '/'; one that only starts the same */
+    CHECK(exit_bus_table_build(kMaps, len, "", NULL, t, EXIT_BUS_RANGES, NULL) == 0);
+    CHECK(exit_bus_table_build(kMaps, len, "/run/elsewhere", dir, t, EXIT_BUS_RANGES, NULL) == 5);
+    CHECK(exit_bus_table_build(kMaps, len, dirSlash, NULL, t, EXIT_BUS_RANGES, NULL) == 5);
+    CHECK(exit_bus_table_build(kMaps, len, dirShort, NULL, t, EXIT_BUS_RANGES, NULL) == 0);
+    CHECK(exit_bus_table_build(NULL, 0, dir, NULL, t, EXIT_BUS_RANGES, NULL) == 0);
+    /* the cap: the rest counted, not noted */
+    CHECK(exit_bus_table_build(kMaps, len, dir, NULL, t, 2, &dropped) == 2 && dropped == 3);
+
+    /* the lazy detach: by path nothing is found any more (the old rule),
+       by the start's table the fault is still the AppImage's */
+    CHECK(exit_bus_table_build(kMapsDetached, sizeof kMapsDetached - 1, dir, NULL, t,
+                               EXIT_BUS_RANGES, NULL) == 0);
+    n = exit_bus_table_build(kMaps, len, dir, NULL, t, EXIT_BUS_RANGES, NULL);
+    CHECK(exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, t, n, &w) == EXIT_BUS_UNREADABLE);
 
     /* the end's line */
-    (void)exit_bus_classify(1, 1, (uintptr_t)0x7fbaa7bb02c0ull, kMaps, len, dir, NULL, &w);
     n = exit_bus_end_line(&w, (uintptr_t)0x7fbaa7bb02c0ull,
                           "a signal: SIGTERM from process 4242 (steam)", line, sizeof line);
     CHECK(n == strlen(line));
     CHECK(strcmp(line, "ico_pc: the end: the AppImage's files could not be read while the game "
                        "was closing (most likely its mount was ended from outside; at "
                        "libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: a signal: "
-                       "SIGTERM from process 4242 (steam)); everything was saved before it: not "
-                       "a crash, no crash report\n") == 0);
+                       "SIGTERM from process 4242 (steam)); the saves, save states, achievements "
+                       "and settings were written before it, the graphics pipeline cache's "
+                       "update may be missing: not a crash, no crash report\n") == 0);
     n = exit_bus_end_line(&w, (uintptr_t)0x7fbaa7bb02c0ull, NULL, line, sizeof line);
-    CHECK(strstr(line, "address 0x7fbaa7bb02c0); everything was saved before it") != NULL);
+    CHECK(strstr(line, "address 0x7fbaa7bb02c0); the saves, save states") != NULL);
     /* cut short: the newline kept, NUL ended */
     n = exit_bus_end_line(&w, (uintptr_t)0x7fbaa7bb02c0ull, NULL, line, 40);
     CHECK(n == 39 && line[38] == '\n' && line[39] == '\0' &&
@@ -166,32 +185,51 @@ static void classify_cases(void)
     CHECK(exit_bus_end_line(&w, 0, NULL, line, 1) == 0 && line[0] == '\0');
 }
 
+static void trust_cases(void)
+{
+    CHECK(exit_bus_trust_why(1, 1, 1) == NULL);
+    CHECK(strcmp(exit_bus_trust_why(0, 1, 1),
+                 "APPIMAGE is not an AppImage file (no \"AI\" 2 mark at byte 8)") == 0);
+    CHECK(strcmp(exit_bus_trust_why(1, 0, 1),
+                 "APPDIR is not on a FUSE mount (an extracted AppImage: no mount to end)") == 0);
+    CHECK(strcmp(exit_bus_trust_why(1, 1, 0), "APPDIR is not the root of its mount") == 0);
+    CHECK(exit_bus_trust_why(0, 0, 0) == exit_bus_trust_why(0, 1, 1));
+}
+
 static void quit_cases(void)
 {
-    char words[192];
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 0) == ICO_EXIT_QUIT_EVENT);
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 15) == ICO_EXIT_QUIT_SIGNAL);
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_CLOSE, 15) == ICO_EXIT_QUIT_CLOSE);
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_PROGRESS, 0) == ICO_EXIT_QUIT_PROGRESS);
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_DEVICE_LOST, 2) == ICO_EXIT_QUIT_DEVICE_LOST);
-    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_NONE, 0) == ICO_EXIT_QUIT_NONE);
-    CHECK(ico_exit_quit_kind(99, 0) == ICO_EXIT_QUIT_NONE);
-    ico_exit_quit_words(ICO_EXIT_QUIT_EVENT, 0, 0, NULL, words, sizeof words);
-    CHECK(strcmp(words, "a quit event, with no signal and no window close before it (the title's "
-                        "Quit to desktop)") == 0);
-    ico_exit_quit_words(ICO_EXIT_QUIT_CLOSE, 0, 0, NULL, words, sizeof words);
+    char words[224];
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 0, 0) == ICO_EXIT_QUIT_EVENT);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 15, 0) == ICO_EXIT_QUIT_SIGNAL);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 0, 1) == ICO_EXIT_QUIT_MENU);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_EVENT, 15, 1) == ICO_EXIT_QUIT_MENU);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_CLOSE, 15, 1) == ICO_EXIT_QUIT_CLOSE);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_PROGRESS, 0, 0) == ICO_EXIT_QUIT_PROGRESS);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_DEVICE_LOST, 2, 0) == ICO_EXIT_QUIT_DEVICE_LOST);
+    CHECK(ico_exit_quit_kind(ICO_EXIT_QUIT_NONE, 0, 0) == ICO_EXIT_QUIT_NONE);
+    CHECK(ico_exit_quit_kind(99, 0, 0) == ICO_EXIT_QUIT_NONE);
+    ico_exit_quit_words(ICO_EXIT_QUIT_EVENT, 0, 0, NULL, 1, words, sizeof words);
+    CHECK(strcmp(words, "SDL's quit event, with no window close, no Quit to desktop and no SIGINT "
+                        "or SIGTERM noted before it") == 0);
+    ico_exit_quit_words(ICO_EXIT_QUIT_EVENT, 0, 0, NULL, 0, words, sizeof words);
+    CHECK(strcmp(words, "SDL's quit event, with no window close and no Quit to desktop noted "
+                        "before it (SIGINT and SIGTERM were not watched then, so either may have "
+                        "sent it)") == 0);
+    ico_exit_quit_words(ICO_EXIT_QUIT_MENU, 0, 0, NULL, 0, words, sizeof words);
+    CHECK(strcmp(words, "the title's Quit to desktop") == 0);
+    ico_exit_quit_words(ICO_EXIT_QUIT_CLOSE, 0, 0, NULL, 1, words, sizeof words);
     CHECK(strcmp(words, "the window's close (its close button, or the desktop or Steam closing "
                         "the window)") == 0);
-    ico_exit_quit_words(ICO_EXIT_QUIT_PROGRESS, 0, 0, NULL, words, sizeof words);
+    ico_exit_quit_words(ICO_EXIT_QUIT_PROGRESS, 0, 0, NULL, 1, words, sizeof words);
     CHECK(strcmp(words, "a close or quit while a progress screen was up") == 0);
-    ico_exit_quit_words(ICO_EXIT_QUIT_DEVICE_LOST, 0, 0, NULL, words, sizeof words);
+    ico_exit_quit_words(ICO_EXIT_QUIT_DEVICE_LOST, 0, 0, NULL, 1, words, sizeof words);
     CHECK(strcmp(words, "the graphics device lost") == 0);
 #ifdef EXIT_BUS_TEST_LINUX
-    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGTERM, 4242, "steam", words, sizeof words);
+    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGTERM, 4242, "steam", 1, words, sizeof words);
     CHECK(strcmp(words, "a signal: SIGTERM from process 4242 (steam)") == 0);
-    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGINT, 77, "", words, sizeof words);
+    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGINT, 77, "", 1, words, sizeof words);
     CHECK(strcmp(words, "a signal: SIGINT from process 77 (its name not readable)") == 0);
-    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGTERM, 0, NULL, words, sizeof words);
+    ico_exit_quit_words(ICO_EXIT_QUIT_SIGNAL, SIGTERM, 0, NULL, 1, words, sizeof words);
     CHECK(strcmp(words, "a signal: SIGTERM (no sender named)") == 0);
 #endif
 }
@@ -315,6 +353,8 @@ static void populate_cases(const char *base)
     char dir[600], in[700], out[700], text[512];
     const size_t page = (size_t)sysconf(_SC_PAGESIZE);
     const size_t bytes = 3 * page + 100;
+    unsigned long long noted = 0;
+    size_t dropped = 9;
     ExitBusPopulate p;
     void *a, *b;
 
@@ -326,25 +366,50 @@ static void populate_cases(const char *base)
     a = map_file(in, bytes);
     b = map_file(out, bytes);
     CHECK(a != NULL && b != NULL);
-    CHECK(ico_exit_bus_populate(dir, &p) == 0);
-    /* the one mapping under the folder, page-rounded; none failed */
+    /* the one mapping under the folder, page-rounded */
+    CHECK(ico_exit_bus_note(dir, NULL, &noted, &dropped) == 1 && noted == 4ull * page &&
+          dropped == 0);
+    CHECK(ico_exit_bus_populate(&p) == 0);
     CHECK(p.maps == 1 && p.bytes == 4ull * page && p.failed == 0 && p.error == 0);
     CHECK(p.ms >= 0.0);
     ico_exit_bus_populate_text(&p, text, sizeof text);
-    CHECK(strstr(text, "start: the AppImage's program files made resident: 1 mapping, ") == text);
+    CHECK(strstr(text, "the AppImage's program files made resident on a helper thread after the "
+                       "window opened: 1 mapping, ") == text);
     CHECK(strstr(text, " MB in ") != NULL &&
           strstr(text, ", so closing the game does not need to read them from the AppImage "
                        "again") != NULL);
-    CHECK(strstr(text, p.touched ? "(a byte read a page: no MADV_POPULATE_READ)"
-                                 : "(MADV_POPULATE_READ)") != NULL);
+    CHECK(strstr(text, p.willneed ? "(MADV_WILLNEED, read ahead into the page cache: no "
+                                    "MADV_POPULATE_READ)"
+                                  : "(MADV_POPULATE_READ)") != NULL);
+    /* the helper thread: the same result when it ends */
+    ico_exit_bus_populate_begin();
+    memset(&p, 0, sizeof p);
+    CHECK(ico_exit_bus_populate_wait(&p, 10000) == 1 && p.maps == 1 && p.bytes == 4ull * page);
     /* the line's failure part */
     p.failed = 1;
     p.error = 14;
     ico_exit_bus_populate_text(&p, text, sizeof text);
     CHECK(strstr(text, "; 1 of them not (error 14), so closing") != NULL);
-    /* a folder nothing is mapped from */
-    CHECK(ico_exit_bus_populate("/nonexistent-exit-bus-folder", &p) == 0 && p.maps == 0 &&
-          p.bytes == 0);
+    /* a folder nothing is mapped from: an empty table */
+    CHECK(ico_exit_bus_note("/nonexistent-exit-bus-folder", NULL, &noted, NULL) == 0 && noted == 0);
+    CHECK(ico_exit_bus_populate(&p) == 0 && p.maps == 0 && p.bytes == 0);
+    /* the trust: no mark; the mark in a folder that is no FUSE mount's root */
+    {
+        static const unsigned char kHead[16] = {0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 'A', 'I', 2};
+        const char *why = NULL;
+        FILE *f;
+        CHECK(!ico_exit_bus_trusted(out, dir, &why) && why != NULL &&
+              strstr(why, "no \"AI\" 2 mark") != NULL);
+        f = fopen(in, "wb");
+        if (f != NULL) {
+            fwrite(kHead, 1, sizeof kHead, f);
+            fclose(f);
+        }
+        why = NULL;
+        CHECK(!ico_exit_bus_trusted(in, dir, &why) && why != NULL && strstr(why, "mark") == NULL);
+        why = NULL;
+        CHECK(!ico_exit_bus_trusted("/nonexistent-exit-bus-file", dir, &why) && why != NULL);
+    }
     if (a != NULL) {
         munmap(a, bytes);
     }
@@ -374,19 +439,103 @@ static void segv_at_exit(void)
     *(volatile int *)s_null = 1;
 }
 
-/* mode: unreadable, signal (a SIGTERM first), early (no quit), outside (the
-   file outside the folder), noclean (no clean end), segv (a SIGSEGV after
-   the quit), next (the next start's lines) */
+/* two threads at the page at once (twothreads) */
+static volatile int s_go;
+
+static void *touch_thread(void *arg)
+{
+    (void)arg;
+    while (!s_go) {}
+    (void)*s_page;
+    return NULL;
+}
+
+static void touch_two(void)
+{
+    pthread_t th;
+    if (pthread_create(&th, NULL, touch_thread, NULL) != 0) {
+        return;
+    }
+    s_go = 1;
+    (void)*s_page;
+}
+
+static int write_text(const char *path, const char *text)
+{
+    const int fd = open(path, O_WRONLY | O_CLOEXEC);
+    const size_t n = strlen(text);
+    int ok;
+    if (fd < 0) {
+        return -1;
+    }
+    ok = write(fd, text, n) == (ssize_t)n;
+    close(fd);
+    return ok ? 0 : -1;
+}
+
+/* a user and mount namespace of its own with a tmpfs on appdir: 0, or
+   -1 where the system allows none (no root needed where it does) */
+static int own_tmpfs(const char *appdir)
+{
+    char map[64];
+    const unsigned uid = (unsigned)getuid(), gid = (unsigned)getgid();
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0) {
+        return -1;
+    }
+    (void)write_text("/proc/self/setgroups", "deny");
+    snprintf(map, sizeof map, "0 %u 1", uid);
+    if (write_text("/proc/self/uid_map", map) != 0) {
+        return -1;
+    }
+    snprintf(map, sizeof map, "0 %u 1", gid);
+    if (write_text("/proc/self/gid_map", map) != 0) {
+        return -1;
+    }
+    (void)mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL);
+    mkdir(appdir, 0755);
+    return mount("none", appdir, "tmpfs", 0, "size=1m") == 0 ? 0 : -1;
+}
+
+/* the maps line of the mapping at p into out ("" none) */
+static void maps_line_of(const void *p, char *out, size_t size)
+{
+    char line[1200];
+    FILE *f = fopen("/proc/self/maps", "r");
+    out[0] = '\0';
+    while (f != NULL && fgets(line, sizeof line, f) != NULL) {
+        unsigned long lo, hi;
+        if (sscanf(line, "%lx-%lx", &lo, &hi) == 2 && (uintptr_t)p >= lo && (uintptr_t)p < hi) {
+            line[strcspn(line, "\n")] = '\0';
+            snprintf(out, size, "%s", line);
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+}
+
+/* mode: unreadable (the title's Quit to desktop), signal (a SIGTERM first),
+   detach (the folder a tmpfs detached lazily), twothreads, early (no
+   quit), outside (the file outside the folder), noclean (no clean end),
+   segv (a SIGSEGV after the quit), next (the next start's lines) */
 static int child(const char *mode, const char *dir)
 {
     char log[700], act[700], appdir[700], file[800];
     const size_t page = (size_t)sysconf(_SC_PAGESIZE);
     const int outside = strcmp(mode, "outside") == 0;
+    const int detach = strcmp(mode, "detach") == 0;
     unsigned char *m;
+    int fd;
 
     snprintf(log, sizeof log, "%s/ico-pc.log", dir);
     snprintf(act, sizeof act, "%s/startup-activity.txt", dir);
     snprintf(appdir, sizeof appdir, "%s/appdir", dir);
+    if (detach && own_tmpfs(appdir) != 0) {
+        printf("exit_bus: the lazy detach child skipped: no user namespace with a tmpfs here "
+               "(%s)\n",
+               strerror(errno));
+        return 77;
+    }
     ico_diag_init(log);
     ico_report_set_paths(dir, NULL, dir, NULL);
     ico_diag_set_version("v0.11.17");
@@ -397,11 +546,13 @@ static int child(const char *mode, const char *dir)
     }
     mkdir(appdir, 0755);
     snprintf(file, sizeof file, "%s/%s", outside ? dir : appdir, "libexit_bus_fake.so");
-    if (write_file(file, 4 * page) != 0 || (m = map_file(file, 4 * page)) == NULL) {
+    if (write_file(file, 4 * page) != 0 || (m = map_file(file, 4 * page)) == NULL ||
+        (fd = open(file, O_RDWR | O_CLOEXEC)) < 0) {
         ico_diag_log("test: no file mapped");
         return 9;
     }
-    ico_exit_bus_set_dir(appdir, NULL);
+    /* the start: the folder's mappings noted while it is mounted */
+    ico_diag_log("test: noted %d", ico_exit_bus_note(appdir, NULL, NULL, NULL));
     if (strcmp(mode, "signal") == 0) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);
@@ -414,20 +565,35 @@ static int child(const char *mode, const char *dir)
         ico_diag_log("test: the stand-in ran %d, back in place %d", (int)s_standIn,
                      handler_is(SIGTERM, stand_in));
     }
+    if (strcmp(mode, "unreadable") == 0) {
+        ico_exit_quit_note_menu();
+    }
     if (strcmp(mode, "early") != 0) {
         ico_exit_quit_latch(ICO_EXIT_QUIT_EVENT);
     }
     if (strcmp(mode, "noclean") != 0) {
-        /* the window's close: the clean end, after every end step that saves */
+        /* the window's close: the clean end, after the end steps that save */
         ico_diag_startup_activity_exit();
     }
+    if (detach) {
+        char line[1200];
+        /* the runtime's way: a lazy unmount, the file still mapped */
+        if (umount2(appdir, MNT_DETACH) != 0) {
+            ico_diag_log("test: not detached (%s)", strerror(errno));
+            return 9;
+        }
+        maps_line_of(m, line, sizeof line);
+        ico_diag_log("test: maps after the detach: %s", line);
+    }
     /* the mount gone: the file's pages cannot be read any more */
-    if (truncate(file, 0) != 0) {
-        ico_diag_log("test: not truncated");
+    if (ftruncate(fd, 0) != 0) {
+        ico_diag_log("test: not cut");
         return 9;
     }
     s_page = m + page + 0x10;
-    atexit(strcmp(mode, "segv") == 0 ? segv_at_exit : touch_page);
+    atexit(strcmp(mode, "segv") == 0         ? segv_at_exit
+           : strcmp(mode, "twothreads") == 0 ? touch_two
+                                             : touch_page);
     exit(0);
 }
 
@@ -532,8 +698,7 @@ static void child_cases(const char *self, const char *base)
     static LastRunFacts f;
     char dir[700];
     const char *s;
-    static const char kQuit[] = "ico_pc: exit: the quit came from a quit event, with no signal "
-                                "and no window close before it (the title's Quit to desktop)\n";
+    static const char kQuit[] = "ico_pc: exit: the quit came from the title's Quit to desktop\n";
 
     int before = fails;
 
@@ -551,9 +716,10 @@ static void child_cases(const char *self, const char *base)
                  (unsigned long)(sysconf(_SC_PAGESIZE) + 0x10));
         CHECK(strstr(s, want) != NULL);
     }
-    CHECK(strstr(s, "; the quit: a quit event, with no signal and no window close before it "
-                    "(the title's Quit to desktop)); everything was saved before it: not a "
-                    "crash, no crash report\n") != NULL);
+    CHECK(strstr(s, "test: noted 1\n") != NULL);
+    CHECK(strstr(s, "; the quit: the title's Quit to desktop); the saves, save states, "
+                    "achievements and settings were written before it, the graphics pipeline "
+                    "cache's update may be missing: not a crash, no crash report\n") != NULL);
     CHECK(strstr(s, kQuit) < strstr(s, "ico_pc: the end: "));
     CHECK(strstr(s, "CRASH:") == NULL && strstr(s, "ico_pc: report:") == NULL);
     CHECK(last_end(dir, &f) == LAST_RUN_END_UNREADABLE);
@@ -578,6 +744,52 @@ static void child_cases(const char *self, const char *base)
     CHECK(strstr(s, "CRASH:") == NULL);
     CHECK(last_end(dir, &f) == LAST_RUN_END_UNREADABLE && !has_report(dir));
     done(dir, before);
+
+    /* the folder detached lazily before the fault, as the runtime ends
+       its mount: the maps no longer show the folder, the start's table
+       still holds the address */
+    before = fails;
+    fresh(base, "detach", dir, sizeof dir);
+    {
+        const int r = run(self, "detach", dir);
+        if (r == 77) {
+            printf("exit_bus: the lazy detach child skipped (no user namespace): the table's "
+                   "lookup after a detach is covered by the maps fixture only\n");
+        } else {
+            char app[760];
+            snprintf(app, sizeof app, "%s/appdir/", dir);
+            CHECK(r == 0);
+            s = log_of(dir);
+            CHECK(strstr(s, "test: maps after the detach: ") != NULL &&
+                  strstr(s, "libexit_bus_fake.so") != NULL);
+            CHECK(strstr(strstr(s, "test: maps after the detach: "), app) == NULL);
+            CHECK(strstr(s, "ico_pc: the end: the AppImage's files could not be read") != NULL);
+            CHECK(strstr(s, "CRASH:") == NULL && !has_report(dir));
+            CHECK(last_end(dir, &f) == LAST_RUN_END_UNREADABLE);
+            if (r != 0) {
+                printf("  the detach child: status %d\n", r);
+            }
+        }
+    }
+    done(dir, before);
+
+    /* two threads at the page at once: always the one end, status 0 */
+    for (int k = 0; k < 6; k++) {
+        const char *first;
+        before = fails;
+        fresh(base, "twothreads", dir, sizeof dir);
+        const int r = run(self, "twothreads", dir);
+        CHECK(r == 0);
+        s = log_of(dir);
+        first = strstr(s, "ico_pc: the end: ");
+        CHECK(first != NULL && strstr(first + 1, "ico_pc: the end: ") == NULL);
+        CHECK(strstr(s, "CRASH:") == NULL && !has_report(dir));
+        CHECK(last_end(dir, &f) == LAST_RUN_END_UNREADABLE);
+        if (r != 0) {
+            printf("  the two threads' child, run %d: status %d\n", k, r);
+        }
+        done(dir, before);
+    }
 
     /* each of these stays a crash exactly as before */
     static const char *const kCrash[] = {"early", "outside", "noclean", "segv"};
@@ -618,6 +830,7 @@ int main(int argc, char **argv)
     }
 #endif
     classify_cases();
+    trust_cases();
     quit_cases();
     mark_cases();
 #ifdef EXIT_BUS_TEST_LINUX

@@ -448,9 +448,13 @@ A change takes effect the next time you start the game.
   (Switch, Wii U) or **Wii Classic Controller** yourself; the Wii Classic
   Controller pictures are only used when you pick them. Buttons are shown by
   where they sit on the controller, so the bottom face button is always the
-  one the game calls Cross. Not covered: button names written in sentences
-  and the Remap controls page stay as they are, Start, Select and the
-  sticks are still words, and other controllers (GameCube, Dreamcast, the
+  one the game calls Cross. The stick presses L3 and R3 show as LS and RS
+  with the Xbox and Nintendo sets, on the touch screen's L3 and R3 buttons
+  and in photo mode; the PlayStation set and the Wii Classic Controller,
+  which has no stick buttons, show the words L3 and R3. Not covered:
+  button names written in sentences and the Remap controls page stay as
+  they are, Start, Select and the sticks are still words, and other
+  controllers (GameCube, Dreamcast, the
   first Xbox, Ouya, PSP, Vita, the Wii Remote) have no pictures yet. It
   shows from the title screen and the pause menu, on every disc. The
   pictures are by MesaBlack.

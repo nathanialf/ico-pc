@@ -41,17 +41,24 @@
  * GPU wrote on that device, is the likeliest of v0.11.6's changes there
  * (lavapipe draws the reporter's loss dumps the same with it on and off,
  * and the bounds audit, rd_vu_audit.h, found no access out of range: not
- * proven).  1 since v0.11.16 with the class's own form (rd_vu_compact.h:
+ * proven).  1 in v0.11.16 with the class's own form (rd_vu_compact.h:
  * the CPU writes every planned list first, the GPU only the fillers),
- * tried by its own start-up test at the play's record size, which reads
- * the lists back, and kept off on the install by its mark after a bad
- * end.  A -D on the compiler's command line flips either for an rc build:
- * it must reach this library and the renderer alike (CMAKE_C_FLAGS does). */
+ * tried by its own start-up test at the play's record size: that test
+ * passed on the phone, and the next self-test's first replay with it on
+ * (the discard-free twins', the zero-area cull on too) lost the graphics
+ * device, so the released game closed on its first start there (issue
+ * 179's v0.11.16 report, build-host/tmp/v01117/handbacks/I179.md; the
+ * cause not proven).  0 again since v0.11.17: two releases lost that
+ * phone's device with the compaction on (v0.11.6's black pictures,
+ * v0.11.16's loss).  The tests still run the form through
+ * ICO_RD_VU_COMPACT_ARM=form (rd_vu_compact.c).  A -D on the compiler's
+ * command line flips either for an rc build: it must reach this library
+ * and the renderer alike (CMAKE_C_FLAGS does). */
 #ifndef RD_VU_COMPACT_DEFAULT
 #define RD_VU_COMPACT_DEFAULT 1
 #endif
 #ifndef RD_VU_COMPACT_ARM_DEFAULT
-#define RD_VU_COMPACT_ARM_DEFAULT 1
+#define RD_VU_COMPACT_ARM_DEFAULT 0
 #endif
 
 /* ------------------------------------------------------------ the identity */

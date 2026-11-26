@@ -828,6 +828,47 @@ bool rd__vu_prepass_selftest_running(void)
     return s_vtRunning;
 }
 
+/* the attempt whose start-up self-test is replaying now (NULL: none), for
+   the lines of a sign another attempt reads in its replays
+   (rd__vu_compact_play_health, issue 179: v0.11.16 called replay 28 of
+   the twins' self-test "in play") */
+static const char *s_attemptTest;
+
+const char *rd__attempt_selftest_name(void)
+{
+    return s_attemptTest;
+}
+
+/* the words a self-test skipped on a lost device logs (issue 179: in
+   v0.11.16 the fast pixel build's and the one-pass blend's checks ran on a
+   device another attempt's replays had lost, and each wrote "failed" to
+   its mark: not their verdict; skipped, nothing of them is tried or
+   written, and the next start tries them again) */
+static const char kLostBefore[] =
+    "the graphics device was lost before it (not its verdict: tried again at the next start)";
+
+/* runs one attempt's self-test under its name, or skips it when the device
+   is already lost */
+static void attemptTest(const char *name, void (*test)(RdTargetRec *), void (*skip)(const char *),
+                        RdTargetRec *t)
+{
+    /* the tests' fake (no setting): the device taken as lost here */
+    const char *fake = getenv("ICO_RD_ATTEMPTS_FAKE_LOST");
+    const bool faked = fake != NULL && strcmp(fake, "1") == 0;
+    if (faked) {
+        rd__log("start-up self-tests: ICO_RD_ATTEMPTS_FAKE_LOST=1: the graphics device taken as "
+                "lost before %s self-test (the tests)",
+                name);
+    }
+    if (faked || rhi_device_lost()) {
+        skip(kLostBefore);
+        return;
+    }
+    s_attemptTest = name;
+    test(t);
+    s_attemptTest = NULL;
+}
+
 bool rd_vuprepass_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice) {
@@ -952,9 +993,11 @@ bool rd_vuprepass_selftest(void)
     /* the zero-area cull's own (rd_vu_zero_selftest.c), on the pre-pass that
        passed */
     if (v.on) {
-        rd__vu_zero_selftest(t);
-        rd__nd_selftest(t);  /* the discard-free twins' (rd_nodiscard_selftest.c) */
-        rd__fps_selftest(t); /* the fast pixel build's (rd_fastps_selftest.c), after them */
+        attemptTest("the zero-area cull's", rd__vu_zero_selftest, rd__vu_zero_selftest_skip, t);
+        /* the discard-free twins' (rd_nodiscard_selftest.c) */
+        attemptTest("the discard-free twins'", rd__nd_selftest, rd__nd_selftest_skip, t);
+        /* the fast pixel build's (rd_fastps_selftest.c), after them */
+        attemptTest("the fast pixel build's", rd__fps_selftest, rd__fps_selftest_skip, t);
     } else {
         rd__vu_zero_selftest_skip("the VU pre-pass failed its self-test");
         rd__nd_selftest_skip("the VU pre-pass failed its self-test");
@@ -962,7 +1005,7 @@ bool rd_vuprepass_selftest(void)
     }
     /* the one-pass blend's check (rd_onepass_selftest.c), with the pre-pass,
        the twins and the fast build as play will have them */
-    rd__op_selftest(t);
+    attemptTest("the one-pass blend's", rd__op_selftest, rd__op_selftest_skip, t);
     /* its state and the modules of it made, then the in-play judge's line,
        which knows both attempts' states */
     rd__vu_zero_start_line();

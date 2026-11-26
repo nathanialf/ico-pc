@@ -6151,21 +6151,46 @@ static void restore_handlers(void);
 #endif
 
 #if defined(__linux__) && !defined(__ANDROID__)
-/* A SIGBUS of exit_bus.h's kind (BUS_ADRERR after the quit, in a file
-   mapping under the AppImage's folder) after the window's clean end: its
-   line in the log (to the disc), last-run.txt's own end, no crash report,
-   and the caller ends the run with status 0.  0 for anything else: the
-   crash as ever.  Async-signal-safe: open, read, close, write, pwrite and
-   fsync only (exit_bus.c ico_exit_bus_at_fault builds the line by hand). */
+/* 1 once a thread took the end of exit_bus.h's kind: a fault on another
+   thread meanwhile waits for it to end the run (status 0, its line) */
+static volatile int unreadable_claimed;
+
+/* the claimant ends the run: wait for it, at most 10 s */
+static void unreadable_wait(void)
+{
+    for (int i = 0; i < 1000; i++) {
+        const struct timespec ts = {0, 10000000};
+        nanosleep(&ts, NULL);
+    }
+}
+
+/* A SIGBUS of exit_bus.h's kind (BUS_ADRERR after the quit, at an address
+   of the AppImage's mappings noted at the start) after the window's clean
+   end: its line in the log (to the disc), last-run.txt's own end, no crash
+   report: 1, and the caller ends the run with status 0.  0 for anything
+   else, fatal_once not taken (the crash as ever); a fault after a crash's
+   report began ends as a second fault always did.  Async-signal-safe:
+   write, pwrite, fsync and nanosleep only (exit_bus.c ico_exit_bus_at_fault
+   looks the address up in its table and builds the line by hand). */
 static int exit_unreadable_end(int sig, const siginfo_t *si)
 {
-    static char line[640];
+    static char line[1024];
     size_t n = 0;
     if (sig != SIGBUS ||
         !ico_exit_bus_at_fault(si->si_code == BUS_ADRERR, (uintptr_t)si->si_addr, line,
                                sizeof line) ||
-        !last_run_end_unreadable()) {
+        !last_run_end_is_clean()) {
         return 0;
+    }
+    if (__atomic_exchange_n(&unreadable_claimed, 1, __ATOMIC_SEQ_CST) != 0) {
+        unreadable_wait(); /* another thread writes this end */
+        _exit(EXIT_CRASH);
+    }
+    if (__atomic_fetch_add(&fatal_once, 1, __ATOMIC_SEQ_CST) != 0) {
+        _exit(EXIT_CRASH); /* a crash's report was under way first: as before */
+    }
+    if (!last_run_end_unreadable()) {
+        _exit(EXIT_CRASH); /* not reached: the end was clean just above */
     }
     while (n < sizeof line && line[n] != '\0') {
         n++;
@@ -6181,12 +6206,19 @@ static int exit_unreadable_end(int sig, const siginfo_t *si)
 ICO_ENTRY static void crash_handler(int sig, siginfo_t *si, void *ucv)
 {
     ucontext_t *uc = (ucontext_t *)ucv;
-    if (fatal_once++) {
-        _exit(EXIT_CRASH);
-    }
 #if defined(__linux__) && !defined(__ANDROID__)
     if (exit_unreadable_end(sig, si)) {
         _exit(0);
+    }
+    if (__atomic_fetch_add(&fatal_once, 1, __ATOMIC_SEQ_CST) != 0) {
+        if (__atomic_load_n(&unreadable_claimed, __ATOMIC_SEQ_CST)) {
+            unreadable_wait(); /* the end of exit_bus.h's kind is being written */
+        }
+        _exit(EXIT_CRASH);
+    }
+#else
+    if (fatal_once++) {
+        _exit(EXIT_CRASH);
     }
 #endif
     crash.what = signal_name(sig);

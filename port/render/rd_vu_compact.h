@@ -69,14 +69,28 @@
  * leaves it off with the arm that failed, its mark (port/platform/
  * compact_mark.h, logs/compact-mark.txt: trying, counting, on, failed)
  * keeping it off on the install after a bad end while it was tried or on.
+ * On issue 179's phone (v0.11.16) that test passed and the next start-up
+ * self-test's first replay with it on (the discard-free twins', the
+ * zero-area cull on too, on the play-size record in host-visible memory)
+ * came back with its stamps unwritten from its SCENE pass on and the
+ * graphics device was lost: the game closed on its first start.  Which of
+ * them faulted is not proven.  So the class is off by default again (0
+ * since v0.11.17).  Before it is tried on that class again its own test
+ * must hold the conditions that broke it: run after every other attempt's
+ * start-up test, with their pipelines made and their passes on, on the
+ * record at the play's size, with replays of their frames (the cull's,
+ * the twins', the fast build's, the one-pass blend's) drawn with it on
+ * inside its own window (trying, read back, stamps checked), so a fault
+ * there is its own and is never found inside another attempt's check.
  *
  * Where: the compute record only (the vertex stores and the render
  * targets: not applicable, their record passes are draws, a compute pass
  * after them would be the compute record's work on a device that does not
  * take it).  By class: RD_VU_COMPACT_ARM_DEFAULT (the Mali-G52: Arm's
  * vendor id under Vulkan with RD_VU_CMP_G52_NAME in the device name, the
- * one Arm device measured, issue 179: 0 from v0.11.7 to v0.11.15, 1 since
- * v0.11.16 with the Mali-G52's form above), RD_VU_COMPACT_DEFAULT (the PowerVR
+ * one Arm device measured, issue 179: 0 from v0.11.7 to v0.11.15, 1 in
+ * v0.11.16 with the Mali-G52's form above, 0 again since v0.11.17; the
+ * tests' ICO_RD_VU_COMPACT_ARM=form takes it as 1), RD_VU_COMPACT_DEFAULT (the PowerVR
  * D-Series DXT-48-1536, whose compute record the PowerVR rule ships,
  * rd_vu_class.h); every other device on the compute record is off by
  * default ("measured on the Mali-G52 only").  Tried by the start-up
@@ -103,8 +117,9 @@
 /* the class decisions: on where the self-test passes (1) or off (0); every
    other device on the compute record is off by default (measured on the
    Mali-G52 only).  RD_VU_COMPACT_DEFAULT (1, the DXT's) and
-   RD_VU_COMPACT_ARM_DEFAULT (1 since v0.11.16 with the Mali-G52's form,
-   0 from v0.11.7: issue 179's black pictures) are the device table's values
+   RD_VU_COMPACT_ARM_DEFAULT (0 from v0.11.7: issue 179's black pictures;
+   1 in v0.11.16 with the Mali-G52's form; 0 again since v0.11.17: the
+   v0.11.16 start lost the device) are the device table's values
    (port/rhi/rhi_device_table.h, its rows powervr-dxt-48-1536 and mali-g52;
    docs/port/DEVICE_TABLE.md), and rd_vu_compact.c reads them from the
    rows */
@@ -233,7 +248,7 @@ int rd_vu_cmp_env(void);
 /* pure: the device's class (attempt_ledger.h ICO_ATT_CMP_*): the Mali-G52
    where the device table's row mali-g52 matches (Arm's vendor id, not
    through MoltenVK, RD_VU_CMP_G52_NAME in the device name; name NULL:
-   unknown) or byTests (ICO_RD_VU_COMPACT_ARM=1), else the PowerVR D-Series
+   unknown) or byTests (ICO_RD_VU_COMPACT_ARM=1 or form), else the PowerVR D-Series
    DXT-48-1536 where dxt, else another device */
 int rd_vu_cmp_class(const char *name, uint32_t vendor, bool moltenvk, bool dxt, bool byTests);
 
@@ -346,8 +361,13 @@ bool rd__vu_compact_hold(bool on);
    unwritten after its work was signalled finished (missing of them), the
    v0.11.6 sign.  With the Mali-G52's form on: a hang turns it off for the
    run at once and writes its mark failed; a picture without one counts
-   for the probation */
+   for the probation; the line names the attempt's start-up self-test
+   whose replay it was (rd__attempt_selftest_name), else "in play" */
 void rd__vu_compact_play_health(bool hang, unsigned missing, uint32_t replay, uint32_t frame);
+/* rd_vuprepass_selftest.c: the attempt whose start-up self-test is
+   replaying now ("the discard-free twins'"; NULL none: play, or the
+   record's own test, rd__vu_prepass_selftest_running) */
+const char *rd__attempt_selftest_name(void);
 #endif
 
 #endif /* PORT_RENDER_RD_VU_COMPACT_H */

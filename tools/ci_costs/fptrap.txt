@@ -124,7 +124,7 @@ ee_layout_fresh_jun26 0.14
 ee_layout_fresh_kor 0.13
 ee_layout_fresh_ntsc 0.14
 env_bits 0.01
-exit_bus 1.16  # estimate: 0.6 s local (EXITBUS, the test run by hand: four crash children write report zips) x 1.93
+exit_bus 1.74  # estimate: 0.9 s local (EXITBUS2, the test run by hand: four crash children write report zips, six two-thread children, the lazy detach child) x 1.93
 exit_info 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.93
 eye_trail 0.01
 eye_trail_aug6 0.01
@@ -282,7 +282,7 @@ options_ntsc 0.10
 pace_loop 1.07
 pace_policy 0.01
 package_textures 1.56
-pad_glyphs 0.05  # estimate: unmeasured (BTNCORE could not build or run it): CPU only, 24 SVG files parsed and about 40 small rasters
+pad_glyphs 1.60  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
 pad_mirror 0.01
 pad_script 0.01
@@ -911,8 +911,10 @@ rd_vumerge_fallback 2.15
 rd_vumerge_mali 17.53  # estimate: 8.7 s local (merge-wt_ONEPASS-20261116T195751Z.lvp.log) x 2.01
 rd_vuprepass_min_ab 72.66  # estimate: 36.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vuprepass_selftest 1.97
+rd_vuprepass_selftest_attempts_lost 11.03  # estimate: as rd_vuprepass_selftest_onepass_marked (the attempts' self-tests skipped; not run here)
 rd_vuprepass_selftest_compact 4.09
 rd_vuprepass_selftest_compact_mali 2.10
+rd_vuprepass_selftest_compact_mali_default 2.50  # estimate: as rd_vuprepass_selftest_compact_mali_marked (the record's self-test alone; not run here)
 rd_vuprepass_selftest_compact_mali_lists 6.00  # estimate: rd_vuprepass_selftest_compact_mali plus its own test of 14 replays of four 8064-triangle draws on lavapipe (not run here)
 rd_vuprepass_selftest_compact_mali_marked 2.50  # estimate: the record's self-test alone, like rd_vuprepass_selftest_compact_mali before its own test (not run here)
 rd_vuprepass_selftest_compact_mali_readback 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)

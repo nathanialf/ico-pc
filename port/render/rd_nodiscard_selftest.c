@@ -1346,6 +1346,14 @@ void rd__nd_selftest(RdTargetRec *t)
     free(a);
     free(b);
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
+    if (!pass && rhi_device_lost()) {
+        /* the pictures of a lost device compare equal and draw nothing: say
+           the loss, not a case's words (issue 179: v0.11.16 said "its plain
+           case drew nothing"; the loss came in its first replay with them,
+           with the index compaction on: still their failure, as a loss
+           while they were tried) */
+        snprintf(why, sizeof(why), "the graphics device was lost in its replays");
+    }
     rd__nd_verdict(pass, why);
     if (pass) {
         rd__log("discard-free twins: on (self-test: %llu pass%s through them (%llu proven in "

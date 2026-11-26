@@ -123,6 +123,22 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
                      "-DLINE=${_vst_on}"
                      "-DEXTRA=rd: one-pass blend: off on this install \\(was on when it ended \\(a crash\\)\\).*rd: one-pass blend: off \\(on this install \\(was on when it ended \\(a crash\\)\\)\\), 0 of its pipelines alive.*${_opMark}none"
                      "-DNOT_=rd: one-pass blend: the check" -P "${_vst}")
+    # rd_vuprepass_selftest_attempts_lost (issue 179: in v0.11.16 the fast
+    # pixel build's and the one-pass blend's checks ran on a device another
+    # attempt's replays had lost and wrote "failed"): the device taken as
+    # lost before each attempt's self-test (ICO_RD_ATTEMPTS_FAKE_LOST=1, the
+    # tests' fake, rd_vuprepass_selftest.c attemptTest): the zero-area
+    # cull, the discard-free twins, the fast pixel build and the one-pass
+    # blend each skipped with the loss's words, nothing of them tried, none
+    # of their four marks written
+    set(_lostWords "the graphics device was lost before it \\(not its verdict: tried again at the next start\\)")
+    add_test(NAME rd_vuprepass_selftest_attempts_lost
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
+                     "-DLINE=${_vst_on}"
+                     "-DEXTRA=rd: start-up self-tests: ICO_RD_ATTEMPTS_FAKE_LOST=1: the graphics device taken as lost before the zero-area cull's self-test.*rd: VU zero-area cull: off for the run \\(self-test not run: ${_lostWords}\\).*rd: discard-free twins: off for the run \\(self-test not run: ${_lostWords}\\).*rd: fast pixel build: off for the run \\(self-test not run: ${_lostWords}\\).*rd: one-pass blend: off for the run \\(check not run: ${_lostWords}\\).*test: the zero-area cull's mark after the self-test: none.*test: the discard-free twins' mark after the self-test: none.*test: the fast pixel build's mark after the self-test: none.*${_opMark}none"
+                     "-DNOT_=trying it|trying them|failed v0.0.0|rd: one-pass blend: the check's arm" -P "${_vst}")
+    set_tests_properties(rd_vuprepass_selftest_attempts_lost PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         ENVIRONMENT "${_openv};ICO_RD_ATTEMPTS_FAKE_LOST=1;${_opmark}_lost.txt;ICO_VU_ZERO_VERSION=v0.0.0;ICO_VU_ZERO_MARK=${CMAKE_CURRENT_BINARY_DIR}/vu_zero_mark_lost.txt;ICO_NODISCARD_VERSION=v0.0.0;ICO_NODISCARD_MARK=${CMAKE_CURRENT_BINARY_DIR}/nodiscard_mark_lost.txt;ICO_FASTPS_VERSION=v0.0.0;ICO_FASTPS_MARK=${CMAKE_CURRENT_BINARY_DIR}/fastps_mark_lost.txt")
     set_tests_properties(rd_vuprepass_selftest_onepass rd_vuprepass_selftest_onepass_dynamic
                          rd_vuprepass_selftest_onepass_sabotage rd_vuprepass_selftest_onepass_cut
                          rd_vuprepass_selftest_onepass_unchecked

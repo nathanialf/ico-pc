@@ -291,21 +291,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   end of ours: blocked.
 - `exit_bus_test.c` (`exit_bus`): the AppImage's files unreadable while the game closes
   (`port/platform/exit_bus.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-appimages-files-at-the-exit)):
-  the pure classifier over a maps text (a fault in a file under the folder after the quit is the
-  AppImage's files; outside it, a folder whose name only starts the same, an anonymous mapping, no
-  mapping, before the quit or not `BUS_ADRERR`: a crash; APPDIR as written; the file's offset), the
-  end's line word for word and cut short, the quit's kinds and words; the new end parsed back from
-  its slot and taken as a clean end by the marks (the zero-area cull's table, the one-pass blend,
-  the next picture submitted ahead), a crash still blocking. On Linux: the quit signals' handler in
-  front of a stand-in for SDL's (a default left alone, the stand-in back without a signal); a file
-  mapped from a folder taken as APPDIR made resident (one mapping, its bytes, the line), one
-  outside not; children that map a file of that folder, latch a quit, write the window's clean
-  end, truncate the file and read its page from an atexit handler: status 0, the quit's and the
-  end's lines, last-run's own end, no report zip, the next start's lines (the end; the one-pass
-  blend tried again), a SIGTERM before it named with its sender; and as crashes exactly as before
-  (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass blend blocked at the next
-  start): no quit, the file outside the folder, no clean end, a SIGSEGV. Writes under the build
-  folder. CPU only.
+  the table built from a maps text (readable file mappings under the folder; outside it, a folder
+  whose name only starts the same, anonymous, APPDIR as written, the cap and its count), the lookup
+  by address (a range's end outside it) and the verdict (before the quit or not `BUS_ADRERR`: a
+  crash); a maps text taken after a lazy detach (paths without the folder) that finds nothing by
+  path while the start's table still holds the address; the end's line word for word and cut
+  short; the trust's words (no mark, no FUSE, not the mount's root); the quit's kinds and words
+  (the menu row, a signal, an event with the signals watched or not); the new end parsed back and
+  taken as a clean end by the marks, a crash still blocking. On Linux: the quit signals' handler in
+  front of a stand-in for SDL's; a file mapped from a noted folder made resident (one range, its
+  bytes, the helper thread's result and line), one outside not; a file without the mark and one
+  with it outside a FUSE mount refused; children that note a folder, latch a quit, write the
+  window's clean end, cut the file and read its page from an atexit handler: status 0, the quit's
+  and the end's lines, last-run's own end, no report zip, the next start's lines, a SIGTERM named
+  with its sender; the folder a tmpfs detached with `umount -l` before the fault, in a user
+  namespace (reported skipped where the system allows none: then only the maps fixture covers the
+  detach); two threads faulting at once, six runs, always status 0 and one end line; and as
+  crashes exactly as before (status 3, `CRASH`, `crash (signal <n>)`, a report zip; the one-pass
+  blend blocked at the next start): no quit, the file outside the folder, no clean end, a SIGSEGV.
+  Writes under the build folder. CPU only.
 - `vu_zero_mark_test.c` (`vu_zero_mark`): the zero-area cull's mark on the install
   (`port/platform/vu_zero_mark.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-last-run-file)):
   the end kind from last-run.txt's end (our own first, `clean, after: <end>` as that end) and
@@ -313,7 +317,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   stage against every end, printed (`trying` blocks all but a clean close, `counting` and `on` only
   a crash, an ANR, a signal other than SIGKILL, a device loss, a GPU hang or the watchdog, `failed` and `blocked`
   always); the marks with versions (a block for the version in the mark, never the next; a mark
-  without one the running version's; a text not known taken as `trying`). Then the start's step on
+  without one the running version's; a text not known taken as `trying`); a release's version
+  with its commit (`v<x.y.z> (commit ...)`) read whole from the mark and compared whole (on the
+  first 63 characters, as the renderer writes them): a block for it, its line, an update clearing
+  it. Then the start's step on
   files in the build folder: closed from the recent apps list while counting: not blocked, the
   mark removed, no block exported; a crash while counting: `blocked <version>`, kept at that
   version's next start, removed at a later version's; no evidence while trying: blocked, while counting:
@@ -332,7 +339,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the cull's step after it leaving its file alone; the same with the one-pass blend's mark and the
   rate card's file; a leanvs-mark.txt not read; the crash with nothing else trying: blocked; a lost
   device while its own test was trying and the four others counting or on: the five steps in
-  diag_host.c's order, it blocked and none of them, each of their lines naming it. CPU only.
+  diag_host.c's order, it blocked and none of them, each of their lines naming it; issue 179's
+  install after its first start (the five marks as written, with the release's version and commit,
+  the end `clean, after: graphics device lost`): each blocked for that version and still at its
+  next start, each tried again and its file removed at the next version's. CPU only.
 - `fastps_mark_test.c` (`fastps_mark`): the fast pixel build's mark on the install
   (`port/platform/fastps_mark.c`, the cull's stages and table with its own file and words): every
   stage at a crash blocked for the version in the mark and tried again by the next version, the

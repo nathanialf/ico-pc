@@ -13,7 +13,12 @@
  *           the mark, never the next one (an update clears it); a mark
  *           without a version is the running one's; failed, blocked; no
  *           mark; a text this program does not know (taken as trying); the
- *           lines word for word where they matter
+ *           lines word for word where they matter; a release's version
+ *           with its commit ("v0.11.16 (commit ...)", as main_host.c
+ *           writes it) read whole and blocking for that version (issue
+ *           179: before v0.11.17 only its first word was read and no
+ *           same-version block held), an update clearing it, a version
+ *           past the renderer's 63 characters compared on those
  *   step    the start's step on files in the given folder: closed from the
  *           recent apps list while counting: not blocked, the mark removed,
  *           no block exported (the self-test runs again); a crash while
@@ -256,6 +261,44 @@ static void decide(void)
           strcmp(ver, "v0.11.14") == 0);
     CHECK(vu_zero_mark_parse("on\n", ver, sizeof ver) == VU_ZERO_STAGE_ON && ver[0] == '\0');
     CHECK(vu_zero_mark_parse("oncoming", ver, sizeof ver) == VU_ZERO_STAGE_UNREAD);
+    /* a release's version as main_host.c writes it, with its commit (issue
+       179's v0.11.16 install: the first word alone never matched, so a
+       mark of the same version was "tried again" and removed) */
+    static const char kV16[] = "v0.11.16 (commit v0.11.15-68-g7164bbdf4e)";
+    static const char kV17[] = "v0.11.17 (commit v0.11.16-40-gcda1a94df0)";
+    CHECK(vu_zero_mark_parse("counting v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n", ver,
+                             sizeof ver) == VU_ZERO_STAGE_COUNTING &&
+          strcmp(ver, kV16) == 0);
+    CHECK(vu_zero_mark_same_version(kV16, kV16) && !vu_zero_mark_same_version(kV16, kV17) &&
+          !vu_zero_mark_same_version("v0.11.16", kV16) && vu_zero_mark_same_version("", ""));
+    vu_zero_mark_decide("counting v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n", VU_ZERO_END_LOSS,
+                        "a lost graphics device", kV16, out, sizeof out, line, sizeof line, &block);
+    CHECK(block == 1 && strcmp(out, "blocked v0.11.16 (commit v0.11.15-68-g7164bbdf4e)") == 0);
+    CHECK(strcmp(line, "the previous run: zero-area cull: was on, its first pictures being "
+                       "counted, when it ended (a lost graphics device): off on this install "
+                       "until the version changes (blocked v0.11.16 (commit "
+                       "v0.11.15-68-g7164bbdf4e))") == 0);
+    vu_zero_mark_decide("blocked v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n", VU_ZERO_END_CLEAN,
+                        "closed normally", kV16, out, sizeof out, line, sizeof line, &block);
+    CHECK(block == 1);
+    vu_zero_mark_decide("blocked v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n", VU_ZERO_END_CLEAN,
+                        "closed normally", kV17, out, sizeof out, line, sizeof line, &block);
+    CHECK(block == 0 && out[0] == '\0');
+    CHECK(strcmp(line, "the previous run: zero-area cull: kept off by its mark in v0.11.16 (commit "
+                       "v0.11.15-68-g7164bbdf4e), this is v0.11.17 (commit "
+                       "v0.11.16-40-gcda1a94df0): tried again") == 0);
+    /* a version longer than the renderer keeps (63 characters): the same
+       on the kept part */
+    static const char kLong[] =
+        "development build (commit 0123456789abcdef0123456789abcdef01234567)";
+    char cut[64];
+    snprintf(cut, sizeof cut, "%.63s", kLong);
+    CHECK(vu_zero_mark_same_version(cut, kLong) && vu_zero_mark_same_version(kLong, cut));
+    char longMark[96];
+    snprintf(longMark, sizeof longMark, "failed %s\n", cut); /* as the renderer writes it */
+    vu_zero_mark_decide(longMark, VU_ZERO_END_CLEAN, "closed normally", kLong, out, sizeof out,
+                        line, sizeof line, &block);
+    CHECK(block == 1);
 }
 
 static void writeText(const char *path, const char *text)
