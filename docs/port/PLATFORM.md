@@ -929,19 +929,14 @@ that made it:
     `_mco_main` refuses (minicoro's starting registers hold no page); a 32-bit write is passed
     over (the word is above 4 GB); anything else refuses (a 64-bit load, a call's result, an
     argument, an ADD of an offset). The candidates must make one page. A stack word below frame
-    0's sp is left as it is; a word of frame i that its function never loads is left only when
-    frames 0 to i all have, from their paused calls' returns on, the form `ico_frames_quiet_after`
-    checks word by word (state_frames.h: no call, no tail call, no access of the stack outside
-    their own frames, no load or store through any register but sp and x29, a return only with
-    sp, x29 and x30 restored from the frame record, their frames' addresses never leaving them,
-    nothing the form does not name), and refused otherwise. A
-    register loaded from a frame record's x29 is a frame address, and so is one made from sp or
-    x29; handing one to a call in any of x0-x28 lets the frame's address leave it. The comment at
-    the rule (state_xbuild.c `pl_word`) lists every way an instruction can reach the word and
-    what refuses each, and the assumptions left (minicoro's switch, AAPCS64's frame layout, no
-    read below sp or of a dead frame, no other thread reading a paused stack); a
-    branch out of a function with its frame set (a cold part) and a write of x29 after the setup
-    other than its reload from the record refuse the frame; a frame record, a local or spill of a frame that may read it, d8-d15 and any other
+    0's sp is left as it is (no frame's); any other word of a frame that holds the page (a local, a
+    spill, padding, an outgoing argument) refuses, logged as `a stale page word in a stack slot
+    that no rule resolves: fiber slot N, stack offset 0x.., CFA-0x.. of F's frame (waiting in its
+    call at +0x..)`. No argument about which code reads such a word is made: six reviews in a
+    row broke one, and on every release measured no word was ever left by it (frame 0 of every
+    fiber, `ico_fiber_yield`, never qualified). A branch out of a function with its frame set (a
+    cold part) and a write of x29 after the setup other than its reload from the record refuse
+    the frame; a frame record, d8-d15 and any other
     word of the control page refuse. The restore checks each place holds its old word and sets
     it (`IcoStatePlace`); the same value elsewhere on that fiber has no translation, so a live
     one is a miss. Logged per place: `state: fiber slot N's page 0x.. at its saved x25
