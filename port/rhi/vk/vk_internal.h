@@ -1094,11 +1094,6 @@ void vkr_crumb_pass(VkrCmdList *c, int end);
 /* the breadcrumbs' buffer destroyed before the device (vk_device.c's
    teardown, the one path every shutdown, loss and re-creation takes) */
 void vkr_crumb_free(void);
-#if ICO_DIAG179_DRYLOSS
-/* the dry-run build's hang (vk_dry.c): recorded at a pass's begin when armed */
-void vkr_dry_pass(VkrCmdList *c);
-void vkr_dry_free(void);
-#endif
 #define VKR_D179_CRUMB_FREE() vkr_crumb_free()
 #else
 #define VKR_D179_CRUMB(c, end) ((void)0)

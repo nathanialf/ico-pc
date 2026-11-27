@@ -419,6 +419,18 @@ static void seqSave(void)
         fclose(f);
         (void)ico_rename_replace(tmp, path);
     }
+    /* the answers so far beside it at every save, as the window's (a start
+       that dies has lost only the step in flight, named in them) */
+    snprintf(path, sizeof(path), "%s/diag179-results.txt", s_dir);
+    snprintf(tmp, sizeof(tmp), "%s/diag179-results.tmp", s_dir);
+    const size_t rn = ico_d179_summary(&s_p, buf, sizeof(buf));
+    f = ico_fopen(tmp, "wb");
+    if (f) {
+        fwrite(buf, 1, rn < sizeof(buf) ? rn : sizeof(buf) - 1, f);
+        (void)ico_fsync(f);
+        fclose(f);
+        (void)ico_rename_replace(tmp, path);
+    }
 }
 
 /* the planted fault for step id (ICO_D179_PLANT "<id>=loss,<id>=kill"), NULL none */
@@ -486,6 +498,7 @@ static int seqResults(const char *dir)
     char path[1100];
     static char res[256u * 1024u];
     ico_d179_finish(&s_p);
+    ico_d179_mark_ended(&s_p);
     seqSave();
     const size_t rn = ico_d179_summary(&s_p, res, sizeof(res));
     snprintf(path, sizeof(path), "%s/diag179-results.txt", dir);
@@ -588,20 +601,11 @@ static int toolSeq(const RdFrame *f, const char *dir)
             _exit(9);
         }
 #if ICO_DIAG179_DRYLOSS
-        /* the dry run's steps: the loss fake as the phone fires it; the real
-           loss's two outcomes planted (lavapipe has no GPU watchdog): the
-           driver reported it ("reported", the fake at the same replay), or
-           the hang watch ended the process ("bound"); the kill outright */
-        if (st->sw == ICO_D179_SW_DRY_FAKE ||
-            (st->sw == ICO_D179_SW_DRY_HANG && !(s_plant && strcmp(s_plant, "bound") == 0))) {
+        /* the dry run's steps: the loss fake as the phone fires it; the kill
+           outright */
+        if (st->sw == ICO_D179_SW_DRY_FAKE) {
             rd_bench_d179_dry_fake(4);
-            printf("diag179 seq: dry run: %s: the loss fake at the 4th replay%s\n", st->id,
-                   st->sw == ICO_D179_SW_DRY_HANG ? " (planted: the driver reported the loss)"
-                                                  : "");
-        } else if (st->sw == ICO_D179_SW_DRY_HANG) {
-            printf("diag179 seq: dry run: %s: planted: the hang watch ended the process\n", st->id);
-            fflush(stdout);
-            _exit(9);
+            printf("diag179 seq: dry run: %s: the loss fake at the 4th replay\n", st->id);
         } else if (st->sw == ICO_D179_SW_DRY_KILL) {
             printf("diag179 seq: dry run: %s: the process ends itself (no handler)\n", st->id);
             fflush(stdout);
@@ -645,6 +649,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
             /* the process survived the loss: the phone's app starts itself
                again (the next start counts on that bound) */
             s_p.restartAsked = ico_d179_may_restart(&s_p);
+            ico_d179_mark_ended(&s_p); /* the loss's own end (the window's self restart) */
             seqSave();
             printf("diag179 seq: step %s: lost the device: %s\n", st->id, note);
             fflush(stdout);
@@ -685,6 +690,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
     char words[ICO_D179_NOTE];
     const int next = ico_d179_part_end(&s_p, words, sizeof(words));
     s_p.restartAsked = next >= 0 && ico_d179_may_restart(&s_p); /* the app starts itself */
+    ico_d179_mark_ended(&s_p);
     seqSave();
     if (next >= 0) {
         printf("diag179 seq: part %d done: the next start (%s)\n", g + 1, words);

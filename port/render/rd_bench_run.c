@@ -966,6 +966,12 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         fs.stopped = stopped;
         s_sumFn(s_sumUser, &fs);
     }
+    /* the test build: the picture check's two readbacks freed with their
+       frame (issue 179's memory rule: none held between frames) */
+    free(s_ref);
+    free(s_cur);
+    s_ref = s_cur = NULL;
+    s_picCap = 0;
 #endif
     out->ran = ico_bench_variants_ran(s_res, s_run.nVariants);
     out->stopped = stopped;

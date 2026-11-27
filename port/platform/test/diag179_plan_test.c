@@ -114,8 +114,8 @@ static void testStartLost(void)
     int n = 0;
     (void)ico_d179_steps(&n);
     for (int i = 0; i < n; i++) {
-        if (ico_d179_steps(NULL)[i].group == ICO_D179_G1) {
-            p->state[i] = ICO_D179_DONE;
+        if (ico_d179_steps(NULL)[i].group < ICO_D179_G2) {
+            p->state[i] = ICO_D179_DONE; /* every part before G2 in the run's order */
         }
     }
     const int st = ico_d179_group_start(ICO_D179_G2);
@@ -687,15 +687,17 @@ static void testBound(void)
     p->usedMs = 0.0;
     /* the preparation counted for every start to come: one a part (five),
        the cold figure until a start measured its own */
+    int parts = 0;
+    (void)ico_d179_part_of(0, &parts);
     const double e = ico_d179_estimate_ms(p, 7, 0.0, 1);
-    CHECK(e > ICO_D179_JOURNEY_MS + ICO_D179_GROUPS * ICO_D179_PREPARE_MS && e < 60.0 * 60000.0,
+    CHECK(e > ICO_D179_JOURNEY_MS + parts * ICO_D179_PREPARE_MS && e < 60.0 * 60000.0,
           "the estimate %.0f", e);
     const double later = ico_d179_estimate_ms(p, 7, 0.0, 0);
     CHECK(fabs((e - later) - (ICO_D179_PREPARE_MS + ICO_D179_BOOT_MS)) < 1.0,
           "this start's own boot and preparation (%.0f)", e - later);
     p->prepMs = 60000.0;
     const double warm = ico_d179_estimate_ms(p, 7, 0.0, 0);
-    CHECK(fabs((later - warm) - (ICO_D179_GROUPS - 1) * (ICO_D179_PREPARE_MS - 60000.0)) < 1.0,
+    CHECK(fabs((later - warm) - (parts - 1) * (ICO_D179_PREPARE_MS - 60000.0)) < 1.0,
           "the measured preparation for each start to come (%.0f)", later - warm);
     free(p);
 }
@@ -1034,15 +1036,17 @@ static void testCrumbRuns(void)
     CHECK(ico_d179_end(q, sn, ICO_D179_LOST, "y", 0.0, 0) == ICO_D179_LOST &&
               strstr(q->note[sn], "kept for the parts") != NULL,
           "no second run when the kept starts would go (%s)", q->note[sn]);
-    /* a start before G4 with fewer starts by hand left than kept: G4 now */
+    /* stage 1 is never cut to keep starts by hand: G4 and the compaction's
+       first sub-steps come right after it (the run's order), so a start in
+       G1 with few starts by hand left still runs G1 */
     ico_d179_new(q, BUILD);
     q->starts = 4;
     q->handStarts = 3; /* this start by hand: 4 left after it, 6 kept */
     IcoD179Start st;
     ico_d179_start(q, &st);
-    CHECK(st.group == ICO_D179_G4 && q->state[idx("journey")] == ICO_D179_SKIPPED &&
-              strstr(q->note[idx("journey")], "kept for the start") != NULL,
-          "G4 runs before the hand starts run out (group %d)", st.group);
+    CHECK(st.group == ICO_D179_G1 && q->state[idx("journey")] == ICO_D179_TODO,
+          "stage 1 runs with few starts by hand left (group %d, the journey %d)", st.group,
+          q->state[idx("journey")]);
     CHECK(ico_d179_hand_reserve(q) == ICO_D179_G4_RESERVE + 5, "kept %d", ico_d179_hand_reserve(q));
     free(q);
     free(p);
@@ -1132,6 +1136,25 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
             snprintf(why, cap, "start %d runs part %d of an ended run", starts, st.group);
             return -1;
         }
+        if (st.ask || st.gate) {
+            /* the window's screens, answered as the player's tap (go on,
+               share): in this process where the part has no start-up test
+               of its own, else the app starts again (window_diag179.c
+               go_on) and this start ran nothing */
+            if (st.ask) {
+                ico_d179_stopped_answer(&p, 1);
+            }
+            if (!ico_d179_gate_open(&p, st.group)) {
+                ico_d179_gate_mark(&p, ICO_D179_GATE_SHARED);
+            }
+            if (ico_d179_group_start(st.group) >= 0) {
+                ico_d179_mark_ended(&p);
+                p.restartAsked = ico_d179_may_restart(&p);
+                (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
+                continue;
+            }
+            ico_d179_start_go(&p, &st);
+        }
         if (ico_d179_group_running(&p) != st.group) {
             snprintf(why, cap, "start %d: the running part %d is not the start's %d", starts,
                      ico_d179_group_running(&p), st.group);
@@ -1154,6 +1177,9 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
                 p.background = e == EV_BG;
                 p.restartAsked = e == EV_SELF && ico_d179_may_restart(&p);
                 p.inflight = st0;
+                if (e == EV_SELF) {
+                    ico_d179_mark_ended(&p); /* the loss handler's restart: an end */
+                }
                 died = 1;
             }
         }
@@ -1177,6 +1203,9 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
             if (e != EV_OK) {
                 p.background = e == EV_BG;
                 p.restartAsked = e == EV_SELF && ico_d179_may_restart(&p);
+                if (e == EV_SELF) {
+                    ico_d179_mark_ended(&p);
+                }
                 died = 1;
                 break;
             }
@@ -1189,8 +1218,14 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         if (!died) {
             char words[ICO_D179_NOTE];
             next = ico_d179_part_end(&p, words, sizeof(words));
+            /* stage 1's end: its results shared before the next part (the
+               window's share screen, in this process) */
+            if (next >= 0 && !ico_d179_gate_open(&p, next)) {
+                ico_d179_gate_mark(&p, ICO_D179_GATE_SHARED);
+            }
             /* the window starts the next part itself where it may */
             p.restartAsked = next >= 0 && ico_d179_may_restart(&p);
+            ico_d179_mark_ended(&p);
         }
         (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
         *execs = at;
@@ -1669,7 +1704,8 @@ static void testDirector(void)
                          ICO_D179_REST_MS + ICO_D179_REST_PART_MS +
                          nLive * (ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS +
                                   ICO_D179_LIVE_MORE_MS + ICO_D179_REST_MS) +
-                         n * (ICO_D179_HOLD_MS + ICO_D179_STABLE_MS) + 60000.0;
+                         n * (ICO_D179_HOLD_MS + ICO_D179_STABLE_MS) + ICO_D179_PART_COOL_MS +
+                         60000.0;
     static IcoD179Progress p;
     static IcoD179Dir d;
     for (int kind = 0; kind < G_KINDS; kind++) {
@@ -1694,10 +1730,23 @@ static void testDirector(void)
                     ended = p.finished;
                     break;
                 }
+                if (st.ask || st.gate) {
+                    /* the screens answered (go on, share) and the part
+                       begun in this model's process */
+                    if (st.ask) {
+                        ico_d179_stopped_answer(&p, 1);
+                    }
+                    if (!ico_d179_gate_open(&p, st.group)) {
+                        ico_d179_gate_mark(&p, ICO_D179_GATE_SHARED);
+                    }
+                    ico_d179_start_go(&p, &st);
+                }
                 ico_d179_dir_init(&d, st.group);
                 IcoD179Obs o;
                 memset(&o, 0, sizeof(o));
                 o.lay = &l;
+                o.thermal = -1;            /* not read (the hold rule's own test: testGentle) */
+                o.load.playerUncapped = 1; /* every live configuration within the load rule */
                 for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
                     o.opening[i] = k_open[i];
                 }
@@ -1783,6 +1832,7 @@ static void testDirector(void)
                         char words[ICO_D179_NOTE];
                         const int next = ico_d179_part_end(&p, words, sizeof(words));
                         p.restartAsked = next >= 0 && ico_d179_may_restart(&p);
+                        ico_d179_mark_ended(&p);
                         partEnd = 1;
                         break;
                     }
@@ -1878,9 +1928,13 @@ static void testSizing(void)
     /* the frames kept (the opening's journey done) */
     p.state[0] = ICO_D179_DONE;
     const double exactBoat = ico_d179_step_ms(&p, idx("occlusion"), ico_d179_mali_pic_ms);
-    CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS + 26.0 * (88 + 36 + 37) +
-                            14.0 * (36 + 28 + 34 + 41))) < 1.0,
-          "an exact step on the Mali: %.0f ms", exactBoat);
+    /* each frame's replays and the idle gap after them as long (the GPU
+       busy half the time) */
+    CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS + 2.0 * 26.0 * (88 + 36 + 37) +
+                            2.0 * 14.0 * (36 + 28 + 34 + 41))) < 1.0,
+          "an exact step on the Mali, its gaps in: %.0f ms", exactBoat);
+    CHECK(ico_d179_step_ms(&p, idx("lamps_full"), ico_d179_mali_pic_ms) == 0.0,
+          "a step above the game's own load is not run: no time");
     ico_d179_new(&q, BUILD);
     setFrames(&q); /* the run from the first start's journey on */
     const double warm =
@@ -1899,7 +1953,9 @@ static void testSizing(void)
     const int n = simRun(ev, &execs, why, sizeof(why));
     s_simRisky = 0;
     CHECK(n > 0 && ico_d179_parse(&r, s_sim, BUILD) == 0, "the lossy run: %s", n < 0 ? why : "");
-    const int partEnds = ICO_D179_GROUPS - 1;
+    int parts = 0;
+    (void)ico_d179_part_of(0, &parts);
+    const int partEnds = parts - 1;
     const int lossStarts = (r.selfStarts + r.handStarts) - partEnds;
     double rerun = 0.0;
     for (int i = 0; i < r.nSteps; i++) {
@@ -1912,7 +1968,11 @@ static void testSizing(void)
            "the Mali-G52 with a loss at every risky step %.1f min (%d more starts), a Pixel clean "
            "%.1f min\n",
            mali / 60000.0, maliCold / 60000.0, lossy / 60000.0, lossStarts, px / 60000.0);
-    CHECK(mali < 15.0 * 60000.0 && px < mali && lossy > mali, "the modelled times (%.0f %.0f %.0f)",
+    /* round 12's 12.9 minutes clean on the Mali, with the gentle rules'
+       gaps (the GPU busy at most half the measuring), the cool-offs between
+       parts and the sixth part (the narrow scopes after the compaction):
+       about 17.5 minutes */
+    CHECK(mali < 20.0 * 60000.0 && px < mali && lossy > mali, "the modelled times (%.0f %.0f %.0f)",
           mali, px, lossy);
 }
 
@@ -1954,21 +2014,22 @@ static void testLiveSecond(void)
     CHECK(d.drift == 0, "a steady rate: no drift");
 }
 
-/* the owner's dry run (ICO_DIAG179_DRYLOSS): its three steps early in G1,
-   risky, never run again after their loss, under their own results heading;
-   none of them in the reporter's build */
+/* the owner's dry run (ICO_DIAG179_DRYLOSS): its two steps first in stage
+   2 (a part of their own on the safe settings), risky, never run again after
+   their loss, under their own results heading; none of them in the
+   reporter's build, and no deliberate GPU hang in any */
 static void testDry(void)
 {
 #if ICO_DIAG179_DRYLOSS
-    static const char *const ids[3] = {"dry_fake_loss", "dry_real_loss", "dry_kill"};
+    static const char *const ids[2] = {"dry_fake_loss", "dry_kill"};
     static IcoD179Progress p;
     static char text[CAP];
     ico_d179_new(&p, BUILD);
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 2; k++) {
         const int i = idx(ids[k]);
-        CHECK(ico_d179_steps(NULL)[i].group == ICO_D179_G1 && ico_d179_steps(NULL)[i].risky &&
-                  i < idx("scopes_narrow"),
-              "%s: G1, risky, before the narrow scopes", ids[k]);
+        CHECK(ico_d179_steps(NULL)[i].group == ICO_D179_GDRY && ico_d179_steps(NULL)[i].risky &&
+                  i < idx("g4_start") && ico_d179_stage(ICO_D179_GDRY) == 2,
+              "%s: its own part, risky, first in stage 2", ids[k]);
         CHECK(ico_d179_end(&p, i, ICO_D179_LOST, "lost the device on picture 1 of 1", 0.0, 0) ==
                       ICO_D179_LOST &&
                   !p.armed[i] && strstr(p.note[i], "subject itself") == NULL,
@@ -1981,7 +2042,9 @@ static void testDry(void)
 #else
     CHECK(ico_d179_step_index("dry_fake_loss") < 0 && ico_d179_step_index("dry_kill") < 0,
           "no dry run in the reporter's build");
+    CHECK(ico_d179_part_of(ICO_D179_GDRY, NULL) == 0, "no dry part in the reporter's build");
 #endif
+    CHECK(ico_d179_step_index("dry_real_loss") < 0, "no deliberate GPU hang in any build");
 }
 
 /* the boot before the first stage loads (stage_no -1) does not end the
@@ -2023,6 +2086,380 @@ static void testBootStage(void)
           ended);
 }
 
+/* ------------------------------------------------ round 15: the gentle run
+
+   The GPU's busy share while measuring at most ICO_D179_DUTY (the idle gap
+   after each kept picture's replays), the memory rule's arithmetic, the
+   heat hold and its bound, the load rule, and every step's worst case
+   inside the app */
+static void testGentle(void)
+{
+    /* the duty share: busy / (busy + gap) at most a half for every frame
+       the run makes (a frame's replays take well under the gap's cap) */
+    static const double busy[] = {50.0, 1000.0, 4186.0, 12000.0, ICO_D179_GAP_MOST_MS};
+    for (size_t i = 0; i < sizeof(busy) / sizeof(busy[0]); i++) {
+        const double g = ico_d179_gap_ms(busy[i]);
+        const double share = busy[i] / (busy[i] + g);
+        CHECK(share <= ICO_D179_DUTY + 1e-9, "busy %.0f ms: a %.0f ms gap, the share %.3f", busy[i],
+              g, share);
+    }
+    CHECK(ICO_D179_DUTY <= 0.5, "the GPU busy at most half the measuring (%.2f)", ICO_D179_DUTY);
+    CHECK(ico_d179_gap_ms(0.0) == 0.0, "nothing run: no gap");
+    /* the memory rule: a kept frame (the reporter's 6.9 MB), its parse and
+       copy (three times its bytes) and two readbacks at 2364x1080 within a
+       quarter of MemAvailable */
+    const uint64_t frame = 6875514u;
+    const double need = 3.0 * (double)frame + 2.0 * 4.0 * 2364.0 * 1080.0;
+    CHECK(ico_d179_frame_fits(frame, 2364, 1080, 615L * 1024L),
+          "the reporter's lowest free memory (615 MB) holds one frame (%.1f MB)", need / 1048576.0);
+    CHECK(!ico_d179_frame_fits(frame, 2364, 1080, (long)(need / 1024.0 / ICO_D179_MEM_SHARE) - 1),
+          "just under the ceiling: left out");
+    CHECK(ico_d179_frame_fits(frame, 2364, 1080, (long)(need / 1024.0 / ICO_D179_MEM_SHARE) + 1),
+          "just over the ceiling: kept");
+    CHECK(ico_d179_frame_fits(frame, 2364, 1080, 0), "not read: kept (one frame at a time)");
+    CHECK(ICO_D179_MEM_SHARE <= 0.25, "the ceiling a quarter of the free memory at most");
+    /* the heat hold: from moderate on, until light, bounded */
+    int cooling = 0;
+    CHECK(ico_d179_hold(0, &cooling, 500.0, 1000.0) && !cooling, "in the gap: hold");
+    CHECK(!ico_d179_hold(0, &cooling, 1000.0, 1000.0), "the gap over: go");
+    CHECK(ico_d179_hold(ICO_D179_THERMAL_PAUSE, &cooling, 5000.0, 1000.0) && cooling,
+          "moderate: hold past the gap");
+    CHECK(ico_d179_hold(ICO_D179_THERMAL_PAUSE, &cooling, 60000.0, 1000.0), "still moderate");
+    CHECK(!ico_d179_hold(ICO_D179_THERMAL_PAUSE, &cooling, 1000.0 + ICO_D179_COOL_MOST_MS, 1000.0),
+          "the bound: no longer");
+    cooling = 1;
+    CHECK(!ico_d179_hold(ICO_D179_THERMAL_RESUME, &cooling, 5000.0, 1000.0) && !cooling,
+          "light again: go");
+    cooling = 1;
+    CHECK(!ico_d179_hold(-1, &cooling, 5000.0, 1000.0) && !cooling, "not read: no heat wait");
+    /* the load rule */
+    IcoD179Load l;
+    memset(&l, 0, sizeof(l));
+    l.origMs = 40.0;
+    const char *why = NULL;
+    CHECK(!ico_d179_step_load_ok(idx("lamps_full"), &l, &why) && why != NULL,
+          "the lamps at full size: above the game's own");
+    CHECK(!ico_d179_step_load_ok(idx("lamps_full"), NULL, NULL), "in the estimate too");
+    CHECK(ico_d179_step_load_ok(idx("lamps_1x"), &l, NULL), "the lamps at one sample: less");
+    CHECK(!ico_d179_step_load_ok(idx("live_free_one"), &l, &why),
+          "as fast as it goes with time to spare at the player's rate: not run");
+    l.baseMs = 41.0;
+    CHECK(ico_d179_step_load_ok(idx("live_free_one"), &l, NULL),
+          "the chip busy all the time at the game's rate: as fast as it goes adds none");
+    l.baseMs = 0.0;
+    l.playerUncapped = 1;
+    CHECK(ico_d179_step_load_ok(idx("live_free_two"), &l, NULL), "the player's own setting");
+    l.playerAt1x = 1;
+    CHECK(!ico_d179_step_load_ok(idx("live_res"), &l, NULL),
+          "the other size is the larger at 1x: not run");
+    l.playerAt1x = 0;
+    CHECK(ico_d179_step_load_ok(idx("live_res"), &l, NULL), "the other size the smaller: run");
+    /* every step's worst case inside the app; none reaches outside it */
+    int n = 0;
+    const IcoD179Step *t = ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        const char *w = ico_d179_step_worst(i);
+        CHECK(!ico_d179_step_outside(i), "%s: its worst case reaches outside the app (%s)", t[i].id,
+              w);
+        if (t[i].risky || t[i].kind == ICO_D179_K_START) {
+            CHECK(strncmp(w, "the app closes", 14) == 0, "%s: a risky step's worst case (%s)",
+                  t[i].id, w);
+        }
+        /* stage 1 holds no step that can lose the device */
+        CHECK(ico_d179_stage(t[i].group) == 2 || (!t[i].risky && t[i].kind != ICO_D179_K_START),
+              "%s: a risky step in stage 1", t[i].id);
+    }
+}
+
+/* the director's gentle holds: a gap after a step's replays, the heat
+   pause (counted, bounded: the part's steps left closed), the cool-off
+   before a part's end */
+static void testGentleDirector(void)
+{
+    IcoD179Layouts l;
+    memset(&l, 0, sizeof(l));
+    l.stageTitle = 1;
+    l.layoutScene = 55;
+    l.layoutTitleContinue = 12;
+    l.layoutTitleNew = 13;
+    l.layoutPause = 57;
+    l.layoutNewGame = -1;
+    l.layoutQuit = -1;
+    l.menuItem = l.inputReady = -1;
+    static IcoD179Progress p;
+    static IcoD179Dir d;
+    ico_d179_new(&p, BUILD);
+    p.state[idx("journey")] = ICO_D179_DONE;
+    IcoD179Obs o;
+    memset(&o, 0, sizeof(o));
+    o.lay = &l;
+    o.stage = 1;
+    o.layout = 12; /* the title menu: a still screen */
+    o.thermal = 0;
+    o.load.playerUncapped = 1;
+    static const int open7[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+    memcpy(o.opening, open7, sizeof(open7));
+    ico_d179_dir_init(&d, ICO_D179_G1);
+    IcoD179Act a;
+    double t = 0.0, benchAt = -1.0;
+    int kind = 0;
+    /* the first step on the still screen */
+    for (; t < 10000.0 && kind != ICO_D179_DO_BENCH; t += 100.0) {
+        o.nowMs = t;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+    }
+    CHECK(kind == ICO_D179_DO_BENCH && p.thermalRead, "a bench step on the still screen (%d)",
+          kind);
+    const int s1 = a.step;
+    ico_d179_begin(&p, s1, "x");
+    (void)ico_d179_end(&p, s1, ICO_D179_DONE, "ran", 0.0, 0);
+    ico_d179_dir_rested(&d, 3000.0); /* its last frame's replays: 3 s busy */
+    const double restedAt = d.active;
+    for (kind = 0; t < 30000.0 && kind != ICO_D179_DO_BENCH; t += 100.0) {
+        o.nowMs = t;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+        if (kind == ICO_D179_DO_BENCH) {
+            benchAt = d.active;
+        }
+    }
+    CHECK(benchAt - restedAt >= ico_d179_gap_ms(3000.0) - 1.0,
+          "the next step after the gap (%.0f ms after, the gap %.0f)", benchAt - restedAt,
+          ico_d179_gap_ms(3000.0));
+    /* warm: the screen says so, the pause counted, the step after it */
+    ico_d179_begin(&p, a.step, "x");
+    (void)ico_d179_end(&p, a.step, ICO_D179_DONE, "ran", 0.0, 0);
+    o.thermal = 3;
+    int cool = 0;
+    for (kind = 0; t < 100000.0 && kind != ICO_D179_DO_BENCH; t += 100.0) {
+        o.nowMs = t;
+        o.thermal = t < 90000.0 ? 3 : 1;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+        cool |= a.screen == ICO_D179_SCR_COOL;
+    }
+    CHECK(cool && p.coolPauses == 1 && p.coolMs > 40000.0 && kind == ICO_D179_DO_BENCH,
+          "the heat pause: on the screen, counted (%d, %.0f s), then the step", p.coolPauses,
+          p.coolMs / 1000.0);
+    ico_d179_begin(&p, a.step, "x");
+    (void)ico_d179_end(&p, a.step, ICO_D179_DONE, "ran", 0.0, 0);
+    /* warm past the bound: the part's steps left closed with the reason */
+    o.thermal = 4;
+    const double from = t;
+    for (kind = 0; t < from + ICO_D179_COOL_MOST_MS + 20000.0 && kind != ICO_D179_DO_PART_END;
+         t += 100.0) {
+        o.nowMs = t;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+        CHECK(kind != ICO_D179_DO_BENCH && kind != ICO_D179_DO_LIVE_BEGIN &&
+                  kind != ICO_D179_DO_JOURNEY_BEGIN,
+              "nothing begins while the phone is warm");
+    }
+    const int left = ico_d179_next(&p, ICO_D179_G1);
+    CHECK(kind == ICO_D179_DO_PART_END && left < 0 &&
+              strstr(p.note[idx("cut_last")], "the phone stayed warm") != NULL,
+          "warm past the bound: the part ends, its steps say why (%s)", p.note[idx("cut_last")]);
+    /* the cool-off before a part's end */
+    ico_d179_new(&p, BUILD);
+    setAll(&p, ICO_D179_G1, ICO_D179_DONE);
+    ico_d179_dir_init(&d, ICO_D179_G1);
+    o.thermal = 0;
+    int ended = 0;
+    double endAt = 0.0;
+    for (t = 0.0; t < 30000.0 && !ended; t += 100.0) {
+        o.nowMs = t;
+        ended = ico_d179_dir_tick(&d, &p, &o, &a) == ICO_D179_DO_PART_END;
+        endAt = d.active;
+    }
+    CHECK(ended && endAt >= ICO_D179_PART_COOL_MS, "the part ends after its cool-off (%.0f ms)",
+          endAt);
+}
+
+/* the phone's restart seen at the next start: the step in flight marked,
+   its kind closed for the run; the stopped-unexpectedly screen asks at
+   every start until answered and never goes on by itself */
+static void testReboot(void)
+{
+    static IcoD179Progress p;
+    ico_d179_new(&p, BUILD);
+    CHECK(ico_d179_set_boot(&p, "1a2b3c4d") == 0, "the first boot: nothing to compare");
+    CHECK(ico_d179_set_boot(&p, "1a2b3c4d") == 0, "the same boot");
+    CHECK(ico_d179_set_boot(&p, "") == 0 && strcmp(p.boot, "1a2b3c4d") == 0,
+          "not read: no restart seen, the boot kept");
+    CHECK(ico_d179_set_boot(&p, "99887766") == 1 && strcmp(p.boot, "99887766") == 0,
+          "a new boot id: the phone restarted");
+    /* a run in G4's place: the start step in flight when the phone went down */
+    static char text[CAP];
+    ico_d179_new(&p, BUILD);
+    IcoD179Start st;
+    (void)ico_d179_set_boot(&p, "1a2b3c4d");
+    ico_d179_start(&p, &st);
+    CHECK(st.group == ICO_D179_G1 && !st.ask && !st.gate && p.startOpen, "the first start");
+    const int ab = idx("ab_zero"), nd = idx("ab_nodiscard"), self2 = idx("base_self2");
+    for (int i = 0; i < ab; i++) {
+        if (ico_d179_steps(NULL)[i].group != ICO_D179_G2) {
+            p.state[i] = ICO_D179_DONE;
+        }
+    }
+    p.state[idx("g2_start")] = ICO_D179_DONE;
+    p.state[self2] = ICO_D179_DONE;
+    p.shared1 = ICO_D179_GATE_SHARED;
+    ico_d179_begin(&p, ab, "the step's replays");
+    (void)ico_d179_write(&p, text, sizeof(text));
+    /* the phone restarts; the next start */
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0 && p.startOpen, "read back: the start open");
+    CHECK(ico_d179_set_boot(&p, "deadbeef") == 1, "the restart seen");
+    ico_d179_start(&p, &st);
+    CHECK(st.unexpected && st.ask && st.crashed == ab && st.stopped == ab && st.env == -1,
+          "the next start asks first, the safe settings (ask %d crashed %d stopped %d env %d)",
+          st.ask, st.crashed, st.stopped, st.env);
+    CHECK(p.state[ab] == ICO_D179_LOST && strstr(p.note[ab], "the phone itself stopped") != NULL,
+          "the step in flight: the phone stopped in it (%s)", p.note[ab]);
+    CHECK(p.state[nd] == ICO_D179_NA && strstr(p.note[nd], "ab_zero was in flight") != NULL,
+          "its kind closed for the run (%s)", p.note[nd]);
+    CHECK(p.state[self2] == ICO_D179_DONE, "a step of another kind untouched");
+    CHECK(p.state[idx("g2b_start")] == ICO_D179_TODO, "another part untouched");
+    /* not answered: the next start asks again, naming the same step */
+    ico_d179_mark_ended(&p); /* the share screen's start ran nothing */
+    (void)ico_d179_write(&p, text, sizeof(text));
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+    (void)ico_d179_set_boot(&p, "deadbeef");
+    ico_d179_start(&p, &st);
+    CHECK(st.ask && st.stopped == ab && !p.rebooted, "asked again, the same step (%d)", st.stopped);
+    /* answered: go on; the part begins only now */
+    ico_d179_stopped_answer(&p, 1);
+    CHECK(!p.stoppedAsk, "answered");
+    ico_d179_start_go(&p, &st);
+    CHECK(st.env == st.group && !st.ask, "the part's own settings from here");
+    /* a kill (the same boot): asked, nothing closed but the step itself */
+    ico_d179_new(&p, BUILD);
+    (void)ico_d179_set_boot(&p, "1a2b3c4d");
+    ico_d179_start(&p, &st);
+    const int pa = idx("passes"), oc = idx("occlusion");
+    ico_d179_begin(&p, pa, "the replays");
+    (void)ico_d179_write(&p, text, sizeof(text));
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+    CHECK(ico_d179_set_boot(&p, "1a2b3c4d") == 0, "no restart of the phone");
+    ico_d179_start(&p, &st);
+    CHECK(st.ask && st.crashed < 0 && st.stopped == pa && p.state[oc] == ICO_D179_TODO &&
+              strstr(p.note[pa], "the app ended during it") != NULL,
+          "a kill: asked, the step lost alone (%s)", p.note[pa]);
+    /* stop: the rest not run */
+    ico_d179_stopped_answer(&p, 2);
+    CHECK(p.skipped && ico_d179_group_now(&p) < 0, "stopped: the run's end");
+    /* an ended start: the next goes on unasked */
+    ico_d179_new(&p, BUILD);
+    ico_d179_start(&p, &st);
+    ico_d179_mark_ended(&p);
+    (void)ico_d179_write(&p, text, sizeof(text));
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+    (void)ico_d179_set_boot(&p, "77777777");
+    ico_d179_start(&p, &st);
+    CHECK(!st.ask && !st.unexpected && st.crashed < 0, "an ended start: no ask, even after a "
+                                                       "restart of the phone between");
+}
+
+/* the stopped-unexpectedly screen's answer: one tap goes on, two stop,
+   none in 30 s the share screen (never on by itself) */
+static void testStopped(void)
+{
+    CHECK(ico_d179_stopped_choice(0, 0.0, 0.0) == 0, "shown: wait");
+    CHECK(ico_d179_stopped_choice(0, 0.0, ICO_D179_STOPPED_MS - 1.0) == 0, "29 s: wait");
+    CHECK(ico_d179_stopped_choice(0, 0.0, ICO_D179_STOPPED_MS) == 3, "30 s: the share screen");
+    CHECK(ico_d179_stopped_choice(0, 0.0, 10.0 * ICO_D179_STOPPED_MS) == 3,
+          "long after: still the share screen, never on");
+    CHECK(ico_d179_stopped_choice(1, ICO_D179_TAP2_MS - 1.0, 5000.0) == 0,
+          "one tap: wait for a second");
+    CHECK(ico_d179_stopped_choice(1, ICO_D179_TAP2_MS, 5000.0) == 1, "one tap alone: go on");
+    CHECK(ico_d179_stopped_choice(1, ICO_D179_TAP2_MS, 60000.0) == 1,
+          "one tap on the share screen: go on");
+    CHECK(ico_d179_stopped_choice(2, 100.0, 5000.0) == 2, "two taps: stop");
+    CHECK(ICO_D179_STOPPED_MS == 30000.0, "the share screen after 30 s");
+}
+
+/* stage 2 begins only after stage 1's results are shared (or the player
+   chose to go on without); the order of stage 2; results on the disc name
+   the step about to run */
+static void testGate(void)
+{
+    static IcoD179Progress p;
+    static char text[CAP];
+    ico_d179_new(&p, BUILD);
+    IcoD179Start st;
+    ico_d179_start(&p, &st);
+    CHECK(st.group == ICO_D179_G1 && !st.gate && ico_d179_gate_open(&p, ICO_D179_G1),
+          "stage 1 needs no share");
+    setAll(&p, ICO_D179_G1, ICO_D179_DONE);
+    setAll(&p, ICO_D179_GDRY, ICO_D179_DONE); /* (the dry run's part: none in the reporter's) */
+    ico_d179_mark_ended(&p);
+    (void)ico_d179_write(&p, text, sizeof(text));
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+    ico_d179_start(&p, &st);
+    int running = 0, n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        running += p.state[i] == ICO_D179_RUNNING;
+    }
+    CHECK(st.gate && st.env == -1 && running == 0 && ico_d179_stage(st.group) == 2,
+          "stage 2 next, not shared: the share screen, nothing begun (gate %d, env %d, %d "
+          "running)",
+          st.gate, st.env, running);
+    {
+        const char *kv[16][2];
+        int k = ico_d179_group_env(&p, st.env, 0, "41", "3", kv, 16), cmp = 0, row = 0;
+        for (int i = 0; i < k; i++) {
+            cmp |= strcmp(kv[i][0], "ICO_D179_CMP_START") == 0 && kv[i][1] != NULL;
+            row |= strcmp(kv[i][0], "ICO_LOSS_ROW") == 0 && kv[i][1] && strcmp(kv[i][1], "1") == 0;
+        }
+        CHECK(!cmp && row, "the share screen's start: the safe settings");
+    }
+    /* left there: the next start shows it again */
+    ico_d179_mark_ended(&p);
+    (void)ico_d179_write(&p, text, sizeof(text));
+    CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+    ico_d179_start(&p, &st);
+    CHECK(st.gate && !st.ask, "not shared yet: again the share screen");
+    ico_d179_gate_mark(&p, ICO_D179_GATE_SHARED);
+    ico_d179_start_go(&p, &st);
+    const int g4 = idx("g4_start");
+    CHECK(p.state[g4] == ICO_D179_RUNNING && st.env == st.group,
+          "shared: stage 2 begins with G4's reproduction (%d)", p.state[g4]);
+    (void)ico_d179_summary(&p, text, sizeof(text));
+    CHECK(strstr(text, "began after stage 1's results were shared") != NULL &&
+              strstr(text, "about to run g4_start (") != NULL,
+          "the results: the stages and the step about to run");
+    (void)ico_d179_end(&p, g4, ICO_D179_DONE, "started", 0.0, 0);
+    (void)ico_d179_summary(&p, text, sizeof(text));
+    CHECK(strstr(text, "about to run") == NULL, "nothing in flight: no such line");
+    /* going on without sharing is an answer of its own */
+    ico_d179_gate_mark(&p, ICO_D179_GATE_WITHOUT);
+    (void)ico_d179_summary(&p, text, sizeof(text));
+    CHECK(strstr(text, "began without stage 1's results shared") != NULL, "said so");
+    (void)ico_d179_write(&p, text, sizeof(text));
+    static IcoD179Progress q;
+    CHECK(ico_d179_parse(&q, text, BUILD) == 0 && q.shared1 == ICO_D179_GATE_WITHOUT,
+          "kept across starts");
+    /* stage 2's order: by what each answers for its risk */
+    static const char *const order[] = {"g4_start",      "g3_start",  "c_none",
+                                        "c_one",         "c_aligned", "c_unaligned",
+                                        "scopes_narrow", "g2_start",  "g2b_start"};
+    for (int k = 1; k < 9; k++) {
+        CHECK(idx(order[k - 1]) < idx(order[k]), "%s before %s", order[k - 1], order[k]);
+    }
+    CHECK(idx("live_res_b") < idx("g4_start") && idx("cut_last") < idx("g4_start"),
+          "stage 1 whole before stage 2");
+    /* the parts that share G1's settings start as G1 */
+    static const char *const keys[] = {"ICO_LOSS_ROW", "ICO_RD_VU_COMPACT", "ICO_RD_VU_ZERO",
+                                       "ICO_RD_ONEPASS", "ICO_D179_CMP_START"};
+    for (int k = 0; k < 5; k++) {
+        CHECK(strcmp(envOf(ICO_D179_G1R, keys[k]), envOf(ICO_D179_G1, keys[k])) == 0 &&
+                  strcmp(envOf(ICO_D179_GDRY, keys[k]), envOf(ICO_D179_G1, keys[k])) == 0,
+              "%s: the safe settings' (%s)", keys[k], envOf(ICO_D179_G1R, keys[k]));
+    }
+    /* the part numbers in the run's order */
+    int parts = 0;
+    CHECK(ico_d179_part_of(ICO_D179_G1, &parts) == 1 &&
+              ico_d179_part_of(ICO_D179_G2B, NULL) == parts,
+          "part 1 first, G2b last of %d", parts);
+}
+
 int main(void)
 {
     testTable();
@@ -2047,6 +2484,11 @@ int main(void)
     testWhyReserve();
     testSizing();
     testLiveSecond();
+    testGentle();
+    testGentleDirector();
+    testReboot();
+    testStopped();
+    testGate();
     testDry();
     testBootStage();
     if (fails) {

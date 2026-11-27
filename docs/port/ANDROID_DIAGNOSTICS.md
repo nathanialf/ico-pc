@@ -1637,16 +1637,19 @@ on a screen with one file to attach. It is never a release.
 - **The starts.** A start the app makes itself costs the player nothing and counts on its own
   bound, 32 (`ICO_D179_SELF_RESTARTS`: the build marks it in the progress file before it
   restarts, `restartAsked`); a start by hand (a process the system ended outright, a restart
-  that did not come) counts on the cap of 8 (`ICO_D179_RESTARTS`). The 32 is the worst case of a
-  phone that loses the device at every risky step and survives it: the four part ends, and the
-  losses G1 2 (the narrow scopes and their run with the breadcrumbs), G2 5 (each judge's
-  subject), G2b 1, G4 2 (its start and its run with them), G3 17 (base_self4 1, c_aligned and
-  c_unaligned 2 each, six halves 2 each: the bisection's deepest path), 31, and one spare; a
-  part's own start lost closes its risky steps, fewer. With the starts by hand alone, what
-  answers first is kept (`ico_d179_hand_reserve`): part 4's start and part 5's start with
-  c_none, c_one, c_aligned and c_unaligned; a part before part 4 starts only with more starts
-  by hand left than those, else its steps are "not reached" with the reason, and part 4 runs.
-  G1's base is always the first start's. A loss in the last start the test may make ends the run
+  that did not come) counts on the cap of 8 (`ICO_D179_RESTARTS`). The 32 holds the worst case of
+  a phone that loses the device at every risky step and survives it: stage 1's end, and the
+  losses G4 2 (its start and its run with the breadcrumbs), G3 17 (base_self4 1, c_aligned and
+  c_unaligned 2 each, six halves 2 each: the bisection's deepest path), G1r 2 (the narrow scopes
+  and their run with them), G2 5 (each judge's subject), G2b 1, 28 (a part whose last step is
+  lost has no part end of its own; the dry-run package's two steps add 2); a part's own start
+  lost closes its risky steps, fewer. A
+  start that asks first (it stopped unexpectedly) and goes on into a part with its own start-up
+  tests starts the app again, one start by the app more. With the starts by hand alone, what
+  answers first comes first in the run's order (part 4's start, part 5's start with c_none,
+  c_one, c_aligned and c_unaligned, right after stage 1), and a breadcrumbs' second run is made
+  only beyond the starts by hand those still need (`ico_d179_hand_reserve`); stage 1 is never cut
+  for them. G1's base is always the first start's. A loss in the last start the test may make ends the run
   there, its answers written and zipped before the loss box, and a start past either bound shows
   the end screen at once. `diag179_plan_test` runs every risky step lost (survived: every part
   completes; by hand: G1's base, part 4 and part 5's start answer, the rest says why not) and
@@ -1657,13 +1660,58 @@ on a screen with one file to attach. It is never a release.
   no zero-area cull, twins, fast pixel build or one-pass blend, no index compaction, no in-play
   judge; robust access on). Between parts the screen asks the player to open the app again (an
   Android app cannot start itself again from the background); it asks at most 8 times in all.
+- **The two stages.** Stage 1 is part 1 alone: every step that cannot lose the device (the safe
+  base, the costs, the picture checks, the live pacing on the safe settings). At its end the
+  screen says "Part 1 is finished. Please tap Share now and attach the file."; stage 2 begins
+  only after the share menu opened, or after two taps on the top half (go on without sharing),
+  and a start that finds stage 2 next with neither shows that screen again on the safe settings
+  (`ico_d179_gate_open`, `ico_d179_gate_mark`; the results say which). Stage 2 runs the known loss
+  triggers by what each answers for its risk: part 4's reproduction of the release's start, the
+  compaction (its start, `base_self4`, `c_none`, `c_one`, `c_aligned`, `c_unaligned`, then the
+  bisection), the narrow scopes (on the safe settings, a part of their own), the vertex pre-pass's
+  part and the start-time forms. In the owner's dry-run package its two steps are a part of their
+  own first in stage 2. The labels (1) to (5) below name the parts; the run's order is (1), (4),
+  (5), the narrow scopes, (2), (3).
+- **The results on the disc at every step.** `logs/diag179/diag179-results.txt` is the answers so
+  far (`ico_d179_summary`), rewritten whole at each change of a step (its begin, its end, a stop:
+  written beside, synced, then moved into place, so it is never half a file). While a step runs
+  its first lines name it ("about to run <id> (...)"), so a run that stops at any point, the
+  phone with it, has lost only that step and the file says which. The first lines also say the
+  stages' state and the gentle rules' numbers.
+- **The Share button.** The lower half of every still screen (the first, between parts, the
+  stopped-unexpectedly screen, stage 1's end, the end) zips what exists now and opens the share
+  menu (`share_now`); the screen's clocks stop while the app is behind it.
+- **A start that stopped unexpectedly.** Every start first writes "start reached" (the progress
+  file, `window: diag179: start reached: ...`), and every designed end writes its end
+  (`ico_d179_mark_ended`: a part's end, the app's own restart, a loss's handler, the end screen).
+  A start that finds the end missing runs nothing on the part's settings: on the safe settings it
+  shows "The last run stopped unexpectedly at: <step>." (one tap on the top half goes on, two
+  stop; no tap in 30 s, the share screen, which never goes on by itself:
+  `ico_d179_stopped_choice`), at every start until answered. A changed boot id
+  (`last_run_boot_now`) means the phone itself went down: the step in flight is marked so and
+  its kind in its part is not run (`ico_d179_set_boot`, `ico_d179_resume`).
+- **The gentle rules** (`diag179_plan.h`, tested). The GPU busy at most half the measuring
+  (`ICO_D179_DUTY`): each kept picture's replays are followed by an idle gap as long
+  (`ico_d179_gap_ms`), between frames and after a step (`ico_d179_dir_rested`); each frame's
+  untimed replays and each block's warm-up come after the gap, alike for base and variant, and a
+  5 s still screen ends each part. A kept frame is read for its own run alone, only when three
+  times its bytes and two readbacks fit in a quarter of `MemAvailable` (`ico_d179_frame_fits`;
+  else left out, said in the note and the results); the readbacks are freed with each frame and
+  the share zip is written as it goes. No step begins at Android's thermal status moderate or
+  above (`window_thermal_now`, `ico_d179_hold`): it waits for light, 3 minutes at most, then the
+  part's steps left are not run; the waits are in the results. No step draws more than the game
+  does at the player's settings (`ico_d179_step_load_ok`: not the lamps at full size, the other
+  picture size only where smaller, as fast as it goes only where the player plays so or the chip
+  is already busy all the time). Every step's worst case is the app's own
+  (`ico_d179_step_worst`); no step makes the GPU hang.
 - **The parts and their steps.** (1) The safe base: the opening played and kept, the baseline
   against itself, then each of the per-pass stamps, the occlusion test, DATE's shared set-up, the
   DATE set-ups' cost, the volumes' stencil-only entry and own pass, the shadow box, the glow's
   paste entry and the lamps' sample count and size, the AURA_WORK clear cut, the crack fill, the
-  present from SCENE and the three pass cuts (each the other way, `rd__pass_cut_force`), and
-  last the barrier scopes narrow (the form of the first loss on this phone; the uploads' order
-  follows the scopes). (2) The vertex pre-pass by the compute record,
+  present from SCENE and the three pass cuts (each the other way, `rd__pass_cut_force`), then
+  the live phase. The barrier scopes narrow (the form of the first loss on this phone; the
+  uploads' order follows the scopes) run in stage 2 on the same settings, a part of their own
+  after the compaction. (2) The vertex pre-pass by the compute record,
   the speed-ups' own start-up tests run but none drawn in play: its start (a step: a loss in it
   is found at the next start, and that part then runs lean, without the tests), the baseline,
   and each of the in-play judge's subjects at its on arm alone (`rd__ab_bench_force`: the
@@ -1673,8 +1721,8 @@ on a screen with one file to attach. It is never a release.
   The vertex stores are not offered on this GPU, MSAA is a setting that makes the targets anew
   and is not switched, and every other attempt-ledger row is named with why it is not run here
   (`ico_d179_cover`; a new row without its entry does not build).
-- **The live phase (part 2).** Pacing cannot be answered on kept frames. After part 2's bench
-  steps the opening is played again to the first room (nothing kept, never paused), and the room
+- **The live phase (part 1, on the safe settings).** Pacing cannot be answered on kept frames.
+  After part 1's bench steps the opening is played again to the first room (nothing kept, never paused), and the room
   is held under each configuration in turn, 2 s to settle and 15 s measured, in two rounds:
   Frame rate Original with one picture on the graphics chip at a time (the Arm row's order),
   Original with two (the release's own form: one at a time off at run time and the ahead order
@@ -1796,21 +1844,16 @@ on a screen with one file to attach. It is never a release.
   never starts itself again then (the counts that bound the starts are not on the disc). The
   boot before the first stage loads (stage -1) does not end the journey.
 - **The owner's dry run.** `ICO_PKG_VARIANT=diag179-dry` (Gradle `-PicoDiag179Dry=true`, CMake
-  `ICO_DIAG179_DRYLOSS`, only with `ICO_DIAG179`) builds the same test build with three more
-  risky steps in part 1, after its safe steps: `dry_fake_loss` (the backend's own loss fake,
+  `ICO_DIAG179_DRYLOSS`, only with `ICO_DIAG179`) builds the same test build with two more risky
+  steps in part 1, after its safe steps: `dry_fake_loss` (the backend's own reported-loss fake,
   `rhi__test_lost_fake`, at the 4th replay of a baseline step, the breadcrumbs armed: the
   window's loss handler, the progress mark, the breadcrumbs' words of real passes, the
-  self-restart and the resume), `dry_real_loss` (a genuine loss: `vk_dry.c` dispatches at the
-  next pass's begin a compute shader that loops while a word of its own zero-filled buffer is 0;
-  the GPU's own watchdog, a few seconds in the kernel drivers, resets it and the driver reports
-  the device lost, and where it does not, the game's GPU hang watch, at least 2 s, ends the run
-  through its hang path, so the phone is never held; the line `window: diag179: dry run:
-  dry_real_loss: the loss came ...` says which and whether the breadcrumbs' words were readable
-  after it) and `dry_kill` (the process ends itself, SIGKILL, mid-step: the reopen by hand and
-  the "lost, never run again" mark of a dead process). Each is never run again; the results'
-  `(dry run) the loss recovery:` lines name them. The reporter's package holds none of it
-  (`check_rc_text.py --dry absent`; the dry package `--dry present`), and the dry package writes
-  no install mark.
+  self-restart and the resume) and `dry_kill` (the process ends itself, SIGKILL, mid-step: the
+  stopped-unexpectedly screen and the "lost, never run again" mark of a dead process). No step
+  makes the GPU itself hang: a deliberate hang can stop the phone's own screen or restart the
+  phone, outside the app. Each is never run again; the results' `(dry run) the loss recovery:`
+  lines name them. The reporter's package holds none of it (`check_rc_text.py --dry absent`; the
+  dry package `--dry present`), and the dry package writes no install mark.
 - **The sizing.** A step is sized by the samples its answer needs, not by a time budget
   (`diag179_plan.h`, the sizing; the 15 minutes are a ceiling only): on the three frames that
   matter (the boat, the hall of stage 43, the first room) each variant once untimed, the base's
@@ -1848,8 +1891,8 @@ on a screen with one file to attach. It is never a release.
   left out first. A tap skips the step on screen; two taps end the test at once, during a step too (the
   first stops it, the second ends the test, `s_benchTaps`). The screen is
   kept on as in every build.
-- **The answers.** At the end `ico_d179_summary` writes `logs/diag179-results.txt` and the same
-  lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the
+- **The answers.** `ico_d179_summary` writes `logs/diag179/diag179-results.txt` at every step
+  (above) and, at each share, the same lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the
   device and where (each lost step's note, the compaction's narrowest sub-step), (b) what changes
   the picture (each exact step that differed, on which pictures; a later part's baseline drawing
   a picture otherwise than the part before's; a baseline that does not reproduce itself), (c)
@@ -1912,7 +1955,10 @@ on a screen with one file to attach. It is never a release.
   every split clean with every draw lost, nothing lost), the live phase's numbers from made-up
   records and their line, and the answers' words from a planted run (a loss with its
   breadcrumbs, a picture's difference, a priced cost, a start-time form's difference, the pacing
-  lines, the compaction's answer) and from an empty one; `report_read` section 12.
+  lines, the compaction's answer) and from an empty one; the gentle rules and the director's
+  holds; a phone restart and a kill seen at the next start; the stopped screen's answers; the
+  share before stage 2 and its order; `report_read` section 12. `rd_diag179_seq` checks that a
+  killed start's results name its step, the next start asks, and the gate comes once.
 
 ## Issue 123's present stalls: what the mechanisms predict
 
