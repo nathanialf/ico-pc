@@ -297,6 +297,53 @@ report reader's section 9, [REPORT_READING.md](REPORT_READING.md)):
   its own target: a pass begun without a piece of its own (the new targets' clears) counts for the
   piece it falls in.
 
+### The gap in numbers
+
+One line of the 10 s block says how far the pictures overlap on the GPU, from the CPU's side
+(`port/render/rd_overlap.c`, the pure rule, `rd_overlap_test`; `rd_overlap_live.c`, the
+renderer's own; printed by `port/platform/window_perf_rank.c` after the split lines; the report
+reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
+
+    window: the gap in numbers (600 pictures; the CPU's monotonic clock: each picture's first submit call against the end of the picture before as the CPU saw it, by the frame slot's wait that blocked until it in 590, by the first counter read that found it done in 8 (a bound: at most that read late), not seen in 2): recorded while the picture before was unfinished 598 (of them 10 not yet handed to the GPU), submitted while it was unfinished 560; written while an earlier picture that reads the same buffer was unfinished: mesh ranges again 12 of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600; from such a write's submission to that picture's end: shortest 0.42 ms, median 3.10 ms (15 writes, 14 of them against an end seen by a blocked wait)
+
+- **Why not the stamps.** Every GPU stamp is written at the bottom of the pipe, so a picture's
+  first stamp waits for all the work before it: the `GPU between replays` line's `0 begun before
+  the one before ended` is 0 by construction. This line uses one clock, the CPU's monotonic one
+  (`rd__now_ms`), on both sides.
+- **A submission's time** is the picture's first submit call (the hand-over: the submit thread's
+  `gpuHandOver`, or `rd_submit.c` where the render thread submits itself).
+- **An end's time** is when the CPU saw the picture's last submission done. The frame slot's
+  wait (`rhi_wait_frame`, `rd__wait_frame` and the render thread's slot ahead) that blocked
+  for 0.2 ms or more (`RD_OV_BLOCKED_MS`) gives the newest picture it finds done the wait's
+  return: the end plus the wake-up. Every other end is the first read of the submission counter
+  (`rhi_submitted_finished`, no wait: at every hand-over, every record's start and after every
+  frame slot's wait) that found it done, so at most the time since the read before late: a
+  bound. `not seen` counts pictures dropped from the eight followed at once before an end was read.
+- **Recorded while the picture before was unfinished**: at the replay's start (after its frame
+  slot's wait) the picture before was not yet handed to the GPU (queued on the submit thread) or
+  was read running. **Submitted while it was unfinished**: the hand-over's read found it running.
+- **The writes.** A mesh range the arena already held, written again (`rd_upload.c`
+  `rd__upload_meshes`: a morph's new vertices; the arena is one buffer every picture's VU draws
+  read); a texture written in place (an image that already existed: earlier pictures sample it);
+  the VU record (one buffer a frame slot). A picture's writes of a kind are over an unfinished
+  reader when, at its hand-over, the newest earlier picture that reads that buffer (the arena:
+  one with VU draws; a texture: any; the record: the last one of the same frame slot that wrote
+  its record) was read running. A first upload into a range the arena reuses is not counted.
+- **The samples**: each such kind's writes of a picture give one: its submission to that reader's
+  end. The shortest and the median of a block's (the median over the first 512), and how many
+  against an end seen by a blocked wait (the others are bounds, too long by at most the time
+  between reads). The VU record's count is 0 where the frame slot's wait orders it (the wait for
+  the slot's last picture comes before its record); a count over 0 there is a third picture in
+  flight.
+- **Not known.** Where the backend cannot read a submission's end without a wait (the fence ring
+  of a Vulkan 1.1 driver, OpenGL, Direct3D: `rhi_submitted_finished` -1): `window: the gap in
+  numbers: not known (N pictures; the backend cannot read a submission's end without waiting for
+  it)`.
+- **Its cost.** A few counter reads a picture (the hand-over count's own kind of read, which the
+  submit thread already makes) and a spin lock: no wait, nothing recorded into a command list.
+  An rc build's bench ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate))
+  is drawn through the same path, so its replays are counted too.
+
 ### The pixel cuts' records
 
 The [integer forms](SHADERS.md#integer-forms) (REPEAT's mask, `fx_sprite_ps`'s division and its

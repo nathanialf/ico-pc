@@ -46,6 +46,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_overlap.h" /* RdOverlapNote */
+
 /* the pictures submitted and not yet presented the queue holds: the GPU's
    backlog stays the present allowance's business (pace_policy.h), as with
    the submit on the render thread */
@@ -95,6 +97,9 @@ typedef struct RdSubmitJob {
        (rd_submit_thread.c gpuHandOver; 0 not counted): its record's
        handOnGpu (rd.h RdPerfRecord) */
     uint8_t onGpu;
+    /* what its record noted for the gap in numbers (rd_overlap.h), handed
+       over with it (rd__overlap_hand) */
+    RdOverlapNote ov;
 } RdSubmitJob;
 
 /* RdSubmitJob.gfSample: none; a job not of Frame rate Original; an

@@ -421,13 +421,28 @@ typedef struct Out {
     RdSubmitBlock block;
     RdAheadTally ahead;
     char clause[512];
+    char gap[1024]; /* the gap in numbers' line of the run (rd_overlap.h) */
 } Out;
+
+/* the gap in numbers' "submitted while it was unfinished N" (rd_overlap.h)
+   of a run's block, -1 when the line or the words are missing */
+static int gapSubmitted(const char *text)
+{
+    static const char k[] = "submitted while it was unfinished ";
+    const char *at = strstr(text, k);
+    int n = -1;
+    if (at == NULL || sscanf(at + sizeof k - 1, "%d", &n) != 1) {
+        return -1;
+    }
+    return n;
+}
 
 static Out run(double gpuMs, bool original)
 {
     Out o;
     RdAheadTally before;
     memset(&o, 0, sizeof o);
+    rd__overlap_reset(); /* the gap in numbers: this run's pictures alone */
     rd__submit_ahead_tally(&before);
     clockReset(gpuMs);
     s_original = original;
@@ -448,6 +463,7 @@ static Out run(double gpuMs, bool original)
     rd__submit_thread_stop();
     t_render = false;
     (void)rd__sq_hand_text(&o.block, o.clause, sizeof o.clause);
+    (void)rd_overlap_block_take(o.gap, sizeof o.gap);
     o.presents = s_presents;
     o.inFlight = s_inFlightMax;
     o.waitCalls = s_waitCalls;
@@ -499,6 +515,9 @@ static void testRates(void)
                 CHECK(o.inFlight == 1u, "%s G %.0f: %u on the GPU", dev->tag, g, o.inFlight);
                 CHECK(strstr(o.clause, "0 in 200, 1 in 0, 2 in 0; 199 waited") != NULL,
                       "%s G %.0f: the words%s", dev->tag, g, o.clause);
+                /* the gap in numbers: the picture before always finished at
+                   the hand-over (the counter read just before each submit) */
+                CHECK(gapSubmitted(o.gap) == 0, "%s G %.0f: the gap line: %s", dev->tag, g, o.gap);
                 CHECK(lineWith("one picture on the GPU at a time (the device table's row "
                                "arm-android: Arm's GPUs on Android",
                                NULL) != NULL,
@@ -511,6 +530,11 @@ static void testRates(void)
                 CHECK(o.block.onGpu[1] == JOBS - 1u && o.block.onGpu[2] == 0,
                       "%s G %.0f: the clause%s", dev->tag, g, o.clause);
                 CHECK(o.inFlight == 2u, "%s G %.0f: %u on the GPU", dev->tag, g, o.inFlight);
+                /* the gap in numbers: every picture but the first handed over
+                   while the one before ran (the last one's count waits for a
+                   read after it: JOBS - 2 at least) */
+                CHECK(gapSubmitted(o.gap) >= (int)JOBS - 2, "%s G %.0f: the gap line: %s", dev->tag,
+                      g, o.gap);
                 CHECK(lineWith("one picture on the GPU at a time", NULL) == NULL,
                       "%s: no line of the rule", dev->tag);
             }

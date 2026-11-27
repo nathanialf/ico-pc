@@ -16,6 +16,7 @@
 #include "perf_secs.h" /* pictures a second by stage */
 #include "rd_perf_more.h"
 #include "rd_perf_split.h"   /* the pre-pass's stage stamp, the shadow levels, the stores */
+#include "rd_overlap.h"      /* the gap in numbers */
 #include "rd.h"              /* rd_vu_prepass_on */
 #include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
 #include "rd_ab_run.h"       /* rd_ab_scenery: the in-play judge */
@@ -372,6 +373,10 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         s_spanN = 0;
         s_lastN = s_lastSubN = 0;
         SDL_UnlockSpinlock(&s_lock);
+        {
+            char none[8];
+            (void)rd_overlap_block_take(none, sizeof none); /* the block's gap figures go too */
+        }
         return; /* no replays: a movie, a pause in the background */
     }
     char scene[RD_PERF_RANK_NAME];
@@ -456,6 +461,13 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         fprintf(stderr, "window: %s\n", line);
     }
     rd_perf_split_reset(&s_split);
+    /* the gap in numbers (rd_overlap.h): pictures recorded and handed to the
+       GPU while the one before ran, the uploads over an unfinished reader,
+       the time from such a write's submission to that reader's end, on the
+       CPU's clock */
+    if (rd_overlap_block_take(line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
     where_lines(&info, &v);
     rd_perf_rank_run_add(&s_run, &s_block, &info, &v, in->seconds, ranked);
     s_lastInfo = info;

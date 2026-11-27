@@ -122,6 +122,14 @@ read from this input (...)` while the others still run.
    the candidates summed over the frames (frames, how many with the time outside, pictures
    differing of compared). A log without `window: bench:` lines says so.
 
+11. **The gap in numbers** ([RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers)), per log over
+   its blocks: the pictures and how their ends were seen (a blocked frame slot's wait, a counter
+   read, not seen), the pictures recorded and handed to the GPU while the picture before was
+   unfinished, the writes over an unfinished reader by kind (mesh ranges again, textures in
+   place, the VU record), and from such a write's submission to that picture's end the shortest
+   of the blocks' shortest and the range of their medians; blocks whose backend cannot read an
+   end are counted apart (`not known`). A log without the line says so.
+
 Long lists stop at 200 rows with a count of the rest.
 
 ## The per-picture table
@@ -221,6 +229,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `window: VU pre-pass: the record of <k> of <m> replays ended before the one before ended (its end stamped at the compute stage[, by <ms> ms on average where it did]; ...)` | `rd_perf_split.c` | the split section's records |
 | `window: shadow levels a picture (<t> timed replays, <n> with the levels; ...): SHADOW0 step <s> ms, tent <t> ms; SHADOW1 ...; SHADOW2 ...; all <ms> ms in <p> passes` | `rd_perf_split.c` | the split section's levels |
 | `window: stores a picture by target (<t> timed replays; ...): <class> [<target>] <colour>/<depth>, ... (<k> of <n>[ kept, more summed in the whole]; all <colour>/<depth> MB)` | `rd_perf_split.c` | the split section's stores |
+| `window: the gap in numbers (<n> pictures; ...blocked until it in <w>, by the first counter read that found it done in <r> ...not seen in <u>): recorded while the picture before was unfinished <a> (of them <q> not yet handed to the GPU), submitted while it was unfinished <s>[ (not known at <h> hand-overs, <k> records)]; written while ...: mesh ranges again <o> of <p> pictures (<ok> of <pk> KB), textures in place ..., the VU record <o> of <p>; from such a write's submission to that picture's end: shortest <ms> ms, median <ms> ms (<n> writes, <w> of them ...)` or `...: no such write ...`, `window: the gap in numbers: not known (<n> pictures; ...)` | `rd_overlap.c` | the gap section |
 | `window: per second (...): <stage>: <G>/<tris>/<red>/<pres>/<longest> ... \| <stage>: ...` | [pictures a second](PLATFORM_DIAGNOSTICS.md#pictures-a-second) | the seconds (`-` none, `k` thousands) |
 | `window: stall: a present of <ms> ms ...`, `window: stall: <piece> <w>x<h> <ms> ms against the block's median <ms> ms ...` | `window_stall.c` | the stalls |
 | `window: stalls by what coincided: <n> in the block, <n> of them hangs ... by class: <class> <n>, ...; ...` | `stall_coincide.c` | the classes |

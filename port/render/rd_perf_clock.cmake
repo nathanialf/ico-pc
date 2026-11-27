@@ -4,7 +4,8 @@
 # file of its own: port/render/CMakeLists.txt is at the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_perf_clock.c rd_perf_rank.c rd_perf_rare.c rd_perf_more.c
-                                  rd_perf_hooks.c rd_perf_where.c rd_perf_split.c)
+                                  rd_perf_hooks.c rd_perf_where.c rd_perf_split.c rd_overlap.c
+                                  rd_overlap_live.c)
 
 # rd_perf_clock_test: the verdict and its line from made-up slot clocks: the
 # issue 123 stall (stale stamps at the wait's start, nothing for 250 ms, the
@@ -145,3 +146,18 @@ include(rd_cpu_phase.cmake)
 
 # the pictures' evenness (rd_even.c in ico_render) and its test
 include(rd_even.cmake)
+
+# rd_overlap_test: the gap in numbers (rd_overlap.h), its pure rule over a
+# faked GPU's submission ends: pictures handed over while the one before
+# runs, a record begun with the picture before still queued, the writes of
+# each kind (a mesh range again, a texture in place, the VU record of the
+# same frame slot) over an unfinished reader and not, the ends seen by a
+# blocked wait and by a read (the samples and their shortest and median),
+# a backend that cannot read an end (not known), a picture pushed out
+# before its reader ended; the line word for word (CPU only)
+add_executable(rd_overlap_test test/rd_overlap_test.c rd_overlap.c)
+target_include_directories(rd_overlap_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rd_overlap_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_overlap COMMAND rd_overlap_test)
+endif()

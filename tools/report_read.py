@@ -246,6 +246,17 @@ R_SPLIT_SHADOW = re.compile(r"^window: shadow levels a picture \((\d+) timed rep
 R_SPLIT_STORES = re.compile(r"^window: stores a picture by target \((\d+) timed replays; [^)]*\): (.*) "
                             r"\((\d+) of (\d+)(?: kept, more summed in the whole)?; all "
                             r"([\d.]+)/([\d.]+) MB\)$")
+R_GAP = re.compile(r"^window: the gap in numbers \((\d+) pictures; .*?blocked until it in (\d+), by "
+                   r"the first counter read that found it done in (\d+) .*?not seen in (\d+)\): "
+                   r"recorded while the picture before was unfinished (\d+) \(of them (\d+) not "
+                   r"yet handed to the GPU\), submitted while it was unfinished (\d+)"
+                   r"(?: \(not known at (\d+) hand-overs, (\d+) records\))?; written while .*?: "
+                   r"mesh ranges again (\d+) of (\d+) pictures \((\d+) of (\d+) KB\), textures "
+                   r"in place (\d+) of (\d+) \((\d+) of (\d+) KB\), the VU record (\d+) of (\d+); "
+                   r"from such a write's submission to that picture's end: (?:shortest ([\d.]+) "
+                   r"ms, median ([\d.]+) ms \((\d+) writes, (\d+) of them against an end seen by "
+                   r"a blocked wait\)|no such write)")
+R_GAP_UNKNOWN = re.compile(r"^window: the gap in numbers: not known \((\d+) pictures")
 R_CRASH = re.compile(r"^ico_pc: CRASH: (\S+) \((0x[0-9a-fA-F]+)\) at (\S+)")
 R_WHILE = re.compile(r"^ico_pc: while: (.*)$")
 R_LASTSTEP = re.compile(r"^ico_pc: the last step: (.*)$")
@@ -310,6 +321,7 @@ class Block:
         self.split_stage = None  # (before, of, ms on average where it did or None)
         self.split_shadow = None  # (timed, with levels, [step, tent] x 3, all ms, passes)
         self.split_stores = None  # (timed, [(name, colour, depth)], all colour, all depth)
+        self.gap = None  # the gap in numbers: R_GAP's groups, or "unknown" with its pictures
 
     def stage_key(self):
         if self.scene:
@@ -514,6 +526,12 @@ class Log:
             return cur
         if line.startswith("window: stall"):
             self._stall(line)
+            return cur
+        if line.startswith("window: the gap in numbers"):
+            if cur is not None:
+                m = R_GAP.match(line)
+                u = R_GAP_UNKNOWN.match(line)
+                cur.gap = m.groups() if m else (("unknown", u.group(1)) if u else None)
             return cur
         if (line.startswith("window: VU pre-pass: the record of ") or
                 line.startswith("window: shadow levels a picture ") or
@@ -1495,6 +1513,53 @@ def section_split(logs):
     return out
 
 
+def section_gap(logs):
+    out = ["== 11. the gap in numbers (pictures recorded and handed to the GPU while the picture "
+           "before was unfinished, uploads written while an earlier picture that reads the same "
+           "buffer was unfinished, and the time from such a write's submission to that "
+           "picture's end, on the CPU's monotonic clock; summed over the blocks)"]
+    for lg in logs:
+        gs = [b.gap for b in lg.blocks if b.gap and b.gap[0] != "unknown"]
+        unk = [b.gap for b in lg.blocks if b.gap and b.gap[0] == "unknown"]
+        if not gs and not unk:
+            out.append("%s: not found: no `window: the gap in numbers` line (a build before it, "
+                       "or no 10 s block with a replay)" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        if unk:
+            out.append("  not known in %d blocks (%d pictures): the backend cannot read a "
+                       "submission's end without waiting for it" % (
+                           len(unk), sum(int(u[1]) for u in unk)))
+        if not gs:
+            continue
+
+        def tot(i):
+            return sum(int(g[i]) for g in gs if g[i] is not None)
+        pics = tot(0)
+        out.append("  %d pictures in %d blocks; their ends seen by a blocked frame slot's wait %d, "
+                   "by a counter read %d (a bound), not seen %d" % (
+                       pics, len(gs), tot(1), tot(2), tot(3)))
+        out.append("  recorded while the picture before was unfinished %d (%d not yet handed "
+                   "over); submitted while it was unfinished %d%s" % (
+                       tot(4), tot(5), tot(6),
+                       " (not known at %d hand-overs)" % tot(7) if tot(7) else ""))
+        out.append("  over an unfinished reader: mesh ranges again %d of %d pictures (%d of %d "
+                   "KB), textures in place %d of %d (%d of %d KB), the VU record %d of %d" % tuple(
+                       tot(i) for i in range(9, 19)))
+        samp = [g for g in gs if g[19] is not None]
+        if samp:
+            n = sum(int(g[21]) for g in samp)
+            out.append("  from such a write's submission to that picture's end: shortest %.2f ms "
+                       "(of the blocks' shortest), the blocks' medians %.2f-%.2f ms, %d writes, %d "
+                       "against an end seen by a blocked wait" % (
+                           min(float(g[19]) for g in samp), min(float(g[20]) for g in samp),
+                           max(float(g[20]) for g in samp), n, sum(int(g[22]) for g in samp)))
+        else:
+            out.append("  from such a write's submission to that picture's end: no such write "
+                       "with its reader's end seen")
+    return out
+
+
 # --- 10. the rc bench (port/platform/window_bench.c, bench_plan.c, bench_pic.c) ------------
 R_BENCH_START = re.compile(r"starts (at the title|at the pause): (\d+) frames?")
 R_BENCH_END = re.compile(r"ended \(([^)]*)\) after ([\d.]+) s: (\d+) of (\d+) frames, (\d+) of "
@@ -1641,6 +1706,7 @@ def main(argv=None):
         ("pictures", lambda: section_pictures(r, logs)),
         ("split", lambda: section_split(logs)),
         ("bench", lambda: section_bench(logs)),
+        ("gap", lambda: section_gap(logs)),
     ]
     for name, fn in sections:
         try:

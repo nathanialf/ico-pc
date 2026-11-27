@@ -173,7 +173,12 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
         memset(&lj, 0, sizeof(lj));
         lj.cl = cl.id;
         lj.cl2 = cl2.id;
+        /* the gap in numbers (rd_overlap.h): its note, the hand-over, its
+           last submission */
+        rd__overlap_take(&lj.ov);
+        rd__overlap_hand(&lj.ov);
         rd__submit_lists(&lj);
+        rd__overlap_kept(rhi_last_submitted());
     }
     g_rdPerf.submitMs = (t1 = rd__now_ms()) - t;
     t = t1;
