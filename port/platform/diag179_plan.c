@@ -858,11 +858,11 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
         if (r->step >= N_STEPS) {
             continue;
         }
-        put(out, cap, &at, "res %s %u %.3f %.3f %.3f %.3f %.3f %.3f %u %u %u %u %u %.3f\n",
+        put(out, cap, &at, "res %s %u %.3f %.3f %.3f %.3f %.3f %.3f %u %u %u %u %u %.3f %.3f\n",
             k_steps[r->step].id, (unsigned)r->frame, (double)r->baseMs, (double)r->varMs,
             (double)r->lo, (double)r->hi, (double)r->gpuBase, (double)r->gpuVar,
             (unsigned)r->outside, (unsigned)r->priced, (unsigned)r->compared,
-            (unsigned)r->differing, (unsigned)r->pixels, (double)r->spread);
+            (unsigned)r->differing, (unsigned)r->pixels, (double)r->spread, (double)r->gpuSpread);
     }
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
         if (p->cmpSet[i] || p->takes[i]) {
@@ -949,6 +949,19 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->memShort = a;
         } else if (sscanf(line, "thermalread %d", &a) == 1) {
             p->thermalRead = a;
+        } else if (strncmp(line, "settings ", 9) == 0) {
+            int v[8];
+            if (sscanf(line, "settings %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4],
+                       &v[5], &v[6], &v[7]) == 8) {
+                p->runScale = v[0];
+                p->playerScale = v[1];
+                p->playerResW = v[2];
+                p->playerResH = v[3];
+                p->playerAA = v[4];
+                p->playerUp = v[5];
+                p->glowOn = v[6];
+                p->framerateUncapped = v[7];
+            }
         } else if (sscanf(line, "skipopening %d", &a) == 1) {
             p->skipOpening = a;
         } else if (sscanf(line, "resdropped %d", &a) == 1) {
@@ -1012,13 +1025,14 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
         } else if (strncmp(line, "res ", 4) == 0 && p->nRes < ICO_D179_RES_MAX) {
             IcoD179Res r;
             unsigned fr, out, pr, cmp, dif, px;
-            double v[7];
+            double v[8];
             memset(&r, 0, sizeof(r));
-            v[6] = 0.0;
-            if (sscanf(line, "res %63s %u %lf %lf %lf %lf %lf %lf %u %u %u %u %u %lf", id, &fr,
-                       &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &out, &pr, &cmp, &dif, &px,
-                       &v[6]) >= 13) {
+            v[6] = v[7] = 0.0;
+            if (sscanf(line, "res %63s %u %lf %lf %lf %lf %lf %lf %u %u %u %u %u %lf %lf", id, &fr,
+                       &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &out, &pr, &cmp, &dif, &px, &v[6],
+                       &v[7]) >= 13) {
                 r.spread = (float)v[6];
+                r.gpuSpread = (float)v[7];
                 const int i = ico_d179_step_index(id);
                 if (i >= 0) {
                     r.step = (uint8_t)i;
@@ -2062,6 +2076,9 @@ int ico_d179_res_decisive(const IcoD179Res *r)
 {
     double sp = 0.0, e = 0.0;
     (void)ico_d179_resolved(r, &sp, &e);
+    if (ico_d179_res_by_gpu(r)) {
+        return fabs(e) > 2.0 * sp;
+    }
     return fabs(e) > 2.0 * sp && ((r->lo > 0.0f) == (r->hi > 0.0f)) && r->lo != 0.0f;
 }
 
@@ -2075,6 +2092,7 @@ void ico_d179_res_merge(const IcoD179Res *a, const IcoD179Res *b, IcoD179Res *ou
     m.lo = a->lo < b->lo ? a->lo : b->lo;
     m.hi = a->hi > b->hi ? a->hi : b->hi;
     m.spread = a->spread > b->spread ? a->spread : b->spread;
+    m.gpuSpread = a->gpuSpread > b->gpuSpread ? a->gpuSpread : b->gpuSpread;
     m.outside = (uint8_t)(a->outside && b->outside && ((a->lo > 0.0f) == (b->lo > 0.0f)));
     m.compared = (uint16_t)(a->compared + b->compared);
     m.differing = (uint16_t)(a->differing + b->differing);
@@ -2082,8 +2100,26 @@ void ico_d179_res_merge(const IcoD179Res *a, const IcoD179Res *b, IcoD179Res *ou
     *out = m;
 }
 
+int ico_d179_res_by_gpu(const IcoD179Res *r)
+{
+    return r->gpuBase > 0.0f && r->gpuVar > 0.0f && r->gpuSpread > 0.0f;
+}
+
 int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect)
 {
+    if (ico_d179_res_by_gpu(r)) {
+        /* by the GPU's time: its effect beyond the wider of the two GPU
+           quartile ranges */
+        const double e = (double)r->gpuVar - (double)r->gpuBase;
+        const double sp = (double)r->gpuSpread;
+        if (spread) {
+            *spread = sp;
+        }
+        if (effect) {
+            *effect = e;
+        }
+        return fabs(e) > sp;
+    }
     const double e = (double)r->varMs - (double)r->baseMs;
     const double rounds = fabs((double)r->hi - (double)r->lo);
     const double sp = (double)r->spread > rounds ? (double)r->spread : rounds;
@@ -3169,6 +3205,22 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
             "read back): the run went on\n",
             p->blankStarts, p->blankStarts == 1 ? "" : "s");
     }
+    if (p->runScale > 0) {
+        /* the answers that depend on a player's setting, and what the run
+           forced */
+        put(out, cap, &at,
+            "the run's settings: the scene at %dx (the player's: %s), anti-aliasing and upscaling "
+            "off (forced: the zero-area cull's start-up test needs a whole-number scale and no "
+            "MSAA); the player's own kept: glow %s (the glow and lamps steps apply only with it "
+            "on), frame rate %s (the load rule's as fast as it goes), and the aspect, height, "
+            "texture filter and motion blur (each step's cost is at these settings)\n",
+            p->runScale,
+            p->playerScale >= 1 && p->playerResW == 0 ? "the same"
+            : p->playerScale == -1                    ? "auto"
+            : p->playerResW > 0                       ? "a pixel size"
+                                                      : "the window's size",
+            p->glowOn ? "on" : "off", p->framerateUncapped ? "uncapped" : "original");
+    }
     if (p->nFrames > 0 && !ico_d179_slot_kept(p, 0)) {
         put(out, cap, &at,
             "the title's opening picture not kept%s: the steps ran on the %d pictures kept\n",
@@ -3287,12 +3339,22 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         put(out, cap, &at, "  %s (%s):", k_steps[i].id, k_steps[i].words);
         for (int k = 0; k < n; k++) {
             double spread = 0.0, effect = 0.0;
+            const int gpu = ico_d179_res_by_gpu(r[k]);
             if (!ico_d179_resolved(r[k], &spread, &effect)) {
                 put(out, cap, &at,
-                    " %s not resolved: spread %.2f ms against an effect of %+.2f ms (GPU %.2f "
-                    "against %.2f);",
-                    frame_words(p, r[k]->frame), spread, effect, (double)r[k]->gpuVar,
-                    (double)r[k]->gpuBase);
+                    " %s not resolved: spread %.2f ms against an effect of %+.2f ms (%s; picture "
+                    "%.2f against %.2f, GPU %.2f against %.2f);",
+                    frame_words(p, r[k]->frame), spread, effect,
+                    gpu ? "by the GPU's time" : "by the picture's time", (double)r[k]->varMs,
+                    (double)r[k]->baseMs, (double)r[k]->gpuVar, (double)r[k]->gpuBase);
+                continue;
+            }
+            if (gpu) {
+                put(out, cap, &at,
+                    " %s GPU %.2f against %.2f ms (%+.2f, its spread %.2f: by the GPU's time; "
+                    "picture %.2f against %.2f);",
+                    frame_words(p, r[k]->frame), (double)r[k]->gpuVar, (double)r[k]->gpuBase,
+                    effect, spread, (double)r[k]->varMs, (double)r[k]->baseMs);
                 continue;
             }
             put(out, cap, &at,
@@ -3303,6 +3365,17 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
                 r[k]->outside ? "outside" : "inside", (double)r[k]->gpuVar, (double)r[k]->gpuBase);
         }
         put(out, cap, &at, "\n");
+    }
+
+    {
+        /* the compaction's preparation alone (its lists made, none drawn)
+           has a cost of its own, in every sub-step's */
+        const int cn = ico_d179_step_index("c_none");
+        if (cn >= 0 && p->state[cn] == ICO_D179_DONE && res_of(p, cn, r, ICO_D179_FRAMES * 2) > 0) {
+            put(out, cap, &at,
+                "  (the compaction's preparation alone, its lists made and none drawn from, costs "
+                "what c_none shows; every compaction sub-step's cost above includes it)\n");
+        }
     }
 
     /* (d) */

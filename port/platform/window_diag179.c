@@ -357,6 +357,13 @@ static int self_restart(const char *why, int block)
     fprintf(stderr,
             "window: diag179: starting again by itself (%s): %d of at most %d such starts so far\n",
             why, s_p.selfStarts, ICO_D179_SELF_RESTARTS);
+    /* the run's own end, before the restart's kill: the next start reads
+       "clean" (or "clean, after: graphics device lost" when a loss came
+       first) in place of an unexplained SIGKILL, and the attempts' marks
+       read it as such (vu_zero_mark.c vu_zero_mark_end_kind); every such
+       file is the test build's own, under logs/diag179 (host_config.c
+       ico_host_logs_dir), never read by a normal build */
+    last_run_end_clean();
     ico_host_log_flush();
     if (ico_android_diag_restart(no, sizeof(no)) != 0) {
         fprintf(stderr, "window: diag179: could not start again by itself: %s\n", no);
@@ -460,6 +467,41 @@ static int SDLCALL first_screen_watch(void *u)
     return 0;
 }
 
+/* what window_diag179_video set (the progress takes it at the env) */
+static int s_vidScale = -2, s_vidWasScale, s_vidWasW, s_vidWasH, s_vidWasAA, s_vidWasUp;
+
+void window_diag179_video(int w, int h)
+{
+    (void)w;
+    IcoVideoOptions o;
+    ico_video_get(&o);
+    s_vidWasScale = o.resScale;
+    s_vidWasW = o.resW;
+    s_vidWasH = o.resH;
+    s_vidWasAA = o.antiAlias;
+    s_vidWasUp = o.upscale;
+    const IcoVideoOptions was = o;
+    if (!(o.resScale >= 1 && o.resW == 0 && o.resH == 0)) {
+        /* a window-sized, pixel-sized or automatic scene: the whole-number
+           scale at or below the window's (never above the player's load) */
+        const double s = h > 0 ? (double)h / 448.0 : 1.0;
+        o.resScale = s >= 1.0 ? (int)s : 1;
+        o.resW = o.resH = 0;
+    }
+    o.antiAlias = ICO_AA_OFF;
+    o.upscale = ICO_UPSCALE_OFF;
+    s_vidScale = o.resScale;
+    if (memcmp(&o, &was, sizeof(o)) != 0) {
+        ico_video_set(&o); /* in memory: never written */
+    }
+    fprintf(stderr,
+            "window: diag179: the run's settings: the scene at %dx (the player's: %s %d, %dx%d), "
+            "anti-aliasing off (the player's %d), upscaling off (the player's %d); the player's "
+            "other settings kept\n",
+            o.resScale, was.resScale == ICO_RES_AUTO ? "auto" : "scale", was.resScale, was.resW,
+            was.resH, was.antiAlias, was.upscale);
+}
+
 void window_diag179_env(void)
 {
     if (s_envDone) {
@@ -485,6 +527,20 @@ void window_diag179_env(void)
         boot[0] = '\0';
     }
     (void)ico_d179_set_boot(&s_p, boot);
+    if (s_vidScale != -2) {
+        s_p.runScale = s_vidScale;
+        s_p.playerScale = s_vidWasScale;
+        s_p.playerResW = s_vidWasW;
+        s_p.playerResH = s_vidWasH;
+        s_p.playerAA = s_vidWasAA;
+        s_p.playerUp = s_vidWasUp;
+    }
+    {
+        IcoVideoOptions v;
+        ico_video_get(&v);
+        s_p.glowOn = v.effectGlow != 0;
+        s_p.framerateUncapped = v.framerate == ICO_FRAMERATE_UNCAPPED;
+    }
     IcoD179Start st;
     ico_d179_start(&s_p, &st);
     s_st = st;
@@ -1193,6 +1249,12 @@ static void run_bench_step(int step)
            nothing to force; its verdict is the answer (the Mali-G52 passed
            the twins' clipper check in v0.11.15) */
         char verdict[512];
+        if (!cmp && rd_bench_d179_not_here(st->sw, verdict, sizeof(verdict))) {
+            ico_d179_end(&s_p, step, ICO_D179_NA, verdict, 0.0, 0);
+            fprintf(stderr, "window: diag179: step %s: %s\n", st->id, verdict);
+            save();
+            return;
+        }
         if (!cmp && rd_bench_d179_refused(st->sw, verdict, sizeof(verdict))) {
             snprintf(note, sizeof(note), "not run: refused by its start-up test: %s", verdict);
             ico_d179_end(&s_p, step, ICO_D179_NA, note, 0.0, 0);

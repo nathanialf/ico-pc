@@ -2129,6 +2129,26 @@ static void testGentle(void)
         a.lo = -1.8f;
         a.hi = -1.2f;
         CHECK(!ico_d179_res_decisive(&a), "1.5 ms against a 1 ms spread: a second round");
+        /* by the GPU's time where its stamps are valid (the owner's crack_off
+           on the boat: the picture -0.29 ms within its 1.12 spread, the GPU
+           12.15 against 12.89 with quartile ranges near 0.1) */
+        IcoD179Res g;
+        memset(&g, 0, sizeof(g));
+        g.baseMs = 12.98f;
+        g.varMs = 12.69f;
+        g.lo = -0.29f;
+        g.hi = -0.29f;
+        g.spread = 1.12f;
+        g.gpuBase = 12.89f;
+        g.gpuVar = 12.15f;
+        double gsp = 0.0, ge = 0.0;
+        CHECK(!ico_d179_res_by_gpu(&g) && !ico_d179_resolved(&g, &gsp, &ge),
+              "no GPU spread read: by the picture, not resolved");
+        g.gpuSpread = 0.10f;
+        CHECK(ico_d179_res_by_gpu(&g) && ico_d179_resolved(&g, &gsp, &ge) &&
+                  fabs(ge + 0.74) < 0.01 && fabs(gsp - 0.10) < 0.01 && ico_d179_res_decisive(&g),
+              "the GPU's spread read: by the GPU's time, -0.74 against 0.10, decisive (%.2f %.2f)",
+              ge, gsp);
         b = a;
         b.varMs = 38.7f;
         b.lo = -1.4f;

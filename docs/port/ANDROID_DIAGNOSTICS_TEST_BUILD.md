@@ -113,6 +113,18 @@ on a screen with one file to attach. It is never a release.
   `ico_d179_stopped_choice`), at every start until answered. A changed boot id
   (`last_run_boot_now`): the phone restarted or was switched off; the step in flight says so,
   and a risky one's risky kind in its part is not run (`ico_d179_set_boot`, `ico_d179_resume`).
+- **The run's settings.** Before the renderer takes its settings (`window_diag179_video`, in
+  memory alone), the scene is put at a whole-number scale at or below the window's (a
+  window-sized or fractional scale gives the zero-area cull's start-up test no lattice, so its
+  step would say "refused"), and anti-aliasing and upscaling go off; the player's glow, frame
+  rate, aspect, height, texture filter and motion blur are kept, and the results' head says
+  which answers depend on them. A switch that cannot apply on the device says so with its reason
+  (`rd_bench_d179_not_here`): the one-pass blend on a GPU with dual-source blending (no pair is
+  drawn in two passes), the clear carry while the lamps' 4-sample pass holds it on. Costs are
+  judged by the GPU's time where its stamps are valid (`ico_d179_res_by_gpu`; on the owner's
+  phone its quartile range was 0.03-0.15 ms against the picture's 0.4-3.2 ms), else by the
+  picture's. Before the app's own restart the run writes its clean end (`last_run_end_clean`), so
+  the next start reads the restart as one and not as an unexplained kill.
 - **The gentle rules** (`diag179_plan.h`, tested). The GPU busy at most half the measuring
   (`ICO_D179_DUTY`): each kept picture's replays are followed by an idle gap as long
   (`ico_d179_gap_ms`, `ico_d179_dir_rested`). A bench step runs one kept frame a pump

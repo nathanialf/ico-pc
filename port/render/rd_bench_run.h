@@ -137,6 +137,9 @@ double rd_bench_d179_why_spent(void);
 /* the subject's run line now (its draws through it, its refusals), "" for
    a switch that is no judge's subject: the step's evidence */
 int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap);
+/* a switch that cannot apply on this device (its reason, "not applicable
+   here: ...", into out): 1, else 0 */
+int rd_bench_d179_not_here(int d179sw, char *out, size_t cap);
 struct IcoD179Res;
 struct RdBenchFrameSum;
 /* the last frame's warm-up after its gap: its time (ms) and whether the

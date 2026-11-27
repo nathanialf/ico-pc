@@ -110,6 +110,9 @@
 #include "window_bench.h"
 #include "window_capture.h"
 #include "strings.h"
+#if ICO_DIAG179
+#include "window_diag179.h" /* window_diag179_video */
+#endif
 #endif
 
 /* The window's first client size: 4:3, three times 320 x 240. */
@@ -2201,6 +2204,9 @@ open_window:
     window_attach(start.windowMode);
     SDL_GetWindowSizeInPixels(s_window, &w, &h);
     WINDOW_PIX_NOTE(w, h); /* window_size_recheck compares against it */
+#if ICO_DIAG179
+    window_diag179_video(w, h); /* the test build's settings for its answers, in memory */
+#endif
     video_settings(&rs, w, h);
 #ifdef __ANDROID__
     /* the player's graphics driver (Options > Graphics

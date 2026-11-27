@@ -232,6 +232,8 @@ typedef struct IcoD179Res {
     float baseMs, varMs, lo, hi; /* picture medians; the delta's rounds (lo..hi) */
     float gpuBase, gpuVar;       /* GPU medians, 0 not timed */
     float spread;                /* the base's picture times' quartile range (q3 - q1), ms */
+    float gpuSpread;             /* the wider of base's and variant's GPU quartile ranges, ms (0:
+                                    the stamps not valid) */
     uint8_t outside;             /* the variant's median outside the base's quartiles, one sign */
     uint8_t priced;              /* timed only */
     uint16_t compared, differing;
@@ -281,13 +283,16 @@ typedef struct IcoD179Progress {
     int blankUnchecked;         /* starts whose first screen could not be checked (the reads
                                    failed): the run went on */
     int skipOpening;            /* the player's Options > Gameplay > Skip the opening is on */
-    int asked;                  /* reopens asked (counted at the start after the ask) */
-    int finished;               /* the end screen reached */
-    int ends;                   /* the run's end made (ico_d179_finish): exactly once */
-    int skipped;                /* the player's skip */
-    double usedMs;              /* the measuring so far (the bound's) */
-    double whyMs;               /* of it, the why's steps' (their reserve's spent part) */
-    double prepMs;              /* the last start's graphics preparation (ms, 0 not measured) */
+    int runScale;               /* the scene's scale this run forced (0 not known) */
+    int playerScale, playerResW, playerResH, playerAA, playerUp; /* the player's own */
+    int glowOn, framerateUncapped;                               /* the player's own */
+    int asked;     /* reopens asked (counted at the start after the ask) */
+    int finished;  /* the end screen reached */
+    int ends;      /* the run's end made (ico_d179_finish): exactly once */
+    int skipped;   /* the player's skip */
+    double usedMs; /* the measuring so far (the bound's) */
+    double whyMs;  /* of it, the why's steps' (their reserve's spent part) */
+    double prepMs; /* the last start's graphics preparation (ms, 0 not measured) */
     int nSteps;
     uint8_t state[ICO_D179_STEPS_MAX];
     /* the breadcrumbs' run: 1 the step runs (or ran) again with them after
@@ -693,6 +698,11 @@ double ico_d179_why_left_ms(const IcoD179Progress *p);
    deltas' range) with every round the same sign; else the answers say "not
    resolved: spread X ms against an effect of Y ms" */
 int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect);
+/* 1 when the result is judged by the GPU's time (its stamps valid: the
+   GPU medians and their spread read), which on a phone is about ten times
+   steadier than the picture's (the owner's Pixel: the base's GPU quartile
+   range 0.03-0.15 ms against the picture's 0.4-3.2 ms) */
+int ico_d179_res_by_gpu(const IcoD179Res *r);
 /* a first round decisive: its effect beyond twice its spread, every round
    the same sign (else the frame runs a second round, bench_frame) */
 int ico_d179_res_decisive(const IcoD179Res *r);
