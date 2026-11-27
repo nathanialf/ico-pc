@@ -54,7 +54,8 @@ int main(int argc, char **argv)
         printf("group %d lean %d lost %d\n", st.group, st.lean, st.lost);
     }
     const char *kv[16][2];
-    const int k = ico_d179_group_env(st.group, st.lean, ico_d179_group_armed(&p, st.group), kv, 16);
+    /* the ride in's number: the host test plays no opening (none set) */
+    const int k = ico_d179_group_env(&p, st.group, st.lean, NULL, kv, 16);
     for (int i = 0; i < k; i++) {
         if (kv[i][1]) {
             printf("set %s %s\n", kv[i][0], kv[i][1]);

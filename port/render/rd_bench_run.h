@@ -84,6 +84,10 @@ void rd_bench_live_ahead_words(char *out, size_t cap);
 /* 1 when the ahead order may run now (not held off by anything but its
    verdict), 0 not, -1 no submit thread (the tests' proof) */
 int rd_bench_live_ahead_open(void);
+/* the GPU's end first's verdict, which decides the ahead order: 1 decided,
+   0 not yet, -1 not wanted here (or no submit thread); *submitted (when not
+   NULL) the jobs submitted in the ahead order ever (a count to take apart) */
+int rd_bench_live_ahead_verdict(uint64_t *submitted);
 
 /* a frame's numbers as the test build keeps them (step and frame its
    places in the run, frame < 0 not kept) and the breadcrumbs' words after a

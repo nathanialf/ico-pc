@@ -272,3 +272,15 @@ void ui_mouse_tick(void)
         s_m.wheelWait = 2; /* counted down at the start of the next two ticks */
     }
 }
+
+#if ICO_DIAG179
+int ui_mouse_d179_menu(int *item)
+{
+    /* read only: the cursor's item of the layout in play, and whether a
+       press is taken now (as this file's own tick checks it) */
+    *item = current_layout_id >= 0 && current_layout_id < lt_ext_layout_count()
+                ? lt_ext_layout(current_layout_id)->curItem
+                : -1;
+    return lt_fade_status() == 2 && !lt_host_select_disabled();
+}
+#endif

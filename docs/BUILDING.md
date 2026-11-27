@@ -1047,9 +1047,12 @@ One variant of an Android candidate has a switch of its own: issue 179's test bu
 marks and `--diag absent` that every other package holds none
 ([ANDROID_DIAGNOSTICS.md](port/ANDROID_DIAGNOSTICS.md#the-test-build-for-one-report)). Android
 installs an update only with a versionCode at least the installed one's (the commit count), so
-the test build's count and commit are kept in `dist/diag179-installed-base.txt`, and every later
-Android package refuses to build from a commit that does not descend from it (an update over the
-test build then installs).
+the test build's count and commit are kept in `build-host/diag179-installed-base.txt`, and every
+later Android package refuses to build from a commit that does not descend from it (an update over
+the test build then installs). A package the reporter will not install over it (a hotfix off
+another line) goes through with `ICO_DIAG179_DESCENT_OK="<the reason>"`, said in the package's
+log; the mark is removed once the reporter is on a release. The test build is packaged from a
+commit the release line will contain.
 
 ## Appendix, maintainers: the base ELF
 

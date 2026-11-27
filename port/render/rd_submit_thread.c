@@ -1361,6 +1361,17 @@ int rd_bench_live_one(int mode)
     return on ? 1 : 0;
 }
 
+int rd_bench_live_ahead_verdict(uint64_t *submitted)
+{
+    if (submitted) {
+        *submitted = __atomic_load_n(&s_aheadSubmits, __ATOMIC_ACQUIRE);
+    }
+    if (s_st.th == NULL || !s_st.gpuFirst) {
+        return -1;
+    }
+    return __atomic_load_n(&s_st.verdict, __ATOMIC_RELAXED) == RD_GPU_FIRST_UNDECIDED ? 0 : 1;
+}
+
 int rd_bench_live_ahead_open(void)
 {
     if (s_st.th == NULL) {

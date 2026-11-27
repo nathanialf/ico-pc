@@ -585,7 +585,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
         const int differ = s_plant && strcmp(s_plant, "differ") == 0;
         /* the breadcrumbs in a risky step's run with them alone (its first
            run without them: diag179_plan.h ico_d179_crumb_rerun) */
-        const int armedRun = st->risky && st->kind == ICO_D179_K_BENCH && s_p.armed[step];
+        const int armedRun = st->risky && s_p.armed[step]; /* a bench or compaction step */
         const int armed = armedRun ? rhi_vk_crumb_arm(1) : 0;
         s_takes = 0;
         /* the why's reserve, as the window gives it */
@@ -602,7 +602,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
         if (st->kind == ICO_D179_K_CMP) {
             char names[8][24];
             int nn = 0;
-            s_p.takes[step] = rd_bench_cmp_most(names, 8, &nn);
+            ico_d179_cmp_keep_takes(&s_p, step, rd_bench_cmp_most(names, 8, &nn));
         }
         if (stop == RD_BENCH_LOST) {
             char cw[ICO_D179_NOTE * 2], note[ICO_D179_NOTE * 3];
@@ -615,6 +615,9 @@ static int toolSeq(const RdFrame *f, const char *dir)
             }
             snprintf(note, sizeof(note), "lost the device on picture 1 of 1; %s", cw);
             ico_d179_end(&s_p, step, ICO_D179_LOST, note, 0.0, 1);
+            /* the process survived the loss: the phone's app starts itself
+               again (the next start counts on that bound) */
+            s_p.restartAsked = ico_d179_may_restart(&s_p);
             seqSave();
             printf("diag179 seq: step %s: lost the device: %s\n", st->id, note);
             fflush(stdout);
@@ -654,6 +657,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
        the reopen counted, written before the start ends */
     char words[ICO_D179_NOTE];
     const int next = ico_d179_part_end(&s_p, words, sizeof(words));
+    s_p.restartAsked = next >= 0 && ico_d179_may_restart(&s_p); /* the app starts itself */
     seqSave();
     if (next >= 0) {
         printf("diag179 seq: part %d done: the next start (%s)\n", g + 1, words);

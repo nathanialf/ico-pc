@@ -45,6 +45,13 @@ int ui_mouse_menu_active(void);
 /* Back to the start: no view, nothing hidden or queued (tests). */
 void ui_mouse_reset(void);
 
+#if ICO_DIAG179
+/* issue 179's test build (port/platform/window_diag179.c): the item under
+   the cursor of the layout in play (-1 none) into *item, and 1 when the
+   layout takes a press now (its fade over, its procs' item select on) */
+int ui_mouse_d179_menu(int *item);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

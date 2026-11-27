@@ -123,9 +123,13 @@ diag_flag="-PicoDiag179=false"
 diag_expect="absent"
 # the installs over the test build: Android takes an update only with a
 # versionCode at least the installed one's (the commit count, build.gradle),
-# so the test build's commit and count are kept in dist/, and a later
-# package must descend from that commit (an update over it then installs)
-diag_mark="$root/dist/diag179-installed-base.txt"
+# so the test build's commit and count are kept under build-host/ (not
+# dist/, which a clean empties), and a later package must descend from that
+# commit (an update over it then installs). A package that must not (a
+# hotfix off another line, a throwaway merge) goes through with
+# ICO_DIAG179_DESCENT_OK="<the reason>", said in the log; remove the mark
+# once the reporter is on a release
+diag_mark="$root/build-host/diag179-installed-base.txt"
 if [[ "$variant" == "diag179" ]]; then
     [[ "$rc_flag" != *=false ]] ||
         fail "ICO_PKG_VARIANT=diag179 with $label: the test build is an rc's variant (-rc<N>)"
@@ -133,12 +137,14 @@ if [[ "$variant" == "diag179" ]]; then
     diag_expect="present"
 elif [[ -f "$diag_mark" ]]; then
     read -r diag_count diag_commit <"$diag_mark" || true
-    if [[ -n "${diag_commit:-}" ]]; then
+    if [[ -n "${diag_commit:-}" && -n "${ICO_DIAG179_DESCENT_OK:-}" ]]; then
+        echo "package_android: not checked against the test build's $diag_commit: ICO_DIAG179_DESCENT_OK=$ICO_DIAG179_DESCENT_OK" >>"$log"
+    elif [[ -n "${diag_commit:-}" ]]; then
         git merge-base --is-ancestor "$diag_commit" "$commit" ||
-            fail "$label from $commit does not descend from the test build's $diag_commit ($diag_mark): its versionCode may be lower, and Android would refuse it over the test build"
+            fail "$label from $commit does not descend from the test build's $diag_commit ($diag_mark): its versionCode may be lower, and Android would refuse it over the test build. Package from a commit that contains $diag_commit, or set ICO_DIAG179_DESCENT_OK=\"<why>\" for a package the reporter will not install over it"
         count="$(git rev-list --count "$commit")"
         ((count >= diag_count)) ||
-            fail "$label's versionCode $count is under the test build's $diag_count ($diag_mark)"
+            fail "$label's versionCode $count is under the test build's $diag_count ($diag_mark); set ICO_DIAG179_DESCENT_OK=\"<why>\" if the reporter will not install it over the test build"
         echo "package_android: descends from the test build's $diag_commit (versionCode $count >= $diag_count)" >>"$log"
     fi
 fi
@@ -153,7 +159,7 @@ run python3 -I "$wt/tools/check_rc_text.py" --label "$label" "$unsigned"
 # the test build's marks in its own package alone
 run python3 -I "$wt/tools/check_rc_text.py" --diag "$diag_expect" "$unsigned"
 if [[ "$variant" == "diag179" ]]; then
-    mkdir -p "$root/dist"
+    mkdir -p "$root/build-host"
     echo "$(git rev-list --count "$commit") $commit" >"$diag_mark"
     echo "package_android: the test build's versionCode and commit kept in $diag_mark" >>"$log"
 fi

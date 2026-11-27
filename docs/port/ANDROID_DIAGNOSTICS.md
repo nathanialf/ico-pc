@@ -1621,7 +1621,10 @@ on a screen with one file to attach. It is never a release.
   inside a part's start drops it (as the release drops its cache after a driver crash while it
   built a pipeline, `diag_host.c` `driver_crash_plan`; after a device loss the release keeps its
   cache and writes no more of it, `vk_pipeline.c` `vkr_cache_write`, so a file a loss leaves is
-  the release's own case). The player's `config.toml`, saves, states, the game's pipeline cache
+  the release's own case). A driver crash while a pipeline is built in any step drops it too:
+  the build names its own cache to the crash handler (`ico_diag_set_pipeline_cache`), whose rule
+  (`diag_host.c` `driver_crash_plan`, the activity's "creating ... pipelines" note) deletes the
+  named file. The player's `config.toml`, saves, states, the game's pipeline cache
   and the game's own `logs/` stay byte for byte (`diag179_fs`).
 - **Starting again by itself.** Between parts, and after a loss the process survives (the
   window's loss and hang handlers call `ico_gpu_driver_android_device_lost` first; this build
@@ -1630,12 +1633,24 @@ on a screen with one file to attach. It is never a release.
   Gradle adds for this variant alone) starts the launch intent in a new, cleared task and ends
   the process (`Process.killProcess`, not `Runtime.exit`: no native exit handler runs while the
   render thread may wait on the driver). A process the system killed outright cannot restart
-  itself: the player opens the app again. Starts by hand or by itself count alike, at most 8
-  after the first; a loss in the last start the test may make ends the run there, its answers
-  written and zipped before the loss box, and a start opened by hand past the cap shows the end
-  screen at once. Two of the starts are kept for part 4 while it has not run
-  (`ICO_D179_G4_RESERVE`): a part before it that would start without them is skipped, and part
-  4 runs.
+  itself: the player opens the app again.
+- **The starts.** A start the app makes itself costs the player nothing and counts on its own
+  bound, 32 (`ICO_D179_SELF_RESTARTS`: the build marks it in the progress file before it
+  restarts, `restartAsked`); a start by hand (a process the system ended outright, a restart
+  that did not come) counts on the cap of 8 (`ICO_D179_RESTARTS`). The 32 is the worst case of a
+  phone that loses the device at every risky step and survives it: the four part ends, and the
+  losses G1 2 (the narrow scopes and their run with the breadcrumbs), G2 5 (each judge's
+  subject), G2b 1, G4 2 (its start and its run with them), G3 17 (base_self4 1, c_aligned and
+  c_unaligned 2 each, six halves 2 each: the bisection's deepest path), 31, and one spare; a
+  part's own start lost closes its risky steps, fewer. With the starts by hand alone, what
+  answers first is kept (`ico_d179_hand_reserve`): part 4's start and part 5's start with
+  c_none, c_one, c_aligned and c_unaligned; a part before part 4 starts only with more starts
+  by hand left than those, else its steps are "not reached" with the reason, and part 4 runs.
+  G1's base is always the first start's. A loss in the last start the test may make ends the run
+  there, its answers written and zipped before the loss box, and a start past either bound shows
+  the end screen at once. `diag179_plan_test` runs every risky step lost (survived: every part
+  completes; by hand: G1's base, part 4 and part 5's start answer, the rest says why not) and
+  the deepest bisection lost and survived (within the 32).
 - **The parts.** The steps run in start groups, each a process start with its own start-time
   settings (`diag179_plan.h`): the first is the safe base, the configuration of the start that
   ran with every attempt off after a lost one (the loss ladder's first row: no vertex pre-pass,
@@ -1716,9 +1731,11 @@ on a screen with one file to attach. It is never a release.
   at the next start with them (`ico_d179_end`, `ico_d179_crumb_rerun`; the start's breadcrumbs
   from the first pass, `ICO_D179_CRUMBS_START=1`), to name the pass, said to be a different
   timing. The step stays lost (the first run's answer); its note holds both runs, "ran clean"
-  saying their waits hide the cause. A second run is made only while a start is left for it
-  (part 4's kept). The compaction's sub-steps run without them alone: the bisection names the
-  draws, part 4's run the pass.
+  saying their waits hide the cause. The second run is made where the pass is the answer still
+  missing: the narrow scopes, part 4's start, and each compaction sub-step (the root cause's
+  pass; the bisection goes on from the first run's loss); a judge's subject is its own answer,
+  so it loses once ("the subject itself is the answer"). It is made only beyond the starts by
+  hand kept for the first answers.
 - **The journey.** The build presses the game's buttons itself (the pad script in memory,
   `ico_pad_script_parse`; no setting), following `port/input/pad-boot.txt`'s map of the boot:
   the boot's signs take LEFT, confirm and START in turn (each advances the sign that is up or
@@ -1728,7 +1745,21 @@ on a screen with one file to attach. It is never a release.
   cursor place is the disc's own data, so the build confirms where the cursor is, and on the
   Continue screen or the Settings menu goes back and tries Down, then Up; the title without
   saves (layout 13) and the vibration choice (layout 9) confirm; the New Game screen starts on
-  START; the scenes from stage 41 play themselves. A press is decided from the screen alone,
+  START; the scenes from stage 41 play themselves. On the title menu the cursor is read from
+  the game (`ui_mouse_d179_menu`: the layout's current item, and whether it takes a press, its
+  fade over and its card check decided, as the pointer's layer reads them): nothing is pressed
+  before it takes one, the cursor is moved Down (Up where a Down did not move it) until it is on
+  New Game, and confirm is pressed only there; a confirm that still went the Continue way is
+  Back, at most 3 times, the moves at most 12. Where the menu cannot start the new game (or no
+  ride in comes in 5 minutes), the next start, once a run, enters the opening at the ride in
+  itself for every part (`ICO_START_STAGE`, the developer start, `debug.c`
+  `debug_TryToGetStartStage`; the start-up tests run before any stage, so part 4's reproduction is
+  the same; Main switches to that stage in place of stage 1, `debug.c` 990-1010), the still
+  screen then the pause; the results say so. The other ways in were weighed: the attract runs in
+  stage 1 (the title's own layouts, `window_scene.h`), not in the opening's stages; Skip the
+  opening skips the logo and the demo and still needs the menu (`options.h`
+  `ico_opt_skip_opening`); the build ships no save state to load. A
+  press is decided from the screen alone,
   held still 0.4 s first: confirm and START only on the title menu, the vibration choice, the
   New Game screen, the title's opening and the boot signs before the menu was first seen; Back
   on the Continue path (the card check, its file lists, the load), the port's Settings and its
@@ -1761,6 +1792,11 @@ on a screen with one file to attach. It is never a release.
   wait is bound to 90 s and a part's time away from a still screen to 3 minutes; a bound that
   runs out makes the part's bench and compaction steps left not applicable, with the stage and
   screen it was held at, and the part ends. The clocks count the app's time on the screen alone.
+  A journey paused outside the first room is set playing again (START). After a lost device the
+  screen says "The graphics stopped ... Close the app and open it again". A two-at-a-time live
+  configuration whose ahead order has no verdict yet is held up to 15 s longer, and its line says
+  how many pictures were submitted ahead and, where none, why (no verdict in the time, or the
+  verdict kept it off).
   `diag179_plan_test` models the pump under games that hold the menu, stick in play or on an
   unknown screen, flicker, jump at random, go to the background, and answer the presses: every
   start ends within the director's own bounds and every run ends.

@@ -217,8 +217,18 @@ static void testBisect(void)
     p->takes[idx("c_unaligned")] = 40;
     save(p);
     (void)start(p);
-    CHECK(p->state[idx("c_unaligned")] == ICO_D179_LOST && p->takes[idx("c_unaligned")] == 40,
-          "lost with its takes kept");
+    /* its first run lost (without the breadcrumbs): run again with them,
+       its takes and its filter the first run's, the bisection's state kept */
+    const int un = idx("c_unaligned");
+    CHECK(p->state[un] == ICO_D179_TODO && p->armed[un] && p->takes[un] == 40,
+          "lost: to run again with the breadcrumbs, its takes kept (%d %u)", p->state[un],
+          p->takes[un]);
+    CHECK(ico_d179_cmp_next(p) == un && !p->cmpSet[un], "the same sub-step again, its filter");
+    ico_d179_begin(p, un, "x");
+    ico_d179_cmp_keep_takes(p, un, 7u); /* the run with them cut short */
+    CHECK(ico_d179_end(p, un, ICO_D179_LOST, "pass #9 began", 0.0, 0) == ICO_D179_LOST &&
+              p->takes[un] == 40 && strstr(p->note[un], "pass #9") != NULL,
+          "lost with its takes kept (%u: %s)", p->takes[un], p->note[un]);
     int k = ico_d179_cmp_next(p);
     CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_UNALIGNED && p->cmp[k].lo == 0 &&
               p->cmp[k].hi == 20,
@@ -363,6 +373,8 @@ static void testSummary(void)
     char *text = malloc(CAP);
     ico_d179_new(p, BUILD);
     p->starts = 3;
+    p->handStarts = 1;
+    p->selfStarts = 1;
     p->finished = 1;
     p->usedMs = 6.0 * 60000.0;
     p->nFrames = 2;
@@ -418,8 +430,8 @@ static void testSummary(void)
     ico_d179_live_keep(p, &lr);
     const size_t n = ico_d179_summary(p, text, CAP);
     CHECK(n > 0 && n < CAP, "written %zu", n);
-    CHECK(strncmp(text, "diag179 results: " BUILD "; 3 starts (2 reopens asked, at most 8)", 64) ==
-              0,
+    CHECK(strstr(text, "diag179 results: " BUILD "; 3 starts (1 by hand of at most 8, 1 by the app "
+                       "of at most 32)") == text,
           "the head: %.120s", text);
     const char *a = strstr(text, "(a) what loses the device and where:\n"),
                *b = strstr(text, "(b) what changes the picture and why:\n"),
@@ -622,14 +634,25 @@ static void testCap(void)
     s_file[0] = '\0';
     (void)start(p);
     CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 1 &&
-              strstr(words, "open it again") != NULL && strstr(words, "1 of at most 8") != NULL,
+              strstr(words, "open it again") != NULL && strstr(words, "0 of at most 8") != NULL,
           "the first ask (%s)", words);
+    /* starts by hand (no restart asked) count on the hand cap alone */
     for (int i = 0; i < ICO_D179_RESTARTS; i++) {
         save(p);
         (void)start(p);
     }
-    CHECK(p->starts == ICO_D179_RESTARTS + 1, "starts %d", p->starts);
-    CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 0, "past the cap: no ask (%s)", words);
+    CHECK(p->starts == ICO_D179_RESTARTS + 1 && p->handStarts == ICO_D179_RESTARTS &&
+              p->selfStarts == 0,
+          "starts %d (hand %d, self %d)", p->starts, p->handStarts, p->selfStarts);
+    /* a start the app makes itself counts on its own bound */
+    p->restartAsked = 1;
+    save(p);
+    (void)start(p);
+    CHECK(p->selfStarts == 1 && p->handStarts == ICO_D179_RESTARTS && !p->restartAsked,
+          "the app's own start (hand %d, self %d)", p->handStarts, p->selfStarts);
+    CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 1, "the app may still start itself");
+    p->selfStarts = ICO_D179_SELF_RESTARTS;
+    CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 0, "past both: no ask (%s)", words);
     CHECK(p->finished && ico_d179_group_now(p) == -1, "the run ends at the cap");
     int n = 0;
     (void)ico_d179_steps(&n);
@@ -766,6 +789,12 @@ static void testJourney(void)
     l.layoutQuit = 66;
     l.padConfirm = 0x0040;
     l.padBack = 0x0010;
+    /* the cases below: the cursor not readable (the rotation), every screen
+       taking presses; the cursor read is its own case at the end */
+    l.menuItem = -1;
+    l.inputReady = -1;
+    l.itemContinue = 49;
+    l.itemNew = 50;
     IcoD179Journey j;
     ico_d179_journey_init(&j);
     const char *why = NULL;
@@ -839,17 +868,58 @@ static void testJourney(void)
     t += 100.0;
     CHECK(ico_d179_journey_press(&j, &l, 3, 57, 3, 3, t, &why) == 0 && j.phase == ICO_D179_J_PAUSED,
           "paused: nothing more");
+    /* the cursor read (NH1): nothing during the fade or the card check,
+       Down from Continue, Up where a Down did not move it, confirm on New
+       Game alone, a confirm that went the Continue way counted and Back */
+    {
+        IcoD179Journey c;
+        ico_d179_journey_init(&c);
+        double u = 0.0;
+        l.menuItem = 49;
+        l.inputReady = 0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == 0, "the fade: nothing");
+        l.inputReady = 1;
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == ICO_D179_PAD_DOWN,
+              "on Continue: down");
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == ICO_D179_PAD_UP,
+              "the down did not move it: up");
+        l.menuItem = 50;
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == 0x0040 && c.confirmNew,
+              "on New Game: confirm");
+        u += 1000.0;
+        l.menuItem = -1;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 20, 3, 1, u, &why) == 0x0010 &&
+                  c.wrongConfirms == 1,
+              "the confirm went the Continue way: counted, Back");
+        l.menuItem = 49;
+        l.inputReady = 1;
+        for (int m = 0; m < ICO_D179_J_MENU_MOVES + 2; m++) {
+            u += 1000.0;
+            (void)ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why);
+        }
+        CHECK(c.menuFailed && ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u + 1000.0, &why) == 0,
+              "the moves used up: the fallback's, nothing more pressed");
+        l.menuItem = -1;
+        l.inputReady = -1;
+    }
 }
 
 /* G4: the release's own start: its tests on, the compaction drawn from the
    start, the breadcrumbs from the first pass; G3 keeps the twins off and G2
    the compaction off (the two companions) */
-static int s_envArmed;
+static int s_envArmed, s_envVia;
 
 static const char *envOf(int g, const char *key)
 {
     const char *kv[64][2];
-    const int n = ico_d179_group_env(g, 0, s_envArmed, kv, 64);
+    static IcoD179Progress ep;
+    ico_d179_new(&ep, BUILD);
+    ep.armed[ico_d179_step_index("g4_start")] = (uint8_t)s_envArmed;
+    ep.viaRide = s_envVia;
+    const int n = ico_d179_group_env(&ep, g, 0, "41", kv, 64);
     for (int i = 0; i < n; i++) {
         if (strcmp(kv[i][0], key) == 0) {
             return kv[i][1] ? kv[i][1] : "(unset)";
@@ -880,10 +950,21 @@ static void testG4(void)
     CHECK(strcmp(envOf(ICO_D179_G2, "ICO_D179_CMP_START"), "(unset)") == 0 &&
               strcmp(envOf(ICO_D179_G2, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
           "G2: the twins without the compaction");
+    /* the menu's fallback: every part starts at the ride in (the title
+       cannot be relied on to hold still or to start the game) */
+    CHECK(strcmp(envOf(ICO_D179_G1, "ICO_START_STAGE"), "(unset)") == 0, "no fallback: unset");
+    s_envVia = 1;
+    CHECK(strcmp(envOf(ICO_D179_G1, "ICO_START_STAGE"), "41") == 0 &&
+              strcmp(envOf(ICO_D179_G2, "ICO_START_STAGE"), "41") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_START_STAGE"), "41") == 0,
+          "the fallback: every part at the ride in");
+    s_envVia = 0;
 }
 
-/* the breadcrumbs' two runs: a risky step lost without them runs again
-   with them, the answer the first run's; the compaction's sub-steps never */
+/* the breadcrumbs' two runs: the narrow scopes, G4's start and each
+   compaction sub-step lost without them run again with them, the answer the
+   first run's; a judge's subject does not (it is its own answer); a second
+   run only beyond the starts by hand kept for the first answers */
 static void testCrumbRuns(void)
 {
     IcoD179Progress *p = calloc(1, sizeof(*p));
@@ -891,11 +972,15 @@ static void testCrumbRuns(void)
     (void)start(p);
     const int sn = idx("scopes_narrow");
     ico_d179_begin(p, sn, "frame 1");
+    p->restartAsked = 1; /* the process survived: the app starts itself */
     save(p);
     CHECK(start(p) == 1 && p->state[sn] == ICO_D179_TODO && p->armed[sn] == 1 &&
-              strstr(p->note[sn], "without the breadcrumbs") != NULL,
+              strstr(p->note[sn], "without the breadcrumbs") != NULL && p->selfStarts == 1 &&
+              p->handStarts == 0,
           "the first loss: again with them (%d %s)", p->state[sn], p->note[sn]);
     /* back from the file */
+    save(p);
+    p->restartAsked = 1;
     save(p);
     (void)start(p);
     CHECK(p->armed[sn] == 1, "armed kept in the file");
@@ -903,37 +988,40 @@ static void testCrumbRuns(void)
               strstr(p->note[sn], "ran clean") != NULL &&
               strstr(p->note[sn], "without the breadcrumbs") != NULL,
           "clean with them: still lost, said why (%s)", p->note[sn]);
-    /* lost again in the process: the pass joined */
-    const int cc = idx("ab_zero");
-    CHECK(ico_d179_end(p, cc, ICO_D179_LOST, "picture 2", 1.0, 1) == ICO_D179_TODO,
-          "an in-process loss: again with them");
-    CHECK(ico_d179_end(p, cc, ICO_D179_LOST, "pass #12 began", 1.0, 1) == ICO_D179_LOST &&
-              strstr(p->note[cc], "picture 2") != NULL && strstr(p->note[cc], "pass #12") != NULL,
-          "both runs in the note (%s)", p->note[cc]);
-    /* a compaction sub-step: no second run */
+    /* a judge's subject: no second run, its own answer */
+    const int ab = idx("ab_zero");
+    CHECK(ico_d179_end(p, ab, ICO_D179_LOST, "picture 2", 1.0, 1) == ICO_D179_LOST &&
+              !p->armed[ab] && strstr(p->note[ab], "the subject itself is the answer") != NULL,
+          "a subject loses once (%s)", p->note[ab]);
+    /* a compaction sub-step: again with them, both runs in the note */
     const int ca = idx("c_aligned");
-    CHECK(ico_d179_end(p, ca, ICO_D179_LOST, "x", 0.0, 0) == ICO_D179_LOST && !p->armed[ca],
-          "the bisection's sub-steps lose once");
+    CHECK(ico_d179_end(p, ca, ICO_D179_LOST, "picture 2", 0.0, 0) == ICO_D179_TODO && p->armed[ca],
+          "a compaction sub-step's loss: again with them");
+    CHECK(ico_d179_end(p, ca, ICO_D179_LOST, "pass #12 began", 0.0, 0) == ICO_D179_LOST &&
+              strstr(p->note[ca], "picture 2") != NULL && strstr(p->note[ca], "pass #12") != NULL,
+          "both runs in the note (%s)", p->note[ca]);
     /* G4's start: again with them, its env says so */
     const int g4 = idx("g4_start");
     CHECK(ico_d179_end(p, g4, ICO_D179_LOST, "the start", 0.0, 0) == ICO_D179_TODO &&
               ico_d179_group_armed(p, ICO_D179_G4),
           "G4's start again with them");
-    /* the reopens short: no second run for a step before G4 (kept) */
+    /* the starts by hand short: no second run (kept for the first answers) */
     IcoD179Progress *q = calloc(1, sizeof(*q));
     ico_d179_new(q, BUILD);
-    q->starts = ICO_D179_RESTARTS - 1; /* 2 starts left after this one */
+    q->handStarts = 3; /* 5 left: under the 6 kept (G4 1, G3's least 5) + 1 */
     CHECK(ico_d179_end(q, sn, ICO_D179_LOST, "y", 0.0, 0) == ICO_D179_LOST &&
               strstr(q->note[sn], "kept for the parts") != NULL,
-          "no second run when G4's reopens would go (%s)", q->note[sn]);
-    /* a start before G4 with fewer than its reserve left: G4 now */
+          "no second run when the kept starts would go (%s)", q->note[sn]);
+    /* a start before G4 with fewer starts by hand left than kept: G4 now */
     ico_d179_new(q, BUILD);
-    q->starts = ICO_D179_RESTARTS; /* this start: 1 left after it */
+    q->starts = 4;
+    q->handStarts = 3; /* this start by hand: 4 left after it, 6 kept */
     IcoD179Start st;
     ico_d179_start(q, &st);
     CHECK(st.group == ICO_D179_G4 && q->state[idx("journey")] == ICO_D179_SKIPPED &&
               strstr(q->note[idx("journey")], "kept for the start") != NULL,
-          "G4 runs before the reopens run out (group %d)", st.group);
+          "G4 runs before the hand starts run out (group %d)", st.group);
+    CHECK(ico_d179_hand_reserve(q) == ICO_D179_G4_RESERVE + 5, "kept %d", ico_d179_hand_reserve(q));
     free(q);
     free(p);
 }
@@ -950,16 +1038,30 @@ static void testCrumbRuns(void)
    too) meets an event: it ends, the device is lost inside it (the process
    dies), or the app is ended in the background inside it.  Every start is
    made (by the app itself or by hand). */
-enum { EV_OK, EV_LOSS, EV_BG };
+/* EV_LOSS: the process dies with the device (the next start by hand);
+   EV_SELF: the process survives the loss and starts itself again */
+enum { EV_OK, EV_LOSS, EV_BG, EV_SELF };
+
+/* every run of a risky step meets this event (0: the pattern's alone);
+   s_simDeep: but the parts' own starts (G4's aside), c_none and c_one run
+   clean (the bisection's deepest path: the worst case of the app's starts) */
+static int s_simRisky, s_simDeep;
 
 #define SIM_EXECS 128
 
 static char s_sim[CAP];
 
-static int simEvent(const uint8_t *ev, int *at)
+static int simEvent(const uint8_t *ev, int *at, int step)
 {
     const int e = *at < SIM_EXECS ? ev[*at] : EV_OK;
     (*at)++;
+    if (s_simRisky && step >= 0 && ico_d179_steps(NULL)[step].risky) {
+        const IcoD179Step *t = &ico_d179_steps(NULL)[step];
+        const int spare = s_simDeep && ((t->kind == ICO_D179_K_START && t->group != ICO_D179_G4) ||
+                                        step == ico_d179_step_index("c_none") ||
+                                        step == ico_d179_step_index("c_one"));
+        return spare ? e : s_simRisky;
+    }
     return e;
 }
 
@@ -983,12 +1085,16 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
     int at = 0;
     uint32_t last = 0;
     s_sim[0] = '\0';
-    for (int starts = 1; starts <= ICO_D179_RESTARTS + 3; starts++) {
+    for (int starts = 1; starts <= ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 3; starts++) {
         if (ico_d179_parse(&p, s_sim, BUILD) != 0) {
             ico_d179_new(&p, BUILD);
         }
         IcoD179Start st;
         ico_d179_start(&p, &st);
+        /* the window writes the file right after the start's decisions
+           (window_diag179_env's save, diag179_seq_env's write): the start
+           that only ends the run leaves its end on the disc too */
+        (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
         *execs = at;
         if (st.group < 0) {
             if (!p.finished || p.ends != 1 || ico_d179_group_now(&p) >= 0) {
@@ -1019,11 +1125,12 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         int died = 0;
         const int st0 = ico_d179_group_start(st.group);
         if (st0 >= 0 && p.state[st0] == ICO_D179_RUNNING) {
-            const int e = simEvent(ev, &at);
+            const int e = simEvent(ev, &at, st0);
             if (e == EV_OK) {
                 ico_d179_end(&p, st0, ICO_D179_DONE, "started", 0.0, 0);
             } else {
                 p.background = e == EV_BG;
+                p.restartAsked = e == EV_SELF && ico_d179_may_restart(&p);
                 p.inflight = st0;
                 died = 1;
             }
@@ -1044,9 +1151,10 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
                 return -1;
             }
             ico_d179_begin(&p, step, "the model");
-            const int e = simEvent(ev, &at);
+            const int e = simEvent(ev, &at, step);
             if (e != EV_OK) {
                 p.background = e == EV_BG;
+                p.restartAsked = e == EV_SELF && ico_d179_may_restart(&p);
                 died = 1;
                 break;
             }
@@ -1059,6 +1167,8 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         if (!died) {
             char words[ICO_D179_NOTE];
             next = ico_d179_part_end(&p, words, sizeof(words));
+            /* the window starts the next part itself where it may */
+            p.restartAsked = next >= 0 && ico_d179_may_restart(&p);
         }
         (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
         *execs = at;
@@ -1076,15 +1186,53 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
             return starts;
         }
     }
-    snprintf(why, cap, "the run did not end in %d starts", ICO_D179_RESTARTS + 3);
+    snprintf(why, cap, "the run did not end in %d starts",
+             ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 3);
     return -1;
+}
+
+/* the answers kept first (round 8's order): G1's base, G4's start, G3's
+   start, and each of c_none, c_one, c_aligned, c_unaligned that its
+   predecessor left to run (a lost one closes those after it, an answer);
+   what was reached printed; 0 when one was not */
+static int simReserved(const IcoD179Progress *q, const char *what)
+{
+    static const char *const ids[] = {"base_self", "g4_start",  "g3_start",   "c_none",
+                                      "c_one",     "c_aligned", "c_unaligned"};
+    char line[512];
+    int at = 0, ok = 1;
+    for (int k = 0; k < 7; k++) {
+        const int i = ico_d179_step_index(ids[k]);
+        const int st = q->state[i];
+        const int answered = st == ICO_D179_DONE || st == ICO_D179_LOST;
+        /* a sub-step closed by its predecessor's loss (or by its part's
+           lost start) is that loss's answer, not one cut by the caps */
+        const int closed = st == ICO_D179_NA && strstr(q->note[i], "not reached") == NULL &&
+                           strstr(q->note[i], "opened again") == NULL;
+        ok &= answered || (k >= 3 && closed);
+        at += snprintf(line + at, sizeof(line) - (size_t)at, "%s%s %s", k ? ", " : "", ids[k],
+                       ico_d179_state_word(st));
+    }
+    printf("the run's bound: %s: reached %s\n", what, line);
+    return ok;
+}
+
+/* the last modelled run's starts by hand and by the app (from its file) */
+static void simSplit(int *hand, int *self)
+{
+    static IcoD179Progress q;
+    if (ico_d179_parse(&q, s_sim, BUILD) == 0) {
+        *hand = q.handStarts;
+        *self = q.selfStarts;
+    }
 }
 
 static void testRunBound(void)
 {
     static uint8_t ev[SIM_EXECS];
     char why[160];
-    int runs = 0, worst = 0, bad = 0, clean = 0;
+    int runs = 0, worst = 0, bad = 0, clean = 0, worstHand = 0, worstSelf = 0;
+    char worstWhat[96] = "";
     memset(ev, EV_OK, sizeof(ev));
     const int n0 = simRun(ev, &clean, why, sizeof(why));
     CHECK(n0 > 0 && clean > 0 && clean < SIM_EXECS, "the clean run: %d starts, %d executions (%s)",
@@ -1094,8 +1242,8 @@ static void testRunBound(void)
     const int span = clean + 4 < SIM_EXECS ? clean + 4 : SIM_EXECS;
     for (int a = 0; a < span && bad < 3; a++) {
         for (int b = a; b < span && bad < 3; b++) {
-            for (int ea = EV_LOSS; ea <= EV_BG; ea++) {
-                for (int eb = EV_LOSS; eb <= EV_BG; eb++) {
+            for (int ea = EV_LOSS; ea <= EV_SELF; ea++) {
+                for (int eb = EV_LOSS; eb <= EV_SELF; eb++) {
                     if (b == a && eb != EV_LOSS) {
                         continue; /* one event: b == a stands for none */
                     }
@@ -1111,6 +1259,11 @@ static void testRunBound(void)
                         CHECK(0, "events at %d (%d) and %d (%d): %s", a, ea, b, eb, why);
                         bad++;
                     }
+                    if (n > worst) {
+                        simSplit(&worstHand, &worstSelf);
+                        snprintf(worstWhat, sizeof(worstWhat), "events at %d (%d) and %d (%d)", a,
+                                 ea, b, eb);
+                    }
                     worst = n > worst ? n : worst;
                 }
             }
@@ -1119,25 +1272,116 @@ static void testRunBound(void)
     /* every k-th execution an event (a loss, a background end, the two in
        turn): the cap reached */
     for (int k = 1; k <= ICO_D179_RESTARTS + 3; k++) {
-        for (int kind = 0; kind < 3; kind++) {
+        for (int kind = 0; kind < 4; kind++) {
             for (int i = 0; i < SIM_EXECS; i++) {
                 const int turn = (i / k) % 2 ? EV_BG : EV_LOSS;
                 ev[i] = (uint8_t)(i % k != 0  ? EV_OK
                                   : kind == 0 ? EV_LOSS
                                   : kind == 1 ? EV_BG
+                                  : kind == 2 ? EV_SELF
                                               : turn);
             }
             int execs = 0;
             const int n = simRun(ev, &execs, why, sizeof(why));
             runs++;
             CHECK(n >= 0, "every %d-th execution an event of kind %d: %s", k, kind, why);
+            if (n > worst) {
+                simSplit(&worstHand, &worstSelf);
+                snprintf(worstWhat, sizeof(worstWhat), "an event of kind %d at every %d-th", kind,
+                         k);
+            }
             worst = n > worst ? n : worst;
         }
     }
-    CHECK(worst <= ICO_D179_RESTARTS + 2, "a run took %d starts (at most %d)", worst,
-          ICO_D179_RESTARTS + 2);
-    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d\n", runs,
-           clean, worst);
+    CHECK(worst <= ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 2,
+          "a run took %d starts (at most %d)", worst,
+          ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 2);
+    /* the longest run's starts by hand and by the app, each within its own
+       bound (the reporter opens the app by hand only for the former) */
+    CHECK(worstHand <= ICO_D179_RESTARTS && worstSelf <= ICO_D179_SELF_RESTARTS &&
+              worst == 1 + worstHand + worstSelf,
+          "the longest run: %d starts = 1 + %d by hand + %d by the app", worst, worstHand,
+          worstSelf);
+    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d (1 + %d "
+           "by hand + %d by the app; %s)\n",
+           runs, clean, worst, worstHand, worstSelf, worstWhat);
+    /* every execution lost and survived: the app's own starts run out, the
+       starts by hand follow, and the first answers are still reached */
+    {
+        static IcoD179Progress e;
+        memset(ev, EV_SELF, sizeof(ev));
+        int ex = 0;
+        const int ne = simRun(ev, &ex, why, sizeof(why));
+        CHECK(ne > 0 && ico_d179_parse(&e, s_sim, BUILD) == 0, "every execution lost: %s",
+              ne < 0 ? why : "");
+        CHECK(simReserved(&e, "every execution lost and survived"),
+              "every execution lost: the first answers reached");
+        CHECK(e.handStarts <= ICO_D179_RESTARTS && e.selfStarts <= ICO_D179_SELF_RESTARTS,
+              "every execution lost: %d by hand, %d by the app", e.handStarts, e.selfStarts);
+    }
+    /* a phone that loses the device at every risky step (every run of
+       one) and survives it: every part completes on the app's own starts,
+       nothing "not reached" */
+    static IcoD179Progress q;
+    memset(ev, EV_OK, sizeof(ev));
+    s_simRisky = EV_SELF;
+    int execs = 0;
+    int n = simRun(ev, &execs, why, sizeof(why));
+    CHECK(n > 0, "every risky step lost, survived: %s", n < 0 ? why : "");
+    CHECK(ico_d179_parse(&q, s_sim, BUILD) == 0, "read back");
+    int notReached = 0;
+    for (int i = 0; i < q.nSteps; i++) {
+        notReached += q.state[i] == ICO_D179_SKIPPED;
+    }
+    CHECK(notReached == 0 && q.selfStarts <= ICO_D179_SELF_RESTARTS && q.handStarts == 0,
+          "every part completed on the app's own starts (%d skipped; %d self, %d hand starts)",
+          notReached, q.selfStarts, q.handStarts);
+    printf("the run's bound: every risky step lost and survived: %d starts, %d by the app\n", n,
+           q.selfStarts);
+    /* the same, the process dying each time (the starts by hand alone):
+       G1's base, G4's reproduction and G3's first sub-steps answer before
+       the rest, and what was not reached says why */
+    s_simRisky = EV_LOSS;
+    n = simRun(ev, &execs, why, sizeof(why));
+    CHECK(n > 0, "every risky step lost, by hand: %s", n < 0 ? why : "");
+    CHECK(ico_d179_parse(&q, s_sim, BUILD) == 0, "read back");
+    static const char *const first[] = {"base_self", "g4_start", "g3_start"};
+    for (int k = 0; k < 3; k++) {
+        const int i = idx(first[k]);
+        CHECK(q.state[i] == ICO_D179_DONE || q.state[i] == ICO_D179_LOST,
+              "by hand: %s answered (%d: %s)", first[k], q.state[i], q.note[i]);
+    }
+    CHECK(simReserved(&q, "every risky step lost, by hand"), "by hand: the first answers");
+    CHECK(q.state[idx("c_none")] != ICO_D179_SKIPPED, "by hand: c_none not cut by the cap (%s)",
+          q.note[idx("c_none")]);
+    for (int i = 0; i < q.nSteps; i++) {
+        if (q.state[i] == ICO_D179_SKIPPED) {
+            CHECK(strstr(q.note[i], "not reached") != NULL || strstr(q.note[i], "opened again"),
+                  "by hand: %s skipped without its reason (%s)", ico_d179_steps(NULL)[i].id,
+                  q.note[i]);
+        }
+    }
+    /* the worst case of the app's own starts: the parts' starts clean (a
+       lost start closes its part's risky steps), every other risky run
+       lost and survived, the bisection to its deepest */
+    s_simRisky = EV_SELF;
+    s_simDeep = 1;
+    n = simRun(ev, &execs, why, sizeof(why));
+    CHECK(n > 0, "the deepest losses, survived: %s", n < 0 ? why : "");
+    CHECK(ico_d179_parse(&q, s_sim, BUILD) == 0, "read back");
+    notReached = 0;
+    for (int i = 0; i < q.nSteps; i++) {
+        notReached += q.state[i] == ICO_D179_SKIPPED;
+    }
+    CHECK(notReached == 0 && q.selfStarts <= ICO_D179_SELF_RESTARTS &&
+              q.state[idx("c_half6")] == ICO_D179_LOST,
+          "the deepest: every part completed (%d skipped; %d of at most %d starts by the app; "
+          "c_half6 %d)",
+          notReached, q.selfStarts, ICO_D179_SELF_RESTARTS, q.state[idx("c_half6")]);
+    printf("the run's bound: the deepest losses survived: %d starts by the app (at most %d)\n",
+           q.selfStarts, ICO_D179_SELF_RESTARTS);
+    s_simRisky = 0;
+    s_simDeep = 0;
 }
 
 /* the why's reserve: in the first screen's estimate, out of the frame
@@ -1177,14 +1421,31 @@ static void testWhyReserve(void)
    half the time, and one that answers the presses as the game does.  Each
    start must reach its part's end within the bound the director's own
    time-outs give, and the run must end (finished) within the cap's starts */
-enum { G_MENU, G_PLAY, G_UNKNOWN, G_FLICKER, G_RANDOM, G_BG, G_REAL, G_KINDS };
+enum {
+    G_MENU,
+    G_PLAY,
+    G_UNKNOWN,
+    G_FLICKER,
+    G_RANDOM,
+    G_BG,
+    G_REAL,     /* answers the presses, the cursor on New Game, no fade */
+    G_CONTINUE, /* saves on the card: the cursor on Continue at each entry, a 1.5 s fade and
+                   a card check that take no press, Continue's card check and file list */
+    G_NOSAVES,  /* the New-Game-only menu (layout 13) after its fade */
+    G_IGNORE,   /* the cursor on Continue, the first 5 presses on the menu dropped */
+    G_OPENING,  /* the title's opening never ends (START dropped): the fallback's */
+    G_NOKEEP,   /* the opening never ends and its picture is never kept (no press) */
+    G_LOSSWAIT, /* the answering game, the device lost during a wait in the first start */
+    G_KINDS
+};
 
 typedef struct Game {
     int kind;
     unsigned seed;
     int stage, layout, bg;
-    double nextMs;
-    int real; /* G_REAL's place: 0 boot, 1 opening, 2 menu, 3 new game, 4.. the stages */
+    double nextMs, readyAt;
+    int real; /* the answering game's place (below) */
+    int item, ignore;
 } Game;
 
 static unsigned lcg(unsigned *s)
@@ -1194,6 +1455,123 @@ static unsigned lcg(unsigned *s)
 }
 
 static const int k_open[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+
+/* the answering games' places: 0 boot sign, 1 the title's opening, 2 the
+   menu, 3 the New Game screen, 4..9 the opening's stages 41..40, 10 the
+   first room in play, 11 paused there, 20 Continue's card check, 21 its
+   file list */
+static void realMenu(Game *g, double t)
+{
+    g->real = 2;
+    g->readyAt = t + (g->kind == G_REAL || g->kind == G_IGNORE ? 0.0 : 1500.0);
+    g->item = g->kind == G_REAL ? 50 : 49; /* the cursor reset at each entry */
+}
+
+static void realStep(Game *g, double t, int pressed)
+{
+    switch (g->real) {
+    case 0:
+        if (pressed) {
+            g->real = 1;
+        }
+        break;
+    case 1:
+        if (pressed == ICO_D179_PAD_START && g->kind != G_OPENING && g->kind != G_NOKEEP) {
+            realMenu(g, t);
+        }
+        break;
+    case 2:
+        if (!pressed || t < g->readyAt) {
+            break; /* the fade and the card check take no press */
+        }
+        if (g->ignore > 0) {
+            g->ignore--;
+            break;
+        }
+        if (g->kind == G_NOSAVES) {
+            if (pressed == 0x0040) {
+                g->real = 3;
+            }
+        } else if (pressed == ICO_D179_PAD_DOWN) {
+            g->item = 50;
+        } else if (pressed == ICO_D179_PAD_UP) {
+            g->item = 49;
+        } else if (pressed == 0x0040) {
+            if (g->item == 50) {
+                g->real = 3;
+            } else {
+                g->real = 20;
+                g->nextMs = t + 1000.0;
+            }
+        }
+        break;
+    case 20:
+        if (t >= g->nextMs) {
+            g->real = 21;
+        }
+        break;
+    case 21:
+        if (pressed == 0x0010) {
+            realMenu(g, t);
+        }
+        break;
+    case 3:
+        if (pressed == ICO_D179_PAD_START) {
+            g->real = 4;
+            g->nextMs = t + 20000.0;
+        }
+        break;
+    case 10:
+        if (pressed == ICO_D179_PAD_START) {
+            g->real = 11;
+        }
+        break;
+    case 11:
+        if (pressed == ICO_D179_PAD_START) {
+            g->real = 10;
+        }
+        break;
+    default:
+        /* the opening's stages: on by themselves, START skips a scene */
+        if (g->real >= 4 && g->real < 10 && (t >= g->nextMs || pressed == ICO_D179_PAD_START)) {
+            g->real++;
+            g->nextMs = t + 20000.0;
+        }
+        break;
+    }
+    switch (g->real) {
+    case 0:
+        g->stage = 1;
+        g->layout = 2;
+        break;
+    case 1:
+        g->stage = 1;
+        g->layout = 55;
+        break;
+    case 2:
+        g->stage = 1;
+        g->layout = g->kind == G_NOSAVES ? 13 : 12;
+        break;
+    case 3:
+        g->stage = 1;
+        g->layout = 80;
+        break;
+    case 20:
+    case 21:
+        g->stage = 1;
+        g->layout = g->real == 20 ? 20 : 19;
+        break;
+    case 10:
+    case 11:
+        g->stage = 3;
+        g->layout = g->real == 11 ? 57 : 54;
+        break;
+    default:
+        g->stage = k_open[g->real - 3];
+        g->layout = 54;
+        break;
+    }
+}
 
 static void gameShow(Game *g, double t, int pressed)
 {
@@ -1225,27 +1603,8 @@ static void gameShow(Game *g, double t, int pressed)
             g->bg = g->kind == G_BG && (lcg(&g->seed) & 1u);
         }
         break;
-    default: /* G_REAL: the boot, the title, New Game, the opening's stages, the pause */
-        if (pressed && g->real == 0) {
-            g->real = 1;
-        } else if (pressed == ICO_D179_PAD_START && g->real == 1) {
-            g->real = 2;
-        } else if (pressed == 0x0040 && g->real == 2) {
-            g->real = 3;
-        } else if (pressed == ICO_D179_PAD_START && g->real == 3) {
-            g->real = 4;
-            g->nextMs = t + 20000.0;
-        } else if (g->real >= 4 && g->real < 10 && t >= g->nextMs) {
-            g->real++;
-            g->nextMs = t + 20000.0;
-        } else if (pressed == ICO_D179_PAD_START && g->real == 10) {
-            g->real = 11; /* paused in the room */
-        } else if (pressed == ICO_D179_PAD_START && g->real == 11) {
-            g->real = 10;
-        }
-        static const int lay[] = {2, 55, 12, 80};
-        g->stage = g->real < 4 ? 1 : g->real <= 9 ? k_open[g->real - 3] : 3;
-        g->layout = g->real < 4 ? lay[g->real] : g->real == 11 ? 57 : 54;
+    default:
+        realStep(g, t, pressed);
         break;
     }
 }
@@ -1267,6 +1626,8 @@ static void testDirector(void)
     l.layoutNewGame = 80;
     l.padConfirm = 0x0040;
     l.padBack = 0x0010;
+    l.itemContinue = 49;
+    l.itemNew = 50;
     int nLive = 0;
     int n = 0;
     const IcoD179Step *t = ico_d179_steps(&n);
@@ -1276,10 +1637,12 @@ static void testDirector(void)
     /* a start's bound from the director's own time-outs (a step's run is
        instant here): the keeping journey, the plays of the opening again,
        one wait's bound and the part's time away from a still screen, each
-       live configuration, each step's hold, and a minute's slack */
+       live configuration (held longer at most for its verdict), each
+       step's hold, and a minute's slack */
     const double bound = ICO_D179_JOURNEY_MOST_MS * (1 + ICO_D179_JOURNEY2_TRIES) +
                          ICO_D179_REST_MS + ICO_D179_REST_PART_MS +
-                         nLive * (ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS + ICO_D179_REST_MS) +
+                         nLive * (ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS +
+                                  ICO_D179_LIVE_MORE_MS + ICO_D179_REST_MS) +
                          n * (ICO_D179_HOLD_MS + ICO_D179_STABLE_MS) + 60000.0;
     static IcoD179Progress p;
     static IcoD179Dir d;
@@ -1290,14 +1653,16 @@ static void testDirector(void)
             memset(&g, 0, sizeof(g));
             g.kind = kind;
             g.seed = seed;
-            int ended = 0, starts = 0, badStart = 0;
+            int ended = 0, starts = 0, badStart = 0, reached41First = 0;
             double worst = 0.0;
-            for (starts = 1; starts <= ICO_D179_RESTARTS + 3 && !ended && !badStart; starts++) {
+            const int most = ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 3;
+            for (starts = 1; starts <= most && !ended && !badStart; starts++) {
                 if (ico_d179_parse(&p, s_sim, BUILD) != 0) {
                     ico_d179_new(&p, BUILD);
                 }
                 IcoD179Start st;
                 ico_d179_start(&p, &st);
+                (void)ico_d179_write(&p, s_sim, sizeof(s_sim)); /* as the window's env */
                 if (st.group < 0) {
                     ended = p.finished;
                     break;
@@ -1309,26 +1674,49 @@ static void testDirector(void)
                 for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
                     o.opening[i] = k_open[i];
                 }
-                o.nFrames = 3;
-                o.ready = ICO_D179_J_TITLE_KEPT;
-                if (kind == G_REAL) {
-                    g.real = 0; /* each start boots again */
+                /* the keeping journey itself where no frame is kept yet */
+                o.nFrames = kind == G_NOKEEP && !p.viaRide ? 0 : 3;
+                o.ready = kind == G_NOKEEP ? 0 : ICO_D179_J_TITLE_KEPT;
+                if (kind >= G_REAL) {
+                    /* each start boots again; the fallback's start enters at
+                       the ride in (ICO_START_STAGE) */
+                    memset(&g, 0, sizeof(g));
+                    g.kind = kind;
+                    g.ignore = kind == G_IGNORE ? 5 : 0;
+                    g.real = p.viaRide ? 4 : 0;
+                    g.nextMs = 20000.0;
                 }
-                int pressed = 0, partEnd = 0;
-                double now = 0.0;
+                int pressed = 0, partEnd = 0, died = 0;
+                double now = 0.0, goneAt = -1.0;
                 uint32_t roomPics = 0;
-                for (; now <= bound * 4.0 && !partEnd; now += 200.0) {
+                for (; now <= bound * 4.0 && !partEnd && !died; now += 200.0) {
                     gameShow(&g, now, pressed);
                     pressed = 0;
                     o.nowMs = now;
                     o.stage = g.stage;
                     o.layout = g.layout;
                     o.background = g.bg;
+                    l.menuItem = kind >= G_REAL && (g.real == 2) ? g.item : -1;
+                    l.inputReady = kind >= G_REAL ? (g.real == 2 ? now >= g.readyAt : 1) : -1;
+                    if (starts == 1 && g.stage == 41) {
+                        reached41First = 1;
+                    }
                     if (g.stage == 3 && g.layout != 57) {
                         roomPics += 2;
                         o.ready |= ICO_D179_J_ROOM_KEPT;
                     }
                     o.roomPics = roomPics;
+                    /* the device lost during a wait: the loss path ends the
+                       process 5 s later */
+                    if (kind == G_LOSSWAIT && starts == 1 && d.mode == 0 && now > 200000.0 &&
+                        goneAt < 0.0) {
+                        goneAt = now;
+                    }
+                    o.deviceGone = goneAt >= 0.0;
+                    if (goneAt >= 0.0 && now - goneAt > 5000.0) {
+                        died = 1;
+                        break;
+                    }
                     IcoD179Act a;
                     switch (ico_d179_dir_tick(&d, &p, &o, &a)) {
                     case ICO_D179_DO_PRESS:
@@ -1354,7 +1742,8 @@ static void testDirector(void)
                         break;
                     case ICO_D179_DO_PART_END: {
                         char words[ICO_D179_NOTE];
-                        (void)ico_d179_part_end(&p, words, sizeof(words));
+                        const int next = ico_d179_part_end(&p, words, sizeof(words));
+                        p.restartAsked = next >= 0 && ico_d179_may_restart(&p);
                         partEnd = 1;
                         break;
                     }
@@ -1366,7 +1755,7 @@ static void testDirector(void)
                 /* the bound is on the app's time on the screen (the director's
                    clock: the background's time not counted) */
                 worst = d.active > worst ? d.active : worst;
-                if (!partEnd || d.active > bound) {
+                if ((!partEnd && !died) || d.active > bound) {
                     CHECK(0, "game %d seed %u: start %d (part %d) did not end in %.0f s (%.0f s)",
                           kind, seed, starts, st.group, bound / 1000.0, d.active / 1000.0);
                     badStart = 1;
@@ -1377,8 +1766,10 @@ static void testDirector(void)
                 CHECK(ended && p.ends == 1, "game %d seed %u: the run did not end (%d starts)",
                       kind, seed, starts);
             }
-            if (kind == G_REAL) {
-                /* the game that answers: the steps ran, none closed by a bound */
+            if (kind >= G_REAL && kind != G_LOSSWAIT) {
+                /* the answering games: the new game started (by the menu, or
+                   by the fallback's start), the steps ran, none closed by a
+                   bound */
                 int bench = 0, live = 0, closed = 0;
                 for (int i = 0; i < n; i++) {
                     bench += t[i].kind == ICO_D179_K_BENCH && p.state[i] == ICO_D179_DONE;
@@ -1386,9 +1777,21 @@ static void testDirector(void)
                     closed += strstr(p.note[i], "no still screen") != NULL ||
                               strstr(p.note[i], "first room was not reached") != NULL;
                 }
-                CHECK(bench >= 20 && live == nLive && closed == 0,
-                      "the answering game: %d bench steps, %d of %d live, %d closed by a bound",
-                      bench, live, nLive, closed);
+                const int j0 = idx("journey");
+                CHECK(bench >= 20 && live == nLive && closed == 0 && p.state[j0] == ICO_D179_DONE,
+                      "game %d: %d bench steps, %d of %d live, %d closed by a bound, the journey "
+                      "%d (%s)",
+                      kind, bench, live, nLive, closed, p.state[j0], p.note[j0]);
+                if (kind == G_OPENING || kind == G_NOKEEP) {
+                    CHECK(p.viaRide == 1 && p.menuFails == 1,
+                          "game %d: the fallback's start at the ride in (via %d, fails %d)", kind,
+                          p.viaRide, p.menuFails);
+                } else {
+                    CHECK(p.viaRide == 0 && reached41First,
+                          "game %d: the menu started the new game in the first start (via %d, "
+                          "41 %d)",
+                          kind, p.viaRide, reached41First);
+                }
             }
             printf("the director: game %d seed %u: %d starts, the longest %.0f s (bound %.0f s)\n",
                    kind, seed, starts, worst / 1000.0, bound / 1000.0);
