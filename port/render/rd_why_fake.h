@@ -4,14 +4,16 @@
  *
  * The planted faults (the tests' ICO_RD_WHY_FAKE, read once; nothing set:
  * every call below is one load and a return).  Each acts on the target
- * mesh: the VU mesh of list 0 with the most vertices (rd_bench.c names it
- * at every rd_bench_apply), whose range is uploaded at every replay while a
+ * mesh: a static VU mesh drawn once, on the picture, that the draws after
+ * it cover least (rd_bench.c whyFakeTarget names it at every
+ * rd_bench_apply), whose range is uploaded at every replay while a
  * fault is planted, so the two runs a step compares upload it alike; the
  * fault is on in one of them alone (the bench's RD_BENCH_S_WHY_FAKE,
  * rd__why_fake_on):
- *   upload   its upload's bytes in the upload ring have their first 4 KB
- *            inverted (a corrupted upload range);
- *   state    its first draw of a replay is made with its colour writes off
+ *   upload   its vertex positions in the upload ring four times as far from
+ *            the model's origin (a corrupted upload range: the mesh drawn
+ *            larger);
+ *   state    its first draw of a replay is made with its blend subtractive
  *            (one draw's pipeline state changed: rd_replay_vu.c vuDraw);
  *   overlap  as upload, but only when the picture before was unfinished at
  *            this replay's record start (rd_overlap.h: a difference only
@@ -34,9 +36,6 @@ struct RdMeshRec;
 struct RdPipeKeyInt;
 
 enum { RD_WHY_FAKE_NONE = 0, RD_WHY_FAKE_UPLOAD, RD_WHY_FAKE_STATE, RD_WHY_FAKE_OVERLAP };
-
-/* the bytes the upload fault inverts at most */
-#define RD_WHY_FAKE_BYTES 4096u
 
 /* the planted fault (ICO_RD_WHY_FAKE) and its words ("upload", ...) */
 int rd__why_fake_mode(void);

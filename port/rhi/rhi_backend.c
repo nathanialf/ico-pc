@@ -895,9 +895,13 @@ bool rhi_wait_submitted(void)
     return be()->wait_submitted();
 }
 
+/* a query that does not wait (rhi.h rhi_set_call_guard): the counter read
+   changes nothing, and the render thread asks it under the gap in numbers'
+   spin lock (port/render/rd_overlap_live.c), which the submit thread's
+   hand-over takes too: a guard's wait there for the submit thread's job
+   never returned (that job spins on the lock) */
 int rhi_submitted_finished(uint64_t *value)
 {
-    RHI_GUARD();
     return be()->submitted_finished(value);
 }
 

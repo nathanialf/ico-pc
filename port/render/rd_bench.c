@@ -1043,19 +1043,176 @@ void rd_bench_switch_add(int sw)
     }
 }
 
-/* the why's planted fault's target: list 0's VU mesh with the most vertices
-   (rd_why_fake.h) */
+/* the why's planted fault's target (rd_why_fake.h): a mesh on the picture
+   that nothing drawn after it covers.  Every VU draw of the scene's lists
+   (0 to 10) is boxed: its mesh's stream box (rd__vis_box) through its
+   draw's matrix (VU memory 16..19), clipped to its target's GS rectangle;
+   none when every corner is behind the eye, not known when some are.  A candidate is a static mesh
+   draw (not code 36, whose first draw is its cut alone) of a mesh drawn
+   once in the frame (the state fault's first draw of it is this one);
+   its score the area of its box no later draw's box on the same target
+   covers (16 x 16 samples; a later draw not boxed, a skinned, grid or
+   particle draw or one across the eye, covers its whole target); at most
+   WHY_PICK_MAX draws, run only with a fault planted (the tests); the highest score, a tie to the later draw, then the most
+   vertices.  The most vertices of list 0 alone picked a mesh the picture
+   never shows (fx-phone-4657's 6813-vertex room model: its generated cube
+   lies behind the eye, culled), and a mesh a later one is drawn over
+   (that frame's models are drawn again in later lists at the same place)
+   can hide its fault */
+#define WHY_PICK_MAX 4096
+#define WHY_PICK_GRID 16
+
+/* WhyBox.boxed: no pixel on its target (off the rectangle, every corner
+   behind the eye), its box, or not known (anything else: it may cover its
+   whole target) */
+enum { WHY_BOX_NONE = 0, WHY_BOX_YES, WHY_BOX_ANY };
+
+typedef struct WhyBox {
+    uint32_t mesh, color;
+    uint8_t type, clip, boxed;
+    double x0, y0, x1, y1;
+} WhyBox;
+
+typedef struct WhyPick {
+    const RdFrame *f;
+    WhyBox *b;
+    uint32_t *later; /* a candidate's later boxes that overlap it */
+    uint32_t n;
+} WhyPick;
+
+static uint8_t whyBoxOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, WhyBox *o)
+{
+    const RdMeshRec *m = rd__mesh_rec(c->u[0]);
+    const RdTargetRec *tc = st->color ? rd__target_rec(st->color) : NULL;
+    const uint64_t after = sizeof(RdVuPayload) + sizeof(RdVuBlock);
+    if (c->type != RDC_MESH || !f->payload || !m || !m->vu || m->transient || !m->stream ||
+        !m->vertexCount || !m->qwPerVertex || !tc || c->u[2] < after ||
+        (uint64_t)c->u[1] + c->u[2] > f->payloadSize) {
+        return WHY_BOX_ANY;
+    }
+    RdVuPayload p;
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    o->clip = p.clip;
+    RdVisBox box;
+    if (!rd__vis_box((const float (*)[4])m->stream, m->vertexCount, m->qwPerVertex, &box) ||
+        box.n == 0) {
+        return WHY_BOX_ANY;
+    }
+    float mem[36][4];
+    memcpy(mem, f->payload + c->u[1] + sizeof(RdVuPayload), sizeof(mem));
+    const RdVisRect r = rd__vis_rect(st->gsW, st->gsH, tc->w, tc->h);
+    int front = 0;
+    for (int k = 0; k < 8; k++) {
+        const double v[4] = {k & 1 ? box.hi[0] : box.lo[0], k & 2 ? box.hi[1] : box.lo[1],
+                             k & 4 ? box.hi[2] : box.lo[2], 1.0};
+        double h[4];
+        for (int a = 0; a < 4; a++) {
+            h[a] = (double)mem[16][a] * v[0] + (double)mem[17][a] * v[1] +
+                   (double)mem[18][a] * v[2] + (double)mem[19][a] * v[3];
+        }
+        if (!(h[3] > 1e-6)) {
+            continue; /* a corner behind the eye (or not finite) */
+        }
+        const double x = h[0] / h[3], y = h[1] / h[3];
+        o->x0 = front == 0 || x < o->x0 ? x : o->x0;
+        o->x1 = front == 0 || x > o->x1 ? x : o->x1;
+        o->y0 = front == 0 || y < o->y0 ? y : o->y0;
+        o->y1 = front == 0 || y > o->y1 ? y : o->y1;
+        front++;
+    }
+    if (front == 0) {
+        return WHY_BOX_NONE; /* wholly behind the eye: nothing drawn */
+    }
+    if (front < 8) {
+        return WHY_BOX_ANY; /* across the eye: its box on the screen is not known */
+    }
+    o->x0 = o->x0 > r.x0 ? o->x0 : r.x0;
+    o->y0 = o->y0 > r.y0 ? o->y0 : r.y0;
+    o->x1 = o->x1 < r.x1 ? o->x1 : r.x1;
+    o->y1 = o->y1 < r.y1 ? o->y1 : r.y1;
+    return o->x1 > o->x0 + 1.0 && o->y1 > o->y0 + 1.0 ? WHY_BOX_YES : WHY_BOX_NONE;
+}
+
+static void whyPickWalk(void *user, int list, uint32_t index, const RdCmd *c,
+                        const RdStateBlock *st)
+{
+    (void)index;
+    WhyPick *w = user;
+    if (list > 10 ||
+        (c->type != RDC_MESH && c->type != RDC_SKINNED && c->type != RDC_GRID &&
+         c->type != RDC_PARTICLES) ||
+        w->n >= WHY_PICK_MAX) {
+        return;
+    }
+    WhyBox *o = &w->b[w->n++];
+    memset(o, 0, sizeof(*o));
+    o->type = c->type;
+    o->mesh = c->type == RDC_MESH || c->type == RDC_SKINNED ? c->u[0] : 0u;
+    o->color = st->color;
+    o->boxed = c->type == RDC_MESH ? whyBoxOf(w->f, c, st, o) : (uint8_t)WHY_BOX_ANY;
+}
+
 static void whyFakeTarget(const RdFrame *f)
 {
-    uint32_t best = 0, most = 0;
-    for (uint32_t i = 0; i < f->lists[0].count; i++) {
-        const RdCmd *c = &f->lists[0].cmds[i];
-        const RdMeshRec *m = c->type == RDC_MESH ? rd__mesh_rec(c->u[0]) : NULL;
-        if (m && m->vu && !m->transient && m->vertexCount > most) {
-            most = m->vertexCount;
-            best = c->u[0];
+    WhyPick w = {f, calloc(WHY_PICK_MAX, sizeof(WhyBox)), calloc(WHY_PICK_MAX, sizeof(uint32_t)),
+                 0};
+    if (!w.b || !w.later) {
+        free(w.b);
+        free(w.later);
+        rd__why_fake_target(0);
+        return;
+    }
+    RdStateBlock st = f->startState;
+    rd__walk(f, 0, &st, whyPickWalk, &w);
+    uint32_t best = 0, verts = 0;
+    double score = 0.0;
+    for (uint32_t i = 0; i < w.n; i++) {
+        const WhyBox *c = &w.b[i];
+        uint32_t draws = 0;
+        for (uint32_t j = 0; j < w.n && c->boxed == WHY_BOX_YES; j++) {
+            draws += w.b[j].mesh == c->mesh;
+        }
+        if (c->boxed != WHY_BOX_YES || c->clip == RD_VU_CLIP_SCISSOR || draws != 1) {
+            continue;
+        }
+        /* the later draws on its target that can cover it: none when one
+           is not boxed */
+        uint32_t nl = 0;
+        bool any = false;
+        for (uint32_t j = i + 1; j < w.n && !any; j++) {
+            const WhyBox *l = &w.b[j];
+            if (l->color != c->color || l->boxed == WHY_BOX_NONE) {
+                continue;
+            }
+            any = l->boxed == WHY_BOX_ANY;
+            if (!any && l->x0 < c->x1 && l->x1 > c->x0 && l->y0 < c->y1 && l->y1 > c->y0) {
+                w.later[nl++] = j;
+            }
+        }
+        uint32_t open = 0;
+        for (int gy = 0; gy < WHY_PICK_GRID && !any; gy++) {
+            for (int gx = 0; gx < WHY_PICK_GRID; gx++) {
+                const double x = c->x0 + (c->x1 - c->x0) * (gx + 0.5) / WHY_PICK_GRID;
+                const double y = c->y0 + (c->y1 - c->y0) * (gy + 0.5) / WHY_PICK_GRID;
+                bool covered = false;
+                for (uint32_t k = 0; k < nl && !covered; k++) {
+                    const WhyBox *l = &w.b[w.later[k]];
+                    covered = x >= l->x0 && x <= l->x1 && y >= l->y0 && y <= l->y1;
+                }
+                open += !covered;
+            }
+        }
+        const double s = (c->x1 - c->x0) * (c->y1 - c->y0) * open / (WHY_PICK_GRID * WHY_PICK_GRID);
+        const RdMeshRec *m = rd__mesh_rec(c->mesh);
+        const uint32_t nv = m ? m->vertexCount : 0u;
+        if (s > 0.0 && (s > score || (s == score && nv >= verts))) {
+            score = s;
+            verts = nv;
+            best = c->mesh;
         }
     }
+    free(w.b);
+    free(w.later);
     rd__why_fake_target(best);
 }
 
