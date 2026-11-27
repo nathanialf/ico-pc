@@ -155,7 +155,12 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
 {
     const IcoD179Step *st = &ico_d179_steps(NULL)[step];
     const int cmp = st->kind == ICO_D179_K_CMP;
-    const int sw = cmp ? ICO_D179_SW_COMPACT : differ ? ICO_D179_SW_WHY_FAKE : st->sw;
+    int sw = cmp ? ICO_D179_SW_COMPACT : differ ? ICO_D179_SW_WHY_FAKE : st->sw;
+#if ICO_DIAG179_DRYLOSS
+    if (st->sw >= ICO_D179_SW_DRY_FAKE && st->sw <= ICO_D179_SW_DRY_KILL) {
+        sw = ICO_D179_SW_NONE; /* the dry run: the baseline replayed, the fault planted */
+    }
+#endif
     s_polls = 0;
     {
         char drop[400];
@@ -582,10 +587,32 @@ static int toolSeq(const RdFrame *f, const char *dir)
             fflush(stdout);
             _exit(9);
         }
+#if ICO_DIAG179_DRYLOSS
+        /* the dry run's steps: the loss fake as the phone fires it; the real
+           loss's two outcomes planted (lavapipe has no GPU watchdog): the
+           driver reported it ("reported", the fake at the same replay), or
+           the hang watch ended the process ("bound"); the kill outright */
+        if (st->sw == ICO_D179_SW_DRY_FAKE ||
+            (st->sw == ICO_D179_SW_DRY_HANG && !(s_plant && strcmp(s_plant, "bound") == 0))) {
+            rd_bench_d179_dry_fake(4);
+            printf("diag179 seq: dry run: %s: the loss fake at the 4th replay%s\n", st->id,
+                   st->sw == ICO_D179_SW_DRY_HANG ? " (planted: the driver reported the loss)"
+                                                  : "");
+        } else if (st->sw == ICO_D179_SW_DRY_HANG) {
+            printf("diag179 seq: dry run: %s: planted: the hang watch ended the process\n", st->id);
+            fflush(stdout);
+            _exit(9);
+        } else if (st->sw == ICO_D179_SW_DRY_KILL) {
+            printf("diag179 seq: dry run: %s: the process ends itself (no handler)\n", st->id);
+            fflush(stdout);
+            _exit(9);
+        }
+#endif
         const int differ = s_plant && strcmp(s_plant, "differ") == 0;
         /* the breadcrumbs in a risky step's run with them alone (its first
            run without them: diag179_plan.h ico_d179_crumb_rerun) */
-        const int armedRun = st->risky && s_p.armed[step]; /* a bench or compaction step */
+        const int armedRun = (st->risky && s_p.armed[step]) ||
+                             (st->sw >= ICO_D179_SW_DRY_FAKE && st->sw <= ICO_D179_SW_DRY_KILL);
         const int armed = armedRun ? rhi_vk_crumb_arm(1) : 0;
         s_takes = 0;
         /* the why's reserve, as the window gives it */

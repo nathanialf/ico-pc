@@ -1044,7 +1044,10 @@ One variant of an Android candidate has a switch of its own: issue 179's test bu
 `ICO_DIAG179`, refused without `ICO_RC_TOOLS` on Android) writes
 `dist/ico-pc-<label>-rcN-android-diag179.apk` with its symbols under
 `dist/stage/android-diag179`; `check_rc_text.py --diag present` checks it holds the test build's
-marks and `--diag absent` that every other package holds none
+marks and `--diag absent` that every other package holds none; `ICO_PKG_VARIANT=diag179-dry`
+(`-PicoDiag179Dry=true`, CMake `ICO_DIAG179_DRYLOSS`) is the owner's dry run of it,
+`dist/ico-pc-<label>-rcN-android-diag179-dry.apk`, with its loss steps (`--dry present`; every
+other package `--dry absent`)
 ([ANDROID_DIAGNOSTICS.md](port/ANDROID_DIAGNOSTICS.md#the-test-build-for-one-report)). Android
 installs an update only with a versionCode at least the installed one's (the commit count), so
 the test build's count and commit are kept in `build-host/diag179-installed-base.txt`, and every

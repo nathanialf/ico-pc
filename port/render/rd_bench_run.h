@@ -53,6 +53,8 @@ enum { RD_BENCH_SET_ONE = 2 };
    against itself), exact or priced, its name in the lines; 0, or -1 for a
    switch this build has not (the set then holds the baseline alone) */
 int rd_bench_one_set(int d179sw, int exact, const char *name);
+/* the step's switch set (RD_BENCH_S_*; NONE the baseline's own step) */
+int rd_bench_one_switch(void);
 /* the index compaction's sub-steps (port/render/rd_vu_compact.c): the filter
    on the planned draws the step's replays compact (NULL every draw), set
    before the step; the most draws a replay compacted since (and the meshes
@@ -126,6 +128,11 @@ int rd_bench_d179_refused(int d179sw, char *out, size_t cap);
    switch (nothing written) */
 int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap);
 void rd_bench_d179_why_cap(double ms);
+#if ICO_DIAG179_DRYLOSS
+/* the dry run (the owner's build alone): the backend's loss fake fires at
+   the bench's atPoll-th replay of the next run (0: none) */
+void rd_bench_d179_dry_fake(int atPoll);
+#endif
 double rd_bench_d179_why_spent(void);
 /* the subject's run line now (its draws through it, its refusals), "" for
    a switch that is no judge's subject: the step's evidence */
@@ -211,6 +218,9 @@ typedef struct RdBenchRunCfg {
     int set;            /* RD_BENCH_SET_PARTS or RD_BENCH_SET_CANDIDATES (rd_bench.h) */
     int picRounds;      /* the picture check's rounds at most (0: no check; the candidates only) */
     double picBudgetMs; /* the check's time a frame, from which the rounds are cut */
+#if ICO_DIAG179
+    int d179PicOnly; /* issue 179's test build: the picture check alone (no timed blocks) */
+#endif
 } RdBenchRunCfg;
 
 typedef struct RdBenchRunOut {

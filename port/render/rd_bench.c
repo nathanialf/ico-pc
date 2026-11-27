@@ -967,6 +967,11 @@ int rd_bench_one_set(int d179sw, int exact, const char *name)
     return sw < 0 ? -1 : 0;
 }
 
+int rd_bench_one_switch(void)
+{
+    return s_one.sw;
+}
+
 bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
 {
     switch (sw) {

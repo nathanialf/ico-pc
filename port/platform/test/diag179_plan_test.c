@@ -15,6 +15,7 @@
 #include <string.h>
 #include "attempt_ledger.h"
 #include "diag179_plan.h"
+#include "bench_plan.h" /* the kept frames' kinds */
 
 static int fails;
 
@@ -690,8 +691,8 @@ static void testBound(void)
     CHECK(e > ICO_D179_JOURNEY_MS + ICO_D179_GROUPS * ICO_D179_PREPARE_MS && e < 60.0 * 60000.0,
           "the estimate %.0f", e);
     const double later = ico_d179_estimate_ms(p, 7, 0.0, 0);
-    CHECK(fabs((e - later) - ICO_D179_PREPARE_MS) < 1.0, "this start's own preparation (%.0f)",
-          e - later);
+    CHECK(fabs((e - later) - (ICO_D179_PREPARE_MS + ICO_D179_BOOT_MS)) < 1.0,
+          "this start's own boot and preparation (%.0f)", e - later);
     p->prepMs = 60000.0;
     const double warm = ico_d179_estimate_ms(p, 7, 0.0, 0);
     CHECK(fabs((later - warm) - (ICO_D179_GROUPS - 1) * (ICO_D179_PREPARE_MS - 60000.0)) < 1.0,
@@ -910,7 +911,7 @@ static void testJourney(void)
 /* G4: the release's own start: its tests on, the compaction drawn from the
    start, the breadcrumbs from the first pass; G3 keeps the twins off and G2
    the compaction off (the two companions) */
-static int s_envArmed, s_envVia;
+static int s_envArmed, s_envVia, s_envScenes;
 
 static const char *envOf(int g, const char *key)
 {
@@ -919,7 +920,17 @@ static const char *envOf(int g, const char *key)
     ico_d179_new(&ep, BUILD);
     ep.armed[ico_d179_step_index("g4_start")] = (uint8_t)s_envArmed;
     ep.viaRide = s_envVia;
-    const int n = ico_d179_group_env(&ep, g, 0, "41", kv, 64);
+    if (s_envScenes) {
+        for (int sl = 0; sl < ICO_D179_PICK_STAGES; sl++) {
+            ep.frame[ep.nFrames].kind = sl == 2   ? ICO_BENCH_BOAT
+                                        : sl == 3 ? ICO_BENCH_HALL43
+                                        : sl == 4 ? ICO_BENCH_HALL45
+                                        : sl == 6 ? ICO_BENCH_ROOM3
+                                                  : ICO_D179_KIND_OTHER + sl;
+            ep.nFrames++;
+        }
+    }
+    const int n = ico_d179_group_env(&ep, g, 0, "41", "3", kv, 64);
     for (int i = 0; i < n; i++) {
         if (strcmp(kv[i][0], key) == 0) {
             return kv[i][1] ? kv[i][1] : "(unset)";
@@ -958,7 +969,18 @@ static void testG4(void)
               strcmp(envOf(ICO_D179_G2, "ICO_START_STAGE"), "41") == 0 &&
               strcmp(envOf(ICO_D179_G4, "ICO_START_STAGE"), "41") == 0,
           "the fallback: every part at the ride in");
+    CHECK(strcmp(envOf(-1, "ICO_START_STAGE"), "(unset)") == 0,
+          "the end screen's start does not start the game");
     s_envVia = 0;
+    /* the scenes kept: every part but G4 boots at the first room (no second
+       journey through the opening), G4 at the title as the release */
+    s_envScenes = 1;
+    CHECK(strcmp(envOf(ICO_D179_G2, "ICO_START_STAGE"), "3") == 0 &&
+              strcmp(envOf(ICO_D179_G3, "ICO_START_STAGE"), "3") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_START_STAGE"), "(unset)") == 0 &&
+              strcmp(envOf(-1, "ICO_START_STAGE"), "(unset)") == 0,
+          "the room boot for the parts after the opening's");
+    s_envScenes = 0;
 }
 
 /* the breadcrumbs' two runs: the narrow scopes, G4's start and each
@@ -1436,6 +1458,8 @@ enum {
     G_OPENING,  /* the title's opening never ends (START dropped): the fallback's */
     G_NOKEEP,   /* the opening never ends and its picture is never kept (no press) */
     G_LOSSWAIT, /* the answering game, the device lost during a wait in the first start */
+    G_MENUFAIL, /* the cursor never moves off Continue: the menu fails, the fallback's start at
+                   the ride in keeps the opening's frames */
     G_KINDS
 };
 
@@ -1492,6 +1516,8 @@ static void realStep(Game *g, double t, int pressed)
             if (pressed == 0x0040) {
                 g->real = 3;
             }
+        } else if (g->kind == G_MENUFAIL && pressed != 0x0040) {
+            /* the moves do nothing */
         } else if (pressed == ICO_D179_PAD_DOWN) {
             g->item = 50;
         } else if (pressed == ICO_D179_PAD_UP) {
@@ -1654,6 +1680,7 @@ static void testDirector(void)
             g.kind = kind;
             g.seed = seed;
             int ended = 0, starts = 0, badStart = 0, reached41First = 0;
+            unsigned keptMask = 0; /* the opening's slots 1..6 kept by keeping journeys */
             double worst = 0.0;
             const int most = ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 3;
             for (starts = 1; starts <= most && !ended && !badStart; starts++) {
@@ -1674,8 +1701,9 @@ static void testDirector(void)
                 for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
                     o.opening[i] = k_open[i];
                 }
-                /* the keeping journey itself where no frame is kept yet */
-                o.nFrames = kind == G_NOKEEP && !p.viaRide ? 0 : 3;
+                /* the frames as the run kept them: the title's at every boot
+                   but G_NOKEEP's, the scenes as keeping journeys passed them */
+                o.nFrames = 1;
                 o.ready = kind == G_NOKEEP ? 0 : ICO_D179_J_TITLE_KEPT;
                 if (kind >= G_REAL) {
                     /* each start boots again; the fallback's start enters at
@@ -1683,7 +1711,10 @@ static void testDirector(void)
                     memset(&g, 0, sizeof(g));
                     g.kind = kind;
                     g.ignore = kind == G_IGNORE ? 5 : 0;
-                    g.real = p.viaRide ? 4 : 0;
+                    /* the env's boot (ico_d179_group_env): the first room
+                       once the scenes are kept (not G4), the ride in after
+                       the menu failed */
+                    g.real = keptMask == 0x7Eu && st.group != ICO_D179_G4 ? 10 : p.viaRide ? 4 : 0;
                     g.nextMs = 20000.0;
                 }
                 int pressed = 0, partEnd = 0, died = 0;
@@ -1701,9 +1732,17 @@ static void testDirector(void)
                     if (starts == 1 && g.stage == 41) {
                         reached41First = 1;
                     }
+                    if (d.mode == 1 && !d.play) {
+                        for (int i = 1; i < ICO_D179_PICK_STAGES; i++) {
+                            keptMask |= g.stage == k_open[i] ? 1u << i : 0u;
+                        }
+                    }
+                    o.scenesKept = keptMask == 0x7Eu;
+                    if (keptMask & (1u << 6)) {
+                        o.ready |= ICO_D179_J_ROOM_KEPT;
+                    }
                     if (g.stage == 3 && g.layout != 57) {
                         roomPics += 2;
-                        o.ready |= ICO_D179_J_ROOM_KEPT;
                     }
                     o.roomPics = roomPics;
                     /* the device lost during a wait: the loss path ends the
@@ -1778,11 +1817,13 @@ static void testDirector(void)
                               strstr(p.note[i], "first room was not reached") != NULL;
                 }
                 const int j0 = idx("journey");
+                CHECK(keptMask == 0x7Eu, "game %d: the opening's frames 41..3 kept (%02x)", kind,
+                      keptMask);
                 CHECK(bench >= 20 && live == nLive && closed == 0 && p.state[j0] == ICO_D179_DONE,
                       "game %d: %d bench steps, %d of %d live, %d closed by a bound, the journey "
                       "%d (%s)",
                       kind, bench, live, nLive, closed, p.state[j0], p.note[j0]);
-                if (kind == G_OPENING || kind == G_NOKEEP) {
+                if (kind == G_OPENING || kind == G_NOKEEP || kind == G_MENUFAIL) {
                     CHECK(p.viaRide == 1 && p.menuFails == 1,
                           "game %d: the fallback's start at the ride in (via %d, fails %d)", kind,
                           p.viaRide, p.menuFails);
@@ -1797,6 +1838,150 @@ static void testDirector(void)
                    kind, seed, starts, worst / 1000.0, bound / 1000.0);
         }
     }
+}
+
+/* the sizing: the replays a step needs, the frames split, the modelled
+   run times (the reporter's Mali-G52, a Pixel) printed */
+static void setFrames(IcoD179Progress *p)
+{
+    static const int kinds[7] = {
+        ICO_D179_KIND_OTHER + 0, ICO_D179_KIND_OTHER + 1, ICO_BENCH_BOAT, ICO_BENCH_HALL43,
+        ICO_BENCH_HALL45,        ICO_D179_KIND_OTHER + 5, ICO_BENCH_ROOM3};
+    p->nFrames = 7;
+    for (int i = 0; i < 7; i++) {
+        memset(&p->frame[i], 0, sizeof(p->frame[i]));
+        p->frame[i].kind = kinds[i];
+    }
+}
+
+static void testSizing(void)
+{
+    CHECK(ICO_D179_REPLAYS_TIMED(1) == 26 && ICO_D179_REPLAYS_TIMED(0) == 18 &&
+              ICO_D179_REPLAYS_PIC == 14,
+          "the replays: timed exact %d, timed priced %d, picture only %d",
+          ICO_D179_REPLAYS_TIMED(1), ICO_D179_REPLAYS_TIMED(0), ICO_D179_REPLAYS_PIC);
+    int kinds[7] = {ICO_D179_KIND_OTHER + 0, ICO_D179_KIND_OTHER + 1, ICO_BENCH_BOAT,
+                    ICO_BENCH_HALL43,        ICO_BENCH_HALL45,        ICO_D179_KIND_OTHER + 5,
+                    ICO_BENCH_ROOM3};
+    int t[7], pc[7], nt = 0, np = 0;
+    ico_d179_split_frames(kinds, 7, 1, t, &nt, pc, &np);
+    CHECK(nt == 3 && t[0] == 2 && t[1] == 3 && t[2] == 6 && np == 4, "exact: %d timed, %d pictures",
+          nt, np);
+    ico_d179_split_frames(kinds, 7, 0, t, &nt, pc, &np);
+    CHECK(nt == 3 && np == 0, "priced: the three timed alone (%d, %d)", nt, np);
+    ico_d179_split_frames(kinds, 2, 1, t, &nt, pc, &np);
+    CHECK(nt == 2 && np == 0, "no timed kind: the first ones timed (%d, %d)", nt, np);
+    static const double pixel[7] = {8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0};
+    static IcoD179Progress p, q;
+    ico_d179_new(&p, BUILD);
+    setFrames(&p);
+    /* the frames kept (the opening's journey done) */
+    p.state[0] = ICO_D179_DONE;
+    const double exactBoat = ico_d179_step_ms(&p, idx("occlusion"), ico_d179_mali_pic_ms);
+    CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS + 26.0 * (88 + 36 + 37) +
+                            14.0 * (36 + 28 + 34 + 41))) < 1.0,
+          "an exact step on the Mali: %.0f ms", exactBoat);
+    ico_d179_new(&q, BUILD);
+    setFrames(&q); /* the run from the first start's journey on */
+    const double warm =
+        30000.0; /* a start warm from the run's own cache (assumed; measured on the phone) */
+    const double mali = ico_d179_model_ms(&q, ico_d179_mali_pic_ms, warm);
+    const double maliCold = ico_d179_model_ms(&q, ico_d179_mali_pic_ms, ICO_D179_PREPARE_MS);
+    const double px = ico_d179_model_ms(&q, pixel, warm);
+    /* a loss at every risky step, survived: each loss one more start (its
+       boot and preparation) and the step again (the run model's count) */
+    static IcoD179Progress r;
+    static uint8_t ev[SIM_EXECS];
+    char why[160];
+    memset(ev, EV_OK, sizeof(ev));
+    s_simRisky = EV_SELF;
+    int execs = 0;
+    const int n = simRun(ev, &execs, why, sizeof(why));
+    s_simRisky = 0;
+    CHECK(n > 0 && ico_d179_parse(&r, s_sim, BUILD) == 0, "the lossy run: %s", n < 0 ? why : "");
+    const int partEnds = ICO_D179_GROUPS - 1;
+    const int lossStarts = (r.selfStarts + r.handStarts) - partEnds;
+    double rerun = 0.0;
+    for (int i = 0; i < r.nSteps; i++) {
+        if (r.state[i] == ICO_D179_LOST) {
+            rerun += ico_d179_step_ms(&q, i, ico_d179_mali_pic_ms);
+        }
+    }
+    const double lossy = mali + lossStarts * (ICO_D179_BOOT_MS + warm) + rerun;
+    printf("the sizing: modelled run times: the Mali-G52 clean %.1f min (cold preparation %.1f), "
+           "the Mali-G52 with a loss at every risky step %.1f min (%d more starts), a Pixel clean "
+           "%.1f min\n",
+           mali / 60000.0, maliCold / 60000.0, lossy / 60000.0, lossStarts, px / 60000.0);
+    CHECK(mali < 15.0 * 60000.0 && px < mali && lossy > mali, "the modelled times (%.0f %.0f %.0f)",
+          mali, px, lossy);
+}
+
+/* the live phase's second round: only where the first's halves disagree */
+static void testLiveSecond(void)
+{
+    static IcoD179Progress p;
+    ico_d179_new(&p, BUILD);
+    const int a = idx("live_orig_one"), b = idx("live_orig_one_b");
+    CHECK(ico_d179_live_second(&p, a) == 1 && ico_d179_live_second(&p, b) == 1,
+          "no first round's numbers: the second runs");
+    IcoD179LiveRes r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)a;
+    ico_d179_live_keep(&p, &r);
+    CHECK(ico_d179_live_second(&p, b) == 0, "halves agreed: no second round");
+    r.drift = 1;
+    ico_d179_live_keep(&p, &r);
+    CHECK(ico_d179_live_second(&p, b) == 1, "halves disagree: the second round");
+    /* the drift check itself: a steady 40 ms, then 80 ms */
+    IcoD179Live l;
+    ico_d179_live_reset(&l);
+    double t = 0.0;
+    for (int i = 0; i < 61; i++) {
+        t += i < 31 ? 40.0 : 80.0;
+        ico_d179_live_add(&l, 1, t, 1, 20.0, 0, 0, 0, 0, 0);
+    }
+    IcoD179LiveRes d;
+    memset(&d, 0, sizeof(d));
+    ico_d179_live_finish(&l, &d);
+    CHECK(d.drift == 1, "a rate that halved: drift");
+    ico_d179_live_reset(&l);
+    t = 0.0;
+    for (int i = 0; i < 61; i++) {
+        t += 40.0;
+        ico_d179_live_add(&l, 1, t, 1, 20.0, 0, 0, 0, 0, 0);
+    }
+    ico_d179_live_finish(&l, &d);
+    CHECK(d.drift == 0, "a steady rate: no drift");
+}
+
+/* the owner's dry run (ICO_DIAG179_DRYLOSS): its three steps early in G1,
+   risky, never run again after their loss, under their own results heading;
+   none of them in the reporter's build */
+static void testDry(void)
+{
+#if ICO_DIAG179_DRYLOSS
+    static const char *const ids[3] = {"dry_fake_loss", "dry_real_loss", "dry_kill"};
+    static IcoD179Progress p;
+    static char text[CAP];
+    ico_d179_new(&p, BUILD);
+    for (int k = 0; k < 3; k++) {
+        const int i = idx(ids[k]);
+        CHECK(ico_d179_steps(NULL)[i].group == ICO_D179_G1 && ico_d179_steps(NULL)[i].risky &&
+                  i < idx("scopes_narrow"),
+              "%s: G1, risky, before the narrow scopes", ids[k]);
+        CHECK(ico_d179_end(&p, i, ICO_D179_LOST, "lost the device on picture 1 of 1", 0.0, 0) ==
+                      ICO_D179_LOST &&
+                  !p.armed[i] && strstr(p.note[i], "subject itself") == NULL,
+              "%s: lost once, never run again (%s)", ids[k], p.note[i]);
+    }
+    (void)ico_d179_summary(&p, text, sizeof(text));
+    CHECK(strstr(text, "(dry run) the loss recovery:\n  dry run: dry_fake_loss: lost the device: "
+                       "lost the device on picture 1 of 1") != NULL,
+          "the dry run's lines");
+#else
+    CHECK(ico_d179_step_index("dry_fake_loss") < 0 && ico_d179_step_index("dry_kill") < 0,
+          "no dry run in the reporter's build");
+#endif
 }
 
 int main(void)
@@ -1821,6 +2006,9 @@ int main(void)
     testRunBound();
     testDirector();
     testWhyReserve();
+    testSizing();
+    testLiveSecond();
+    testDry();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);
         return 1;

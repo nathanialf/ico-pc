@@ -170,11 +170,28 @@ static int watchState(void)
     }
 }
 
+#if ICO_DIAG179_DRYLOSS
+static int s_dryFakeAt; /* the poll the dry run's loss fake fires at, 0 none */
+
+void rd_bench_d179_dry_fake(int atPoll)
+{
+    s_dryFakeAt = atPoll;
+}
+#endif
+
 static void watchPoll(void)
 {
     const int st = watchState();
     s_watch.polls++;
     s_watch.inForce += st > 0;
+#if ICO_DIAG179_DRYLOSS
+    if (s_dryFakeAt > 0 && s_watch.polls >= s_dryFakeAt) {
+        /* the dry run's fake: the device taken as lost between two replays
+           (the backend's own fake: every later wait and submit sees it) */
+        s_dryFakeAt = 0;
+        rhi__test_lost_fake(true);
+    }
+#endif
 }
 
 void rd_bench_d179_watched(RdBenchD179Watch *out)
@@ -818,6 +835,18 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         out->stopped = RD_BENCH_FAILED;
         return out->stopped;
     }
+#if ICO_DIAG179
+    if (cfg->set == RD_BENCH_SET_ONE && s_run.nVariants < 2 &&
+        rd_bench_one_switch() != RD_BENCH_S_NONE) {
+        /* the test build: the step's switch does not apply on this frame
+           (its detection, the variants' plan, alone): no replay */
+        out->stopped = RD_BENCH_FAILED;
+        return out->stopped;
+    }
+    if (cfg->d179PicOnly) {
+        s_run.nBlocks = 0; /* the picture check alone: no timed block (diag179_plan.h) */
+    }
+#endif
     /* the records before the bench are the game's */
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}

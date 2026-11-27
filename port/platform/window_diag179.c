@@ -8,6 +8,7 @@
 
 #if ICO_DIAG179
 #include <SDL3/SDL.h>
+#include <signal.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,8 @@
 #include "diag179_plan.h"
 #include "diag_host.h"
 #include "dump_zip.h"
-#include "font.h" /* port/ui: the screens' words */
+#include "font.h"     /* port/ui: the screens' words */
+#include "gpu_hang.h" /* ICO_GPU_HANG_MIN_S: the hang watch's least limit */
 #include "host_config.h"
 #include "host_fs.h"
 #include "rd.h"
@@ -63,17 +65,19 @@ static int s_ready; /* ICO_D179_J_* kept bits */
 static uint32_t s_hallChecked;
 static RdBenchKept s_kept[ICO_D179_FRAMES];
 static int s_nKept, s_keptLoaded;
-static int s_curStep = -1;           /* the bench step running (the summary's) */
-static int s_journeyStep = -1;       /* the journey running in this start */
-static int s_journeyStage = INT_MIN; /* no stage seen yet */
-static int s_journeyPlay;            /* that journey keeps nothing (the frames are kept already) */
+static RdBenchKept *s_runKept = s_kept; /* the frames of the bench run in flight */
+static int s_runN, s_picOnly;           /* their count; 1: the picture check alone */
+static int s_curStep = -1;              /* the bench step running (the summary's) */
+static int s_journeyStep = -1;          /* the journey running in this start */
+static int s_journeyStage = INT_MIN;    /* no stage seen yet */
+static int s_journeyPlay; /* that journey keeps nothing (the frames are kept already) */
 /* the screen's words (two buffers, the present reads one) */
 static char s_line[2][3][200];
 static volatile int s_lineAt;
 static RdOverlayFn s_prevOverlay;
 static void *s_prevOverlayUser;
 /* taps and the background (SDL's event watch: any thread) */
-static volatile int s_taps, s_inBench, s_bgNow;
+static volatile int s_taps, s_inBench, s_bgNow, s_benchTaps;
 static double s_skipAskMs = -1e9;
 static int s_tapsSeen;
 static char s_reopenWords[200];
@@ -195,6 +199,9 @@ static void crumb_words(char *out, size_t cap);
 #define D179_RESTART_AFTER_MS 3000.0
 #define D179_RESTART_WAIT_MS 10000u
 static int s_restartTried;
+#if ICO_DIAG179_DRYLOSS
+static double s_dryHangMs; /* the dry run's hang armed at */
+#endif
 static void share_zip(void);
 
 /* The app started again by itself (host_android.h ico_android_diag_restart),
@@ -209,6 +216,16 @@ static int self_restart(const char *why)
                 "window: diag179: not started again by itself (%s): %d starts already, "
                 "the most\n",
                 why, s_p.starts);
+        if (ico_d179_may_reopen(&s_p)) {
+            /* the app's own starts used up, starts by hand left: the
+               player opens it again (the screen says so) */
+            s_p.restartAsked = 0;
+            save();
+            snprintf(s_reopenWords, sizeof(s_reopenWords),
+                     "The test cannot start the app again by itself any more. Open it again "
+                     "from the home screen to go on.");
+            return 0;
+        }
         /* the last start the test may make: the run ends here, its answers
            written and zipped now (the loss box may follow; no further start
            is needed to show them) */
@@ -251,6 +268,20 @@ void window_diag179_device_lost(void)
     /* the step in flight (a journey, a part's start, a live configuration,
        or a step the bench did not see end) is the loss's */
     const int step = s_p.inflight;
+#if ICO_DIAG179_DRYLOSS
+    if (step >= 0 && step < s_p.nSteps && ico_d179_steps(NULL)[step].sw == ICO_D179_SW_DRY_HANG) {
+        uint64_t began = 0, ended = 0;
+        const int read = rhi_vk_crumb_read(&began, &ended);
+        fprintf(stderr,
+                "window: diag179: dry run: dry_real_loss: the loss came %.1f s after the arm, %s; "
+                "the breadcrumbs' words %s began #%llu ended #%llu; the shader %s\n",
+                (now_ms() - s_dryHangMs) / 1000.0,
+                rhi_device_lost() ? "reported by the driver (the device lost)"
+                                  : "ended by the game's hang watch (the driver did not report it)",
+                read == 0 ? "readable after it:" : "not readable:", (unsigned long long)began,
+                (unsigned long long)ended, rhi_vk_dry_hang_fired() ? "recorded" : "never recorded");
+    }
+#endif
     if (step >= 0 && step < s_p.nSteps && s_p.state[step] == ICO_D179_RUNNING) {
         char note[ICO_D179_NOTE * 3], cw[ICO_D179_NOTE * 2];
         crumb_words(cw, sizeof(cw));
@@ -369,9 +400,10 @@ void window_diag179_env(void)
     }
     /* the part's start-time settings (diag179_plan.c ico_d179_group_env) */
     const char *kv[16][2];
-    char ride[16];
+    char ride[16], room[16];
     snprintf(ride, sizeof(ride), "%d", ico_region_stage(41)); /* the ride in, this disc's */
-    const int n = ico_d179_group_env(&s_p, s_group, s_lean, ride, kv, 16);
+    snprintf(room, sizeof(room), "%d", ico_region_stage(3));  /* the first room */
+    const int n = ico_d179_group_env(&s_p, s_group, s_lean, ride, room, kv, 16);
     for (int i = 0; i < n; i++) {
         if (kv[i][1] != NULL) {
             env_set(kv[i][0], kv[i][1]);
@@ -472,6 +504,8 @@ static bool SDLCALL watch(void *user, SDL_Event *e)
     if (e->type == SDL_EVENT_FINGER_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         if (!s_inBench) {
             s_taps++;
+        } else {
+            s_benchTaps++; /* the first skips the step (the bench's), two end the test */
         }
     } else if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
                e->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
@@ -522,6 +556,11 @@ void window_diag179_start(void)
             st[i] = ico_region_stage(pal[i]);
         }
         ico_d179_pick_init(&s_pick, st, r->stage_title);
+        /* what the run kept already: kept no second time, and the ready
+           bits the journey's presses read (the room's pause) */
+        ico_d179_pick_mark_kept(&s_pick, &s_p);
+        s_ready |= (ico_d179_slot_kept(&s_p, 0) ? ICO_D179_J_TITLE_KEPT : 0) |
+                   (ico_d179_slot_kept(&s_p, ICO_D179_PICK_STAGES - 1) ? ICO_D179_J_ROOM_KEPT : 0);
     }
     ico_d179_dir_init(&s_dr, s_group);
     /* the game's pad is the build's own from here: a stray touch starts
@@ -572,7 +611,8 @@ void window_diag179_start(void)
                      est / 60000.0);
             snprintf(c, sizeof(c),
                      "The screen may go black or the app may close: it starts again by itself, "
-                     "or open it again and it goes on (at most %d times).",
+                     "or open it again and it goes on (by hand at most %d times, and once more "
+                     "for the last screen).",
                      ICO_D179_RESTARTS);
             say("A test build made for one bug report. It is not the game.", b, c);
         } else {
@@ -762,11 +802,11 @@ static void load_kept(void)
 /* the kept frame of a bench frame's place (1-based), -1 none */
 static int frame_of(int place)
 {
-    if (place < 1 || place > s_nKept) {
+    if (place < 1 || place > s_runN) {
         return -1;
     }
     for (int i = 0; i < s_p.nFrames; i++) {
-        if (s_p.frame[i].number == s_kept[place - 1].number) {
+        if (s_p.frame[i].number == s_runKept[place - 1].number) {
             return i;
         }
     }
@@ -802,9 +842,14 @@ static void summary(void *user, const RdBenchFrameSum *fs)
     if (st->sw == ICO_D179_SW_NONE && fi >= 0 && s_group >= 0) {
         /* the group's baseline on this frame (the forms across starts) */
         s_p.frame[fi].baseHash[s_group] = fs->picRan ? fs->refHash : 0;
-        s_p.frame[fi].baseMs[s_group] = (float)fs->res[0].pic.median;
+        if (!s_picOnly) {
+            s_p.frame[fi].baseMs[s_group] = (float)fs->res[0].pic.median;
+        }
     }
     s_applies += fs->nVariants > 1;
+    if (s_picOnly) {
+        return; /* the picture check alone: its differences count, no timing kept */
+    }
     IcoD179Res r;
     rd_bench_d179_res(fs, s_curStep, fi, &r); /* rd_bench_run.h */
     if (s_nPend < (int)(sizeof(s_pend) / sizeof(s_pend[0]))) {
@@ -865,7 +910,15 @@ static void run_bench_step(int step)
             return;
         }
     }
-    if (rd_bench_one_set(cmp ? ICO_D179_SW_COMPACT : st->sw, st->exact, st->words) != 0) {
+#if ICO_DIAG179_DRYLOSS
+    const int dry = st->sw >= ICO_D179_SW_DRY_FAKE && st->sw <= ICO_D179_SW_DRY_KILL ? st->sw : 0;
+#else
+    const int dry = 0;
+#endif
+    if (rd_bench_one_set(dry   ? ICO_D179_SW_NONE
+                         : cmp ? ICO_D179_SW_COMPACT
+                               : st->sw,
+                         st->exact, st->words) != 0) {
         ico_d179_end(&s_p, step, ICO_D179_NA, "not run: this build has no such switch", 0.0, 0);
         save();
         return;
@@ -881,20 +934,39 @@ static void run_bench_step(int step)
     WindowBenchDiag d;
     memset(&d, 0, sizeof(d));
     d.where = st->id;
-    d.frameBudgetMs = budget * 0.55;
-    d.picBudgetMs = budget * 0.45;
-    d.picRounds = st->exact ? 24 : 0;
+    /* sized by the samples, not by a budget to fill (diag179_plan.h, the
+       sizing): K timed replays a block, the picture rounds of an exact
+       step; the bound's share a frame is the ceiling alone */
+    d.frameBudgetMs = 0.0;
+    d.k = ICO_D179_BENCH_K;
+    d.picBudgetMs = 1.0e12;
+    d.picRounds = st->exact ? ICO_D179_PIC_ROUNDS : 0;
     d.capMs = budget * s_nKept * 2.0 + 30000.0;
     d.overlay = bench_overlay;
+    /* the timed frames (the boat, the hall of 43, the first room) and, for
+       an exact step, the others for their picture check alone */
+    int kinds[ICO_D179_FRAMES], timedIx[ICO_D179_FRAMES], picIx[ICO_D179_FRAMES], nt = 0, np = 0;
+    for (int i = 0; i < s_nKept; i++) {
+        kinds[i] = s_kept[i].kind;
+    }
+    ico_d179_split_frames(kinds, s_nKept, st->exact, timedIx, &nt, picIx, &np);
+    RdBenchKept timedK[ICO_D179_FRAMES], picK[ICO_D179_FRAMES];
+    for (int i = 0; i < nt; i++) {
+        timedK[i] = s_kept[timedIx[i]];
+    }
+    for (int i = 0; i < np; i++) {
+        picK[i] = s_kept[picIx[i]];
+    }
     RdBenchRunOut out;
     int ran = 0;
     s_curStep = step;
     s_applies = 0;
     rd_bench_run_summary_set(summary, NULL);
+    s_benchTaps = 0;
     s_inBench = 1;
     /* the breadcrumbs in a risky step's run with them alone (its first run
        without them: their barriers would hide a race; diag179_plan.h) */
-    const int armedRun = st->risky && s_p.armed[step]; /* a bench or compaction step */
+    const int armedRun = (st->risky && s_p.armed[step]) || dry; /* the dry run's: armed */
     const int crumbs = armedRun ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
     s_nPend = 0;
@@ -909,7 +981,48 @@ static void run_bench_step(int step)
     const double whyLeft = ico_d179_why_left_ms(&s_p);
     rd_bench_d179_why_cap(whyLeft > 0.0 ? whyLeft : 1.0);
     (void)rd_bench_d179_why_spent();
-    const int stop = window_bench_diag_run(s_kept, s_nKept, &d, &out, &ran);
+#if ICO_DIAG179_DRYLOSS
+    if (dry == ICO_D179_SW_DRY_FAKE) {
+        rd_bench_d179_dry_fake(4); /* the 4th replay: real passes before it */
+        fprintf(stderr, "window: diag179: dry run: dry_fake_loss: the loss fake fires at the "
+                        "4th replay\n");
+    } else if (dry == ICO_D179_SW_DRY_HANG) {
+        const int armedHang = rhi_vk_dry_hang_arm();
+        s_dryHangMs = now_ms();
+        fprintf(stderr,
+                "window: diag179: dry run: dry_real_loss: the graphics program that never ends "
+                "%s; the GPU's watchdog or the game's hang watch (%.0f s at least) ends it\n",
+                armedHang > 0 ? "armed for the next pass" : "not offered here",
+                (double)ICO_GPU_HANG_MIN_S);
+    } else if (dry == ICO_D179_SW_DRY_KILL) {
+        fprintf(stderr, "window: diag179: dry run: dry_kill: the process ends itself now, no "
+                        "handler (the next start finds the step running)\n");
+        ico_host_log_flush();
+        (void)raise(SIGKILL);
+    }
+#endif
+    s_runKept = timedK;
+    s_runN = nt;
+    s_picOnly = 0;
+    int stop = window_bench_diag_run(timedK, nt, &d, &out, &ran);
+    if (np > 0 && (stop == RD_BENCH_DONE || stop == RD_BENCH_CAPPED)) {
+        /* the other frames' picture check, no timing (their numbers not kept) */
+        RdBenchRunOut more;
+        int moreRan = 0;
+        d.picOnly = 1;
+        s_runKept = picK;
+        s_runN = np;
+        s_picOnly = 1;
+        const int stop2 = window_bench_diag_run(picK, np, &d, &more, &moreRan);
+        s_picOnly = 0;
+        out.picCompared += more.picCompared;
+        out.picDiffering += more.picDiffering;
+        out.variants = out.variants > more.variants ? out.variants : more.variants;
+        ran += moreRan;
+        stop = stop2 == RD_BENCH_DONE ? stop : stop2;
+    }
+    s_runKept = s_kept;
+    s_runN = s_nKept;
     const double whyMs = rd_bench_d179_why_spent();
     rd_bench_d179_why_cap(0.0);
     s_p.whyMs += whyMs;
@@ -1053,10 +1166,27 @@ static void run_bench_step(int step)
                  whyLeft / 1000.0,
                  whyMs + 1000.0 >= whyLeft ? " (the reserve spent: the why cut short)" : "");
     }
+#if ICO_DIAG179_DRYLOSS
+    if (dry) {
+        fprintf(stderr, "window: diag179: dry run: %s: the bench ended %s: %s\n", st->id,
+                ico_d179_state_word(state), note);
+    }
+#endif
     const int kept = ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
             ico_d179_state_word(kept), s_p.note[step], ms / 1000.0);
     save();
+    if (s_benchTaps >= 2 && state != ICO_D179_LOST) {
+        /* two taps during the step: the first stopped it, the second ends
+           the test, as two taps do between steps */
+        ico_d179_skip_rest(&s_p, "not run: the player ended the test");
+        s_p.skipped = 1;
+        save();
+        s_phase = PH_END;
+        s_phaseMs = now_ms();
+        fprintf(stderr, "window: diag179: ended by the player (two taps during a step)\n");
+    }
+    s_benchTaps = 0;
     if (state == ICO_D179_LOST) {
         s_deviceGone = stop == RD_BENCH_LOST; /* no step is picked on a lost device */
         /* the process survived the loss: the answer is on the disc, the
@@ -1249,6 +1379,7 @@ static void director_pump(void)
     o.ready = s_ready;
     o.roomPics = s_roomPics;
     o.nFrames = s_p.nFrames;
+    o.scenesKept = ico_d179_scenes_kept(&s_p);
     o.background = s_bgNow;
     o.cmpOff = rd_bench_cmp_state() == 1;
     o.deviceGone = s_deviceGone || rhi_device_lost();
@@ -1624,7 +1755,9 @@ void window_diag179_pump(void)
         director_pump();
         return;
     case PH_REOPEN:
-        say(s_reopenWords, "The app starts again by itself in a moment.",
+        say(s_reopenWords,
+            ico_d179_may_restart(&s_p) ? "The app starts again by itself in a moment."
+                                       : "Open it again by hand: it cannot start itself any more.",
             "If it only closes, open it again from the home screen.");
         if (!s_restartTried && t - s_phaseMs >= D179_RESTART_AFTER_MS) {
             s_restartTried = 1;

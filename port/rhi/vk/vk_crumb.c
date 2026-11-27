@@ -87,6 +87,9 @@ static bool make(void)
 
 void vkr_crumb_free(void)
 {
+#if ICO_DIAG179_DRYLOSS
+    vkr_dry_free();
+#endif
     if (s_buf != VK_NULL_HANDLE && s_dev != VK_NULL_HANDLE && s_dev == g_vkr.device) {
         if (s_map) {
             vkUnmapMemory(s_dev, s_mem);
@@ -131,6 +134,11 @@ int rhi_vk_crumb_read(uint64_t *began, uint64_t *ended)
 
 void vkr_crumb_pass(VkrCmdList *c, int end)
 {
+#if ICO_DIAG179_DRYLOSS
+    if (!end) {
+        vkr_dry_pass(c); /* the dry run's hang, when armed (outside the pass) */
+    }
+#endif
     /* ICO_D179_CRUMBS_START=1 (the test build's part whose start-up tests are
        its risky step): armed from the device's first pass, the buffer made
        then (a resource, not a command: allowed while recording) */

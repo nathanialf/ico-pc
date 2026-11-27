@@ -1753,7 +1753,9 @@ on a screen with one file to attach. It is never a release.
   Back, at most 3 times, the moves at most 12. Where the menu cannot start the new game (or no
   ride in comes in 5 minutes), the next start, once a run, enters the opening at the ride in
   itself for every part (`ICO_START_STAGE`, the developer start, `debug.c`
-  `debug_TryToGetStartStage`; the start-up tests run before any stage, so part 4's reproduction is
+  `debug_TryToGetStartStage`; not the end screen's start, which starts no game; a journey keeps
+  the opening's frames until those from the ride in to the first room are all kept,
+  `ico_d179_scenes_kept`, and plays alone only then; the start-up tests run before any stage, so part 4's reproduction is
   the same; Main switches to that stage in place of stage 1, `debug.c` 990-1010), the still
   screen then the pause; the results say so. The other ways in were weighed: the attract runs in
   stage 1 (the title's own layouts, `window_scene.h`), not in the opening's stages; Skip the
@@ -1785,6 +1787,34 @@ on a screen with one file to attach. It is never a release.
   and live steps left are skipped. The graphics preparation of every start still to come (one a
   part left: the last start's own, measured, else 4 minutes), the journeys and the why's
   reserve are outside it and counted in the first screen's estimate.
+- **The owner's dry run.** `ICO_PKG_VARIANT=diag179-dry` (Gradle `-PicoDiag179Dry=true`, CMake
+  `ICO_DIAG179_DRYLOSS`, only with `ICO_DIAG179`) builds the same test build with three more
+  risky steps in part 1, after its safe steps: `dry_fake_loss` (the backend's own loss fake,
+  `rhi__test_lost_fake`, at the 4th replay of a baseline step, the breadcrumbs armed: the
+  window's loss handler, the progress mark, the breadcrumbs' words of real passes, the
+  self-restart and the resume), `dry_real_loss` (a genuine loss: `vk_dry.c` dispatches at the
+  next pass's begin a compute shader that loops while a word of its own zero-filled buffer is 0;
+  the GPU's own watchdog, a few seconds in the kernel drivers, resets it and the driver reports
+  the device lost, and where it does not, the game's GPU hang watch, at least 2 s, ends the run
+  through its hang path, so the phone is never held; the line `window: diag179: dry run:
+  dry_real_loss: the loss came ...` says which and whether the breadcrumbs' words were readable
+  after it) and `dry_kill` (the process ends itself, SIGKILL, mid-step: the reopen by hand and
+  the "lost, never run again" mark of a dead process). Each is never run again; the results'
+  `(dry run) the loss recovery:` lines name them. The reporter's package holds none of it
+  (`check_rc_text.py --dry absent`; the dry package `--dry present`), and the dry package writes
+  no install mark.
+- **The sizing.** A step is sized by the samples its answer needs, not by a time budget
+  (`diag179_plan.h`, the sizing; the 15 minutes are a ceiling only): on the three frames that
+  matter (the boat, the hall of stage 43, the first room) each variant once untimed, the base's
+  picture time, then base, variant, base, each 1 warm-up and 3 timed, and for an exact step 4
+  picture rounds; on the other kept frames an exact step's picture rounds alone
+  (`d179PicOnly`, no timed block); a frame where the switch does not apply costs no replay.
+  A part after the opening's boots at the first room (`ICO_START_STAGE`; G4 at the title as the
+  release started), so the opening is played once; what is lost: the second part's pacing lines
+  through the opening's stages (the first room's are measured). The live phase holds 5
+  configurations 10 s each after a 2 s settle; the second round runs only for a configuration
+  whose two halves disagree (`ico_d179_live_second`). The estimate is `ico_d179_model_ms`, the
+  kept frames' own picture times once part 1 measured them, else the reporter's Mali-G52's.
 - **No wait without a bound.** What each pump does is decided by `ico_d179_dir_tick`
   (`diag179_plan.h`, the director) from what the game shows; `window_diag179.c` only does it.
   A step waits for a still screen (the title menu or the pause, held 2.5 s): at the title the
@@ -1807,7 +1837,8 @@ on a screen with one file to attach. It is never a release.
   one before as `start-<n>.log`; the logs are never left out), every start's exit record and
   system log before it, the newest loss and report captures, the bench's table, the
   differences' pictures and last the kept pictures that differed, under 24 MB, the pictures
-  left out first. A tap skips the step on screen; two taps end the test at once. The screen is
+  left out first. A tap skips the step on screen; two taps end the test at once, during a step too (the
+  first stops it, the second ends the test, `s_benchTaps`). The screen is
   kept on as in every build.
 - **The answers.** At the end `ico_d179_summary` writes `logs/diag179-results.txt` and the same
   lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the

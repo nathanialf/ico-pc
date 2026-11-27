@@ -20,6 +20,10 @@ their switch from here and check what they built with it:
                                             none (tools/package_android.sh:
                                             present in its diag179 variant
                                             alone)
+    check_rc_text.py --dry present|absent FILE...
+                                            the dry run's loss steps' marks
+                                            (DRY_MARKS): present in the
+                                            diag179-dry variant alone
     check_rc_text.py --selftest             this file's own cases, and the
                                             package scripts, CMakeLists.txt
                                             and app/build.gradle using it
@@ -45,6 +49,8 @@ import zipfile
 TEXT = "Share a bug report"
 BENCH_MARKS = ["window: bench: ", "bench: frame "]
 DIAG_MARKS = ["window: diag179: "]
+# the owner's dry-run variant's loss steps (ICO_DIAG179_DRYLOSS)
+DRY_MARKS = ["window: diag179: dry run: "]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -105,9 +111,10 @@ def check(expect, files):
     return 1 if bad else 0
 
 
-def check_diag(expect, files):
+def check_diag(expect, files, marks=None, what="issue 179's test build"):
     """issue 179's test build's marks in every file (present) or in none"""
-    keys = [m.encode("utf-8") for m in DIAG_MARKS]
+    marks = DIAG_MARKS if marks is None else marks
+    keys = [m.encode("utf-8") for m in marks]
     bad = 0
     for path in files:
         if not os.path.isfile(path):
@@ -117,15 +124,15 @@ def check_diag(expect, files):
         h = hits(path, False, keys)
         if expect == "absent" and h:
             for where in h:
-                print("check_rc_text: FAIL: %s holds issue 179's test build (%s) in a package "
-                      "that is not that variant" % (where, ", ".join('"%s"' % m for m in DIAG_MARKS)))
+                print("check_rc_text: FAIL: %s holds %s (%s) in a package "
+                      "that is not that variant" % (where, what, ", ".join('"%s"' % m for m in marks)))
             bad += 1
         elif expect == "present" and not h:
-            print("check_rc_text: FAIL: %s lacks issue 179's test build's marks: the variant "
-                  "without ICO_DIAG179" % path)
+            print("check_rc_text: FAIL: %s lacks %s's marks: the variant without its switch"
+                  % (path, what))
             bad += 1
         else:
-            print("check_rc_text: %s: issue 179's test build %s" % (path, expect))
+            print("check_rc_text: %s: %s %s" % (path, what, expect))
     return 1 if bad else 0
 
 
@@ -354,6 +361,10 @@ def selftest():
     pa = read("tools/package_android.sh")
     ok("--diag" in pa and "ICO_PKG_VARIANT" in pa and 'diag_flag="-PicoDiag179=false"' in pa,
        "tools/package_android.sh checks the test build's marks and passes it off by default")
+    ok("--dry" in pa and 'dry_flag="-PicoDiag179Dry=false"' in pa,
+       "tools/package_android.sh checks the dry run's marks and passes it off by default")
+    ok("findProperty('icoDiag179Dry') ?: 'false'" in gr and "icoDiag179Dry && !icoDiag179" in gr,
+       "build.gradle: icoDiag179Dry false by default, refused without icoDiag179")
     for rel, pat in [("port/platform/window_bench.c", r"\bwindow_diag179_\w+\s*\("),
                      ("port/platform/window_switch.c", r"\bwindow_diag179_\w+\s*\("),
                      ("port/platform/window_diag179.c", r"\S"),
@@ -396,6 +407,8 @@ def main(argv):
         return check(argv[1], argv[2:])
     if len(argv) >= 3 and argv[0] == "--diag" and argv[1] in ("present", "absent"):
         return check_diag(argv[1], argv[2:])
+    if len(argv) >= 3 and argv[0] == "--dry" and argv[1] in ("present", "absent"):
+        return check_diag(argv[1], argv[2:], DRY_MARKS, "issue 179's dry run")
     print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
     return 2
 
