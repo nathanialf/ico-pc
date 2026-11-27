@@ -16,9 +16,11 @@
 # on the GPU, 0.9 x 1000 / G or more; the ahead order running with the
 # verdict on); the present call alone (the gate's input) under mailbox and
 # FIFO and cleared by a post behind it; a backend that cannot tell (not
-# known) or makes no wait (not counted)
+# known) or makes no wait (not counted); and the gap in numbers
+# (rd_overlap.h) at the hand-overs: every picture handed over while the one
+# before ran where two are on the GPU, none one at a time
 add_executable(rd_submit_order_test test/rd_submit_order_test.c rd_submit_thread.c
-                                    rd_submit_queue.c)
+                                    rd_submit_queue.c rd_overlap.c rd_overlap_live.c)
 target_include_directories(rd_submit_order_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                         "${CMAKE_SOURCE_DIR}/port/rhi")
 target_compile_options(rd_submit_order_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
 #include "rd_internal.h"
+#include "rd_why_fake.h"
 #include "rd_shape.h" /* the optional paths' draw shapes */
 #include "rd_mesh.h"
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
@@ -1396,6 +1397,9 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     bool own = false;
     for (int i = 0; i < np; i++) {
         keys[i] = dp[i].key;
+        if (rd__why_fake_key(&keys[i], streamBuf, streamOff)) {
+            dp[i].key = keys[i]; /* the why's planted state fault (rd_why_fake.h) */
+        }
         pipes[i] = rd__get_pipeline(&keys[i]);
         if (!pipes[i].id && recorded && !rd__pipeline_gathering()) {
             static bool logged; /* once a run */

@@ -120,7 +120,18 @@ read from this input (...)` while the others still run.
    candidate: `priced only`), a difference's why (each factor changed and its count, the
    condition named or not), a picture check not run and why, a saved difference's zip, and then
    the candidates summed over the frames (frames, how many with the time outside, pictures
-   differing of compared). A log without `window: bench:` lines says so.
+   differing of compared); and the live picture check's lines
+   ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check)): each picture kept in
+   play with what was in flight, each one's verdict against its quiet redraw, a difference's why,
+   and the check's end. A log without `window: bench:` lines says so.
+
+11. **The gap in numbers** ([RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers)), per log over
+   its blocks: the pictures and how their ends were seen (a blocked frame slot's wait, a counter
+   read, not seen), the pictures recorded and handed to the GPU while the picture before was
+   unfinished, the writes over an unfinished reader by kind (mesh ranges again, textures in
+   place, the VU record), and from such a write's submission to that picture's end the shortest
+   of the blocks' shortest and the range of their medians; blocks whose backend cannot read an
+   end are counted apart (`not known`). A log without the line says so.
 
 Long lists stop at 200 rows with a count of the rest.
 
@@ -221,6 +232,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `window: VU pre-pass: the record of <k> of <m> replays ended before the one before ended (its end stamped at the compute stage[, by <ms> ms on average where it did]; ...)` | `rd_perf_split.c` | the split section's records |
 | `window: shadow levels a picture (<t> timed replays, <n> with the levels; ...): SHADOW0 step <s> ms, tent <t> ms; SHADOW1 ...; SHADOW2 ...; all <ms> ms in <p> passes` | `rd_perf_split.c` | the split section's levels |
 | `window: stores a picture by target (<t> timed replays; ...): <class> [<target>] <colour>/<depth>, ... (<k> of <n>[ kept, more summed in the whole]; all <colour>/<depth> MB)` | `rd_perf_split.c` | the split section's stores |
+| `window: the gap in numbers (<n> pictures; ...blocked until it in <w>, by the first counter read that found it done in <r> ...not seen in <u>): recorded while the picture before was unfinished <a> (of them <q> not yet handed to the GPU), submitted while it was unfinished <s>[ (not known at <h> hand-overs, <k> records)]; written while ...: mesh ranges again <o> of <p> pictures (<ok> of <pk> KB), textures in place ..., the VU record <o> of <p>; from such a write's submission to that picture's end: shortest <ms> ms, median <ms> ms (<n> writes, <w> of them ...)` or `...: no such write ...`, `window: the gap in numbers: not known (<n> pictures; ...)` | `rd_overlap.c` | the gap section |
 | `window: per second (...): <stage>: <G>/<tris>/<red>/<pres>/<longest> ... \| <stage>: ...` | [pictures a second](PLATFORM_DIAGNOSTICS.md#pictures-a-second) | the seconds (`-` none, `k` thousands) |
 | `window: stall: a present of <ms> ms ...`, `window: stall: <piece> <w>x<h> <ms> ms against the block's median <ms> ms ...` | `window_stall.c` | the stalls |
 | `window: stalls by what coincided: <n> in the block, <n> of them hangs ... by class: <class> <n>, ...; ...` | `stall_coincide.c` | the classes |
@@ -240,6 +252,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `window: bench: starts <where>: <n> frames ...`, `window: bench: ended (<how>) after <s> s: <f> of <n> frames, <v> of <m> variants with a timed replay, <c> pictures compared and <d> differing, <k> differences saved ...` | `window_bench.c` | the bench section's runs |
 | `window: bench: frame <f> of <n>: <kind> (frame <number>, ...` | `bench_plan.c` | the bench section's frames |
 | `window: bench: frame <f> \| <name> \| candidate: picture <m> ms against the baseline's <b> ms (its quartiles <q1>-<q3>; <d> ms: outside them, every round the same sign \| inside them), GPU ... \| pictures compared <n>, differing <k>[ (first at repeat <i>, box <x0>,<y0>-<x1>,<y1>, <p> pixels; most <p> pixels)]`, `... \| baseline \| the baseline against itself: compared <n>, differing <k>`, `window: bench: frame <f> \| <name> \| why (which condition, <k> differing of <n> as it ran): with <factor>: <k> of <r> differ; ...; the condition: <factor> ...`, `window: bench: frame <f>: the picture check not run: <why>`, `window: bench: frame <f> \| <name> \| the first difference saved in <zip> ...` | `bench_pic.c`, `window_bench.c` | the bench section's candidates and pictures |
+| `window: bench: live check: kept picture <i> of at most <n>: frame <f> (stage <s>, replay <r>), <w>x<h>, ...; in flight: <words>`, `window: bench: live <i> of <n>: frame <f> ([stage <s>, ]replay <r>, <w>x<h>): <verdict>; in flight: <words>`, `window: bench: live <i> \| why (which condition gives the live picture, <r> rounds each): ...`, `window: bench: live check: <how>: <c> of <n> compared (<s> the same, <d> differing), <x> not compared, <k> differences saved` | `window_live.c`, `bench_live.c`, `rd_bench_live.c` | the bench section's live picture check |
 | `pictures.txt`: `# columns: <names>`, a row a line, `# end: ...` | [the per-picture table](#the-per-picture-table) (`pic_log.c`) | the pictures section |
 
 ## The test

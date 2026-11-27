@@ -846,8 +846,9 @@ endif()
 # program only with ICO_RC_TOOLS on Android, and into rd_replay_tool): the
 # picks of the opening's and the new game's scenes' frames, the schedule, the
 # statistics, the picture check's hash, box and tally, the lines and the CSV,
-# over made-up records, samples and pictures; tested in every build
-add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_pic.c)
+# the live picture check's spacing and lines (bench_live.c), over made-up
+# records, samples and pictures; tested in every build
+add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_pic.c bench_live.c)
 target_compile_options(bench_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(bench_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(UNIX)

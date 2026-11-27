@@ -732,8 +732,11 @@ void rd__wait_frame(void)
     } else {
         rd__thread_phase(RD_READ_FENCE);
         rd__submit_drain(); /* the last replay's submit, before its slot's fence (rd_submit.h) */
+        const double w0 = rd__now_ms();
         rhi_wait_frame();
+        rd__overlap_waited(w0); /* the gap in numbers (rd_overlap.h) */
     }
+    rd__overlap_recording();
     rd__vu_skin_harvest(); /* a skin check its fence let go */
     rd__thread_phase(RD_READ_UPLOAD);
     s_bindEpoch++;

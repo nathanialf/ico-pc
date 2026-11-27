@@ -436,6 +436,17 @@
  *                         candidates, rd_bench.h rd_bench_candidates) and
  *                         the picture check (bench_pic.h), each variant's
  *                         first difference written into DIR as two PNGs
+ *   --live-check DIR      after the picture is written, the live picture
+ *                         check over the frame (rd_bench_live.h
+ *                         rd_bench_live_tool): the frame posted six times
+ *                         back to back as play posts them, the live
+ *                         picture (rd_live_pic.h: DISPLAY copied in its
+ *                         present's list, read at its slot's recycle) taken
+ *                         and compared with the frame's quiet redraws; a
+ *                         difference's two pictures written into DIR as
+ *                         live-f1-quiet.png and -live.png; needs --present
+ *                         and the Vulkan backend, not --interp; give
+ *                         --render-thread on for play's threads
  *   --time N              after the picture is written, the frame replayed
  *                         N more times (with --interp the presenter's frame
  *                         built again before each, rd__interp_frame: the
@@ -618,7 +629,8 @@
 #include "rd_upscale.h"
 #include "rd_upscale_capture.h" /* --fsr3-dump */
 #include "rd_velocity.h"
-#include "rd_bench_run.h" /* --bench: the rc bench over the frame */
+#include "rd_bench_run.h"  /* --bench: the rc bench over the frame */
+#include "rd_bench_live.h" /* --live-check: the live picture check over the frame */
 #include "rd_mesh.h"
 #include "rd_vis.h"
 #include "rd_vu_rec_early.h" /* ICO_RD_EARLY_PREPARE=1 */
@@ -2259,7 +2271,8 @@ int main(int argc, char **argv)
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
-                "[--time N] [--bench K] [--bench-candidates DIR] [--keys] [--game-selftests] "
+                "[--time N] [--bench K] [--bench-candidates DIR] [--live-check DIR] [--keys] "
+                "[--game-selftests] "
                 "[--pass-dump DIR] "
                 "[--velocity] [--velocity-dump PNG] "
                 "[--prev DUMP]... [--no-half] [--interp T PREV [--interp-any] [--no-reproject] "
@@ -2286,6 +2299,7 @@ int main(int argc, char **argv)
     int timeN = 0;                   /* --time N */
     int benchK = 0;                  /* --bench K */
     const char *benchPics = NULL;    /* --bench-candidates DIR */
+    const char *liveDir = NULL;      /* --live-check DIR */
     int gpuRepeat = 1;               /* --gpu-repeat K */
     bool occlusion = false;          /* --occlusion */
     const char *occlusionOut = NULL; /* --occlusion-out FILE */
@@ -2547,6 +2561,8 @@ int main(int argc, char **argv)
             }
         } else if (strcmp(argv[i], "--bench-candidates") == 0 && i + 1 < argc) {
             benchPics = argv[++i];
+        } else if (strcmp(argv[i], "--live-check") == 0 && i + 1 < argc) {
+            liveDir = argv[++i];
         } else if (strcmp(argv[i], "--no-aa1") == 0) {
             noAa1 = true;
         } else if (strcmp(argv[i], "--velocity") == 0) {
@@ -4031,6 +4047,10 @@ int main(int argc, char **argv)
     if (rc == 0 && benchK > 0 &&
         (interpPrev || rd_bench_tool(&f, benchK, pw != 0, benchPics, dump) != 0)) {
         rc = 1; /* the rc bench (rd_bench_run.h); not over an --interp frame */
+    }
+    if (rc == 0 && liveDir &&
+        (interpPrev || pw == 0 || rd_bench_live_tool(&f, liveDir, dump) != 0)) {
+        rc = 1; /* the live picture check (rd_bench_live.h); not over an --interp frame */
     }
     if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
         rc = 1;

@@ -25,6 +25,7 @@
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
 #include "rd_upload_late.h"
+#include "rd_why_fake.h"
 #include "shader_consts.h"
 #include "texpack.h"
 
@@ -561,6 +562,8 @@ void rd__upload_dirty_textures(void)
         const uint32_t bpp = rd__tex_device_bytes(t);
         const uint32_t dw = rd__tex_device_w(t), dh = rd__tex_device_h(t);
         int whole = levels > 1;
+        /* written in place: an image earlier pictures sample (rd_overlap.h) */
+        const bool inPlace = t->rhi.id != 0;
         if (!t->rhi.id) {
             t->rhi = rhi_create_texture(&(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
                                                           RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
@@ -617,6 +620,9 @@ void rd__upload_dirty_textures(void)
         rd__transition(rd__replay_cl(), t->rhi, &t->state, RHI_STATE_COPY_DST);
         rhi_cmd_copy_buffer_to_texture(rd__replay_cl(), g_rd.ring[rd__ring_slot()], off, pitch,
                                        t->rhi, 0, (RhiRect){(int32_t)rx, (int32_t)ry, rw, rh});
+        if (inPlace) {
+            rd__overlap_write(RD_OV_TEX, (uint64_t)pitch * rh);
+        }
         /* the alpha of every texel the device now holds: level 0 whole (the
          * texels outside the rectangle are the earlier uploads'), padding
          * included, and every further level as uploadMips copies it */
@@ -797,11 +803,17 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 continue;
             }
             RdMeshRec *m = rd__mesh_rec(c->u[0]);
+            if (m && rd__why_fake_reupload(m) && m->replaySeen != g_rd.replayCounter) {
+                m->gpuDirty = 1; /* the why's planted fault: uploaded at every replay */
+            }
             if (!m || !m->vu || m->transient || (m->gpuChunk && !m->gpuDirty) ||
                 m->replaySeen == g_rd.replayCounter) {
                 continue;
             }
             m->replaySeen = g_rd.replayCounter;
+            /* a range the arena held before (rewritten: earlier pictures can
+               still draw it; the gap in numbers, rd_overlap.h) */
+            const bool again = m->gpuChunk != 0;
             /* the stream, then its mark bytes (vu_common.hlsli
              * vu_kick_marks), then the indices */
             const uint64_t vb = (uint64_t)m->vertexCount * m->qwPerVertex * 16;
@@ -824,6 +836,7 @@ void rd__upload_meshes(const RdFrame *f, int keep)
             }
             if (vb) {
                 memcpy(g_rd.ringMap[rd__ring_slot()] + off, m->stream, vb);
+                rd__why_fake_corrupt(m, g_rd.ringMap[rd__ring_slot()] + off, vb);
             }
             rd__mesh_write_marks(m, g_rd.ringMap[rd__ring_slot()] + off + vb);
             if (ib) {
@@ -835,6 +848,13 @@ void rd__upload_meshes(const RdFrame *f, int keep)
             m->gpuDirty = 0;
             g_rdPerf.meshUploads++;
             g_rdPerf.meshUploadBytes += sb + ib;
+            if (again) {
+                rd__overlap_write(RD_OV_MESH, span);
+            }
+            if (g_rdWin.first) {
+                /* the why steps' replays: the range's bytes in the ring (rd_why_fake.h) */
+                rd__why_note_upload(c->u[0], rd__ring_slot(), off, span);
+            }
         }
     }
 }

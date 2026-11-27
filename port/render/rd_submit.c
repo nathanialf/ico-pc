@@ -2,6 +2,7 @@
 #include "rd_submit.h"
 
 #include "rd_internal.h"
+#include "rd_live_pic.h"
 #include "rd_passring.h"
 #include "rd_submit_thread.h"
 
@@ -137,6 +138,10 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
     }
     if (present) {
         const RdTargetRec *dt = rd__target_rec(RD_TARGET_DISPLAY + 1);
+        if (split) {
+            rd__live_pic_record(
+                pl); /* the live picture check's copy, armed alone (rd_live_pic.h) */
+        }
         rd__perf_stamp(pl, RD_PERF_TS_PRESENT_BEGIN);
         rhi_cmd_checkpoint(pl,
                            rd__passring_push(RD_PASSK_PRESENT, RD_TARGET_DISPLAY + 1,
@@ -173,7 +178,12 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
         memset(&lj, 0, sizeof(lj));
         lj.cl = cl.id;
         lj.cl2 = cl2.id;
+        /* the gap in numbers (rd_overlap.h): its note, the hand-over, its
+           last submission */
+        rd__overlap_take(&lj.ov);
+        rd__overlap_hand(&lj.ov);
         rd__submit_lists(&lj);
+        rd__overlap_kept(rhi_last_submitted());
     }
     g_rdPerf.submitMs = (t1 = rd__now_ms()) - t;
     t = t1;

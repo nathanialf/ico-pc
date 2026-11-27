@@ -46,6 +46,7 @@
 #include "rd_shadow_tile.h"
 #include "rd_no_volume.h"
 #include "rd_shot_late.h"
+#include "rd_live_pic.h"
 #include "rd_stencil_selftest.h"
 #include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_vis.h"
@@ -1554,6 +1555,7 @@ void rd__perf_collect_gpu(void)
     const uint32_t slot = rhi_frame_slot();
     if (g_rd.hasDevice) {
         rd__shot_late_collect(slot);    /* the state picture this slot copied (rd_shot_late.h) */
+        rd__live_pic_collect(slot);     /* the live picture check's (rd_live_pic.h) */
         rd__hold_collect(slot);         /* the paused scene's feedback readback (rd_hold.h) */
         rd__shadow_count_collect(slot); /* the shadow count's check (rd_shadow_count.h) */
     }

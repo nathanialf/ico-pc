@@ -285,13 +285,15 @@ def selftest():
             ok(seen != [], "%s names window_%s" % (rel, part))
             ok(outside == [], "%s: lines %s outside #if ICO_RC_TOOLS" % (rel, outside))
     rc_sources = ("window_capture.c", "capture_trigger.c", "window_bench.c", "bench_plan.c",
-                  "bench_pic.c", "rd_bench_run.c")
+                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
+                  "rd_bench_live.c", "rd_bench_why.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
            % (rel, bad))
     for name in ("window_capture.c", "window_bench.c", "bench_plan.c", "bench_pic.c",
-                 "rd_bench_run.c"):
+                 "rd_bench_run.c", "window_live.c", "bench_live.c", "rd_bench_live.c",
+                 "rd_bench_why.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     sample = ("#include \"a.h\"\n#if ICO_RC_TOOLS && defined(__ANDROID__)\nint f(void);\n"

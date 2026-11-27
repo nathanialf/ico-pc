@@ -6,6 +6,7 @@
 #include "rd_bench_run.h"
 
 #include "rd_bench.h"
+#include "rd_bench_why.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -334,10 +335,36 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
 
 /* each variant's line, said after the verdicts (picEmit) */
 static char s_why[ICO_BENCH_VARIANTS][1024];
+/* the why's steps 1 and 2 (rd_bench_why.h): where, and the draw's inputs;
+   at most WHY_STEPS_MAX variants a frame, each within its own budget (at
+   most RD_WHY_CEIL_MS; the whole bench's cap is not theirs: a why the cap
+   cut short gave the owner no answer) */
+#define WHY_STEPS_MAX 3
+static RdWhyResult s_steps[WHY_STEPS_MAX];
+static int s_stepsOf[WHY_STEPS_MAX], s_nSteps;
+
+/* the steps for variant v (A the baseline, B the variant: the baseline's
+   own difference with itself both) */
+static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
+{
+    if (s_nSteps >= WHY_STEPS_MAX || s_var[v].sw == RD_BENCH_S_FAKE) {
+        return 0; /* the tests' fake knocks a list out at every second application: no two
+                     runs of it alike */
+    }
+    char head[192];
+    snprintf(head, sizeof(head), "bench: frame %d | %.*s | ", s_run.frame,
+             (int)sizeof(s_var[v].name) - 1, s_var[v].name);
+    const RdWhyRun a = {&s_var[0], s_var[0].name};
+    const RdWhyRun bb = {&s_var[v], s_var[v].name};
+    const int i = s_nSteps++;
+    s_stepsOf[i] = v;
+    return rd_bench_why_steps(b, head, &a, &bb, false, RD_WHY_CEIL_MS, cb, &s_steps[i]);
+}
 
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
 {
     int stopped = 0;
+    s_nSteps = 0;
     for (int v = 0; v < ICO_BENCH_VARIANTS; v++) {
         s_why[v][0] = '\0';
     }
@@ -358,7 +385,8 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
                              s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared);
         for (int f = 1; f < s_run.nVariants && !stopped; f++) {
             const int sw = s_var[f].sw;
-            if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == s_var[v].sw) {
+            if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == RD_BENCH_S_WHY_FAKE ||
+                sw == s_var[v].sw) {
                 continue;
             }
             int diff = 0, n = 0;
@@ -395,6 +423,9 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
                     (size_t)snprintf(line + at, sizeof(s_why[0]) - at, "%swith %s: %d of %d differ",
                                      tried > 1 ? "; " : "", s_var[f].name, diff, n);
             }
+        }
+        if (!stopped) {
+            stopped = whySteps(b, v, cb); /* where, and the draw's inputs (rd_bench_why.h) */
         }
         if (at < sizeof(s_why[0])) {
             if (tried == 0) {
@@ -435,6 +466,14 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
         say(cb, line);
         if (s_why[v][0]) {
             say(cb, s_why[v]); /* the condition of its difference (whyPhase) */
+        }
+        for (int i = 0; i < s_nSteps; i++) {
+            if (s_stepsOf[i] == v && s_steps[i].where[0]) {
+                say(cb, s_steps[i].where); /* where it differs first (rd_bench_why.h) */
+            }
+            if (s_stepsOf[i] == v && s_steps[i].inputs[0]) {
+                say(cb, s_steps[i].inputs); /* that draw's inputs */
+            }
         }
         out->picCompared += s_tally[v].compared;
         out->picDiffering += s_tally[v].differing;
@@ -477,6 +516,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
+    s_nSteps = 0;
     s_run.nBlocks = ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every, s_run.block,
                                        ICO_BENCH_BLOCKS);
     out->variants = s_run.nVariants;

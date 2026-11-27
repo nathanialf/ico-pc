@@ -26,7 +26,9 @@ here.  The cases:
 The phone case's run before also carries the split lines in its last block
 (the VU pre-pass's end at the compute stage, the shadow levels by pass, the
 stores by target: section 9); check_split reads two blocks' lines directly
-(the weighting by timed replays, a block with none that ended before).
+(the weighting by timed replays, a block with none that ended before);
+check_gap reads three blocks' gap lines directly (section 11: two summed,
+one not known).
 
 Besides the exact comparison, each case names the facts it must hold (the
 path RAN, not a silent fallback), and no output may hold a section's
@@ -175,6 +177,99 @@ def check_split():
     return 0
 
 
+def check_gap():
+    """section 11 over three blocks: two with the gap in numbers summed (the shortest of the
+    blocks' shortest, the range of their medians), one a backend that cannot read an end"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    head = ("window: 100 presents, 0 movie presents and 100 game frames (100 frame numbers) in "
+            "10.0 s: 10.0 presented fps, 10.0 game fps; 600 vsyncs (60.0 Hz simulated)\n")
+
+    def gap(pics, wait, read, rec, sub, mesh, short, med, writes):
+        return ("window: the gap in numbers (%d pictures; the CPU's monotonic clock: each "
+                "picture's first submit call against the end of the picture before as the CPU "
+                "saw it, by the frame slot's wait that blocked until it in %d, by the first "
+                "counter read that found it done in %d (a bound: at most that read late), not "
+                "seen in 0): recorded while the picture before was unfinished %d (of them 1 not "
+                "yet handed to the GPU), submitted while it was unfinished %d; written while an "
+                "earlier picture that reads the same buffer was unfinished: mesh ranges again %d "
+                "of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU "
+                "record 0 of %d; from such a write's submission to that picture's end: shortest "
+                "%.2f ms, median %.2f ms (%d writes, %d of them against an end seen by a blocked "
+                "wait)\n" % (pics, wait, read, rec, sub, mesh, pics, short, med, writes, writes))
+    text = (head + gap(600, 590, 8, 598, 560, 12, 0.42, 3.10, 15) + head +
+            gap(400, 395, 5, 399, 380, 4, 1.20, 2.50, 7) + head +
+            "window: the gap in numbers: not known (300 pictures; the backend cannot read a "
+            "submission's end without waiting for it)\n")
+    out = report_read.section_gap([report_read.Log("gap.log", text)])
+    want = ["gap.log:",
+            "  not known in 1 blocks (300 pictures): the backend cannot read a submission's end "
+            "without waiting for it",
+            "  1000 pictures in 2 blocks; their ends seen by a blocked frame slot's wait 985, by a "
+            "counter read 13 (a bound), not seen 0",
+            "  recorded while the picture before was unfinished 997 (2 not yet handed over); "
+            "submitted while it was unfinished 940",
+            "  over an unfinished reader: mesh ranges again 16 of 60 pictures (960 of 2400 KB), "
+            "textures in place 6 of 8 (128 of 192 KB), the VU record 0 of 1000",
+            "  from such a write's submission to that picture's end: shortest 0.42 ms (of the "
+            "blocks' shortest), the blocks' medians 2.50-3.10 ms, 22 writes, 22 against an end "
+            "seen by a blocked wait"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_gap got  %r\n                 want %r" % (a, b))
+        print("report_read_test: section_gap %d lines, want %d" % (len(out) - 1, len(want)))
+        return 1
+    return 0
+
+
+def check_live():
+    """section 10's live picture check: a kept picture, its verdict (differing), its why and the
+    check's end"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: bench: live check: kept picture 1 of at most 4: frame 9001 (stage 43, replay "
+        "77), 2364x1080, read 2 pictures later (35.0 ms after its record); 3.10 ms on the render "
+        "thread copying it out, 41.0 ms on the game thread for the frame's 8000000 bytes; in "
+        "flight: the barrier scopes narrow\n"
+        "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
+        "most 150 s (a tap skips the rest)\n"
+        "window: bench: live check: 1 picture kept in play, each drawn again quietly (the threads "
+        "idle, the GPU drained) and compared with the picture as play drew it (the DISPLAY "
+        "target the present scales); at most 40 s\n"
+        "window: bench: live 1 of 1: frame 9001 (stage 43, replay 77, 2364x1080): differs from "
+        "its quiet redraw: box 100,200-116,216, 256 pixels; in flight: the barrier scopes "
+        "narrow\n"
+        "window: bench: live 1 | why (which condition gives the live picture, 3 rounds each): "
+        "posted right behind a picture still on the GPU: 0 of 3 the live picture; none of them "
+        "gives the live picture: the difference needs the live timing\n"
+        "window: bench: live check: done: 1 of 1 compared (0 the same, 1 differing), 0 not "
+        "compared, 1 differences saved\n")
+    out = report_read.section_bench([report_read.Log("live.log", text)])
+    want = [
+        "live.log:",
+        "  live check: kept picture 1 of 4: frame 9001 (stage 43, replay 77), 2364x1080; in "
+        "flight: the barrier scopes narrow",
+        "  run 1 at the pause (line 2): 0 frames",
+        "    live 1 of 1: frame 9001 (stage 43): differs from its quiet redraw: box "
+        "100,200-116,216, 256 pixels",
+        "      why (live 1, 3 rounds each): posted right behind a picture still on the GPU: 0 of 3 "
+        "the live picture; none of them gives the live picture: the difference needs the live "
+        "timing",
+        "  live check (done): 1 of 1 compared, 0 the same, 1 differing, 0 not compared, 1 "
+        "differences saved"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (live) got  %r\n                 want %r"
+                      % (a, b))
+        print("report_read_test: section_bench (live) %d lines, want %d" % (len(out) - 1,
+                                                                           len(want)))
+        return 1
+    return 0
+
+
 def check_bench():
     """section 10 over one run of two frames: the run's start and end, the frames, the baseline
     against itself, each candidate's time (outside or inside) and pictures, a saved difference,
@@ -260,7 +355,7 @@ def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = check_hands() + check_split() + check_bench()
+    bad = check_hands() + check_split() + check_bench() + check_gap() + check_live()
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

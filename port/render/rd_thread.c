@@ -234,8 +234,10 @@ static void slotAhead(void)
         /* as rd__submit_drain: the jobs of the slot rhi_wait_frame recycles */
         (void)rd_thread_submit_wait_slot((rhi_frame_slot() + 1u) % RHI_FRAMES_IN_FLIGHT);
     }
+    const double w0 = rd__now_ms();
     rhi_wait_frame();
-    rd__bind_epoch_next(); /* as rd__wait_frame's: the slot's bind groups anew */
+    rd__overlap_waited(w0); /* the gap in numbers (rd_overlap.h) */
+    rd__bind_epoch_next();  /* as rd__wait_frame's: the slot's bind groups anew */
     s_aheadSlot = (int)rhi_frame_slot();
     const double ms = rd__now_ms() - t0;
     t_aheadNs = (uint64_t)(ms * 1e6);

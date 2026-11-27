@@ -519,6 +519,7 @@ static void gpuHandOver(RdSubmitJob *j, bool mayWait)
     rd__sq_note_hand(&s_st.q, on, unknown, waited, waitMs);
     ico_mutex_unlock(s_st.m);
     j->onGpu = unknown ? 0u : (uint8_t)(on + 1u);
+    rd__overlap_hand(&j->ov); /* the gap in numbers (rd_overlap.h), just before the submits */
 }
 
 /* after a job's submits: its value the newest */
@@ -526,6 +527,7 @@ static void gpuHandKeep(void)
 {
     s_st.gpuPrev[1] = s_st.gpuPrev[0];
     s_st.gpuPrev[0] = rhi_last_submitted();
+    rd__overlap_kept(s_st.gpuPrev[0]);
 }
 
 /* the present call of a job, one at a time, alone and on a mailbox
@@ -1831,6 +1833,7 @@ bool rd__submit_defer(RhiCommandList cl, RhiCommandList cl2, bool present)
     t_job.gpuFirst = s_st.gpuFirst && rd__thread_original_job();
     t_job.replay = g_rdPerf.replay;
     t_job.desiredMs = g_rdPerf.desiredMs;
+    rd__overlap_take(&t_job.ov); /* its record's note (rd_overlap.h) */
     t_kept = true;
     return true;
 }

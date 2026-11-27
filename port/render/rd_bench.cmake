@@ -4,14 +4,19 @@
 #   rd_bench.c      the frame kept, loaded, classified and its variants set
 #                   (in ico_render: nothing calls it but the two below, so a
 #                   release program does not link it)
+#   rd_bench_why.c  the why's steps 1 and 2 (rd_bench_why.h): the first pass
+#                   and draw that differ, and the draw's inputs
+#   rd_bench_live.c the live picture check's quiet redraws (rd_bench_live.h),
+#                   with ../platform/bench_live.c, beside rd_bench_run.c
 #   rd_bench_run.c  the loop over one kept frame; with
 #                   ../platform/bench_plan.c in rd_replay_tool (--bench K)
 #                   here, and in the program with ICO_RC_TOOLS on Android
 #                   alone (the root CMakeLists.txt)
 target_sources(ico_render PRIVATE rd_bench.c)
 if(TARGET rd_replay_tool)
-    target_sources(rd_replay_tool PRIVATE rd_bench_run.c ../platform/bench_plan.c
-                                          ../platform/bench_pic.c)
+    target_sources(rd_replay_tool PRIVATE rd_bench_run.c rd_bench_live.c rd_bench_why.c
+                                          ../platform/bench_plan.c
+                                          ../platform/bench_pic.c ../platform/bench_live.c)
 endif()
 
 # rd_bench_test: the classes over a frame built by hand (no device): each
@@ -75,5 +80,51 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                     FIXTURES_REQUIRED rd_dump TIMEOUT 7200)
     if(_env)
         set_tests_properties(rd_bench_pic_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_live_pic_ab (test/rd_live_pic_ab.cmake): rd_replay_tool --render-thread
+# on --live-check on lavapipe over rd_pixel's dump and the fixtures of
+# test/fixtures/lists/bench_pic.txt: the live picture check (rd_live_pic.h,
+# rd_bench_live.h): the picture as play drew it, with the render and submit
+# threads on, the same bytes as its quiet redraw; the tests' fake
+# (ICO_RD_LIVE_FAKE=1) caught, boxed, saved, its why naming no condition.
+# No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/live_pic_ab")
+    add_test(NAME rd_live_pic_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     "-DDUMP=${CMAKE_CURRENT_BINARY_DIR}/rd_pixel_frame.rddump"
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/live_pic_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_live_pic_ab.cmake")
+    set_tests_properties(rd_live_pic_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                   FIXTURES_REQUIRED rd_dump TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_live_pic_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_why_ab (test/rd_why_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the first fixture of
+# test/fixtures/lists/bench_pic.txt with each planted fault of
+# rd_why_fake.h (ICO_RD_WHY_FAKE=upload, state, overlap): the why's steps
+# name the pass and the draw of the target mesh, and the corrupted upload,
+# the changed pipeline or the back-to-back condition.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/why_ab")
+    add_test(NAME rd_why_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/why_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_why_ab.cmake")
+    set_tests_properties(rd_why_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                              FIXTURES_REQUIRED rd_dump TIMEOUT 7200)
+    if(_env)
+        set_tests_properties(rd_why_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()

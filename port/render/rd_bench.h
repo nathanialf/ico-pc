@@ -141,6 +141,8 @@ enum {
     RD_BENCH_S_FAKE,       /* the tests' fake (ICO_RD_BENCH_FAKE=1): marked exact, the
                                first list with actions knocked out at every second
                                application, so the picture check must catch it */
+    RD_BENCH_S_WHY_FAKE,   /* the why steps' planted fault (the tests' ICO_RD_WHY_FAKE,
+                               rd_why_fake.h): marked exact, on in its run alone */
     RD_BENCH_S_COUNT
 };
 

@@ -581,6 +581,7 @@ rd_layout_gl 2.38
 rd_layout_mali 0.44
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.96
+rd_live_pic_ab 117.60  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 1.96
 rd_local_probe_kept 8.80
 rd_local_probe_off 4.25
 rd_local_probe_rule 0.01
@@ -655,6 +656,7 @@ rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-
 rd_occlusion_tool 15.26  # estimate: 7.8 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.96
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 72.96  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
+rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)
 rd_pace_gpu 0.02
 rd_pace_screen 0.27
 rd_pass_area_ab 737.50  # estimate: 375.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.96
@@ -1026,6 +1028,7 @@ rd_water_gl 14.19
 rd_water_mali 5.31
 rd_water_nodual 9.08
 rd_water_nodual_gl 13.37
+rd_why_ab 882.00  # estimate: 450 s local (LIVEPIC, never run: rd_bench_pic_ab's 150 s three times, one bench run a planted fault) x 1.96
 rdfix_check 0.10
 region_literals_check 14.70
 region_literals_selftest 0.17
