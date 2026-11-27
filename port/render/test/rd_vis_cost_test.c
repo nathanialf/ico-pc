@@ -1,0 +1,348 @@
+/* rd_vis_cost_test.c: the visibility test's early verdict and its render
+ * CPU line (port/render/rd_vis_cost.h; rd_vis.c rd__vis_test,
+ * rd__vis_test_skin, rd__vis_every_corner, rd__vis_corners), CPU only:
+ *
+ *   fixed     an orthographic block (h = (x, y, z, 1)) over a 512 x 448
+ *             frame: a box inside decided at its first corner of 8 (16
+ *             under code 36's w range), one 3 GS pixels past the left side
+ *             skipped (LEFT) after all 8, one straddling the left side kept
+ *             at the corner that first reaches inside; a skin inside the
+ *             frame decided at its first slot's first corner of 3 slots, one
+ *             wholly left skipped after all 24 corners, one with a bone not
+ *             finite kept (as before the early verdict)
+ *   random    random cameras (a 3 x 3 part, a place, a w row that puts the
+ *             eye in front of or behind the box), boxes around four frame
+ *             sizes and code 36's w range: every verdict with the early
+ *             verdict equal to the one with every corner worked out, every
+ *             verdict seen, the corners counted (never more than the full
+ *             test's, fewer over the draws); random skins (2 to 40 bone
+ *             slots, a weights' error up to 0.4, a bone not finite now and
+ *             then) the same
+ *   line      rd_vis_cost_text on fixed sums: the hints on, off and not on
+ *             this system, the clock known and not, no walk in the block,
+ *             and a buffer too short (cut, ended)
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_vis.h"
+#include "rd_vis_cost.h"
+#include "../../test/ico_check.h"
+
+static uint64_t s_rng = 0x2545F4914F6CDD1Dull;
+
+static uint32_t rnd(void)
+{
+    s_rng ^= s_rng << 13;
+    s_rng ^= s_rng >> 7;
+    s_rng ^= s_rng << 17;
+    return (uint32_t)(s_rng >> 16);
+}
+
+/* uniform in [a, b] */
+static double uni(double a, double b)
+{
+    return a + (b - a) * (double)(rnd() & 0xFFFFFF) / (double)0xFFFFFF;
+}
+
+static const float kOrtho[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+
+static RdVisBox box(float x0, float y0, float x1, float y1)
+{
+    RdVisBox b;
+    memset(&b, 0, sizeof(b));
+    b.lo[0] = x0;
+    b.lo[1] = y0;
+    b.hi[0] = x1;
+    b.hi[1] = y1;
+    b.lo[2] = 0.25f;
+    b.hi[2] = 0.75f;
+    b.lo[3] = b.hi[3] = 1.0f;
+    b.n = 8;
+    return b;
+}
+
+/* one test both ways: the verdict and the corners each worked out */
+static int testBoth(const float (*m)[4], const RdVisBox *b, bool scissor, const RdVisRect *r,
+                    uint64_t *early, uint64_t *full, uint64_t *all)
+{
+    uint64_t d, a;
+    rd__vis_corners(&d, &a); /* zeroed */
+    rd__vis_every_corner(true);
+    const int vf = rd__vis_test(m, b, scissor, r);
+    rd__vis_corners(full, all);
+    rd__vis_every_corner(false);
+    const int ve = rd__vis_test(m, b, scissor, r);
+    rd__vis_corners(early, &a);
+    CHECK(a == *all, "the full test's corners counted the same both ways (%llu, %llu)",
+          (unsigned long long)a, (unsigned long long)*all);
+    CHECK(ve == vf, "early verdict %d, every corner %d", ve, vf);
+    return ve;
+}
+
+static int skinBoth(const float (*mem)[4], const float (*bones)[4], uint32_t boneQw,
+                    const RdVisSkin *s, const RdVisRect *r, uint64_t *early, uint64_t *full,
+                    uint64_t *all)
+{
+    uint64_t d, a;
+    rd__vis_corners(&d, &a);
+    rd__vis_every_corner(true);
+    const int vf = rd__vis_test_skin(mem, bones, boneQw, s, r);
+    rd__vis_corners(full, all);
+    rd__vis_every_corner(false);
+    const int ve = rd__vis_test_skin(mem, bones, boneQw, s, r);
+    rd__vis_corners(early, &a);
+    CHECK(a == *all, "skin: the full test's corners counted the same both ways (%llu, %llu)",
+          (unsigned long long)a, (unsigned long long)*all);
+    CHECK(ve == vf, "skin: early verdict %d, every corner %d", ve, vf);
+    return ve;
+}
+
+/* a skin of n slots (slot 4 k for k < n, bones at qword 4 k), each box
+ * around (cx, cy) within the spread, the blend's error emax */
+static void skinOf(RdVisSkin *s, int n, double cx, double cy, double spread, double size,
+                   double emax)
+{
+    memset(s, 0, sizeof(*s));
+    s->ok = true;
+    s->emax = emax;
+    for (int k = 0; k < n; k++) {
+        const uint32_t i = (uint32_t)(4 * k);
+        s->used[i >> 5] |= 1u << (i & 31u);
+        RdVisBox *b = &s->box[i];
+        const double x = cx + uni(-spread, spread), y = cy + uni(-spread, spread);
+        const double h = uni(0.0, size);
+        b->lo[0] = (float)(x - h);
+        b->hi[0] = (float)(x + h);
+        b->lo[1] = (float)(y - h);
+        b->hi[1] = (float)(y + h);
+        b->lo[2] = (float)uni(-1.0, 0.0);
+        b->hi[2] = (float)uni(0.0, 1.0);
+        b->lo[3] = b->hi[3] = 1.0f;
+        b->n = 4;
+        s->qwEnd = i + 4u;
+    }
+}
+
+static void checkFixed(void)
+{
+    const RdVisRect r = rd__vis_rect(512, 448, 512, 448); /* x 1792 .. 2304, y 1824 .. 2273 */
+    uint64_t e, f, a;
+    RdVisBox b = box(1900, 1900, 2100, 2100);
+    int v = testBoth(kOrtho, &b, false, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 1u && f == 8u && a == 8u,
+          "inside: kept at corner %llu of %llu (%llu)", (unsigned long long)e,
+          (unsigned long long)f, (unsigned long long)a);
+    v = testBoth(kOrtho, &b, true, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 1u && f == 16u && a == 16u,
+          "inside, code 36: kept at corner %llu of %llu", (unsigned long long)e,
+          (unsigned long long)f);
+    b = box(1700, 1900, 1789, 2100);
+    v = testBoth(kOrtho, &b, false, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_LEFT && e == 8u && f == 8u, "left: verdict %d after %llu corners", v,
+          (unsigned long long)e);
+    /* straddling the left side: corner 0 (x 1700) is outside, corner 1 (x
+       1900) reaches every side's inner plane */
+    b = box(1700, 1900, 1900, 2100);
+    v = testBoth(kOrtho, &b, false, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 2u && f == 8u, "straddling: kept at corner %llu",
+          (unsigned long long)e);
+
+    static float mem[36][4];
+    static float bones[240][4];
+    static RdVisSkin s;
+    memset(mem, 0, sizeof(mem));
+    memcpy(&mem[4], kOrtho, sizeof(kOrtho));
+    for (int k = 0; k < 3; k++) {
+        memcpy(&bones[4 * k], kOrtho, sizeof(kOrtho));
+    }
+    skinOf(&s, 3, 2048.0, 2048.0, 10.0, 20.0, 0.0);
+    v = skinBoth((const float (*)[4])mem, (const float (*)[4])bones, 240, &s, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 1u && f == 24u && a == 24u,
+          "skin inside: kept at corner %llu of %llu (%llu)", (unsigned long long)e,
+          (unsigned long long)f, (unsigned long long)a);
+    skinOf(&s, 3, 1500.0, 2048.0, 10.0, 20.0, 0.0);
+    v = skinBoth((const float (*)[4])mem, (const float (*)[4])bones, 240, &s, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_LEFT && e == 24u && f == 24u, "skin left: verdict %d after %llu", v,
+          (unsigned long long)e);
+    /* a bone not finite in its w lane (no corner reads it: the corners
+       stay finite), the skin left of the frame: kept, as the tolerance
+       pass's finite check keeps it */
+    bones[4][3] = NAN;
+    v = skinBoth((const float (*)[4])mem, (const float (*)[4])bones, 240, &s, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 24u, "skin, a bone's w lane not finite: verdict %d", v);
+    /* not finite in a lane the corners read: kept at the first such corner */
+    bones[4][3] = 0.0f;
+    bones[4][0] = NAN;
+    v = skinBoth((const float (*)[4])mem, (const float (*)[4])bones, 240, &s, &r, &e, &f, &a);
+    CHECK(v == RD_VIS_KEEP && e == 9u && f == 24u, "skin, a bone not finite: kept at corner %llu",
+          (unsigned long long)e);
+}
+
+static const uint32_t kFrames[4][2] = {{512, 448}, {640, 448}, {688, 512}, {1280, 512}};
+
+/* a random camera: h = M (x, y, z, w), the 3 x 3 part at about unit scale,
+ * the place near the frame's centre, a w row whose eye may lie on either
+ * side of the box */
+static void randomCam(float m[4][4])
+{
+    for (int c = 0; c < 3; c++) {
+        for (int k = 0; k < 3; k++) {
+            m[c][k] = (float)uni(-1.5, 1.5);
+        }
+        m[c][3] = (float)uni(-0.003, 0.003);
+    }
+    m[3][0] = (float)uni(1000.0, 3100.0);
+    m[3][1] = (float)uni(1000.0, 3100.0);
+    m[3][2] = (float)uni(-10.0, 10.0);
+    m[3][3] = (float)uni(-0.6, 2.0);
+}
+
+static void checkRandom(void)
+{
+    uint32_t seen[RD_VIS_VERDICTS] = {0};
+    uint64_t early = 0, full = 0;
+    for (int n = 0; n < 40000; n++) {
+        const uint32_t *fs = kFrames[rnd() & 3];
+        const RdVisRect r = rd__vis_rect(fs[0], fs[1], fs[0], fs[1]);
+        float m[4][4];
+        randomCam(m);
+        RdVisBox b;
+        memset(&b, 0, sizeof(b));
+        for (int k = 0; k < 3; k++) {
+            const double c = uni(-600.0, 600.0), h = uni(0.0, 300.0);
+            b.lo[k] = (float)(c - h);
+            b.hi[k] = (float)(c + h);
+        }
+        b.lo[3] = (float)uni(0.2, 1.0);
+        b.hi[3] = (float)uni(1.0, 2.5);
+        b.n = 8;
+        const bool scissor = (rnd() & 3) == 0;
+        uint64_t e, f, a;
+        const int v = testBoth((const float (*)[4])m, &b, scissor, &r, &e, &f, &a);
+        if (v >= 0 && v < RD_VIS_VERDICTS) {
+            seen[v]++;
+        }
+        CHECK(e <= f, "corners worked out %llu over the full test's %llu", (unsigned long long)e,
+              (unsigned long long)f);
+        early += e;
+        full += f;
+    }
+    for (int v = RD_VIS_KEEP; v <= RD_VIS_NEAR; v++) {
+        CHECK(seen[v] > 0, "verdict %d never seen over the random draws", v);
+    }
+    CHECK(early < full, "the early verdict left out no corner (%llu of %llu)",
+          (unsigned long long)early, (unsigned long long)full);
+    printf("random boxes: %llu of %llu corners worked out; verdicts kept %u left %u right %u "
+           "top %u bottom %u near %u\n",
+           (unsigned long long)early, (unsigned long long)full, seen[RD_VIS_KEEP],
+           seen[RD_VIS_LEFT], seen[RD_VIS_RIGHT], seen[RD_VIS_TOP], seen[RD_VIS_BOTTOM],
+           seen[RD_VIS_NEAR]);
+
+    static float mem[36][4];
+    static float bones[240][4];
+    static RdVisSkin s;
+    uint32_t sseen[RD_VIS_VERDICTS] = {0};
+    early = full = 0;
+    for (int n = 0; n < 6000; n++) {
+        const uint32_t *fs = kFrames[rnd() & 3];
+        const RdVisRect r = rd__vis_rect(fs[0], fs[1], fs[0], fs[1]);
+        memset(mem, 0, sizeof(mem));
+        mem[0][3] = (float)uni(0.0, 1.0);
+        float cam[4][4];
+        randomCam(cam);
+        memcpy(&mem[4], cam, sizeof(cam));
+        const int slots = 2 + (int)(rnd() % 39u);
+        skinOf(&s, slots, 0.0, 0.0, 300.0, 120.0, (rnd() & 1) ? uni(0.0, 0.4) : 0.0);
+        for (int k = 0; k < slots; k++) {
+            float (*bm)[4] = &bones[4 * k];
+            for (int c = 0; c < 3; c++) {
+                for (int j = 0; j < 3; j++) {
+                    bm[c][j] = (float)uni(-1.0, 1.0);
+                }
+                bm[c][3] = 0.0f;
+            }
+            bm[3][0] = (float)uni(-400.0, 400.0);
+            bm[3][1] = (float)uni(-400.0, 400.0);
+            bm[3][2] = (float)uni(-50.0, 50.0);
+            bm[3][3] = 1.0f;
+        }
+        if ((rnd() & 63) == 0) {
+            bones[4 * (int)(rnd() % (uint32_t)slots) + (int)(rnd() & 3)][rnd() & 3] = NAN;
+        }
+        uint64_t e, f, a;
+        const int v =
+            skinBoth((const float (*)[4])mem, (const float (*)[4])bones, 240, &s, &r, &e, &f, &a);
+        if (v >= 0 && v < RD_VIS_VERDICTS) {
+            sseen[v]++;
+        }
+        CHECK(e <= f && f == 8u * (uint64_t)slots, "skin: corners %llu of %llu for %d slots",
+              (unsigned long long)e, (unsigned long long)f, slots);
+        early += e;
+        full += f;
+    }
+    CHECK(sseen[RD_VIS_KEEP] > 0 && sseen[RD_VIS_LEFT] + sseen[RD_VIS_RIGHT] + sseen[RD_VIS_TOP] +
+                                            sseen[RD_VIS_BOTTOM] + sseen[RD_VIS_NEAR] >
+                                        0,
+          "skin: kept %u, skipped none", sseen[RD_VIS_KEEP]);
+    CHECK(early < full, "skin: the early verdict left out no corner (%llu of %llu)",
+          (unsigned long long)early, (unsigned long long)full);
+    printf("random skins: %llu of %llu corners worked out; kept %u, skipped %u\n",
+           (unsigned long long)early, (unsigned long long)full, sseen[RD_VIS_KEEP],
+           sseen[RD_VIS_LEFT] + sseen[RD_VIS_RIGHT] + sseen[RD_VIS_TOP] + sseen[RD_VIS_BOTTOM] +
+               sseen[RD_VIS_NEAR]);
+}
+
+static void checkLine(void)
+{
+    char buf[512];
+    RdVisCostLine l;
+    memset(&l, 0, sizeof(l));
+    l.c.walks = 172;
+    l.c.corners = 172u * 2134u;
+    l.c.cornersAll = 172u * 11820u;
+    l.c.ms = 172.0 * 0.45;
+    l.core = 7;
+    l.coreMhz = 905.0;
+    l.hint = RD_VIS_COST_HINT_OFF;
+    (void)rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134 "
+                   "corners worked out a picture of the full test's 11820 (9686 left out after a "
+                   "kept verdict); the render thread on core 7 at 905 MHz in the block; "
+                   "performance hints off (no session: the start's line says why)");
+    l.hint = RD_VIS_COST_HINT_ON;
+    l.hintTargetMs = 40.0;
+    l.hintCpuMs = 16.3;
+    l.hintGpuMs = 53.5;
+    l.hintReports = 172;
+    l.coreMhz = 0.0;
+    (void)rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134 "
+                   "corners worked out a picture of the full test's 11820 (9686 left out after a "
+                   "kept verdict); the render thread on core 7, its clock not sampled here; "
+                   "performance hints on (actual CPU 16.30 / GPU 53.50 ms of the 40.00 ms target "
+                   "over 172 reports)");
+    memset(&l, 0, sizeof(l));
+    l.core = -1;
+    l.hint = RD_VIS_COST_HINT_NONE;
+    const size_t n = rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler did not run in the block; the render thread's core and "
+                   "clock not known; no performance hints on this system");
+    CHECK(n == strlen(buf), "the length %zu of %zu", n, strlen(buf));
+    char small[24];
+    const size_t m = rd_vis_cost_text(&l, small, sizeof(small));
+    CHECK(m == strlen(small) && m == sizeof(small) - 1u &&
+              strncmp(small, "render CPU: the", 15) == 0,
+          "cut short: \"%s\" (%zu)", small, m);
+}
+
+int main(void)
+{
+    checkFixed();
+    checkRandom();
+    checkLine();
+    rd__vis_every_corner(false);
+    return ico_check_summary("rd_vis_cost_test");
+}

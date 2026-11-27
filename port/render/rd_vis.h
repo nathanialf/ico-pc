@@ -132,6 +132,25 @@ int rd__vis_test(const float (*m)[4], const RdVisBox *b, bool scissor, const RdV
 int rd__vis_test_skin(const float (*mem)[4], const float (*bones)[4], uint32_t boneQw,
                       const RdVisSkin *s, const RdVisRect *r);
 
+/* The early verdict of both tests (rd_vis_cost.h): a plane's maximum over
+ * the corners only grows, and decide() keeps a draw unless some side has
+ * both its planes' maxima negative (or, outside code 36, the eye's plane);
+ * so once every side has a corner on the inner side of one of its planes
+ * (and the eye's plane one in front, outside code 36), or a corner is not
+ * finite, the verdict is KEEP whatever the corners left would add, and the
+ * test returns it without them.  A skinned draw's tolerance pass over its
+ * bone slots (only decide() reads it) comes after its corners.  The same
+ * verdict as every corner gives, by construction (rd_vis_cost_test checks
+ * it against rd__vis_every_corner on random draws).
+ * rd__vis_every_corner(true): every corner worked out, the test as it was
+ * before the early verdict (the tests' comparison only).  The corners
+ * worked out and those the full test works out (8 a box, 16 under code
+ * 36's w range, 8 a used bone slot) are counted for the walk's line. */
+void rd__vis_every_corner(bool on);
+/* the corners worked out and the full test's since the last call (counts
+ * of the calls' thread, the render thread's in the game), then zeroed */
+void rd__vis_corners(uint64_t *done, uint64_t *all);
+
 /* The discard-free twins' proof that a mesh draw lies wholly in front of
  * the eye (EYEBOX, rd_nodiscard.h): true when every vertex of the box b
  * under h = m[0] x + m[1] y + m[2] z + m[3] w (VU memory 16..19; w = 1, or
@@ -220,6 +239,9 @@ typedef struct RdVisCounts {
      * shadow): the occlusion test's in-play measure's rate per draw
      * (rd_occ_pay.h; RdPerfRecord.occList0Kept) */
     uint32_t list0Draws, list0Kept;
+    /* the plane tests' corners worked out over the walk and those the full
+     * test works out (rd__vis_corners; rd_vis_cost.h) */
+    uint64_t corners, cornersAll;
 } RdVisCounts;
 
 void rd__vis_counts(RdVisCounts *out);

@@ -503,6 +503,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   128 forgotten as before the table. Each of these fails under its mutation (the restore never
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).
+- `rd_vis_cost_test.c` (`rd_vis_cost`; `rd_vis_cost.cmake`, CPU): the visibility test's early
+  verdict and its render CPU line ([RENDER_PERF.md](RENDER_PERF.md#culling)):
+  - fixed draws through an orthographic block over a 512 x 448 frame: a box inside decided at its
+    first corner of 8 (of 16 under code 36's w range), one 3 GS pixels left of the frame skipped
+    after all 8, one straddling the left side kept at its second corner; a skin of 3 slots inside
+    decided at its first corner of 24, one left of the frame skipped after all 24, a bone not
+    finite in its w lane (no corner reads it) kept after all 24 by the tolerance pass, one not
+    finite in a lane the corners read kept at that slot's first corner;
+  - 40000 random cameras and boxes over four frame sizes, a quarter under code 36, and 6000
+    random skins of 2 to 40 bone slots (a weights' error up to 0.4, a bone not finite now and
+    then): every verdict the same as with every corner worked out (`rd__vis_every_corner`), every
+    verdict seen, the corners worked out never more than the full test's and fewer over the draws,
+    the full test's count the same both ways;
+  - `rd_vis_cost_text` to the byte with the hints off, on and not on the system, the clock known
+    and not, no walk in the block, and cut short in a 24-byte buffer.
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

@@ -885,6 +885,25 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   and a vertex whose weights sum to `s` lies `1 - s` of the way to the blend's origin, so a plane's
   bound is `(1 - e) m + e |c|` (`m` the corners' largest value, `c` the plane at `mem[7]`, `e` the
   largest `|w0 + w1 - 1|`, kept below 0.5).
+- *The early verdict.* A plane's largest value over the corners only grows as corners are added,
+  and a plane whose largest value is not negative can never be passed. So once every side has a
+  corner on the inner side of one of its two planes (and, outside code 36, a corner in front of the
+  eye), or a corner is not finite, the draw is kept whatever the other corners give, and the test
+  stops there (`accKept` in `rd_vis.c`). A skinned draw's corners come first, bone slot by bone
+  slot, and its tolerance pass over the slots after them, only when no early verdict was reached:
+  a bone not finite keeps the draw on either path. A draw inside the frame is decided at its first
+  corner instead of its 8 or 16, a skinned one at its first slot's instead of 8 for each slot it
+  reads. Skipped draws still take every corner. The verdicts are the full test's by construction;
+  `rd_vis_cost_test` holds them equal on random draws (`rd__vis_every_corner` is its form with
+  every corner, the tests' alone) and `rd_cull_ab` holds the pictures and the skip counts.
+  The 10 s line `window: render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134
+  corners worked out a picture of the full test's 11820 (9686 left out after a kept verdict); the
+  render thread on core 7 at 905 MHz in the block; performance hints off (no session: the start's
+  line says why)` (`rd_vis_cost.h`) says what the culler cost and what the early verdict left out on
+  the player's frames, beside the render thread's clock and the hints in force; `the culler did not
+  run in the block` when the cull is off or nothing was replayed, `its clock not sampled here` off
+  Android, `performance hints on (actual CPU ... / GPU ... ms of the ... ms target over N reports)`
+  with a session, `no performance hints on this system` off Android.
 - *Why nothing it skips draws a pixel.* A corner the GPU gets at its GS position (every corner of a
   triangle drawn exactly, and a clipped triangle's corner in front of the eye with X and Y not
   saturated, `vu_vtx_position`) has `w > 0`: the region test needs `0 < w` (cluster: `mem[0].w < w`,

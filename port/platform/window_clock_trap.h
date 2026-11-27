@@ -36,5 +36,10 @@ void window_clock_trap_ask(bool held, bool asMade);
 void window_clock_trap_ranked(char *line, size_t cap);
 /* the 10 s block's line (window_perf_hint.c window_perf_hint_block) */
 void window_clock_trap_block(void);
+/* the render thread's core at the block's last picture (-1 not known) and
+   its average clock in the block (0 not sampled: off Android, or no
+   sample), as the last window_clock_trap_block worked them out (the
+   render CPU line, rd_vis_cost.h) */
+void window_clock_trap_render_clock(int *core, double *mhz);
 
 #endif /* ICO_PLATFORM_WINDOW_CLOCK_TRAP_H */
