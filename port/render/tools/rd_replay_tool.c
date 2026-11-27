@@ -631,6 +631,9 @@
 #include "rd_velocity.h"
 #include "rd_bench_run.h"  /* --bench: the rc bench over the frame */
 #include "rd_bench_live.h" /* --live-check: the live picture check over the frame */
+#if ICO_DIAG179
+#include "rd_diag179_tool.h" /* --diag179 SPEC: issue 179's test build on the host */
+#endif
 #include "rd_mesh.h"
 #include "rd_vis.h"
 #include "rd_vu_rec_early.h" /* ICO_RD_EARLY_PREPARE=1 */
@@ -2296,10 +2299,13 @@ int main(int argc, char **argv)
     /* the display options */
     RdSettings s;
     bool list = false, overlay = false, stats = false, passTimes = false;
-    int timeN = 0;                   /* --time N */
-    int benchK = 0;                  /* --bench K */
-    const char *benchPics = NULL;    /* --bench-candidates DIR */
-    const char *liveDir = NULL;      /* --live-check DIR */
+    int timeN = 0;                /* --time N */
+    int benchK = 0;               /* --bench K */
+    const char *benchPics = NULL; /* --bench-candidates DIR */
+    const char *liveDir = NULL;   /* --live-check DIR */
+#if ICO_DIAG179
+    const char *diagSpec = NULL; /* --diag179 SPEC (rd_diag179_tool.h) */
+#endif
     int gpuRepeat = 1;               /* --gpu-repeat K */
     bool occlusion = false;          /* --occlusion */
     const char *occlusionOut = NULL; /* --occlusion-out FILE */
@@ -2563,6 +2569,11 @@ int main(int argc, char **argv)
             benchPics = argv[++i];
         } else if (strcmp(argv[i], "--live-check") == 0 && i + 1 < argc) {
             liveDir = argv[++i];
+#if ICO_DIAG179
+        } else if (strcmp(argv[i], "--diag179") == 0 && i + 1 < argc) {
+            diagSpec = argv[++i];
+            rd_diag179_tool_prestart(diagSpec);
+#endif
         } else if (strcmp(argv[i], "--no-aa1") == 0) {
             noAa1 = true;
         } else if (strcmp(argv[i], "--velocity") == 0) {
@@ -4052,6 +4063,11 @@ int main(int argc, char **argv)
         (interpPrev || pw == 0 || rd_bench_live_tool(&f, liveDir, dump) != 0)) {
         rc = 1; /* the live picture check (rd_bench_live.h); not over an --interp frame */
     }
+#if ICO_DIAG179
+    if (rc == 0 && diagSpec && (interpPrev || rd_diag179_tool(&f, diagSpec) != 0)) {
+        rc = 1; /* issue 179's test build's spec (rd_diag179_tool.h) */
+    }
+#endif
     if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
         rc = 1;
     }

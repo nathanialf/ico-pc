@@ -342,6 +342,15 @@ def selftest():
        "CMakeLists.txt adds window_diag179.c (inside the rc block)")
     ok("findProperty('icoDiag179') ?: 'false'" in gr and "icoDiag179 && !icoRcTools" in gr,
        "build.gradle: icoDiag179 false by default, refused without icoRcTools")
+    ok('option(ICO_DIAG179_HOST_TEST' in cm and 'NOT "${ICO_VERSION_LABEL}" STREQUAL ""' in cm,
+       "CMakeLists.txt: ICO_DIAG179_HOST_TEST refused with a version label")
+    for script in ("package_linux.sh", "package_win.sh", "package_macos.sh", "package_ios.sh",
+                   "package_android.sh", "package_common_lib.sh"):
+        ok("ICO_DIAG179_HOST_TEST" not in read("tools/" + script),
+           "tools/%s never names ICO_DIAG179_HOST_TEST" % script)
+    m = re.search(r"if \(icoDiag179\) \{\s*java\.srcDirs \+= 'src/diag179/java'\s*\}", gr)
+    ok(m is not None and gr.count("src/diag179") == 1,
+       "build.gradle adds src/diag179/java (DiagRestart) with icoDiag179 alone")
     pa = read("tools/package_android.sh")
     ok("--diag" in pa and "ICO_PKG_VARIANT" in pa and 'diag_flag="-PicoDiag179=false"' in pa,
        "tools/package_android.sh checks the test build's marks and passes it off by default")

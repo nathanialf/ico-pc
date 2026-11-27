@@ -653,6 +653,8 @@ bool rd__vu_compact_plane(void)
 }
 
 #if ICO_DIAG179
+#define RD_D179_CALLS 4096
+
 /* issue 179's test build (rd_bench_run.h rd_bench_cmp_filter): in play the
    compaction is never drawn (the gate shut); a bench step opens it for its
    replays (RD_BENCH_S_COMPACT) with a filter on the planned draws; its own
@@ -665,6 +667,12 @@ static struct {
     const char *mesh;              /* the mesh of the command being planned */
     char names[8][24], cur[8][24]; /* the meshes of the replay with the most, and this one's */
     int nNames, nCur;
+    /* every planned draw the gate saw in the replay being made and in the
+       last one whole (its first value, list 0, place), and the last's takes:
+       the host test counts the filter's set from them */
+    uint32_t fv[2][RD_D179_CALLS], place[2][RD_D179_CALLS];
+    uint8_t l0[2][RD_D179_CALLS];
+    uint32_t nCalls[2], lastTakes;
 } s_d179;
 
 void rd_bench_cmp_filter(const IcoD179CmpFilter *f)
@@ -702,6 +710,26 @@ uint32_t rd_bench_cmp_most(char names[][24], int max, int *n)
     return s_d179.most;
 }
 
+uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
+                           uint32_t *takes)
+{
+    const uint32_t n = s_d179.nCalls[1] < max ? s_d179.nCalls[1] : max;
+    for (uint32_t i = 0; i < n; i++) {
+        fv[i] = s_d179.fv[1][i];
+        l0[i] = s_d179.l0[1][i];
+        place[i] = s_d179.place[1][i];
+    }
+    if (takes) {
+        *takes = s_d179.lastTakes;
+    }
+    return n;
+}
+
+int rd_bench_cmp_gate(void)
+{
+    return s_d179.gate;
+}
+
 int rd_bench_cmp_state(void)
 {
     if (!s_cmp.on || !s_cmp.runs || s_cmp.pipe.id == 0) {
@@ -715,6 +743,12 @@ static bool diagTake(const uint32_t *src, uint32_t first, uint32_t count, uint8_
 {
     if (!s_d179.gate || s_cmp.ownRun) {
         return true;
+    }
+    if (count > 0u && s_d179.nCalls[0] < RD_D179_CALLS) {
+        const uint32_t k = s_d179.nCalls[0]++;
+        s_d179.fv[0][k] = src[first];
+        s_d179.place[0][k] = s_cmp.plan.used;
+        s_d179.l0[0][k] = list0;
     }
     if (count == 0u ||
         !ico_d179_cmp_take(&s_d179.f, &s_d179.st, src[first], list0, s_cmp.plan.used)) {
@@ -826,6 +860,15 @@ RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise)
     m = m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu); /* never the restart value */
     rd_vu_cmp_plan_reset(&s_cmp.plan, cap, m, raise);
 #if ICO_DIAG179
+    if (s_d179.gate && s_d179.nCalls[0] > 0) {
+        /* the replay before whole: kept for the host test's count */
+        memcpy(s_d179.fv[1], s_d179.fv[0], sizeof(s_d179.fv[0]));
+        memcpy(s_d179.place[1], s_d179.place[0], sizeof(s_d179.place[0]));
+        memcpy(s_d179.l0[1], s_d179.l0[0], sizeof(s_d179.l0[0]));
+        s_d179.nCalls[1] = s_d179.nCalls[0];
+        s_d179.lastTakes = s_d179.st.takes;
+    }
+    s_d179.nCalls[0] = 0;
     memset(&s_d179.st, 0, sizeof(s_d179.st)); /* the filter counts a replay's draws */
     s_d179.nCur = 0;
 #endif

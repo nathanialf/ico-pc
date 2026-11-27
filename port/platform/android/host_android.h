@@ -243,6 +243,12 @@ int ico_android_resume_count(void);
    ACTION_SEND_MULTIPLE chooser of FileProvider content URIs, the provider
    enabled in an rc build's manifest alone).  On SDL's main thread.  0 when
    the menu was asked for, else -1 with the reason in why. */
+#if ICO_DIAG179
+/* Issue 179's test build: the app started again by itself (the Java side's
+   DiagRestart, in that variant alone): 0 when asked for (the process ends
+   moments later), else -1 with why */
+int ico_android_diag_restart(char *why, size_t n);
+#endif
 int ico_android_share_files(const char *title, const char *const *paths, int n, char *why,
                             size_t why_size);
 #endif

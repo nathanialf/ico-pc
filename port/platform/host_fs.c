@@ -217,23 +217,89 @@ int ico_path_kind(const char *path, unsigned long long *size, long long *mtime)
 #include <fcntl.h>
 #include <unistd.h>
 
+#if ICO_DIAG179
+/* issue 179's test build (host_fs.h ico_fs_diag179_root): every write, move,
+   remove and folder outside the root refused */
+static char s_d179Root[4096];
+static size_t s_d179Len;
+static unsigned s_d179Refused;
+
+void ico_fs_diag179_root(const char *dir)
+{
+    snprintf(s_d179Root, sizeof(s_d179Root), "%s", dir != NULL ? dir : "");
+    s_d179Len = strlen(s_d179Root);
+    while (s_d179Len > 1 && s_d179Root[s_d179Len - 1] == '/') {
+        s_d179Root[--s_d179Len] = '\0';
+    }
+}
+
+unsigned ico_fs_diag179_refused(void)
+{
+    return __atomic_load_n(&s_d179Refused, __ATOMIC_RELAXED);
+}
+
+/* 1 when path is outside the root (refused, said for the first 32) */
+static int d179_out(const char *path, const char *what)
+{
+    if (s_d179Len == 0 || path == NULL) {
+        return 0;
+    }
+    if (strncmp(path, s_d179Root, s_d179Len) == 0 &&
+        (path[s_d179Len] == '\0' || path[s_d179Len] == '/') && strstr(path, "/../") == NULL) {
+        return 0;
+    }
+    const unsigned n = __atomic_add_fetch(&s_d179Refused, 1u, __ATOMIC_RELAXED);
+    if (n <= 32) {
+        fprintf(stderr, "host_fs: issue 179's test build: not %s, outside %s: %s\n", what,
+                s_d179Root, path);
+    }
+    errno = EACCES;
+    return 1;
+}
+
+static int d179_writes(const char *mode)
+{
+    return mode != NULL && (strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+'));
+}
+#endif
+
 FILE *ico_fopen(const char *path, const char *mode)
 {
+#if ICO_DIAG179
+    if (d179_writes(mode) && d179_out(path, "written")) {
+        return NULL;
+    }
+#endif
     return fopen(path, mode);
 }
 
 int ico_mkdir(const char *path)
 {
+#if ICO_DIAG179
+    if (d179_out(path, "made")) {
+        return -1;
+    }
+#endif
     return mkdir(path, 0777);
 }
 
 int ico_rmdir(const char *path)
 {
+#if ICO_DIAG179
+    if (d179_out(path, "removed")) {
+        return -1;
+    }
+#endif
     return rmdir(path);
 }
 
 int ico_remove(const char *path)
 {
+#if ICO_DIAG179
+    if (d179_out(path, "removed")) {
+        return -1;
+    }
+#endif
     return remove(path);
 }
 
@@ -264,6 +330,11 @@ static void sync_parent(const char *path)
 
 int ico_rename_replace(const char *from, const char *to)
 {
+#if ICO_DIAG179
+    if (d179_out(from, "moved") || d179_out(to, "replaced")) {
+        return -1;
+    }
+#endif
     if (rename(from, to) != 0) {
         return -1;
     }

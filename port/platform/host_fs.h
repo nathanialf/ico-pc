@@ -21,6 +21,17 @@
 
 /* fopen */
 FILE *ico_fopen(const char *path, const char *mode);
+#if ICO_DIAG179
+/* Issue 179's test build (port/platform/window_diag179.h): from here every
+   ico_fopen for writing, ico_mkdir, ico_rmdir, ico_remove and
+   ico_rename_replace of a path outside dir (the build's logs folder) is
+   refused (-1 or NULL, errno EACCES, the first 32 said on stderr), so the
+   player's settings, saves, states, marks and the game's own logs are not
+   touched; the refusals so far (the results and the tests). POSIX alone
+   (Android and the host test build) */
+void ico_fs_diag179_root(const char *dir);
+unsigned ico_fs_diag179_refused(void);
+#endif
 /* mkdir (0777 on POSIX): 0, or -1 with errno (EEXIST when it exists) */
 int ico_mkdir(const char *path);
 /* rmdir: 0 or -1 */

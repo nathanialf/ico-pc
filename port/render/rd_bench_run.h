@@ -63,11 +63,26 @@ struct IcoD179CmpFilter;
 void rd_bench_cmp_filter(const struct IcoD179CmpFilter *f);
 uint32_t rd_bench_cmp_most(char names[][24], int max, int *n);
 int rd_bench_cmp_state(void);
+/* the host test's count: the planned draws of the last whole replay under
+   the gate (first index value, list 0, place in the list buffer; at most
+   max) and how many it compacted; the count.  The gate open now (1) */
+uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
+                           uint32_t *takes);
+int rd_bench_cmp_gate(void);
 /* the live phase (port/render/rd_submit_thread.c): one picture on the GPU at
    a time on (1, where the start could have it), off (0: the order before it),
    the start's own again (-1), the render and submit threads drained first;
    the order in force (1 one at a time, 0 not), -1 no submit thread */
 int rd_bench_live_one(int mode);
+/* a frame's numbers as the test build keeps them (step and frame its
+   places in the run, frame < 0 not kept) and the breadcrumbs' words after a
+   loss ("the graphics chip began pass #N (<its pass ring entry>) and
+   finished pass #M (...) last"), shared by the window and the host test */
+struct IcoD179Res;
+struct RdBenchFrameSum;
+void rd_bench_d179_res(const struct RdBenchFrameSum *fs, int step, int frame,
+                       struct IcoD179Res *out);
+void rd_bench_d179_crumbs(char *out, size_t cap);
 #endif
 
 /* the frame's number in the bench's replays (the renderer's lines and the

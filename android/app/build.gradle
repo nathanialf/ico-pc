@@ -190,6 +190,11 @@ android {
         main {
             java.srcDirs += "${sdl3Dir}/java"
             jniLibs.srcDirs += "${sdl3Dir}/jniLibs"
+            // issue 179's test build's self-restart (DiagRestart.java): its
+            // folder in that variant alone, so no other build's dex changes
+            if (icoDiag179) {
+                java.srcDirs += 'src/diag179/java'
+            }
         }
     }
 

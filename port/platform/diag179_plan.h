@@ -93,6 +93,7 @@ enum {
     ICO_D179_SW_AB_FASTPS,     /* the fast pixel build's on arm */
     ICO_D179_SW_AB_ONEPASS,    /* the one-pass blend's on arm (the group's form) */
     ICO_D179_SW_COMPACT,       /* the index compaction under a K_CMP step's filter */
+    ICO_D179_SW_WHY_FAKE,      /* the host test's planted picture fault (ICO_RD_WHY_FAKE) */
     ICO_D179_SW_COUNT
 };
 
@@ -267,6 +268,27 @@ int ico_d179_group_start(int g);
    G2 its risky ones; in the other groups every one) not applicable, the
    rest left to run with the lean start.  The count closed. */
 int ico_d179_start_settle(IcoD179Progress *p, int g);
+
+/* A process start of the run (the window before the renderer starts; the
+   host test's diag179_seq_env): the resume (ico_d179_resume), a part whose
+   start was lost settled (ico_d179_start_settle), the part this start runs,
+   whether it runs lean (its start step lost: without what that start
+   tried), and its start step begun when it is still to do */
+typedef struct IcoD179Start {
+    int group; /* -1 every step ended */
+    int lean;
+    int lost; /* steps the last start ended inside */
+} IcoD179Start;
+
+void ico_d179_start(IcoD179Progress *p, IcoD179Start *out);
+/* The part's start-time settings, environment words the tests use, as
+   (name, value) pairs (value NULL: unset) into kv, at most max; the count.
+   G1 (and the end screen, g -1): the safe base; G2 the vertex pre-pass
+   by the compute record with the speed-ups' own start-up tests (none in
+   play); G2B as G2 with every corner read and the one-pass blend's whole
+   form; G3 as G2 without a speed-up's test, the compaction's Mali-G52
+   form; lean: the speed-ups' tests off too */
+int ico_d179_group_env(int g, int lean, const char *kv[][2], int max);
 /* the next step to run in group g (to do or paused), -1 none */
 int ico_d179_next(const IcoD179Progress *p, int g);
 /* a step begun: running, in flight what (written before the step) */
@@ -441,13 +463,15 @@ typedef struct IcoD179Layouts {
     int stageTitle, layoutScene, layoutTitleContinue, layoutTitleNew, layoutVibe;
     int layoutLoadFiles, layoutPause, layoutNewGame; /* the New Game screen (-1 none) */
     int padConfirm, padBack;
+    int settingsOpen; /* the port's Settings over the title now (ui_settings_covers_title) */
 } IcoD179Layouts;
 
 typedef struct IcoD179Journey {
-    int phase;     /* ICO_D179_J_* */
-    double lastMs; /* the last press's moment */
-    int downFirst; /* the title menu's way to New Game: 1 Down, 0 Up */
-    int triedDown, triedUp;
+    int phase;         /* ICO_D179_J_* */
+    double lastMs;     /* the last press's moment */
+    int menuTry;       /* the title menu's way to New Game: as it is, Down, Up, round again */
+    int moved;         /* this try's move pressed */
+    int bootTurn;      /* the boot signs' presses: LEFT, confirm, START in turn */
     int pausedAsked;   /* START pressed in the first room */
     double sceneSince; /* the title's opening seen since (after its frame was kept), -1 not */
 } IcoD179Journey;
@@ -458,6 +482,7 @@ enum { ICO_D179_J_TITLE = 0, ICO_D179_J_PLAY, ICO_D179_J_ROOM, ICO_D179_J_PAUSED
 #define ICO_D179_PAD_START 0x0800
 #define ICO_D179_PAD_UP 0x1000
 #define ICO_D179_PAD_DOWN 0x4000
+#define ICO_D179_PAD_LEFT 0x8000
 void ico_d179_journey_init(IcoD179Journey *j);
 /* ready's bits: the title's opening frame is kept (START then moves on
    from the opening, after ICO_D179_J_OPENING_MS more of it), the first

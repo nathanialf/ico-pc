@@ -951,6 +951,8 @@ static int fromStep(int d)
         return RD_BENCH_S_AB_ONEPASS;
     case ICO_D179_SW_COMPACT:
         return RD_BENCH_S_COMPACT;
+    case ICO_D179_SW_WHY_FAKE:
+        return RD_BENCH_S_WHY_FAKE;
     default:
         return -1;
     }

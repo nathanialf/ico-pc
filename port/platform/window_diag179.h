@@ -30,10 +30,18 @@
 
 #if ICO_DIAG179
 struct RdPerfRecord;
+/* first thing in the process (main_android.c): logs/diag179 made and set as
+   the only place a file may be written (host_fs.h ico_fs_diag179_root) */
+void window_diag179_fs_root(void);
 void window_diag179_env(void);
 void window_diag179_start(void);
 void window_diag179_picture(const struct RdPerfRecord *r);
 void window_diag179_pump(void);
+/* the window's loss or hang handler saw a lost device (gpu_driver_android.c
+   ico_gpu_driver_android_device_lost, either thread): the step in flight
+   marked lost with its breadcrumbs, the progress saved, the app started
+   again by itself where Android lets it (else the loss box: reopen) */
+void window_diag179_device_lost(void);
 /* a difference's zip saved (name NULL: not saved) for variant on frame */
 void window_diag179_saved(const char *name, const char *variant, int frame);
 #endif

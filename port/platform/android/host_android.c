@@ -513,6 +513,64 @@ void ico_android_log_version(void)
     }
 }
 
+#if ICO_DIAG179
+/* issue 179's test build (host_android.h): DiagRestart.restart(activity),
+   the class found through the activity's own class loader (a thread SDL
+   started cannot FindClass the app's classes) */
+int ico_android_diag_restart(char *why, size_t n)
+{
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+    if (env == NULL || act == NULL) {
+        snprintf(why, n, "no activity");
+        return -1;
+    }
+    int rc = -1;
+    jclass actCls = (*env)->GetObjectClass(env, act);
+    jclass classCls = (*env)->FindClass(env, "java/lang/Class");
+    jclass loaderCls = (*env)->FindClass(env, "java/lang/ClassLoader");
+    jmethodID getLoader =
+        classCls ? (*env)->GetMethodID(env, classCls, "getClassLoader", "()Ljava/lang/ClassLoader;")
+                 : NULL;
+    jmethodID load = loaderCls ? (*env)->GetMethodID(env, loaderCls, "loadClass",
+                                                     "(Ljava/lang/String;)Ljava/lang/Class;")
+                               : NULL;
+    jobject loader = actCls && getLoader ? (*env)->CallObjectMethod(env, actCls, getLoader) : NULL;
+    jstring name = (*env)->NewStringUTF(env, "com.defnf.icopc.DiagRestart");
+    jclass cls =
+        loader && load && name ? (jclass)(*env)->CallObjectMethod(env, loader, load, name) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        cls = NULL;
+    }
+    jmethodID mid =
+        cls ? (*env)->GetStaticMethodID(env, cls, "restart", "(Landroid/app/Activity;)V") : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        mid = NULL;
+    }
+    if (mid) {
+        (*env)->CallStaticVoidMethod(env, cls, mid, act);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            snprintf(why, n, "DiagRestart.restart threw");
+        } else {
+            rc = 0;
+        }
+    } else {
+        snprintf(why, n, "no DiagRestart class in this build");
+    }
+    jobject refs[] = {actCls, classCls, loaderCls, loader, name, cls};
+    for (size_t i = 0; i < sizeof(refs) / sizeof(refs[0]); i++) {
+        if (refs[i]) {
+            (*env)->DeleteLocalRef(env, refs[i]);
+        }
+    }
+    (*env)->DeleteLocalRef(env, act);
+    return rc;
+}
+#endif
+
 /* The crash report's symbol table (diag_host.h ico_diag_set_symbols_fd):
    assets/libmain.syms.gz, which tools/package_android.sh stores
    uncompressed in the APK, so the asset is a range of the APK file the

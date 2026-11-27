@@ -160,6 +160,8 @@ int rhi_bench_scopes(int wide);
  * with the threads idle. */
 int rhi_vk_crumb_arm(int on);
 int rhi_vk_crumb_read(uint64_t *began, uint64_t *ended);
+/* the fills recorded since the process began (the tests: the armed path ran) */
+uint32_t rhi_vk_crumb_fills(void);
 #endif
 
 #endif /* PORT_RHI_RHI_NATIVE_H */

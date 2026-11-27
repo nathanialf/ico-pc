@@ -36,6 +36,21 @@ if(ICO_RUN_TESTS)
     add_test(NAME config COMMAND config_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
+# issue 179's test build writes nothing of the player's (host_fs.h
+# ico_fs_diag179_root, config.c's save, host_config.c's logs folder): those
+# sources compiled here with ICO_DIAG179=1 over a planted per-user folder
+# (the program's objects are the release's in every other build)
+add_executable(diag179_fs_test test/diag179_fs_test.c config.c ../platform/host_config.c
+                               ../platform/host_fs.c ../platform/diag179_plan.c)
+target_compile_definitions(diag179_fs_test PRIVATE ICO_DIAG179=1)
+target_include_directories(diag179_fs_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${ICO_COMPAT_DIR}"
+                                                   "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(diag179_fs_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(diag179_fs_test PRIVATE ico_platform ico_region)
+if(ICO_RUN_TESTS AND NOT WIN32)
+    add_test(NAME diag179_fs COMMAND diag179_fs_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
 # the simulation keys (sim_keys.c): the hash follows every key's value, the
 # text lists them in order, the first differing key is named
 add_executable(sim_keys_test test/sim_keys_test.c ../platform/host_config.c)

@@ -1078,6 +1078,14 @@ const char *vkr_sync_name(void);
  *                      image's release);
  *   vkr_renderpass_shutdown every cached object destroyed, the device idle. */
 bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d);
+/* issue 179's test build: the pipeline cache read, never written, and no
+   other cache file removed (vk_pipeline.c: a word on lines of their own, so
+   the file's line numbers stay the release's) */
+#if ICO_DIAG179
+#define VKR_D179_NO_CACHE 1
+#else
+#define VKR_D179_NO_CACHE 0
+#endif
 #if ICO_DIAG179
 /* issue 179's test build's breadcrumb (vk_crumb.c): outside a pass, before
    its begin (end 0) and after its end (1); nothing unless armed */

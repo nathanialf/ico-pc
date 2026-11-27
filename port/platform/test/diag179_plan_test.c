@@ -735,20 +735,38 @@ static void testJourney(void)
     CHECK(ico_d179_journey_press(&j, &l, 1, 7, 3, ICO_D179_J_TITLE_KEPT, t, &why) ==
               ICO_D179_PAD_START,
           "then START");
-    /* the menu: Down, then confirm, a gap between */
+    /* the menu: confirm where the cursor is, a gap between */
     t += 100.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0, "the gap");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm as it is");
+    /* the cursor was on Continue: back, then Down and confirm */
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 30, 3, 1, t, &why) == 0x0010, "back from Continue");
     t += 1000.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == ICO_D179_PAD_DOWN, "down");
     t += 1000.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm");
-    /* the Continue screen came up: back, and up next time */
+    /* the cursor went to Settings: back, then Up and confirm */
+    l.settingsOpen = 1;
     t += 1000.0;
-    CHECK(ico_d179_journey_press(&j, &l, 1, 30, 3, 1, t, &why) == 0x0010, "back from Continue");
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0010, "back from Settings");
+    l.settingsOpen = 0;
     t += 1000.0;
-    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == ICO_D179_PAD_UP, "up this time");
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == ICO_D179_PAD_UP, "up");
     t += 1000.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm");
+    /* a boot sign: LEFT, confirm, START in turn */
+    {
+        IcoD179Journey b;
+        ico_d179_journey_init(&b);
+        double u = 0.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == ICO_D179_PAD_LEFT, "LEFT");
+        u += 2500.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == 0x0040, "confirm");
+        u += 2500.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == ICO_D179_PAD_START, "START");
+    }
     t += 1000.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 9, 3, 1, t, &why) == 0x0040, "the vibration choice");
     t += 1000.0;

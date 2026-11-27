@@ -633,7 +633,10 @@ int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag 
 
     memset(out, 0, sizeof(*out));
     *framesRun = 0;
-    ico_host_pref_dir(pref, sizeof(pref));
+    /* the frames' file in the test build's own folder (the only one it writes) */
+    if (ico_host_logs_dir(pref, sizeof(pref)) != 0) {
+        pref[0] = '\0';
+    }
     if (n <= 0 || ico_path_join(tmp, sizeof(tmp), pref, "bench-frame.rddump") != 0) {
         out->stopped = RD_BENCH_FAILED;
         return out->stopped;

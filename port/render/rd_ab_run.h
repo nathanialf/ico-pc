@@ -94,6 +94,10 @@ void rd__ab_unmade(void);
    own self-test, mark and run-time checks: the judge's triable) */
 void rd__ab_bench_force(int subject);
 bool rd__ab_bench_triable(int subject);
+/* the subject forced (-1 none), and the replays it changed something in
+   since the process began (rd__ab_used while forced; the host test's proof) */
+int rd__ab_bench_forced(void);
+uint32_t rd__ab_bench_used(void);
 #endif
 /* the judge's start line (after the self-tests: rd__vu_zero_start_line)
    and the attempt ledger's row */

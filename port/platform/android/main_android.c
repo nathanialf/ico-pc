@@ -16,7 +16,8 @@
 
 #include <android/log.h>
 #if ICO_DIAG179
-#include <stdlib.h> /* setenv */
+#include <stdlib.h>         /* setenv */
+#include "window_diag179.h" /* window_diag179_fs_root */
 #endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -64,6 +65,10 @@ int main(int argc, char *argv[])
        step after a loss writes nothing into the settings (it finds the
        variable set); a [dev] gpu_robust the player wrote still rules */
     setenv("ICO_GPU_ROBUST", "1", 0);
+    /* and no file written outside its own logs folder, logs/diag179
+       (host_config.c ico_host_logs_dir): the settings, saves, states, marks
+       and the game's own logs left byte for byte (host_fs.h) */
+    window_diag179_fs_root();
 #endif
 
     a.argc = argc;

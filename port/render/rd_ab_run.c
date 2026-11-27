@@ -63,9 +63,22 @@ static bool s_tainted;     /* the replay being made drew a build for an unmade p
 #if ICO_DIAG179
 static int s_benchOn = -1; /* the test build's subject at its on arm, -1 none */
 
+static uint32_t s_benchUsed;   /* replays the forced subject changed something in */
+static uint32_t s_benchUsedAt; /* the replay last counted */
+
 void rd__ab_bench_force(int subject)
 {
     s_benchOn = subject >= 0 && subject < N_SUBJ ? subject : -1;
+}
+
+int rd__ab_bench_forced(void)
+{
+    return s_benchOn;
+}
+
+uint32_t rd__ab_bench_used(void)
+{
+    return s_benchUsed;
 }
 
 bool rd__ab_bench_triable(int subject)
@@ -228,6 +241,12 @@ bool rd__ab_off(int subject)
 
 void rd__ab_used(int subject)
 {
+#if ICO_DIAG179
+    if (s_open && subject == s_benchOn && s_benchUsedAt != s_replays) {
+        s_benchUsedAt = s_replays;
+        s_benchUsed++; /* the test build's proof the forced subject drew */
+    }
+#endif
     if (s_open && subject >= 0 && subject < RD_AB_SUBJECTS) {
         g_rdPerf.abUsed = rd_ab_use_note(g_rdPerf.abUsed, &s_tainted, subject, RD_AB_NOTE_USED);
     }

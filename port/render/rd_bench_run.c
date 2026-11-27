@@ -7,6 +7,11 @@
 
 #include "rd_bench.h"
 #include "rd_bench_why.h"
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* IcoD179Res */
+#include "rd_passring.h"
+#include "rhi_native.h" /* the breadcrumbs */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -208,6 +213,63 @@ static bool readPicture(uint32_t *w, uint32_t *h)
 /* The picture check over the frame (bench_pic.h's head comment); 0 or the
    stop */
 #if ICO_DIAG179
+void rd_bench_d179_res(const RdBenchFrameSum *fs, int step, int frame, IcoD179Res *out)
+{
+    IcoD179Res r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)step;
+    r.frame = (uint8_t)(frame >= 0 ? frame : 255);
+    r.baseMs = (float)fs->res[0].pic.median;
+    r.gpuBase = (float)fs->res[0].gpu.median;
+    const int v = fs->nVariants > 1 ? 1 : 0;
+    r.varMs = (float)fs->res[v].pic.median;
+    r.gpuVar = (float)fs->res[v].gpu.median;
+    r.lo = (float)fs->res[v].deltaLo;
+    r.hi = (float)fs->res[v].deltaHi;
+    r.outside = (uint8_t)(v &&
+                          (fs->res[v].pic.median < fs->res[0].pic.q1 ||
+                           fs->res[v].pic.median > fs->res[0].pic.q3) &&
+                          fs->res[v].deltaRounds > 0 &&
+                          ((fs->res[v].deltaLo > 0.0) == (fs->res[v].deltaHi > 0.0)));
+    r.priced = (uint8_t)(v && fs->info[v].priced);
+    r.compared = (uint16_t)fs->tally[v].compared;
+    r.differing = (uint16_t)fs->tally[v].differing;
+    r.pixels = (uint32_t)(fs->tally[v].mostPixels > 0xFFFFFFFFull ? 0xFFFFFFFFull
+                                                                  : fs->tally[v].mostPixels);
+    if (v == 0) {
+        r.varMs = r.baseMs;
+        r.gpuVar = r.gpuBase;
+    }
+    *out = r;
+}
+
+void rd_bench_d179_crumbs(char *out, size_t cap)
+{
+    uint64_t began = 0, ended = 0;
+    out[0] = '\0';
+    if (rhi_vk_crumb_read(&began, &ended) != 0) {
+        snprintf(out, cap, "no breadcrumb (not offered on this device)");
+        return;
+    }
+    char a[256], b[256];
+    snprintf(a, sizeof(a), "none since the step began");
+    snprintf(b, sizeof(b), "none since the step began");
+    for (uint32_t i = 0; i < rd_passring_count(); i++) {
+        const RdPassRec *e = rd_passring_get(i);
+        if (e == NULL) {
+            continue;
+        }
+        if (began && (uint32_t)e->seq == (uint32_t)began) {
+            (void)rd_passring_format(e, NULL, a, sizeof(a));
+        }
+        if (ended && (uint32_t)e->seq == (uint32_t)ended) {
+            (void)rd_passring_format(e, NULL, b, sizeof(b));
+        }
+    }
+    snprintf(out, cap, "the graphics chip began pass #%llu (%s) and finished pass #%llu (%s) last",
+             (unsigned long long)began, a, (unsigned long long)ended, b);
+}
+
 static void (*s_sumFn)(void *user, const RdBenchFrameSum *s);
 static void *s_sumUser;
 

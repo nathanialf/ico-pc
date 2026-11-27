@@ -1604,6 +1604,22 @@ on a screen with one file to attach. It is never a release.
   and its loss dump is not replayed, so nothing is written into the settings for it. The
   build's own settings are environment words and the renderer's own switches, in memory alone;
   the new game it plays is never saved.
+- **Nothing of the player's written.** Every file the build writes is under `logs/diag179/`:
+  `ico_host_logs_dir` names that folder (so the log, the run before's log, the start-up activity
+  file, the marks, the last-run record, the loss and slow-scene dumps, the bench's tables and
+  pictures and the progress file all go there), and `ico_fs_diag179_root` (host_fs.h, set first
+  thing in `main_android.c`) refuses every other write, move, remove and folder through the
+  port's file layer (said on stderr, counted). `ico_config_save` and the first run's settings
+  file write nothing; the Vulkan pipeline cache is read and never written, no other cache file
+  removed. The player's `config.toml`, saves, states and the game's own `logs/` stay byte for
+  byte (`diag179_fs`).
+- **Starting again by itself.** Between parts, and after a loss the process survives (the
+  window's loss and hang handlers call `ico_gpu_driver_android_device_lost` first; this build
+  marks the step in flight lost with its breadcrumbs, saves the progress and goes on from there),
+  the app starts itself again: `DiagRestart.java` (in `android/app/src/diag179/java`, which
+  Gradle adds for this variant alone) starts the launch intent in a new, cleared task and ends
+  the process. A process the system killed outright cannot restart itself: the player opens the
+  app again. Starts by hand or by itself count alike, at most 8.
 - **The parts.** The steps run in start groups, each a process start with its own start-time
   settings (`diag179_plan.h`): the first is the safe base, the configuration of the start that
   ran with every attempt off after a lost one (the loss ladder's first row: no vertex pre-pass,
@@ -1663,10 +1679,16 @@ on a screen with one file to attach. It is never a release.
   the pass ring, in the step's note before the app ends. Play and the safe steps record nothing
   new.
 - **The journey.** The build presses the game's buttons itself (the pad script in memory,
-  `ico_pad_script_parse`; no setting): the title's opening plays until its picture is kept, then
-  START, the title menu's New Game (Down then confirm; the Continue screen coming up instead
-  sends it back and the other way), the vibration choice and the New Game screen's start; the
-  scenes play themselves (a press could end a cutscene). One frame is kept from each of the
+  `ico_pad_script_parse`; no setting), following `port/input/pad-boot.txt`'s map of the boot:
+  the boot's signs take LEFT, confirm and START in turn (each advances the sign that is up or
+  does nothing there); the opening demo (layout 55) plays until its picture is kept, then START
+  skips it to the title (`op.c`); the title with saves is Continue (item 49) or New Game (item
+  50, the Settings row under it: `layout_action.c` `la_title_continue_or_new`), whose first
+  cursor place is the disc's own data, so the build confirms where the cursor is, and on the
+  Continue screen or the Settings menu goes back and tries Down, then Up; the title without
+  saves (layout 13) and the vibration choice (layout 9) confirm; the New Game screen starts on
+  START; the scenes from stage 41 play themselves. Without stage 41 after 5 minutes the journey
+  ends and the steps run on the pictures kept from the title (the results say so). One frame is kept from each of the
   reporter's stages (the title's opening, the ride in, the boat, the two halls, the cage, the
   first room: `ico_d179_pick_picture`'s settle counts, the boat at its most triangles, the halls
   drawing the statue or a guard, every frame at least half its stage's most triangles), written
@@ -1701,6 +1723,17 @@ on a screen with one file to attach. It is never a release.
   bench's tables, the differences' pictures and the kept frames that differed while it stays
   under 24 MB (an issue's attachment is at most 25 MB). `tools/report_read.py` section 12 reads
   it.
+- **On another phone.** The same build runs on any Vulkan phone: a step whose switch changes
+  nothing there (the narrow scopes on a phone already narrow, one picture at a time off the Arm
+  row) is said "not applicable", nothing ends the run; the compaction's `form` makes any device
+  draw the Mali-G52's form with its own start-up test.
+- **Host tests** (a build folder with `ICO_DIAG179_HOST_TEST=ON` and `ICO_DIAG179=ON`, refused
+  with a version label and off Linux; never a package): `rd_replay_tool --diag179 SPEC`
+  (`rd_diag179_tool.c`) and `rd_diag179_forces`, `_crumbs`, `_crumbs_sync`, `_live`, `_seq`
+  (`test/rd_diag179.cmake`) on lavapipe: every force against the base with the proof it was in
+  force, the compaction's filters counted against the planned draws, the breadcrumbs (with
+  synchronisation validation), the live toggles, and the whole run over simulated starts
+  (`diag179_seq_env_test` makes each start) with planted losses, a kill and a picture fault.
 - **Tests.** `diag179_plan`: the table, the file's round trip, a planted loss (the next start
   marks it, names what was in flight and goes on after it), a step ended in the background, the
   reopen cap, the time bound, the player's skip, the picks and the journey's presses, a part

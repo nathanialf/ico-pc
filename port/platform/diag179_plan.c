@@ -560,7 +560,7 @@ static void cmp_close(IcoD179Progress *p, int from, const char *note)
     }
 }
 
-int ico_d179_cmp_next(IcoD179Progress *p)
+static int cmp_next_inner(IcoD179Progress *p)
 {
     const int one = ico_d179_step_index("c_one"), al = ico_d179_step_index("c_aligned"),
               un = ico_d179_step_index("c_unaligned"), all = ico_d179_step_index("c_all"),
@@ -662,6 +662,19 @@ int ico_d179_cmp_next(IcoD179Progress *p)
         return -1;
     }
     return -1;
+}
+
+int ico_d179_cmp_next(IcoD179Progress *p)
+{
+    const int r = cmp_next_inner(p);
+    if (r < 0) {
+        /* the bisection is over: no sub-step is left to do */
+        const int one = ico_d179_step_index("c_one");
+        if (one >= 0) {
+            cmp_close(p, one, "not run: the bisection did not need it");
+        }
+    }
+    return r;
 }
 
 int ico_d179_cmp_answer(const IcoD179Progress *p, char *out, size_t cap)
@@ -1001,6 +1014,55 @@ int ico_d179_start_settle(IcoD179Progress *p, int g)
     return n;
 }
 
+void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->lost = ico_d179_resume(p);
+    out->group = ico_d179_group_now(p);
+    if (out->group >= 0 && ico_d179_start_settle(p, out->group) > 0) {
+        out->group = ico_d179_group_now(p);
+    }
+    const int st = out->group >= 0 ? ico_d179_group_start(out->group) : -1;
+    out->lean = st >= 0 && p->state[st] == ICO_D179_LOST;
+    if (st >= 0 && p->state[st] == ICO_D179_TODO) {
+        ico_d179_begin(p, st, "the renderer's start and its start-up tests");
+    }
+}
+
+int ico_d179_group_env(int g, int lean, const char *kv[][2], int max)
+{
+    int n = 0;
+#define KV(k, v)                                                                                   \
+    do {                                                                                           \
+        if (n < max) {                                                                             \
+            kv[n][0] = (k);                                                                        \
+            kv[n][1] = (v);                                                                        \
+            n++;                                                                                   \
+        }                                                                                          \
+    } while (0)
+    KV("ICO_RD_AB", "off");
+    if (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G3) {
+        KV("ICO_LOSS_ROW", "");
+        KV("ICO_RD_VU_RECORD", "compute");
+    } else {
+        KV("ICO_LOSS_ROW", "1");
+    }
+    if (g == ICO_D179_G3) {
+        KV("ICO_RD_VU_COMPACT", NULL);
+        KV("ICO_RD_VU_COMPACT_ARM", "form");
+    } else {
+        KV("ICO_RD_VU_COMPACT", "0");
+    }
+    const int tests = (g == ICO_D179_G2 || g == ICO_D179_G2B) && !lean;
+    KV("ICO_RD_VU_ZERO", tests ? NULL : "0");
+    KV("ICO_RD_VU_NODISCARD", tests ? NULL : "0");
+    KV("ICO_RD_VU_FASTPS", tests ? NULL : "0");
+    KV("ICO_RD_ONEPASS", !tests ? "0" : g == ICO_D179_G2B ? "full" : "plain");
+    KV("ICO_RD_VU_FLAT0", g == ICO_D179_G2B ? "0" : NULL);
+#undef KV
+    return n;
+}
+
 int ico_d179_next(const IcoD179Progress *p, int g)
 {
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
@@ -1091,8 +1153,8 @@ int ico_d179_ask_reopen(IcoD179Progress *p, int next, char *out, size_t cap)
     }
     if (cap) {
         snprintf(out, cap,
-                 "Part %d of %d is done. Close the app and open it again to go on "
-                 "(%d of at most %d times).",
+                 "Part %d of %d is done. The app starts again to go on; if it only closes, "
+                 "open it again (%d of at most %d times).",
                  next, ICO_D179_GROUPS, reopens + 1, ICO_D179_RESTARTS);
     }
     return 1;
@@ -1298,7 +1360,6 @@ int ico_d179_pick_complete(const IcoD179Pick *p)
 void ico_d179_journey_init(IcoD179Journey *j)
 {
     memset(j, 0, sizeof(*j));
-    j->downFirst = 1;
     j->lastMs = -1e9;
     j->sceneSince = -1.0;
 }
@@ -1343,27 +1404,39 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
             return press(j, nowMs, J_START_GAP_MS, ICO_D179_PAD_START,
                          "the title's opening: START, its picture kept", words);
         }
-        if (layout == l->layoutLoadFiles) {
-            /* the Continue screen came up: back, and the other way next */
-            j->downFirst = !j->downFirst;
-            j->triedDown = j->triedUp = 0;
-            return press(j, nowMs, J_GAP_MS, l->padBack,
-                         "the Continue screen: back to the menu, the other way next", words);
+        if (layout == l->layoutLoadFiles || l->settingsOpen) {
+            /* the Continue screen (the cursor was on Continue) or the
+               port's Settings (the row under New Game): back, and the next
+               way to New Game */
+            const int w = press(j, nowMs, J_GAP_MS, l->padBack,
+                                layout == l->layoutLoadFiles
+                                    ? "the Continue screen: back to the menu, the next way"
+                                    : "the Settings menu: back to the title, the next way",
+                                words);
+            if (w) {
+                j->menuTry++;
+                j->moved = 0;
+            }
+            return w;
         }
         if (layout == l->layoutTitleContinue) {
-            int *tried = j->downFirst ? &j->triedDown : &j->triedUp;
-            if (!*tried) {
-                const int w =
-                    press(j, nowMs, J_GAP_MS, j->downFirst ? ICO_D179_PAD_DOWN : ICO_D179_PAD_UP,
-                          j->downFirst ? "the title menu: down to New Game"
-                                       : "the title menu: up to New Game",
-                          words);
+            /* Continue (item 49) and New Game (50), the Settings row under
+               50 (layout_action.c la_title_continue_or_new; settings.h): the
+               cursor's first place is the disc's layout data, not known
+               here, so: confirm where it is; then Down and confirm; then Up
+               and confirm; round again */
+            static const int k_move[3] = {0, ICO_D179_PAD_DOWN, ICO_D179_PAD_UP};
+            const int mv = k_move[j->menuTry % 3];
+            if (mv && !j->moved) {
+                const int w = press(
+                    j, nowMs, J_GAP_MS, mv,
+                    mv == ICO_D179_PAD_DOWN ? "the title menu: down" : "the title menu: up", words);
                 if (w) {
-                    *tried = 1;
+                    j->moved = 1;
                 }
                 return w;
             }
-            return press(j, nowMs, J_GAP_MS, l->padConfirm, "the title menu: New Game", words);
+            return press(j, nowMs, J_GAP_MS, l->padConfirm, "the title menu: confirm", words);
         }
         if (layout == l->layoutTitleNew) {
             return press(j, nowMs, J_GAP_MS, l->padConfirm, "the title menu: New Game", words);
@@ -1376,8 +1449,20 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
             return press(j, nowMs, J_GAP_MS, ICO_D179_PAD_START,
                          "the New Game screen: start (Normal, mirror off)", words);
         }
-        /* the logo or a screen before the menu */
-        return press(j, nowMs, J_START_GAP_MS, ICO_D179_PAD_START, "the title: START", words);
+        /* the boot's signs and the logo (port/input/pad-boot.txt's screens
+           2-5): LEFT, confirm and START in turn, each of which advances the
+           sign that is up or does nothing there */
+        static const int k_boot[3] = {ICO_D179_PAD_LEFT, 0, ICO_D179_PAD_START};
+        const int b = k_boot[j->bootTurn % 3];
+        const int w = press(j, nowMs, J_START_GAP_MS, b ? b : l->padConfirm,
+                            b == ICO_D179_PAD_LEFT    ? "a boot sign: LEFT"
+                            : b == ICO_D179_PAD_START ? "a boot sign: START"
+                                                      : "a boot sign: confirm",
+                            words);
+        if (w) {
+            j->bootTurn++;
+        }
+        return w;
     }
     if (j->phase == ICO_D179_J_TITLE) {
         j->phase = ICO_D179_J_PLAY;
@@ -1454,6 +1539,12 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         notRun, p->nFrames, p->usedMs / 60000.0, ICO_D179_BOUND_MS / 60000.0,
         p->finished ? "" : " (not finished)", p->skipped ? " (ended by the player)" : "");
 
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (k_steps[i].kind == ICO_D179_K_JOURNEY && p->note[i][0]) {
+            put(out, cap, &at, "the %s: %s: %s\n", k_steps[i].id, ico_d179_state_word(p->state[i]),
+                p->note[i]);
+        }
+    }
     /* (a) */
     put(out, cap, &at, "(a) what loses the device and where:\n");
     any = 0;

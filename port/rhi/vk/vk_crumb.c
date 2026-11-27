@@ -26,6 +26,7 @@ static VkDeviceMemory s_mem;
 static volatile uint32_t *s_map;
 static VkDevice s_dev; /* the device it was made on */
 static volatile int s_armed;
+static uint32_t s_fills; /* fills recorded since the process began (the tests' proof) */
 
 static bool make(void)
 {
@@ -126,5 +127,11 @@ void vkr_crumb_pass(VkrCmdList *c, int end)
                          0, 1, &mb, 0, NULL, 0, NULL);
     /* the pass ring's marker's low 32 bits (a run's passes stay far below) */
     vkCmdFillBuffer(c->cb, s_buf, end ? 4u : 0u, 4u, (uint32_t)g_vkr.lastMarker);
+    __atomic_add_fetch(&s_fills, 1u, __ATOMIC_RELAXED);
+}
+
+uint32_t rhi_vk_crumb_fills(void)
+{
+    return __atomic_load_n(&s_fills, __ATOMIC_RELAXED);
 }
 #endif
