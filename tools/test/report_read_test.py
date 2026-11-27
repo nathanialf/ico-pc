@@ -351,11 +351,67 @@ def check_bench():
     return 0
 
 
+def check_diag():
+    """section 12 over a test build's log: its start line, two steps (one lost the device with
+    its breadcrumbs), a live configuration and its results lines; and over a report whose
+    results file is there (the file's lines first, the log's results not repeated)"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: diag179: issue 179's test build: start 2 of the run, the safe settings (every "
+        "attempt off, as the second start of v0.11.16); 1 step the last start ended inside "
+        "(marked, never run again)\n"
+        "window: diag179: step occlusion: done: 7 pictures, 0 of 63 compared pictures differ "
+        "(21.0 s)\n"
+        "window: diag179: step scopes_narrow: lost the device: lost the device on picture 2 of "
+        "7; the graphics chip began pass #4100 (rd: pass 4100 replay 12 frame 40000012) and "
+        "finished pass #4099 (rd: pass 4099) last (3.2 s)\n"
+        "window: diag179: live: live_orig_one: Frame rate Original, one picture on the graphics "
+        "chip at a time ends: 24.9 pictures a second over 15.0 s (374 pictures, 0 of them in "
+        "between)\n"
+        "window: diag179: result: diag179 results: v0.11.17-rc9; 2 starts\n"
+        "window: diag179: result: (a) what loses the device and where:\n")
+    rep = report_read.Report("t")
+    lg = report_read.Log("ico-pc.log", text)
+    out = report_read.section_diag(rep, [lg])
+    want = [
+        "ico-pc.log:",
+        "  the results (the log's own):",
+        "    diag179 results: v0.11.17-rc9; 2 starts",
+        "    (a) what loses the device and where:",
+        "  steps ended in this log: 1 done, 1 lost the device",
+        "  lost the device:",
+        "    scopes_narrow (line 3): lost the device on picture 2 of 7; the graphics chip began "
+        "pass #4100 (rd: pass 4100 replay 12 frame 40000012) and finished pass #4099 (rd: pass "
+        "4099) last",
+        "  the live configurations:",
+        "    live_orig_one (Frame rate Original, one picture on the graphics chip at a time): "
+        "24.9 pictures a second over 15.0 s (374 pictures, 0 of them in between)",
+        "  issue 179's test build: start 2 of the run, the safe settings (every attempt off, as "
+        "the second start of v0.11.16); 1 step the last start ended inside (marked, never run "
+        "again)"]
+    bad = 0
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_diag got  %r\n                want %r" % (a, b))
+        print("report_read_test: section_diag %d lines, want %d" % (len(out) - 1, len(want)))
+        bad += 1
+    rep.files["diag179-results.txt"] = "diag179 results: from the file\n(a) none\n"
+    out = report_read.section_diag(rep, [lg])
+    if out[1:4] != ["diag179-results.txt:", "  diag179 results: from the file", "  (a) none"] or \
+            "  the results (the log's own):" in out:
+        print("report_read_test: section_diag with the results file: %r" % out[1:6])
+        bad += 1
+    return bad
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = check_hands() + check_split() + check_bench() + check_gap() + check_live()
+    bad = (check_hands() + check_split() + check_bench() + check_gap() + check_live() +
+           check_diag())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

@@ -215,7 +215,16 @@ void window_diag179_env(void)
     }
     s_envDone = 1;
     load();
+    uint8_t was[ICO_D179_STEPS_MAX];
+    memcpy(was, s_p.state, sizeof(was));
     s_lostLast = ico_d179_resume(&s_p);
+    for (int i = 0; i < s_p.nSteps; i++) {
+        if (was[i] == ICO_D179_RUNNING && s_p.state[i] != ICO_D179_RUNNING) {
+            /* the step the last start ended inside, as the reader takes it */
+            fprintf(stderr, "window: diag179: step %s: %s: %s\n", ico_d179_steps(NULL)[i].id,
+                    ico_d179_state_word(s_p.state[i]), s_p.note[i]);
+        }
+    }
     s_group = ico_d179_group_now(&s_p);
     /* a part whose start lost the device: what it tried is not run again,
        the rest of it runs lean (or the next part) */
@@ -1130,6 +1139,34 @@ static void steps_pump(void)
 
 /* ------------------------------------------------------- the end */
 
+/* the share zip's other files, in order, while they fit its bound (an
+   issue's attachment is at most 25 MB) */
+#define D179_SHARE_BYTES (24ull << 20)
+#define D179_SHARE_MAX 24
+
+typedef struct ShareList {
+    char path[D179_SHARE_MAX][ICO_PATH_MAX];
+    int n;
+    char csv[ICO_PATH_MAX];
+    long long csvTime;
+} ShareList;
+
+static int share_visit(const char *path, const char *name, void *user)
+{
+    ShareList *l = user;
+    const size_t len = strlen(name);
+    long long mt = 0;
+    if (strncmp(name, "bench-pictures-", 15) == 0 && len > 4 &&
+        strcmp(name + len - 4, ".zip") == 0 && l->n < D179_SHARE_MAX) {
+        snprintf(l->path[l->n++], ICO_PATH_MAX, "%s", path);
+    } else if (strncmp(name, "bench-", 6) == 0 && len > 4 && strcmp(name + len - 4, ".csv") == 0 &&
+               ico_path_kind(path, NULL, &mt) == 0 && mt >= l->csvTime) {
+        l->csvTime = mt;
+        snprintf(l->csv, sizeof(l->csv), "%s", path);
+    }
+    return 0;
+}
+
 static void share_zip(void)
 {
     char logs[ICO_PATH_MAX], path[ICO_PATH_MAX], name[64], stamp[32], why[200];
@@ -1143,26 +1180,102 @@ static void share_zip(void)
         ico_path_join(path, sizeof(path), logs, name) != 0) {
         return;
     }
-    char *buf = malloc(D179_PROGRESS_CAP);
-    if (!buf) {
+    char *buf = malloc(D179_PROGRESS_CAP), *res = malloc(D179_PROGRESS_CAP);
+    if (!buf || !res) {
+        free(buf);
+        free(res);
         return;
     }
+    /* the answers: a file of their own, and the log's (each line) */
+    const size_t rn = ico_d179_summary(&s_p, res, D179_PROGRESS_CAP);
+    {
+        char rp[ICO_PATH_MAX];
+        if (ico_path_join(rp, sizeof(rp), logs, "diag179-results.txt") == 0) {
+            FILE *f = ico_fopen(rp, "wb");
+            if (f) {
+                fwrite(res, 1, rn < D179_PROGRESS_CAP ? rn : D179_PROGRESS_CAP - 1, f);
+                fclose(f);
+            }
+        }
+        const char *l = res;
+        while (*l) {
+            const size_t len = strcspn(l, "\n");
+            fprintf(stderr, "window: diag179: result: %.*s\n", (int)len, l);
+            l += len;
+            l += *l == '\n';
+        }
+    }
     const size_t n = ico_d179_write(&s_p, buf, D179_PROGRESS_CAP);
-    IcoZipMem e[1];
-    e[0].name = "diag179-progress.txt";
-    e[0].data = buf;
-    e[0].size = n < D179_PROGRESS_CAP ? n : D179_PROGRESS_CAP - 1;
+    IcoZipMem e[2];
+    e[0].name = "diag179-results.txt";
+    e[0].data = res;
+    e[0].size = rn < D179_PROGRESS_CAP ? rn : D179_PROGRESS_CAP - 1;
+    e[1].name = "diag179-progress.txt";
+    e[1].data = buf;
+    e[1].size = n < D179_PROGRESS_CAP ? n : D179_PROGRESS_CAP - 1;
     ico_host_log_flush();
     char logPath[ICO_PATH_MAX];
     const int haveLog = ico_path_join(logPath, sizeof(logPath), logs, "ico-pc.log") == 0;
-    const int rc = ico_zip_mem_files(path, e, 1, haveLog ? logPath : NULL, 0, why, sizeof(why));
+    const int rc = ico_zip_mem_files(path, e, 2, haveLog ? logPath : NULL, 0, why, sizeof(why));
     free(buf);
+    free(res);
     if (rc < 0) {
         fprintf(stderr, "window: diag179: the share zip could not be made: %s\n", why);
         return;
     }
+    /* the rest while it fits: the run before's log, the bench's tables, the
+       differences' pictures, then the kept pictures that differed */
+    static ShareList s_l;
+    memset(&s_l, 0, sizeof(s_l));
+    (void)ico_dir_walk(logs, 0, share_visit, &s_l);
+    const char *add[D179_SHARE_MAX + 2 + ICO_D179_FRAMES];
+    static char framePath[ICO_D179_FRAMES][ICO_PATH_MAX];
+    static char prev[ICO_PATH_MAX];
+    int na = 0;
+    unsigned long long used = 0, size = 0;
+    (void)ico_path_kind(path, &used, NULL);
+    if (ico_path_join(prev, sizeof(prev), logs, "ico-pc-previous.log") == 0 &&
+        ico_path_kind(prev, &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
+        add[na++] = prev;
+        used += size;
+    }
+    if (s_l.csv[0] && ico_path_kind(s_l.csv, &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
+        add[na++] = s_l.csv;
+        used += size;
+    }
+    for (int i = 0; i < s_l.n; i++) {
+        if (ico_path_kind(s_l.path[i], &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
+            add[na++] = s_l.path[i];
+            used += size;
+        }
+    }
+    int left = 0;
+    for (int f = 0; f < s_p.nFrames; f++) {
+        int differs = 0;
+        for (int k = 0; k < s_p.nRes; k++) {
+            differs |= s_p.res[k].frame == f && s_p.res[k].differing > 0;
+        }
+        if (!differs || dir_path(framePath[f], sizeof(framePath[f]), s_p.frame[f].file) != 0) {
+            continue;
+        }
+        if (ico_path_kind(framePath[f], &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
+            add[na++] = framePath[f];
+            used += size;
+        } else {
+            left++;
+        }
+    }
+    int gone = 0;
+    if (na > 0 && ico_zip_add_bundle(path, add, na, NULL, NULL, &gone, why, sizeof(why)) != 0) {
+        fprintf(stderr, "window: diag179: the share zip's other files could not be added: %s\n",
+                why);
+    }
     snprintf(s_shareZip, sizeof(s_shareZip), "%s", path);
-    fprintf(stderr, "window: diag179: the results are in %s\n", name);
+    fprintf(stderr,
+            "window: diag179: the results are in %s (%d more files, about %llu KB; %d kept "
+            "pictures with a difference left out for the 24 MB bound; they stay in "
+            "logs/diag179)\n",
+            name, na - gone, used >> 10, left);
 }
 
 static void end_pump(void)

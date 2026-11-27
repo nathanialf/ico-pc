@@ -403,6 +403,7 @@ class Log:
         self.game_n = 0
         self.persec_lines = 0
         self.bench = []  # (line, text) of the `window: bench: ` lines
+        self.diag = []  # (line, text) of the `window: diag179: ` lines (issue 179's test build)
         self._parse(text)
 
     def _snapshot(self):
@@ -423,6 +424,8 @@ class Log:
             c0 = line[0]
             if c0 == "w" and line.startswith("window: bench: "):
                 self.bench.append((n, line[len("window: bench: "):]))
+            if c0 == "w" and line.startswith("window: diag179: "):
+                self.diag.append((n, line[len("window: diag179: "):]))
                 continue
             if c0 == "w":
                 cur = self._window(n, line, cur)
@@ -1709,6 +1712,56 @@ def section_bench(logs):
     return out
 
 
+# --- 12. issue 179's test build (port/platform/window_diag179.c, diag179_plan.c) ---------
+R_DIAG_STEP = re.compile(r"step (\S+): (done|lost the device|not applicable|skipped|paused): (.*?)"
+                         r"(?: \(([\d.]+) s\))?$")
+R_DIAG_LIVE = re.compile(r"live: (\S+): (.+?) ends: (.*)$")
+
+
+def section_diag(r, logs):
+    out = ["== 12. the test build's answers (issue 179's test build: its results file, or the "
+           "log's `window: diag179: result:` lines; then its steps and its live configurations as "
+           "the log says them)"]
+    res = r.files.get("diag179-results.txt")
+    if res:
+        out.append("diag179-results.txt:")
+        out.extend("  " + ln for ln in res.splitlines() if ln.strip())
+    for lg in logs:
+        if not lg.diag:
+            out.append("%s: not found: no `window: diag179:` line (not the test build)" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        results = [t[len("result: "):] for _, t in lg.diag if t.startswith("result: ")]
+        if results and not res:
+            out.append("  the results (the log's own):")
+            out.extend("    " + t for t in results)
+        states = {}
+        lost = []
+        for n, t in lg.diag:
+            m = R_DIAG_STEP.match(t)
+            if not m:
+                continue
+            states[m.group(2)] = states.get(m.group(2), 0) + 1
+            if m.group(2) == "lost the device":
+                lost.append("    %s (line %d): %s" % (m.group(1), n, short(m.group(3), 300)))
+        if states:
+            out.append("  steps ended in this log: %s" % ", ".join(
+                "%d %s" % (states[k], k) for k in sorted(states)))
+        if lost:
+            out.append("  lost the device:")
+            out.extend(lost)
+        live = [R_DIAG_LIVE.match(t) for _, t in lg.diag]
+        live = [m for m in live if m]
+        if live:
+            out.append("  the live configurations:")
+            out.extend("    %s (%s): %s" % (m.group(1), m.group(2), short(m.group(3), 300))
+                       for m in live)
+        starts = [t for _, t in lg.diag if t.startswith("issue 179's test build: start ")]
+        if starts:
+            out.append("  %s" % short(starts[-1], 300))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -1742,6 +1795,7 @@ def main(argv=None):
         ("split", lambda: section_split(logs)),
         ("bench", lambda: section_bench(logs)),
         ("gap", lambda: section_gap(logs)),
+        ("diag", lambda: section_diag(r, logs)),
     ]
     for name, fn in sections:
         try:

@@ -1685,15 +1685,29 @@ on a screen with one file to attach. It is never a release.
 - **The screens.** Plain English: the first screen (what this is, how long, that the screen may
   go black or the app close and opening it again goes on), the step line ("Step 14 of 51: ..."),
   the reopen ask, and the end: "Finished. Tap Share and attach the file to the issue", sharing
-  `logs/diag179-<date>.zip` (the progress file and the log). Two taps end the test at once. The
+  `logs/diag179-<date>.zip` (the answers, below). Two taps end the test at once. The
   screen is kept on as in every build.
+- **The answers.** At the end `ico_d179_summary` writes `logs/diag179-results.txt` and the same
+  lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the
+  device and where (each lost step's note, the compaction's narrowest sub-step), (b) what changes
+  the picture (each exact step that differed, on which pictures; a later part's baseline drawing
+  a picture otherwise than the part before's; a baseline that does not reproduce itself), (c)
+  each switch's cost or saving per scene against the base, with the delta's rounds and whether
+  it lies outside the base's spread, (d) each live configuration's rate and evenness, (e) the
+  resolution step's and the vertex pre-pass's cost, then the steps not run with why. The share
+  zip holds the results, the progress file and the log first, then the run before's log, the
+  bench's tables, the differences' pictures and the kept frames that differed while it stays
+  under 24 MB (an issue's attachment is at most 25 MB). `tools/report_read.py` section 12 reads
+  it.
 - **Tests.** `diag179_plan`: the table, the file's round trip, a planted loss (the next start
   marks it, names what was in flight and goes on after it), a step ended in the background, the
   reopen cap, the time bound, the player's skip, the picks and the journey's presses, a part
   whose start was lost, the ledger's cover, the compaction's filters and the bisection's order
   (a loss in the unaligned draws narrowed by halves to five draws, the passing shape's own loss,
   every split clean with every draw lost, nothing lost), the live phase's numbers from made-up
-  records and their line.
+  records and their line, and the answers' words from a planted run (a loss with its
+  breadcrumbs, a picture's difference, a priced cost, a start-time form's difference, the pacing
+  lines, the compaction's answer) and from an empty one; `report_read` section 12.
 
 ## Issue 123's present stalls: what the mechanisms predict
 

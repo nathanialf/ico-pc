@@ -6,6 +6,7 @@
 #include "diag179_plan.h"
 
 #include "attempt_ledger.h" /* the rows the steps cover */
+#include "bench_plan.h"     /* the kept frames' kinds */
 
 #include <limits.h>
 #include <stdarg.h>
@@ -1394,4 +1395,237 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
         }
     }
     return 0; /* the scenes play themselves (a press could end a cutscene) */
+}
+
+/* --------------------------------------------------------- the answers */
+
+/* a kept frame's words from its kind (window_diag179.c keep_frame) */
+static const char *frame_words(const IcoD179Progress *p, int f)
+{
+    if (f < 0 || f >= p->nFrames) {
+        return "a picture";
+    }
+    switch (p->frame[f].kind) {
+    case ICO_BENCH_BOAT:
+        return ico_d179_pick_words(2);
+    case ICO_BENCH_HALL43:
+        return ico_d179_pick_words(3);
+    case ICO_BENCH_HALL45:
+        return ico_d179_pick_words(4);
+    case ICO_BENCH_ROOM3:
+        return ico_d179_pick_words(6);
+    default:
+        return ico_d179_pick_words(p->frame[f].kind - ICO_D179_KIND_OTHER);
+    }
+}
+
+/* the step's frames' results: those of step i, in order */
+static int res_of(const IcoD179Progress *p, int i, const IcoD179Res **out, int max)
+{
+    int n = 0;
+    for (int k = 0; k < p->nRes && n < max; k++) {
+        if (p->res[k].step == i) {
+            out[n++] = &p->res[k];
+        }
+    }
+    return n;
+}
+
+size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
+{
+    size_t at = 0;
+    const IcoD179Res *r[ICO_D179_FRAMES * 2];
+    char line[ICO_D179_NOTE * 2];
+    int any;
+    if (cap) {
+        out[0] = '\0';
+    }
+    int ran = 0, lost = 0, notRun = 0;
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        ran += p->state[i] == ICO_D179_DONE || p->state[i] == ICO_D179_LOST;
+        lost += p->state[i] == ICO_D179_LOST;
+        notRun += p->state[i] == ICO_D179_NA || p->state[i] == ICO_D179_SKIPPED ||
+                  open_state(p->state[i]) || p->state[i] == ICO_D179_RUNNING;
+    }
+    put(out, cap, &at,
+        "diag179 results: %s; %d starts (%d reopens asked, at most %d); %d steps ran, %d lost the "
+        "device, %d not run; %d pictures kept; the measuring %.1f of %.0f minutes%s%s\n",
+        p->build, p->starts, p->starts > 0 ? p->starts - 1 : 0, ICO_D179_RESTARTS, ran, lost,
+        notRun, p->nFrames, p->usedMs / 60000.0, ICO_D179_BOUND_MS / 60000.0,
+        p->finished ? "" : " (not finished)", p->skipped ? " (ended by the player)" : "");
+
+    /* (a) */
+    put(out, cap, &at, "(a) what loses the device and where:\n");
+    any = 0;
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (p->state[i] == ICO_D179_LOST) {
+            put(out, cap, &at, "  %s (%s; %s): %s\n", k_steps[i].id, k_steps[i].words,
+                ico_d179_group_words(k_steps[i].group), p->note[i]);
+            any = 1;
+        }
+    }
+    if (ico_d179_cmp_answer(p, line, sizeof(line))) {
+        put(out, cap, &at, "  the answer: %s\n", line);
+    } else {
+        put(out, cap, &at, "  the index compaction: %s\n", line);
+    }
+    if (!any) {
+        put(out, cap, &at, "  no step lost the device\n");
+    }
+
+    /* (b) */
+    put(out, cap, &at, "(b) what changes the picture and why:\n");
+    any = 0;
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (k_steps[i].kind != ICO_D179_K_BENCH && k_steps[i].kind != ICO_D179_K_CMP) {
+            continue;
+        }
+        const int n = res_of(p, i, r, ICO_D179_FRAMES * 2);
+        int frames = 0, cmp = 0, dif = 0;
+        uint32_t most = 0;
+        for (int k = 0; k < n; k++) {
+            cmp += r[k]->compared;
+            dif += r[k]->differing;
+            frames += r[k]->differing > 0;
+            most = r[k]->pixels > most ? r[k]->pixels : most;
+        }
+        if (dif == 0) {
+            continue;
+        }
+        any = 1;
+        if (k_steps[i].sw == ICO_D179_SW_NONE && k_steps[i].kind == ICO_D179_K_BENCH) {
+            put(out, cap, &at,
+                "  %s: the base against itself differs on %d of %d pictures (%d of %d compared, "
+                "most %u pixels): those pictures do not reproduce themselves, so a step's "
+                "difference there is not its own\n",
+                k_steps[i].id, frames, n, dif, cmp, (unsigned)most);
+        } else {
+            put(out, cap, &at,
+                "  %s (%s): differs on %d of %d pictures, %d of %d compared (most %u "
+                "pixels):",
+                k_steps[i].id, k_steps[i].words, frames, n, dif, cmp, (unsigned)most);
+            for (int k = 0; k < n; k++) {
+                if (r[k]->differing) {
+                    put(out, cap, &at, " %s %u of %u;", frame_words(p, r[k]->frame),
+                        (unsigned)r[k]->differing, (unsigned)r[k]->compared);
+                }
+            }
+            put(out, cap, &at,
+                " why: the bench's lines for it in the log (the condition, the "
+                "pass and draw, their inputs)\n");
+        }
+    }
+    /* the start-time forms: each part's baseline picture against the
+       part before's on the same kept picture */
+    for (int f = 0; f < p->nFrames; f++) {
+        const IcoD179Frame *fr = &p->frame[f];
+        for (int g = ICO_D179_G2; g < ICO_D179_GROUPS; g++) {
+            const uint64_t a = fr->baseHash[g - 1], b = fr->baseHash[g];
+            if (a && b && a != b) {
+                put(out, cap, &at, "  %s: %s draws it otherwise than %s\n", frame_words(p, f),
+                    ico_d179_group_words(g), ico_d179_group_words(g - 1));
+                any = 1;
+            }
+        }
+    }
+    if (!any) {
+        put(out, cap, &at, "  no step changed the picture where it must not\n");
+    }
+
+    /* (c) */
+    put(out, cap, &at,
+        "(c) what each switch costs or saves on this phone (the picture's time "
+        "against the base's, per scene; outside: beyond the base's spread, "
+        "every round the same way):\n");
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if ((k_steps[i].kind != ICO_D179_K_BENCH && k_steps[i].kind != ICO_D179_K_CMP) ||
+            k_steps[i].sw == ICO_D179_SW_NONE) {
+            continue;
+        }
+        const int n = res_of(p, i, r, ICO_D179_FRAMES * 2);
+        if (n == 0) {
+            continue;
+        }
+        put(out, cap, &at, "  %s (%s):", k_steps[i].id, k_steps[i].words);
+        for (int k = 0; k < n; k++) {
+            put(out, cap, &at,
+                " %s %.2f against %.2f ms (%+.2f, rounds %+.2f to %+.2f, %s; GPU "
+                "%.2f against %.2f);",
+                frame_words(p, r[k]->frame), (double)r[k]->varMs, (double)r[k]->baseMs,
+                (double)(r[k]->varMs - r[k]->baseMs), (double)r[k]->lo, (double)r[k]->hi,
+                r[k]->outside ? "outside" : "inside", (double)r[k]->gpuVar, (double)r[k]->gpuBase);
+        }
+        put(out, cap, &at, "\n");
+    }
+
+    /* (d) */
+    put(out, cap, &at, "(d) pacing (the first room held, each configuration 15 s):\n");
+    if (p->nLive == 0) {
+        put(out, cap, &at, "  not measured\n");
+    }
+    for (int i = 0; i < p->nLive; i++) {
+        const IcoD179LiveRes *lr = &p->live[i];
+        if (lr->step >= N_STEPS) {
+            continue;
+        }
+        (void)ico_d179_live_text(lr, line, sizeof(line));
+        put(out, cap, &at, "  %s (%s): %s\n", k_steps[lr->step].id,
+            ico_d179_live_words(k_steps[lr->step].sw), line);
+    }
+
+    /* (e) */
+    put(out, cap, &at, "(e) the vertex against the pixel cost:\n");
+    any = 0;
+    for (int i = 0; i < p->nLive; i++) {
+        const IcoD179LiveRes *a = &p->live[i];
+        if (a->step >= N_STEPS || k_steps[a->step].sw != ICO_D179_LIVE_RES) {
+            continue;
+        }
+        for (int k = 0; k < p->nLive; k++) {
+            const IcoD179LiveRes *b = &p->live[k];
+            if (b->step < N_STEPS && k_steps[b->step].sw == ICO_D179_LIVE_ORIG_ONE &&
+                (strstr(k_steps[b->step].id, "_b") != NULL) ==
+                    (strstr(k_steps[a->step].id, "_b") != NULL)) {
+                put(out, cap, &at,
+                    "  the resolution step (%s): GPU %.1f ms a picture against %.1f, %.1f "
+                    "pictures a second against %.1f (the same room, the same order)\n",
+                    a->extra[0] ? a->extra : "the other size", (double)a->gpuMed, (double)b->gpuMed,
+                    (double)a->rate, (double)b->rate);
+                any = 1;
+            }
+        }
+    }
+    for (int f = 0; f < p->nFrames; f++) {
+        const IcoD179Frame *fr = &p->frame[f];
+        if (fr->baseMs[ICO_D179_G1] > 0.0f && fr->baseMs[ICO_D179_G2] > 0.0f) {
+            put(out, cap, &at,
+                "  %s: %.2f ms a picture with the vertex pre-pass, %.2f without (different "
+                "starts)\n",
+                frame_words(p, f), (double)fr->baseMs[ICO_D179_G2],
+                (double)fr->baseMs[ICO_D179_G1]);
+            any = 1;
+        }
+    }
+    if (!any) {
+        put(out, cap, &at, "  not measured\n");
+    }
+
+    /* the rest */
+    put(out, cap, &at, "not run:\n");
+    any = 0;
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (p->state[i] == ICO_D179_DONE || p->state[i] == ICO_D179_LOST) {
+            continue;
+        }
+        put(out, cap, &at, "  %s: %s%s%s\n", k_steps[i].id, ico_d179_state_word(p->state[i]),
+            p->note[i][0] ? ": " : "", p->note[i]);
+        any = 1;
+    }
+    if (!any) {
+        put(out, cap, &at, "  none\n");
+    }
+    put(out, cap, &at,
+        "not in the steps: the vertex stores (not offered on this graphics chip); "
+        "MSAA (a setting that makes the pictures' targets anew, not switched)\n");
+    return at;
 }

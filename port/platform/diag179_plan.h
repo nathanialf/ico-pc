@@ -377,6 +377,26 @@ size_t ico_d179_live_text(const IcoD179LiveRes *r, char *out, size_t cap);
 /* kept in the progress (the last ICO_D179_LIVE_MAX) */
 void ico_d179_live_keep(IcoD179Progress *p, const IcoD179LiveRes *r);
 
+/* --------------------------------------------------------- the answers */
+
+/* The run's results as answers, plain lines (each ending in "\n"), the
+   first "diag179 results: ...":
+     (a) what loses the device and where (every lost step with its note:
+         what was in flight, the breadcrumbs' passes; the compaction's
+         bisection's answer)
+     (b) what changes the picture and why (each exact step that differed,
+         on how many pictures and how much; the start-time forms' baseline
+         against the part before's; a baseline that does not reproduce
+         itself)
+     (c) what each switch costs or saves on this phone, per scene (its
+         picture time against the base's, the delta's rounds and whether it
+         is outside the base's spread, the GPU's)
+     (d) pacing: each live configuration's rate and evenness
+     (e) the vertex against the pixel cost (the resolution step; the vertex
+         pre-pass on against off on the same pictures)
+     and the steps not run with why.  The length written (as snprintf) */
+size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap);
+
 /* --------------------------------------------------------- the picks */
 
 /* The frames kept in the journey: one a stage of the reporter's (the

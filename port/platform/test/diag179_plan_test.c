@@ -340,6 +340,121 @@ static void testLive(void)
     free(q);
 }
 
+/* the answers' words from a planted run: a lost step with its breadcrumbs,
+   an exact step that differs on one picture, a priced step's cost, the
+   flat outputs' baseline differing, the pacing lines, the compaction's
+   answer and the steps not run */
+static void testSummary(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    char *text = malloc(CAP);
+    ico_d179_new(p, BUILD);
+    p->starts = 3;
+    p->finished = 1;
+    p->usedMs = 6.0 * 60000.0;
+    p->nFrames = 2;
+    p->frame[0].kind = ICO_D179_KIND_OTHER + 0; /* the title's opening */
+    p->frame[1].kind = 5;                       /* bench_plan's boat */
+    p->frame[1].baseHash[ICO_D179_G2] = 0x11;
+    p->frame[1].baseHash[ICO_D179_G2B] = 0x22; /* every corner read: otherwise */
+    p->frame[1].baseMs[ICO_D179_G1] = 88.0f;
+    p->frame[1].baseMs[ICO_D179_G2] = 61.5f;
+    const int narrow = idx("scopes_narrow");
+    p->state[narrow] = ICO_D179_LOST;
+    snprintf(p->note[narrow], sizeof(p->note[narrow]),
+             "lost the device on picture 2 of 7; the graphics chip began pass #4100");
+    const int occ = idx("occlusion"), crack = idx("crack_off");
+    p->state[occ] = p->state[crack] = ICO_D179_DONE;
+    IcoD179Res r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)occ;
+    r.frame = 1;
+    r.baseMs = 88.0f;
+    r.varMs = 87.5f;
+    r.lo = -0.8f;
+    r.hi = -0.2f;
+    r.gpuBase = 80.0f;
+    r.gpuVar = 79.4f;
+    r.outside = 0;
+    r.compared = 9;
+    r.differing = 3;
+    r.pixels = 1200;
+    ico_d179_result(p, &r);
+    r.step = (uint8_t)crack;
+    r.frame = 0;
+    r.varMs = 80.0f;
+    r.lo = -9.0f;
+    r.hi = -7.0f;
+    r.outside = 1;
+    r.priced = 1;
+    r.compared = r.differing = 0;
+    ico_d179_result(p, &r);
+    p->state[idx("c_one")] = ICO_D179_DONE;
+    p->state[idx("c_aligned")] = ICO_D179_DONE;
+    p->state[idx("c_unaligned")] = ICO_D179_LOST;
+    IcoD179LiveRes lr;
+    memset(&lr, 0, sizeof(lr));
+    lr.step = (uint8_t)idx("live_orig_one");
+    lr.rate = 24.9f;
+    lr.gpuMed = 30.0f;
+    ico_d179_live_keep(p, &lr);
+    lr.step = (uint8_t)idx("live_res");
+    lr.rate = 25.0f;
+    lr.gpuMed = 18.0f;
+    snprintf(lr.extra, sizeof(lr.extra), "the scene at 1x, not the player's size");
+    ico_d179_live_keep(p, &lr);
+    const size_t n = ico_d179_summary(p, text, CAP);
+    CHECK(n > 0 && n < CAP, "written %zu", n);
+    CHECK(strncmp(text, "diag179 results: " BUILD "; 3 starts (2 reopens asked, at most 8)", 64) ==
+              0,
+          "the head: %.120s", text);
+    const char *a = strstr(text, "(a) what loses the device and where:\n"),
+               *b = strstr(text, "(b) what changes the picture and why:\n"),
+               *c = strstr(text, "(c) what each switch costs or saves"),
+               *d = strstr(text, "(d) pacing"), *e = strstr(text, "(e) the vertex against");
+    CHECK(a && b && c && d && e && a < b && b < c && c < d && d < e, "the answers in order");
+    CHECK(strstr(text, "  scopes_narrow (the graphics chip's waits between passes made narrower; "
+                       "the safe settings") != NULL &&
+              strstr(text, "began pass #4100") != NULL,
+          "the loss with its breadcrumb");
+    CHECK(strstr(text, "  the answer: the index compaction loses the device with the draws whose "
+                       "first index value is not a multiple of 4 compacted") != NULL,
+          "the compaction's answer");
+    CHECK(strstr(text, "  occlusion (skipping what is hidden behind walls): differs on 1 of 1 "
+                       "pictures, 3 of 9 compared (most 1200 pixels): the boat (stage 42) 3 of "
+                       "9;") != NULL,
+          "the picture's difference");
+    CHECK(strstr(text, "the boat (stage 42): two start-time forms") != NULL &&
+              strstr(text, "draws it otherwise than the vertex pre-pass on") != NULL,
+          "the forms' difference");
+    CHECK(strstr(text, "  crack_off (the fog's gap filling off (changes the picture)): the "
+                       "title's opening 80.00 against 88.00 ms (-8.00, rounds -9.00 to -7.00, "
+                       "outside; GPU 79.40 against 80.00);") != NULL,
+          "the priced cost");
+    CHECK(strstr(text, "  live_orig_one (Frame rate Original, one picture on the graphics chip at "
+                       "a time): 24.9 pictures a second") != NULL,
+          "the pacing line");
+    CHECK(strstr(text, "  the resolution step (the scene at 1x, not the player's size): GPU 18.0 "
+                       "ms a picture against 30.0, 25.0 pictures a second against 24.9") != NULL,
+          "the resolution step");
+    CHECK(strstr(text, "  the boat (stage 42): 61.50 ms a picture with the vertex pre-pass, 88.00 "
+                       "without") != NULL,
+          "the pre-pass on and off");
+    CHECK(strstr(text, "not run:\n  journey: to do\n") != NULL, "the steps not run");
+    CHECK(strstr(text, "the vertex stores (not offered on this graphics chip)") != NULL,
+          "the static answers");
+    /* a run with nothing lost and nothing differing says so */
+    ico_d179_new(p, BUILD);
+    (void)ico_d179_summary(p, text, CAP);
+    CHECK(strstr(text, "  no step lost the device\n") != NULL &&
+              strstr(text, "  no step changed the picture where it must not\n") != NULL &&
+              strstr(text, "(d) pacing (the first room held, each configuration 15 s):\n  not "
+                           "measured\n") != NULL,
+          "the empty run: %.400s", text);
+    free(text);
+    free(p);
+}
+
 static void testRoundTrip(void)
 {
     IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
@@ -661,6 +776,7 @@ int main(void)
     testCmpTake();
     testBisect();
     testLive();
+    testSummary();
     testRoundTrip();
     testLoss();
     testBackground();
