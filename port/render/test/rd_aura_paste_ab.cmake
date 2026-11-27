@@ -6,11 +6,17 @@
 # does not expand to its pinned SHA-256 FAILS; after the name the line's own
 # properties, rd_fixture_list_props.cmake), rd_replay_tool's --pass-dump with
 # --stats and ICO_RD_VU_PREPASS=0 at the PowerVR phone's Resolution Auto and
-# Enhanced 2x 4:3 (both ICO_VK_FAKE_LIMITS=moltenvk: the local read) and a
-# desktop 16:9 window (lavapipe's own profile): every PNG byte for byte, the
-# same passes and attachment bytes (the split draws in the paste's own pass),
-# the off run splitting nothing, every split at the phone's setting with at
-# most 32 band rows, at least one split over the list.  The path ran
+# Enhanced 2x 4:3 (both ICO_VK_FAKE_LIMITS=moltenvk: the local read), a
+# desktop 16:9 window (lavapipe's own profile) and issue 179's Mali-G52 at 1x
+# into 1612x720 (TESTING.md's mali profile: no local read, so the split by
+# the band's snapshot, RdProfile.auraBand): every PNG byte for byte, the
+# same passes and attachment bytes (the split draws in the paste's own pass;
+# at the Mali's setting the copy of the band's rows may add copied bytes,
+# never loads or stores), the off run splitting nothing, every split at the
+# phone's setting with at most 32 band rows, at least one split over the
+# list, and at the Mali's setting at least one split by the band's snapshot,
+# each shading at most a quarter of SCENE's rows (the counter: the rows the
+# paste shades, before and after).  The path ran
 # (rd_fixture_require on the on run at the phone's setting): each fixture's
 # declared aura_paste_split, the pastes split (the count of the frame's
 # aura pastes whose FEED128 rows the chain proves alpha 0: the chain is the
@@ -41,7 +47,11 @@ set(args_enh43 --enhanced --resolution 2x --aspect 1.3333 --present 1280x960)
 set(env_enh43 ICO_VK_FAKE_LIMITS=moltenvk)
 set(args_desk --enhanced --resolution 1920x1080 --full-height --full-pixel --present 1920x1080)
 set(env_desk "")
-set(settings phone enh43 desk)
+set(args_mali --resolution 1x --present 1612x720)
+set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
+             ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
+             ICO_VK_FAKE_NO_DYNAMIC=1)
+set(settings phone enh43 desk mali)
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(apRe "stats: aura paste (on|off): ([0-9]+) split \\(([0-9]+) rows as the alpha alone, ([0-9]+) band rows\\), ([0-9]+) drawn whole")
@@ -49,6 +59,7 @@ set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored, d
 
 set(compared 0)
 set(splitTotal 0)
+set(splitMali 0)
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
@@ -81,6 +92,7 @@ foreach(dump IN LISTS dumps)
       endif()
       string(REPLACE ";" "," flat "${out}")
       set(out_${ap} "${out}")
+      string(REPLACE ";" "," err_${ap} "${err}")
       set(ok TRUE)
       foreach(re drawsRe apRe trafficRe)
         if(NOT flat MATCHES "${${re}}")
@@ -103,6 +115,8 @@ foreach(dump IN LISTS dumps)
       set(whole_${ap} "${CMAKE_MATCH_5}")
       string(REGEX MATCH "${trafficRe}" m "${flat}")
       set(traffic_${ap} "${CMAKE_MATCH_1}/${CMAKE_MATCH_2} ${CMAKE_MATCH_3}/${CMAKE_MATCH_4} ${CMAKE_MATCH_5}")
+      set(moved_${ap} "${CMAKE_MATCH_1}/${CMAKE_MATCH_2} ${CMAKE_MATCH_3}/${CMAKE_MATCH_4}")
+      set(copied_${ap} "${CMAKE_MATCH_5}")
       message(STATUS "${dump} ${s} aura paste ${ap}: ${passes_${ap}} passes; ${split_${ap}} split "
                      "(${rows_${ap}} rows as the alpha alone, ${band_${ap}} band rows), "
                      "${whole_${ap}} whole; traffic ${traffic_${ap}}")
@@ -115,7 +129,20 @@ foreach(dump IN LISTS dumps)
       math(EXPR failures "${failures} + 1")
     endif()
     # the split draws in the paste's own pass: the same passes and bytes moved
-    if(NOT passes_1 EQUAL passes_0 OR NOT traffic_1 STREQUAL traffic_0)
+    # (at the Mali's setting the band's copy stands for the swap: the copies
+    # may grow, the passes' loads and stores may not)
+    if(s STREQUAL "mali")
+      set(cmp_0 "${moved_0}")
+      set(cmp_1 "${moved_1}")
+      if(copied_1 LESS copied_0)
+        message(SEND_ERROR "${dump} ${s}: ${copied_1} MB copied with the split, ${copied_0} without")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    else()
+      set(cmp_0 "${traffic_0}")
+      set(cmp_1 "${traffic_1}")
+    endif()
+    if(NOT passes_1 EQUAL passes_0 OR NOT cmp_1 STREQUAL cmp_0)
       message(SEND_ERROR "${dump} ${s}: ${passes_1} passes, traffic ${traffic_1} with the split; "
                          "${passes_0} and ${traffic_0} without")
       math(EXPR failures "${failures} + 1")
@@ -131,6 +158,24 @@ foreach(dump IN LISTS dumps)
                            "each, and the margins)")
         math(EXPR failures "${failures} + 1")
       endif()
+    endif()
+    if(s STREQUAL "mali" AND split_1 GREATER 0)
+      # the counter: the paste shaded every row of SCENE before, the band's
+      # rows alone now, at most a quarter of them
+      math(EXPR shaded "${rows_1} + ${band_1}")
+      math(EXPR band4 "${band_1} * 4")
+      message(STATUS "${dump} mali: the paste shades ${band_1} of ${shaded} rows of SCENE with "
+                     "the split (${shaded} without); copied ${copied_0} to ${copied_1} MB")
+      if(band4 GREATER shaded)
+        message(SEND_ERROR "${dump} mali: ${band_1} band rows of ${shaded}: more than a quarter")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      if(NOT err_1 MATCHES "aura paste: no local read here: the band's")
+        message(SEND_ERROR "${dump} mali: split without the band's snapshot line (the local read "
+                           "taken where the profile has none?)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      math(EXPR splitMali "${splitMali} + ${split_1}")
     endif()
     math(EXPR splitTotal "${splitTotal} + ${split_1}")
     set(dirOff "${OUT}/${index}-${s}-0")
@@ -165,9 +210,10 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_aura_paste_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR splitTotal EQUAL 0)
+if(compared EQUAL 0 OR splitTotal EQUAL 0 OR splitMali EQUAL 0)
   message(FATAL_ERROR "rd_aura_paste_ab: ${compared} targets compared, ${splitTotal} pastes split "
-                      "over ${ndumps} fixtures: one at least expected")
+                      "(${splitMali} by the band's snapshot at the Mali's setting) over "
+                      "${ndumps} fixtures: one at least of each expected")
 endif()
 message(STATUS "rd_aura_paste_ab: ${compared} targets the same bytes over ${ndumps} fixtures; "
                "${splitTotal} pastes split")

@@ -621,6 +621,6 @@ Matches a tile-based profile class: profile class adreno_qualcomm, adreno_turnip
 
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
-| `TILE_COLUMNS` | yes | the tile-based columns: glow fold off, uint views off, local reads where offered, aura box, pass area, pass cut, shadow merge, menu text baked at scale 2 | - | v0.7.10 | commits 85e9bc65e, 5c97fa012 and the v0.10.0 to v0.10.1 profile rows | each column on a measurement of its own |
+| `TILE_COLUMNS` | yes | the tile-based columns: glow fold off, uint views off, local reads where offered, aura box, the aura paste's band through a copy where there is no local read, pass area, pass cut, shadow merge, menu text baked at scale 2 | - | v0.7.10 | commits 85e9bc65e, 5c97fa012 and the v0.10.0 to v0.10.1 profile rows; the aura paste's band: the Mali-G52's whole paste 3.86 ms of 42.4 a picture (issue 179, v01116/evidence/179) | each column on a measurement of its own |
 
 <!-- device-table:end -->

@@ -59,6 +59,9 @@
  *                 above 1x in two passes, the same bytes (rd_aura_box.c;
  *                 [dev] aura_box = auto|on|off, read there; the start line
  *                 ends "; aura box: two passes" or "; aura box: one pass")
+ *   auraBand      on on the tile-based classes, off on the others: the
+ *                 aura's paste split (rd_aura_paste.c) without the local
+ *                 read, its band through a copy of the band's rows (no key)
  *   passArea      on on the tile-based classes, off on desktop Vulkan,
  *                 D3D12, D3D11 and OpenGL: a pass on a target with a depth
  *                 whose draws are all 2D and known before it begins gets a
@@ -453,6 +456,10 @@ void rd__profile_init(void)
      * one long loop a texel was measured (rd_aura_box.c reads
      * ICO_RD_AURA_BOX over it) */
     p->auraBox = tile;
+    /* the aura's paste split by the band's snapshot where there is no
+     * local read, on the tile-based classes (issue 179: the whole paste's
+     * shading was 3.86 ms of the Mali-G52's 42.4 a picture; rd_aura_paste.c) */
+    p->auraBand = tile;
     /* the pass area on the tile-based classes, where a pass loads and
      * stores its target's tiles (rd_pass_area.c reads ICO_RD_PASS_AREA
      * over it) */

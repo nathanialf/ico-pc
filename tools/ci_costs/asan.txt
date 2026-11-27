@@ -325,7 +325,7 @@ rd_alpha_plan 40.93
 rd_as_made_timer 0.05
 rd_aura_box_ab 406.98
 rd_aura_paste 0.05
-rd_aura_paste_ab 609.26
+rd_aura_paste_ab 852.96  # estimate: 609.26 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.06
 rd_bench_ab 299.18
 rd_bench_pic_ab 143.61  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.96

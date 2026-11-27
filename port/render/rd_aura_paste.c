@@ -24,6 +24,15 @@
  * paste's B-spline reaches row 112 and past) are drawn as the paste,
  * scissored to them.  Both in the paste's own pass (the local read's,
  * after a held crack fill and a deferred glow paste, rd_late_pass.c).
+ * Without the local read (RdProfile.auraBand, the tile-based classes: the
+ * Mali-G52 of issue 179, Qualcomm's own driver) the band's rows of SCENE
+ * are copied into SCENE's snapshot first, at their own place, and the
+ * band is drawn as the whole paste is drawn there (fx_sprite_ps reading
+ * its destination from the snapshot at the fragment's own texel), its
+ * rows alone; the alpha alone as above; both in one pass (rd_fx_plan.c
+ * fxAuraSplitSnap).  The band reads only its own rows of the destination,
+ * so the copy of those rows holds every texel it reads, as the swap's
+ * whole old colour held them.
  *
  * The proof is a chain of records, each one target's rows (across every
  * column) proven alpha 0: started by a sprite drawn in a cleared source's
@@ -77,6 +86,7 @@ static struct {
 /* the 10 s line's sums (the window's thread clears them) */
 static struct {
     uint64_t split, band, kept, why[RD_AP_WHY_COUNT];
+    uint64_t snap, snapRows, rows, snapBytes; /* the band's snapshot form */
 } s_sum;
 
 static const char *const kWhy[RD_AP_WHY_COUNT] = {
@@ -85,8 +95,9 @@ static const char *const kWhy[RD_AP_WHY_COUNT] = {
     [RD_AP_WHY_CHAIN] = "its source not proven alpha 0",
     [RD_AP_WHY_FORM] = "the paste's form",
     [RD_AP_WHY_SCISSOR] = "a scissor",
-    [RD_AP_WHY_LOCAL] = "no local read",
+    [RD_AP_WHY_LOCAL] = "no local read and no band's snapshot here",
     [RD_AP_WHY_ROWS] = "no row reads proven rows only",
+    [RD_AP_WHY_SNAP] = "the band's snapshot not taken",
 };
 
 const char *rd__aura_paste_why_text(int why)
@@ -354,9 +365,9 @@ static bool planPaste(Replay *r, const RdFxDraw *x, int *why)
         *why = RD_AP_WHY_SCISSOR;
         return false;
     }
-    if (!g_rd.profile.fxPlan || !g_rd.profile.fxDstLocal || !g_rd.fs[RD_FS_FX_LOCAL].id ||
-        !g_rd.layoutLocal.id || g_rd.dstMode != RD_BLEND_EXACT_OFF || rd__replay_msaa_want() > 1u ||
-        rd__uber_on()) {
+    const bool local = g_rd.profile.fxDstLocal && g_rd.fs[RD_FS_FX_LOCAL].id && g_rd.layoutLocal.id;
+    if (!g_rd.profile.fxPlan || (!local && !rd__aura_paste_snap_form(x)) ||
+        g_rd.dstMode != RD_BLEND_EXACT_OFF || rd__replay_msaa_want() > 1u || rd__uber_on()) {
         *why = RD_AP_WHY_LOCAL;
         return false;
     }
@@ -505,6 +516,32 @@ void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th)
     }
 }
 
+bool rd__aura_paste_snap_form(const RdFxDraw *x)
+{
+    /* doBlurSpriteDraw's UINT form (fx_sprite_u_ps) where both the source
+     * and the destination have the view: not the key fxDraw draws with */
+    const bool uintForm = x->src && x->src->uintView && x->tc && x->tc->uintView;
+    return g_rd.profile.auraBand && g_rd.hasDevice && x->tc && !uintForm;
+}
+
+void rd__aura_paste_split_snap(uint32_t c0, uint32_t c1, uint32_t th, uint64_t bytes)
+{
+    const uint32_t band = th - (c1 - c0);
+    __atomic_add_fetch(&s_sum.snap, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_sum.snapRows, band, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_sum.rows, th, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_sum.snapBytes, bytes, __ATOMIC_RELAXED);
+    static bool s_said;
+    if (!s_said) {
+        s_said = true;
+        rd__log("aura paste: no local read here: the band's %u rows of SCENE drawn as the paste "
+                "through a copy of them in its snapshot (%llu KB), rows %u-%u as the alpha alone, "
+                "in one pass: the paste shades %u of the %u rows it shaded whole (the same bytes; "
+                "reported once)",
+                band, (unsigned long long)(bytes / 1024u), c0, c1 ? c1 - 1u : 0u, band, th);
+    }
+}
+
 /* ------------------------------------------------------------ the line */
 
 void rd_aura_paste_line(void)
@@ -512,6 +549,10 @@ void rd_aura_paste_line(void)
     const uint64_t split = __atomic_exchange_n(&s_sum.split, 0, __ATOMIC_RELAXED);
     const uint64_t band = __atomic_exchange_n(&s_sum.band, 0, __ATOMIC_RELAXED);
     const uint64_t k = __atomic_exchange_n(&s_sum.kept, 0, __ATOMIC_RELAXED);
+    const uint64_t snap = __atomic_exchange_n(&s_sum.snap, 0, __ATOMIC_RELAXED);
+    const uint64_t snapRows = __atomic_exchange_n(&s_sum.snapRows, 0, __ATOMIC_RELAXED);
+    const uint64_t rows = __atomic_exchange_n(&s_sum.rows, 0, __ATOMIC_RELAXED);
+    const uint64_t snapBytes = __atomic_exchange_n(&s_sum.snapBytes, 0, __ATOMIC_RELAXED);
     uint64_t w[RD_AP_WHY_COUNT];
     for (int i = 0; i < RD_AP_WHY_COUNT; i++) {
         w[i] = __atomic_exchange_n(&s_sum.why[i], 0, __ATOMIC_RELAXED);
@@ -532,9 +573,19 @@ void rd_aura_paste_line(void)
         }
         at += (size_t)m;
     }
+    /* without the local read: the share of SCENE's rows the paste shaded,
+     * and the copies of the bands that stood for the swap */
+    char snapText[192] = "";
+    if (snap) {
+        snprintf(snapText, sizeof(snapText),
+                 ", of them %llu by the band's snapshot (no local read: the paste shaded %.1f %% "
+                 "of SCENE's rows, %.1f KB copied a paste)",
+                 (unsigned long long)snap, rows ? 100.0 * (double)snapRows / (double)rows : 0.0,
+                 (double)snapBytes / 1024.0 / (double)snap);
+    }
     fprintf(stderr,
-            "window: aura paste: %llu drawn as the alpha alone (%.1f band rows each), %llu read "
+            "window: aura paste: %llu drawn as the alpha alone (%.1f band rows each)%s, %llu read "
             "whole%s%s\n",
-            (unsigned long long)split, split ? (double)band / (double)split : 0.0,
+            (unsigned long long)split, split ? (double)band / (double)split : 0.0, snapText,
             (unsigned long long)k, why, at ? ")" : "");
 }

@@ -95,11 +95,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `port/render/test/fixtures/lists/aura_paste.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   listed fixture that is absent FAILS) with `ICO_RD_AURA_PASTE=0` and `1`,
   `--pass-dump --stats`, `ICO_RD_VU_PREPASS=0`, at the phone's Resolution Auto and Enhanced 2x 4:3
-  (both `ICO_VK_FAKE_LIMITS=moltenvk`) and a desktop 16:9 window: every PNG byte for byte, the same
-  passes and attachment MB, the off run splitting nothing; at the phone's setting each fixture's
-  declared `aura_paste_split` (the path ran: 1 on the PowerVR phone's, the Pixel's, issue 164's and
-  issue 163's frames, 0 on a 4:3 capture whose paste is drawn whole) and every split with at most
-  32 band rows; at least one split over the list. No device: SKIP.
+  (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and issue 179's Mali-G52 at 1x into
+  1612x720 (the `mali` profile of [TESTING.md](TESTING.md): no local read, so the split by the
+  band's snapshot): every PNG byte for byte, the same passes and attachment MB (at the Mali's
+  setting the MB loaded and stored; the MB copied may grow by the band's copy), the off run
+  splitting nothing; at the phone's setting each fixture's declared `aura_paste_split` (the path
+  ran: 1 on the PowerVR phone's, the Pixel's, issue 164's, issue 179's and issue 163's frames, 0 on
+  a 4:3 capture whose paste is drawn whole) and every split with at most 32 band rows; at least one
+  split over the list; at the Mali's setting at least one split, each by the band's snapshot (its
+  once line in the run's log) and shading at most a quarter of SCENE's rows (the rows the paste
+  shades with the split and without, printed). No device: SKIP.
 - `rd_late_pass_test.c` (`rd_late_pass`, CPU, record-only): the late passes' predicate
   (`rd_late_pass.c` `rd__late_pass_class`) on made-up commands: state, NOPs, overlay text, a clear
   or copy of another target, a sprite into another target (untextured, from another target, the

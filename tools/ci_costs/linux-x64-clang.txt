@@ -325,7 +325,7 @@ rd_alpha_plan 5.53
 rd_as_made_timer 0.01
 rd_aura_box_ab 661.16  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
 rd_aura_paste 0.00
-rd_aura_paste_ab 493.61  # estimate: 305.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_aura_paste_ab 691.05  # estimate: 493.61 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 504.92  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.62
 rd_bench_pic_ab 242.36  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.62

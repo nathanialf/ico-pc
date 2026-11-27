@@ -2803,10 +2803,40 @@ reason (`RD_AP_WHY_*`). On the Pixel's frames (both WRAP on CLAMP): FEED128 rows
 measured band, rows 1072-1079, lies in it). `ICO_RD_AURA_PASTE=0` draws the paste whole (the tests;
 no config key).
 
+**Without the local read.** The fx local read is not offered everywhere (the Mali-G52 of issue
+179, Qualcomm's own driver: `local read no`), and there the paste was drawn whole through SCENE's
+swapped snapshot: one fx_sprite_ps sprite over the whole picture, 3.86 ms of the Mali's 42.4 a
+picture in its first room (the reporter's log, `aura SCENE 688x512 1 draws 3.86 ms`), every
+paste of the run refused for the read alone (`225 read whole (225 no local read)`). On the
+tile-based classes (`RdProfile.auraBand`, the device table's tile-based columns) the split is
+drawn there too (`rd_fx_plan.c` `fxAuraSplitSnap`): the band's rows of SCENE (its rows outside the
+alpha alone's, their bounding rows) are copied into SCENE's snapshot at their own place
+(`takeSnap`, which ends the open pass first), then one pass on SCENE draws the band as the whole
+paste is drawn on such a device (the same key and DrawCB, fx_sprite_ps reading its destination
+from the snapshot at the fragment's own texel), scissored to its rows, and the other rows as the
+alpha alone (the same constant fold). The band reads only its own rows of the destination, so the
+copy of those rows holds every texel it reads, as the swap's whole old colour held them; the two
+forms touch disjoint rows. The band is drawn first, so its source (FEED128) is made readable before
+the pass begins. Nothing new reaches the GPU: a region copy (every snapshot is one), and two
+scissored draws through pipelines the start-up set already makes. Where the chain proves every
+row of FEED128 (WORK0 drawn over all of its rows, as in the Mali's frames) there is no band and no
+copy: the paste is the alpha alone. Not taken under a UINT view of both the source and SCENE
+(`doBlurSpriteDraw`'s fx_sprite_u_ps, not the key fxDraw draws with; no tile-based class has the
+views) or where the snapshot cannot be made (`the band's snapshot not taken`, the whole paste).
+What it saves on the phone is an estimate: the paste's shading (about 3.2 ms there, its 2.7 MB
+moved aside) down to the band's share and the alpha alone's untextured shading, about 2.3-2.9 ms a
+picture; the next log's `aura` class says it. `rd_aura_paste_ab` holds the bytes at the Mali's
+profile (TESTING.md's `mali`, no local read).
+
 Counters `RdPerfRecord.auraPasteSplit`, `auraPasteRows`, `auraPasteBand`, `auraPasteKept`,
 `auraPasteWhy`; once a run `rd: aura paste: the aura's paste drawn as the alpha alone over SCENE's
-rows A-B (...), as the paste over the other N rows`; the 10 s line `window: aura paste: P drawn as
-the alpha alone (B band rows each), K read whole (why)` (when any aura paste was seen); `--stats`
+rows A-B (...), as the paste over the other N rows` and, without the local read, `rd: aura paste:
+no local read here: the band's N rows of SCENE drawn as the paste through a copy of them in its
+snapshot (K KB), rows A-B as the alpha alone, in one pass: the paste shades N of the H rows it
+shaded whole (the same bytes; reported once)`; the 10 s line `window: aura paste: P drawn as the
+alpha alone (B band rows each), of them S by the band's snapshot (no local read: the paste shaded
+X % of SCENE's rows, K KB copied a paste), K read whole (why)` (when any aura paste was seen; the
+`of them` clause only where a split took the snapshot); `--stats`
 `stats: aura paste on|off: S split (R rows as the alpha alone, B band rows), K drawn whole (why)`.
 `rd_aura_paste` (CPU) and `rd_aura_paste_ab` (committed fixtures) check it
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
