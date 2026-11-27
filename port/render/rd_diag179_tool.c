@@ -140,6 +140,9 @@ static uint32_t expected(const IcoD179CmpFilter *f, const uint32_t *fv, const ui
     if (f->kind == ICO_D179_CMP_ONE) {
         return kind > 0 ? 1u : 0u;
     }
+    if (f->kind == ICO_D179_CMP_NONE) {
+        return 0; /* every call planned, none drawn from its list */
+    }
     if (kind <= f->lo) {
         return 0;
     }
