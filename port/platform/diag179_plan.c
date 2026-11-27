@@ -817,8 +817,8 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "stoppedask %d %d\nshared1 %d\ncool %d %.0f\nmemshort %d\nthermalread %d\n",
         p->stoppedAsk, p->stoppedStep, p->shared1, p->coolPauses, p->coolMs, p->memShort,
         p->thermalRead);
-    put(out, cap, &at, "resdropped %d\nrobust %d\nblank %d\n", p->resDropped, p->robust,
-        p->blankStarts);
+    put(out, cap, &at, "resdropped %d\nrobust %d\nblank %d %d\n", p->resDropped, p->robust,
+        p->blankStarts, p->blankUnchecked);
     put(out, cap, &at, "hand %d\nself %d\nrestart %d\nviaride %d\nmenufails %d\n", p->handStarts,
         p->selfStarts, p->restartAsked, p->viaRide, p->menuFails);
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
@@ -948,8 +948,9 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->resDropped = a;
         } else if (sscanf(line, "robust %d", &a) == 1) {
             p->robust = a;
-        } else if (sscanf(line, "blank %d", &a) == 1) {
+        } else if (sscanf(line, "blank %d %d", &a, &b) >= 1) {
             p->blankStarts = a;
+            p->blankUnchecked = sscanf(line, "blank %d %d", &a, &b) == 2 ? b : 0;
         } else if (sscanf(line, "hand %d", &a) == 1) {
             p->handStarts = a;
         } else if (sscanf(line, "self %d", &a) == 1) {
@@ -1229,6 +1230,37 @@ int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h)
         }
     }
     return 1;
+}
+
+int ico_d179_blank_step(IcoD179Blank *b, int readOk, const uint8_t *rgba, uint32_t w, uint32_t h,
+                        double nowMs)
+{
+    if (b->verdict != ICO_D179_BLANK_PENDING) {
+        return b->verdict;
+    }
+    if (b->uniform == 0 && b->failed == 0) {
+        b->firstMs = nowMs;
+    }
+    if (!readOk || rgba == NULL || w == 0 || h == 0) {
+        b->failed++;
+    } else if (!ico_d179_picture_blank(rgba, w, h)) {
+        b->verdict = ICO_D179_BLANK_SHOWN;
+        return b->verdict;
+    } else {
+        if (b->uniform == 0) {
+            b->firstUniformMs = nowMs;
+        }
+        b->uniform++;
+        if (b->uniform >= ICO_D179_BLANK_READS &&
+            nowMs - b->firstUniformMs >= ICO_D179_BLANK_SPAN_MS) {
+            b->verdict = ICO_D179_BLANK_BLANK;
+            return b->verdict;
+        }
+    }
+    if (b->failed >= ICO_D179_BLANK_READS || nowMs - b->firstMs >= ICO_D179_BLANK_MOST_MS) {
+        b->verdict = ICO_D179_BLANK_UNCHECKED;
+    }
+    return b->verdict;
 }
 
 int ico_d179_set_boot(IcoD179Progress *p, const char *bootNow)
@@ -3091,6 +3123,12 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
             "%d start%s showed nothing on the screen (the first screen read back as one colour): "
             "no step was run in %s\n",
             p->blankStarts, p->blankStarts == 1 ? "" : "s", p->blankStarts == 1 ? "it" : "them");
+    }
+    if (p->blankUnchecked > 0) {
+        put(out, cap, &at,
+            "%d start%s could not check the first screen (its picture could not be read back): "
+            "the run went on\n",
+            p->blankUnchecked, p->blankUnchecked == 1 ? "" : "s");
     }
     if (p->resDropped > 0) {
         put(out, cap, &at, "%d step results not kept: the store of %d was full (the first kept)\n",

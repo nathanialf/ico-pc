@@ -106,6 +106,7 @@ static int s_askTaps, s_askTimedOut, s_gateShared;
 /* the first screen's check (M4-1): 0 not yet, 1 its read back asked, 2 done */
 static int s_blankState;
 static double s_startShownMs, s_blankAskedAt;
+static IcoD179Blank s_blank;
 static double s_firstTapMs = -1.0; /* the screens' first tap (-1 none) */
 
 static double now_ms(void)
@@ -2273,50 +2274,46 @@ static int SDLCALL blank_box(void *u)
 
 static void blank_check(double t)
 {
-    if (s_blankState == 0 && s_startShownMs > 0.0 &&
-        t - s_startShownMs >= ICO_D179_BLANK_AFTER_MS && !s_bgNow) {
-        rd_d179_capture_with_overlay(1);
-        if (!rd_capture_shot_arm()) {
-            rd_d179_capture_with_overlay(0);
-            s_blankState = 2; /* no device to read from: nothing to check */
-            return;
-        }
-        s_blankState = 1;
-        s_blankAskedAt = t;
+    /* the DISPLAY target read back about once a second from the first
+       screen on (rd_read_display: the read the bench's picture check makes
+       on the phone), each read handed to the plan's verdict; a failed read
+       is never a blank screen */
+    if (s_blankState == 2 || s_startShownMs <= 0.0 || s_bgNow || s_inBench ||
+        t - s_blankAskedAt < ICO_D179_BLANK_EVERY_MS) {
         return;
     }
-    if (s_blankState != 1) {
-        return;
-    }
-    uint8_t *px = NULL;
+    s_blankAskedAt = t;
     uint32_t w = 0, h = 0;
-    const int got = rd_capture_shot_take(&px, &w, &h);
-    if (got && px == NULL && t - s_blankAskedAt < ICO_D179_BLANK_WAIT_MS) {
-        (void)rd_capture_shot_arm(); /* a later frame presented first: again */
-        return;
+    uint8_t *px = NULL;
+    int ok = rd_read_display(NULL, &w, &h) && w > 0 && h > 0 && w <= 8192 && h <= 8192;
+    if (ok) {
+        px = malloc((size_t)w * h * 4u);
+        ok = px != NULL && rd_read_display(px, &w, &h);
     }
-    if (!got && t - s_blankAskedAt < ICO_D179_BLANK_WAIT_MS) {
+    const int v = ico_d179_blank_step(&s_blank, ok, px, w, h, t);
+    free(px);
+    if (v == ICO_D179_BLANK_PENDING) {
         return;
-    }
-    rd_d179_capture_with_overlay(0);
-    if (!got) {
-        rd_capture_shot_cancel();
     }
     s_blankState = 2;
-    if (px == NULL) {
-        /* no picture came back: not checked (only a picture read and found
-           one colour stops the start) */
-        fprintf(stderr, "window: diag179: the first screen not read back in %.0f s: not checked\n",
-                ICO_D179_BLANK_WAIT_MS / 1000.0);
+    if (v == ICO_D179_BLANK_SHOWN) {
+        fprintf(stderr, "window: diag179: the first screen read back: a picture shown (%ux%u)\n",
+                (unsigned)w, (unsigned)h);
         return;
     }
-    const int blank = ico_d179_picture_blank(px, w, h);
-    fprintf(stderr, "window: diag179: the first screen read back: %s (%ux%u)\n",
-            blank ? "one colour, nothing shown" : "words shown", (unsigned)w, (unsigned)h);
-    free(px);
-    if (!blank) {
+    if (v == ICO_D179_BLANK_UNCHECKED) {
+        s_p.blankUnchecked++;
+        save();
+        fprintf(stderr,
+                "window: diag179: could not check the first screen (%d reads failed, %d one "
+                "colour, in %.0f s): the run goes on\n",
+                s_blank.failed, s_blank.uniform, (t - s_blank.firstMs) / 1000.0);
         return;
     }
+    fprintf(stderr,
+            "window: diag179: the first screen read back: one colour in %d reads over %.0f s: "
+            "nothing shown\n",
+            s_blank.uniform, (t - s_blank.firstUniformMs) / 1000.0);
     s_p.blankStarts++;
     if (s_p.inflight >= 0 && s_p.state[s_p.inflight] == ICO_D179_RUNNING) {
         s_p.state[s_p.inflight] = ICO_D179_TODO; /* not this step's doing: run again */

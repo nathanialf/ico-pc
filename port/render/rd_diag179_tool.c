@@ -699,72 +699,60 @@ static int toolSeq(const RdFrame *f, const char *dir)
     return seqResults(dir);
 }
 
-/* the first screen's check (window_diag179.c blank_check) on the host: a
-   present with the overlay's box (the words' stand-in) read back with the
-   overlay in it is not one colour; the same present with the overlay
-   planted away (a black present) is; and without the overlay switch the
-   shot leaves the overlay out (so the switch is what puts it in) */
-static void blankOverlay(const RdOverlayCtx *ctx, void *user)
+/* the first screen's check (window_diag179.c blank_check) on the host, by
+   the phone's own path: the DISPLAY target read back (rd_read_display)
+   after the fixture's replay, each read handed to ico_d179_blank_step:
+   the real read shows a picture (the run goes on); the same read planted
+   black, ten reads over nine seconds, is a blank screen (the box, no
+   step); ten failed reads are "could not check" (the run goes on) */
+static const char *blankWords(int v)
 {
-    (void)ctx;
-    (void)user;
-    static const uint8_t c[4] = {0x80, 0x80, 0x80, 0x80};
-    RdScreenVtx v[2];
-    memset(v, 0, sizeof(v));
-    v[0].x = 20 * 16;
-    v[0].y = 20 * 16;
-    v[1].x = 200 * 16;
-    v[1].y = 60 * 16;
-    memcpy(v[0].rgba, c, 4);
-    memcpy(v[1].rgba, c, 4);
-    rd_overlay_prims(RD_PRIM_SPRITES, v, 2, (RdTex){0}, RD_BLEND_LERP_AS);
-}
-
-static int blankShot(int withOverlay, int planted, uint32_t *w, uint32_t *h)
-{
-    rd_set_present_overlay(planted ? NULL : blankOverlay, NULL);
-    rd_d179_capture_with_overlay(withOverlay);
-    uint8_t *px = NULL;
-    int got = 0;
-    if (rd_capture_shot_arm() && rd_present_blank()) {
-        for (int i = 0; i < 4 && !got; i++) {
-            got = rd_capture_shot_take(&px, w, h);
-            if (!got) {
-                (void)rd_present_blank();
-            }
-        }
-    }
-    rd_d179_capture_with_overlay(0);
-    rd_set_present_overlay(NULL, NULL);
-    const int blank = ico_d179_picture_blank(px, *w, *h);
-    free(px);
-    return got ? blank : -1;
+    return v == ICO_D179_BLANK_SHOWN       ? "shown: the run goes on"
+           : v == ICO_D179_BLANK_BLANK     ? "blank: the box, no step"
+           : v == ICO_D179_BLANK_UNCHECKED ? "not checked: the run goes on"
+                                           : "pending";
 }
 
 static int toolBlank(const RdFrame *f)
 {
-    (void)f;
-    uint32_t w = 0, h = 0, w2 = 0, h2 = 0, w3 = 0, h3 = 0;
-    const int words = blankShot(1, 0, &w, &h);
-    const int black = blankShot(1, 1, &w2, &h2);
-    const int before = blankShot(0, 0, &w3, &h3);
-    printf("diag179 blank: the words' present %s (%ux%u); the planted black present %s (%ux%u); "
-           "the shot before the overlay %s (%ux%u)\n",
-           words < 0 ? "not read"
-           : words   ? "one colour"
-                     : "shown",
-           (unsigned)w, (unsigned)h,
-           black < 0 ? "not read"
-           : black   ? "one colour"
-                     : "shown",
-           (unsigned)w2, (unsigned)h2,
-           before < 0 ? "not read"
-           : before   ? "one colour"
-                      : "shown",
-           (unsigned)w3, (unsigned)h3);
-    const int ok = words == 0 && black == 1 && before == 1;
-    printf("diag179 blank: %s\n", ok ? "ok" : "FAILED");
-    return ok ? 0 : 1;
+    static RdBenchFrame b;
+    if (!rd_bench_frame_adopt(&b, f) || !rd_bench_post(&b)) {
+        printf("diag179 blank: the fixture not replayed\n");
+        return 1;
+    }
+    rd_bench_settle();
+    uint32_t w = 0, h = 0;
+    uint8_t *px = NULL;
+    int ok = rd_read_display(NULL, &w, &h) && w > 0 && h > 0;
+    if (ok) {
+        px = malloc((size_t)w * h * 4u);
+        ok = px != NULL && rd_read_display(px, &w, &h);
+    }
+    IcoD179Blank a, k, c;
+    memset(&a, 0, sizeof(a));
+    memset(&k, 0, sizeof(k));
+    memset(&c, 0, sizeof(c));
+    const int real = ico_d179_blank_step(&a, ok, px, w, h, 0.0);
+    int black = ICO_D179_BLANK_PENDING, failed = ICO_D179_BLANK_PENDING;
+    if (ok) {
+        memset(px, 0, (size_t)w * h * 4u); /* the planted black present */
+        for (int i = 0; i < ICO_D179_BLANK_READS && black == ICO_D179_BLANK_PENDING; i++) {
+            black = ico_d179_blank_step(&k, 1, px, w, h, i * ICO_D179_BLANK_EVERY_MS);
+        }
+    }
+    for (int i = 0; i < ICO_D179_BLANK_READS && failed == ICO_D179_BLANK_PENDING; i++) {
+        failed = ico_d179_blank_step(&c, 0, NULL, 0, 0, i * ICO_D179_BLANK_EVERY_MS);
+    }
+    free(px);
+    rd_bench_frame_free(&b);
+    printf("diag179 blank: the read %s (%ux%u); the real picture %s; the planted black present %s; "
+           "the failed reads %s\n",
+           ok ? "made" : "failed", (unsigned)w, (unsigned)h, blankWords(real), blankWords(black),
+           blankWords(failed));
+    const int good = ok && real == ICO_D179_BLANK_SHOWN && black == ICO_D179_BLANK_BLANK &&
+                     failed == ICO_D179_BLANK_UNCHECKED;
+    printf("diag179 blank: %s\n", good ? "ok" : "FAILED");
+    return good ? 0 : 1;
 }
 
 int rd_diag179_tool(const RdFrame *f, const char *spec)

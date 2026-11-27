@@ -278,6 +278,8 @@ typedef struct IcoD179Progress {
     int robust;                 /* robust access in this run's last start: 1 on, 0 off, -1 not
                                    known (ICO_GPU_ROBUST once the device was made) */
     int blankStarts;            /* starts whose first screen read back as one colour */
+    int blankUnchecked;         /* starts whose first screen could not be checked (the reads
+                                   failed): the run went on */
     int asked;                  /* reopens asked (counted at the start after the ask) */
     int finished;               /* the end screen reached */
     int ends;                   /* the run's end made (ico_d179_finish): exactly once */
@@ -358,18 +360,45 @@ typedef struct IcoD179Start {
                        settings, no start-up test; ico_d179_group_env) */
 } IcoD179Start;
 
-/* The first screen's check (M4-1): 1 when a picture read back after the
-   box's words were drawn (the output with the overlay, RGBA8) is one colour
-   (every third pixel within ICO_D179_BLANK_TOL of the first in R, G and
-   B; NULL also 1, but the window stops a start only on a picture read):
-   the start then shows a system message box, writes it to the results and
-   runs no step */
+/* The first screen's check (M4-1): ico_d179_picture_blank is 1 when a
+   picture read back (RGBA8) is one colour (every third pixel within
+   ICO_D179_BLANK_TOL of the first in R, G and B; NULL also 1).  The window
+   reads the DISPLAY target (rd_read_display, the bench's picture check's
+   read, proven on the phone) about once a second from the start's first
+   screen and hands each read to ico_d179_blank_step, which decides:
+     SHOWN    one read that succeeded is not one colour: the run goes on
+     BLANK    ICO_D179_BLANK_READS reads that succeeded, over at least
+              ICO_D179_BLANK_SPAN_MS, every one one colour and none shown
+              (a fade or the boot's black lasts a second or two, not ten):
+              the system message box, the results say so, no step runs
+     UNCHECKED  ICO_D179_BLANK_MOST_MS passed, or ICO_D179_BLANK_READS
+              reads failed, before either: "could not check the first
+              screen" in the log and the results, and the run goes on (a
+              failed read is never taken for a blank screen)
+     PENDING  read again */
 #define ICO_D179_BLANK_TOL 6
+#define ICO_D179_BLANK_READS 10
+#define ICO_D179_BLANK_SPAN_MS 9000.0
+#define ICO_D179_BLANK_MOST_MS 60000.0
+#define ICO_D179_BLANK_EVERY_MS 1000.0
+
+enum {
+    ICO_D179_BLANK_PENDING = 0,
+    ICO_D179_BLANK_SHOWN,
+    ICO_D179_BLANK_BLANK,
+    ICO_D179_BLANK_UNCHECKED
+};
+
+typedef struct IcoD179Blank {
+    double firstMs, firstUniformMs;
+    int uniform, failed, verdict;
+} IcoD179Blank;
+
 int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h);
-/* the first screen's check: read back this long after the first screen
-   showed; no picture within ICO_D179_BLANK_WAIT_MS: not checked */
-#define ICO_D179_BLANK_AFTER_MS 3000.0
-#define ICO_D179_BLANK_WAIT_MS 10000.0
+/* one read: readOk 0 when the read failed (rgba ignored); the verdict (kept
+   once decided) */
+int ico_d179_blank_step(IcoD179Blank *b, int readOk, const uint8_t *rgba, uint32_t w, uint32_t h,
+                        double nowMs);
 /* stage 1 (1) or 2 (2) of a group */
 int ico_d179_stage(int g);
 /* 1 when group g may begin: stage 1, or the stage 1 results shared (or the

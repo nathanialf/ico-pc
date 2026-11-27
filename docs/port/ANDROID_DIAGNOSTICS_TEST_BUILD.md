@@ -263,11 +263,13 @@ on a screen with one file to attach. It is never a release.
 - **A start that cannot show its first screen.** Robust access is on only on an Arm Mali, decided
   from the chosen Vulkan device's vendor id 0x13B5 just before the device's robust choice reads
   `ICO_GPU_ROBUST` (`vk_device.c` `vkr_d179_robust_pick`), as the safe base ran it there; any
-  other GPU keeps the release's choice, and the results' head says which. Three seconds after the
-  first screen, the output with the overlay's words is read back once (`rd_capture_shot_arm`
-  with `rd_d179_capture_with_overlay`): one colour (`ico_d179_picture_blank`) shows a system
-  message box, writes it to the results and runs no step (`blank_check`; no picture back in 10 s
-  is not checked). A start whose first screen is not up
+  other GPU keeps the release's choice, and the results' head says which. From the first screen
+  on, the DISPLAY target is read back about once a second (`rd_read_display`, the picture check's
+  read on the phone) into `ico_d179_blank_step`: one read showing a picture lets the run go on;
+  ten reads over nine seconds all one colour (a fade or the boot's black is shorter) show a system
+  message box, write it to the results and run no step; reads that fail, or a minute without a
+  verdict, are "could not check the first screen" in the log and the results, and the run goes
+  on (a failed read is never a blank screen). A start whose first screen is not upA start whose first screen is not up
   60 s after the renderer began says so in a system message box with what it was doing
   (`ico_diag_last_step`) and the log's folder (`first_screen_watch`). A progress file that
   cannot be written shows "The test could not start: ..." with the log to share, and the app

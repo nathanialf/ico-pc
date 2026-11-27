@@ -2533,6 +2533,47 @@ static void testGate(void)
         px[(3 * 200) * 4 + 0] = 0x80; /* a pixel of the words */
         CHECK(ico_d179_picture_blank(px, 64, 32) == 0, "a word's pixel: shown");
         CHECK(ico_d179_picture_blank(NULL, 0, 0) == 1, "nothing read: blank");
+        /* the verdict over the reads: a failed read is never a blank screen */
+        IcoD179Blank b;
+        int v = 0;
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
+            v = ico_d179_blank_step(&b, 0, NULL, 0, 0, i * 1000.0);
+        }
+        CHECK(v == ICO_D179_BLANK_UNCHECKED, "every read failed: not checked, the run goes on (%d)",
+              v);
+        memset(&b, 0, sizeof(b));
+        v = ico_d179_blank_step(&b, 1, px, 64, 32, 0.0);
+        CHECK(v == ICO_D179_BLANK_SHOWN, "a read with words: shown, the run goes on (%d)", v);
+        memset(px, 0, sizeof(px));
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
+            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 100.0);
+        }
+        CHECK(v == ICO_D179_BLANK_PENDING, "ten black reads in one second (a fade): not yet (%d)",
+              v);
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
+            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 1000.0);
+        }
+        CHECK(v == ICO_D179_BLANK_BLANK, "ten black reads over nine seconds: blank (%d)", v);
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < 4; i++) {
+            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 1000.0); /* the boot's black */
+        }
+        px[(3 * 200) * 4 + 0] = 0x80;
+        v = ico_d179_blank_step(&b, 1, px, 64, 32, 4000.0);
+        CHECK(v == ICO_D179_BLANK_SHOWN, "black, then a picture: shown (%d)", v);
+        memset(px, 0, sizeof(px));
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < ICO_D179_BLANK_READS - 1; i++) {
+            v = ico_d179_blank_step(&b, i % 2, px, 64, 32, i * 1000.0);
+        }
+        v = ico_d179_blank_step(&b, 0, NULL, 0, 0, ICO_D179_BLANK_MOST_MS);
+        CHECK(v == ICO_D179_BLANK_UNCHECKED,
+              "reads failing and black past the minute: not "
+              "checked (%d)",
+              v);
     }
     /* the part numbers in the run's order */
     int parts = 0;
