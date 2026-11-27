@@ -1266,7 +1266,8 @@ bool rhi_wait_submitted(void);
  * the backend cannot tell (the fence sync, OpenGL, Direct3D 11 and 12, a
  * lost device, a counter read that failed).  Vulkan's timeline counter
  * read (vkGetSemaphoreCounterValue) needs no lock against the recording
- * thread.  Read only: the submit thread's first 8 samples of the GPU's
+ * thread, so the call guard does not wait in it (rhi_set_call_guard):
+ * any thread may ask it while the submit thread works.  Read only: the submit thread's first 8 samples of the GPU's
  * end first's verdict log it as the driver's present call begins and as it
  * returns (port/render/rd_submit_thread.h); the verdict does not use it
  * (issue 179: v0.11.12's samples, which did, never counted one on the
@@ -1862,7 +1863,8 @@ void rhi_get_stats(RhiStats *out);
  * counts: a present's last, at worst one present old), rhi_present_fifo_fallback_on,
  * rhi_timestamps_supported, rhi_occlusion_supported,
  * rhi_pipeline_cache_loaded, rhi_pipeline_cache_size, rhi_injector_name,
- * rhi_overlay_name and rhi_get_stats, which while busy gives the counters
+ * rhi_overlay_name, rhi_submitted_finished (a counter read, from any
+ * thread) and rhi_get_stats, which while busy gives the counters
  * as rhi_call_guard_snapshot took them (the hand-over's) instead of the
  * ones the other thread is writing.  NULL: no guard (the default; every
  * call runs at once).  Set and cleared on the thread that records, with
