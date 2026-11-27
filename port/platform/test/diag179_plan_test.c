@@ -134,6 +134,152 @@ static void testStartLost(void)
     free(p);
 }
 
+/* the filters: which planned draws of a replay are compacted */
+static void testCmpTake(void)
+{
+    IcoD179CmpFilter f = {ICO_D179_CMP_ONE, 0, UINT32_MAX};
+    IcoD179CmpState st;
+    memset(&st, 0, sizeof(st));
+    /* one draw a replay, the first whose first value is a multiple of 4 */
+    CHECK(!ico_d179_cmp_take(&f, &st, 5, 1, 0), "one: 5 is not a multiple of 4");
+    CHECK(ico_d179_cmp_take(&f, &st, 8, 1, 0), "one: 8 is taken");
+    CHECK(!ico_d179_cmp_take(&f, &st, 12, 1, 0), "one: only one a replay");
+    memset(&st, 0, sizeof(st));
+    f.kind = ICO_D179_CMP_UNALIGNED;
+    f.lo = 1;
+    f.hi = 3;
+    /* the unaligned draws' ordinals 1 and 2 alone */
+    const uint32_t vals[] = {4, 1, 2, 8, 3, 5, 6};
+    int took[7];
+    for (int i = 0; i < 7; i++) {
+        took[i] = ico_d179_cmp_take(&f, &st, vals[i], 0, 0);
+    }
+    /* unaligned: 1 (ord 0), 2 (ord 1: taken), 3 (ord 2: taken), 5 (ord 3), 6 (ord 4) */
+    CHECK(!took[0] && !took[1] && took[2] && !took[3] && took[4] && !took[5] && !took[6],
+          "the unaligned range [1, 3): %d%d%d%d%d%d%d", took[0], took[1], took[2], took[3], took[4],
+          took[5], took[6]);
+    CHECK(st.ordinal == 5 && st.takes == 2, "ordinals %u takes %u", st.ordinal, st.takes);
+    memset(&st, 0, sizeof(st));
+    f.kind = ICO_D179_CMP_HIGH;
+    f.lo = 0;
+    f.hi = UINT32_MAX;
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, ICO_D179_CMP_PLACE - 1u) &&
+              ico_d179_cmp_take(&f, &st, 0, 1, ICO_D179_CMP_PLACE),
+          "the place's class");
+    f.kind = ICO_D179_CMP_LIST0;
+    CHECK(ico_d179_cmp_take(&f, &st, 1, 1, 0) && !ico_d179_cmp_take(&f, &st, 1, 0, 0), "list 0");
+}
+
+static void setAll(IcoD179Progress *p, int group, int state)
+{
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        if (ico_d179_steps(NULL)[i].group == group) {
+            p->state[i] = (uint8_t)state;
+        }
+    }
+}
+
+static int idx(const char *id)
+{
+    const int i = ico_d179_step_index(id);
+    CHECK(i >= 0, "step %s", id);
+    return i < 0 ? 0 : i;
+}
+
+/* the bisection, each start the file read again (a loss ends the start) */
+static void testBisect(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    char words[512];
+    ico_d179_new(p, BUILD);
+    for (int g = ICO_D179_G1; g < ICO_D179_G3; g++) {
+        setAll(p, g, ICO_D179_DONE);
+    }
+    p->state[idx("g3_start")] = ICO_D179_DONE;
+    p->state[idx("base_self4")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 0 && strstr(words, "did not run"),
+          "nothing run yet (%s)", words);
+    CHECK(ico_d179_cmp_next(p) == idx("c_one"), "the passing shape first");
+    p->state[idx("c_one")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == idx("c_aligned"), "then the aligned draws");
+    p->state[idx("c_aligned")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == idx("c_unaligned"), "then the unaligned");
+    /* the unaligned lose it, 40 draws a replay at most */
+    ico_d179_begin(p, idx("c_unaligned"), "x");
+    p->takes[idx("c_unaligned")] = 40;
+    save(p);
+    (void)start(p);
+    CHECK(p->state[idx("c_unaligned")] == ICO_D179_LOST && p->takes[idx("c_unaligned")] == 40,
+          "lost with its takes kept");
+    int k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_UNALIGNED && p->cmp[k].lo == 0 &&
+              p->cmp[k].hi == 20,
+          "the first half of the unaligned [0, 20) (%d: %u-%u)", k, p->cmp[k].lo, p->cmp[k].hi);
+    CHECK(p->state[idx("c_list0")] == ICO_D179_NA && p->state[idx("c_all")] == ICO_D179_NA,
+          "the other splits not needed");
+    p->state[k] = ICO_D179_DONE;
+    save(p);
+    (void)start(p); /* the planned halves come back from the file */
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half2") && p->cmp[k].lo == 20 && p->cmp[k].hi == 40,
+          "the other half [20, 40) (%u-%u)", p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 20;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half3") && p->cmp[k].lo == 20 && p->cmp[k].hi == 30,
+          "deeper: [20, 30) (%u-%u)", p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 10;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half4") && p->cmp[k].lo == 20 && p->cmp[k].hi == 25, "[20, 25) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_DONE;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half5") && p->cmp[k].lo == 25 && p->cmp[k].hi == 30, "[25, 30) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 5;
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 1 &&
+              strstr(words, "not a multiple of 4") != NULL &&
+              strstr(words, "the 26-th to the 30-th") != NULL && strstr(words, "c_half5") != NULL,
+          "the answer (%s)", words);
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half6") && p->cmp[k].lo == 25 && p->cmp[k].hi == 27, "[25, 27) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == -1, "the halves used up");
+
+    /* the passing shape itself lost: nothing larger is run */
+    ico_d179_new(p, BUILD);
+    p->state[idx("c_one")] = ICO_D179_LOST;
+    CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_all")] == ICO_D179_NA &&
+              p->state[idx("c_half1")] == ICO_D179_NA,
+          "after the one draw's loss");
+    /* every split clean, every draw lost: the halves of every draw */
+    ico_d179_new(p, BUILD);
+    for (int i = idx("c_one"); i < idx("c_all"); i++) {
+        p->state[i] = ICO_D179_DONE;
+    }
+    CHECK(ico_d179_cmp_next(p) == idx("c_all"), "every draw last");
+    p->state[idx("c_all")] = ICO_D179_LOST;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_ALL && p->cmp[k].hi == 32,
+          "an unknown count halves 64 (%u)", p->cmp[k].hi);
+    /* nothing lost: the halves not needed, no answer */
+    ico_d179_new(p, BUILD);
+    for (int i = idx("c_one"); i <= idx("c_all"); i++) {
+        p->state[i] = ICO_D179_DONE;
+    }
+    CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_half1")] == ICO_D179_NA,
+          "clean: no halves");
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 0 &&
+              strstr(words, "no compaction sub-step lost") != NULL,
+          "clean's words (%s)", words);
+    free(p);
+}
+
 static void testRoundTrip(void)
 {
     IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
@@ -452,6 +598,8 @@ int main(void)
     testTable();
     testCover();
     testStartLost();
+    testCmpTake();
+    testBisect();
     testRoundTrip();
     testLoss();
     testBackground();

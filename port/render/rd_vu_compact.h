@@ -283,6 +283,13 @@ RhiPipeline rd__vu_compact_pipeline(void);
    once): every triangle written as a filler (g_aux1.w), so the start-up
    self-test sees the pictures differ and refuses the compaction */
 bool rd__vu_compact_sabotage(void);
+#if ICO_DIAG179
+/* issue 179's test build: the gate the bench's RD_BENCH_S_COMPACT opens for
+   a step's replays (shut: no compaction outside its own start-up test), and
+   the mesh whose draws are planned next (rd_replay_vu.c vuCompactPass) */
+void rd__vu_compact_diag_gate(int open);
+void rd__vu_compact_diag_mesh(const char *name);
+#endif
 /* the plan of this replay: reset with the plane's values after the
    counters and whether the values are raised; the calls planned, by index */
 RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise);

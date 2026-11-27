@@ -91,8 +91,47 @@ enum {
     ICO_D179_SW_AB_ND_CAMERA,  /* the twins' camera rule class's on arm */
     ICO_D179_SW_AB_FASTPS,     /* the fast pixel build's on arm */
     ICO_D179_SW_AB_ONEPASS,    /* the one-pass blend's on arm (the group's form) */
+    ICO_D179_SW_COMPACT,       /* the index compaction under a K_CMP step's filter */
     ICO_D179_SW_COUNT
 };
+
+/* the index compaction's sub-steps' filters (K_CMP's sw): which compacted
+   draws of a replay are compacted, the others reading their own lists */
+enum {
+    ICO_D179_CMP_ONE = 0,   /* the replay's first draw whose first value is a multiple of 4,
+                               alone: the shape that passed on the phone */
+    ICO_D179_CMP_ALIGNED,   /* every draw whose first value is a multiple of 4 */
+    ICO_D179_CMP_UNALIGNED, /* every draw whose first value is not */
+    ICO_D179_CMP_LIST0,     /* list 0's draws */
+    ICO_D179_CMP_OTHER,     /* the other lists' draws */
+    ICO_D179_CMP_LOW,       /* the draws placed below ICO_D179_CMP_PLACE values in the plane */
+    ICO_D179_CMP_HIGH,      /* the draws placed from there on */
+    ICO_D179_CMP_ALL,       /* every draw (as the release that lost the device) */
+    ICO_D179_CMP_KINDS
+};
+
+#define ICO_D179_CMP_PLACE (4u << 20)
+#define ICO_D179_CMP_HALVES 6 /* the halving's sub-steps at most */
+
+/* a filter: its kind and the range of ordinals (among the replay's draws
+   of that kind, 0-based) it compacts: [lo, hi) */
+typedef struct IcoD179CmpFilter {
+    uint8_t kind;
+    uint32_t lo, hi;
+} IcoD179CmpFilter;
+
+/* a replay's count (reset at each replay's plan) */
+typedef struct IcoD179CmpState {
+    uint32_t ordinal; /* the draws of the filter's kind so far */
+    uint32_t takes;   /* of them compacted */
+} IcoD179CmpState;
+
+/* 1 when the replay's next planned draw (its first index value, list 0 or
+   not, its place in the plane) is compacted under f */
+int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t firstValue, int list0,
+                      uint32_t place);
+/* the kind's words ("draws whose first value is not a multiple of 4") */
+const char *ico_d179_cmp_words(int kind);
 
 /* a step's state */
 enum {
@@ -180,6 +219,12 @@ typedef struct IcoD179Progress {
     /* the results */
     int nRes;
     IcoD179Res res[ICO_D179_RES_MAX];
+    /* the compaction's sub-steps: each one's filter (the fixed ones from
+       the table, the halves planned) and the most draws it compacted in a
+       replay (0 not known: the app ended before it was read) */
+    IcoD179CmpFilter cmp[ICO_D179_STEPS_MAX];
+    uint8_t cmpSet[ICO_D179_STEPS_MAX];
+    uint32_t takes[ICO_D179_STEPS_MAX];
 } IcoD179Progress;
 
 /* a new run (every step to do, its own order) */
@@ -227,6 +272,18 @@ int ico_d179_ask_reopen(IcoD179Progress *p, int next, char *out, size_t cap);
 /* the steps counted for the progress line ("step 14 of 51"): place is the
    1-based place of step in the run, of the total */
 void ico_d179_place(const IcoD179Progress *p, int step, int *place, int *total);
+
+/* The bisection (G3): the next compaction sub-step to run (its filter in
+   p->cmp[step]), the sub-steps no longer needed set not applicable, -1 when
+   the bisection is over.  The order: the passing shape alone; the aligned
+   draws, then the unaligned; when both ran clean, by list, by place, then
+   every draw; then the halves (by ordinal) of the sub-step that lost the
+   device, the first half first, its other half where the first ran clean,
+   deeper where a half lost it, up to ICO_D179_CMP_HALVES. */
+int ico_d179_cmp_next(IcoD179Progress *p);
+/* the bisection's answer in words (what loses the device, its draws) into
+   out; 0 none yet (nothing lost, or not run) */
+int ico_d179_cmp_answer(const IcoD179Progress *p, char *out, size_t cap);
 
 /* ------------------------------------------------------ time and size */
 

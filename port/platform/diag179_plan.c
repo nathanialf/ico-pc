@@ -82,6 +82,32 @@ static const IcoD179Step k_steps[] = {
      "every corner read: the same picture each time, and against the part before"},
     {"ab_onepass_full", ICO_D179_G2B, ICO_D179_K_BENCH, ICO_D179_SW_AB_ONEPASS, 1, 1,
      "see-through surfaces in one pass, the whole form (the old wrong pictures' form)"},
+    /* G3: the index compaction, last */
+    {"g3_start", ICO_D179_G3, ICO_D179_K_START, 0, 0, 1,
+     "starting with the index compaction's own start-up test"},
+    {"base_self4", ICO_D179_G3, ICO_D179_K_BENCH, ICO_D179_SW_NONE, 1, 1,
+     "the compaction's memory layout, the compaction itself off"},
+    {"c_one", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ONE, 1, 1,
+     "compaction: one draw a picture, the shape that passed before"},
+    {"c_aligned", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALIGNED, 1, 1,
+     "compaction: the draws starting at a multiple of 4"},
+    {"c_unaligned", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_UNALIGNED, 1, 1,
+     "compaction: the draws starting elsewhere"},
+    {"c_list0", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_LIST0, 1, 1,
+     "compaction: the first list's draws"},
+    {"c_other", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_OTHER, 1, 1,
+     "compaction: the other lists' draws"},
+    {"c_low", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_LOW, 1, 1,
+     "compaction: the draws placed early in its buffer"},
+    {"c_high", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_HIGH, 1, 1,
+     "compaction: the draws placed late in its buffer"},
+    {"c_all", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: every draw"},
+    {"c_half1", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    {"c_half2", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    {"c_half3", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    {"c_half4", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    {"c_half5", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    {"c_half6", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
 };
 
 #define N_STEPS ((int)(sizeof(k_steps) / sizeof(k_steps[0])))
@@ -168,7 +194,7 @@ static const Cover k_cover[] = {
     {ICO_ATT_SUBPASS, NULL,
      "off on this driver since a lost start, a start-up probe this build never runs"},
     {ICO_ATT_BLEND_CONST, NULL, "not in this build"},
-    {ICO_ATT_COMPACTION, NULL, "its own part, run last (the next commit's bisection)"},
+    {ICO_ATT_COMPACTION, "c_all", NULL},
     {ICO_ATT_VU_COMPUTE_CLASS, "g2_start", NULL},
     {ICO_ATT_TURN_FOLD, NULL, "off by default: the present's turn, not in question here"},
     {ICO_ATT_REC_NEED, "g2_start", NULL},
@@ -256,6 +282,254 @@ void ico_d179_new(IcoD179Progress *p, const char *build)
     p->inflight = -1;
 }
 
+/* ---------------------------------------------------- the compaction */
+
+static int open_state(int s);
+
+int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t firstValue, int list0,
+                      uint32_t place)
+{
+    int ok;
+    switch (f->kind) {
+    case ICO_D179_CMP_ONE:
+        ok = (firstValue & 3u) == 0u && s->takes == 0u;
+        break;
+    case ICO_D179_CMP_ALIGNED:
+        ok = (firstValue & 3u) == 0u;
+        break;
+    case ICO_D179_CMP_UNALIGNED:
+        ok = (firstValue & 3u) != 0u;
+        break;
+    case ICO_D179_CMP_LIST0:
+        ok = list0 != 0;
+        break;
+    case ICO_D179_CMP_OTHER:
+        ok = list0 == 0;
+        break;
+    case ICO_D179_CMP_LOW:
+        ok = place < ICO_D179_CMP_PLACE;
+        break;
+    case ICO_D179_CMP_HIGH:
+        ok = place >= ICO_D179_CMP_PLACE;
+        break;
+    case ICO_D179_CMP_ALL:
+        ok = 1;
+        break;
+    default:
+        ok = 0;
+        break;
+    }
+    if (!ok) {
+        return 0;
+    }
+    const uint32_t ord = s->ordinal++;
+    if (ord < f->lo || ord >= f->hi) {
+        return 0;
+    }
+    s->takes++;
+    return 1;
+}
+
+const char *ico_d179_cmp_words(int kind)
+{
+    switch (kind) {
+    case ICO_D179_CMP_ONE:
+        return "one draw a picture starting at a multiple of 4";
+    case ICO_D179_CMP_ALIGNED:
+        return "the draws whose first index value is a multiple of 4";
+    case ICO_D179_CMP_UNALIGNED:
+        return "the draws whose first index value is not a multiple of 4";
+    case ICO_D179_CMP_LIST0:
+        return "list 0's draws";
+    case ICO_D179_CMP_OTHER:
+        return "the other lists' draws";
+    case ICO_D179_CMP_LOW:
+        return "the draws placed in the first 4 Mi values of the list buffer";
+    case ICO_D179_CMP_HIGH:
+        return "the draws placed past the first 4 Mi values of the list buffer";
+    case ICO_D179_CMP_ALL:
+        return "every draw";
+    default:
+        return "no draw";
+    }
+}
+
+/* a sub-step's filter: the table's (its kind, every ordinal) unless planned */
+static IcoD179CmpFilter cmp_of(const IcoD179Progress *p, int i)
+{
+    if (p->cmpSet[i]) {
+        return p->cmp[i];
+    }
+    IcoD179CmpFilter f;
+    f.kind = k_steps[i].sw;
+    f.lo = 0;
+    f.hi = UINT32_MAX;
+    return f;
+}
+
+/* the draws a lost sub-step covers: its range's width, from its takes when
+   they were read (the app ended after it), else its range, else 64 */
+static uint32_t cmp_width(const IcoD179Progress *p, int i)
+{
+    const IcoD179CmpFilter f = cmp_of(p, i);
+    if (p->takes[i] > 0u) {
+        const uint32_t span = f.hi - f.lo;
+        return p->takes[i] < span ? p->takes[i] : span;
+    }
+    return f.hi != UINT32_MAX ? f.hi - f.lo : 64u;
+}
+
+static void cmp_close(IcoD179Progress *p, int from, const char *note)
+{
+    for (int i = from; i < N_STEPS; i++) {
+        if (k_steps[i].kind == ICO_D179_K_CMP && open_state(p->state[i])) {
+            p->state[i] = ICO_D179_NA;
+            clean(p->note[i], sizeof(p->note[i]), note);
+        }
+    }
+}
+
+int ico_d179_cmp_next(IcoD179Progress *p)
+{
+    const int one = ico_d179_step_index("c_one"), al = ico_d179_step_index("c_aligned"),
+              un = ico_d179_step_index("c_unaligned"), all = ico_d179_step_index("c_all"),
+              h0 = ico_d179_step_index("c_half1");
+    if (one < 0 || al < 0 || un < 0 || all < 0 || h0 < 0) {
+        return -1;
+    }
+    if (open_state(p->state[one])) {
+        return one;
+    }
+    if (p->state[one] == ICO_D179_LOST) {
+        cmp_close(p, one + 1, "not run: one compacted draw a picture already lost the device");
+        return -1;
+    }
+    if (open_state(p->state[al])) {
+        return al;
+    }
+    if (open_state(p->state[un])) {
+        return un;
+    }
+    const int lostA = p->state[al] == ICO_D179_LOST, lostU = p->state[un] == ICO_D179_LOST;
+    int x = -1; /* the sub-step the halves narrow */
+    if (lostA || lostU) {
+        for (int i = un + 1; i <= all; i++) {
+            if (open_state(p->state[i])) {
+                p->state[i] = ICO_D179_NA;
+                clean(p->note[i], sizeof(p->note[i]),
+                      "not run: the first index value narrowed it already");
+            }
+        }
+        x = lostA && lostU ? (cmp_width(p, al) < cmp_width(p, un) ? al : un) : lostU ? un : al;
+    } else {
+        for (int i = un + 1; i <= all; i++) {
+            if (open_state(p->state[i])) {
+                return i;
+            }
+        }
+        for (int i = un + 1; i <= all && x < 0; i++) {
+            if (p->state[i] == ICO_D179_LOST && i != all) {
+                x = i;
+            }
+        }
+        if (x < 0 && p->state[all] == ICO_D179_LOST) {
+            x = all;
+        }
+    }
+    if (x < 0) {
+        cmp_close(p, h0, "not run: nothing lost the device before it");
+        return -1;
+    }
+    /* the halves: cur is the range that lost it; each slot its first half,
+       the next its second where the first ran clean */
+    int cur = x;
+    for (int k = h0; k < h0 + ICO_D179_CMP_HALVES && k < N_STEPS; k++) {
+        const IcoD179CmpFilter cf = cmp_of(p, cur);
+        const uint32_t w = cmp_width(p, cur);
+        if (w <= 1u) {
+            cmp_close(p, k, "not run: the halving reached one draw");
+            return -1;
+        }
+        const uint32_t mid = cf.lo + w / 2u;
+        if (!p->cmpSet[k]) {
+            p->cmp[k].kind = cf.kind;
+            p->cmp[k].lo = cf.lo;
+            p->cmp[k].hi = mid;
+            p->cmpSet[k] = 1;
+        }
+        if (open_state(p->state[k])) {
+            return k;
+        }
+        if (p->state[k] == ICO_D179_LOST) {
+            cur = k;
+            continue;
+        }
+        if (p->state[k] != ICO_D179_DONE) {
+            cmp_close(p, k + 1, "not run: the halving could not go on");
+            return -1;
+        }
+        /* the first half ran clean: its other half */
+        const int k2 = k + 1;
+        if (k2 >= h0 + ICO_D179_CMP_HALVES || k2 >= N_STEPS) {
+            return -1;
+        }
+        if (!p->cmpSet[k2]) {
+            p->cmp[k2].kind = cf.kind;
+            p->cmp[k2].lo = mid;
+            p->cmp[k2].hi = cf.lo + w;
+            p->cmpSet[k2] = 1;
+        }
+        if (open_state(p->state[k2])) {
+            return k2;
+        }
+        if (p->state[k2] == ICO_D179_LOST) {
+            cur = k2;
+            k = k2; /* the loop's k++ moves past it */
+            continue;
+        }
+        cmp_close(p, k2 + 1, "not run: both halves ran clean (it needs draws of both together)");
+        return -1;
+    }
+    return -1;
+}
+
+int ico_d179_cmp_answer(const IcoD179Progress *p, char *out, size_t cap)
+{
+    const int all = ico_d179_step_index("c_all"), one = ico_d179_step_index("c_one");
+    int last = -1, ran = 0;
+    for (int i = one; i >= 0 && i < N_STEPS; i++) {
+        if (k_steps[i].kind != ICO_D179_K_CMP) {
+            continue;
+        }
+        ran += p->state[i] == ICO_D179_DONE || p->state[i] == ICO_D179_LOST;
+        if (p->state[i] == ICO_D179_LOST) {
+            last = i; /* the narrowest that lost it is the last in the order */
+        }
+    }
+    if (last < 0) {
+        if (cap) {
+            snprintf(out, cap, "%s",
+                     ran ? "no compaction sub-step lost the device on the kept pictures"
+                         : "the compaction's sub-steps did not run");
+        }
+        return 0;
+    }
+    const IcoD179CmpFilter f = cmp_of(p, last);
+    char range[96];
+    if (f.lo == 0u && f.hi == UINT32_MAX) {
+        snprintf(range, sizeof(range), "all of them");
+    } else {
+        snprintf(range, sizeof(range), "the %u-th to the %u-th of them in a picture",
+                 (unsigned)f.lo + 1u, (unsigned)f.hi);
+    }
+    if (cap) {
+        snprintf(out, cap,
+                 "the index compaction loses the device with %s compacted (%s; step %s)%s",
+                 ico_d179_cmp_words(f.kind), range, k_steps[last].id, last == all ? "" : "");
+    }
+    return 1;
+}
+
 size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
 {
     size_t at = 0;
@@ -292,6 +566,13 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
             (double)r->lo, (double)r->hi, (double)r->gpuBase, (double)r->gpuVar,
             (unsigned)r->outside, (unsigned)r->priced, (unsigned)r->compared,
             (unsigned)r->differing, (unsigned)r->pixels);
+    }
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (p->cmpSet[i] || p->takes[i]) {
+            put(out, cap, &at, "cmp %s %d %u %u %u %u\n", k_steps[i].id, p->cmp[i].kind,
+                (unsigned)p->cmp[i].lo, (unsigned)p->cmp[i].hi, (unsigned)p->cmpSet[i],
+                (unsigned)p->takes[i]);
+        }
     }
     put(out, cap, &at, "end\n");
     return at;
@@ -390,6 +671,18 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
                     r.differing = (uint16_t)(dif > 65535 ? 65535 : dif);
                     r.pixels = px;
                     p->res[p->nRes++] = r;
+                }
+            }
+        } else if (strncmp(line, "cmp ", 4) == 0) {
+            unsigned lo, hi, set, takes;
+            if (sscanf(line, "cmp %63s %d %u %u %u %u", id, &a, &lo, &hi, &set, &takes) == 6) {
+                const int i = ico_d179_step_index(id);
+                if (i >= 0 && a >= 0 && a < ICO_D179_CMP_KINDS) {
+                    p->cmp[i].kind = (uint8_t)a;
+                    p->cmp[i].lo = lo;
+                    p->cmp[i].hi = hi;
+                    p->cmpSet[i] = (uint8_t)(set != 0);
+                    p->takes[i] = takes;
                 }
             }
         } else if (strcmp(line, "end") == 0) {

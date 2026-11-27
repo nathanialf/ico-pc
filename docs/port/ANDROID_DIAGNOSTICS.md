@@ -1624,6 +1624,22 @@ on a screen with one file to attach. It is never a release.
   The vertex stores are not offered on this GPU, MSAA is a setting that makes the targets anew
   and is not switched, and every other attempt-ledger row is named with why it is not run here
   (`ico_d179_cover`; a new row without its entry does not build).
+- **The index compaction, last.** (4) Its own part: the Mali-G52's form tried by its own start-up
+  test (`ICO_RD_VU_COMPACT_ARM=form`; no speed-up's start-up test in that start, since the loss
+  that closed the app was in the twins' test with the compaction), then never drawn in play (a
+  gate in `rd_vu_compact.c`), only in the steps, each a filter on the replay's planned draws
+  (`ico_d179_cmp_take` in `rd__vu_compact_add`: a draw left out reads its own list, nothing
+  else changes): the baseline with its memory layout; one draw a picture starting at a multiple
+  of 4 (the only shape that ran clean on the phone); the draws whose first index value is a
+  multiple of 4, then the others (a first value off the multiple of 4 is the shape suspected);
+  when both ran clean, list 0's draws and the others, the draws placed early and late in the list
+  buffer, then every draw; then the halves by ordinal of the sub-step that lost the device, its
+  first half first, the other half where that ran clean, deeper where a half lost it
+  (`ico_d179_cmp_next`, up to 6). Each sub-step's most draws compacted in a picture and their
+  meshes are kept with it (the halves' widths come from them). A picture whose stamps came back
+  unwritten turns the compaction off for the start (its own health check): the sub-step counts
+  as lost and the next one needs a new start. The answer names the narrowest sub-step that lost
+  the device: its kind of draws, their ordinals, their meshes and the breadcrumbs' pass.
 - **The breadcrumbs.** The Mali-G52 offers no checkpoint extension. In a risky step the Vulkan
   backend writes the renderer's pass ring marker into a host-visible word on the GPU itself at
   each pass's begin and end (`vk_crumb.c`, a fill after an all-commands barrier, outside the
@@ -1660,7 +1676,9 @@ on a screen with one file to attach. It is never a release.
 - **Tests.** `diag179_plan`: the table, the file's round trip, a planted loss (the next start
   marks it, names what was in flight and goes on after it), a step ended in the background, the
   reopen cap, the time bound, the player's skip, the picks and the journey's presses, a part
-  whose start was lost, and the ledger's cover.
+  whose start was lost, the ledger's cover, the compaction's filters and the bisection's order
+  (a loss in the unaligned draws narrowed by halves to five draws, the passing shape's own loss,
+  every split clean with every draw lost, nothing lost).
 
 ## Issue 123's present stalls: what the mechanisms predict
 

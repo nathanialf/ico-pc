@@ -53,6 +53,16 @@ enum { RD_BENCH_SET_ONE = 2 };
    against itself), exact or priced, its name in the lines; 0, or -1 for a
    switch this build has not (the set then holds the baseline alone) */
 int rd_bench_one_set(int d179sw, int exact, const char *name);
+/* the index compaction's sub-steps (port/render/rd_vu_compact.c): the filter
+   on the planned draws the step's replays compact (NULL every draw), set
+   before the step; the most draws a replay compacted since (and the meshes
+   of that replay's first 8 into names, their count in *n); the compaction's
+   state in this start: 0 runs, 1 turned itself off (its health check: a
+   picture whose stamps came back unwritten), 2 not in this start */
+struct IcoD179CmpFilter;
+void rd_bench_cmp_filter(const struct IcoD179CmpFilter *f);
+uint32_t rd_bench_cmp_most(char names[][24], int max, int *n);
+int rd_bench_cmp_state(void);
 #endif
 
 /* the frame's number in the bench's replays (the renderer's lines and the

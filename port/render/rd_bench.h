@@ -157,6 +157,8 @@ enum {
     RD_BENCH_S_AB_FASTPS,     /* the fast pixel build */
     RD_BENCH_S_AB_ND_CAMERA,  /* the twins' camera rule class */
     RD_BENCH_S_AB_ONEPASS,    /* the one-pass blend (the start's form) */
+    RD_BENCH_S_COMPACT,       /* the index compaction drawn under the step's filter
+                                 (rd_vu_compact.c rd__vu_compact_diag_gate) */
 #endif
     RD_BENCH_S_COUNT
 };

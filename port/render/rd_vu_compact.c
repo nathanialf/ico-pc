@@ -18,6 +18,10 @@
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
 #include "rd_passring.h"      /* rd__passring_replay_now: the fillers' replay */
 #include "rd_shape.h"         /* the draw shapes' fillers */
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* the test build's filters */
+#include "rd_bench_run.h"             /* rd_bench_cmp_*: the test build's calls */
+#endif
 
 /* ------------------------------------------------------------ the plan */
 
@@ -648,8 +652,93 @@ bool rd__vu_compact_plane(void)
     return s_cmp.plane;
 }
 
+#if ICO_DIAG179
+/* issue 179's test build (rd_bench_run.h rd_bench_cmp_filter): in play the
+   compaction is never drawn (the gate shut); a bench step opens it for its
+   replays (RD_BENCH_S_COMPACT) with a filter on the planned draws; its own
+   start-up test runs as it always does */
+static struct {
+    int gate;
+    IcoD179CmpFilter f;
+    IcoD179CmpState st;
+    uint32_t most;                 /* the most draws compacted in a replay since the filter */
+    const char *mesh;              /* the mesh of the command being planned */
+    char names[8][24], cur[8][24]; /* the meshes of the replay with the most, and this one's */
+    int nNames, nCur;
+} s_d179;
+
+void rd_bench_cmp_filter(const IcoD179CmpFilter *f)
+{
+    if (f) {
+        s_d179.f = *f;
+    } else {
+        s_d179.f.kind = ICO_D179_CMP_ALL;
+        s_d179.f.lo = 0;
+        s_d179.f.hi = UINT32_MAX;
+    }
+    s_d179.most = 0;
+    s_d179.nNames = 0;
+}
+
+void rd__vu_compact_diag_gate(int open)
+{
+    s_d179.gate = open != 0;
+}
+
+void rd__vu_compact_diag_mesh(const char *name)
+{
+    s_d179.mesh = name;
+}
+
+uint32_t rd_bench_cmp_most(char names[][24], int max, int *n)
+{
+    const int k = s_d179.nNames < max ? s_d179.nNames : max;
+    for (int i = 0; i < k; i++) {
+        memcpy(names[i], s_d179.names[i], 24);
+    }
+    if (n) {
+        *n = k;
+    }
+    return s_d179.most;
+}
+
+int rd_bench_cmp_state(void)
+{
+    if (!s_cmp.on || !s_cmp.runs || s_cmp.pipe.id == 0) {
+        return 2;
+    }
+    return s_cmp.refused ? 1 : 0;
+}
+
+/* a planned draw under the filter (rd__vu_compact_add) */
+static bool diagTake(const uint32_t *src, uint32_t first, uint32_t count, uint8_t list0)
+{
+    if (!s_d179.gate || s_cmp.ownRun) {
+        return true;
+    }
+    if (count == 0u ||
+        !ico_d179_cmp_take(&s_d179.f, &s_d179.st, src[first], list0, s_cmp.plan.used)) {
+        return false;
+    }
+    if (s_d179.nCur < 8) {
+        snprintf(s_d179.cur[s_d179.nCur++], 24, "%.23s", s_d179.mesh ? s_d179.mesh : "?");
+    }
+    if (s_d179.st.takes > s_d179.most) {
+        s_d179.most = s_d179.st.takes;
+        memcpy(s_d179.names, s_d179.cur, sizeof(s_d179.names));
+        s_d179.nNames = s_d179.nCur;
+    }
+    return true;
+}
+#endif
+
 bool rd__vu_compact_active(void)
 {
+#if ICO_DIAG179
+    if (!s_cmp.ownRun && !s_d179.gate) {
+        return false; /* the test build: shut outside its own test and the bench's steps */
+    }
+#endif
     /* tried inside the record's self-test, run outside it only on its
        verdict (a self-test that never ran: off, but under the tests'
        switch); the Mali-G52's form inside its own test alone (the record's
@@ -736,6 +825,10 @@ RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise)
     uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
     m = m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu); /* never the restart value */
     rd_vu_cmp_plan_reset(&s_cmp.plan, cap, m, raise);
+#if ICO_DIAG179
+    memset(&s_d179.st, 0, sizeof(s_d179.st)); /* the filter counts a replay's draws */
+    s_d179.nCur = 0;
+#endif
     if ((s_cmp.far && rd__vu_prepass_selftest_running()) || s_cmp.ownRun) {
         /* the self-test's lists from the plane's middle (a whole texel):
            the draws' first index there, as a busy picture's last lists
@@ -827,6 +920,11 @@ uint32_t rd__vu_compact_far_at(void)
 uint32_t rd__vu_compact_add(const uint32_t *src, uint32_t first, uint32_t count, uint8_t pass,
                             uint8_t list0)
 {
+#if ICO_DIAG179
+    if (!diagTake(src, first, count, list0)) {
+        return UINT32_MAX; /* not compacted: the draw reads its own list */
+    }
+#endif
     if (s_cmp.plan.calls == s_cmp.cap) {
         const uint32_t cap = s_cmp.cap ? s_cmp.cap * 2u : 256u;
         RdVuCmpCall *grown = realloc(s_cmp.calls, (size_t)cap * sizeof(*grown));

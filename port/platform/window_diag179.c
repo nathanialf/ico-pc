@@ -185,6 +185,21 @@ static void group_env(int g)
         }
         return;
     }
+    if (g == ICO_D179_G3) {
+        /* G3 as G2 with no speed-up's test (the release that lost the
+           device ran the twins' test with the compaction), and the
+           compaction's Mali-G52 form tried by its own start-up test; in play
+           it is never drawn (rd_vu_compact.c's gate), only in the steps */
+        env_set("ICO_LOSS_ROW", "");
+        env_set("ICO_RD_VU_RECORD", "compute");
+        env_set("ICO_RD_VU_ZERO", "0");
+        env_set("ICO_RD_VU_NODISCARD", "0");
+        env_set("ICO_RD_VU_FASTPS", "0");
+        env_set("ICO_RD_ONEPASS", "0");
+        unsetenv("ICO_RD_VU_COMPACT");
+        env_set("ICO_RD_VU_COMPACT_ARM", "form");
+        return;
+    }
     env_set("ICO_LOSS_ROW", "1");
     env_set("ICO_RD_ONEPASS", "0");
 }
@@ -688,7 +703,28 @@ static void run_bench_step(int step)
         save();
         return;
     }
-    if (rd_bench_one_set(st->sw, st->exact, st->words) != 0) {
+    const int cmp = st->kind == ICO_D179_K_CMP;
+    IcoD179CmpFilter f;
+    if (cmp) {
+        if (rd_bench_cmp_state() != 0) {
+            ico_d179_end(&s_p, step, ICO_D179_NA,
+                         rd_bench_cmp_state() == 1
+                             ? "not run: the compaction turned itself off in this start"
+                             : "not run: the compaction is not on in this start (its own start-up "
+                               "test refused it, or the vertex pre-pass is off)",
+                         0.0, 0);
+            save();
+            return;
+        }
+        f.kind = st->sw;
+        f.lo = 0;
+        f.hi = UINT32_MAX;
+        if (s_p.cmpSet[step]) {
+            f = s_p.cmp[step];
+        }
+        rd_bench_cmp_filter(&f);
+    }
+    if (rd_bench_one_set(cmp ? ICO_D179_SW_COMPACT : st->sw, st->exact, st->words) != 0) {
         ico_d179_end(&s_p, step, ICO_D179_NA, "not run: this build has no such switch", 0.0, 0);
         save();
         return;
@@ -758,6 +794,35 @@ static void run_bench_step(int step)
                  stop == RD_BENCH_CAPPED ? " (cut by its time)" : "");
         break;
     }
+    if (cmp) {
+        /* the draws it compacted (the halves' widths) and their meshes */
+        char names[8][24], list[200];
+        int nn = 0;
+        size_t at = 0;
+        s_p.takes[step] = rd_bench_cmp_most(names, 8, &nn);
+        list[0] = '\0';
+        for (int i = 0; i < nn && at < sizeof(list); i++) {
+            at += (size_t)snprintf(list + at, sizeof(list) - at, "%s%s", i ? ", " : "", names[i]);
+        }
+        const size_t len = strlen(note);
+        snprintf(note + len, sizeof(note) - len,
+                 "; %s, ordinals %u to %u: at most %u draws a "
+                 "picture compacted (%s)",
+                 ico_d179_cmp_words(f.kind), (unsigned)f.lo,
+                 f.hi == UINT32_MAX ? 0xFFFFFFFFu : (unsigned)f.hi, (unsigned)s_p.takes[step],
+                 nn ? list : "no mesh named");
+        if (state == ICO_D179_DONE && rd_bench_cmp_state() == 1) {
+            /* its health check turned it off: a picture whose stamps came
+               back unwritten, the GPU stopped inside the work without the
+               device being lost (a loss's sign for the halving) */
+            state = ICO_D179_LOST;
+            const size_t l2 = strlen(note);
+            snprintf(note + l2, sizeof(note) - l2,
+                     "; a picture's stamps came back unwritten and the compaction turned itself "
+                     "off (the device was not lost)");
+        }
+        rd_bench_cmp_filter(NULL);
+    }
     ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
             ico_d179_state_word(state), note, ms / 1000.0);
@@ -806,7 +871,23 @@ static int at_rest(void)
 
 static void steps_pump(void)
 {
-    const int step = ico_d179_next(&s_p, s_group);
+    int step = ico_d179_next(&s_p, s_group);
+    if (step >= 0 && ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
+        /* the bisection picks its own next sub-step (the rest set not
+           applicable as it goes) */
+        step = ico_d179_cmp_next(&s_p);
+        save();
+        if (step < 0) {
+            return; /* the next pump: the group's next step, or its end */
+        }
+        if (rd_bench_cmp_state() == 1) {
+            /* turned itself off in this start: the next sub-step needs a new
+               start (its own start-up test again) */
+            free_kept();
+            group_end();
+            return;
+        }
+    }
     if (step < 0) {
         free_kept();
         group_end();
@@ -840,7 +921,7 @@ static void steps_pump(void)
         return;
     }
     start_step_end();
-    if (st->kind == ICO_D179_K_BENCH) {
+    if (st->kind == ICO_D179_K_BENCH || st->kind == ICO_D179_K_CMP) {
         run_bench_step(step);
     } else {
         ico_d179_end(&s_p, step, ICO_D179_NA, "not in this build", 0.0, 0);

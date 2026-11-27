@@ -7,6 +7,7 @@
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* the test build's steps' switches */
 #include "rd_ab_run.h"                /* rd__ab_bench_force */
+#include "rd_vu_compact.h"            /* rd__vu_compact_diag_gate */
 #endif
 
 #include <stdio.h>
@@ -340,6 +341,9 @@ void rd_bench_switches_restore(void)
             rd__ab_bench_force(-1);
         }
     }
+    if (s_sw.set[RD_BENCH_S_COMPACT]) {
+        rd__vu_compact_diag_gate(0);
+    }
 #endif
     memset(&s_sw, 0, sizeof(s_sw));
 }
@@ -442,6 +446,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AB_ONEPASS:
         rd__ab_bench_force(RD_AB_ONEPASS);
+        break;
+    case RD_BENCH_S_COMPACT:
+        rd__vu_compact_diag_gate(1);
         break;
 #endif
     default:
@@ -942,6 +949,8 @@ static int fromStep(int d)
         return RD_BENCH_S_AB_ND_CAMERA;
     case ICO_D179_SW_AB_ONEPASS:
         return RD_BENCH_S_AB_ONEPASS;
+    case ICO_D179_SW_COMPACT:
+        return RD_BENCH_S_COMPACT;
     default:
         return -1;
     }
@@ -993,6 +1002,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return rd__ab_bench_triable(RD_AB_ND_CAMERA);
     case RD_BENCH_S_AB_ONEPASS:
         return rd__ab_bench_triable(RD_AB_ONEPASS);
+    case RD_BENCH_S_COMPACT:
+        return rd_bench_cmp_state() == 0;
     default:
         return sw > RD_BENCH_S_NONE && sw < RD_BENCH_S_COUNT;
     }
