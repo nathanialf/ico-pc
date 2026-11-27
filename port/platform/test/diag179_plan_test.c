@@ -280,6 +280,66 @@ static void testBisect(void)
     free(p);
 }
 
+/* the live phase's numbers from made-up records: 25 a second with every
+   tenth interval 80 ms, the GPU 30 ms, half the pictures followed */
+static void testLive(void)
+{
+    IcoD179Live l;
+    ico_d179_live_reset(&l);
+    double t = 1000.0;
+    for (int i = 0; i < 101; i++) {
+        t += (i > 0 && i % 10 == 0) ? 80.0 : 40.0;
+        ico_d179_live_add(&l, 1, t, 1, 30.0, 0, i % 2 == 0, i % 4 == 0, 0, i % 2 == 0 ? 1u : 0u);
+    }
+    ico_d179_live_add(&l, 0, 0.0, 0, 0.0, 0, 0, 0, 0, 0); /* not presented: no interval */
+    IcoD179LiveRes r;
+    memset(&r, 0, sizeof(r));
+    r.step = 7;
+    ico_d179_live_finish(&l, &r);
+    CHECK(r.step == 7 && r.pictures == 101, "pictures %u", r.pictures);
+    /* 100 intervals: 90 of 40 ms, 10 of 80 ms (i = 10, 20, ... 100) */
+    CHECK(fabsf(r.ivMed - 40.0f) < 1e-3f && fabsf(r.ivMax - 80.0f) < 1e-3f, "intervals %.1f %.1f",
+          (double)r.ivMed, (double)r.ivMax);
+    CHECK(fabsf(r.stutter - 0.10f) < 1e-4f, "the stutters' share %.3f", (double)r.stutter);
+    const double span = (90.0 * 40.0 + 10.0 * 80.0) / 1000.0;
+    CHECK(fabs((double)r.seconds - span) < 1e-3 && fabs((double)r.rate - 100.0 / span) < 1e-3,
+          "rate %.3f over %.3f s", (double)r.rate, (double)r.seconds);
+    CHECK(fabsf(r.gpuMed - 30.0f) < 1e-3f, "GPU %.1f", (double)r.gpuMed);
+    CHECK(r.followed == 51 && r.recRunning == 26 && r.overWrites == 51, "the gap %u %u %u",
+          r.followed, r.recRunning, r.overWrites);
+    char text[512];
+    snprintf(r.extra, sizeof(r.extra), "the scene at 1x");
+    (void)ico_d179_live_text(&r, text, sizeof(text));
+    CHECK(strstr(text, "22.7 pictures a second over 4.4 s (101 pictures, 0 of them in between)") !=
+                  NULL &&
+              strstr(text,
+                     "the intervals 40.0 ms median, 95 % under 80.0, longest 80.0, 10.0 % "
+                     "over 1.5 times the median; GPU 30.0 ms a picture (30.0-30.0)") != NULL &&
+              strstr(text, "of 51 pictures followed, 26 recorded and 0 handed over while the "
+                           "picture before was unfinished, 51 writes") != NULL &&
+              strstr(text, "(the scene at 1x)") != NULL,
+          "the line: %s", text);
+    /* kept and back from the file */
+    IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
+    ico_d179_new(p, BUILD);
+    r.step = (uint8_t)idx("live_res");
+    ico_d179_live_keep(p, &r);
+    ico_d179_live_keep(p, &r); /* run again: the newest, not twice */
+    CHECK(p->nLive == 1, "kept once (%d)", p->nLive);
+    char *buf = malloc(CAP);
+    (void)ico_d179_write(p, buf, CAP);
+    CHECK(ico_d179_parse(q, buf, BUILD) == 0 && q->nLive == 1 &&
+              q->live[0].step == idx("live_res") && q->live[0].pictures == 101 &&
+              fabsf(q->live[0].stutter - 0.10f) < 1e-4f &&
+              strcmp(q->live[0].extra, "the scene at 1x") == 0,
+          "the live result back");
+    CHECK(ico_d179_live_left_ms(p) > 9.0 * ICO_D179_LIVE_MS, "ten configurations left");
+    CHECK(strstr(ico_d179_live_words(ICO_D179_LIVE_FREE_TWO), "uncapped") != NULL, "the words");
+    free(buf);
+    free(p);
+    free(q);
+}
+
 static void testRoundTrip(void)
 {
     IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
@@ -600,6 +660,7 @@ int main(void)
     testStartLost();
     testCmpTake();
     testBisect();
+    testLive();
     testRoundTrip();
     testLoss();
     testBackground();

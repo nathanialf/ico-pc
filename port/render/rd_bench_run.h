@@ -63,6 +63,11 @@ struct IcoD179CmpFilter;
 void rd_bench_cmp_filter(const struct IcoD179CmpFilter *f);
 uint32_t rd_bench_cmp_most(char names[][24], int max, int *n);
 int rd_bench_cmp_state(void);
+/* the live phase (port/render/rd_submit_thread.c): one picture on the GPU at
+   a time on (1, where the start could have it), off (0: the order before it),
+   the start's own again (-1), the render and submit threads drained first;
+   the order in force (1 one at a time, 0 not), -1 no submit thread */
+int rd_bench_live_one(int mode);
 #endif
 
 /* the frame's number in the bench's replays (the renderer's lines and the

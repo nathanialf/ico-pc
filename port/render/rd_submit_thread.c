@@ -8,6 +8,10 @@
 #include "ico_thread.h"
 #include "rd_device_rows.h" /* rd__device_value: the GPU's end first */
 #include "rd_internal.h"
+#if ICO_DIAG179
+#include "rd_bench_run.h" /* rd_bench_live_one: the test build's live phase */
+#include "rd_thread.h"    /* rd_thread_drain */
+#endif
 
 static struct {
     IcoThread *th;
@@ -1308,6 +1312,33 @@ static bool oneWanted(void)
 {
     return s_oneForce >= 0 ? s_oneForce != 0 : rd__device_value(RHI_DC_ONE_AT_A_TIME) != 0;
 }
+
+#if ICO_DIAG179
+/* issue 179's test build's live phase (rd_bench_run.h rd_bench_live_one):
+   one picture at a time on (1) where the start could have it, off (0), the
+   start's own again (-1), with the threads drained; the ahead order stays
+   as the start decided it (held off where one at a time was on), so "off"
+   is the order the device had before one at a time */
+static int s_oneStart = -1; /* the start's own, while the test build holds another */
+
+int rd_bench_live_one(int mode)
+{
+    if (s_st.th == NULL) {
+        return -1;
+    }
+    (void)rd_thread_drain();
+    if (s_oneStart < 0) {
+        s_oneStart = s_st.one ? 1 : 0;
+    }
+    const bool able = s_oneStart == 1 || oneWanted();
+    const bool on = mode < 0 ? s_oneStart == 1 : (mode != 0 && able);
+    __atomic_store_n(&s_st.one, on, __ATOMIC_RELEASE);
+    if (mode < 0) {
+        s_oneStart = -1;
+    }
+    return on ? 1 : 0;
+}
+#endif
 
 /* its line where it is wanted (none elsewhere: the desktop's log as
    before); on with the frame slots apart (notApart NULL), else why not */

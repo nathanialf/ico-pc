@@ -17,6 +17,7 @@
 #include "../input/pad_script.h"
 #include "../render/rd_png.h"
 #include "attempt_ledger.h"
+#include "rd_overlap.h" /* the gap in numbers, per picture */
 #include "rd_passring.h"
 #include "rhi_native.h"           /* the breadcrumbs */
 #include "android/host_android.h" /* ico_android_share_files */
@@ -29,7 +30,8 @@
 #include "host_fs.h"
 #include "rd.h"
 #include "rd_bench_run.h"
-#include "settings.h" /* ui_new_game_screen_layout */
+#include "settings.h"      /* ui_new_game_screen_layout */
+#include "video_options.h" /* the live phase's settings, in memory */
 #include "window_bench.h"
 
 extern int stage_no;          /* common/src/main.c */
@@ -63,6 +65,8 @@ static int s_nKept, s_keptLoaded;
 static int s_curStep = -1;           /* the bench step running (the summary's) */
 static int s_journeyStep = -1;       /* the journey running in this start */
 static int s_journeyStage = INT_MIN; /* no stage seen yet */
+static int s_journeyPlay;            /* that journey keeps nothing (the frames are kept already) */
+static int s_journeyTracked;         /* its step's state is its own (not the opening again) */
 /* the screen's words (two buffers, the present reads one) */
 static char s_line[2][3][200];
 static volatile int s_lineAt;
@@ -495,10 +499,32 @@ static int journey_wanted(void)
     return next >= 0 && ico_d179_steps(NULL)[next].kind == ICO_D179_K_JOURNEY;
 }
 
+/* the live phase's configuration being measured (-1 none) and its sums */
+static int s_liveStep = -1, s_liveMeasuring;
+static double s_liveSince;
+static IcoD179Live s_live;
+static uint32_t s_roomPics; /* pictures in the first room this start */
+
 void window_diag179_picture(const struct RdPerfRecord *r)
 {
-    if ((s_phase != PH_JOURNEY && s_phase != PH_INTRO) || !journey_wanted()) {
-        return; /* no journey in this start: nothing kept */
+    if (stage_no == ico_region_stage(3) && current_layout_id != s_lay.layoutPause) {
+        s_roomPics++;
+    }
+    if (s_liveStep >= 0 && s_liveMeasuring) {
+        RdOverlapNow ov;
+        const int fol = rd_overlap_now(r->replay, &ov) ? 1 : 0;
+        uint32_t over = 0;
+        for (int k = 0; fol && k < RD_OV_KINDS; k++) {
+            over += ov.over[k];
+        }
+        ico_d179_live_add(&s_live, r->presented, r->presentEndMs, r->gpuValid, r->gpuMs,
+                          r->interpolated, fol, fol && ov.beforeAtRecord == RD_OV_BEFORE_RUNNING,
+                          fol && ov.beforeAtSubmit == RD_OV_BEFORE_RUNNING, over);
+        return;
+    }
+    if ((s_phase != PH_JOURNEY && s_phase != PH_INTRO) || !journey_wanted() || s_journeyPlay ||
+        (s_journeyStep < 0 && s_p.nFrames > 0)) {
+        return; /* no journey keeping frames in this start: nothing kept */
     }
     const int opening = stage_no == title_stage() && current_layout_id == s_lay.layoutScene;
     (void)ico_d179_pick_picture(&s_pick, stage_no, opening, r->vuTris, r->frame);
@@ -535,11 +561,47 @@ static void pad_press(int word)
     (void)ico_pad_script_parse(text, "diag179");
 }
 
+/* a journey that keeps no frame (the live phase's): it ends in the first
+   room in play, held ICO_D179_ROOM_PICS pictures */
+#define D179_ROOM_PICS 150u
+
 static void journey_pump(int step)
 {
     const double t = now_ms();
     const char *why = NULL;
     s_lay.layoutNewGame = ui_new_game_screen_layout();
+    if (s_journeyPlay) {
+        /* nothing to keep: the title's opening may move on at once, the
+           first room is never paused */
+        const int room = ico_region_stage(3);
+        const int w =
+            ico_d179_journey_press(&s_j, &s_lay, stage_no, current_layout_id, room,
+                                   ICO_D179_J_TITLE_KEPT, t + ICO_D179_J_OPENING_MS, &why);
+        if (w) {
+            pad_press(w);
+            fprintf(stderr, "window: diag179: pressed %04x: %s (stage %d, layout %d)\n",
+                    (unsigned)w, why ? why : "", stage_no, current_layout_id);
+        }
+        char a[200];
+        int place = 0, total = 0;
+        ico_d179_place(&s_p, step, &place, &total);
+        snprintf(a, sizeof(a), "Step %d of %d: playing the opening again to the first room", place,
+                 total);
+        say(a, "No input needed.", "Tap twice to end the test here.");
+        const int there = stage_no == room && s_roomPics >= D179_ROOM_PICS;
+        if (there || t - s_journeyMs > D179_JOURNEY_MOST_MS) {
+            if (s_journeyTracked) {
+                ico_d179_end(&s_p, step, there ? ICO_D179_DONE : ICO_D179_NA,
+                             there ? "the first room reached"
+                                   : "the first room not reached in the journey's time",
+                             t - s_journeyMs, 0);
+            }
+            s_journeyStep = -1;
+            save();
+            s_phase = PH_STEPS;
+        }
+        return;
+    }
     pump_keep();
     if (stage_no != s_journeyStage) {
         /* in flight: the stage (a loss in the journey names it) */
@@ -829,9 +891,12 @@ static void run_bench_step(int step)
     save();
 }
 
+static void live_restore(void);
+
 /* the end of this start's steps: the next part (a reopen) or the end */
 static void group_end(void)
 {
+    live_restore();
     const int next = ico_d179_group_now(&s_p);
     if (next < 0) {
         s_phase = PH_END;
@@ -869,6 +934,131 @@ static int at_rest(void)
     return now_ms() - s_titleSince >= D179_TITLE_HOLD_MS;
 }
 
+/* ------------------------------------------------------ the live phase */
+
+static IcoVideoOptions s_vidOrig;
+static int s_vidSaved;
+
+static void live_apply(int kind, char *extra, size_t cap)
+{
+    IcoVideoOptions o;
+    if (!s_vidSaved) {
+        ico_video_get(&s_vidOrig);
+        s_vidSaved = 1;
+    }
+    o = s_vidOrig;
+    extra[0] = '\0';
+    const int uncapped = kind == ICO_D179_LIVE_FREE_ONE || kind == ICO_D179_LIVE_FREE_TWO;
+    const int one = kind != ICO_D179_LIVE_ORIG_TWO && kind != ICO_D179_LIVE_FREE_TWO;
+    o.framerate = uncapped ? ICO_FRAMERATE_UNCAPPED : ICO_FRAMERATE_ORIGINAL;
+    if (kind == ICO_D179_LIVE_RES) {
+        const int at1x = s_vidOrig.resScale == 1 && s_vidOrig.resW == 0;
+        o.resW = o.resH = 0;
+        o.resScale = at1x ? 0 : 1; /* the window's size, or 1x */
+        snprintf(extra, cap, "%s",
+                 at1x ? "the scene at the window's size, the player's 1x"
+                      : "the scene at 1x, not the player's size");
+    }
+    ico_video_set(&o); /* in memory: applied at the next pump, never written */
+    const int got = rd_bench_live_one(one);
+    if (one && got == 0) {
+        const size_t n = strlen(extra);
+        snprintf(extra + n, cap - n, "%sone at a time not offered here", n ? "; " : "");
+    }
+}
+
+static void live_restore(void)
+{
+    if (s_vidSaved) {
+        ico_video_set(&s_vidOrig);
+        s_vidSaved = 0;
+    }
+    (void)rd_bench_live_one(-1);
+}
+
+static void live_pump(int step)
+{
+    const IcoD179Step *st = &ico_d179_steps(NULL)[step];
+    const double t = now_ms();
+    const int room = ico_region_stage(3);
+    char a[200], b[200];
+    int place = 0, total = 0;
+    static char s_extra[64];
+    if (ico_d179_over_bound(&s_p, step)) {
+        ico_d179_end(&s_p, step, ICO_D179_SKIPPED,
+                     "not run: the measuring's time bound was reached", 0.0, 0);
+        save();
+        return;
+    }
+    if (s_liveStep < 0 && (stage_no != room || current_layout_id == s_lay.layoutPause)) {
+        /* not in the first room in play (a start after a loss is at the
+           title): the opening again, its step's state left as it is */
+        if (stage_no == title_stage()) {
+            const int j = ico_d179_step_index("journey2");
+            s_journeyMs = t;
+            s_journeyStep = j >= 0 ? j : step;
+            s_journeyPlay = 1;
+            s_journeyTracked = 0;
+            s_roomPics = 0;
+            ico_d179_journey_init(&s_j);
+            s_phase = PH_JOURNEY;
+        }
+        return;
+    }
+    if (s_liveStep != step) {
+        s_liveStep = step;
+        s_liveMeasuring = 0;
+        s_liveSince = t;
+        live_apply(st->sw, s_extra, sizeof(s_extra));
+        ico_d179_begin(&s_p, step, ico_d179_live_words(st->sw));
+        save();
+        fprintf(stderr, "window: diag179: live: %s: %s begins%s%s\n", st->id,
+                ico_d179_live_words(st->sw), s_extra[0] ? ", " : "", s_extra);
+        ico_host_log_flush();
+    }
+    if (s_bgNow) {
+        ico_d179_end(&s_p, step, ICO_D179_PAUSED, "the app left the screen: run again", 0.0, 0);
+        s_liveStep = -1;
+        live_restore();
+        save();
+        return;
+    }
+    if (!s_liveMeasuring && t - s_liveSince >= ICO_D179_LIVE_SETTLE_MS) {
+        ico_d179_live_reset(&s_live);
+        s_liveMeasuring = 1;
+        s_liveSince = t;
+    }
+    ico_d179_place(&s_p, step, &place, &total);
+    snprintf(a, sizeof(a), "Step %d of %d: %s", place, total, st->words);
+    snprintf(
+        b, sizeof(b), "%.0f s left of this one. No input needed.",
+        (ICO_D179_LIVE_MS + (s_liveMeasuring ? 0.0 : ICO_D179_LIVE_SETTLE_MS) - (t - s_liveSince)) /
+            1000.0);
+    say(a, b, "Tap twice to end the test here.");
+    if (!s_liveMeasuring || t - s_liveSince < ICO_D179_LIVE_MS) {
+        return;
+    }
+    IcoD179LiveRes r;
+    char line[ICO_D179_NOTE];
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)step;
+    ico_d179_live_finish(&s_live, &r);
+    snprintf(r.extra, sizeof(r.extra), "%s", s_extra);
+    ico_d179_live_keep(&s_p, &r);
+    (void)ico_d179_live_text(&r, line, sizeof(line));
+    ico_d179_end(&s_p, step, ICO_D179_DONE, line, ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS, 1);
+    fprintf(stderr, "window: diag179: live: %s: %s ends: %s\n", st->id, ico_d179_live_words(st->sw),
+            line);
+    s_liveStep = -1;
+    s_liveMeasuring = 0;
+    /* the next configuration (if any) applies its own; the last restores */
+    const int next = ico_d179_next(&s_p, s_group);
+    if (next < 0 || ico_d179_steps(NULL)[next].kind != ICO_D179_K_LIVE) {
+        live_restore();
+    }
+    save();
+}
+
 static void steps_pump(void)
 {
     int step = ico_d179_next(&s_p, s_group);
@@ -897,10 +1087,19 @@ static void steps_pump(void)
     if (st->kind == ICO_D179_K_JOURNEY) {
         s_journeyMs = now_ms();
         s_journeyStep = step;
+        s_journeyPlay = s_p.nFrames > 0; /* the frames are kept already: play alone */
+        s_journeyTracked = 1;
+        s_roomPics = 0;
         ico_d179_journey_init(&s_j);
-        ico_d179_begin(&s_p, step, "the opening, played by itself");
+        ico_d179_begin(&s_p, step,
+                       s_journeyPlay ? "the opening played again"
+                                     : "the opening, played by itself");
         save();
         s_phase = PH_JOURNEY;
+        return;
+    }
+    if (st->kind == ICO_D179_K_LIVE) {
+        live_pump(step);
         return;
     }
     if (!at_rest()) {

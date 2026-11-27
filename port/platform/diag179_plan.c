@@ -75,6 +75,30 @@ static const IcoD179Step k_steps[] = {
      "speed-up: the faster pixel programs"},
     {"ab_onepass", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_ONEPASS, 1, 1,
      "speed-up: see-through surfaces in one pass (the small form)"},
+    /* G2's live phase: the opening played again, the first room held under
+       each pacing configuration in turn, two rounds */
+    {"journey2", ICO_D179_G2, ICO_D179_K_JOURNEY, 0, 0, 0,
+     "playing the opening again to the first room"},
+    {"live_orig_one", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
+     "smoothness: the game's own rate, one picture at a time"},
+    {"live_orig_two", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
+     "smoothness: the game's own rate, two pictures at a time"},
+    {"live_free_one", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
+     "smoothness: as fast as it goes, one picture at a time"},
+    {"live_free_two", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
+     "smoothness: as fast as it goes, two pictures at a time"},
+    {"live_res", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
+     "smoothness: the other picture size"},
+    {"live_orig_one_b", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
+     "smoothness again: the game's own rate, one picture at a time"},
+    {"live_orig_two_b", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
+     "smoothness again: the game's own rate, two pictures at a time"},
+    {"live_free_one_b", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
+     "smoothness again: as fast as it goes, one picture at a time"},
+    {"live_free_two_b", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
+     "smoothness again: as fast as it goes, two pictures at a time"},
+    {"live_res_b", ICO_D179_G2, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
+     "smoothness again: the other picture size"},
     /* G2b: the start-time forms */
     {"g2b_start", ICO_D179_G2B, ICO_D179_K_START, 0, 0, 1,
      "starting with every corner read and the whole one-pass form"},
@@ -280,6 +304,152 @@ void ico_d179_new(IcoD179Progress *p, const char *build)
     clean(p->build, sizeof(p->build), build ? build : "");
     p->nSteps = N_STEPS;
     p->inflight = -1;
+}
+
+/* ------------------------------------------------------ the live phase */
+
+const char *ico_d179_live_words(int kind)
+{
+    switch (kind) {
+    case ICO_D179_LIVE_ORIG_ONE:
+        return "Frame rate Original, one picture on the graphics chip at a time";
+    case ICO_D179_LIVE_ORIG_TWO:
+        return "Frame rate Original, two pictures on the graphics chip at a time";
+    case ICO_D179_LIVE_FREE_ONE:
+        return "Frame rate uncapped (pictures in between), one at a time";
+    case ICO_D179_LIVE_FREE_TWO:
+        return "Frame rate uncapped (pictures in between), two at a time";
+    case ICO_D179_LIVE_RES:
+        return "Frame rate Original, one at a time, the other resolution step";
+    default:
+        return "none";
+    }
+}
+
+void ico_d179_live_reset(IcoD179Live *l)
+{
+    memset(l, 0, sizeof(*l));
+}
+
+void ico_d179_live_add(IcoD179Live *l, int presented, double presentEndMs, int gpuValid,
+                       double gpuMs, int interpolated, int followed, int recRunning, int subRunning,
+                       uint32_t overWrites)
+{
+    if (gpuValid && gpuMs > 0.0 && l->nGpu < ICO_D179_LIVE_SAMPLES) {
+        l->gpu[l->nGpu++] = (float)gpuMs;
+    }
+    if (followed) {
+        l->followed++;
+        l->recRunning += recRunning != 0;
+        l->subRunning += subRunning != 0;
+        l->overWrites += overWrites;
+    }
+    if (!presented || presentEndMs <= 0.0) {
+        return;
+    }
+    if (l->pictures > 0 && presentEndMs > l->lastMs && l->nIv < ICO_D179_LIVE_SAMPLES) {
+        l->iv[l->nIv++] = (float)(presentEndMs - l->lastMs);
+    }
+    if (l->pictures == 0) {
+        l->firstMs = presentEndMs;
+    }
+    l->lastMs = presentEndMs;
+    l->pictures++;
+    l->interpolated += interpolated != 0;
+}
+
+static int cmp_float(const void *a, const void *b)
+{
+    const float x = *(const float *)a, y = *(const float *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/* the q-quantile of sorted v[0..n) (type 7) */
+static float quant(const float *v, uint32_t n, double q)
+{
+    if (n == 0) {
+        return 0.0f;
+    }
+    const double h = (n - 1) * q;
+    const uint32_t lo = (uint32_t)h;
+    const uint32_t hi = lo + 1 < n ? lo + 1 : lo;
+    return (float)(v[lo] + (h - lo) * (v[hi] - v[lo]));
+}
+
+void ico_d179_live_finish(const IcoD179Live *l, IcoD179LiveRes *out)
+{
+    float iv[ICO_D179_LIVE_SAMPLES], gpu[ICO_D179_LIVE_SAMPLES];
+    const uint8_t step = out->step;
+    memset(out, 0, sizeof(*out));
+    out->step = step;
+    out->pictures = l->pictures;
+    out->interpolated = l->interpolated;
+    out->followed = l->followed;
+    out->recRunning = l->recRunning;
+    out->subRunning = l->subRunning;
+    out->overWrites = l->overWrites;
+    out->seconds = (float)((l->lastMs - l->firstMs) / 1000.0);
+    out->rate = out->seconds > 0.0f && l->pictures > 1
+                    ? (float)((l->pictures - 1) / (double)out->seconds)
+                    : 0.0f;
+    memcpy(iv, l->iv, sizeof(float) * l->nIv);
+    memcpy(gpu, l->gpu, sizeof(float) * l->nGpu);
+    qsort(iv, l->nIv, sizeof(float), cmp_float);
+    qsort(gpu, l->nGpu, sizeof(float), cmp_float);
+    out->ivMed = quant(iv, l->nIv, 0.5);
+    out->ivP95 = quant(iv, l->nIv, 0.95);
+    out->ivMax = l->nIv ? iv[l->nIv - 1] : 0.0f;
+    uint32_t over = 0;
+    for (uint32_t i = 0; i < l->nIv; i++) {
+        over += iv[i] > 1.5f * out->ivMed;
+    }
+    out->stutter = l->nIv ? (float)over / (float)l->nIv : 0.0f;
+    out->gpuMed = quant(gpu, l->nGpu, 0.5);
+    out->gpuQ1 = quant(gpu, l->nGpu, 0.25);
+    out->gpuQ3 = quant(gpu, l->nGpu, 0.75);
+}
+
+size_t ico_d179_live_text(const IcoD179LiveRes *r, char *out, size_t cap)
+{
+    size_t at = 0;
+    if (cap) {
+        out[0] = '\0';
+    }
+    put(out, cap, &at,
+        "%.1f pictures a second over %.1f s (%u pictures, %u of them in between); the "
+        "intervals %.1f ms median, 95 %% under %.1f, longest %.1f, %.1f %% over 1.5 times the "
+        "median; GPU %.1f ms a picture (%.1f-%.1f)",
+        (double)r->rate, (double)r->seconds, (unsigned)r->pictures, (unsigned)r->interpolated,
+        (double)r->ivMed, (double)r->ivP95, (double)r->ivMax, 100.0 * (double)r->stutter,
+        (double)r->gpuMed, (double)r->gpuQ1, (double)r->gpuQ3);
+    if (r->followed) {
+        put(out, cap, &at,
+            "; the gap: of %u pictures followed, %u recorded and %u handed over while the "
+            "picture before was unfinished, %u writes over an unfinished reader",
+            (unsigned)r->followed, (unsigned)r->recRunning, (unsigned)r->subRunning,
+            (unsigned)r->overWrites);
+    } else {
+        put(out, cap, &at, "; the gap: no picture followed (the 10 s lines have it)");
+    }
+    if (r->extra[0]) {
+        put(out, cap, &at, " (%s)", r->extra);
+    }
+    return at;
+}
+
+void ico_d179_live_keep(IcoD179Progress *p, const IcoD179LiveRes *r)
+{
+    for (int i = 0; i < p->nLive; i++) {
+        if (p->live[i].step == r->step) {
+            p->live[i] = *r; /* run again (a pause): the newest */
+            return;
+        }
+    }
+    if (p->nLive >= ICO_D179_LIVE_MAX) {
+        memmove(&p->live[0], &p->live[1], sizeof(p->live[0]) * (ICO_D179_LIVE_MAX - 1));
+        p->nLive = ICO_D179_LIVE_MAX - 1;
+    }
+    p->live[p->nLive++] = *r;
 }
 
 /* ---------------------------------------------------- the compaction */
@@ -574,6 +744,19 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
                 (unsigned)p->takes[i]);
         }
     }
+    for (int i = 0; i < p->nLive; i++) {
+        const IcoD179LiveRes *r = &p->live[i];
+        if (r->step >= N_STEPS) {
+            continue;
+        }
+        put(out, cap, &at,
+            "live %s %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.4f %u %u %u %u %u %u|%s\n",
+            k_steps[r->step].id, (double)r->seconds, (double)r->rate, (double)r->gpuMed,
+            (double)r->gpuQ1, (double)r->gpuQ3, (double)r->ivMed, (double)r->ivP95,
+            (double)r->ivMax, (double)r->stutter, (unsigned)r->pictures, (unsigned)r->interpolated,
+            (unsigned)r->followed, (unsigned)r->recRunning, (unsigned)r->subRunning,
+            (unsigned)r->overWrites, r->extra);
+    }
     put(out, cap, &at, "end\n");
     return at;
 }
@@ -683,6 +866,36 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
                     p->cmp[i].hi = hi;
                     p->cmpSet[i] = (uint8_t)(set != 0);
                     p->takes[i] = takes;
+                }
+            }
+        } else if (bar && strncmp(line, "live ", 5) == 0 && p->nLive < ICO_D179_LIVE_MAX) {
+            IcoD179LiveRes r;
+            double v[9];
+            unsigned u[6];
+            memset(&r, 0, sizeof(r));
+            if (sscanf(line, "live %63s %lf %lf %lf %lf %lf %lf %lf %lf %lf %u %u %u %u %u %u", id,
+                       &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &u[0], &u[1],
+                       &u[2], &u[3], &u[4], &u[5]) == 16) {
+                const int i = ico_d179_step_index(id);
+                if (i >= 0) {
+                    r.step = (uint8_t)i;
+                    r.seconds = (float)v[0];
+                    r.rate = (float)v[1];
+                    r.gpuMed = (float)v[2];
+                    r.gpuQ1 = (float)v[3];
+                    r.gpuQ3 = (float)v[4];
+                    r.ivMed = (float)v[5];
+                    r.ivP95 = (float)v[6];
+                    r.ivMax = (float)v[7];
+                    r.stutter = (float)v[8];
+                    r.pictures = u[0];
+                    r.interpolated = u[1];
+                    r.followed = u[2];
+                    r.recRunning = u[3];
+                    r.subRunning = u[4];
+                    r.overWrites = u[5];
+                    clean(r.extra, sizeof(r.extra), bar + 1);
+                    p->live[p->nLive++] = r;
                 }
             }
         } else if (strcmp(line, "end") == 0) {
@@ -941,6 +1154,17 @@ int ico_d179_over_bound(const IcoD179Progress *p, int step)
     }
     const IcoD179Step *s = &k_steps[step];
     return s->kind == ICO_D179_K_BENCH || s->kind == ICO_D179_K_LIVE;
+}
+
+double ico_d179_live_left_ms(const IcoD179Progress *p)
+{
+    double ms = 0.0;
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (k_steps[i].kind == ICO_D179_K_LIVE && open_state(p->state[i])) {
+            ms += ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS;
+        }
+    }
+    return ms;
 }
 
 double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first)

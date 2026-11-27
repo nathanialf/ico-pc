@@ -1624,6 +1624,20 @@ on a screen with one file to attach. It is never a release.
   The vertex stores are not offered on this GPU, MSAA is a setting that makes the targets anew
   and is not switched, and every other attempt-ledger row is named with why it is not run here
   (`ico_d179_cover`; a new row without its entry does not build).
+- **The live phase (part 2).** Pacing cannot be answered on kept frames. After part 2's bench
+  steps the opening is played again to the first room (nothing kept, never paused), and the room
+  is held under each configuration in turn, 2 s to settle and 15 s measured, in two rounds:
+  Frame rate Original with one picture on the graphics chip at a time (the Arm row's order),
+  Original with two (one at a time off at run time, `rd_bench_live_one`; the ahead order stays as
+  the start had it), uncapped (pictures in between) with one and with two, and Original with one
+  at the other resolution step (1x or the window's size: the vertex against the pixel cost). The
+  settings change in memory alone (`ico_video_set`, never `ico_video_save`) and are put back
+  after the last. Each configuration's line (`window: diag179: live: <id>: ... ends: ...`)
+  gives pictures a second, the presents' intervals (median, 95th percentile, longest, the share
+  over 1.5 times the median), the GPU's time and the gap in numbers of the pictures still
+  followed (`rd_overlap_now`); the 10 s rate, evenness and gap lines between its begin and end
+  lines are its own. A start after a loss reaches the room again by the opening before going
+  on.
 - **The index compaction, last.** (4) Its own part: the Mali-G52's form tried by its own start-up
   test (`ICO_RD_VU_COMPACT_ARM=form`; no speed-up's start-up test in that start, since the loss
   that closed the app was in the twins' test with the compaction), then never drawn in play (a
@@ -1678,7 +1692,8 @@ on a screen with one file to attach. It is never a release.
   reopen cap, the time bound, the player's skip, the picks and the journey's presses, a part
   whose start was lost, the ledger's cover, the compaction's filters and the bisection's order
   (a loss in the unaligned draws narrowed by halves to five draws, the passing shape's own loss,
-  every split clean with every draw lost, nothing lost).
+  every split clean with every draw lost, nothing lost), the live phase's numbers from made-up
+  records and their line.
 
 ## Issue 123's present stalls: what the mechanisms predict
 

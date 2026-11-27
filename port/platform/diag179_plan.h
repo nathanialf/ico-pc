@@ -38,6 +38,7 @@
 #define ICO_D179_STEPS_MAX 72
 #define ICO_D179_NOTE 480
 #define ICO_D179_RES_MAX 720
+#define ICO_D179_LIVE_MAX 12 /* the live phase's results kept */
 /* a bench step's frame: the budget's least and most (ms) */
 #define ICO_D179_FRAME_LEAST_MS 1500.0
 #define ICO_D179_FRAME_MOST_MS 6000.0
@@ -196,6 +197,18 @@ typedef struct IcoD179Res {
     uint32_t pixels; /* the largest differing count */
 } IcoD179Res;
 
+/* a live configuration's numbers (the live phase, below) */
+typedef struct IcoD179LiveRes {
+    uint8_t step;
+    float seconds, rate;        /* the presents' span, pictures a second */
+    float gpuMed, gpuQ1, gpuQ3; /* the GPU's time a picture */
+    float ivMed, ivP95, ivMax;  /* the presents' intervals */
+    float stutter;              /* the share of intervals over 1.5 times their median */
+    uint32_t pictures, interpolated;
+    uint32_t followed, recRunning, subRunning, overWrites;
+    char extra[64]; /* the resolution step's words, "" none */
+} IcoD179LiveRes;
+
 typedef struct IcoD179Progress {
     int started; /* a run exists (the file was read or made) */
     char build[64];
@@ -225,6 +238,9 @@ typedef struct IcoD179Progress {
     IcoD179CmpFilter cmp[ICO_D179_STEPS_MAX];
     uint8_t cmpSet[ICO_D179_STEPS_MAX];
     uint32_t takes[ICO_D179_STEPS_MAX];
+    /* the live phase's configurations */
+    int nLive;
+    IcoD179LiveRes live[ICO_D179_LIVE_MAX];
 } IcoD179Progress;
 
 /* a new run (every step to do, its own order) */
@@ -299,6 +315,9 @@ double ico_d179_frame_budget(const IcoD179Progress *p, int g, int frames, double
 /* 1 when the bound is passed and step is one the bound skips (not a
    compaction sub-step, not a group's start) */
 int ico_d179_over_bound(const IcoD179Progress *p, int step);
+/* the live phase's time left (its configurations to do, each held and
+   settled) */
+double ico_d179_live_left_ms(const IcoD179Progress *p);
 /* The run's estimate from here (ms): the steps left at a frame's budget,
    the live phase left, the journeys and the preparation left (first 1:
    the first start, the graphics prepared) */
@@ -308,6 +327,55 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
 
 /* a bench step's frame result kept (the last ICO_D179_RES_MAX) */
 void ico_d179_result(IcoD179Progress *p, const IcoD179Res *r);
+
+/* ------------------------------------------------------ the live phase */
+
+/* The pacing configurations (K_LIVE's sw), each held ICO_D179_LIVE_MS in
+   the first room, in two rounds */
+enum {
+    ICO_D179_LIVE_ORIG_ONE = 1, /* Frame rate Original, one picture on the GPU at a time */
+    ICO_D179_LIVE_ORIG_TWO,     /* Original, two on the GPU (the order before one at a time) */
+    ICO_D179_LIVE_FREE_ONE,     /* uncapped (in-between pictures), one at a time */
+    ICO_D179_LIVE_FREE_TWO,     /* uncapped, two on the GPU */
+    ICO_D179_LIVE_RES,          /* Original, one at a time, the other resolution step (1x or
+                                   the window's: the vertex against the pixel cost) */
+    ICO_D179_LIVE_KINDS
+};
+
+#define ICO_D179_LIVE_MS 15000.0
+#define ICO_D179_LIVE_SETTLE_MS 2000.0
+#define ICO_D179_LIVE_SAMPLES 1024
+/* the configuration's words ("Frame rate Original, one picture on the
+   graphics chip at a time") */
+const char *ico_d179_live_words(int kind);
+
+/* one configuration's pictures as they come (window_diag179.c from each
+   record) */
+typedef struct IcoD179Live {
+    uint32_t pictures, interpolated;
+    double firstMs, lastMs; /* the first and last present's end */
+    float iv[ICO_D179_LIVE_SAMPLES];
+    uint32_t nIv;
+    float gpu[ICO_D179_LIVE_SAMPLES];
+    uint32_t nGpu;
+    uint32_t followed, recRunning, subRunning, overWrites;
+} IcoD179Live;
+
+void ico_d179_live_reset(IcoD179Live *l);
+/* a record: presented, its present's end (ms), its GPU time (gpuValid),
+   an in-between picture; the gap in numbers where it was still followed
+   (followed: the picture before running at its record's start and at its
+   hand-over, its writes over an unfinished reader) */
+void ico_d179_live_add(IcoD179Live *l, int presented, double presentEndMs, int gpuValid,
+                       double gpuMs, int interpolated, int followed, int recRunning, int subRunning,
+                       uint32_t overWrites);
+void ico_d179_live_finish(const IcoD179Live *l, IcoD179LiveRes *out);
+/* the result's line ("23.9 pictures a second, intervals 40.0 ms median, 95 %
+   under 44.1, longest 120.3, 2.1 % over 1.5 times the median; GPU 31.2 ms
+   (29.9-33.0); the gap: ...") into out */
+size_t ico_d179_live_text(const IcoD179LiveRes *r, char *out, size_t cap);
+/* kept in the progress (the last ICO_D179_LIVE_MAX) */
+void ico_d179_live_keep(IcoD179Progress *p, const IcoD179LiveRes *r);
 
 /* --------------------------------------------------------- the picks */
 
