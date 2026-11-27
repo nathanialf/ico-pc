@@ -19,6 +19,7 @@ In reading order.
 | [REPORT_READING.md](REPORT_READING.md) | The first read of a player's report: `tools/report_read.py`, what it prints and the log lines it depends on. |
 | [ANDROID_DRIVERS.md](ANDROID_DRIVERS.md) | Android graphics driver packages: the picker, the drivers folder, the driver page, the fallback to the phone's own driver. |
 | [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) | Android's log diagnostics: the kernel GPU driver's sampler on its own thread, the thermal state and screen recording from the Java side. |
+| [ANDROID_DIAGNOSTICS_TEST_BUILD.md](ANDROID_DIAGNOSTICS_TEST_BUILD.md) | Android's diagnostics, continued: issue 179's test build for one report (its stages, its gentle rules, its starts and answers). |
 | [ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md) | Android's diagnostics, continued: the issue and attempt ledgers, the cost counters and the lines that rank the costs. |
 | [GAME_CODE.md](GAME_CODE.md) | How `ico2/` is compiled: the sources, options, host paths, layout asserts and audits. |
 | [CONVENTIONS.md](CONVENTIONS.md) | The pre-commit hook, formatting, names, log lines, tests and scripts. |

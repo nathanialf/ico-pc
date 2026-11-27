@@ -663,7 +663,7 @@ int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag 
     memset(&cfg, 0, sizeof(cfg));
     cfg.w = 1;
     cfg.k = ICO_BENCH_K;
-    cfg.rounds = 1;
+    cfg.rounds = d->rounds > 0 && d->rounds <= ICO_BENCH_ROUNDS ? d->rounds : 1;
     cfg.every = ICO_BENCH_EVERY;
     cfg.frameBudgetMs = d->frameBudgetMs;
     cfg.capMs = d->capMs;

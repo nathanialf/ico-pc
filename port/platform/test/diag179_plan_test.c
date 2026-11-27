@@ -457,6 +457,10 @@ static void testSummary(void)
                        "title's opening 80.00 against 88.00 ms (-8.00, rounds -9.00 to -7.00, "
                        "outside; GPU 79.40 against 80.00);") != NULL,
           "the priced cost");
+    CHECK(strstr(text,
+                 "  occlusion (skipping what is hidden behind walls): the boat (stage 42) not "
+                 "resolved: spread 0.60 ms against an effect of -0.50 ms") != NULL,
+          "an effect inside its spread: not resolved");
     CHECK(strstr(text, "  live_orig_one (Frame rate Original, one picture on the graphics chip at "
                        "a time): 24.9 pictures a second") != NULL,
           "the pacing line");
@@ -1906,7 +1910,7 @@ static void setFrames(IcoD179Progress *p)
 
 static void testSizing(void)
 {
-    CHECK(ICO_D179_REPLAYS_TIMED(1) == 26 && ICO_D179_REPLAYS_TIMED(0) == 18 &&
+    CHECK(ICO_D179_REPLAYS_TIMED(1) == 38 && ICO_D179_REPLAYS_TIMED(0) == 30 &&
               ICO_D179_REPLAYS_PIC == 14,
           "the replays: timed exact %d, timed priced %d, picture only %d",
           ICO_D179_REPLAYS_TIMED(1), ICO_D179_REPLAYS_TIMED(0), ICO_D179_REPLAYS_PIC);
@@ -1930,7 +1934,8 @@ static void testSizing(void)
     const double exactBoat = ico_d179_step_ms(&p, idx("occlusion"), ico_d179_mali_pic_ms);
     /* each frame's replays and the idle gap after them as long (the GPU
        busy half the time) */
-    CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS + 2.0 * 26.0 * (88 + 36 + 37) +
+    CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS +
+                            2.0 * (3.0 * ICO_D179_WARM_LEAST_MS + 38.0 * (88 + 36 + 37)) +
                             2.0 * 14.0 * (36 + 28 + 34 + 41))) < 1.0,
           "an exact step on the Mali, its gaps in: %.0f ms", exactBoat);
     CHECK(ico_d179_step_ms(&p, idx("lamps_full"), ico_d179_mali_pic_ms) == 0.0,
@@ -1970,9 +1975,10 @@ static void testSizing(void)
            mali / 60000.0, maliCold / 60000.0, lossy / 60000.0, lossStarts, px / 60000.0);
     /* round 12's 12.9 minutes clean on the Mali, with the gentle rules'
        gaps (the GPU busy at most half the measuring), the cool-offs between
-       parts and the sixth part (the narrow scopes after the compaction):
-       about 17.5 minutes */
-    CHECK(mali < 20.0 * 60000.0 && px < mali && lossy > mali, "the modelled times (%.0f %.0f %.0f)",
+       parts, the narrow scopes' part, the lean pre-pass part (stage 1) and
+       two interleaved rounds after a time-based warm-up a timed frame:
+       about 23 minutes */
+    CHECK(mali < 25.0 * 60000.0 && px < mali && lossy > mali, "the modelled times (%.0f %.0f %.0f)",
           mali, px, lossy);
 }
 
@@ -2256,6 +2262,51 @@ static void testGentleDirector(void)
     CHECK(kind == ICO_D179_DO_PART_END && left < 0 &&
               strstr(p.note[idx("cut_last")], "the phone stayed warm") != NULL,
           "warm past the bound: the part ends, its steps say why (%s)", p.note[idx("cut_last")]);
+    /* a bench step in flight (H4-1): its frames one a pump, the gap and the
+       heat hold as pumps that return at once (the game presents, input and
+       the lifecycle are served, the watchdog is fed); warm past the bound:
+       the frame call says stop, the part's other steps closed */
+    ico_d179_new(&p, BUILD);
+    p.state[idx("journey")] = ICO_D179_DONE;
+    ico_d179_dir_init(&d, ICO_D179_G1);
+    o.thermal = 0;
+    const int bs = idx("passes");
+    ico_d179_begin(&p, bs, "the replays");
+    ico_d179_dir_bench_begun(&d, bs);
+    t = 0.0;
+    o.nowMs = t;
+    CHECK(ico_d179_dir_tick(&d, &p, &o, &a) == ICO_D179_DO_BENCH_FRAME && a.step == bs &&
+              a.word == 0,
+          "the first frame at once");
+    ico_d179_dir_rested(&d, 3000.0);
+    int frames = 0, holds = 0;
+    for (t = 100.0; t < 2900.0; t += 100.0) {
+        o.nowMs = t;
+        const int k = ico_d179_dir_tick(&d, &p, &o, &a);
+        frames += k == ICO_D179_DO_BENCH_FRAME;
+        holds += k == ICO_D179_DO_NONE && a.screen == ICO_D179_SCR_COOL;
+    }
+    CHECK(frames == 0 && holds > 20, "the gap: pumps that hold, no frame (%d frames, %d holds)",
+          frames, holds);
+    for (kind = 0; t < 5000.0 && kind != ICO_D179_DO_BENCH_FRAME; t += 100.0) {
+        o.nowMs = t;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+    }
+    CHECK(kind == ICO_D179_DO_BENCH_FRAME && a.word == 0, "the next frame after the gap");
+    ico_d179_dir_rested(&d, 1000.0);
+    o.thermal = 3;
+    const double warmFrom = t;
+    for (kind = 0;
+         t < warmFrom + ICO_D179_COOL_MOST_MS + 20000.0 && kind != ICO_D179_DO_BENCH_FRAME;
+         t += 100.0) {
+        o.nowMs = t;
+        kind = ico_d179_dir_tick(&d, &p, &o, &a);
+    }
+    CHECK(kind == ICO_D179_DO_BENCH_FRAME && a.word == 1 &&
+              p.state[idx("occlusion")] == ICO_D179_NA && p.state[bs] == ICO_D179_RUNNING,
+          "warm past the bound between frames: stop the step, the others closed (word %d)", a.word);
+    ico_d179_dir_bench_over(&d);
+    CHECK(d.mode == 0, "the steps again");
     /* the cool-off before a part's end */
     ico_d179_new(&p, BUILD);
     setAll(&p, ICO_D179_G1, ICO_D179_DONE);
@@ -2310,7 +2361,8 @@ static void testReboot(void)
     CHECK(st.unexpected && st.ask && st.crashed == ab && st.stopped == ab && st.env == -1,
           "the next start asks first, the safe settings (ask %d crashed %d stopped %d env %d)",
           st.ask, st.crashed, st.stopped, st.env);
-    CHECK(p.state[ab] == ICO_D179_LOST && strstr(p.note[ab], "the phone itself stopped") != NULL,
+    CHECK(p.state[ab] == ICO_D179_LOST &&
+              strstr(p.note[ab], "the phone restarted (or was switched off)") != NULL,
           "the step in flight: the phone stopped in it (%s)", p.note[ab]);
     CHECK(p.state[nd] == ICO_D179_NA && strstr(p.note[nd], "ab_zero was in flight") != NULL,
           "its kind closed for the run (%s)", p.note[nd]);
@@ -2387,6 +2439,7 @@ static void testGate(void)
     CHECK(st.group == ICO_D179_G1 && !st.gate && ico_d179_gate_open(&p, ICO_D179_G1),
           "stage 1 needs no share");
     setAll(&p, ICO_D179_G1, ICO_D179_DONE);
+    setAll(&p, ICO_D179_G2L, ICO_D179_DONE);
     setAll(&p, ICO_D179_GDRY, ICO_D179_DONE); /* (the dry run's part: none in the reporter's) */
     ico_d179_mark_ended(&p);
     (void)ico_d179_write(&p, text, sizeof(text));
@@ -2453,11 +2506,79 @@ static void testGate(void)
                   strcmp(envOf(ICO_D179_GDRY, keys[k]), envOf(ICO_D179_G1, keys[k])) == 0,
               "%s: the safe settings' (%s)", keys[k], envOf(ICO_D179_G1R, keys[k]));
     }
+    /* the lean pre-pass part (stage 1): v0.11.7's form on the reporter's
+       phone, no start-up test, no compaction, no one-pass blend */
+    CHECK(ico_d179_stage(ICO_D179_G2L) == 1 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_VU_RECORD"), "compute") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_LOSS_ROW"), "") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_VU_ZERO"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_VU_NODISCARD"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_VU_FASTPS"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_ONEPASS"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_RD_VU_COMPACT"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G2L, "ICO_D179_CMP_START"), "(unset)") == 0 &&
+              ico_d179_group_start(ICO_D179_G2L) < 0,
+          "the lean pre-pass part's settings");
+    CHECK(ico_d179_steps(NULL)[idx("live_orig_one")].group == ICO_D179_G2L &&
+              ico_d179_steps(NULL)[idx("live_res")].group == ICO_D179_G2L &&
+              ico_d179_steps(NULL)[idx("base_lean")].group == ICO_D179_G2L,
+          "the live phase and the pre-pass's baseline in stage 1");
+    /* the first screen's check */
+    {
+        static uint8_t px[64 * 32 * 4];
+        memset(px, 0, sizeof(px));
+        CHECK(ico_d179_picture_blank(px, 64, 32) == 1, "all black: blank");
+        px[(3 * 100) * 4 + 1] = (uint8_t)(ICO_D179_BLANK_TOL - 1);
+        CHECK(ico_d179_picture_blank(px, 64, 32) == 1, "under the tolerance: still blank");
+        px[(3 * 200) * 4 + 0] = 0x80; /* a pixel of the words */
+        CHECK(ico_d179_picture_blank(px, 64, 32) == 0, "a word's pixel: shown");
+        CHECK(ico_d179_picture_blank(NULL, 0, 0) == 1, "nothing read: blank");
+    }
     /* the part numbers in the run's order */
     int parts = 0;
     CHECK(ico_d179_part_of(ICO_D179_G1, &parts) == 1 &&
               ico_d179_part_of(ICO_D179_G2B, NULL) == parts,
           "part 1 first, G2b last of %d", parts);
+}
+
+/* which ends ask at the next start: a part's normal end, the app's own
+   restart and a reopen by hand after a part's end do not; a kill, a loss
+   that took the process and a restart of the phone do (the window's and
+   the host tool's end marks: ico_d179_mark_ended) */
+static void testEnds(void)
+{
+    static IcoD179Progress p;
+    static char text[CAP];
+    IcoD179Start st;
+
+    enum { END_PART, END_SELF, END_HAND, END_KILL, END_LOSS, END_REBOOT };
+
+    for (int e = END_PART; e <= END_REBOOT; e++) {
+        ico_d179_new(&p, BUILD);
+        (void)ico_d179_set_boot(&p, "1a2b3c4d");
+        ico_d179_start(&p, &st);
+        const int a = idx("passes");
+        ico_d179_begin(&p, a, "the replays");
+        if (e == END_PART || e == END_SELF || e == END_HAND) {
+            (void)ico_d179_end(&p, a, ICO_D179_DONE, "ran", 1.0, 1);
+            char words[ICO_D179_NOTE];
+            (void)ico_d179_ask_reopen(&p, 2, words, sizeof(words));
+            p.restartAsked = e == END_SELF;
+            ico_d179_mark_ended(&p); /* group_end, self_restart */
+        }
+        /* END_KILL, END_LOSS (the process died with the device), END_REBOOT:
+           no end written */
+        (void)ico_d179_write(&p, text, sizeof(text));
+        CHECK(ico_d179_parse(&p, text, BUILD) == 0, "read back");
+        (void)ico_d179_set_boot(&p, e == END_REBOOT ? "deadbeef" : "1a2b3c4d");
+        ico_d179_start(&p, &st);
+        const int asks = e == END_KILL || e == END_LOSS || e == END_REBOOT;
+        CHECK(st.ask == asks && st.unexpected == asks && (st.crashed == a) == (e == END_REBOOT),
+              "end %d: ask %d (want %d), crashed %d", e, st.ask, asks, st.crashed);
+        if (asks) {
+            CHECK(st.stopped == a, "end %d: the step named (%d)", e, st.stopped);
+        }
+    }
 }
 
 int main(void)
@@ -2489,6 +2610,7 @@ int main(void)
     testReboot();
     testStopped();
     testGate();
+    testEnds();
     testDry();
     testBootStage();
     if (fails) {

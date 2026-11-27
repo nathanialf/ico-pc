@@ -144,7 +144,7 @@ endif()
 # live toggles under the render and submit threads, and the whole run over
 # simulated process starts with planted faults.  No device: SKIP.
 if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET diag179_seq_env_test)
-    set(_d179_modes forces crumbs crumbs_sync live seq)
+    set(_d179_modes forces crumbs crumbs_sync live seq blank)
     foreach(_d179 IN LISTS _d179_modes)
         set(_d179_mode ${_d179})
         set(_d179_val 0)

@@ -2461,6 +2461,17 @@ void rd__shot_late_collect(uint32_t slot)
     shotHand(crop, crop ? s_late.w : 0, crop ? s_late.h : 0);
 }
 
+#if ICO_DIAG179
+/* issue 179's test build: the shot taken after the overlay (the box's
+   words in it), for the first screen's check (rd.h rd_d179_capture_with_overlay) */
+static volatile int s_d179WithOverlay;
+
+void rd_d179_capture_with_overlay(int on)
+{
+    s_d179WithOverlay = on;
+}
+#endif
+
 static void captureRecord(RhiCommandList cl, RhiTexture out, RhiState *outState, bool inPass,
                           const RhiRect *box)
 {
@@ -2726,7 +2737,11 @@ void rd__present_record(RhiCommandList cl)
         rd__perf_post(cl, RD_PERF_POST_CRT); /* the GPU timing's CRT stretch */
         const bool ui = rd__overlay_grid_pending();
         bool capOk = true;
+#if ICO_DIAG179
+        if (ui && rd__capture_armed() && !s_d179WithOverlay) {
+#else
         if (ui && rd__capture_armed()) {
+#endif
             /* a capture never carries the port's UI; under
              * the CRT filter that UI is inside the filtered picture, so the
              * capture takes a pass without it and the shown picture a
@@ -2902,12 +2917,23 @@ void rd__present_record(RhiCommandList cl)
      * port's own UI on the overlay (the popups, the photo HUD); under the
      * CRT filter with UI in the grid it was taken above, from a pass
      * without that UI (a no-op here then) */
+#if ICO_DIAG179
+    if (!s_d179WithOverlay) {
+        captureRecord(cl, out, outState, open, filtered ? &crtBox : &box);
+    }
+#else
     captureRecord(cl, out, outState, open, filtered ? &crtBox : &box);
+#endif
     /* the title's icon capture: a picture of its pass, copied above for the
      * capture, is covered by the last picture shown before it (rd.h
      * rd_icon_hold; nothing without a hold) */
     rd__icon_hold_record(cl, out, outState, s_outFormat, s_outW, s_outH, open);
     overlayRecord(cl, out, &box, uiInPicture, open);
+#if ICO_DIAG179
+    if (s_d179WithOverlay) {
+        captureRecord(cl, out, outState, open, filtered ? &crtBox : &box);
+    }
+#endif
     if (open) {
         rhi_cmd_end_render_pass(cl);
     }

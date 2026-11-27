@@ -2438,7 +2438,7 @@ static bool vkr_create_device(void)
          * with it when the device offers them (reads past a range give zero,
          * on every descriptor kind); nullDescriptor only when gpu_robust
          * asks */
-        const int robustSaid = vkr_env_switch("ICO_GPU_ROBUST");
+        const int robustSaid = (VKR_D179_ROBUST(), vkr_env_switch("ICO_GPU_ROBUST"));
         const bool robustDefault = false;
         const bool wantRobust = robustSaid >= 0 ? robustSaid == 1 : robustDefault;
         const bool wantCheck = vkr_env_on("ICO_GPU_CHECKPOINTS");
@@ -3809,3 +3809,26 @@ bool rhi_occlusion_supported(void)
 
 /* The rhi_create_backend entry (port/rhi/rhi_backend.h). */
 RHI_BACKEND_DEFINE(rhi_backend_vk, "vulkan");
+
+#if ICO_DIAG179
+/* issue 179's test build: robust access on the reporter's GPU, an Arm Mali,
+   decided from the chosen device's Vulkan vendor id (0x13B5, the device
+   table's own test; the tests' fake vendor as the table takes it), as the
+   safe base ran it there; called just before the device's robust choice
+   reads ICO_GPU_ROBUST (VKR_D179_ROBUST, vk_internal.h), so the variable is
+   set for that read and for the window's robust step after a loss (it then
+   writes nothing); any other GPU keeps the release's choice, and a [dev]
+   gpu_robust the player wrote still rules.  At the file's end: the release's
+   lines (their __LINE__s) stay where they are */
+void vkr_d179_robust_pick(void)
+{
+    const uint32_t v = g_vkr.devFakes.vendorSet != 0 ? g_vkr.devFakes.vendor : g_vkr.props.vendorID;
+    const int arm = v == 0x13B5u;
+    if (arm && getenv("ICO_GPU_ROBUST") == NULL) {
+        setenv("ICO_GPU_ROBUST", "1", 0);
+    }
+    fprintf(stderr,
+            "rhi_vk: issue 179's test build: robust access %s (the device's vendor id 0x%04X)\n",
+            arm ? "on (an Arm Mali)" : "as the release chooses (not an Arm Mali)", (unsigned)v);
+}
+#endif

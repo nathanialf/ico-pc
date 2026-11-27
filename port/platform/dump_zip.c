@@ -75,6 +75,23 @@ static int add_pictures(mz_zip_archive *z, mz_uint level)
     return ok;
 }
 
+#if ICO_DIAG179
+/* issue 179's test build: the same two texts for its own share zip, which
+   is written to the disc as it goes (window_diag179.c share_zip); 0: none */
+size_t ico_dump_zip_ledger_text(char *out, size_t cap)
+{
+    size_t (*fn)(char *, size_t) = s_ledger_fn;
+    return fn != NULL && cap > 1 ? fn(out, cap) : 0;
+}
+
+size_t ico_dump_zip_pictures_text(char *out, size_t cap, size_t *want)
+{
+    size_t (*fn)(char *, size_t) = s_pictures_fn;
+    *want = s_pictures_cap;
+    return fn != NULL && cap > 1 && cap >= s_pictures_cap ? fn(out, cap) : 0;
+}
+#endif
+
 static void say(char *why, size_t why_size, const char *what, const char *detail)
 {
     if (why != NULL && why_size > 0) {

@@ -103,6 +103,9 @@ static volatile int s_shareShown, s_shareTaps;
 static int s_shareTapsSeen;
 static IcoD179Start s_st; /* this start's (the screens' asks) */
 static int s_askTaps, s_askTimedOut, s_gateShared;
+/* the first screen's check (M4-1): 0 not yet, 1 its read back asked, 2 done */
+static int s_blankState;
+static double s_startShownMs, s_blankAskedAt;
 static double s_firstTapMs = -1.0; /* the screens' first tap (-1 none) */
 
 static double now_ms(void)
@@ -299,7 +302,14 @@ static void share_zip(void);
    the log and the progress on the disc first; at most ICO_D179_RESTARTS
    starts after the first, by hand or by itself.  Returns only when the
    restart did not come (the reopen by hand is the fallback): 0 */
-static int self_restart(const char *why)
+/* the restart asked of the Java side, not yet come (0 none): the pump's,
+   so no wait holds the game thread on a working device */
+static double s_restartAskedAt;
+
+/* block: wait here for the restart (D179_RESTART_WAIT_MS at most, under the
+   watchdog's 60 s): only where the device is lost, nothing more to present,
+   and the window's loss path would end the process before it came */
+static int self_restart(const char *why, int block)
 {
     char no[160];
     if (!s_saveOk) {
@@ -350,6 +360,10 @@ static int self_restart(const char *why)
         return 0;
     }
     /* the process ends from the Java side moments later */
+    if (!block) {
+        s_restartAskedAt = now_ms(); /* window_diag179_pump says so if it does not come */
+        return 1;
+    }
     for (unsigned waited = 0; waited < D179_RESTART_WAIT_MS; waited += 100u) {
         SDL_Delay(100);
     }
@@ -379,7 +393,7 @@ void window_diag179_device_lost(void)
     }
     ico_d179_mark_ended(&s_p); /* a loss is an answer: the next start goes on */
     save();
-    (void)self_restart("the graphics device was lost");
+    (void)self_restart("the graphics device was lost", 1);
 }
 
 /* ------------------------------------------------------ the settings */
@@ -485,8 +499,7 @@ void window_diag179_env(void)
                 "window: diag179: the last start stopped unexpectedly (it did not reach its end) "
                 "in %s%s: this start asks before going on\n",
                 st.stopped >= 0 ? ico_d179_steps(NULL)[st.stopped].id : "no step",
-                st.crashed >= 0 ? "; the phone itself stopped: the steps of its kind are not run"
-                                : "");
+                st.crashed >= 0 ? "; the phone restarted (or was switched off) during it" : "");
     }
     save();
     ico_host_log_flush();
@@ -762,6 +775,15 @@ void window_diag179_start(void)
             }
         }
     }
+    /* robust access as the device was made (vk_device.c sets it on an Arm
+       Mali from the Vulkan vendor id before the device; read nowhere before) */
+    {
+        const char *rb = getenv("ICO_GPU_ROBUST");
+        s_p.robust = rb != NULL && strcmp(rb, "1") == 0;
+        fprintf(stderr, "window: diag179: robust access %s\n",
+                s_p.robust ? "on" : "as the release chooses");
+    }
+    s_startShownMs = now_ms();
     /* this start's graphics preparation (the next starts' estimate) */
     if (s_envMs > 0.0) {
         s_p.prepMs = now_ms() - s_envMs;
@@ -1023,39 +1045,6 @@ static int thermal_now(void)
     return window_thermal_now(&t) ? t.status : -1;
 }
 
-/* the idle gap after a kept picture's replays (diag179_plan.h, the gentle
-   rules): held on the game thread, the app's leaving or a tap ends it;
-   its time in ms */
-static double bench_gap(double busyMs)
-{
-    const double gap = ico_d179_gap_ms(busyMs);
-    const double t0 = now_ms();
-    int cooling = 0, wasCooling = 0;
-    double waited = 0.0;
-    while (!s_bgNow && s_benchTaps == 0) {
-        const int th = thermal_now();
-        if (th >= 0 && !s_p.thermalRead) {
-            s_p.thermalRead = 1;
-        }
-        if (!ico_d179_hold(th, &cooling, waited, gap)) {
-            break;
-        }
-        if (cooling && !wasCooling) {
-            s_p.coolPauses++;
-            fprintf(stderr, "window: diag179: a pause for the phone to cool (thermal status %d)\n",
-                    th);
-        }
-        wasCooling = cooling;
-        SDL_Delay(100);
-        const double w = now_ms() - t0;
-        if (cooling) {
-            s_p.coolMs += w - waited;
-        }
-        waited = w;
-    }
-    return now_ms() - t0;
-}
-
 /* the kept frame of a bench frame's place (1-based), -1 none */
 static int frame_of(int place)
 {
@@ -1113,6 +1102,27 @@ static void summary(void *user, const RdBenchFrameSum *fs)
         s_pend[s_nPend++] = r; /* kept once the step is known to have taken effect */
     }
 }
+
+/* A bench step in flight across pumps (H4-1: no wait on the game thread):
+   bench_begin sets it up, each pump the director allows runs one kept frame
+   (bench_frame), the idle gap and any cooling between frames are the
+   director's holds on a screen that keeps presenting, and bench_finish
+   writes the outcome */
+static struct {
+    int active, step, cmp, dry, armedRun, crumbs;
+    IcoD179CmpFilter f;
+    WindowBenchDiag d;
+    RdBenchRunOut out;
+    int ran, stop, memLeft;
+    int timedIx[ICO_D179_FRAMES], picIx[ICO_D179_FRAMES], nt, np, pass, k;
+    double budget, busyMs, lastBusy, whyLeft;
+    uint32_t outW, outH;
+} s_bs;
+
+static void bench_finish(void);
+/* the step stopped between frames because the phone stayed warm (beside
+   rd_bench_run.h's stops) */
+#define RD_BENCH_D179_WARM 1001
 
 static void run_bench_step(int step)
 {
@@ -1196,6 +1206,7 @@ static void run_bench_step(int step)
        step; the bound's share a frame is the ceiling alone */
     d.frameBudgetMs = 0.0;
     d.k = ICO_D179_BENCH_K;
+    d.rounds = ICO_D179_BENCH_ROUNDS; /* base and variant interleaved, two rounds */
     d.picBudgetMs = 1.0e12;
     d.picRounds = st->exact ? ICO_D179_PIC_ROUNDS : 0;
     d.capMs = budget * s_nKept * 2.0 + 30000.0;
@@ -1207,9 +1218,6 @@ static void run_bench_step(int step)
         kinds[i] = s_kept[i].kind;
     }
     ico_d179_split_frames(kinds, s_nKept, st->exact, timedIx, &nt, picIx, &np);
-    RdBenchRunOut out;
-    memset(&out, 0, sizeof(out));
-    int ran = 0;
     s_curStep = step;
     s_applies = 0;
     rd_bench_run_summary_set(summary, NULL);
@@ -1244,54 +1252,108 @@ static void run_bench_step(int step)
         (void)raise(SIGKILL);
     }
 #endif
-    /* each kept frame alone: read from the disc when the memory rule lets
-       it (its bytes, its parse and two readbacks within a share of the
-       phone's free memory), run, freed, then the idle gap (the GPU busy at
-       most half the time); the timed frames first, then the others for
-       their picture check alone */
-    int stop = RD_BENCH_DONE, memLeft = 0;
-    double gapMs = 0.0, lastBusy = 0.0;
-    uint32_t outW = 0, outH = 0;
-    (void)rd_read_display(NULL, &outW, &outH);
-    for (int pass = 0; pass < 2; pass++) {
-        const int *ix = pass == 0 ? timedIx : picIx;
-        const int nIx = pass == 0 ? nt : np;
-        d.picOnly = pass;
-        s_picOnly = pass;
-        for (int k = 0; k < nIx && (stop == RD_BENCH_DONE || stop == RD_BENCH_CAPPED); k++) {
-            RdBenchKept one = s_kept[ix[k]];
-            const long avail = avail_kb();
-            if (!ico_d179_frame_fits(one.len, (int)outW, (int)outH, avail)) {
-                memLeft++;
-                fprintf(stderr,
-                        "window: diag179: step %s: %s left out: %zu bytes and two pictures' "
-                        "readbacks are more than a quarter of the free memory (%ld MB)\n",
-                        st->id, s_p.frame[s_keptFrame[ix[k]]].file, one.len, avail >> 10);
-                continue;
-            }
-            if (read_kept(&one, ix[k]) != 0) {
-                continue;
-            }
-            if (lastBusy > 0.0) {
-                gapMs += bench_gap(lastBusy); /* the gap before the next frame's replays */
-            }
-            RdBenchRunOut o1;
-            int ran1 = 0;
-            s_runKept = &one;
-            s_runN = 1;
-            d.capMs = budget * 2.0 + 30000.0;
-            const double b0 = now_ms();
-            const int st1 = window_bench_diag_run(&one, 1, &d, &o1, &ran1);
-            lastBusy = now_ms() - b0;
-            free((void *)one.bytes);
-            out.picCompared += o1.picCompared;
-            out.picDiffering += o1.picDiffering;
-            out.variants = out.variants > o1.variants ? out.variants : o1.variants;
-            ran += ran1;
-            stop = st1 == RD_BENCH_DONE ? stop : st1;
-        }
+    /* each kept frame alone, one a pump (bench_frame): the timed frames
+       first, then the others for their picture check alone */
+    memset(&s_bs, 0, sizeof(s_bs));
+    s_bs.active = 1;
+    s_bs.step = step;
+    s_bs.cmp = cmp;
+    s_bs.dry = dry;
+    s_bs.armedRun = armedRun;
+    s_bs.crumbs = crumbs;
+    if (cmp) {
+        s_bs.f = f;
     }
-    d.picOnly = 0;
+    s_bs.d = d;
+    s_bs.stop = RD_BENCH_DONE;
+    memcpy(s_bs.timedIx, timedIx, sizeof(timedIx));
+    memcpy(s_bs.picIx, picIx, sizeof(picIx));
+    s_bs.nt = nt;
+    s_bs.np = np;
+    s_bs.budget = budget;
+    s_bs.whyLeft = whyLeft;
+    (void)t0;
+    (void)rd_read_display(NULL, &s_bs.outW, &s_bs.outH);
+    ico_d179_dir_bench_begun(&s_dr, step);
+}
+
+/* the next kept frame of the step in flight: 1 one ran (or was left out),
+   0 none left or the step stopped (then bench_finish) */
+static int bench_frame(void)
+{
+    const IcoD179Step *st = &ico_d179_steps(NULL)[s_bs.step];
+    if (s_benchTaps > 0 && s_bs.stop == RD_BENCH_DONE) {
+        s_bs.stop = RD_BENCH_SKIPPED; /* a tap during a gap: the step skipped */
+    }
+    if (s_bgNow && s_bs.stop == RD_BENCH_DONE) {
+        s_bs.stop = RD_BENCH_LEFT;
+    }
+    while (s_bs.pass < 2 && (s_bs.stop == RD_BENCH_DONE || s_bs.stop == RD_BENCH_CAPPED)) {
+        const int *ix = s_bs.pass == 0 ? s_bs.timedIx : s_bs.picIx;
+        const int nIx = s_bs.pass == 0 ? s_bs.nt : s_bs.np;
+        if (s_bs.k >= nIx) {
+            s_bs.pass++;
+            s_bs.k = 0;
+            continue;
+        }
+        const int at = ix[s_bs.k++];
+        RdBenchKept one = s_kept[at];
+        const long avail = avail_kb();
+        if (!ico_d179_frame_fits(one.len, (int)s_bs.outW, (int)s_bs.outH, avail)) {
+            s_bs.memLeft++;
+            fprintf(stderr,
+                    "window: diag179: step %s: %s left out: %zu bytes and two pictures' "
+                    "readbacks are more than a quarter of the free memory (%ld MB)\n",
+                    st->id, s_p.frame[s_keptFrame[at]].file, one.len, avail >> 10);
+            continue;
+        }
+        if (read_kept(&one, at) != 0) {
+            continue;
+        }
+        s_bs.d.picOnly = s_bs.pass;
+        s_picOnly = s_bs.pass;
+        RdBenchRunOut o1;
+        int ran1 = 0;
+        s_runKept = &one;
+        s_runN = 1;
+        s_bs.d.capMs = s_bs.budget * 2.0 + 30000.0;
+        const double b0 = now_ms();
+        const int st1 = window_bench_diag_run(&one, 1, &s_bs.d, &o1, &ran1);
+        s_bs.lastBusy = now_ms() - b0;
+        s_bs.busyMs += s_bs.lastBusy;
+        free((void *)one.bytes);
+        s_runKept = s_kept;
+        s_runN = s_nKept;
+        s_bs.out.picCompared += o1.picCompared;
+        s_bs.out.picDiffering += o1.picDiffering;
+        s_bs.out.variants = s_bs.out.variants > o1.variants ? s_bs.out.variants : o1.variants;
+        s_bs.ran += ran1;
+        s_bs.stop = st1 == RD_BENCH_DONE ? s_bs.stop : st1;
+        if (s_bs.stop == RD_BENCH_DONE || s_bs.stop == RD_BENCH_CAPPED) {
+            /* the idle gap after it: the director's hold (the game presents,
+               input and the app's lifecycle are served, the watchdog fed) */
+            ico_d179_dir_rested(&s_dr, s_bs.lastBusy);
+            return 1;
+        }
+        break; /* lost, left, skipped: its outcome now (a loss's restart) */
+    }
+    bench_finish();
+    return 0;
+}
+
+static void bench_finish(void)
+{
+    const int step = s_bs.step;
+    const IcoD179Step *st = &ico_d179_steps(NULL)[step];
+    const int cmp = s_bs.cmp, dry = s_bs.dry, armedRun = s_bs.armedRun, crumbs = s_bs.crumbs;
+    const IcoD179CmpFilter f = s_bs.f;
+    const RdBenchRunOut out = s_bs.out;
+    const int ran = s_bs.ran, stop = s_bs.stop, memLeft = s_bs.memLeft;
+    const double whyLeft = s_bs.whyLeft;
+    char note[ICO_D179_NOTE * 3];
+    (void)dry;
+    s_bs.active = 0;
+    ico_d179_dir_bench_over(&s_dr);
     s_picOnly = 0;
     if (memLeft > 0) {
         s_p.memShort += memLeft;
@@ -1310,8 +1372,7 @@ static void run_bench_step(int step)
         (void)rd_bench_d179_subject_text(st->sw, sub, sizeof(sub));
         fprintf(stderr, "window: diag179: step %s: its run line after the step: %s\n", st->id, sub);
     }
-    const double ms = now_ms() - t0 - gapMs; /* the measuring's: the gaps not counted */
-    ico_d179_dir_rested(&s_dr, lastBusy);    /* the last frame's gap, on a still screen */
+    const double ms = s_bs.busyMs; /* the measuring's: the frames' runs, no gap */
     if (crumbs > 0) {
         (void)rhi_vk_crumb_arm(0);
     }
@@ -1347,6 +1408,13 @@ static void run_bench_step(int step)
     case RD_BENCH_FAILED:
         state = ICO_D179_NA;
         snprintf(note, sizeof(note), "nothing to run on the kept pictures");
+        break;
+    case RD_BENCH_D179_WARM:
+        state = ICO_D179_NA;
+        snprintf(note, sizeof(note),
+                 "not finished: the phone stayed warm (Android's thermal status) after %d "
+                 "pictures; no numbers kept",
+                 ran);
         break;
     default:
         snprintf(note, sizeof(note), "%d pictures, %d of %d compared pictures differ%s", ran,
@@ -1473,7 +1541,16 @@ static void run_bench_step(int step)
         s_deviceGone = stop == RD_BENCH_LOST; /* no step is picked on a lost device */
         /* the process survived the loss: the answer is on the disc, the
            app starts again by itself (the window's loss box otherwise) */
-        (void)self_restart("a step lost the device");
+        if (self_restart("a step lost the device", s_deviceGone) == 1) {
+            /* asked, the device still here: the screen says so while the
+               restart comes, no step more in this process */
+            snprintf(s_reopenWords, sizeof(s_reopenWords),
+                     "That step stopped the graphics work. That is an answer: it was written "
+                     "down.");
+            s_phase = PH_REOPEN;
+            s_phaseMs = now_ms();
+            s_restartTried = 1;
+        }
     }
 }
 
@@ -1690,7 +1767,9 @@ static void director_pump(void)
         o.load.playerUncapped = v.framerate == ICO_FRAMERATE_UNCAPPED;
         double base = 0.0;
         for (int i = 0; i < s_p.nFrames; i++) {
-            const double b = s_p.frame[i].baseMs[ICO_D179_G1];
+            const double b =
+                s_p.frame[i]
+                    .baseMs[s_p.frame[i].baseMs[ICO_D179_G2L] > 0.0f ? ICO_D179_G2L : ICO_D179_G1];
             base = s_p.frame[i].kind == ICO_BENCH_ROOM3 && b > 0.0 ? b : base > b ? base : b;
             if (s_p.frame[i].kind == ICO_BENCH_ROOM3 && b > 0.0) {
                 break;
@@ -1752,6 +1831,17 @@ static void director_pump(void)
         break;
     case ICO_D179_DO_BENCH:
         run_bench_step(a.step);
+        break;
+    case ICO_D179_DO_BENCH_FRAME:
+        if (s_bs.active) {
+            if (a.word == 1) {
+                s_bs.stop = RD_BENCH_D179_WARM; /* the phone stayed warm: no frame more */
+                fprintf(stderr, "window: diag179: %s\n", a.why);
+            }
+            (void)bench_frame();
+        } else {
+            ico_d179_dir_bench_over(&s_dr);
+        }
         break;
     case ICO_D179_DO_LIVE_BEGIN: {
         const IcoD179Step *st = &ico_d179_steps(NULL)[a.step];
@@ -1916,6 +2006,29 @@ static void share_zip(void)
                                      MZ_DEFAULT_LEVEL) != 0;
     free(buf);
     free(res);
+    {
+        /* the scene ledger and the last minutes' pictures, as the bug
+           report's zip holds them beside the log */
+        enum { LEDGER_BYTES = 64 * 1024 };
+
+        char *t = malloc(LEDGER_BYTES);
+        const size_t ln = t ? ico_dump_zip_ledger_text(t, LEDGER_BYTES) : 0;
+        if (ok && ln > 0) {
+            ok = mz_zip_writer_add_mem(&z, "scene-ledger.txt", t,
+                                       ln < LEDGER_BYTES ? ln : LEDGER_BYTES - 1,
+                                       MZ_DEFAULT_LEVEL) != 0;
+        }
+        free(t);
+        size_t want = 0;
+        (void)ico_dump_zip_pictures_text(NULL, 0, &want);
+        t = want > 1 ? malloc(want) : NULL;
+        const size_t pn = t ? ico_dump_zip_pictures_text(t, want, &want) : 0;
+        if (ok && pn > 0) {
+            ok = mz_zip_writer_add_mem(&z, "pictures.txt", t, pn < want ? pn : want - 1,
+                                       MZ_DEFAULT_LEVEL) != 0;
+        }
+        free(t);
+    }
     int texts = 0, more = 0, left = 0;
     for (int i = 0; ok && i < s_l.nText; i++) {
         texts += zip_add(&z, s_l.text[i], s_l.textName[i], 0); /* never left out */
@@ -2103,8 +2216,10 @@ static void gate_pump(double t)
     say("Part 1 is finished. Please tap Share now and attach the file.",
         "Then part 2 runs: the screen may go black or the app may close; it starts again by "
         "itself.",
-        s_gateShared ? "Thank you. Part 2 begins when you come back."
-                     : "To go on without sharing, tap the top half twice.");
+        s_gateShared
+            ? "Did the file go? If not, tap Share again. To begin part 2, tap the top half "
+              "twice."
+            : "To go on without sharing, tap the top half twice.");
     if (s_shareTapsSeen != s_shareTaps) {
         s_shareTapsSeen = s_shareTaps;
         if (share_now("Share part 1's results") == 0 && !s_gateShared) {
@@ -2121,17 +2236,106 @@ static void gate_pump(double t)
             s_firstTapMs = t;
         }
     }
-    if (!s_gateShared && s_askTaps >= 2) {
-        ico_d179_gate_mark(&s_p, ICO_D179_GATE_WITHOUT);
-        save();
-        fprintf(stderr, "window: diag179: stage 2 begins without stage 1's results shared\n");
+    /* two taps on the top half begin part 2: after the share menu opened
+       (the player says the file went: a cancelled menu is not taken for a
+       share), or without sharing (said in the results) */
+    if (s_askTaps >= 2) {
+        if (!s_gateShared) {
+            ico_d179_gate_mark(&s_p, ICO_D179_GATE_WITHOUT);
+            save();
+        }
+        fprintf(stderr, "window: diag179: stage 2 begins (%s)\n",
+                s_gateShared ? "the share menu opened, the player went on"
+                             : "without stage 1's results shared");
         go_on("part 2 begins");
-    } else if (!s_gateShared && s_askTaps == 1 && t - s_firstTapMs >= ICO_D179_TAP2_MS) {
+    } else if (s_askTaps == 1 && t - s_firstTapMs >= ICO_D179_TAP2_MS) {
         s_askTaps = 0; /* one tap alone answers nothing here */
         s_firstTapMs = -1.0;
-    } else if (s_gateShared && !s_bgNow && t - s_phaseMs >= 3000.0) {
-        fprintf(stderr, "window: diag179: stage 2 begins (stage 1's results shared)\n");
-        go_on("part 2 begins");
+    }
+}
+
+/* the first screen's check: a start whose screen shows nothing (a renderer
+   that presents one colour, the box's words not in it) says so in a system
+   message box (its own thread: the game thread is never held), writes it to
+   the results and runs no step; the share of the log stays on the screen's
+   taps */
+static int SDLCALL blank_box(void *u)
+{
+    (void)u;
+    (void)SDL_ShowSimpleMessageBox(
+        SDL_MESSAGEBOX_ERROR, "ICO test build",
+        "The test build shows nothing on this phone's screen, so it does not measure anything in "
+        "this start. Please send the folder Android/data/com.defnf.icopc/files/logs/diag179 "
+        "(tap the screen to share its log), then open the app again once.",
+        NULL);
+    return 0;
+}
+
+static void blank_check(double t)
+{
+    if (s_blankState == 0 && s_startShownMs > 0.0 &&
+        t - s_startShownMs >= ICO_D179_BLANK_AFTER_MS && !s_bgNow) {
+        rd_d179_capture_with_overlay(1);
+        if (!rd_capture_shot_arm()) {
+            rd_d179_capture_with_overlay(0);
+            s_blankState = 2; /* no device to read from: nothing to check */
+            return;
+        }
+        s_blankState = 1;
+        s_blankAskedAt = t;
+        return;
+    }
+    if (s_blankState != 1) {
+        return;
+    }
+    uint8_t *px = NULL;
+    uint32_t w = 0, h = 0;
+    const int got = rd_capture_shot_take(&px, &w, &h);
+    if (got && px == NULL && t - s_blankAskedAt < ICO_D179_BLANK_WAIT_MS) {
+        (void)rd_capture_shot_arm(); /* a later frame presented first: again */
+        return;
+    }
+    if (!got && t - s_blankAskedAt < ICO_D179_BLANK_WAIT_MS) {
+        return;
+    }
+    rd_d179_capture_with_overlay(0);
+    if (!got) {
+        rd_capture_shot_cancel();
+    }
+    s_blankState = 2;
+    if (px == NULL) {
+        /* no picture came back: not checked (only a picture read and found
+           one colour stops the start) */
+        fprintf(stderr, "window: diag179: the first screen not read back in %.0f s: not checked\n",
+                ICO_D179_BLANK_WAIT_MS / 1000.0);
+        return;
+    }
+    const int blank = ico_d179_picture_blank(px, w, h);
+    fprintf(stderr, "window: diag179: the first screen read back: %s (%ux%u)\n",
+            blank ? "one colour, nothing shown" : "words shown", (unsigned)w, (unsigned)h);
+    free(px);
+    if (!blank) {
+        return;
+    }
+    s_p.blankStarts++;
+    if (s_p.inflight >= 0 && s_p.state[s_p.inflight] == ICO_D179_RUNNING) {
+        s_p.state[s_p.inflight] = ICO_D179_TODO; /* not this step's doing: run again */
+        s_p.inflight = -1;
+        s_p.inflightWhat[0] = '\0';
+    }
+    say("The test could not start: the screen shows nothing.",
+        "Please send the log: Android/data/com.defnf.icopc/files/logs/diag179.",
+        "Tap to share it.");
+    snprintf(s_fatal, sizeof(s_fatal),
+             "the screen shows nothing on this phone (the first screen read back as one colour)");
+    ico_d179_mark_ended(&s_p); /* it ran nothing: the next start goes on as usual */
+    save();
+    s_phase = PH_FATAL;
+    {
+        SDL_Thread *b = SDL_CreateThread(blank_box, "d179-blank-box", NULL);
+        if (b != NULL) {
+            SDL_DetachThread(b);
+        }
     }
 }
 
@@ -2142,6 +2346,18 @@ void window_diag179_pump(void)
     const double t = now_ms();
     if (!s_started || s_phase == PH_NONE) {
         return;
+    }
+    if (s_phase != PH_FATAL) {
+        blank_check(t);
+    }
+    if (s_restartAskedAt > 0.0 && t - s_restartAskedAt >= (double)D179_RESTART_WAIT_MS) {
+        s_restartAskedAt = 0.0;
+        fprintf(stderr, "window: diag179: the restart did not come: open the app again by hand\n");
+        s_p.restartAsked = 0;
+        save();
+        snprintf(s_reopenWords, sizeof(s_reopenWords),
+                 "The app could not start again by itself. Open it again from the home screen "
+                 "to go on.");
     }
     /* the app leaving: the step in flight is marked so a start after the
        system ended the app in the background runs it again */
@@ -2204,7 +2420,7 @@ void window_diag179_pump(void)
             "If it only closes, open it again from the home screen.");
         if (!s_restartTried && t - s_phaseMs >= D179_RESTART_AFTER_MS) {
             s_restartTried = 1;
-            (void)self_restart("the next part");
+            (void)self_restart("the next part", 0);
         }
         if (t - s_phaseMs >= D179_REOPEN_MS) {
             SDL_Event e;

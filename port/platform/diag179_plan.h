@@ -1,7 +1,7 @@
 /*
  * port/platform/diag179_plan.h
  *
- * Issue 179's test build (docs/port/ANDROID_DIAGNOSTICS.md, "The test build
+ * Issue 179's test build (docs/port/ANDROID_DIAGNOSTICS_TEST_BUILD.md, "The test build
  * for one report"), its pure parts: the steps, the progress file, the
  * resume after a start that ended inside a step, the reopen cap, the time
  * bound and the sizing, the frames' picks, the journey's presses, and the
@@ -34,7 +34,7 @@
 /* the starts the app makes itself at most (a part's end, a loss the process
    survived): they cost the player nothing, so they have their own bound,
    sized for a phone that loses the device at every risky step and survives
-   it (docs/port/ANDROID_DIAGNOSTICS.md, "The starts"): the part ends 4, the
+   it (docs/port/ANDROID_DIAGNOSTICS_TEST_BUILD.md, "The starts"): the part ends 4, the
    losses G1 2 (scopes_narrow and its run with the breadcrumbs), G2 5 (each
    judge's subject), G2b 1, G4 2 (its start and its run with them), G3 17
    (base_self4 1; c_aligned and c_unaligned 2 each with their runs with
@@ -69,11 +69,14 @@
 #define ICO_D179_PIC_SAVES 8
 
 /* the start groups (each a process start), in the run's order (the
-   table's): stage 1 is G1 alone; stage 2 begins once its results were
+   table's): stage 1 is G1 and G2L; stage 2 begins once its results were
    shared, or the player chose to go on without (ico_d179_gate) */
 enum {
     ICO_D179_G1 = 0, /* stage 1: the safe base B0, v0.11.16's second start (every attempt
                         off): the costs, the picture checks, the live pacing */
+    ICO_D179_G2L,    /* stage 1: the pre-pass by the compute record, every speed-up off,
+                        no start-up test (v0.11.7's form on this phone): its baseline and
+                        the live phase */
     ICO_D179_GDRY,   /* the owner's dry-run build alone: the loss recovery (none elsewhere) */
     ICO_D179_G4,     /* the start of the release that lost the device: the twins' start-up
                         test with the compaction on (the one start that lost the device in
@@ -228,6 +231,7 @@ typedef struct IcoD179Res {
     uint8_t step, frame;
     float baseMs, varMs, lo, hi; /* picture medians; the delta's rounds (lo..hi) */
     float gpuBase, gpuVar;       /* GPU medians, 0 not timed */
+    float spread;                /* the base's picture times' quartile range (q3 - q1), ms */
     uint8_t outside;             /* the variant's median outside the base's quartiles, one sign */
     uint8_t priced;              /* timed only */
     uint16_t compared, differing;
@@ -270,6 +274,10 @@ typedef struct IcoD179Progress {
     double coolMs;              /* their time in all */
     int memShort;               /* kept pictures left out of a step: the free memory short */
     int thermalRead;            /* the thermal status was read at least once */
+    int resDropped;             /* step results not kept (the store full) */
+    int robust;                 /* robust access in this run's last start: 1 on, 0 off, -1 not
+                                   known (ICO_GPU_ROBUST once the device was made) */
+    int blankStarts;            /* starts whose first screen read back as one colour */
     int asked;                  /* reopens asked (counted at the start after the ask) */
     int finished;               /* the end screen reached */
     int ends;                   /* the run's end made (ico_d179_finish): exactly once */
@@ -350,6 +358,18 @@ typedef struct IcoD179Start {
                        settings, no start-up test; ico_d179_group_env) */
 } IcoD179Start;
 
+/* The first screen's check (M4-1): 1 when a picture read back after the
+   box's words were drawn (the output with the overlay, RGBA8) is one colour
+   (every third pixel within ICO_D179_BLANK_TOL of the first in R, G and
+   B; NULL also 1, but the window stops a start only on a picture read):
+   the start then shows a system message box, writes it to the results and
+   runs no step */
+#define ICO_D179_BLANK_TOL 6
+int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h);
+/* the first screen's check: read back this long after the first screen
+   showed; no picture within ICO_D179_BLANK_WAIT_MS: not checked */
+#define ICO_D179_BLANK_AFTER_MS 3000.0
+#define ICO_D179_BLANK_WAIT_MS 10000.0
 /* stage 1 (1) or 2 (2) of a group */
 int ico_d179_stage(int g);
 /* 1 when group g may begin: stage 1, or the stage 1 results shared (or the
@@ -466,7 +486,7 @@ void ico_d179_inflight(IcoD179Progress *p, const char *what);
    step measures) */
 int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms,
                  int measured);
-/* The breadcrumbs' two runs (docs/port/ANDROID_DIAGNOSTICS.md, "The
+/* The breadcrumbs' two runs (docs/port/ANDROID_DIAGNOSTICS_TEST_BUILD.md, "The
    breadcrumbs' two runs"): their barriers at every pass's begin and end
    order every later copy after all the GPU's work before it, so a race
    between passes or with the uploads cannot happen with them on.  A risky
@@ -581,8 +601,15 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
    a priced step is timed on the timed frames alone */
 #define ICO_D179_BENCH_K 3
 #define ICO_D179_PIC_ROUNDS 4
+/* base and variant interleaved in two rounds (B V B, B V B: a clock ramp
+   left after the warm-up falls on both, M4-2), after the time-based warm-up
+   that follows the gap (rd_bench_run.c: the baseline until three picture
+   times hold within 5 %, 0.5 s at least, 2 s at most) */
+#define ICO_D179_BENCH_ROUNDS 2
+#define ICO_D179_WARM_LEAST_MS 500.0
 #define ICO_D179_REPLAYS_TIMED(exact)                                                              \
-    (2 + 1 + 3 + 3 * (1 + ICO_D179_BENCH_K) + ((exact) ? 2 * ICO_D179_PIC_ROUNDS : 0))
+    (2 + 1 + 3 + 3 * ICO_D179_BENCH_ROUNDS * (1 + ICO_D179_BENCH_K) +                              \
+     ((exact) ? 2 * ICO_D179_PIC_ROUNDS : 0))
 #define ICO_D179_REPLAYS_PIC (2 + 1 + 3 + 2 * ICO_D179_PIC_ROUNDS)
 /* a step's start and end around its replays (the bench's set-up, the
    frames loaded), ms */
@@ -622,7 +649,13 @@ double ico_d179_why_left_ms(const IcoD179Progress *p);
 
 /* ------------------------------------------------------ the results */
 
-/* a bench step's frame result kept (the last ICO_D179_RES_MAX) */
+/* 1 when a result's effect (the variant's median less the base's) is beyond
+   its spread (the larger of the base's quartile range and the rounds'
+   deltas' range) with every round the same sign; else the answers say "not
+   resolved: spread X ms against an effect of Y ms" */
+int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect);
+/* a bench step's frame result kept (the first ICO_D179_RES_MAX; later ones
+   counted in resDropped) */
 void ico_d179_result(IcoD179Progress *p, const IcoD179Res *r);
 
 /* ------------------------------------------------------ the live phase */
@@ -867,7 +900,9 @@ enum {
     ICO_D179_DO_LIVE_MEASURE,  /* its settle is over: the sums from here */
     ICO_D179_DO_LIVE_END,      /* its end (liveState DONE, or PAUSED: the app left) */
     ICO_D179_DO_CLOSED,        /* steps closed here (why) */
-    ICO_D179_DO_PART_END       /* the part is over (why when a bound ended it) */
+    ICO_D179_DO_PART_END,      /* the part is over (why when a bound ended it) */
+    ICO_D179_DO_BENCH_FRAME    /* the bench step in flight: its next kept frame (word 1: stop it
+                                  instead, the phone stayed warm; why says so) */
 };
 
 enum {
@@ -891,7 +926,7 @@ typedef struct IcoD179Act {
 
 typedef struct IcoD179Dir {
     int group;
-    int mode; /* 0 the steps, 1 a journey, 2 a live configuration */
+    int mode; /* 0 the steps, 1 a journey, 2 a live configuration, 3 a bench step in flight */
     int step, play, tracked, reached41, journey2Tries, openingAt;
     double active, last; /* the app's time on the screen; the last pump's clock */
     int haveLast;
@@ -906,6 +941,10 @@ void ico_d179_dir_init(IcoD179Dir *d, int group);
 /* a step's replays ended: the idle gap after them (ico_d179_gap_ms of their
    busy time) held on a still screen before the next */
 void ico_d179_dir_rested(IcoD179Dir *d, double busyMs);
+/* a bench step began (its frames one a pump: ICO_D179_DO_BENCH_FRAME after
+   each hold), and it ended (the steps again) */
+void ico_d179_dir_bench_begun(IcoD179Dir *d, int step);
+void ico_d179_dir_bench_over(IcoD179Dir *d);
 /* one pump: *a what to do (its kind returned) */
 int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, IcoD179Act *a);
 

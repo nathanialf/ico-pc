@@ -10,6 +10,7 @@
 
 #include <limits.h>
 #include <stdarg.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,30 +63,37 @@ static const IcoD179Step k_steps[] = {
      "a clear left out where it is not seen, the other way"},
     {"cut_last", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_LAST, 1, 0,
      "a pass's last store left out, the other way"},
-    /* G1's live phase (stage 1: on the safe settings): the opening played
-       again, the first room held under each pacing configuration in turn,
-       a second round only on drift */
-    {"journey2", ICO_D179_G1, ICO_D179_K_JOURNEY, 0, 0, 0,
+    /* G2l (stage 1): the vertex pre-pass by the compute record with every
+       speed-up off, no start-up test, no compaction, no one-pass blend (the
+       form v0.11.7 ran on this phone for ten minutes without a loss: its
+       log, v0118/evidence/179/unz/ico-pc.log); its baseline (the vertex
+       against the pixel cost's pre-pass half), then the live phase in the
+       release's own form: the opening played again, the first room held
+       under each pacing configuration in turn, a second round only on
+       drift */
+    {"base_lean", ICO_D179_G2L, ICO_D179_K_BENCH, ICO_D179_SW_NONE, 1, 0,
+     "the vertex pre-pass, every speed-up off: the same picture each time"},
+    {"journey2", ICO_D179_G2L, ICO_D179_K_JOURNEY, 0, 0, 0,
      "playing the opening again to the first room"},
-    {"live_orig_one", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
+    {"live_orig_one", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
      "smoothness: the game's own rate, one picture at a time"},
-    {"live_orig_two", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
+    {"live_orig_two", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
      "smoothness: the game's own rate, two pictures at a time"},
-    {"live_free_one", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
+    {"live_free_one", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
      "smoothness: as fast as it goes, one picture at a time"},
-    {"live_free_two", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
+    {"live_free_two", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
      "smoothness: as fast as it goes, two pictures at a time"},
-    {"live_res", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
+    {"live_res", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
      "smoothness: the other picture size"},
-    {"live_orig_one_b", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
+    {"live_orig_one_b", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
      "smoothness again: the game's own rate, one picture at a time"},
-    {"live_orig_two_b", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
+    {"live_orig_two_b", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_TWO, 0, 0,
      "smoothness again: the game's own rate, two pictures at a time"},
-    {"live_free_one_b", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
+    {"live_free_one_b", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_ONE, 0, 0,
      "smoothness again: as fast as it goes, one picture at a time"},
-    {"live_free_two_b", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
+    {"live_free_two_b", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_FREE_TWO, 0, 0,
      "smoothness again: as fast as it goes, two pictures at a time"},
-    {"live_res_b", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
+    {"live_res_b", ICO_D179_G2L, ICO_D179_K_LIVE, ICO_D179_LIVE_RES, 0, 0,
      "smoothness again: the other picture size"},
 #if ICO_DIAG179_DRYLOSS
     /* the owner's dry-run build alone (package diag179-dry): the loss
@@ -219,6 +227,8 @@ const char *ico_d179_group_words(int group)
         return "the index compaction (the device losses of v0.11.6 and v0.11.16)";
     case ICO_D179_G4:
         return "the start of v0.11.16 itself (the speed-ups' tests with the compaction on)";
+    case ICO_D179_G2L:
+        return "the vertex pre-pass on, every speed-up off (as v0.11.7 ran on this phone)";
     case ICO_D179_G1R:
         return "the safe settings, with the graphics chip's waits narrower";
     case ICO_D179_GDRY:
@@ -340,6 +350,7 @@ void ico_d179_new(IcoD179Progress *p, const char *build)
     p->nSteps = N_STEPS;
     p->inflight = -1;
     p->stoppedStep = p->crashedStep = -1;
+    p->robust = -1;
 }
 
 /* ------------------------------------------------------ the live phase */
@@ -806,6 +817,8 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "stoppedask %d %d\nshared1 %d\ncool %d %.0f\nmemshort %d\nthermalread %d\n",
         p->stoppedAsk, p->stoppedStep, p->shared1, p->coolPauses, p->coolMs, p->memShort,
         p->thermalRead);
+    put(out, cap, &at, "resdropped %d\nrobust %d\nblank %d\n", p->resDropped, p->robust,
+        p->blankStarts);
     put(out, cap, &at, "hand %d\nself %d\nrestart %d\nviaride %d\nmenufails %d\n", p->handStarts,
         p->selfStarts, p->restartAsked, p->viaRide, p->menuFails);
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
@@ -840,11 +853,11 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
         if (r->step >= N_STEPS) {
             continue;
         }
-        put(out, cap, &at, "res %s %u %.3f %.3f %.3f %.3f %.3f %.3f %u %u %u %u %u\n",
+        put(out, cap, &at, "res %s %u %.3f %.3f %.3f %.3f %.3f %.3f %u %u %u %u %u %.3f\n",
             k_steps[r->step].id, (unsigned)r->frame, (double)r->baseMs, (double)r->varMs,
             (double)r->lo, (double)r->hi, (double)r->gpuBase, (double)r->gpuVar,
             (unsigned)r->outside, (unsigned)r->priced, (unsigned)r->compared,
-            (unsigned)r->differing, (unsigned)r->pixels);
+            (unsigned)r->differing, (unsigned)r->pixels, (double)r->spread);
     }
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
         if (p->cmpSet[i] || p->takes[i]) {
@@ -931,6 +944,12 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->memShort = a;
         } else if (sscanf(line, "thermalread %d", &a) == 1) {
             p->thermalRead = a;
+        } else if (sscanf(line, "resdropped %d", &a) == 1) {
+            p->resDropped = a;
+        } else if (sscanf(line, "robust %d", &a) == 1) {
+            p->robust = a;
+        } else if (sscanf(line, "blank %d", &a) == 1) {
+            p->blankStarts = a;
         } else if (sscanf(line, "hand %d", &a) == 1) {
             p->handStarts = a;
         } else if (sscanf(line, "self %d", &a) == 1) {
@@ -985,10 +1004,13 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
         } else if (strncmp(line, "res ", 4) == 0 && p->nRes < ICO_D179_RES_MAX) {
             IcoD179Res r;
             unsigned fr, out, pr, cmp, dif, px;
-            double v[6];
+            double v[7];
             memset(&r, 0, sizeof(r));
-            if (sscanf(line, "res %63s %u %lf %lf %lf %lf %lf %lf %u %u %u %u %u", id, &fr, &v[0],
-                       &v[1], &v[2], &v[3], &v[4], &v[5], &out, &pr, &cmp, &dif, &px) == 13) {
+            v[6] = 0.0;
+            if (sscanf(line, "res %63s %u %lf %lf %lf %lf %lf %lf %u %u %u %u %u %lf", id, &fr,
+                       &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &out, &pr, &cmp, &dif, &px,
+                       &v[6]) >= 13) {
+                r.spread = (float)v[6];
                 const int i = ico_d179_step_index(id);
                 if (i >= 0) {
                     r.step = (uint8_t)i;
@@ -1078,22 +1100,23 @@ int ico_d179_resume(IcoD179Progress *p)
         }
         char note[ICO_D179_NOTE * 2];
         if (p->rebooted) {
-            /* the phone itself stopped (it restarted) during this step: lost,
-               and every step of its kind in its part closed for the run */
+            /* the phone restarted (or was switched off) during this step:
+               lost, and when it is a risky one every risky step of its kind
+               in its part closed for the run (a safe step's kind stays: a
+               flat battery or a restart by the player looks the same) */
             lost++;
             p->state[i] = ICO_D179_LOST;
             snprintf(note, sizeof(note),
-                     "the phone itself stopped (it restarted) during this step: %s; the steps "
-                     "of its kind are not run",
-                     i == p->inflight && p->inflightWhat[0] ? p->inflightWhat : "nothing named");
+                     "the phone restarted (or was switched off) during this step: %s%s",
+                     i == p->inflight && p->inflightWhat[0] ? p->inflightWhat : "nothing named",
+                     k_steps[i].risky ? "; the risky steps of its kind are not run" : "");
             clean(p->note[i], sizeof(p->note[i]), note);
-            for (int k = 0; k < p->nSteps && k < N_STEPS; k++) {
+            for (int k = 0; k < p->nSteps && k < N_STEPS && k_steps[i].risky; k++) {
                 if (k != i && open_state(p->state[k]) && k_steps[k].group == k_steps[i].group &&
-                    k_steps[k].kind == k_steps[i].kind && k_steps[k].risky == k_steps[i].risky) {
+                    k_steps[k].kind == k_steps[i].kind && k_steps[k].risky) {
                     p->state[k] = ICO_D179_NA;
                     snprintf(note, sizeof(note),
-                             "not run: %s was in flight when the phone itself stopped",
-                             k_steps[i].id);
+                             "not run: %s was in flight when the phone restarted", k_steps[i].id);
                     clean(p->note[k], sizeof(p->note[k]), note);
                 }
             }
@@ -1188,6 +1211,24 @@ int ico_d179_start_settle(IcoD179Progress *p, int g)
         }
     }
     return n;
+}
+
+int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h)
+{
+    if (rgba == NULL || w == 0 || h == 0) {
+        return 1; /* nothing read back: nothing shown */
+    }
+    const uint8_t *f = rgba;
+    for (uint64_t i = 0, n = (uint64_t)w * h; i < n; i += 3) {
+        const uint8_t *q = rgba + i * 4u;
+        for (int c = 0; c < 3; c++) {
+            const int d = (int)q[c] - (int)f[c];
+            if (d > ICO_D179_BLANK_TOL || d < -ICO_D179_BLANK_TOL) {
+                return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 int ico_d179_set_boot(IcoD179Progress *p, const char *bootNow)
@@ -1343,7 +1384,7 @@ int ico_d179_hand_reserve(const IcoD179Progress *p)
 
 int ico_d179_stage(int g)
 {
-    return g == ICO_D179_G1 ? 1 : 2;
+    return g == ICO_D179_G1 || g == ICO_D179_G2L ? 1 : 2;
 }
 
 int ico_d179_gate_open(const IcoD179Progress *p, int g)
@@ -1447,7 +1488,8 @@ int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *ri
         }                                                                                          \
     } while (0)
     KV("ICO_RD_AB", "off");
-    if (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G3 || g == ICO_D179_G4) {
+    if (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G3 || g == ICO_D179_G4 ||
+        g == ICO_D179_G2L) {
         KV("ICO_LOSS_ROW", "");
         KV("ICO_RD_VU_RECORD", "compute");
     } else {
@@ -1870,7 +1912,8 @@ double ico_d179_step_ms(const IcoD179Progress *p, int step, const double def[7])
     }
     /* each kept picture's replays, then its idle gap (the gentle rules) */
     for (int i = 0; i < nt; i++) {
-        const double f = ICO_D179_REPLAYS_TIMED(exact) * ico_d179_frame_pic_ms(p, timed[i], def);
+        const double f = ICO_D179_WARM_LEAST_MS +
+                         ICO_D179_REPLAYS_TIMED(exact) * ico_d179_frame_pic_ms(p, timed[i], def);
         ms += f + ico_d179_gap_ms(f);
     }
     for (int i = 0; i < np; i++) {
@@ -1962,11 +2005,28 @@ double ico_d179_why_left_ms(const IcoD179Progress *p)
 
 /* ------------------------------------------------------ the results */
 
+int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect)
+{
+    const double e = (double)r->varMs - (double)r->baseMs;
+    const double rounds = fabs((double)r->hi - (double)r->lo);
+    const double sp = (double)r->spread > rounds ? (double)r->spread : rounds;
+    if (spread) {
+        *spread = sp;
+    }
+    if (effect) {
+        *effect = e;
+    }
+    /* resolved: the effect beyond the base's own spread and the rounds'
+       range, every round the same sign */
+    return fabs(e) > sp && ((r->lo > 0.0f) == (r->hi > 0.0f)) && r->lo != 0.0f;
+}
+
 void ico_d179_result(IcoD179Progress *p, const IcoD179Res *r)
 {
     if (p->nRes >= ICO_D179_RES_MAX) {
-        memmove(&p->res[0], &p->res[1], sizeof(p->res[0]) * (ICO_D179_RES_MAX - 1));
-        p->nRes = ICO_D179_RES_MAX - 1;
+        /* full: the newest is not kept, the older (stage 1's first) are */
+        p->resDropped++;
+        return;
     }
     p->res[p->nRes++] = *r;
 }
@@ -2325,6 +2385,20 @@ void ico_d179_dir_rested(IcoD179Dir *d, double busyMs)
     d->gapMs = ico_d179_gap_ms(busyMs);
 }
 
+void ico_d179_dir_bench_begun(IcoD179Dir *d, int step)
+{
+    d->mode = 3;
+    d->step = step;
+}
+
+void ico_d179_dir_bench_over(IcoD179Dir *d)
+{
+    if (d->mode == 3) {
+        d->mode = 0;
+        d->step = -1;
+    }
+}
+
 /* the gentle rules between steps (diag179_plan.h): 1 a step may begin, 0
    hold (the screen's words in *a), -1 the phone stayed warm past the
    bound (the part's steps left closed, its reason in a->why) */
@@ -2678,6 +2752,33 @@ int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, Ic
     if (d->mode == 2) {
         return dir_live(d, o, a);
     }
+    if (d->mode == 3) {
+        /* a bench step in flight: its next frame once the hold after the
+           last is over; nothing blocks the game thread in between (the
+           game presents, input and the lifecycle are served) */
+        a->step = d->step;
+        if (o->background) {
+            a->kind = ICO_D179_DO_BENCH_FRAME; /* the window ends it as left */
+            return a->kind;
+        }
+        const int g = dir_gentle(d, p, o, a);
+        if (g == 0) {
+            return ICO_D179_DO_NONE;
+        }
+        if (g < 0) {
+            for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+                if (i != d->step && k_steps[i].group == d->group && open_state(p->state[i]) &&
+                    k_steps[i].kind != ICO_D179_K_START) {
+                    p->state[i] = ICO_D179_NA;
+                    clean(p->note[i], sizeof(p->note[i]), a->why);
+                }
+            }
+            a->word = 1;
+            a->changed = 1;
+        }
+        a->kind = ICO_D179_DO_BENCH_FRAME;
+        return a->kind;
+    }
     if (o->background) {
         return ICO_D179_DO_NONE; /* nothing begins while the app is away */
     }
@@ -2980,6 +3081,21 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         p->thermalRead ? "read from Android's thermal status" : "not read here (no thermal status)",
         p->coolPauses, p->coolPauses == 1 ? "" : "s", p->coolMs / 1000.0, p->memShort,
         p->memShort == 1 ? "" : "s");
+    put(out, cap, &at, "robust access: %s\n",
+        p->robust == 1   ? "on (an Arm Mali by the Vulkan device's vendor id 0x13B5, or the "
+                           "player's [dev] gpu_robust)"
+        : p->robust == 0 ? "as the release chooses (not an Arm Mali, by the Vulkan vendor id)"
+                         : "not known (no start made the device)");
+    if (p->blankStarts > 0) {
+        put(out, cap, &at,
+            "%d start%s showed nothing on the screen (the first screen read back as one colour): "
+            "no step was run in %s\n",
+            p->blankStarts, p->blankStarts == 1 ? "" : "s", p->blankStarts == 1 ? "it" : "them");
+    }
+    if (p->resDropped > 0) {
+        put(out, cap, &at, "%d step results not kept: the store of %d was full (the first kept)\n",
+            p->resDropped, ICO_D179_RES_MAX);
+    }
     /* (a) */
     put(out, cap, &at, "(a) what loses the device and where:\n");
     any = 0;
@@ -3047,9 +3163,9 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         const IcoD179Frame *fr = &p->frame[f];
         /* each part's against the nearest part before with a baseline (G4
            has none: its start alone) */
-        static const int forms[3] = {ICO_D179_G2, ICO_D179_G2B, ICO_D179_G3};
+        static const int forms[4] = {ICO_D179_G2L, ICO_D179_G2, ICO_D179_G2B, ICO_D179_G3};
         int prev = ICO_D179_G1;
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 4; k++) {
             const int g = forms[k];
             const uint64_t a = fr->baseHash[prev], b = fr->baseHash[g];
             if (a && b && a != b) {
@@ -3080,6 +3196,15 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         }
         put(out, cap, &at, "  %s (%s):", k_steps[i].id, k_steps[i].words);
         for (int k = 0; k < n; k++) {
+            double spread = 0.0, effect = 0.0;
+            if (!ico_d179_resolved(r[k], &spread, &effect)) {
+                put(out, cap, &at,
+                    " %s not resolved: spread %.2f ms against an effect of %+.2f ms (GPU %.2f "
+                    "against %.2f);",
+                    frame_words(p, r[k]->frame), spread, effect, (double)r[k]->gpuVar,
+                    (double)r[k]->gpuBase);
+                continue;
+            }
             put(out, cap, &at,
                 " %s %.2f against %.2f ms (%+.2f, rounds %+.2f to %+.2f, %s; GPU "
                 "%.2f against %.2f);",
@@ -3140,12 +3265,15 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
     }
     for (int f = 0; f < p->nFrames; f++) {
         const IcoD179Frame *fr = &p->frame[f];
-        if (fr->baseMs[ICO_D179_G1] > 0.0f && fr->baseMs[ICO_D179_G2] > 0.0f) {
+        /* the pre-pass's own part (stage 1, every speed-up off), else the
+           speed-ups' part's baseline */
+        const int g = fr->baseMs[ICO_D179_G2L] > 0.0f ? ICO_D179_G2L : ICO_D179_G2;
+        if (fr->baseMs[ICO_D179_G1] > 0.0f && fr->baseMs[g] > 0.0f) {
             put(out, cap, &at,
                 "  %s: %.2f ms a picture with the vertex pre-pass, %.2f without (different "
-                "starts)\n",
-                frame_words(p, f), (double)fr->baseMs[ICO_D179_G2],
-                (double)fr->baseMs[ICO_D179_G1]);
+                "starts%s)\n",
+                frame_words(p, f), (double)fr->baseMs[g], (double)fr->baseMs[ICO_D179_G1],
+                g == ICO_D179_G2L ? ", stage 1" : "");
             any = 1;
         }
     }

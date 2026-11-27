@@ -1597,6 +1597,13 @@ void rd_capture_shot_cancel(void);
 bool rd_capture_shot_arm(void);
 int rd_capture_shot_take(uint8_t **rgba, uint32_t *w, uint32_t *h);
 bool rd_present_box_size(uint32_t *w, uint32_t *h);
+#if ICO_DIAG179
+/* issue 179's test build: the shot (rd_capture_shot, rd_capture_shot_arm)
+   taken after the presentation overlay instead of before it while on, so
+   a first screen's words are in it (the start's check that something is
+   shown) */
+void rd_d179_capture_with_overlay(int on);
+#endif
 
 /* --------------------------------------------------------- deferred text
  * Text the game shows in lists 11 and 12 (the layout's menu rows, through

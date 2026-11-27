@@ -133,7 +133,7 @@ read from this input (...)` while the others still run.
    of the blocks' shortest and the range of their medians; blocks whose backend cannot read an
    end are counted apart (`not known`). A log without the line says so.
 
-12. **The test build's answers** ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-test-build-for-one-report)):
+12. **The test build's answers** ([ANDROID_DIAGNOSTICS_TEST_BUILD.md](ANDROID_DIAGNOSTICS_TEST_BUILD.md#the-test-build-for-one-report)):
    the report's `diag179-results.txt` whole when it is there (the share zip's first file), else
    each log's `window: diag179: result:` lines; then per log the steps it ended by their state,
    the steps that lost the device with their notes (what was in flight, the breadcrumbs' passes)

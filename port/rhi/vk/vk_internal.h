@@ -1305,4 +1305,13 @@ const void *vkr_glass_chain(VkPresentTimesInfoGOOGLE *info, VkPresentTimeGOOGLE 
                             const void *next, uint32_t *id);
 void vkr_glass_presented(VkSwapchainKHR sc, uint32_t id, bool shown);
 
+/* issue 179's test build's robust access pick (vk_device.c's end); a no-op
+   expression elsewhere */
+#if ICO_DIAG179
+void vkr_d179_robust_pick(void);
+#define VKR_D179_ROBUST() vkr_d179_robust_pick()
+#else
+#define VKR_D179_ROBUST() ((void)0)
+#endif
+
 #endif /* PORT_RHI_VK_VK_INTERNAL_H */
