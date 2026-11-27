@@ -2,6 +2,7 @@
 #include "rd_submit.h"
 
 #include "rd_internal.h"
+#include "rd_live_pic.h"
 #include "rd_passring.h"
 #include "rd_submit_thread.h"
 
@@ -137,6 +138,10 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
     }
     if (present) {
         const RdTargetRec *dt = rd__target_rec(RD_TARGET_DISPLAY + 1);
+        if (split) {
+            rd__live_pic_record(
+                pl); /* the live picture check's copy, armed alone (rd_live_pic.h) */
+        }
         rd__perf_stamp(pl, RD_PERF_TS_PRESENT_BEGIN);
         rhi_cmd_checkpoint(pl,
                            rd__passring_push(RD_PASSK_PRESENT, RD_TARGET_DISPLAY + 1,

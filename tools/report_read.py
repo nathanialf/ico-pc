@@ -1579,6 +1579,14 @@ R_BENCH_NOTRUN = re.compile(r"frame (\d+): the picture check not run: (.*)$")
 R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) differing of "
                          r"(\d+) as it ran\): (.*)$")
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
+R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
+                         r"(-?\d+), replay (\d+)\), (\d+)x(\d+), .*?; in flight: (.*)$")
+R_LIVE = re.compile(r"live (\d+) of (\d+): frame (\d+) \((?:stage (-?\d+), )?replay (\d+), "
+                    r"(\d+)x(\d+)\): (.*?); in flight: (.*)$")
+R_LIVE_WHY = re.compile(r"live (\d+) \| why \(which condition gives the live picture, (\d+) "
+                        r"rounds each\): (.*)$")
+R_LIVE_END = re.compile(r"live check: (.+?): (\d+) of (\d+) compared \((\d+) the same, (\d+) "
+                        r"differing\), (\d+) not compared, (\d+) differences saved")
 
 
 def section_bench(logs):
@@ -1627,6 +1635,26 @@ def section_bench(logs):
             m = R_BENCH_SAVED.match(t)
             if m:
                 out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_LIVE_KEPT.match(t)
+            if m:
+                out.append("  live check: kept picture %s of %s: frame %s (stage %s, replay %s), "
+                           "%sx%s; in flight: %s" % m.groups()[:8])
+                continue
+            m = R_LIVE.match(t)
+            if m:
+                out.append("    live %s of %s: frame %s%s: %s" % (
+                    m.group(1), m.group(2), m.group(3),
+                    " (stage %s)" % m.group(4) if m.group(4) is not None else "", m.group(8)))
+                continue
+            m = R_LIVE_WHY.match(t)
+            if m:
+                out.append("      why (live %s, %s rounds each): %s" % m.groups())
+                continue
+            m = R_LIVE_END.match(t)
+            if m:
+                out.append("  live check (%s): %s of %s compared, %s the same, %s differing, %s "
+                           "not compared, %s differences saved" % m.groups())
                 continue
             m = R_BENCH_WHY.match(t)
             if m:

@@ -12,11 +12,14 @@
  * moving on, a stage change dropping it) and the picture check's pure parts
  * (bench_pic.h: the hash, the box and count of two made-up pictures, the
  * rounds from a round's time, a variant's tally of an intermittent
- * difference, the check and verdict lines word for word).
+ * difference, the check and verdict lines word for word); the live
+ * picture check's (bench_live.h: the spacing, the in-flight words, the
+ * verdict lines).
  */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "bench_live.h"
 #include "bench_pic.h"
 #include "bench_plan.h"
 
@@ -461,8 +464,69 @@ static void testPic(void)
           "self: %s", line);
 }
 
+/* the live picture check's pure parts (bench_live.h): the spacing, the
+   in-flight words and the verdict lines, word for word */
+static void testLive(void)
+{
+    /* not in a stage's first second; every 3 s in its first 10; every 30 s
+       after; the bounds */
+    CHECK(!ico_live_due(500.0, -1.0, 0, 0), "in the stage's first second");
+    CHECK(ico_live_due(1500.0, -1.0, 0, 0), "the stage's first arm");
+    CHECK(!ico_live_due(4000.0, 2500.0, 1, 1), "2.5 s after an arm, early");
+    CHECK(ico_live_due(4500.0, 3000.0, 1, 1), "3 s after an arm, early");
+    CHECK(!ico_live_due(20000.0, 3000.0, 1, 1), "3 s after an arm, late");
+    CHECK(ico_live_due(40000.0, 30000.0, 1, 1), "30 s after an arm, late");
+    CHECK(!ico_live_due(40000.0, 30000.0, 1, ICO_LIVE_PER_STAGE), "the stage's bound");
+    CHECK(!ico_live_due(40000.0, 30000.0, ICO_LIVE_HELD, 0), "the held bound");
+    char line[1024];
+    IcoLiveFlight f;
+    memset(&f, 0, sizeof(f));
+    f.known = 1;
+    f.beforeAtRecord = 2;
+    f.beforeAtSubmit = 2;
+    f.writes[0] = 3;
+    f.over[0] = 3;
+    f.bytes[0] = 48u * 1024u;
+    f.gapMs[0] = 2.1;
+    f.gapMs[1] = -1.0;
+    f.writes[2] = 1;
+    f.gapMs[2] = -1.0;
+    f.uploadKB = 1200;
+    (void)ico_live_flight_text(line, sizeof(line), &f);
+    CHECK(strcmp(line, "the picture before running on the GPU at its record and running on the GPU "
+                       "at its hand-over; uploads 1200 KB (mesh ranges again 3, 48 KB, over a "
+                       "running reader, its end 2.10 ms after the write's submission; textures in "
+                       "place 0; the VU record written); the barrier scopes narrow") == 0,
+          "the flight text: %s", line);
+    f.known = 0;
+    f.wideScopes = 1;
+    (void)ico_live_flight_text(line, sizeof(line), &f);
+    CHECK(strcmp(line, "the gap figures not known (its replay was not followed any more); uploads "
+                       "1200 KB; the barrier scopes wide") == 0,
+          "the flight text, not known: %s", line);
+    IcoBenchPicDiff d = {100, 200, 116, 216, 256};
+    (void)ico_live_verdict_line(line, sizeof(line), 1, 3, 1234, 43, 5678, 2364, 1080,
+                                ICO_LIVE_DIFFERS, &d, 2364, 1080, "x");
+    CHECK(strcmp(line, "bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080): differs "
+                       "from its quiet redraw: box 100,200-116,216, 256 pixels; in flight: x") == 0,
+          "the verdict, differing: %s", line);
+    (void)ico_live_verdict_line(line, sizeof(line), 2, 3, 9, -1, 7, 640, 480, ICO_LIVE_SAME, NULL,
+                                640, 480, "y");
+    CHECK(strcmp(line, "bench: live 2 of 3: frame 9 (replay 7, 640x480): the same bytes as its "
+                       "quiet redraw; in flight: y") == 0,
+          "the verdict, the same: %s", line);
+    (void)ico_live_verdict_line(line, sizeof(line), 3, 3, 9, 3, 7, 640, 480, ICO_LIVE_CARRIED, NULL,
+                                640, 480, NULL);
+    CHECK(strcmp(line, "bench: live 3 of 3: frame 9 (stage 3, replay 7, 640x480): not compared: "
+                       "its picture depends on the picture before (its first quiet redraw after "
+                       "another frame differs from the next: a feedback effect or a target "
+                       "carried from the picture before); in flight: not known") == 0,
+          "the verdict, carried: %s", line);
+}
+
 int main(void)
 {
+    testLive();
     testStagePick();
     testPic();
     testSkip();

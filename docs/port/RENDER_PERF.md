@@ -342,7 +342,9 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
 - **Its cost.** A few counter reads a picture (the hand-over count's own kind of read, which the
   submit thread already makes) and a spin lock: no wait, nothing recorded into a command list.
   An rc build's bench ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate))
-  is drawn through the same path, so its replays are counted too.
+  is drawn through the same path, so its replays are counted too; its live picture check
+  ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check)) keeps these figures
+  for the picture it takes.
 
 ### The pixel cuts' records
 

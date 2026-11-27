@@ -576,6 +576,7 @@ rd_layout_gl 1.42
 rd_layout_mali 0.62
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.62
+rd_live_pic_ab 97.20  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 1.62
 rd_local_probe_kept 6.02
 rd_local_probe_off 7.52
 rd_local_probe_rule 0.00

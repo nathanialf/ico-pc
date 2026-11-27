@@ -223,6 +223,53 @@ def check_gap():
     return 0
 
 
+def check_live():
+    """section 10's live picture check: a kept picture, its verdict (differing), its why and the
+    check's end"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: bench: live check: kept picture 1 of at most 4: frame 9001 (stage 43, replay "
+        "77), 2364x1080, read 2 pictures later (35.0 ms after its record); 3.10 ms on the render "
+        "thread copying it out, 41.0 ms on the game thread for the frame's 8000000 bytes; in "
+        "flight: the barrier scopes narrow\n"
+        "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
+        "most 150 s (a tap skips the rest)\n"
+        "window: bench: live check: 1 picture kept in play, each drawn again quietly (the threads "
+        "idle, the GPU drained) and compared with the picture as play drew it (the DISPLAY "
+        "target the present scales); at most 40 s\n"
+        "window: bench: live 1 of 1: frame 9001 (stage 43, replay 77, 2364x1080): differs from "
+        "its quiet redraw: box 100,200-116,216, 256 pixels; in flight: the barrier scopes "
+        "narrow\n"
+        "window: bench: live 1 | why (which condition gives the live picture, 3 rounds each): "
+        "posted right behind a picture still on the GPU: 0 of 3 the live picture; none of them "
+        "gives the live picture: the difference needs the live timing\n"
+        "window: bench: live check: done: 1 of 1 compared (0 the same, 1 differing), 0 not "
+        "compared, 1 differences saved\n")
+    out = report_read.section_bench([report_read.Log("live.log", text)])
+    want = [
+        "live.log:",
+        "  live check: kept picture 1 of 4: frame 9001 (stage 43, replay 77), 2364x1080; in "
+        "flight: the barrier scopes narrow",
+        "  run 1 at the pause (line 2): 0 frames",
+        "    live 1 of 1: frame 9001 (stage 43): differs from its quiet redraw: box "
+        "100,200-116,216, 256 pixels",
+        "      why (live 1, 3 rounds each): posted right behind a picture still on the GPU: 0 of 3 "
+        "the live picture; none of them gives the live picture: the difference needs the live "
+        "timing",
+        "  live check (done): 1 of 1 compared, 0 the same, 1 differing, 0 not compared, 1 "
+        "differences saved"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (live) got  %r\n                 want %r"
+                      % (a, b))
+        print("report_read_test: section_bench (live) %d lines, want %d" % (len(out) - 1,
+                                                                           len(want)))
+        return 1
+    return 0
+
+
 def check_bench():
     """section 10 over one run of two frames: the run's start and end, the frames, the baseline
     against itself, each candidate's time (outside or inside) and pictures, a saved difference,
@@ -308,7 +355,7 @@ def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = check_hands() + check_split() + check_bench() + check_gap()
+    bad = check_hands() + check_split() + check_bench() + check_gap() + check_live()
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

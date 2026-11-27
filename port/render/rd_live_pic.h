@@ -1,0 +1,80 @@
+/* rd_live_pic.h: the live picture check's picture (docs/port/
+ * ANDROID_DIAGNOSTICS.md, "The live picture check"): a picture exactly as
+ * play drew it, read back without a wait of its own.
+ *
+ * Armed (rd_live_pic_arm, the rc build's window: window_live.c, or
+ * rd_replay_tool --live-check), the next presented picture of a tick (not
+ * one between ticks, not a keep frame, not a bench replay, its DISPLAY
+ * drawn: not presented from SCENE; no pipeline made in its replay and no VU
+ * draw left to the old path) has its DISPLAY target (the picture the
+ * present scales: the window build cannot read the screen's image, rd.h
+ * rd_read_presented) copied into a readback buffer in its present's own
+ * list (rd_submit.c, before the present's pass) and read when that frame
+ * slot's fence has been waited for by the replay that reuses it
+ * (rd_perf.c rd__perf_collect_gpu, as the state picture: rd_shot_late.h).
+ * No new wait of any kind; the copy is one texture-to-buffer copy on the
+ * GPU and one memory copy on the replaying thread, both timed in the
+ * picture's figures.  The buffer is made for the picture and let go after
+ * it.  What was in flight is taken with it: the gap in numbers' figures of
+ * its replay (rd_overlap.h rd_overlap_now), its uploads and the barrier
+ * scopes in force.  Vulkan only (the copy without a wait is the Vulkan
+ * backend's, as the state picture's late read): elsewhere a picture is
+ * "not offered".
+ *
+ * The tests' fake (ICO_RD_LIVE_FAKE=1): the picture read back has a 16x16
+ * block at a third of its width and height inverted, so the check must
+ * catch, box and save it.
+ *
+ * In ico_render, every build: nothing arms it but the rc build's window and
+ * rd_replay_tool, so a release never copies a picture (the record's test is
+ * one atomic load a presented picture). */
+#ifndef RD_LIVE_PIC_H
+#define RD_LIVE_PIC_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "rd_overlap.h"
+#include "rhi.h"
+
+/* the bench's frames are numbered from this (rd_bench_run.h
+   RD_BENCH_NUMBER_BASE): never a live picture */
+#define RD_LIVE_PIC_BENCH_BASE 0x40000000u
+/* the fake's block, pixels a side */
+#define RD_LIVE_PIC_FAKE_SIDE 16u
+
+typedef struct RdLivePic {
+    uint8_t *px; /* w x h RGBA8, DISPLAY's bytes (the caller frees it) */
+    uint32_t w, h;
+    uint32_t frame, replay;
+    uint32_t recycles; /* the pictures between its record and its read */
+    double afterMs;    /* from its record to its read */
+    double copyMs;     /* the copy out of the readback, on the replaying thread */
+    bool overlapKnown; /* ov holds its replay's gap figures */
+    RdOverlapNow ov;
+    uint64_t uploadBytes; /* its replay's uploads (RdPerfRecord.uploadBytes) */
+    uint32_t meshUploads, textureUploads;
+    int wideScopes; /* the barrier scopes then: 1 wide, 0 narrow */
+    bool fake;      /* the tests' fake was applied */
+} RdLivePic;
+
+/* the next tick's picture copied (the caller's thread; any); false without
+   a device */
+bool rd_live_pic_arm(void);
+/* an armed or pending copy forgotten, a picture not taken freed (before a
+   bench run: its replays are not play's) */
+void rd_live_pic_cancel(void);
+/* a picture read: 1 and *out (out->px the caller's), 0 none yet */
+int rd_live_pic_take(RdLivePic *out);
+/* whether one is armed or copied and not yet read */
+bool rd_live_pic_busy(void);
+/* the last reason an armed picture was passed over ("" none), and how many */
+const char *rd_live_pic_passed(unsigned *count);
+
+/* the renderer's: the present's list (rd_submit.c, before the present's
+   pass), and the slot's recycle (rd_perf.c rd__perf_collect_gpu) */
+void rd__live_pic_record(RhiCommandList cl);
+void rd__live_pic_collect(uint32_t slot);
+
+#endif /* RD_LIVE_PIC_H */

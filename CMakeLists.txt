@@ -675,15 +675,19 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/app_icon_window.c)
     if(ICO_RC_TOOLS AND ANDROID)
         # an rc build's Share a bug report: the files it offers (share_report.h),
-        # the frames of the opening it saves by itself (window_capture.h) and
-        # the bench that measures kept frames (window_bench.h)
+        # the frames of the opening it saves by itself (window_capture.h),
+        # the bench that measures kept frames (window_bench.h) and the live
+        # picture check run with it (window_live.h)
         target_sources(ico_pc PRIVATE port/platform/share_report.c
                                       port/platform/window_capture.c
                                       port/platform/capture_trigger.c
                                       port/platform/window_bench.c
                                       port/platform/bench_plan.c
                                       port/platform/bench_pic.c
-                                      port/render/rd_bench_run.c)
+                                      port/platform/bench_live.c
+                                      port/platform/window_live.c
+                                      port/render/rd_bench_run.c
+                                      port/render/rd_bench_live.c)
     endif()
     # The display's vblanks for the vsync lock's log (display_clock.h): a
     # DXGI output's on Windows, none elsewhere

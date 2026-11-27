@@ -1451,7 +1451,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   ticks, the hand-over to the submit thread only the bench's own. A fault that needs the game's live
   timing between those threads does not happen here. Such a case shows as a wrong picture the owner
   sees in play while every exact candidate's line reads `differing 0` on a frame of that scene and
-  the baseline reproduces itself; the live picture check (below, when it is in the build) is the
+  the baseline reproduces itself; the live picture check ([below](#the-live-picture-check)) is the
   line that measures that gap.
 - **The CSV.** The same tables, one row a variant, in `logs/bench-<stamp>.csv` beside the log;
   **Share a bug report** sends the newest (`share_report.c`).
@@ -1464,6 +1464,78 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   first difference written as `DIR/bench-f1-v<switch>-ref.png` and `-pic.png` (`rd_bench_pic_ab`: on
   lavapipe every exact candidate's picture is the baseline's, and the tests' fake is caught in some
   rounds, boxed and saved).
+
+## The live picture check
+
+The bench redraws kept frames with the game's threads quiet, so a fault that needs play's own
+timing does not happen there. The live picture check compares a picture exactly as play drew it
+with the same frame drawn again quietly. It runs in the rc builds with the bench (the same
+`WINDOW_BENCH_DEFAULT`, Android alone; `port/platform/window_live.c`, `bench_live.c`,
+`port/render/rd_bench_live.c` in the program's rc block alone; `port/render/rd_live_pic.c` in the
+renderer, armed only by them); a release has none of it.
+
+- **The picture.** In play (not at the title or a pause), at the spacing below, the window arms
+  the next presented picture of a tick (`rd_live_pic.h`): not one between ticks (the bench's load
+  takes no interpolation inputs, so such a picture could not be drawn again), not a keep frame,
+  not a picture presented from SCENE (DISPLAY not drawn), not one whose replay made a pipeline or
+  left a VU draw to the old path. Its DISPLAY target (the picture the present scales: the window
+  build cannot read the screen's image, so the present's scaling and the overlay are left out) is
+  copied into a readback buffer in its present's own list and read when its frame slot's fence has
+  been waited for by the replay that reuses it, as the state picture is read: no new wait. Then
+  the window copies the frame's dump bytes while the renderer still holds it (the bench's keep).
+  What was in flight is kept with it: the gap in numbers' figures of its replay
+  ([RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers): the picture before running or finished at
+  its record and at its hand-over, its writes over a running reader and the time to that reader's
+  end), its uploads and the barrier scopes in force. Vulkan only (elsewhere `not offered`).
+- **The spacing, from the cost.** A picture costs play the frame's copy on the game thread (the
+  bench's keep line reads about 41 ms on the Pixel: a hitch), the picture's copy out of the
+  readback on the render thread (about 10 MB) and one texture-to-buffer copy on the GPU. The quiet
+  redraw would cost more in play (the threads held and the GPU drained, then a replay and a
+  readback: two pictures at least), so it is never made there: it is made at the next title or
+  pause, inside the bench's held screen. So the copy's hitch sets the spacing: one picture every 3
+  s in a stage's first 10 s (none in its first second, while its pipelines are made), every 30 s
+  after, at most 2 a stage visit and 4 held, 96 MB in all; at most 4 hitches of about 45 ms
+  between two runs. Each kept picture's line says what it cost.
+- **The quiet redraw** (`rd_bench_live.c`). At the title or pause, after the bench's frames and
+  inside its cap (and at most 40 s of its own), each picture's frame is loaded again and drawn
+  three times, each time with the render and submit threads idle and the GPU drained first, posted
+  alone, its DISPLAY read back. The first follows another frame, the next two the frame itself:
+  the first against the second differing means the frame's picture depends on the picture before
+  (a feedback effect, a target carried from it): not compared; the second against the third
+  differing means the frame does not reproduce its own picture: not compared; else the second
+  against the live picture, byte for byte, with the box and count of the pixels that differ.
+- **A difference** is saved as a `bench-pictures-*.zip` (the frame, the quiet redraw as
+  `baseline.png`, the live picture as `variant.png`, a note; at most 2 a run, within the bench's 4,
+  sent by **Share a bug report**) and its why is run: the condition, each exact candidate's switch
+  and the frame posted right behind a picture still on the GPU, 3 rounds each, every redraw against
+  the live picture: a condition whose redraw is the live picture is named; none means the
+  difference needs the live timing (the game's threads, a new frame's uploads, the pictures between
+  ticks) that a quiet redraw does not have.
+- **The lines.** At the start: `window: bench: live check: on (a release candidate): ...` (the
+  rule above in the line). A kept picture: `window: bench: live check: kept picture 1 of at most 4:
+  frame 1234 (stage 43, replay 5678), 2364x1080, read 2 pictures later (35.1 ms after its record);
+  3.20 ms on the render thread copying it out, 41.0 ms on the game thread for the frame's 8123456
+  bytes; in flight: the picture before running on the GPU at its record and running on the GPU at
+  its hand-over; uploads 1200 KB (mesh ranges again 3, 48 KB, over a running reader, its end 2.10
+  ms after the write's submission; textures in place 0; the VU record written); the barrier scopes
+  narrow`; one not kept: `window: bench: live check: the picture of frame N not kept: <why> (N so
+  far)`. At the run: `window: bench: live check: 3 pictures kept in play, each drawn again quietly
+  ...`, per picture `window: bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080):
+  the same bytes as its quiet redraw; in flight: ...` (or `differs from its quiet redraw: box
+  x0,y0-x1,y1, P pixels`, or one of the `not compared: ...` reasons), a difference's `window:
+  bench: live 1 | why (which condition gives the live picture, 3 rounds each): with the barrier
+  scopes wide (not the narrow ones): 0 of 3 the live picture; ...; posted right behind a picture
+  still on the GPU: 0 of 3 the live picture; none of them gives the live picture: ...` and its
+  save line, and the end, `window: bench: live check: done: 3 of 3 compared (2 the same, 1
+  differing), 0 not compared, 1 differences saved`. [REPORT_READING.md](REPORT_READING.md)'s
+  section 10 reads them.
+- **The tool's twin.** `rd_replay_tool <dump> - <setting> --present WxH --render-thread on
+  --live-check DIR` posts the frame six times back to back with the threads on, takes the live
+  picture of one and compares it with the quiet redraws, a difference written as
+  `DIR/live-f1-quiet.png` and `-live.png`. `rd_live_pic_ab`: on lavapipe the live picture is the
+  quiet redraw's bytes, and the tests' fake (`ICO_RD_LIVE_FAKE=1`: a 16x16 block of the live
+  picture inverted at a third of its width and height) is caught with exactly that box, saved,
+  and its why names no condition.
 
 ## Issue 123's present stalls: what the mechanisms predict
 

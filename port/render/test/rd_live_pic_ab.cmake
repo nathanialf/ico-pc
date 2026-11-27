@@ -1,0 +1,122 @@
+# rd_live_pic_ab: the live picture check (port/render/rd_live_pic.h, the
+# picture as play drew it; port/render/rd_bench_live.h, its quiet redraws)
+# over a dump through rd_replay_tool --render-thread on --live-check DIR on
+# lavapipe: the frame posted six times back to back with the render and
+# submit threads on, the live picture (DISPLAY copied in its present's list,
+# read at its frame slot's recycle with no wait) taken and compared with the
+# frame's quiet redraws.  Each dump runs twice:
+#   as it is   the run exits 0, says the picture was taken ("taken as play
+#              drew it": the path ran), and its verdict is never "differs
+#              from its quiet redraw"; over the dumps at least one verdict is
+#              "the same bytes as its quiet redraw" (byte-identical with the
+#              threads on)
+#   the fake   ICO_RD_LIVE_FAKE=1 (a 16x16 block of the live picture
+#              inverted at a third of its width and height): the verdict is
+#              "differs from its quiet redraw" with exactly that box and 256
+#              pixels, its two pictures written ("the difference saved:
+#              written: A and B", both there), and the why's condition line
+#              names no condition (none gives the live picture)
+# The dumps: DUMP (rd_pixel's, may be absent) at the tool's own setting with
+# a 640x480 present, and the fixtures LIST names (a listed fixture that is
+# absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
+# phone's setting.  No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DFIXTURE_TOOL=<rd_fixture_tool>
+# -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
+# -DLIST=<a fixture list> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}")
+set(dumps "")
+if(DUMP AND EXISTS "${DUMP}")
+  list(APPEND dumps "${DUMP}")
+endif()
+rd_fixture_list("${LIST}" fxNames)
+foreach(name IN LISTS fxNames)
+  rd_fixture_expand(${name} "${OUT}/fixtures" d)
+  list(APPEND dumps "${d}")
+endforeach()
+list(LENGTH dumps ndumps)
+if(ndumps EQUAL 0)
+  message(STATUS "SKIP: no dump is here")
+  return()
+endif()
+
+set(first TRUE)
+set(sameSeen 0)
+math(EXPR last "${ndumps} - 1")
+foreach(i RANGE ${last})
+  list(GET dumps ${i} dump)
+  if(dump STREQUAL "${DUMP}")
+    set(envs "")
+    set(args --present 640x480)
+  else()
+    set(envs ICO_VK_FAKE_LIMITS=moltenvk)
+    set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+  endif()
+  foreach(fake 0 1)
+    set(pics "${OUT}/pics${i}-${fake}")
+    file(MAKE_DIRECTORY "${pics}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs} ICO_RD_LIVE_FAKE=${fake}
+                            "${TOOL}" "${dump}" "${OUT}/d${i}-${fake}.png" ${args}
+                            --render-thread on --live-check "${pics}"
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(first AND rc EQUAL 77)
+      message(STATUS "SKIP: no device: ${err}")
+      return()
+    endif()
+    set(first FALSE)
+    set(log "${OUT}/d${i}-${fake}.txt")
+    file(WRITE "${log}" "${out}\n--- stderr ---\n${err}")
+    if(NOT rc EQUAL 0)
+      message(FATAL_ERROR "${dump} (fake ${fake}): the run exited ${rc} (${log}):\n${out}")
+    endif()
+    if(NOT out MATCHES "bench: live check: the picture of frame [0-9]+ taken as play drew it: replay [0-9]+, ([0-9]+)x([0-9]+)")
+      message(FATAL_ERROR "${dump} (fake ${fake}): no live picture taken (${log})")
+    endif()
+    set(w ${CMAKE_MATCH_1})
+    set(h ${CMAKE_MATCH_2})
+    if(NOT out MATCHES "bench: live 1 of 1: frame [0-9]+ \\(replay [0-9]+, [0-9]+x[0-9]+\\): ([^;\n]*)")
+      message(FATAL_ERROR "${dump} (fake ${fake}): no verdict line (${log})")
+    endif()
+    set(verdict "${CMAKE_MATCH_1}")
+    if(fake EQUAL 0)
+      if(verdict MATCHES "^differs from its quiet redraw")
+        message(FATAL_ERROR "${dump}: the live picture differs from its quiet redraw with "
+                            "nothing faked: ${verdict} (${log})")
+      endif()
+      if(verdict MATCHES "^the same bytes as its quiet redraw")
+        math(EXPR sameSeen "${sameSeen} + 1")
+      endif()
+      message(STATUS "${dump}: the live picture against its quiet redraw: ${verdict}")
+      continue()
+    endif()
+    if(NOT out MATCHES "\\(the tests' fake: a 16x16 block inverted")
+      message(FATAL_ERROR "${dump}: the fake was not applied (${log})")
+    endif()
+    math(EXPR x0 "${w} / 3")
+    math(EXPR y0 "${h} / 3")
+    math(EXPR x1 "${x0} + 16")
+    math(EXPR y1 "${y0} + 16")
+    if(NOT verdict STREQUAL "differs from its quiet redraw: box ${x0},${y0}-${x1},${y1}, 256 pixels")
+      message(FATAL_ERROR "${dump}: the fake not caught and boxed: ${verdict}, want the box "
+                          "${x0},${y0}-${x1},${y1} and 256 pixels (${log})")
+    endif()
+    if(NOT out MATCHES "bench: live 1 \\| the difference saved: written: ([^ ]+) and ([^ ]+), the frame")
+      message(FATAL_ERROR "${dump}: the fake's difference was not saved (${log})")
+    endif()
+    foreach(f "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+      if(NOT EXISTS "${f}")
+        message(FATAL_ERROR "${dump}: the saved picture ${f} is not there")
+      endif()
+    endforeach()
+    if(NOT out MATCHES "bench: live 1 \\| why \\(which condition gives the live picture, [0-9]+ rounds each\\): [^\n]*none of them gives the live picture")
+      message(FATAL_ERROR "${dump}: the fake's why named a condition or did not run (${log})")
+    endif()
+    message(STATUS "${dump}: the fake caught, boxed (${x0},${y0}-${x1},${y1}) and saved")
+  endforeach()
+endforeach()
+if(sameSeen EQUAL 0)
+  message(FATAL_ERROR "no dump's live picture was compared byte for byte with its quiet redraw "
+                      "(every verdict above is a \"not compared\")")
+endif()

@@ -26,6 +26,7 @@
 #include "rd.h"
 #include "rd_bench_run.h"
 #include "rhi.h"
+#include "window_live.h" /* the live picture check (run with the bench) */
 #include "window_present.h"
 
 #define s_pres g_windowPres
@@ -141,6 +142,7 @@ void window_bench_start(void)
             s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_FRAMES, ICO_BENCH_HELD_BYTES >> 20,
             ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
             ICO_BENCH_TOTAL_CAP_MS / 1000.0);
+    window_live_start();
 }
 
 void window_bench_picture(const struct RdPerfRecord *r)
@@ -469,9 +471,10 @@ static void run(const char *where)
     int framesRun = 0;
     const Uint64 t0 = SDL_GetTicksNS();
 
-    if (count <= 0) {
+    if (count <= 0 && window_live_held() == 0) {
         return;
     }
+    window_live_cancel(); /* the bench's replays are not play's (rd_live_pic.h) */
     s_firstHeld = s_nKept;
     ico_host_pref_dir(pref, sizeof(pref));
     if (ico_path_join(tmp, sizeof(tmp), pref, "bench-frame.rddump") != 0) {
@@ -515,7 +518,21 @@ static void run(const char *where)
     cfg.picRounds = ICO_BENCH_PIC_ROUNDS_MAX;
     cfg.picBudgetMs = ICO_BENCH_PIC_BUDGET_MS;
     cfg.startMs = 0.0; /* the cap from the run's start (rd_bench_run_kept) */
-    (void)rd_bench_run_kept(&s_kept[first], count, tmp, &cfg, &cb, &out, &framesRun);
+    memset(&out, 0, sizeof(out));
+    if (count > 0) {
+        (void)rd_bench_run_kept(&s_kept[first], count, tmp, &cfg, &cb, &out, &framesRun);
+    }
+    /* the live picture check's pictures held, drawn again quietly
+       (window_live.h), inside the same cap */
+    if (out.stopped != RD_BENCH_LEFT && out.stopped != RD_BENCH_LOST &&
+        out.stopped != RD_BENCH_SKIPPED && out.stopped != RD_BENCH_CAPPED) {
+        const double used = (double)(SDL_GetTicksNS() - t0) / 1e6;
+        cfg.capMs = used < ICO_BENCH_TOTAL_CAP_MS ? ICO_BENCH_TOTAL_CAP_MS - used : 1.0;
+        cfg.startMs = 0.0; /* the rest of the cap from the check's start */
+        window_live_run(tmp, &cfg, &cb);
+    } else {
+        window_live_run(NULL, NULL, NULL); /* freed, not run */
+    }
     rd_set_present_overlay(prev, prevUser);
     rd_set_present_overlay_top(prevTop, prevTopUser);
     if (!(out.stopped == RD_BENCH_LEFT && s_background)) {
@@ -574,6 +591,8 @@ void window_bench_pump(void)
     if (!WINDOW_BENCH_DEFAULT) {
         return;
     }
+    /* the live picture check: a picture of play armed and kept (window_live.h) */
+    window_live_pump(stage_no, in_title() || in_pause());
     /* an armed moment of the opening: kept while the renderer holds it */
     if (s_pick.armed >= 0 && s_pick.armed < ICO_BENCH_PAUSE && in_opening() &&
         rd_frame_retained(s_pick.armedFrame)) {
@@ -606,7 +625,8 @@ void window_bench_pump(void)
     } else {
         s_titleSince = 0;
     }
-    if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS && s_firstHeld < s_nKept) {
+    if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS &&
+        (s_firstHeld < s_nKept || window_live_held() > 0)) {
         run("at the title");
         s_titleSince = 0;
         return;
