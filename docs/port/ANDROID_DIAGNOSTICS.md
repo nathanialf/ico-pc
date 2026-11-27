@@ -1665,8 +1665,8 @@ on a screen with one file to attach. It is never a release.
   else changes): the baseline with its memory layout; one draw a picture starting at a multiple
   of 4 (the only shape that ran clean on the phone); the draws whose first index value is a
   multiple of 4, then the others (a first value off the multiple of 4 is the shape suspected);
-  when both ran clean, list 0's draws and the others, the draws placed early and late in the list
-  buffer, then every draw; then the halves by ordinal of the sub-step that lost the device, its
+  when both ran clean, list 0's draws and the others, the draws in the first and the second half of the picture's
+  lists, then every draw; then the halves by ordinal of the sub-step that lost the device, its
   first half first, the other half where that ran clean, deeper where a half lost it
   (`ico_d179_cmp_next`, up to 6). Each sub-step's most draws compacted in a picture and their
   meshes are kept with it (the halves' widths come from them). A picture whose stamps came back
@@ -1724,6 +1724,11 @@ on a screen with one file to attach. It is never a release.
   bench's tables, the differences' pictures and the kept frames that differed while it stays
   under 24 MB (an issue's attachment is at most 25 MB). `tools/report_read.py` section 12 reads
   it.
+- **A switch that does not take effect.** The step's switch's own state is read before every
+  replay the bench posts (`rd_bench_d179_watch`: the scopes, the pass cuts, the per-pass stamps,
+  the occlusion test's mode, the judge's forced subject and the draws it changed, the
+  compaction's gate and the draws it compacted). A switch that applies but never took effect is
+  "not applicable: the switch did not take effect", with no numbers kept.
 - **On another phone.** The same build runs on any Vulkan phone: a step whose switch changes
   nothing there (the narrow scopes on a phone already narrow, one picture at a time off the Arm
   row) is said "not applicable", nothing ends the run; the compaction's `form` makes any device
