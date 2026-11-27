@@ -2292,14 +2292,8 @@ void rd__pass_area_why_counts(uint64_t why[RD_AREA_WHY_COUNT]);
  * flushClear: true when the pending clear of target id, colour col, is not
  * recorded), rd__clear_skip_begin (rd_upload.c rd__clear_new_targets: the
  * clears left unrecorded by an earlier replay recorded now where this one
- * reads the target before clearing it), rd__clear_skip_due (rd_replay.c,
- * before each action of the walk: true with the target and colour of such a
- * clear kept to this action, this replay's first touch of the target, a
- * post sprite drawn into it; the walk pends it there),
- * rd__clear_skip_overwritten (rd_replay.c pendClear: that pending clear
- * replaced by a clear of the target before anything touched it),
- * rd__clear_skip_readback (a read of target id: its clear recorded first,
- * on its own list).
+ * reads the target before clearing it), rd__clear_skip_readback (a read of
+ * target id: its clear recorded first, on its own list).
  * The last store: rd__last_store_arm (rd_replay.c bindDrawEx, rd_crack_fill.c
  * fillWork: the pass begun next is a draw's own on cid and did; 0, 0 after),
  * rd__last_store_fog (rd_replay.c doFog: the fog in force now keeps the pass
@@ -2354,8 +2348,6 @@ void rd__clear_taken(uint32_t id);
 void rd__clear_skip_served(uint32_t id);
 bool rd__clear_skip(uint32_t id, const RdTargetRec *t, const float col[4], bool depth);
 void rd__clear_skip_begin(void);
-bool rd__clear_skip_due(uint32_t ord, uint32_t *id, float col[4]);
-void rd__clear_skip_overwritten(uint32_t id);
 void rd__clear_skip_readback(uint32_t id);
 void rd__last_store_arm(uint32_t cid, uint32_t did);
 void rd__last_store_fog(bool holds);
