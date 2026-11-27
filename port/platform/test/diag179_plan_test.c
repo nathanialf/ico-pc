@@ -1091,6 +1091,10 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         }
         IcoD179Start st;
         ico_d179_start(&p, &st);
+        /* the window writes the file right after the start's decisions
+           (window_diag179_env's save, diag179_seq_env's write): the start
+           that only ends the run leaves its end on the disc too */
+        (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
         *execs = at;
         if (st.group < 0) {
             if (!p.finished || p.ends != 1 || ico_d179_group_now(&p) >= 0) {
@@ -1187,6 +1191,32 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
     return -1;
 }
 
+/* the answers kept first (round 8's order): G1's base, G4's start, G3's
+   start, and each of c_none, c_one, c_aligned, c_unaligned that its
+   predecessor left to run (a lost one closes those after it, an answer);
+   what was reached printed; 0 when one was not */
+static int simReserved(const IcoD179Progress *q, const char *what)
+{
+    static const char *const ids[] = {"base_self", "g4_start",  "g3_start",   "c_none",
+                                      "c_one",     "c_aligned", "c_unaligned"};
+    char line[512];
+    int at = 0, ok = 1;
+    for (int k = 0; k < 7; k++) {
+        const int i = ico_d179_step_index(ids[k]);
+        const int st = q->state[i];
+        const int answered = st == ICO_D179_DONE || st == ICO_D179_LOST;
+        /* a sub-step closed by its predecessor's loss (or by its part's
+           lost start) is that loss's answer, not one cut by the caps */
+        const int closed = st == ICO_D179_NA && strstr(q->note[i], "not reached") == NULL &&
+                           strstr(q->note[i], "opened again") == NULL;
+        ok &= answered || (k >= 3 && closed);
+        at += snprintf(line + at, sizeof(line) - (size_t)at, "%s%s %s", k ? ", " : "", ids[k],
+                       ico_d179_state_word(st));
+    }
+    printf("the run's bound: %s: reached %s\n", what, line);
+    return ok;
+}
+
 /* the last modelled run's starts by hand and by the app (from its file) */
 static void simSplit(int *hand, int *self)
 {
@@ -1275,6 +1305,20 @@ static void testRunBound(void)
     printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d (1 + %d "
            "by hand + %d by the app; %s)\n",
            runs, clean, worst, worstHand, worstSelf, worstWhat);
+    /* every execution lost and survived: the app's own starts run out, the
+       starts by hand follow, and the first answers are still reached */
+    {
+        static IcoD179Progress e;
+        memset(ev, EV_SELF, sizeof(ev));
+        int ex = 0;
+        const int ne = simRun(ev, &ex, why, sizeof(why));
+        CHECK(ne > 0 && ico_d179_parse(&e, s_sim, BUILD) == 0, "every execution lost: %s",
+              ne < 0 ? why : "");
+        CHECK(simReserved(&e, "every execution lost and survived"),
+              "every execution lost: the first answers reached");
+        CHECK(e.handStarts <= ICO_D179_RESTARTS && e.selfStarts <= ICO_D179_SELF_RESTARTS,
+              "every execution lost: %d by hand, %d by the app", e.handStarts, e.selfStarts);
+    }
     /* a phone that loses the device at every risky step (every run of
        one) and survives it: every part completes on the app's own starts,
        nothing "not reached" */
@@ -1307,6 +1351,7 @@ static void testRunBound(void)
         CHECK(q.state[i] == ICO_D179_DONE || q.state[i] == ICO_D179_LOST,
               "by hand: %s answered (%d: %s)", first[k], q.state[i], q.note[i]);
     }
+    CHECK(simReserved(&q, "every risky step lost, by hand"), "by hand: the first answers");
     CHECK(q.state[idx("c_none")] != ICO_D179_SKIPPED, "by hand: c_none not cut by the cap (%s)",
           q.note[idx("c_none")]);
     for (int i = 0; i < q.nSteps; i++) {
@@ -1617,6 +1662,7 @@ static void testDirector(void)
                 }
                 IcoD179Start st;
                 ico_d179_start(&p, &st);
+                (void)ico_d179_write(&p, s_sim, sizeof(s_sim)); /* as the window's env */
                 if (st.group < 0) {
                     ended = p.finished;
                     break;
