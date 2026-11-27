@@ -284,9 +284,10 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     const RdWhyRun a = {NULL, "the quiet redraw"};
     const RdWhyRun bb = {s_cond >= 1 ? &s_var[s_cond] : NULL,
                          s_cond >= 1 ? s_var[s_cond].name : "the frame right behind itself"};
-    const double left = ICO_LIVE_CAP_MS - (rd__now_ms() - t0);
-    const int st =
-        rd_bench_why_steps(b, head, &a, &bb, s_cond == -2, left > 1.0 ? left : 1.0, cb, &res);
+    /* its own budget (rd_bench_why.h RD_WHY_CEIL_MS), not what is left of
+       the check's: a why cut short gives no answer; the check's cap then
+       stops the pictures after it */
+    const int st = rd_bench_why_steps(b, head, &a, &bb, s_cond == -2, RD_WHY_CEIL_MS, cb, &res);
     if (res.where[0]) {
         say(cb, res.where);
     }

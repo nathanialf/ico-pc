@@ -336,9 +336,10 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
 /* each variant's line, said after the verdicts (picEmit) */
 static char s_why[ICO_BENCH_VARIANTS][1024];
 /* the why's steps 1 and 2 (rd_bench_why.h): where, and the draw's inputs;
-   at most WHY_STEPS_MAX variants a frame, each within WHY_STEPS_MS */
+   at most WHY_STEPS_MAX variants a frame, each within its own budget (at
+   most RD_WHY_CEIL_MS; the whole bench's cap is not theirs: a why the cap
+   cut short gave the owner no answer) */
 #define WHY_STEPS_MAX 3
-#define WHY_STEPS_MS 15000.0
 static RdWhyResult s_steps[WHY_STEPS_MAX];
 static int s_stepsOf[WHY_STEPS_MAX], s_nSteps;
 
@@ -357,7 +358,7 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
     const RdWhyRun bb = {&s_var[v], s_var[v].name};
     const int i = s_nSteps++;
     s_stepsOf[i] = v;
-    return rd_bench_why_steps(b, head, &a, &bb, false, WHY_STEPS_MS, cb, &s_steps[i]);
+    return rd_bench_why_steps(b, head, &a, &bb, false, RD_WHY_CEIL_MS, cb, &s_steps[i]);
 }
 
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
