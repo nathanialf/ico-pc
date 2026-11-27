@@ -424,6 +424,7 @@ class Log:
             c0 = line[0]
             if c0 == "w" and line.startswith("window: bench: "):
                 self.bench.append((n, line[len("window: bench: "):]))
+                continue
             if c0 == "w" and line.startswith("window: diag179: "):
                 self.diag.append((n, line[len("window: diag179: "):]))
                 continue

@@ -169,6 +169,9 @@ static void testCmpTake(void)
           "the place's class");
     f.kind = ICO_D179_CMP_LIST0;
     CHECK(ico_d179_cmp_take(&f, &st, 1, 1, 0) && !ico_d179_cmp_take(&f, &st, 1, 0, 0), "list 0");
+    f.kind = ICO_D179_CMP_NONE;
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, 0) && !ico_d179_cmp_take(&f, &st, 5, 0, 7),
+          "none: no draw taken");
 }
 
 static void setAll(IcoD179Progress *p, int group, int state)
@@ -202,7 +205,9 @@ static void testBisect(void)
     p->state[idx("base_self4")] = ICO_D179_DONE;
     CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 0 && strstr(words, "did not run"),
           "nothing run yet (%s)", words);
-    CHECK(ico_d179_cmp_next(p) == idx("c_one"), "the passing shape first");
+    CHECK(ico_d179_cmp_next(p) == idx("c_none"), "the lists made, none drawn, first");
+    p->state[idx("c_none")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == idx("c_one"), "the passing shape next");
     p->state[idx("c_one")] = ICO_D179_DONE;
     CHECK(ico_d179_cmp_next(p) == idx("c_aligned"), "then the aligned draws");
     p->state[idx("c_aligned")] = ICO_D179_DONE;
@@ -252,15 +257,22 @@ static void testBisect(void)
     p->state[k] = ICO_D179_DONE;
     CHECK(ico_d179_cmp_next(p) == -1, "the halves used up");
 
+    /* the lists alone lost it: no draw from them is tried */
+    ico_d179_new(p, BUILD);
+    p->state[idx("c_none")] = ICO_D179_LOST;
+    CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_one")] == ICO_D179_NA &&
+              strstr(p->note[idx("c_one")], "no draw from them") != NULL,
+          "after the lists' own loss (%s)", p->note[idx("c_one")]);
     /* the passing shape itself lost: nothing larger is run */
     ico_d179_new(p, BUILD);
+    p->state[idx("c_none")] = ICO_D179_DONE;
     p->state[idx("c_one")] = ICO_D179_LOST;
     CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_all")] == ICO_D179_NA &&
               p->state[idx("c_half1")] == ICO_D179_NA,
           "after the one draw's loss");
     /* every split clean, every draw lost: the halves of every draw */
     ico_d179_new(p, BUILD);
-    for (int i = idx("c_one"); i < idx("c_all"); i++) {
+    for (int i = idx("c_none"); i < idx("c_all"); i++) {
         p->state[i] = ICO_D179_DONE;
     }
     CHECK(ico_d179_cmp_next(p) == idx("c_all"), "every draw last");
@@ -270,7 +282,7 @@ static void testBisect(void)
           "an unknown count halves 64 (%u)", p->cmp[k].hi);
     /* nothing lost: the halves not needed, no answer */
     ico_d179_new(p, BUILD);
-    for (int i = idx("c_one"); i <= idx("c_all"); i++) {
+    for (int i = idx("c_none"); i <= idx("c_all"); i++) {
         p->state[i] = ICO_D179_DONE;
     }
     CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_half1")] == ICO_D179_NA,
@@ -649,9 +661,18 @@ static void testBound(void)
     CHECK(ico_d179_frame_budget(p, ICO_D179_G1, 7, 0.0) == ICO_D179_FRAME_LEAST_MS,
           "past the bound the least");
     p->usedMs = 0.0;
+    /* the preparation counted for every start to come: one a part (five),
+       the cold figure until a start measured its own */
     const double e = ico_d179_estimate_ms(p, 7, 0.0, 1);
-    CHECK(e > ICO_D179_JOURNEY_MS + ICO_D179_PREPARE_MS && e < 40.0 * 60000.0, "the estimate %.0f",
-          e);
+    CHECK(e > ICO_D179_JOURNEY_MS + ICO_D179_GROUPS * ICO_D179_PREPARE_MS && e < 60.0 * 60000.0,
+          "the estimate %.0f", e);
+    const double later = ico_d179_estimate_ms(p, 7, 0.0, 0);
+    CHECK(fabs((e - later) - ICO_D179_PREPARE_MS) < 1.0, "this start's own preparation (%.0f)",
+          e - later);
+    p->prepMs = 60000.0;
+    const double warm = ico_d179_estimate_ms(p, 7, 0.0, 0);
+    CHECK(fabs((later - warm) - (ICO_D179_GROUPS - 1) * (ICO_D179_PREPARE_MS - 60000.0)) < 1.0,
+          "the measured preparation for each start to come (%.0f)", later - warm);
     free(p);
 }
 
@@ -740,6 +761,9 @@ static void testJourney(void)
     l.layoutLoadFiles = 30;
     l.layoutPause = 57;
     l.layoutNewGame = 80;
+    l.layoutMcFiles = 14;
+    l.layoutLoad = 25;
+    l.layoutQuit = 66;
     l.padConfirm = 0x0040;
     l.padBack = 0x0010;
     IcoD179Journey j;
@@ -787,6 +811,17 @@ static void testJourney(void)
         u += 2500.0;
         CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == ICO_D179_PAD_START, "START");
     }
+    /* the menu seen: the card check (a screen not known here), its file
+       lists, the load and the quit question get Back alone, never a confirm
+       (no save can be loaded) */
+    {
+        static const int back[] = {20, 22, 23, 17, 14, 19, 25, 66, 2};
+        for (unsigned k = 0; k < sizeof(back) / sizeof(back[0]); k++) {
+            t += 1000.0;
+            const int w = ico_d179_journey_press(&j, &l, 1, back[k], 3, 1, t, &why);
+            CHECK(w == 0x0010, "screen %d after the menu: Back alone (%04x)", back[k], (unsigned)w);
+        }
+    }
     t += 1000.0;
     CHECK(ico_d179_journey_press(&j, &l, 1, 9, 3, 1, t, &why) == 0x0040, "the vibration choice");
     t += 1000.0;
@@ -809,10 +844,12 @@ static void testJourney(void)
 /* G4: the release's own start: its tests on, the compaction drawn from the
    start, the breadcrumbs from the first pass; G3 keeps the twins off and G2
    the compaction off (the two companions) */
+static int s_envArmed;
+
 static const char *envOf(int g, const char *key)
 {
     const char *kv[64][2];
-    const int n = ico_d179_group_env(g, 0, kv, 64);
+    const int n = ico_d179_group_env(g, 0, s_envArmed, kv, 64);
     for (int i = 0; i < n; i++) {
         if (strcmp(kv[i][0], key) == 0) {
             return kv[i][1] ? kv[i][1] : "(unset)";
@@ -826,17 +863,79 @@ static void testG4(void)
     CHECK(idx("g4_start") >= 0 && ico_d179_steps(NULL)[idx("g4_start")].group == ICO_D179_G4 &&
               ico_d179_steps(NULL)[idx("g4_start")].kind == ICO_D179_K_START,
           "g4_start is G4's start");
+    CHECK(idx("g4_start") < idx("g3_start"), "G4 before G3's bisection");
+    s_envArmed = 0;
     CHECK(strcmp(envOf(ICO_D179_G4, "ICO_D179_CMP_START"), "1") == 0 &&
-              strcmp(envOf(ICO_D179_G4, "ICO_D179_CRUMBS_START"), "1") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_D179_CRUMBS_START"), "(unset)") == 0 &&
               strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_COMPACT_ARM"), "form") == 0 &&
               strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
-          "G4: tests on, compaction from the start, crumbs from the first pass");
+          "G4's first run: tests on, compaction from the start, no breadcrumbs");
+    s_envArmed = 1;
+    CHECK(strcmp(envOf(ICO_D179_G4, "ICO_D179_CRUMBS_START"), "1") == 0,
+          "G4's run with the breadcrumbs: from the first pass");
+    s_envArmed = 0;
     CHECK(strcmp(envOf(ICO_D179_G3, "ICO_D179_CMP_START"), "(unset)") == 0 &&
               strcmp(envOf(ICO_D179_G3, "ICO_RD_VU_NODISCARD"), "0") == 0,
           "G3: the compaction without the twins");
     CHECK(strcmp(envOf(ICO_D179_G2, "ICO_D179_CMP_START"), "(unset)") == 0 &&
               strcmp(envOf(ICO_D179_G2, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
           "G2: the twins without the compaction");
+}
+
+/* the breadcrumbs' two runs: a risky step lost without them runs again
+   with them, the answer the first run's; the compaction's sub-steps never */
+static void testCrumbRuns(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    s_file[0] = '\0';
+    (void)start(p);
+    const int sn = idx("scopes_narrow");
+    ico_d179_begin(p, sn, "frame 1");
+    save(p);
+    CHECK(start(p) == 1 && p->state[sn] == ICO_D179_TODO && p->armed[sn] == 1 &&
+              strstr(p->note[sn], "without the breadcrumbs") != NULL,
+          "the first loss: again with them (%d %s)", p->state[sn], p->note[sn]);
+    /* back from the file */
+    save(p);
+    (void)start(p);
+    CHECK(p->armed[sn] == 1, "armed kept in the file");
+    CHECK(ico_d179_end(p, sn, ICO_D179_DONE, "4 pictures", 1.0, 1) == ICO_D179_LOST &&
+              strstr(p->note[sn], "ran clean") != NULL &&
+              strstr(p->note[sn], "without the breadcrumbs") != NULL,
+          "clean with them: still lost, said why (%s)", p->note[sn]);
+    /* lost again in the process: the pass joined */
+    const int cc = idx("ab_zero");
+    CHECK(ico_d179_end(p, cc, ICO_D179_LOST, "picture 2", 1.0, 1) == ICO_D179_TODO,
+          "an in-process loss: again with them");
+    CHECK(ico_d179_end(p, cc, ICO_D179_LOST, "pass #12 began", 1.0, 1) == ICO_D179_LOST &&
+              strstr(p->note[cc], "picture 2") != NULL && strstr(p->note[cc], "pass #12") != NULL,
+          "both runs in the note (%s)", p->note[cc]);
+    /* a compaction sub-step: no second run */
+    const int ca = idx("c_aligned");
+    CHECK(ico_d179_end(p, ca, ICO_D179_LOST, "x", 0.0, 0) == ICO_D179_LOST && !p->armed[ca],
+          "the bisection's sub-steps lose once");
+    /* G4's start: again with them, its env says so */
+    const int g4 = idx("g4_start");
+    CHECK(ico_d179_end(p, g4, ICO_D179_LOST, "the start", 0.0, 0) == ICO_D179_TODO &&
+              ico_d179_group_armed(p, ICO_D179_G4),
+          "G4's start again with them");
+    /* the reopens short: no second run for a step before G4 (kept) */
+    IcoD179Progress *q = calloc(1, sizeof(*q));
+    ico_d179_new(q, BUILD);
+    q->starts = ICO_D179_RESTARTS - 1; /* 2 starts left after this one */
+    CHECK(ico_d179_end(q, sn, ICO_D179_LOST, "y", 0.0, 0) == ICO_D179_LOST &&
+              strstr(q->note[sn], "kept for the parts") != NULL,
+          "no second run when G4's reopens would go (%s)", q->note[sn]);
+    /* a start before G4 with fewer than its reserve left: G4 now */
+    ico_d179_new(q, BUILD);
+    q->starts = ICO_D179_RESTARTS; /* this start: 1 left after it */
+    IcoD179Start st;
+    ico_d179_start(q, &st);
+    CHECK(st.group == ICO_D179_G4 && q->state[idx("journey")] == ICO_D179_SKIPPED &&
+              strstr(q->note[idx("journey")], "kept for the start") != NULL,
+          "G4 runs before the reopens run out (group %d)", st.group);
+    free(q);
+    free(p);
 }
 
 /* ------------------------------------------------ the run's bound
@@ -1068,6 +1167,235 @@ static void testWhyReserve(void)
     free(p);
 }
 
+/* ------------------------------------------------ the director's bound
+
+   The window's pump modelled with the director (ico_d179_dir_tick) over
+   every start of the run, under games that show what they like: one that
+   holds the title menu, one stuck in play, one stuck on a screen not known
+   at the title, one that flickers on and off a still screen, one that
+   jumps at random (stages outside the opening too), one in the background
+   half the time, and one that answers the presses as the game does.  Each
+   start must reach its part's end within the bound the director's own
+   time-outs give, and the run must end (finished) within the cap's starts */
+enum { G_MENU, G_PLAY, G_UNKNOWN, G_FLICKER, G_RANDOM, G_BG, G_REAL, G_KINDS };
+
+typedef struct Game {
+    int kind;
+    unsigned seed;
+    int stage, layout, bg;
+    double nextMs;
+    int real; /* G_REAL's place: 0 boot, 1 opening, 2 menu, 3 new game, 4.. the stages */
+} Game;
+
+static unsigned lcg(unsigned *s)
+{
+    *s = *s * 1103515245u + 12345u;
+    return *s >> 16;
+}
+
+static const int k_open[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+
+static void gameShow(Game *g, double t, int pressed)
+{
+    switch (g->kind) {
+    case G_MENU:
+        g->stage = 1;
+        g->layout = 12;
+        break;
+    case G_PLAY:
+        g->stage = 42;
+        g->layout = 54;
+        break;
+    case G_UNKNOWN:
+        g->stage = 1;
+        g->layout = 77;
+        break;
+    case G_FLICKER:
+        g->stage = 1;
+        g->layout = fmod(t, 2500.0) < 2400.0 ? 12 : 77;
+        break;
+    case G_RANDOM:
+    case G_BG:
+        if (t >= g->nextMs) {
+            static const int stages[] = {1, 1, 41, 42, 3, 3, 99};
+            static const int layouts[] = {12, 13, 57, 55, 54, 19, 77, 9, 80, 66};
+            g->stage = stages[lcg(&g->seed) % 7];
+            g->layout = layouts[lcg(&g->seed) % 10];
+            g->nextMs = t + 300.0 + (double)(lcg(&g->seed) % 3000);
+            g->bg = g->kind == G_BG && (lcg(&g->seed) & 1u);
+        }
+        break;
+    default: /* G_REAL: the boot, the title, New Game, the opening's stages, the pause */
+        if (pressed && g->real == 0) {
+            g->real = 1;
+        } else if (pressed == ICO_D179_PAD_START && g->real == 1) {
+            g->real = 2;
+        } else if (pressed == 0x0040 && g->real == 2) {
+            g->real = 3;
+        } else if (pressed == ICO_D179_PAD_START && g->real == 3) {
+            g->real = 4;
+            g->nextMs = t + 20000.0;
+        } else if (g->real >= 4 && g->real < 10 && t >= g->nextMs) {
+            g->real++;
+            g->nextMs = t + 20000.0;
+        } else if (pressed == ICO_D179_PAD_START && g->real == 10) {
+            g->real = 11; /* paused in the room */
+        } else if (pressed == ICO_D179_PAD_START && g->real == 11) {
+            g->real = 10;
+        }
+        static const int lay[] = {2, 55, 12, 80};
+        g->stage = g->real < 4 ? 1 : g->real <= 9 ? k_open[g->real - 3] : 3;
+        g->layout = g->real < 4 ? lay[g->real] : g->real == 11 ? 57 : 54;
+        break;
+    }
+}
+
+static void testDirector(void)
+{
+    IcoD179Layouts l;
+    memset(&l, 0, sizeof(l));
+    l.stageTitle = 1;
+    l.layoutScene = 55;
+    l.layoutTitleContinue = 12;
+    l.layoutTitleNew = 13;
+    l.layoutVibe = 9;
+    l.layoutLoadFiles = 19;
+    l.layoutMcFiles = 14;
+    l.layoutLoad = 25;
+    l.layoutQuit = 66;
+    l.layoutPause = 57;
+    l.layoutNewGame = 80;
+    l.padConfirm = 0x0040;
+    l.padBack = 0x0010;
+    int nLive = 0;
+    int n = 0;
+    const IcoD179Step *t = ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        nLive += t[i].kind == ICO_D179_K_LIVE;
+    }
+    /* a start's bound from the director's own time-outs (a step's run is
+       instant here): the keeping journey, the plays of the opening again,
+       one wait's bound and the part's time away from a still screen, each
+       live configuration, each step's hold, and a minute's slack */
+    const double bound = ICO_D179_JOURNEY_MOST_MS * (1 + ICO_D179_JOURNEY2_TRIES) +
+                         ICO_D179_REST_MS + ICO_D179_REST_PART_MS +
+                         nLive * (ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS + ICO_D179_REST_MS) +
+                         n * (ICO_D179_HOLD_MS + ICO_D179_STABLE_MS) + 60000.0;
+    static IcoD179Progress p;
+    static IcoD179Dir d;
+    for (int kind = 0; kind < G_KINDS; kind++) {
+        for (unsigned seed = 1; seed <= (kind == G_RANDOM || kind == G_BG ? 6u : 1u); seed++) {
+            s_sim[0] = '\0';
+            Game g;
+            memset(&g, 0, sizeof(g));
+            g.kind = kind;
+            g.seed = seed;
+            int ended = 0, starts = 0, badStart = 0;
+            double worst = 0.0;
+            for (starts = 1; starts <= ICO_D179_RESTARTS + 3 && !ended && !badStart; starts++) {
+                if (ico_d179_parse(&p, s_sim, BUILD) != 0) {
+                    ico_d179_new(&p, BUILD);
+                }
+                IcoD179Start st;
+                ico_d179_start(&p, &st);
+                if (st.group < 0) {
+                    ended = p.finished;
+                    break;
+                }
+                ico_d179_dir_init(&d, st.group);
+                IcoD179Obs o;
+                memset(&o, 0, sizeof(o));
+                o.lay = &l;
+                for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
+                    o.opening[i] = k_open[i];
+                }
+                o.nFrames = 3;
+                o.ready = ICO_D179_J_TITLE_KEPT;
+                if (kind == G_REAL) {
+                    g.real = 0; /* each start boots again */
+                }
+                int pressed = 0, partEnd = 0;
+                double now = 0.0;
+                uint32_t roomPics = 0;
+                for (; now <= bound * 4.0 && !partEnd; now += 200.0) {
+                    gameShow(&g, now, pressed);
+                    pressed = 0;
+                    o.nowMs = now;
+                    o.stage = g.stage;
+                    o.layout = g.layout;
+                    o.background = g.bg;
+                    if (g.stage == 3 && g.layout != 57) {
+                        roomPics += 2;
+                        o.ready |= ICO_D179_J_ROOM_KEPT;
+                    }
+                    o.roomPics = roomPics;
+                    IcoD179Act a;
+                    switch (ico_d179_dir_tick(&d, &p, &o, &a)) {
+                    case ICO_D179_DO_PRESS:
+                        pressed = a.word;
+                        break;
+                    case ICO_D179_DO_JOURNEY_BEGIN:
+                        roomPics = 0;
+                        break;
+                    case ICO_D179_DO_START_END: {
+                        const int s0 = ico_d179_group_start(st.group);
+                        (void)ico_d179_end(&p, s0, ICO_D179_DONE, "started", 0.0, 0);
+                        break;
+                    }
+                    case ICO_D179_DO_BENCH:
+                        ico_d179_begin(&p, a.step, "the model");
+                        if (ico_d179_steps(NULL)[a.step].kind == ICO_D179_K_CMP) {
+                            p.takes[a.step] = 40u;
+                        }
+                        (void)ico_d179_end(&p, a.step, ICO_D179_DONE, "ran", 0.0, 0);
+                        break;
+                    case ICO_D179_DO_LIVE_END:
+                        (void)ico_d179_end(&p, a.step, a.liveState, "held", 0.0, 0);
+                        break;
+                    case ICO_D179_DO_PART_END: {
+                        char words[ICO_D179_NOTE];
+                        (void)ico_d179_part_end(&p, words, sizeof(words));
+                        partEnd = 1;
+                        break;
+                    }
+                    default:
+                        break;
+                    }
+                }
+                (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
+                /* the bound is on the app's time on the screen (the director's
+                   clock: the background's time not counted) */
+                worst = d.active > worst ? d.active : worst;
+                if (!partEnd || d.active > bound) {
+                    CHECK(0, "game %d seed %u: start %d (part %d) did not end in %.0f s (%.0f s)",
+                          kind, seed, starts, st.group, bound / 1000.0, d.active / 1000.0);
+                    badStart = 1;
+                }
+                ended = p.finished;
+            }
+            if (!badStart) {
+                CHECK(ended && p.ends == 1, "game %d seed %u: the run did not end (%d starts)",
+                      kind, seed, starts);
+            }
+            if (kind == G_REAL) {
+                /* the game that answers: the steps ran, none closed by a bound */
+                int bench = 0, live = 0, closed = 0;
+                for (int i = 0; i < n; i++) {
+                    bench += t[i].kind == ICO_D179_K_BENCH && p.state[i] == ICO_D179_DONE;
+                    live += t[i].kind == ICO_D179_K_LIVE && p.state[i] == ICO_D179_DONE;
+                    closed += strstr(p.note[i], "no still screen") != NULL ||
+                              strstr(p.note[i], "first room was not reached") != NULL;
+                }
+                CHECK(bench >= 20 && live == nLive && closed == 0,
+                      "the answering game: %d bench steps, %d of %d live, %d closed by a bound",
+                      bench, live, nLive, closed);
+            }
+            printf("the director: game %d seed %u: %d starts, the longest %.0f s (bound %.0f s)\n",
+                   kind, seed, starts, worst / 1000.0, bound / 1000.0);
+        }
+    }
+}
+
 int main(void)
 {
     testTable();
@@ -1086,7 +1414,9 @@ int main(void)
     testPick();
     testJourney();
     testG4();
+    testCrumbRuns();
     testRunBound();
+    testDirector();
     testWhyReserve();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);

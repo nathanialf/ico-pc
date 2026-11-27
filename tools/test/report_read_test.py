@@ -406,12 +406,35 @@ def check_diag():
     return bad
 
 
+def check_bench_not_window():
+    """a bench line and a test build's line are their own lists alone: neither reaches the
+    window lines' parser (a lost `continue` once sent every bench line to it)"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    seen = []
+
+    class Counted(report_read.Log):
+        def _window(self, n, line, cur):
+            seen.append(line)
+            return super()._window(n, line, cur)
+
+    lg = Counted("ico-pc.log", "window: bench: frame 1 | baseline | compared 8, differing 0\n"
+                 "window: diag179: step occlusion: done: 7 pictures (21.0 s)\n"
+                 "window: video driver android\n")
+    bad = 0
+    if seen != ["window: video driver android"] or len(lg.bench) != 1 or len(lg.diag) != 1:
+        print("report_read_test: the window parser saw %r (bench %d, diag %d)" %
+              (seen, len(lg.bench), len(lg.diag)))
+        bad += 1
+    return bad
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
     bad = (check_hands() + check_split() + check_bench() + check_gap() + check_live() +
-           check_diag())
+           check_diag() + check_bench_not_window())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

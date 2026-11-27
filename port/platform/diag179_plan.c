@@ -107,11 +107,21 @@ static const IcoD179Step k_steps[] = {
      "every corner read: the same picture each time, and against the part before"},
     {"ab_onepass_full", ICO_D179_G2B, ICO_D179_K_BENCH, ICO_D179_SW_AB_ONEPASS, 1, 1,
      "see-through surfaces in one pass, the whole form (the old wrong pictures' form)"},
+    /* G4: v0.11.16's first start on this phone, exactly: the speed-ups' start-up
+       tests (the twins' replay 28 among them) with the compaction drawn; first
+       without the breadcrumbs (the true timing), again with them from the first
+       pass after a loss (ico_d179_end).  Its companions are G2's start (the
+       twins, no compaction) and G3's (the compaction, no twins).  Before G3,
+       its reopens kept (ico_d179_start) */
+    {"g4_start", ICO_D179_G4, ICO_D179_K_START, 0, 0, 1,
+     "starting as the version that closed: the speed-ups' tests with the compaction on"},
     /* G3: the index compaction, last */
     {"g3_start", ICO_D179_G3, ICO_D179_K_START, 0, 0, 1,
      "starting with the index compaction's own start-up test"},
     {"base_self4", ICO_D179_G3, ICO_D179_K_BENCH, ICO_D179_SW_NONE, 1, 1,
-     "the compaction's memory layout, the compaction itself off"},
+     "the compaction's memory layout, its gate shut (no list made, none drawn)"},
+    {"c_none", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_NONE, 1, 1,
+     "compaction: its lists made, no draw drawn from them"},
     {"c_one", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ONE, 1, 1,
      "compaction: one draw a picture, the shape that passed before"},
     {"c_aligned", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALIGNED, 1, 1,
@@ -133,12 +143,6 @@ static const IcoD179Step k_steps[] = {
     {"c_half4", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
     {"c_half5", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
     {"c_half6", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
-    /* G4: v0.11.16's first start on this phone, exactly: the speed-ups' start-up
-       tests (the twins' replay 28 among them) with the compaction drawn (the
-       breadcrumbs armed from the first pass); its companions are G2's start
-       (the twins, no compaction) and G3's (the compaction, no twins) */
-    {"g4_start", ICO_D179_G4, ICO_D179_K_START, 0, 0, 1,
-     "starting as the version that closed: the speed-ups' tests with the compaction on"},
 };
 
 #define N_STEPS ((int)(sizeof(k_steps) / sizeof(k_steps[0])))
@@ -464,6 +468,7 @@ void ico_d179_live_keep(IcoD179Progress *p, const IcoD179LiveRes *r)
 /* ---------------------------------------------------- the compaction */
 
 static int open_state(int s);
+static int g4_open(const IcoD179Progress *p);
 
 int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t firstValue, int list0,
                       uint32_t place)
@@ -494,7 +499,7 @@ int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t fi
     case ICO_D179_CMP_ALL:
         ok = 1;
         break;
-    default:
+    default: /* ICO_D179_CMP_NONE: planned, never drawn */
         ok = 0;
         break;
     }
@@ -528,6 +533,8 @@ const char *ico_d179_cmp_words(int kind)
         return "the draws placed in the second half of the picture's lists";
     case ICO_D179_CMP_ALL:
         return "every draw";
+    case ICO_D179_CMP_NONE:
+        return "no draw (the lists made and kept, none drawn from them)";
     default:
         return "no draw";
     }
@@ -573,7 +580,19 @@ static int cmp_next_inner(IcoD179Progress *p)
     const int one = ico_d179_step_index("c_one"), al = ico_d179_step_index("c_aligned"),
               un = ico_d179_step_index("c_unaligned"), all = ico_d179_step_index("c_all"),
               h0 = ico_d179_step_index("c_half1");
-    if (one < 0 || al < 0 || un < 0 || all < 0 || h0 < 0) {
+    const int none = ico_d179_step_index("c_none");
+    if (one < 0 || al < 0 || un < 0 || all < 0 || h0 < 0 || none < 0) {
+        return -1;
+    }
+    /* first the plan and its keep stage alone (every call planned, no draw
+       from the lists): a loss there is not the compacted draws' */
+    if (open_state(p->state[none])) {
+        return none;
+    }
+    if (p->state[none] == ICO_D179_LOST) {
+        cmp_close(p, none + 1,
+                  "not run: the compaction's lists made with no draw from them already lost the "
+                  "device");
         return -1;
     }
     if (open_state(p->state[one])) {
@@ -677,9 +696,9 @@ int ico_d179_cmp_next(IcoD179Progress *p)
     const int r = cmp_next_inner(p);
     if (r < 0) {
         /* the bisection is over: no sub-step is left to do */
-        const int one = ico_d179_step_index("c_one");
-        if (one >= 0) {
-            cmp_close(p, one, "not run: the bisection did not need it");
+        const int none = ico_d179_step_index("c_none");
+        if (none >= 0) {
+            cmp_close(p, none, "not run: the bisection did not need it");
         }
     }
     return r;
@@ -687,7 +706,7 @@ int ico_d179_cmp_next(IcoD179Progress *p)
 
 int ico_d179_cmp_answer(const IcoD179Progress *p, char *out, size_t cap)
 {
-    const int all = ico_d179_step_index("c_all"), one = ico_d179_step_index("c_one");
+    const int all = ico_d179_step_index("c_all"), one = ico_d179_step_index("c_none");
     int last = -1, ran = 0;
     for (int i = one; i >= 0 && i < N_STEPS; i++) {
         if (k_steps[i].kind != ICO_D179_K_CMP) {
@@ -731,7 +750,12 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "diag179 1 %s\n", p->build);
     put(out, cap, &at, "starts %d\nasked %d\nfinished %d\nskipped %d\nused %.0f\n", p->starts,
         p->asked, p->finished, p->skipped, p->usedMs);
-    put(out, cap, &at, "why %.0f\nends %d\n", p->whyMs, p->ends);
+    put(out, cap, &at, "why %.0f\nends %d\nprep %.0f\n", p->whyMs, p->ends, p->prepMs);
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (p->armed[i]) {
+            put(out, cap, &at, "armed %s\n", k_steps[i].id);
+        }
+    }
     put(out, cap, &at, "inflight %s %d|%s\n",
         p->inflight >= 0 && p->inflight < N_STEPS ? k_steps[p->inflight].id : "-", p->background,
         p->inflightWhat);
@@ -832,6 +856,13 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->whyMs = d;
         } else if (sscanf(line, "ends %d", &a) == 1) {
             p->ends = a;
+        } else if (sscanf(line, "prep %lf", &d) == 1) {
+            p->prepMs = d;
+        } else if (sscanf(line, "armed %63s", id) == 1) {
+            const int i = ico_d179_step_index(id);
+            if (i >= 0) {
+                p->armed[i] = 1;
+            }
         } else if (bar && sscanf(line, "inflight %63s %d", id, &a) == 2) {
             p->inflight = strcmp(id, "-") == 0 ? -1 : ico_d179_step_index(id);
             p->background = a != 0;
@@ -965,14 +996,25 @@ int ico_d179_resume(IcoD179Progress *p)
                      "run again",
                      p->inflightWhat[0] ? p->inflightWhat : "nothing named");
         } else {
-            p->state[i] = ICO_D179_LOST;
             lost++;
             snprintf(note, sizeof(note),
                      "the app ended during it (the device was lost, the "
                      "graphics chip hung or the app was closed): %s",
                      i == p->inflight && p->inflightWhat[0] ? p->inflightWhat : "nothing named");
+            /* a note the step wrote itself is kept first (a breadcrumbs'
+               run's note is its first run's loss: the end rule joins them) */
+            char both[ICO_D179_NOTE * 4];
+            if (p->note[i][0] != '\0' && !p->armed[i]) {
+                snprintf(both, sizeof(both), "%s; %s", p->note[i], note);
+            } else {
+                snprintf(both, sizeof(both), "%s", note);
+            }
+            const int inflight = p->inflight;
+            (void)ico_d179_end(p, i, ICO_D179_LOST, both, 0.0, 0);
+            p->inflight = inflight;
+            continue;
         }
-        /* a note the step wrote itself (the breadcrumbs) is kept first */
+        /* a note the step wrote itself is kept first */
         if (p->note[i][0] == '\0') {
             clean(p->note[i], sizeof(p->note[i]), note);
         } else {
@@ -1059,6 +1101,21 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
     if (out->group >= 0 && ico_d179_start_settle(p, out->group) > 0) {
         out->group = ico_d179_group_now(p);
     }
+    if (out->group >= 0 && out->group < ICO_D179_G4 && g4_open(p) &&
+        ico_d179_reopens_after(p) < ICO_D179_G4_RESERVE) {
+        /* the reopens left are G4's (the one start that lost the device in
+           v0.11.16, and its run with the breadcrumbs): the parts before it
+           end here */
+        for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+            if (k_steps[i].group < ICO_D179_G4 && open_state(p->state[i])) {
+                p->state[i] = ICO_D179_SKIPPED;
+                clean(p->note[i], sizeof(p->note[i]),
+                      "not run: the reopens left are kept for the start of the version that "
+                      "closed (part 4)");
+            }
+        }
+        out->group = ico_d179_group_now(p);
+    }
     if (out->group < 0) {
         ico_d179_finish(p); /* nothing left: this start is the end screen's */
     }
@@ -1071,7 +1128,7 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
     }
 }
 
-int ico_d179_group_env(int g, int lean, const char *kv[][2], int max)
+int ico_d179_group_env(int g, int lean, int armed, const char *kv[][2], int max)
 {
     int n = 0;
 #define KV(k, v)                                                                                   \
@@ -1102,9 +1159,10 @@ int ico_d179_group_env(int g, int lean, const char *kv[][2], int max)
     KV("ICO_RD_ONEPASS", !tests ? "0" : g == ICO_D179_G2B ? "full" : "plain");
     KV("ICO_RD_VU_FLAT0", g == ICO_D179_G2B ? "0" : NULL);
     /* G4: the compaction drawn from the start (as the release did, the
-       test build's gate open) and the breadcrumbs armed from the first pass */
+       test build's gate open); the breadcrumbs armed from the first pass in
+       its run with them alone (armed: ico_d179_group_armed) */
     KV("ICO_D179_CMP_START", g == ICO_D179_G4 ? "1" : NULL);
-    KV("ICO_D179_CRUMBS_START", g == ICO_D179_G4 ? "1" : NULL);
+    KV("ICO_D179_CRUMBS_START", g == ICO_D179_G4 && armed ? "1" : NULL);
 #undef KV
     return n;
 }
@@ -1138,11 +1196,65 @@ void ico_d179_inflight(IcoD179Progress *p, const char *what)
     clean(p->inflightWhat, sizeof(p->inflightWhat), what ? what : "");
 }
 
-void ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms,
-                  int measured)
+int ico_d179_reopens_after(const IcoD179Progress *p)
+{
+    const int left = ICO_D179_RESTARTS - (p->starts > 0 ? p->starts - 1 : 0);
+    return left > 0 ? left : 0;
+}
+
+/* G4's start still to run (or running): its reopens are kept */
+static int g4_open(const IcoD179Progress *p)
+{
+    const int st = ico_d179_group_start(ICO_D179_G4);
+    return st >= 0 && (open_state(p->state[st]) || p->state[st] == ICO_D179_RUNNING);
+}
+
+int ico_d179_crumb_rerun(const IcoD179Progress *p, int step)
+{
+    if (step < 0 || step >= N_STEPS || p->armed[step] || !k_steps[step].risky) {
+        return 0;
+    }
+    const IcoD179Step *s = &k_steps[step];
+    if (s->kind != ICO_D179_K_BENCH && !(s->kind == ICO_D179_K_START && s->group == ICO_D179_G4)) {
+        return 0; /* the compaction's sub-steps: the bisection's own losses (see the header) */
+    }
+    const int keep = s->group != ICO_D179_G4 && g4_open(p) ? ICO_D179_G4_RESERVE : 0;
+    return ico_d179_reopens_after(p) >= 1 + keep;
+}
+
+int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms, int measured)
 {
     if (step < 0 || step >= p->nSteps) {
-        return;
+        return state;
+    }
+    char joined[ICO_D179_NOTE * 4];
+    if (state == ICO_D179_LOST && ico_d179_crumb_rerun(p, step)) {
+        /* the first run, without the breadcrumbs (the true timing), lost
+           it: the next start runs it again with them, to name the pass */
+        snprintf(joined, sizeof(joined),
+                 "lost the device in the run without the breadcrumbs (the true timing): %s; run "
+                 "again with the breadcrumbs to name the pass (their waits change the timing)",
+                 note ? note : "");
+        note = joined;
+        state = ICO_D179_TODO;
+        p->armed[step] = 1;
+    } else if (p->armed[step] && state != ICO_D179_PAUSED && state != ICO_D179_TODO &&
+               state != ICO_D179_RUNNING) {
+        /* the run with the breadcrumbs: the answer stays the first run's loss */
+        snprintf(joined, sizeof(joined),
+                 "%s; the run with the breadcrumbs (a different timing): %s", p->note[step],
+                 state == ICO_D179_DONE   ? "ran clean (their waits hide what lost the device)"
+                 : state == ICO_D179_LOST ? (note && note[0] ? note : "lost the device again")
+                                          : (note && note[0] ? note : "not run"));
+        note = joined;
+        state = ICO_D179_LOST;
+    } else if (state == ICO_D179_LOST && k_steps[step].risky &&
+               k_steps[step].kind == ICO_D179_K_BENCH && !p->armed[step]) {
+        snprintf(joined, sizeof(joined),
+                 "%s (in the run without the breadcrumbs; no run with them: the reopens left are "
+                 "kept for the parts still to run)",
+                 note ? note : "");
+        note = joined;
     }
     p->state[step] = (uint8_t)state;
     p->ms[step] += (float)ms;
@@ -1157,6 +1269,7 @@ void ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, dou
         p->inflightWhat[0] = '\0';
         p->background = 0;
     }
+    return state;
 }
 
 void ico_d179_close_group(IcoD179Progress *p, int g, int state, const char *note)
@@ -1343,10 +1456,27 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
             ms += ICO_D179_JOURNEY_MS;
         }
     }
-    if (first) {
-        ms += ICO_D179_PREPARE_MS;
+    /* the graphics preparation of every start still to come (one a part
+       left after this one's): the last start's own, measured, else the
+       cold first start's figure (first: this start's is still to come) */
+    int parts = 0;
+    for (int g = 0; g < ICO_D179_GROUPS; g++) {
+        for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+            if (k_steps[i].group == g && open_state(p->state[i])) {
+                parts++;
+                break;
+            }
+        }
     }
+    const double each = p->prepMs > 0.0 ? p->prepMs : ICO_D179_PREPARE_MS;
+    ms += (parts > 1 ? parts - 1 : 0) * each + (first ? each : 0.0);
     return ms;
+}
+
+int ico_d179_group_armed(const IcoD179Progress *p, int g)
+{
+    const int st = ico_d179_group_start(g);
+    return st >= 0 && p->armed[st];
 }
 
 double ico_d179_why_left_ms(const IcoD179Progress *p)
@@ -1513,14 +1643,26 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
             return press(j, nowMs, J_START_GAP_MS, ICO_D179_PAD_START,
                          "the title's opening: START, its picture kept", words);
         }
-        if (layout == l->layoutLoadFiles || l->settingsOpen) {
-            /* the Continue screen (the cursor was on Continue) or the
-               port's Settings (the row under New Game): back, and the next
-               way to New Game */
+        if (layout == l->layoutTitleContinue || layout == l->layoutTitleNew) {
+            j->menuSeen = 1;
+        }
+        const int quit = l->layoutQuit >= 0 && layout == l->layoutQuit;
+        const int cont =
+            layout == l->layoutLoadFiles || layout == l->layoutMcFiles || layout == l->layoutLoad;
+        const int known = layout == l->layoutTitleContinue || layout == l->layoutTitleNew ||
+                          layout == l->layoutVibe ||
+                          (l->layoutNewGame >= 0 && layout == l->layoutNewGame);
+        if (quit || cont || l->settingsOpen || (j->menuSeen && !known)) {
+            /* the Continue path (the card check, its file lists, the load),
+               the port's Settings or its quit question, or a screen not
+               known at the title once the menu was seen: Back alone (a
+               confirm there could load a save or quit), and the next way to
+               New Game */
             const int w = press(j, nowMs, J_GAP_MS, l->padBack,
-                                layout == l->layoutLoadFiles
-                                    ? "the Continue screen: back to the menu, the next way"
-                                    : "the Settings menu: back to the title, the next way",
+                                quit              ? "the quit question: back"
+                                : cont            ? "the Continue path: back to the menu"
+                                : l->settingsOpen ? "the Settings menu: back to the title"
+                                                  : "a screen not known at the title: back",
                                 words);
             if (w) {
                 j->menuTry++;
@@ -1559,8 +1701,9 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
                          "the New Game screen: start (Normal, mirror off)", words);
         }
         /* the boot's signs and the logo (port/input/pad-boot.txt's screens
-           2-5): LEFT, confirm and START in turn, each of which advances the
-           sign that is up or does nothing there */
+           2-5), before the title menu was first seen: LEFT, confirm and
+           START in turn, each of which advances the sign that is up or does
+           nothing there */
         static const int k_boot[3] = {ICO_D179_PAD_LEFT, 0, ICO_D179_PAD_START};
         const int b = k_boot[j->bootTurn % 3];
         const int w = press(j, nowMs, J_START_GAP_MS, b ? b : l->padConfirm,
@@ -1589,6 +1732,420 @@ int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage
         }
     }
     return 0; /* the scenes play themselves (a press could end a cutscene) */
+}
+
+/* --------------------------------------------------------- the director */
+
+void ico_d179_dir_init(IcoD179Dir *d, int group)
+{
+    memset(d, 0, sizeof(*d));
+    d->group = group;
+    d->step = -1;
+    d->restAt = d->waitAt = -1.0;
+    d->lastNudge = -1e9;
+    d->lastStage = d->lastLayout = INT_MIN;
+    ico_d179_journey_init(&d->j);
+}
+
+static int dir_at_rest(const IcoD179Obs *o)
+{
+    const IcoD179Layouts *l = o->lay;
+    return (o->stage == l->stageTitle &&
+            (o->layout == l->layoutTitleContinue || o->layout == l->layoutTitleNew)) ||
+           o->layout == l->layoutPause;
+}
+
+/* the presses that bring the game to a still screen: at the title, towards
+   its menu (the journey's rules: never a confirm off the known screens);
+   elsewhere START to the pause, one every ICO_D179_PAUSE_GAP_MS */
+static int dir_rest_press(IcoD179Dir *d, const IcoD179Obs *o, const char **why)
+{
+    const IcoD179Layouts *l = o->lay;
+    if (o->stage == l->stageTitle) {
+        if (o->layout == l->layoutScene) {
+            return press(&d->j, d->active, J_START_GAP_MS, ICO_D179_PAD_START,
+                         "the title's opening: START to the menu", why);
+        }
+        if ((l->layoutNewGame >= 0 && o->layout == l->layoutNewGame) ||
+            o->layout == l->layoutVibe) {
+            return press(&d->j, d->active, J_GAP_MS, l->padBack,
+                         "the New Game path: back to the menu (no journey now)", why);
+        }
+        /* the journey's own rules for the rest (the boot signs before the
+           menu, Back on the Continue path and the unknown screens) */
+        const int w = ico_d179_journey_press(&d->j, l, o->stage, o->layout, o->opening[6],
+                                             ICO_D179_J_TITLE_KEPT, d->active, why);
+        return w == l->padConfirm &&
+                       (o->layout == l->layoutTitleContinue || o->layout == l->layoutTitleNew)
+                   ? 0 /* at the menu: nothing (the rest is reached) */
+                   : w;
+    }
+    if (o->layout == l->layoutPause || d->active - d->lastNudge < ICO_D179_PAUSE_GAP_MS) {
+        return 0;
+    }
+    d->lastNudge = d->active;
+    if (why) {
+        *why = "not still outside the title: START to the pause";
+    }
+    return ICO_D179_PAD_START;
+}
+
+/* 1 the screen held still (a step may run), 0 wait (a press in *a when
+   due), -1 the bound ran out (its reason in a->why) */
+static int dir_rest(IcoD179Dir *d, const IcoD179Obs *o, IcoD179Act *a)
+{
+    if (d->waitAt < 0.0) {
+        d->waitAt = d->active;
+    }
+    const double w = d->active - d->waitAt;
+    a->screen = ICO_D179_SCR_REST;
+    a->leftMs = ICO_D179_REST_MS - w;
+    if (dir_at_rest(o)) {
+        if (d->restAt < 0.0) {
+            d->restAt = d->active;
+        }
+        if (d->active - d->restAt >= ICO_D179_HOLD_MS) {
+            d->waitAt = -1.0;
+            return 1;
+        }
+    } else {
+        d->restAt = -1.0;
+        d->waited += d->dt; /* the part's time away from a still screen */
+    }
+    if (w > ICO_D179_REST_MS || d->waited > ICO_D179_REST_PART_MS) {
+        snprintf(a->why, sizeof(a->why),
+                 "not run: no still screen (the title menu or the pause) in %.0f s (this part's "
+                 "time away from one %.0f s in all): the game at stage %d, screen %d",
+                 w / 1000.0, d->waited / 1000.0, o->stage, o->layout);
+        d->waitAt = -1.0;
+        return -1;
+    }
+    if (!dir_at_rest(o) && d->active - d->layoutAt >= ICO_D179_STABLE_MS) {
+        const char *why = NULL;
+        const int word = dir_rest_press(d, o, &why);
+        if (word) {
+            a->kind = ICO_D179_DO_PRESS;
+            a->word = word;
+            snprintf(a->why, sizeof(a->why), "%s", why ? why : "");
+        }
+    }
+    return 0;
+}
+
+/* the part's steps still to do closed with the reason (the start step,
+   running, left to its own end) */
+static void dir_close_part(IcoD179Dir *d, IcoD179Progress *p, int kind, const char *why)
+{
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (k_steps[i].group == d->group && open_state(p->state[i]) &&
+            (kind < 0 || k_steps[i].kind == kind)) {
+            p->state[i] = ICO_D179_NA;
+            clean(p->note[i], sizeof(p->note[i]), why);
+        }
+    }
+}
+
+static int dir_journey(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, IcoD179Act *a)
+{
+    const IcoD179Layouts *l = o->lay;
+    const int room = o->opening[ICO_D179_PICK_STAGES - 1];
+    const double elapsed = d->active - d->modeAt;
+    int end = 0, state = ICO_D179_DONE;
+    if (o->stage == o->opening[1]) {
+        d->reached41 = 1;
+    }
+    /* the opening's order: a stage outside it, or one before the last seen,
+       is not this new game's (a save loaded, or past the first room) */
+    int place = -1;
+    for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
+        place = o->stage == o->opening[i] ? i : place;
+    }
+    if (o->stage != l->stageTitle && (place < 0 || place < d->openingAt)) {
+        snprintf(a->why, sizeof(a->why),
+                 "stopped: stage %d is not the new game's opening (a save loaded, or past the "
+                 "first room); %d pictures kept",
+                 o->stage, o->nFrames);
+        end = 1;
+        state = o->nFrames > 0 ? ICO_D179_DONE : ICO_D179_NA;
+    } else if (place > d->openingAt) {
+        d->openingAt = place;
+    }
+    if (!end && !d->play) {
+        const int paused = o->layout == l->layoutPause;
+        if (!d->reached41 && elapsed > ICO_D179_J41_MS) {
+            snprintf(a->why, sizeof(a->why),
+                     "did not reach the ride in (stage 41) in %.0f minutes (held at stage %d, "
+                     "screen %d): the steps run on the %d pictures kept from the title",
+                     ICO_D179_J41_MS / 60000.0, o->stage, o->layout, o->nFrames);
+            end = 1;
+            state = o->nFrames > 0 ? ICO_D179_DONE : ICO_D179_NA;
+        } else if (paused && (o->ready & ICO_D179_J_ROOM_KEPT)) {
+            snprintf(a->why, sizeof(a->why), "%d pictures kept", o->nFrames);
+            end = 1;
+        } else if (elapsed > ICO_D179_JOURNEY_MOST_MS) {
+            snprintf(a->why, sizeof(a->why),
+                     "%d pictures kept (the journey's time ran out before the first room's pause)",
+                     o->nFrames);
+            end = 1;
+            state = o->nFrames > 0 ? ICO_D179_DONE : ICO_D179_NA;
+        }
+    } else if (!end) {
+        if (o->stage == room && o->layout != l->layoutPause && o->roomPics >= ICO_D179_ROOM_PICS) {
+            snprintf(a->why, sizeof(a->why), "the first room reached");
+            end = 1;
+        } else if (elapsed > ICO_D179_JOURNEY_MOST_MS) {
+            snprintf(a->why, sizeof(a->why), "the first room not reached in the journey's time");
+            end = 1;
+            state = ICO_D179_NA;
+        }
+    }
+    if (end) {
+        if (d->tracked) {
+            (void)ico_d179_end(p, d->step, state, a->why, elapsed, 0);
+        }
+        a->kind = ICO_D179_DO_JOURNEY_END;
+        a->step = d->step;
+        a->changed = 1;
+        d->j.lastMs = -1e9; /* the play journey's clock ran ahead (its opening's wait) */
+        d->mode = 0;
+        d->step = -1;
+        d->waitAt = d->restAt = -1.0;
+        return a->kind;
+    }
+    a->screen = d->play ? ICO_D179_SCR_PLAY : ICO_D179_SCR_KEEP;
+    a->leftMs = ICO_D179_JOURNEY_MOST_MS - elapsed;
+    if (d->active - d->layoutAt < ICO_D179_STABLE_MS) {
+        return ICO_D179_DO_NONE; /* a press decided on a screen held still */
+    }
+    const char *why = NULL;
+    /* the play journey keeps nothing: the title's opening may move on at
+       once (its wait passed), the first room never paused */
+    const int w =
+        ico_d179_journey_press(&d->j, l, o->stage, o->layout, d->play ? INT_MIN : room,
+                               d->play ? ICO_D179_J_TITLE_KEPT : o->ready,
+                               d->play ? d->active + ICO_D179_J_OPENING_MS : d->active, &why);
+    if (w) {
+        a->kind = ICO_D179_DO_PRESS;
+        a->word = w;
+        snprintf(a->why, sizeof(a->why), "%s", why ? why : "");
+    }
+    return a->kind;
+}
+
+static int dir_live(IcoD179Dir *d, const IcoD179Obs *o, IcoD179Act *a)
+{
+    a->step = d->step;
+    a->screen = ICO_D179_SCR_LIVE;
+    if (o->background) {
+        a->kind = ICO_D179_DO_LIVE_END;
+        a->liveState = ICO_D179_PAUSED;
+        snprintf(a->why, sizeof(a->why), "the app left the screen: run again");
+        d->mode = 0;
+        d->step = -1;
+        return a->kind;
+    }
+    const double held = d->active - d->liveAt;
+    if (!d->liveMeasuring) {
+        a->leftMs = ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS - held;
+        if (held >= ICO_D179_LIVE_SETTLE_MS) {
+            d->liveMeasuring = 1;
+            d->liveAt = d->active;
+            a->kind = ICO_D179_DO_LIVE_MEASURE;
+        }
+        return a->kind;
+    }
+    a->leftMs = ICO_D179_LIVE_MS - held;
+    if (held >= ICO_D179_LIVE_MS) {
+        a->kind = ICO_D179_DO_LIVE_END;
+        a->liveState = ICO_D179_DONE;
+        d->mode = 0;
+        d->step = -1;
+        d->liveMeasuring = 0;
+    }
+    return a->kind;
+}
+
+int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, IcoD179Act *a)
+{
+    memset(a, 0, sizeof(*a));
+    a->step = -1;
+    /* the clocks: the app's time on the screen alone */
+    d->dt = 0.0;
+    if (d->haveLast) {
+        double dt = o->nowMs - d->last;
+        dt = dt < 0.0 ? 0.0 : dt > ICO_D179_TICK_MOST_MS ? ICO_D179_TICK_MOST_MS : dt;
+        d->dt = o->background ? 0.0 : dt;
+        d->active += d->dt;
+    }
+    d->last = o->nowMs;
+    d->haveLast = 1;
+    if (o->stage != d->lastStage || o->layout != d->lastLayout) {
+        d->lastStage = o->stage;
+        d->lastLayout = o->layout;
+        d->layoutAt = d->active;
+    }
+    if (p->finished) {
+        return ICO_D179_DO_NONE;
+    }
+    if (o->deviceGone) {
+        /* the loss's own path (the window's: the step lost, a restart or
+           the loss box) takes over: no step picked on a lost device */
+        snprintf(a->why, sizeof(a->why), "the graphics device is lost");
+        return ICO_D179_DO_NONE;
+    }
+    if (d->mode == 1) {
+        return dir_journey(d, p, o, a);
+    }
+    if (d->mode == 2) {
+        return dir_live(d, o, a);
+    }
+    if (o->background) {
+        return ICO_D179_DO_NONE; /* nothing begins while the app is away */
+    }
+    uint8_t was[ICO_D179_STEPS_MAX];
+    memcpy(was, p->state, sizeof(was));
+    const int step = ico_d179_step_pick(p, d->group);
+    a->changed = memcmp(was, p->state, sizeof(was)) != 0;
+    const int st0 = ico_d179_group_start(d->group);
+    const int startRunning = st0 >= 0 && p->state[st0] == ICO_D179_RUNNING;
+    if (step >= 0 && k_steps[step].kind == ICO_D179_K_CMP && o->cmpOff) {
+        snprintf(a->why, sizeof(a->why),
+                 "the compaction turned itself off in this start: the next sub-step in a new "
+                 "start");
+        a->kind = ICO_D179_DO_PART_END;
+        return a->kind;
+    }
+    if (step < 0) {
+        if (startRunning) {
+            /* a part whose only step is its start (G4): its start-up tests
+               are over once the game holds still (or the wait's bound) */
+            const int r = dir_rest(d, o, a);
+            if (r == 0) {
+                return a->kind;
+            }
+            a->kind = ICO_D179_DO_START_END;
+            return a->kind;
+        }
+        a->kind = ICO_D179_DO_PART_END;
+        return a->kind;
+    }
+    const IcoD179Step *st = &k_steps[step];
+    a->step = step;
+    if (st->kind == ICO_D179_K_JOURNEY) {
+        const int menuSeen = d->j.menuSeen;
+        ico_d179_journey_init(&d->j);
+        d->j.menuSeen = menuSeen;
+        d->mode = 1;
+        d->step = step;
+        d->play = o->nFrames > 0; /* the frames are kept already: play alone */
+        d->tracked = 1;
+        d->reached41 = 0;
+        d->openingAt = 0;
+        d->modeAt = d->active;
+        ico_d179_begin(p, step,
+                       d->play ? "the opening played again" : "the opening, played by itself");
+        a->kind = ICO_D179_DO_JOURNEY_BEGIN;
+        a->changed = 1;
+        return a->kind;
+    }
+    if (st->kind == ICO_D179_K_LIVE) {
+        const IcoD179Layouts *l = o->lay;
+        const int room = o->opening[ICO_D179_PICK_STAGES - 1];
+        if (o->stage == room && o->layout != l->layoutPause) {
+            d->mode = 2;
+            d->step = step;
+            d->liveMeasuring = 0;
+            d->liveAt = d->active;
+            d->waitAt = -1.0;
+            ico_d179_begin(p, step, ico_d179_live_words(st->sw));
+            a->kind = ICO_D179_DO_LIVE_BEGIN;
+            a->changed = 1;
+            return a->kind;
+        }
+        if (o->stage == l->stageTitle && d->journey2Tries < ICO_D179_JOURNEY2_TRIES &&
+            o->layout != l->layoutScene) {
+            /* the opening again (its step's state left as it is): at most
+               ICO_D179_JOURNEY2_TRIES plays a start */
+            const int j2 = ico_d179_step_index("journey2");
+            const int menuSeen = d->j.menuSeen;
+            ico_d179_journey_init(&d->j);
+            d->j.menuSeen = menuSeen;
+            d->journey2Tries++;
+            d->mode = 1;
+            d->step = j2 >= 0 ? j2 : step;
+            d->play = 1;
+            d->tracked = 0;
+            d->reached41 = 0;
+            d->openingAt = 0;
+            d->modeAt = d->active;
+            d->waitAt = -1.0;
+            a->kind = ICO_D179_DO_JOURNEY_BEGIN;
+            a->step = d->step;
+            return a->kind;
+        }
+        /* paused in the room, or elsewhere: START (to play, or to the
+           title's menu by the rest rules), bounded as a rest wait */
+        if (d->waitAt < 0.0) {
+            d->waitAt = d->active;
+        }
+        const double w = d->active - d->waitAt;
+        a->screen = ICO_D179_SCR_REST;
+        a->leftMs = ICO_D179_REST_MS - w;
+        d->waited += d->dt;
+        if (w > ICO_D179_REST_MS || d->waited > ICO_D179_REST_PART_MS ||
+            (o->stage == l->stageTitle && d->journey2Tries >= ICO_D179_JOURNEY2_TRIES)) {
+            snprintf(a->why, sizeof(a->why),
+                     "not run: the first room was not reached in play (stage %d, screen %d, after "
+                     "%d plays of the opening and %.0f s of waiting)",
+                     o->stage, o->layout, d->journey2Tries, w / 1000.0);
+            d->waitAt = -1.0;
+            dir_close_part(d, p, ICO_D179_K_LIVE, a->why);
+            a->kind = ICO_D179_DO_CLOSED;
+            a->changed = 1;
+            return a->kind;
+        }
+        if (d->active - d->layoutAt >= ICO_D179_STABLE_MS) {
+            const char *why = NULL;
+            int word = 0;
+            if (o->stage == room && o->layout == l->layoutPause) {
+                if (d->active - d->lastNudge >= ICO_D179_PAUSE_GAP_MS) {
+                    d->lastNudge = d->active;
+                    word = ICO_D179_PAD_START;
+                    why = "the first room's pause: START to play";
+                }
+            } else {
+                word = dir_rest_press(d, o, &why);
+            }
+            if (word) {
+                a->kind = ICO_D179_DO_PRESS;
+                a->word = word;
+                snprintf(a->why, sizeof(a->why), "%s", why ? why : "");
+            }
+        }
+        return a->kind;
+    }
+    if (st->kind == ICO_D179_K_BENCH || st->kind == ICO_D179_K_CMP) {
+        const int r = dir_rest(d, o, a);
+        if (r == 0) {
+            return a->kind;
+        }
+        if (r < 0) {
+            /* no still screen in the bound: the part's bench and compaction
+               steps left are not applicable, with the reason */
+            dir_close_part(d, p, ICO_D179_K_BENCH, a->why);
+            dir_close_part(d, p, ICO_D179_K_CMP, a->why);
+            a->kind = startRunning ? ICO_D179_DO_START_END : ICO_D179_DO_CLOSED;
+            a->changed = 1;
+            return a->kind;
+        }
+        a->kind = startRunning ? ICO_D179_DO_START_END : ICO_D179_DO_BENCH;
+        return a->kind;
+    }
+    (void)ico_d179_end(p, step, ICO_D179_NA, "not in this build", 0.0, 0);
+    snprintf(a->why, sizeof(a->why), "not in this build");
+    a->kind = ICO_D179_DO_CLOSED;
+    a->changed = 1;
+    return a->kind;
 }
 
 /* --------------------------------------------------------- the answers */
@@ -1719,13 +2276,17 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
        part before's on the same kept picture */
     for (int f = 0; f < p->nFrames; f++) {
         const IcoD179Frame *fr = &p->frame[f];
+        /* each part's against the nearest part before with a baseline (G4
+           has none: its start alone) */
+        int prev = ICO_D179_G1;
         for (int g = ICO_D179_G2; g < ICO_D179_GROUPS; g++) {
-            const uint64_t a = fr->baseHash[g - 1], b = fr->baseHash[g];
+            const uint64_t a = fr->baseHash[prev], b = fr->baseHash[g];
             if (a && b && a != b) {
                 put(out, cap, &at, "  %s: %s draws it otherwise than %s\n", frame_words(p, f),
-                    ico_d179_group_words(g), ico_d179_group_words(g - 1));
+                    ico_d179_group_words(g), ico_d179_group_words(prev));
                 any = 1;
             }
+            prev = b ? g : prev;
         }
     }
     if (!any) {

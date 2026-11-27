@@ -1315,11 +1315,14 @@ static bool oneWanted(void)
 
 #if ICO_DIAG179
 /* issue 179's test build's live phase (rd_bench_run.h rd_bench_live_one):
-   one picture at a time on (1) where the start could have it, off (0), the
-   start's own again (-1), with the threads drained; the ahead order stays
-   as the start decided it (held off where one at a time was on), so "off"
-   is the order the device had before one at a time */
+   one picture at a time on (1) where the start could have it (its fence
+   read works: the start's own check, oneNoSync / oneReadFailed), off (0),
+   the start's own again (-1), with the threads drained.  Off is the
+   release's own form without it: the ahead order the start held off for
+   one at a time alone (RD_AHEAD_OFF_ONE) is opened, so the verdict decides
+   it as it does in the release; a hold for any other reason stays */
 static int s_oneStart = -1; /* the start's own, while the test build holds another */
+static int s_aheadOffStart = -1;
 
 int rd_bench_live_one(int mode)
 {
@@ -1329,14 +1332,59 @@ int rd_bench_live_one(int mode)
     (void)rd_thread_drain();
     if (s_oneStart < 0) {
         s_oneStart = s_st.one ? 1 : 0;
+        s_aheadOffStart = __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE);
     }
-    const bool able = s_oneStart == 1 || oneWanted();
+    uint64_t probe = 0;
+    const bool readable = rhi_limits()->progressRead && rhi_submitted_finished(&probe) >= 0;
+    const bool able = s_oneStart == 1 || (oneWanted() && readable);
     const bool on = mode < 0 ? s_oneStart == 1 : (mode != 0 && able);
     __atomic_store_n(&s_st.one, on, __ATOMIC_RELEASE);
+    /* the ahead order: held off for one at a time while it is on, open
+       when it is off (where the start held it off for that alone) */
+    const int cur = __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE);
+    if (s_aheadOffStart == RD_AHEAD_OFF_ONE || s_aheadOffStart == RD_AHEAD_OFF_NONE) {
+        if (on && cur == RD_AHEAD_OFF_NONE) {
+            __atomic_store_n(&s_st.aheadOff, RD_AHEAD_OFF_ONE, __ATOMIC_RELEASE);
+            __atomic_store_n(&s_aheadLive, 0, __ATOMIC_RELEASE);
+        } else if (!on && cur == RD_AHEAD_OFF_ONE) {
+            __atomic_store_n(&s_st.aheadOff, RD_AHEAD_OFF_NONE, __ATOMIC_RELEASE);
+        }
+    }
     if (mode < 0) {
+        if (__atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE) == RD_AHEAD_OFF_NONE ||
+            __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE) == RD_AHEAD_OFF_ONE) {
+            __atomic_store_n(&s_st.aheadOff, s_aheadOffStart, __ATOMIC_RELEASE);
+        }
         s_oneStart = -1;
+        s_aheadOffStart = -1;
     }
     return on ? 1 : 0;
+}
+
+int rd_bench_live_ahead_open(void)
+{
+    if (s_st.th == NULL) {
+        return -1;
+    }
+    return __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE) == RD_AHEAD_OFF_NONE ? 1 : 0;
+}
+
+void rd_bench_live_ahead_words(char *out, size_t cap)
+{
+    if (s_st.th == NULL) {
+        snprintf(out, cap, "the ahead order: no submit thread");
+        return;
+    }
+    const int off = __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE);
+    const char *why = aheadWhyText(off);
+    snprintf(out, cap, "the ahead order: %s%s%s",
+             !s_st.gpuFirst ? "not wanted on this device (the GPU's end first is off)"
+             : off == RD_AHEAD_OFF_NONE
+                 ? (__atomic_load_n(&s_aheadLive, __ATOMIC_ACQUIRE) ? "submitting ahead"
+                                                                    : "open (its verdict decides)")
+                 : "held off: ",
+             s_st.gpuFirst && off != RD_AHEAD_OFF_NONE && why ? why : "",
+             s_st.gpuFirst && off != RD_AHEAD_OFF_NONE && !why ? "a reason not named" : "");
 }
 #endif
 

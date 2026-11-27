@@ -140,6 +140,9 @@ static uint32_t expected(const IcoD179CmpFilter *f, const uint32_t *fv, const ui
     if (f->kind == ICO_D179_CMP_ONE) {
         return kind > 0 ? 1u : 0u;
     }
+    if (f->kind == ICO_D179_CMP_NONE) {
+        return 0; /* every call planned, none drawn from its list */
+    }
     if (kind <= f->lo) {
         return 0;
     }
@@ -290,6 +293,8 @@ static int toolLive(const RdFrame *f, int n)
         return 1;
     }
     int on = 0, off = 0, toggles = 0, posted = 0, presented = 0, popped = 0;
+    int twoOpen = 0, twoHeld = 0, oneHeld = 0, oneOpen = 0, start = -2, back = -2;
+    start = rd_bench_live_ahead_open();
     const double t0 = rd__now_ms();
     for (int i = 0; i < n; i++) {
         if (i % 10 == 0) {
@@ -302,6 +307,13 @@ static int toolLive(const RdFrame *f, int n)
             if (got >= 0 && now != got) {
                 printf("diag179 tool: live: asked %d, given %d, in force %d\n", want, got, now);
             }
+            /* the ahead order: open in the two-at-a-time form (the
+               release's own, its verdict deciding), held with one at a time */
+            const int open = rd_bench_live_ahead_open();
+            twoOpen += now == 0 && open == 1;
+            twoHeld += now == 0 && open == 0;
+            oneHeld += now == 1 && open == 0;
+            oneOpen += now == 1 && open == 1;
         }
         if (!rd_bench_post(&b)) {
             break;
@@ -315,6 +327,15 @@ static int toolLive(const RdFrame *f, int n)
     }
     rd_bench_settle();
     (void)rd_bench_live_one(-1);
+    back = rd_bench_live_ahead_open();
+    {
+        char words[200];
+        rd_bench_live_ahead_words(words, sizeof(words));
+        printf("diag179 tool: live: the ahead order: open at %d of the two-at-a-time toggles "
+               "(held at %d), held at %d of the one-at-a-time toggles (open at %d); at the start "
+               "%d, after %d (the start's own again); %s\n",
+               twoOpen, twoHeld, oneHeld, oneOpen, start, back, words);
+    }
     RdPerfRecord r;
     while (rd_perf_pop(&r)) {
         popped++;
@@ -562,8 +583,10 @@ static int toolSeq(const RdFrame *f, const char *dir)
             _exit(9);
         }
         const int differ = s_plant && strcmp(s_plant, "differ") == 0;
-        const int armed =
-            st->risky || (s_plant && strcmp(s_plant, "loss") == 0) ? rhi_vk_crumb_arm(1) : 0;
+        /* the breadcrumbs in a risky step's run with them alone (its first
+           run without them: diag179_plan.h ico_d179_crumb_rerun) */
+        const int armedRun = st->risky && st->kind == ICO_D179_K_BENCH && s_p.armed[step];
+        const int armed = armedRun ? rhi_vk_crumb_arm(1) : 0;
         s_takes = 0;
         /* the why's reserve, as the window gives it */
         const double whyLeft = ico_d179_why_left_ms(&s_p);
@@ -583,7 +606,13 @@ static int toolSeq(const RdFrame *f, const char *dir)
         }
         if (stop == RD_BENCH_LOST) {
             char cw[ICO_D179_NOTE * 2], note[ICO_D179_NOTE * 3];
-            rd_bench_d179_crumbs(cw, sizeof(cw));
+            if (armed > 0) {
+                rd_bench_d179_crumbs(cw, sizeof(cw));
+            } else {
+                snprintf(cw, sizeof(cw), "no breadcrumb (%s)",
+                         st->risky ? "the run without them: the true timing"
+                                   : "a step not thought risky");
+            }
             snprintf(note, sizeof(note), "lost the device on picture 1 of 1; %s", cw);
             ico_d179_end(&s_p, step, ICO_D179_LOST, note, 0.0, 1);
             seqSave();
@@ -598,10 +627,13 @@ static int toolSeq(const RdFrame *f, const char *dir)
         int state = stop == RD_BENCH_FAILED ? ICO_D179_NA : ICO_D179_DONE;
         snprintf(note, sizeof(note), "%d pictures compared, %d differing (the host)",
                  s_sum.compared, s_sum.differing);
-        const int took = rd_bench_d179_took(differ                       ? ICO_D179_SW_WHY_FAKE
-                                            : st->kind == ICO_D179_K_CMP ? ICO_D179_SW_COMPACT
-                                                                         : st->sw,
-                                            &s_watched, s_takes);
+        const int none = st->kind == ICO_D179_K_CMP && flt.kind == ICO_D179_CMP_NONE;
+        const int took = none
+                             ? s_watched.inForce > 0
+                             : rd_bench_d179_took(differ ? ICO_D179_SW_WHY_FAKE
+                                                  : st->kind == ICO_D179_K_CMP ? ICO_D179_SW_COMPACT
+                                                                               : st->sw,
+                                                  &s_watched, s_takes);
         if (state == ICO_D179_DONE && st->sw != ICO_D179_SW_NONE && s_sum.variants > 1 &&
             took == 0) {
             state = ICO_D179_NA;
@@ -610,12 +642,12 @@ static int toolSeq(const RdFrame *f, const char *dir)
                      "subject changed something in %u (no numbers kept)",
                      s_watched.inForce, s_watched.polls, (unsigned)s_watched.used);
         }
-        ico_d179_end(&s_p, step, state, note, 1.0, 1);
-        if (s_sum.n > 0 && state == ICO_D179_DONE) {
+        const int kept = ico_d179_end(&s_p, step, state, note, 1.0, 1);
+        if (s_sum.n > 0 && state == ICO_D179_DONE && !armedRun) {
             ico_d179_result(&s_p, &s_sum.res); /* numbers only for a switch that took */
         }
         seqSave();
-        printf("diag179 seq: step %s: %s\n", st->id, note);
+        printf("diag179 seq: step %s: %s: %s\n", st->id, ico_d179_state_word(kept), s_p.note[step]);
     }
     rd_bench_frame_free(&b);
     /* the part's end, as the window's: the closes the bisection made and

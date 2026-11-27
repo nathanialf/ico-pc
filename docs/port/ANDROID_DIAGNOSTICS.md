@@ -1615,16 +1615,27 @@ on a screen with one file to attach. It is never a release.
   pictures and the progress file all go there), and `ico_fs_diag179_root` (host_fs.h, set first
   thing in `main_android.c`) refuses every other write, move, remove and folder through the
   port's file layer (said on stderr, counted). `ico_config_save` and the first run's settings
-  file write nothing; the Vulkan pipeline cache is read and never written, no other cache file
-  removed. The player's `config.toml`, saves, states and the game's own `logs/` stay byte for
-  byte (`diag179_fs`).
+  file write nothing. The Vulkan pipeline cache is a file of the build's own in `logs/diag179`
+  (`window_diag179_env` names it before the device): the first start seeds it from the game's
+  cache file (read only), each later start is warm from the one before, and a start that ended
+  inside a part's start drops it (as the release drops its cache after a driver crash while it
+  built a pipeline, `diag_host.c` `driver_crash_plan`; after a device loss the release keeps its
+  cache and writes no more of it, `vk_pipeline.c` `vkr_cache_write`, so a file a loss leaves is
+  the release's own case). The player's `config.toml`, saves, states, the game's pipeline cache
+  and the game's own `logs/` stay byte for byte (`diag179_fs`).
 - **Starting again by itself.** Between parts, and after a loss the process survives (the
   window's loss and hang handlers call `ico_gpu_driver_android_device_lost` first; this build
   marks the step in flight lost with its breadcrumbs, saves the progress and goes on from there),
   the app starts itself again: `DiagRestart.java` (in `android/app/src/diag179/java`, which
   Gradle adds for this variant alone) starts the launch intent in a new, cleared task and ends
-  the process. A process the system killed outright cannot restart itself: the player opens the
-  app again. Starts by hand or by itself count alike, at most 8.
+  the process (`Process.killProcess`, not `Runtime.exit`: no native exit handler runs while the
+  render thread may wait on the driver). A process the system killed outright cannot restart
+  itself: the player opens the app again. Starts by hand or by itself count alike, at most 8
+  after the first; a loss in the last start the test may make ends the run there, its answers
+  written and zipped before the loss box, and a start opened by hand past the cap shows the end
+  screen at once. Two of the starts are kept for part 4 while it has not run
+  (`ICO_D179_G4_RESERVE`): a part before it that would start without them is skipped, and part
+  4 runs.
 - **The parts.** The steps run in start groups, each a process start with its own start-time
   settings (`diag179_plan.h`): the first is the safe base, the configuration of the start that
   ran with every attempt off after a lost one (the loss ladder's first row: no vertex pre-pass,
@@ -1636,13 +1647,13 @@ on a screen with one file to attach. It is never a release.
   DATE set-ups' cost, the volumes' stencil-only entry and own pass, the shadow box, the glow's
   paste entry and the lamps' sample count and size, the AURA_WORK clear cut, the crack fill, the
   present from SCENE and the three pass cuts (each the other way, `rd__pass_cut_force`), and
-  last, with the breadcrumbs on, the barrier scopes narrow (the form of the first loss on this
-  phone; the uploads' order follows the scopes). (2) The vertex pre-pass by the compute record,
+  last the barrier scopes narrow (the form of the first loss on this phone; the uploads' order
+  follows the scopes). (2) The vertex pre-pass by the compute record,
   the speed-ups' own start-up tests run but none drawn in play: its start (a step: a loss in it
   is found at the next start, and that part then runs lean, without the tests), the baseline,
   and each of the in-play judge's subjects at its on arm alone (`rd__ab_bench_force`: the
-  zero-area cull, the twins' two classes, the fast pixel build, the one-pass blend's small form),
-  each with the breadcrumbs. (3) Every corner read and the one-pass blend's whole form: the
+  zero-area cull, the twins' two classes, the fast pixel build, the one-pass blend's small form).
+  (3) Every corner read and the one-pass blend's whole form: the
   baseline (its pictures against part 2's, the flat outputs' answer) and the whole form's step.
   The vertex stores are not offered on this GPU, MSAA is a setting that makes the targets anew
   and is not switched, and every other attempt-ledger row is named with why it is not run here
@@ -1651,8 +1662,10 @@ on a screen with one file to attach. It is never a release.
   steps the opening is played again to the first room (nothing kept, never paused), and the room
   is held under each configuration in turn, 2 s to settle and 15 s measured, in two rounds:
   Frame rate Original with one picture on the graphics chip at a time (the Arm row's order),
-  Original with two (one at a time off at run time, `rd_bench_live_one`; the ahead order stays as
-  the start had it), uncapped (pictures in between) with one and with two, and Original with one
+  Original with two (the release's own form: one at a time off at run time and the ahead order
+  that the start held off for one at a time alone opened, so its verdict decides it as in the
+  release, `rd_bench_live_one`; each line says the ahead order's state, `rd_bench_live_ahead_words`),
+  uncapped (pictures in between) with one and with two, and Original with one
   at the other resolution step (1x or the window's size: the vertex against the pixel cost). The
   settings change in memory alone (`ico_video_set`, never `ico_video_save`) and are put back
   after the last. Each configuration's line (`window: diag179: live: <id>: ... ends: ...`)
@@ -1660,8 +1673,16 @@ on a screen with one file to attach. It is never a release.
   over 1.5 times the median), the GPU's time and the gap in numbers of the pictures still
   followed (`rd_overlap_now`); the 10 s rate, evenness and gap lines between its begin and end
   lines are its own. A start after a loss reaches the room again by the opening before going
-  on.
-- **The index compaction, last.** (4) Its own part: the Mali-G52's form tried by its own start-up
+  on, at most twice a start; past that, or a room not reached in the wait's bound, the live
+  steps left are not applicable with the reason.
+- **The start that closed the app.** (4) One start as the release that lost the device on this
+  phone began: the speed-ups' start-up tests (the twins' among them) with the index compaction
+  drawn from the first picture (`ICO_D179_CMP_START=1`, the gate open with every draw taken).
+  Its two companions are part (2)'s start (the tests, no compaction) and part (5)'s (the
+  compaction, no tests), so a loss here alone says the two together are needed. It runs before
+  the bisection, its starts kept (above): it is the one start that lost the device in the
+  release before this build.
+- **The index compaction, last.** (5) Its own part: the Mali-G52's form tried by its own start-up
   test (`ICO_RD_VU_COMPACT_ARM=form`; no speed-up's start-up test in that start, since the loss
   that closed the app was in the twins' test with the compaction), then never drawn in play (a
   gate in `rd_vu_compact.c`), only in the steps, each a filter on the replay's planned draws
@@ -1669,7 +1690,9 @@ on a screen with one file to attach. It is never a release.
   places and the keep stage's work are the full compaction's in every sub-step, and a draw the
   filter leaves out only reads its own list, `rd__vu_compact_find`; the value it reads is the
   drawn list's smallest, the call's `lo + raise`, never the source's first index, which is a
-  kick times 4 plus a corner and so always a multiple of 4): the baseline with its memory layout; one draw a picture starting at a multiple
+  kick times 4 plus a corner and so always a multiple of 4): the baseline with its memory layout
+  (the gate shut); the lists made and kept with no draw from them (`c_none`: a loss there is
+  the plan's work alone, not the compacted draws'); one draw a picture starting at a multiple
   of 4 (the only shape that ran clean on the phone); the draws whose smallest drawn index value is a
   multiple of 4, then the others (a smallest value off the multiple of 4 is the shape suspected, ROOT179's S1);
   when both ran clean, list 0's draws and the others, the draws in the first and the second half of the picture's
@@ -1680,19 +1703,22 @@ on a screen with one file to attach. It is never a release.
   unwritten turns the compaction off for the start (its own health check): the sub-step counts
   as lost and the next one needs a new start. The answer names the narrowest sub-step that lost
   the device: its kind of draws, their ordinals, their meshes and the breadcrumbs' pass.
-- **The start that closed the app, last of all.** (5) One start as the release that lost the
-  device on this phone began: the speed-ups' start-up tests (the twins' among them) with the
-  index compaction drawn from the first picture (`ICO_D179_CMP_START=1`, the gate open with
-  every draw taken) and the breadcrumbs armed from the device's first pass
-  (`ICO_D179_CRUMBS_START=1`, `vk_crumb.c`). Its two companions are part (2)'s start (the
-  tests, no compaction) and part (4)'s (the compaction, no tests), so a loss here alone says the
-  two together are needed.
-- **The breadcrumbs.** The Mali-G52 offers no checkpoint extension. In a risky step the Vulkan
-  backend writes the renderer's pass ring marker into a host-visible word on the GPU itself at
-  each pass's begin and end (`vk_crumb.c`, a fill after an all-commands barrier, outside the
-  pass); after a loss the words name the last pass the GPU began and the last it finished, from
-  the pass ring, in the step's note before the app ends. Play and the safe steps record nothing
-  new.
+- **The breadcrumbs.** The Mali-G52 offers no checkpoint extension. The Vulkan backend can
+  write the renderer's pass ring marker into a host-visible word on the GPU itself at each
+  pass's begin and end (`vk_crumb.c`, a fill after an all-commands barrier, outside the pass);
+  after a loss the words name the last pass the GPU began and the last it finished, from the
+  pass ring, in the step's note before the app ends.
+- **The breadcrumbs' two runs.** Their barrier orders every later copy after all the GPU's work
+  before it, so a race between passes or with the uploads (the narrow scopes' whole question)
+  cannot happen with them on, and their costs are not the step's. So a risky bench step and part
+  4's start run first without them (the true timing; a loss is then named by the step and the
+  picture alone, and the costs kept are that run's); a loss there sets the step to run again
+  at the next start with them (`ico_d179_end`, `ico_d179_crumb_rerun`; the start's breadcrumbs
+  from the first pass, `ICO_D179_CRUMBS_START=1`), to name the pass, said to be a different
+  timing. The step stays lost (the first run's answer); its note holds both runs, "ran clean"
+  saying their waits hide the cause. A second run is made only while a start is left for it
+  (part 4's kept). The compaction's sub-steps run without them alone: the bisection names the
+  draws, part 4's run the pass.
 - **The journey.** The build presses the game's buttons itself (the pad script in memory,
   `ico_pad_script_parse`; no setting), following `port/input/pad-boot.txt`'s map of the boot:
   the boot's signs take LEFT, confirm and START in turn (each advances the sign that is up or
@@ -1702,8 +1728,14 @@ on a screen with one file to attach. It is never a release.
   cursor place is the disc's own data, so the build confirms where the cursor is, and on the
   Continue screen or the Settings menu goes back and tries Down, then Up; the title without
   saves (layout 13) and the vibration choice (layout 9) confirm; the New Game screen starts on
-  START; the scenes from stage 41 play themselves. Without stage 41 after 5 minutes the journey
-  ends and the steps run on the pictures kept from the title (the results say so). One frame is kept from each of the
+  START; the scenes from stage 41 play themselves. A press is decided from the screen alone,
+  held still 0.4 s first: confirm and START only on the title menu, the vibration choice, the
+  New Game screen, the title's opening and the boot signs before the menu was first seen; Back
+  on the Continue path (the card check, its file lists, the load), the port's Settings and its
+  quit question, and any other screen at the title once the menu was seen, so no press can load
+  a save. A stage outside the opening's order (title, 41, 42, 43, 45, 40, 3) ends the journey
+  (a save loaded, or past the first room). Without stage 41 after 5 minutes, or after 10
+  minutes in all, the journey ends and the steps run on the pictures kept (the results say so). One frame is kept from each of the
   reporter's stages (the title's opening, the ride in, the boat, the two halls, the cage, the
   first room: `ico_d179_pick_picture`'s settle counts, the boat at its most triangles, the halls
   drawing the statue or a guard, every frame at least half its stage's most triangles), written
@@ -1719,13 +1751,28 @@ on a screen with one file to attach. It is never a release.
   itself.
 - **Time.** The measuring is bound to 15 minutes (`ICO_D179_BOUND_MS`): each bench step's time a
   frame is the bound left over the bench frames left, kept to 1.5-6 s; past the bound the bench
-  and live steps left are skipped. The graphics preparation of a first start, the journeys and
-  the reopens are outside it and shown apart in the estimate.
+  and live steps left are skipped. The graphics preparation of every start still to come (one a
+  part left: the last start's own, measured, else 4 minutes), the journeys and the why's
+  reserve are outside it and counted in the first screen's estimate.
+- **No wait without a bound.** What each pump does is decided by `ico_d179_dir_tick`
+  (`diag179_plan.h`, the director) from what the game shows; `window_diag179.c` only does it.
+  A step waits for a still screen (the title menu or the pause, held 2.5 s): at the title the
+  presses above lead to the menu, elsewhere START is pressed every 4 s to open the pause. One
+  wait is bound to 90 s and a part's time away from a still screen to 3 minutes; a bound that
+  runs out makes the part's bench and compaction steps left not applicable, with the stage and
+  screen it was held at, and the part ends. The clocks count the app's time on the screen alone.
+  `diag179_plan_test` models the pump under games that hold the menu, stick in play or on an
+  unknown screen, flicker, jump at random, go to the background, and answer the presses: every
+  start ends within the director's own bounds and every run ends.
 - **The screens.** Plain English: the first screen (what this is, how long, that the screen may
-  go black or the app close and opening it again goes on), the step line ("Step 14 of 51: ..."),
+  go black or the app close and opening it again goes on), the step line ("Step 14 of 58: ..."),
   the reopen ask, and the end: "Finished. Tap Share and attach the file to the issue", sharing
-  `logs/diag179-<date>.zip` (the answers, below). Two taps end the test at once. The
-  screen is kept on as in every build.
+  `logs/diag179-<date>.zip`: the answers, the progress, every start's log (each start keeps the
+  one before as `start-<n>.log`; the logs are never left out), every start's exit record and
+  system log before it, the newest loss and report captures, the bench's table, the
+  differences' pictures and last the kept pictures that differed, under 24 MB, the pictures
+  left out first. A tap skips the step on screen; two taps end the test at once. The screen is
+  kept on as in every build.
 - **The answers.** At the end `ico_d179_summary` writes `logs/diag179-results.txt` and the same
   lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the
   device and where (each lost step's note, the compaction's narrowest sub-step), (b) what changes

@@ -71,10 +71,19 @@ uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t 
                            uint32_t *takes, uint32_t *half);
 int rd_bench_cmp_gate(void);
 /* the live phase (port/render/rd_submit_thread.c): one picture on the GPU at
-   a time on (1, where the start could have it), off (0: the order before it),
-   the start's own again (-1), the render and submit threads drained first;
-   the order in force (1 one at a time, 0 not), -1 no submit thread */
+   a time on (1, where the start could have it: its fence read works), off
+   (0: the release's own order with it off, the next picture submitted
+   ahead where the start held that order off for one at a time alone, as
+   the release decides it from its verdict), the start's own again (-1),
+   the render and submit threads drained first; the order in force (1 one
+   at a time, 0 not), -1 no submit thread */
 int rd_bench_live_one(int mode);
+/* the ahead order's state now, in words ("submitted ahead: in force",
+   "held off: <why>", "not wanted on this device"): each live line's */
+void rd_bench_live_ahead_words(char *out, size_t cap);
+/* 1 when the ahead order may run now (not held off by anything but its
+   verdict), 0 not, -1 no submit thread (the tests' proof) */
+int rd_bench_live_ahead_open(void);
 
 /* a frame's numbers as the test build keeps them (step and frame its
    places in the run, frame < 0 not kept) and the breadcrumbs' words after a
