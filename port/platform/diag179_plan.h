@@ -28,8 +28,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* the reopens asked of the player at most (losses and new groups alike) */
+/* the starts by hand at most after the first (the player opening the app
+   again: a process the system ended outright, a restart that did not come) */
 #define ICO_D179_RESTARTS 8
+/* the starts the app makes itself at most (a part's end, a loss the process
+   survived): they cost the player nothing, so they have their own bound,
+   sized for a phone that loses the device at every risky step and survives
+   it (docs/port/ANDROID_DIAGNOSTICS.md, "The starts"): the part ends 4, the
+   losses G1 2 (scopes_narrow and its run with the breadcrumbs), G2 5 (each
+   judge's subject), G2b 1, G4 2 (its start and its run with them), G3 17
+   (base_self4 1; c_aligned and c_unaligned 2 each with their runs with
+   them; six halves, 2 each: the bisection's deepest path, c_none and
+   c_one clean); 31, and one more for a start the app asked that came by
+   hand.  A part's own start lost closes its risky steps (fewer).  The
+   bound test runs that path (diag179_plan_test testRunBound) */
+#define ICO_D179_SELF_RESTARTS 32
 /* the measuring's bound (the bench steps and the live phase; the journeys,
    the graphics preparation and the reopens are not in it) */
 #define ICO_D179_BOUND_MS (15.0 * 60.0 * 1000.0)
@@ -228,14 +241,19 @@ typedef struct IcoD179LiveRes {
 typedef struct IcoD179Progress {
     int started; /* a run exists (the file was read or made) */
     char build[64];
-    int starts;    /* process starts that ran a step */
-    int asked;     /* reopens asked (counted at the start after the ask) */
-    int finished;  /* the end screen reached */
-    int ends;      /* the run's end made (ico_d179_finish): exactly once */
-    int skipped;   /* the player's skip */
-    double usedMs; /* the measuring so far (the bound's) */
-    double whyMs;  /* of it, the why's steps' (their reserve's spent part) */
-    double prepMs; /* the last start's graphics preparation (ms, 0 not measured) */
+    int starts;                 /* process starts that ran a step */
+    int handStarts, selfStarts; /* of the starts after the first: by hand, by the app */
+    int restartAsked;           /* the app is starting itself again (the next start's own) */
+    int viaRide;                /* the menu could not start the new game: the parts that play
+                                   start in the ride in (ICO_START_STAGE) */
+    int menuFails;              /* the journeys whose menu did not start the new game */
+    int asked;                  /* reopens asked (counted at the start after the ask) */
+    int finished;               /* the end screen reached */
+    int ends;                   /* the run's end made (ico_d179_finish): exactly once */
+    int skipped;                /* the player's skip */
+    double usedMs;              /* the measuring so far (the bound's) */
+    double whyMs;               /* of it, the why's steps' (their reserve's spent part) */
+    double prepMs;              /* the last start's graphics preparation (ms, 0 not measured) */
     int nSteps;
     uint8_t state[ICO_D179_STEPS_MAX];
     /* the breadcrumbs' run: 1 the step runs (or ran) again with them after
@@ -309,7 +327,8 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out);
    play); G2B as G2 with every corner read and the one-pass blend's whole
    form; G3 as G2 without a speed-up's test, the compaction's Mali-G52
    form; lean: the speed-ups' tests off too */
-int ico_d179_group_env(int g, int lean, int armed, const char *kv[][2], int max);
+int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *startStage,
+                       const char *kv[][2], int max);
 /* the next step to run in group g (to do or paused), -1 none */
 int ico_d179_next(const IcoD179Progress *p, int g);
 /* a step begun: running, in flight what (written before the step) */
@@ -333,11 +352,16 @@ int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, doub
    alone (the bisection names the draws; G4's run names the pass).  The
    end returns the state kept (TODO for a run with them to come) */
 int ico_d179_crumb_rerun(const IcoD179Progress *p, int step);
-/* the starts left after this one under the cap */
+/* the starts by hand left after this one under the cap */
 int ico_d179_reopens_after(const IcoD179Progress *p);
-/* the starts kept for G4 (its start, its run with the breadcrumbs) while
-   it is still to run: a part before it does not start without them */
-#define ICO_D179_G4_RESERVE 2
+/* The starts by hand kept for what answers first (a loss that ends the
+   process outright needs one): G4's start (1 while it is to run) and G3's
+   least (1 to start it and 1 for each of c_none, c_one, c_aligned and
+   c_unaligned still to run), so with the hand starts alone, after G1's
+   base (always the first start's) G4 and those four answer before the
+   rest.  A part before G4 starts only with more than these left */
+int ico_d179_hand_reserve(const IcoD179Progress *p);
+#define ICO_D179_G4_RESERVE 1
 /* 1 when group g's start is the run with the breadcrumbs */
 int ico_d179_group_armed(const IcoD179Progress *p, int g);
 /* every step of group g still to do set to state with the note */
@@ -358,10 +382,13 @@ int ico_d179_step_pick(IcoD179Progress *p, int g);
    step ended, or the cap reached: the rest skipped; finished set).  The
    screen's words into out.  The caller writes the progress after it. */
 int ico_d179_part_end(IcoD179Progress *p, char *out, size_t cap);
-/* 1 while another start may be asked for or made by the app itself (the
-   starts after the first under ICO_D179_RESTARTS); a start past the cap
-   (by hand) ends the run at once (ico_d179_start) */
+/* 1 while the app may start itself again (its own bound,
+   ICO_D179_SELF_RESTARTS); the caller sets restartAsked and writes the
+   file before it does.  A start past either bound ends the run at once
+   (ico_d179_start) */
 int ico_d179_may_restart(const IcoD179Progress *p);
+/* 1 while another start may be asked for at all (by the app or by hand) */
+int ico_d179_may_reopen(const IcoD179Progress *p);
 /* The run's one end: finished set and counted (ends), every open step left
    as it is.  Every way a run ends comes here (ico_d179_start with nothing
    left, ico_d179_part_end, ico_d179_skip_rest: the cap, the player's two
@@ -532,19 +559,35 @@ typedef struct IcoD179Layouts {
     int layoutQuit;                /* the port's quit question (ui_quit_screen_layout, -1 none) */
     int padConfirm, padBack;
     int settingsOpen; /* the port's Settings over the title now (ui_settings_covers_title) */
+    /* the title menu as the game has it now (read only, each pump): the
+       item under the cursor (-1 not known), whether the layout takes a press
+       (its fade over and the card check decided: 1, 0 not, -1 not known),
+       and the menu's own items (the region's rows) */
+    int menuItem, inputReady;
+    int itemContinue, itemNew;
 } IcoD179Layouts;
 
 typedef struct IcoD179Journey {
-    int phase;         /* ICO_D179_J_* */
-    double lastMs;     /* the last press's moment */
-    int menuTry;       /* the title menu's way to New Game: as it is, Down, Up, round again */
-    int moved;         /* this try's move pressed */
-    int bootTurn;      /* the boot signs' presses: LEFT, confirm, START in turn */
-    int pausedAsked;   /* START pressed in the first room */
-    double sceneSince; /* the title's opening seen since (after its frame was kept), -1 not */
-    int menuSeen;      /* the title menu was seen: from here a screen not known at the title
+    int phase;              /* ICO_D179_J_* */
+    double lastMs;          /* the last press's moment */
+    int menuTry;            /* the title menu's way to New Game: as it is, Down, Up, round again */
+    int moved;              /* this try's move pressed */
+    int bootTurn;           /* the boot signs' presses: LEFT, confirm, START in turn */
+    int pausedAsked;        /* START pressed in the first room */
+    double sceneSince;      /* the title's opening seen since (after its frame was kept), -1 not */
+    int menuSeen;           /* the title menu was seen: from here a screen not known at the title
                           gets Back alone (the card check, a file list: never a confirm) */
+    int menuMoves;          /* the cursor's moves pressed towards New Game this try */
+    int lastMove, lastItem; /* the last move pressed and the item it was pressed on */
+    int confirmNew;         /* confirm pressed on New Game: the next screen is checked */
+    int wrongConfirms;      /* confirms that led to the Continue path all the same */
+    int menuFailed;         /* the menu could not be brought to New Game (the moves or the wrong
+                          confirms used up): the journey's fallback (ICO_START_STAGE) */
 } IcoD179Journey;
+
+/* the moves towards New Game and the wrong confirms a journey tries */
+#define ICO_D179_J_MENU_MOVES 12
+#define ICO_D179_J_WRONG_CONFIRMS 3
 
 enum { ICO_D179_J_TITLE = 0, ICO_D179_J_PLAY, ICO_D179_J_ROOM, ICO_D179_J_PAUSED };
 
@@ -609,7 +652,12 @@ typedef struct IcoD179Obs {
     int background;                    /* the app is not on the screen */
     int cmpOff;                        /* the compaction turned itself off in this start */
     int deviceGone;                    /* the graphics device is lost (the loss path runs) */
+    int liveWantMore;                  /* a two-at-a-time configuration whose ahead order has
+                                          no verdict yet: held longer (at most
+                                          ICO_D179_LIVE_MORE_MS) */
 } IcoD179Obs;
+
+#define ICO_D179_LIVE_MORE_MS 15000.0
 
 /* what to do */
 enum {
@@ -631,7 +679,8 @@ enum {
     ICO_D179_SCR_KEEP, /* the opening played, frames kept */
     ICO_D179_SCR_PLAY, /* the opening played again to the first room */
     ICO_D179_SCR_REST, /* waiting for a still screen */
-    ICO_D179_SCR_LIVE  /* a live configuration held */
+    ICO_D179_SCR_LIVE, /* a live configuration held */
+    ICO_D179_SCR_LOST  /* the graphics device is lost: close the app and open it again */
 };
 
 typedef struct IcoD179Act {

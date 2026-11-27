@@ -30,6 +30,7 @@
 #include "host_fs.h"
 #include "rd.h"
 #include "rd_bench_run.h"
+#include "ui_mouse.h"      /* ui_mouse_d179_menu: the title menu's cursor, read only */
 #include "settings.h"      /* ui_new_game_screen_layout */
 #include "video_options.h" /* the live phase's settings, in memory */
 #include "window_bench.h"
@@ -219,12 +220,16 @@ static int self_restart(const char *why)
         }
         return 0;
     }
+    s_p.restartAsked = 1; /* the next start counts on the app's own bound */
     save();
-    fprintf(stderr, "window: diag179: starting again by itself (%s), start %d of at most %d\n", why,
-            s_p.starts + 1, ICO_D179_RESTARTS + 1);
+    fprintf(stderr,
+            "window: diag179: starting again by itself (%s): %d of at most %d such starts so far\n",
+            why, s_p.selfStarts, ICO_D179_SELF_RESTARTS);
     ico_host_log_flush();
     if (ico_android_diag_restart(no, sizeof(no)) != 0) {
         fprintf(stderr, "window: diag179: could not start again by itself: %s\n", no);
+        s_p.restartAsked = 0; /* the next start is by hand */
+        save();
         return 0;
     }
     /* the process ends from the Java side moments later */
@@ -232,6 +237,8 @@ static int self_restart(const char *why)
         SDL_Delay(100);
     }
     fprintf(stderr, "window: diag179: the restart did not come: open the app again by hand\n");
+    s_p.restartAsked = 0;
+    save();
     return 0;
 }
 
@@ -362,7 +369,9 @@ void window_diag179_env(void)
     }
     /* the part's start-time settings (diag179_plan.c ico_d179_group_env) */
     const char *kv[16][2];
-    const int n = ico_d179_group_env(s_group, s_lean, ico_d179_group_armed(&s_p, s_group), kv, 16);
+    char ride[16];
+    snprintf(ride, sizeof(ride), "%d", ico_region_stage(41)); /* the ride in, this disc's */
+    const int n = ico_d179_group_env(&s_p, s_group, s_lean, ride, kv, 16);
     for (int i = 0; i < n; i++) {
         if (kv[i][1] != NULL) {
             env_set(kv[i][0], kv[i][1]);
@@ -499,7 +508,10 @@ void window_diag179_start(void)
     s_lay.layoutPause = r->layout_pause;
     s_lay.layoutMcFiles = r->layout_mc_files;
     s_lay.layoutLoad = r->layout_load;
-    s_lay.layoutQuit = -1;    /* read each pump, as the New Game screen's */
+    s_lay.layoutQuit = -1; /* read each pump, as the New Game screen's */
+    s_lay.itemContinue = r->row_title_continue;
+    s_lay.itemNew = r->row_title_new;
+    s_lay.menuItem = s_lay.inputReady = -1;
     s_lay.layoutNewGame = -1; /* read each pump: the screen's layout once built */
     s_lay.padConfirm = r->pad_confirm;
     s_lay.padBack = r->pad_back;
@@ -640,7 +652,8 @@ static int journey_wanted(void)
 
 /* the live phase's configuration being measured (-1 none) and its sums */
 static int s_liveStep = -1, s_liveMeasuring;
-static char s_liveExtra[64]; /* the configuration's words (the resolution's) */
+static char s_liveExtra[64];  /* the configuration's words (the resolution's) */
+static uint64_t s_liveAhead0; /* the jobs submitted ahead before the configuration */
 static IcoD179Live s_live;
 static uint32_t s_roomPics; /* pictures in the first room this start */
 
@@ -881,7 +894,7 @@ static void run_bench_step(int step)
     s_inBench = 1;
     /* the breadcrumbs in a risky step's run with them alone (its first run
        without them: their barriers would hide a race; diag179_plan.h) */
-    const int armedRun = st->risky && st->kind == ICO_D179_K_BENCH && s_p.armed[step];
+    const int armedRun = st->risky && s_p.armed[step]; /* a bench or compaction step */
     const int crumbs = armedRun ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
     s_nPend = 0;
@@ -1118,6 +1131,10 @@ static void layouts_now(void)
     s_lay.layoutNewGame = ui_new_game_screen_layout();
     s_lay.layoutQuit = ui_quit_screen_layout();
     s_lay.settingsOpen = ui_settings_covers_title();
+    /* the menu's cursor and whether a press is taken now, read from the
+       game's own state (as the pointer's layer reads it, ui_mouse.c): the
+       layout's fade over and its procs' item select on */
+    s_lay.inputReady = ui_mouse_d179_menu(&s_lay.menuItem);
 }
 
 static void say_step(const IcoD179Act *a)
@@ -1149,6 +1166,11 @@ static void say_step(const IcoD179Act *a)
                  a->leftMs > 0.0 ? a->leftMs / 1000.0 : 0.0);
         say(b1, b2, tap);
         break;
+    case ICO_D179_SCR_LOST:
+        say("The graphics stopped. That is an answer: it was written down.",
+            "Close the app and open it again: the test goes on.",
+            "(If a message box shows, close it first.)");
+        break;
     case ICO_D179_SCR_LIVE:
         snprintf(b1, sizeof(b1), "Step %d of %d: %s", place, total,
                  step >= 0 ? ico_d179_steps(NULL)[step].words : "");
@@ -1179,9 +1201,18 @@ static void live_end(int step, int state, const char *why)
         {
             /* the ahead order as it stood (the two-at-a-time form's proof) */
             char ahead[200];
+            uint64_t sub = 0;
             rd_bench_live_ahead_words(ahead, sizeof(ahead));
+            const int verdict = rd_bench_live_ahead_verdict(&sub);
             const size_t l = strlen(line);
-            snprintf(line + l, sizeof(line) - l, "; %s", ahead);
+            const int two = st->sw == ICO_D179_LIVE_ORIG_TWO || st->sw == ICO_D179_LIVE_FREE_TWO;
+            snprintf(line + l, sizeof(line) - l, "; %s; %llu pictures submitted ahead%s", ahead,
+                     (unsigned long long)(sub - s_liveAhead0),
+                     two && verdict == 0 ? " (its verdict did not come in the configuration's "
+                                           "time: the ahead form not measured)"
+                     : two && sub == s_liveAhead0 && verdict == 1
+                         ? " (its verdict kept it off on this phone)"
+                         : "");
         }
         (void)ico_d179_end(&s_p, step, ICO_D179_DONE, line,
                            ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS, 1);
@@ -1220,6 +1251,13 @@ static void director_pump(void)
     o.background = s_bgNow;
     o.cmpOff = rd_bench_cmp_state() == 1;
     o.deviceGone = s_deviceGone || rhi_device_lost();
+    /* a two-at-a-time configuration held longer while its ahead order has
+       no verdict (the director bounds it) */
+    if (s_liveStep >= 0) {
+        const int k = ico_d179_steps(NULL)[s_liveStep].sw;
+        o.liveWantMore = (k == ICO_D179_LIVE_ORIG_TWO || k == ICO_D179_LIVE_FREE_TWO) &&
+                         rd_bench_live_ahead_verdict(NULL) == 0;
+    }
     if (s_dr.mode == 1 && !s_dr.play) {
         pump_keep(); /* the keeping journey's frames */
         if (stage_no != s_journeyStage) {
@@ -1270,6 +1308,7 @@ static void director_pump(void)
         s_liveStep = a.step;
         s_liveMeasuring = 0;
         live_apply(st->sw, s_liveExtra, sizeof(s_liveExtra));
+        (void)rd_bench_live_ahead_verdict(&s_liveAhead0);
         char ahead[200];
         rd_bench_live_ahead_words(ahead, sizeof(ahead));
         fprintf(stderr, "window: diag179: live: %s: %s begins%s%s; %s\n", st->id,
