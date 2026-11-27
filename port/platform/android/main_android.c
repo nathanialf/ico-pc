@@ -18,6 +18,9 @@
 #if ICO_DIAG179
 #include <stdlib.h>         /* setenv */
 #include "window_diag179.h" /* window_diag179_fs_root */
+#include <ctype.h>
+#include <string.h>
+#include <sys/system_properties.h>
 #endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -61,10 +64,33 @@ int main(int argc, char *argv[])
     SDL_SetHint(SDL_HINT_APP_NAME, "ICO");
 #if ICO_DIAG179
     /* issue 179's test build (port/platform/window_diag179.h): robust access
-       in every start, as the safe base ran it, and so the window's robust
-       step after a loss writes nothing into the settings (it finds the
-       variable set); a [dev] gpu_robust the player wrote still rules */
-    setenv("ICO_GPU_ROBUST", "1", 0);
+       in every start on the reporter's GPU, an Arm Mali (the system's own
+       name of its graphics driver, ro.hardware.egl or ro.hardware.vulkan),
+       as the safe base ran it there, and so the window's robust step after a
+       loss writes nothing into the settings (it finds the variable set); on
+       any other GPU the release's own choice (robust access was never run
+       there: a dry run on another phone tests the run, not that); a [dev]
+       gpu_robust the player wrote still rules */
+    {
+        char egl[PROP_VALUE_MAX] = "", vk[PROP_VALUE_MAX] = "";
+        (void)__system_property_get("ro.hardware.egl", egl);
+        (void)__system_property_get("ro.hardware.vulkan", vk);
+        for (char *c = egl; *c; c++) {
+            *c = (char)tolower((unsigned char)*c);
+        }
+        for (char *c = vk; *c; c++) {
+            *c = (char)tolower((unsigned char)*c);
+        }
+        const int mali = strstr(egl, "mali") != NULL || strstr(vk, "mali") != NULL;
+        if (mali) {
+            setenv("ICO_GPU_ROBUST", "1", 0);
+        }
+        __android_log_print(ANDROID_LOG_INFO, ICO_ANDROID_LOG_TAG,
+                            "issue 179's test build: robust access %s (ro.hardware.egl \"%s\", "
+                            "ro.hardware.vulkan \"%s\")",
+                            mali ? "on (an Arm Mali)" : "as the release chooses (not a Mali)", egl,
+                            vk);
+    }
     /* and no file written outside its own logs folder, logs/diag179
        (host_config.c ico_host_logs_dir): the settings, saves, states, marks
        and the game's own logs left byte for byte (host_fs.h) */
