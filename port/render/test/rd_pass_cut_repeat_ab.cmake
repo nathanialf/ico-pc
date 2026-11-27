@@ -7,13 +7,14 @@
 # three times in one context (rd_replay_tool --repeat 3) at the phone's
 # setting (rd_pass_cut_ab.cmake's), every target written after the third
 # (--pass-dump, a target whose clear was skipped read back with its clear
-# drawn first), twice: every pass cut off, and the clear skip alone on.  Every
-# PNG of the second run must be the first's byte for byte, and the skip run's
-# last replay must skip a clear (the path ran: the stats line's clears
-# skipped >= 1 on at least one frame).  The skip run's lines say whether a
-# lazy clear from the replay before was met ("left undrawn by the replay
-# before"): printed, not required (a version that draws it at the replay's
-# start has no such line).  No device: SKIP (77).
+# drawn first), three times: every pass cut off (off), the clear skip alone
+# on with its lazy clear drawn at the replay's start (skip, the product), and
+# the same with the lazy clear pended before the replay's first touch (due,
+# ICO_RD_CLEAR_DUE=1, the tests' switch).  Every PNG of skip and due must be
+# off's byte for byte; the path ran: the last replays of skip and of due each
+# skip a clear over the frames (the stats line's clears skipped), and due
+# meets a lazy clear from the replay before ("left undrawn by the replay
+# before") on at least one frame.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write>
@@ -42,21 +43,26 @@ set(env ICO_RD_VU_PREPASS=0 ICO_RD_FOG_PATH=local ICO_RD_DATE_PATH=stencil ICO_R
 set(cutRe "clear skip (on|off): ([0-9]+) clears skipped")
 set(failures 0)
 set(compared 0)
-set(skippedAll 0)
+set(skippedskipAll 0)
+set(skippeddueAll 0)
 set(met 0)
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
   set(skippedFrame FALSE)
-  foreach(run IN ITEMS off skip)
+  foreach(run IN ITEMS off skip due)
     set(dir "${OUT}/${index}-${run}")
     file(REMOVE_RECURSE "${dir}")
     file(MAKE_DIRECTORY "${dir}")
-    set(skip 0)
-    if(run STREQUAL "skip")
-      set(skip 1)
+    set(skip 1)
+    set(due 0)
+    if(run STREQUAL "off")
+      set(skip 0)
+    elseif(run STREQUAL "due")
+      set(due 1)
     endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ICO_RD_CLEAR_SKIP=${skip}
+                            ICO_RD_CLEAR_DUE=${due}
                             "${TOOL}" "${dump}" "${OUT}/out.png" --pass-dump "${dir}" --stats
                             ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -84,7 +90,12 @@ foreach(dump IN LISTS dumps)
     set(lazyMet "no")
     if("${err}" MATCHES "left undrawn by the replay before")
       set(lazyMet "yes")
-      math(EXPR met "${met} + 1")
+      if(run STREQUAL "due")
+        math(EXPR met "${met} + 1")
+      else()
+        message(SEND_ERROR "${dump} ${run}: a lazy clear pended without ICO_RD_CLEAR_DUE=1")
+        math(EXPR failures "${failures} + 1")
+      endif()
     endif()
     message(STATUS "${dump} ${run}: ${skipped_${run}} clears skipped in the last replay; a lazy "
                    "clear from the replay before met: ${lazyMet}")
@@ -101,10 +112,10 @@ foreach(dump IN LISTS dumps)
       endif()
       continue()
     endif()
-    math(EXPR skippedAll "${skippedAll} + ${skipped_skip}")
+    math(EXPR skipped${run}All "${skipped${run}All} + ${skipped_${run}}")
     foreach(png IN LISTS pngs)
       if(NOT EXISTS "${dir}/${png}")
-        message(SEND_ERROR "${dump}: ${png} written with the skip off only")
+        message(SEND_ERROR "${dump}: ${png} written with the skip off only (${run})")
         math(EXPR failures "${failures} + 1")
         continue()
       endif()
@@ -112,8 +123,8 @@ foreach(dump IN LISTS dumps)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${index}-off/${png}"
                               "${dir}/${png}" RESULT_VARIABLE same)
       if(NOT same EQUAL 0)
-        message(SEND_ERROR "${dump}: ${png} after three replays differs with the clear skip on: "
-                           "it must be the same bytes")
+        message(SEND_ERROR "${dump} ${run}: ${png} after three replays differs from off: it "
+                           "must be the same bytes")
         math(EXPR failures "${failures} + 1")
       endif()
     endforeach()
@@ -123,10 +134,12 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_pass_cut_repeat_ab: ${failures} failures over ${ndumps} phone frames")
 endif()
-if(compared EQUAL 0 OR skippedAll EQUAL 0)
-  message(FATAL_ERROR "rd_pass_cut_repeat_ab: ${compared} targets compared, ${skippedAll} clears "
-                      "skipped in the last replays: the gate saw nothing")
+if(compared EQUAL 0 OR skippedskipAll EQUAL 0 OR skippeddueAll EQUAL 0 OR met EQUAL 0)
+  message(FATAL_ERROR "rd_pass_cut_repeat_ab: ${compared} targets compared, ${skippedskipAll} and "
+                      "${skippeddueAll} clears skipped in skip's and due's last replays, a lazy "
+                      "clear from the replay before met in ${met} due runs: the gate saw nothing")
 endif()
 message(STATUS "rd_pass_cut_repeat_ab: ${compared} targets the same bytes over ${ndumps} phone "
-               "frames after three replays; ${skippedAll} clears skipped in the last replays, a "
-               "lazy clear from the replay before met in ${met} runs")
+               "frames after three replays; ${skippedskipAll} (skip) and ${skippeddueAll} (due) "
+               "clears skipped in the last replays, a lazy clear from the replay before met in "
+               "${met} due runs")

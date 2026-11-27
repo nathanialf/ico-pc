@@ -3160,6 +3160,36 @@ if(ICO_RUN_TESTS)
     if(_env)
         set_tests_properties(rd_pass_cut_repeat_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
+    # rd_pass_cut_syncval_<scopes>_<cut> (test/rd_pass_cut_syncval.cmake): the list's phone
+    # frames, three pictures each handed over back to back on the render thread, on the
+    # PowerVR's profile with the narrow or the wide scopes, the clear skip's lazy clear drawn
+    # at the replay's start (off) or pended before its first touch (on, ICO_RD_CLEAR_DUE=1),
+    # under synchronisation validation across submissions: no validation error.  Only with
+    # the validation layer (without it the cells would prove nothing).
+    if(_env)
+        set(_env_sv ${_env} "VK_KHRONOS_VALIDATION_SYNCVAL_SUBMIT_TIME_VALIDATION=true")
+        foreach(_sv_scopes narrow wide)
+            foreach(_sv_cut on off)
+                set(_sv_due 0)
+                if(_sv_cut STREQUAL "on")
+                    set(_sv_due 1)
+                endif()
+                set(_sv_name rd_pass_cut_syncval_${_sv_scopes}_${_sv_cut})
+                file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_sv_name}")
+                add_test(NAME ${_sv_name}
+                         COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                                 -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                                 "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                                 "-DLIST=${ICO_FIXTURE_DIR}/lists/pass_cut.txt"
+                                 "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_sv_name}"
+                                 -DSCOPES=${_sv_scopes} -DDUE=${_sv_due}
+                                 -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_pass_cut_syncval.cmake")
+                set_tests_properties(${_sv_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                     TIMEOUT 3600 ENVIRONMENT "${_env_sv}")
+            endforeach()
+        endforeach()
+    endif()
 endif()
 include(rd_selftest_tests.cmake) # the self-tests' tests (moved verbatim)
 # ---- FIXT: the tiler self-tests' failure paths ----

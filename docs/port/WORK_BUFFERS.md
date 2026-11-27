@@ -1415,8 +1415,13 @@ AURA_WORK, which the walk makes a pending clear (`blurSpriteClears`), so to the 
 first touch of AURA_WORK is a draw. Drawn at the start of each such replay, the lazy clear only moved
 the 10 MB store from the aura into the stretch before list 0 (the 10 s line `stores a picture by
 target`: `before list 0` one 9.7 MB colour store for each clear skipped, besides the shadow count's
-new-target clear once a game frame). Where the replay's first touch is a post sprite drawn into the
-target (not reading it), `rd__clear_skip_begin` keeps the lazy clear and the walk pends it just
+new-target clear once a game frame). **Off in the product:** with it on, the PowerVR phone showed
+wrong textures or geometry on the guards and the statue of the hall's opening cutscene, cause not
+found; `ICO_RD_CLEAR_DUE=1` turns it on for the tests (`rd_pass_cut` 2b, `rd_pass_cut_repeat_ab`,
+the four `rd_pass_cut_syncval_*` cells), and `rd: pass cut: the clear skip's lazy clear pended
+before the replay's first touch: on|off (...)` says which. With it on, where the replay's first
+touch is a post sprite drawn into the target (not reading it), `rd__clear_skip_begin` keeps the
+lazy clear and the walk pends it just
 before that command (`rd__clear_skip_due`, the list loop in `rd_replay.c`): from there it is a
 pending clear like any other, taken as the load op of the next pass on the target or recorded before
 anything else touches it. When the sprite is the black one its own clear of the target, pended next

@@ -425,6 +425,11 @@ static void cellAura(uint32_t gw, uint32_t gh)
 {
     static RdFrame fill, f, half;
     rd__pass_cut_force(RD_CUT_SKIP, 1);
+#ifdef _WIN32
+    _putenv_s("ICO_RD_CLEAR_DUE", "1"); /* the pending at the first touch, the tests' switch */
+#else
+    setenv("ICO_RD_CLEAR_DUE", "1", 1);
+#endif
     frameBegin(&fill, 25, gw, gh);
     CHECK(work(&fill, 8, RD_TARGET_AURA_WORK, gw, gh) && drawState(&fill, 8, RD_TEST_Z_ALWAYS) &&
               pushSprite(&fill, 8, gw, gh, kGreen) && rd__replay_frame(&fill, 0, false),
@@ -472,6 +477,11 @@ static void cellAura(uint32_t gw, uint32_t gh)
     rd__frame_free(&f);
     rd__frame_free(&half);
     rd__pass_cut_force(RD_CUT_SKIP, -1);
+#ifdef _WIN32
+    _putenv_s("ICO_RD_CLEAR_DUE", "");
+#else
+    unsetenv("ICO_RD_CLEAR_DUE");
+#endif
 }
 
 /* ---------------------------------------------------- 3. the last store */

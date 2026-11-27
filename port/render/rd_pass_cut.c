@@ -661,6 +661,26 @@ static void lazyRecord(RhiCommandList cl, int i)
     lazyDrop(i); /* a new texture holds nothing of it either (cleared, clearPending) */
 }
 
+/* the pending at the first touch: off in the product (the PowerVR phone's
+ * rc10 showed wrong models with it, cause not found: docs/port/WORK_BUFFERS.md
+ * "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on, the tests' switch
+ * (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab, rd_pass_cut_syncval_*), read
+ * at each replay so a test may set it between cells */
+static bool dueOn(void)
+{
+    const char *e = getenv("ICO_RD_CLEAR_DUE");
+    const bool on = e && strcmp(e, "1") == 0;
+    static int said = -1;
+    if ((int)on != said) {
+        said = on;
+        rd__log("pass cut: the clear skip's lazy clear pended before the replay's first touch: %s "
+                "(%s)",
+                on ? "on" : "off",
+                on ? "ICO_RD_CLEAR_DUE=1, the tests' switch" : "drawn at the replay's start");
+    }
+    return on;
+}
+
 void rd__clear_skip_begin(void)
 {
     rd__glow_light_lazy_begin(); /* the glow's buffers a light plan left (rd_glow_light.c) */
@@ -692,7 +712,7 @@ void rd__clear_skip_begin(void)
          * pending clear before anything touches the target
          * (rd__clear_skip_due) */
         if (s_cut.on[RD_CUT_SKIP] && scanHere() && k >= 0 && s_cut.firstSprite[k] &&
-            !s_cut.dueOff) {
+            !s_cut.dueOff && dueOn()) {
             s_cut.lazy[i].due = s_cut.first[k];
             continue;
         }
