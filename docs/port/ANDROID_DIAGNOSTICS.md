@@ -1574,8 +1574,10 @@ out (no two runs of it are alike).
 - **Bound.** At most 6 + 2N + 2 log2(D) + 4 replays and as many readbacks (N passes, D draws in
   the pass), within 15 s.
 - **Tests.** `rd_why_ab`: planted faults (`ICO_RD_WHY_FAKE=upload|state|overlap`,
-  `port/render/rd_why_fake.c`) on list 0's VU mesh with the most vertices: a corrupted upload, one
-  draw's colour writes off, and the corrupted upload only when the picture before is unfinished;
+  `port/render/rd_why_fake.c`) on a mesh drawn once, on the picture, that the draws after it
+  cover least (its box through its draw's matrix against theirs): a corrupted upload (its
+  positions four times as far from the model's origin), one draw's blend made subtractive, and
+  the corrupted upload only when the picture before is unfinished;
   the steps must name the pass and draw of that mesh and the upload, the pipeline or the condition.
 
 ## Issue 123's present stalls: what the mechanisms predict

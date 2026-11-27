@@ -82,9 +82,18 @@ void rd__why_fake_corrupt(const RdMeshRec *m, uint8_t *bytes, uint64_t n)
             return; /* the picture before finished: the fault needs it unfinished */
         }
     }
-    const uint64_t k = n < RD_WHY_FAKE_BYTES ? n : RD_WHY_FAKE_BYTES;
-    for (uint64_t i = 0; i < k; i++) {
-        bytes[i] = (uint8_t)~bytes[i];
+    /* every vertex's position (qword 0: x, y and z) four times as far from
+       the model's origin: the mesh drawn larger, over what lies beside it
+       (a fault that only moved it inside its own place could leave the
+       picture as it was where a later mesh is drawn over the same place) */
+    const uint64_t vq = (uint64_t)m->qwPerVertex * 16u;
+    for (uint64_t at = 0; vq != 0 && at + 12u <= n; at += vq) {
+        float p[3];
+        memcpy(p, bytes + at, sizeof(p));
+        for (int a = 0; a < 3; a++) {
+            p[a] *= 4.0f;
+        }
+        memcpy(bytes + at, p, sizeof(p));
     }
 }
 
@@ -104,7 +113,12 @@ bool rd__why_fake_key(RdPipeKeyInt *k, RhiBuffer streamBuf, uint64_t streamOff)
     } else if (s_keyDraw != g_rdPerf.vuDraws) {
         return false; /* a later draw of the mesh: as drawn */
     }
-    k->gs.colorMask = 0; /* its colour writes off: one draw's state changed */
+    /* its blend made subtractive (Cd - Cs As; additive where it already was):
+       one draw's state changed, its pixels darker than as drawn whatever
+       lies under them (colour writes off left them as the mesh drawn at the
+       same place before it had them) */
+    k->gs.blend = k->gs.blend == RD_BLEND_CD_SUB_CS_AS ? (uint8_t)RD_BLEND_CS_AS_ADD_CD
+                                                       : (uint8_t)RD_BLEND_CD_SUB_CS_AS;
     return true;
 }
 

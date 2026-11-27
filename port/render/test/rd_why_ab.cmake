@@ -2,9 +2,12 @@
 # planted faults (port/render/rd_why_fake.h, the tests' ICO_RD_WHY_FAKE) on
 # lavapipe, through rd_replay_tool --bench 1 --bench-candidates DIR (the
 # phone's candidates and the picture check, rd_bench_pic_ab's run, with the
-# planted fault as one more exact candidate).  The target is list 0's VU
-# mesh with the most vertices, named once by the renderer ("why fake: <mode>:
-# the target mesh <name>").  For each fault the planted candidate's picture
+# planted fault as one more exact candidate).  The target is a static VU
+# mesh drawn once, on the picture, that the draws after it cover least
+# (rd_bench.c whyFakeTarget; on fx-phone-4657 by hand: list 2's last mesh at
+# its model's place, 201 of 256 samples of its box uncovered), named once by
+# the renderer ("why fake: <mode>: the target mesh <name>").  For each fault
+# the planted candidate's picture
 # must differ, and its why must name:
 #   upload   the pass and draw of the target mesh ("where (A baseline, B ...;
 #            each drawn one at a time with the GPU drained): pass K of N ...
