@@ -1,0 +1,138 @@
+# rd_bench_pic_ab: the phone's bench (the release's candidates, rd_bench.h
+# rd_bench_candidates) and its picture check (port/platform/bench_pic.h) over
+# a dump through rd_replay_tool --bench 1 --bench-candidates DIR on lavapipe,
+# with the tests' fake (ICO_RD_BENCH_FAKE=1: a variant marked exact that
+# knocks a list out at every second application).  Each run must exit 0 and
+#   say "bench: done; every variant ran: N of N" (the path ran),
+#   hold the check's line "the picture check: R rounds",
+#   when the baseline reproduces its own picture ("the baseline against
+#   itself: compared N, differing 0"), hold "differing 0" on every exact
+#   candidate's line but the fake's (the candidates are exact here: the
+#   threads, the scopes, the clear cut, the stamps, the occlusion test),
+#   hold the fake's line with K of N differing, 0 < K < N (an intermittent
+#   difference counted, not missed), its box, and its "first difference
+#   saved: written:" line naming two PNG files that exist.
+# The dumps: DUMP (rd_pixel's, may be absent) at the tool's own setting with
+# a 640x480 present, and the fixtures LIST names
+# (port/render/test/fixtures/lists/bench_pic.txt; a listed fixture that is
+# absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
+# phone's setting with the clear skip on (ICO_RD_CLEAR_SKIP=1), where the
+# clear cut's candidate line must be there too.  No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DFIXTURE_TOOL=<rd_fixture_tool>
+# -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
+# -DLIST=<a fixture list> -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}")
+set(dumps "")
+if(DUMP AND EXISTS "${DUMP}")
+  list(APPEND dumps "${DUMP}")
+endif()
+rd_fixture_list("${LIST}" fxNames)
+foreach(name IN LISTS fxNames)
+  rd_fixture_expand(${name} "${OUT}/fixtures" d)
+  list(APPEND dumps "${d}")
+endforeach()
+list(LENGTH dumps ndumps)
+if(ndumps EQUAL 0)
+  message(STATUS "SKIP: no dump is here")
+  return()
+endif()
+
+set(fake "a fake exact variant (the tests' ICO_RD_BENCH_FAKE)")
+set(cut "AURA_WORK's clear pended at its first touch (the clear cut on)")
+set(first TRUE)
+math(EXPR last "${ndumps} - 1")
+foreach(i RANGE ${last})
+  list(GET dumps ${i} dump)
+  set(pics "${OUT}/pics${i}")
+  file(MAKE_DIRECTORY "${pics}")
+  if(dump STREQUAL "${DUMP}")
+    set(envs ICO_RD_BENCH_FAKE=1)
+    set(args --present 640x480)
+  else()
+    set(envs ICO_RD_BENCH_FAKE=1 ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_CLEAR_SKIP=1)
+    set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+  endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
+                          "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1
+                          --bench-candidates "${pics}"
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(first AND rc EQUAL 77)
+    message(STATUS "SKIP: no device: ${err}")
+    return()
+  endif()
+  set(first FALSE)
+  file(WRITE "${OUT}/d${i}.txt" "${out}\n--- stderr ---\n${err}")
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "${dump}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}")
+  endif()
+  if(NOT out MATCHES "bench: done; every variant ran: ([0-9]+) of ([0-9]+)")
+    message(FATAL_ERROR "${dump}: no \"every variant ran\" line (${OUT}/d${i}.txt)")
+  endif()
+  if(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    message(FATAL_ERROR "${dump}: ${CMAKE_MATCH_1} of ${CMAKE_MATCH_2} variants ran")
+  endif()
+  if(NOT out MATCHES "bench: frame 1: the picture check: ([0-9]+) rounds")
+    message(FATAL_ERROR "${dump}: the picture check did not run (${OUT}/d${i}.txt)")
+  endif()
+  # the lines one by one (a line is the text up to its end of line)
+  string(REPLACE ";" "," flat "${out}")
+  string(REPLACE "\n" ";" lines "${flat}")
+  set(selfSame FALSE)
+  set(fakeSeen FALSE)
+  set(cutSeen FALSE)
+  set(saved "")
+  foreach(l IN LISTS lines)
+    if(l MATCHES "^bench: frame 1 \\| baseline \\| the baseline against itself: compared ([0-9]+), differing 0")
+      set(selfSame TRUE)
+    endif()
+  endforeach()
+  foreach(l IN LISTS lines)
+    if(NOT l MATCHES "^bench: frame 1 \\| ")
+      continue()
+    endif()
+    string(FIND "${l}" "${fake}" atFake)
+    string(FIND "${l}" "${cut}" atCut)
+    if(l MATCHES "\\| candidate: " AND l MATCHES "\\| pictures compared ([0-9]+), differing ([0-9]+)")
+      set(nc ${CMAKE_MATCH_1})
+      set(nd ${CMAKE_MATCH_2})
+      if(atFake GREATER_EQUAL 0)
+        set(fakeSeen TRUE)
+        if(nd LESS 1 OR NOT nd LESS nc)
+          message(FATAL_ERROR "${dump}: the fake differs in ${nd} of ${nc}: an intermittent "
+                              "difference must be counted, 0 < K < N (${OUT}/d${i}.txt)")
+        endif()
+        if(NOT l MATCHES "first at repeat [0-9]+, box [0-9]+,[0-9]+-[0-9]+,[0-9]+, [1-9][0-9]* pixels")
+          message(FATAL_ERROR "${dump}: the fake's difference not boxed: ${l}")
+        endif()
+      elseif(selfSame AND NOT nd EQUAL 0)
+        message(FATAL_ERROR "${dump}: an exact candidate's picture differs from the "
+                            "baseline's: ${l} (${OUT}/d${i}.txt)")
+      endif()
+      if(atCut GREATER_EQUAL 0)
+        set(cutSeen TRUE)
+      endif()
+    endif()
+    if(atFake GREATER_EQUAL 0 AND l MATCHES "the first difference saved: written: ([^ ]+) and ([^ ]+), the frame")
+      set(saved "${CMAKE_MATCH_1};${CMAKE_MATCH_2}")
+    endif()
+  endforeach()
+  if(NOT fakeSeen)
+    message(FATAL_ERROR "${dump}: no line for the fake (${OUT}/d${i}.txt)")
+  endif()
+  if(NOT saved)
+    message(FATAL_ERROR "${dump}: the fake's first difference was not saved (${OUT}/d${i}.txt)")
+  endif()
+  foreach(f IN LISTS saved)
+    if(NOT EXISTS "${f}")
+      message(FATAL_ERROR "${dump}: the saved picture ${f} is not there")
+    endif()
+  endforeach()
+  if(NOT dump STREQUAL "${DUMP}" AND NOT cutSeen)
+    message(FATAL_ERROR "${dump}: no line for the clear cut's candidate (${OUT}/d${i}.txt)")
+  endif()
+  message(STATUS "${dump}: the picture check ran; the fake caught, boxed and saved; the "
+                 "baseline reproduces itself: ${selfSame}")
+endforeach()

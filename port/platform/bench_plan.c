@@ -17,6 +17,78 @@ void ico_bench_pick_init(IcoBenchPick *p)
     memset(p, 0, sizeof(*p));
     p->runPlan = ICO_BENCH_PLAN_NONE;
     p->armed = -1;
+    p->stageKind = -1;
+}
+
+int ico_bench_kind_is_scene(int kind)
+{
+    return kind >= ICO_BENCH_BOAT && kind <= ICO_BENCH_ROOM3;
+}
+
+int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3)
+{
+    if (stage < 0) {
+        return -1;
+    }
+    return stage == boat     ? ICO_BENCH_BOAT
+           : stage == hall43 ? ICO_BENCH_HALL43
+           : stage == hall45 ? ICO_BENCH_HALL45
+           : stage == room3  ? ICO_BENCH_ROOM3
+                             : -1;
+}
+
+int ico_bench_pick_stage(IcoBenchPick *p, int kind, uint64_t tris, uint32_t frame)
+{
+    if (kind != p->stageKind) {
+        p->stageKind = kind;
+        p->stagePics = 0;
+        p->stageMost = 0;
+        if (ico_bench_kind_is_scene(p->armed) && p->armed != kind) {
+            p->armed = -1; /* its stage is over */
+        }
+    }
+    if (!ico_bench_kind_is_scene(kind)) {
+        return -1;
+    }
+    p->stagePics++;
+    const int most = tris >= p->stageMost;
+    if (most) {
+        p->stageMost = tris;
+    }
+    if ((p->used & (1u << kind)) != 0 || (p->armed >= 0 && p->armed != kind)) {
+        return -1;
+    }
+    if (p->armed == kind) {
+        /* armed and its frame not yet kept (the renderer no longer held it):
+           a later picture takes the arm, the boat's only at nine tenths of
+           the stage's most triangles or more */
+        if (kind == ICO_BENCH_BOAT && tris * 10u < p->stageMost * 9u) {
+            return -1;
+        }
+        p->armedFrame = frame;
+        return kind;
+    }
+    switch (kind) {
+    case ICO_BENCH_BOAT:
+        if (p->stagePics <= ICO_BENCH_BOAT_SETTLE || !most) {
+            return -1;
+        }
+        break;
+    case ICO_BENCH_HALL43:
+    case ICO_BENCH_HALL45:
+        if (p->stagePics <= ICO_BENCH_HALL_SETTLE) {
+            return -1;
+        }
+        break;
+    default:
+        if (p->stagePics <= ICO_BENCH_ROOM_SETTLE) {
+            return -1;
+        }
+        break;
+    }
+    p->armed = kind;
+    p->armedFrame = frame;
+    return kind;
 }
 
 static void endRun(IcoBenchPick *p)
@@ -45,7 +117,9 @@ int ico_bench_pick_picture(IcoBenchPick *p, int inOpening, int plan, int withVol
     if (!inOpening) {
         endRun(p);
         p->haveFrame = 0;
-        p->armed = -1;
+        if (p->armed >= 0 && p->armed < ICO_BENCH_PAUSE) {
+            p->armed = -1; /* an arm of the opening (a scene's stays) */
+        }
         return -1;
     }
     if (plan != ICO_BENCH_PLAN_DARK && plan != ICO_BENCH_PLAN_LAMPS &&
@@ -97,6 +171,14 @@ const char *ico_bench_kind_name(int kind)
         return "a sun picture (the glow's whole chain)";
     case ICO_BENCH_PAUSE:
         return "the paused picture";
+    case ICO_BENCH_BOAT:
+        return "the boat (a heavy picture)";
+    case ICO_BENCH_HALL43:
+        return "the hall cutscene of stage 43 (the statue or a guard drawn)";
+    case ICO_BENCH_HALL45:
+        return "the hall cutscene of stage 45 (the statue or a guard drawn)";
+    case ICO_BENCH_ROOM3:
+        return "the first room (stage 3)";
     default:
         return "a picture";
     }

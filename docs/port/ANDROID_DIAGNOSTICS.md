@@ -1282,11 +1282,11 @@ can measure what each part of a picture costs on the phone itself. The phone's 1
 on a tile-based GPU a pass's timestamps carry deferred work of the passes before it, two app starts
 differ by about 1 ms, and the opening's views change every few seconds. Only a whole picture's time
 is trustworthy, and only against the same picture in the same run. So the bench keeps a few frames
-and draws each again and again, as play draws it, with parts of it left out in turn. The build's
-`WINDOW_BENCH_DEFAULT` is 0: the bench is compiled in, keeps nothing and prints `window: bench: off
-(WINDOW_BENCH_DEFAULT 0: no frame is kept or measured in this build)`; an rc variant that wants the
-measurement sets it to 1 and prints `window: bench: on (a release candidate, WINDOW_BENCH_DEFAULT 1):
-...`. A release has none of it (`port/platform/window_bench.c`, `bench_plan.c`,
+and draws each again and again, as play draws it, with each candidate change in turn. The build's
+`WINDOW_BENCH_DEFAULT` is 1: every rc build runs it with nothing to set, and prints `window: bench:
+on (a release candidate): the candidates' bench. Frames kept: ...` (the whole rule in the line); a
+variant that sets it to 0 keeps nothing and prints `window: bench: off (WINDOW_BENCH_DEFAULT 0: no
+frame is kept or measured in this build)`. A release has none of it (`port/platform/window_bench.c`, `bench_plan.c`,
 `port/render/rd_bench_run.c` in the program inside `if(ICO_RC_TOOLS AND ANDROID)` alone;
 `port/render/rd_bench.c` in the renderer, linked only by them; the package scripts' string check
 looks for the marks `window: bench: ` and `bench: frame ` in a release's program).
@@ -1300,9 +1300,24 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   slow-scene dump's memory copy, on the game thread) while the renderer still holds that frame, and a
   later picture of the same kind moves the arm to its frame. And **the paused picture**: a pause
   menu held for 1 s keeps the last closed frame (the scene with the menu over it; the pause menu is
-  not a keep frame). At most 5 frames a run, at most 64 MiB each.
+  not a keep frame), once a run. And four frames of the new game's scenes (`ico_bench_pick_stage`,
+  by the European disc's stage numbers mapped onto the disc in play, `ico_region_stage`): **the
+  boat** (stage 42): after 600 pictures of the stage, the first whose VU triangles are at least the
+  most of any picture of the stage so far (a heavy second); **the hall cutscenes** (stages 43 and
+  45): after 60 pictures, the first held frame that draws the statue or a guard (the meshes named
+  `sekizo*` and `sinkan*`, `rd_frame_retained_named`: the models the clear cut was seen drawing
+  wrong), with `window: bench: frame 9001 of stage 43 draws the statue 60 times and the guards 32
+  times: kept for the bench`; **the first room** (stage 3): the first after 300 pictures. While an
+  arm waits for a frame the renderer still holds, later pictures of the stage move it (the boat's
+  only at nine tenths of the stage's most triangles or more); leaving the stage drops it. At most 9
+  frames a run, at most 64 MiB each and 192 MiB held (a dump of the phone's frames is about 8 MB, so
+  about 72 MB in practice).
 - **When it runs.** The title menu held for 2 s after the opening runs the opening's frames; a pause
-  runs the paused picture (and any frame still held). The bench holds the window's pump while it
+  menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls
+  and the first room come after New Game, so the first pause after them runs them). Nothing else is
+  asked of the player: play the opening to the title, start or load a game and pause. It holds the
+  screen about 15 s a frame (the timed blocks, then the picture check's 9 s at most), so about 60 s
+  at the title and up to about 75 s at the pause, never over 150 s; a tap skips the rest. The bench holds the window's pump while it
   runs (the game steps no tick, the game thread's state is not touched), pauses the sound and the
   watchdog, marks the run's phase as `the bench (a release candidate's measurement)`
   (`ico_diag_set_probe`: a device loss or GPU hang inside it is not counted on the loss ladder), and
@@ -1337,7 +1352,23 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   cuts that fired (the glow plan, the no-volume windows taken, the empty composites skipped, the
   volumes merged into SCENE's pass, the crack fills, SCENE presented). A replay that made a pipeline
   or was not presented is left out.
-- **The variants.** The baseline. Knock-outs, each commands made NOPs in the bench's copy of the
+- **The candidates** (`rd_bench.c` `rd_bench_candidates`, the phone's set). The baseline, then the
+  release's candidate changes, each switched by the renderer between replays with the threads idle
+  and put back after it, and each offered only where it can change something. **Exact** (the picture
+  must be the baseline's, so the picture check runs on them): the barrier scopes wide (where the
+  device runs the narrow ones: the Pixel's row; the other way, narrow where a device runs wide, is
+  never offered, as those scopes lost the device on a Mali-G52 and an Adreno 710; `rhi_bench_scopes`
+  sets the Vulkan backend's scopes, which every barrier reads as it is recorded); AURA_WORK's clear
+  pended at its first touch (the clear cut, off in the product, the tests' `ICO_RD_CLEAR_DUE`; where
+  the clear skip runs and the frame has the aura; `rd__clear_due_bench_force`); the per-pass timing
+  stamps the other way (`[dev] perf_passes`: about 25 bottom-of-pipe stamps a picture; `rd__set_perf_passes`); the
+  occlusion test the other way (`[dev] cull`, `rd__vis_set_mode`). **Priced** (they change the picture
+  by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
+  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the present
+  from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
+  with actions out at every second application, so the check must catch it in some rounds and not
+  all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
+- **The parts** (`rd_bench_variants`, `rd_replay_tool --bench` alone now). The baseline. Knock-outs, each commands made NOPs in the bench's copy of the
   lists (as `rd_replay_tool --nop`): each list with an action; the shadow volumes' draws; the shadow
   window (its reset, volumes, count and levels); the shadow levels; the shadow composites; the fog
   (and the crack fill it arms); the lamps' set-up (WORK2's clears and the depth fill); the lamps'
@@ -1373,13 +1404,53 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   run)`, `window: bench: starts at the title: 4 frames, present mode mailbox; ...` and `window: bench:
   ended (done) after 74.2 s: 4 of 4 frames, 120 of 120 variants with a timed replay; the tables in
   bench-20261113-101010.csv; every switch put back, the game goes on`.
+- **The picture check** (`bench_pic.h`, `rd_bench_run.c` `picPhase`). After a frame's timed
+  blocks, so no timed replay is touched: rounds of the baseline and of every exact candidate, each
+  as one warm-up replay and one replay posted right behind it (submitted while the warm-up may still
+  be on the GPU, as play submits); with the threads idle the read replay's DISPLAY target (the
+  picture the present scales; the overlay and the present's scaling are left out, and no exact
+  candidate changes them) is read back and hashed (64-bit FNV-1a). The baseline's first picture is
+  the reference; every later picture, the baseline's own included, is compared with it, and one
+  whose bytes differ is compared pixel by pixel for the box and the count. The rounds: up to 24, cut
+  from the first round's time to keep the check near 9 s a frame, never under 4. Each variant's
+  first difference a run (at most 4 a run) is saved by the window as
+  `logs/bench-pictures-<stamp>-<n>.zip`: `frame.rddump` (the kept frame), `baseline.png`,
+  `variant.png` and `note.txt` (the variant, the repeat, the box, the hashes); the earlier runs'
+  zips are removed at the first save, and **Share a bug report** sends the newest 4. The lines:
+  `bench: frame 1: the picture check: 9 rounds of the baseline and 4 exact variants, each picture
+  the DISPLAY target 2364x1080 read back after a warm-up replay; the reference hash
+  00000000deadbeef` (or `the picture check not run: <why>`); `bench: frame 1 | baseline | the
+  baseline against itself: compared 8, differing 0` (a frame that does not reproduce its own picture
+  is a driver or ordering fault with no variant involved, or a feedback effect such as the motion
+  blur); and per candidate `bench: frame 1 | <name> | candidate: picture 17.40 ms against the
+  baseline's 18.00 ms (its quartiles 17.80-18.30; -0.60 ms: outside them, every round the same
+  sign), GPU 14.10 ms against 14.70 ms (14.50-14.90; outside) | pictures compared 9, differing 2
+  (first at repeat 3, box 100,200-300,400, 5000 pixels; most 6000 pixels)` (a time is outside when
+  the candidate's median lies outside the baseline's quartiles and every round's delta has one
+  sign: a 0.6 ms claim inside them is not shown by this run; a priced candidate reads `pictures not
+  compared (it changes the picture by design)`). A save says `window: bench: frame 1 | <name> | the
+  first difference saved in bench-pictures-20261127-101010-1.zip (the frame with it, both pictures
+  2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)`, and the run's end line gains `N pictures
+  compared and K differing, S differences saved this run`. [REPORT_READING.md](REPORT_READING.md)'s
+  section 10 reads them.
+- **What it cannot see.** A replay of a kept frame runs with the game's threads quiet: no game tick
+  recording the next frame, no uploads of a new frame's meshes and textures, no picture between
+  ticks, the hand-over to the submit thread only the bench's own. A fault that needs the game's live
+  timing between those threads does not happen here. Such a case shows as a wrong picture the owner
+  sees in play while every exact candidate's line reads `differing 0` on a frame of that scene and
+  the baseline reproduces itself; the live picture check (below, when it is in the build) is the
+  line that measures that gap.
 - **The CSV.** The same tables, one row a variant, in `logs/bench-<stamp>.csv` beside the log;
   **Share a bug report** sends the newest (`share_report.c`).
-- **How long.** About 1000 replays a frame of about 30 variants at the Pixel's 18-21 ms: about 20 s
-  a frame, about 60-80 s for the opening's four (the dark picture has fewer variants), plus each
-  variant's pipelines the first time. At most 150 s.
-- **The tool's twin.** `rd_replay_tool <dump> - <setting> --present WxH --bench K` runs the same
-  loop on a dump (W 1, one round) and checks the picture before and after it (`rd_bench_ab`).
+- **How long.** With the candidates (up to 8 variants with the baseline), 2 rounds of blocks of 13
+  replays at the Pixel's 18-21 ms: about 6 s a frame timed, plus the picture check's 9 s at most,
+  plus each variant's pipelines the first time. At most 150 s.
+- **The tool's twin.** `rd_replay_tool <dump> - <setting> --present WxH --bench K` runs the parts'
+  loop on a dump (W 1, one round) and checks the picture before and after it (`rd_bench_ab`);
+  `--bench-candidates DIR` runs the candidates with the picture check (4 rounds), each variant's
+  first difference written as `DIR/bench-f1-v<switch>-ref.png` and `-pic.png` (`rd_bench_pic_ab`: on
+  lavapipe every exact candidate's picture is the baseline's, and the tests' fake is caught in some
+  rounds, boxed and saved).
 
 ## Issue 123's present stalls: what the mechanisms predict
 

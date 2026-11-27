@@ -142,7 +142,8 @@
     X(native_command_list)                                                                         \
     X(cmd_external_begin)                                                                          \
     X(cmd_external_end)                                                                            \
-    X(device_compute_caps)
+    X(device_compute_caps)                                                                         \
+    X(bench_scopes)
 
 /* One function pointer per entry point, typed from rhi.h's declaration (in
  * a backend's sources rhi_##n pastes to the renamed function, which has the

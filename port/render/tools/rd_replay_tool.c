@@ -432,6 +432,10 @@
  *                         against the one before it); needs --present,
  *                         not --interp; exit 1 when a variant did not run
  *                         or the pictures differ
+ *   --bench-candidates DIR  with --bench: the phone's set (the release's
+ *                         candidates, rd_bench.h rd_bench_candidates) and
+ *                         the picture check (bench_pic.h), each variant's
+ *                         first difference written into DIR as two PNGs
  *   --time N              after the picture is written, the frame replayed
  *                         N more times (with --interp the presenter's frame
  *                         built again before each, rd__interp_frame: the
@@ -2255,7 +2259,7 @@ int main(int argc, char **argv)
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
-                "[--time N] [--bench K] [--keys] [--game-selftests] "
+                "[--time N] [--bench K] [--bench-candidates DIR] [--keys] [--game-selftests] "
                 "[--pass-dump DIR] "
                 "[--velocity] [--velocity-dump PNG] "
                 "[--prev DUMP]... [--no-half] [--interp T PREV [--interp-any] [--no-reproject] "
@@ -2281,6 +2285,7 @@ int main(int argc, char **argv)
     bool list = false, overlay = false, stats = false, passTimes = false;
     int timeN = 0;                   /* --time N */
     int benchK = 0;                  /* --bench K */
+    const char *benchPics = NULL;    /* --bench-candidates DIR */
     int gpuRepeat = 1;               /* --gpu-repeat K */
     bool occlusion = false;          /* --occlusion */
     const char *occlusionOut = NULL; /* --occlusion-out FILE */
@@ -2540,6 +2545,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "bad --bench (timed replays a block, 1..%d)\n", ICO_BENCH_K_MAX);
                 return 1;
             }
+        } else if (strcmp(argv[i], "--bench-candidates") == 0 && i + 1 < argc) {
+            benchPics = argv[++i];
         } else if (strcmp(argv[i], "--no-aa1") == 0) {
             noAa1 = true;
         } else if (strcmp(argv[i], "--velocity") == 0) {
@@ -4021,7 +4028,8 @@ int main(int argc, char **argv)
     if (rc == 0 && timeN > 0 && !timeReplays(dump, &pf, &f, rf, timeN, pw != 0)) {
         rc = 1;
     }
-    if (rc == 0 && benchK > 0 && (interpPrev || rd_bench_tool(&f, benchK, pw != 0) != 0)) {
+    if (rc == 0 && benchK > 0 &&
+        (interpPrev || rd_bench_tool(&f, benchK, pw != 0, benchPics, dump) != 0)) {
         rc = 1; /* the rc bench (rd_bench_run.h); not over an --interp frame */
     }
     if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {

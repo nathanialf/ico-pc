@@ -1761,4 +1761,11 @@ bool rhi_device_compute_caps(RhiComputeCaps *out)
     return false;
 }
 
+/* the rc bench's barrier scopes (rhi_native.h): none on this backend */
+int rhi_bench_scopes(int wide)
+{
+    (void)wide;
+    return -1;
+}
+
 RHI_BACKEND_DEFINE(rhi_backend_d3d11, "d3d11");

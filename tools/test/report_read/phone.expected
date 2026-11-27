@@ -125,3 +125,6 @@ ico-pc-previous.log:
   the shadow levels a picture (1 blocks, 19 timed replays, 19 with the levels; GPU ms): SHADOW0 step 1.20, tent 2.24; SHADOW1 step 0.31, tent 0.35; SHADOW2 step 0.08, tent 0.09; all 4.27 ms in 6.0 passes
   the stores a picture by target (1 blocks, 19 timed replays; MB of colour/depth, the entries each block named, the largest first): list 0 SCENE 9.7/12.2, list 3 SCENE 9.7/9.7, before list 0 15.5/0.0, reduction DISPLAY 9.7/0.0; all 86.9/22.2 MB
 ico-pc.log: not found: no split lines (`window: VU pre-pass: the record of`, `window: shadow levels a picture`, `window: stores a picture by target`)
+== 10. the bench (an rc build's candidates against the baseline on kept frames; a time is outside when the candidate's median lies outside the baseline's quartiles and every round's delta has one sign; the picture check's pictures compared and differing)
+ico-pc-previous.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)
+ico-pc.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)

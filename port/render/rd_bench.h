@@ -19,6 +19,13 @@
  *               glow paste's own entry), set before a variant and every one
  *               restored after it
  *
+ * Two sets of variants (rd_bench_variants_of): the parts (every knock-out
+ * and switch above, rd_replay_tool --bench) and the candidates (the
+ * release's candidate changes against the baseline, the phone's bench:
+ * rd_bench_candidates), each candidate marked exact (its picture must be
+ * the baseline's: the picture check, rd_bench_run.h) or priced (it changes
+ * the picture by design and is only timed).
+ *
  * Nothing of the game's: a bench frame is not in the frame ring, the game
  * thread's state is not read or written, and the kept frame's resources
  * are destroyed when the frame is freed.  The classes follow the perf
@@ -36,6 +43,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_bench_run.h" /* RD_BENCH_SET_* */
 #include "rd_internal.h"
 
 /* the classes a command can be in (bits of uint32_t) */
@@ -119,6 +127,20 @@ enum {
                                  rd_replay_tiler.c): each DATE draw tests the bit as it was */
     RD_BENCH_S_NO_BOX,        /* the shadow box off (rd_shadow_box.c's force): the count and
                                  the composites drawn whole, no empty composite skipped */
+    /* the candidates (rd_bench_candidates) */
+    RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
+                               narrow to wide only (wide to narrow is the scopes that lost the
+                               device on a Mali-G52 and an Adreno 710: never offered) */
+    RD_BENCH_S_CLEAR_DUE,  /* AURA_WORK's lazy clear pended at its first touch
+                               (rd_pass_cut.c, the tests' ICO_RD_CLEAR_DUE), on */
+    RD_BENCH_S_PASSES,     /* the per-pass timing stamps on every replay, the other way
+                               ([dev] perf_passes, rd_perf.c rd__set_perf_passes) */
+    RD_BENCH_S_CULL,       /* the occlusion test the other way ([dev] cull, rd_vis.c) */
+    RD_BENCH_S_SHADOW_PS2, /* the shadow levels at the PS2's sizes (rd_shadowres.c, the
+                               tests' ICO_RD_SHADOW_FINE=0) */
+    RD_BENCH_S_FAKE,       /* the tests' fake (ICO_RD_BENCH_FAKE=1): marked exact, the
+                               first list with actions knocked out at every second
+                               application, so the picture check must catch it */
     RD_BENCH_S_COUNT
 };
 
@@ -131,8 +153,9 @@ typedef struct RdBenchFrame {
     uint32_t classCount[RD_BENCH_C_COUNT];
     uint32_t listActions[RD_LIST_COUNT];
     uint32_t commands;
-    size_t bytes; /* the dump's */
-    bool owned;   /* loaded here: its textures and meshes destroyed at the free */
+    uint32_t statueDraws, guardDraws; /* draws of the hall's statue and guards (the names) */
+    size_t bytes;                     /* the dump's */
+    bool owned; /* loaded here: its textures and meshes destroyed at the free */
 } RdBenchFrame;
 
 /* kept bytes (a dump of rd_dump_retained_frame_mem) written to path, loaded
@@ -153,12 +176,27 @@ typedef struct RdBenchVariant {
     int sw;           /* RD_BENCH_S_*, NONE */
     uint8_t knock;    /* a part knocked out (ranked) */
     uint8_t sum;      /* 1 a list, 2 a part of the parts' sum (bench_plan.h) */
+    uint8_t exact;    /* a candidate whose picture must be the baseline's (the check) */
+    uint8_t priced;   /* a candidate that changes the picture: timed only */
 } RdBenchVariant;
+
+/* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */
 
 /* The variants this frame can run, the baseline first (a class with no
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* The candidates this frame can run, the baseline first: the barrier scopes
+   wide (where the device runs narrow), AURA_WORK's clear pended at its first
+   touch (where the clear skip runs and the frame has the aura), the per-pass
+   stamps the other way, the occlusion test the other way (exact, each);
+   the shadow levels at the PS2's sizes (where the frame has levels), the
+   crack fill off (where it has the fog), the present from SCENE (where it
+   has the reduction and it is off) (priced, each); and the tests' fake
+   (ICO_RD_BENCH_FAKE=1).  The count */
+int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* set's variants (RD_BENCH_SET_*) */
+int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max);
 /* the variant's commands and switches in force (every switch of the
    variant before restored first); the count of commands made NOPs */
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v);
@@ -188,5 +226,24 @@ void rd__shadow_box_bench_force(int off);
  * rd_replay_tiler.c rd__replay_date_take (the bench's alone) */
 void rd__date_setup_bench_skip(int skip);
 bool rd__date_setup_bench_skipped(void);
+/* rd_pass_cut.c: AURA_WORK's lazy clear pended at its first touch (1), not
+ * (0), ICO_RD_CLEAR_DUE's again (-1) */
+void rd__clear_due_bench_force(int on);
+/* rd_shadowres.c: the shadow levels at the PS2's sizes (1), the rule's
+ * again (-1) */
+void rd__shadow_fine_bench_force(int off);
+
+/* ------------------------------------------- the hall's models (the picks) */
+/* The model names the hall cutscenes' fault was seen on (the PowerVR phone,
+ * stages 43 and 45: the statue sekizo01, the guards sinkan_a_model,
+ * sinkanb_model, sinkanc_model), matched by these prefixes of the mesh's name
+ * (RdMeshRec.name, the game's packet name) */
+#define RD_BENCH_STATUE_PREFIX "sekizo"
+#define RD_BENCH_GUARD_PREFIX "sinkan"
+/* The draws of the statue and of the guards in frame f (VU mesh draws whose
+   mesh name has the prefix) into *statue and *guards */
+void rd_bench_named_draws(const RdFrame *f, uint32_t *statue, uint32_t *guards);
+/* (rd_frame_retained_named, the same for a frame the renderer still holds:
+   rd.h) */
 
 #endif /* ICO_RD_BENCH_H */

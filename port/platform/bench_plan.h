@@ -49,9 +49,12 @@
 #define ICO_BENCH_FRAME_BUDGET_MS 22000.0
 #define ICO_BENCH_TOTAL_CAP_MS 150000.0
 #define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
-/* frames kept a run at most, and the bytes of one */
-#define ICO_BENCH_FRAMES 5
+/* frames kept a run at most (the four of the opening, the four of the new
+   game's scenes, the paused picture), the bytes of one at most and of all
+   held at once (a dump of the phone's frames is about 8 MB) */
+#define ICO_BENCH_FRAMES 9
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
+#define ICO_BENCH_HELD_BYTES (192u << 20)
 
 /* ------------------------------------------------------------ the skip */
 
@@ -78,15 +81,34 @@ const char *ico_bench_input_words(int verdict);
 
 /* ------------------------------------------------------------ the picks */
 
-/* the frames' kinds: four moments of the opening and the paused picture */
+/* the frames' kinds: four moments of the opening, the paused picture and
+   four of the new game's scenes (kept in play, run at the next pause) */
 enum {
     ICO_BENCH_LAMPS_VOLUME, /* a lamps picture with a shadow volume */
     ICO_BENCH_LAMPS_PLAIN,  /* a lamps picture without one */
     ICO_BENCH_DARK,         /* a dark picture (no lamp) */
     ICO_BENCH_SUN,          /* the glow's whole chain (the sun) */
     ICO_BENCH_PAUSE,        /* the paused picture (on demand) */
+    ICO_BENCH_BOAT,         /* the boat (the European disc's stage 42): a heavy picture */
+    ICO_BENCH_HALL43,       /* the hall cutscene (stage 43) with the statue or a guard drawn */
+    ICO_BENCH_HALL45,       /* the hall cutscene (stage 45) likewise */
+    ICO_BENCH_ROOM3,        /* the first room (stage 3) */
     ICO_BENCH_KINDS
 };
+
+/* The scenes' stages, by the European disc's numbers (the window maps them
+   onto the disc in play, core/region.h ico_region_stage) */
+#define ICO_BENCH_STAGE_BOAT 42
+#define ICO_BENCH_STAGE_HALL43 43
+#define ICO_BENCH_STAGE_HALL45 45
+#define ICO_BENCH_STAGE_ROOM3 3
+/* pictures of the stage before its frame may be kept: the boat a heavy
+   one after about ten seconds (the first whose VU triangles are at least
+   the most of the stage so far), the hall's first with the statue or a
+   guard drawn after a second, the room's first after five seconds */
+#define ICO_BENCH_BOAT_SETTLE 600u
+#define ICO_BENCH_HALL_SETTLE 60u
+#define ICO_BENCH_ROOM_SETTLE 300u
 
 /* a picture's glow plan (the window maps RD_GLOW_LIGHT_* onto these) */
 enum { ICO_BENCH_PLAN_NONE, ICO_BENCH_PLAN_DARK, ICO_BENCH_PLAN_LAMPS, ICO_BENCH_PLAN_WHOLE };
@@ -103,6 +125,11 @@ typedef struct IcoBenchPick {
     unsigned used; /* bit per kind: kept (or tried and refused) */
     int armed;     /* the kind waiting for the pump to keep it, -1 none */
     uint32_t armedFrame;
+    /* the scenes' picks: the stage's kind in play (-1 none), its pictures
+       and the most VU triangles of one */
+    int stageKind;
+    uint32_t stagePics;
+    uint64_t stageMost;
 } IcoBenchPick;
 
 void ico_bench_pick_init(IcoBenchPick *p);
@@ -118,6 +145,20 @@ void ico_bench_pick_init(IcoBenchPick *p);
    armed or moved now, -1 none. */
 int ico_bench_pick_picture(IcoBenchPick *p, int inOpening, int plan, int withVolume,
                            uint32_t frame);
+/* The scene kind of stage (the disc's numbers of the four scenes given:
+   boat, hall43, hall45, room3, -1 for one the disc has not), -1 none */
+int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3);
+/* One replay's record outside the opening: its scene kind (-1 none), its VU
+   triangles, its frame.  A change of kind starts the stage's count anew and
+   drops an arm of another scene kind.  Arms the kind (or moves the arm to
+   this frame) when it is unused and the picture passes its rule
+   (ICO_BENCH_*_SETTLE above); while armed, a later picture of the stage
+   moves the arm (the boat's only at nine tenths of the stage's most VU
+   triangles or more), as the pump keeps a frame only while the renderer
+   still holds it.  Returns the kind armed or moved now, -1 none */
+int ico_bench_pick_stage(IcoBenchPick *p, int kind, uint64_t tris, uint32_t frame);
+/* 1 for the scene kinds */
+int ico_bench_kind_is_scene(int kind);
 /* the pump kept the armed frame (ok) or could not (the kind is used either
    way, so a refused frame is not tried again); the arm is dropped */
 void ico_bench_pick_done(IcoBenchPick *p, int ok);
@@ -172,6 +213,8 @@ typedef struct IcoBenchVariantInfo {
     char name[96];
     uint8_t knock;    /* a knock-out: ranked by what removing it saves */
     uint8_t sum;      /* 1 a list, 2 a part of the parts' sum check, 0 neither */
+    uint8_t exact;    /* a candidate whose picture must be the baseline's (bench_pic.h) */
+    uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint32_t removed; /* commands made NOPs */
 } IcoBenchVariantInfo;
 

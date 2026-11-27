@@ -1,0 +1,10 @@
+# Fixtures for rd_bench_pic_ab (port/render/test/rd_bench_pic_ab.cmake: the
+# phone's candidates' bench with its picture check over a frame through
+# rd_replay_tool --bench 1 --bench-candidates, every exact candidate's picture
+# the baseline's over the rounds, the tests' fake caught, boxed and saved):
+# fixture names of this repository (port/render/test/fixtures/NAME.rdfix), a
+# name a line.
+#
+# the PowerVR phone's F12 frame of 2026-10-28 (AURA_WORK's clear skipped:
+# the clear cut's candidate runs on it)
+fx-phone-4657

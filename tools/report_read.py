@@ -32,6 +32,13 @@ folder or one bare log.  The tool prints, in this order:
                   every picture slower than 2x its stage's median which
                   column explains it (the queued time, a CPU part, the GPU
                   time, or the pacing rule that held pictures before it)
+  9. split        the split lines (the pre-pass's end, the shadow levels by
+                  pass, the stores by target)
+  10. bench       an rc build's bench (the `window: bench:` lines): each run,
+                  its frames, each candidate's time against the baseline's
+                  (outside or inside its quartiles) and the picture check's
+                  pictures compared and differing, the differences saved,
+                  and the candidates summed over the frames
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -383,6 +390,7 @@ class Log:
         self.game = {}
         self.game_n = 0
         self.persec_lines = 0
+        self.bench = []  # (line, text) of the `window: bench: ` lines
         self._parse(text)
 
     def _snapshot(self):
@@ -401,6 +409,9 @@ class Log:
             if not line:
                 continue
             c0 = line[0]
+            if c0 == "w" and line.startswith("window: bench: "):
+                self.bench.append((n, line[len("window: bench: "):]))
+                continue
             if c0 == "w":
                 cur = self._window(n, line, cur)
             elif c0 == "i":
@@ -1484,6 +1495,113 @@ def section_split(logs):
     return out
 
 
+# --- 10. the rc bench (port/platform/window_bench.c, bench_plan.c, bench_pic.c) ------------
+R_BENCH_START = re.compile(r"starts (at the title|at the pause): (\d+) frames?")
+R_BENCH_END = re.compile(r"ended \(([^)]*)\) after ([\d.]+) s: (\d+) of (\d+) frames, (\d+) of "
+                         r"(\d+) variants with a timed replay, (\d+) pictures compared and (\d+) "
+                         r"differing, (\d+) differences saved")
+R_BENCH_HEAD = re.compile(r"frame (\d+) of (\d+): (.+?) \(frame (\d+), ")
+R_BENCH_VERDICT = re.compile(r"frame (\d+) \| (.+?) \| candidate: (.*)$")
+R_BENCH_SELF = re.compile(r"frame (\d+) \| baseline \| the baseline against itself: compared "
+                          r"(\d+), differing (\d+)(.*)$")
+R_BENCH_PIC = re.compile(r"picture ([\d.]+) ms against the baseline's ([\d.]+) ms \(its "
+                         r"quartiles ([\d.]+)-([\d.]+); ([+-]?[\d.]+) ms: (outside|inside)")
+R_BENCH_GPU = re.compile(r"GPU ([\d.]+) ms against ([\d.]+) ms \(([\d.]+)-([\d.]+); "
+                         r"(outside|inside)\)")
+R_BENCH_PICS = re.compile(r"\| pictures compared (\d+), differing (\d+)(?: \(first at repeat "
+                          r"(\d+), box ([\d,-]+), (\d+) pixels)?")
+R_BENCH_NOTRUN = re.compile(r"frame (\d+): the picture check not run: (.*)$")
+R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
+
+
+def section_bench(logs):
+    out = ["== 10. the bench (an rc build's candidates against the baseline on kept frames; a "
+           "time is outside when the candidate's median lies outside the baseline's quartiles "
+           "and every round's delta has one sign; the picture check's pictures compared and "
+           "differing)"]
+    for lg in logs:
+        if not lg.bench:
+            out.append("%s: not found: no `window: bench:` line (not an rc build, or the bench "
+                       "off or not reached: the title or a pause)" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        runs = 0
+        cur = None
+        tot = {}  # name -> [frames, outside, compared, differing]
+        order = []
+        for n, t in lg.bench:
+            m = R_BENCH_START.match(t)
+            if m:
+                runs += 1
+                out.append("  run %d %s (line %d): %s frames" % (runs, m.group(1), n, m.group(2)))
+                continue
+            m = R_BENCH_END.match(t)
+            if m:
+                out.append("  run %d ended (%s) after %s s: %s of %s frames, %s of %s variants "
+                           "timed, %s pictures compared, %s differing, %s differences saved" % (
+                               runs, m.group(1), m.group(2), m.group(3), m.group(4), m.group(5),
+                               m.group(6), m.group(7), m.group(8), m.group(9)))
+                continue
+            m = R_BENCH_HEAD.match(t)
+            if m:
+                cur = m.group(3)
+                out.append("    frame %s of %s: %s (frame %s)" % (m.group(1), m.group(2), cur,
+                                                                 m.group(4)))
+                continue
+            m = R_BENCH_SELF.match(t)
+            if m:
+                out.append("      the baseline against itself: %s of %s differ%s" % (
+                    m.group(3), m.group(2), m.group(4)))
+                continue
+            m = R_BENCH_NOTRUN.match(t)
+            if m:
+                out.append("      the picture check not run: %s" % m.group(2))
+                continue
+            m = R_BENCH_SAVED.match(t)
+            if m:
+                out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_BENCH_VERDICT.match(t)
+            if not m:
+                continue
+            name, rest = m.group(2), m.group(3)
+            pm = R_BENCH_PIC.search(rest)
+            gm = R_BENCH_GPU.search(rest)
+            xm = R_BENCH_PICS.search(rest)
+            words = []
+            if pm:
+                words.append("%s ms (%s; the baseline %s ms, %s-%s)" % (
+                    pm.group(5), pm.group(6), pm.group(2), pm.group(3), pm.group(4)))
+            else:
+                words.append("no timed replay")
+            if gm:
+                words.append("GPU %s against %s ms (%s)" % (gm.group(1), gm.group(2),
+                                                           gm.group(5)))
+            if xm:
+                words.append("pictures %s of %s differ%s" % (
+                    xm.group(2), xm.group(1),
+                    " (first at repeat %s, box %s, %s pixels)" % (
+                        xm.group(3), xm.group(4), xm.group(5)) if xm.group(3) else ""))
+            elif "pictures not compared (it changes the picture by design)" in rest:
+                words.append("priced only")
+            out.append("      %s: %s" % (name, "; ".join(words)))
+            if name not in tot:
+                tot[name] = [0, 0, 0, 0]
+                order.append(name)
+            tot[name][0] += 1
+            tot[name][1] += 1 if pm and pm.group(6) == "outside" else 0
+            if xm:
+                tot[name][2] += int(xm.group(1))
+                tot[name][3] += int(xm.group(2))
+        if order:
+            out.append("  the candidates over the frames:")
+            for name in order:
+                f, o, c, d = tot[name]
+                out.append("    %s: %d frames, the time outside the baseline's quartiles on %d; "
+                           "pictures %d of %d differ" % (name, f, o, d, c))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -1515,6 +1633,7 @@ def main(argv=None):
         ("gameplay", lambda: section_gameplay(logs)),
         ("pictures", lambda: section_pictures(r, logs)),
         ("split", lambda: section_split(logs)),
+        ("bench", lambda: section_bench(logs)),
     ]
     for name, fn in sections:
         try:

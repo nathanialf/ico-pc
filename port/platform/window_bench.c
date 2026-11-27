@@ -13,10 +13,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "../core/region.h" /* the disc's layouts: the opening, the title, the pause */
+#include "../core/region.h"   /* the disc's layouts: the opening, the title, the pause */
+#include "../render/rd_png.h" /* the picture check's pictures */
 #include "audio_host.h"
+#include "bench_pic.h"
 #include "bench_plan.h"
 #include "diag_host.h"
+#include "dump_zip.h"
 #include "font.h" /* port/ui: the line on the screen */
 #include "host_config.h"
 #include "host_fs.h"
@@ -30,17 +33,18 @@
 extern int stage_no;          /* common/src/main.c: 1 the boot, the opening and the title */
 extern int current_layout_id; /* common/src/layout_texture.c: the menu screen */
 
-/* 1: an rc build keeps frames of the opening and of a pause and measures
-   them at the title and at the pause.  0 here: a variant that wants the
-   measurement sets it to 1 in its own branch, as WINDOW_CAPTURE_DEFAULT */
+/* 1: an rc build keeps frames of the opening, of the new game's scenes and
+   of a pause and measures them at the title and at the pause (on in every
+   rc build since the candidates' bench: docs/port/ANDROID_DIAGNOSTICS.md
+   "The bench"); 0: compiled in, nothing kept */
 #ifndef WINDOW_BENCH_DEFAULT
-#define WINDOW_BENCH_DEFAULT 0
+#define WINDOW_BENCH_DEFAULT 1
 #endif
 
 #define BENCH_TITLE_HOLD_NS 2000000000ull /* the title menu on the screen this long first */
 #define BENCH_PAUSE_HOLD_NS 1000000000ull /* the pause menu likewise */
-/* the frames' bytes held at most (ICO_BENCH_FRAMES of the largest) */
-#define BENCH_BYTES_HELD ((size_t)ICO_BENCH_FRAMES * ICO_BENCH_FRAME_BYTES)
+/* the frames' bytes held at most */
+#define BENCH_BYTES_HELD ((size_t)ICO_BENCH_HELD_BYTES)
 
 static int s_started;
 static IcoBenchPick s_pick;
@@ -63,6 +67,12 @@ static Uint64 s_benchStart;
 static int s_passedOver;
 static char s_passedFirst[128];
 static char s_skipWhy[128];
+/* the scenes' stages on the disc in play (bench_plan.h ICO_BENCH_STAGE_*) */
+static int s_stage[4];
+/* the picture check's saves this run: their count, the variants saved */
+static int s_saves;
+static unsigned long long s_savedKeys;
+static uint32_t s_hallChecked; /* the last held frame the hall's models were looked for in */
 
 static int in_opening(void)
 {
@@ -103,20 +113,34 @@ void window_bench_start(void)
     }
     s_started = 1;
     ico_bench_pick_init(&s_pick);
+    s_stage[0] = ico_region_stage(ICO_BENCH_STAGE_BOAT);
+    s_stage[1] = ico_region_stage(ICO_BENCH_STAGE_HALL43);
+    s_stage[2] = ico_region_stage(ICO_BENCH_STAGE_HALL45);
+    s_stage[3] = ico_region_stage(ICO_BENCH_STAGE_ROOM3);
     if (!WINDOW_BENCH_DEFAULT) {
         fprintf(stderr, "window: bench: off (WINDOW_BENCH_DEFAULT 0: no frame is kept or "
                         "measured in this build)\n");
         return;
     }
+    rd_png_prepare(); /* the picture check's PNGs are written on this thread */
     fprintf(stderr,
-            "window: bench: on (a release candidate, WINDOW_BENCH_DEFAULT 1): four frames of the "
-            "opening are kept (a lamps picture with a shadow volume and one without, a dark "
-            "picture, a sun picture) and measured at the title, and a paused picture at the pause "
-            "(at most %d frames a run); each is drawn again and again in turn with parts of it "
-            "left out, the title or pause held meanwhile with a line on the screen (a tap skips "
-            "the rest, at most %.0f s); the bench-*.csv beside the log is sent with \"Share a bug "
-            "report\"\n",
-            ICO_BENCH_FRAMES, ICO_BENCH_TOTAL_CAP_MS / 1000.0);
+            "window: bench: on (a release candidate): the candidates' bench. Frames kept: four of "
+            "the opening (a lamps picture with a shadow volume and one without, a dark picture, a "
+            "sun picture), run at the title; four of the new game's scenes (the boat, stage %d: "
+            "the first picture after %u of the stage with the most VU triangles so far; the hall "
+            "cutscenes, stages %d and %d: the first held picture after %u that draws the statue or "
+            "a guard; the first room, stage %d: the first after %u) and the paused picture, run at "
+            "the next pause; at most %d frames a run, %u MB held. Each frame is drawn again and "
+            "again with each candidate and timed against the baseline, then the picture check: "
+            "rounds of the baseline and every exact candidate, each picture read back and "
+            "compared with the baseline's (at most %d rounds, about %.0f s a frame); the title or "
+            "pause held meanwhile with a line on the screen (a tap skips the rest, at most %.0f "
+            "s); bench-*.csv and the first differences' bench-pictures-*.zip beside the log go "
+            "with \"Share a bug report\"\n",
+            s_stage[0], ICO_BENCH_BOAT_SETTLE, s_stage[1], s_stage[2], ICO_BENCH_HALL_SETTLE,
+            s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_FRAMES, ICO_BENCH_HELD_BYTES >> 20,
+            ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
+            ICO_BENCH_TOTAL_CAP_MS / 1000.0);
 }
 
 void window_bench_picture(const struct RdPerfRecord *r)
@@ -124,8 +148,14 @@ void window_bench_picture(const struct RdPerfRecord *r)
     if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES) {
         return;
     }
-    (void)ico_bench_pick_picture(&s_pick, in_opening(), plan_of(r->glowLight), r->noVolumeWith > 0,
+    const int opening = in_opening();
+    (void)ico_bench_pick_picture(&s_pick, opening, plan_of(r->glowLight), r->noVolumeWith > 0,
                                  r->frame);
+    if (!opening) {
+        const int kind =
+            ico_bench_stage_kind(stage_no, s_stage[0], s_stage[1], s_stage[2], s_stage[3]);
+        (void)ico_bench_pick_stage(&s_pick, kind, r->vuTris, r->frame);
+    }
 }
 
 /* the frame's dump bytes kept (the game thread's copy, as the slow-scene
@@ -150,7 +180,7 @@ static int keep(int kind, uint32_t number)
     if (len > ICO_BENCH_FRAME_BYTES || s_bytesHeld + len > BENCH_BYTES_HELD) {
         fprintf(stderr,
                 "window: bench: %s (frame %u) not kept: %zu bytes, over the bench's bound "
-                "of %u a frame and %zu held\n",
+                "of %u a frame or %zu held\n",
                 ico_bench_kind_name(kind), dumped, len, ICO_BENCH_FRAME_BYTES, BENCH_BYTES_HELD);
         free(buf);
         return 0;
@@ -162,10 +192,10 @@ static int keep(int kind, uint32_t number)
     s_nKept++;
     s_bytesHeld += len;
     fprintf(stderr,
-            "window: bench: kept %s: frame %u, %zu bytes, %.1f ms on the game thread "
+            "window: bench: kept %s: frame %u, stage %d, %zu bytes, %.1f ms on the game thread "
             "(frame %d of at most %d this run)\n",
-            ico_bench_kind_name(kind), dumped, len, (double)(SDL_GetTicksNS() - t0) / 1e6, s_nKept,
-            ICO_BENCH_FRAMES);
+            ico_bench_kind_name(kind), dumped, stage_no, len, (double)(SDL_GetTicksNS() - t0) / 1e6,
+            s_nKept, ICO_BENCH_FRAMES);
     return 1;
 }
 
@@ -300,6 +330,109 @@ static int bench_poll(void *user)
     return 0;
 }
 
+/* the earlier runs' difference zips removed (once a process, before the
+   first save: the share report takes this run's) */
+static int old_zip_visit(const char *path, const char *name, void *user)
+{
+    (void)user;
+    if (strncmp(name, "bench-pictures-", 15) == 0 && strlen(name) > 4 &&
+        strcmp(name + strlen(name) - 4, ".zip") == 0) {
+        (void)ico_remove(path);
+    }
+    return 0;
+}
+
+/* The picture check's first difference of a variant (rd_bench_run.h
+   RdBenchPicSave): logs/bench-pictures-<date>-<n>.zip holding the frame's
+   dump, the baseline's picture and this one (PNG) and a note; the first of
+   each variant a run, ICO_BENCH_PIC_SAVES at most */
+static void bench_picture(void *user, const RdBenchPicSave *s)
+{
+    char logs[ICO_PATH_MAX], path[ICO_PATH_MAX], name[96], stamp[32], note[768], why[160];
+    const unsigned long long bit = 1ull << ((unsigned)s->key & 63u);
+    uint8_t *ref = NULL, *pic = NULL;
+    size_t refN = 0, picN = 0;
+    const time_t now = time(NULL);
+    const struct tm *tm = localtime(&now);
+
+    (void)user;
+    if ((s_savedKeys & bit) != 0) {
+        return;
+    }
+    if (s_saves >= ICO_BENCH_PIC_SAVES) {
+        fprintf(stderr,
+                "window: bench: frame %d | %s | the first difference not saved: %d saved this "
+                "run already (the bound)\n",
+                s->frame, s->name, s_saves);
+        return;
+    }
+    if (ico_host_logs_dir(logs, sizeof(logs)) != 0) {
+        return;
+    }
+    if (s_saves == 0 && s_savedKeys == 0) {
+        (void)ico_dir_walk(logs, 0, old_zip_visit, NULL);
+    }
+    s_savedKeys |= bit;
+    if (tm == NULL || strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm) == 0) {
+        snprintf(stamp, sizeof(stamp), "unknown");
+    }
+    snprintf(name, sizeof(name), "bench-pictures-%s-%d.zip", stamp, s_saves + 1);
+    if (ico_path_join(path, sizeof(path), logs, name) != 0 ||
+        !rd_write_png_mem(s->ref, s->w, s->h, s->w * 4u, 0, &ref, &refN) ||
+        !rd_write_png_mem(s->pic, s->w, s->h, s->w * 4u, 0, &pic, &picN)) {
+        fprintf(stderr,
+                "window: bench: frame %d | %s | the first difference not saved: no "
+                "path or no memory for its pictures\n",
+                s->frame, s->name);
+        free(ref);
+        free(pic);
+        return;
+    }
+    snprintf(note, sizeof(note),
+             "frame %d of %d: %s, frame %u\nvariant: %s\nrepeat %d\nbox %u,%u-%u,%u, %llu "
+             "pixels differ\nreference hash %016llx, this picture's %016llx\n"
+             "baseline.png is the baseline's first picture, variant.png this one; frame.rddump "
+             "replays in rd_replay_tool\n",
+             s->frame, s->frames, ico_bench_kind_name(s->kind), s->number, s->name, s->repeat,
+             s->diff.x0, s->diff.y0, s->diff.x1, s->diff.y1, (unsigned long long)s->diff.pixels,
+             (unsigned long long)s->refHash, (unsigned long long)s->picHash);
+    {
+        IcoZipMem e[4];
+        int n = 0;
+
+        if (s->frameBytes != NULL && s->frameLen > 0) {
+            e[n].name = "frame.rddump";
+            e[n].data = s->frameBytes;
+            e[n].size = s->frameLen;
+            n++;
+        }
+        e[n].name = "baseline.png";
+        e[n].data = ref;
+        e[n].size = refN;
+        n++;
+        e[n].name = "variant.png";
+        e[n].data = pic;
+        e[n].size = picN;
+        n++;
+        e[n].name = "note.txt";
+        e[n].data = note;
+        e[n].size = strlen(note);
+        n++;
+        const int rc = ico_zip_mem_files(path, e, n, NULL, 0, why, sizeof(why));
+        fprintf(stderr,
+                "window: bench: frame %d | %s | the first difference %s %s (the frame %s, both "
+                "pictures %ux%u, repeat %d, box %u,%u-%u,%u, %llu pixels)\n",
+                s->frame, s->name, rc >= 0 ? "saved in" : "NOT saved:", rc >= 0 ? name : why,
+                s->frameBytes != NULL ? "with it" : "not held", s->w, s->h, s->repeat, s->diff.x0,
+                s->diff.y0, s->diff.x1, s->diff.y1, (unsigned long long)s->diff.pixels);
+        if (rc >= 0) {
+            s_saves++;
+        }
+    }
+    free(ref);
+    free(pic);
+}
+
 static void csv_open(void)
 {
     char logs[ICO_PATH_MAX], path[ICO_PATH_MAX], stamp[32];
@@ -331,7 +464,7 @@ static void run(const char *where)
     void *prevUser = NULL, *prevTopUser = NULL;
     RdOverlayFn prev, prevTop;
     RdBenchRunCfg cfg;
-    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL};
+    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL, bench_picture};
     RdBenchRunOut out;
     int framesRun = 0;
     const Uint64 t0 = SDL_GetTicksNS();
@@ -378,6 +511,9 @@ static void run(const char *where)
     cfg.presentMode = rhi_present_mode_name();
     cfg.csvHeader = !s_csvHead;
     s_csvHead = 1;
+    cfg.set = RD_BENCH_SET_CANDIDATES; /* the release's candidates and the picture check */
+    cfg.picRounds = ICO_BENCH_PIC_ROUNDS_MAX;
+    cfg.picBudgetMs = ICO_BENCH_PIC_BUDGET_MS;
     cfg.startMs = 0.0; /* the cap from the run's start (rd_bench_run_kept) */
     (void)rd_bench_run_kept(&s_kept[first], count, tmp, &cfg, &cb, &out, &framesRun);
     rd_set_present_overlay(prev, prevUser);
@@ -408,11 +544,12 @@ static void run(const char *where)
         }
         fprintf(stderr,
                 "window: bench: ended (%s%s%s) after %.1f s: %d of %d frames, %d of %d variants "
-                "with a timed replay; %s%s; every switch put back, the game goes on\n",
+                "with a timed replay, %d pictures compared and %d differing, %d differences "
+                "saved this run; %s%s; every switch put back, the game goes on\n",
                 rd_bench_stop_words(out.stopped), s_stopWhy != NULL ? ": " : "",
                 s_stopWhy != NULL ? s_stopWhy : "", (double)dt / 1e9, framesRun, count, out.ran,
-                out.variants, s_csvName[0] ? "the tables in " : "no CSV",
-                s_csvName[0] ? s_csvName : "");
+                out.variants, out.picCompared, out.picDiffering, s_saves,
+                s_csvName[0] ? "the tables in " : "no CSV", s_csvName[0] ? s_csvName : "");
         if (s_passedOver > 0) {
             fprintf(stderr,
                     "window: bench: %d press%s passed over, not taken as a skip (the first: %s; "
@@ -438,8 +575,30 @@ void window_bench_pump(void)
         return;
     }
     /* an armed moment of the opening: kept while the renderer holds it */
-    if (s_pick.armed >= 0 && in_opening() && rd_frame_retained(s_pick.armedFrame)) {
+    if (s_pick.armed >= 0 && s_pick.armed < ICO_BENCH_PAUSE && in_opening() &&
+        rd_frame_retained(s_pick.armedFrame)) {
         ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+    }
+    /* an armed scene's frame: kept while the renderer holds it (the hall's
+       only when it draws the statue or a guard; the arm moves on with the
+       later pictures until one does) */
+    if (ico_bench_kind_is_scene(s_pick.armed) && rd_frame_retained(s_pick.armedFrame)) {
+        const int hall = s_pick.armed == ICO_BENCH_HALL43 || s_pick.armed == ICO_BENCH_HALL45;
+        uint32_t statue = 0, guards = 0;
+
+        if (!hall) {
+            ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+        } else if (s_pick.armedFrame != s_hallChecked) {
+            s_hallChecked = s_pick.armedFrame;
+            if (rd_frame_retained_named(s_pick.armedFrame, &statue, &guards) &&
+                (statue > 0 || guards > 0)) {
+                fprintf(stderr,
+                        "window: bench: frame %u of stage %d draws the statue %u times and the "
+                        "guards %u times: kept for the bench\n",
+                        s_pick.armedFrame, stage_no, statue, guards);
+                ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+            }
+        }
     }
     /* the title after the opening: the opening's frames */
     if (in_title()) {
@@ -461,7 +620,9 @@ void window_bench_pump(void)
     }
     if (s_pauseSince && !s_pauseDone && now - s_pauseSince >= BENCH_PAUSE_HOLD_NS) {
         s_pauseDone = 1;
-        if (s_nKept < ICO_BENCH_FRAMES) {
+        /* the paused picture once a run; the scenes' frames held since */
+        if (s_nKept < ICO_BENCH_FRAMES && (s_pick.used & (1u << ICO_BENCH_PAUSE)) == 0) {
+            s_pick.used |= 1u << ICO_BENCH_PAUSE;
             (void)keep(ICO_BENCH_PAUSE, rd_frame_number());
         }
         run("at the pause");

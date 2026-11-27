@@ -2380,6 +2380,11 @@ bool rd_dump_retained_frame(uint32_t number, const char *path, uint32_t *dumped)
 /* Whether the ring holds frame `number` as the last closed frame or the one
  * before (the thread that records frames) */
 bool rd_frame_retained(uint32_t number);
+/* The rc bench's pick of the hall cutscenes' frames (port/render/rd_bench.h
+   RD_BENCH_STATUE_PREFIX, RD_BENCH_GUARD_PREFIX): the draws in a frame the
+   renderer still holds of the meshes named for the statue and for the
+   guards, on the game's thread; false when it does not hold the frame */
+bool rd_frame_retained_named(uint32_t number, uint32_t *statue, uint32_t *guards);
 
 /* Which frames the loss dump writes (issue 179; rd_loss_pick.h): the frame
  * of the submission that failed, and the one replayed before it.  The

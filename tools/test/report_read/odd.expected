@@ -42,3 +42,5 @@ odd.log: not found: no hand-over counts in the 10 s lines (`the pictures on the 
 not found: no pictures.txt (the per-picture table)
 == 9. the split lines (the VU pre-pass's end at the compute stage against the picture before's, the shadow levels by pass, the stores by target; each block's figures weighted by its timed replays)
 odd.log: not found: no split lines (`window: VU pre-pass: the record of`, `window: shadow levels a picture`, `window: stores a picture by target`)
+== 10. the bench (an rc build's candidates against the baseline on kept frames; a time is outside when the candidate's median lies outside the baseline's quartiles and every round's delta has one sign; the picture check's pictures compared and differing)
+odd.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)

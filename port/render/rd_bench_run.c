@@ -17,7 +17,9 @@ static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
 /* the replays posted in the frame's run: the block and timed place of each
    (-1: untimed), and when it was posted */
-#define SEQ_MAX (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 4 * ICO_BENCH_VARIANTS + 64)
+#define SEQ_MAX                                                                                    \
+    (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 4 * ICO_BENCH_VARIANTS +                 \
+     2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + 64)
 
 static struct {
     int16_t block;
@@ -27,6 +29,20 @@ static struct {
 static double s_postMs[SEQ_MAX];
 static int s_posted, s_popped, s_prevQ;
 static double s_prevStart;
+
+/* the picture check (bench_pic.h): each variant's tally, the reference and
+   the picture read now, the kept frame being run (rd_bench_run_kept) */
+static IcoBenchPicTally s_tally[ICO_BENCH_VARIANTS];
+static uint8_t *s_ref, *s_cur;
+static size_t s_picCap;
+static const RdBenchKept *s_keptNow;
+
+static struct {
+    int ran, rounds, exact;
+    uint32_t w, h;
+    uint64_t refHash;
+    const char *why; /* not run: why */
+} s_pic;
 
 /* the bench's records (its frame's number) in replay order, each made the
    sample of its replay */
@@ -163,6 +179,169 @@ static void emit(const RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchR
     }
 }
 
+/* the DISPLAY target into s_cur (both buffers grown to it first) */
+static bool readPicture(uint32_t *w, uint32_t *h)
+{
+    uint32_t tw = 0, th = 0;
+    if (!rd_read_display(NULL, &tw, &th) || tw == 0 || th == 0) {
+        return false;
+    }
+    const size_t need = (size_t)tw * th * 4u;
+    if (need > s_picCap) {
+        uint8_t *r = realloc(s_ref, need);
+        if (r) {
+            s_ref = r;
+        }
+        uint8_t *c = r ? realloc(s_cur, need) : NULL;
+        if (c) {
+            s_cur = c;
+        }
+        if (!r || !c) {
+            return false;
+        }
+        s_picCap = need;
+    }
+    return rd_read_display(s_cur, w, h);
+}
+
+/* The picture check over the frame (bench_pic.h's head comment); 0 or the
+   stop */
+static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg *cfg,
+                    const RdBenchRunCb *cb)
+{
+    char text[192];
+    int order[ICO_BENCH_VARIANTS], ne = 0, stopped = 0;
+    uint32_t rw = 0, rh = 0;
+    memset(s_tally, 0, sizeof(s_tally));
+    memset(&s_pic, 0, sizeof(s_pic));
+    for (int v = 0; v < s_run.nVariants; v++) {
+        if (v == 0 || s_run.info[v].exact) {
+            order[ne++] = v;
+            s_tally[v].exact = 1;
+        }
+    }
+    s_pic.exact = ne - 1;
+    if (cfg->picRounds <= 0 || cfg->set != RD_BENCH_SET_CANDIDATES) {
+        s_pic.why = "not asked (the parts' bench)";
+        memset(s_tally, 0, sizeof(s_tally));
+        return 0;
+    }
+    if (ne < 2) {
+        s_pic.why = "no exact candidate on this frame";
+    }
+    int rounds = cfg->picRounds;
+    for (int r = 0; r < rounds && !stopped; r++) {
+        const double t0 = rd__now_ms();
+        if (cb && cb->status) {
+            snprintf(text, sizeof(text), "Checking the pictures: frame %d of %d, round %d of %d",
+                     frame, frames, r + 1, rounds);
+            cb->status(cb->user, text);
+        }
+        for (int i = 0; i < ne && !stopped; i++) {
+            const int v = order[i];
+            IcoBenchPicTally *t = &s_tally[v];
+            (void)rd_bench_apply(b, &s_var[v]);
+            /* the warm-up and the read replay, the second posted behind the
+               first as play posts them */
+            for (int j = 0; j < 2 && !stopped; j++) {
+                if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                    stopped = RD_BENCH_LOST;
+                }
+            }
+            if (stopped) {
+                break;
+            }
+            rd_bench_settle();
+            uint32_t w = 0, h = 0;
+            if (!readPicture(&w, &h)) {
+                t->unread++;
+                if (v == 0 && r == 0) {
+                    s_pic.why = "the DISPLAY target could not be read back";
+                    stopped = -1;
+                }
+                continue;
+            }
+            const size_t n = (size_t)w * h * 4u;
+            const uint64_t hash = ico_bench_pic_hash(s_cur, n);
+            if (v == 0 && r == 0) {
+                memcpy(s_ref, s_cur, n);
+                rw = w;
+                rh = h;
+                s_pic.w = w;
+                s_pic.h = h;
+                s_pic.refHash = hash;
+                s_pic.ran = 1;
+                continue;
+            }
+            const int repeat = v == 0 ? r : r + 1;
+            const bool sized = w == rw && h == rh;
+            const bool same = sized && hash == s_pic.refHash && memcmp(s_cur, s_ref, n) == 0;
+            IcoBenchPicDiff d;
+            memset(&d, 0, sizeof(d));
+            if (!same) {
+                if (sized) {
+                    ico_bench_pic_diff(s_ref, s_cur, w, h, &d);
+                } else {
+                    d.x1 = w;
+                    d.y1 = h;
+                    d.pixels = (uint64_t)w * h; /* another size: every pixel */
+                }
+            }
+            const int firstHere = !same && t->differing == 0;
+            ico_bench_pic_note(t, repeat, same, &d);
+            if (firstHere && cb && cb->picture && sized) {
+                RdBenchPicSave sv;
+                memset(&sv, 0, sizeof(sv));
+                sv.frame = frame;
+                sv.frames = frames;
+                sv.kind = s_run.kind;
+                sv.number = s_run.number;
+                sv.key = s_var[v].sw;
+                sv.name = s_var[v].name;
+                sv.repeat = repeat;
+                sv.ref = s_ref;
+                sv.pic = s_cur;
+                sv.w = w;
+                sv.h = h;
+                sv.diff = d;
+                sv.refHash = s_pic.refHash;
+                sv.picHash = hash;
+                sv.frameBytes = s_keptNow ? s_keptNow->bytes : NULL;
+                sv.frameLen = s_keptNow ? s_keptNow->len : 0;
+                cb->picture(cb->user, &sv);
+            }
+        }
+        if (r == 0 && !stopped) {
+            /* the rounds from the first one's time */
+            rounds = ico_bench_pic_rounds(rd__now_ms() - t0, cfg->picBudgetMs,
+                                          ICO_BENCH_PIC_ROUNDS_LEAST < cfg->picRounds
+                                              ? ICO_BENCH_PIC_ROUNDS_LEAST
+                                              : cfg->picRounds,
+                                          cfg->picRounds);
+        }
+        s_pic.rounds = r + 1;
+    }
+    return stopped > 0 ? stopped : 0;
+}
+
+/* the check's lines (after the timed ones) */
+static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
+{
+    static char line[1024];
+    ico_bench_pic_check_line(line, sizeof(line), s_run.frame, s_pic.rounds, s_pic.exact, s_pic.w,
+                             s_pic.h, s_pic.refHash, s_pic.ran ? NULL : s_pic.why);
+    say(cb, line);
+    if (!s_pic.ran && s_pic.why && strncmp(s_pic.why, "not asked", 9) == 0) {
+        return;
+    }
+    for (int v = 0; v < s_run.nVariants; v++) {
+        ico_bench_pic_verdict_line(line, sizeof(line), &s_run, v, s_res, &s_tally[v]);
+        say(cb, line);
+        out->picCompared += s_tally[v].compared;
+        out->picDiffering += s_tally[v].differing;
+    }
+}
+
 int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const RdBenchRunCfg *cfg,
                        const RdBenchRunCb *cb, RdBenchRunOut *out)
 {
@@ -187,13 +366,17 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     s_run.rounds = cfg->rounds;
     s_run.every = cfg->every;
     const int most = cfg->k < 1 ? 1 : (cfg->k > ICO_BENCH_K_MAX ? ICO_BENCH_K_MAX : cfg->k);
-    s_run.nVariants = rd_bench_variants(b, s_var, ICO_BENCH_VARIANTS);
+    s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
     for (int v = 0; v < s_run.nVariants; v++) {
         snprintf(s_run.info[v].name, sizeof(s_run.info[v].name), "%.*s",
                  (int)sizeof(s_run.info[v].name) - 1, s_var[v].name);
         s_run.info[v].knock = s_var[v].knock;
         s_run.info[v].sum = s_var[v].sum;
+        s_run.info[v].exact = s_var[v].exact;
+        s_run.info[v].priced = s_var[v].priced;
     }
+    memset(&s_pic, 0, sizeof(s_pic));
+    memset(s_tally, 0, sizeof(s_tally));
     s_run.nBlocks = ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every, s_run.block,
                                        ICO_BENCH_BLOCKS);
     out->variants = s_run.nVariants;
@@ -252,6 +435,12 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
             }
         }
     }
+    /* the picture check, after every timed block (bench_pic.h) */
+    if (!stopped) {
+        stopped = picPhase(b, frame, frames, cfg, cb);
+    } else {
+        s_pic.why = "the bench stopped before it";
+    }
     /* the last records in: three baseline replays more (not where the app
        leaves or the device is gone) */
     (void)rd_bench_apply(b, &s_var[0]);
@@ -267,6 +456,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
+    if (cfg->set == RD_BENCH_SET_CANDIDATES) {
+        picEmit(cb, out);
+    }
     out->ran = ico_bench_variants_ran(s_res, s_run.nVariants);
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;
@@ -299,10 +491,22 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
         }
         b.f.number = RD_BENCH_NUMBER_BASE + kept[i].number;
         RdBenchRunOut one;
+        if (b.statueDraws || b.guardDraws) {
+            snprintf(text, sizeof(text),
+                     "bench: frame %d of %d: the hall's models in it: the statue (%s*) %u draws, "
+                     "the guards (%s*) %u draws",
+                     i + 1, n, RD_BENCH_STATUE_PREFIX, b.statueDraws, RD_BENCH_GUARD_PREFIX,
+                     b.guardDraws);
+            say(cb, text);
+        }
+        s_keptNow = &kept[i];
         stopped = rd_bench_run_frame(&b, i + 1, n, kept[i].kind, &c, cb, &one);
+        s_keptNow = NULL;
         c.csvHeader = false; /* once a run */
         out->variants += one.variants;
         out->ran += one.ran;
+        out->picCompared += one.picCompared;
+        out->picDiffering += one.picDiffering;
         (*framesRun)++;
         rd_bench_frame_free(&b);
         if (stopped == RD_BENCH_FAILED) {
@@ -328,8 +532,33 @@ static void toolCsv(void *user, const char *text)
     printf("bench csv: %s\n", text);
 }
 
+/* --bench-candidates DIR: a variant's first difference, its two pictures */
+typedef struct ToolPics {
+    const char *dir, *dump;
+    int saved;
+} ToolPics;
+
+static void toolPicture(void *user, const RdBenchPicSave *s)
+{
+    ToolPics *t = user;
+    char ref[1024], pic[1024];
+    if (!t || !t->dir) {
+        return;
+    }
+    snprintf(ref, sizeof(ref), "%s/bench-f%d-v%d-ref.png", t->dir, s->frame, s->key);
+    snprintf(pic, sizeof(pic), "%s/bench-f%d-v%d-pic.png", t->dir, s->frame, s->key);
+    const bool ok = rd_write_png(ref, s->ref, s->w, s->h, s->w * 4u, 0) &&
+                    rd_write_png(pic, s->pic, s->w, s->h, s->w * 4u, 0);
+    t->saved += ok;
+    printf("bench: frame %d | %s | the first difference saved: %s: %s and %s, the frame %s "
+           "(repeat %d, box %u,%u-%u,%u, %llu pixels)\n",
+           s->frame, s->name, ok ? "written" : "NOT written", ref, pic, t->dump ? t->dump : "?",
+           s->repeat, s->diff.x0, s->diff.y0, s->diff.x1, s->diff.y1,
+           (unsigned long long)s->diff.pixels);
+}
+
 /* one baseline replay presented, the output read into *px (grown) */
-static bool toolPicture(RdBenchFrame *b, uint8_t **px, size_t *cap, uint32_t *w, uint32_t *h)
+static bool toolPresented(RdBenchFrame *b, uint8_t **px, size_t *cap, uint32_t *w, uint32_t *h)
 {
     if (!rd_bench_post(b)) {
         return false;
@@ -350,7 +579,7 @@ static bool toolPicture(RdBenchFrame *b, uint8_t **px, size_t *cap, uint32_t *w,
     return rd_read_presented(*px, w, h);
 }
 
-int rd_bench_tool(const RdFrame *f, int k, bool present)
+int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, const char *dump)
 {
     static RdBenchFrame b;
     if (!present || !f) {
@@ -368,8 +597,8 @@ int rd_bench_tool(const RdFrame *f, int k, bool present)
     RdBenchVariant base;
     memset(&base, 0, sizeof(base));
     (void)rd_bench_apply(&b, &base);
-    bool ok = toolPicture(&b, &px[0], &cap[0], &w[0], &h[0]) &&
-              toolPicture(&b, &px[1], &cap[1], &w[1], &h[1]);
+    bool ok = toolPresented(&b, &px[0], &cap[0], &w[0], &h[0]) &&
+              toolPresented(&b, &px[1], &cap[1], &w[1], &h[1]);
     RdBenchRunCfg cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.w = 1;
@@ -379,13 +608,19 @@ int rd_bench_tool(const RdFrame *f, int k, bool present)
     cfg.startMs = rd__now_ms();
     cfg.presentMode = "headless";
     cfg.csvHeader = true;
-    RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, NULL};
+    ToolPics pics = {picDir, dump, 0};
+    if (picDir) {
+        cfg.set = RD_BENCH_SET_CANDIDATES;
+        cfg.picRounds = ICO_BENCH_PIC_ROUNDS_LEAST; /* the tests' rounds, no budget cut */
+        cfg.picBudgetMs = 1.0e12;
+    }
+    RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, &pics, picDir ? toolPicture : NULL};
     RdBenchRunOut out;
     memset(&out, 0, sizeof(out));
     if (ok) {
         (void)rd_bench_run_frame(&b, 1, 1, ICO_BENCH_PAUSE, &cfg, &cb, &out);
-        ok = toolPicture(&b, &px[2], &cap[2], &w[2], &h[2]) &&
-             toolPicture(&b, &px[3], &cap[3], &w[3], &h[3]);
+        ok = toolPresented(&b, &px[2], &cap[2], &w[2], &h[2]) &&
+             toolPresented(&b, &px[3], &cap[3], &w[3], &h[3]);
     }
     int rc = 0;
     if (!ok) {
@@ -394,6 +629,11 @@ int rd_bench_tool(const RdFrame *f, int k, bool present)
     } else {
         printf("bench: %s; every variant ran: %d of %d\n", rd_bench_stop_words(out.stopped),
                out.ran, out.variants);
+        if (picDir) {
+            printf("bench: the picture check: %d pictures compared, %d differing, %d differences "
+                   "saved in %s\n",
+                   out.picCompared, out.picDiffering, pics.saved, picDir);
+        }
         if (out.stopped != RD_BENCH_DONE || out.ran != out.variants) {
             rc = 1;
         }

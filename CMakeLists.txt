@@ -682,6 +682,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/capture_trigger.c
                                       port/platform/window_bench.c
                                       port/platform/bench_plan.c
+                                      port/platform/bench_pic.c
                                       port/render/rd_bench_run.c)
     endif()
     # The display's vblanks for the vsync lock's log (display_clock.h): a

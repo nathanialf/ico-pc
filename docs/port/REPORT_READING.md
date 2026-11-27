@@ -111,6 +111,15 @@ read from this input (...)` while the others still run.
    end); the shadow levels' step and tent by level, a picture, and the stores by target, a
    picture, each block weighted by its timed replays (the stores: the entries each block named,
    the largest first, eight at most). Each part says when no block had its line.
+10. **The bench** ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)),
+   per log: each run (where it started, how it ended, its pictures compared and differing, the
+   differences saved), each frame with its kind and number, the baseline against itself, each
+   candidate's delta against the baseline with whether it lies outside the baseline's quartiles
+   (with every round's delta of one sign) or inside them, its GPU time likewise, its pictures
+   differing of those compared with the first difference's repeat, box and pixels (a priced
+   candidate: `priced only`), a picture check not run and why, a saved difference's zip, and then
+   the candidates summed over the frames (frames, how many with the time outside, pictures
+   differing of compared). A log without `window: bench:` lines says so.
 
 Long lists stop at 200 rows with a count of the rest.
 
@@ -227,6 +236,9 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `last-run.txt`, `last-run-previous.txt`: `<field>: <value>   [<hash>]` | [the last-run file](PLATFORM_DIAGNOSTICS.md#the-last-run-file) | version, phase, end |
 | `report.txt`: `what ended the run: ...`, `written ...`, `disc: ...` | `report.c` | the report's own words |
 | `*-mark.txt` | the attempts' marks | printed whole |
+| `window: bench: starts <where>: <n> frames ...`, `window: bench: ended (<how>) after <s> s: <f> of <n> frames, <v> of <m> variants with a timed replay, <c> pictures compared and <d> differing, <k> differences saved ...` | `window_bench.c` | the bench section's runs |
+| `window: bench: frame <f> of <n>: <kind> (frame <number>, ...` | `bench_plan.c` | the bench section's frames |
+| `window: bench: frame <f> \| <name> \| candidate: picture <m> ms against the baseline's <b> ms (its quartiles <q1>-<q3>; <d> ms: outside them, every round the same sign \| inside them), GPU ... \| pictures compared <n>, differing <k>[ (first at repeat <i>, box <x0>,<y0>-<x1>,<y1>, <p> pixels; most <p> pixels)]`, `... \| baseline \| the baseline against itself: compared <n>, differing <k>`, `window: bench: frame <f>: the picture check not run: <why>`, `window: bench: frame <f> \| <name> \| the first difference saved in <zip> ...` | `bench_pic.c`, `window_bench.c` | the bench section's candidates and pictures |
 | `pictures.txt`: `# columns: <names>`, a row a line, `# end: ...` | [the per-picture table](#the-per-picture-table) (`pic_log.c`) | the pictures section |
 
 ## The test
@@ -249,7 +261,10 @@ build folder over five fixtures and compares each whole output with its `.expect
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 Two direct checks read the tool's own functions: the hand-over clause's counts, and the split
-section over two blocks (the counts summed, the lead and the levels weighted by each block's own).
+section over two blocks (the counts summed, the lead and the levels weighted by each block's own),
+and the bench section over one run of two frames (a candidate outside and inside the baseline's
+quartiles, an intermittent difference with its box, a saved zip, a priced candidate, a check not
+run, the candidates summed).
 `--write` rewrites the `.expected` files after a deliberate change.
 
 `pic_log_read` (`tools/test/pic_log_read_test.py`, given the `pic_log_test` program) reads the C

@@ -18,6 +18,7 @@
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
+#include "rhi_native.h" /* rhi_bench_scopes */
 
 /* ------------------------------------------------------- classification */
 
@@ -240,6 +241,7 @@ static struct {
     bool taken;
     uint8_t filter;
     uint32_t crack;
+    bool passes; /* [dev] perf_passes as it was */
     bool set[RD_BENCH_S_COUNT];
 } s_sw;
 
@@ -249,8 +251,12 @@ static void takeBefore(void)
         s_sw.taken = true;
         s_sw.filter = g_rd.filterUpgrade;
         s_sw.crack = rd__crack_fill_bench_save();
+        s_sw.passes = rd_perf_passes_mode();
     }
 }
+
+/* the tests' fake (RD_BENCH_S_FAKE): its applications so far */
+static unsigned s_fakeApplied;
 
 void rd_bench_switches_restore(void)
 {
@@ -292,6 +298,21 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_NO_BOX]) {
         rd__shadow_box_bench_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_SCOPES]) {
+        (void)rhi_bench_scopes(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_CLEAR_DUE]) {
+        rd__clear_due_bench_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_PASSES]) {
+        rd__set_perf_passes(s_sw.passes);
+    }
+    if (s_sw.set[RD_BENCH_S_CULL]) {
+        rd__vis_set_mode(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_SHADOW_PS2]) {
+        rd__shadow_fine_bench_force(-1);
     }
     memset(&s_sw, 0, sizeof(s_sw));
 }
@@ -349,6 +370,21 @@ static void switchSet(int sw)
     case RD_BENCH_S_NO_BOX:
         rd__shadow_box_bench_force(1);
         break;
+    case RD_BENCH_S_SCOPES:
+        (void)rhi_bench_scopes(1); /* narrow to wide alone (rd_bench_candidates) */
+        break;
+    case RD_BENCH_S_CLEAR_DUE:
+        rd__clear_due_bench_force(1);
+        break;
+    case RD_BENCH_S_PASSES:
+        rd__set_perf_passes(!s_sw.passes);
+        break;
+    case RD_BENCH_S_CULL:
+        rd__vis_set_mode(rd__vis_mode() == RD_VIS_FULL ? RD_VIS_FRUSTUM : RD_VIS_FULL);
+        break;
+    case RD_BENCH_S_SHADOW_PS2:
+        rd__shadow_fine_bench_force(1);
+        break;
     default:
         break;
     }
@@ -385,6 +421,45 @@ static bool prepare(RdBenchFrame *b)
             b->listActions[l] += k & 1u;
         }
     }
+    rd_bench_named_draws(&b->f, &b->statueDraws, &b->guardDraws);
+    return true;
+}
+
+/* ------------------------------------------------------- the hall's models */
+
+void rd_bench_named_draws(const RdFrame *f, uint32_t *statue, uint32_t *guards)
+{
+    static const size_t ks = sizeof(RD_BENCH_STATUE_PREFIX) - 1u,
+                        kg = sizeof(RD_BENCH_GUARD_PREFIX) - 1u;
+    *statue = *guards = 0;
+    for (int l = 0; f && l < RD_LIST_COUNT; l++) {
+        const RdCmdList *list = &f->lists[l];
+        for (uint32_t i = 0; i < list->count; i++) {
+            const RdCmd *c = &list->cmds[i];
+            if (c->type != RDC_MESH && c->type != RDC_SKINNED) {
+                continue;
+            }
+            const RdMeshRec *m = rd__mesh_rec(c->u[0]);
+            if (!m) {
+                continue;
+            }
+            if (strncmp(m->name, RD_BENCH_STATUE_PREFIX, ks) == 0) {
+                (*statue)++;
+            } else if (strncmp(m->name, RD_BENCH_GUARD_PREFIX, kg) == 0) {
+                (*guards)++;
+            }
+        }
+    }
+}
+
+bool rd_frame_retained_named(uint32_t number, uint32_t *statue, uint32_t *guards)
+{
+    const RdFrame *f = rd__retained_frame(number);
+    *statue = *guards = 0;
+    if (!f || !f->closed) {
+        return false;
+    }
+    rd_bench_named_draws(f, statue, guards);
     return true;
 }
 
@@ -688,6 +763,71 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
     return n;
 }
 
+/* a candidate (exact: its picture must be the baseline's; else priced) */
+static void cand(RdBenchVariant *out, int max, int *n, const char *name, int sw, int exact)
+{
+    put(out, max, n, name, 0, 0, sw, 0, 0);
+    if (*n > 0 && out[*n - 1].sw == sw) {
+        out[*n - 1].exact = (uint8_t)(exact != 0);
+        out[*n - 1].priced = (uint8_t)(exact == 0);
+    }
+}
+
+int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
+{
+    int n = 0;
+    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    if (!g_rd.hasDevice) {
+        return n;
+    }
+    /* exact: the order and the work change, the picture must not */
+    if (rhi_backend() == RHI_BACKEND_VULKAN && !rhi_limits()->wideBarriers) {
+        cand(out, max, &n, "the barrier scopes wide (not the narrow ones)", RD_BENCH_S_SCOPES, 1);
+    }
+    if (HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP)) {
+        cand(out, max, &n, "AURA_WORK's clear pended at its first touch (the clear cut on)",
+             RD_BENCH_S_CLEAR_DUE, 1);
+    }
+    if (rhi_timestamps_supported()) {
+        cand(out, max, &n,
+             rd_perf_passes_mode() ? "the per-pass timing stamps off (not on every replay)"
+                                   : "the per-pass timing stamps on every replay",
+             RD_BENCH_S_PASSES, 1);
+    }
+    if (rd__vis_mode() != RD_VIS_OFF) {
+        cand(out, max, &n,
+             rd__vis_mode() == RD_VIS_FULL ? "the occlusion test off (the frustum skip alone)"
+                                           : "the occlusion test on",
+             RD_BENCH_S_CULL, 1);
+    }
+    /* priced: they change the picture by design, so they are timed only */
+    if (HAS(RD_BENCH_C_LEVELS)) {
+        cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
+             RD_BENCH_S_SHADOW_PS2, 0);
+    }
+    if (HAS(RD_BENCH_C_FOG)) {
+        cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
+             0);
+    }
+    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
+        cand(out, max, &n, "the present from SCENE (priced: the picture changes)", RD_BENCH_S_SCENE,
+             0);
+    }
+    /* the tests' fake: a difference the check must catch, box and save */
+    const char *fake = getenv("ICO_RD_BENCH_FAKE");
+    if (fake && strcmp(fake, "1") == 0) {
+        cand(out, max, &n, "a fake exact variant (the tests' ICO_RD_BENCH_FAKE)", RD_BENCH_S_FAKE,
+             1);
+    }
+    return n;
+}
+
+int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max)
+{
+    return set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
+                                          : rd_bench_variants(b, out, max);
+}
+
 #undef HAS
 #undef BIT
 
@@ -695,7 +835,19 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
 {
     rd_bench_settle();
     rd_bench_switches_restore();
-    const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, v->lists);
+    uint32_t lists = v->lists;
+    if (v->sw == RD_BENCH_S_FAKE) {
+        /* every second application: the first list with actions out */
+        if ((s_fakeApplied++ & 1u) != 0u) {
+            for (int l = 0; l < RD_LIST_COUNT; l++) {
+                if (b->listActions[l]) {
+                    lists = 1u << l;
+                    break;
+                }
+            }
+        }
+    }
+    const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     switchSet(v->sw);
     return n;
 }

@@ -156,6 +156,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench.h" /* the rc bench's force (its variants) */
 #include "rd_clause.h"
 #include "rd_internal.h"
 #include "rd_replay.h"
@@ -257,9 +258,19 @@ static void say(int why)
  * fine chain at 1x too, anything else (or none) the rule */
 enum { FINE_OFF = 0, FINE_RULE = 1, FINE_FORCE = 2 };
 
+static int s_fineBench = -1; /* the rc bench's variant (rd_bench.h): 1 the PS2's sizes */
+
+void rd__shadow_fine_bench_force(int off)
+{
+    s_fineBench = off < 0 ? -1 : off != 0;
+}
+
 static int fineMode(void)
 {
     static int s_mode = -1;
+    if (s_fineBench == 1) {
+        return FINE_OFF;
+    }
     if (s_mode < 0) {
         const char *e = getenv("ICO_RD_SHADOW_FINE");
         s_mode = e && strcmp(e, "0") == 0       ? FINE_OFF
