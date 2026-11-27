@@ -655,6 +655,11 @@ rd_pass_area_ab 280.91
 rd_pass_area_frame 0.01
 rd_pass_cut 2.07
 rd_pass_cut_ab 1099.93
+rd_pass_cut_repeat_ab 73.33  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
+rd_pass_cut_syncval_narrow_off 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_narrow_on 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_wide_off 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_wide_on 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
 rd_pass_objects_ab 166.46
 rd_passring 0.00
 rd_paste_spec 0.01

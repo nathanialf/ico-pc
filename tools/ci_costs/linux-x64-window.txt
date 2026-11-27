@@ -660,6 +660,11 @@ rd_pass_area_ab 737.50  # estimate: 375.4 s local (merge-wt_FIX-P4d2-20261116T03
 rd_pass_area_frame 0.00
 rd_pass_cut 1.92
 rd_pass_cut_ab 2502.66  # estimate: 1273.9 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.96
+rd_pass_cut_repeat_ab 166.84  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
+rd_pass_cut_syncval_narrow_off 333.68  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_narrow_on 333.68  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_wide_off 333.68  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
+rd_pass_cut_syncval_wide_on 333.68  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
 rd_pass_objects_ab 458.54  # estimate: 233.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.96
 rd_passring 0.00
 rd_paste_spec 0.01

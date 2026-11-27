@@ -60,6 +60,19 @@
  *    taken later, a new texture (a cleared target: clearPending) or a new
  *    context forgets it.  So every read of the target sees the clear's
  *    bytes, as without the skip.
+ *    In play the aura's clear is a black sprite over all of AURA_WORK
+ *    (rd_replay.c blurSpriteClears makes it a pending clear), a draw to the
+ *    scan, so a lazy clear drawn at the next replay's start only moved its
+ *    10 MB store there (the 10 s line's "before list 0" stores).  Where the
+ *    replay's first touch of the target is a post sprite drawn into it, not
+ *    reading it, the lazy clear is kept and the walk pends it just before
+ *    that command (rd__clear_skip_due): a pending clear from there, taken
+ *    or recorded before anything else touches the target, as any.  The
+ *    black sprite's own clear, pended next with nothing between, replaces
+ *    it (pendClear, rd__clear_skip_overwritten: the colour written whole
+ *    before anything read it), and the WORK0 sprite's read skips that one
+ *    again: no clear of AURA_WORK drawn in the replay.  A kept clear whose
+ *    command the walk did not reach turns this off for the run (said).
  *
  * 3. The last store (rd_store_plan.c rd__store_plan_pass).  The store plan
  *    drops a depth's loads and stores in every pass begun after its last
@@ -136,6 +149,10 @@
  *
  * The lines:
  *   rd: pass cut: <the cut>: on|off (<why>)        (start, each)
+ *   rd: pass cut: AURA_WORK's clear left undrawn by the replay before not
+ *       drawn either: ... (reported once); <target>'s clear was to be
+ *       pended before the frame's command N, which the replay did not
+ *       reach: ... (once, the deferral off)
  *   rd: pass cut: a pass whose depth store was dropped at the last touch
  *       ended before it ... (the first 8, then every 100th)
  *   window: per replay ... (rd_perf_backend_text) "; passes cut: C clears
@@ -192,18 +209,27 @@ static struct {
     uint32_t skipId[CUT_SKIP_TARGETS];
     uint32_t first[CUT_SKIP_TARGETS], last[CUT_SKIP_TARGETS];
     bool firstClears[CUT_SKIP_TARGETS];
+    /* the first touch is a post sprite drawn into the target, not reading
+     * it (the aura's black sprite over AURA_WORK, auraInspireBefore) */
+    bool firstSprite[CUT_SKIP_TARGETS];
     /* the sprite the constant read drew from a cleared source: the replay,
      * the command and the source */
     uint32_t servedReplay, servedOrd, servedId;
     bool served;
 
-    /* the clears not recorded: target id, colour texture id, colour */
+    /* the clears not recorded: target id, colour texture id, colour, and
+     * the command of this replay it is pended before (its ordinal plus one,
+     * 0 none: rd__clear_skip_due) */
     struct {
         uint32_t id, tex;
         float col[4];
+        uint32_t due;
     } lazy[CUT_LAZY];
 
     uint32_t nLazy;
+    /* the pending at the first touch turned off for the run (a pended
+     * clear's command not reached), and the line said */
+    bool dueOff, dueSaid;
     /* the clear carried (rd__clear_carry_note), until taken or flushed */
     uint32_t carried;
     /* the last store: the pass about to begin (rd__last_store_arm), the
@@ -270,7 +296,8 @@ void rd__pass_cut_init(void)
         note(w, why);
     }
     s_cut.valid = s_cut.served = s_cut.dropOpen = s_cut.broken = false;
-    s_cut.nLazy = 0;        /* a new context: the textures are new */
+    s_cut.nLazy = 0; /* a new context: the textures are new */
+    s_cut.dueOff = s_cut.dueSaid = false;
     rd__glow_light_reset(); /* and the glow light plan's lazy clears (rd_glow_light.c) */
     s_cut.carried = s_cut.armColor = s_cut.armDepth = 0;
     s_cut.fogReplay = s_cut.fogOrd = 0;
@@ -432,7 +459,7 @@ bool rd__pass_cut_scan_begin(const RdFrame *f, int keep)
     s_cut.skipId[1] = rd_target(RD_TARGET_AURA_TAP).id;
     for (int k = 0; k < CUT_SKIP_TARGETS; k++) {
         s_cut.first[k] = s_cut.last[k] = 0;
-        s_cut.firstClears[k] = false;
+        s_cut.firstClears[k] = s_cut.firstSprite[k] = false;
     }
     if (!f || g_rdWin.first || (!s_cut.on[RD_CUT_SKIP] && !s_cut.on[RD_CUT_LAST])) {
         return false; /* a pass window reads targets mid-frame: nothing cut */
@@ -467,8 +494,12 @@ void rd__pass_cut_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state, u
         bool clears = false;
         const bool touch = touches(c, st, s_cut.skipId[k], &clears);
         if ((touch || clears) && !s_cut.first[k]) {
+            uint32_t tex = 0;
             s_cut.first[k] = ord + 1u;
             s_cut.firstClears[k] = clears;
+            s_cut.firstSprite[k] = c->type == RDC_POST_STUB && rd__is_blur_kind(c->b[0]) &&
+                                   st->color == s_cut.skipId[k] && st->depth != s_cut.skipId[k] &&
+                                   !(texIsTarget(st, &tex) && tex == s_cut.skipId[k]);
         }
         if (touch) {
             s_cut.last[k] = ord + 1u;
@@ -595,6 +626,7 @@ bool rd__clear_skip(uint32_t id, const RdTargetRec *t, const float col[4], bool 
     s_cut.lazy[i].id = id;
     s_cut.lazy[i].tex = t->color.id;
     memcpy(s_cut.lazy[i].col, col, sizeof(s_cut.lazy[i].col));
+    s_cut.lazy[i].due = 0;
     g_rdPerf.clearsSkipped++;
     static uint32_t s_seen;
     s_seen++;
@@ -629,6 +661,26 @@ static void lazyRecord(RhiCommandList cl, int i)
     lazyDrop(i); /* a new texture holds nothing of it either (cleared, clearPending) */
 }
 
+/* the pending at the first touch: off in the product (the PowerVR phone's
+ * rc10 showed wrong models with it, cause not found: docs/port/WORK_BUFFERS.md
+ * "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on, the tests' switch
+ * (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab, rd_pass_cut_syncval_*), read
+ * at each replay so a test may set it between cells */
+static bool dueOn(void)
+{
+    const char *e = getenv("ICO_RD_CLEAR_DUE");
+    const bool on = e && strcmp(e, "1") == 0;
+    static int said = -1;
+    if ((int)on != said) {
+        said = on;
+        rd__log("pass cut: the clear skip's lazy clear pended before the replay's first touch: %s "
+                "(%s)",
+                on ? "on" : "off",
+                on ? "ICO_RD_CLEAR_DUE=1, the tests' switch" : "drawn at the replay's start");
+    }
+    return on;
+}
+
 void rd__clear_skip_begin(void)
 {
     rd__glow_light_lazy_begin(); /* the glow's buffers a light plan left (rd_glow_light.c) */
@@ -639,13 +691,58 @@ void rd__clear_skip_begin(void)
             lazyDrop(i); /* a new texture: cleared before the walk, the clear gone with it */
             continue;
         }
+        if (s_cut.lazy[i].due && !s_cut.dueOff) {
+            /* pended before a command the replay before did not walk to: a
+             * path this file does not know; recorded here from now on */
+            s_cut.dueOff = true;
+            rd__log("pass cut: %s's clear was to be pended before the frame's command %u, which "
+                    "the replay did not reach: recorded at each replay's start from now on",
+                    rd__target_name(s_cut.lazy[i].id), s_cut.lazy[i].due - 1u);
+        }
+        s_cut.lazy[i].due = 0;
         /* kept while this replay's first touch of the target is a clear
          * of it (that clear is then recorded, taken or skipped again) */
         if (s_cut.on[RD_CUT_SKIP] && scanHere() && k >= 0 &&
             (!s_cut.first[k] || s_cut.firstClears[k])) {
             continue;
         }
+        /* or a post sprite drawn into it (the aura's black sprite, which
+         * the walk makes a clear of it, rd_replay.c blurSpriteClears):
+         * kept until the walk reaches that command, then pended there, a
+         * pending clear before anything touches the target
+         * (rd__clear_skip_due) */
+        if (s_cut.on[RD_CUT_SKIP] && scanHere() && k >= 0 && s_cut.firstSprite[k] &&
+            !s_cut.dueOff && dueOn()) {
+            s_cut.lazy[i].due = s_cut.first[k];
+            continue;
+        }
         lazyRecord(rd__replay_cl(), i);
+    }
+}
+
+bool rd__clear_skip_due(uint32_t ord, uint32_t *id, float col[4])
+{
+    for (uint32_t i = 0; i < s_cut.nLazy; i++) {
+        if (!s_cut.lazy[i].due || s_cut.lazy[i].due != ord + 1u || !scanHere()) {
+            continue;
+        }
+        const RdTargetRec *t = rd__target_rec(s_cut.lazy[i].id);
+        const bool same = t && t->color.id == s_cut.lazy[i].tex && !t->clearPending;
+        *id = s_cut.lazy[i].id;
+        memcpy(col, s_cut.lazy[i].col, sizeof(s_cut.lazy[i].col));
+        lazyDrop((int)i); /* a pending clear now (or a new texture: cleared) */
+        return same;
+    }
+    return false;
+}
+
+void rd__clear_skip_overwritten(uint32_t id)
+{
+    if (!s_cut.dueSaid) {
+        s_cut.dueSaid = true;
+        rd__log("pass cut: %s's clear left undrawn by the replay before not drawn either: this "
+                "replay's clear of it at the frame's command %u came first (reported once)",
+                rd__target_name(id), g_rdStoreOrd);
     }
 }
 

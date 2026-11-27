@@ -552,6 +552,7 @@ static struct {
     RdPendingClear p;
     struct Replay *r;
     uint32_t colorTex, depthTex; /* RhiTexture ids */
+    bool lazy;                   /* an earlier replay's clear left undrawn (rd__clear_skip_due) */
 } s_pend;
 
 /* The stencil's shadow window (RdStencilWindow, by depth texture id), with
@@ -1305,6 +1306,7 @@ static void flushClear(void)
     Replay *r = s_pend.r;
     s_pend.p.target = 0;
     s_pend.colorTex = s_pend.depthTex = 0;
+    s_pend.lazy = false;
     RdTargetRec *t = rd__target_rec(p.target);
     if (!t || !r || rd__clear_skip(p.target, t, p.color, p.depth != 0)) {
         return; /* rd_pass_cut.c: a clear nothing reads, drawn later if read */
@@ -1359,6 +1361,7 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
         rd__clear_taken(cid); /* rd_pass_cut.c */
         s_pend.p.target = 0;
         s_pend.colorTex = s_pend.depthTex = 0;
+        s_pend.lazy = false;
     }
     /* the stencil: a pending shadow reset of this depth as its load op when
      * the pass covers the whole depth (the clear the reset's own pass made,
@@ -1845,6 +1848,13 @@ static void pendClear(Replay *r, uint32_t id, RdTargetRec *t, const float col[4]
                       uint32_t z)
 {
     r->writeSerial++;
+    if (s_pend.lazy && s_pend.p.target == id && !s_pend.p.depth && !depth &&
+        s_pend.colorTex == t->color.id) {
+        /* overwritten whole before anything touched the target */
+        s_pend.p.target = s_pend.colorTex = 0;
+        rd__clear_skip_overwritten(id);
+    }
+    s_pend.lazy = false;
     endPass(r);
     /* inside the MSAA epoch a clear of SCENE goes to SCENE_MS (the pass
      * that takes it, beginPass): SCENE's own textures are not touched */
@@ -5906,6 +5916,12 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
             }
             if (c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
                 perfPost(&r, r.perfPost); /* the GPU timing's effect for this action */
+            }
+            uint32_t lazyId = 0; /* pended before its first touch (rd_pass_cut.c) */
+            float lazyCol[4];
+            if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
+                pendClear(&r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
+                s_pend.lazy = true;
             }
             switch (c->type) {
             case RDC_NOP:
