@@ -1093,8 +1093,13 @@ bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d);
    file's lines (and its log lines' numbers) stay the release's */
 void vkr_crumb_pass(VkrCmdList *c, int end);
 #define VKR_D179_CRUMB(c, end) vkr_crumb_pass((c), (end))
+/* the breadcrumbs' buffer destroyed before the device (vk_device.c's
+   teardown, the one path every shutdown, loss and re-creation takes) */
+void vkr_crumb_free(void);
+#define VKR_D179_CRUMB_FREE() vkr_crumb_free()
 #else
 #define VKR_D179_CRUMB(c, end) ((void)0)
+#define VKR_D179_CRUMB_FREE() ((void)0)
 #endif
 void vkr_pass_end(VkrCmdList *c);
 VkRenderPass vkr_renderpass_get(const VkrPassDesc *d);

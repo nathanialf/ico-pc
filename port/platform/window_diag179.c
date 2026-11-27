@@ -302,7 +302,7 @@ static void start_step_end(void)
     }
     static const int rows[] = {ICO_ATT_AB_ZERO,      ICO_ATT_AB_NODISCARD, ICO_ATT_AB_FASTPS,
                                ICO_ATT_AB_ND_CAMERA, ICO_ATT_AB_ONEPASS,   ICO_ATT_FLAT0,
-                               ICO_ATT_REC_NEED};
+                               ICO_ATT_COMPACTION,   ICO_ATT_REC_NEED};
     char note[ICO_D179_NOTE * 2];
     size_t at = 0;
     note[0] = '\0';
@@ -1138,6 +1138,19 @@ static void live_pump(int step)
     save();
 }
 
+/* no journey in this start: the title's opening moved on to the menu
+   (START), nothing else pressed */
+static void title_nudge(void)
+{
+    const IcoRegionInfo *r = ico_region_cur();
+    static double s_lastStart;
+    if (stage_no == r->stage_title && current_layout_id != r->layout_title_continue &&
+        current_layout_id != r->layout_title_new && now_ms() - s_lastStart > 2500.0) {
+        s_lastStart = now_ms();
+        pad_press(ICO_D179_PAD_START);
+    }
+}
+
 static void steps_pump(void)
 {
     int step = ico_d179_next(&s_p, s_group);
@@ -1158,6 +1171,16 @@ static void steps_pump(void)
         }
     }
     if (step < 0) {
+        /* a part whose only step is its start (G4): its start-up tests are
+           over once the game holds still at the title */
+        const int st0 = s_group >= 0 ? ico_d179_group_start(s_group) : -1;
+        if (st0 >= 0 && s_p.state[st0] == ICO_D179_RUNNING) {
+            if (!at_rest()) {
+                title_nudge();
+                return;
+            }
+            start_step_end();
+        }
         free_kept();
         group_end();
         return;
@@ -1184,13 +1207,7 @@ static void steps_pump(void)
     if (!at_rest()) {
         /* no journey in this start: the title's opening moved on to the
            menu (START), nothing else pressed */
-        const IcoRegionInfo *r = ico_region_cur();
-        static double s_lastStart;
-        if (stage_no == r->stage_title && current_layout_id != r->layout_title_continue &&
-            current_layout_id != r->layout_title_new && now_ms() - s_lastStart > 2500.0) {
-            s_lastStart = now_ms();
-            pad_press(ICO_D179_PAD_START);
-        }
+        title_nudge();
         char a[200];
         int place = 0, total = 0;
         ico_d179_place(&s_p, step, &place, &total);

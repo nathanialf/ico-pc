@@ -40,7 +40,9 @@ file(MAKE_DIRECTORY "${OUT}")
 #                          draws start both on and off a multiple of 4)
 #   fx-mali-slow541        the zero-area cull draws something (lists/vu_zero.txt)
 #   fx-pattern-mali-frame  pairs the one-pass blend takes (lists/onepass.txt)
-foreach(n fx-mali-frame fx-mali-loss fx-mali-slow541 fx-pattern-mali-frame)
+#   fx-mali-17008          the frame ROOT179 counted the shape on (955 of 1274
+#                          compacted draws starting off a multiple of 4)
+foreach(n fx-mali-frame fx-mali-loss fx-mali-17008 fx-mali-slow541 fx-pattern-mali-frame)
   rd_fixture_expand(${n} "${OUT}/fixtures" d_${n})
 endforeach()
 set(dump "${d_fx-mali-frame}")
@@ -99,7 +101,8 @@ if(MODE STREQUAL "forces")
             "ab_nd_camera|g2c|0|fx-mali-frame|1" "ab_fastps|g2|1|fx-mali-frame|1"
             "ab_onepass|g2|1|fx-pattern-mali-frame|1" "base_self3|g2b|1|fx-mali-frame|1"
             "ab_onepass_full|g2b|0|fx-pattern-mali-frame|1")
-  foreach(f fx-mali-frame fx-mali-loss)
+  set(cmpFrames fx-mali-frame fx-mali-loss fx-mali-17008)
+  foreach(f IN LISTS cmpFrames)
     foreach(c c_one c_aligned c_unaligned c_list0 c_other c_low c_high c_all c_half1:0:3
               c_half2:3:7)
       list(APPEND cells "${c}|g3|1|${f}|1")
@@ -169,6 +172,8 @@ if(MODE STREQUAL "forces")
       else()
         set(planned ${CMAKE_MATCH_1})
         set(took ${CMAKE_MATCH_3})
+        set(t_${fx}_${id} ${took})
+        set(p_${fx} ${planned})
         message(STATUS "${spec} on ${fx}: planned ${planned}, of the kind ${CMAKE_MATCH_2}, compacted ${took}")
         # a filter proves something only where it takes a part: some, not all
         if(took GREATER 0 AND took LESS planned)
@@ -181,6 +186,35 @@ if(MODE STREQUAL "forces")
           fail("${spec} on ${fx}: every draw's filter compacted ${took} of ${planned}")
         endif()
       endif()
+    endif()
+  endforeach()
+  # the filters are partitions of the planned draws, on every frame (the
+  # same frame plans alike in every start): each pair sums to every draw,
+  # and the two halves to their parent's first 7
+  foreach(f IN LISTS cmpFrames)
+    if(NOT DEFINED p_${f})
+      fail("${f}: no compaction count read")
+      continue()
+    endif()
+    foreach(pair "c_aligned;c_unaligned" "c_list0;c_other" "c_low;c_high")
+      list(GET pair 0 a)
+      list(GET pair 1 b)
+      if(NOT DEFINED t_${f}_${a} OR NOT DEFINED t_${f}_${b} OR NOT DEFINED t_${f}_c_all)
+        fail("${f}: ${a} or ${b} or c_all not counted")
+        continue()
+      endif()
+      math(EXPR sum "${t_${f}_${a}} + ${t_${f}_${b}}")
+      if(NOT sum EQUAL t_${f}_c_all)
+        fail("${f}: ${a} ${t_${f}_${a}} + ${b} ${t_${f}_${b}} is not every draw's ${t_${f}_c_all}")
+      endif()
+    endforeach()
+    set(seven 7)
+    if(p_${f} LESS 7)
+      set(seven ${p_${f}})
+    endif()
+    math(EXPR halves "${t_${f}_c_half1} + ${t_${f}_c_half2}")
+    if(NOT halves EQUAL seven)
+      fail("${f}: the halves [0, 3) and [3, 7) compacted ${halves}, not their parent's ${seven}")
     endif()
   endforeach()
   # each splitting filter a non-empty proper part on at least one frame
@@ -276,7 +310,7 @@ elseif(MODE STREQUAL "seq")
       "  scopes_narrow \\([^\n]*\\): lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
       "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays"
       "  c_aligned \\([^\n]*\\): lost the device"
-      "  the answer: the index compaction loses the device with the draws whose first index value is a multiple of 4 compacted"
+      "  the answer: the index compaction loses the device with the draws whose smallest drawn index value is a multiple of 4 compacted"
       "\\(b\\) what changes the picture and why:\n  occlusion \\([^\n]*\\): differs on 1 of 1 pictures"
       "\\(c\\) what each switch costs or saves"
       "\\(d\\) pacing[^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
@@ -287,6 +321,11 @@ elseif(MODE STREQUAL "seq")
       fail("the results lack: ${want} (${dir}/diag179-results.txt)")
     endif()
   endforeach()
+  # G4, the release's own start (the twins' test with the compaction): ran
+  file(READ "${dir}/progress.txt" prog)
+  if(NOT prog MATCHES "\nstep g4_start [23] ")
+    fail("the start of v0.11.16 itself (g4_start) neither done nor lost (${dir}/progress.txt)")
+  endif()
   if(r MATCHES "  cut_carry [^\n]*lost" OR r MATCHES "  passes [^\n]*lost")
     fail("a step not planted is lost (${dir}/diag179-results.txt)")
   endif()

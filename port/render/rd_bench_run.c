@@ -10,6 +10,7 @@
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
+#include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
 #include "rd_passring.h"
 #include "rd_vis.h"     /* the occlusion test's mode */
 #include "rhi_native.h" /* the breadcrumbs */
@@ -713,6 +714,22 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
             stopped = RD_BENCH_LOST;
         }
+#if ICO_DIAG179
+        /* the test build: the pipelines this variant's replay asked for in the
+           background (the discard-free twins', the fast build's, the one-pass
+           blend's: play makes them between pictures, which the held screen
+           never reaches), made now and waited for, then the variant drawn
+           once more with them, so its timed replays draw through them */
+        if (!stopped && cfg->set == RD_BENCH_SET_ONE) {
+            rd_bench_settle();
+            for (int t = 0; t < 8; t++) {
+                rd__pipeline_twin_tick(true);
+            }
+            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                stopped = RD_BENCH_LOST;
+            }
+        }
+#endif
     }
     /* the baseline's picture time, for K */
     double pictureMs = 0.0;

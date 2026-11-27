@@ -419,7 +419,7 @@ static void testSummary(void)
               strstr(text, "began pass #4100") != NULL,
           "the loss with its breadcrumb");
     CHECK(strstr(text, "  the answer: the index compaction loses the device with the draws whose "
-                       "first index value is not a multiple of 4 compacted") != NULL,
+                       "smallest drawn index value is not a multiple of 4 compacted") != NULL,
           "the compaction's answer");
     CHECK(strstr(text, "  occlusion (skipping what is hidden behind walls): differs on 1 of 1 "
                        "pictures, 3 of 9 compared (most 1200 pixels): the boat (stage 42) 3 of "
@@ -805,6 +805,39 @@ static void testJourney(void)
           "paused: nothing more");
 }
 
+/* G4: the release's own start: its tests on, the compaction drawn from the
+   start, the breadcrumbs from the first pass; G3 keeps the twins off and G2
+   the compaction off (the two companions) */
+static const char *envOf(int g, const char *key)
+{
+    const char *kv[64][2];
+    const int n = ico_d179_group_env(g, 0, kv, 64);
+    for (int i = 0; i < n; i++) {
+        if (strcmp(kv[i][0], key) == 0) {
+            return kv[i][1] ? kv[i][1] : "(unset)";
+        }
+    }
+    return "(absent)";
+}
+
+static void testG4(void)
+{
+    CHECK(idx("g4_start") >= 0 && ico_d179_steps(NULL)[idx("g4_start")].group == ICO_D179_G4 &&
+              ico_d179_steps(NULL)[idx("g4_start")].kind == ICO_D179_K_START,
+          "g4_start is G4's start");
+    CHECK(strcmp(envOf(ICO_D179_G4, "ICO_D179_CMP_START"), "1") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_D179_CRUMBS_START"), "1") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_COMPACT_ARM"), "form") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
+          "G4: tests on, compaction from the start, crumbs from the first pass");
+    CHECK(strcmp(envOf(ICO_D179_G3, "ICO_D179_CMP_START"), "(unset)") == 0 &&
+              strcmp(envOf(ICO_D179_G3, "ICO_RD_VU_NODISCARD"), "0") == 0,
+          "G3: the compaction without the twins");
+    CHECK(strcmp(envOf(ICO_D179_G2, "ICO_D179_CMP_START"), "(unset)") == 0 &&
+              strcmp(envOf(ICO_D179_G2, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
+          "G2: the twins without the compaction");
+}
+
 int main(void)
 {
     testTable();
@@ -822,6 +855,7 @@ int main(void)
     testSkip();
     testPick();
     testJourney();
+    testG4();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);
         return 1;

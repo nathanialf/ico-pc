@@ -16,6 +16,7 @@
  * recorded (play and the safe steps record nothing new).
  */
 #if ICO_DIAG179
+#include <stdlib.h>
 #include <string.h>
 
 #include "../rhi_native.h"
@@ -84,6 +85,21 @@ static bool make(void)
     return true;
 }
 
+void vkr_crumb_free(void)
+{
+    if (s_buf != VK_NULL_HANDLE && s_dev != VK_NULL_HANDLE && s_dev == g_vkr.device) {
+        if (s_map) {
+            vkUnmapMemory(s_dev, s_mem);
+        }
+        vkDestroyBuffer(s_dev, s_buf, NULL);
+        vkFreeMemory(s_dev, s_mem, NULL);
+    }
+    s_buf = VK_NULL_HANDLE;
+    s_mem = VK_NULL_HANDLE;
+    s_map = NULL;
+    s_dev = VK_NULL_HANDLE;
+}
+
 int rhi_vk_crumb_arm(int on)
 {
     if (!on) {
@@ -115,6 +131,20 @@ int rhi_vk_crumb_read(uint64_t *began, uint64_t *ended)
 
 void vkr_crumb_pass(VkrCmdList *c, int end)
 {
+    /* ICO_D179_CRUMBS_START=1 (the test build's part whose start-up tests are
+       its risky step): armed from the device's first pass, the buffer made
+       then (a resource, not a command: allowed while recording) */
+    static int s_envRead;
+    if (!s_envRead) {
+        s_envRead = 1;
+        const char *e = getenv("ICO_D179_CRUMBS_START");
+        if (e != NULL && strcmp(e, "1") == 0) {
+            s_armed = 1;
+        }
+    }
+    if (s_armed && (s_buf == VK_NULL_HANDLE || s_dev != g_vkr.device) && !make()) {
+        return;
+    }
     if (!s_armed || s_buf == VK_NULL_HANDLE || s_dev != g_vkr.device || !c || !c->recording) {
         return;
     }

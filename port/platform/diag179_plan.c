@@ -133,6 +133,12 @@ static const IcoD179Step k_steps[] = {
     {"c_half4", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
     {"c_half5", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
     {"c_half6", ICO_D179_G3, ICO_D179_K_CMP, ICO_D179_CMP_ALL, 1, 1, "compaction: half the draws"},
+    /* G4: v0.11.16's first start on this phone, exactly: the speed-ups' start-up
+       tests (the twins' replay 28 among them) with the compaction drawn (the
+       breadcrumbs armed from the first pass); its companions are G2's start
+       (the twins, no compaction) and G3's (the compaction, no twins) */
+    {"g4_start", ICO_D179_G4, ICO_D179_K_START, 0, 0, 1,
+     "starting as the version that closed: the speed-ups' tests with the compaction on"},
 };
 
 #define N_STEPS ((int)(sizeof(k_steps) / sizeof(k_steps[0])))
@@ -189,6 +195,8 @@ const char *ico_d179_group_words(int group)
         return "two start-time forms (every corner read, the whole one-pass blend)";
     case ICO_D179_G3:
         return "the index compaction (the device losses of v0.11.6 and v0.11.16)";
+    case ICO_D179_G4:
+        return "the start of v0.11.16 itself (the speed-ups' tests with the compaction on)";
     default:
         return "none";
     }
@@ -507,9 +515,9 @@ const char *ico_d179_cmp_words(int kind)
     case ICO_D179_CMP_ONE:
         return "one draw a picture starting at a multiple of 4";
     case ICO_D179_CMP_ALIGNED:
-        return "the draws whose first index value is a multiple of 4";
+        return "the draws whose smallest drawn index value is a multiple of 4";
     case ICO_D179_CMP_UNALIGNED:
-        return "the draws whose first index value is not a multiple of 4";
+        return "the draws whose smallest drawn index value is not a multiple of 4";
     case ICO_D179_CMP_LIST0:
         return "list 0's draws";
     case ICO_D179_CMP_OTHER:
@@ -588,7 +596,7 @@ static int cmp_next_inner(IcoD179Progress *p)
             if (open_state(p->state[i])) {
                 p->state[i] = ICO_D179_NA;
                 clean(p->note[i], sizeof(p->note[i]),
-                      "not run: the first index value narrowed it already");
+                      "not run: the smallest drawn index value narrowed it already");
             }
         }
         x = lostA && lostU ? (cmp_width(p, al) < cmp_width(p, un) ? al : un) : lostU ? un : al;
@@ -838,9 +846,14 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             double ms[ICO_D179_GROUPS];
             char file[48];
             memset(f, 0, sizeof(*f));
-            if (sscanf(line, "frame %d %d %u %llu %47s %llx %lf %llx %lf %llx %lf %llx %lf",
-                       &f->stage, &f->kind, &num, &bytes, file, &h[0], &ms[0], &h[1], &ms[1], &h[2],
-                       &ms[2], &h[3], &ms[3]) == 5 + 2 * ICO_D179_GROUPS) {
+            int used = 0, ok = sscanf(line, "frame %d %d %u %llu %47s%n", &f->stage, &f->kind, &num,
+                                      &bytes, file, &used) == 5;
+            for (int g = 0; ok && g < ICO_D179_GROUPS; g++) {
+                int more = 0;
+                ok = sscanf(line + used, " %llx %lf%n", &h[g], &ms[g], &more) == 2;
+                used += more;
+            }
+            if (ok) {
                 f->number = num;
                 f->bytes = bytes;
                 snprintf(f->file, sizeof(f->file), "%s", strcmp(file, "-") == 0 ? "" : file);
@@ -1046,24 +1059,28 @@ int ico_d179_group_env(int g, int lean, const char *kv[][2], int max)
         }                                                                                          \
     } while (0)
     KV("ICO_RD_AB", "off");
-    if (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G3) {
+    if (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G3 || g == ICO_D179_G4) {
         KV("ICO_LOSS_ROW", "");
         KV("ICO_RD_VU_RECORD", "compute");
     } else {
         KV("ICO_LOSS_ROW", "1");
     }
-    if (g == ICO_D179_G3) {
+    if (g == ICO_D179_G3 || g == ICO_D179_G4) {
         KV("ICO_RD_VU_COMPACT", NULL);
         KV("ICO_RD_VU_COMPACT_ARM", "form");
     } else {
         KV("ICO_RD_VU_COMPACT", "0");
     }
-    const int tests = (g == ICO_D179_G2 || g == ICO_D179_G2B) && !lean;
+    const int tests = (g == ICO_D179_G2 || g == ICO_D179_G2B || g == ICO_D179_G4) && !lean;
     KV("ICO_RD_VU_ZERO", tests ? NULL : "0");
     KV("ICO_RD_VU_NODISCARD", tests ? NULL : "0");
     KV("ICO_RD_VU_FASTPS", tests ? NULL : "0");
     KV("ICO_RD_ONEPASS", !tests ? "0" : g == ICO_D179_G2B ? "full" : "plain");
     KV("ICO_RD_VU_FLAT0", g == ICO_D179_G2B ? "0" : NULL);
+    /* G4: the compaction drawn from the start (as the release did, the
+       test build's gate open) and the breadcrumbs armed from the first pass */
+    KV("ICO_D179_CMP_START", g == ICO_D179_G4 ? "1" : NULL);
+    KV("ICO_D179_CRUMBS_START", g == ICO_D179_G4 ? "1" : NULL);
 #undef KV
     return n;
 }

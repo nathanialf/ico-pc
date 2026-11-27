@@ -654,6 +654,7 @@ bool rd__vu_compact_plane(void)
 
 #if ICO_DIAG179
 #define RD_D179_CALLS 4096
+#define RD_D179_SKIP 8192 /* calls a replay the filter can leave out (more: drawn) */
 
 /* issue 179's test build (rd_bench_run.h rd_bench_cmp_filter): in play the
    compaction is never drawn (the gate shut); a bench step opens it for its
@@ -673,7 +674,8 @@ static struct {
     uint32_t fv[2][RD_D179_CALLS], place[2][RD_D179_CALLS];
     uint8_t l0[2][RD_D179_CALLS];
     uint32_t nCalls[2], lastTakes;
-    uint32_t half[2]; /* the half place each of the two replays was cut at */
+    uint32_t half[2];           /* the half place each of the two replays was cut at */
+    uint8_t skip[RD_D179_SKIP]; /* the replay's calls the filter left out of the draws */
 } s_d179;
 
 void rd_bench_cmp_filter(const IcoD179CmpFilter *f)
@@ -742,21 +744,37 @@ int rd_bench_cmp_state(void)
     return s_cmp.refused ? 1 : 0;
 }
 
-/* a planned draw under the filter (rd__vu_compact_add) */
-static bool diagTake(const uint32_t *src, uint32_t first, uint32_t count, uint8_t list0)
+/* A planned call under the filter (rd__vu_compact_add, after its plan):
+   every candidate is planned as the product plans it (the lists, raises,
+   fillers and the keep stage's work exactly the full compaction's), and a
+   call the filter does not take is only left out of the draws (its draw
+   finds no call: rd__vu_compact_find, its own list).  The filter reads
+   the drawn list's smallest value (lo + raise: ROOT179's shape S1 is that
+   value off a multiple of 4; the source's first index, kick * 4 + corner,
+   is always a multiple of 4) and the call's place in the lists */
+static void diagNote(uint32_t i)
 {
+    if (i < RD_D179_SKIP) {
+        s_d179.skip[i] = 0;
+    }
     if (!s_d179.gate || s_cmp.ownRun) {
-        return true;
+        return;
     }
-    if (count > 0u && s_d179.nCalls[0] < RD_D179_CALLS) {
+    const RdVuCmpCall *c = &s_cmp.calls[i];
+    const uint32_t value = c->lo + c->raise; /* mod 2^32, as the shader adds */
+    if (s_d179.nCalls[0] < RD_D179_CALLS) {
         const uint32_t k = s_d179.nCalls[0]++;
-        s_d179.fv[0][k] = src[first];
-        s_d179.place[0][k] = s_cmp.plan.used;
-        s_d179.l0[0][k] = list0;
+        s_d179.fv[0][k] = value;
+        s_d179.place[0][k] = c->at;
+        s_d179.l0[0][k] = c->list0;
     }
-    if (count == 0u ||
-        !ico_d179_cmp_take(&s_d179.f, &s_d179.st, src[first], list0, s_cmp.plan.used)) {
-        return false;
+    const int take =
+        i < RD_D179_SKIP && ico_d179_cmp_take(&s_d179.f, &s_d179.st, value, c->list0, c->at);
+    if (i < RD_D179_SKIP) {
+        s_d179.skip[i] = (uint8_t)!take;
+    }
+    if (!take) {
+        return;
     }
     if (s_d179.nCur < 8) {
         snprintf(s_d179.cur[s_d179.nCur++], 24, "%.23s", s_d179.mesh ? s_d179.mesh : "?");
@@ -766,14 +784,32 @@ static bool diagTake(const uint32_t *src, uint32_t first, uint32_t count, uint8_
         memcpy(s_d179.names, s_d179.cur, sizeof(s_d179.names));
         s_d179.nNames = s_d179.nCur;
     }
-    return true;
+}
+
+/* ICO_D179_CMP_START=1 (the test build's part that starts as the release
+   that lost the device: the twins' start-up test with the compaction): the
+   gate open from the start, every call taken */
+static int startGate(void)
+{
+    static int s_read = -1;
+    if (s_read < 0) {
+        const char *e = getenv("ICO_D179_CMP_START");
+        s_read = e != NULL && strcmp(e, "1") == 0;
+        if (s_read) {
+            s_d179.f.kind = ICO_D179_CMP_ALL;
+            s_d179.f.lo = 0;
+            s_d179.f.hi = UINT32_MAX;
+            s_d179.gate = 1;
+        }
+    }
+    return s_read;
 }
 #endif
 
 bool rd__vu_compact_active(void)
 {
 #if ICO_DIAG179
-    if (!s_cmp.ownRun && !s_d179.gate) {
+    if (!s_cmp.ownRun && !s_d179.gate && !startGate()) {
         return false; /* the test build: shut outside its own test and the bench's steps */
     }
 #endif
@@ -973,11 +1009,6 @@ uint32_t rd__vu_compact_far_at(void)
 uint32_t rd__vu_compact_add(const uint32_t *src, uint32_t first, uint32_t count, uint8_t pass,
                             uint8_t list0)
 {
-#if ICO_DIAG179
-    if (!diagTake(src, first, count, list0)) {
-        return UINT32_MAX; /* not compacted: the draw reads its own list */
-    }
-#endif
     if (s_cmp.plan.calls == s_cmp.cap) {
         const uint32_t cap = s_cmp.cap ? s_cmp.cap * 2u : 256u;
         RdVuCmpCall *grown = realloc(s_cmp.calls, (size_t)cap * sizeof(*grown));
@@ -998,6 +1029,9 @@ uint32_t rd__vu_compact_add(const uint32_t *src, uint32_t first, uint32_t count,
         return UINT32_MAX;
     }
     s_cmp.srcs[i] = src;
+#if ICO_DIAG179
+    diagNote(i); /* the test build's filter: drawn compacted or from its own list */
+#endif
     return i;
 }
 
@@ -1011,6 +1045,11 @@ const RdVuCmpCall *rd__vu_compact_find(uint32_t c0, uint32_t n, uint8_t pass, ui
 {
     for (uint32_t i = c0; i < c0 + n && i < s_cmp.plan.calls; i++) {
         const RdVuCmpCall *c = &s_cmp.calls[i];
+#if ICO_DIAG179
+        if (s_d179.gate && !s_cmp.ownRun && i < RD_D179_SKIP && s_d179.skip[i]) {
+            continue; /* the test build's filter left it out: its own list */
+        }
+#endif
         if (c->pass == pass && c->first == first && c->count == count) {
             return c;
         }

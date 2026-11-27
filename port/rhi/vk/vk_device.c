@@ -3554,7 +3554,7 @@ void rhi_shutdown(void)
         vkr_sync_destroy();
         vkr_pipeline_cache_shutdown();
         vkr_glass_device_gone();
-        vkDestroyDevice(g_vkr.device, NULL);
+        vkDestroyDevice((VKR_D179_CRUMB_FREE(), g_vkr.device), NULL);
     }
     vkr_compile_serial_shutdown();
     vkr_pool_free(&g_vkr.buffers);

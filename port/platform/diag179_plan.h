@@ -54,6 +54,8 @@ enum {
     ICO_D179_G2,     /* the pre-pass by the compute record (v0.11.7 to v0.11.15) */
     ICO_D179_G2B,    /* the start-time forms (flat outputs every corner, one-pass full) */
     ICO_D179_G3,     /* the index compaction (its own start-up test, the bisection) */
+    ICO_D179_G4,     /* the start of the release that lost the device: the twins' start-up
+                        test with the compaction on, the breadcrumbs from the first pass */
     ICO_D179_GROUPS
 };
 

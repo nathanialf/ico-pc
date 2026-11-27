@@ -1661,10 +1661,13 @@ on a screen with one file to attach. It is never a release.
   test (`ICO_RD_VU_COMPACT_ARM=form`; no speed-up's start-up test in that start, since the loss
   that closed the app was in the twins' test with the compaction), then never drawn in play (a
   gate in `rd_vu_compact.c`), only in the steps, each a filter on the replay's planned draws
-  (`ico_d179_cmp_take` in `rd__vu_compact_add`: a draw left out reads its own list, nothing
-  else changes): the baseline with its memory layout; one draw a picture starting at a multiple
-  of 4 (the only shape that ran clean on the phone); the draws whose first index value is a
-  multiple of 4, then the others (a first value off the multiple of 4 is the shape suspected);
+  (`ico_d179_cmp_take` after every candidate is planned in `rd__vu_compact_add`: the lists, their
+  places and the keep stage's work are the full compaction's in every sub-step, and a draw the
+  filter leaves out only reads its own list, `rd__vu_compact_find`; the value it reads is the
+  drawn list's smallest, the call's `lo + raise`, never the source's first index, which is a
+  kick times 4 plus a corner and so always a multiple of 4): the baseline with its memory layout; one draw a picture starting at a multiple
+  of 4 (the only shape that ran clean on the phone); the draws whose smallest drawn index value is a
+  multiple of 4, then the others (a smallest value off the multiple of 4 is the shape suspected, ROOT179's S1);
   when both ran clean, list 0's draws and the others, the draws in the first and the second half of the picture's
   lists, then every draw; then the halves by ordinal of the sub-step that lost the device, its
   first half first, the other half where that ran clean, deeper where a half lost it
@@ -1673,6 +1676,13 @@ on a screen with one file to attach. It is never a release.
   unwritten turns the compaction off for the start (its own health check): the sub-step counts
   as lost and the next one needs a new start. The answer names the narrowest sub-step that lost
   the device: its kind of draws, their ordinals, their meshes and the breadcrumbs' pass.
+- **The start that closed the app, last of all.** (5) One start as the release that lost the
+  device on this phone began: the speed-ups' start-up tests (the twins' among them) with the
+  index compaction drawn from the first picture (`ICO_D179_CMP_START=1`, the gate open with
+  every draw taken) and the breadcrumbs armed from the device's first pass
+  (`ICO_D179_CRUMBS_START=1`, `vk_crumb.c`). Its two companions are part (2)'s start (the
+  tests, no compaction) and part (4)'s (the compaction, no tests), so a loss here alone says the
+  two together are needed.
 - **The breadcrumbs.** The Mali-G52 offers no checkpoint extension. In a risky step the Vulkan
   backend writes the renderer's pass ring marker into a host-visible word on the GPU itself at
   each pass's begin and end (`vk_crumb.c`, a fill after an all-commands barrier, outside the
