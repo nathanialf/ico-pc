@@ -14,6 +14,7 @@
 #include "rd_bench_why.h"
 #include "rd_live_pic.h"
 #include "rd_png.h"
+#include "rd_why_fake.h"
 
 /* the quiet redraws' pictures (ICO_LIVE_REDRAWS) and the why's */
 static uint8_t *s_buf[ICO_LIVE_REDRAWS + 1];
@@ -67,6 +68,7 @@ static bool idle(void)
         return false;
     }
     rhi_wait_idle();
+    rd__why_fake_drained(); /* the overlap fault's drain mark (rd_why_fake.h) */
     return true;
 }
 
