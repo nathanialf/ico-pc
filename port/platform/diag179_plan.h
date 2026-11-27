@@ -552,6 +552,16 @@ void ico_d179_pick_done(IcoD179Pick *p, int kept);
 const char *ico_d179_pick_words(int slot);
 /* 1 when every slot is kept or its stage was passed */
 int ico_d179_pick_complete(const IcoD179Pick *p);
+/* a kept frame's slot (its kind: keep_frame's), -1 none */
+int ico_d179_frame_slot(const IcoD179Frame *f);
+/* 1 when the run's frames hold slot's */
+int ico_d179_slot_kept(const IcoD179Progress *p, int slot);
+/* 1 when the opening's scenes (slots 1..6: the ride in to the first room)
+   are all kept: a journey then plays alone, else it keeps what is missing */
+int ico_d179_scenes_kept(const IcoD179Progress *p);
+/* the slots the run kept already marked done (a later start keeps only
+   what is missing) */
+void ico_d179_pick_mark_kept(IcoD179Pick *k, const IcoD179Progress *p);
 
 /* --------------------------------------------------------- the journey */
 
@@ -654,6 +664,7 @@ typedef struct IcoD179Obs {
     int ready;                         /* ICO_D179_J_* kept bits */
     uint32_t roomPics;                 /* pictures in the first room in play */
     int nFrames;                       /* the frames kept (the run's) */
+    int scenesKept;                    /* ico_d179_scenes_kept: a journey plays alone */
     int background;                    /* the app is not on the screen */
     int cmpOff;                        /* the compaction turned itself off in this start */
     int deviceGone;                    /* the graphics device is lost (the loss path runs) */

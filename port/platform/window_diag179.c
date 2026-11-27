@@ -73,7 +73,7 @@ static volatile int s_lineAt;
 static RdOverlayFn s_prevOverlay;
 static void *s_prevOverlayUser;
 /* taps and the background (SDL's event watch: any thread) */
-static volatile int s_taps, s_inBench, s_bgNow;
+static volatile int s_taps, s_inBench, s_bgNow, s_benchTaps;
 static double s_skipAskMs = -1e9;
 static int s_tapsSeen;
 static char s_reopenWords[200];
@@ -209,6 +209,16 @@ static int self_restart(const char *why)
                 "window: diag179: not started again by itself (%s): %d starts already, "
                 "the most\n",
                 why, s_p.starts);
+        if (ico_d179_may_reopen(&s_p)) {
+            /* the app's own starts used up, starts by hand left: the
+               player opens it again (the screen says so) */
+            s_p.restartAsked = 0;
+            save();
+            snprintf(s_reopenWords, sizeof(s_reopenWords),
+                     "The test cannot start the app again by itself any more. Open it again "
+                     "from the home screen to go on.");
+            return 0;
+        }
         /* the last start the test may make: the run ends here, its answers
            written and zipped now (the loss box may follow; no further start
            is needed to show them) */
@@ -472,6 +482,8 @@ static bool SDLCALL watch(void *user, SDL_Event *e)
     if (e->type == SDL_EVENT_FINGER_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         if (!s_inBench) {
             s_taps++;
+        } else {
+            s_benchTaps++; /* the first skips the step (the bench's), two end the test */
         }
     } else if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
                e->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
@@ -522,6 +534,11 @@ void window_diag179_start(void)
             st[i] = ico_region_stage(pal[i]);
         }
         ico_d179_pick_init(&s_pick, st, r->stage_title);
+        /* what the run kept already: kept no second time, and the ready
+           bits the journey's presses read (the room's pause) */
+        ico_d179_pick_mark_kept(&s_pick, &s_p);
+        s_ready |= (ico_d179_slot_kept(&s_p, 0) ? ICO_D179_J_TITLE_KEPT : 0) |
+                   (ico_d179_slot_kept(&s_p, ICO_D179_PICK_STAGES - 1) ? ICO_D179_J_ROOM_KEPT : 0);
     }
     ico_d179_dir_init(&s_dr, s_group);
     /* the game's pad is the build's own from here: a stray touch starts
@@ -572,7 +589,8 @@ void window_diag179_start(void)
                      est / 60000.0);
             snprintf(c, sizeof(c),
                      "The screen may go black or the app may close: it starts again by itself, "
-                     "or open it again and it goes on (at most %d times).",
+                     "or open it again and it goes on (by hand at most %d times, and once more "
+                     "for the last screen).",
                      ICO_D179_RESTARTS);
             say("A test build made for one bug report. It is not the game.", b, c);
         } else {
@@ -891,6 +909,7 @@ static void run_bench_step(int step)
     s_curStep = step;
     s_applies = 0;
     rd_bench_run_summary_set(summary, NULL);
+    s_benchTaps = 0;
     s_inBench = 1;
     /* the breadcrumbs in a risky step's run with them alone (its first run
        without them: their barriers would hide a race; diag179_plan.h) */
@@ -1057,6 +1076,17 @@ static void run_bench_step(int step)
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
             ico_d179_state_word(kept), s_p.note[step], ms / 1000.0);
     save();
+    if (s_benchTaps >= 2 && state != ICO_D179_LOST) {
+        /* two taps during the step: the first stopped it, the second ends
+           the test, as two taps do between steps */
+        ico_d179_skip_rest(&s_p, "not run: the player ended the test");
+        s_p.skipped = 1;
+        save();
+        s_phase = PH_END;
+        s_phaseMs = now_ms();
+        fprintf(stderr, "window: diag179: ended by the player (two taps during a step)\n");
+    }
+    s_benchTaps = 0;
     if (state == ICO_D179_LOST) {
         s_deviceGone = stop == RD_BENCH_LOST; /* no step is picked on a lost device */
         /* the process survived the loss: the answer is on the disc, the
@@ -1249,6 +1279,7 @@ static void director_pump(void)
     o.ready = s_ready;
     o.roomPics = s_roomPics;
     o.nFrames = s_p.nFrames;
+    o.scenesKept = ico_d179_scenes_kept(&s_p);
     o.background = s_bgNow;
     o.cmpOff = rd_bench_cmp_state() == 1;
     o.deviceGone = s_deviceGone || rhi_device_lost();
@@ -1624,7 +1655,9 @@ void window_diag179_pump(void)
         director_pump();
         return;
     case PH_REOPEN:
-        say(s_reopenWords, "The app starts again by itself in a moment.",
+        say(s_reopenWords,
+            ico_d179_may_restart(&s_p) ? "The app starts again by itself in a moment."
+                                       : "Open it again by hand: it cannot start itself any more.",
             "If it only closes, open it again from the home screen.");
         if (!s_restartTried && t - s_phaseMs >= D179_RESTART_AFTER_MS) {
             s_restartTried = 1;

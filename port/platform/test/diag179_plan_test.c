@@ -958,6 +958,8 @@ static void testG4(void)
               strcmp(envOf(ICO_D179_G2, "ICO_START_STAGE"), "41") == 0 &&
               strcmp(envOf(ICO_D179_G4, "ICO_START_STAGE"), "41") == 0,
           "the fallback: every part at the ride in");
+    CHECK(strcmp(envOf(-1, "ICO_START_STAGE"), "(unset)") == 0,
+          "the end screen's start does not start the game");
     s_envVia = 0;
 }
 
@@ -1436,6 +1438,8 @@ enum {
     G_OPENING,  /* the title's opening never ends (START dropped): the fallback's */
     G_NOKEEP,   /* the opening never ends and its picture is never kept (no press) */
     G_LOSSWAIT, /* the answering game, the device lost during a wait in the first start */
+    G_MENUFAIL, /* the cursor never moves off Continue: the menu fails, the fallback's start at
+                   the ride in keeps the opening's frames */
     G_KINDS
 };
 
@@ -1492,6 +1496,8 @@ static void realStep(Game *g, double t, int pressed)
             if (pressed == 0x0040) {
                 g->real = 3;
             }
+        } else if (g->kind == G_MENUFAIL && pressed != 0x0040) {
+            /* the moves do nothing */
         } else if (pressed == ICO_D179_PAD_DOWN) {
             g->item = 50;
         } else if (pressed == ICO_D179_PAD_UP) {
@@ -1654,6 +1660,7 @@ static void testDirector(void)
             g.kind = kind;
             g.seed = seed;
             int ended = 0, starts = 0, badStart = 0, reached41First = 0;
+            unsigned keptMask = 0; /* the opening's slots 1..6 kept by keeping journeys */
             double worst = 0.0;
             const int most = ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 3;
             for (starts = 1; starts <= most && !ended && !badStart; starts++) {
@@ -1674,8 +1681,9 @@ static void testDirector(void)
                 for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
                     o.opening[i] = k_open[i];
                 }
-                /* the keeping journey itself where no frame is kept yet */
-                o.nFrames = kind == G_NOKEEP && !p.viaRide ? 0 : 3;
+                /* the frames as the run kept them: the title's at every boot
+                   but G_NOKEEP's, the scenes as keeping journeys passed them */
+                o.nFrames = 1;
                 o.ready = kind == G_NOKEEP ? 0 : ICO_D179_J_TITLE_KEPT;
                 if (kind >= G_REAL) {
                     /* each start boots again; the fallback's start enters at
@@ -1701,9 +1709,17 @@ static void testDirector(void)
                     if (starts == 1 && g.stage == 41) {
                         reached41First = 1;
                     }
+                    if (d.mode == 1 && !d.play) {
+                        for (int i = 1; i < ICO_D179_PICK_STAGES; i++) {
+                            keptMask |= g.stage == k_open[i] ? 1u << i : 0u;
+                        }
+                    }
+                    o.scenesKept = keptMask == 0x7Eu;
+                    if (keptMask & (1u << 6)) {
+                        o.ready |= ICO_D179_J_ROOM_KEPT;
+                    }
                     if (g.stage == 3 && g.layout != 57) {
                         roomPics += 2;
-                        o.ready |= ICO_D179_J_ROOM_KEPT;
                     }
                     o.roomPics = roomPics;
                     /* the device lost during a wait: the loss path ends the
@@ -1778,11 +1794,13 @@ static void testDirector(void)
                               strstr(p.note[i], "first room was not reached") != NULL;
                 }
                 const int j0 = idx("journey");
+                CHECK(keptMask == 0x7Eu, "game %d: the opening's frames 41..3 kept (%02x)", kind,
+                      keptMask);
                 CHECK(bench >= 20 && live == nLive && closed == 0 && p.state[j0] == ICO_D179_DONE,
                       "game %d: %d bench steps, %d of %d live, %d closed by a bound, the journey "
                       "%d (%s)",
                       kind, bench, live, nLive, closed, p.state[j0], p.note[j0]);
-                if (kind == G_OPENING || kind == G_NOKEEP) {
+                if (kind == G_OPENING || kind == G_NOKEEP || kind == G_MENUFAIL) {
                     CHECK(p.viaRide == 1 && p.menuFails == 1,
                           "game %d: the fallback's start at the ride in (via %d, fails %d)", kind,
                           p.viaRide, p.menuFails);

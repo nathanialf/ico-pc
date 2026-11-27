@@ -1226,7 +1226,7 @@ int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *st
        in itself (the developer start, debug.c debug_TryToGetStartStage; the
        start-up tests run as the renderer starts, before any stage, so
        part 4's reproduction is the same start), its pause the still screen */
-    KV("ICO_START_STAGE", p != NULL && p->viaRide && startStage ? startStage : NULL);
+    KV("ICO_START_STAGE", p != NULL && p->viaRide && startStage && g >= 0 ? startStage : NULL);
 #undef KV
     return n;
 }
@@ -1665,6 +1665,52 @@ void ico_d179_pick_done(IcoD179Pick *p, int kept)
 const char *ico_d179_pick_words(int slot)
 {
     return slot >= 0 && slot < ICO_D179_PICK_STAGES ? k_pickWords[slot] : "a picture";
+}
+
+int ico_d179_frame_slot(const IcoD179Frame *f)
+{
+    switch (f->kind) {
+    case ICO_BENCH_BOAT:
+        return 2;
+    case ICO_BENCH_HALL43:
+        return 3;
+    case ICO_BENCH_HALL45:
+        return 4;
+    case ICO_BENCH_ROOM3:
+        return 6;
+    default:
+        return f->kind >= ICO_D179_KIND_OTHER &&
+                       f->kind < ICO_D179_KIND_OTHER + ICO_D179_PICK_STAGES
+                   ? f->kind - ICO_D179_KIND_OTHER
+                   : -1;
+    }
+}
+
+int ico_d179_slot_kept(const IcoD179Progress *p, int slot)
+{
+    for (int i = 0; i < p->nFrames; i++) {
+        if (ico_d179_frame_slot(&p->frame[i]) == slot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ico_d179_scenes_kept(const IcoD179Progress *p)
+{
+    for (int s = 1; s < ICO_D179_PICK_STAGES; s++) {
+        if (!ico_d179_slot_kept(p, s)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void ico_d179_pick_mark_kept(IcoD179Pick *k, const IcoD179Progress *p)
+{
+    for (int s = 0; s < ICO_D179_PICK_STAGES; s++) {
+        k->done[s] |= (uint8_t)ico_d179_slot_kept(p, s);
+    }
 }
 
 int ico_d179_pick_complete(const IcoD179Pick *p)
@@ -2227,7 +2273,9 @@ int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, Ic
         d->j.menuSeen = menuSeen;
         d->mode = 1;
         d->step = step;
-        d->play = o->nFrames > 0; /* the frames are kept already: play alone */
+        /* play alone only when the opening's scenes are all kept; else keep
+           what is missing (a start that entered at the ride in keeps them) */
+        d->play = o->scenesKept;
         d->tracked = 1;
         d->reached41 = 0;
         d->openingAt = 0;

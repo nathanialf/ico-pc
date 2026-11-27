@@ -1753,7 +1753,9 @@ on a screen with one file to attach. It is never a release.
   Back, at most 3 times, the moves at most 12. Where the menu cannot start the new game (or no
   ride in comes in 5 minutes), the next start, once a run, enters the opening at the ride in
   itself for every part (`ICO_START_STAGE`, the developer start, `debug.c`
-  `debug_TryToGetStartStage`; the start-up tests run before any stage, so part 4's reproduction is
+  `debug_TryToGetStartStage`; not the end screen's start, which starts no game; a journey keeps
+  the opening's frames until those from the ride in to the first room are all kept,
+  `ico_d179_scenes_kept`, and plays alone only then; the start-up tests run before any stage, so part 4's reproduction is
   the same; Main switches to that stage in place of stage 1, `debug.c` 990-1010), the still
   screen then the pause; the results say so. The other ways in were weighed: the attract runs in
   stage 1 (the title's own layouts, `window_scene.h`), not in the opening's stages; Skip the
@@ -1807,7 +1809,8 @@ on a screen with one file to attach. It is never a release.
   one before as `start-<n>.log`; the logs are never left out), every start's exit record and
   system log before it, the newest loss and report captures, the bench's table, the
   differences' pictures and last the kept pictures that differed, under 24 MB, the pictures
-  left out first. A tap skips the step on screen; two taps end the test at once. The screen is
+  left out first. A tap skips the step on screen; two taps end the test at once, during a step too (the
+  first stops it, the second ends the test, `s_benchTaps`). The screen is
   kept on as in every build.
 - **The answers.** At the end `ico_d179_summary` writes `logs/diag179-results.txt` and the same
   lines into the log (`window: diag179: result: ...`), ordered as answers: (a) what loses the
