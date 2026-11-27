@@ -15,9 +15,12 @@
  *            larger);
  *   state    its first draw of a replay is made with its blend subtractive
  *            (one draw's pipeline state changed: rd_replay_vu.c vuDraw);
- *   overlap  as upload, but only when the picture before was unfinished at
- *            this replay's record start (rd_overlap.h: a difference only
- *            when two pictures are submitted back to back).
+ *   overlap  as upload, but only when the picture before is unfinished:
+ *            planted, not timed (the driver may finish every picture before
+ *            the next records): every replay after the first since the
+ *            last rd__why_fake_drained counts as posted behind an
+ *            unfinished picture (a difference only when two pictures are
+ *            submitted back to back).
  *
  * The upload note (every build, while the replay's pass window is set,
  * g_rdWin.first: the loss bisect's and the why steps' replays alone): each
@@ -53,6 +56,10 @@ void rd__why_fake_corrupt(const struct RdMeshRec *m, uint8_t *bytes, uint64_t n)
 /* rd_replay_vu.c vuDraw: the draw's pass key k changed for the state fault
    (true: its pipeline is to be looked up again) */
 bool rd__why_fake_key(struct RdPipeKeyInt *k, RhiBuffer streamBuf, uint64_t streamOff);
+
+/* the overlap fault's drain mark: called where the bench waits for the GPU
+   to go idle before a replay (rd_bench_why.c probe, rd_bench_live.c idle) */
+void rd__why_fake_drained(void);
 
 /* the upload note: rd__upload_meshes notes each range (while the window is
    set); rd__why_upload_of finds a mesh's in the replay just made (false:

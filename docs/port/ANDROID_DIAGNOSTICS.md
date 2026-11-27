@@ -1577,7 +1577,8 @@ out (no two runs of it are alike).
   `port/render/rd_why_fake.c`) on a mesh drawn once, on the picture, that the draws after it
   cover least (its box through its draw's matrix against theirs): a corrupted upload (its
   positions four times as far from the model's origin), one draw's blend made subtractive, and
-  the corrupted upload only when the picture before is unfinished;
+  the corrupted upload only when the picture before is unfinished (planted, not timed: every
+  replay after the first since the bench drained the GPU counts as posted behind one);
   the steps must name the pass and draw of that mesh and the upload, the pipeline or the condition.
 
 ## The test build for one report

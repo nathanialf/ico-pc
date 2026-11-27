@@ -63,6 +63,40 @@ static bool isTarget(const RdMeshRec *m)
     return s_target != 0 && m != NULL && m == rd__mesh_rec(s_target);
 }
 
+/* The overlap fault's condition, planted (not the driver's timing: a GPU
+   that finishes a picture before the next one's record starts, lavapipe
+   behind the bench's one frame slot wait, never answers "unfinished"): the
+   picture before is claimed still on the GPU for every replay after the
+   first since the last drain (rd__why_fake_drained: the GPU waited idle).
+   Read once a replay, at its target's upload (forced at every replay while
+   the fault is planted), whether the fault is on or not. */
+static uint32_t s_firstAfter; /* the first replay since the drain (0: none yet) */
+static bool s_claimSaid;
+
+void rd__why_fake_drained(void)
+{
+    s_firstAfter = 0;
+}
+
+static uint8_t fakeBefore(void)
+{
+    if (s_firstAfter == 0) {
+        s_firstAfter = g_rd.replayCounter;
+        return RD_OV_BEFORE_DONE; /* drained before it: one at a time */
+    }
+    if (g_rd.replayCounter == s_firstAfter) {
+        return RD_OV_BEFORE_DONE;
+    }
+    if (!s_claimSaid) {
+        s_claimSaid = true;
+        rd__log("why fake: overlap: replay %u claimed posted right behind an unfinished picture "
+                "(every replay after the first since the GPU was drained; the driver's own answer "
+                "%s)",
+                (unsigned)g_rd.replayCounter, rd_overlap_before_words(rd__overlap_before_now()));
+    }
+    return RD_OV_BEFORE_RUNNING;
+}
+
 bool rd__why_fake_reupload(const RdMeshRec *m)
 {
     const int mode = rd__why_fake_mode();
@@ -72,15 +106,16 @@ bool rd__why_fake_reupload(const RdMeshRec *m)
 void rd__why_fake_corrupt(const RdMeshRec *m, uint8_t *bytes, uint64_t n)
 {
     const int mode = rd__why_fake_mode();
-    if (!s_on || !bytes || !isTarget(m) ||
-        (mode != RD_WHY_FAKE_UPLOAD && mode != RD_WHY_FAKE_OVERLAP)) {
+    if (!bytes || !isTarget(m) || (mode != RD_WHY_FAKE_UPLOAD && mode != RD_WHY_FAKE_OVERLAP)) {
         return;
     }
-    if (mode == RD_WHY_FAKE_OVERLAP) {
-        const uint8_t b = rd__overlap_before_now();
-        if (b != RD_OV_BEFORE_RUNNING && b != RD_OV_BEFORE_QUEUED) {
-            return; /* the picture before finished: the fault needs it unfinished */
-        }
+    /* before the switch's test: both runs' replays count */
+    const uint8_t before = mode == RD_WHY_FAKE_OVERLAP ? fakeBefore() : RD_OV_BEFORE_NONE;
+    if (!s_on) {
+        return;
+    }
+    if (mode == RD_WHY_FAKE_OVERLAP && before != RD_OV_BEFORE_RUNNING) {
+        return; /* the picture before finished: the fault needs it unfinished */
     }
     /* every vertex's position (qword 0: x, y and z) four times as far from
        the model's origin: the mesh drawn larger, over what lies beside it

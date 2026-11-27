@@ -167,6 +167,7 @@ static bool probe(RdBenchFrame *b, const RdWhyRun *run, bool behind, uint32_t la
         rd_bench_settle(); /* its CPU side done, its GPU work left running */
     } else {
         rhi_wait_idle();
+        rd__why_fake_drained(); /* the overlap fault's drain mark (rd_why_fake.h) */
     }
     if (last == UINT32_MAX) {
         rd__replay_set_window(UINT32_MAX, 0);
