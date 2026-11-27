@@ -3144,6 +3144,22 @@ if(ICO_RUN_TESTS)
     if(_env)
         set_tests_properties(rd_pass_cut_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
+    # rd_pass_cut_repeat_ab (test/rd_pass_cut_repeat_ab.cmake): the list's phone frames
+    # replayed three times in one context, the clear skip on against every cut off: the
+    # same bytes (a lazy clear left by one replay met by the next)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pass_cut_repeat_ab")
+    add_test(NAME rd_pass_cut_repeat_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DLIST=${ICO_FIXTURE_DIR}/lists/pass_cut.txt"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pass_cut_repeat_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_pass_cut_repeat_ab.cmake")
+    set_tests_properties(rd_pass_cut_repeat_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 1800)
+    if(_env)
+        set_tests_properties(rd_pass_cut_repeat_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
 endif()
 include(rd_selftest_tests.cmake) # the self-tests' tests (moved verbatim)
 # ---- FIXT: the tiler self-tests' failure paths ----

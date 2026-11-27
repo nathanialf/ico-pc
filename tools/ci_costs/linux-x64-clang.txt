@@ -655,6 +655,7 @@ rd_pass_area_ab 606.64  # estimate: 375.4 s local (merge-wt_FIX-P4d2-20261116T03
 rd_pass_area_frame 0.00
 rd_pass_cut 1.26
 rd_pass_cut_ab 2058.60  # estimate: 1273.9 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
+rd_pass_cut_repeat_ab 137.24  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
 rd_pass_objects_ab 377.18  # estimate: 233.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
 rd_passring 0.00
 rd_paste_spec 0.00
