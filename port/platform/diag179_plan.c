@@ -63,6 +63,11 @@ static const IcoD179Step k_steps[] = {
      "a clear left out where it is not seen, the other way"},
     {"cut_last", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_LAST, 1, 0,
      "a pass's last store left out, the other way"},
+    /* one live configuration on the proven base (the release's own pacing),
+       so pacing on it is on the disc, and in the share zip made at the
+       part's end, before the pre-pass part runs */
+    {"live_base", ICO_D179_G1, ICO_D179_K_LIVE, ICO_D179_LIVE_ORIG_ONE, 0, 0,
+     "smoothness on the safe settings: the game's own rate, one picture at a time"},
     /* G2l (stage 1): the vertex pre-pass by the compute record with every
        speed-up off, no start-up test, no compaction, no one-pass blend (the
        form v0.11.7 ran on this phone for ten minutes without a loss: its
@@ -817,8 +822,8 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "stoppedask %d %d\nshared1 %d\ncool %d %.0f\nmemshort %d\nthermalread %d\n",
         p->stoppedAsk, p->stoppedStep, p->shared1, p->coolPauses, p->coolMs, p->memShort,
         p->thermalRead);
-    put(out, cap, &at, "resdropped %d\nrobust %d\nblank %d %d\n", p->resDropped, p->robust,
-        p->blankStarts, p->blankUnchecked);
+    put(out, cap, &at, "resdropped %d\nrobust %d\nblank %d %d\nskipopening %d\n", p->resDropped,
+        p->robust, p->blankStarts, p->blankUnchecked, p->skipOpening);
     put(out, cap, &at, "hand %d\nself %d\nrestart %d\nviaride %d\nmenufails %d\n", p->handStarts,
         p->selfStarts, p->restartAsked, p->viaRide, p->menuFails);
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
@@ -944,6 +949,8 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->memShort = a;
         } else if (sscanf(line, "thermalread %d", &a) == 1) {
             p->thermalRead = a;
+        } else if (sscanf(line, "skipopening %d", &a) == 1) {
+            p->skipOpening = a;
         } else if (sscanf(line, "resdropped %d", &a) == 1) {
             p->resDropped = a;
         } else if (sscanf(line, "robust %d", &a) == 1) {
@@ -1214,22 +1221,25 @@ int ico_d179_start_settle(IcoD179Progress *p, int g)
     return n;
 }
 
-int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h)
+static int near_rgb(const uint8_t *q, int r, int g, int b)
 {
-    if (rgba == NULL || w == 0 || h == 0) {
-        return 1; /* nothing read back: nothing shown */
-    }
-    const uint8_t *f = rgba;
-    for (uint64_t i = 0, n = (uint64_t)w * h; i < n; i += 3) {
-        const uint8_t *q = rgba + i * 4u;
-        for (int c = 0; c < 3; c++) {
-            const int d = (int)q[c] - (int)f[c];
-            if (d > ICO_D179_BLANK_TOL || d < -ICO_D179_BLANK_TOL) {
-                return 0;
-            }
+    const int d[3] = {(int)q[0] - r, (int)q[1] - g, (int)q[2] - b};
+    for (int c = 0; c < 3; c++) {
+        if (d[c] > ICO_D179_MARK_TOL || d[c] < -ICO_D179_MARK_TOL) {
+            return 0;
         }
     }
     return 1;
+}
+
+int ico_d179_marker_seen(const uint8_t *rgba, uint32_t w, uint32_t h)
+{
+    if (rgba == NULL || w < 2u * ICO_D179_MARK || h < ICO_D179_MARK) {
+        return 0;
+    }
+    const uint32_t y = ICO_D179_MARK / 2u, x0 = ICO_D179_MARK / 2u, x1 = ICO_D179_MARK + x0;
+    return near_rgb(rgba + ((size_t)y * w + x0) * 4u, 255, 0, 255) &&
+           near_rgb(rgba + ((size_t)y * w + x1) * 4u, 0, 255, 0);
 }
 
 int ico_d179_blank_step(IcoD179Blank *b, int readOk, const uint8_t *rgba, uint32_t w, uint32_t h,
@@ -1238,22 +1248,21 @@ int ico_d179_blank_step(IcoD179Blank *b, int readOk, const uint8_t *rgba, uint32
     if (b->verdict != ICO_D179_BLANK_PENDING) {
         return b->verdict;
     }
-    if (b->uniform == 0 && b->failed == 0) {
+    if (b->read == 0 && b->failed == 0) {
         b->firstMs = nowMs;
     }
     if (!readOk || rgba == NULL || w == 0 || h == 0) {
         b->failed++;
-    } else if (!ico_d179_picture_blank(rgba, w, h)) {
-        b->verdict = ICO_D179_BLANK_SHOWN;
+    } else if (ico_d179_marker_seen(rgba, w, h)) {
+        b->verdict = ICO_D179_BLANK_SEEN;
         return b->verdict;
     } else {
-        if (b->uniform == 0) {
-            b->firstUniformMs = nowMs;
+        if (b->read == 0) {
+            b->firstReadMs = nowMs;
         }
-        b->uniform++;
-        if (b->uniform >= ICO_D179_BLANK_READS &&
-            nowMs - b->firstUniformMs >= ICO_D179_BLANK_SPAN_MS) {
-            b->verdict = ICO_D179_BLANK_BLANK;
+        b->read++;
+        if (b->read >= ICO_D179_BLANK_READS && nowMs - b->firstReadMs >= ICO_D179_BLANK_SPAN_MS) {
+            b->verdict = ICO_D179_BLANK_MISSING;
             return b->verdict;
         }
     }
@@ -1543,6 +1552,13 @@ int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *ri
        test build's gate open); the breadcrumbs armed from the first pass in
        its run with them alone (armed: ico_d179_group_armed) */
     KV("ICO_D179_CMP_START", g == ICO_D179_G4 ? "1" : NULL);
+    if (g == ICO_D179_G2L) {
+        /* robust access off, exactly the clean runs' form on the phone
+           (v0.11.7's and v0.11.15's logs: "robust access off"); the robust
+           step a loss would take writes nothing (the file gate refuses the
+           settings: window_diag179_fs_root) */
+        KV("ICO_GPU_ROBUST", "0");
+    }
     KV("ICO_D179_CRUMBS_START", g == ICO_D179_G4 && armed ? "1" : NULL);
     /* the menu could not start the new game: every part starts in the ride
        in itself (the developer start, debug.c debug_TryToGetStartStage; the
@@ -1946,7 +1962,12 @@ double ico_d179_step_ms(const IcoD179Progress *p, int step, const double def[7])
     for (int i = 0; i < nt; i++) {
         const double f = ICO_D179_WARM_LEAST_MS +
                          ICO_D179_REPLAYS_TIMED(exact) * ico_d179_frame_pic_ms(p, timed[i], def);
-        ms += f + ico_d179_gap_ms(f);
+        /* the second round where the first is not decisive (a share of
+           them: the run itself decides), its gap after it too */
+        const double again = k_steps[step].sw != ICO_D179_SW_NONE ? ICO_D179_AGAIN_SHARE : 0.0;
+        const double f2 = ICO_D179_WARM_LEAST_MS +
+                          ICO_D179_REPLAYS_TIMED(0) * ico_d179_frame_pic_ms(p, timed[i], def);
+        ms += f + ico_d179_gap_ms(f) + again * (f2 + ico_d179_gap_ms(f2));
     }
     for (int i = 0; i < np; i++) {
         const double f = ICO_D179_REPLAYS_PIC * ico_d179_frame_pic_ms(p, pic[i], def);
@@ -2036,6 +2057,30 @@ double ico_d179_why_left_ms(const IcoD179Progress *p)
 }
 
 /* ------------------------------------------------------ the results */
+
+int ico_d179_res_decisive(const IcoD179Res *r)
+{
+    double sp = 0.0, e = 0.0;
+    (void)ico_d179_resolved(r, &sp, &e);
+    return fabs(e) > 2.0 * sp && ((r->lo > 0.0f) == (r->hi > 0.0f)) && r->lo != 0.0f;
+}
+
+void ico_d179_res_merge(const IcoD179Res *a, const IcoD179Res *b, IcoD179Res *out)
+{
+    IcoD179Res m = *a;
+    m.baseMs = (a->baseMs + b->baseMs) / 2.0f;
+    m.varMs = (a->varMs + b->varMs) / 2.0f;
+    m.gpuBase = (a->gpuBase + b->gpuBase) / 2.0f;
+    m.gpuVar = (a->gpuVar + b->gpuVar) / 2.0f;
+    m.lo = a->lo < b->lo ? a->lo : b->lo;
+    m.hi = a->hi > b->hi ? a->hi : b->hi;
+    m.spread = a->spread > b->spread ? a->spread : b->spread;
+    m.outside = (uint8_t)(a->outside && b->outside && ((a->lo > 0.0f) == (b->lo > 0.0f)));
+    m.compared = (uint16_t)(a->compared + b->compared);
+    m.differing = (uint16_t)(a->differing + b->differing);
+    m.pixels = a->pixels > b->pixels ? a->pixels : b->pixels;
+    *out = m;
+}
 
 int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect)
 {
@@ -3120,9 +3165,16 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
                          : "not known (no start made the device)");
     if (p->blankStarts > 0) {
         put(out, cap, &at,
-            "%d start%s showed nothing on the screen (the first screen read back as one colour): "
-            "no step was run in %s\n",
-            p->blankStarts, p->blankStarts == 1 ? "" : "s", p->blankStarts == 1 ? "it" : "them");
+            "%d start%s: the screen showed nothing of what the build draws (its marker never "
+            "read back): the run went on\n",
+            p->blankStarts, p->blankStarts == 1 ? "" : "s");
+    }
+    if (p->nFrames > 0 && !ico_d179_slot_kept(p, 0)) {
+        put(out, cap, &at,
+            "the title's opening picture not kept%s: the steps ran on the %d pictures kept\n",
+            p->skipOpening ? " (the player's Options > Gameplay > Skip the opening is on)"
+                           : " (the title's scene did not settle in time)",
+            p->nFrames);
     }
     if (p->blankUnchecked > 0) {
         put(out, cap, &at,

@@ -700,57 +700,69 @@ static int toolSeq(const RdFrame *f, const char *dir)
 }
 
 /* the first screen's check (window_diag179.c blank_check) on the host, by
-   the phone's own path: the DISPLAY target read back (rd_read_display)
-   after the fixture's replay, each read handed to ico_d179_blank_step:
-   the real read shows a picture (the run goes on); the same read planted
-   black, ten reads over nine seconds, is a blank screen (the box, no
-   step); ten failed reads are "could not check" (the run goes on) */
+   the phone's own path: the fixture replayed with the build's marker on
+   (rd_d179_marker), DISPLAY read back (rd_read_display), each read handed
+   to ico_d179_blank_step: with the marker it is seen (the run goes on);
+   replayed with the marker planted away, ten reads over nine seconds are
+   "missing" (the warning, the run goes on); ten failed reads are "could
+   not check" (the run goes on) */
 static const char *blankWords(int v)
 {
-    return v == ICO_D179_BLANK_SHOWN       ? "shown: the run goes on"
-           : v == ICO_D179_BLANK_BLANK     ? "blank: the box, no step"
+    return v == ICO_D179_BLANK_SEEN        ? "seen: the run goes on"
+           : v == ICO_D179_BLANK_MISSING   ? "missing: the warning, the run goes on"
            : v == ICO_D179_BLANK_UNCHECKED ? "not checked: the run goes on"
                                            : "pending";
+}
+
+static int readDisplay(uint8_t **px, uint32_t *w, uint32_t *h)
+{
+    *px = NULL;
+    int ok = rd_read_display(NULL, w, h) && *w > 0 && *h > 0;
+    if (ok) {
+        *px = malloc((size_t)*w * *h * 4u);
+        ok = *px != NULL && rd_read_display(*px, w, h);
+    }
+    return ok;
 }
 
 static int toolBlank(const RdFrame *f)
 {
     static RdBenchFrame b;
-    if (!rd_bench_frame_adopt(&b, f) || !rd_bench_post(&b)) {
-        printf("diag179 blank: the fixture not replayed\n");
+    if (!rd_bench_frame_adopt(&b, f)) {
+        printf("diag179 blank: the fixture not adopted\n");
         return 1;
     }
+    uint32_t w = 0, h = 0, w2 = 0, h2 = 0;
+    uint8_t *px = NULL, *px2 = NULL;
+    rd_d179_marker(1);
+    const int posted = rd_bench_post(&b);
     rd_bench_settle();
-    uint32_t w = 0, h = 0;
-    uint8_t *px = NULL;
-    int ok = rd_read_display(NULL, &w, &h) && w > 0 && h > 0;
-    if (ok) {
-        px = malloc((size_t)w * h * 4u);
-        ok = px != NULL && rd_read_display(px, &w, &h);
-    }
+    const int ok = posted && readDisplay(&px, &w, &h);
+    rd_d179_marker(0);
+    const int posted2 = rd_bench_post(&b); /* the marker planted away */
+    rd_bench_settle();
+    const int ok2 = posted2 && readDisplay(&px2, &w2, &h2);
     IcoD179Blank a, k, c;
     memset(&a, 0, sizeof(a));
     memset(&k, 0, sizeof(k));
     memset(&c, 0, sizeof(c));
-    const int real = ico_d179_blank_step(&a, ok, px, w, h, 0.0);
-    int black = ICO_D179_BLANK_PENDING, failed = ICO_D179_BLANK_PENDING;
-    if (ok) {
-        memset(px, 0, (size_t)w * h * 4u); /* the planted black present */
-        for (int i = 0; i < ICO_D179_BLANK_READS && black == ICO_D179_BLANK_PENDING; i++) {
-            black = ico_d179_blank_step(&k, 1, px, w, h, i * ICO_D179_BLANK_EVERY_MS);
-        }
+    const int marked = ico_d179_blank_step(&a, ok, px, w, h, 0.0);
+    int missing = ICO_D179_BLANK_PENDING, failed = ICO_D179_BLANK_PENDING;
+    for (int i = 0; i < ICO_D179_BLANK_READS && missing == ICO_D179_BLANK_PENDING; i++) {
+        missing = ico_d179_blank_step(&k, ok2, px2, w2, h2, i * ICO_D179_BLANK_EVERY_MS);
     }
     for (int i = 0; i < ICO_D179_BLANK_READS && failed == ICO_D179_BLANK_PENDING; i++) {
         failed = ico_d179_blank_step(&c, 0, NULL, 0, 0, i * ICO_D179_BLANK_EVERY_MS);
     }
     free(px);
+    free(px2);
     rd_bench_frame_free(&b);
-    printf("diag179 blank: the read %s (%ux%u); the real picture %s; the planted black present %s; "
-           "the failed reads %s\n",
-           ok ? "made" : "failed", (unsigned)w, (unsigned)h, blankWords(real), blankWords(black),
-           blankWords(failed));
-    const int good = ok && real == ICO_D179_BLANK_SHOWN && black == ICO_D179_BLANK_BLANK &&
-                     failed == ICO_D179_BLANK_UNCHECKED;
+    printf("diag179 blank: the reads %s and %s (%ux%u); with the marker %s; the marker planted "
+           "away %s; the failed reads %s\n",
+           ok ? "made" : "failed", ok2 ? "made" : "failed", (unsigned)w, (unsigned)h,
+           blankWords(marked), blankWords(missing), blankWords(failed));
+    const int good = ok && ok2 && marked == ICO_D179_BLANK_SEEN &&
+                     missing == ICO_D179_BLANK_MISSING && failed == ICO_D179_BLANK_UNCHECKED;
     printf("diag179 blank: %s\n", good ? "ok" : "FAILED");
     return good ? 0 : 1;
 }

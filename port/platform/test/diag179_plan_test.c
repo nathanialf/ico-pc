@@ -1910,7 +1910,7 @@ static void setFrames(IcoD179Progress *p)
 
 static void testSizing(void)
 {
-    CHECK(ICO_D179_REPLAYS_TIMED(1) == 38 && ICO_D179_REPLAYS_TIMED(0) == 30 &&
+    CHECK(ICO_D179_REPLAYS_TIMED(1) == 26 && ICO_D179_REPLAYS_TIMED(0) == 18 &&
               ICO_D179_REPLAYS_PIC == 14,
           "the replays: timed exact %d, timed priced %d, picture only %d",
           ICO_D179_REPLAYS_TIMED(1), ICO_D179_REPLAYS_TIMED(0), ICO_D179_REPLAYS_PIC);
@@ -1934,8 +1934,11 @@ static void testSizing(void)
     const double exactBoat = ico_d179_step_ms(&p, idx("occlusion"), ico_d179_mali_pic_ms);
     /* each frame's replays and the idle gap after them as long (the GPU
        busy half the time) */
+    /* (the timed frames with the share of second rounds the estimate takes) */
     CHECK(fabs(exactBoat - (ICO_D179_STEP_OVERHEAD_MS +
-                            2.0 * (3.0 * ICO_D179_WARM_LEAST_MS + 38.0 * (88 + 36 + 37)) +
+                            2.0 * (3.0 * ICO_D179_WARM_LEAST_MS + 26.0 * (88 + 36 + 37)) +
+                            ICO_D179_AGAIN_SHARE * 2.0 *
+                                (3.0 * ICO_D179_WARM_LEAST_MS + 18.0 * (88 + 36 + 37)) +
                             2.0 * 14.0 * (36 + 28 + 34 + 41))) < 1.0,
           "an exact step on the Mali, its gaps in: %.0f ms", exactBoat);
     CHECK(ico_d179_step_ms(&p, idx("lamps_full"), ico_d179_mali_pic_ms) == 0.0,
@@ -2111,6 +2114,34 @@ static void testGentle(void)
     }
     CHECK(ICO_D179_DUTY <= 0.5, "the GPU busy at most half the measuring (%.2f)", ICO_D179_DUTY);
     CHECK(ico_d179_gap_ms(0.0) == 0.0, "nothing run: no gap");
+    /* a second round only where the first is not decisive, and the two as
+       one result */
+    {
+        IcoD179Res a, b, m;
+        memset(&a, 0, sizeof(a));
+        a.baseMs = 40.0f;
+        a.varMs = 36.0f;
+        a.lo = -4.5f;
+        a.hi = -3.5f;
+        a.spread = 1.0f;
+        CHECK(ico_d179_res_decisive(&a), "4 ms against a 1 ms spread: decisive, one round");
+        a.varMs = 38.5f;
+        a.lo = -1.8f;
+        a.hi = -1.2f;
+        CHECK(!ico_d179_res_decisive(&a), "1.5 ms against a 1 ms spread: a second round");
+        b = a;
+        b.varMs = 38.7f;
+        b.lo = -1.4f;
+        b.hi = -1.0f;
+        b.spread = 1.2f;
+        b.compared = 4;
+        a.compared = 4;
+        ico_d179_res_merge(&a, &b, &m);
+        CHECK(fabsf(m.varMs - 38.6f) < 0.01f && m.lo == -1.8f && m.hi == -1.0f &&
+                  m.spread == 1.2f && m.compared == 8,
+              "the two rounds as one (%.2f %.2f..%.2f %.2f %u)", (double)m.varMs, (double)m.lo,
+              (double)m.hi, (double)m.spread, (unsigned)m.compared);
+    }
     /* the memory rule: a kept frame (the reporter's 6.9 MB), its parse and
        copy (three times its bytes) and two readbacks at 2364x1080 within a
        quarter of MemAvailable */
@@ -2523,57 +2554,75 @@ static void testGate(void)
               ico_d179_steps(NULL)[idx("live_res")].group == ICO_D179_G2L &&
               ico_d179_steps(NULL)[idx("base_lean")].group == ICO_D179_G2L,
           "the live phase and the pre-pass's baseline in stage 1");
-    /* the first screen's check */
+    CHECK(strcmp(envOf(ICO_D179_G2L, "ICO_GPU_ROBUST"), "0") == 0 &&
+              strcmp(envOf(ICO_D179_G1, "ICO_GPU_ROBUST"), "(absent)") == 0,
+          "the lean pre-pass part with robust access off (the clean runs' form); the others as "
+          "the device decides");
+    CHECK(ico_d179_steps(NULL)[idx("live_base")].group == ICO_D179_G1 &&
+              ico_d179_steps(NULL)[idx("live_base")].sw == ICO_D179_LIVE_ORIG_ONE &&
+              idx("live_base") < idx("base_lean"),
+          "one live configuration on the proven base, before the pre-pass part");
+    /* the first screen's check: the build's own marker, never the game's
+       picture */
     {
         static uint8_t px[64 * 32 * 4];
-        memset(px, 0, sizeof(px));
-        CHECK(ico_d179_picture_blank(px, 64, 32) == 1, "all black: blank");
-        px[(3 * 100) * 4 + 1] = (uint8_t)(ICO_D179_BLANK_TOL - 1);
-        CHECK(ico_d179_picture_blank(px, 64, 32) == 1, "under the tolerance: still blank");
-        px[(3 * 200) * 4 + 0] = 0x80; /* a pixel of the words */
-        CHECK(ico_d179_picture_blank(px, 64, 32) == 0, "a word's pixel: shown");
-        CHECK(ico_d179_picture_blank(NULL, 0, 0) == 1, "nothing read: blank");
-        /* the verdict over the reads: a failed read is never a blank screen */
+        const uint32_t W = 64, H = 32, m = ICO_D179_MARK;
+        memset(px, 0, sizeof(px)); /* a black game picture */
+        CHECK(!ico_d179_marker_seen(px, W, H), "a black picture, no marker: not seen");
+        for (uint32_t y = 0; y < m; y++) {
+            for (uint32_t x = 0; x < 2 * m; x++) {
+                uint8_t *q = px + ((size_t)y * W + x) * 4u;
+                q[0] = x < m ? 250 : 5;
+                q[1] = x < m ? 3 : 251;
+                q[2] = x < m ? 252 : 2;
+                q[3] = 255;
+            }
+        }
+        CHECK(ico_d179_marker_seen(px, W, H), "a black picture with the marker: seen");
+        CHECK(!ico_d179_marker_seen(NULL, 0, 0), "nothing read: not seen");
         IcoD179Blank b;
         int v = 0;
+        memset(&b, 0, sizeof(b));
+        v = ico_d179_blank_step(&b, 1, px, W, H, 0.0);
+        CHECK(v == ICO_D179_BLANK_SEEN,
+              "the black game picture with the marker: the run goes on "
+              "(%d)",
+              v);
         memset(&b, 0, sizeof(b));
         for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
             v = ico_d179_blank_step(&b, 0, NULL, 0, 0, i * 1000.0);
         }
         CHECK(v == ICO_D179_BLANK_UNCHECKED, "every read failed: not checked, the run goes on (%d)",
               v);
-        memset(&b, 0, sizeof(b));
-        v = ico_d179_blank_step(&b, 1, px, 64, 32, 0.0);
-        CHECK(v == ICO_D179_BLANK_SHOWN, "a read with words: shown, the run goes on (%d)", v);
-        memset(px, 0, sizeof(px));
+        static uint8_t game[64 * 32 * 4];
+        for (size_t i = 0; i < sizeof(game); i++) {
+            game[i] = (uint8_t)(i * 7u); /* a picture of the game's own, no marker */
+        }
         memset(&b, 0, sizeof(b));
         for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
-            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 100.0);
+            v = ico_d179_blank_step(&b, 1, game, W, H, i * 100.0);
         }
-        CHECK(v == ICO_D179_BLANK_PENDING, "ten black reads in one second (a fade): not yet (%d)",
+        CHECK(v == ICO_D179_BLANK_PENDING, "ten reads without it in one second: not yet (%d)", v);
+        memset(&b, 0, sizeof(b));
+        for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
+            v = ico_d179_blank_step(&b, 1, game, W, H, i * 1000.0);
+        }
+        CHECK(v == ICO_D179_BLANK_MISSING,
+              "ten reads over nine seconds, the game's picture shown but no marker: missing (%d)",
               v);
-        memset(&b, 0, sizeof(b));
-        for (int i = 0; i < ICO_D179_BLANK_READS; i++) {
-            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 1000.0);
-        }
-        CHECK(v == ICO_D179_BLANK_BLANK, "ten black reads over nine seconds: blank (%d)", v);
         memset(&b, 0, sizeof(b));
         for (int i = 0; i < 4; i++) {
-            v = ico_d179_blank_step(&b, 1, px, 64, 32, i * 1000.0); /* the boot's black */
+            v = ico_d179_blank_step(&b, 1, game, W, H, i * 1000.0);
         }
-        px[(3 * 200) * 4 + 0] = 0x80;
-        v = ico_d179_blank_step(&b, 1, px, 64, 32, 4000.0);
-        CHECK(v == ICO_D179_BLANK_SHOWN, "black, then a picture: shown (%d)", v);
-        memset(px, 0, sizeof(px));
+        v = ico_d179_blank_step(&b, 1, px, W, H, 4000.0);
+        CHECK(v == ICO_D179_BLANK_SEEN, "the marker late (a boot's black): seen (%d)", v);
         memset(&b, 0, sizeof(b));
         for (int i = 0; i < ICO_D179_BLANK_READS - 1; i++) {
-            v = ico_d179_blank_step(&b, i % 2, px, 64, 32, i * 1000.0);
+            v = ico_d179_blank_step(&b, i % 2, game, W, H, i * 1000.0);
         }
         v = ico_d179_blank_step(&b, 0, NULL, 0, 0, ICO_D179_BLANK_MOST_MS);
-        CHECK(v == ICO_D179_BLANK_UNCHECKED,
-              "reads failing and black past the minute: not "
-              "checked (%d)",
-              v);
+        CHECK(v == ICO_D179_BLANK_UNCHECKED, "reads failing, then the minute: not checked (%d)", v);
+        CHECK(ICO_D179_WARN_MS == 30000.0, "the warning goes on by itself after 30 s");
     }
     /* the part numbers in the run's order */
     int parts = 0;

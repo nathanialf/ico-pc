@@ -3816,9 +3816,11 @@ RHI_BACKEND_DEFINE(rhi_backend_vk, "vulkan");
    table's own test; the tests' fake vendor as the table takes it), as the
    safe base ran it there; called just before the device's robust choice
    reads ICO_GPU_ROBUST (VKR_D179_ROBUST, vk_internal.h), so the variable is
-   set for that read and for the window's robust step after a loss (it then
-   writes nothing); any other GPU keeps the release's choice, and a [dev]
-   gpu_robust the player wrote still rules.  At the file's end: the release's
+   set for that read; the window's robust step runs before the renderer and
+   takes it from the last start's record (window_diag179.c), and its
+   settings write is refused by the file gate either way; a part that sets
+   it to 0 (the lean pre-pass part) is left so; any other GPU keeps the
+   release's choice, and a [dev] gpu_robust the player wrote still rules.  At the file's end: the release's
    lines (their __LINE__s) stay where they are */
 void vkr_d179_robust_pick(void)
 {

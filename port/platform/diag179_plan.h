@@ -277,9 +277,10 @@ typedef struct IcoD179Progress {
     int resDropped;             /* step results not kept (the store full) */
     int robust;                 /* robust access in this run's last start: 1 on, 0 off, -1 not
                                    known (ICO_GPU_ROBUST once the device was made) */
-    int blankStarts;            /* starts whose first screen read back as one colour */
+    int blankStarts;            /* starts whose reads never held the build's marker */
     int blankUnchecked;         /* starts whose first screen could not be checked (the reads
                                    failed): the run went on */
+    int skipOpening;            /* the player's Options > Gameplay > Skip the opening is on */
     int asked;                  /* reopens asked (counted at the start after the ask) */
     int finished;               /* the end screen reached */
     int ends;                   /* the run's end made (ico_d179_finish): exactly once */
@@ -360,43 +361,49 @@ typedef struct IcoD179Start {
                        settings, no start-up test; ico_d179_group_env) */
 } IcoD179Start;
 
-/* The first screen's check (M4-1): ico_d179_picture_blank is 1 when a
-   picture read back (RGBA8) is one colour (every third pixel within
-   ICO_D179_BLANK_TOL of the first in R, G and B; NULL also 1).  The window
-   reads the DISPLAY target (rd_read_display, the bench's picture check's
-   read, proven on the phone) about once a second from the start's first
-   screen and hands each read to ico_d179_blank_step, which decides:
-     SHOWN    one read that succeeded is not one colour: the run goes on
-     BLANK    ICO_D179_BLANK_READS reads that succeeded, over at least
-              ICO_D179_BLANK_SPAN_MS, every one one colour and none shown
-              (a fade or the boot's black lasts a second or two, not ten):
-              the system message box, the results say so, no step runs
-     UNCHECKED  ICO_D179_BLANK_MOST_MS passed, or ICO_D179_BLANK_READS
-              reads failed, before either: "could not check the first
-              screen" in the log and the results, and the run goes on (a
-              failed read is never taken for a blank screen)
-     PENDING  read again */
-#define ICO_D179_BLANK_TOL 6
+/* The first screen's check (M5-1): it judges the build's own drawing,
+   never the game's picture.  While it runs, the renderer draws a marker
+   into DISPLAY's top-left corner (rd.h rd_d179_marker: two
+   ICO_D179_MARK-pixel blocks, magenta then green); the window reads DISPLAY
+   back about once a second (rd_read_display, the bench picture check's
+   read on the phone) and ico_d179_marker_seen looks for the two blocks
+   (each block's centre within ICO_D179_MARK_TOL of its colour), whatever
+   the game shows around them.  ico_d179_blank_step decides:
+     SEEN       one read holds the marker: the run goes on
+     MISSING    ICO_D179_BLANK_READS reads that succeeded, over at least
+                ICO_D179_BLANK_SPAN_MS, none with the marker: "the screen
+                shows nothing of what the build draws" in the results and
+                the log, a system box ("Continue anyway" / "Share the
+                log"), and after ICO_D179_WARN_MS without a tap the run
+                goes on (this check alone never ends a run)
+     UNCHECKED  ICO_D179_BLANK_READS failed reads, or ICO_D179_BLANK_MOST_MS
+                without a verdict: "could not check the first screen", the
+                run goes on (a failed read is never taken for a blank one)
+     PENDING    read again */
+#define ICO_D179_MARK 8u
+#define ICO_D179_MARK_TOL 48
 #define ICO_D179_BLANK_READS 10
 #define ICO_D179_BLANK_SPAN_MS 9000.0
 #define ICO_D179_BLANK_MOST_MS 60000.0
 #define ICO_D179_BLANK_EVERY_MS 1000.0
+#define ICO_D179_WARN_MS 30000.0
 
 enum {
     ICO_D179_BLANK_PENDING = 0,
-    ICO_D179_BLANK_SHOWN,
-    ICO_D179_BLANK_BLANK,
+    ICO_D179_BLANK_SEEN,
+    ICO_D179_BLANK_MISSING,
     ICO_D179_BLANK_UNCHECKED
 };
 
 typedef struct IcoD179Blank {
-    double firstMs, firstUniformMs;
-    int uniform, failed, verdict;
+    double firstMs, firstReadMs;
+    int read, failed, verdict;
 } IcoD179Blank;
 
-int ico_d179_picture_blank(const uint8_t *rgba, uint32_t w, uint32_t h);
-/* one read: readOk 0 when the read failed (rgba ignored); the verdict (kept
-   once decided) */
+/* 1 when the picture (RGBA8, w x h, top-left first) holds the marker */
+int ico_d179_marker_seen(const uint8_t *rgba, uint32_t w, uint32_t h);
+/* one read: readOk 0 when it failed (rgba ignored); the verdict (kept once
+   decided) */
 int ico_d179_blank_step(IcoD179Blank *b, int readOk, const uint8_t *rgba, uint32_t w, uint32_t h,
                         double nowMs);
 /* stage 1 (1) or 2 (2) of a group */
@@ -630,12 +637,15 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
    a priced step is timed on the timed frames alone */
 #define ICO_D179_BENCH_K 3
 #define ICO_D179_PIC_ROUNDS 4
-/* base and variant interleaved in two rounds (B V B, B V B: a clock ramp
-   left after the warm-up falls on both, M4-2), after the time-based warm-up
-   that follows the gap (rd_bench_run.c: the baseline until three picture
-   times hold within 5 %, 0.5 s at least, 2 s at most) */
-#define ICO_D179_BENCH_ROUNDS 2
+/* base and variant interleaved (B V B), after the time-based warm-up that
+   follows the gap (rd_bench_run.c: the baseline until three picture times
+   hold within 5 %, 0.5 s at least, 2 s at most); a second round of the
+   frame, merged, only where the first is not decisive (ico_d179_res_decisive:
+   an effect within twice its spread); the estimate takes
+   ICO_D179_AGAIN_SHARE of the timed frames as needing it */
+#define ICO_D179_BENCH_ROUNDS 1
 #define ICO_D179_WARM_LEAST_MS 500.0
+#define ICO_D179_AGAIN_SHARE 0.5
 #define ICO_D179_REPLAYS_TIMED(exact)                                                              \
     (2 + 1 + 3 + 3 * ICO_D179_BENCH_ROUNDS * (1 + ICO_D179_BENCH_K) +                              \
      ((exact) ? 2 * ICO_D179_PIC_ROUNDS : 0))
@@ -683,6 +693,13 @@ double ico_d179_why_left_ms(const IcoD179Progress *p);
    deltas' range) with every round the same sign; else the answers say "not
    resolved: spread X ms against an effect of Y ms" */
 int ico_d179_resolved(const IcoD179Res *r, double *spread, double *effect);
+/* a first round decisive: its effect beyond twice its spread, every round
+   the same sign (else the frame runs a second round, bench_frame) */
+int ico_d179_res_decisive(const IcoD179Res *r);
+/* two rounds of one frame as one result: the medians' means, the rounds'
+   range and the spread the wider, outside only when both were the same
+   way */
+void ico_d179_res_merge(const IcoD179Res *a, const IcoD179Res *b, IcoD179Res *out);
 /* a bench step's frame result kept (the first ICO_D179_RES_MAX; later ones
    counted in resDropped) */
 void ico_d179_result(IcoD179Progress *p, const IcoD179Res *r);
@@ -915,7 +932,7 @@ typedef struct IcoD179Obs {
                                           ICO_D179_LIVE_MORE_MS) */
 } IcoD179Obs;
 
-#define ICO_D179_LIVE_MORE_MS 15000.0
+#define ICO_D179_LIVE_MORE_MS 8000.0
 
 /* what to do */
 enum {

@@ -2663,6 +2663,10 @@ int rd__present_scene_present_why(void)
     return 0;
 }
 
+#if ICO_DIAG179
+static void d179MarkerRecord(RhiCommandList cl, RdTargetRec *disp);
+#endif
+
 void rd__present_record(RhiCommandList cl)
 {
     if (s_turnFailed) {
@@ -2692,6 +2696,9 @@ void rd__present_record(RhiCommandList cl)
         }
     }
 
+#if ICO_DIAG179
+    d179MarkerRecord(cl, disp); /* the test build's first-screen marker, while asked */
+#endif
     RhiTexture src = disp->color;
     uint32_t sw = disp->tw, sh = disp->th;
     rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_SHADER_READ);
@@ -3172,3 +3179,46 @@ bool rd_output_followed(uint32_t *w, uint32_t *h)
     }
     return true;
 }
+
+#if ICO_DIAG179
+/* issue 179's test build: the first screen's marker (rd.h
+   rd_d179_marker), the build's own drawing in DISPLAY's top-left corner:
+   two 8x8 blocks cleared through render passes whose area is the block
+   alone (Vulkan: a CLEAR load clears the render area only), magenta then
+   green, at each present while asked.  The check reads DISPLAY back
+   (rd_read_display) and looks for them, whatever the game's own picture
+   holds (black at a boot or a fade included).  Vulkan alone: elsewhere the
+   area is ignored and a clear would take the whole target */
+static volatile int s_d179Marker;
+
+void rd_d179_marker(int on)
+{
+    s_d179Marker = on;
+}
+
+static void d179MarkerRecord(RhiCommandList cl, RdTargetRec *disp)
+{
+    if (!s_d179Marker || rhi_backend() != RHI_BACKEND_VULKAN || disp->tw < 2u * RD_D179_MARK ||
+        disp->th < RD_D179_MARK) {
+        return;
+    }
+    rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_RENDER_TARGET);
+    for (int k = 0; k < 2; k++) {
+        RhiRenderPassDesc p;
+        memset(&p, 0, sizeof(p));
+        p.color[0].texture = disp->color;
+        p.color[0].load = RHI_LOAD_CLEAR;
+        p.color[0].clear[0] = k == 0 ? 1.0f : 0.0f;
+        p.color[0].clear[1] = k == 0 ? 0.0f : 1.0f;
+        p.color[0].clear[2] = k == 0 ? 1.0f : 0.0f;
+        p.color[0].clear[3] = 1.0f;
+        p.color[0].store = RHI_STORE_STORE;
+        p.colorCount = 1;
+        p.width = disp->tw;
+        p.height = disp->th;
+        p.area = (RhiRect){(int32_t)(k * RD_D179_MARK), 0, RD_D179_MARK, RD_D179_MARK};
+        rhi_cmd_begin_render_pass(cl, &p);
+        rhi_cmd_end_render_pass(cl);
+    }
+}
+#endif

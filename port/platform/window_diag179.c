@@ -34,9 +34,10 @@
 #include "miniz.h"         /* the share zip written as it goes */
 #include "rd.h"
 #include "rd_bench_run.h"
-#include "ui_mouse.h"      /* ui_mouse_d179_menu: the title menu's cursor, read only */
-#include "settings.h"      /* ui_new_game_screen_layout */
-#include "video_options.h" /* the live phase's settings, in memory */
+#include "ui_mouse.h"        /* ui_mouse_d179_menu: the title menu's cursor, read only */
+#include "settings.h"        /* ui_new_game_screen_layout */
+#include "../game/options.h" /* ico_opt_skip_opening: the results say why a frame is missing */
+#include "video_options.h"   /* the live phase's settings, in memory */
 #include "window_bench.h"
 #include "window_thermal.h" /* Android's thermal status: the heat rule */
 
@@ -46,7 +47,8 @@ extern int current_layout_id; /* common/src/layout_texture.c */
 /* the probe's name (diag_host.h ico_diag_set_probe): a loss inside the run
    counts on no loss step, and no setting is written for it */
 #define D179_PROBE "issue 179's test build"
-#define D179_INTRO_MS 15000.0
+#define D179_INTRO_MS 15000.0      /* the first start's first screen */
+#define D179_INTRO_LATER_MS 3000.0 /* a later start's (it says where it goes on) */
 #define D179_REOPEN_MS 12000.0
 #define D179_SKIP_ASK_MS 5000.0
 #define D179_PROGRESS_CAP (256u * 1024u)
@@ -59,8 +61,9 @@ enum {
     PH_REOPEN,
     PH_END,
     PH_FATAL,
-    PH_ASK, /* the last start stopped unexpectedly: share, go on or stop */
-    PH_GATE /* stage 1 is finished: share its results before stage 2 */
+    PH_ASK,  /* the last start stopped unexpectedly: share, go on or stop */
+    PH_GATE, /* stage 1 is finished: share its results before stage 2 */
+    PH_WARN  /* the first screen's warning: the steps wait for its answer, 30 s at most */
 };
 
 static IcoD179Progress s_p;
@@ -107,6 +110,7 @@ static int s_askTaps, s_askTimedOut, s_gateShared;
 static int s_blankState;
 static double s_startShownMs, s_blankAskedAt;
 static IcoD179Blank s_blank;
+static void warn_pump(double t);
 static double s_firstTapMs = -1.0; /* the screens' first tap (-1 none) */
 
 static double now_ms(void)
@@ -572,6 +576,13 @@ void window_diag179_env(void)
     char ride[16], room[16];
     snprintf(ride, sizeof(ride), "%d", ico_region_stage(41)); /* the ride in, this disc's */
     snprintf(room, sizeof(room), "%d", ico_region_stage(3));  /* the first room */
+    /* robust access set before the window's robust step reads it (it runs
+       before the renderer: L5-1) from the last start's device (an Arm Mali:
+       vk_device.c sets it again there); the lean pre-pass part's "0"
+       below rules over it */
+    if (s_p.robust == 1 && getenv("ICO_GPU_ROBUST") == NULL) {
+        env_set("ICO_GPU_ROBUST", "1");
+    }
     /* (a start that asks first, stopped unexpectedly or at stage 1's end:
        the safe settings, no start-up test, until it is answered) */
     const int n = ico_d179_group_env(&s_p, st.env, s_lean, ride, room, kv, 16);
@@ -785,6 +796,7 @@ void window_diag179_start(void)
                 s_p.robust ? "on" : "as the release chooses");
     }
     s_startShownMs = now_ms();
+    s_p.skipOpening = ico_opt_skip_opening() != 0;
     /* this start's graphics preparation (the next starts' estimate) */
     if (s_envMs > 0.0) {
         s_p.prepMs = now_ms() - s_envMs;
@@ -1061,6 +1073,8 @@ static int frame_of(int place)
 }
 
 static int s_applies; /* the step's frames where its switch applies */
+/* the next frame summary is the same frame's second round: merged */
+static int s_mergeNext;
 static IcoD179Res s_pend[ICO_D179_FRAMES * 2];
 static int s_nPend;
 
@@ -1099,6 +1113,15 @@ static void summary(void *user, const RdBenchFrameSum *fs)
     }
     IcoD179Res r;
     rd_bench_d179_res(fs, s_curStep, fi, &r); /* rd_bench_run.h */
+    if (s_mergeNext && s_nPend > 0) {
+        /* the frame's second round (its first not decisive): one result */
+        IcoD179Res m;
+        ico_d179_res_merge(&s_pend[s_nPend - 1], &r, &m);
+        s_pend[s_nPend - 1] = m;
+        s_mergeNext = 0;
+        return;
+    }
+    s_mergeNext = 0;
     if (s_nPend < (int)(sizeof(s_pend) / sizeof(s_pend[0]))) {
         s_pend[s_nPend++] = r; /* kept once the step is known to have taken effect */
     }
@@ -1115,7 +1138,7 @@ static struct {
     WindowBenchDiag d;
     RdBenchRunOut out;
     int ran, stop, memLeft;
-    int timedIx[ICO_D179_FRAMES], picIx[ICO_D179_FRAMES], nt, np, pass, k;
+    int timedIx[ICO_D179_FRAMES], picIx[ICO_D179_FRAMES], nt, np, pass, k, againAt;
     double budget, busyMs, lastBusy, whyLeft;
     uint32_t outW, outH;
 } s_bs;
@@ -1207,7 +1230,7 @@ static void run_bench_step(int step)
        step; the bound's share a frame is the ceiling alone */
     d.frameBudgetMs = 0.0;
     d.k = ICO_D179_BENCH_K;
-    d.rounds = ICO_D179_BENCH_ROUNDS; /* base and variant interleaved, two rounds */
+    d.rounds = 1; /* a second round where the first is not decisive (bench_frame) */
     d.picBudgetMs = 1.0e12;
     d.picRounds = st->exact ? ICO_D179_PIC_ROUNDS : 0;
     d.capMs = budget * s_nKept * 2.0 + 30000.0;
@@ -1267,6 +1290,7 @@ static void run_bench_step(int step)
     }
     s_bs.d = d;
     s_bs.stop = RD_BENCH_DONE;
+    s_bs.againAt = -1;
     memcpy(s_bs.timedIx, timedIx, sizeof(timedIx));
     memcpy(s_bs.picIx, picIx, sizeof(picIx));
     s_bs.nt = nt;
@@ -1298,10 +1322,15 @@ static int bench_frame(void)
             continue;
         }
         const int at = ix[s_bs.k++];
+        const int again = s_bs.againAt == at; /* this frame's second round */
         RdBenchKept one = s_kept[at];
         const long avail = avail_kb();
         if (!ico_d179_frame_fits(one.len, (int)s_bs.outW, (int)s_bs.outH, avail)) {
             s_bs.memLeft++;
+            if (again) {
+                s_mergeNext = 0;
+                s_bs.againAt = -1;
+            }
             fprintf(stderr,
                     "window: diag179: step %s: %s left out: %zu bytes and two pictures' "
                     "readbacks are more than a quarter of the free memory (%ld MB)\n",
@@ -1309,6 +1338,10 @@ static int bench_frame(void)
             continue;
         }
         if (read_kept(&one, at) != 0) {
+            if (again) {
+                s_mergeNext = 0;
+                s_bs.againAt = -1;
+            }
             continue;
         }
         s_bs.d.picOnly = s_bs.pass;
@@ -1319,7 +1352,11 @@ static int bench_frame(void)
         s_runN = 1;
         s_bs.d.capMs = s_bs.budget * 2.0 + 30000.0;
         const double b0 = now_ms();
-        const int st1 = window_bench_diag_run(&one, 1, &s_bs.d, &o1, &ran1);
+        WindowBenchDiag dd = s_bs.d;
+        if (again) {
+            dd.picRounds = 0; /* the second round times alone: its pictures were checked */
+        }
+        const int st1 = window_bench_diag_run(&one, 1, &dd, &o1, &ran1);
         s_bs.lastBusy = now_ms() - b0;
         s_bs.busyMs += s_bs.lastBusy;
         free((void *)one.bytes);
@@ -1328,8 +1365,19 @@ static int bench_frame(void)
         s_bs.out.picCompared += o1.picCompared;
         s_bs.out.picDiffering += o1.picDiffering;
         s_bs.out.variants = s_bs.out.variants > o1.variants ? s_bs.out.variants : o1.variants;
-        s_bs.ran += ran1;
+        s_bs.ran += again ? 0 : ran1;
         s_bs.stop = st1 == RD_BENCH_DONE ? s_bs.stop : st1;
+        /* a second round only where the first is not decisive (an effect
+           not beyond twice its spread), on a timed frame of a switch */
+        if (!again && s_bs.pass == 0 && st1 == RD_BENCH_DONE && st->sw != ICO_D179_SW_NONE &&
+            s_nPend > 0 && !ico_d179_res_decisive(&s_pend[s_nPend - 1])) {
+            s_bs.againAt = at;
+            s_bs.k--; /* the same frame at the next pump, after its gap */
+            s_mergeNext = 1;
+        } else if (again) {
+            s_bs.againAt = -1;
+            s_mergeNext = 0;
+        }
         if (s_bs.stop == RD_BENCH_DONE || s_bs.stop == RD_BENCH_CAPPED) {
             /* the idle gap after it: the director's hold (the game presents,
                input and the app's lifecycle are served, the watchdog fed) */
@@ -1562,7 +1610,14 @@ static void group_end(void)
 {
     live_restore();
     const int done = ico_d179_group_now(&s_p) < 0;
+    const int was = s_group;
     const int next = ico_d179_part_end(&s_p, s_reopenWords, sizeof(s_reopenWords));
+    if (was == ICO_D179_G1 && next >= 0) {
+        /* the proven base's answers zipped now, before the pre-pass part:
+           the between-parts screen's Share button hands them over (no tap
+           asked) */
+        share_zip();
+    }
     s_phase = next < 0                          ? PH_END
               : !ico_d179_gate_open(&s_p, next) ? PH_GATE /* share stage 1's results first */
                                                 : PH_REOPEN;
@@ -2260,26 +2315,47 @@ static void gate_pump(double t)
    message box (its own thread: the game thread is never held), writes it to
    the results and runs no step; the share of the log stays on the screen's
    taps */
+/* the warning's answer (the box's thread): -1 none yet, 0 go on, 1 share */
+static SDL_AtomicInt s_warnAnswer;
+static double s_warnAt;
+static int s_warnPrev;
+
 static int SDLCALL blank_box(void *u)
 {
     (void)u;
-    (void)SDL_ShowSimpleMessageBox(
-        SDL_MESSAGEBOX_ERROR, "ICO test build",
-        "The test build shows nothing on this phone's screen, so it does not measure anything in "
-        "this start. Please send the folder Android/data/com.defnf.icopc/files/logs/diag179 "
-        "(tap the screen to share its log), then open the app again once.",
-        NULL);
+    static const SDL_MessageBoxButtonData buttons[2] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Continue anyway"}, {0, 1, "Share the log"}};
+    SDL_MessageBoxData d;
+    SDL_zero(d);
+    d.flags = SDL_MESSAGEBOX_WARNING;
+    d.title = "ICO test build";
+    d.message = "The screen seems to show nothing of what the test build draws. If you see only "
+                "black, please share the log. The test goes on by itself in 30 seconds.";
+    d.numbuttons = 2;
+    d.buttons = buttons;
+    int pressed = 0;
+    if (!SDL_ShowMessageBox(&d, &pressed)) {
+        pressed = 0;
+    }
+    SDL_SetAtomicInt(&s_warnAnswer, pressed == 1 ? 1 : 0);
     return 0;
 }
 
 static void blank_check(double t)
 {
-    /* the DISPLAY target read back about once a second from the first
+    /* the build's own marker (rd.h rd_d179_marker, in DISPLAY's corner)
+       looked for in DISPLAY read back about once a second from the first
        screen on (rd_read_display: the read the bench's picture check makes
-       on the phone), each read handed to the plan's verdict; a failed read
-       is never a blank screen */
+       on the phone); the game's own picture is never judged, a failed read
+       is never a blank screen, and this check never ends a run */
     if (s_blankState == 2 || s_startShownMs <= 0.0 || s_bgNow || s_inBench ||
         t - s_blankAskedAt < ICO_D179_BLANK_EVERY_MS) {
+        return;
+    }
+    if (s_blankState == 0) {
+        rd_d179_marker(1); /* from the next present on */
+        s_blankState = 1;
+        s_blankAskedAt = t;
         return;
     }
     s_blankAskedAt = t;
@@ -2296,8 +2372,9 @@ static void blank_check(double t)
         return;
     }
     s_blankState = 2;
-    if (v == ICO_D179_BLANK_SHOWN) {
-        fprintf(stderr, "window: diag179: the first screen read back: a picture shown (%ux%u)\n",
+    rd_d179_marker(0);
+    if (v == ICO_D179_BLANK_SEEN) {
+        fprintf(stderr, "window: diag179: the first screen: the build's marker seen (%ux%u)\n",
                 (unsigned)w, (unsigned)h);
         return;
     }
@@ -2305,34 +2382,42 @@ static void blank_check(double t)
         s_p.blankUnchecked++;
         save();
         fprintf(stderr,
-                "window: diag179: could not check the first screen (%d reads failed, %d one "
-                "colour, in %.0f s): the run goes on\n",
-                s_blank.failed, s_blank.uniform, (t - s_blank.firstMs) / 1000.0);
+                "window: diag179: could not check the first screen (%d reads failed, %d without "
+                "the marker, in %.0f s): the run goes on\n",
+                s_blank.failed, s_blank.read, (t - s_blank.firstMs) / 1000.0);
         return;
     }
-    fprintf(stderr,
-            "window: diag179: the first screen read back: one colour in %d reads over %.0f s: "
-            "nothing shown\n",
-            s_blank.uniform, (t - s_blank.firstUniformMs) / 1000.0);
     s_p.blankStarts++;
-    if (s_p.inflight >= 0 && s_p.state[s_p.inflight] == ICO_D179_RUNNING) {
-        s_p.state[s_p.inflight] = ICO_D179_TODO; /* not this step's doing: run again */
-        s_p.inflight = -1;
-        s_p.inflightWhat[0] = '\0';
-    }
-    say("The test could not start: the screen shows nothing.",
-        "Please send the log: Android/data/com.defnf.icopc/files/logs/diag179.",
-        "Tap to share it.");
-    snprintf(s_fatal, sizeof(s_fatal),
-             "the screen shows nothing on this phone (the first screen read back as one colour)");
-    ico_d179_mark_ended(&s_p); /* it ran nothing: the next start goes on as usual */
     save();
-    s_phase = PH_FATAL;
-    {
-        SDL_Thread *b = SDL_CreateThread(blank_box, "d179-blank-box", NULL);
-        if (b != NULL) {
-            SDL_DetachThread(b);
-        }
+    fprintf(stderr,
+            "window: diag179: the screen shows nothing of what the build draws (its marker in none "
+            "of %d reads over %.0f s): a warning, the run goes on\n",
+            s_blank.read, (t - s_blank.firstReadMs) / 1000.0);
+    /* the warning: the steps wait for its answer, ICO_D179_WARN_MS at most */
+    SDL_SetAtomicInt(&s_warnAnswer, -1);
+    SDL_Thread *b = SDL_CreateThread(blank_box, "d179-blank-box", NULL);
+    if (b != NULL) {
+        SDL_DetachThread(b);
+        s_warnPrev = s_phase;
+        s_warnAt = t;
+        s_phase = PH_WARN;
+    }
+}
+
+/* the warning's wait: its answer, or on by itself after ICO_D179_WARN_MS */
+static void warn_pump(double t)
+{
+    const int a = SDL_GetAtomicInt(&s_warnAnswer);
+    if (a == 1) {
+        (void)share_now("Share the test's log");
+    }
+    if (a >= 0 || t - s_warnAt >= ICO_D179_WARN_MS) {
+        fprintf(stderr, "window: diag179: the warning: %s\n",
+                a == 1   ? "the log shared, the run goes on"
+                : a == 0 ? "the player went on"
+                         : "no answer in 30 s, the run goes on");
+        s_phase = s_warnPrev;
+        s_phaseMs = t;
     }
 }
 
@@ -2383,7 +2468,7 @@ void window_diag179_pump(void)
     }
     /* two taps: the test ends here */
     if (s_phase != PH_END && s_phase != PH_REOPEN && s_phase != PH_FATAL && s_phase != PH_ASK &&
-        s_phase != PH_GATE && s_tapsSeen != s_taps) {
+        s_phase != PH_GATE && s_phase != PH_WARN && s_tapsSeen != s_taps) {
         s_tapsSeen = s_taps;
         if (t - s_skipAskMs < D179_SKIP_ASK_MS && s_phase != PH_INTRO) {
             ico_d179_skip_rest(&s_p, "not run: the player ended the test");
@@ -2402,7 +2487,7 @@ void window_diag179_pump(void)
     }
     switch (s_phase) {
     case PH_INTRO:
-        if (t - s_phaseMs >= D179_INTRO_MS) {
+        if (t - s_phaseMs >= (s_p.starts <= 1 ? D179_INTRO_MS : D179_INTRO_LATER_MS)) {
             s_phase = PH_STEPS;
         }
         return;
@@ -2436,6 +2521,9 @@ void window_diag179_pump(void)
     case PH_GATE:
         gate_pump(t);
         return;
+    case PH_WARN:
+        warn_pump(t);
+        return;
     case PH_FATAL:
         if (s_tapsSeen != s_taps) {
             s_tapsSeen = s_taps;
@@ -2443,6 +2531,10 @@ void window_diag179_pump(void)
             const char *lp = ico_diag_log_path();
             snprintf(logPath, sizeof(logPath), "%s", lp ? lp : "");
             const char *paths[1] = {logPath};
+            /* every answer on the disc first (the results zip), else the log */
+            if (share_now("Share the test's results") == 0) {
+                return;
+            }
             if (logPath[0] == '\0' ||
                 ico_android_share_files("Share the test's log", paths, 1, why, sizeof(why)) != 0) {
                 fprintf(stderr, "window: diag179: the log could not be shared\n");

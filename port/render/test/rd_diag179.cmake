@@ -267,14 +267,14 @@ elseif(MODE STREQUAL "crumbs")
   endif()
 elseif(MODE STREQUAL "blank")
   # the first screen's check by the phone's read (the DISPLAY target): the
-  # fixture's picture shown, a planted black one blank, failed reads not
-  # checked (the run goes on) (window_diag179.c blank_check)
+  # build's marker seen, its absence found, failed reads not checked; the
+  # run goes on in every case (window_diag179.c blank_check)
   run(blank "blank" "${mali}" res)
   if(res STREQUAL "SKIP")
     return()
   endif()
-  if(NOT res MATCHES "diag179 blank: the read made \\([1-9][0-9]*x[1-9][0-9]*\\); the real picture shown: the run goes on; the planted black present blank: the box, no step; the failed reads not checked: the run goes on")
-    fail("the first screen's check: the read, the black present or the failed reads not decided as they must be (${OUT}/blank.txt)")
+  if(NOT res MATCHES "diag179 blank: the reads made and made \\([1-9][0-9]*x[1-9][0-9]*\\); with the marker seen: the run goes on; the marker planted away missing: the warning, the run goes on; the failed reads not checked: the run goes on")
+    fail("the first screen's check: the marker not seen, its absence not found, or the failed reads not decided as they must be (${OUT}/blank.txt)")
   endif()
 elseif(MODE STREQUAL "live")
   set(args ${args} --render-thread on)

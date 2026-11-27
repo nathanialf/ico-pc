@@ -79,8 +79,10 @@ on a screen with one file to attach. It is never a release.
   judge; robust access on). Between parts the screen asks the player to open the app again (an
   Android app cannot start itself again from the background); it asks at most 8 times in all.
 - **The two stages.** Stage 1 is part 1 and the lean pre-pass part: every step that cannot lose the
-  device (the safe base, the costs, the picture checks; then the vertex pre-pass by the compute
-  record with every speed-up off, no start-up test, no compaction and no one-pass blend, the form
+  device (the safe base, the costs, the picture checks and one live configuration, the release's
+  own pacing; its answers zipped at the part's end for the between-parts screen's Share button;
+  then the vertex pre-pass by the compute record with every speed-up off, robust access off, no
+  start-up test, no compaction and no one-pass blend, the form
   an earlier release ran on this phone for ten minutes without a loss, its baseline and the live phase). At its end the
   screen says "Part 1 is finished. Please tap Share now and attach the file."; stage 2 begins
   after the share menu opened and two taps on the top half ("Did the file go?"), or two taps
@@ -263,13 +265,17 @@ on a screen with one file to attach. It is never a release.
 - **A start that cannot show its first screen.** Robust access is on only on an Arm Mali, decided
   from the chosen Vulkan device's vendor id 0x13B5 just before the device's robust choice reads
   `ICO_GPU_ROBUST` (`vk_device.c` `vkr_d179_robust_pick`), as the safe base ran it there; any
-  other GPU keeps the release's choice, and the results' head says which. From the first screen
-  on, the DISPLAY target is read back about once a second (`rd_read_display`, the picture check's
-  read on the phone) into `ico_d179_blank_step`: one read showing a picture lets the run go on;
-  ten reads over nine seconds all one colour (a fade or the boot's black is shorter) show a system
-  message box, write it to the results and run no step; reads that fail, or a minute without a
-  verdict, are "could not check the first screen" in the log and the results, and the run goes
-  on (a failed read is never a blank screen). A start whose first screen is not upA start whose first screen is not up
+  other GPU keeps the release's choice, and the results' head says which; the window sets it
+  before its own robust step from the last start's record, and the lean pre-pass part runs with
+  it off. The first screen's check judges the build's own drawing, never the game's picture:
+  while it runs the renderer clears two 8x8 blocks, magenta then green, into DISPLAY's top-left
+  corner (`rd_d179_marker`, render passes whose area is the block, Vulkan alone), and DISPLAY is
+  read back about once a second (`rd_read_display`) into `ico_d179_blank_step`: the marker seen,
+  whatever the game shows, lets the run go on; ten reads over nine seconds without it record
+  "the screen shows nothing of what the build draws" and show a system box ("Continue anyway" /
+  "Share the log") that goes on by itself after 30 s, so this check never ends a run; failed
+  reads, or a minute without a verdict, are "could not check the first screen" and the run goes
+  on. A start whose first screen is not upA start whose first screen is not up
   60 s after the renderer began says so in a system message box with what it was doing
   (`ico_diag_last_step`) and the log's folder (`first_screen_watch`). A progress file that
   cannot be written shows "The test could not start: ..." with the log to share, and the app
@@ -290,8 +296,10 @@ on a screen with one file to attach. It is never a release.
   (`diag179_plan.h`, the sizing; the 15 minutes are a ceiling only): on the three frames that
   matter (the boat, the hall of stage 43, the first room) each variant once untimed, the base's
   picture time, after the idle gap a warm-up of the baseline until three picture times hold
-  within 5 % (0.5 s at least, 2 s at most: the GPU's clock back up), then base, variant, base in
-  two rounds (`ICO_D179_BENCH_ROUNDS`), each block 1 warm-up and 3 timed, and for an exact step
+  within 5 % (0.5 s at least, 2 s at most: the GPU's clock back up), then base, variant, base,
+  each block 1 warm-up and 3 timed (a second round of the frame, merged, only where the first is
+  not decisive: an effect within twice its spread, `ico_d179_res_decisive`, no picture rounds
+  again), and for an exact step
   4 picture rounds; an effect not beyond the larger of the base's quartile range and the rounds'
   range, every round the same sign, reads "not resolved: spread X ms against an effect of Y ms"
   (`ico_d179_resolved`); per-pass stamps a switch at a time are not in the bench's result (the
