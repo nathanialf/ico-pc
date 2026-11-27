@@ -468,10 +468,21 @@ static void freeObjects(void)
 
 /* the ledger's row (attempt_ledger.c ico_attempt_decide_compaction) from
    the state now; true when the compaction is to run */
+/* the loss ladder (port/rhi/rhi_tile_rule.h): a start after a lost one keeps
+   the VU pre-pass on a phone and draws every attempt off, the compaction
+   among them, whatever the class default or the tests' switch says */
+static bool lossRowOff(void)
+{
+    const char *row = getenv("ICO_LOSS_ROW");
+    return row != NULL && strtol(row, NULL, 10) > 0;
+}
+
 static bool decide(void)
 {
-    const bool compute = g_rd.vuPrepass && rd__vu_record_compute();
-    const char *notWhy = !g_rd.vuPrepass             ? "the VU pre-pass is off"
+    const bool compute = g_rd.vuPrepass && rd__vu_record_compute() && !lossRowOff();
+    const char *notWhy = lossRowOff()      ? "the loss ladder: a start after a lost one, every "
+                                             "attempt off"
+                         : !g_rd.vuPrepass ? "the VU pre-pass is off"
                          : !rd__vu_record_buffered() ? "record path targets: render targets"
                          : !rd__vu_record_compute()  ? "record path stores: vertex shader "
                                                        "stores"
@@ -582,8 +593,8 @@ void rd__vu_compact_init(const RhiLimits *lim)
        pass */
     s_cmp.runs = lim != NULL && decide();
     s_cmp.on = lim != NULL && ico_attempt_compaction_candidate(
-                                  g_rd.vuPrepass && rd__vu_record_compute(), s_cmp.cls, s_cmp.env,
-                                  dxtDefault(), armDefault()) != 0;
+                                  g_rd.vuPrepass && rd__vu_record_compute() && !lossRowOff(),
+                                  s_cmp.cls, s_cmp.env, dxtDefault(), armDefault()) != 0;
     s_cmp.plane = false;
     /* the Mali-G52's form (rd_vu_compact.h): the lists written by the CPU
        first, tried by its own start-up test (its mark is a record of the

@@ -2510,7 +2510,7 @@ static void testGate(void)
         int k = ico_d179_group_env(&p, st.env, 0, "41", "3", kv, 16), cmp = 0, row = 0;
         for (int i = 0; i < k; i++) {
             cmp |= strcmp(kv[i][0], "ICO_D179_CMP_START") == 0 && kv[i][1] != NULL;
-            row |= strcmp(kv[i][0], "ICO_LOSS_ROW") == 0 && kv[i][1] && strcmp(kv[i][1], "1") == 0;
+            row |= strcmp(kv[i][0], "ICO_LOSS_ROW") == 0 && kv[i][1] && strcmp(kv[i][1], "2") == 0;
         }
         CHECK(!cmp && row, "the share screen's start: the safe settings");
     }

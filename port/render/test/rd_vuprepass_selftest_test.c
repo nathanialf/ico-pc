@@ -49,9 +49,10 @@
  *      reason unless ICO_RD_VU_PREPASS=on, which does not pass the byte
  *      bound (without vertex stores); the phones' loss rung
  *      (RhiLimits.vuPrepassLoss) the same with the loss's words.
- * notrun with ICO_VK_FAKE_VENDOR=0x13B5 and ICO_LOSS_ROW=1 is the rung on
- * this device (a phone GPU faked, a start after a lost one): "off by the
- * loss ladder (a tile-based phone GPU; the previous start lost ...)".
+ * notrun with ICO_VK_FAKE_VENDOR=0x13B5 and ICO_LOSS_ROW=2 is the rung on
+ * this device (a phone GPU faked, a start after two lost ones): "off by the
+ * loss ladder (a tile-based phone GPU; 2 starts in a row lost ...)"; with
+ * ICO_LOSS_ROW=1 (rd_vuprepass_selftest_lossrung_kept) the pre-pass is on.
  * notrun with ICO_VK_FAKE_NO_PREPASS=1 is the row on this device: the
  * summary says "off by the device table (ICO_VK_FAKE_NO_PREPASS; ...)".
  * The zero-area cull (rd_vu_zero.h): with ICO_VU_ZERO_MARK set the file is
@@ -423,14 +424,14 @@ int main(int argc, char **argv)
     const bool tableOff = fakeRow && fakeRow[0] && fakeRow[0] != '0';
     /* the record's write after the verdict (rd_vu_record.h) */
     /* the phones' loss rung on this device (rd_vuprepass_selftest_lossrung:
-       Arm's phone GPU faked, ICO_LOSS_ROW=1) */
+       Arm's phone GPU faked, ICO_LOSS_ROW=2) */
     const bool rungOff = rhi_limits()->vuPrepassLoss != NULL;
     const char *want = wantOn ? "; VU pre-pass on (self-test: ok; record "
                        : notRun && tableOff
                            ? "; VU pre-pass off by the device table (ICO_VK_FAKE_NO_PREPASS; [dev] "
                              "vu_prepass = true draws with it anyway) (self-test not run); "
                        : notRun && rungOff ? "; VU pre-pass off by the loss ladder (a tile-based "
-                                             "phone GPU; the previous start lost the graphics "
+                                             "phone GPU; 2 starts in a row lost the graphics "
                                              "device: this start only; "
                        : notRun            ? "; VU pre-pass off by the settings ("
                                            : "; VU pre-pass off (self-test: the pictures differ: ";

@@ -959,6 +959,7 @@ rd_vuprepass_selftest_fastps_sabotage 15.37  # estimate: the twins' self-test pl
 rd_vuprepass_selftest_gl 4.71
 rd_vuprepass_selftest_lossrung 0.75
 rd_vuprepass_selftest_lossrung_desktop 3.69
+rd_vuprepass_selftest_lossrung_kept 3.69  # estimate: lossrung_desktop's time (the same self-test run), not run here
 rd_vuprepass_selftest_mali 3.41
 rd_vuprepass_selftest_mali_sabotage_straddle 6.12
 rd_vuprepass_selftest_mali_vk11 3.14
