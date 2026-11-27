@@ -55,7 +55,7 @@ int main(int argc, char **argv)
     }
     const char *kv[16][2];
     /* the ride in's number: the host test plays no opening (none set) */
-    const int k = ico_d179_group_env(&p, st.group, st.lean, NULL, kv, 16);
+    const int k = ico_d179_group_env(&p, st.group, st.lean, NULL, NULL, kv, 16);
     for (int i = 0; i < k; i++) {
         if (kv[i][1]) {
             printf("set %s %s\n", kv[i][0], kv[i][1]);

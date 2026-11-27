@@ -420,6 +420,27 @@ void ico_d179_live_finish(const IcoD179Live *l, IcoD179LiveRes *out)
     out->gpuMed = quant(gpu, l->nGpu, 0.5);
     out->gpuQ1 = quant(gpu, l->nGpu, 0.25);
     out->gpuQ3 = quant(gpu, l->nGpu, 0.75);
+    /* the drift check: the two halves of the measuring, in order */
+    if (l->nIv >= 8) {
+        const uint32_t h = l->nIv / 2;
+        float a[ICO_D179_LIVE_SAMPLES], b[ICO_D179_LIVE_SAMPLES];
+        memcpy(a, l->iv, sizeof(float) * h);
+        memcpy(b, l->iv + h, sizeof(float) * (l->nIv - h));
+        qsort(a, h, sizeof(float), cmp_float);
+        qsort(b, l->nIv - h, sizeof(float), cmp_float);
+        const float ma = quant(a, h, 0.5), mb = quant(b, l->nIv - h, 0.5);
+        uint32_t oa = 0, ob = 0;
+        for (uint32_t i = 0; i < h; i++) {
+            oa += a[i] > 1.5f * ma;
+        }
+        for (uint32_t i = 0; i < l->nIv - h; i++) {
+            ob += b[i] > 1.5f * mb;
+        }
+        const float lo = ma < mb ? ma : mb, hi = ma < mb ? mb : ma;
+        const float sa = (float)oa / (float)h, sb = (float)ob / (float)(l->nIv - h);
+        out->drift =
+            (uint8_t)((lo > 0.0f && hi > 1.15f * lo) || (sa > sb ? sa - sb : sb - sa) > 0.10f);
+    }
 }
 
 size_t ico_d179_live_text(const IcoD179LiveRes *r, char *out, size_t cap)
@@ -1185,8 +1206,8 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
     }
 }
 
-int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *startStage,
-                       const char *kv[][2], int max)
+int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *ride,
+                       const char *room, const char *kv[][2], int max)
 {
     int n = 0;
     const int armed = p != NULL && g >= 0 && ico_d179_group_armed(p, g);
@@ -1226,7 +1247,13 @@ int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *st
        in itself (the developer start, debug.c debug_TryToGetStartStage; the
        start-up tests run as the renderer starts, before any stage, so
        part 4's reproduction is the same start), its pause the still screen */
-    KV("ICO_START_STAGE", p != NULL && p->viaRide && startStage && g >= 0 ? startStage : NULL);
+    const int scenes = p != NULL && ico_d179_scenes_kept(p);
+    const int via = p != NULL && p->viaRide;
+    const char *boot = g < 0                                 ? NULL
+                       : scenes && (g != ICO_D179_G4 || via) ? room
+                       : via                                 ? ride
+                                                             : NULL;
+    KV("ICO_START_STAGE", boot);
 #undef KV
     return n;
 }
@@ -1533,31 +1560,131 @@ double ico_d179_live_left_ms(const IcoD179Progress *p)
     return ms;
 }
 
-double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first)
+const double ico_d179_mali_pic_ms[7] = {36.0, 28.0, 88.0, 36.0, 34.0, 41.0, 37.0};
+
+int ico_d179_timed_kind(int kind)
 {
-    const int n = ico_d179_bench_left(p, ICO_D179_G1) * (frames > 0 ? frames : 1);
-    double ms = n * ico_d179_frame_budget(p, ICO_D179_G1, frames, liveLeftMs) +
-                (liveLeftMs > 0.0 ? liveLeftMs : 0.0) + ico_d179_why_left_ms(p);
-    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
-        if (k_steps[i].kind == ICO_D179_K_JOURNEY && open_state(p->state[i])) {
-            ms += ICO_D179_JOURNEY_MS;
+    return kind == ICO_BENCH_BOAT || kind == ICO_BENCH_HALL43 || kind == ICO_BENCH_ROOM3;
+}
+
+void ico_d179_split_frames(const int *kinds, int n, int exact, int *timed, int *nt, int *pic,
+                           int *np)
+{
+    int any = 0;
+    *nt = *np = 0;
+    for (int i = 0; i < n; i++) {
+        any |= ico_d179_timed_kind(kinds[i]);
+    }
+    for (int i = 0; i < n; i++) {
+        const int t = any ? ico_d179_timed_kind(kinds[i]) : *nt < 3;
+        if (t) {
+            timed[(*nt)++] = i;
+        } else if (exact) {
+            pic[(*np)++] = i;
         }
     }
-    /* the graphics preparation of every start still to come (one a part
-       left after this one's): the last start's own, measured, else the
-       cold first start's figure (first: this start's is still to come) */
-    int parts = 0;
+}
+
+double ico_d179_frame_pic_ms(const IcoD179Progress *p, int f, const double def[7])
+{
+    if (f < 0 || f >= p->nFrames) {
+        return 0.0;
+    }
+    if (p->frame[f].baseMs[ICO_D179_G1] > 0.0f) {
+        return (double)p->frame[f].baseMs[ICO_D179_G1];
+    }
+    const int slot = ico_d179_frame_slot(&p->frame[f]);
+    return slot >= 0 && slot < 7 ? def[slot] : def[2];
+}
+
+double ico_d179_step_ms(const IcoD179Progress *p, int step, const double def[7])
+{
+    if (step < 0 || step >= N_STEPS ||
+        (k_steps[step].kind != ICO_D179_K_BENCH && k_steps[step].kind != ICO_D179_K_CMP)) {
+        return 0.0;
+    }
+    int kinds[ICO_D179_FRAMES], timed[ICO_D179_FRAMES], pic[ICO_D179_FRAMES], nt = 0, np = 0;
+    const int n = p->nFrames < ICO_D179_FRAMES ? p->nFrames : ICO_D179_FRAMES;
+    for (int i = 0; i < n; i++) {
+        kinds[i] = p->frame[i].kind;
+    }
+    const int exact = k_steps[step].exact;
+    ico_d179_split_frames(kinds, n, exact, timed, &nt, pic, &np);
+    double ms = ICO_D179_STEP_OVERHEAD_MS;
+    for (int i = 0; i < nt; i++) {
+        ms += ICO_D179_REPLAYS_TIMED(exact) * ico_d179_frame_pic_ms(p, timed[i], def);
+    }
+    for (int i = 0; i < np; i++) {
+        ms += ICO_D179_REPLAYS_PIC * ico_d179_frame_pic_ms(p, pic[i], def);
+    }
+    return ms;
+}
+
+double ico_d179_model_ms(const IcoD179Progress *p, const double def[7], double prepMs)
+{
+    double ms = 0.0; /* the why runs on a difference alone: in the estimate, not here */
+    const int h0 = ico_d179_step_index("c_half1");
+    int parts = 0, opening = 0;
     for (int g = 0; g < ICO_D179_GROUPS; g++) {
+        int open = 0;
         for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
-            if (k_steps[i].group == g && open_state(p->state[i])) {
-                parts++;
-                break;
+            if (k_steps[i].group != g || !open_state(p->state[i])) {
+                continue;
+            }
+            open = 1;
+            const IcoD179Step *s = &k_steps[i];
+            if (s->kind == ICO_D179_K_BENCH || (s->kind == ICO_D179_K_CMP && i < h0)) {
+                ms += ico_d179_step_ms(p, i, def);
+            } else if (s->kind == ICO_D179_K_LIVE && strstr(s->id, "_b") == NULL) {
+                const int two = s->sw == ICO_D179_LIVE_ORIG_TWO || s->sw == ICO_D179_LIVE_FREE_TWO;
+                ms += ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS +
+                      (two ? ICO_D179_LIVE_MORE_MS : 0.0);
+            } else if (s->kind == ICO_D179_K_JOURNEY) {
+                ms += !opening && !ico_d179_scenes_kept(p) ? ICO_D179_JOURNEY_MS
+                                                           : ICO_D179_ROOM_BOOT_MS;
+                opening = 1;
             }
         }
+        parts += open;
     }
-    const double each = p->prepMs > 0.0 ? p->prepMs : ICO_D179_PREPARE_MS;
-    ms += (parts > 1 ? parts - 1 : 0) * each + (first ? each : 0.0);
+    ms += parts * (ICO_D179_BOOT_MS + (prepMs > 0.0 ? prepMs : ICO_D179_PREPARE_MS));
     return ms;
+}
+
+int ico_d179_live_second(const IcoD179Progress *p, int step)
+{
+    if (step < 0 || step >= N_STEPS || k_steps[step].kind != ICO_D179_K_LIVE) {
+        return 0;
+    }
+    const char *id = k_steps[step].id;
+    const size_t n = strlen(id);
+    if (n < 3 || strcmp(id + n - 2, "_b") != 0) {
+        return 1; /* a first round's */
+    }
+    char first[64];
+    snprintf(first, sizeof(first), "%.*s", (int)(n - 2), id);
+    const int f = ico_d179_step_index(first);
+    for (int i = 0; i < p->nLive; i++) {
+        if (p->live[i].step == (uint8_t)f) {
+            return p->live[i].drift != 0;
+        }
+    }
+    return 1; /* its first round has no numbers: this round is the only one */
+}
+
+double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first)
+{
+    /* the modelled time (the steps sized by their samples, the kept frames'
+       own picture times where G1 measured them, else the Mali-G52's), the
+       why's reserve left, and the starts' preparation: the last start's
+       own, measured, else the cold figure; this start's when first */
+    (void)frames;
+    (void)liveLeftMs;
+    const double each = p->prepMs > 0.0 ? p->prepMs : ICO_D179_PREPARE_MS;
+    double ms = ico_d179_model_ms(p, ico_d179_mali_pic_ms, each) + ico_d179_why_left_ms(p);
+    /* this start is running: its boot and preparation are behind it */
+    ms -= first ? 0.0 : ICO_D179_BOOT_MS + each;
+    return ms > 0.0 ? ms : 0.0;
 }
 
 int ico_d179_group_armed(const IcoD179Progress *p, int g)
@@ -2283,6 +2410,15 @@ int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, Ic
         ico_d179_begin(p, step,
                        d->play ? "the opening played again" : "the opening, played by itself");
         a->kind = ICO_D179_DO_JOURNEY_BEGIN;
+        a->changed = 1;
+        return a->kind;
+    }
+    if (st->kind == ICO_D179_K_LIVE && !ico_d179_live_second(p, step)) {
+        /* the second round only where the first's two halves disagree */
+        (void)ico_d179_end(p, step, ICO_D179_NA,
+                           "not run: its first round's two halves agreed (no drift)", 0.0, 0);
+        snprintf(a->why, sizeof(a->why), "%s: not run, its first round's halves agreed", st->id);
+        a->kind = ICO_D179_DO_CLOSED;
         a->changed = 1;
         return a->kind;
     }

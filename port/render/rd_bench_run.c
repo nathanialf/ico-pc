@@ -818,6 +818,18 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         out->stopped = RD_BENCH_FAILED;
         return out->stopped;
     }
+#if ICO_DIAG179
+    if (cfg->set == RD_BENCH_SET_ONE && s_run.nVariants < 2 &&
+        rd_bench_one_switch() != RD_BENCH_S_NONE) {
+        /* the test build: the step's switch does not apply on this frame
+           (its detection, the variants' plan, alone): no replay */
+        out->stopped = RD_BENCH_FAILED;
+        return out->stopped;
+    }
+    if (cfg->d179PicOnly) {
+        s_run.nBlocks = 0; /* the picture check alone: no timed block (diag179_plan.h) */
+    }
+#endif
     /* the records before the bench are the game's */
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}

@@ -1787,6 +1787,18 @@ on a screen with one file to attach. It is never a release.
   and live steps left are skipped. The graphics preparation of every start still to come (one a
   part left: the last start's own, measured, else 4 minutes), the journeys and the why's
   reserve are outside it and counted in the first screen's estimate.
+- **The sizing.** A step is sized by the samples its answer needs, not by a time budget
+  (`diag179_plan.h`, the sizing; the 15 minutes are a ceiling only): on the three frames that
+  matter (the boat, the hall of stage 43, the first room) each variant once untimed, the base's
+  picture time, then base, variant, base, each 1 warm-up and 3 timed, and for an exact step 4
+  picture rounds; on the other kept frames an exact step's picture rounds alone
+  (`d179PicOnly`, no timed block); a frame where the switch does not apply costs no replay.
+  A part after the opening's boots at the first room (`ICO_START_STAGE`; G4 at the title as the
+  release started), so the opening is played once; what is lost: the second part's pacing lines
+  through the opening's stages (the first room's are measured). The live phase holds 5
+  configurations 10 s each after a 2 s settle; the second round runs only for a configuration
+  whose two halves disagree (`ico_d179_live_second`). The estimate is `ico_d179_model_ms`, the
+  kept frames' own picture times once part 1 measured them, else the reporter's Mali-G52's.
 - **No wait without a bound.** What each pump does is decided by `ico_d179_dir_tick`
   (`diag179_plan.h`, the director) from what the game shows; `window_diag179.c` only does it.
   A step waits for a still screen (the title menu or the pause, held 2.5 s): at the title the

@@ -233,6 +233,9 @@ typedef struct IcoD179LiveRes {
     float gpuMed, gpuQ1, gpuQ3; /* the GPU's time a picture */
     float ivMed, ivP95, ivMax;  /* the presents' intervals */
     float stutter;              /* the share of intervals over 1.5 times their median */
+    uint8_t drift;              /* its two halves disagree (the interval's median by more than
+                                   15 %, or the stutter's share by more than 10 points): the
+                                   second round runs for it */
     uint32_t pictures, interpolated;
     uint32_t followed, recRunning, subRunning, overWrites;
     char extra[64]; /* the resolution step's words, "" none */
@@ -327,8 +330,16 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out);
    play); G2B as G2 with every corner read and the one-pass blend's whole
    form; G3 as G2 without a speed-up's test, the compaction's Mali-G52
    form; lean: the speed-ups' tests off too */
-int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *startStage,
-                       const char *kv[][2], int max);
+/* ride, room: this disc's numbers of the ride in and the first room (NULL:
+   none set, the host test).  ICO_START_STAGE: the first room for every part
+   but G4 once the opening's scenes are kept (the part then needs no opening:
+   its still screen is the room's pause, its live phase the room in play; a
+   boot that did not take shows the title, and the journey runs as before),
+   the ride in where the menu failed and the scenes are still to keep, none
+   for G4 (as the release started: the title) unless the menu failed, none
+   for the end screen's start */
+int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *ride,
+                       const char *room, const char *kv[][2], int max);
 /* the next step to run in group g (to do or paused), -1 none */
 int ico_d179_next(const IcoD179Progress *p, int g);
 /* a step begun: running, in flight what (written before the step) */
@@ -440,6 +451,56 @@ double ico_d179_live_left_ms(const IcoD179Progress *p);
    the live phase left, the journeys and the preparation left (first 1:
    the first start, the graphics prepared) */
 double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first);
+
+/* ------------------------------------------------------ the sizing
+
+   A step on a frame is the fewest replays that give its answer, not a time
+   budget to fill (the bound is a ceiling only).  Timed frames (the boat,
+   the hall of stage 43, the first room: the scenes that matter): each
+   variant once untimed, the twins' redraw, the base's picture time (3),
+   then base, variant, base, each 1 warm-up and ICO_D179_BENCH_K timed;
+   an exact step adds ICO_D179_PIC_ROUNDS picture rounds (2 pictures
+   each).  The other kept frames of an exact step: the picture rounds
+   alone.  A frame whose switch does not apply costs its detection only;
+   a priced step is timed on the timed frames alone */
+#define ICO_D179_BENCH_K 3
+#define ICO_D179_PIC_ROUNDS 4
+#define ICO_D179_REPLAYS_TIMED(exact)                                                              \
+    (2 + 1 + 3 + 3 * (1 + ICO_D179_BENCH_K) + ((exact) ? 2 * ICO_D179_PIC_ROUNDS : 0))
+#define ICO_D179_REPLAYS_PIC (2 + 1 + 3 + 2 * ICO_D179_PIC_ROUNDS)
+/* a step's start and end around its replays (the bench's set-up, the
+   frames loaded), ms */
+#define ICO_D179_STEP_OVERHEAD_MS 800.0
+/* a start's boot to its first still screen (the boot signs, the title, or
+   a stage booted), ms */
+#define ICO_D179_BOOT_MS 20000.0
+/* a part booted at the first room in place of the opening (journey2) */
+#define ICO_D179_ROOM_BOOT_MS 20000.0
+/* 1 when a frame of kind is one of the timed frames */
+int ico_d179_timed_kind(int kind);
+/* the kept frames' kinds (n of them) split: timed (into timed, *nt) and,
+   for an exact step, picture-only (into pic, *np); where none is of a timed
+   kind the first three are timed */
+void ico_d179_split_frames(const int *kinds, int n, int exact, int *timed, int *nt, int *pic,
+                           int *np);
+/* the picture time of a kept frame (ms): its G1 baseline where measured,
+   else def[slot] (a phone's table: the reporter's Mali-G52 by default) */
+double ico_d179_frame_pic_ms(const IcoD179Progress *p, int f, const double def[7]);
+/* a bench or compaction step's modelled time on the run's kept frames */
+double ico_d179_step_ms(const IcoD179Progress *p, int step, const double def[7]);
+/* The run's modelled time from here (ms), no loss: the open bench and
+   compaction steps (the bisection's clean path: its splits, no halves),
+   the live configurations (one round), the journeys (the opening once, a
+   room boot for the rest), each start's boot and graphics preparation
+   (prepMs, else ICO_D179_PREPARE_MS), the why's reserve left */
+double ico_d179_model_ms(const IcoD179Progress *p, const double def[7], double prepMs);
+/* the Mali-G52's picture times by slot (the reporter's v0.11.15 log, the
+   GPU's work a picture per stage: the title 36, 41 28, the boat 88, 43 36,
+   45 34, 40 41, the first room 37 ms) */
+extern const double ico_d179_mali_pic_ms[7];
+/* a second-round live configuration ("_b"): 1 to run (its first round's
+   halves disagree, or it has no first round), 0 not */
+int ico_d179_live_second(const IcoD179Progress *p, int step);
 /* the why's reserve left (ms, 0 spent): the next step's why ceiling */
 double ico_d179_why_left_ms(const IcoD179Progress *p);
 
@@ -462,7 +523,7 @@ enum {
     ICO_D179_LIVE_KINDS
 };
 
-#define ICO_D179_LIVE_MS 15000.0
+#define ICO_D179_LIVE_MS 10000.0
 #define ICO_D179_LIVE_SETTLE_MS 2000.0
 #define ICO_D179_LIVE_SAMPLES 2048 /* 15 s at 120 a second fit */
 /* the configuration's words ("Frame rate Original, one picture on the

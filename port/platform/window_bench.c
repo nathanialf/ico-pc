@@ -673,6 +673,8 @@ int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag 
     cfg.set = RD_BENCH_SET_ONE;
     cfg.picRounds = d->picRounds;
     cfg.picBudgetMs = d->picBudgetMs;
+    cfg.k = d->k > 0 ? d->k : cfg.k; /* sized by the samples (diag179_plan.h) */
+    cfg.d179PicOnly = d->picOnly;
     (void)rd_bench_run_kept(kept, n, tmp, &cfg, &cb, out, framesRun);
     rd_set_present_overlay(prev, prevUser);
     rd_set_present_overlay_top(prevTop, prevTopUser);

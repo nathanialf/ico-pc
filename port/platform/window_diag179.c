@@ -63,10 +63,12 @@ static int s_ready; /* ICO_D179_J_* kept bits */
 static uint32_t s_hallChecked;
 static RdBenchKept s_kept[ICO_D179_FRAMES];
 static int s_nKept, s_keptLoaded;
-static int s_curStep = -1;           /* the bench step running (the summary's) */
-static int s_journeyStep = -1;       /* the journey running in this start */
-static int s_journeyStage = INT_MIN; /* no stage seen yet */
-static int s_journeyPlay;            /* that journey keeps nothing (the frames are kept already) */
+static RdBenchKept *s_runKept = s_kept; /* the frames of the bench run in flight */
+static int s_runN, s_picOnly;           /* their count; 1: the picture check alone */
+static int s_curStep = -1;              /* the bench step running (the summary's) */
+static int s_journeyStep = -1;          /* the journey running in this start */
+static int s_journeyStage = INT_MIN;    /* no stage seen yet */
+static int s_journeyPlay; /* that journey keeps nothing (the frames are kept already) */
 /* the screen's words (two buffers, the present reads one) */
 static char s_line[2][3][200];
 static volatile int s_lineAt;
@@ -379,9 +381,10 @@ void window_diag179_env(void)
     }
     /* the part's start-time settings (diag179_plan.c ico_d179_group_env) */
     const char *kv[16][2];
-    char ride[16];
+    char ride[16], room[16];
     snprintf(ride, sizeof(ride), "%d", ico_region_stage(41)); /* the ride in, this disc's */
-    const int n = ico_d179_group_env(&s_p, s_group, s_lean, ride, kv, 16);
+    snprintf(room, sizeof(room), "%d", ico_region_stage(3));  /* the first room */
+    const int n = ico_d179_group_env(&s_p, s_group, s_lean, ride, room, kv, 16);
     for (int i = 0; i < n; i++) {
         if (kv[i][1] != NULL) {
             env_set(kv[i][0], kv[i][1]);
@@ -780,11 +783,11 @@ static void load_kept(void)
 /* the kept frame of a bench frame's place (1-based), -1 none */
 static int frame_of(int place)
 {
-    if (place < 1 || place > s_nKept) {
+    if (place < 1 || place > s_runN) {
         return -1;
     }
     for (int i = 0; i < s_p.nFrames; i++) {
-        if (s_p.frame[i].number == s_kept[place - 1].number) {
+        if (s_p.frame[i].number == s_runKept[place - 1].number) {
             return i;
         }
     }
@@ -820,9 +823,14 @@ static void summary(void *user, const RdBenchFrameSum *fs)
     if (st->sw == ICO_D179_SW_NONE && fi >= 0 && s_group >= 0) {
         /* the group's baseline on this frame (the forms across starts) */
         s_p.frame[fi].baseHash[s_group] = fs->picRan ? fs->refHash : 0;
-        s_p.frame[fi].baseMs[s_group] = (float)fs->res[0].pic.median;
+        if (!s_picOnly) {
+            s_p.frame[fi].baseMs[s_group] = (float)fs->res[0].pic.median;
+        }
     }
     s_applies += fs->nVariants > 1;
+    if (s_picOnly) {
+        return; /* the picture check alone: its differences count, no timing kept */
+    }
     IcoD179Res r;
     rd_bench_d179_res(fs, s_curStep, fi, &r); /* rd_bench_run.h */
     if (s_nPend < (int)(sizeof(s_pend) / sizeof(s_pend[0]))) {
@@ -899,11 +907,29 @@ static void run_bench_step(int step)
     WindowBenchDiag d;
     memset(&d, 0, sizeof(d));
     d.where = st->id;
-    d.frameBudgetMs = budget * 0.55;
-    d.picBudgetMs = budget * 0.45;
-    d.picRounds = st->exact ? 24 : 0;
+    /* sized by the samples, not by a budget to fill (diag179_plan.h, the
+       sizing): K timed replays a block, the picture rounds of an exact
+       step; the bound's share a frame is the ceiling alone */
+    d.frameBudgetMs = 0.0;
+    d.k = ICO_D179_BENCH_K;
+    d.picBudgetMs = 1.0e12;
+    d.picRounds = st->exact ? ICO_D179_PIC_ROUNDS : 0;
     d.capMs = budget * s_nKept * 2.0 + 30000.0;
     d.overlay = bench_overlay;
+    /* the timed frames (the boat, the hall of 43, the first room) and, for
+       an exact step, the others for their picture check alone */
+    int kinds[ICO_D179_FRAMES], timedIx[ICO_D179_FRAMES], picIx[ICO_D179_FRAMES], nt = 0, np = 0;
+    for (int i = 0; i < s_nKept; i++) {
+        kinds[i] = s_kept[i].kind;
+    }
+    ico_d179_split_frames(kinds, s_nKept, st->exact, timedIx, &nt, picIx, &np);
+    RdBenchKept timedK[ICO_D179_FRAMES], picK[ICO_D179_FRAMES];
+    for (int i = 0; i < nt; i++) {
+        timedK[i] = s_kept[timedIx[i]];
+    }
+    for (int i = 0; i < np; i++) {
+        picK[i] = s_kept[picIx[i]];
+    }
     RdBenchRunOut out;
     int ran = 0;
     s_curStep = step;
@@ -928,7 +954,28 @@ static void run_bench_step(int step)
     const double whyLeft = ico_d179_why_left_ms(&s_p);
     rd_bench_d179_why_cap(whyLeft > 0.0 ? whyLeft : 1.0);
     (void)rd_bench_d179_why_spent();
-    const int stop = window_bench_diag_run(s_kept, s_nKept, &d, &out, &ran);
+    s_runKept = timedK;
+    s_runN = nt;
+    s_picOnly = 0;
+    int stop = window_bench_diag_run(timedK, nt, &d, &out, &ran);
+    if (np > 0 && (stop == RD_BENCH_DONE || stop == RD_BENCH_CAPPED)) {
+        /* the other frames' picture check, no timing (their numbers not kept) */
+        RdBenchRunOut more;
+        int moreRan = 0;
+        d.picOnly = 1;
+        s_runKept = picK;
+        s_runN = np;
+        s_picOnly = 1;
+        const int stop2 = window_bench_diag_run(picK, np, &d, &more, &moreRan);
+        s_picOnly = 0;
+        out.picCompared += more.picCompared;
+        out.picDiffering += more.picDiffering;
+        out.variants = out.variants > more.variants ? out.variants : more.variants;
+        ran += moreRan;
+        stop = stop2 == RD_BENCH_DONE ? stop : stop2;
+    }
+    s_runKept = s_kept;
+    s_runN = s_nKept;
     const double whyMs = rd_bench_d179_why_spent();
     rd_bench_d179_why_cap(0.0);
     s_p.whyMs += whyMs;

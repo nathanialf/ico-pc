@@ -53,6 +53,8 @@ typedef struct WindowBenchDiag {
     double frameBudgetMs; /* the timed blocks' time a frame */
     double picBudgetMs;   /* the picture check's time a frame */
     int picRounds;        /* the picture check's rounds at most */
+    int k;                /* the timed replays a block (0: the bench's own) */
+    int picOnly;          /* the picture check alone, no timed blocks */
     double capMs;         /* the run's cap */
     void (*overlay)(const struct RdOverlayCtx *ctx, void *user);
     void *user;
