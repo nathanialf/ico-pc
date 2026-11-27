@@ -83,11 +83,22 @@ typedef struct RdWhyResult {
     char inputs[2048];
 } RdWhyResult;
 
+/* the steps' ceiling: their own budget (rd_bench_why.c budget: the worst
+   case of replays left at the time a replay took so far) is never larger.
+   Worst cases at 2364x1080 behind each other (two replays a probe, a first
+   difference in pass P of D draws: 4 x 3 + 7 + 2 P + 2 log2 D probes):
+   about 110 probes, 220 replays at P 33 and D 2000; the Pixel at about
+   8 ms a replay 2 s, the Mali-G52 at about 90 ms (110 with the reads)
+   24 s, lavapipe at about 400 ms 90 s */
+#define RD_WHY_CEIL_MS 120000.0
+
 /* the steps over b's frame (its lists restored after: the baseline's
    commands); backToBack: start with the runs posted back to back (the
-   live check's condition); the lines in out->where and out->inputs (empty:
-   none), said by the caller; cb's poll alone is used; returns out->stopped
-   (RD_BENCH_*) */
+   live check's condition); capMs: the ceiling of their own budget; the
+   lines in out->where and out->inputs (empty: none), said by the caller;
+   cb's poll alone is used; out->stopped the stop (RD_BENCH_*); returns it,
+   but 0 when the steps' own budget was spent (said in out->where: a
+   result, the caller goes on) */
 int rd_bench_why_steps(struct RdBenchFrame *b, const char *head, const RdWhyRun *a,
                        const RdWhyRun *bRun, bool backToBack, double capMs, const RdBenchRunCb *cb,
                        RdWhyResult *out);

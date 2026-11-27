@@ -1542,8 +1542,8 @@ renderer, armed only by them); a release has none of it.
 
 Two runs of a kept frame are compared (`port/render/rd_bench_why.c`): A, the baseline (the
 live check: its quiet redraw) and B, the variant that differed (the live check: the condition
-that gave the live picture). They run in the bench's why for at most 3 variants a frame, 15 s
-each, after the condition step, and in the live check where a condition gave the live picture;
+that gave the live picture). They run in the bench's why for at most 3 variants a frame, each in
+its own time budget (below), after the condition step, and in the live check where a condition gave the live picture;
 a tap skips them. The tests' fake that knocks a list out at every second application is left
 out (no two runs of it are alike).
 
@@ -1571,8 +1571,12 @@ out (no two runs of it are alike).
   differs is said so; equal inputs with a different output: `the driver executed equal inputs
   differently`. Back to back adds `the condition: it differs only when posted right behind a
   picture still on the GPU`.
-- **Bound.** At most 6 + 2N + 2 log2(D) + 4 replays and as many readbacks (N passes, D draws in
-  the pass), within 15 s.
+- **Bound.** At most 4 x 3 + 7 + 2N + 2 log2(D) probes (N passes, D draws in the pass), a probe
+  one replay one at a time and two back to back, each with its readbacks. The steps size their own
+  time budget from the time their replays took so far (the worst case of probes left, half as much
+  again and 2 s), at most 120 s, and say when it is spent; the bench goes on. A first difference
+  in pass 33 of a 2000-draw pass back to back: about 220 replays, 2 s on a Pixel (8 ms a
+  picture), 24 s on a Mali-G52 (90 ms), 90 s on lavapipe at 2364x1080.
 - **Tests.** `rd_why_ab`: planted faults (`ICO_RD_WHY_FAKE=upload|state|overlap`,
   `port/render/rd_why_fake.c`) on a mesh drawn once, on the picture, that the draws after it
   cover least (its box through its draw's matrix against theirs): a corrupted upload (its

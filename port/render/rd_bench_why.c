@@ -18,6 +18,51 @@
 
 #define COME_TRIES 3
 
+/* The steps' own time budget: their worst case of replays left, each at the
+   time the steps' replays so far took (their reads included), half as much
+   again and 2 s; never past the caller's ceiling.  Set at the start (the
+   ceiling: the come-back step is at most 4 COME_TRIES probes), after the
+   count (2 per pass left + 2 + 2 x 16 halvings + 4 probes) and after the
+   pass is found (2 + 2 ceil(log2 draws) + 4).  A probe is one replay one at
+   a time and two back to back.  Spent, the steps stop with their line
+   saying so; that is a result, not a stop of the bench (the caller goes
+   on). */
+static double s_t0, s_deadline, s_ceilMs, s_budgetMs;
+static uint32_t s_replays;
+
+static void budget(uint32_t probesLeft, bool behind)
+{
+    const double now = rd__now_ms();
+    const double each = s_replays ? (now - s_t0) / s_replays : 0.0;
+    const double want = (double)probesLeft * (behind ? 2.0 : 1.0) * each * 1.5 + 2000.0;
+    s_deadline = now + want;
+    if (s_deadline > s_t0 + s_ceilMs) {
+        s_deadline = s_t0 + s_ceilMs;
+    }
+    s_budgetMs = s_deadline - s_t0;
+}
+
+static uint32_t halvings(uint32_t n)
+{
+    uint32_t k = 0;
+    while (n > 1u) {
+        n = (n + 1u) / 2u;
+        k++;
+    }
+    return k;
+}
+
+static const char *stopWords(int stopped, char *buf, size_t size)
+{
+    if (stopped != RD_BENCH_CAPPED) {
+        return rd_bench_stop_words(stopped);
+    }
+    snprintf(buf, size, "its own time budget of %.1f s spent, %u replays at %.0f ms each",
+             s_budgetMs / 1000.0, (unsigned)s_replays,
+             s_replays ? (rd__now_ms() - s_t0) / s_replays : 0.0);
+    return buf;
+}
+
 /* the reads' buffer (the render thread fills it while the caller waits)
    and the two DISPLAY pictures of the come-back step */
 static uint8_t *s_buf;
@@ -156,6 +201,7 @@ static bool probe(RdBenchFrame *b, const RdWhyRun *run, bool behind, uint32_t la
     memset(&base, 0, sizeof(base));
     memset(p, 0, sizeof(*p));
     (void)rd_bench_apply(b, run->v ? run->v : &base); /* the threads idle */
+    s_replays += behind ? 2u : 1u;                    /* the budget's count (budget above) */
     rd__replay_set_window(0, 0);
     if (!g_rd.hasDevice || rhi_device_lost()) {
         return false;
@@ -208,13 +254,13 @@ static int compareAt(RdBenchFrame *b, const RdWhyRun *a, const RdWhyRun *bb, boo
     return ra.hash != rb.hash || ra.w != rb.w || ra.h != rb.h;
 }
 
-static int stopNow(const RdBenchRunCb *cb, double t0, double capMs)
+static int stopNow(const RdBenchRunCb *cb)
 {
     if (!g_rd.hasDevice || rhi_device_lost()) {
         return RD_BENCH_LOST;
     }
-    if (capMs > 0.0 && rd__now_ms() - t0 > capMs) {
-        return RD_BENCH_CAPPED;
+    if (rd__now_ms() > s_deadline) {
+        return RD_BENCH_CAPPED; /* the steps' own budget (budget above) */
     }
     return cb && cb->poll ? cb->poll(cb->user) : 0;
 }
@@ -335,15 +381,19 @@ static const char *cmpWords(int a, int b, uint64_t ha, uint64_t hb, const char *
 int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, const RdWhyRun *bRun,
                        bool backToBack, double capMs, const RdBenchRunCb *cb, RdWhyResult *out)
 {
-    const double t0 = rd__now_ms();
-    char drawA[384], ring[384];
+    char drawA[384], ring[384], sw[160];
+    s_t0 = rd__now_ms();
+    s_replays = 0;
+    s_ceilMs = capMs > 0.0 ? capMs : 1e9;
+    s_deadline = s_t0 + s_ceilMs;
+    s_budgetMs = s_ceilMs;
     Probe pa, pb;
     memset(out, 0, sizeof(*out));
     int stopped = 0, come = RD_WHY_NOT_BACK;
     /* does it come back: one at a time first, then back to back */
     for (int mode = backToBack ? 1 : 0; mode < 2 && come == RD_WHY_NOT_BACK && !stopped; mode++) {
         for (int t = 0; t < COME_TRIES && come == RD_WHY_NOT_BACK; t++) {
-            if ((stopped = stopNow(cb, t0, capMs)) != 0) {
+            if ((stopped = stopNow(cb)) != 0) {
                 break;
             }
             const int d = wholeDiffers(b, a, bRun, mode == 1);
@@ -363,7 +413,7 @@ int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, con
                                 : "each drawn one at a time with the GPU drained";
     if (stopped) {
         snprintf(out->where, sizeof(out->where), "%swhere: stopped (%s) before the passes", head,
-                 rd_bench_stop_words(stopped));
+                 stopWords(stopped, sw, sizeof(sw)));
         goto done;
     }
     if (come == RD_WHY_NOT_BACK) {
@@ -382,13 +432,14 @@ int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, con
         goto done;
     }
     out->passes = pa.st.passes;
+    budget(2u * out->passes + 2u + 2u * 16u + 4u, behind);
     /* step 1: the first pass whose target differs */
     uint32_t unread = 0, skipped = 0;
     for (uint32_t k = 1; k <= out->passes && !out->pass; k++) {
-        if ((stopped = stopNow(cb, t0, capMs)) != 0) {
+        if ((stopped = stopNow(cb)) != 0) {
             snprintf(out->where, sizeof(out->where),
                      "%swhere: stopped (%s) at pass %u of %u, the passes before it the same", head,
-                     rd_bench_stop_words(stopped), k, out->passes);
+                     stopWords(stopped, sw, sizeof(sw)), k, out->passes);
             goto done;
         }
         const int d = compareAt(b, a, bRun, behind, k, 0, 0, &pa, &pb);
@@ -427,6 +478,7 @@ int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, con
                  out->passes);
     }
     out->draws = pa.st.lastDraws;
+    budget(2u + 2u * halvings(out->draws) + 4u, behind);
     if (out->draws == 0) {
         snprintf(out->where, sizeof(out->where),
                  "%swhere (A %s, B %s; %s): %s differs first, with no draw in it (its clear, copy "
@@ -449,12 +501,12 @@ int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, con
     /* the draws halved */
     uint32_t lo = 0, hi = out->draws;
     while (hi - lo > 1u) {
-        if ((stopped = stopNow(cb, t0, capMs)) != 0) {
+        if ((stopped = stopNow(cb)) != 0) {
             snprintf(out->where, sizeof(out->where),
                      "%swhere (A %s, B %s; %s): %s differs first; stopped (%s) between its draws "
                      "%u and %u",
-                     head, a->name, bRun->name, modeWords, passWords, rd_bench_stop_words(stopped),
-                     lo + 1u, hi);
+                     head, a->name, bRun->name, modeWords, passWords,
+                     stopWords(stopped, sw, sizeof(sw)), lo + 1u, hi);
             goto done;
         }
         const uint32_t mid = lo + (hi - lo) / 2u;
@@ -602,5 +654,5 @@ done:
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0);
     out->stopped = stopped;
-    return stopped;
+    return stopped == RD_BENCH_CAPPED ? 0 : stopped; /* its own budget: said in its line */
 }
