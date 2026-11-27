@@ -4,6 +4,9 @@
  * The rc-only bench, the renderer's side (rd_bench.h).
  */
 #include "rd_bench.h"
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* the test build's steps' switches */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -833,8 +836,108 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     return n;
 }
 
+#if ICO_DIAG179
+/* issue 179's test build: the one switch its step runs (rd_bench_one_set) */
+static struct {
+    int sw, exact;
+    char name[96];
+} s_one;
+
+/* a step's switch (diag179_plan.h) as the bench's, -1 none in this build */
+static int fromStep(int d)
+{
+    switch (d) {
+    case ICO_D179_SW_NONE:
+        return RD_BENCH_S_NONE;
+    case ICO_D179_SW_PASSES:
+        return RD_BENCH_S_PASSES;
+    case ICO_D179_SW_OCCLUSION:
+        return RD_BENCH_S_CULL;
+    case ICO_D179_SW_DATE_ONE:
+        return RD_BENCH_S_DATE_ONE;
+    case ICO_D179_SW_DATE_SETUP:
+        return RD_BENCH_S_NO_DATE_SETUP;
+    case ICO_D179_SW_VOLUME_FS:
+        return RD_BENCH_S_VOLUME_FS;
+    case ICO_D179_SW_OWN_PASS:
+        return RD_BENCH_S_OWN_PASS;
+    case ICO_D179_SW_SHADOW_BOX:
+        return RD_BENCH_S_NO_BOX;
+    case ICO_D179_SW_PASTE_SPEC:
+        return RD_BENCH_S_PASTE_SPEC;
+    case ICO_D179_SW_LAMPS_1X:
+        return RD_BENCH_S_LAMPS_1X;
+    case ICO_D179_SW_LAMPS_FULL:
+        return RD_BENCH_S_LAMPS_FULL;
+    case ICO_D179_SW_CLEAR_DUE:
+        return RD_BENCH_S_CLEAR_DUE;
+    case ICO_D179_SW_CRACK_OFF:
+        return RD_BENCH_S_NO_CRACK;
+    case ICO_D179_SW_SCENE_PRESENT:
+        return RD_BENCH_S_SCENE;
+    default:
+        return -1;
+    }
+}
+
+int rd_bench_one_set(int d179sw, int exact, const char *name)
+{
+    const int sw = fromStep(d179sw);
+    s_one.sw = sw < 0 ? RD_BENCH_S_NONE : sw;
+    s_one.exact = exact != 0;
+    snprintf(s_one.name, sizeof(s_one.name), "%s", name ? name : "the step's switch");
+    return sw < 0 ? -1 : 0;
+}
+
+bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
+{
+    switch (sw) {
+    case RD_BENCH_S_PASSES:
+        return rhi_timestamps_supported();
+    case RD_BENCH_S_CULL:
+        return rd__vis_mode() != RD_VIS_OFF;
+    case RD_BENCH_S_DATE_ONE:
+    case RD_BENCH_S_NO_DATE_SETUP:
+    case RD_BENCH_S_NO_BOX:
+        return HAS(RD_BENCH_C_COMPOSITES);
+    case RD_BENCH_S_VOLUME_FS:
+    case RD_BENCH_S_OWN_PASS:
+        return HAS(RD_BENCH_C_VOLUMES);
+    case RD_BENCH_S_PASTE_SPEC:
+        return HAS(RD_BENCH_C_PASTE);
+    case RD_BENCH_S_LAMPS_1X:
+    case RD_BENCH_S_LAMPS_FULL:
+        return HAS(RD_BENCH_C_LAMPS);
+    case RD_BENCH_S_CLEAR_DUE:
+        return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
+    case RD_BENCH_S_NO_CRACK:
+        return HAS(RD_BENCH_C_FOG);
+    case RD_BENCH_S_SCENE:
+        return HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on();
+    default:
+        return sw > RD_BENCH_S_NONE && sw < RD_BENCH_S_COUNT;
+    }
+}
+
+/* the baseline, and the step's switch where it can change this frame */
+static int oneSet(const RdBenchFrame *b, RdBenchVariant *out, int max)
+{
+    int n = 0;
+    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    if (g_rd.hasDevice && s_one.sw > RD_BENCH_S_NONE && rd_bench_one_applies(b, s_one.sw)) {
+        cand(out, max, &n, s_one.name, s_one.sw, s_one.exact);
+    }
+    return n;
+}
+#endif
+
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max)
 {
+#if ICO_DIAG179
+    if (set == RD_BENCH_SET_ONE) {
+        return oneSet(b, out, max);
+    }
+#endif
     return set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
                                           : rd_bench_variants(b, out, max);
 }

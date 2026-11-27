@@ -858,6 +858,18 @@ if(ICO_RUN_TESTS)
     add_test(NAME bench_plan COMMAND bench_plan_test)
 endif()
 
+# Issue 179's test build's pure parts (diag179_plan.c, compiled into the
+# program only with ICO_DIAG179 on Android): the steps, the progress file and
+# its resume after a start that ended inside a step, the reopen cap, the time
+# bound, the frames' picks, the journey's presses, the ledger's cover, the
+# results' words; tested in every build
+add_executable(diag179_plan_test test/diag179_plan_test.c diag179_plan.c)
+target_compile_options(diag179_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(diag179_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME diag179_plan COMMAND diag179_plan_test)
+endif()
+
 # game_data_range: the game data ranges (game_data_range.c) over a stand-in
 # game library that gets ico_game's section treatment
 # (cmake/IcoStateSections.cmake) and the game's semantics options: the

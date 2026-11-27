@@ -35,6 +35,34 @@ void window_bench_start(void);
 void window_bench_picture(const struct RdPerfRecord *r);
 /* the pump's turn: keep, or run (the bench holds the pump while it runs) */
 void window_bench_pump(void);
+#if ICO_DIAG179
+/* Issue 179's test build (window_diag179.h): the three calls above go to it
+   in place of the bench, and it runs its steps through this: the kept
+   frames (bytes in memory) measured with the baseline and one switch
+   (rd_bench_run.h RD_BENCH_SET_ONE, rd_bench_one_set before the call), the
+   pump held as the bench holds it, the screen drawn by overlay while it
+   runs (the bench's status words through window_bench_diag_status), the
+   bench's poll first (a tap: RD_BENCH_SKIPPED; leaving: RD_BENCH_LEFT).
+   The stop (RD_BENCH_*), out and the frames run filled. */
+struct RdBenchKept;
+struct RdBenchRunOut;
+struct RdOverlayCtx;
+
+typedef struct WindowBenchDiag {
+    const char *where;    /* the log's words for the run */
+    double frameBudgetMs; /* the timed blocks' time a frame */
+    double picBudgetMs;   /* the picture check's time a frame */
+    int picRounds;        /* the picture check's rounds at most */
+    double capMs;         /* the run's cap */
+    void (*overlay)(const struct RdOverlayCtx *ctx, void *user);
+    void *user;
+} WindowBenchDiag;
+
+int window_bench_diag_run(const struct RdBenchKept *kept, int n, const WindowBenchDiag *d,
+                          struct RdBenchRunOut *out, int *framesRun);
+/* the bench's status words now (the frame, the round) */
+const char *window_bench_diag_status(void);
+#endif
 #endif
 
 #endif /* ICO_PLATFORM_WINDOW_BENCH_H */

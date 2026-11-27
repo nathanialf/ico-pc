@@ -15,6 +15,10 @@
 // BuildConfig.RC_TOOLS and the report FileProvider enabled. Off by default;
 // tools/package_android.sh passes it for a label ending in -rc<N> alone, and
 // this file refuses it with any other -PicoLabel.
+// -PicoDiag179=true: issue 179's test build (docs/port/ANDROID_DIAGNOSTICS.md,
+// "The test build for one report"), the native -DICO_DIAG179=ON: only with
+// -PicoRcTools=true (refused otherwise); tools/package_android.sh passes it for
+// ICO_PKG_VARIANT=diag179 alone.
 import org.gradle.process.ExecOperations
 
 import javax.inject.Inject
@@ -65,6 +69,11 @@ def nativeJobs = (project.findProperty('icoNativeJobs') ?: '2').toString()
 def icoRcTools = (project.findProperty('icoRcTools') ?: 'false').toString() == 'true'
 if (icoRcTools && icoNativeLabel && !(icoNativeLabel ==~ /.*-rc[0-9]+/)) {
     throw new GradleException("android: -PicoRcTools=true with the label ${icoNativeLabel}, which is not a release candidate's (-rc<N>)")
+}
+// issue 179's test build: an rc variant alone
+def icoDiag179 = (project.findProperty('icoDiag179') ?: 'false').toString() == 'true'
+if (icoDiag179 && !icoRcTools) {
+    throw new GradleException("android: -PicoDiag179=true needs -PicoRcTools=true (an rc's variant)")
 }
 
 // assets/VERSION.txt and assets/NOTICES.txt
@@ -155,6 +164,7 @@ android {
                         '-DICO_LINK_EXE=ON',
                         "-DICO_VERSION_LABEL=${icoNativeLabel}",
                         "-DICO_RC_TOOLS=${icoRcTools ? 'ON' : 'OFF'}",
+                        "-DICO_DIAG179=${icoDiag179 ? 'ON' : 'OFF'}",
                         '-DICO_RHI_D3D12=OFF',
                         '-DICO_SHADERS_DXIL=OFF',
                         "-DCMAKE_JOB_POOLS=compile=${nativeJobs};link=1",

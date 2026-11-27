@@ -42,6 +42,18 @@ struct RdFrame;
 /* the bench's sets of variants (rd_bench.h rd_bench_variants_of): the parts
    (rd_replay_tool --bench) and the release's candidates (the phone's) */
 enum { RD_BENCH_SET_PARTS = 0, RD_BENCH_SET_CANDIDATES = 1 };
+#if ICO_DIAG179
+/* issue 179's test build (port/platform/window_diag179.c): the baseline and
+   one switch alone (rd_bench_one_set names it), with the picture check and
+   the why as the candidates have them */
+enum { RD_BENCH_SET_ONE = 2 };
+
+/* the switch RD_BENCH_SET_ONE runs beside the baseline: a step's switch
+   (diag179_plan.h ICO_D179_SW_*; NONE the baseline alone, its picture
+   against itself), exact or priced, its name in the lines; 0, or -1 for a
+   switch this build has not (the set then holds the baseline alone) */
+int rd_bench_one_set(int d179sw, int exact, const char *name);
+#endif
 
 /* the frame's number in the bench's replays (the renderer's lines and the
    records): this plus the kept frame's own, so no record of the game's own
@@ -72,6 +84,23 @@ typedef struct RdBenchPicSave {
     size_t frameLen;
 } RdBenchPicSave;
 
+#if ICO_DIAG179
+/* one frame's run as numbers (RdBenchRunCb.summary): every variant's
+   result and picture tally, the reference picture's hash */
+typedef struct RdBenchFrameSum {
+    int frame, frames, kind;
+    uint32_t number;
+    int nVariants;
+    const IcoBenchVariantInfo *info; /* nVariants each */
+    const IcoBenchResult *res;
+    const IcoBenchPicTally *tally;
+    int picRan; /* the reference picture read */
+    uint64_t refHash;
+    uint32_t w, h;
+    int stopped;
+} RdBenchFrameSum;
+#endif
+
 typedef struct RdBenchRunCb {
     /* between replays: 0 go on, RD_BENCH_SKIPPED or RD_BENCH_LEFT to stop */
     int (*poll)(void *user);
@@ -84,6 +113,11 @@ typedef struct RdBenchRunCb {
     /* the picture check's first difference of a variant (NULL: not saved) */
     void (*picture)(void *user, const RdBenchPicSave *s);
 } RdBenchRunCb;
+#if ICO_DIAG179
+/* a frame's numbers at the end of each rd_bench_run_frame (issue 179's
+   test build; NULL: none), until set again */
+void rd_bench_run_summary_set(void (*fn)(void *user, const RdBenchFrameSum *s), void *user);
+#endif
 
 typedef struct RdBenchRunCfg {
     int w, k, rounds, every;

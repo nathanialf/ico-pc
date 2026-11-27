@@ -35,6 +35,9 @@
 #include "rhi.h"
 #include "settings.h"
 #include "window_switch.h"
+#if ICO_DIAG179
+#include "window_diag179.h" /* issue 179's test build: its settings before rd_init */
+#endif
 
 /* the switch's watch (ico_diag_watchdog_switch): this long without a
    step, a shader or a pipeline made ends the run with the report; a cold
@@ -551,6 +554,11 @@ static void waitMade(void *ctx)
 
 void ico_window_switch_wait_hooks(void)
 {
+#if ICO_DIAG179
+    /* called once, right before rd_init (window_host.c): the test build's
+       start-time settings for this start's part (window_diag179.h) */
+    window_diag179_env();
+#endif
     const double limit = ico_diag_gpu_hang_limit();
     RhiWaitHooks h;
 

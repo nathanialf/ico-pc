@@ -1,0 +1,41 @@
+/*
+ * port/platform/window_diag179.h
+ *
+ * Issue 179's test build, the window's side (docs/port/
+ * ANDROID_DIAGNOSTICS.md, "The test build for one report";
+ * diag179_plan.h has the sequence's rules).  Compiled with ICO_DIAG179
+ * alone (CMake ICO_DIAG179, an Android release candidate's variant:
+ * tools/package_android.sh with ICO_PKG_VARIANT=diag179); a release and
+ * the normal candidate have none of it.  The calls:
+ *   window_diag179_env      before the renderer starts (window_switch.c
+ *                           ico_window_switch_wait_hooks, right before
+ *                           rd_init): the progress file read, a step the
+ *                           last start ended inside marked, this start's
+ *                           group chosen and its settings set as
+ *                           environment words, the whole run a named
+ *                           probe (no loss step, no setting written)
+ *   window_diag179_start    from window_bench_start: the first screen
+ *   window_diag179_picture  from window_bench_picture: the frames' picks
+ *   window_diag179_pump     from window_bench_pump: the journey's presses,
+ *                           the frames kept, the steps, the screens
+ *   window_diag179_saved    from the bench's save of a difference
+ * All on the window's thread but the first (the window's too, earlier).
+ */
+#ifndef ICO_PLATFORM_WINDOW_DIAG179_H
+#define ICO_PLATFORM_WINDOW_DIAG179_H
+
+#ifndef ICO_DIAG179
+#define ICO_DIAG179 0
+#endif
+
+#if ICO_DIAG179
+struct RdPerfRecord;
+void window_diag179_env(void);
+void window_diag179_start(void);
+void window_diag179_picture(const struct RdPerfRecord *r);
+void window_diag179_pump(void);
+/* a difference's zip saved (name NULL: not saved) for variant on frame */
+void window_diag179_saved(const char *name, const char *variant, int frame);
+#endif
+
+#endif /* ICO_PLATFORM_WINDOW_DIAG179_H */

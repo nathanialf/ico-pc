@@ -207,6 +207,29 @@ static bool readPicture(uint32_t *w, uint32_t *h)
 
 /* The picture check over the frame (bench_pic.h's head comment); 0 or the
    stop */
+#if ICO_DIAG179
+static void (*s_sumFn)(void *user, const RdBenchFrameSum *s);
+static void *s_sumUser;
+
+void rd_bench_run_summary_set(void (*fn)(void *user, const RdBenchFrameSum *s), void *user)
+{
+    s_sumFn = fn;
+    s_sumUser = user;
+}
+#endif
+
+/* the sets with the picture check and the why: the candidates (and issue
+   179's test build's one switch) */
+static bool picSet(int set)
+{
+#if ICO_DIAG179
+    if (set == RD_BENCH_SET_ONE) {
+        return true;
+    }
+#endif
+    return set == RD_BENCH_SET_CANDIDATES;
+}
+
 static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg *cfg,
                     const RdBenchRunCb *cb)
 {
@@ -222,7 +245,7 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
         }
     }
     s_pic.exact = ne - 1;
-    if (cfg->picRounds <= 0 || cfg->set != RD_BENCH_SET_CANDIDATES) {
+    if (cfg->picRounds <= 0 || !picSet(cfg->set)) {
         s_pic.why = "not asked (the parts' bench)";
         memset(s_tally, 0, sizeof(s_tally));
         return 0;
@@ -578,7 +601,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
        condition of each difference it found */
     if (!stopped) {
         stopped = picPhase(b, frame, frames, cfg, cb);
-        if (!stopped && cfg->set == RD_BENCH_SET_CANDIDATES) {
+        if (!stopped && picSet(cfg->set)) {
             if (cb && cb->status) {
                 snprintf(text, sizeof(text), "Checking the pictures: frame %d of %d, why", frame,
                          frames);
@@ -604,9 +627,29 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
-    if (cfg->set == RD_BENCH_SET_CANDIDATES) {
+    if (picSet(cfg->set)) {
         picEmit(cb, out);
     }
+#if ICO_DIAG179
+    if (s_sumFn) {
+        RdBenchFrameSum fs;
+        memset(&fs, 0, sizeof(fs));
+        fs.frame = frame;
+        fs.frames = frames;
+        fs.kind = kind;
+        fs.number = s_run.number;
+        fs.nVariants = s_run.nVariants;
+        fs.info = s_run.info;
+        fs.res = s_res;
+        fs.tally = s_tally;
+        fs.picRan = s_pic.ran;
+        fs.refHash = s_pic.refHash;
+        fs.w = s_pic.w;
+        fs.h = s_pic.h;
+        fs.stopped = stopped;
+        s_sumFn(s_sumUser, &fs);
+    }
+#endif
     out->ran = ico_bench_variants_ran(s_res, s_run.nVariants);
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;

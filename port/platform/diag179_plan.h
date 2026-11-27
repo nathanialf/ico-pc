@@ -1,0 +1,316 @@
+/*
+ * port/platform/diag179_plan.h
+ *
+ * Issue 179's test build (docs/port/ANDROID_DIAGNOSTICS.md, "The test build
+ * for one report"), its pure parts: the steps, the progress file, the
+ * resume after a start that ended inside a step, the reopen cap, the time
+ * bound and the sizing, the frames' picks, the journey's presses, and the
+ * results.  No SDL, no renderer, no file: the window's side
+ * (window_diag179.c, compiled with ICO_DIAG179 alone) feeds it and writes
+ * what it gives; tested on every host (port/platform/test/diag179_plan_test.c).
+ *
+ * The sequence.  The steps run one at a time, in the table's order, in
+ * start groups: a group is one process start with its own start-time
+ * settings (environment words set before the renderer starts).  Before a
+ * step the window writes the progress file with the step "running" and
+ * what is in flight (ico_d179_begin); after it the step's outcome
+ * (ico_d179_end).  A start that finds a step still "running" (the device
+ * was lost, the GPU hung, the app was killed) marks it lost with what was
+ * in flight and never runs it again (ico_d179_resume); one the app left
+ * for the background is run again (at most twice).  When a group is done
+ * and the next needs other start-time settings the player is asked to open
+ * the app again, at most ICO_D179_RESTARTS times in all; past the cap
+ * every step left is skipped and the end screen shows.
+ */
+#ifndef ICO_PLATFORM_DIAG179_PLAN_H
+#define ICO_PLATFORM_DIAG179_PLAN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* the reopens asked of the player at most (losses and new groups alike) */
+#define ICO_D179_RESTARTS 8
+/* the measuring's bound (the bench steps and the live phase; the journeys,
+   the graphics preparation and the reopens are not in it) */
+#define ICO_D179_BOUND_MS (15.0 * 60.0 * 1000.0)
+/* a step's frames at most (one from each of the reporter's stages) */
+#define ICO_D179_FRAMES 9
+#define ICO_D179_STEPS_MAX 72
+#define ICO_D179_NOTE 224
+#define ICO_D179_RES_MAX 720
+/* a bench step's frame: the budget's least and most (ms) */
+#define ICO_D179_FRAME_LEAST_MS 1500.0
+#define ICO_D179_FRAME_MOST_MS 6000.0
+/* the journey's and the start's time, for the estimate (not in the bound) */
+#define ICO_D179_JOURNEY_MS (3.0 * 60.0 * 1000.0)
+#define ICO_D179_PREPARE_MS (4.0 * 60.0 * 1000.0)
+/* the picture check's differences saved a run at most (window_bench.c) */
+#define ICO_D179_PIC_SAVES 8
+
+/* the start groups (each a process start) */
+enum {
+    ICO_D179_G1 = 0, /* the safe base B0: v0.11.16's second start (every attempt off) */
+    ICO_D179_G2,     /* the pre-pass by the compute record (v0.11.7 to v0.11.15) */
+    ICO_D179_G2B,    /* the start-time forms (flat outputs every corner, one-pass full) */
+    ICO_D179_G3,     /* the index compaction (its own start-up test, the bisection) */
+    ICO_D179_GROUPS
+};
+
+/* a step's kind */
+enum {
+    ICO_D179_K_JOURNEY = 0, /* the opening played by itself, frames kept */
+    ICO_D179_K_START,       /* the group's start-up self-tests (risky) */
+    ICO_D179_K_BENCH,       /* a switch against the group's base on the kept frames */
+    ICO_D179_K_LIVE,        /* a pacing configuration held in the first room */
+    ICO_D179_K_CMP          /* a compaction sub-step (the bisection) */
+};
+
+/* the bench steps' switches (the window maps each onto the renderer's
+   RD_BENCH_S_*; NONE: the baseline against itself) */
+enum {
+    ICO_D179_SW_NONE = 0,
+    ICO_D179_SW_PASSES,        /* the per-pass stamps the other way */
+    ICO_D179_SW_OCCLUSION,     /* the occlusion test the other way */
+    ICO_D179_SW_DATE_ONE,      /* DATE's shared set-up the other way */
+    ICO_D179_SW_DATE_SETUP,    /* DATE's stencil set-ups not drawn (priced) */
+    ICO_D179_SW_VOLUME_FS,     /* the volumes' stencil-only entry the other way */
+    ICO_D179_SW_OWN_PASS,      /* the volumes in their own pass */
+    ICO_D179_SW_SHADOW_BOX,    /* the shadow box off: every composite drawn */
+    ICO_D179_SW_PASTE_SPEC,    /* the glow's paste entry the other way */
+    ICO_D179_SW_LAMPS_1X,      /* the lamps at 1 sample (priced) */
+    ICO_D179_SW_LAMPS_FULL,    /* the lamps' target at full size (priced) */
+    ICO_D179_SW_CLEAR_DUE,     /* the AURA_WORK clear cut */
+    ICO_D179_SW_CRACK_OFF,     /* the crack fill off (priced) */
+    ICO_D179_SW_SCENE_PRESENT, /* the present from SCENE (priced) */
+    ICO_D179_SW_CUT_CARRY,     /* the clear carry the other way */
+    ICO_D179_SW_CUT_SKIP,      /* the clear skip the other way */
+    ICO_D179_SW_CUT_LAST,      /* the last store the other way */
+    ICO_D179_SW_SCOPES_NARROW, /* the barrier scopes narrow (v0.11.3's loss) */
+    ICO_D179_SW_AB_ZERO,       /* the zero-area cull's on arm */
+    ICO_D179_SW_AB_NODISCARD,  /* the discard-free twins' on arm */
+    ICO_D179_SW_AB_ND_CAMERA,  /* the twins' camera rule class's on arm */
+    ICO_D179_SW_AB_FASTPS,     /* the fast pixel build's on arm */
+    ICO_D179_SW_AB_ONEPASS,    /* the one-pass blend's on arm (the group's form) */
+    ICO_D179_SW_COUNT
+};
+
+/* a step's state */
+enum {
+    ICO_D179_TODO = 0,
+    ICO_D179_RUNNING, /* begun, its end not written: a start finding it so lost it */
+    ICO_D179_DONE,
+    ICO_D179_LOST,    /* the device lost, the GPU hung or the app ended inside it */
+    ICO_D179_NA,      /* nothing to run here (its switch does not apply, its start was lost) */
+    ICO_D179_SKIPPED, /* the player's skip, the reopen cap or the time bound */
+    ICO_D179_PAUSED,  /* the app went to the background inside it: run again */
+    ICO_D179_STATES
+};
+
+typedef struct IcoD179Step {
+    const char *id;    /* "passes" (the progress file's and the result's key) */
+    uint8_t group;     /* ICO_D179_G* */
+    uint8_t kind;      /* ICO_D179_K_* */
+    uint8_t sw;        /* K_BENCH: ICO_D179_SW_*; K_LIVE: its configuration; K_CMP: its filter */
+    uint8_t exact;     /* K_BENCH: its picture must be the base's (the picture check) */
+    uint8_t risky;     /* the breadcrumbs on, run after the group's safe steps */
+    const char *words; /* plain words for the screen and the result */
+} IcoD179Step;
+
+/* the table (in order) and its length */
+const IcoD179Step *ico_d179_steps(int *n);
+/* the index of a step by id, -1 none */
+int ico_d179_step_index(const char *id);
+/* a state's word ("to do", "running", "done", "lost the device", ...) */
+const char *ico_d179_state_word(int state);
+/* a group's words ("the safe base: every attempt off", ...) */
+const char *ico_d179_group_words(int group);
+
+/* ------------------------------------------------------- the progress */
+
+/* one frame kept (G1's journey), in the file by its stage */
+typedef struct IcoD179Frame {
+    int stage;                          /* the disc's stage (the European disc's number in words) */
+    int kind;                           /* bench_plan.h's kind, or ICO_D179_KIND_OTHER */
+    uint32_t number;                    /* the frame's number */
+    uint64_t bytes;                     /* the file's */
+    char file[48];                      /* "frame-42.rddump" under logs/diag179 */
+    uint64_t baseHash[ICO_D179_GROUPS]; /* each group's baseline picture (0 not read) */
+    float baseMs[ICO_D179_GROUPS];      /* each group's baseline picture time (0 not timed) */
+} IcoD179Frame;
+
+#define ICO_D179_KIND_OTHER 100
+
+/* one bench step's numbers on one frame */
+typedef struct IcoD179Res {
+    uint8_t step, frame;
+    float baseMs, varMs, lo, hi; /* picture medians; the delta's rounds (lo..hi) */
+    float gpuBase, gpuVar;       /* GPU medians, 0 not timed */
+    uint8_t outside;             /* the variant's median outside the base's quartiles, one sign */
+    uint8_t priced;              /* timed only */
+    uint16_t compared, differing;
+    uint32_t pixels; /* the largest differing count */
+} IcoD179Res;
+
+typedef struct IcoD179Progress {
+    int started; /* a run exists (the file was read or made) */
+    char build[64];
+    int starts;    /* process starts that ran a step */
+    int asked;     /* reopens asked (counted at the start after the ask) */
+    int finished;  /* the end screen reached */
+    int skipped;   /* the player's skip */
+    double usedMs; /* the measuring so far (the bound's) */
+    int nSteps;
+    uint8_t state[ICO_D179_STEPS_MAX];
+    uint8_t tries[ICO_D179_STEPS_MAX];
+    float ms[ICO_D179_STEPS_MAX];
+    char note[ICO_D179_STEPS_MAX][ICO_D179_NOTE];
+    /* before a step: what is in flight; cleared at its end */
+    int inflight; /* the step, -1 none */
+    char inflightWhat[ICO_D179_NOTE];
+    int background; /* the app went to the background inside inflight */
+    /* the frames */
+    int nFrames;
+    IcoD179Frame frame[ICO_D179_FRAMES];
+    /* the results */
+    int nRes;
+    IcoD179Res res[ICO_D179_RES_MAX];
+} IcoD179Progress;
+
+/* a new run (every step to do, its own order) */
+void ico_d179_new(IcoD179Progress *p, const char *build);
+/* The file's text (one line a fact) and back; parse returns 0, or -1 for a
+   text that is not a progress file or another build's (p a new run then) */
+size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap);
+int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build);
+
+/* At a start: a step still running ends here.  Background 1 (the app went
+   to the background inside it and was ended there): to do again, at most
+   twice; else lost, with what was in flight in its note.  The number of
+   steps marked lost (0 or 1). */
+int ico_d179_resume(IcoD179Progress *p);
+
+/* The group this start runs (the first group with a step to do; -1 none
+   left).  A group's start-time settings are the window's (it sets them
+   before the renderer starts) */
+int ico_d179_group_now(const IcoD179Progress *p);
+/* the next step to run in group g (to do or paused), -1 none */
+int ico_d179_next(const IcoD179Progress *p, int g);
+/* a step begun: running, in flight what (written before the step) */
+void ico_d179_begin(IcoD179Progress *p, int step, const char *what);
+/* in flight now (a frame, a repeat: rewritten during the step) */
+void ico_d179_inflight(IcoD179Progress *p, const char *what);
+/* a step's end: state, note (NULL none), ms spent (the bound's when the
+   step measures) */
+void ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms,
+                  int measured);
+/* every step of group g still to do set to state with the note */
+void ico_d179_close_group(IcoD179Progress *p, int g, int state, const char *note);
+/* every step left (to do, paused) skipped with the note; finished set */
+void ico_d179_skip_rest(IcoD179Progress *p, const char *note);
+/* The ask between groups: 1 the player must open the app again for group
+   next (the reopen counted), 0 the cap is reached (every step left
+   skipped).  The words for the screen into out. */
+int ico_d179_ask_reopen(IcoD179Progress *p, int next, char *out, size_t cap);
+/* the steps counted for the progress line ("step 14 of 51"): place is the
+   1-based place of step in the run, of the total */
+void ico_d179_place(const IcoD179Progress *p, int step, int *place, int *total);
+
+/* ------------------------------------------------------ time and size */
+
+/* The bench steps left (to do or paused) in groups from g on, their frames
+   counted (frames each) */
+int ico_d179_bench_left(const IcoD179Progress *p, int g);
+/* A bench step's budget a frame: the bound less the used, less the live
+   phase's reserve when it is still to run, over the bench frames left;
+   kept to [ICO_D179_FRAME_LEAST_MS, ICO_D179_FRAME_MOST_MS].  Past the
+   bound: the least (the compaction's steps still run; the others are
+   skipped by ico_d179_over_bound) */
+double ico_d179_frame_budget(const IcoD179Progress *p, int g, int frames, double liveLeftMs);
+/* 1 when the bound is passed and step is one the bound skips (not a
+   compaction sub-step, not a group's start) */
+int ico_d179_over_bound(const IcoD179Progress *p, int step);
+/* The run's estimate from here (ms): the steps left at a frame's budget,
+   the live phase left, the journeys and the preparation left (first 1:
+   the first start, the graphics prepared) */
+double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first);
+
+/* ------------------------------------------------------ the results */
+
+/* a bench step's frame result kept (the last ICO_D179_RES_MAX) */
+void ico_d179_result(IcoD179Progress *p, const IcoD179Res *r);
+
+/* --------------------------------------------------------- the picks */
+
+/* The frames kept in the journey: one a stage of the reporter's (the
+   title's opening, 41 the ride in, 42 the boat, 43 and 45 the halls, 40
+   the cage, 3 the first room), the European disc's numbers */
+#define ICO_D179_PICK_STAGES 7
+
+typedef struct IcoD179Pick {
+    int stage[ICO_D179_PICK_STAGES]; /* the disc's own numbers (the window maps them) */
+    uint32_t settle[ICO_D179_PICK_STAGES];
+    uint8_t named[ICO_D179_PICK_STAGES]; /* the hall's: the statue or a guard drawn */
+    uint8_t most[ICO_D179_PICK_STAGES];  /* the boat's: the most triangles so far */
+    uint8_t done[ICO_D179_PICK_STAGES];
+    int cur; /* the slot of the stage in play, -1 none */
+    int curStage;
+    uint32_t pics; /* its pictures so far */
+    uint64_t stageMost;
+    int armed; /* the slot armed, -1 none */
+    uint32_t armedFrame;
+} IcoD179Pick;
+
+/* stages[ICO_D179_PICK_STAGES]: the disc's stages in the slots' order
+   (title, 41, 42, 43, 45, 40, 3); -1 for a stage the disc has not */
+void ico_d179_pick_init(IcoD179Pick *p, const int stages[ICO_D179_PICK_STAGES], int title);
+/* one picture of stage (opening: the title's opening layout) with its VU
+   triangles and frame: the slot armed (>= 0) when this frame is the
+   stage's pick, -1 none */
+int ico_d179_pick_picture(IcoD179Pick *p, int stage, int opening, uint64_t vuTris, uint32_t frame);
+/* the armed frame kept (1) or not (0: the arm moves on with the next
+   pictures; a hall's frame that draws neither model is a 0) */
+void ico_d179_pick_done(IcoD179Pick *p, int kept);
+/* the slot's words ("the boat (stage 42)") */
+const char *ico_d179_pick_words(int slot);
+/* 1 when every slot is kept or its stage was passed */
+int ico_d179_pick_complete(const IcoD179Pick *p);
+
+/* --------------------------------------------------------- the journey */
+
+/* The presses that start a new game from the title with no input, read
+   each pump from the layout in play (the region's layouts given) */
+typedef struct IcoD179Layouts {
+    int stageTitle, layoutScene, layoutTitleContinue, layoutTitleNew, layoutVibe;
+    int layoutLoadFiles, layoutPause, layoutNewGame; /* the New Game screen (-1 none) */
+    int padConfirm, padBack;
+} IcoD179Layouts;
+
+typedef struct IcoD179Journey {
+    int phase;     /* ICO_D179_J_* */
+    double lastMs; /* the last press's moment */
+    int downFirst; /* the title menu's way to New Game: 1 Down, 0 Up */
+    int triedDown, triedUp;
+    int pausedAsked;   /* START pressed in the first room */
+    double sceneSince; /* the title's opening seen since (after its frame was kept), -1 not */
+} IcoD179Journey;
+
+enum { ICO_D179_J_TITLE = 0, ICO_D179_J_PLAY, ICO_D179_J_ROOM, ICO_D179_J_PAUSED };
+
+/* the game's buttons (pad_script.h's word) */
+#define ICO_D179_PAD_START 0x0800
+#define ICO_D179_PAD_UP 0x1000
+#define ICO_D179_PAD_DOWN 0x4000
+void ico_d179_journey_init(IcoD179Journey *j);
+/* ready's bits: the title's opening frame is kept (START then moves on
+   from the opening, after ICO_D179_J_OPENING_MS more of it), the first
+   room's frame is kept (START then opens the pause, where the steps run) */
+#define ICO_D179_J_TITLE_KEPT 1
+#define ICO_D179_J_ROOM_KEPT 2
+#define ICO_D179_J_OPENING_MS 20000.0
+/* The button word to press now (0 none) for the layout and stage in play;
+   nowMs a monotonic clock; words (when not NULL) the press's reason for
+   the log */
+int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage, int layout,
+                           int roomStage, int ready, double nowMs, const char **words);
+
+#endif /* ICO_PLATFORM_DIAG179_PLAN_H */

@@ -94,6 +94,7 @@ data_map_selftest 0.10
 desktop_entry 0.04
 df_index_disc 0.01
 diag 46.73
+diag179_plan 0.01  # estimate: a CPU-only unit test of the test build's rules (MALIRC), as bench_plan
 diag_switch 6.78
 difficulty 0.00
 difficulty_aug6 0.01

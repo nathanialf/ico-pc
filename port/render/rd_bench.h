@@ -199,6 +199,12 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max);
 /* set's variants (RD_BENCH_SET_*) */
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max);
+#if ICO_DIAG179
+/* whether bench switch sw (RD_BENCH_S_*) can change frame b on this
+   device (issue 179's test build: RD_BENCH_SET_ONE then holds the
+   baseline alone; rd_bench_run.h rd_bench_one_set) */
+bool rd_bench_one_applies(const RdBenchFrame *b, int sw);
+#endif
 /* the variant's commands and switches in force (every switch of the
    variant before restored first); the count of commands made NOPs */
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v);

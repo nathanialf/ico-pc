@@ -45,6 +45,21 @@ option(ICO_RC_TOOLS "Compile the release candidates' tooling (rc packages only)"
 if(ICO_RC_TOOLS)
     add_compile_definitions(ICO_RC_TOOLS=1)
 endif()
+# ICO_DIAG179: issue 179's test build (docs/port/ANDROID_DIAGNOSTICS.md, "The
+# test build for one report"), a variant of an Android release candidate:
+# the game plays its opening by itself and measures its steps, nothing else.
+# Only with ICO_RC_TOOLS (a -rc<N> label: refused with a release's label
+# below) and on Android (refused elsewhere: its window, share and pad
+# script are the phone's); tools/package_android.sh turns it on through
+# Gradle (-PicoDiag179=true) for ICO_PKG_VARIANT=diag179 alone. OFF:
+# ICO_DIAG179 is 0 in every source and none of it is compiled.
+option(ICO_DIAG179 "Compile issue 179's test build (an Android rc variant only)" OFF)
+if(ICO_DIAG179)
+    if(NOT ICO_RC_TOOLS OR NOT ANDROID)
+        message(FATAL_ERROR "ICO_DIAG179=ON needs ICO_RC_TOOLS=ON on Android (an rc variant)")
+    endif()
+    add_compile_definitions(ICO_DIAG179=1)
+endif()
 # ICO_STATE_FIXED_IMAGE: the program loads at the address it was linked at
 # (no address randomisation for the image itself), so a save state's code
 # and data pointers are the same in the next process and a load restores
@@ -689,6 +704,11 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/render/rd_bench_run.c
                                       port/render/rd_bench_live.c
                                       port/render/rd_bench_why.c)
+        if(ICO_DIAG179)
+            # issue 179's test build (window_diag179.h), in place of the bench
+            target_sources(ico_pc PRIVATE port/platform/window_diag179.c
+                                          port/platform/diag179_plan.c)
+        endif()
     endif()
     # The display's vblanks for the vsync lock's log (display_clock.h): a
     # DXGI output's on Windows, none elsewhere

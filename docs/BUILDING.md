@@ -328,6 +328,7 @@ and macOS).
 | `ICO_VERSION_LABEL` | empty | with `ICO_LINK_EXE`: the package label (`vX.Y.Z` or `vX.Y.Z-rcN`). Its numbers go into the Windows version information and the Apple bundles' Info.plist; the label itself, written to `generated/ico_version.h`, is shown in the log header and on the Settings menu's Main page, and is empty (nothing shown) when it does not parse as a version (`CMakeLists.txt`, `ICO_VERSION_LABEL_C`). The package scripts and `android/app/build.gradle` pass it; a build without it has an all-zero version |
 | `ICO_STATE_FIXED_IMAGE` | `ON` in `linux-x64`, `linux-x64-clang`, `win-x64`, `win-x64-clang` (and `asan`, `fptrap`, which inherit `linux-x64`); `OFF` otherwise | links the programs at a fixed image address ([Fixed image](#fixed-image)); `ICO_STATE_FIXED_IMAGE=1` in every source |
 | `ICO_FFX` | `ON` in `linux-x64` (and `asan`, `linux-x64-asan`, `fptrap`, which inherit it) and `win-x64`; `OFF` otherwise | builds the FidelityFX FSR 3.1 upscaler from the fetched SDK source: `ico_ffx_sc`, the Vulkan permutation headers, `ico_ffx_upscaler` (linked into the renderer, so into the program: Options > Picture > Upscaling: FSR 3.1) and `ffx_link_test` ([FidelityFX upscaler](#fidelityfx-upscaler-fsr-31)). `ICO_FFX_DIR` and `ICO_FFX_GLSLANG` name another SDK install or glslangValidator |
+| `ICO_DIAG179` | `OFF` | issue 179's test build, an Android release candidate's variant ([Release candidate tools](#release-candidate-tools)); refused without `ICO_RC_TOOLS` on Android; `ON` defines `ICO_DIAG179=1` for every source |
 | `ICO_RC_TOOLS` | `OFF` | the release candidates' own tooling, for rc packages alone ([Release candidate tools](#release-candidate-tools)); `ON` defines `ICO_RC_TOOLS=1` for every source, and a non-empty `ICO_VERSION_LABEL` that does not end in `-rcN` is refused |
 | `ICO_BASE_ELF` | `baserom/pal/baseelf.elf` | the base ELF the data loader's reference tests read; without it they are not built |
 | `ICO_BASE_ELF_JPN` | `baserom/jpn/baseelf.elf` | the Japanese disc's base ELF (SCPS-11003), for the same tests on that disc |
@@ -1036,6 +1037,14 @@ The gate is mechanical at every step:
 
 The other settings tests pin the Main page's sixteen rows of the default build; ctest is run on a
 build with `ICO_RC_TOOLS` off.
+
+One variant of an Android candidate has a switch of its own: issue 179's test build
+(`ICO_PKG_VARIANT=diag179 tools/package_android.sh <label>-rcN`, Gradle `-PicoDiag179=true`, CMake
+`ICO_DIAG179`, refused without `ICO_RC_TOOLS` on Android) writes
+`dist/ico-pc-<label>-rcN-android-diag179.apk` with its symbols under
+`dist/stage/android-diag179`; `check_rc_text.py --diag present` checks it holds the test build's
+marks and `--diag absent` that every other package holds none
+([ANDROID_DIAGNOSTICS.md](port/ANDROID_DIAGNOSTICS.md#the-test-build-for-one-report)).
 
 ## Appendix, maintainers: the base ELF
 

@@ -1578,6 +1578,67 @@ out (no two runs of it are alike).
   draw's colour writes off, and the corrupted upload only when the picture before is unfinished;
   the steps must name the pass and draw of that mesh and the upload, the pipeline or the condition.
 
+## The test build for one report
+
+Issue 179's reporter's phone (a Mali-G52) loses the device on some starts and runs slowly on
+others; the candidates' bench (above) only ever ran on the owner's phone. The test build is a
+variant of an Android release candidate made for that one report: it plays the opening by
+itself, measures one switch at a time against the safest settings the phone ever ran, and ends
+on a screen with one file to attach. It is never a release.
+
+- **The build.** CMake `ICO_DIAG179=ON`, only with `ICO_RC_TOOLS=ON` on Android (refused
+  otherwise), from Gradle `-PicoDiag179=true`, which `tools/package_android.sh` passes for
+  `ICO_PKG_VARIANT=diag179` alone: `dist/ico-pc-<label>-android-diag179.apk`, the same package
+  name and signing as the candidates (it installs over them and keeps the player's saves and
+  settings). `tools/check_rc_text.py --diag present|absent` checks its marks are in that package
+  alone. Every new file is compiled under `ICO_DIAG179` alone, and every hook in an existing file
+  is inside `#if ICO_DIAG179`, so the normal candidate and the release build the same objects as
+  before.
+- **The calls.** `window_diag179.c` takes the bench's three calls in place of the bench
+  (`window_bench_start`, `_picture`, `_pump`); its start-time settings are set by
+  `window_diag179_env`, which `ico_window_switch_wait_hooks` calls right before `rd_init`; robust
+  access is asked for in `main_android.c` before anything reads it. The run is one named probe
+  (`ico_diag_set_probe`): a device loss inside it counts on no loss step, starts no robust step
+  and its loss dump is not replayed, so nothing is written into the settings for it. The
+  build's own settings are environment words and the renderer's own switches, in memory alone;
+  the new game it plays is never saved.
+- **The parts.** The steps run in start groups, each a process start with its own start-time
+  settings (`diag179_plan.h`): the first is the safe base, the configuration of the start that
+  ran with every attempt off after a lost one (the loss ladder's first row: no vertex pre-pass,
+  no zero-area cull, twins, fast pixel build or one-pass blend, no index compaction, no in-play
+  judge; robust access on). Between parts the screen asks the player to open the app again (an
+  Android app cannot start itself again from the background); it asks at most 8 times in all.
+- **The journey.** The build presses the game's buttons itself (the pad script in memory,
+  `ico_pad_script_parse`; no setting): the title's opening plays until its picture is kept, then
+  START, the title menu's New Game (Down then confirm; the Continue screen coming up instead
+  sends it back and the other way), the vibration choice and the New Game screen's start; the
+  scenes play themselves (a press could end a cutscene). One frame is kept from each of the
+  reporter's stages (the title's opening, the ride in, the boat, the two halls, the cage, the
+  first room: `ico_d179_pick_picture`'s settle counts, the boat at its most triangles, the halls
+  drawing the statue or a guard, every frame at least half its stage's most triangles), written
+  as `logs/diag179/frame-<n>.rddump`, so later starts load them with no play. In the first room,
+  START opens the pause, where the steps run.
+- **A step.** Before it, `logs/diag179/progress.txt` is written with the step "running" and what
+  is in flight (fsynced and moved into place); after it, its outcome. A start that finds a step
+  still running marks it lost (the device was lost, the graphics chip hung or the app was
+  closed) with what was in flight, and never runs it again; one the app was ended inside in the
+  background runs again, at most twice. A bench step runs the kept frames with the baseline and
+  one switch (`rd_bench.h` `RD_BENCH_SET_ONE`, `rd_bench_one_set`), timed with spread and, for an
+  exact switch, picture-checked as the candidates are; the baseline's own step compares it with
+  itself.
+- **Time.** The measuring is bound to 15 minutes (`ICO_D179_BOUND_MS`): each bench step's time a
+  frame is the bound left over the bench frames left, kept to 1.5-6 s; past the bound the bench
+  and live steps left are skipped. The graphics preparation of a first start, the journeys and
+  the reopens are outside it and shown apart in the estimate.
+- **The screens.** Plain English: the first screen (what this is, how long, that the screen may
+  go black or the app close and opening it again goes on), the step line ("Step 14 of 51: ..."),
+  the reopen ask, and the end: "Finished. Tap Share and attach the file to the issue", sharing
+  `logs/diag179-<date>.zip` (the progress file and the log). Two taps end the test at once. The
+  screen is kept on as in every build.
+- **Tests.** `diag179_plan`: the table, the file's round trip, a planted loss (the next start
+  marks it, names what was in flight and goes on after it), a step ended in the background, the
+  reopen cap, the time bound, the player's skip, the picks and the journey's presses.
+
 ## Issue 123's present stalls: what the mechanisms predict
 
 The reporter's run (Adreno 740, Qualcomm's own driver, Frame rate Original, a 120 Hz display that
