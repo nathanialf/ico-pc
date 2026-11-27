@@ -197,6 +197,11 @@ def check_bench():
         "14.70 ms (14.50-14.90; outside) | pictures compared 9, differing 2 (first at repeat 3, "
         "box 100,200-300,400, 5000 pixels; most 6000 pixels)\n"
         "window: bench: frame 1 | AURA_WORK's clear pended at its first touch (the clear cut on) "
+        "| why (which condition, 2 differing of 9 as it ran): with the barrier scopes wide (not "
+        "the narrow ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ; the "
+        "condition: the barrier scopes wide (not the narrow ones) (it takes the differences to "
+        "0)\n"
+        "window: bench: frame 1 | AURA_WORK's clear pended at its first touch (the clear cut on) "
         "| the first difference saved in bench-pictures-20261127-100000-1.zip (the frame with "
         "it, both pictures 2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)\n"
         "window: bench: frame 1 | the crack fill off (priced: the picture changes) | candidate: "
@@ -225,6 +230,9 @@ def check_bench():
         "      %s: -0.60 ms (outside; the baseline 18.00 ms, 17.80-18.30); GPU 14.10 against "
         "14.70 ms (outside); pictures 2 of 9 differ (first at repeat 3, box 100,200-300,400, "
         "5000 pixels)" % cut,
+        "      why: %s (2 of 9 differing as it ran): with the barrier scopes wide (not the narrow "
+        "ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ; the condition: the "
+        "barrier scopes wide (not the narrow ones) (it takes the differences to 0)" % cut,
         "      saved: %s: bench-pictures-20261127-100000-1.zip" % cut,
         "      the crack fill off (priced: the picture changes): -2.00 ms (outside; the baseline "
         "18.00 ms, 17.80-18.30); priced only",

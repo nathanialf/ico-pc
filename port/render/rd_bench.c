@@ -831,6 +831,14 @@ int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, in
 #undef HAS
 #undef BIT
 
+void rd_bench_switch_add(int sw)
+{
+    rd_bench_settle();
+    if (sw > RD_BENCH_S_NONE && sw < RD_BENCH_S_COUNT && !s_sw.set[sw]) {
+        switchSet(sw);
+    }
+}
+
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
 {
     rd_bench_settle();

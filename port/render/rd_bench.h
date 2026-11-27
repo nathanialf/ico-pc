@@ -202,6 +202,10 @@ int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, in
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v);
 /* every switch back to what it was before the bench */
 void rd_bench_switches_restore(void);
+/* one more switch (RD_BENCH_S_*) set over the variant rd_bench_apply set
+   (the picture check's conditions: a factor changed beside the variant),
+   put back with the others by rd_bench_switches_restore; the threads idle */
+void rd_bench_switch_add(int sw);
 /* one replay of the frame with its present, posted as play posts one
    (rd__replay_frame_async); false when it could not be posted or the
    device is gone */

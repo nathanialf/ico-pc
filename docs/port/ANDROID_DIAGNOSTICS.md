@@ -1433,6 +1433,19 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)`, and the run's end line gains `N pictures
   compared and K differing, S differences saved this run`. [REPORT_READING.md](REPORT_READING.md)'s
   section 10 reads them.
+- **Why: the condition** (`rd_bench_run.c` `whyPhase`). For each exact variant (the baseline's own
+  check included) with a difference, right after the check: its read replays again, 6 rounds a
+  factor, with one factor changed at a time (each other exact candidate's switch the frame has: the
+  barrier scopes wide, the clear cut, the per-pass stamps, the occlusion test), each picture
+  compared with the reference. Said after that variant's verdict: `bench: frame 1 | <name> | why
+  (which condition, 2 differing of 9 as it ran): with the barrier scopes wide (not the narrow ones):
+  0 of 6 differ; with the occlusion test on: 2 of 6 differ; the condition: the barrier scopes wide
+  (not the narrow ones) (it takes the differences to 0)`; when no factor or several take them to 0
+  it says so (`no factor takes the differences to 0: the condition is not among them`, `N factors
+  each take the differences to 0: no single condition`). At most the exact variants times the
+  factors times 6 rounds of two replays (with 4 exact candidates about 5 x 3 x 12 = 180 replays,
+  about 4 s at the Pixel's times, only on a frame with a difference); a tap skips it with the rest.
+  Which pass and draw first differ, and whether the draw's inputs differ, are not measured yet.
 - **What it cannot see.** A replay of a kept frame runs with the game's threads quiet: no game tick
   recording the next frame, no uploads of a new frame's meshes and textures, no picture between
   ticks, the hand-over to the submit thread only the bench's own. A fault that needs the game's live

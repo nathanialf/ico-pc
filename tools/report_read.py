@@ -1511,6 +1511,8 @@ R_BENCH_GPU = re.compile(r"GPU ([\d.]+) ms against ([\d.]+) ms \(([\d.]+)-([\d.]
 R_BENCH_PICS = re.compile(r"\| pictures compared (\d+), differing (\d+)(?: \(first at repeat "
                           r"(\d+), box ([\d,-]+), (\d+) pixels)?")
 R_BENCH_NOTRUN = re.compile(r"frame (\d+): the picture check not run: (.*)$")
+R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) differing of "
+                         r"(\d+) as it ran\): (.*)$")
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
 
 
@@ -1560,6 +1562,11 @@ def section_bench(logs):
             m = R_BENCH_SAVED.match(t)
             if m:
                 out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_BENCH_WHY.match(t)
+            if m:
+                out.append("      why: %s (%s of %s differing as it ran): %s" % (
+                    m.group(2), m.group(3), m.group(4), m.group(5)))
                 continue
             m = R_BENCH_VERDICT.match(t)
             if not m:

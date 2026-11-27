@@ -324,6 +324,102 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
     return stopped > 0 ? stopped : 0;
 }
 
+/* The condition (the "why" of a difference, its third step): for each exact
+   variant with a difference, its read replays again with one factor changed
+   at a time (each other exact candidate's switch of the frame set beside
+   it), WHY_ROUNDS each; the differing count per factor, and the factor that
+   takes the differences to 0 named (none or several: said so).  Bounded:
+   variants x factors x WHY_ROUNDS x 2 replays; a tap or the cap stops it */
+#define WHY_ROUNDS 6
+
+/* each variant's line, said after the verdicts (picEmit) */
+static char s_why[ICO_BENCH_VARIANTS][1024];
+
+static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
+{
+    int stopped = 0;
+    for (int v = 0; v < ICO_BENCH_VARIANTS; v++) {
+        s_why[v][0] = '\0';
+    }
+    if (!s_pic.ran) {
+        return 0;
+    }
+    for (int v = 0; v < s_run.nVariants && !stopped; v++) {
+        if (!s_tally[v].exact || s_tally[v].differing == 0) {
+            continue;
+        }
+        char *line = s_why[v];
+        size_t at = 0;
+        int zero = 0, tried = 0, zeroAt = -1;
+        at +=
+            (size_t)snprintf(line, sizeof(s_why[0]),
+                             "bench: frame %d | %s | why (which condition, %d differing of %d "
+                             "as it ran): ",
+                             s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared);
+        for (int f = 1; f < s_run.nVariants && !stopped; f++) {
+            const int sw = s_var[f].sw;
+            if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == s_var[v].sw) {
+                continue;
+            }
+            int diff = 0, n = 0;
+            for (int r = 0; r < WHY_ROUNDS && !stopped; r++) {
+                (void)rd_bench_apply(b, &s_var[v]);
+                rd_bench_switch_add(sw);
+                for (int j = 0; j < 2 && !stopped; j++) {
+                    if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                        stopped = RD_BENCH_LOST;
+                    }
+                }
+                if (stopped) {
+                    break;
+                }
+                rd_bench_settle();
+                uint32_t w = 0, h = 0;
+                if (!readPicture(&w, &h)) {
+                    continue;
+                }
+                const size_t bytes = (size_t)w * h * 4u;
+                n++;
+                diff += !(w == s_pic.w && h == s_pic.h && memcmp(s_cur, s_ref, bytes) == 0);
+            }
+            if (n == 0) {
+                continue;
+            }
+            tried++;
+            if (diff == 0) {
+                zero++;
+                zeroAt = f;
+            }
+            if (at < sizeof(s_why[0])) {
+                at +=
+                    (size_t)snprintf(line + at, sizeof(s_why[0]) - at, "%swith %s: %d of %d differ",
+                                     tried > 1 ? "; " : "", s_var[f].name, diff, n);
+            }
+        }
+        if (at < sizeof(s_why[0])) {
+            if (tried == 0) {
+                snprintf(line + at, sizeof(s_why[0]) - at,
+                         "no other factor on this frame to change");
+            } else if (zero == 1) {
+                snprintf(line + at, sizeof(s_why[0]) - at,
+                         "; the condition: %s (it takes the "
+                         "differences to 0)",
+                         s_var[zeroAt].name);
+            } else if (zero > 1) {
+                snprintf(line + at, sizeof(s_why[0]) - at,
+                         "; %d factors each take the differences "
+                         "to 0: no single condition",
+                         zero);
+            } else {
+                snprintf(line + at, sizeof(s_why[0]) - at,
+                         "; no factor takes the differences to 0: "
+                         "the condition is not among them");
+            }
+        }
+    }
+    return stopped;
+}
+
 /* the check's lines (after the timed ones) */
 static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 {
@@ -337,6 +433,9 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
     for (int v = 0; v < s_run.nVariants; v++) {
         ico_bench_pic_verdict_line(line, sizeof(line), &s_run, v, s_res, &s_tally[v]);
         say(cb, line);
+        if (s_why[v][0]) {
+            say(cb, s_why[v]); /* the condition of its difference (whyPhase) */
+        }
         out->picCompared += s_tally[v].compared;
         out->picDiffering += s_tally[v].differing;
     }
@@ -377,6 +476,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     }
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
+    memset(s_why, 0, sizeof(s_why));
     s_run.nBlocks = ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every, s_run.block,
                                        ICO_BENCH_BLOCKS);
     out->variants = s_run.nVariants;
@@ -435,9 +535,18 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
             }
         }
     }
-    /* the picture check, after every timed block (bench_pic.h) */
+    /* the picture check, after every timed block (bench_pic.h), and the
+       condition of each difference it found */
     if (!stopped) {
         stopped = picPhase(b, frame, frames, cfg, cb);
+        if (!stopped && cfg->set == RD_BENCH_SET_CANDIDATES) {
+            if (cb && cb->status) {
+                snprintf(text, sizeof(text), "Checking the pictures: frame %d of %d, why", frame,
+                         frames);
+                cb->status(cb->user, text);
+            }
+            stopped = whyPhase(b, cfg, cb);
+        }
     } else {
         s_pic.why = "the bench stopped before it";
     }

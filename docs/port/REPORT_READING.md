@@ -117,7 +117,8 @@ read from this input (...)` while the others still run.
    candidate's delta against the baseline with whether it lies outside the baseline's quartiles
    (with every round's delta of one sign) or inside them, its GPU time likewise, its pictures
    differing of those compared with the first difference's repeat, box and pixels (a priced
-   candidate: `priced only`), a picture check not run and why, a saved difference's zip, and then
+   candidate: `priced only`), a difference's why (each factor changed and its count, the
+   condition named or not), a picture check not run and why, a saved difference's zip, and then
    the candidates summed over the frames (frames, how many with the time outside, pictures
    differing of compared). A log without `window: bench:` lines says so.
 
@@ -238,7 +239,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `*-mark.txt` | the attempts' marks | printed whole |
 | `window: bench: starts <where>: <n> frames ...`, `window: bench: ended (<how>) after <s> s: <f> of <n> frames, <v> of <m> variants with a timed replay, <c> pictures compared and <d> differing, <k> differences saved ...` | `window_bench.c` | the bench section's runs |
 | `window: bench: frame <f> of <n>: <kind> (frame <number>, ...` | `bench_plan.c` | the bench section's frames |
-| `window: bench: frame <f> \| <name> \| candidate: picture <m> ms against the baseline's <b> ms (its quartiles <q1>-<q3>; <d> ms: outside them, every round the same sign \| inside them), GPU ... \| pictures compared <n>, differing <k>[ (first at repeat <i>, box <x0>,<y0>-<x1>,<y1>, <p> pixels; most <p> pixels)]`, `... \| baseline \| the baseline against itself: compared <n>, differing <k>`, `window: bench: frame <f>: the picture check not run: <why>`, `window: bench: frame <f> \| <name> \| the first difference saved in <zip> ...` | `bench_pic.c`, `window_bench.c` | the bench section's candidates and pictures |
+| `window: bench: frame <f> \| <name> \| candidate: picture <m> ms against the baseline's <b> ms (its quartiles <q1>-<q3>; <d> ms: outside them, every round the same sign \| inside them), GPU ... \| pictures compared <n>, differing <k>[ (first at repeat <i>, box <x0>,<y0>-<x1>,<y1>, <p> pixels; most <p> pixels)]`, `... \| baseline \| the baseline against itself: compared <n>, differing <k>`, `window: bench: frame <f> \| <name> \| why (which condition, <k> differing of <n> as it ran): with <factor>: <k> of <r> differ; ...; the condition: <factor> ...`, `window: bench: frame <f>: the picture check not run: <why>`, `window: bench: frame <f> \| <name> \| the first difference saved in <zip> ...` | `bench_pic.c`, `window_bench.c` | the bench section's candidates and pictures |
 | `pictures.txt`: `# columns: <names>`, a row a line, `# end: ...` | [the per-picture table](#the-per-picture-table) (`pic_log.c`) | the pictures section |
 
 ## The test
