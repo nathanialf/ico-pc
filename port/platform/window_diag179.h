@@ -33,6 +33,13 @@ struct RdPerfRecord;
 /* first thing in the process (main_android.c): logs/diag179 made and set as
    the only place a file may be written (host_fs.h ico_fs_diag179_root) */
 void window_diag179_fs_root(void);
+/* the settings the test build's answers need, in memory alone, before the
+   renderer's settings are taken from them (window_host.c): the scene at a
+   whole-number scale (the zero-area cull's start-up test needs one: a
+   window-sized or fractional scale gives no lattice), anti-aliasing and
+   upscaling off; the player's other settings are kept, and the results
+   say which answers depend on them.  w, h: the window in pixels */
+void window_diag179_video(int w, int h);
 void window_diag179_env(void);
 void window_diag179_start(void);
 void window_diag179_picture(const struct RdPerfRecord *r);

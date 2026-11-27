@@ -13,6 +13,7 @@
 #include "rd_fastps.h"                /* the subjects' run lines */
 #include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
 #include "rd_onepass.h"
+#include "rd_lamps.h" /* the lamps' 4-sample pass (the carry held on) */
 #include "rd_vu_zero.h"
 #include "rd_passring.h"
 #include "rd_vis.h"     /* the occlusion test's mode */
@@ -313,6 +314,28 @@ int rd_bench_d179_refused(int d179sw, char *out, size_t cap)
     return 1;
 }
 
+int rd_bench_d179_not_here(int d179sw, char *out, size_t cap)
+{
+    const char *w = NULL;
+    if (d179sw == ICO_D179_SW_AB_ONEPASS) {
+        /* a device with dual-source blending draws no pair in two passes:
+           the one-pass blend has no subject (rd_onepass_run.c) */
+        w = rd__op_not_applicable_text();
+    } else if (d179sw == ICO_D179_SW_CUT_CARRY && rd__lamps_lowres_ms()) {
+        /* the carry is held on while the lamps' 4-sample pass is in force
+           (rd_pass_cut.c rd__pass_cut_on: WORK2's fill clear must reach
+           that pass as its load op): the force cannot turn it off */
+        w = "not applicable here: the clear carry is held on while the lamps' 4-sample pass is "
+            "in force (the glow's lamps above 1x on this graphics chip), so it cannot be turned "
+            "off";
+    }
+    if (w == NULL) {
+        return 0;
+    }
+    snprintf(out, cap, "%s", w);
+    return 1;
+}
+
 int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
 {
     if (d179sw == ICO_D179_SW_COMPACT) {
@@ -451,6 +474,16 @@ void rd_bench_d179_res(const RdBenchFrameSum *fs, int step, int frame, IcoD179Re
     r.gpuVar = (float)fs->res[v].gpu.median;
     r.lo = (float)fs->res[v].deltaLo;
     r.spread = (float)(fs->res[0].pic.q3 - fs->res[0].pic.q1);
+    {
+        /* the GPU's spread (its stamps valid: both medians read) */
+        const double gb = fs->res[0].gpu.q3 - fs->res[0].gpu.q1;
+        const double gv = fs->res[v].gpu.q3 - fs->res[v].gpu.q1;
+        const int valid = fs->res[0].gpu.n > 0 && fs->res[v].gpu.n > 0;
+        r.gpuSpread = valid ? (float)(gb > gv ? gb : gv) : 0.0f;
+        if (valid && r.gpuSpread <= 0.0f) {
+            r.gpuSpread = 0.001f; /* three equal samples: the smallest spread there is */
+        }
+    }
     r.hi = (float)fs->res[v].deltaHi;
     r.outside = (uint8_t)(v &&
                           (fs->res[v].pic.median < fs->res[0].pic.q1 ||

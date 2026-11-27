@@ -585,6 +585,12 @@ static int toolSeq(const RdFrame *f, const char *dir)
         }
         {
             char verdict[512], note[ICO_D179_NOTE * 3];
+            if (rd_bench_d179_not_here(st->sw, verdict, sizeof(verdict))) {
+                ico_d179_end(&s_p, step, ICO_D179_NA, verdict, 0.0, 0);
+                seqSave();
+                printf("diag179 seq: step %s: %s\n", st->id, verdict);
+                continue;
+            }
             if (rd_bench_d179_refused(st->sw, verdict, sizeof(verdict))) {
                 snprintf(note, sizeof(note), "not run: refused by its start-up test: %s", verdict);
                 ico_d179_end(&s_p, step, ICO_D179_NA, note, 0.0, 0);
