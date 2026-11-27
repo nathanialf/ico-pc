@@ -43,8 +43,6 @@ extern int current_layout_id; /* common/src/layout_texture.c */
 #define D179_INTRO_MS 15000.0
 #define D179_REOPEN_MS 12000.0
 #define D179_SKIP_ASK_MS 5000.0
-#define D179_JOURNEY_MOST_MS (10.0 * 60.0 * 1000.0)
-#define D179_TITLE_HOLD_MS 2500.0
 #define D179_PROGRESS_CAP (256u * 1024u)
 
 enum { PH_NONE = 0, PH_INTRO, PH_JOURNEY, PH_STEPS, PH_REOPEN, PH_END };
@@ -53,9 +51,12 @@ static IcoD179Progress s_p;
 static int s_envDone, s_started, s_group = -1, s_phase;
 static int s_lostLast; /* steps the last start ended inside (the screen says so) */
 static char s_dir[ICO_PATH_MAX];
-static double s_phaseMs, s_titleSince, s_journeyMs;
+static double s_phaseMs;
+static IcoD179Dir s_dr;  /* the director (diag179_plan.h): what each pump does */
+static int s_deviceGone; /* the device lost in this process: no step picked */
+static int s_shareTried; /* the share zip made (or tried) once */
+static double s_envMs;   /* the start's moment (its graphics preparation from here) */
 static IcoD179Pick s_pick;
-static IcoD179Journey s_j;
 static IcoD179Layouts s_lay;
 static int s_ready; /* ICO_D179_J_* kept bits */
 static uint32_t s_hallChecked;
@@ -65,9 +66,6 @@ static int s_curStep = -1;           /* the bench step running (the summary's) *
 static int s_journeyStep = -1;       /* the journey running in this start */
 static int s_journeyStage = INT_MIN; /* no stage seen yet */
 static int s_journeyPlay;            /* that journey keeps nothing (the frames are kept already) */
-static int s_journeyTracked;         /* its step's state is its own (not the opening again) */
-static int s_reached41;              /* the ride in (stage 41) seen in this start */
-#define D179_JOURNEY_41_MS (5.0 * 60.0 * 1000.0)
 /* the screen's words (two buffers, the present reads one) */
 static char s_line[2][3][200];
 static volatile int s_lineAt;
@@ -147,6 +145,30 @@ static void load(void)
     fclose(f);
 }
 
+/* src copied to dst (both read and written through the gate: dst inside
+   logs/diag179); 0 copied */
+static int copy_file(const char *src, const char *dst)
+{
+    FILE *in = ico_fopen(src, "rb");
+    if (in == NULL) {
+        return -1;
+    }
+    FILE *out = ico_fopen(dst, "wb");
+    if (out == NULL) {
+        fclose(in);
+        return -1;
+    }
+    char buf[65536];
+    size_t n;
+    int bad = 0;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        bad |= fwrite(buf, 1, n, out) != n;
+    }
+    fclose(in);
+    bad |= fclose(out) != 0;
+    return bad ? -1 : 0;
+}
+
 void window_diag179_fs_root(void)
 {
     char dir[ICO_PATH_MAX];
@@ -172,6 +194,7 @@ static void crumb_words(char *out, size_t cap);
 #define D179_RESTART_AFTER_MS 3000.0
 #define D179_RESTART_WAIT_MS 10000u
 static int s_restartTried;
+static void share_zip(void);
 
 /* The app started again by itself (host_android.h ico_android_diag_restart),
    the log and the progress on the disc first; at most ICO_D179_RESTARTS
@@ -185,6 +208,15 @@ static int self_restart(const char *why)
                 "window: diag179: not started again by itself (%s): %d starts already, "
                 "the most\n",
                 why, s_p.starts);
+        /* the last start the test may make: the run ends here, its answers
+           written and zipped now (the loss box may follow; no further start
+           is needed to show them) */
+        if (!s_p.finished) {
+            ico_d179_skip_rest(&s_p, "not run: the last start the test may make ended here");
+            save();
+            share_zip();
+            s_phase = PH_END;
+        }
         return 0;
     }
     save();
@@ -256,6 +288,7 @@ void window_diag179_env(void)
         return;
     }
     s_envDone = 1;
+    s_envMs = now_ms();
     load();
     uint8_t was[ICO_D179_STEPS_MAX];
     memcpy(was, s_p.state, sizeof(was));
@@ -276,10 +309,60 @@ void window_diag179_env(void)
             "last start ended inside%s\n",
             s_p.starts, s_group >= 0 ? ico_d179_group_words(s_group) : "every step ended",
             s_lean ? " (lean: without what its start lost the device in)" : "", s_lostLast,
-            s_lostLast == 1 ? "" : "s", s_lostLast ? " (marked, never run again)" : "");
+            s_lostLast == 1 ? "" : "s",
+            s_lostLast ? " (marked lost, or to run again with the breadcrumbs)" : "");
+    /* the start before's log kept as its own (the logs folder keeps one
+       previous log alone: the share zip holds every start's) */
+    if (s_p.starts > 1) {
+        char prev[ICO_PATH_MAX], keep[ICO_PATH_MAX], name[48];
+        snprintf(name, sizeof(name), "start-%d.log", s_p.starts - 1);
+        if (dir_path(prev, sizeof(prev), "ico-pc-previous.log") == 0 &&
+            dir_path(keep, sizeof(keep), name) == 0 && copy_file(prev, keep) == 0) {
+            fprintf(stderr, "window: diag179: the start before's log kept as %s\n", name);
+        }
+    }
+    /* the variant's own pipeline cache, in logs/diag179 (read and written
+       there alone; the game's own cache file is never written): the first
+       start seeded from the game's (read only), each later start warm from
+       the one before.  A start that ended inside a part's start (its
+       graphics prepared there) drops it, as the release drops its cache
+       after a driver crash while a pipeline was built (diag_host.c
+       driver_crash_plan); after a device loss the release keeps its cache
+       and writes no more of it (vk_pipeline.c vkr_cache_write: deviceLost),
+       so the file a loss leaves is the release's own case */
+    {
+        char name[40], mine[ICO_PATH_MAX];
+        int startLost = 0;
+        for (int i = 0; i < s_p.nSteps; i++) {
+            startLost |=
+                was[i] == ICO_D179_RUNNING && ico_d179_steps(NULL)[i].kind == ICO_D179_K_START;
+        }
+        if (rd_pipeline_cache_file(name, sizeof(name)) == 0 &&
+            dir_path(mine, sizeof(mine), name) == 0) {
+            unsigned long long size = 0;
+            if (startLost && ico_path_kind(mine, &size, NULL) == 0) {
+                (void)remove(mine);
+                fprintf(stderr, "window: diag179: the pipeline cache dropped (the start before "
+                                "ended while it prepared the graphics)\n");
+            } else if (ico_path_kind(mine, &size, NULL) != 0) {
+                char pref[ICO_PATH_MAX], theirs[ICO_PATH_MAX + 48];
+                if (ico_android_cache_dir(pref, sizeof(pref)) == 0) {
+                    snprintf(theirs, sizeof(theirs), "%s/%s", pref, name);
+                    if (copy_file(theirs, mine) == 0) {
+                        fprintf(stderr, "window: diag179: the pipeline cache seeded from the "
+                                        "game's (read only)\n");
+                    }
+                }
+            }
+            rhi_set_pipeline_cache_path(mine);
+            ico_diag_set_pipeline_cache(0, mine);
+            fprintf(stderr, "window: diag179: the pipeline cache is %s (written there alone)\n",
+                    name);
+        }
+    }
     /* the part's start-time settings (diag179_plan.c ico_d179_group_env) */
     const char *kv[16][2];
-    const int n = ico_d179_group_env(s_group, s_lean, kv, 16);
+    const int n = ico_d179_group_env(s_group, s_lean, ico_d179_group_armed(&s_p, s_group), kv, 16);
     for (int i = 0; i < n; i++) {
         if (kv[i][1] != NULL) {
             env_set(kv[i][0], kv[i][1]);
@@ -414,6 +497,9 @@ void window_diag179_start(void)
     s_lay.layoutVibe = r->layout_vibe;
     s_lay.layoutLoadFiles = r->layout_load_files;
     s_lay.layoutPause = r->layout_pause;
+    s_lay.layoutMcFiles = r->layout_mc_files;
+    s_lay.layoutLoad = r->layout_load;
+    s_lay.layoutQuit = -1;    /* read each pump, as the New Game screen's */
     s_lay.layoutNewGame = -1; /* read each pump: the screen's layout once built */
     s_lay.padConfirm = r->pad_confirm;
     s_lay.padBack = r->pad_back;
@@ -425,7 +511,7 @@ void window_diag179_start(void)
         }
         ico_d179_pick_init(&s_pick, st, r->stage_title);
     }
-    ico_d179_journey_init(&s_j);
+    ico_d179_dir_init(&s_dr, s_group);
     /* the game's pad is the build's own from here: a stray touch starts
        nothing (the touches reach the screens alone) */
     (void)ico_pad_script_parse("0 0\n", "diag179");
@@ -433,9 +519,32 @@ void window_diag179_start(void)
     s_prevOverlay = rd_get_present_overlay(&s_prevOverlayUser);
     rd_set_present_overlay(overlay, NULL);
     rd_png_prepare();
+    /* this start's read of how the start before ended (Android's exit
+       record) and the system log before it: rewritten at each start, so
+       kept per start for the share zip */
+    {
+        static const char *const names[2][2] = {{"exit-info.txt", "exit-info"},
+                                                {"system-log-previous.txt", "system-log"}};
+        for (int i = 0; i < 2; i++) {
+            char src[ICO_PATH_MAX], dst[ICO_PATH_MAX], name[64];
+            snprintf(name, sizeof(name), "start-%d-%s.txt", s_p.starts, names[i][1]);
+            if (dir_path(src, sizeof(src), names[i][0]) == 0 &&
+                dir_path(dst, sizeof(dst), name) == 0) {
+                (void)copy_file(src, dst);
+            }
+        }
+    }
+    /* this start's graphics preparation (the next starts' estimate) */
+    if (s_envMs > 0.0) {
+        s_p.prepMs = now_ms() - s_envMs;
+        fprintf(stderr, "window: diag179: this start's graphics preparation took %.0f s\n",
+                s_p.prepMs / 1000.0);
+        save();
+    }
     int steps = 0;
     (void)ico_d179_steps(&steps);
-    const double est = ico_d179_estimate_ms(&s_p, ICO_D179_PICK_STAGES, 0.0, s_p.starts == 1);
+    /* this start's preparation is over here: the starts still to come counted */
+    const double est = ico_d179_estimate_ms(&s_p, ICO_D179_PICK_STAGES, 0.0, 0);
     fprintf(stderr,
             "window: diag179: on: %d steps in %d parts, at most %d reopens asked, the "
             "measuring held to %.0f minutes; about %.0f minutes from here; the settings and "
@@ -531,7 +640,7 @@ static int journey_wanted(void)
 
 /* the live phase's configuration being measured (-1 none) and its sums */
 static int s_liveStep = -1, s_liveMeasuring;
-static double s_liveSince;
+static char s_liveExtra[64]; /* the configuration's words (the resolution's) */
 static IcoD179Live s_live;
 static uint32_t s_roomPics; /* pictures in the first room this start */
 
@@ -589,112 +698,6 @@ static void pad_press(int word)
     const unsigned t = ico_pad_script_tick() + 1u;
     snprintf(text, sizeof(text), "%u %x\n%u 0\n", t, (unsigned)word, t + 3u);
     (void)ico_pad_script_parse(text, "diag179");
-}
-
-/* a journey that keeps no frame (the live phase's): it ends in the first
-   room in play, held ICO_D179_ROOM_PICS pictures */
-#define D179_ROOM_PICS 150u
-
-static void journey_pump(int step)
-{
-    const double t = now_ms();
-    const char *why = NULL;
-    s_lay.layoutNewGame = ui_new_game_screen_layout();
-    s_lay.settingsOpen = ui_settings_covers_title();
-    if (stage_no == ico_region_stage(41)) {
-        s_reached41 = 1;
-    }
-    if (!s_reached41 && t - s_journeyMs > D179_JOURNEY_41_MS) {
-        /* the presses did not start the game: the steps run on what the
-           title gave (the results say so) */
-        char note[ICO_D179_NOTE];
-        snprintf(note, sizeof(note),
-                 "did not reach the ride in (stage 41) in %.0f minutes (held at stage %d, layout "
-                 "%d): the steps run on the %d pictures kept from the title",
-                 D179_JOURNEY_41_MS / 60000.0, stage_no, current_layout_id, s_p.nFrames);
-        if (s_journeyTracked) {
-            ico_d179_end(&s_p, step, s_p.nFrames > 0 ? ICO_D179_DONE : ICO_D179_NA, note,
-                         t - s_journeyMs, 0);
-        }
-        fprintf(stderr, "window: diag179: the journey %s\n", note);
-        s_journeyStep = -1;
-        save();
-        s_phase = PH_STEPS;
-        return;
-    }
-    if (s_journeyPlay) {
-        /* nothing to keep: the title's opening may move on at once, the
-           first room is never paused */
-        const int room = ico_region_stage(3);
-        const int w =
-            ico_d179_journey_press(&s_j, &s_lay, stage_no, current_layout_id, room,
-                                   ICO_D179_J_TITLE_KEPT, t + ICO_D179_J_OPENING_MS, &why);
-        if (w) {
-            pad_press(w);
-            fprintf(stderr, "window: diag179: pressed %04x: %s (stage %d, layout %d)\n",
-                    (unsigned)w, why ? why : "", stage_no, current_layout_id);
-        }
-        char a[200];
-        int place = 0, total = 0;
-        ico_d179_place(&s_p, step, &place, &total);
-        snprintf(a, sizeof(a), "Step %d of %d: playing the opening again to the first room", place,
-                 total);
-        say(a, "No input needed.", "Tap twice to end the test here.");
-        const int there = stage_no == room && s_roomPics >= D179_ROOM_PICS;
-        if (there || t - s_journeyMs > D179_JOURNEY_MOST_MS) {
-            if (s_journeyTracked) {
-                ico_d179_end(&s_p, step, there ? ICO_D179_DONE : ICO_D179_NA,
-                             there ? "the first room reached"
-                                   : "the first room not reached in the journey's time",
-                             t - s_journeyMs, 0);
-            }
-            s_journeyStep = -1;
-            save();
-            s_phase = PH_STEPS;
-        }
-        return;
-    }
-    pump_keep();
-    if (stage_no != s_journeyStage) {
-        /* in flight: the stage (a loss in the journey names it) */
-        char what[ICO_D179_NOTE];
-        s_journeyStage = stage_no;
-        snprintf(what, sizeof(what),
-                 "the opening, played by itself, at stage %d with %d pictures "
-                 "kept",
-                 stage_no, s_p.nFrames);
-        ico_d179_inflight(&s_p, what);
-        save();
-    }
-    const int room = ico_region_stage(3);
-    const int w =
-        ico_d179_journey_press(&s_j, &s_lay, stage_no, current_layout_id, room, s_ready, t, &why);
-    if (w) {
-        pad_press(w);
-        fprintf(stderr, "window: diag179: pressed %04x: %s (stage %d, layout %d)\n", (unsigned)w,
-                why ? why : "", stage_no, current_layout_id);
-    }
-    char a[200], b[200];
-    int place = 0, total = 0;
-    ico_d179_place(&s_p, step, &place, &total);
-    snprintf(a, sizeof(a), "Step %d of %d: playing the opening by itself", place, total);
-    snprintf(b, sizeof(b), "%d of %d pictures kept. No input needed.", s_p.nFrames,
-             ICO_D179_PICK_STAGES);
-    say(a, b,
-        s_skipAskMs > t - D179_SKIP_ASK_MS ? "Tap again to end the test here."
-                                           : "Tap twice to end the test here.");
-    const int paused = current_layout_id == s_lay.layoutPause;
-    if ((paused && (s_ready & ICO_D179_J_ROOM_KEPT)) || t - s_journeyMs > D179_JOURNEY_MOST_MS) {
-        char note[ICO_D179_NOTE];
-        snprintf(note, sizeof(note), "%d pictures kept%s", s_p.nFrames,
-                 paused ? "" : " (the journey's time ran out before the first room's pause)");
-        ico_d179_end(&s_p, step, s_p.nFrames > 0 ? ICO_D179_DONE : ICO_D179_NA, note,
-                     t - s_journeyMs, 0);
-        s_journeyStep = -1;
-        save();
-        s_phase = PH_STEPS;
-        s_titleSince = 0.0;
-    }
 }
 
 /* ------------------------------------------------------ the steps */
@@ -876,7 +879,10 @@ static void run_bench_step(int step)
     s_applies = 0;
     rd_bench_run_summary_set(summary, NULL);
     s_inBench = 1;
-    const int crumbs = st->risky ? rhi_vk_crumb_arm(1) : 0;
+    /* the breadcrumbs in a risky step's run with them alone (its first run
+       without them: their barriers would hide a race; diag179_plan.h) */
+    const int armedRun = st->risky && st->kind == ICO_D179_K_BENCH && s_p.armed[step];
+    const int crumbs = armedRun ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
     s_nPend = 0;
     rd_bench_d179_watch(cmp ? ICO_D179_SW_COMPACT : st->sw);
@@ -919,7 +925,9 @@ static void run_bench_step(int step)
             crumb_words(cw, sizeof(cw));
         } else {
             snprintf(cw, sizeof(cw), "no breadcrumb (%s)",
-                     st->risky ? "not offered on this device" : "a step not thought risky");
+                     armedRun    ? "not offered on this device"
+                     : st->risky ? "the run without them: the true timing"
+                                 : "a step not thought risky");
         }
         snprintf(note, sizeof(note), "lost the device on picture %d of %d; %s", ran + 1, s_nKept,
                  cw);
@@ -985,9 +993,19 @@ static void run_bench_step(int step)
     /* a switch that applies but never took effect measures nothing: said so,
        no numbers kept (rd_bench_run.h rd_bench_d179_took) */
     if (state == ICO_D179_DONE && st->sw != ICO_D179_SW_NONE) {
-        const int took = rd_bench_d179_took(cmp ? ICO_D179_SW_COMPACT : st->sw, &watched,
-                                            cmp ? s_p.takes[step] : 0u);
-        if (cmp && s_p.takes[step] == 0u) {
+        const int none = cmp && f.kind == ICO_D179_CMP_NONE;
+        const int took = none ? watched.inForce > 0
+                              : rd_bench_d179_took(cmp ? ICO_D179_SW_COMPACT : st->sw, &watched,
+                                                   cmp ? s_p.takes[step] : 0u);
+        if (none && !took) {
+            state = ICO_D179_NA;
+            snprintf(note, sizeof(note),
+                     "the switch did not take effect: the compaction's gate in force at 0 of %d "
+                     "replays",
+                     watched.polls);
+        } else if (none) {
+            /* its lists made, none drawn from them: the takes are 0 by design */
+        } else if (cmp && s_p.takes[step] == 0u) {
             state = ICO_D179_NA;
             snprintf(note, sizeof(note),
                      "not applicable: no draw of the kind (%s) in these "
@@ -1001,7 +1019,9 @@ static void run_bench_step(int step)
                      watched.inForce, watched.polls, (unsigned)watched.used);
         }
     }
-    if (state == ICO_D179_DONE || state == ICO_D179_LOST) {
+    if (!armedRun && (state == ICO_D179_DONE || state == ICO_D179_LOST)) {
+        /* the numbers of a run without the breadcrumbs alone (theirs carry
+           two waits and two fills a pass) */
         for (int i = 0; i < s_nPend; i++) {
             ico_d179_result(&s_p, &s_pend[i]);
         }
@@ -1019,11 +1039,12 @@ static void run_bench_step(int step)
                  whyLeft / 1000.0,
                  whyMs + 1000.0 >= whyLeft ? " (the reserve spent: the why cut short)" : "");
     }
-    ico_d179_end(&s_p, step, state, note, ms, 1);
+    const int kept = ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
-            ico_d179_state_word(state), note, ms / 1000.0);
+            ico_d179_state_word(kept), s_p.note[step], ms / 1000.0);
     save();
     if (state == ICO_D179_LOST) {
+        s_deviceGone = stop == RD_BENCH_LOST; /* no step is picked on a lost device */
         /* the process survived the loss: the answer is on the disc, the
            app starts again by itself (the window's loss box otherwise) */
         (void)self_restart("a step lost the device");
@@ -1045,25 +1066,6 @@ static void group_end(void)
         return;
     }
     fprintf(stderr, "window: diag179: %s\n", s_reopenWords);
-}
-
-static int at_rest(void)
-{
-    /* the steps run where the game holds still: the pause (after the
-       journey) or the title menu, held a moment */
-    const IcoRegionInfo *r = ico_region_cur();
-    const int title =
-        stage_no == r->stage_title &&
-        (current_layout_id == r->layout_title_continue || current_layout_id == r->layout_title_new);
-    const int rest = title || current_layout_id == r->layout_pause;
-    if (!rest) {
-        s_titleSince = 0.0;
-        return 0;
-    }
-    if (s_titleSince <= 0.0) {
-        s_titleSince = now_ms();
-    }
-    return now_ms() - s_titleSince >= D179_TITLE_HOLD_MS;
 }
 
 /* ------------------------------------------------------ the live phase */
@@ -1108,204 +1110,295 @@ static void live_restore(void)
     (void)rd_bench_live_one(-1);
 }
 
-static void live_pump(int step)
+/* ------------------------------------------------------- the director */
+
+/* the layouts the presses are decided from, as the game has them now */
+static void layouts_now(void)
+{
+    s_lay.layoutNewGame = ui_new_game_screen_layout();
+    s_lay.layoutQuit = ui_quit_screen_layout();
+    s_lay.settingsOpen = ui_settings_covers_title();
+}
+
+static void say_step(const IcoD179Act *a)
+{
+    char b1[200], b2[200];
+    int place = 0, total = 0;
+    const double t = now_ms();
+    const char *tap = s_skipAskMs > t - D179_SKIP_ASK_MS ? "Tap again to end the test here."
+                                                         : "Tap twice to end the test here.";
+    const int step = a->step >= 0 ? a->step : s_dr.step;
+    if (step >= 0) {
+        ico_d179_place(&s_p, step, &place, &total);
+    }
+    switch (a->screen) {
+    case ICO_D179_SCR_KEEP:
+        snprintf(b1, sizeof(b1), "Step %d of %d: playing the opening by itself", place, total);
+        snprintf(b2, sizeof(b2), "%d of %d pictures kept. No input needed.", s_p.nFrames,
+                 ICO_D179_PICK_STAGES);
+        say(b1, b2, tap);
+        break;
+    case ICO_D179_SCR_PLAY:
+        snprintf(b1, sizeof(b1), "Step %d of %d: playing the opening again to the first room",
+                 place, total);
+        say(b1, "No input needed.", tap);
+        break;
+    case ICO_D179_SCR_REST:
+        snprintf(b1, sizeof(b1), "Step %d of %d: waiting for the game to hold still", place, total);
+        snprintf(b2, sizeof(b2), "%s (at most %.0f s more)", ico_d179_group_words(s_group),
+                 a->leftMs > 0.0 ? a->leftMs / 1000.0 : 0.0);
+        say(b1, b2, tap);
+        break;
+    case ICO_D179_SCR_LIVE:
+        snprintf(b1, sizeof(b1), "Step %d of %d: %s", place, total,
+                 step >= 0 ? ico_d179_steps(NULL)[step].words : "");
+        snprintf(b2, sizeof(b2), "%.0f s left of this one. No input needed.",
+                 a->leftMs > 0.0 ? a->leftMs / 1000.0 : 0.0);
+        say(b1, b2, tap);
+        break;
+    default:
+        break;
+    }
+}
+
+static void live_end(int step, int state, const char *why)
 {
     const IcoD179Step *st = &ico_d179_steps(NULL)[step];
-    const double t = now_ms();
-    const int room = ico_region_stage(3);
-    char a[200], b[200];
-    int place = 0, total = 0;
-    static char s_extra[64];
-    if (ico_d179_over_bound(&s_p, step)) {
-        ico_d179_end(&s_p, step, ICO_D179_SKIPPED,
-                     "not run: the measuring's time bound was reached", 0.0, 0);
-        save();
-        return;
-    }
-    if (s_liveStep < 0 && (stage_no != room || current_layout_id == s_lay.layoutPause)) {
-        /* not in the first room in play (a start after a loss is at the
-           title): the opening again, its step's state left as it is */
-        if (stage_no == title_stage()) {
-            const int j = ico_d179_step_index("journey2");
-            s_journeyMs = t;
-            s_journeyStep = j >= 0 ? j : step;
-            s_journeyPlay = 1;
-            s_journeyTracked = 0;
-            s_roomPics = 0;
-            ico_d179_journey_init(&s_j);
-            s_phase = PH_JOURNEY;
-        }
-        return;
-    }
-    if (s_liveStep != step) {
-        s_liveStep = step;
-        s_liveMeasuring = 0;
-        s_liveSince = t;
-        live_apply(st->sw, s_extra, sizeof(s_extra));
-        ico_d179_begin(&s_p, step, ico_d179_live_words(st->sw));
-        save();
-        fprintf(stderr, "window: diag179: live: %s: %s begins%s%s\n", st->id,
-                ico_d179_live_words(st->sw), s_extra[0] ? ", " : "", s_extra);
-        ico_host_log_flush();
-    }
-    if (s_bgNow) {
-        ico_d179_end(&s_p, step, ICO_D179_PAUSED, "the app left the screen: run again", 0.0, 0);
-        s_liveStep = -1;
+    if (state == ICO_D179_PAUSED) {
+        (void)ico_d179_end(&s_p, step, ICO_D179_PAUSED, why, 0.0, 0);
         live_restore();
-        save();
-        return;
+    } else {
+        IcoD179LiveRes r;
+        char line[ICO_D179_NOTE];
+        memset(&r, 0, sizeof(r));
+        r.step = (uint8_t)step;
+        ico_d179_live_finish(&s_live, &r);
+        snprintf(r.extra, sizeof(r.extra), "%s", s_liveExtra);
+        ico_d179_live_keep(&s_p, &r);
+        (void)ico_d179_live_text(&r, line, sizeof(line));
+        {
+            /* the ahead order as it stood (the two-at-a-time form's proof) */
+            char ahead[200];
+            rd_bench_live_ahead_words(ahead, sizeof(ahead));
+            const size_t l = strlen(line);
+            snprintf(line + l, sizeof(line) - l, "; %s", ahead);
+        }
+        (void)ico_d179_end(&s_p, step, ICO_D179_DONE, line,
+                           ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS, 1);
+        fprintf(stderr, "window: diag179: live: %s: %s ends: %s\n", st->id,
+                ico_d179_live_words(st->sw), line);
+        /* the next configuration (if any) applies its own; the last restores */
+        const int next = ico_d179_next(&s_p, s_group);
+        if (next < 0 || ico_d179_steps(NULL)[next].kind != ICO_D179_K_LIVE) {
+            live_restore();
+        }
     }
-    if (!s_liveMeasuring && t - s_liveSince >= ICO_D179_LIVE_SETTLE_MS) {
-        ico_d179_live_reset(&s_live);
-        s_liveMeasuring = 1;
-        s_liveSince = t;
-    }
-    ico_d179_place(&s_p, step, &place, &total);
-    snprintf(a, sizeof(a), "Step %d of %d: %s", place, total, st->words);
-    snprintf(
-        b, sizeof(b), "%.0f s left of this one. No input needed.",
-        (ICO_D179_LIVE_MS + (s_liveMeasuring ? 0.0 : ICO_D179_LIVE_SETTLE_MS) - (t - s_liveSince)) /
-            1000.0);
-    say(a, b, "Tap twice to end the test here.");
-    if (!s_liveMeasuring || t - s_liveSince < ICO_D179_LIVE_MS) {
-        return;
-    }
-    IcoD179LiveRes r;
-    char line[ICO_D179_NOTE];
-    memset(&r, 0, sizeof(r));
-    r.step = (uint8_t)step;
-    ico_d179_live_finish(&s_live, &r);
-    snprintf(r.extra, sizeof(r.extra), "%s", s_extra);
-    ico_d179_live_keep(&s_p, &r);
-    (void)ico_d179_live_text(&r, line, sizeof(line));
-    ico_d179_end(&s_p, step, ICO_D179_DONE, line, ICO_D179_LIVE_MS + ICO_D179_LIVE_SETTLE_MS, 1);
-    fprintf(stderr, "window: diag179: live: %s: %s ends: %s\n", st->id, ico_d179_live_words(st->sw),
-            line);
     s_liveStep = -1;
     s_liveMeasuring = 0;
-    /* the next configuration (if any) applies its own; the last restores */
-    const int next = ico_d179_next(&s_p, s_group);
-    if (next < 0 || ico_d179_steps(NULL)[next].kind != ICO_D179_K_LIVE) {
-        live_restore();
-    }
     save();
 }
 
-/* no journey in this start: the title's opening moved on to the menu
-   (START), nothing else pressed */
-static void title_nudge(void)
+/* the director's one pump: what the game shows in, what to do out
+   (diag179_plan.h ico_d179_dir_tick), done here and nothing else decided */
+static void director_pump(void)
 {
+    layouts_now();
     const IcoRegionInfo *r = ico_region_cur();
-    static double s_lastStart;
-    if (stage_no == r->stage_title && current_layout_id != r->layout_title_continue &&
-        current_layout_id != r->layout_title_new && now_ms() - s_lastStart > 2500.0) {
-        s_lastStart = now_ms();
-        pad_press(ICO_D179_PAD_START);
+    static const int pal[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+    IcoD179Obs o;
+    memset(&o, 0, sizeof(o));
+    o.nowMs = now_ms();
+    o.stage = stage_no;
+    o.layout = current_layout_id;
+    o.lay = &s_lay;
+    for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
+        o.opening[i] = i == 0 ? r->stage_title : ico_region_stage(pal[i]);
     }
-}
-
-static void steps_pump(void)
-{
-    /* the bisection picks its own next sub-step (the rest set not
-       applicable as it goes, written at once) */
-    const int step = ico_d179_step_pick(&s_p, s_group);
-    if (step >= 0 && ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
-        save();
-        if (rd_bench_cmp_state() == 1) {
-            /* turned itself off in this start: the next sub-step needs a new
-               start (its own start-up test again) */
-            free_kept();
-            group_end();
-            return;
+    o.ready = s_ready;
+    o.roomPics = s_roomPics;
+    o.nFrames = s_p.nFrames;
+    o.background = s_bgNow;
+    o.cmpOff = rd_bench_cmp_state() == 1;
+    o.deviceGone = s_deviceGone || rhi_device_lost();
+    if (s_dr.mode == 1 && !s_dr.play) {
+        pump_keep(); /* the keeping journey's frames */
+        if (stage_no != s_journeyStage) {
+            /* in flight: the stage (a loss in the journey names it) */
+            char what[ICO_D179_NOTE];
+            s_journeyStage = stage_no;
+            snprintf(what, sizeof(what),
+                     "the opening, played by itself, at stage %d with %d pictures kept", stage_no,
+                     s_p.nFrames);
+            ico_d179_inflight(&s_p, what);
+            save();
         }
     }
-    if (step < 0) {
-        /* a part whose only step is its start (G4): its start-up tests are
-           over once the game holds still at the title */
-        const int st0 = s_group >= 0 ? ico_d179_group_start(s_group) : -1;
-        if (st0 >= 0 && s_p.state[st0] == ICO_D179_RUNNING) {
-            if (!at_rest()) {
-                title_nudge();
-                return;
-            }
-            start_step_end();
+    IcoD179Act a;
+    const int kind = ico_d179_dir_tick(&s_dr, &s_p, &o, &a);
+    switch (kind) {
+    case ICO_D179_DO_PRESS:
+        pad_press(a.word);
+        fprintf(stderr, "window: diag179: pressed %04x: %s (stage %d, layout %d)\n",
+                (unsigned)a.word, a.why, stage_no, current_layout_id);
+        break;
+    case ICO_D179_DO_JOURNEY_BEGIN:
+        s_journeyStep = a.step;
+        s_journeyPlay = s_dr.play;
+        s_roomPics = 0;
+        s_journeyStage = INT_MIN;
+        s_phase = PH_JOURNEY;
+        fprintf(stderr, "window: diag179: the journey begins (%s)\n",
+                s_dr.play ? "the opening played again to the first room"
+                          : "the opening played by itself, its pictures kept");
+        break;
+    case ICO_D179_DO_JOURNEY_END:
+        fprintf(stderr, "window: diag179: the journey ends: %s\n", a.why);
+        s_journeyStep = -1;
+        s_phase = PH_STEPS;
+        break;
+    case ICO_D179_DO_START_END:
+        if (a.why[0]) {
+            fprintf(stderr, "window: diag179: %s\n", a.why);
+        }
+        start_step_end();
+        break;
+    case ICO_D179_DO_BENCH:
+        run_bench_step(a.step);
+        break;
+    case ICO_D179_DO_LIVE_BEGIN: {
+        const IcoD179Step *st = &ico_d179_steps(NULL)[a.step];
+        s_liveStep = a.step;
+        s_liveMeasuring = 0;
+        live_apply(st->sw, s_liveExtra, sizeof(s_liveExtra));
+        char ahead[200];
+        rd_bench_live_ahead_words(ahead, sizeof(ahead));
+        fprintf(stderr, "window: diag179: live: %s: %s begins%s%s; %s\n", st->id,
+                ico_d179_live_words(st->sw), s_liveExtra[0] ? ", " : "", s_liveExtra, ahead);
+        ico_host_log_flush();
+        break;
+    }
+    case ICO_D179_DO_LIVE_MEASURE:
+        ico_d179_live_reset(&s_live);
+        s_liveMeasuring = 1;
+        break;
+    case ICO_D179_DO_LIVE_END:
+        live_end(a.step, a.liveState, a.why);
+        break;
+    case ICO_D179_DO_CLOSED:
+        fprintf(stderr, "window: diag179: %s\n", a.why);
+        break;
+    case ICO_D179_DO_PART_END:
+        if (a.why[0]) {
+            fprintf(stderr, "window: diag179: %s\n", a.why);
         }
         free_kept();
         group_end();
         return;
+    default:
+        break;
     }
-    const IcoD179Step *st = &ico_d179_steps(NULL)[step];
-    if (st->kind == ICO_D179_K_JOURNEY) {
-        s_journeyMs = now_ms();
-        s_journeyStep = step;
-        s_journeyPlay = s_p.nFrames > 0; /* the frames are kept already: play alone */
-        s_journeyTracked = 1;
-        s_roomPics = 0;
-        ico_d179_journey_init(&s_j);
-        ico_d179_begin(&s_p, step,
-                       s_journeyPlay ? "the opening played again"
-                                     : "the opening, played by itself");
-        save();
-        s_phase = PH_JOURNEY;
-        return;
-    }
-    if (st->kind == ICO_D179_K_LIVE) {
-        live_pump(step);
-        return;
-    }
-    if (!at_rest()) {
-        /* no journey in this start: the title's opening moved on to the
-           menu (START), nothing else pressed */
-        title_nudge();
-        char a[200];
-        int place = 0, total = 0;
-        ico_d179_place(&s_p, step, &place, &total);
-        snprintf(a, sizeof(a), "Step %d of %d: waiting for the game to hold still", place, total);
-        say(a, ico_d179_group_words(s_group), "Tap twice to end the test here.");
-        return;
-    }
-    start_step_end();
-    if (st->kind == ICO_D179_K_BENCH || st->kind == ICO_D179_K_CMP) {
-        run_bench_step(step);
-    } else {
-        ico_d179_end(&s_p, step, ICO_D179_NA, "not in this build", 0.0, 0);
+    if (a.changed || kind == ICO_D179_DO_JOURNEY_BEGIN || kind == ICO_D179_DO_JOURNEY_END ||
+        kind == ICO_D179_DO_LIVE_BEGIN || kind == ICO_D179_DO_CLOSED) {
         save();
     }
+    say_step(&a);
 }
 
 /* ------------------------------------------------------- the end */
 
-/* the share zip's other files, in order, while they fit its bound (an
-   issue's attachment is at most 25 MB) */
+/* the share zip's files, in order, while they fit its bound (an issue's
+   attachment is at most 25 MB): the answers, the progress, every start's
+   log (deflated; never left out), every start's exit record and system log
+   before it, then the newest loss and report captures, the bench's table,
+   the differences' pictures, and last the kept pictures that differed (the
+   first left out when the bound is short) */
 #define D179_SHARE_BYTES (24ull << 20)
 #define D179_SHARE_MAX 24
+#define D179_SHARE_TEXT 64
 
 typedef struct ShareList {
     char path[D179_SHARE_MAX][ICO_PATH_MAX];
     int n;
-    char csv[ICO_PATH_MAX];
-    long long csvTime;
+    char text[D179_SHARE_TEXT][ICO_PATH_MAX]; /* the starts' logs and records */
+    char textName[D179_SHARE_TEXT][64];
+    int nText;
+    char csv[ICO_PATH_MAX], loss[ICO_PATH_MAX], report[ICO_PATH_MAX];
+    long long csvTime, lossTime, reportTime;
 } ShareList;
+
+static int ends_with(const char *name, const char *tail)
+{
+    const size_t n = strlen(name), t = strlen(tail);
+    return n >= t && strcmp(name + n - t, tail) == 0;
+}
+
+static void newest(const char *path, long long mt, char *keep, long long *keepTime)
+{
+    if (mt >= *keepTime) {
+        *keepTime = mt;
+        snprintf(keep, ICO_PATH_MAX, "%s", path);
+    }
+}
 
 static int share_visit(const char *path, const char *name, void *user)
 {
     ShareList *l = user;
-    const size_t len = strlen(name);
     long long mt = 0;
-    if (strncmp(name, "bench-pictures-", 15) == 0 && len > 4 &&
-        strcmp(name + len - 4, ".zip") == 0 && l->n < D179_SHARE_MAX) {
+    if (ico_path_kind(path, NULL, &mt) != 0) {
+        return 0;
+    }
+    if (strncmp(name, "start-", 6) == 0 && (ends_with(name, ".log") || ends_with(name, ".txt")) &&
+        l->nText < D179_SHARE_TEXT) {
+        snprintf(l->text[l->nText], ICO_PATH_MAX, "%s", path);
+        snprintf(l->textName[l->nText], sizeof(l->textName[0]), "%.63s", name);
+        l->nText++;
+    } else if (strncmp(name, "bench-pictures-", 15) == 0 && ends_with(name, ".zip") &&
+               l->n < D179_SHARE_MAX) {
         snprintf(l->path[l->n++], ICO_PATH_MAX, "%s", path);
-    } else if (strncmp(name, "bench-", 6) == 0 && len > 4 && strcmp(name + len - 4, ".csv") == 0 &&
-               ico_path_kind(path, NULL, &mt) == 0 && mt >= l->csvTime) {
-        l->csvTime = mt;
-        snprintf(l->csv, sizeof(l->csv), "%s", path);
+    } else if (strncmp(name, "bench-", 6) == 0 && ends_with(name, ".csv")) {
+        newest(path, mt, l->csv, &l->csvTime);
+    } else if (strncmp(name, "loss-", 5) == 0 && ends_with(name, ".zip")) {
+        newest(path, mt, l->loss, &l->lossTime);
+    } else if (strncmp(name, "report-", 7) == 0 && ends_with(name, ".zip")) {
+        newest(path, mt, l->report, &l->reportTime);
     }
     return 0;
+}
+
+/* a file's bytes (NULL when it cannot be read), its size in *n */
+static char *slurp(const char *path, size_t *n)
+{
+    *n = 0;
+    FILE *f = ico_fopen(path, "rb");
+    if (f == NULL) {
+        return NULL;
+    }
+    size_t cap = 1u << 20, len = 0;
+    char *b = malloc(cap);
+    while (b != NULL) {
+        if (len == cap) {
+            char *g = realloc(b, cap * 2u);
+            if (g == NULL) {
+                break;
+            }
+            b = g;
+            cap *= 2u;
+        }
+        const size_t got = fread(b + len, 1, cap - len, f);
+        if (got == 0) {
+            break;
+        }
+        len += got;
+    }
+    fclose(f);
+    *n = len;
+    return b;
 }
 
 static void share_zip(void)
 {
     char logs[ICO_PATH_MAX], path[ICO_PATH_MAX], name[64], stamp[32], why[200];
+    s_shareTried = 1;
     const time_t now = time(NULL);
     const struct tm *tm = localtime(&now);
     if (tm == NULL || strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm) == 0) {
@@ -1342,42 +1435,58 @@ static void share_zip(void)
         }
     }
     const size_t n = ico_d179_write(&s_p, buf, D179_PROGRESS_CAP);
-    IcoZipMem e[2];
-    e[0].name = "diag179-results.txt";
-    e[0].data = res;
-    e[0].size = rn < D179_PROGRESS_CAP ? rn : D179_PROGRESS_CAP - 1;
-    e[1].name = "diag179-progress.txt";
-    e[1].data = buf;
-    e[1].size = n < D179_PROGRESS_CAP ? n : D179_PROGRESS_CAP - 1;
+    static ShareList s_l;
+    memset(&s_l, 0, sizeof(s_l));
+    (void)ico_dir_walk(logs, 0, share_visit, &s_l);
+    /* the texts deflated in the first write: the answers, the progress,
+       every start's log and records (this start's log after them) */
+    IcoZipMem e[2 + D179_SHARE_TEXT];
+    char *texts[D179_SHARE_TEXT];
+    int ne = 0;
+    e[ne].name = "diag179-results.txt";
+    e[ne].data = res;
+    e[ne].size = rn < D179_PROGRESS_CAP ? rn : D179_PROGRESS_CAP - 1;
+    ne++;
+    e[ne].name = "diag179-progress.txt";
+    e[ne].data = buf;
+    e[ne].size = n < D179_PROGRESS_CAP ? n : D179_PROGRESS_CAP - 1;
+    ne++;
+    for (int i = 0; i < s_l.nText; i++) {
+        size_t len = 0;
+        texts[i] = slurp(s_l.text[i], &len);
+        if (texts[i] != NULL) {
+            e[ne].name = s_l.textName[i];
+            e[ne].data = texts[i];
+            e[ne].size = len;
+            ne++;
+        }
+    }
     ico_host_log_flush();
     char logPath[ICO_PATH_MAX];
     const int haveLog = ico_path_join(logPath, sizeof(logPath), logs, "ico-pc.log") == 0;
-    const int rc = ico_zip_mem_files(path, e, 2, haveLog ? logPath : NULL, 0, why, sizeof(why));
+    const int rc = ico_zip_mem_files(path, e, ne, haveLog ? logPath : NULL, 0, why, sizeof(why));
+    for (int i = 0; i < s_l.nText; i++) {
+        free(texts[i]);
+    }
     free(buf);
     free(res);
     if (rc < 0) {
         fprintf(stderr, "window: diag179: the share zip could not be made: %s\n", why);
         return;
     }
-    /* the rest while it fits: the run before's log, the bench's tables, the
-       differences' pictures, then the kept pictures that differed */
-    static ShareList s_l;
-    memset(&s_l, 0, sizeof(s_l));
-    (void)ico_dir_walk(logs, 0, share_visit, &s_l);
-    const char *add[D179_SHARE_MAX + 2 + ICO_D179_FRAMES];
+    /* the rest while it fits, the zip's own size counted (the texts are in) */
+    const char *add[D179_SHARE_MAX + 3 + ICO_D179_FRAMES];
     static char framePath[ICO_D179_FRAMES][ICO_PATH_MAX];
-    static char prev[ICO_PATH_MAX];
-    int na = 0;
+    int na = 0, left = 0;
     unsigned long long used = 0, size = 0;
     (void)ico_path_kind(path, &used, NULL);
-    if (ico_path_join(prev, sizeof(prev), logs, "ico-pc-previous.log") == 0 &&
-        ico_path_kind(prev, &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
-        add[na++] = prev;
-        used += size;
-    }
-    if (s_l.csv[0] && ico_path_kind(s_l.csv, &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
-        add[na++] = s_l.csv;
-        used += size;
+    const char *order[3] = {s_l.loss, s_l.report, s_l.csv};
+    for (int i = 0; i < 3; i++) {
+        if (order[i][0] && ico_path_kind(order[i], &size, NULL) == 0 &&
+            used + size < D179_SHARE_BYTES) {
+            add[na++] = order[i];
+            used += size;
+        }
     }
     for (int i = 0; i < s_l.n; i++) {
         if (ico_path_kind(s_l.path[i], &size, NULL) == 0 && used + size < D179_SHARE_BYTES) {
@@ -1385,7 +1494,6 @@ static void share_zip(void)
             used += size;
         }
     }
-    int left = 0;
     for (int f = 0; f < s_p.nFrames; f++) {
         int differs = 0;
         for (int k = 0; k < s_p.nRes; k++) {
@@ -1408,16 +1516,16 @@ static void share_zip(void)
     }
     snprintf(s_shareZip, sizeof(s_shareZip), "%s", path);
     fprintf(stderr,
-            "window: diag179: the results are in %s (%d more files, about %llu KB; %d kept "
-            "pictures with a difference left out for the 24 MB bound; they stay in "
-            "logs/diag179)\n",
-            name, na - gone, used >> 10, left);
+            "window: diag179: the results are in %s (%d logs and records of the starts, %d more "
+            "files, about %llu KB; %d kept pictures with a difference left out for the 24 MB "
+            "bound; they stay in logs/diag179)\n",
+            name, s_l.nText, na - gone, used >> 10, left);
 }
 
 static void end_pump(void)
 {
-    if (s_shareZip[0] == '\0' && !s_shareAsked) {
-        share_zip();
+    if (s_shareZip[0] == '\0' && !s_shareAsked && !s_shareTried) {
+        share_zip(); /* once: a zip that could not be made is said, not tried each pump */
         say("Finished. Tap Share and attach the file to the issue.",
             "Tap anywhere to share. The file is in the app's logs folder too.",
             s_shareZip[0] ? "Thank you." : "The file could not be made: send the log instead.");
@@ -1472,14 +1580,8 @@ void window_diag179_pump(void)
         }
         return;
     case PH_JOURNEY:
-        if (s_journeyStep >= 0) {
-            journey_pump(s_journeyStep);
-        } else {
-            s_phase = PH_STEPS;
-        }
-        return;
     case PH_STEPS:
-        steps_pump();
+        director_pump();
         return;
     case PH_REOPEN:
         say(s_reopenWords, "The app starts again by itself in a moment.",

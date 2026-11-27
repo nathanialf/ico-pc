@@ -60,9 +60,10 @@ enum {
     ICO_D179_G1 = 0, /* the safe base B0: v0.11.16's second start (every attempt off) */
     ICO_D179_G2,     /* the pre-pass by the compute record (v0.11.7 to v0.11.15) */
     ICO_D179_G2B,    /* the start-time forms (flat outputs every corner, one-pass full) */
-    ICO_D179_G3,     /* the index compaction (its own start-up test, the bisection) */
     ICO_D179_G4,     /* the start of the release that lost the device: the twins' start-up
-                        test with the compaction on, the breadcrumbs from the first pass */
+                        test with the compaction on (before G3, its reopens kept: it is the
+                        one start that lost the device in v0.11.16) */
+    ICO_D179_G3,     /* the index compaction (its own start-up test, the bisection), last */
     ICO_D179_GROUPS
 };
 
@@ -119,6 +120,8 @@ enum {
                                replay before's total, IcoD179CmpState.half) */
     ICO_D179_CMP_HIGH,      /* the draws placed from there on */
     ICO_D179_CMP_ALL,       /* every draw (as the release that lost the device) */
+    ICO_D179_CMP_NONE,      /* no draw: every call planned and its keep stage run, none
+                               drawn from the compacted lists (the plan's work alone) */
     ICO_D179_CMP_KINDS
 };
 
@@ -164,7 +167,8 @@ typedef struct IcoD179Step {
     uint8_t kind;      /* ICO_D179_K_* */
     uint8_t sw;        /* K_BENCH: ICO_D179_SW_*; K_LIVE: its configuration; K_CMP: its filter */
     uint8_t exact;     /* K_BENCH: its picture must be the base's (the picture check) */
-    uint8_t risky;     /* the breadcrumbs on, run after the group's safe steps */
+    uint8_t risky;     /* run after the group's safe steps; first without the breadcrumbs
+                          (the true timing), again with them after a loss (ico_d179_end) */
     const char *words; /* plain words for the screen and the result */
 } IcoD179Step;
 
@@ -231,8 +235,12 @@ typedef struct IcoD179Progress {
     int skipped;   /* the player's skip */
     double usedMs; /* the measuring so far (the bound's) */
     double whyMs;  /* of it, the why's steps' (their reserve's spent part) */
+    double prepMs; /* the last start's graphics preparation (ms, 0 not measured) */
     int nSteps;
     uint8_t state[ICO_D179_STEPS_MAX];
+    /* the breadcrumbs' run: 1 the step runs (or ran) again with them after
+       a loss without them; its note holds the first run's loss */
+    uint8_t armed[ICO_D179_STEPS_MAX];
     uint8_t tries[ICO_D179_STEPS_MAX];
     float ms[ICO_D179_STEPS_MAX];
     char note[ICO_D179_STEPS_MAX][ICO_D179_NOTE];
@@ -301,7 +309,7 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out);
    play); G2B as G2 with every corner read and the one-pass blend's whole
    form; G3 as G2 without a speed-up's test, the compaction's Mali-G52
    form; lean: the speed-ups' tests off too */
-int ico_d179_group_env(int g, int lean, const char *kv[][2], int max);
+int ico_d179_group_env(int g, int lean, int armed, const char *kv[][2], int max);
 /* the next step to run in group g (to do or paused), -1 none */
 int ico_d179_next(const IcoD179Progress *p, int g);
 /* a step begun: running, in flight what (written before the step) */
@@ -310,8 +318,28 @@ void ico_d179_begin(IcoD179Progress *p, int step, const char *what);
 void ico_d179_inflight(IcoD179Progress *p, const char *what);
 /* a step's end: state, note (NULL none), ms spent (the bound's when the
    step measures) */
-void ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms,
-                  int measured);
+int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms,
+                 int measured);
+/* The breadcrumbs' two runs (docs/port/ANDROID_DIAGNOSTICS.md, "The
+   breadcrumbs' two runs"): their barriers at every pass's begin and end
+   order every later copy after all the GPU's work before it, so a race
+   between passes or with the uploads cannot happen with them on.  A risky
+   step (a bench step, or G4's start) runs first without them; a loss there
+   (ico_d179_end with LOST, or a start finding it running) sets it to do
+   again with them (armed), its note the first run's loss, when a reopen is
+   left for it (G4's kept); that run's end joins its outcome to the note
+   and the step stays lost (the first run's answer), "ran clean" saying
+   their waits hide the cause.  The compaction's sub-steps run without them
+   alone (the bisection names the draws; G4's run names the pass).  The
+   end returns the state kept (TODO for a run with them to come) */
+int ico_d179_crumb_rerun(const IcoD179Progress *p, int step);
+/* the starts left after this one under the cap */
+int ico_d179_reopens_after(const IcoD179Progress *p);
+/* the starts kept for G4 (its start, its run with the breadcrumbs) while
+   it is still to run: a part before it does not start without them */
+#define ICO_D179_G4_RESERVE 2
+/* 1 when group g's start is the run with the breadcrumbs */
+int ico_d179_group_armed(const IcoD179Progress *p, int g);
 /* every step of group g still to do set to state with the note */
 void ico_d179_close_group(IcoD179Progress *p, int g, int state, const char *note);
 /* every step left (to do, paused) skipped with the note; finished set */
@@ -404,7 +432,7 @@ enum {
 
 #define ICO_D179_LIVE_MS 15000.0
 #define ICO_D179_LIVE_SETTLE_MS 2000.0
-#define ICO_D179_LIVE_SAMPLES 1024
+#define ICO_D179_LIVE_SAMPLES 2048 /* 15 s at 120 a second fit */
 /* the configuration's words ("Frame rate Original, one picture on the
    graphics chip at a time") */
 const char *ico_d179_live_words(int kind);
@@ -500,6 +528,8 @@ int ico_d179_pick_complete(const IcoD179Pick *p);
 typedef struct IcoD179Layouts {
     int stageTitle, layoutScene, layoutTitleContinue, layoutTitleNew, layoutVibe;
     int layoutLoadFiles, layoutPause, layoutNewGame; /* the New Game screen (-1 none) */
+    int layoutMcFiles, layoutLoad; /* the card's file list and the load (Continue's way) */
+    int layoutQuit;                /* the port's quit question (ui_quit_screen_layout, -1 none) */
     int padConfirm, padBack;
     int settingsOpen; /* the port's Settings over the title now (ui_settings_covers_title) */
 } IcoD179Layouts;
@@ -512,6 +542,8 @@ typedef struct IcoD179Journey {
     int bootTurn;      /* the boot signs' presses: LEFT, confirm, START in turn */
     int pausedAsked;   /* START pressed in the first room */
     double sceneSince; /* the title's opening seen since (after its frame was kept), -1 not */
+    int menuSeen;      /* the title menu was seen: from here a screen not known at the title
+                          gets Back alone (the card check, a file list: never a confirm) */
 } IcoD179Journey;
 
 enum { ICO_D179_J_TITLE = 0, ICO_D179_J_PLAY, ICO_D179_J_ROOM, ICO_D179_J_PAUSED };
@@ -530,8 +562,99 @@ void ico_d179_journey_init(IcoD179Journey *j);
 #define ICO_D179_J_OPENING_MS 20000.0
 /* The button word to press now (0 none) for the layout and stage in play;
    nowMs a monotonic clock; words (when not NULL) the press's reason for
-   the log */
+   the log.  A press is decided from the layout alone: confirm and START
+   only on the title menu, the vibration choice, the New Game screen, the
+   title's opening and the boot signs before the menu was first seen; Back
+   on the Continue path (the card check, its file lists, the load), the
+   port's Settings and its quit question, and any other screen at the title
+   once the menu was seen: no save can be loaded by a press */
 int ico_d179_journey_press(IcoD179Journey *j, const IcoD179Layouts *l, int stage, int layout,
                            int roomStage, int ready, double nowMs, const char **words);
+
+/* ------------------------------------------------------- the director
+
+   What the window does at each pump, decided here from what the game
+   shows (window_diag179.c only does what it is told): the presses, the
+   journeys and their ends, the wait for a still screen before a step, the
+   live phase's configurations, a part's end.  Every wait is bounded: a
+   journey by ICO_D179_J41_MS and ICO_D179_JOURNEY_MOST_MS, the wait for a
+   still screen by ICO_D179_REST_MS (and a part's time away from one in
+   all by ICO_D179_REST_PART_MS), the first room for the live phase by
+   ICO_D179_JOURNEY2_TRIES plays of the opening; a bound that runs out
+   ends that step or the part's steps left with the reason, and the part
+   ends.  The clocks count the app's time on the screen alone (a pump step
+   longer than ICO_D179_TICK_MOST_MS, or one in the background, counts no
+   more than that) */
+#define ICO_D179_REST_MS (90.0 * 1000.0)
+#define ICO_D179_REST_PART_MS (180.0 * 1000.0)
+#define ICO_D179_HOLD_MS 2500.0  /* a still screen held this long before a step */
+#define ICO_D179_STABLE_MS 400.0 /* a screen held this long before a press */
+#define ICO_D179_J41_MS (5.0 * 60.0 * 1000.0)
+#define ICO_D179_JOURNEY_MOST_MS (10.0 * 60.0 * 1000.0)
+#define ICO_D179_ROOM_PICS 150u
+#define ICO_D179_JOURNEY2_TRIES 2
+#define ICO_D179_PAUSE_GAP_MS 4000.0
+#define ICO_D179_TICK_MOST_MS 1000.0
+
+/* what the game shows at a pump */
+typedef struct IcoD179Obs {
+    double nowMs;
+    int stage, layout;
+    const IcoD179Layouts *lay;
+    int opening[ICO_D179_PICK_STAGES]; /* the opening's stages in order (title, 41, 42, 43, 45,
+                                          40, 3: ico_region_stage of each) */
+    int ready;                         /* ICO_D179_J_* kept bits */
+    uint32_t roomPics;                 /* pictures in the first room in play */
+    int nFrames;                       /* the frames kept (the run's) */
+    int background;                    /* the app is not on the screen */
+    int cmpOff;                        /* the compaction turned itself off in this start */
+    int deviceGone;                    /* the graphics device is lost (the loss path runs) */
+} IcoD179Obs;
+
+/* what to do */
+enum {
+    ICO_D179_DO_NONE = 0,      /* wait (the screen's words: screen, why) */
+    ICO_D179_DO_PRESS,         /* press word */
+    ICO_D179_DO_JOURNEY_BEGIN, /* a journey began (step; begun in p when its own step) */
+    ICO_D179_DO_JOURNEY_END,   /* it ended (ended in p when its own step; why) */
+    ICO_D179_DO_START_END,     /* the part's start step ends (the ledger's verdicts) */
+    ICO_D179_DO_BENCH,         /* run bench or compaction step */
+    ICO_D179_DO_LIVE_BEGIN,    /* a live configuration applies (step, begun in p) */
+    ICO_D179_DO_LIVE_MEASURE,  /* its settle is over: the sums from here */
+    ICO_D179_DO_LIVE_END,      /* its end (liveState DONE, or PAUSED: the app left) */
+    ICO_D179_DO_CLOSED,        /* steps closed here (why) */
+    ICO_D179_DO_PART_END       /* the part is over (why when a bound ended it) */
+};
+
+enum {
+    ICO_D179_SCR_NONE = 0,
+    ICO_D179_SCR_KEEP, /* the opening played, frames kept */
+    ICO_D179_SCR_PLAY, /* the opening played again to the first room */
+    ICO_D179_SCR_REST, /* waiting for a still screen */
+    ICO_D179_SCR_LIVE  /* a live configuration held */
+};
+
+typedef struct IcoD179Act {
+    int kind, step, word, screen;
+    int changed;   /* p changed (the progress file is written) */
+    int liveState; /* LIVE_END's */
+    double leftMs; /* the screen's: the bound's or the configuration's time left */
+    char why[ICO_D179_NOTE];
+} IcoD179Act;
+
+typedef struct IcoD179Dir {
+    int group;
+    int mode; /* 0 the steps, 1 a journey, 2 a live configuration */
+    int step, play, tracked, reached41, journey2Tries, openingAt;
+    double active, last; /* the app's time on the screen; the last pump's clock */
+    int haveLast;
+    double modeAt, restAt, waitAt, waited, lastNudge, layoutAt, liveAt, dt;
+    int lastStage, lastLayout, liveMeasuring;
+    IcoD179Journey j;
+} IcoD179Dir;
+
+void ico_d179_dir_init(IcoD179Dir *d, int group);
+/* one pump: *a what to do (its kind returned) */
+int ico_d179_dir_tick(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, IcoD179Act *a);
 
 #endif /* ICO_PLATFORM_DIAG179_PLAN_H */

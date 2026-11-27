@@ -26,7 +26,10 @@ public final class DiagRestart {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 a.startActivity(i);
                 a.finishAffinity();
-                Runtime.getRuntime().exit(0);
+                // the process ends without the native exit handlers (Runtime.exit
+                // would run the graphics driver's destructors while the render
+                // thread may be inside a wait): the system starts the new task
+                android.os.Process.killProcess(android.os.Process.myPid());
             }
         });
     }

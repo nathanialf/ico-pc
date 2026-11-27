@@ -107,7 +107,7 @@ if(MODE STREQUAL "forces")
             "ab_onepass_full|g2b|0|fx-pattern-mali-frame|1")
   set(cmpFrames fx-mali-frame fx-mali-loss fx-mali-17008)
   foreach(f IN LISTS cmpFrames)
-    foreach(c c_one c_aligned c_unaligned c_list0 c_other c_low c_high c_all c_half1:0:3
+    foreach(c c_none c_one c_aligned c_unaligned c_list0 c_other c_low c_high c_all c_half1:0:3
               c_half2:3:7)
       list(APPEND cells "${c}|g3|1|${f}|1")
     endforeach()
@@ -188,6 +188,10 @@ if(MODE STREQUAL "forces")
         endif()
         if(id STREQUAL "c_one" AND NOT took EQUAL 1)
           fail("${spec} on ${fx}: the passing shape compacted ${took} draws, not 1")
+        endif()
+        # the lists made, none drawn: the plan's work alone
+        if(id STREQUAL "c_none" AND (NOT took EQUAL 0 OR planned EQUAL 0))
+          fail("${spec} on ${fx}: the lists-alone step compacted ${took} of ${planned} (want 0 of some)")
         endif()
         if(id STREQUAL "c_all" AND (took EQUAL 0 OR NOT took EQUAL planned))
           fail("${spec} on ${fx}: every draw's filter compacted ${took} of ${planned}")
@@ -270,6 +274,13 @@ elseif(MODE STREQUAL "live")
   if(NOT res MATCHES "live: 200 pictures posted of 200, [^\n]*toggles: one at a time in force at ([1-9][0-9]*), not at ([1-9][0-9]*)[^\n]*no deadlock")
     fail("the live toggles: not both orders in force, or not every picture posted (${OUT}/live.txt)")
   endif()
+  # two at a time is the release's own form: the ahead order not held off
+  # for one at a time there, held with it, the start's own after
+  if(NOT res MATCHES "the ahead order: open at ([1-9][0-9]*) of the two-at-a-time toggles \\(held at 0\\), held at ([1-9][0-9]*) of the one-at-a-time toggles \\(open at 0\\); at the start (-?[0-9]+), after (-?[0-9]+)")
+    fail("the live phase's two at a time does not open the ahead order (${OUT}/live.txt)")
+  elseif(NOT CMAKE_MATCH_3 STREQUAL CMAKE_MATCH_4)
+    fail("the ahead order not the start's own after the live phase (${CMAKE_MATCH_3} then ${CMAKE_MATCH_4})")
+  endif()
 elseif(MODE STREQUAL "seq")
   set(dir "${OUT}/run")
   file(MAKE_DIRECTORY "${dir}")
@@ -323,7 +334,7 @@ elseif(MODE STREQUAL "seq")
   file(READ "${dir}/diag179-results.txt" r)
   foreach(want
       "\\(a\\) what loses the device and where:\n"
-      "  scopes_narrow \\([^\n]*\\): lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
+      "  scopes_narrow \\([^\n]*\\): lost the device in the run without the breadcrumbs \\(the true timing\\): lost the device on picture 1 of 1; no breadcrumb \\(the run without them: the true timing\\)[^\n]*; the run with the breadcrumbs \\(a different timing\\): lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
       "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays"
       "  c_aligned \\([^\n]*\\): lost the device"
       "  the answer: the index compaction loses the device with the draws whose smallest drawn index value is a multiple of 4 compacted"
