@@ -25,6 +25,13 @@ void ico_dump_zip_set_ledger(size_t (*fn)(char *out, size_t cap));
    writes at most cap - 1 bytes and returns the length.  NULL (the
    default) leaves it out. */
 void ico_dump_zip_set_pictures(size_t (*fn)(char *out, size_t cap), size_t cap);
+#if ICO_DIAG179
+/* issue 179's test build: the scene ledger's text and the pictures' text
+   (pictures.txt) as the dumps hold them, into out (cap bytes; the
+   pictures' text wants *want bytes); the length, 0 none */
+size_t ico_dump_zip_ledger_text(char *out, size_t cap);
+size_t ico_dump_zip_pictures_text(char *out, size_t cap, size_t *want);
+#endif
 
 /* Writes zip_path holding the file dump_path under its own name, then
    prev_path (NULL or "": none; the tick before, second so a zip's first

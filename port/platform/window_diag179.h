@@ -2,7 +2,7 @@
  * port/platform/window_diag179.h
  *
  * Issue 179's test build, the window's side (docs/port/
- * ANDROID_DIAGNOSTICS.md, "The test build for one report";
+ * ANDROID_DIAGNOSTICS_TEST_BUILD.md, "The test build for one report";
  * diag179_plan.h has the sequence's rules).  Compiled with ICO_DIAG179
  * alone (CMake ICO_DIAG179, an Android release candidate's variant:
  * tools/package_android.sh with ICO_PKG_VARIANT=diag179); a release and

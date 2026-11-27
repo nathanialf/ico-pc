@@ -123,6 +123,21 @@ static struct {
    since it was last read */
 static double s_d179WhyCap, s_d179WhySpent;
 
+/* the warm-up after the gap (rd_bench_run_frame): its time and whether
+   the picture time held still in it; its bounds */
+#define RD_D179_WARM_LEAST_MS 500.0
+#define RD_D179_WARM_MOST_MS 2000.0
+#define RD_D179_WARM_TOL 0.05
+#define RD_D179_WARM_POSTS 24
+static double s_d179WarmMs;
+static int s_d179WarmStable;
+
+void rd_bench_d179_warm(double *ms, int *stable)
+{
+    *ms = s_d179WarmMs;
+    *stable = s_d179WarmStable;
+}
+
 void rd_bench_d179_watch(int d179sw)
 {
     memset(&s_watch, 0, sizeof(s_watch));
@@ -435,6 +450,7 @@ void rd_bench_d179_res(const RdBenchFrameSum *fs, int step, int frame, IcoD179Re
     r.varMs = (float)fs->res[v].pic.median;
     r.gpuVar = (float)fs->res[v].gpu.median;
     r.lo = (float)fs->res[v].deltaLo;
+    r.spread = (float)(fs->res[0].pic.q3 - fs->res[0].pic.q1);
     r.hi = (float)fs->res[v].deltaHi;
     r.outside = (uint8_t)(v &&
                           (fs->res[v].pic.median < fs->res[0].pic.q1 ||
@@ -879,6 +895,40 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         }
 #endif
     }
+#if ICO_DIAG179
+    /* the test build: after the idle gap before this frame (its gentle
+       rules), the baseline replayed until its picture time holds still (the
+       last three within RD_D179_WARM_TOL of each other), at least
+       RD_D179_WARM_LEAST_MS and at most RD_D179_WARM_MOST_MS, so the GPU's
+       clock is back up before the first timed block, alike for base and
+       variant (diag179_plan.h, the sizing) */
+    if (!stopped && cfg->set == RD_BENCH_SET_ONE && !cfg->d179PicOnly) {
+        (void)rd_bench_apply(b, &s_var[0]);
+        const double w0 = rd__now_ms();
+        const int p0 = s_posted;
+        s_d179WarmStable = 0;
+        while (!stopped && s_posted - p0 < RD_D179_WARM_POSTS) {
+            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                stopped = RD_BENCH_LOST;
+                break;
+            }
+            const double took = rd__now_ms() - w0;
+            if (s_posted - p0 >= 4) {
+                const double a = s_postMs[s_posted - 1] - s_postMs[s_posted - 2];
+                const double c = s_postMs[s_posted - 2] - s_postMs[s_posted - 3];
+                const double e = s_postMs[s_posted - 3] - s_postMs[s_posted - 4];
+                const double lo = a < c ? (a < e ? a : e) : (c < e ? c : e);
+                const double hi = a > c ? (a > e ? a : e) : (c > e ? c : e);
+                s_d179WarmStable = lo > 0.0 && hi <= lo * (1.0 + RD_D179_WARM_TOL);
+            }
+            if ((s_d179WarmStable && took >= RD_D179_WARM_LEAST_MS) ||
+                took >= RD_D179_WARM_MOST_MS) {
+                break;
+            }
+        }
+        s_d179WarmMs = rd__now_ms() - w0;
+    }
+#endif
     /* the baseline's picture time, for K */
     double pictureMs = 0.0;
     if (!stopped) {
@@ -966,6 +1016,12 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         fs.stopped = stopped;
         s_sumFn(s_sumUser, &fs);
     }
+    /* the test build: the picture check's two readbacks freed with their
+       frame (issue 179's memory rule: none held between frames) */
+    free(s_ref);
+    free(s_cur);
+    s_ref = s_cur = NULL;
+    s_picCap = 0;
 #endif
     out->ran = ico_bench_variants_ran(s_res, s_run.nVariants);
     out->stopped = stopped;

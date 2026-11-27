@@ -1094,11 +1094,6 @@ void vkr_crumb_pass(VkrCmdList *c, int end);
 /* the breadcrumbs' buffer destroyed before the device (vk_device.c's
    teardown, the one path every shutdown, loss and re-creation takes) */
 void vkr_crumb_free(void);
-#if ICO_DIAG179_DRYLOSS
-/* the dry-run build's hang (vk_dry.c): recorded at a pass's begin when armed */
-void vkr_dry_pass(VkrCmdList *c);
-void vkr_dry_free(void);
-#endif
 #define VKR_D179_CRUMB_FREE() vkr_crumb_free()
 #else
 #define VKR_D179_CRUMB(c, end) ((void)0)
@@ -1309,5 +1304,14 @@ void vkr_glass_device_gone(void);
 const void *vkr_glass_chain(VkPresentTimesInfoGOOGLE *info, VkPresentTimeGOOGLE *t,
                             const void *next, uint32_t *id);
 void vkr_glass_presented(VkSwapchainKHR sc, uint32_t id, bool shown);
+
+/* issue 179's test build's robust access pick (vk_device.c's end); a no-op
+   expression elsewhere */
+#if ICO_DIAG179
+void vkr_d179_robust_pick(void);
+#define VKR_D179_ROBUST() vkr_d179_robust_pick()
+#else
+#define VKR_D179_ROBUST() ((void)0)
+#endif
 
 #endif /* PORT_RHI_VK_VK_INTERNAL_H */

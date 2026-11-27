@@ -142,9 +142,6 @@ EXEMPT = {
     ("port/rhi/test/shaders/rhi_test_spv.h", "spv_ps_uint"): _PORT + _SHADER,
     ("port/rhi/test/shaders/rhi_test_dxil.h", "dxil_ps_depth_resolve"): _PORT + _SHADER,
     ("port/rhi/test/shaders/rhi_test_spv.h", "spv_ps_depth_resolve"): _PORT + _SHADER,
-    ("port/rhi/vk/vk_dry.c", "k_hang"): _PORT
-    + "compiled SPIR-V of the dry run's own seven-line compute shader (a loop that never "
-    "ends), its HLSL source and the DXC command in the file's head comment.",
     ("port/rhi/test/shaders/rhi_test_dxil.h", "dxil_ps_rov"): _PORT + _SHADER,
     ("port/rhi/test/shaders/rhi_test_spv.h", "spv_ps_rov"): _PORT + _SHADER,
     ("port/rhi/test/shaders/rhi_test_dxil.h", "dxil_ps_subpass"): _PORT + _SHADER,

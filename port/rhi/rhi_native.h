@@ -162,13 +162,6 @@ int rhi_vk_crumb_arm(int on);
 int rhi_vk_crumb_read(uint64_t *began, uint64_t *ended);
 /* the fills recorded since the process began (the tests: the armed path ran) */
 uint32_t rhi_vk_crumb_fills(void);
-#if ICO_DIAG179_DRYLOSS
-/* the dry-run build alone (vk_dry.c): a shader that never ends dispatched at
-   the next pass's begin (the GPU's watchdog then loses the device); arm: 1,
-   -1 not offered; fired: 1 once it was recorded */
-int rhi_vk_dry_hang_arm(void);
-int rhi_vk_dry_hang_fired(void);
-#endif
 #endif
 
 #endif /* PORT_RHI_RHI_NATIVE_H */

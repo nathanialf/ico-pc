@@ -1597,6 +1597,15 @@ void rd_capture_shot_cancel(void);
 bool rd_capture_shot_arm(void);
 int rd_capture_shot_take(uint8_t **rgba, uint32_t *w, uint32_t *h);
 bool rd_present_box_size(uint32_t *w, uint32_t *h);
+#if ICO_DIAG179
+/* issue 179's test build: the first screen's marker drawn into DISPLAY's
+   top-left corner at each present while on (two RD_D179_MARK-pixel
+   blocks, magenta then green; Vulkan alone), so a DISPLAY read back
+   (rd_read_display) shows whether the build's own drawing reaches the
+   picture whatever the game shows */
+#define RD_D179_MARK 8u
+void rd_d179_marker(int on);
+#endif
 
 /* --------------------------------------------------------- deferred text
  * Text the game shows in lists 11 and 12 (the layout's menu rows, through

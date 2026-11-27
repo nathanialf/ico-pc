@@ -368,7 +368,7 @@ def selftest():
     for rel, pat in [("port/platform/window_bench.c", r"\bwindow_diag179_\w+\s*\("),
                      ("port/platform/window_switch.c", r"\bwindow_diag179_\w+\s*\("),
                      ("port/platform/window_diag179.c", r"\S"),
-                     ("port/platform/android/main_android.c", r"ICO_GPU_ROBUST")]:
+                     ("port/rhi/vk/vk_device.c", r"\bvkr_d179_robust_pick\b")]:
         text = read(rel)
         seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
         outside = rc_outside(text, pat, rel.endswith("window_diag179.c"), "ICO_DIAG179")

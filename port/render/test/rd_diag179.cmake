@@ -265,6 +265,17 @@ elseif(MODE STREQUAL "crumbs")
       fail("the breadcrumbs under synchronisation validation: ${n} validation errors (${OUT}/crumbs.txt)")
     endif()
   endif()
+elseif(MODE STREQUAL "blank")
+  # the first screen's check by the phone's read (the DISPLAY target): the
+  # build's marker seen, its absence found, failed reads not checked; the
+  # run goes on in every case (window_diag179.c blank_check)
+  run(blank "blank" "${mali}" res)
+  if(res STREQUAL "SKIP")
+    return()
+  endif()
+  if(NOT res MATCHES "diag179 blank: the reads made and made \\([1-9][0-9]*x[1-9][0-9]*\\); with the marker seen: the run goes on; the marker planted away missing: the warning, the run goes on; the failed reads not checked: the run goes on")
+    fail("the first screen's check: the marker not seen, its absence not found, or the failed reads not decided as they must be (${OUT}/blank.txt)")
+  endif()
 elseif(MODE STREQUAL "live")
   set(args ${args} --render-thread on)
   run(live "live:200" "${mali};${g2};ICO_RD_SUBMIT_THREAD=1" res)
@@ -285,17 +296,12 @@ elseif(MODE STREQUAL "seq")
   set(dir "${OUT}/run")
   file(MAKE_DIRECTORY "${dir}")
   set(plant "scopes_narrow=loss,cut_skip=kill,occlusion=differ,c_aligned=loss,ab_fastps=noforce")
-  # the dry run (an ICO_DIAG179_DRYLOSS folder): the real loss's two outcomes,
-  # the driver's report (seq) and the hang watch's end (seq_dry)
-  if(DRY AND VALIDATE EQUAL 2)
-    # (no planted kill of cut_skip here: the hang watch's end and dry_kill are
-    # two starts by hand already, and a third would leave fewer than the
-    # starts by hand kept for parts 4 and 5, so parts 1 to 3 would be cut)
-    set(plant "scopes_narrow=loss,occlusion=differ,c_aligned=loss,ab_fastps=noforce,dry_real_loss=bound")
-  endif()
   set(starts 0)
   set(done FALSE)
   set(log "")
+  set(gates 0)
+  set(killed "")
+  set(stage2 FALSE)
   while(NOT done AND starts LESS 40)
     math(EXPR starts "${starts} + 1")
     execute_process(COMMAND "${SEQENV}" "${dir}" RESULT_VARIABLE rc OUTPUT_VARIABLE envOut)
@@ -325,6 +331,54 @@ elseif(MODE STREQUAL "seq")
     endif()
     file(WRITE "${OUT}/s${starts}.txt" "${envOut}\n${out}\n--- stderr ---\n${err}")
     string(APPEND log "start ${starts}: exit ${rc}: ${envOut}\n")
+    # the start after a death without its end asks first, naming the step
+    # (the stopped-unexpectedly screen); after a loss it goes on unasked
+    if(NOT killed STREQUAL "")
+      if(NOT envOut MATCHES "(^|\n)ask ${killed}\n")
+        fail("the start after the kill inside ${killed} did not ask first (${OUT}/s${starts}.txt)")
+      endif()
+    elseif(envOut MATCHES "(^|\n)ask ")
+      fail("a start asked after a start that reached its end (${OUT}/s${starts}.txt)")
+    endif()
+    set(killed "")
+    # stage 2 begins only once stage 1's results were shared: the gate
+    # once, at the first start past stage 1's parts (groups 0 and 1: the
+    # safe base, the lean pre-pass)
+    if(envOut MATCHES "(^|\n)gate\n")
+      math(EXPR gates "${gates} + 1")
+      if(stage2 OR envOut MATCHES "group [01] ")
+        fail("the share gate not at stage 2's first start (${OUT}/s${starts}.txt)")
+      endif()
+    endif()
+    if(envOut MATCHES "(^|\n)group ([0-9]+) ")
+      if(NOT CMAKE_MATCH_2 STREQUAL "0" AND NOT CMAKE_MATCH_2 STREQUAL "1")
+        if(NOT stage2 AND NOT envOut MATCHES "(^|\n)gate\n")
+          fail("a stage 2 part began without the share gate (${OUT}/s${starts}.txt)")
+        endif()
+        set(stage2 TRUE)
+      endif()
+    endif()
+    # every step's answer on the disc at once: a start killed inside a step
+    # leaves the results naming it
+    # (two ifs: a MATCHES that fails in one if() clears CMAKE_MATCH_1 of
+    # the other, even after it matched)
+    set(killedNow "")
+    if(out MATCHES "diag179 seq: the planted kill inside ([a-z_0-9]+)")
+      set(killedNow "${CMAKE_MATCH_1}")
+    elseif(out MATCHES "diag179 seq: dry run: ([a-z_0-9]+): the process ends itself")
+      set(killedNow "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT killedNow STREQUAL "")
+      set(killed "${killedNow}")
+      if(NOT EXISTS "${dir}/diag179-results.txt")
+        fail("no results file after the kill inside ${killed}")
+      else()
+        file(READ "${dir}/diag179-results.txt" now)
+        if(NOT now MATCHES "about to run ${killed} ")
+          fail("the results after the kill do not name ${killed} (${dir}/diag179-results.txt)")
+        endif()
+      endif()
+    endif()
     if(out MATCHES "diag179 seq: finished \\(the results written: yes\\)")
       set(done TRUE)
     elseif(out MATCHES "diag179 seq: finished")
@@ -333,6 +387,9 @@ elseif(MODE STREQUAL "seq")
     endif()
   endwhile()
   file(WRITE "${OUT}/starts.txt" "${log}")
+  if(NOT gates EQUAL 1)
+    fail("the share gate came ${gates} times, not once (${OUT}/starts.txt)")
+  endif()
   if(NOT done)
     message(FATAL_ERROR "the run did not finish in ${starts} starts (${OUT}/starts.txt)")
   endif()
@@ -341,20 +398,13 @@ elseif(MODE STREQUAL "seq")
   endif()
   file(READ "${dir}/diag179-results.txt" r)
   set(dryWants "")
-  if(NOT (DRY AND VALIDATE EQUAL 2))
-    list(APPEND dryWants
-      "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays")
-  endif()
+  list(APPEND dryWants
+    "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays")
   if(DRY)
     list(APPEND dryWants
       "\\(dry run\\) the loss recovery:\n"
       "  dry run: dry_fake_loss: lost the device: lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
       "  dry run: dry_kill: lost the device: the app ended during it")
-    if(VALIDATE EQUAL 2)
-      list(APPEND dryWants "  dry run: dry_real_loss: lost the device: the app ended during it")
-    else()
-      list(APPEND dryWants "  dry run: dry_real_loss: lost the device: lost the device on picture 1 of 1; the graphics chip began pass #[1-9]")
-    endif()
   endif()
   foreach(want ${dryWants}
       "\\(a\\) what loses the device and where:\n"
@@ -363,7 +413,7 @@ elseif(MODE STREQUAL "seq")
       "  the answer: the index compaction loses the device with the draws whose smallest drawn index value is a multiple of 4 compacted"
       "\\(b\\) what changes the picture and why:\n  occlusion \\([^\n]*\\): differs on 1 of 1 pictures"
       "\\(c\\) what each switch costs or saves"
-      "\\(d\\) pacing[^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
+      "\\(d\\) pacing[^\n]*\n  live_base \\([^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
       "  ab_fastps: not applicable: the switch did not take effect: in force at 0 of [1-9][0-9]* replays"
       "  ab_nd_camera: not applicable: not run: refused by its start-up test: the clipper check: not clean"
       "\\(e\\) the vertex against the pixel cost:\n"

@@ -12,6 +12,11 @@
  *   unset <NAME>
  *   finished                (every step ended: the end screen's start,
  *                           the safe base's settings follow)
+ *   ask <step>              (the start before stopped unexpectedly in step,
+ *                           "-" none named: the screen's answer here is
+ *                           to go on, as the player's one tap)
+ *   gate                    (stage 1 is over and its results are not shared:
+ *                           the share here is made, as the player's tap)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +46,20 @@ int main(int argc, char **argv)
     }
     IcoD179Start st;
     ico_d179_start(&p, &st);
+    if (st.ask) {
+        printf("ask %s\n", st.stopped >= 0 ? ico_d179_steps(NULL)[st.stopped].id : "-");
+        ico_d179_stopped_answer(&p, 1);
+        if (!ico_d179_gate_open(&p, st.group)) {
+            st.gate = 1;
+        } else {
+            ico_d179_start_go(&p, &st);
+        }
+    }
+    if (st.gate) {
+        printf("gate\n");
+        ico_d179_gate_mark(&p, ICO_D179_GATE_SHARED);
+        ico_d179_start_go(&p, &st);
+    }
     const size_t w = ico_d179_write(&p, text, sizeof(text));
     f = fopen(tmp, "wb");
     if (!f || fwrite(text, 1, w, f) != w || fclose(f) != 0 || rename(tmp, path) != 0) {
@@ -55,7 +74,7 @@ int main(int argc, char **argv)
     }
     const char *kv[16][2];
     /* the ride in's number: the host test plays no opening (none set) */
-    const int k = ico_d179_group_env(&p, st.group, st.lean, NULL, NULL, kv, 16);
+    const int k = ico_d179_group_env(&p, st.env, st.lean, NULL, NULL, kv, 16);
     for (int i = 0; i < k; i++) {
         if (kv[i][1]) {
             printf("set %s %s\n", kv[i][0], kv[i][1]);

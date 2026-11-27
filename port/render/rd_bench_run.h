@@ -139,6 +139,9 @@ double rd_bench_d179_why_spent(void);
 int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap);
 struct IcoD179Res;
 struct RdBenchFrameSum;
+/* the last frame's warm-up after its gap: its time (ms) and whether the
+   baseline's picture time held within 5 % over three replays in it */
+void rd_bench_d179_warm(double *ms, int *stable);
 void rd_bench_d179_res(const struct RdBenchFrameSum *fs, int step, int frame,
                        struct IcoD179Res *out);
 void rd_bench_d179_crumbs(char *out, size_t cap);
