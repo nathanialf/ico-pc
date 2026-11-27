@@ -792,9 +792,7 @@ target_link_libraries(rd_store_plan_test PRIVATE ico_render)
 # frames built here: a clear carried into the next pass (one pass fewer, the
 # same bytes), the clear skip's decision and its lazy clear (drawn on a read
 # and at a later replay that draws on the target first, forgotten after one
-# that clears it; across replays of the aura's frame pended before its black
-# sprite, which replaces it: the same passes each replay), the depth store
-# of the pass holding the last touch
+# that clears it), the depth store of the pass holding the last touch
 # dropped (the same bytes under the poison) and kept where a command the cut
 # does not take lies between.
 add_executable(rd_pass_cut_test test/rd_pass_cut_test.c)
