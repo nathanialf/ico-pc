@@ -130,7 +130,7 @@ set_tests_properties(rd_vuprepass_selftest_sink_fail
 add_test(NAME rd_vuprepass_selftest_lossrung
          COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=notrun
                  "-DLINE=off \\(self-test not run\\)"
-                 "-DEXTRA=rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU \\(Arm, vendor 0x13B5 \\(ICO_VK_FAKE_VENDOR\\), the previous start lost the graphics device, nothing written to the settings\\).*rd: VU pre-pass: off by the loss ladder \\(a tile-based phone GPU, the previous start lost the graphics device: this start only, \\[dev\\] vu_prepass = true draws with it anyway\\): every VU draw"
+                 "-DEXTRA=rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU \\(Arm, vendor 0x13B5 \\(ICO_VK_FAKE_VENDOR\\), 2 starts in a row lost the graphics device, nothing written to the settings\\).*rd: VU pre-pass: off by the loss ladder \\(a tile-based phone GPU, 2 starts in a row lost the graphics device: this start only, \\[dev\\] vu_prepass = true draws with it anyway\\): every VU draw"
                  -P "${_vst}")
 add_test(NAME rd_vuprepass_selftest_lossrung_kept
          COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on

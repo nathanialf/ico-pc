@@ -479,9 +479,9 @@ ES changes nothing):
     rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Qualcomm, vendor 0x5143; 2 starts in a row lost the graphics device; nothing written to the settings): ...
     rd: VU pre-pass: off by the loss ladder (a tile-based phone GPU; 2 starts in a row lost the graphics device: this start only; [dev] vu_prepass = true draws with it anyway): ...
 
-Before this rule a single lost start took the pre-pass off with the rest, so issue 179's v0.11.16
-loss (the index compaction on, the device lost in the discard-free twins' self-test) cost the
-phone the pre-pass on the starts after it, about 11-14 ms a picture in its first room.
+A loss inside another attempt's start-up test (the index compaction on, the device lost in the
+discard-free twins' self-test) therefore leaves the next start with the pre-pass, which is worth
+about 11-14 ms a picture in issue 179's phone's first room.
 
 On a desktop's Vulkan the rungs are the wide scopes after one lost start and the single wait too
 after two (`... on Vulkan this start runs the wide barrier scopes and the single submission wait

@@ -1622,7 +1622,8 @@ The ways back, each logged, none written to the settings:
   T ms`, or `off for the run (self-test: <reason>)`; then `rd: VU zero-area cull: on|off, N modules
   of it made, P of its pipelines alive`.
 - A start after one that lost the graphics device or whose driver hung: off for this start, on
-  every device (`ICO_LOSS_ROW`; on a phone that start draws without the VU pre-pass anyway). A
+  every device (`ICO_LOSS_ROW`; on a phone that start keeps the VU pre-pass, which goes only from
+  the second lost start in a row). A
   watchdog end turns off the cull alone (the mark above), never the pre-pass.
 - No record is read back in play: once the self-test passed, nothing new runs on the GPU but the
   zero build where the build without it ran.
