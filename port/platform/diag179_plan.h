@@ -117,6 +117,10 @@ enum {
     ICO_D179_SW_AB_ONEPASS,    /* the one-pass blend's on arm (the group's form) */
     ICO_D179_SW_COMPACT,       /* the index compaction under a K_CMP step's filter */
     ICO_D179_SW_WHY_FAKE,      /* the host test's planted picture fault (ICO_RD_WHY_FAKE) */
+    ICO_D179_SW_DRY_FAKE,      /* the dry run (ICO_DIAG179_DRYLOSS): the backend's loss fake
+                                  mid-replay (rhi__test_lost_fake) */
+    ICO_D179_SW_DRY_HANG,      /* the dry run: a genuine loss, a shader that never ends */
+    ICO_D179_SW_DRY_KILL,      /* the dry run: the process ends itself outright mid-step */
     ICO_D179_SW_COUNT
 };
 

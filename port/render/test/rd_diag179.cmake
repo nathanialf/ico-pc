@@ -285,6 +285,14 @@ elseif(MODE STREQUAL "seq")
   set(dir "${OUT}/run")
   file(MAKE_DIRECTORY "${dir}")
   set(plant "scopes_narrow=loss,cut_skip=kill,occlusion=differ,c_aligned=loss,ab_fastps=noforce")
+  # the dry run (an ICO_DIAG179_DRYLOSS folder): the real loss's two outcomes,
+  # the driver's report (seq) and the hang watch's end (seq_dry)
+  if(DRY AND VALIDATE EQUAL 2)
+    # (no planted kill of cut_skip here: the hang watch's end and dry_kill are
+    # two starts by hand already, and a third would leave fewer than the
+    # starts by hand kept for parts 4 and 5, so parts 1 to 3 would be cut)
+    set(plant "scopes_narrow=loss,occlusion=differ,c_aligned=loss,ab_fastps=noforce,dry_real_loss=bound")
+  endif()
   set(starts 0)
   set(done FALSE)
   set(log "")
@@ -332,10 +340,25 @@ elseif(MODE STREQUAL "seq")
     message(FATAL_ERROR "no results file (${dir})")
   endif()
   file(READ "${dir}/diag179-results.txt" r)
-  foreach(want
+  set(dryWants "")
+  if(NOT (DRY AND VALIDATE EQUAL 2))
+    list(APPEND dryWants
+      "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays")
+  endif()
+  if(DRY)
+    list(APPEND dryWants
+      "\\(dry run\\) the loss recovery:\n"
+      "  dry run: dry_fake_loss: lost the device: lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
+      "  dry run: dry_kill: lost the device: the app ended during it")
+    if(VALIDATE EQUAL 2)
+      list(APPEND dryWants "  dry run: dry_real_loss: lost the device: the app ended during it")
+    else()
+      list(APPEND dryWants "  dry run: dry_real_loss: lost the device: lost the device on picture 1 of 1; the graphics chip began pass #[1-9]")
+    endif()
+  endif()
+  foreach(want ${dryWants}
       "\\(a\\) what loses the device and where:\n"
       "  scopes_narrow \\([^\n]*\\): lost the device in the run without the breadcrumbs \\(the true timing\\): lost the device on picture 1 of 1; no breadcrumb \\(the run without them: the true timing\\)[^\n]*; the run with the breadcrumbs \\(a different timing\\): lost the device on picture 1 of 1; the graphics chip began pass #[1-9]"
-      "  cut_skip \\([^\n]*\\): the app ended during it \\(the device was lost, the graphics chip hung or the app was closed\\): the fixture, the step's replays"
       "  c_aligned \\([^\n]*\\): lost the device"
       "  the answer: the index compaction loses the device with the draws whose smallest drawn index value is a multiple of 4 compacted"
       "\\(b\\) what changes the picture and why:\n  occlusion \\([^\n]*\\): differs on 1 of 1 pictures"

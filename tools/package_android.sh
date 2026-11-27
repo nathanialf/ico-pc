@@ -48,7 +48,8 @@ variant="${ICO_PKG_VARIANT:-}"
 case "$variant" in
 "") vsuf="" ;;
 diag179) vsuf="-diag179" ;;
-*) fail "ICO_PKG_VARIANT=$variant is not a variant this script builds (diag179)" ;;
+diag179-dry) vsuf="-diag179-dry" ;; # the owner's dry run (the loss steps), never the reporter's
+*) fail "ICO_PKG_VARIANT=$variant is not a variant this script builds (diag179, diag179-dry)" ;;
 esac
 log="$root/build-host/pkg-android-$label$vsuf.log"
 wt="$root/build-host/pkg-android-wt"
@@ -121,6 +122,8 @@ rc_flag="$(python3 -I "$wt/tools/check_rc_text.py" --gradle-flag "$label")" ||
 echo "package_android: $rc_flag" >>"$log"
 diag_flag="-PicoDiag179=false"
 diag_expect="absent"
+dry_flag="-PicoDiag179Dry=false"
+dry_expect="absent"
 # the installs over the test build: Android takes an update only with a
 # versionCode at least the installed one's (the commit count, build.gradle),
 # so the test build's commit and count are kept under build-host/ (not
@@ -130,11 +133,15 @@ diag_expect="absent"
 # ICO_DIAG179_DESCENT_OK="<the reason>", said in the log; remove the mark
 # once the reporter is on a release
 diag_mark="$root/build-host/diag179-installed-base.txt"
-if [[ "$variant" == "diag179" ]]; then
+if [[ "$variant" == "diag179" || "$variant" == "diag179-dry" ]]; then
     [[ "$rc_flag" != *=false ]] ||
-        fail "ICO_PKG_VARIANT=diag179 with $label: the test build is an rc's variant (-rc<N>)"
+        fail "ICO_PKG_VARIANT=$variant with $label: the test build is an rc's variant (-rc<N>)"
     diag_flag="-PicoDiag179=true"
     diag_expect="present"
+    if [[ "$variant" == "diag179-dry" ]]; then
+        dry_flag="-PicoDiag179Dry=true"
+        dry_expect="present"
+    fi
 elif [[ -f "$diag_mark" ]]; then
     read -r diag_count diag_commit <"$diag_mark" || true
     if [[ -n "${diag_commit:-}" && -n "${ICO_DIAG179_DESCENT_OK:-}" ]]; then
@@ -148,9 +155,9 @@ elif [[ -f "$diag_mark" ]]; then
         echo "package_android: descends from the test build's $diag_commit (versionCode $count >= $diag_count)" >>"$log"
     fi
 fi
-echo "package_android: $diag_flag" >>"$log"
+echo "package_android: $diag_flag $dry_flag" >>"$log"
 # shellcheck disable=SC2086
-(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" "$diag_flag" ${ICO_GRADLE_ARGS:-})
+(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" "$diag_flag" "$dry_flag" ${ICO_GRADLE_ARGS:-})
 unsigned="$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 [[ -f "$unsigned" ]] || fail "Gradle did not produce app-release-unsigned.apk"
 # a release's APK holds no rc row (libmain.so, classes.dex and the resources,
@@ -158,6 +165,8 @@ unsigned="$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 run python3 -I "$wt/tools/check_rc_text.py" --label "$label" "$unsigned"
 # the test build's marks in its own package alone
 run python3 -I "$wt/tools/check_rc_text.py" --diag "$diag_expect" "$unsigned"
+# the dry run's loss steps in the owner's package alone
+run python3 -I "$wt/tools/check_rc_text.py" --dry "$dry_expect" "$unsigned"
 if [[ "$variant" == "diag179" ]]; then
     mkdir -p "$root/build-host"
     echo "$(git rev-list --count "$commit") $commit" >"$diag_mark"

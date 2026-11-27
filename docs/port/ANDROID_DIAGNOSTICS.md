@@ -1787,6 +1787,22 @@ on a screen with one file to attach. It is never a release.
   and live steps left are skipped. The graphics preparation of every start still to come (one a
   part left: the last start's own, measured, else 4 minutes), the journeys and the why's
   reserve are outside it and counted in the first screen's estimate.
+- **The owner's dry run.** `ICO_PKG_VARIANT=diag179-dry` (Gradle `-PicoDiag179Dry=true`, CMake
+  `ICO_DIAG179_DRYLOSS`, only with `ICO_DIAG179`) builds the same test build with three more
+  risky steps in part 1, after its safe steps: `dry_fake_loss` (the backend's own loss fake,
+  `rhi__test_lost_fake`, at the 4th replay of a baseline step, the breadcrumbs armed: the
+  window's loss handler, the progress mark, the breadcrumbs' words of real passes, the
+  self-restart and the resume), `dry_real_loss` (a genuine loss: `vk_dry.c` dispatches at the
+  next pass's begin a compute shader that loops while a word of its own zero-filled buffer is 0;
+  the GPU's own watchdog, a few seconds in the kernel drivers, resets it and the driver reports
+  the device lost, and where it does not, the game's GPU hang watch, at least 2 s, ends the run
+  through its hang path, so the phone is never held; the line `window: diag179: dry run:
+  dry_real_loss: the loss came ...` says which and whether the breadcrumbs' words were readable
+  after it) and `dry_kill` (the process ends itself, SIGKILL, mid-step: the reopen by hand and
+  the "lost, never run again" mark of a dead process). Each is never run again; the results'
+  `(dry run) the loss recovery:` lines name them. The reporter's package holds none of it
+  (`check_rc_text.py --dry absent`; the dry package `--dry present`), and the dry package writes
+  no install mark.
 - **The sizing.** A step is sized by the samples its answer needs, not by a time budget
   (`diag179_plan.h`, the sizing; the 15 minutes are a ceiling only): on the three frames that
   matter (the boat, the hall of stage 43, the first room) each variant once untimed, the base's

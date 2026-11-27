@@ -1954,6 +1954,36 @@ static void testLiveSecond(void)
     CHECK(d.drift == 0, "a steady rate: no drift");
 }
 
+/* the owner's dry run (ICO_DIAG179_DRYLOSS): its three steps early in G1,
+   risky, never run again after their loss, under their own results heading;
+   none of them in the reporter's build */
+static void testDry(void)
+{
+#if ICO_DIAG179_DRYLOSS
+    static const char *const ids[3] = {"dry_fake_loss", "dry_real_loss", "dry_kill"};
+    static IcoD179Progress p;
+    static char text[CAP];
+    ico_d179_new(&p, BUILD);
+    for (int k = 0; k < 3; k++) {
+        const int i = idx(ids[k]);
+        CHECK(ico_d179_steps(NULL)[i].group == ICO_D179_G1 && ico_d179_steps(NULL)[i].risky &&
+                  i < idx("scopes_narrow"),
+              "%s: G1, risky, before the narrow scopes", ids[k]);
+        CHECK(ico_d179_end(&p, i, ICO_D179_LOST, "lost the device on picture 1 of 1", 0.0, 0) ==
+                      ICO_D179_LOST &&
+                  !p.armed[i] && strstr(p.note[i], "subject itself") == NULL,
+              "%s: lost once, never run again (%s)", ids[k], p.note[i]);
+    }
+    (void)ico_d179_summary(&p, text, sizeof(text));
+    CHECK(strstr(text, "(dry run) the loss recovery:\n  dry run: dry_fake_loss: lost the device: "
+                       "lost the device on picture 1 of 1") != NULL,
+          "the dry run's lines");
+#else
+    CHECK(ico_d179_step_index("dry_fake_loss") < 0 && ico_d179_step_index("dry_kill") < 0,
+          "no dry run in the reporter's build");
+#endif
+}
+
 int main(void)
 {
     testTable();
@@ -1978,6 +2008,7 @@ int main(void)
     testWhyReserve();
     testSizing();
     testLiveSecond();
+    testDry();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);
         return 1;

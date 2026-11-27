@@ -57,6 +57,17 @@ static const IcoD179Step k_steps[] = {
      "a clear left out where it is not seen, the other way"},
     {"cut_last", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_LAST, 1, 0,
      "a pass's last store left out, the other way"},
+#if ICO_DIAG179_DRYLOSS
+    /* the owner's dry-run build alone (package diag179-dry): the loss
+       recovery on a phone that does not lose the device by itself, early in
+       the run; each risky, never run again; the results' "dry run" lines */
+    {"dry_fake_loss", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_DRY_FAKE, 0, 1,
+     "issue 179's dry run: a device loss faked in the middle of a step"},
+    {"dry_real_loss", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_DRY_HANG, 0, 1,
+     "issue 179's dry run: a real device loss (a graphics program that never ends)"},
+    {"dry_kill", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_DRY_KILL, 0, 1,
+     "issue 179's dry run: the app ended outright in the middle of a step"},
+#endif
     /* risky: the form of the first loss on this phone (narrowed barriers
        and the uploads' order with them) */
     {"scopes_narrow", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_SCOPES_NARROW, 1, 1,
@@ -489,6 +500,13 @@ void ico_d179_live_keep(IcoD179Progress *p, const IcoD179LiveRes *r)
 /* ---------------------------------------------------- the compaction */
 
 static int open_state(int s);
+/* the dry run's steps (the owner's build alone) take no breadcrumbs words in
+   their note's tail; 1 for every step in the reporter's build */
+#if ICO_DIAG179_DRYLOSS
+#define D179_NOT_DRY(sw) ((sw) < ICO_D179_SW_DRY_FAKE)
+#else
+#define D179_NOT_DRY(sw) 1
+#endif
 static int g4_open(const IcoD179Progress *p);
 
 int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t firstValue, int list0,
@@ -1358,6 +1376,7 @@ int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, doub
         note = joined;
         state = ICO_D179_LOST;
     } else if (state == ICO_D179_LOST && k_steps[step].risky && !p->armed[step] &&
+               D179_NOT_DRY(k_steps[step].sw) &&
                (k_steps[step].kind == ICO_D179_K_BENCH || k_steps[step].kind == ICO_D179_K_CMP ||
                 (k_steps[step].kind == ICO_D179_K_START && k_steps[step].group == ICO_D179_G4))) {
         const int wantedPass = (k_steps[step].kind == ICO_D179_K_BENCH &&
@@ -2713,6 +2732,17 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
     }
 
     /* (e) */
+#if ICO_DIAG179_DRYLOSS
+    /* the dry run's own lines (the owner's build alone) */
+    put(out, cap, &at, "(dry run) the loss recovery:\n");
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (k_steps[i].sw >= ICO_D179_SW_DRY_FAKE && k_steps[i].sw <= ICO_D179_SW_DRY_KILL &&
+            k_steps[i].kind == ICO_D179_K_BENCH) {
+            put(out, cap, &at, "  dry run: %s: %s: %s\n", k_steps[i].id,
+                ico_d179_state_word(p->state[i]), p->note[i]);
+        }
+    }
+#endif
     put(out, cap, &at, "(e) the vertex against the pixel cost:\n");
     any = 0;
     for (int i = 0; i < p->nLive; i++) {

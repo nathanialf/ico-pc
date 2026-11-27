@@ -71,6 +71,19 @@ if(ICO_DIAG179)
     endif()
     add_compile_definitions(ICO_DIAG179=1)
 endif()
+# ICO_DIAG179_DRYLOSS: the owner's dry-run variant of the test build
+# (ICO_PKG_VARIANT=diag179-dry, Gradle -PicoDiag179Dry=true): three more
+# steps that lose the device on purpose (a faked loss, a real one from a
+# graphics program that never ends, the process ended outright), so the
+# loss recovery is seen on a phone that loses nothing by itself. Only with
+# ICO_DIAG179; never in the reporter's package (tools/check_rc_text.py --dry)
+option(ICO_DIAG179_DRYLOSS "Add the dry run's loss steps to issue 179's test build (the owner's package only)" OFF)
+if(ICO_DIAG179_DRYLOSS)
+    if(NOT ICO_DIAG179)
+        message(FATAL_ERROR "ICO_DIAG179_DRYLOSS=ON needs ICO_DIAG179=ON")
+    endif()
+    add_compile_definitions(ICO_DIAG179_DRYLOSS=1)
+endif()
 # ICO_STATE_FIXED_IMAGE: the program loads at the address it was linked at
 # (no address randomisation for the image itself), so a save state's code
 # and data pointers are the same in the next process and a load restores

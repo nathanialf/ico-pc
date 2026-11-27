@@ -8,6 +8,7 @@
 
 #if ICO_DIAG179
 #include <SDL3/SDL.h>
+#include <signal.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,8 @@
 #include "diag179_plan.h"
 #include "diag_host.h"
 #include "dump_zip.h"
-#include "font.h" /* port/ui: the screens' words */
+#include "font.h"     /* port/ui: the screens' words */
+#include "gpu_hang.h" /* ICO_GPU_HANG_MIN_S: the hang watch's least limit */
 #include "host_config.h"
 #include "host_fs.h"
 #include "rd.h"
@@ -197,6 +199,9 @@ static void crumb_words(char *out, size_t cap);
 #define D179_RESTART_AFTER_MS 3000.0
 #define D179_RESTART_WAIT_MS 10000u
 static int s_restartTried;
+#if ICO_DIAG179_DRYLOSS
+static double s_dryHangMs; /* the dry run's hang armed at */
+#endif
 static void share_zip(void);
 
 /* The app started again by itself (host_android.h ico_android_diag_restart),
@@ -263,6 +268,20 @@ void window_diag179_device_lost(void)
     /* the step in flight (a journey, a part's start, a live configuration,
        or a step the bench did not see end) is the loss's */
     const int step = s_p.inflight;
+#if ICO_DIAG179_DRYLOSS
+    if (step >= 0 && step < s_p.nSteps && ico_d179_steps(NULL)[step].sw == ICO_D179_SW_DRY_HANG) {
+        uint64_t began = 0, ended = 0;
+        const int read = rhi_vk_crumb_read(&began, &ended);
+        fprintf(stderr,
+                "window: diag179: dry run: dry_real_loss: the loss came %.1f s after the arm, %s; "
+                "the breadcrumbs' words %s began #%llu ended #%llu; the shader %s\n",
+                (now_ms() - s_dryHangMs) / 1000.0,
+                rhi_device_lost() ? "reported by the driver (the device lost)"
+                                  : "ended by the game's hang watch (the driver did not report it)",
+                read == 0 ? "readable after it:" : "not readable:", (unsigned long long)began,
+                (unsigned long long)ended, rhi_vk_dry_hang_fired() ? "recorded" : "never recorded");
+    }
+#endif
     if (step >= 0 && step < s_p.nSteps && s_p.state[step] == ICO_D179_RUNNING) {
         char note[ICO_D179_NOTE * 3], cw[ICO_D179_NOTE * 2];
         crumb_words(cw, sizeof(cw));
@@ -891,7 +910,15 @@ static void run_bench_step(int step)
             return;
         }
     }
-    if (rd_bench_one_set(cmp ? ICO_D179_SW_COMPACT : st->sw, st->exact, st->words) != 0) {
+#if ICO_DIAG179_DRYLOSS
+    const int dry = st->sw >= ICO_D179_SW_DRY_FAKE && st->sw <= ICO_D179_SW_DRY_KILL ? st->sw : 0;
+#else
+    const int dry = 0;
+#endif
+    if (rd_bench_one_set(dry   ? ICO_D179_SW_NONE
+                         : cmp ? ICO_D179_SW_COMPACT
+                               : st->sw,
+                         st->exact, st->words) != 0) {
         ico_d179_end(&s_p, step, ICO_D179_NA, "not run: this build has no such switch", 0.0, 0);
         save();
         return;
@@ -939,7 +966,7 @@ static void run_bench_step(int step)
     s_inBench = 1;
     /* the breadcrumbs in a risky step's run with them alone (its first run
        without them: their barriers would hide a race; diag179_plan.h) */
-    const int armedRun = st->risky && s_p.armed[step]; /* a bench or compaction step */
+    const int armedRun = (st->risky && s_p.armed[step]) || dry; /* the dry run's: armed */
     const int crumbs = armedRun ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
     s_nPend = 0;
@@ -954,6 +981,26 @@ static void run_bench_step(int step)
     const double whyLeft = ico_d179_why_left_ms(&s_p);
     rd_bench_d179_why_cap(whyLeft > 0.0 ? whyLeft : 1.0);
     (void)rd_bench_d179_why_spent();
+#if ICO_DIAG179_DRYLOSS
+    if (dry == ICO_D179_SW_DRY_FAKE) {
+        rd_bench_d179_dry_fake(4); /* the 4th replay: real passes before it */
+        fprintf(stderr, "window: diag179: dry run: dry_fake_loss: the loss fake fires at the "
+                        "4th replay\n");
+    } else if (dry == ICO_D179_SW_DRY_HANG) {
+        const int armedHang = rhi_vk_dry_hang_arm();
+        s_dryHangMs = now_ms();
+        fprintf(stderr,
+                "window: diag179: dry run: dry_real_loss: the graphics program that never ends "
+                "%s; the GPU's watchdog or the game's hang watch (%.0f s at least) ends it\n",
+                armedHang > 0 ? "armed for the next pass" : "not offered here",
+                (double)ICO_GPU_HANG_MIN_S);
+    } else if (dry == ICO_D179_SW_DRY_KILL) {
+        fprintf(stderr, "window: diag179: dry run: dry_kill: the process ends itself now, no "
+                        "handler (the next start finds the step running)\n");
+        ico_host_log_flush();
+        (void)raise(SIGKILL);
+    }
+#endif
     s_runKept = timedK;
     s_runN = nt;
     s_picOnly = 0;
@@ -1119,6 +1166,12 @@ static void run_bench_step(int step)
                  whyLeft / 1000.0,
                  whyMs + 1000.0 >= whyLeft ? " (the reserve spent: the why cut short)" : "");
     }
+#if ICO_DIAG179_DRYLOSS
+    if (dry) {
+        fprintf(stderr, "window: diag179: dry run: %s: the bench ended %s: %s\n", st->id,
+                ico_d179_state_word(state), note);
+    }
+#endif
     const int kept = ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
             ico_d179_state_word(kept), s_p.note[step], ms / 1000.0);

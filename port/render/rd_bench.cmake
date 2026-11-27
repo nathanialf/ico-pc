@@ -144,10 +144,18 @@ endif()
 # live toggles under the render and submit threads, and the whole run over
 # simulated process starts with planted faults.  No device: SKIP.
 if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET diag179_seq_env_test)
-    foreach(_d179 forces crumbs crumbs_sync live seq)
+    set(_d179_modes forces crumbs crumbs_sync live seq)
+    if(ICO_DIAG179_DRYLOSS)
+        list(APPEND _d179_modes seq_dry) # the real loss's other outcome (the hang watch's end)
+    endif()
+    foreach(_d179 IN LISTS _d179_modes)
         set(_d179_mode ${_d179})
         set(_d179_val 0)
         set(_d179_env "")
+        if(_d179 STREQUAL "seq_dry")
+            set(_d179_mode seq)
+            set(_d179_val 2)
+        endif()
         if(_d179 STREQUAL "crumbs_sync")
             set(_d179_mode crumbs)
             set(_d179_val 1)
@@ -162,6 +170,7 @@ if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET 
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_diag179_${_d179}"
                          -DMODE=${_d179_mode} -DVALIDATE=${_d179_val}
+                         -DDRY=$<BOOL:${ICO_DIAG179_DRYLOSS}>
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_diag179.cmake")
         set_tests_properties(rd_diag179_${_d179} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                                                              TIMEOUT 7200)

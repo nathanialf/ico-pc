@@ -128,6 +128,11 @@ int rd_bench_d179_refused(int d179sw, char *out, size_t cap);
    switch (nothing written) */
 int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap);
 void rd_bench_d179_why_cap(double ms);
+#if ICO_DIAG179_DRYLOSS
+/* the dry run (the owner's build alone): the backend's loss fake fires at
+   the bench's atPoll-th replay of the next run (0: none) */
+void rd_bench_d179_dry_fake(int atPoll);
+#endif
 double rd_bench_d179_why_spent(void);
 /* the subject's run line now (its draws through it, its refusals), "" for
    a switch that is no judge's subject: the step's evidence */

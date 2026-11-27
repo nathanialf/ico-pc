@@ -75,6 +75,11 @@ def icoDiag179 = (project.findProperty('icoDiag179') ?: 'false').toString() == '
 if (icoDiag179 && !icoRcTools) {
     throw new GradleException("android: -PicoDiag179=true needs -PicoRcTools=true (an rc's variant)")
 }
+// the owner's dry-run variant of it (the loss steps): with icoDiag179 alone
+def icoDiag179Dry = (project.findProperty('icoDiag179Dry') ?: 'false').toString() == 'true'
+if (icoDiag179Dry && !icoDiag179) {
+    throw new GradleException("android: -PicoDiag179Dry=true needs -PicoDiag179=true")
+}
 
 // assets/VERSION.txt and assets/NOTICES.txt
 abstract class IcoAssetsTask extends DefaultTask {
@@ -165,6 +170,7 @@ android {
                         "-DICO_VERSION_LABEL=${icoNativeLabel}",
                         "-DICO_RC_TOOLS=${icoRcTools ? 'ON' : 'OFF'}",
                         "-DICO_DIAG179=${icoDiag179 ? 'ON' : 'OFF'}",
+                        "-DICO_DIAG179_DRYLOSS=${icoDiag179Dry ? 'ON' : 'OFF'}",
                         '-DICO_RHI_D3D12=OFF',
                         '-DICO_SHADERS_DXIL=OFF',
                         "-DCMAKE_JOB_POOLS=compile=${nativeJobs};link=1",
