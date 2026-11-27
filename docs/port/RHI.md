@@ -303,8 +303,10 @@ compute-stage line ([RENDER_PERF.md](RENDER_PERF.md#the-split-lines)). The
 loss ladder (`ICO_LOSS_ROW` from `port/platform/diag_host.c`, the line `ico_pc: loss ladder:
 ...`; never written to the settings): on a desktop a start after a lost one runs the wide scopes,
 after two lost starts in a row the single wait too; on a phone, whose scopes and wait are those
-already, a start after one or more lost starts draws without the VU pre-pass
-(`RhiTileRule.noPrepass`, `RhiLimits.vuPrepassLoss`, what the Adreno 740's device-table row does;
+already, a start after one lost start keeps the VU pre-pass with every other attempt off
+(`RhiTileRule.prepassKept`; each attempt reads `ICO_LOSS_ROW` itself, the index compaction in
+`rd_vu_compact.c` `lossRowOff`), and one after `RHI_TILE_PREPASS_ROW` (2) or more lost starts in a
+row draws without the VU pre-pass too (`RhiTileRule.noPrepass`, `RhiLimits.vuPrepassLoss`, what the Adreno 740's device-table row does;
 the renderer's `rd: VU pre-pass: off by the loss ladder (...)`; `[dev] vu_prepass = true` written
 in the file passes it, as it passes the table). Direct3D 11, Direct3D 12 and OpenGL (ES) change
 nothing. The start-up loss bisect replays under the lost start's row (one less than this start's;
@@ -313,7 +315,8 @@ nothing. The start-up loss bisect replays under the lost start's row (one less t
     rhi_vk: barriers: wide (a tile-based phone GPU, Arm, vendor 0x13B5): every buffer barrier waits for ...
     rhi_vk: submission wait: single (a tile-based phone GPU, Arm, vendor 0x13B5): one wait without a time limit for a frame slot, ... (a stalled replay's start is placed from its wait's end, not on the CPU's clock)
     rhi_vk: timestamps: 48 valid bits, ...; calibrated with the CPU's clock: off (the single submission wait: single (tile-based phone)) ...
-    rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Arm, vendor 0x13B5; the previous start lost the graphics device; nothing written to the settings): ...
+    rhi_vk: VU pre-pass: kept on a tile-based phone GPU after a lost start (Arm, vendor 0x13B5; the loss ladder takes every other attempt off this start and the pre-pass only after 2 starts in a row lost the device; nothing written to the settings)
+    rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Arm, vendor 0x13B5; 2 starts in a row lost the graphics device; nothing written to the settings): ...
 
 (the last only after a lost start; on a desktop after a lost start: `wide (the previous start lost
 the graphics device: this start only, nothing written to the settings)`; on Imagination's phone

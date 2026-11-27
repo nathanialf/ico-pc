@@ -11,8 +11,9 @@
  *     second gives the single wait), two or more the single wait too; the
  *     reasons say nothing is written to the settings; never the pre-pass
  *     rung there;
- *   - on a phone one or more lost starts turn the VU pre-pass off for the
- *     start (noPrepass, its reason the loss's words);
+ *   - on a phone one lost start keeps the VU pre-pass (prepassKept: every
+ *     other attempt is off by its own ICO_LOSS_ROW test), two or more turn
+ *     it off for the start (noPrepass, its reason the loss's words);
  *   - the tests' override ICO_VK_FAKE_SCOPES (wide, narrow) picks the scopes
  *     alone on any device, the wait still the device's; another value is
  *     not an override;
@@ -82,7 +83,8 @@ static void testNarrowRow(void)
     for (uint32_t row = 1; row <= 2; row++) {
         const RhiTileRule lost = ruleOf(NULL, true, true, pvr, row);
         const RhiTileRule other = ruleOf(NULL, true, false, pvr, row);
-        CHECK(lost.wide && !lost.polled && lost.noPrepass,
+        CHECK(lost.wide && !lost.polled && lost.noPrepass == (row >= RHI_TILE_PREPASS_ROW) &&
+                  lost.prepassKept == (row < RHI_TILE_PREPASS_ROW),
               "PowerVR row after %u lost: wide %d polled %d no pre-pass %d", (unsigned)row,
               (int)lost.wide, (int)lost.polled, (int)lost.noPrepass);
         CHECK(lost.wide == other.wide && lost.polled == other.polled &&
@@ -108,8 +110,8 @@ static void testNarrowRow(void)
     r = ruleOf("wide", true, true, pvr, 0);
     CHECK(r.wide && strcmp(r.wideTag, "wide (faked)") == 0, "wide faked over the row: %s",
           r.wideTag);
-    r = ruleOf("narrow", true, true, pvr, 1);
-    CHECK(!r.wide && r.noPrepass, "narrow faked over the row after a loss");
+    r = ruleOf("narrow", true, true, pvr, 2);
+    CHECK(!r.wide && r.noPrepass, "narrow faked over the row after two losses");
 
     /* off a phone the row is not read: a desktop's rule */
     r = ruleOf(NULL, false, true, pvr, 0);
@@ -178,15 +180,19 @@ int main(void)
     CHECK(r.wide && !r.polled && !r.noPrepass, "nine lost starts");
     /* ... and on a phone (already both): the scope's reason names the
        loss, and the phones' rung turns the pre-pass off for the start */
+    /* one lost start keeps the pre-pass (every other attempt off by its own
+       ICO_LOSS_ROW test): issue 179's v0.11.16 start, the index compaction
+       on and the loss in the discard-free twins' self-test replay 28, is
+       followed by a start with the pre-pass on */
     r = rule(NULL, true, 1);
-    CHECK(r.wide && !r.polled && r.noPrepass, "a phone after a lost start");
+    CHECK(r.wide && !r.polled && !r.noPrepass && r.prepassKept && r.prepassWhy[0] == '\0',
+          "a phone after a lost start keeps the pre-pass: no pre-pass %d kept %d", (int)r.noPrepass,
+          (int)r.prepassKept);
     CHECK(strcmp(r.wideWhy, "wide (a tile-based phone GPU, Arm, vendor 0x13B5; the previous start "
                             "lost the graphics device)") == 0,
           "a phone after a lost start, reason: %s", r.wideWhy);
-    CHECK(strcmp(r.prepassWhy, "the previous start lost the graphics device") == 0,
-          "a phone after a lost start, the pre-pass reason: %s", r.prepassWhy);
     r = rule(NULL, true, 2);
-    CHECK(r.wide && !r.polled && r.noPrepass &&
+    CHECK(r.wide && !r.polled && r.noPrepass && !r.prepassKept &&
               strcmp(r.prepassWhy, "2 starts in a row lost the graphics device") == 0,
           "a phone after two lost starts: the pre-pass reason: %s", r.prepassWhy);
 

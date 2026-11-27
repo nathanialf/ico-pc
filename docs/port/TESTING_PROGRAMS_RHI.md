@@ -346,7 +346,7 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   single wait on a phone, the narrow scopes and the polled wait elsewhere, the reasons and the
   summary's tags word for word; the loss ladder on a desktop (one lost start: the wide scopes, the
   wait still polled and its reason saying a second gives the single wait; two and nine: both, never
-  the pre-pass rung) and on a phone (one or more: the VU pre-pass off, its reason the loss's words),
+  the pre-pass rung) and on a phone (one: the VU pre-pass kept, `prepassKept`; two or more: the VU pre-pass off, its reason the loss's words),
   the reasons saying this start only and nothing written; the tests' `ICO_VK_FAKE_SCOPES` (`wide`, `narrow`)
   picking the scopes alone on any device, another value or an empty one no override; the device
   table's `NARROW_SCOPES` on a phone (Imagination's: the narrow scopes with the single wait and

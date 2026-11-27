@@ -1622,6 +1622,11 @@ static void vkr_tile_rule_apply(void)
         VKR_LOG("VU pre-pass: off for this start on a tile-based phone GPU (%s; %s; nothing "
                 "written to the settings): the renderer's VU pre-pass line says so",
                 device, g_vkr.tile.prepassWhy);
+    } else if (g_vkr.tile.prepassKept) {
+        VKR_LOG("VU pre-pass: kept on a tile-based phone GPU after a lost start (%s; the loss "
+                "ladder takes every other attempt off this start and the pre-pass only after "
+                "%u starts in a row lost the device; nothing written to the settings)",
+                device, (unsigned)RHI_TILE_PREPASS_ROW);
     }
 }
 

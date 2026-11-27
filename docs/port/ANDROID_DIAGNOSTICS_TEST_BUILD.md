@@ -74,7 +74,7 @@ on a screen with one file to attach. It is never a release.
   the deepest bisection lost and survived (within the 32).
 - **The parts.** The steps run in start groups, each a process start with its own start-time
   settings (`diag179_plan.h`): the first is the safe base, the configuration of the start that
-  ran with every attempt off after a lost one (the loss ladder's first row: no vertex pre-pass,
+  ran with every attempt off after a lost one (the loss ladder's second row, `ICO_LOSS_ROW=2`, whose first now keeps the pre-pass: no vertex pre-pass,
   no zero-area cull, twins, fast pixel build or one-pass blend, no index compaction, no in-play
   judge; robust access on). Between parts the screen asks the player to open the app again (an
   Android app cannot start itself again from the background); it asks at most 8 times in all.
