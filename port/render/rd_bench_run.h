@@ -65,19 +65,38 @@ uint32_t rd_bench_cmp_most(char names[][24], int max, int *n);
 int rd_bench_cmp_state(void);
 /* the host test's count: the planned draws of the last whole replay under
    the gate (first index value, list 0, place in the list buffer; at most
-   max) and how many it compacted; the count.  The gate open now (1) */
+   max), how many it compacted and the place that replay was halved at
+   (the early and late draws); the count.  The gate open now (1) */
 uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
-                           uint32_t *takes);
+                           uint32_t *takes, uint32_t *half);
 int rd_bench_cmp_gate(void);
 /* the live phase (port/render/rd_submit_thread.c): one picture on the GPU at
    a time on (1, where the start could have it), off (0: the order before it),
    the start's own again (-1), the render and submit threads drained first;
    the order in force (1 one at a time, 0 not), -1 no submit thread */
 int rd_bench_live_one(int mode);
+
 /* a frame's numbers as the test build keeps them (step and frame its
    places in the run, frame < 0 not kept) and the breadcrumbs' words after a
    loss ("the graphics chip began pass #N (<its pass ring entry>) and
    finished pass #M (...) last"), shared by the window and the host test */
+/* Whether a step's switch took effect (the window and the host test): the
+   switch's own state read before every replay the bench posts, from
+   rd_bench_d179_watch (before the run) to rd_bench_d179_watched (after it):
+   the replays seen, those with the switch in force, and for the in-play
+   judge's subjects the replays the forced subject changed something in */
+typedef struct RdBenchD179Watch {
+    int polls, inForce;
+    uint32_t used;
+    int observable; /* 0: a switch with no state to read (its effect not observed) */
+} RdBenchD179Watch;
+
+void rd_bench_d179_watch(int d179sw);
+void rd_bench_d179_watched(RdBenchD179Watch *out);
+/* 1 when it took effect: in force at some replay, a judge's subject that
+   changed something, a compaction that compacted (takes > 0); 0 when not;
+   -1 when the switch has no state to read */
+int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes);
 struct IcoD179Res;
 struct RdBenchFrameSum;
 void rd_bench_d179_res(const struct RdBenchFrameSum *fs, int step, int frame,

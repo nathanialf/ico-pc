@@ -673,6 +673,7 @@ static struct {
     uint32_t fv[2][RD_D179_CALLS], place[2][RD_D179_CALLS];
     uint8_t l0[2][RD_D179_CALLS];
     uint32_t nCalls[2], lastTakes;
+    uint32_t half[2]; /* the half place each of the two replays was cut at */
 } s_d179;
 
 void rd_bench_cmp_filter(const IcoD179CmpFilter *f)
@@ -711,8 +712,11 @@ uint32_t rd_bench_cmp_most(char names[][24], int max, int *n)
 }
 
 uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
-                           uint32_t *takes)
+                           uint32_t *takes, uint32_t *half)
 {
+    if (half) {
+        *half = s_d179.half[1];
+    }
     const uint32_t n = s_d179.nCalls[1] < max ? s_d179.nCalls[1] : max;
     for (uint32_t i = 0; i < n; i++) {
         fv[i] = s_d179.fv[1][i];
@@ -858,7 +862,6 @@ RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise)
 {
     uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
     m = m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu); /* never the restart value */
-    rd_vu_cmp_plan_reset(&s_cmp.plan, cap, m, raise);
 #if ICO_DIAG179
     if (s_d179.gate && s_d179.nCalls[0] > 0) {
         /* the replay before whole: kept for the host test's count */
@@ -867,11 +870,18 @@ RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise)
         memcpy(s_d179.l0[1], s_d179.l0[0], sizeof(s_d179.l0[0]));
         s_d179.nCalls[1] = s_d179.nCalls[0];
         s_d179.lastTakes = s_d179.st.takes;
+        s_d179.half[1] = s_d179.half[0];
     }
+    /* the half of the replay before's lists (the same frame's replays plan
+       alike): the early and late draws' line */
+    const uint32_t half = s_d179.gate && s_d179.nCalls[0] > 0 ? s_cmp.plan.used / 2u : 0u;
     s_d179.nCalls[0] = 0;
     memset(&s_d179.st, 0, sizeof(s_d179.st)); /* the filter counts a replay's draws */
+    s_d179.st.half = half;
+    s_d179.half[0] = half;
     s_d179.nCur = 0;
 #endif
+    rd_vu_cmp_plan_reset(&s_cmp.plan, cap, m, raise);
     if ((s_cmp.far && rd__vu_prepass_selftest_running()) || s_cmp.ownRun) {
         /* the self-test's lists from the plane's middle (a whole texel):
            the draws' first index there, as a busy picture's last lists

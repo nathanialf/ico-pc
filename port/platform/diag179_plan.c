@@ -478,10 +478,10 @@ int ico_d179_cmp_take(const IcoD179CmpFilter *f, IcoD179CmpState *s, uint32_t fi
         ok = list0 == 0;
         break;
     case ICO_D179_CMP_LOW:
-        ok = place < ICO_D179_CMP_PLACE;
+        ok = s->half == 0u || place < s->half;
         break;
     case ICO_D179_CMP_HIGH:
-        ok = place >= ICO_D179_CMP_PLACE;
+        ok = s->half != 0u && place >= s->half;
         break;
     case ICO_D179_CMP_ALL:
         ok = 1;
@@ -515,9 +515,9 @@ const char *ico_d179_cmp_words(int kind)
     case ICO_D179_CMP_OTHER:
         return "the other lists' draws";
     case ICO_D179_CMP_LOW:
-        return "the draws placed in the first 4 Mi values of the list buffer";
+        return "the draws placed in the first half of the picture's lists";
     case ICO_D179_CMP_HIGH:
-        return "the draws placed past the first 4 Mi values of the list buffer";
+        return "the draws placed in the second half of the picture's lists";
     case ICO_D179_CMP_ALL:
         return "every draw";
     default:
@@ -732,8 +732,13 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     }
     for (int i = 0; i < p->nFrames; i++) {
         const IcoD179Frame *f = &p->frame[i];
+        char file[48];
+        snprintf(file, sizeof(file), "%s", f->file[0] ? f->file : "-");
+        for (char *c = file; *c; c++) {
+            *c = *c == ' ' || *c == '|' || *c == '\n' ? '_' : *c; /* one word in the file */
+        }
         put(out, cap, &at, "frame %d %d %u %llu %s", f->stage, f->kind, (unsigned)f->number,
-            (unsigned long long)f->bytes, f->file[0] ? f->file : "-");
+            (unsigned long long)f->bytes, file);
         for (int g = 0; g < ICO_D179_GROUPS; g++) {
             put(out, cap, &at, " %016llx %.3f", (unsigned long long)f->baseHash[g],
                 (double)f->baseMs[g]);
@@ -1630,8 +1635,8 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
         "every round the same way):\n");
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
         if ((k_steps[i].kind != ICO_D179_K_BENCH && k_steps[i].kind != ICO_D179_K_CMP) ||
-            k_steps[i].sw == ICO_D179_SW_NONE) {
-            continue;
+            k_steps[i].sw == ICO_D179_SW_NONE || p->state[i] != ICO_D179_DONE) {
+            continue; /* a step that did not take effect has no numbers here */
         }
         const int n = res_of(p, i, r, ICO_D179_FRAMES * 2);
         if (n == 0) {

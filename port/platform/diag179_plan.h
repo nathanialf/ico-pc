@@ -106,13 +106,13 @@ enum {
     ICO_D179_CMP_UNALIGNED, /* every draw whose first value is not */
     ICO_D179_CMP_LIST0,     /* list 0's draws */
     ICO_D179_CMP_OTHER,     /* the other lists' draws */
-    ICO_D179_CMP_LOW,       /* the draws placed below ICO_D179_CMP_PLACE values in the plane */
+    ICO_D179_CMP_LOW,       /* the draws placed in the first half of the replay's lists (the
+                               replay before's total, IcoD179CmpState.half) */
     ICO_D179_CMP_HIGH,      /* the draws placed from there on */
     ICO_D179_CMP_ALL,       /* every draw (as the release that lost the device) */
     ICO_D179_CMP_KINDS
 };
 
-#define ICO_D179_CMP_PLACE (4u << 20)
 #define ICO_D179_CMP_HALVES 6 /* the halving's sub-steps at most */
 
 /* a filter: its kind and the range of ordinals (among the replay's draws
@@ -126,6 +126,8 @@ typedef struct IcoD179CmpFilter {
 typedef struct IcoD179CmpState {
     uint32_t ordinal; /* the draws of the filter's kind so far */
     uint32_t takes;   /* of them compacted */
+    uint32_t half;    /* the place halving the replay's lists (half the replay before's
+                         values; 0 not known: every draw early) */
 } IcoD179CmpState;
 
 /* 1 when the replay's next planned draw (its first index value, list 0 or

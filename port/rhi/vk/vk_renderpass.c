@@ -446,7 +446,7 @@ static void vkr_pass_crumb(const VkrPassDesc *d)
 
 bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d)
 {
-    vkr_pass_crumb(d);
+    vkr_pass_crumb((VKR_D179_CRUMB(c, 0), d));
     if (g_vkr.legacyPasses) {
         for (uint32_t i = 0; i < d->colorCount; i++) {
             if (d->color[i].resolveView) {
@@ -553,5 +553,5 @@ void vkr_pass_end(VkrCmdList *c)
     } else {
         g_vkr.cmdEndRendering(c->cb);
     }
-    rhi_pass_crumb_phase(RHI_PASS_CRUMB_ENDED);
+    rhi_pass_crumb_phase((VKR_D179_CRUMB(c, 1), RHI_PASS_CRUMB_ENDED));
 }

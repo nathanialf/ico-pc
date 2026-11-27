@@ -46,51 +46,18 @@
 
 /* -------------------------------------------------- the state's proof */
 
-typedef struct Seen {
-    int sw;             /* the step's ICO_D179_SW_* */
-    int polls, inForce; /* replays seen, of them with the switch in force */
-    int wide0, cut0[RD_CUT_COUNT];
-} Seen;
-
-static Seen s_seen;
 static const char *s_plant; /* the planted fault for the step running ("loss", ...) */
-static int s_planted;
-
-/* the switch's own state now, against the state before the step */
-static int inForce(const Seen *s)
-{
-    switch (s->sw) {
-    case ICO_D179_SW_SCOPES_NARROW:
-        return s->wide0 && !rhi_limits()->wideBarriers;
-    case ICO_D179_SW_CUT_CARRY:
-        return rd__pass_cut_on(RD_CUT_CARRY) != s->cut0[RD_CUT_CARRY];
-    case ICO_D179_SW_CUT_SKIP:
-        return rd__pass_cut_on(RD_CUT_SKIP) != s->cut0[RD_CUT_SKIP];
-    case ICO_D179_SW_CUT_LAST:
-        return rd__pass_cut_on(RD_CUT_LAST) != s->cut0[RD_CUT_LAST];
-    case ICO_D179_SW_AB_ZERO:
-        return rd__ab_bench_forced() == RD_AB_ZERO;
-    case ICO_D179_SW_AB_NODISCARD:
-        return rd__ab_bench_forced() == RD_AB_NODISCARD;
-    case ICO_D179_SW_AB_FASTPS:
-        return rd__ab_bench_forced() == RD_AB_FASTPS;
-    case ICO_D179_SW_AB_ND_CAMERA:
-        return rd__ab_bench_forced() == RD_AB_ND_CAMERA;
-    case ICO_D179_SW_AB_ONEPASS:
-        return rd__ab_bench_forced() == RD_AB_ONEPASS;
-    case ICO_D179_SW_COMPACT:
-        return rd_bench_cmp_gate();
-    default:
-        return 0;
-    }
-}
+static int s_planted, s_polls;
 
 static int poll(void *user)
 {
     (void)user;
-    s_seen.polls++;
-    s_seen.inForce += inForce(&s_seen);
-    if (s_plant && strcmp(s_plant, "loss") == 0 && !s_planted && s_seen.polls >= 4) {
+    s_polls++;
+    if (s_plant && strcmp(s_plant, "noforce") == 0) {
+        /* the planted force that does not take: undone before every replay */
+        rd__ab_bench_force(-1);
+    }
+    if (s_plant && strcmp(s_plant, "loss") == 0 && !s_planted && s_polls >= 4) {
         s_planted = 1;
         printf("diag179 tool: the planted loss: the device taken as lost (rhi__test_lost_fake)\n");
         rhi__test_lost_fake(true);
@@ -116,6 +83,8 @@ typedef struct Sum {
 
 static Sum s_sum;
 static int s_sumStep = -1;
+static RdBenchD179Watch s_watched; /* the last step's switch, as read between its replays */
+static uint32_t s_takes;           /* the last compaction step's draws compacted a replay */
 
 static void summary(void *user, const RdBenchFrameSum *fs)
 {
@@ -136,7 +105,7 @@ static void summary(void *user, const RdBenchFrameSum *fs)
    ico_d179_cmp_take's code): the draws of the kind, and those the filter
    takes */
 static uint32_t expected(const IcoD179CmpFilter *f, const uint32_t *fv, const uint8_t *l0,
-                         const uint32_t *place, uint32_t n, uint32_t *ofKind)
+                         const uint32_t *place, uint32_t half, uint32_t n, uint32_t *ofKind)
 {
     uint32_t kind = 0;
     for (uint32_t i = 0; i < n; i++) {
@@ -156,10 +125,10 @@ static uint32_t expected(const IcoD179CmpFilter *f, const uint32_t *fv, const ui
             is = l0[i] == 0;
             break;
         case ICO_D179_CMP_LOW:
-            is = place[i] < ICO_D179_CMP_PLACE;
+            is = half == 0u || place[i] < half;
             break;
         case ICO_D179_CMP_HIGH:
-            is = place[i] >= ICO_D179_CMP_PLACE;
+            is = half != 0u && place[i] >= half;
             break;
         default:
             is = 1;
@@ -183,16 +152,12 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
 {
     const IcoD179Step *st = &ico_d179_steps(NULL)[step];
     const int cmp = st->kind == ICO_D179_K_CMP;
-    memset(&s_seen, 0, sizeof(s_seen));
-    s_seen.sw = cmp ? ICO_D179_SW_COMPACT : differ ? ICO_D179_SW_WHY_FAKE : st->sw;
-    s_seen.wide0 = rhi_limits()->wideBarriers;
-    for (int w = 0; w < RD_CUT_COUNT; w++) {
-        s_seen.cut0[w] = rd__pass_cut_on(w);
-    }
+    const int sw = cmp ? ICO_D179_SW_COMPACT : differ ? ICO_D179_SW_WHY_FAKE : st->sw;
+    s_polls = 0;
     if (cmp) {
         rd_bench_cmp_filter(flt);
     }
-    if (rd_bench_one_set(s_seen.sw, st->exact || differ, st->words) != 0) {
+    if (rd_bench_one_set(sw, st->exact || differ, st->words) != 0) {
         printf("diag179 tool: step %s: this build has no such switch\n", st->id);
         return RD_BENCH_FAILED;
     }
@@ -214,27 +179,29 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
     memset(&s_sum, 0, sizeof(s_sum));
     s_sumStep = step;
     rd_bench_run_summary_set(summary, NULL);
-    const uint32_t used0 = rd__ab_bench_used();
+    rd_bench_d179_watch(sw);
     const int stop = rd_bench_run_frame(b, 1, 1, ICO_D179_KIND_OTHER, &cfg, &cb, &out);
     rd_bench_run_summary_set(NULL, NULL);
+    rd_bench_d179_watched(&s_watched);
     printf("diag179 tool: step %s: %s; variants %d (%s), pictures compared %d, differing %d, "
            "the base %.2f ms, with it %.2f ms; the switch in force at %d of %d replays\n",
            st->id, rd_bench_stop_words(stop), s_sum.variants,
            s_sum.variants > 1 ? "the switch applies here" : "the switch does not apply here",
-           s_sum.compared, s_sum.differing, s_sum.baseMs, s_sum.varMs, s_seen.inForce,
-           s_seen.polls);
+           s_sum.compared, s_sum.differing, s_sum.baseMs, s_sum.varMs, s_watched.inForce,
+           s_watched.polls);
     if (st->sw >= ICO_D179_SW_AB_ZERO && st->sw <= ICO_D179_SW_AB_ONEPASS && !cmp) {
         printf("diag179 tool: step %s: the subject changed something in %u replays\n", st->id,
-               (unsigned)(rd__ab_bench_used() - used0));
+               (unsigned)s_watched.used);
     }
     if (cmp) {
         static uint32_t fv[4096], place[4096];
         static uint8_t l0[4096];
-        uint32_t takes = 0, ofKind = 0;
+        uint32_t takes = 0, ofKind = 0, half = 0;
         char names[8][24];
         int nn = 0;
-        const uint32_t n = rd_bench_cmp_last(fv, l0, place, 4096, &takes);
-        const uint32_t want = expected(flt, fv, l0, place, n, &ofKind);
+        const uint32_t n = rd_bench_cmp_last(fv, l0, place, 4096, &takes, &half);
+        const uint32_t want = expected(flt, fv, l0, place, half, n, &ofKind);
+        s_takes = takes;
         const uint32_t most = rd_bench_cmp_most(names, 8, &nn);
         printf("diag179 tool: compaction %s [%u, %u): planned %u, of the kind %u, compacted %u "
                "(the most in a replay %u), expected %u: %s\n",
@@ -369,13 +336,13 @@ static int toolCrumbs(const RdFrame *f)
     uint64_t lastPass = 0;
     for (uint32_t i = 0; i < rd_passring_count(); i++) {
         const RdPassRec *e = rd_passring_get(i);
-        if (e && e->kind == RD_PASSK_PASS) {
-            lastPass = e->seq;
+        if (e && (e->kind == RD_PASSK_PASS || e->kind == RD_PASSK_PRESENT)) {
+            lastPass = e->seq; /* the entries the backend begins a render pass for */
         }
     }
     const uint32_t fills = rhi_vk_crumb_fills() - fills0;
     printf("diag179 tool: crumbs: armed %d, %u fills recorded, began #%llu ended #%llu, the pass "
-           "ring's last render pass #%llu: %s\n",
+           "ring's last render pass or present #%llu: %s\n",
            armed, (unsigned)fills, (unsigned long long)began, (unsigned long long)ended,
            (unsigned long long)lastPass,
            fills > 0 && (uint32_t)began == (uint32_t)lastPass &&
@@ -435,6 +402,14 @@ static const char *planted(const char *id)
     return NULL;
 }
 
+/* a record into the live sums: the host has no window, so a replay's end
+   (its start and its whole time) stands for its present */
+static void hostAdd(IcoD179Live *l, const RdPerfRecord *r)
+{
+    const double end = r->presentEndMs > 0.0 ? r->presentEndMs : r->startMs + r->totalMs;
+    ico_d179_live_add(l, 1, end, r->gpuValid, r->gpuMs, r->interpolated, 0, 0, 0, 0);
+}
+
 static void liveStep(RdBenchFrame *b, int step)
 {
     const IcoD179Step *st = &ico_d179_steps(NULL)[step];
@@ -448,22 +423,20 @@ static void liveStep(RdBenchFrame *b, int step)
         }
         RdPerfRecord r;
         while (rd_perf_pop(&r)) {
-            ico_d179_live_add(&l, r.presented, r.presentEndMs, r.gpuValid, r.gpuMs, r.interpolated,
-                              0, 0, 0, 0);
+            hostAdd(&l, &r);
         }
     }
     rd_bench_settle();
     RdPerfRecord r;
     while (rd_perf_pop(&r)) {
-        ico_d179_live_add(&l, r.presented, r.presentEndMs, r.gpuValid, r.gpuMs, r.interpolated, 0,
-                          0, 0, 0);
+        hostAdd(&l, &r);
     }
     (void)rd_bench_live_one(-1);
     IcoD179LiveRes lr;
     memset(&lr, 0, sizeof(lr));
     lr.step = (uint8_t)step;
     ico_d179_live_finish(&l, &lr);
-    snprintf(lr.extra, sizeof(lr.extra), "the host: the kept frame replayed, no rate or size set");
+    snprintf(lr.extra, sizeof(lr.extra), "the host: replay ends, no present, rate or size set");
     ico_d179_live_keep(&s_p, &lr);
     char text[ICO_D179_NOTE];
     (void)ico_d179_live_text(&lr, text, sizeof(text));
@@ -521,7 +494,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
                 memset(&s_p.frame[0], 0, sizeof(s_p.frame[0]));
                 s_p.frame[0].kind = ICO_D179_KIND_OTHER + 6;
                 s_p.frame[0].number = f->number;
-                snprintf(s_p.frame[0].file, sizeof(s_p.frame[0].file), "the fixture");
+                snprintf(s_p.frame[0].file, sizeof(s_p.frame[0].file), "fixture");
             }
             ico_d179_end(&s_p, step, ICO_D179_DONE,
                          "on the host: the fixture taken as the kept picture", 0.0, 0);
@@ -556,10 +529,8 @@ static int toolSeq(const RdFrame *f, const char *dir)
         const int differ = s_plant && strcmp(s_plant, "differ") == 0;
         const int armed =
             st->risky || (s_plant && strcmp(s_plant, "loss") == 0) ? rhi_vk_crumb_arm(1) : 0;
+        s_takes = 0;
         const int stop = runStep(&b, step, &flt, differ);
-        if (s_sum.n > 0) {
-            ico_d179_result(&s_p, &s_sum.res);
-        }
         if (st->sw == ICO_D179_SW_NONE && st->kind == ICO_D179_K_BENCH) {
             s_p.frame[0].baseHash[g] = s_sum.picRan ? s_sum.refHash : 0;
             s_p.frame[0].baseMs[g] = (float)s_sum.baseMs;
@@ -582,11 +553,26 @@ static int toolSeq(const RdFrame *f, const char *dir)
         if (armed > 0) {
             (void)rhi_vk_crumb_arm(0);
         }
-        char note[160];
+        char note[200];
+        int state = stop == RD_BENCH_FAILED ? ICO_D179_NA : ICO_D179_DONE;
         snprintf(note, sizeof(note), "%d pictures compared, %d differing (the host)",
                  s_sum.compared, s_sum.differing);
-        ico_d179_end(&s_p, step, stop == RD_BENCH_FAILED ? ICO_D179_NA : ICO_D179_DONE, note, 1.0,
-                     1);
+        const int took = rd_bench_d179_took(differ                       ? ICO_D179_SW_WHY_FAKE
+                                            : st->kind == ICO_D179_K_CMP ? ICO_D179_SW_COMPACT
+                                                                         : st->sw,
+                                            &s_watched, s_takes);
+        if (state == ICO_D179_DONE && st->sw != ICO_D179_SW_NONE && s_sum.variants > 1 &&
+            took == 0) {
+            state = ICO_D179_NA;
+            snprintf(note, sizeof(note),
+                     "the switch did not take effect: in force at %d of %d replays, the forced "
+                     "subject changed something in %u (no numbers kept)",
+                     s_watched.inForce, s_watched.polls, (unsigned)s_watched.used);
+        }
+        ico_d179_end(&s_p, step, state, note, 1.0, 1);
+        if (s_sum.n > 0 && state == ICO_D179_DONE) {
+            ico_d179_result(&s_p, &s_sum.res); /* numbers only for a switch that took */
+        }
         seqSave();
         printf("diag179 seq: step %s: %s\n", st->id, note);
     }

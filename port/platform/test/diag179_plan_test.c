@@ -163,8 +163,9 @@ static void testCmpTake(void)
     f.kind = ICO_D179_CMP_HIGH;
     f.lo = 0;
     f.hi = UINT32_MAX;
-    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, ICO_D179_CMP_PLACE - 1u) &&
-              ico_d179_cmp_take(&f, &st, 0, 1, ICO_D179_CMP_PLACE),
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, 999u), "the place's class: no half known, all early");
+    st.half = 1000u;
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, 999u) && ico_d179_cmp_take(&f, &st, 0, 1, 1000u),
           "the place's class");
     f.kind = ICO_D179_CMP_LIST0;
     CHECK(ico_d179_cmp_take(&f, &st, 1, 1, 0) && !ico_d179_cmp_take(&f, &st, 1, 0, 0), "list 0");
@@ -501,6 +502,24 @@ static void testRoundTrip(void)
               q->frame[0].baseHash[ICO_D179_G1] == 0xdeadbeefcafef00dull &&
               fabsf(q->frame[0].baseMs[ICO_D179_G1] - 88.5f) < 0.01f,
           "the frame back");
+    /* a kept frame's file name of two words comes back as one (the file's
+       fields are words) */
+    {
+        IcoD179Progress *w = calloc(1, sizeof(*w)), *v = calloc(1, sizeof(*v));
+        char *t2 = malloc(CAP);
+        ico_d179_new(w, BUILD);
+        w->nFrames = 1;
+        snprintf(w->frame[0].file, sizeof(w->frame[0].file), "the fixture");
+        w->frame[0].baseMs[ICO_D179_G2] = 61.5f;
+        (void)ico_d179_write(w, t2, CAP);
+        CHECK(ico_d179_parse(v, t2, BUILD) == 0 && v->nFrames == 1 &&
+                  strcmp(v->frame[0].file, "the_fixture") == 0 &&
+                  fabsf(v->frame[0].baseMs[ICO_D179_G2] - 61.5f) < 0.01f,
+              "a two-word file name kept (%d frames)", v->nFrames);
+        free(t2);
+        free(w);
+        free(v);
+    }
     CHECK(q->nRes == 1 && q->res[0].step == step && fabsf(q->res[0].varMs - 80.5f) < 0.01f &&
               q->res[0].differing == 2 && q->res[0].pixels == 400 && q->res[0].outside == 1,
           "the result back");

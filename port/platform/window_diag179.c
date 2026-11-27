@@ -758,6 +758,8 @@ static int frame_of(int place)
 }
 
 static int s_applies; /* the step's frames where its switch applies */
+static IcoD179Res s_pend[ICO_D179_FRAMES * 2];
+static int s_nPend;
 
 static void summary(void *user, const RdBenchFrameSum *fs)
 {
@@ -775,7 +777,9 @@ static void summary(void *user, const RdBenchFrameSum *fs)
     s_applies += fs->nVariants > 1;
     IcoD179Res r;
     rd_bench_d179_res(fs, s_curStep, fi, &r); /* rd_bench_run.h */
-    ico_d179_result(&s_p, &r);
+    if (s_nPend < (int)(sizeof(s_pend) / sizeof(s_pend[0]))) {
+        s_pend[s_nPend++] = r; /* kept once the step is known to have taken effect */
+    }
 }
 
 static void run_bench_step(int step)
@@ -847,7 +851,11 @@ static void run_bench_step(int step)
     s_inBench = 1;
     const int crumbs = st->risky ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
+    s_nPend = 0;
+    rd_bench_d179_watch(cmp ? ICO_D179_SW_COMPACT : st->sw);
     const int stop = window_bench_diag_run(s_kept, s_nKept, &d, &out, &ran);
+    RdBenchD179Watch watched;
+    rd_bench_d179_watched(&watched);
     const double ms = now_ms() - t0;
     if (crumbs > 0) {
         (void)rhi_vk_crumb_arm(0);
@@ -926,6 +934,30 @@ static void run_bench_step(int step)
                      "off (the device was not lost)");
         }
         rd_bench_cmp_filter(NULL);
+    }
+    /* a switch that applies but never took effect measures nothing: said so,
+       no numbers kept (rd_bench_run.h rd_bench_d179_took) */
+    if (state == ICO_D179_DONE && st->sw != ICO_D179_SW_NONE) {
+        const int took = rd_bench_d179_took(cmp ? ICO_D179_SW_COMPACT : st->sw, &watched,
+                                            cmp ? s_p.takes[step] : 0u);
+        if (cmp && s_p.takes[step] == 0u) {
+            state = ICO_D179_NA;
+            snprintf(note, sizeof(note),
+                     "not applicable: no draw of the kind (%s) in these "
+                     "pictures",
+                     ico_d179_cmp_words(f.kind));
+        } else if ((cmp || s_applies > 0) && took == 0) {
+            state = ICO_D179_NA;
+            snprintf(note, sizeof(note),
+                     "the switch did not take effect: in force at %d of %d replays, the forced "
+                     "subject changed something in %u (no numbers kept)",
+                     watched.inForce, watched.polls, (unsigned)watched.used);
+        }
+    }
+    if (state == ICO_D179_DONE || state == ICO_D179_LOST) {
+        for (int i = 0; i < s_nPend; i++) {
+            ico_d179_result(&s_p, &s_pend[i]);
+        }
     }
     ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,

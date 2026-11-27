@@ -9,7 +9,9 @@
 #include "rd_bench_why.h"
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
+#include "rd_ab_run.h"                /* the judge's forced subject */
 #include "rd_passring.h"
+#include "rd_vis.h"     /* the occlusion test's mode */
 #include "rhi_native.h" /* the breadcrumbs */
 #endif
 
@@ -106,6 +108,91 @@ static int stopNow(const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
     return cb && cb->poll ? cb->poll(cb->user) : 0;
 }
 
+#if ICO_DIAG179
+static struct {
+    int sw, polls, inForce;
+    int wide0, cut0[RD_CUT_COUNT], passes0, vis0;
+    uint32_t used0;
+} s_watch;
+
+void rd_bench_d179_watch(int d179sw)
+{
+    memset(&s_watch, 0, sizeof(s_watch));
+    s_watch.sw = d179sw;
+    s_watch.wide0 = rhi_limits()->wideBarriers;
+    for (int w = 0; w < RD_CUT_COUNT; w++) {
+        s_watch.cut0[w] = rd__pass_cut_on(w);
+    }
+    s_watch.passes0 = rd_perf_passes_mode();
+    s_watch.vis0 = rd__vis_mode();
+    s_watch.used0 = rd__ab_bench_used();
+}
+
+/* the switch's own state now against the state before the step; -1 a
+   switch with no state to read */
+static int watchState(void)
+{
+    switch (s_watch.sw) {
+    case ICO_D179_SW_PASSES:
+        return rd_perf_passes_mode() != s_watch.passes0;
+    case ICO_D179_SW_OCCLUSION:
+        return rd__vis_mode() != s_watch.vis0;
+    case ICO_D179_SW_SCOPES_NARROW:
+        return s_watch.wide0 && !rhi_limits()->wideBarriers;
+    case ICO_D179_SW_CUT_CARRY:
+        return rd__pass_cut_on(RD_CUT_CARRY) != s_watch.cut0[RD_CUT_CARRY];
+    case ICO_D179_SW_CUT_SKIP:
+        return rd__pass_cut_on(RD_CUT_SKIP) != s_watch.cut0[RD_CUT_SKIP];
+    case ICO_D179_SW_CUT_LAST:
+        return rd__pass_cut_on(RD_CUT_LAST) != s_watch.cut0[RD_CUT_LAST];
+    case ICO_D179_SW_AB_ZERO:
+        return rd__ab_bench_forced() == RD_AB_ZERO;
+    case ICO_D179_SW_AB_NODISCARD:
+        return rd__ab_bench_forced() == RD_AB_NODISCARD;
+    case ICO_D179_SW_AB_FASTPS:
+        return rd__ab_bench_forced() == RD_AB_FASTPS;
+    case ICO_D179_SW_AB_ND_CAMERA:
+        return rd__ab_bench_forced() == RD_AB_ND_CAMERA;
+    case ICO_D179_SW_AB_ONEPASS:
+        return rd__ab_bench_forced() == RD_AB_ONEPASS;
+    case ICO_D179_SW_COMPACT:
+        return rd_bench_cmp_gate();
+    default:
+        return -1;
+    }
+}
+
+static void watchPoll(void)
+{
+    const int st = watchState();
+    s_watch.polls++;
+    s_watch.inForce += st > 0;
+}
+
+void rd_bench_d179_watched(RdBenchD179Watch *out)
+{
+    out->polls = s_watch.polls;
+    out->inForce = s_watch.inForce;
+    out->used = rd__ab_bench_used() - s_watch.used0;
+    out->observable = watchState() >= 0 || s_watch.sw == ICO_D179_SW_PASSES ||
+                      s_watch.sw == ICO_D179_SW_OCCLUSION;
+}
+
+int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
+{
+    if (d179sw == ICO_D179_SW_COMPACT) {
+        return w->inForce > 0 && takes > 0;
+    }
+    if (d179sw >= ICO_D179_SW_AB_ZERO && d179sw <= ICO_D179_SW_AB_ONEPASS) {
+        return w->inForce > 0 && w->used > 0;
+    }
+    if (!w->observable) {
+        return -1;
+    }
+    return w->inForce > 0;
+}
+#endif
+
 static bool post(RdBenchFrame *b, int block, int timed)
 {
     if (s_posted >= SEQ_MAX) {
@@ -115,6 +202,9 @@ static bool post(RdBenchFrame *b, int block, int timed)
     s_seq[s_posted].timed = (int8_t)timed;
     s_postMs[s_posted] = rd__now_ms();
     s_posted++;
+#if ICO_DIAG179
+    watchPoll(); /* the test build: the step's switch's state at this replay */
+#endif
     if (!rd_bench_post(b)) {
         return false;
     }

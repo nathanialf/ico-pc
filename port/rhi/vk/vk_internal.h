@@ -1088,8 +1088,13 @@ bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d);
 #endif
 #if ICO_DIAG179
 /* issue 179's test build's breadcrumb (vk_crumb.c): outside a pass, before
-   its begin (end 0) and after its end (1); nothing unless armed */
+   its begin (end 0) and after its end (1); nothing unless armed.  Called
+   through VKR_D179_CRUMB inside an existing line of vk_renderpass.c, so that
+   file's lines (and its log lines' numbers) stay the release's */
 void vkr_crumb_pass(VkrCmdList *c, int end);
+#define VKR_D179_CRUMB(c, end) vkr_crumb_pass((c), (end))
+#else
+#define VKR_D179_CRUMB(c, end) ((void)0)
 #endif
 void vkr_pass_end(VkrCmdList *c);
 VkRenderPass vkr_renderpass_get(const VkrPassDesc *d);
