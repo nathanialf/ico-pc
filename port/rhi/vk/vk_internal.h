@@ -1078,6 +1078,11 @@ const char *vkr_sync_name(void);
  *                      image's release);
  *   vkr_renderpass_shutdown every cached object destroyed, the device idle. */
 bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d);
+#if ICO_DIAG179
+/* issue 179's test build's breadcrumb (vk_crumb.c): outside a pass, before
+   its begin (end 0) and after its end (1); nothing unless armed */
+void vkr_crumb_pass(VkrCmdList *c, int end);
+#endif
 void vkr_pass_end(VkrCmdList *c);
 VkRenderPass vkr_renderpass_get(const VkrPassDesc *d);
 VkRenderPass vkr_renderpass_compat(uint32_t colorCount, const VkFormat *colorFormats,

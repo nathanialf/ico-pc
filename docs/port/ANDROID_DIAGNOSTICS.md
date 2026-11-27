@@ -1608,6 +1608,28 @@ on a screen with one file to attach. It is never a release.
   no zero-area cull, twins, fast pixel build or one-pass blend, no index compaction, no in-play
   judge; robust access on). Between parts the screen asks the player to open the app again (an
   Android app cannot start itself again from the background); it asks at most 8 times in all.
+- **The parts and their steps.** (1) The safe base: the opening played and kept, the baseline
+  against itself, then each of the per-pass stamps, the occlusion test, DATE's shared set-up, the
+  DATE set-ups' cost, the volumes' stencil-only entry and own pass, the shadow box, the glow's
+  paste entry and the lamps' sample count and size, the AURA_WORK clear cut, the crack fill, the
+  present from SCENE and the three pass cuts (each the other way, `rd__pass_cut_force`), and
+  last, with the breadcrumbs on, the barrier scopes narrow (the form of the first loss on this
+  phone; the uploads' order follows the scopes). (2) The vertex pre-pass by the compute record,
+  the speed-ups' own start-up tests run but none drawn in play: its start (a step: a loss in it
+  is found at the next start, and that part then runs lean, without the tests), the baseline,
+  and each of the in-play judge's subjects at its on arm alone (`rd__ab_bench_force`: the
+  zero-area cull, the twins' two classes, the fast pixel build, the one-pass blend's small form),
+  each with the breadcrumbs. (3) Every corner read and the one-pass blend's whole form: the
+  baseline (its pictures against part 2's, the flat outputs' answer) and the whole form's step.
+  The vertex stores are not offered on this GPU, MSAA is a setting that makes the targets anew
+  and is not switched, and every other attempt-ledger row is named with why it is not run here
+  (`ico_d179_cover`; a new row without its entry does not build).
+- **The breadcrumbs.** The Mali-G52 offers no checkpoint extension. In a risky step the Vulkan
+  backend writes the renderer's pass ring marker into a host-visible word on the GPU itself at
+  each pass's begin and end (`vk_crumb.c`, a fill after an all-commands barrier, outside the
+  pass); after a loss the words name the last pass the GPU began and the last it finished, from
+  the pass ring, in the step's note before the app ends. Play and the safe steps record nothing
+  new.
 - **The journey.** The build presses the game's buttons itself (the pad script in memory,
   `ico_pad_script_parse`; no setting): the title's opening plays until its picture is kept, then
   START, the title menu's New Game (Down then confirm; the Continue screen coming up instead
@@ -1637,7 +1659,8 @@ on a screen with one file to attach. It is never a release.
   screen is kept on as in every build.
 - **Tests.** `diag179_plan`: the table, the file's round trip, a planted loss (the next start
   marks it, names what was in flight and goes on after it), a step ended in the background, the
-  reopen cap, the time bound, the player's skip, the picks and the journey's presses.
+  reopen cap, the time bound, the player's skip, the picks and the journey's presses, a part
+  whose start was lost, and the ledger's cover.
 
 ## Issue 123's present stalls: what the mechanisms predict
 

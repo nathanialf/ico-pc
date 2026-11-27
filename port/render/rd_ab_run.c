@@ -60,6 +60,20 @@ static uint32_t s_replays; /* begun this run */
 static int s_scenery;      /* __atomic: the game shows scenery now (rd_ab_scenery) */
 static bool s_tainted;     /* the replay being made drew a build for an unmade pipeline */
 
+#if ICO_DIAG179
+static int s_benchOn = -1; /* the test build's subject at its on arm, -1 none */
+
+void rd__ab_bench_force(int subject)
+{
+    s_benchOn = subject >= 0 && subject < N_SUBJ ? subject : -1;
+}
+
+bool rd__ab_bench_triable(int subject)
+{
+    return subject >= 0 && subject < N_SUBJ && k_subj[subject].triable();
+}
+#endif
+
 static void made(void)
 {
     if (s_made) {
@@ -143,6 +157,11 @@ void rd__ab_begin(RdPerfRecord *r)
     allow();
     const RdAbTag tag = rd_ab_begin(&s_ab, s_stage, rd__now_ms(), r->keep != 0);
     s_off = tag.off & s_allowed;
+#if ICO_DIAG179
+    if (s_benchOn >= 0) {
+        s_off = (uint8_t)(s_allowed & ~(1u << s_benchOn)); /* the test build's step */
+    }
+#endif
     r->abTrial = tag.trial;
     r->abSeq = tag.seq;
     r->abStage = tag.stage;

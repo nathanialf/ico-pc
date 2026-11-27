@@ -5,6 +5,8 @@
  */
 #include "diag179_plan.h"
 
+#include "attempt_ledger.h" /* the rows the steps cover */
+
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -48,6 +50,38 @@ static const IcoD179Step k_steps[] = {
      "the fog's gap filling off (changes the picture)"},
     {"scene_present", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_SCENE_PRESENT, 0, 0,
      "the picture shown without its last reduction (changes the picture)"},
+    {"cut_carry", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_CARRY, 1, 0,
+     "a clear carried into the next pass, the other way"},
+    {"cut_skip", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_SKIP, 1, 0,
+     "a clear left out where it is not seen, the other way"},
+    {"cut_last", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_CUT_LAST, 1, 0,
+     "a pass's last store left out, the other way"},
+    /* risky: the form of the first loss on this phone (narrowed barriers
+       and the uploads' order with them) */
+    {"scopes_narrow", ICO_D179_G1, ICO_D179_K_BENCH, ICO_D179_SW_SCOPES_NARROW, 1, 1,
+     "the graphics chip's waits between passes made narrower"},
+    /* G2: the vertex pre-pass by the compute record */
+    {"g2_start", ICO_D179_G2, ICO_D179_K_START, 0, 0, 1,
+     "starting with the vertex pre-pass and the speed-ups' own start-up tests"},
+    {"base_self2", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_NONE, 1, 0,
+     "the vertex pre-pass drawn again and again: the same picture each time"},
+    {"ab_zero", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_ZERO, 1, 1,
+     "speed-up: triangles too small to draw left out"},
+    {"ab_nodiscard", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_NODISCARD, 1, 1,
+     "speed-up: the shorter pixel programs where a triangle is wholly in view"},
+    {"ab_nd_camera", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_ND_CAMERA, 1, 1,
+     "speed-up: the shorter pixel programs near the camera"},
+    {"ab_fastps", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_FASTPS, 1, 1,
+     "speed-up: the faster pixel programs"},
+    {"ab_onepass", ICO_D179_G2, ICO_D179_K_BENCH, ICO_D179_SW_AB_ONEPASS, 1, 1,
+     "speed-up: see-through surfaces in one pass (the small form)"},
+    /* G2b: the start-time forms */
+    {"g2b_start", ICO_D179_G2B, ICO_D179_K_START, 0, 0, 1,
+     "starting with every corner read and the whole one-pass form"},
+    {"base_self3", ICO_D179_G2B, ICO_D179_K_BENCH, ICO_D179_SW_NONE, 1, 0,
+     "every corner read: the same picture each time, and against the part before"},
+    {"ab_onepass_full", ICO_D179_G2B, ICO_D179_K_BENCH, ICO_D179_SW_AB_ONEPASS, 1, 1,
+     "see-through surfaces in one pass, the whole form (the old wrong pictures' form)"},
 };
 
 #define N_STEPS ((int)(sizeof(k_steps) / sizeof(k_steps[0])))
@@ -107,6 +141,80 @@ const char *ico_d179_group_words(int group)
     default:
         return "none";
     }
+}
+
+/* ------------------------------------------------------ the ledger */
+
+/* Every attempt-ledger row (attempt_ledger.h), in its order: the step that
+   runs it here, or why none does on this phone.  A new row without one
+   here does not build (the assert), and diag179_plan's test checks the
+   order and that each step named exists. */
+typedef struct Cover {
+    int row;
+    const char *step;
+    const char *why;
+} Cover;
+
+static const Cover k_cover[] = {
+    {ICO_ATT_FEW_CORES, NULL, "a processor-core rule, the same in every part: no drawing change"},
+    {ICO_ATT_PIPE_SET_CORES, NULL, "a processor-core rule for the start-up set: no drawing change"},
+    {ICO_ATT_CAPTURE_TWO_STEP, NULL, "how a slow-scene capture is copied: no drawing change"},
+    {ICO_ATT_FLAT0, "base_self3", NULL},
+    {ICO_ATT_DATE_ONE, "date_one", NULL},
+    {ICO_ATT_EMPTY_SKIP, "shadow_box", NULL},
+    {ICO_ATT_NO_VOLUME_BREAK, NULL, "the PowerVR's and MoltenVK's alone"},
+    {ICO_ATT_ADRENO_A, NULL, "Qualcomm's driver alone"},
+    {ICO_ATT_ADRENO_B, NULL, "removed from every build"},
+    {ICO_ATT_SUBPASS, NULL,
+     "off on this driver since a lost start, a start-up probe this build never runs"},
+    {ICO_ATT_BLEND_CONST, NULL, "not in this build"},
+    {ICO_ATT_COMPACTION, NULL, "its own part, run last (the next commit's bisection)"},
+    {ICO_ATT_VU_COMPUTE_CLASS, "g2_start", NULL},
+    {ICO_ATT_TURN_FOLD, NULL, "off by default: the present's turn, not in question here"},
+    {ICO_ATT_REC_NEED, "g2_start", NULL},
+    {ICO_ATT_PACE_GPU, NULL, "not applicable where the pictures are paced (this phone's settings)"},
+    {ICO_ATT_AS_MADE_TIMER, NULL,
+     "not applicable where the pictures are paced (this phone's settings)"},
+    {ICO_ATT_PACE_SCREEN, NULL,
+     "not applicable where the pictures are paced (this phone's settings)"},
+    {ICO_ATT_PACE_EVEN, NULL,
+     "not applicable where the pictures are paced (this phone's settings)"},
+    {ICO_ATT_PASTE_SPEC, "paste_spec", NULL},
+    {ICO_ATT_CHAIN3, NULL, "not in this build"},
+    {ICO_ATT_VOLUME_FS, "volume_fs", NULL},
+    {ICO_ATT_COMP_SPEC, NULL, "not applicable on this phone (the log's own words)"},
+    {ICO_ATT_ROBUST_LINE, NULL, "a settings line's removal: no drawing change"},
+    {ICO_ATT_SKIN_RESET_SKIP, NULL, "the skin check is off on this phone"},
+    {ICO_ATT_PICTURE_HEALTH, NULL, "counts only, nothing switched"},
+    {ICO_ATT_PIN_RELEASE, NULL, "a processor-core rule: no drawing change"},
+    {ICO_ATT_SHADOW_COUNT, NULL,
+     "decided by the device's own timing at the first shadowed scene, above 1x alone"},
+    {ICO_ATT_SET_SIZE, NULL, "the start-up set's size: no drawing change"},
+    {ICO_ATT_PLAIN_CAMERA, NULL, "the plain set's devices alone"},
+    {ICO_ATT_SCENE_HOLD, NULL, "the paused picture's own: the steps draw their pictures whole"},
+    {ICO_ATT_SKIN_PHONE, NULL, "the skin check is off on this phone"},
+    {ICO_ATT_AB_ZERO, "ab_zero", NULL},
+    {ICO_ATT_AB_NODISCARD, "ab_nodiscard", NULL},
+    {ICO_ATT_AB_FASTPS, "ab_fastps", NULL},
+    {ICO_ATT_AB_ND_CAMERA, "ab_nd_camera", NULL},
+    {ICO_ATT_AB_ONEPASS, "ab_onepass", NULL},
+};
+
+_Static_assert(sizeof(k_cover) / sizeof(k_cover[0]) == ICO_ATT_COUNT,
+               "every attempt-ledger row has its step or its reason here (issue 179's test build)");
+
+const char *ico_d179_cover(int row, int *rowAt, const char **why)
+{
+    if (row < 0 || row >= ICO_ATT_COUNT) {
+        return NULL;
+    }
+    if (rowAt) {
+        *rowAt = k_cover[row].row;
+    }
+    if (why) {
+        *why = k_cover[row].why;
+    }
+    return k_cover[row].step;
 }
 
 /* ------------------------------------------------------- the progress */
@@ -352,6 +460,38 @@ int ico_d179_group_now(const IcoD179Progress *p)
         }
     }
     return -1;
+}
+
+int ico_d179_group_start(int g)
+{
+    for (int i = 0; i < N_STEPS; i++) {
+        if (k_steps[i].group == g && k_steps[i].kind == ICO_D179_K_START) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int ico_d179_start_settle(IcoD179Progress *p, int g)
+{
+    const int st = ico_d179_group_start(g);
+    if (st < 0 || p->state[st] != ICO_D179_LOST) {
+        return 0;
+    }
+    /* the group's start lost the device: the steps that need what it
+       tried are not applicable (the rest of the group, its live phase and
+       its journey, run with the lean start; window_diag179.c) */
+    int n = 0;
+    for (int i = 0; i < N_STEPS; i++) {
+        if (k_steps[i].group == g && open_state(p->state[i]) &&
+            (k_steps[i].risky || g != ICO_D179_G2)) {
+            p->state[i] = ICO_D179_NA;
+            clean(p->note[i], sizeof(p->note[i]),
+                  "not run: this part's start lost the device (its own start-up tests)");
+            n++;
+        }
+    }
+    return n;
 }
 
 int ico_d179_next(const IcoD179Progress *p, int g)

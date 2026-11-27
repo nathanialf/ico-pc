@@ -36,7 +36,7 @@
 /* a step's frames at most (one from each of the reporter's stages) */
 #define ICO_D179_FRAMES 9
 #define ICO_D179_STEPS_MAX 72
-#define ICO_D179_NOTE 224
+#define ICO_D179_NOTE 480
 #define ICO_D179_RES_MAX 720
 /* a bench step's frame: the budget's least and most (ms) */
 #define ICO_D179_FRAME_LEAST_MS 1500.0
@@ -125,6 +125,12 @@ const char *ico_d179_state_word(int state);
 /* a group's words ("the safe base: every attempt off", ...) */
 const char *ico_d179_group_words(int group);
 
+/* The attempt ledger's row (attempt_ledger.h ICO_ATT_*): the step that
+   runs it here (its id), or NULL with why none does on this phone; rowAt
+   (when not NULL) the row the table holds at that place (the order's
+   check).  NULL with *why NULL: row out of range */
+const char *ico_d179_cover(int row, int *rowAt, const char **why);
+
 /* ------------------------------------------------------- the progress */
 
 /* one frame kept (G1's journey), in the file by its stage */
@@ -193,6 +199,13 @@ int ico_d179_resume(IcoD179Progress *p);
    left).  A group's start-time settings are the window's (it sets them
    before the renderer starts) */
 int ico_d179_group_now(const IcoD179Progress *p);
+/* group g's start step (K_START), -1 none */
+int ico_d179_group_start(int g);
+/* At a start of group g whose start step was lost (marked by
+   ico_d179_resume): the group's steps that need what its start tried (in
+   G2 its risky ones; in the other groups every one) not applicable, the
+   rest left to run with the lean start.  The count closed. */
+int ico_d179_start_settle(IcoD179Progress *p, int g);
 /* the next step to run in group g (to do or paused), -1 none */
 int ico_d179_next(const IcoD179Progress *p, int g);
 /* a step begun: running, in flight what (written before the step) */

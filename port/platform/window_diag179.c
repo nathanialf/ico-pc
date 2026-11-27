@@ -16,6 +16,9 @@
 #include "../core/region.h"
 #include "../input/pad_script.h"
 #include "../render/rd_png.h"
+#include "attempt_ledger.h"
+#include "rd_passring.h"
+#include "rhi_native.h"           /* the breadcrumbs */
 #include "android/host_android.h" /* ico_android_share_files */
 #include "bench_plan.h"
 #include "diag179_plan.h"
@@ -146,15 +149,43 @@ static void env_set(const char *k, const char *v)
     fprintf(stderr, "window: diag179: %s=%s\n", k, v);
 }
 
-/* the group's start-time settings: G1 the safe base B0 (v0.11.16's second
-   start: the loss ladder's row 1 with its every attempt off; robust
-   access from main_android.c); the run's end screen the same */
+/* the group's start-time settings (each an environment word the tests
+   use, read when the renderer starts):
+     G1  the safe base B0, the second start of the phone's last release:
+         the loss ladder's row 1 (no vertex pre-pass, no zero-area cull,
+         twins, fast pixel build or one-pass blend, no submit ahead, no rate
+         card), no in-play trial, no index compaction; robust access from
+         main_android.c
+     G2  the vertex pre-pass by the compute record (the ladder's row 0),
+         the speed-ups' own start-up tests run, none of them drawn in play
+         (the judge off: each one on in its own step alone), the one-pass
+         blend's small form without its check, no compaction; lean (its
+         start lost the device once): the speed-ups' tests not run either
+     G2B as G2 with every corner read (the flat outputs off) and the
+         one-pass blend's whole form
+   the run's end screen: G1's (the safest) */
+static int s_lean; /* this start's part runs without what its start tried */
+
 static void group_env(int g)
 {
-    (void)g;
-    env_set("ICO_LOSS_ROW", "1");
     env_set("ICO_RD_AB", "off");
     env_set("ICO_RD_VU_COMPACT", "0");
+    if (g == ICO_D179_G2 || g == ICO_D179_G2B) {
+        env_set("ICO_LOSS_ROW", "");
+        env_set("ICO_RD_VU_RECORD", "compute");
+        env_set("ICO_RD_ONEPASS", g == ICO_D179_G2B ? "full" : "plain");
+        if (g == ICO_D179_G2B) {
+            env_set("ICO_RD_VU_FLAT0", "0");
+        }
+        if (s_lean) {
+            env_set("ICO_RD_VU_ZERO", "0");
+            env_set("ICO_RD_VU_NODISCARD", "0");
+            env_set("ICO_RD_VU_FASTPS", "0");
+            env_set("ICO_RD_ONEPASS", "0");
+        }
+        return;
+    }
+    env_set("ICO_LOSS_ROW", "1");
     env_set("ICO_RD_ONEPASS", "0");
 }
 
@@ -167,14 +198,81 @@ void window_diag179_env(void)
     load();
     s_lostLast = ico_d179_resume(&s_p);
     s_group = ico_d179_group_now(&s_p);
+    /* a part whose start lost the device: what it tried is not run again,
+       the rest of it runs lean (or the next part) */
+    if (s_group >= 0 && ico_d179_start_settle(&s_p, s_group) > 0) {
+        s_lean = 1;
+        s_group = ico_d179_group_now(&s_p);
+    }
     fprintf(stderr,
-            "window: diag179: issue 179's test build: start %d of the run, %s; %d step%s the "
+            "window: diag179: issue 179's test build: start %d of the run, %s%s; %d step%s the "
             "last start ended inside%s\n",
             s_p.starts, s_group >= 0 ? ico_d179_group_words(s_group) : "every step ended",
-            s_lostLast, s_lostLast == 1 ? "" : "s", s_lostLast ? " (marked, never run again)" : "");
+            s_lean ? " (lean: without what its start lost the device in)" : "", s_lostLast,
+            s_lostLast == 1 ? "" : "s", s_lostLast ? " (marked, never run again)" : "");
     group_env(s_group);
     ico_diag_set_probe(D179_PROBE);
+    /* the part's own start-up tests are its first step: running from here
+       (a loss in them is found running at the next start) */
+    const int st = s_group >= 0 ? ico_d179_group_start(s_group) : -1;
+    if (st >= 0 && s_p.state[st] == ICO_D179_TODO) {
+        ico_d179_begin(&s_p, st, "the renderer's start and its start-up tests");
+    }
     save();
+}
+
+/* the part's start step ended: the start-up tests are over (the renderer
+   is drawing at the title), their verdicts from the attempt ledger */
+static void start_step_end(void)
+{
+    const int st = s_group >= 0 ? ico_d179_group_start(s_group) : -1;
+    if (st < 0 || s_p.state[st] != ICO_D179_RUNNING) {
+        return;
+    }
+    static const int rows[] = {ICO_ATT_AB_ZERO,      ICO_ATT_AB_NODISCARD, ICO_ATT_AB_FASTPS,
+                               ICO_ATT_AB_ND_CAMERA, ICO_ATT_AB_ONEPASS,   ICO_ATT_FLAT0,
+                               ICO_ATT_REC_NEED};
+    char note[ICO_D179_NOTE * 2];
+    size_t at = 0;
+    note[0] = '\0';
+    at += (size_t)snprintf(note + at, sizeof(note) - at, "started%s:", s_lean ? " lean" : "");
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]) && at < sizeof(note); i++) {
+        at += (size_t)snprintf(note + at, sizeof(note) - at, "%s %s %s", i ? ";" : "",
+                               ico_attempt_name(rows[i]),
+                               ico_attempt_state_word(ico_attempt_state_of(rows[i])));
+    }
+    ico_d179_end(&s_p, st, ICO_D179_DONE, note, 0.0, 0);
+    fprintf(stderr, "window: diag179: step %s: done: %s\n", ico_d179_steps(NULL)[st].id, note);
+    save();
+}
+
+/* the breadcrumbs after a loss: the passes the GPU began and finished last,
+   named from the pass ring, into the step's note (before the app ends) */
+static void crumb_words(char *out, size_t cap)
+{
+    uint64_t began = 0, ended = 0;
+    out[0] = '\0';
+    if (rhi_vk_crumb_read(&began, &ended) != 0) {
+        snprintf(out, cap, "no breadcrumb (not offered on this device)");
+        return;
+    }
+    char a[256], b[256];
+    snprintf(a, sizeof(a), "none since the step began");
+    snprintf(b, sizeof(b), "none since the step began");
+    for (uint32_t i = 0; i < rd_passring_count(); i++) {
+        const RdPassRec *e = rd_passring_get(i);
+        if (e == NULL) {
+            continue;
+        }
+        if (began && (uint32_t)e->seq == (uint32_t)began) {
+            (void)rd_passring_format(e, NULL, a, sizeof(a));
+        }
+        if (ended && (uint32_t)e->seq == (uint32_t)ended) {
+            (void)rd_passring_format(e, NULL, b, sizeof(b));
+        }
+    }
+    snprintf(out, cap, "the graphics chip began pass #%llu (%s) and finished pass #%llu (%s) last",
+             (unsigned long long)began, a, (unsigned long long)ended, b);
 }
 
 /* ------------------------------------------------------- the screen */
@@ -574,7 +672,7 @@ static void summary(void *user, const RdBenchFrameSum *fs)
 static void run_bench_step(int step)
 {
     const IcoD179Step *st = &ico_d179_steps(NULL)[step];
-    char what[ICO_D179_NOTE], note[ICO_D179_NOTE], a[200];
+    char what[ICO_D179_NOTE], note[ICO_D179_NOTE * 3], a[200];
     int place = 0, total = 0;
     if (ico_d179_over_bound(&s_p, step)) {
         ico_d179_end(&s_p, step, ICO_D179_SKIPPED,
@@ -616,18 +714,31 @@ static void run_bench_step(int step)
     s_curStep = step;
     rd_bench_run_summary_set(summary, NULL);
     s_inBench = 1;
+    const int crumbs = st->risky ? rhi_vk_crumb_arm(1) : 0;
     const double t0 = now_ms();
     const int stop = window_bench_diag_run(s_kept, s_nKept, &d, &out, &ran);
     const double ms = now_ms() - t0;
+    if (crumbs > 0) {
+        (void)rhi_vk_crumb_arm(0);
+    }
     s_inBench = 0;
     rd_bench_run_summary_set(NULL, NULL);
     s_curStep = -1;
     int state = ICO_D179_DONE;
     switch (stop) {
-    case RD_BENCH_LOST:
+    case RD_BENCH_LOST: {
+        char cw[ICO_D179_NOTE * 2];
         state = ICO_D179_LOST;
-        snprintf(note, sizeof(note), "lost the device on picture %d of %d", ran, s_nKept);
+        if (crumbs > 0) {
+            crumb_words(cw, sizeof(cw));
+        } else {
+            snprintf(cw, sizeof(cw), "no breadcrumb (%s)",
+                     st->risky ? "not offered on this device" : "a step not thought risky");
+        }
+        snprintf(note, sizeof(note), "lost the device on picture %d of %d; %s", ran + 1, s_nKept,
+                 cw);
         break;
+    }
     case RD_BENCH_LEFT:
         state = ICO_D179_PAUSED;
         snprintf(note, sizeof(note), "the app left the screen: run again");
@@ -728,6 +839,7 @@ static void steps_pump(void)
         say(a, ico_d179_group_words(s_group), "Tap twice to end the test here.");
         return;
     }
+    start_step_end();
     if (st->kind == ICO_D179_K_BENCH) {
         run_bench_step(step);
     } else {

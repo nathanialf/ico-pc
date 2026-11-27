@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "attempt_ledger.h"
 #include "diag179_plan.h"
 
 static int fails;
@@ -61,7 +62,8 @@ static void testTable(void)
         if (i > 0) {
             CHECK(s[i].group >= s[i - 1].group, "the groups in order at %s", s[i].id);
             /* a group's risky steps after its safe bench steps */
-            if (s[i].group == s[i - 1].group && s[i - 1].risky && s[i].kind == ICO_D179_K_BENCH) {
+            if (s[i].group == s[i - 1].group && s[i - 1].risky &&
+                s[i - 1].kind == ICO_D179_K_BENCH && s[i].kind == ICO_D179_K_BENCH) {
                 CHECK(s[i].risky, "a safe step %s after a risky one", s[i].id);
             }
         }
@@ -70,6 +72,66 @@ static void testTable(void)
         }
     }
     CHECK(ico_d179_step_index("no such step") == -1, "an unknown id");
+}
+
+/* every attempt-ledger row covered: its step exists, or a reason; the
+   table in the ledger's order (a new row without a cover does not build) */
+static void testCover(void)
+{
+    for (int row = 0; row < ICO_ATT_COUNT; row++) {
+        int at = -1;
+        const char *why = NULL;
+        const char *step = ico_d179_cover(row, &at, &why);
+        CHECK(at == row, "row %d (%s): the cover's place holds row %d", row, ico_attempt_name(row),
+              at);
+        if (step != NULL) {
+            const int i = ico_d179_step_index(step);
+            CHECK(i >= 0, "row %d (%s): its step %s exists", row, ico_attempt_name(row), step);
+            CHECK(why == NULL, "row %d: a step and a reason", row);
+        } else {
+            CHECK(why != NULL && why[0] != '\0', "row %d (%s): neither a step nor a reason", row,
+                  ico_attempt_name(row));
+        }
+    }
+    const char *why = "x";
+    CHECK(ico_d179_cover(ICO_ATT_COUNT, NULL, &why) == NULL, "past the rows");
+    /* the in-play judge's five subjects each have a step of their own */
+    CHECK(ico_d179_cover(ICO_ATT_AB_ZERO, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_NODISCARD, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_FASTPS, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_ND_CAMERA, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_ONEPASS, NULL, NULL) != NULL,
+          "the judge's subjects");
+}
+
+/* a group's start lost: what it tried is not run, the rest of G2 is */
+static void testStartLost(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    s_file[0] = '\0';
+    (void)start(p);
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        if (ico_d179_steps(NULL)[i].group == ICO_D179_G1) {
+            p->state[i] = ICO_D179_DONE;
+        }
+    }
+    const int st = ico_d179_group_start(ICO_D179_G2);
+    CHECK(st >= 0 && ico_d179_steps(NULL)[st].kind == ICO_D179_K_START, "G2's start step");
+    CHECK(ico_d179_group_now(p) == ICO_D179_G2, "G2 now");
+    ico_d179_begin(p, st, "the start-up tests");
+    save(p);
+    CHECK(start(p) == 1 && p->state[st] == ICO_D179_LOST, "the start lost");
+    const int closed = ico_d179_start_settle(p, ICO_D179_G2);
+    CHECK(closed >= 5, "the attempts' steps closed (%d)", closed);
+    const int zero = ico_d179_step_index("ab_zero");
+    const int self2 = ico_d179_step_index("base_self2");
+    CHECK(p->state[zero] == ICO_D179_NA && strstr(p->note[zero], "start lost") != NULL,
+          "the cull's step not applicable (%s)", p->note[zero]);
+    CHECK(p->state[self2] == ICO_D179_TODO, "the safe step of G2 still runs");
+    CHECK(ico_d179_start_settle(p, ICO_D179_G1) == 0, "G1 has no start step");
+    free(p);
 }
 
 static void testRoundTrip(void)
@@ -388,6 +450,8 @@ static void testJourney(void)
 int main(void)
 {
     testTable();
+    testCover();
+    testStartLost();
     testRoundTrip();
     testLoss();
     testBackground();

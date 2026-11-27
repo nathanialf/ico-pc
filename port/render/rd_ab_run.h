@@ -86,6 +86,15 @@ void rd__ab_unused(int subject);
    pipeline was not made yet (the twins' or the fast pixel build's): the
    replay is timed for no subject (rd_ab.h rd_ab_use_note) */
 void rd__ab_unmade(void);
+#if ICO_DIAG179
+/* issue 179's test build (port/platform/window_diag179.c, rd_bench.h's
+   RD_BENCH_S_AB_*): every replay with subject at its on arm and the others
+   at their off arms (-1: the judge's arms again), set between replays with
+   the threads idle; whether subject may be drawn at all in this start (its
+   own self-test, mark and run-time checks: the judge's triable) */
+void rd__ab_bench_force(int subject);
+bool rd__ab_bench_triable(int subject);
+#endif
 /* the judge's start line (after the self-tests: rd__vu_zero_start_line)
    and the attempt ledger's row */
 void rd__ab_start_line(void);
