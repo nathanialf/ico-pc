@@ -125,6 +125,56 @@ static int run_visit(const char *path, const char *name, void *user)
     return 0;
 }
 
+/* the bench's picture zips (bench-pictures-*.zip), the newest
+   ICO_SHARE_REPORT_BENCH_PICS, oldest first */
+typedef struct BenchPics {
+    int n;
+    char path[ICO_SHARE_REPORT_BENCH_PICS][ICO_SHARE_REPORT_PATH];
+    long long mtime[ICO_SHARE_REPORT_BENCH_PICS];
+} BenchPics;
+
+static int pics_visit(const char *path, const char *name, void *user)
+{
+    BenchPics *z = (BenchPics *)user;
+    long long mtime = 0;
+
+    if (strncmp(name, "bench-pictures-", 15) != 0 || !ends_with(name, ".zip") ||
+        strlen(path) >= ICO_SHARE_REPORT_PATH || ico_path_kind(path, NULL, &mtime) != 0) {
+        return 0;
+    }
+    int at = z->n;
+    while (at > 0 && newer(mtime, path, z->mtime[at - 1], z->path[at - 1])) {
+        at--;
+    }
+    if (at >= ICO_SHARE_REPORT_BENCH_PICS) {
+        return 0;
+    }
+    const int last = z->n < ICO_SHARE_REPORT_BENCH_PICS ? z->n : ICO_SHARE_REPORT_BENCH_PICS - 1;
+    for (int i = last; i > at; i--) {
+        memcpy(z->path[i], z->path[i - 1], sizeof(z->path[i]));
+        z->mtime[i] = z->mtime[i - 1];
+    }
+    snprintf(z->path[at], sizeof(z->path[at]), "%s", path);
+    z->mtime[at] = mtime;
+    if (z->n < ICO_SHARE_REPORT_BENCH_PICS) {
+        z->n++;
+    }
+    return 0;
+}
+
+static void add_bench_pics(IcoShareReport *out, const char *dir)
+{
+    BenchPics z;
+
+    memset(&z, 0, sizeof(z));
+    if (ico_dir_walk(dir, 0, pics_visit, &z) < 0) {
+        return;
+    }
+    for (int i = z.n - 1; i >= 0; i--) {
+        add_path(out, z.path[i]);
+    }
+}
+
 /* this run's zips, oldest first; 0 when the run has none */
 static int add_run_zips(IcoShareReport *out, const char *dir, long long since)
 {
@@ -171,6 +221,8 @@ int ico_share_report_collect_run(const char *logs_dir, const char *dumps_dir, lo
         add_newest(out, logs_dir, "slow-", ".zip");
         /* the rc bench's tables (window_bench.h) */
         add_newest(out, logs_dir, "bench-", ".csv");
+        /* and its picture check's first differences (window_bench.c) */
+        add_bench_pics(out, logs_dir);
         /* issue 179's attempts' marks, as the crash report takes them
            (report.c) */
         add_named(out, logs_dir, "vu-zero-mark.txt");

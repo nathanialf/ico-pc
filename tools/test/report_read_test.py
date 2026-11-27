@@ -175,11 +175,92 @@ def check_split():
     return 0
 
 
+def check_bench():
+    """section 10 over one run of two frames: the run's start and end, the frames, the baseline
+    against itself, each candidate's time (outside or inside) and pictures, a saved difference,
+    a priced candidate, and the candidates summed over the frames"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: bench: starts at the pause: 2 frames, present mode mailbox; the screen held at "
+        "most 150 s (a tap skips the rest)\n"
+        "window: bench: frame 1 of 2: the hall cutscene of stage 43 (the statue or a guard "
+        "drawn) (frame 9001, 30000 commands, 8000 KB): 6 variants, 2 rounds of 3 warm-up and 10 "
+        "timed replays each, a baseline after every 4; present mode mailbox; GPU stamps yes\n"
+        "window: bench: frame 1: the picture check: 9 rounds of the baseline and 4 exact "
+        "variants, each picture the DISPLAY target 2364x1080 read back after a warm-up replay; "
+        "the reference hash 00000000deadbeef\n"
+        "window: bench: frame 1 | baseline | the baseline against itself: compared 8, differing 0\n"
+        "window: bench: frame 1 | AURA_WORK's clear pended at its first touch (the clear cut on) "
+        "| candidate: picture 17.40 ms against the baseline's 18.00 ms (its quartiles "
+        "17.80-18.30; -0.60 ms: outside them, every round the same sign), GPU 14.10 ms against "
+        "14.70 ms (14.50-14.90; outside) | pictures compared 9, differing 2 (first at repeat 3, "
+        "box 100,200-300,400, 5000 pixels; most 6000 pixels)\n"
+        "window: bench: frame 1 | AURA_WORK's clear pended at its first touch (the clear cut on) "
+        "| why (which condition, 2 differing of 9 as it ran): with the barrier scopes wide (not "
+        "the narrow ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ; the "
+        "condition: the barrier scopes wide (not the narrow ones) (it takes the differences to "
+        "0)\n"
+        "window: bench: frame 1 | AURA_WORK's clear pended at its first touch (the clear cut on) "
+        "| the first difference saved in bench-pictures-20261127-100000-1.zip (the frame with "
+        "it, both pictures 2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)\n"
+        "window: bench: frame 1 | the crack fill off (priced: the picture changes) | candidate: "
+        "picture 16.00 ms against the baseline's 18.00 ms (its quartiles 17.80-18.30; -2.00 ms: "
+        "outside them, every round the same sign), GPU no stamps | pictures not compared (it "
+        "changes the picture by design)\n"
+        "window: bench: frame 2 of 2: the paused picture (frame 9500, 20000 commands, 6000 KB): "
+        "5 variants, 2 rounds of 3 warm-up and 10 timed replays each, a baseline after every 4; "
+        "present mode mailbox; GPU stamps yes\n"
+        "window: bench: frame 2: the picture check not run: the bench stopped before it\n"
+        "window: bench: frame 2 | AURA_WORK's clear pended at its first touch (the clear cut on) "
+        "| candidate: picture 18.10 ms against the baseline's 18.00 ms (its quartiles "
+        "17.80-18.30; +0.10 ms: inside them), GPU 14.70 ms against 14.70 ms (14.50-14.90; "
+        "inside) | pictures compared 0, differing 0\n"
+        "window: bench: ended (done) after 41.0 s: 2 of 2 frames, 9 of 11 variants with a timed "
+        "replay, 17 pictures compared and 2 differing, 1 differences saved this run; the tables "
+        "in bench-1.csv; every switch put back, the game goes on\n")
+    out = report_read.section_bench([report_read.Log("bench.log", text)])
+    cut = "AURA_WORK's clear pended at its first touch (the clear cut on)"
+    want = [
+        "bench.log:",
+        "  run 1 at the pause (line 1): 2 frames",
+        "    frame 1 of 2: the hall cutscene of stage 43 (the statue or a guard drawn) (frame "
+        "9001)",
+        "      the baseline against itself: 0 of 8 differ",
+        "      %s: -0.60 ms (outside; the baseline 18.00 ms, 17.80-18.30); GPU 14.10 against "
+        "14.70 ms (outside); pictures 2 of 9 differ (first at repeat 3, box 100,200-300,400, "
+        "5000 pixels)" % cut,
+        "      why: %s (2 of 9 differing as it ran): with the barrier scopes wide (not the narrow "
+        "ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ; the condition: the "
+        "barrier scopes wide (not the narrow ones) (it takes the differences to 0)" % cut,
+        "      saved: %s: bench-pictures-20261127-100000-1.zip" % cut,
+        "      the crack fill off (priced: the picture changes): -2.00 ms (outside; the baseline "
+        "18.00 ms, 17.80-18.30); priced only",
+        "    frame 2 of 2: the paused picture (frame 9500)",
+        "      the picture check not run: the bench stopped before it",
+        "      %s: +0.10 ms (inside; the baseline 18.00 ms, 17.80-18.30); GPU 14.70 against "
+        "14.70 ms (inside); pictures 0 of 0 differ" % cut,
+        "  run 1 ended (done) after 41.0 s: 2 of 2 frames, 9 of 11 variants timed, 17 pictures "
+        "compared, 2 differing, 1 differences saved",
+        "  the candidates over the frames:",
+        "    %s: 2 frames, the time outside the baseline's quartiles on 1; pictures 2 of 9 "
+        "differ" % cut,
+        "    the crack fill off (priced: the picture changes): 1 frames, the time outside the "
+        "baseline's quartiles on 1; pictures 0 of 0 differ"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench got  %r\n                 want %r" % (a, b))
+        print("report_read_test: section_bench %d lines, want %d" % (len(out) - 1, len(want)))
+        return 1
+    return 0
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = check_hands() + check_split()
+    bad = check_hands() + check_split() + check_bench()
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

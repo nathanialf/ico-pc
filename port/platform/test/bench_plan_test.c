@@ -7,11 +7,17 @@
  * a frame's results over made-up samples (the deltas against the bracketing
  * baselines, an excluded sample left out, the drift), the ranking, and the
  * lines and the CSV row word for word.  Every expectation is worked out
- * from the rules in bench_plan.h's head comment.
+ * from the rules in bench_plan.h's head comment.  The new game's scenes'
+ * picks (the boat's heavy picture, the halls' and the room's counts, an arm
+ * moving on, a stage change dropping it) and the picture check's pure parts
+ * (bench_pic.h: the hash, the box and count of two made-up pictures, the
+ * rounds from a round's time, a variant's tally of an intermittent
+ * difference, the check and verdict lines word for word).
  */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "bench_pic.h"
 #include "bench_plan.h"
 
 static int fails;
@@ -295,8 +301,170 @@ static void testSkip(void)
     CHECK(strcmp(ico_bench_input_words(7), "?") == 0, "words unknown");
 }
 
+static void testStagePick(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    CHECK(ico_bench_stage_kind(42, 42, 43, 45, 3) == ICO_BENCH_BOAT &&
+              ico_bench_stage_kind(45, 42, 43, 45, 3) == ICO_BENCH_HALL45 &&
+              ico_bench_stage_kind(3, 42, 43, 45, 3) == ICO_BENCH_ROOM3 &&
+              ico_bench_stage_kind(7, 42, 43, 45, 3) == -1 &&
+              ico_bench_stage_kind(-1, -1, 43, 45, 3) == -1,
+          "stage kinds");
+    uint32_t f = 100;
+    int got = -2;
+    /* the boat: nothing in its first 600 pictures, however heavy */
+    for (uint32_t i = 0; i < ICO_BENCH_BOAT_SETTLE; i++) {
+        got = ico_bench_pick_stage(&p, ICO_BENCH_BOAT, i == 10 ? 9000u : 1000u, f++);
+        CHECK(got == -1, "boat picture %u armed %d", i + 1, got);
+    }
+    /* after it: a picture under the stage's most (9000) does not arm, one at
+       the most arms */
+    got = ico_bench_pick_stage(&p, ICO_BENCH_BOAT, 8000u, f++);
+    CHECK(got == -1, "under the most (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_BOAT, 9000u, f++);
+    CHECK(got == ICO_BENCH_BOAT && p.armedFrame == f - 1, "at the most arms (%d)", got);
+    /* armed: nine tenths of the most moves the arm, less does not */
+    got = ico_bench_pick_stage(&p, ICO_BENCH_BOAT, 8100u, f++);
+    CHECK(got == ICO_BENCH_BOAT && p.armedFrame == f - 1, "0.9 of the most moves it (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_BOAT, 8000u, f++);
+    CHECK(got == -1 && p.armedFrame == f - 2, "less does not (%d)", got);
+    /* the opening's pick outside the opening leaves a scene's arm */
+    (void)ico_bench_pick_picture(&p, 0, ICO_BENCH_PLAN_NONE, 0, f);
+    CHECK(p.armed == ICO_BENCH_BOAT, "a scene's arm stays outside the opening (%d)", p.armed);
+    /* the stage ends before the pump kept it: the arm goes, the boat unused */
+    got = ico_bench_pick_stage(&p, ICO_BENCH_HALL43, 10u, f++);
+    CHECK(got == -1 && p.armed == -1 && p.stagePics == 1 && !(p.used & (1u << ICO_BENCH_BOAT)),
+          "a new stage drops the arm (%d, %u)", p.armed, p.stagePics);
+    for (uint32_t i = 1; i < ICO_BENCH_HALL_SETTLE; i++) {
+        got = ico_bench_pick_stage(&p, ICO_BENCH_HALL43, 10u, f++);
+    }
+    CHECK(got == -1, "60 hall pictures (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_HALL43, 10u, f++);
+    CHECK(got == ICO_BENCH_HALL43, "the 61st arms the hall (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_HALL43, 1u, f++);
+    CHECK(got == ICO_BENCH_HALL43 && p.armedFrame == f - 1, "a later hall picture moves it");
+    ico_bench_pick_done(&p, 1);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_HALL43, 10u, f++);
+    CHECK(got == -1 && (p.used & (1u << ICO_BENCH_HALL43)), "used (%d)", got);
+    /* no scene: nothing; the room after 300 */
+    CHECK(ico_bench_pick_stage(&p, -1, 5u, f++) == -1 && p.stageKind == -1, "no scene");
+    for (uint32_t i = 0; i < ICO_BENCH_ROOM_SETTLE; i++) {
+        got = ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++);
+    }
+    CHECK(got == -1, "300 room pictures (%d)", got);
+    CHECK(ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++) == ICO_BENCH_ROOM3, "the room");
+    CHECK(ico_bench_kind_is_scene(ICO_BENCH_BOAT) && !ico_bench_kind_is_scene(ICO_BENCH_PAUSE) &&
+              !ico_bench_kind_is_scene(-1),
+          "scene kinds");
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_ROOM3), "the first room (stage 3)") == 0,
+          "room name");
+}
+
+static void testPic(void)
+{
+    /* the hash: FNV-1a 64 of "a" is af63dc4c8601ec8c */
+    const uint8_t a1[1] = {'a'};
+    CHECK(ico_bench_pic_hash(a1, 1) == 0xaf63dc4c8601ec8cull, "fnv of a");
+    CHECK(ico_bench_pic_hash(NULL, 0) == 14695981039346656037ull, "fnv of nothing");
+    /* two 4x3 pictures differing in the pixels (1,1) and (3,2) */
+    uint8_t pa[4 * 3 * 4], pb[4 * 3 * 4];
+    memset(pa, 7, sizeof(pa));
+    memcpy(pb, pa, sizeof(pb));
+    pb[(1 * 4 + 1) * 4 + 2] = 9;
+    pb[(2 * 4 + 3) * 4 + 0] = 0;
+    IcoBenchPicDiff d;
+    ico_bench_pic_diff(pa, pb, 4, 3, &d);
+    CHECK(d.pixels == 2 && d.x0 == 1 && d.y0 == 1 && d.x1 == 4 && d.y1 == 3,
+          "box 1,1-4,3 of 2 (%u,%u-%u,%u, %llu)", d.x0, d.y0, d.x1, d.y1,
+          (unsigned long long)d.pixels);
+    ico_bench_pic_diff(pa, pa, 4, 3, &d);
+    CHECK(d.pixels == 0 && d.x1 == 0, "the same: nothing");
+    /* the rounds: 9 s over 1 s rounds is 9; over 4 s, 2 kept to 4; over 0.1
+       s, 90 kept to 24 */
+    CHECK(ico_bench_pic_rounds(1000.0, 9000.0, 4, 24) == 9, "9 rounds");
+    CHECK(ico_bench_pic_rounds(4000.0, 9000.0, 4, 24) == 4, "at least 4");
+    CHECK(ico_bench_pic_rounds(100.0, 9000.0, 4, 24) == 24, "at most 24");
+    CHECK(ico_bench_pic_rounds(0.0, 9000.0, 4, 24) == 24, "no time: most");
+    /* an intermittent difference: repeats 1 and 3 the same, 2 and 4 not */
+    IcoBenchPicTally t;
+    memset(&t, 0, sizeof(t));
+    t.exact = 1;
+    IcoBenchPicDiff big = {10, 20, 30, 40, 400}, small = {0, 0, 1, 1, 1};
+    ico_bench_pic_note(&t, 1, 1, NULL);
+    ico_bench_pic_note(&t, 2, 0, &small);
+    ico_bench_pic_note(&t, 3, 1, NULL);
+    ico_bench_pic_note(&t, 4, 0, &big);
+    CHECK(t.compared == 4 && t.differing == 2 && t.firstRepeat == 2 && t.first.pixels == 1 &&
+              t.mostPixels == 400,
+          "the tally (%d %d %d)", t.compared, t.differing, t.firstRepeat);
+    char line[1024];
+    ico_bench_pic_check_line(line, sizeof(line), 3, 9, 4, 2364, 1080, 0x1234ull, NULL);
+    CHECK(strcmp(line, "bench: frame 3: the picture check: 9 rounds of the baseline and 4 exact "
+                       "variants, each picture the DISPLAY target 2364x1080 read back after a "
+                       "warm-up replay; the reference hash 0000000000001234") == 0,
+          "check line: %s", line);
+    ico_bench_pic_check_line(line, sizeof(line), 3, 0, 0, 0, 0, 0, "no exact candidate");
+    CHECK(strcmp(line, "bench: frame 3: the picture check not run: no exact candidate") == 0,
+          "not run: %s", line);
+    /* the verdict over made-up results: the baseline 20 ms (19.5-20.5), the
+       variant 18.9 ms with both rounds below: outside; GPU inside */
+    static IcoBenchRun run;
+    memset(&run, 0, sizeof(run));
+    run.frame = 3;
+    run.nVariants = 3;
+    snprintf(run.info[0].name, sizeof(run.info[0].name), "baseline");
+    snprintf(run.info[1].name, sizeof(run.info[1].name), "the occlusion test on");
+    run.info[1].exact = 1;
+    snprintf(run.info[2].name, sizeof(run.info[2].name), "the crack fill off");
+    run.info[2].priced = 1;
+    IcoBenchResult res[3];
+    memset(res, 0, sizeof(res));
+    res[0].ran = res[1].ran = res[2].ran = 10;
+    res[0].pic = (IcoBenchStat){20.0, 19.5, 20.5, 10};
+    res[0].gpu = (IcoBenchStat){15.0, 14.0, 16.0, 10};
+    res[1].pic = (IcoBenchStat){18.9, 18.7, 19.1, 10};
+    res[1].gpu = (IcoBenchStat){15.5, 15.0, 16.0, 10};
+    res[1].delta = -1.1;
+    res[1].deltaLo = -1.3;
+    res[1].deltaHi = -0.9;
+    res[1].deltaRounds = 2;
+    res[2].pic = (IcoBenchStat){19.8, 19.0, 20.6, 10};
+    res[2].delta = -0.2;
+    res[2].deltaLo = -0.6;
+    res[2].deltaHi = 0.2;
+    res[2].deltaRounds = 2;
+    CHECK(ico_bench_pic_outside(&res[0], &res[1]) && !ico_bench_pic_outside(&res[0], &res[2]),
+          "outside / inside");
+    ico_bench_pic_verdict_line(line, sizeof(line), &run, 1, res, &t);
+    CHECK(strcmp(line, "bench: frame 3 | the occlusion test on | candidate: picture 18.90 ms "
+                       "against the baseline's 20.00 ms (its quartiles 19.50-20.50; -1.10 ms: "
+                       "outside them, every round the same sign), GPU 15.50 ms against 15.00 ms "
+                       "(14.00-16.00; inside) | pictures compared 4, differing 2 (first at repeat "
+                       "2, box 0,0-1,1, 1 pixels; most 400 pixels)") == 0,
+          "verdict: %s", line);
+    IcoBenchPicTally none;
+    memset(&none, 0, sizeof(none));
+    ico_bench_pic_verdict_line(line, sizeof(line), &run, 2, res, &none);
+    CHECK(strcmp(line, "bench: frame 3 | the crack fill off | candidate: picture 19.80 ms against "
+                       "the baseline's 20.00 ms (its quartiles 19.50-20.50; -0.20 ms: inside "
+                       "them), GPU no stamps | pictures not compared (it changes the picture by "
+                       "design)") == 0,
+          "priced: %s", line);
+    IcoBenchPicTally self;
+    memset(&self, 0, sizeof(self));
+    self.exact = 1;
+    ico_bench_pic_note(&self, 1, 1, NULL);
+    ico_bench_pic_verdict_line(line, sizeof(line), &run, 0, res, &self);
+    CHECK(strcmp(line, "bench: frame 3 | baseline | the baseline against itself: compared 1, "
+                       "differing 0") == 0,
+          "self: %s", line);
+}
+
 int main(void)
 {
+    testStagePick();
+    testPic();
     testSkip();
     testPick();
     testSchedule();

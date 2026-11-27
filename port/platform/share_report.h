@@ -14,7 +14,9 @@
 
 /* this run's dump zips at most (ico_share_report_collect_run) */
 #define ICO_SHARE_REPORT_RUN_ZIPS 4
-#define ICO_SHARE_REPORT_MAX (11 + ICO_SHARE_REPORT_RUN_ZIPS)
+/* the rc bench's picture-check zips at most (bench_pic.h ICO_BENCH_PIC_SAVES) */
+#define ICO_SHARE_REPORT_BENCH_PICS 4
+#define ICO_SHARE_REPORT_MAX (11 + ICO_SHARE_REPORT_RUN_ZIPS + ICO_SHARE_REPORT_BENCH_PICS)
 /* the replay capsule's three files, after those (ico_share_report_add_capsule) */
 #define ICO_SHARE_REPORT_CAPSULE 3
 #define ICO_SHARE_REPORT_SLOTS (ICO_SHARE_REPORT_MAX + ICO_SHARE_REPORT_CAPSULE)
@@ -43,6 +45,11 @@ typedef struct IcoShareReport {
                                     to a crash report)
      logs_dir's newest bench-*.csv  the rc bench's tables (window_bench.h;
                                     an rc build's alone writes it)
+     logs_dir's bench-pictures-*.zip
+                                    the rc bench's picture check's first
+                                    differences (the frame and both
+                                    pictures), the newest
+                                    ICO_SHARE_REPORT_BENCH_PICS, oldest first
      logs_dir/vu-zero-mark.txt,     issue 179's attempts' marks on the
      ahead-mark.txt,                install, as the crash report takes them
      nodiscard-mark.txt,            (report.h)

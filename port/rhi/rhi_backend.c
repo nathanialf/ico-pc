@@ -1091,6 +1091,11 @@ bool rhi_device_compute_caps(RhiComputeCaps *out)
     return out && s_up && be()->device_compute_caps(out);
 }
 
+int rhi_bench_scopes(int wide)
+{
+    return s_up ? be()->bench_scopes(wide) : -1;
+}
+
 /* ------------------------------------------------ the layer classifiers
  * The known layers: name (a trailing '*' matches any rest), the program,
  * whether it is an overlay, whether the loader takes it as an explicit

@@ -842,11 +842,12 @@ if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
 endif()
 
-# The rc bench's pure parts (bench_plan.c, compiled into the program only
-# with ICO_RC_TOOLS on Android, and into rd_replay_tool): the picks of the
-# opening's frames, the schedule, the statistics, the lines and the CSV,
-# over made-up records and samples; tested in every build
-add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c)
+# The rc bench's pure parts (bench_plan.c and bench_pic.c, compiled into the
+# program only with ICO_RC_TOOLS on Android, and into rd_replay_tool): the
+# picks of the opening's and the new game's scenes' frames, the schedule, the
+# statistics, the picture check's hash, box and tally, the lines and the CSV,
+# over made-up records, samples and pictures; tested in every build
+add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_pic.c)
 target_compile_options(bench_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(bench_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(UNIX)

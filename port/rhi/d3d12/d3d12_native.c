@@ -59,3 +59,10 @@ bool rhi_device_compute_caps(RhiComputeCaps *out)
     *out = g_dx.compute;
     return out->ok;
 }
+
+/* the rc bench's barrier scopes (rhi_native.h): none on this backend */
+int rhi_bench_scopes(int wide)
+{
+    (void)wide;
+    return -1;
+}

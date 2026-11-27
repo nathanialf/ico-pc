@@ -68,3 +68,28 @@ bool rhi_device_compute_caps(RhiComputeCaps *out)
     *out = g_vkr.compute;
     return out->ok;
 }
+
+/* the rc bench's barrier scopes (rhi_native.h): VkrState.tile.wide, which
+ * every barrier reads as it is recorded (vk_cmd.c), set with the threads
+ * idle and given back at -1; RhiLimits.wideBarriers follows it (the
+ * renderer's upload order, rd_upload.c) */
+int rhi_bench_scopes(int wide)
+{
+    static int s_start = -1; /* the start's own, while the bench holds another */
+    if (!g_vkr.device) {
+        return -1;
+    }
+    if (wide < 0) {
+        if (s_start >= 0) {
+            g_vkr.tile.wide = s_start != 0;
+            s_start = -1;
+        }
+    } else {
+        if (s_start < 0) {
+            s_start = g_vkr.tile.wide ? 1 : 0;
+        }
+        g_vkr.tile.wide = wide != 0;
+    }
+    g_vkr.limits.wideBarriers = g_vkr.tile.wide;
+    return g_vkr.tile.wide ? 1 : 0;
+}

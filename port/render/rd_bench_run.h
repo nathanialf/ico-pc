@@ -15,6 +15,14 @@
  * that fired.  Three baseline replays at the end bring the last records in;
  * every switch is restored and the frame's commands made whole again.
  *
+ * With the candidates (RdBenchRunCfg.set RD_BENCH_SET_CANDIDATES, the
+ * phone's bench) the timed blocks are followed by the picture check
+ * (bench_pic.h): rounds of one warm-up and one read replay of the baseline
+ * and of every exact candidate, each read picture's hash against the
+ * baseline's first, each difference boxed and counted, the first of each
+ * variant handed to RdBenchRunCb.picture with both pictures.  Never inside a
+ * timed block.
+ *
  * Not in ico_render: compiled into rd_replay_tool (its --bench) and, with
  * ICO_RC_TOOLS on Android alone, into the program (window_bench.c).
  */
@@ -25,10 +33,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../platform/bench_pic.h"
 #include "../platform/bench_plan.h"
 
 struct RdBenchFrame;
 struct RdFrame;
+
+/* the bench's sets of variants (rd_bench.h rd_bench_variants_of): the parts
+   (rd_replay_tool --bench) and the release's candidates (the phone's) */
+enum { RD_BENCH_SET_PARTS = 0, RD_BENCH_SET_CANDIDATES = 1 };
 
 /* the frame's number in the bench's replays (the renderer's lines and the
    records): this plus the kept frame's own, so no record of the game's own
@@ -44,6 +57,21 @@ enum {
     RD_BENCH_FAILED   /* nothing to run (no variant, no memory) */
 };
 
+/* a difference the picture check found first for a variant on a frame */
+typedef struct RdBenchPicSave {
+    int frame, frames, kind;
+    uint32_t number;  /* the kept frame's number */
+    int key;          /* the variant's switch (RD_BENCH_S_*; the baseline 0): one save each */
+    const char *name; /* the variant's line name */
+    int repeat;       /* the 1-based repeat it was seen at */
+    const uint8_t *ref, *pic; /* the baseline's first picture and this one, w x h RGBA8 */
+    uint32_t w, h;
+    IcoBenchPicDiff diff;
+    uint64_t refHash, picHash;
+    const void *frameBytes; /* the kept frame's dump bytes (NULL: the tool's own dump) */
+    size_t frameLen;
+} RdBenchPicSave;
+
 typedef struct RdBenchRunCb {
     /* between replays: 0 go on, RD_BENCH_SKIPPED or RD_BENCH_LEFT to stop */
     int (*poll)(void *user);
@@ -53,6 +81,8 @@ typedef struct RdBenchRunCb {
     void (*line)(void *user, const char *text);
     void (*csv)(void *user, const char *text);
     void *user;
+    /* the picture check's first difference of a variant (NULL: not saved) */
+    void (*picture)(void *user, const RdBenchPicSave *s);
 } RdBenchRunCb;
 
 typedef struct RdBenchRunCfg {
@@ -61,12 +91,16 @@ typedef struct RdBenchRunCfg {
     double capMs;         /* the whole bench's cap, from startMs (rd__now_ms) */
     double startMs;
     const char *presentMode;
-    bool csvHeader; /* the CSV's header row first */
+    bool csvHeader;     /* the CSV's header row first */
+    int set;            /* RD_BENCH_SET_PARTS or RD_BENCH_SET_CANDIDATES (rd_bench.h) */
+    int picRounds;      /* the picture check's rounds at most (0: no check; the candidates only) */
+    double picBudgetMs; /* the check's time a frame, from which the rounds are cut */
 } RdBenchRunCfg;
 
 typedef struct RdBenchRunOut {
-    int variants, ran; /* planned, with a kept timed replay */
-    int stopped;       /* RD_BENCH_* */
+    int variants, ran;             /* planned, with a kept timed replay */
+    int picCompared, picDiffering; /* the picture check's pictures, over the frames */
+    int stopped;                   /* RD_BENCH_* */
     double ms;
 } RdBenchRunOut;
 
@@ -96,7 +130,13 @@ const char *rd_bench_stop_words(int stopped);
    stdout; the presented picture of a baseline replay before it and after it
    compared byte for byte (when two baseline replays before it give the
    same bytes: a frame with a feedback effect differs replay to replay and
-   is said so).  0 when every variant ran and the pictures are the same */
-int rd_bench_tool(const struct RdFrame *f, int k, bool present);
+   is said so).  0 when every variant ran and the pictures are the same.
+   picDir non-NULL (--bench-candidates DIR): the candidates with the picture
+   check (ICO_BENCH_PIC_ROUNDS_LEAST rounds), each variant's first
+   difference written as DIR/bench-f1-v<key>-ref.png and -pic.png with a
+   line naming them and dump; a difference is not a failure (the tests read
+   the lines) */
+int rd_bench_tool(const struct RdFrame *f, int k, bool present, const char *picDir,
+                  const char *dump);
 
 #endif /* ICO_RD_BENCH_RUN_H */

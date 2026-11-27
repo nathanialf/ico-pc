@@ -167,6 +167,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench.h" /* the rc bench's force (its variants) */
 #include "rd_lamps.h" /* rd__lamps_lowres_ms */
 #include "rd_replay.h"
 
@@ -666,17 +667,26 @@ static void lazyRecord(RhiCommandList cl, int i)
  * "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on, the tests' switch
  * (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab, rd_pass_cut_syncval_*), read
  * at each replay so a test may set it between cells */
+static int s_dueBench = -1; /* the rc bench's variant (rd_bench.h), -1 none */
+
+void rd__clear_due_bench_force(int on)
+{
+    s_dueBench = on < 0 ? -1 : on != 0;
+}
+
 static bool dueOn(void)
 {
     const char *e = getenv("ICO_RD_CLEAR_DUE");
-    const bool on = e && strcmp(e, "1") == 0;
+    const bool on = s_dueBench >= 0 ? s_dueBench == 1 : (e && strcmp(e, "1") == 0);
     static int said = -1;
     if ((int)on != said) {
         said = on;
         rd__log("pass cut: the clear skip's lazy clear pended before the replay's first touch: %s "
                 "(%s)",
                 on ? "on" : "off",
-                on ? "ICO_RD_CLEAR_DUE=1, the tests' switch" : "drawn at the replay's start");
+                on ? (s_dueBench == 1 ? "the rc bench's variant"
+                                      : "ICO_RD_CLEAR_DUE=1, the tests' switch")
+                   : "drawn at the replay's start");
     }
     return on;
 }

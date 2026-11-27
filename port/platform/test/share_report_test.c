@@ -95,6 +95,11 @@ int main(int argc, char **argv)
                                        "bench-20261113-100000.csv",
                                        "bench-20261113-120000.csv",
                                        "bench-notes.txt",
+                                       "bench-pictures-20261127-100000-1.zip",
+                                       "bench-pictures-20261127-100000-2.zip",
+                                       "bench-pictures-20261127-100000-3.zip",
+                                       "bench-pictures-20261127-100000-4.zip",
+                                       "bench-pictures-20261127-100000-5.zip",
                                        "vu-zero-mark.txt",
                                        "ahead-mark.txt",
                                        "nodiscard-mark.txt",
@@ -197,7 +202,8 @@ int main(int argc, char **argv)
         ico_share_report_collect(s_logs, s_dumps, &r);
         expect(&r, want, 7, "with the slow-scene zip");
         /* every kind but the bench's tables and the four marks, one zip */
-        CHECK(r.count == ICO_SHARE_REPORT_MAX - ICO_SHARE_REPORT_RUN_ZIPS - 4,
+        CHECK(r.count == ICO_SHARE_REPORT_MAX - ICO_SHARE_REPORT_RUN_ZIPS - 4 -
+                             ICO_SHARE_REPORT_BENCH_PICS,
               "every kind but four fits (%d of %d)", r.count, ICO_SHARE_REPORT_MAX);
     }
 
@@ -251,7 +257,7 @@ int main(int argc, char **argv)
                                            "slow-20261106-120000.zip"};
         ico_share_report_collect_run(s_logs, s_dumps, 2500, &r);
         expect(&r, want, 10, "the run's newest four zips");
-        CHECK(r.count == ICO_SHARE_REPORT_MAX - 5,
+        CHECK(r.count == ICO_SHARE_REPORT_MAX - 5 - ICO_SHARE_REPORT_BENCH_PICS,
               "every kind but the bench's and the marks and four zips fit (%d of %d)", r.count,
               ICO_SHARE_REPORT_MAX);
     }
@@ -313,7 +319,7 @@ int main(int argc, char **argv)
                                            "bench-20261113-120000.csv"};
         ico_share_report_collect_run(s_logs, s_dumps, 2500, &r);
         expect(&r, want, 11, "the run's newest four zips and the bench's tables");
-        CHECK(r.count == ICO_SHARE_REPORT_MAX - 4,
+        CHECK(r.count == ICO_SHARE_REPORT_MAX - 4 - ICO_SHARE_REPORT_BENCH_PICS,
               "every kind but the marks and four zips fit (%d of %d)", r.count,
               ICO_SHARE_REPORT_MAX);
     }
@@ -338,6 +344,13 @@ int main(int argc, char **argv)
     put(s_logs, "vu-zero-mark.txt", 7800);
     put(s_logs, "nodiscard-mark.txt", 7800);
     put(s_logs, "fastps-mark.txt", 7800);
+    /* the bench's picture-check zips after its tables: the newest four,
+       oldest first (window_bench.c, one a variant's first difference) */
+    put(s_logs, "bench-pictures-20261127-100000-1.zip", 7710);
+    put(s_logs, "bench-pictures-20261127-100000-2.zip", 7720);
+    put(s_logs, "bench-pictures-20261127-100000-3.zip", 7730);
+    put(s_logs, "bench-pictures-20261127-100000-4.zip", 7740);
+    put(s_logs, "bench-pictures-20261127-100000-5.zip", 7750);
     {
         static const char *const want[] = {"ico-pc.log",
                                            "ico-pc-previous.log",
@@ -350,12 +363,16 @@ int main(int argc, char **argv)
                                            "vu-skin-fail-10-0-611.bin",
                                            "slow-20261106-120000.zip",
                                            "bench-20261113-120000.csv",
+                                           "bench-pictures-20261127-100000-2.zip",
+                                           "bench-pictures-20261127-100000-3.zip",
+                                           "bench-pictures-20261127-100000-4.zip",
+                                           "bench-pictures-20261127-100000-5.zip",
                                            "vu-zero-mark.txt",
                                            "ahead-mark.txt",
                                            "nodiscard-mark.txt",
                                            "fastps-mark.txt"};
         ico_share_report_collect_run(s_logs, s_dumps, 2500, &r);
-        expect(&r, want, 15, "every kind, four zips and the four marks");
+        expect(&r, want, 19, "every kind, four zips, the bench's four pictures and the marks");
         CHECK(r.count == ICO_SHARE_REPORT_MAX, "every kind and four zips fit (%d of %d)", r.count,
               ICO_SHARE_REPORT_MAX);
     }

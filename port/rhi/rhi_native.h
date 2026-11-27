@@ -139,4 +139,14 @@ typedef struct RhiComputeCaps {
 /* Fills *out and returns out->ok. */
 bool rhi_device_compute_caps(RhiComputeCaps *out);
 
+/* The rc bench's barrier scopes between its replays (port/render/rd_bench.c,
+ * docs/port/ANDROID_DIAGNOSTICS.md "The bench"): wide 1 v0.11.2's wide
+ * scopes, 0 v0.11.3's narrow ones, -1 the start's own again
+ * (rhi_tile_rule.h).  Called only with the render and submit threads idle;
+ * each list recorded after it takes the scopes and RhiLimits.wideBarriers
+ * follows.  Returns the scopes in force after the call: 1 wide, 0 narrow,
+ * -1 a backend without barrier scopes (every backend but Vulkan, and no
+ * device). */
+int rhi_bench_scopes(int wide);
+
 #endif /* PORT_RHI_RHI_NATIVE_H */
