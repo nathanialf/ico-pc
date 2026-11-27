@@ -867,6 +867,9 @@ add_executable(diag179_plan_test test/diag179_plan_test.c diag179_plan.c)
 target_compile_options(diag179_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(diag179_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(diag179_plan_test PRIVATE ico_thread) # the ledger's row names
+if(NOT WIN32 AND NOT MSVC)
+    target_link_libraries(diag179_plan_test PRIVATE m) # the director test's fmod
+endif()
 if(ICO_RUN_TESTS)
     add_test(NAME diag179_plan COMMAND diag179_plan_test)
 endif()
