@@ -150,6 +150,39 @@ int main(int argc, char **argv)
               strcmp(lg + strlen(lg) - 12, "logs/diag179") == 0,
           "the logs folder %s", lg);
 
+    /* the phone's own paths (Android: SDL's external files folder, the path
+       the logs folder and the gate are both built from, host_android.c
+       ico_android_paths): the root with a trailing slash, a file in it, a
+       sibling with the same prefix, an escape; and an unwritable progress
+       folder refuses cleanly (no file, no crash) */
+    {
+        const char *phone = "/storage/emulated/0/Android/data/com.defnf.icopc/files/logs/diag179/";
+        ico_fs_diag179_root(phone);
+        errno = 0;
+        CHECK(ico_fopen("/storage/emulated/0/Android/data/com.defnf.icopc/files/logs/diag179x/a",
+                        "wb") == NULL &&
+                  errno == EACCES,
+              "a sibling folder sharing the prefix is refused");
+        CHECK(ico_fopen("/storage/emulated/0/Android/data/com.defnf.icopc/files/config.toml",
+                        "wb") == NULL,
+              "the player's settings on the phone's path are refused");
+        CHECK(ico_fopen("/storage/emulated/0/Android/data/com.defnf.icopc/files/logs/diag179/../"
+                        "x.txt",
+                        "wb") == NULL,
+              "an escape by .. on the phone's path is refused");
+        /* a write under the root goes to the file system: here the folder
+           does not exist, so the open fails with the system's own error, not
+           the gate's (the root's trailing slash taken off) */
+        errno = 0;
+        FILE *f = ico_fopen(
+            "/storage/emulated/0/Android/data/com.defnf.icopc/files/logs/diag179/progress.tmp",
+            "wb");
+        CHECK(f == NULL && errno != EACCES, "under the root: the gate lets it through (errno %d)",
+              errno);
+        if (f) {
+            fclose(f);
+        }
+    }
     /* the planted folder removed (the root off first) */
     ico_fs_diag179_root("");
     unlink(prog);

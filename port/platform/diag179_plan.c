@@ -2190,6 +2190,11 @@ static int dir_journey(IcoD179Dir *d, IcoD179Progress *p, const IcoD179Obs *o, I
     for (int i = 0; i < ICO_D179_PICK_STAGES; i++) {
         place = o->stage == o->opening[i] ? i : place;
     }
+    /* no stage yet (the boot before the first stage loads: stage_no -1) is
+       not a stage outside the opening */
+    if (o->stage < 0) {
+        place = d->openingAt;
+    }
     if (o->stage != l->stageTitle && (place < 0 || place < d->openingAt)) {
         snprintf(a->why, sizeof(a->why),
                  "stopped: stage %d is not the new game's opening (a save loaded, or past the "

@@ -48,7 +48,7 @@ extern int current_layout_id; /* common/src/layout_texture.c */
 #define D179_SKIP_ASK_MS 5000.0
 #define D179_PROGRESS_CAP (256u * 1024u)
 
-enum { PH_NONE = 0, PH_INTRO, PH_JOURNEY, PH_STEPS, PH_REOPEN, PH_END };
+enum { PH_NONE = 0, PH_INTRO, PH_JOURNEY, PH_STEPS, PH_REOPEN, PH_END, PH_FATAL };
 
 static IcoD179Progress s_p;
 static int s_envDone, s_started, s_group = -1, s_phase;
@@ -96,6 +96,12 @@ static int dir_path(char *out, size_t cap, const char *name)
     return ico_path_join(out, cap, s_dir, name);
 }
 
+/* the progress file written at the last save (0: it could not be: the
+   counts that bound the starts are then not on the disc, so the app never
+   starts itself again and the screen says the test cannot run) */
+static int s_saveOk = 1;
+static char s_fatal[200]; /* why the test cannot run here ("" it can) */
+
 static void save(void)
 {
     char path[ICO_PATH_MAX], tmp[ICO_PATH_MAX];
@@ -103,19 +109,31 @@ static void save(void)
     if (!buf || s_dir[0] == '\0' || dir_path(path, sizeof(path), "progress.txt") != 0 ||
         dir_path(tmp, sizeof(tmp), "progress.tmp") != 0) {
         free(buf);
+        s_saveOk = 0;
         return;
     }
     const size_t n = ico_d179_write(&s_p, buf, D179_PROGRESS_CAP);
     FILE *f = ico_fopen(tmp, "wb");
+    int ok = 0;
     if (f != NULL) {
         const size_t put = fwrite(buf, 1, n < D179_PROGRESS_CAP ? n : D179_PROGRESS_CAP - 1, f);
         fflush(f);
         (void)ico_fsync(f); /* on the disc before the step: a loss may end the process */
-        fclose(f);
-        if (put > 0 && ico_rename_replace(tmp, path) != 0) {
+        ok = fclose(f) == 0 && put > 0;
+        if (ok && ico_rename_replace(tmp, path) != 0) {
             fprintf(stderr, "window: diag179: the progress file could not be replaced\n");
+            ok = 0;
         }
     }
+    if (!ok && s_saveOk) {
+        fprintf(stderr,
+                "window: diag179: the progress file %s could not be written: the test "
+                "cannot run here\n",
+                path);
+        snprintf(s_fatal, sizeof(s_fatal), "its progress file could not be written in %s",
+                 s_dir[0] ? s_dir : "logs/diag179");
+    }
+    s_saveOk = ok;
     free(buf);
 }
 
@@ -211,6 +229,14 @@ static void share_zip(void);
 static int self_restart(const char *why)
 {
     char no[160];
+    if (!s_saveOk) {
+        /* the counts are not on the disc: a restart could repeat for ever */
+        fprintf(stderr,
+                "window: diag179: not started again by itself (%s): the progress file "
+                "is not written\n",
+                why);
+        return 0;
+    }
     if (!ico_d179_may_restart(&s_p)) {
         fprintf(stderr,
                 "window: diag179: not started again by itself (%s): %d starts already, "
@@ -320,6 +346,40 @@ static void env_set(const char *k, const char *v)
    the run's end screen: G1's (the safest) */
 static int s_lean; /* this start's part runs without what its start tried */
 
+/* The first screen's watch: a start whose first screen is not up after
+   D179_FIRST_SCREEN_MS (the renderer still preparing or held in its
+   driver, nothing presented) says so in a system message box with what it
+   was doing and where its log is, so a black start is never silent */
+#define D179_FIRST_SCREEN_MS 60000u
+
+static int SDLCALL first_screen_watch(void *u)
+{
+    (void)u;
+    for (unsigned waited = 0; waited < D179_FIRST_SCREEN_MS; waited += 500u) {
+        if (s_started) {
+            return 0;
+        }
+        SDL_Delay(500);
+    }
+    if (s_started) {
+        return 0;
+    }
+    char text[700];
+    const char *step = ico_diag_last_step();
+    const char *log = ico_diag_log_path();
+    snprintf(text, sizeof(text),
+             "The test has not shown its first screen after %u seconds. It was: %s. If this "
+             "stays, please close the app and send the folder %s (its file ico-pc.log).",
+             D179_FIRST_SCREEN_MS / 1000u, step && step[0] ? step : "starting",
+             s_dir[0] ? s_dir
+                      : (log && log[0] ? log : "Android/data/com.defnf.icopc/files/logs/diag179"));
+    fprintf(stderr, "window: diag179: no first screen after %u s (%s)\n",
+            D179_FIRST_SCREEN_MS / 1000u, step && step[0] ? step : "starting");
+    ico_host_log_flush();
+    ico_android_message_box(text, 0);
+    return 0;
+}
+
 void window_diag179_env(void)
 {
     if (s_envDone) {
@@ -327,7 +387,16 @@ void window_diag179_env(void)
     }
     s_envDone = 1;
     s_envMs = now_ms();
+    {
+        SDL_Thread *w = SDL_CreateThread(first_screen_watch, "d179-first-screen", NULL);
+        if (w != NULL) {
+            SDL_DetachThread(w);
+        }
+    }
     load();
+    if (s_dir[0] == '\0') {
+        snprintf(s_fatal, sizeof(s_fatal), "its logs folder could not be found or made");
+    }
     uint8_t was[ICO_D179_STEPS_MAX];
     memcpy(was, s_p.state, sizeof(was));
     IcoD179Start st;
@@ -601,7 +670,16 @@ void window_diag179_start(void)
             "measuring held to %.0f minutes; about %.0f minutes from here; the settings and "
             "saves are not written (the settings in memory alone)\n",
             steps, ICO_D179_GROUPS, ICO_D179_RESTARTS, ICO_D179_BOUND_MS / 60000.0, est / 60000.0);
-    s_phase = s_group < 0 ? PH_END : PH_INTRO;
+    s_phase = s_fatal[0] ? PH_FATAL : s_group < 0 ? PH_END : PH_INTRO;
+    if (s_phase == PH_FATAL) {
+        /* the last resort: words on the screen and the log to share */
+        char a[260];
+        snprintf(a, sizeof(a), "The test could not start: %s.", s_fatal);
+        say(a, "Please send the log: Android/data/com.defnf.icopc/files/logs/diag179.",
+            "Tap to share it.");
+        fprintf(stderr, "window: diag179: the test cannot start: %s\n", s_fatal);
+        return;
+    }
     s_phaseMs = now_ms();
     if (s_phase == PH_INTRO) {
         char b[200], c[200];
@@ -1727,7 +1805,7 @@ void window_diag179_pump(void)
         save();
     }
     /* two taps: the test ends here */
-    if (s_phase != PH_END && s_phase != PH_REOPEN && s_tapsSeen != s_taps) {
+    if (s_phase != PH_END && s_phase != PH_REOPEN && s_phase != PH_FATAL && s_tapsSeen != s_taps) {
         s_tapsSeen = s_taps;
         if (t - s_skipAskMs < D179_SKIP_ASK_MS && s_phase != PH_INTRO) {
             ico_d179_skip_rest(&s_p, "not run: the player ended the test");
@@ -1773,6 +1851,19 @@ void window_diag179_pump(void)
         return;
     case PH_END:
         end_pump();
+        return;
+    case PH_FATAL:
+        if (s_tapsSeen != s_taps) {
+            s_tapsSeen = s_taps;
+            char logPath[ICO_PATH_MAX], why[200];
+            const char *lp = ico_diag_log_path();
+            snprintf(logPath, sizeof(logPath), "%s", lp ? lp : "");
+            const char *paths[1] = {logPath};
+            if (logPath[0] == '\0' ||
+                ico_android_share_files("Share the test's log", paths, 1, why, sizeof(why)) != 0) {
+                fprintf(stderr, "window: diag179: the log could not be shared\n");
+            }
+        }
         return;
     default:
         return;

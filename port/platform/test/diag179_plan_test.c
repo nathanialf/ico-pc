@@ -1984,6 +1984,45 @@ static void testDry(void)
 #endif
 }
 
+/* the boot before the first stage loads (stage_no -1) does not end the
+   journey as a stage outside the opening */
+static void testBootStage(void)
+{
+    IcoD179Layouts l;
+    memset(&l, 0, sizeof(l));
+    l.stageTitle = 1;
+    l.layoutScene = 55;
+    l.layoutTitleContinue = 12;
+    l.layoutTitleNew = 13;
+    l.layoutPause = 57;
+    l.layoutNewGame = -1;
+    l.layoutQuit = -1;
+    l.menuItem = l.inputReady = -1;
+    static IcoD179Progress p;
+    static IcoD179Dir d;
+    ico_d179_new(&p, BUILD);
+    IcoD179Start st;
+    ico_d179_start(&p, &st);
+    ico_d179_dir_init(&d, st.group);
+    IcoD179Obs o;
+    memset(&o, 0, sizeof(o));
+    o.lay = &l;
+    static const int open7[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+    memcpy(o.opening, open7, sizeof(open7));
+    IcoD179Act a;
+    int ended = 0, began = 0;
+    for (double t = 0.0; t < 20000.0; t += 200.0) {
+        o.nowMs = t;
+        o.stage = -1;
+        o.layout = -1;
+        const int k = ico_d179_dir_tick(&d, &p, &o, &a);
+        began |= k == ICO_D179_DO_JOURNEY_BEGIN;
+        ended |= k == ICO_D179_DO_JOURNEY_END;
+    }
+    CHECK(began && !ended && d.mode == 1, "the boot's stage -1: the journey goes on (%d %d)", began,
+          ended);
+}
+
 int main(void)
 {
     testTable();
@@ -2009,6 +2048,7 @@ int main(void)
     testSizing();
     testLiveSecond();
     testDry();
+    testBootStage();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);
         return 1;

@@ -1787,6 +1787,14 @@ on a screen with one file to attach. It is never a release.
   and live steps left are skipped. The graphics preparation of every start still to come (one a
   part left: the last start's own, measured, else 4 minutes), the journeys and the why's
   reserve are outside it and counted in the first screen's estimate.
+- **A start that cannot show its first screen.** Robust access is forced on only on an Arm Mali
+  (the system's `ro.hardware.egl` or `ro.hardware.vulkan`, `main_android.c`), as the safe base
+  ran it there; any other GPU keeps the release's choice. A start whose first screen is not up
+  60 s after the renderer began says so in a system message box with what it was doing
+  (`ico_diag_last_step`) and the log's folder (`first_screen_watch`). A progress file that
+  cannot be written shows "The test could not start: ..." with the log to share, and the app
+  never starts itself again then (the counts that bound the starts are not on the disc). The
+  boot before the first stage loads (stage -1) does not end the journey.
 - **The owner's dry run.** `ICO_PKG_VARIANT=diag179-dry` (Gradle `-PicoDiag179Dry=true`, CMake
   `ICO_DIAG179_DRYLOSS`, only with `ICO_DIAG179`) builds the same test build with three more
   risky steps in part 1, after its safe steps: `dry_fake_loss` (the backend's own loss fake,
