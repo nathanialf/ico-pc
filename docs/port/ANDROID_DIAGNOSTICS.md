@@ -1746,6 +1746,13 @@ on a screen with one file to attach. It is never a release.
   subject is its counter of replays that drew through it (`rd__ab_bench_used`), not the
   picture, and the subject's run line after the step (`rd_bench_d179_subject_text`, the
   `--stats` line: its draws, by class, and its refusals) is logged beside it.
+- **The twins on each kept picture.** For the twins' two subjects each kept picture's line
+  says its passes through them, or, where none took one, "not run on this frame: N passes
+  refused for <reason> (<each reason's count>)" (`rd_bench_d179_subject_frame`): a picture where
+  every pass keeps its alpha test is an answer about why that attempt pays nothing there.
+- **The run's end.** Every way a run ends (nothing left at a start, the last part done, the
+  cap, the player's two taps) goes through `ico_d179_finish`, and the end screen writes the
+  answers; the host tool's end-screen start writes them too.
 - **A subject its own start-up test refused.** A judge's subject that may not be tried in this
   start (`rd_bench_d179_refused`: the twins off after their test, the camera rule's clipper
   check not clean, the zero-area cull, the fast pixel build or the one-pass blend refused) is

@@ -105,6 +105,13 @@ int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes);
 int rd_bench_d179_refused(int d179sw, char *out, size_t cap);
 /* the why steps' ceiling for the next runs (ms; <= 0: RD_WHY_CEIL_MS), and
    the time they took since the last call (ms), the reserve's spent part */
+/* the twins' passes since the last call (the step's start: a call to
+   begin, its words dropped), for the subjects of the twins (ab_nodiscard,
+   ab_nd_camera): 1 when none drew through them and some were refused, the
+   words "not run on this frame: N passes refused for <reason> (<each
+   reason's count>)"; 0 the passes through them in the words; -1 another
+   switch (nothing written) */
+int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap);
 void rd_bench_d179_why_cap(double ms);
 double rd_bench_d179_why_spent(void);
 /* the subject's run line now (its draws through it, its refusals), "" for

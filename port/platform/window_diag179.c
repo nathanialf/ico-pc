@@ -761,6 +761,10 @@ static int s_applies; /* the step's frames where its switch applies */
 static IcoD179Res s_pend[ICO_D179_FRAMES * 2];
 static int s_nPend;
 
+/* the twins' subjects: each kept frame's passes through them or why none
+   (rd_bench_d179_subject_frame), into the step's note */
+static char s_subjFrames[ICO_D179_NOTE * 2];
+
 static void summary(void *user, const RdBenchFrameSum *fs)
 {
     (void)user;
@@ -769,6 +773,16 @@ static void summary(void *user, const RdBenchFrameSum *fs)
     }
     const int fi = frame_of(fs->frame);
     const IcoD179Step *st = &ico_d179_steps(NULL)[s_curStep];
+    {
+        char w[400];
+        if (rd_bench_d179_subject_frame(st->sw, w, sizeof(w)) >= 0) {
+            const size_t l = strlen(s_subjFrames);
+            snprintf(s_subjFrames + l, sizeof(s_subjFrames) - l, "; %s: %s",
+                     fi >= 0 ? s_p.frame[fi].file : "a picture", w);
+            fprintf(stderr, "window: diag179: step %s: %s: %s\n", st->id,
+                    fi >= 0 ? s_p.frame[fi].file : "a picture", w);
+        }
+    }
     if (st->sw == ICO_D179_SW_NONE && fi >= 0 && s_group >= 0) {
         /* the group's baseline on this frame (the forms across starts) */
         s_p.frame[fi].baseHash[s_group] = fs->picRan ? fs->refHash : 0;
@@ -866,6 +880,11 @@ static void run_bench_step(int step)
     const double t0 = now_ms();
     s_nPend = 0;
     rd_bench_d179_watch(cmp ? ICO_D179_SW_COMPACT : st->sw);
+    s_subjFrames[0] = '\0';
+    {
+        char drop[400];
+        (void)rd_bench_d179_subject_frame(st->sw, drop, sizeof(drop)); /* the step's start */
+    }
     /* a differing picture's why: from the run's reserve (diag179_plan.h
        ICO_D179_WHY_RESERVE_MS), never past what the first screen said */
     const double whyLeft = ico_d179_why_left_ms(&s_p);
@@ -986,6 +1005,12 @@ static void run_bench_step(int step)
         for (int i = 0; i < s_nPend; i++) {
             ico_d179_result(&s_p, &s_pend[i]);
         }
+    }
+    if (s_subjFrames[0] && state != ICO_D179_LOST) {
+        /* each frame's passes through the twins, or why none: "the twins
+           take no draw in the boat" is an answer itself */
+        const size_t l = strlen(note);
+        snprintf(note + l, sizeof(note) - l, "%s", s_subjFrames);
     }
     if (whyMs > 0.0) {
         const size_t l = strlen(note);

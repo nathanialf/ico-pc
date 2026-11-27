@@ -635,7 +635,8 @@ static void testBound(void)
     const int left = ico_d179_bench_left(p, ICO_D179_G1);
     CHECK(left > 5, "bench steps left %d", left);
     const double b0 = ico_d179_frame_budget(p, ICO_D179_G1, 7, 150000.0);
-    const double want = (ICO_D179_BOUND_MS - 150000.0) / (left * 7);
+    /* the bound less the live reserve and the why's, over the frames left */
+    const double want = (ICO_D179_BOUND_MS - 150000.0 - ICO_D179_WHY_RESERVE_MS) / (left * 7);
     const double clamp = want < ICO_D179_FRAME_LEAST_MS  ? ICO_D179_FRAME_LEAST_MS
                          : want > ICO_D179_FRAME_MOST_MS ? ICO_D179_FRAME_MOST_MS
                                                          : want;
@@ -891,11 +892,23 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         ico_d179_start(&p, &st);
         *execs = at;
         if (st.group < 0) {
-            if (!p.finished && ico_d179_group_now(&p) >= 0) {
-                snprintf(why, cap, "start %d ran no part but the run is not over", starts);
+            if (!p.finished || p.ends != 1 || ico_d179_group_now(&p) >= 0) {
+                snprintf(why, cap,
+                         "start %d ran no part but the run did not end through ico_d179_finish "
+                         "once (finished %d, ends %d)",
+                         starts, p.finished, p.ends);
                 return -1;
             }
             return starts;
+        }
+        if (p.finished || p.ends != 0) {
+            snprintf(why, cap, "start %d runs part %d of an ended run", starts, st.group);
+            return -1;
+        }
+        if (ico_d179_group_running(&p) != st.group) {
+            snprintf(why, cap, "start %d: the running part %d is not the start's %d", starts,
+                     ico_d179_group_running(&p), st.group);
+            return -1;
         }
         const uint32_t m = simMeasure(&p);
         if (starts > 1 && m <= last) {
@@ -951,8 +964,14 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
         (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
         *execs = at;
         if (next < 0) {
-            if (!p.finished || ico_d179_group_now(&p) >= 0) {
-                snprintf(why, cap, "start %d: the run ended with steps open", starts);
+            /* read back as the next start would: the end is on the disc */
+            static IcoD179Progress q;
+            if (ico_d179_parse(&q, s_sim, BUILD) != 0 || !q.finished || q.ends != 1 ||
+                ico_d179_group_now(&q) >= 0) {
+                snprintf(why, cap,
+                         "start %d: the run ended without ico_d179_finish once, or with steps "
+                         "open (finished %d, ends %d)",
+                         starts, q.finished, q.ends);
                 return -1;
             }
             return starts;

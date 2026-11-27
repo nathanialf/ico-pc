@@ -10,7 +10,8 @@
  *   group <g> lean <0|1> lost <n>
  *   set <NAME> <value>      (the value may be empty)
  *   unset <NAME>
- *   finished                (every step ended)
+ *   finished                (every step ended: the end screen's start,
+ *                           the safe base's settings follow)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,10 +48,11 @@ int main(int argc, char **argv)
         return 1;
     }
     if (st.group < 0) {
+        /* the end screen's start: the safe base's settings, as the window's */
         printf("finished\n");
-        return 0;
+    } else {
+        printf("group %d lean %d lost %d\n", st.group, st.lean, st.lost);
     }
-    printf("group %d lean %d lost %d\n", st.group, st.lean, st.lost);
     const char *kv[16][2];
     const int k = ico_d179_group_env(st.group, st.lean, kv, 16);
     for (int i = 0; i < k; i++) {

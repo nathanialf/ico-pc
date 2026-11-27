@@ -464,5 +464,10 @@ const char *rd__nd_clipper_text(void);
 size_t rd_nd_text(char *out, size_t cap, unsigned n);
 /* rd_replay_tool --stats ("discard-free twins ..."): the run's counts */
 int rd__nd_stats_text(char *out, size_t cap);
+#if ICO_DIAG179
+/* issue 179's test build: the run's counts (the passes through a twin, the
+   refusals by reason), read only */
+void rd__nd_run_counts(uint64_t *draws, uint64_t refused[RD_ND_REASONS]);
+#endif
 
 #endif

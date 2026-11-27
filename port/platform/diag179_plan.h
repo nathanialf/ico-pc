@@ -227,6 +227,7 @@ typedef struct IcoD179Progress {
     int starts;    /* process starts that ran a step */
     int asked;     /* reopens asked (counted at the start after the ask) */
     int finished;  /* the end screen reached */
+    int ends;      /* the run's end made (ico_d179_finish): exactly once */
     int skipped;   /* the player's skip */
     double usedMs; /* the measuring so far (the bound's) */
     double whyMs;  /* of it, the why's steps' (their reserve's spent part) */
@@ -333,6 +334,15 @@ int ico_d179_part_end(IcoD179Progress *p, char *out, size_t cap);
    starts after the first under ICO_D179_RESTARTS); a start past the cap
    (by hand) ends the run at once (ico_d179_start) */
 int ico_d179_may_restart(const IcoD179Progress *p);
+/* The run's one end: finished set and counted (ends), every open step left
+   as it is.  Every way a run ends comes here (ico_d179_start with nothing
+   left, ico_d179_part_end, ico_d179_skip_rest: the cap, the player's two
+   taps); the caller, seeing p->finished, writes the results and shows the
+   end screen (the window's share_zip, the host tool's results file) */
+void ico_d179_finish(IcoD179Progress *p);
+/* The group a start runs: the part whose start step is in flight (begun
+   by ico_d179_start before the renderer), else ico_d179_group_now */
+int ico_d179_group_running(const IcoD179Progress *p);
 /* the steps counted for the progress line ("step 14 of 51"): place is the
    1-based place of step in the run, of the total */
 void ico_d179_place(const IcoD179Progress *p, int step, int *place, int *total);

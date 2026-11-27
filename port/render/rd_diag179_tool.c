@@ -154,6 +154,10 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
     const int cmp = st->kind == ICO_D179_K_CMP;
     const int sw = cmp ? ICO_D179_SW_COMPACT : differ ? ICO_D179_SW_WHY_FAKE : st->sw;
     s_polls = 0;
+    {
+        char drop[400];
+        (void)rd_bench_d179_subject_frame(sw, drop, sizeof(drop)); /* the step's start */
+    }
     if (cmp) {
         rd_bench_cmp_filter(flt);
     }
@@ -195,6 +199,9 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
         printf("diag179 tool: step %s: the subject changed something in %u replays\n", st->id,
                (unsigned)s_watched.used);
         printf("diag179 tool: step %s: its run line after the step: %s\n", st->id, sub);
+        if (rd_bench_d179_subject_frame(st->sw, sub, sizeof(sub)) >= 0) {
+            printf("diag179 tool: step %s: the fixture: %s\n", st->id, sub);
+        }
     }
     if (cmp) {
         static uint32_t fv[4096], place[4096];
@@ -446,6 +453,25 @@ static void liveStep(RdBenchFrame *b, int step)
     ico_d179_end(&s_p, step, ICO_D179_DONE, text, 0.0, 0);
 }
 
+/* the run's end, as the window's share_zip: the answers written (every
+   way the run ends comes here: diag179_plan.h ico_d179_finish) */
+static int seqResults(const char *dir)
+{
+    char path[1100];
+    static char res[256u * 1024u];
+    ico_d179_finish(&s_p);
+    seqSave();
+    const size_t rn = ico_d179_summary(&s_p, res, sizeof(res));
+    snprintf(path, sizeof(path), "%s/diag179-results.txt", dir);
+    FILE *o = ico_fopen(path, "wb");
+    if (o) {
+        fwrite(res, 1, rn < sizeof(res) ? rn : sizeof(res) - 1, o);
+        fclose(o);
+    }
+    printf("diag179 seq: finished (the results written: %s)\n", o ? "yes" : "no");
+    return 0;
+}
+
 static int toolSeq(const RdFrame *f, const char *dir)
 {
     char path[1100];
@@ -462,10 +488,12 @@ static int toolSeq(const RdFrame *f, const char *dir)
         printf("diag179 seq: no progress file (diag179_seq_env makes the start)\n");
         return 1;
     }
-    const int g = ico_d179_group_now(&s_p);
-    if (g < 0) {
-        printf("diag179 seq: finished\n");
-        return 0;
+    /* the part the start chose (its start step in flight), as the window
+       takes it from ico_d179_start: a part whose only step is its start
+       (G4) has no other step open */
+    const int g = ico_d179_group_running(&s_p);
+    if (g < 0 || s_p.finished) {
+        return seqResults(dir);
     }
     static RdBenchFrame b;
     if (!rd_bench_frame_adopt(&b, f)) {
@@ -599,16 +627,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
         printf("diag179 seq: part %d done: the next start (%s)\n", g + 1, words);
         return 0;
     }
-    static char res[256u * 1024u];
-    const size_t rn = ico_d179_summary(&s_p, res, sizeof(res));
-    snprintf(path, sizeof(path), "%s/diag179-results.txt", dir);
-    FILE *o = ico_fopen(path, "wb");
-    if (o) {
-        fwrite(res, 1, rn < sizeof(res) ? rn : sizeof(res) - 1, o);
-        fclose(o);
-    }
-    printf("diag179 seq: finished\n");
-    return 0;
+    return seqResults(dir);
 }
 
 int rd_diag179_tool(const RdFrame *f, const char *spec)

@@ -731,7 +731,7 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "diag179 1 %s\n", p->build);
     put(out, cap, &at, "starts %d\nasked %d\nfinished %d\nskipped %d\nused %.0f\n", p->starts,
         p->asked, p->finished, p->skipped, p->usedMs);
-    put(out, cap, &at, "why %.0f\n", p->whyMs);
+    put(out, cap, &at, "why %.0f\nends %d\n", p->whyMs, p->ends);
     put(out, cap, &at, "inflight %s %d|%s\n",
         p->inflight >= 0 && p->inflight < N_STEPS ? k_steps[p->inflight].id : "-", p->background,
         p->inflightWhat);
@@ -830,6 +830,8 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->usedMs = d;
         } else if (sscanf(line, "why %lf", &d) == 1) {
             p->whyMs = d;
+        } else if (sscanf(line, "ends %d", &a) == 1) {
+            p->ends = a;
         } else if (bar && sscanf(line, "inflight %63s %d", id, &a) == 2) {
             p->inflight = strcmp(id, "-") == 0 ? -1 : ico_d179_step_index(id);
             p->background = a != 0;
@@ -1057,6 +1059,9 @@ void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
     if (out->group >= 0 && ico_d179_start_settle(p, out->group) > 0) {
         out->group = ico_d179_group_now(p);
     }
+    if (out->group < 0) {
+        ico_d179_finish(p); /* nothing left: this start is the end screen's */
+    }
     const int st = out->group >= 0 ? ico_d179_group_start(out->group) : -1;
     out->lean = st >= 0 && p->state[st] == ICO_D179_LOST;
     if (st >= 0 && (p->state[st] == ICO_D179_TODO || p->state[st] == ICO_D179_PAUSED)) {
@@ -1172,7 +1177,28 @@ void ico_d179_skip_rest(IcoD179Progress *p, const char *note)
             clean(p->note[i], sizeof(p->note[i]), note ? note : "");
         }
     }
-    p->finished = 1;
+    ico_d179_finish(p);
+}
+
+void ico_d179_finish(IcoD179Progress *p)
+{
+    if (!p->finished) {
+        p->finished = 1;
+        p->ends++;
+    }
+}
+
+int ico_d179_group_running(const IcoD179Progress *p)
+{
+    if (p->finished) {
+        return -1;
+    }
+    for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
+        if (p->state[i] == ICO_D179_RUNNING && k_steps[i].kind == ICO_D179_K_START) {
+            return k_steps[i].group;
+        }
+    }
+    return ico_d179_group_now(p);
 }
 
 int ico_d179_step_pick(IcoD179Progress *p, int g)
@@ -1201,7 +1227,7 @@ int ico_d179_part_end(IcoD179Progress *p, char *out, size_t cap)
 {
     const int next = ico_d179_group_now(p);
     if (next < 0) {
-        p->finished = 1;
+        ico_d179_finish(p);
         if (cap) {
             snprintf(out, cap, "Every part is done.");
         }

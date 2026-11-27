@@ -207,6 +207,46 @@ int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap)
     }
 }
 
+int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap)
+{
+    static uint64_t s_draws, s_ref[RD_ND_REASONS];
+    if (cap) {
+        out[0] = '\0';
+    }
+    if (d179sw != ICO_D179_SW_AB_NODISCARD && d179sw != ICO_D179_SW_AB_ND_CAMERA) {
+        return -1;
+    }
+    uint64_t draws, ref[RD_ND_REASONS];
+    rd__nd_run_counts(&draws, ref);
+    const uint64_t d = draws - s_draws;
+    uint64_t r[RD_ND_REASONS], all = 0;
+    int top = -1;
+    for (int i = 1; i < RD_ND_REASONS; i++) {
+        r[i] = ref[i] - s_ref[i];
+        all += r[i];
+        top = top < 0 || r[i] > r[top] ? (r[i] ? i : top) : top;
+    }
+    s_draws = draws;
+    memcpy(s_ref, ref, sizeof(s_ref));
+    if (d > 0u || all == 0u) {
+        snprintf(out, cap, "%llu passes through the twins, %llu refused", (unsigned long long)d,
+                 (unsigned long long)all);
+        return 0;
+    }
+    char each[320];
+    int at = 0;
+    each[0] = '\0';
+    for (int i = 1; i < RD_ND_REASONS && at >= 0 && (size_t)at < sizeof(each); i++) {
+        if (r[i]) {
+            at += snprintf(each + at, sizeof(each) - (size_t)at, "%s%s %llu", at ? ", " : "",
+                           rd_nd_reason_name(i), (unsigned long long)r[i]);
+        }
+    }
+    snprintf(out, cap, "not run on this frame: %llu passes refused for %s (%s)",
+             (unsigned long long)all, top > 0 ? rd_nd_reason_name(top) : "?", each);
+    return 1;
+}
+
 void rd_bench_d179_why_cap(double ms)
 {
     s_d179WhyCap = ms;

@@ -42,7 +42,11 @@ file(MAKE_DIRECTORY "${OUT}")
 #   fx-pattern-mali-frame  pairs the one-pass blend takes (lists/onepass.txt)
 #   fx-mali-17008          the frame ROOT179 counted the shape on (955 of 1274
 #                          compacted draws starting off a multiple of 4)
-foreach(n fx-mali-frame fx-mali-loss fx-mali-17008 fx-mali-slow541 fx-pattern-mali-frame)
+#   fx-mali-loss-before    opaque textures: the twins take passes on it (the
+#                          other fixtures' blank-rule textures leave an alpha
+#                          test in every VU pass: fixtures/lists/nodiscard.txt)
+foreach(n fx-mali-frame fx-mali-loss fx-mali-17008 fx-mali-slow541 fx-pattern-mali-frame
+          fx-mali-loss-before)
   rd_fixture_expand(${n} "${OUT}/fixtures" d_${n})
 endforeach()
 set(dump "${d_fx-mali-frame}")
@@ -97,8 +101,8 @@ if(MODE STREQUAL "forces")
   set(cells "passes|g1|1|fx-mali-frame|0" "occlusion|g1|1|fx-mali-frame|0"
             "cut_carry|g1|1|fx-mali-frame|0" "cut_skip|g1|1|fx-mali-frame|0"
             "cut_last|g1|1|fx-mali-frame|0" "scopes_narrow|g1w|1|fx-mali-frame|0"
-            "ab_zero|g2|1|fx-mali-slow541|1" "ab_nodiscard|g2c|1|fx-mali-frame|1"
-            "ab_nd_camera|g2c|0|fx-mali-frame|1" "ab_fastps|g2|1|fx-mali-frame|1"
+            "ab_zero|g2|1|fx-mali-slow541|1" "ab_nodiscard|g2c|1|fx-mali-loss-before|1"
+            "ab_nd_camera|g2c|0|fx-mali-loss-before|1" "ab_fastps|g2|1|fx-mali-frame|1"
             "ab_onepass|g2|1|fx-pattern-mali-frame|1" "base_self3|g2b|1|fx-mali-frame|1"
             "ab_onepass_full|g2b|0|fx-pattern-mali-frame|1")
   set(cmpFrames fx-mali-frame fx-mali-loss fx-mali-17008)
@@ -191,6 +195,14 @@ if(MODE STREQUAL "forces")
       endif()
     endif()
   endforeach()
+  # a frame where the twins take no pass says why, per frame (the device's
+  # answer "the twins take no draw here"): fx-mali-frame's passes all keep
+  # an alpha test (its blank-rule textures)
+  run(ab_nodiscard_none "step:ab_nodiscard" "${mali};${g2c}" res "${d_fx-mali-frame}" 1)
+  if(NOT res STREQUAL "SKIP" AND
+     NOT res MATCHES "step ab_nodiscard: the fixture: not run on this frame: [1-9][0-9]* passes refused for alpha \\(")
+    fail("ab_nodiscard on fx-mali-frame: no per-frame refusal line (${OUT}/ab_nodiscard_none.txt)")
+  endif()
   # the filters are partitions of the planned draws, on every frame (the
   # same frame plans alike in every start): each pair sums to every draw,
   # and the two halves to their parent's first 7
@@ -271,10 +283,8 @@ elseif(MODE STREQUAL "seq")
     if(NOT rc EQUAL 0)
       message(FATAL_ERROR "the start ${starts}: diag179_seq_env exited ${rc}")
     endif()
-    if(envOut MATCHES "^finished")
-      set(done TRUE)
-      break()
-    endif()
+    # a start with nothing left ("finished") is the end screen's: the tool
+    # still runs, as the window does, and writes the answers
     set(envs ${mali} ICO_D179_PLANT=${plant} ICO_RD_WHY_FAKE=state ICO_GPU_ROBUST=1
              ICO_VK_FAKE_SCOPES=wide)
     set(unsets "")
@@ -296,7 +306,10 @@ elseif(MODE STREQUAL "seq")
     endif()
     file(WRITE "${OUT}/s${starts}.txt" "${envOut}\n${out}\n--- stderr ---\n${err}")
     string(APPEND log "start ${starts}: exit ${rc}: ${envOut}\n")
-    if(out MATCHES "diag179 seq: finished")
+    if(out MATCHES "diag179 seq: finished \\(the results written: yes\\)")
+      set(done TRUE)
+    elseif(out MATCHES "diag179 seq: finished")
+      fail("the run ended without its results written (${OUT}/s${starts}.txt)")
       set(done TRUE)
     endif()
   endwhile()
