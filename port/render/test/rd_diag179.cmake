@@ -413,7 +413,7 @@ elseif(MODE STREQUAL "seq")
       "  the answer: the index compaction loses the device with the draws whose smallest drawn index value is a multiple of 4 compacted"
       "\\(b\\) what changes the picture and why:\n  occlusion \\([^\n]*\\): differs on 1 of 1 pictures"
       "\\(c\\) what each switch costs or saves"
-      "\\(d\\) pacing[^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
+      "\\(d\\) pacing[^\n]*\n  live_base \\([^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
       "  ab_fastps: not applicable: the switch did not take effect: in force at 0 of [1-9][0-9]* replays"
       "  ab_nd_camera: not applicable: not run: refused by its start-up test: the clipper check: not clean"
       "\\(e\\) the vertex against the pixel cost:\n"

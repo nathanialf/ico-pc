@@ -3306,7 +3306,7 @@ size_t ico_d179_summary(const IcoD179Progress *p, char *out, size_t cap)
     }
 
     /* (d) */
-    put(out, cap, &at, "(d) pacing (the first room held, each configuration 15 s):\n");
+    put(out, cap, &at, "(d) pacing (the first room held, each configuration 10 s):\n");
     if (p->nLive == 0) {
         put(out, cap, &at, "  not measured\n");
     }

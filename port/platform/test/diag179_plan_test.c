@@ -478,7 +478,7 @@ static void testSummary(void)
     (void)ico_d179_summary(p, text, CAP);
     CHECK(strstr(text, "  no step lost the device\n") != NULL &&
               strstr(text, "  no step changed the picture where it must not\n") != NULL &&
-              strstr(text, "(d) pacing (the first room held, each configuration 15 s):\n  not "
+              strstr(text, "(d) pacing (the first room held, each configuration 10 s):\n  not "
                            "measured\n") != NULL,
           "the empty run: %.400s", text);
     free(text);
