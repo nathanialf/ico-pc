@@ -1023,6 +1023,7 @@ rd_water_gl 13.64
 rd_water_mali 5.12
 rd_water_nodual 9.42
 rd_water_nodual_gl 14.55
+rd_why_ab 729.00  # estimate: 450 s local (LIVEPIC, never run: rd_bench_pic_ab's 150 s three times, one bench run a planted fault) x 1.62
 rdfix_check 0.13
 region_literals_check 7.18
 region_literals_selftest 0.17

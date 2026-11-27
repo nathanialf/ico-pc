@@ -13,6 +13,7 @@
 #include "rd_date_one.h"
 #include "rd_lamps.h"
 #include "rd_mesh.h"
+#include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_present_scene.h"
@@ -314,6 +315,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_PS2]) {
         rd__shadow_fine_bench_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
+        rd__why_fake_on(0);
+    }
     memset(&s_sw, 0, sizeof(s_sw));
 }
 
@@ -384,6 +388,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SHADOW_PS2:
         rd__shadow_fine_bench_force(1);
+        break;
+    case RD_BENCH_S_WHY_FAKE:
+        rd__why_fake_on(1);
         break;
     default:
         break;
@@ -819,6 +826,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "a fake exact variant (the tests' ICO_RD_BENCH_FAKE)", RD_BENCH_S_FAKE,
              1);
     }
+    /* the why steps' planted fault (rd_why_fake.h) */
+    if (rd__why_fake_mode() != RD_WHY_FAKE_NONE) {
+        cand(out, max, &n, "a planted fault (the tests' ICO_RD_WHY_FAKE)", RD_BENCH_S_WHY_FAKE, 1);
+    }
     return n;
 }
 
@@ -839,10 +850,29 @@ void rd_bench_switch_add(int sw)
     }
 }
 
+/* the why's planted fault's target: list 0's VU mesh with the most vertices
+   (rd_why_fake.h) */
+static void whyFakeTarget(const RdFrame *f)
+{
+    uint32_t best = 0, most = 0;
+    for (uint32_t i = 0; i < f->lists[0].count; i++) {
+        const RdCmd *c = &f->lists[0].cmds[i];
+        const RdMeshRec *m = c->type == RDC_MESH ? rd__mesh_rec(c->u[0]) : NULL;
+        if (m && m->vu && !m->transient && m->vertexCount > most) {
+            most = m->vertexCount;
+            best = c->u[0];
+        }
+    }
+    rd__why_fake_target(best);
+}
+
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
 {
     rd_bench_settle();
     rd_bench_switches_restore();
+    if (rd__why_fake_mode() != RD_WHY_FAKE_NONE) {
+        whyFakeTarget(&b->f);
+    }
     uint32_t lists = v->lists;
     if (v->sw == RD_BENCH_S_FAKE) {
         /* every second application: the first list with actions out */

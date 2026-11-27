@@ -25,6 +25,7 @@
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
 #include "rd_upload_late.h"
+#include "rd_why_fake.h"
 #include "shader_consts.h"
 #include "texpack.h"
 
@@ -802,6 +803,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 continue;
             }
             RdMeshRec *m = rd__mesh_rec(c->u[0]);
+            if (m && rd__why_fake_reupload(m) && m->replaySeen != g_rd.replayCounter) {
+                m->gpuDirty = 1; /* the why's planted fault: uploaded at every replay */
+            }
             if (!m || !m->vu || m->transient || (m->gpuChunk && !m->gpuDirty) ||
                 m->replaySeen == g_rd.replayCounter) {
                 continue;
@@ -832,6 +836,7 @@ void rd__upload_meshes(const RdFrame *f, int keep)
             }
             if (vb) {
                 memcpy(g_rd.ringMap[rd__ring_slot()] + off, m->stream, vb);
+                rd__why_fake_corrupt(m, g_rd.ringMap[rd__ring_slot()] + off, vb);
             }
             rd__mesh_write_marks(m, g_rd.ringMap[rd__ring_slot()] + off + vb);
             if (ib) {
@@ -845,6 +850,10 @@ void rd__upload_meshes(const RdFrame *f, int keep)
             g_rdPerf.meshUploadBytes += sb + ib;
             if (again) {
                 rd__overlap_write(RD_OV_MESH, span);
+            }
+            if (g_rdWin.first) {
+                /* the why steps' replays: the range's bytes in the ring (rd_why_fake.h) */
+                rd__why_note_upload(c->u[0], rd__ring_slot(), off, span);
             }
         }
     }

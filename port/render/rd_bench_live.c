@@ -11,6 +11,7 @@
 
 #include "../platform/bench_live.h"
 #include "rd_bench.h"
+#include "rd_bench_why.h"
 #include "rd_live_pic.h"
 #include "rd_png.h"
 
@@ -99,10 +100,13 @@ static bool isLive(const RdBenchLiveSample *s, const uint8_t *px, uint32_t w, ui
 /* The condition (rd_bench_live.h): each exact candidate's switch and the
    frame posted behind a picture still on the GPU, ICO_LIVE_WHY_ROUNDS
    rounds each, every redraw against the live picture */
+/* the candidates of the frame being checked (whyCondition's, the steps') */
+static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
+
 static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
                         const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0)
 {
-    static RdBenchVariant v[ICO_BENCH_VARIANTS];
+    RdBenchVariant *v = s_var;
     static char line[2048];
     int stopped = 0, tried = 0, whole = 0, wholeAt = -1, part = 0;
     const int nv = rd_bench_variants_of(b, RD_BENCH_SET_CANDIDATES, v, ICO_BENCH_VARIANTS);
@@ -112,7 +116,8 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
                                  i + 1, ICO_LIVE_WHY_ROUNDS);
     for (int f = 1; f <= nv && !stopped; f++) {
         const bool back = f == nv;
-        if (!back && (!v[f].exact || v[f].sw == RD_BENCH_S_FAKE)) {
+        if (!back &&
+            (!v[f].exact || v[f].sw == RD_BENCH_S_FAKE || v[f].sw == RD_BENCH_S_WHY_FAKE)) {
             continue;
         }
         int k = 0, r = 0;
@@ -255,7 +260,38 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
         cb->picture(cb->user, &sv);
         out->saved++;
     }
-    return whyCondition(b, i, s, cfg, cb, t0);
+    const int stopped2 = whyCondition(b, i, s, cfg, cb, t0);
+    if (stopped2) {
+        return stopped2;
+    }
+    /* where and the draw's inputs (rd_bench_why.h): the quiet baseline
+       against the condition that gave the live picture; with none, the live
+       run's passes were not kept, so there is nothing to compare them with */
+    char head[64];
+    snprintf(head, sizeof(head), "bench: live %d | ", i + 1);
+    if (s_cond == -1) {
+        snprintf(line, sizeof(line),
+                 "%swhere: not looked for: no quiet condition gives the live picture, and only "
+                 "the live picture's DISPLAY was kept (not its passes) to compare a quiet redraw's "
+                 "passes with; its box above is where the picture differs",
+                 head);
+        say(cb, line);
+        return 0;
+    }
+    static RdWhyResult res;
+    const RdWhyRun a = {NULL, "the quiet redraw"};
+    const RdWhyRun bb = {s_cond >= 1 ? &s_var[s_cond] : NULL,
+                         s_cond >= 1 ? s_var[s_cond].name : "the frame right behind itself"};
+    const double left = ICO_LIVE_CAP_MS - (rd__now_ms() - t0);
+    const int st =
+        rd_bench_why_steps(b, head, &a, &bb, s_cond == -2, left > 1.0 ? left : 1.0, cb, &res);
+    if (res.where[0]) {
+        say(cb, res.where);
+    }
+    if (res.inputs[0]) {
+        say(cb, res.inputs);
+    }
+    return st;
 }
 
 int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,

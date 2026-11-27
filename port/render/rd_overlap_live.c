@@ -46,6 +46,11 @@ void rd__overlap_recording(void)
     ulk();
 }
 
+uint8_t rd__overlap_before_now(void)
+{
+    return s_note.beforeAtRecord;
+}
+
 void rd__overlap_waited(double t0Ms)
 {
     const double now = rd__now_ms();

@@ -14,6 +14,7 @@ static struct {
     RhiBuffer buf;
     int pending;
     uint32_t slot, w, h, frame, replay, recycles;
+    uint32_t guard; /* Full pixel's guard columns a side (rd_read_display leaves them out) */
     double t0;
     uint64_t uploadBytes;
     uint32_t meshUploads, textureUploads;
@@ -131,6 +132,7 @@ void rd__live_pic_record(RhiCommandList cl)
     s_c.slot = rhi_frame_slot();
     s_c.w = t->tw;
     s_c.h = t->th;
+    s_c.guard = t->ox > 0.0f && t->tw > 2u * RD_FULL_PIXEL_GUARD ? RD_FULL_PIXEL_GUARD : 0u;
     s_c.frame = g_rdPerf.frame;
     s_c.replay = g_rdPerf.replay;
     s_c.recycles = 0;
@@ -152,12 +154,18 @@ void rd__live_pic_collect(uint32_t slot)
     }
     s_c.pending = 0;
     const double c0 = rd__now_ms();
-    const size_t n = (size_t)s_c.w * s_c.h * 4u;
+    /* the picture rd_read_display gives (Full pixel's guard columns left
+       out), so the quiet redraw's read compares byte for byte */
+    const uint32_t g = s_c.guard, w = s_c.w - 2u * g;
+    const size_t n = (size_t)w * s_c.h * 4u;
     const uint8_t *src = rhi_map_buffer(s_c.buf);
     uint8_t *px = src ? malloc(n) : NULL;
     if (px) {
-        memcpy(px, src, n);
+        for (uint32_t y = 0; y < s_c.h; y++) {
+            memcpy(px + (size_t)y * w * 4u, src + ((size_t)y * s_c.w + g) * 4u, (size_t)w * 4u);
+        }
     }
+    s_c.w = w;
     rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
     s_c.buf = (RhiBuffer){0};
     if (!px) {

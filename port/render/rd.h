@@ -2500,6 +2500,9 @@ typedef struct RdDrawNote {
     uint32_t spanLo, spanHi, marked;
     char mesh[25];
     char key[96];
+    /* a VU draw's uniform block as the CPU wrote it (its IcoVuCB, 64-bit
+       FNV-1a; 0 not a VU draw): the why steps' inputs */
+    uint64_t cbHash;
 } RdDrawNote;
 
 /* the note in a line ("list 0 command 27, mesh st26a_p1, prog 0 vs 5 fs 5

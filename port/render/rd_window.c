@@ -161,6 +161,15 @@ void rd__win_vu_note(uint32_t tex, const RdPipeKeyInt *k, const struct IcoVuCB *
     n->batch = g_rdVuCur.batch;
     n->first = first;
     n->count = count;
+    {
+        /* the uniform block's bytes (the why steps compare them) */
+        const uint8_t *b = (const uint8_t *)vcb;
+        uint64_t h = 1469598103934665603ull;
+        for (size_t i = 0; i < sizeof(*vcb); i++) {
+            h = (h ^ b[i]) * 1099511628211ull;
+        }
+        n->cbHash = h;
+    }
     snprintf(n->mesh, sizeof(n->mesh), "%.24s", g_rdVuCur.mesh ? g_rdVuCur.mesh : "");
     rd__pipe_key_text(k, n->key, sizeof(n->key));
     n->tex = tex;

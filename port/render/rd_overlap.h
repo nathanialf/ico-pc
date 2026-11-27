@@ -183,6 +183,9 @@ bool rd_overlap_gap_stats(const RdOverlapBlock *b, double *minMs, double *median
 /* the render thread, a replay's record begins (rd_replay.c rd__wait_frame,
    after the frame slot's wait): the picture before read */
 void rd__overlap_recording(void);
+/* the render thread: the picture before as the replay being recorded found
+   it at its start (RD_OV_BEFORE_*; rd_why_fake.c's overlap fault) */
+uint8_t rd__overlap_before_now(void);
 /* a frame slot's wait (rhi_wait_frame) begun at t0Ms has returned
    (rd_replay.c rd__wait_frame, rd_thread.c slotAhead) */
 void rd__overlap_waited(double t0Ms);

@@ -1445,7 +1445,8 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   each take the differences to 0: no single condition`). At most the exact variants times the
   factors times 6 rounds of two replays (with 4 exact candidates about 5 x 3 x 12 = 180 replays,
   about 4 s at the Pixel's times, only on a frame with a difference); a tap skips it with the rest.
-  Which pass and draw first differ, and whether the draw's inputs differ, are not measured yet.
+  Which pass and draw first differ, and whether the draw's inputs differ: the next two steps
+  ([Why: the pass, the draw and its inputs](#why-the-pass-the-draw-and-its-inputs)).
 - **What it cannot see.** A replay of a kept frame runs with the game's threads quiet: no game tick
   recording the next frame, no uploads of a new frame's meshes and textures, no picture between
   ticks, the hand-over to the submit thread only the bench's own. A fault that needs the game's live
@@ -1536,6 +1537,46 @@ renderer, armed only by them); a release has none of it.
   quiet redraw's bytes, and the tests' fake (`ICO_RD_LIVE_FAKE=1`: a 16x16 block of the live
   picture inverted at a third of its width and height) is caught with exactly that box, saved,
   and its why names no condition.
+
+## Why: the pass, the draw and its inputs
+
+Two runs of a kept frame are compared (`port/render/rd_bench_why.c`): A, the baseline (the
+live check: its quiet redraw) and B, the variant that differed (the live check: the condition
+that gave the live picture). They run in the bench's why for at most 3 variants a frame, 15 s
+each, after the condition step, and in the live check where a condition gave the live picture;
+a tap skips them. The tests' fake that knocks a list out at every second application is left
+out (no two runs of it are alike).
+
+- **Does it come back.** Both drawn whole, one at a time with the threads idle and the GPU
+  drained, 3 times; when they never differ, each posted right behind a whole replay of its own
+  still on the GPU, 3 times. Neither: `<head>where: the difference did not come back ...: it
+  needs the timing it was seen with`.
+- **Step 1, where.** The replay's pass window (the loss bisect's: passes 1 .. k drawn, the walk
+  stopped at pass k + 1) for k = 1, 2, ...: each run's pass k's own target read back and hashed;
+  a pass with no target of its own (the VU pre-pass) is passed over. The first pass whose target
+  differs; inside it the draw window halved on its draw count (a pass already different before its
+  first draw says so). The draw is named from the frame: the model (the mesh's name), or a
+  sprite's command and texture, and its pipeline key: `<head>where (A baseline, B <name>; each
+  drawn one at a time with the GPU drained): pass 9 of 41, list 0, pipeline ..., 812 draws
+  differs first, its draw 37 of 812 first: the model sinkan_a_model (list 0 command 1234, a
+  skinned draw, 2310 indices), pipeline ...`.
+- **Step 2, inputs.** For that draw in both runs: its mesh range's upload in the replay (its bytes
+  in the upload ring, the source of the arena's copy), its texture (read back), its uniform
+  block (the VuCB the CPU wrote), the depth before it (read back; not where the store plan drops
+  that depth, since a read keeps its stores from then on), its pipeline. The arena's and the VU
+  record's device bytes are not read back: their buffers are made without the copy-source use,
+  and adding it would change what the GPU is given in play. An input that differs is named with
+  what wrote it and, for an upload, when it was submitted against the picture before's end (the
+  gap in numbers' figures, [RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers)); a pipeline that
+  differs is said so; equal inputs with a different output: `the driver executed equal inputs
+  differently`. Back to back adds `the condition: it differs only when posted right behind a
+  picture still on the GPU`.
+- **Bound.** At most 6 + 2N + 2 log2(D) + 4 replays and as many readbacks (N passes, D draws in
+  the pass), within 15 s.
+- **Tests.** `rd_why_ab`: planted faults (`ICO_RD_WHY_FAKE=upload|state|overlap`,
+  `port/render/rd_why_fake.c`) on list 0's VU mesh with the most vertices: a corrupted upload, one
+  draw's colour writes off, and the corrupted upload only when the picture before is unfinished;
+  the steps must name the pass and draw of that mesh and the upload, the pipeline or the condition.
 
 ## Issue 123's present stalls: what the mechanisms predict
 

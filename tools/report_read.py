@@ -1579,6 +1579,7 @@ R_BENCH_NOTRUN = re.compile(r"frame (\d+): the picture check not run: (.*)$")
 R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) differing of "
                          r"(\d+) as it ran\): (.*)$")
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
+R_BENCH_STEP = re.compile(r"(?:frame (\d+) \| (.+?)|live (\d+)) \| (where|inputs of that draw)\b(.*)$")
 R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
                          r"(-?\d+), replay (\d+)\), (\d+)x(\d+), .*?; in flight: (.*)$")
 R_LIVE = re.compile(r"live (\d+) of (\d+): frame (\d+) \((?:stage (-?\d+), )?replay (\d+), "
@@ -1635,6 +1636,12 @@ def section_bench(logs):
             m = R_BENCH_SAVED.match(t)
             if m:
                 out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_BENCH_STEP.match(t)
+            if m:
+                out.append("      %s (%s): %s%s" % (
+                    m.group(4), m.group(2) if m.group(2) else "live %s" % m.group(3),
+                    m.group(4), m.group(5)))
                 continue
             m = R_LIVE_KEPT.match(t)
             if m:

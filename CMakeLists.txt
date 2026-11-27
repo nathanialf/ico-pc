@@ -687,7 +687,8 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/bench_live.c
                                       port/platform/window_live.c
                                       port/render/rd_bench_run.c
-                                      port/render/rd_bench_live.c)
+                                      port/render/rd_bench_live.c
+                                      port/render/rd_bench_why.c)
     endif()
     # The display's vblanks for the vsync lock's log (display_clock.h): a
     # DXGI output's on Windows, none elsewhere
