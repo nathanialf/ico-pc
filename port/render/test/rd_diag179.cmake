@@ -97,7 +97,7 @@ if(MODE STREQUAL "forces")
   set(cells "passes|g1|1|fx-mali-frame|0" "occlusion|g1|1|fx-mali-frame|0"
             "cut_carry|g1|1|fx-mali-frame|0" "cut_skip|g1|1|fx-mali-frame|0"
             "cut_last|g1|1|fx-mali-frame|0" "scopes_narrow|g1w|1|fx-mali-frame|0"
-            "ab_zero|g2|1|fx-mali-slow541|1" "ab_nodiscard|g2|1|fx-mali-frame|1"
+            "ab_zero|g2|1|fx-mali-slow541|1" "ab_nodiscard|g2c|1|fx-mali-frame|1"
             "ab_nd_camera|g2c|0|fx-mali-frame|1" "ab_fastps|g2|1|fx-mali-frame|1"
             "ab_onepass|g2|1|fx-pattern-mali-frame|1" "base_self3|g2b|1|fx-mali-frame|1"
             "ab_onepass_full|g2b|0|fx-pattern-mali-frame|1")
@@ -159,8 +159,11 @@ if(MODE STREQUAL "forces")
       message(STATUS "${spec} on ${fx}: lavapipe shows ${differing} of ${compared} pictures differing")
     endif()
     if(id MATCHES "^ab_")
+      # the proof is the subject's counter (the replays that drew through
+      # it), its run line beside it for the reason when it is 0
       if(NOT res MATCHES "the subject changed something in ([1-9][0-9]*) replays")
-        fail("${spec} on ${fx}: the forced subject changed nothing in a replay")
+        string(REGEX MATCH "its run line after the step: [^\n]*" why "${res}")
+        fail("${spec} on ${fx}: the forced subject changed nothing in a replay (${why})")
       endif()
     endif()
     if(id MATCHES "^c_")
@@ -315,6 +318,7 @@ elseif(MODE STREQUAL "seq")
       "\\(c\\) what each switch costs or saves"
       "\\(d\\) pacing[^\n]*\n  live_orig_one \\([^\n]*\\): [0-9.]+ pictures a second over [0-9.]+ s \\([1-9][0-9]* pictures"
       "  ab_fastps: not applicable: the switch did not take effect: in force at 0 of [1-9][0-9]* replays"
+      "  ab_nd_camera: not applicable: not run: refused by its start-up test: the clipper check: not clean"
       "\\(e\\) the vertex against the pixel cost:\n"
       "[0-9.]+ ms a picture with the vertex pre-pass, [0-9.]+ without")
     if(NOT r MATCHES "${want}")

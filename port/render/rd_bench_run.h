@@ -97,6 +97,19 @@ void rd_bench_d179_watched(RdBenchD179Watch *out);
    changed something, a compaction that compacted (takes > 0); 0 when not;
    -1 when the switch has no state to read */
 int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes);
+/* A judge's subject its own start-up test refused (not triable in this
+   start: the twins, the camera rule's clipper check, the zero-area cull,
+   the fast pixel build, the one-pass blend): 1, its verdict (the
+   subject's own run line, as rd_replay_tool --stats prints it) into out;
+   0 for any other switch or a subject that may be tried */
+int rd_bench_d179_refused(int d179sw, char *out, size_t cap);
+/* the why steps' ceiling for the next runs (ms; <= 0: RD_WHY_CEIL_MS), and
+   the time they took since the last call (ms), the reserve's spent part */
+void rd_bench_d179_why_cap(double ms);
+double rd_bench_d179_why_spent(void);
+/* the subject's run line now (its draws through it, its refusals), "" for
+   a switch that is no judge's subject: the step's evidence */
+int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap);
 struct IcoD179Res;
 struct RdBenchFrameSum;
 void rd_bench_d179_res(const struct RdBenchFrameSum *fs, int step, int frame,

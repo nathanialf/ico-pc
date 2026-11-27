@@ -10,7 +10,10 @@
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
+#include "rd_fastps.h"                /* the subjects' run lines */
 #include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
+#include "rd_onepass.h"
+#include "rd_vu_zero.h"
 #include "rd_passring.h"
 #include "rd_vis.h"     /* the occlusion test's mode */
 #include "rhi_native.h" /* the breadcrumbs */
@@ -116,6 +119,10 @@ static struct {
     uint32_t used0;
 } s_watch;
 
+/* the why steps' ceiling the test build set (0: their own), and their time
+   since it was last read */
+static double s_d179WhyCap, s_d179WhySpent;
+
 void rd_bench_d179_watch(int d179sw)
 {
     memset(&s_watch, 0, sizeof(s_watch));
@@ -177,6 +184,61 @@ void rd_bench_d179_watched(RdBenchD179Watch *out)
     out->used = rd__ab_bench_used() - s_watch.used0;
     out->observable = watchState() >= 0 || s_watch.sw == ICO_D179_SW_PASSES ||
                       s_watch.sw == ICO_D179_SW_OCCLUSION;
+}
+
+int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap)
+{
+    if (cap == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    switch (d179sw) {
+    case ICO_D179_SW_AB_ZERO:
+        return rd__vu_zero_stats_text(out, cap);
+    case ICO_D179_SW_AB_NODISCARD:
+    case ICO_D179_SW_AB_ND_CAMERA:
+        return rd__nd_stats_text(out, cap);
+    case ICO_D179_SW_AB_FASTPS:
+        return rd__fps_stats_text(out, cap);
+    case ICO_D179_SW_AB_ONEPASS:
+        return rd__op_stats_text(out, cap);
+    default:
+        return 0;
+    }
+}
+
+void rd_bench_d179_why_cap(double ms)
+{
+    s_d179WhyCap = ms;
+}
+
+double rd_bench_d179_why_spent(void)
+{
+    const double s = s_d179WhySpent;
+    s_d179WhySpent = 0.0;
+    return s;
+}
+
+int rd_bench_d179_refused(int d179sw, char *out, size_t cap)
+{
+    const int subject = d179sw == ICO_D179_SW_AB_ZERO        ? RD_AB_ZERO
+                        : d179sw == ICO_D179_SW_AB_NODISCARD ? RD_AB_NODISCARD
+                        : d179sw == ICO_D179_SW_AB_ND_CAMERA ? RD_AB_ND_CAMERA
+                        : d179sw == ICO_D179_SW_AB_FASTPS    ? RD_AB_FASTPS
+                        : d179sw == ICO_D179_SW_AB_ONEPASS   ? RD_AB_ONEPASS
+                                                             : -1;
+    if (subject < 0 || rd__ab_bench_triable(subject)) {
+        return 0;
+    }
+    char line[512];
+    (void)rd_bench_d179_subject_text(d179sw, line, sizeof(line));
+    if (d179sw == ICO_D179_SW_AB_ND_CAMERA && rd__nd_on()) {
+        /* the twins on, their camera class refused: the clipper check's verdict */
+        snprintf(out, cap, "the clipper check: %s; %s", rd__nd_clipper_text(), line);
+    } else {
+        snprintf(out, cap, "%s", line);
+    }
+    return 1;
 }
 
 int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
@@ -534,7 +596,23 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
     const RdWhyRun bb = {&s_var[v], s_var[v].name};
     const int i = s_nSteps++;
     s_stepsOf[i] = v;
+#if ICO_DIAG179
+    /* the test build's: the why's reserve left as their ceiling (a spent
+       one still runs them for the least the why takes: its line says the
+       budget was spent), their time counted against it */
+    const double cap = s_d179WhyCap > 0.0 ? s_d179WhyCap : RD_WHY_CEIL_MS;
+    const double t0 = rd__now_ms();
+    const int r =
+        rd_bench_why_steps(b, head, &a, &bb, false, cap < 1.0 ? 1.0 : cap, cb, &s_steps[i]);
+    const double took = rd__now_ms() - t0;
+    s_d179WhySpent += took;
+    if (s_d179WhyCap > 0.0) {
+        s_d179WhyCap = s_d179WhyCap > took + 1.0 ? s_d179WhyCap - took : 1.0;
+    }
+    return r;
+#else
     return rd_bench_why_steps(b, head, &a, &bb, false, RD_WHY_CEIL_MS, cb, &s_steps[i]);
+#endif
 }
 
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)

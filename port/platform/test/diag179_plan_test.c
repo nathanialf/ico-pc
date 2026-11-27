@@ -838,6 +838,217 @@ static void testG4(void)
           "G2: the twins without the compaction");
 }
 
+/* ------------------------------------------------ the run's bound
+
+   A model of the whole run over process starts, the window's order (and
+   the host tool's): ico_d179_start, the part's start step, the steps by
+   ico_d179_step_pick, the part's end by ico_d179_part_end.  The window
+   writes the file after each begin and end and at the part's end, so what
+   a dying start leaves is the state at its death: the model writes it then
+   (and at the part's end) and reads it again at each start, the only state
+   a start carries over.  Each execution of a step (a part's start step
+   too) meets an event: it ends, the device is lost inside it (the process
+   dies), or the app is ended in the background inside it.  Every start is
+   made (by the app itself or by hand). */
+enum { EV_OK, EV_LOSS, EV_BG };
+
+#define SIM_EXECS 128
+
+static char s_sim[CAP];
+
+static int simEvent(const uint8_t *ev, int *at)
+{
+    const int e = *at < SIM_EXECS ? ev[*at] : EV_OK;
+    (*at)++;
+    return e;
+}
+
+/* what a start can advance: the steps ended and the tries made */
+static uint32_t simMeasure(const IcoD179Progress *p)
+{
+    uint32_t m = 0;
+    for (int i = 0; i < p->nSteps; i++) {
+        m += p->tries[i];
+        m += p->state[i] != ICO_D179_TODO && p->state[i] != ICO_D179_PAUSED &&
+             p->state[i] != ICO_D179_RUNNING;
+    }
+    return m;
+}
+
+/* the starts the run took, -1 a property broken (why says which); *execs
+   the step executions it made */
+static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
+{
+    static IcoD179Progress p;
+    int at = 0;
+    uint32_t last = 0;
+    s_sim[0] = '\0';
+    for (int starts = 1; starts <= ICO_D179_RESTARTS + 3; starts++) {
+        if (ico_d179_parse(&p, s_sim, BUILD) != 0) {
+            ico_d179_new(&p, BUILD);
+        }
+        IcoD179Start st;
+        ico_d179_start(&p, &st);
+        *execs = at;
+        if (st.group < 0) {
+            if (!p.finished && ico_d179_group_now(&p) >= 0) {
+                snprintf(why, cap, "start %d ran no part but the run is not over", starts);
+                return -1;
+            }
+            return starts;
+        }
+        const uint32_t m = simMeasure(&p);
+        if (starts > 1 && m <= last) {
+            snprintf(why, cap, "start %d (part %d) did not advance: measure %u then %u", starts,
+                     st.group, (unsigned)last, (unsigned)m);
+            return -1;
+        }
+        last = m;
+        int died = 0;
+        const int st0 = ico_d179_group_start(st.group);
+        if (st0 >= 0 && p.state[st0] == ICO_D179_RUNNING) {
+            const int e = simEvent(ev, &at);
+            if (e == EV_OK) {
+                ico_d179_end(&p, st0, ICO_D179_DONE, "started", 0.0, 0);
+            } else {
+                p.background = e == EV_BG;
+                p.inflight = st0;
+                died = 1;
+            }
+        }
+        for (int picks = 0; !died; picks++) {
+            if (picks > ICO_D179_STEPS_MAX * 2) {
+                snprintf(why, cap, "start %d: the part's steps did not end", starts);
+                return -1;
+            }
+            const int step = ico_d179_step_pick(&p, st.group);
+            if (step < 0) {
+                break;
+            }
+            if (ico_d179_steps(NULL)[step].group != st.group ||
+                !(p.state[step] == ICO_D179_TODO || p.state[step] == ICO_D179_PAUSED)) {
+                snprintf(why, cap, "start %d: step %s picked outside part %d or not open", starts,
+                         ico_d179_steps(NULL)[step].id, st.group);
+                return -1;
+            }
+            ico_d179_begin(&p, step, "the model");
+            const int e = simEvent(ev, &at);
+            if (e != EV_OK) {
+                p.background = e == EV_BG;
+                died = 1;
+                break;
+            }
+            if (ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
+                p.takes[step] = 40u; /* the widths the halves cut */
+            }
+            ico_d179_end(&p, step, ICO_D179_DONE, "ran", 0.0, 0);
+        }
+        int next = 0;
+        if (!died) {
+            char words[ICO_D179_NOTE];
+            next = ico_d179_part_end(&p, words, sizeof(words));
+        }
+        (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
+        *execs = at;
+        if (next < 0) {
+            if (!p.finished || ico_d179_group_now(&p) >= 0) {
+                snprintf(why, cap, "start %d: the run ended with steps open", starts);
+                return -1;
+            }
+            return starts;
+        }
+    }
+    snprintf(why, cap, "the run did not end in %d starts", ICO_D179_RESTARTS + 3);
+    return -1;
+}
+
+static void testRunBound(void)
+{
+    static uint8_t ev[SIM_EXECS];
+    char why[160];
+    int runs = 0, worst = 0, bad = 0, clean = 0;
+    memset(ev, EV_OK, sizeof(ev));
+    const int n0 = simRun(ev, &clean, why, sizeof(why));
+    CHECK(n0 > 0 && clean > 0 && clean < SIM_EXECS, "the clean run: %d starts, %d executions (%s)",
+          n0, clean, n0 < 0 ? why : "");
+    /* every pattern of one or two events (losses or background ends) at
+       the clean run's executions (and the few more a loss adds) */
+    const int span = clean + 4 < SIM_EXECS ? clean + 4 : SIM_EXECS;
+    for (int a = 0; a < span && bad < 3; a++) {
+        for (int b = a; b < span && bad < 3; b++) {
+            for (int ea = EV_LOSS; ea <= EV_BG; ea++) {
+                for (int eb = EV_LOSS; eb <= EV_BG; eb++) {
+                    if (b == a && eb != EV_LOSS) {
+                        continue; /* one event: b == a stands for none */
+                    }
+                    memset(ev, EV_OK, sizeof(ev));
+                    ev[a] = (uint8_t)ea;
+                    if (b != a) {
+                        ev[b] = (uint8_t)eb;
+                    }
+                    int execs = 0;
+                    const int n = simRun(ev, &execs, why, sizeof(why));
+                    runs++;
+                    if (n < 0) {
+                        CHECK(0, "events at %d (%d) and %d (%d): %s", a, ea, b, eb, why);
+                        bad++;
+                    }
+                    worst = n > worst ? n : worst;
+                }
+            }
+        }
+    }
+    /* every k-th execution an event (a loss, a background end, the two in
+       turn): the cap reached */
+    for (int k = 1; k <= ICO_D179_RESTARTS + 3; k++) {
+        for (int kind = 0; kind < 3; kind++) {
+            for (int i = 0; i < SIM_EXECS; i++) {
+                const int turn = (i / k) % 2 ? EV_BG : EV_LOSS;
+                ev[i] = (uint8_t)(i % k != 0  ? EV_OK
+                                  : kind == 0 ? EV_LOSS
+                                  : kind == 1 ? EV_BG
+                                              : turn);
+            }
+            int execs = 0;
+            const int n = simRun(ev, &execs, why, sizeof(why));
+            runs++;
+            CHECK(n >= 0, "every %d-th execution an event of kind %d: %s", k, kind, why);
+            worst = n > worst ? n : worst;
+        }
+    }
+    CHECK(worst <= ICO_D179_RESTARTS + 2, "a run took %d starts (at most %d)", worst,
+          ICO_D179_RESTARTS + 2);
+    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d\n", runs,
+           clean, worst);
+}
+
+/* the why's reserve: in the first screen's estimate, out of the frame
+   budgets, spent by the why's time, kept across starts */
+static void testWhyReserve(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    ico_d179_new(p, BUILD);
+    const double e0 = ico_d179_estimate_ms(p, 3, 0.0, 1);
+    CHECK(ico_d179_why_left_ms(p) == ICO_D179_WHY_RESERVE_MS, "the whole reserve at first");
+    p->usedMs = ICO_D179_BOUND_MS - ICO_D179_WHY_RESERVE_MS - 1000.0;
+    CHECK(ico_d179_frame_budget(p, ICO_D179_G1, 3, 0.0) == ICO_D179_FRAME_LEAST_MS,
+          "the reserve is not the frames' (%.0f)", ico_d179_frame_budget(p, ICO_D179_G1, 3, 0.0));
+    p->usedMs = 0.0;
+    p->whyMs = 50000.0;
+    const double e1 = ico_d179_estimate_ms(p, 3, 0.0, 1);
+    CHECK(e1 < e0, "the estimate counts the reserve left (%.0f then %.0f)", e0, e1);
+    p->whyMs = ICO_D179_WHY_RESERVE_MS + 5000.0;
+    CHECK(ico_d179_why_left_ms(p) == 0.0, "a spent reserve is 0");
+    static char text[CAP];
+    p->whyMs = 61234.0;
+    (void)ico_d179_write(p, text, sizeof(text));
+    IcoD179Progress *q = calloc(1, sizeof(*q));
+    CHECK(ico_d179_parse(q, text, BUILD) == 0 && fabs(q->whyMs - 61234.0) < 1.0,
+          "the why's time back (%.0f)", q->whyMs);
+    free(q);
+    free(p);
+}
+
 int main(void)
 {
     testTable();
@@ -856,6 +1067,8 @@ int main(void)
     testPick();
     testJourney();
     testG4();
+    testRunBound();
+    testWhyReserve();
     if (fails) {
         printf("diag179_plan: %d failures\n", fails);
         return 1;

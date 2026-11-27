@@ -45,6 +45,13 @@
 /* the journey's and the start's time, for the estimate (not in the bound) */
 #define ICO_D179_JOURNEY_MS (3.0 * 60.0 * 1000.0)
 #define ICO_D179_PREPARE_MS (4.0 * 60.0 * 1000.0)
+/* The why's reserve inside the bound: a step whose picture differs runs
+   the why's steps (rd_bench_why.h, up to RD_WHY_CEIL_MS, 120 s, a
+   difference); their time comes from this reserve, counted in the first
+   screen's estimate and kept out of the steps' frame budgets, so a
+   difference never takes the run past what the screen said.  A why past
+   the reserve's end is cut, and its line says so */
+#define ICO_D179_WHY_RESERVE_MS (120.0 * 1000.0)
 /* the picture check's differences saved a run at most (window_bench.c) */
 #define ICO_D179_PIC_SAVES 8
 
@@ -222,6 +229,7 @@ typedef struct IcoD179Progress {
     int finished;  /* the end screen reached */
     int skipped;   /* the player's skip */
     double usedMs; /* the measuring so far (the bound's) */
+    double whyMs;  /* of it, the why's steps' (their reserve's spent part) */
     int nSteps;
     uint8_t state[ICO_D179_STEPS_MAX];
     uint8_t tries[ICO_D179_STEPS_MAX];
@@ -311,6 +319,20 @@ void ico_d179_skip_rest(IcoD179Progress *p, const char *note);
    next (the reopen counted), 0 the cap is reached (every step left
    skipped).  The words for the screen into out. */
 int ico_d179_ask_reopen(IcoD179Progress *p, int next, char *out, size_t cap);
+/* The next step of group g a start runs (ico_d179_next, a compaction
+   sub-step through the bisection, ico_d179_cmp_next, the sub-steps it no
+   longer needs closed), -1 the part is over.  The caller writes the
+   progress after it whenever it returns -1 (the closes are in p). */
+int ico_d179_step_pick(IcoD179Progress *p, int g);
+/* A part's end: the next part's group when a new start is asked for (the
+   reopen counted, ico_d179_ask_reopen), -1 when the run ends here (every
+   step ended, or the cap reached: the rest skipped; finished set).  The
+   screen's words into out.  The caller writes the progress after it. */
+int ico_d179_part_end(IcoD179Progress *p, char *out, size_t cap);
+/* 1 while another start may be asked for or made by the app itself (the
+   starts after the first under ICO_D179_RESTARTS); a start past the cap
+   (by hand) ends the run at once (ico_d179_start) */
+int ico_d179_may_restart(const IcoD179Progress *p);
 /* the steps counted for the progress line ("step 14 of 51"): place is the
    1-based place of step in the run, of the total */
 void ico_d179_place(const IcoD179Progress *p, int step, int *place, int *total);
@@ -348,6 +370,8 @@ double ico_d179_live_left_ms(const IcoD179Progress *p);
    the live phase left, the journeys and the preparation left (first 1:
    the first start, the graphics prepared) */
 double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLeftMs, int first);
+/* the why's reserve left (ms, 0 spent): the next step's why ceiling */
+double ico_d179_why_left_ms(const IcoD179Progress *p);
 
 /* ------------------------------------------------------ the results */
 

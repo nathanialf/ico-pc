@@ -731,6 +731,7 @@ size_t ico_d179_write(const IcoD179Progress *p, char *out, size_t cap)
     put(out, cap, &at, "diag179 1 %s\n", p->build);
     put(out, cap, &at, "starts %d\nasked %d\nfinished %d\nskipped %d\nused %.0f\n", p->starts,
         p->asked, p->finished, p->skipped, p->usedMs);
+    put(out, cap, &at, "why %.0f\n", p->whyMs);
     put(out, cap, &at, "inflight %s %d|%s\n",
         p->inflight >= 0 && p->inflight < N_STEPS ? k_steps[p->inflight].id : "-", p->background,
         p->inflightWhat);
@@ -827,6 +828,8 @@ int ico_d179_parse(IcoD179Progress *p, const char *text, const char *build)
             p->skipped = a;
         } else if (sscanf(line, "used %lf", &d) == 1) {
             p->usedMs = d;
+        } else if (sscanf(line, "why %lf", &d) == 1) {
+            p->whyMs = d;
         } else if (bar && sscanf(line, "inflight %63s %d", id, &a) == 2) {
             p->inflight = strcmp(id, "-") == 0 ? -1 : ico_d179_step_index(id);
             p->background = a != 0;
@@ -1032,17 +1035,33 @@ int ico_d179_start_settle(IcoD179Progress *p, int g)
     return n;
 }
 
+int ico_d179_may_restart(const IcoD179Progress *p)
+{
+    return (p->starts > 0 ? p->starts - 1 : 0) < ICO_D179_RESTARTS;
+}
+
 void ico_d179_start(IcoD179Progress *p, IcoD179Start *out)
 {
     memset(out, 0, sizeof(*out));
     out->lost = ico_d179_resume(p);
+    if (p->starts - 1 > ICO_D179_RESTARTS && ico_d179_group_now(p) >= 0) {
+        /* opened again by hand past the cap (neither the ask nor the self
+           restart offers it): the run ends at this start, with its answers */
+        char note[ICO_D179_NOTE];
+        snprintf(note, sizeof(note),
+                 "not run: the app was opened again %d times already, the most this test asks",
+                 p->starts - 1);
+        ico_d179_skip_rest(p, note);
+    }
     out->group = ico_d179_group_now(p);
     if (out->group >= 0 && ico_d179_start_settle(p, out->group) > 0) {
         out->group = ico_d179_group_now(p);
     }
     const int st = out->group >= 0 ? ico_d179_group_start(out->group) : -1;
     out->lean = st >= 0 && p->state[st] == ICO_D179_LOST;
-    if (st >= 0 && p->state[st] == ICO_D179_TODO) {
+    if (st >= 0 && (p->state[st] == ICO_D179_TODO || p->state[st] == ICO_D179_PAUSED)) {
+        /* (paused: the app was ended in the background during the start:
+           the start again, a step no other path runs) */
         ico_d179_begin(p, st, "the renderer's start and its start-up tests");
     }
 }
@@ -1156,10 +1175,45 @@ void ico_d179_skip_rest(IcoD179Progress *p, const char *note)
     p->finished = 1;
 }
 
+int ico_d179_step_pick(IcoD179Progress *p, int g)
+{
+    /* every pass ends a sub-step or returns one, so the loop ends: a
+       compaction sub-step the bisection does not return is closed by it */
+    for (int guard = 0; guard <= N_STEPS; guard++) {
+        const int step = ico_d179_next(p, g);
+        if (step < 0 || k_steps[step].kind != ICO_D179_K_CMP) {
+            return step;
+        }
+        const int c = ico_d179_cmp_next(p);
+        if (c >= 0) {
+            return c;
+        }
+        if (open_state(p->state[step])) {
+            /* the bisection left it open: closed here, never picked again */
+            p->state[step] = ICO_D179_NA;
+            clean(p->note[step], sizeof(p->note[step]), "not run: the bisection did not need it");
+        }
+    }
+    return -1;
+}
+
+int ico_d179_part_end(IcoD179Progress *p, char *out, size_t cap)
+{
+    const int next = ico_d179_group_now(p);
+    if (next < 0) {
+        p->finished = 1;
+        if (cap) {
+            snprintf(out, cap, "Every part is done.");
+        }
+        return -1;
+    }
+    return ico_d179_ask_reopen(p, next + 1, out, cap) ? next : -1;
+}
+
 int ico_d179_ask_reopen(IcoD179Progress *p, int next, char *out, size_t cap)
 {
     const int reopens = p->starts > 0 ? p->starts - 1 : 0;
-    if (reopens >= ICO_D179_RESTARTS) {
+    if (!ico_d179_may_restart(p)) {
         char note[ICO_D179_NOTE];
         snprintf(note, sizeof(note),
                  "not run: the app was opened again %d times already, the most this test asks",
@@ -1220,7 +1274,8 @@ int ico_d179_bench_left(const IcoD179Progress *p, int g)
 double ico_d179_frame_budget(const IcoD179Progress *p, int g, int frames, double liveLeftMs)
 {
     const int steps = ico_d179_bench_left(p, g);
-    const double left = ICO_D179_BOUND_MS - p->usedMs - (liveLeftMs > 0.0 ? liveLeftMs : 0.0);
+    const double left = ICO_D179_BOUND_MS - p->usedMs - (liveLeftMs > 0.0 ? liveLeftMs : 0.0) -
+                        ico_d179_why_left_ms(p);
     const int n = steps * (frames > 0 ? frames : 1);
     double b = n > 0 && left > 0.0 ? left / n : ICO_D179_FRAME_LEAST_MS;
     if (b < ICO_D179_FRAME_LEAST_MS) {
@@ -1256,7 +1311,7 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
 {
     const int n = ico_d179_bench_left(p, ICO_D179_G1) * (frames > 0 ? frames : 1);
     double ms = n * ico_d179_frame_budget(p, ICO_D179_G1, frames, liveLeftMs) +
-                (liveLeftMs > 0.0 ? liveLeftMs : 0.0);
+                (liveLeftMs > 0.0 ? liveLeftMs : 0.0) + ico_d179_why_left_ms(p);
     for (int i = 0; i < p->nSteps && i < N_STEPS; i++) {
         if (k_steps[i].kind == ICO_D179_K_JOURNEY && open_state(p->state[i])) {
             ms += ICO_D179_JOURNEY_MS;
@@ -1266,6 +1321,12 @@ double ico_d179_estimate_ms(const IcoD179Progress *p, int frames, double liveLef
         ms += ICO_D179_PREPARE_MS;
     }
     return ms;
+}
+
+double ico_d179_why_left_ms(const IcoD179Progress *p)
+{
+    const double left = ICO_D179_WHY_RESERVE_MS - p->whyMs;
+    return left > 0.0 ? left : 0.0;
 }
 
 /* ------------------------------------------------------ the results */

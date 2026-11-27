@@ -180,7 +180,7 @@ static int s_restartTried;
 static int self_restart(const char *why)
 {
     char no[160];
-    if (s_p.starts - 1 >= ICO_D179_RESTARTS) {
+    if (!ico_d179_may_restart(&s_p)) {
         fprintf(stderr,
                 "window: diag179: not started again by itself (%s): %d starts already, "
                 "the most\n",
@@ -822,6 +822,19 @@ static void run_bench_step(int step)
         }
         rd_bench_cmp_filter(&f);
     }
+    {
+        /* a judge's subject its own start-up test refused in this start:
+           nothing to force; its verdict is the answer (the Mali-G52 passed
+           the twins' clipper check in v0.11.15) */
+        char verdict[512];
+        if (!cmp && rd_bench_d179_refused(st->sw, verdict, sizeof(verdict))) {
+            snprintf(note, sizeof(note), "not run: refused by its start-up test: %s", verdict);
+            ico_d179_end(&s_p, step, ICO_D179_NA, note, 0.0, 0);
+            fprintf(stderr, "window: diag179: step %s: %s\n", st->id, note);
+            save();
+            return;
+        }
+    }
     if (rd_bench_one_set(cmp ? ICO_D179_SW_COMPACT : st->sw, st->exact, st->words) != 0) {
         ico_d179_end(&s_p, step, ICO_D179_NA, "not run: this build has no such switch", 0.0, 0);
         save();
@@ -853,9 +866,24 @@ static void run_bench_step(int step)
     const double t0 = now_ms();
     s_nPend = 0;
     rd_bench_d179_watch(cmp ? ICO_D179_SW_COMPACT : st->sw);
+    /* a differing picture's why: from the run's reserve (diag179_plan.h
+       ICO_D179_WHY_RESERVE_MS), never past what the first screen said */
+    const double whyLeft = ico_d179_why_left_ms(&s_p);
+    rd_bench_d179_why_cap(whyLeft > 0.0 ? whyLeft : 1.0);
+    (void)rd_bench_d179_why_spent();
     const int stop = window_bench_diag_run(s_kept, s_nKept, &d, &out, &ran);
+    const double whyMs = rd_bench_d179_why_spent();
+    rd_bench_d179_why_cap(0.0);
+    s_p.whyMs += whyMs;
     RdBenchD179Watch watched;
     rd_bench_d179_watched(&watched);
+    if (!cmp && st->sw >= ICO_D179_SW_AB_ZERO && st->sw <= ICO_D179_SW_AB_ONEPASS) {
+        /* the subject's own counts after the step (its draws through it,
+           its refusals): what "changed something" rests on */
+        char sub[640];
+        (void)rd_bench_d179_subject_text(st->sw, sub, sizeof(sub));
+        fprintf(stderr, "window: diag179: step %s: its run line after the step: %s\n", st->id, sub);
+    }
     const double ms = now_ms() - t0;
     if (crumbs > 0) {
         (void)rhi_vk_crumb_arm(0);
@@ -959,6 +987,13 @@ static void run_bench_step(int step)
             ico_d179_result(&s_p, &s_pend[i]);
         }
     }
+    if (whyMs > 0.0) {
+        const size_t l = strlen(note);
+        snprintf(note + l, sizeof(note) - l,
+                 "; the why's steps took %.0f s of their %.0f s reserve%s", whyMs / 1000.0,
+                 whyLeft / 1000.0,
+                 whyMs + 1000.0 >= whyLeft ? " (the reserve spent: the why cut short)" : "");
+    }
     ico_d179_end(&s_p, step, state, note, ms, 1);
     fprintf(stderr, "window: diag179: step %s: %s: %s (%.1f s)\n", st->id,
             ico_d179_state_word(state), note, ms / 1000.0);
@@ -976,21 +1011,14 @@ static void live_restore(void);
 static void group_end(void)
 {
     live_restore();
-    const int next = ico_d179_group_now(&s_p);
-    if (next < 0) {
-        s_phase = PH_END;
-        s_phaseMs = now_ms();
-        s_p.finished = 1;
-        save();
-        return;
-    }
-    if (ico_d179_ask_reopen(&s_p, next + 1, s_reopenWords, sizeof(s_reopenWords))) {
-        s_phase = PH_REOPEN;
-    } else {
-        s_phase = PH_END;
-    }
+    const int done = ico_d179_group_now(&s_p) < 0;
+    s_phase =
+        ico_d179_part_end(&s_p, s_reopenWords, sizeof(s_reopenWords)) >= 0 ? PH_REOPEN : PH_END;
     s_phaseMs = now_ms();
     save();
+    if (done) {
+        return;
+    }
     fprintf(stderr, "window: diag179: %s\n", s_reopenWords);
 }
 
@@ -1153,15 +1181,11 @@ static void title_nudge(void)
 
 static void steps_pump(void)
 {
-    int step = ico_d179_next(&s_p, s_group);
+    /* the bisection picks its own next sub-step (the rest set not
+       applicable as it goes, written at once) */
+    const int step = ico_d179_step_pick(&s_p, s_group);
     if (step >= 0 && ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
-        /* the bisection picks its own next sub-step (the rest set not
-           applicable as it goes) */
-        step = ico_d179_cmp_next(&s_p);
         save();
-        if (step < 0) {
-            return; /* the next pump: the group's next step, or its end */
-        }
         if (rd_bench_cmp_state() == 1) {
             /* turned itself off in this start: the next sub-step needs a new
                start (its own start-up test again) */

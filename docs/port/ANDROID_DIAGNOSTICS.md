@@ -1742,7 +1742,28 @@ on a screen with one file to attach. It is never a release.
   replay the bench posts (`rd_bench_d179_watch`: the scopes, the pass cuts, the per-pass stamps,
   the occlusion test's mode, the judge's forced subject and the draws it changed, the
   compaction's gate and the draws it compacted). A switch that applies but never took effect is
-  "not applicable: the switch did not take effect", with no numbers kept.
+  "not applicable: the switch did not take effect", with no numbers kept. The proof for a judge's
+  subject is its counter of replays that drew through it (`rd__ab_bench_used`), not the
+  picture, and the subject's run line after the step (`rd_bench_d179_subject_text`, the
+  `--stats` line: its draws, by class, and its refusals) is logged beside it.
+- **A subject its own start-up test refused.** A judge's subject that may not be tried in this
+  start (`rd_bench_d179_refused`: the twins off after their test, the camera rule's clipper
+  check not clean, the zero-area cull, the fast pixel build or the one-pass blend refused) is
+  not run: "not run: refused by its start-up test: <its run line>", the clipper check's verdict
+  first for the camera rule. That verdict is itself an answer (the reporter's phone passed the
+  clipper check in an earlier release: a refusal now is a change on that phone).
+- **The why's reserve.** A step whose picture differs runs the why's steps (up to 120 s a
+  difference). Their time comes from a reserve of 120 s inside the bound
+  (`ICO_D179_WHY_RESERVE_MS`): it is in the first screen's estimate and kept out of the steps'
+  frame budgets, each why's ceiling is the reserve left, and a why the spent reserve cuts says
+  so in its line and in the step's note. A difference never takes the run past what the first
+  screen said.
+- **The bound on starts.** A part's steps come from `ico_d179_step_pick` and its end from
+  `ico_d179_part_end` (the window and the host tool alike), the progress written after each. A
+  start opened by hand past the cap ends the run at once with its answers (`ico_d179_start`).
+  `diag179_plan_test` models the whole run for every pattern of one or two losses or background
+  ends and for an event at every k-th step: each start advances the steps, and every run ends
+  within the cap's starts.
 - **On another phone.** The same build runs on any Vulkan phone: a step whose switch changes
   nothing there (the narrow scopes on a phone already narrow, one picture at a time off the Arm
   row) is said "not applicable", nothing ends the run; the compaction's `form` makes any device

@@ -190,8 +190,11 @@ static int runStep(RdBenchFrame *b, int step, const IcoD179CmpFilter *flt, int d
            s_sum.compared, s_sum.differing, s_sum.baseMs, s_sum.varMs, s_watched.inForce,
            s_watched.polls);
     if (st->sw >= ICO_D179_SW_AB_ZERO && st->sw <= ICO_D179_SW_AB_ONEPASS && !cmp) {
+        char sub[640];
+        (void)rd_bench_d179_subject_text(st->sw, sub, sizeof(sub));
         printf("diag179 tool: step %s: the subject changed something in %u replays\n", st->id,
                (unsigned)s_watched.used);
+        printf("diag179 tool: step %s: its run line after the step: %s\n", st->id, sub);
     }
     if (cmp) {
         static uint32_t fv[4096], place[4096];
@@ -474,13 +477,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
         ico_d179_end(&s_p, st0, ICO_D179_DONE, "started (the host)", 0.0, 0);
     }
     for (;;) {
-        int step = ico_d179_next(&s_p, g);
-        if (step >= 0 && ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
-            step = ico_d179_cmp_next(&s_p);
-            if (step < 0) {
-                continue;
-            }
-        }
+        const int step = ico_d179_step_pick(&s_p, g);
         if (step < 0) {
             break;
         }
@@ -519,6 +516,16 @@ static int toolSeq(const RdFrame *f, const char *dir)
             seqSave();
             continue;
         }
+        {
+            char verdict[512], note[ICO_D179_NOTE * 3];
+            if (rd_bench_d179_refused(st->sw, verdict, sizeof(verdict))) {
+                snprintf(note, sizeof(note), "not run: refused by its start-up test: %s", verdict);
+                ico_d179_end(&s_p, step, ICO_D179_NA, note, 0.0, 0);
+                seqSave();
+                printf("diag179 seq: step %s: %s\n", st->id, note);
+                continue;
+            }
+        }
         ico_d179_begin(&s_p, step, "the fixture, the step's replays");
         seqSave();
         if (s_plant && strcmp(s_plant, "kill") == 0) {
@@ -530,7 +537,13 @@ static int toolSeq(const RdFrame *f, const char *dir)
         const int armed =
             st->risky || (s_plant && strcmp(s_plant, "loss") == 0) ? rhi_vk_crumb_arm(1) : 0;
         s_takes = 0;
+        /* the why's reserve, as the window gives it */
+        const double whyLeft = ico_d179_why_left_ms(&s_p);
+        rd_bench_d179_why_cap(whyLeft > 0.0 ? whyLeft : 1.0);
+        (void)rd_bench_d179_why_spent();
         const int stop = runStep(&b, step, &flt, differ);
+        s_p.whyMs += rd_bench_d179_why_spent();
+        rd_bench_d179_why_cap(0.0);
         if (st->sw == ICO_D179_SW_NONE && st->kind == ICO_D179_K_BENCH) {
             s_p.frame[0].baseHash[g] = s_sum.picRan ? s_sum.refHash : 0;
             s_p.frame[0].baseMs[g] = (float)s_sum.baseMs;
@@ -577,12 +590,15 @@ static int toolSeq(const RdFrame *f, const char *dir)
         printf("diag179 seq: step %s: %s\n", st->id, note);
     }
     rd_bench_frame_free(&b);
-    if (ico_d179_group_now(&s_p) >= 0) {
-        printf("diag179 seq: part %d done: the next start\n", g + 1);
+    /* the part's end, as the window's: the closes the bisection made and
+       the reopen counted, written before the start ends */
+    char words[ICO_D179_NOTE];
+    const int next = ico_d179_part_end(&s_p, words, sizeof(words));
+    seqSave();
+    if (next >= 0) {
+        printf("diag179 seq: part %d done: the next start (%s)\n", g + 1, words);
         return 0;
     }
-    s_p.finished = 1;
-    seqSave();
     static char res[256u * 1024u];
     const size_t rn = ico_d179_summary(&s_p, res, sizeof(res));
     snprintf(path, sizeof(path), "%s/diag179-results.txt", dir);
