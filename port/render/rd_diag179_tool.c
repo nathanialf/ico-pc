@@ -602,7 +602,7 @@ static int toolSeq(const RdFrame *f, const char *dir)
         if (st->kind == ICO_D179_K_CMP) {
             char names[8][24];
             int nn = 0;
-            s_p.takes[step] = rd_bench_cmp_most(names, 8, &nn);
+            ico_d179_cmp_keep_takes(&s_p, step, rd_bench_cmp_most(names, 8, &nn));
         }
         if (stop == RD_BENCH_LOST) {
             char cw[ICO_D179_NOTE * 2], note[ICO_D179_NOTE * 3];

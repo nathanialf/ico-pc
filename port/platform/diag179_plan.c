@@ -1296,6 +1296,14 @@ int ico_d179_crumb_rerun(const IcoD179Progress *p, int step)
     return ico_d179_may_restart(p) && ico_d179_reopens_after(p) >= 1 + (keep > 0 ? keep : 0);
 }
 
+void ico_d179_cmp_keep_takes(IcoD179Progress *p, int step, uint32_t takes)
+{
+    if (step < 0 || step >= N_STEPS || (p->armed[step] && p->takes[step] > 0u)) {
+        return;
+    }
+    p->takes[step] = takes;
+}
+
 int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, double ms, int measured)
 {
     if (step < 0 || step >= p->nSteps) {

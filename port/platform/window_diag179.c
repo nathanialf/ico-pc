@@ -979,7 +979,8 @@ static void run_bench_step(int step)
         char names[8][24], list[200];
         int nn = 0;
         size_t at = 0;
-        s_p.takes[step] = rd_bench_cmp_most(names, 8, &nn);
+        /* the run with the breadcrumbs keeps the first run's (the halves) */
+        ico_d179_cmp_keep_takes(&s_p, step, rd_bench_cmp_most(names, 8, &nn));
         list[0] = '\0';
         for (int i = 0; i < nn && at < sizeof(list); i++) {
             at += (size_t)snprintf(list + at, sizeof(list) - at, "%s%s", i ? ", " : "", names[i]);

@@ -352,6 +352,11 @@ int ico_d179_end(IcoD179Progress *p, int step, int state, const char *note, doub
    alone (the bisection names the draws; G4's run names the pass).  The
    end returns the state kept (TODO for a run with them to come) */
 int ico_d179_crumb_rerun(const IcoD179Progress *p, int step);
+/* a compaction sub-step's most draws compacted in a picture (the halves'
+   widths), kept: the run with the breadcrumbs leaves the first run's
+   (a different timing; a loss may cut it short), so the bisection's state
+   is the first run's alone */
+void ico_d179_cmp_keep_takes(IcoD179Progress *p, int step, uint32_t takes);
 /* the starts by hand left after this one under the cap */
 int ico_d179_reopens_after(const IcoD179Progress *p);
 /* The starts by hand kept for what answers first (a loss that ends the

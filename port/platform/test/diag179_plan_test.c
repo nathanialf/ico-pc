@@ -217,8 +217,18 @@ static void testBisect(void)
     p->takes[idx("c_unaligned")] = 40;
     save(p);
     (void)start(p);
-    CHECK(p->state[idx("c_unaligned")] == ICO_D179_LOST && p->takes[idx("c_unaligned")] == 40,
-          "lost with its takes kept");
+    /* its first run lost (without the breadcrumbs): run again with them,
+       its takes and its filter the first run's, the bisection's state kept */
+    const int un = idx("c_unaligned");
+    CHECK(p->state[un] == ICO_D179_TODO && p->armed[un] && p->takes[un] == 40,
+          "lost: to run again with the breadcrumbs, its takes kept (%d %u)", p->state[un],
+          p->takes[un]);
+    CHECK(ico_d179_cmp_next(p) == un && !p->cmpSet[un], "the same sub-step again, its filter");
+    ico_d179_begin(p, un, "x");
+    ico_d179_cmp_keep_takes(p, un, 7u); /* the run with them cut short */
+    CHECK(ico_d179_end(p, un, ICO_D179_LOST, "pass #9 began", 0.0, 0) == ICO_D179_LOST &&
+              p->takes[un] == 40 && strstr(p->note[un], "pass #9") != NULL,
+          "lost with its takes kept (%u: %s)", p->takes[un], p->note[un]);
     int k = ico_d179_cmp_next(p);
     CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_UNALIGNED && p->cmp[k].lo == 0 &&
               p->cmp[k].hi == 20,
@@ -779,6 +789,12 @@ static void testJourney(void)
     l.layoutQuit = 66;
     l.padConfirm = 0x0040;
     l.padBack = 0x0010;
+    /* the cases below: the cursor not readable (the rotation), every screen
+       taking presses; the cursor read is its own case at the end */
+    l.menuItem = -1;
+    l.inputReady = -1;
+    l.itemContinue = 49;
+    l.itemNew = 50;
     IcoD179Journey j;
     ico_d179_journey_init(&j);
     const char *why = NULL;
@@ -852,6 +868,43 @@ static void testJourney(void)
     t += 100.0;
     CHECK(ico_d179_journey_press(&j, &l, 3, 57, 3, 3, t, &why) == 0 && j.phase == ICO_D179_J_PAUSED,
           "paused: nothing more");
+    /* the cursor read (NH1): nothing during the fade or the card check,
+       Down from Continue, Up where a Down did not move it, confirm on New
+       Game alone, a confirm that went the Continue way counted and Back */
+    {
+        IcoD179Journey c;
+        ico_d179_journey_init(&c);
+        double u = 0.0;
+        l.menuItem = 49;
+        l.inputReady = 0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == 0, "the fade: nothing");
+        l.inputReady = 1;
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == ICO_D179_PAD_DOWN,
+              "on Continue: down");
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == ICO_D179_PAD_UP,
+              "the down did not move it: up");
+        l.menuItem = 50;
+        u += 1000.0;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why) == 0x0040 && c.confirmNew,
+              "on New Game: confirm");
+        u += 1000.0;
+        l.menuItem = -1;
+        CHECK(ico_d179_journey_press(&c, &l, 1, 20, 3, 1, u, &why) == 0x0010 &&
+                  c.wrongConfirms == 1,
+              "the confirm went the Continue way: counted, Back");
+        l.menuItem = 49;
+        l.inputReady = 1;
+        for (int m = 0; m < ICO_D179_J_MENU_MOVES + 2; m++) {
+            u += 1000.0;
+            (void)ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u, &why);
+        }
+        CHECK(c.menuFailed && ico_d179_journey_press(&c, &l, 1, 12, 3, 1, u + 1000.0, &why) == 0,
+              "the moves used up: the fallback's, nothing more pressed");
+        l.menuItem = -1;
+        l.inputReady = -1;
+    }
 }
 
 /* G4: the release's own start: its tests on, the compaction drawn from the
@@ -1134,11 +1187,22 @@ static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
     return -1;
 }
 
+/* the last modelled run's starts by hand and by the app (from its file) */
+static void simSplit(int *hand, int *self)
+{
+    static IcoD179Progress q;
+    if (ico_d179_parse(&q, s_sim, BUILD) == 0) {
+        *hand = q.handStarts;
+        *self = q.selfStarts;
+    }
+}
+
 static void testRunBound(void)
 {
     static uint8_t ev[SIM_EXECS];
     char why[160];
-    int runs = 0, worst = 0, bad = 0, clean = 0;
+    int runs = 0, worst = 0, bad = 0, clean = 0, worstHand = 0, worstSelf = 0;
+    char worstWhat[96] = "";
     memset(ev, EV_OK, sizeof(ev));
     const int n0 = simRun(ev, &clean, why, sizeof(why));
     CHECK(n0 > 0 && clean > 0 && clean < SIM_EXECS, "the clean run: %d starts, %d executions (%s)",
@@ -1165,6 +1229,11 @@ static void testRunBound(void)
                         CHECK(0, "events at %d (%d) and %d (%d): %s", a, ea, b, eb, why);
                         bad++;
                     }
+                    if (n > worst) {
+                        simSplit(&worstHand, &worstSelf);
+                        snprintf(worstWhat, sizeof(worstWhat), "events at %d (%d) and %d (%d)", a,
+                                 ea, b, eb);
+                    }
                     worst = n > worst ? n : worst;
                 }
             }
@@ -1186,14 +1255,26 @@ static void testRunBound(void)
             const int n = simRun(ev, &execs, why, sizeof(why));
             runs++;
             CHECK(n >= 0, "every %d-th execution an event of kind %d: %s", k, kind, why);
+            if (n > worst) {
+                simSplit(&worstHand, &worstSelf);
+                snprintf(worstWhat, sizeof(worstWhat), "an event of kind %d at every %d-th", kind,
+                         k);
+            }
             worst = n > worst ? n : worst;
         }
     }
     CHECK(worst <= ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 2,
           "a run took %d starts (at most %d)", worst,
           ICO_D179_RESTARTS + ICO_D179_SELF_RESTARTS + 2);
-    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d\n", runs,
-           clean, worst);
+    /* the longest run's starts by hand and by the app, each within its own
+       bound (the reporter opens the app by hand only for the former) */
+    CHECK(worstHand <= ICO_D179_RESTARTS && worstSelf <= ICO_D179_SELF_RESTARTS &&
+              worst == 1 + worstHand + worstSelf,
+          "the longest run: %d starts = 1 + %d by hand + %d by the app", worst, worstHand,
+          worstSelf);
+    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d (1 + %d "
+           "by hand + %d by the app; %s)\n",
+           runs, clean, worst, worstHand, worstSelf, worstWhat);
     /* a phone that loses the device at every risky step (every run of
        one) and survives it: every part completes on the app's own starts,
        nothing "not reached" */
