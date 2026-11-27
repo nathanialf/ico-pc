@@ -2766,7 +2766,13 @@ int ico_host_logs_dir(char *out, size_t size)
     /* a folder lookup that fails gives "./logs", as ico_host_ini_path */
     ico_host_exe_dir(dir, sizeof(dir));
 #endif
+#if ICO_DIAG179
+    /* issue 179's test build: its every file under logs/diag179 (the
+       game's own logs, marks and records left as they are) */
+    return ico_path_join(out, size, dir, "logs/diag179") != 0 ? -1 : 0;
+#else
     return ico_path_join(out, size, dir, "logs") != 0 ? -1 : 0;
+#endif
 }
 
 /* ico_host_saves2_dir and ico_host_saves_dir (below) are a read of the

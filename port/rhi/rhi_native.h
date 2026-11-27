@@ -149,4 +149,19 @@ bool rhi_device_compute_caps(RhiComputeCaps *out);
  * device). */
 int rhi_bench_scopes(int wide);
 
+#if ICO_DIAG179
+/* Issue 179's test build's breadcrumbs (port/rhi/vk/vk_crumb.c; Vulkan
+ * alone): armed, every render pass writes the renderer's pass ring marker
+ * (port/render/rd_passring.h) on the GPU into a host-visible word at its
+ * begin and another at its end; after a device loss rhi_vk_crumb_read gives
+ * the last pass the GPU began and the last it finished (0: none since
+ * armed).  arm: 1 armed, 0 off, -1 not offered (no Vulkan device, no such
+ * memory); read: 0, or -1 never armed.  Armed and disarmed between replays
+ * with the threads idle. */
+int rhi_vk_crumb_arm(int on);
+int rhi_vk_crumb_read(uint64_t *began, uint64_t *ended);
+/* the fills recorded since the process began (the tests: the armed path ran) */
+uint32_t rhi_vk_crumb_fills(void);
+#endif
+
 #endif /* PORT_RHI_RHI_NATIVE_H */

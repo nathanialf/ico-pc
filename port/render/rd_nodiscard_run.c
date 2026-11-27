@@ -790,3 +790,14 @@ int rd__nd_stats_text(char *out, size_t cap)
         rd__nd_not_applicable_text() != NULL ? rd__nd_not_applicable_text() : "",
         rd__nd_not_applicable_text() != NULL ? ")" : "");
 }
+
+#if ICO_DIAG179
+void rd__nd_run_counts(uint64_t *draws, uint64_t refused[RD_ND_REASONS])
+{
+    /* read only: the run's counts as rd__nd_stats_text prints them */
+    *draws = __atomic_load_n(&s_run.draws, __ATOMIC_RELAXED);
+    for (int i = 0; i < RD_ND_REASONS; i++) {
+        refused[i] = __atomic_load_n(&s_run.refused[i], __ATOMIC_RELAXED);
+    }
+}
+#endif

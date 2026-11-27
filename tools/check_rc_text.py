@@ -14,6 +14,12 @@ their switch from here and check what they built with it:
                                             text; any other label (or ""):
                                             no FILE holds it
     check_rc_text.py --expect present|absent FILE...
+    check_rc_text.py --diag present|absent FILE...
+                                            issue 179's test build's marks
+                                            (DIAG_MARKS) in every FILE, or in
+                                            none (tools/package_android.sh:
+                                            present in its diag179 variant
+                                            alone)
     check_rc_text.py --selftest             this file's own cases, and the
                                             package scripts, CMakeLists.txt
                                             and app/build.gradle using it
@@ -24,7 +30,9 @@ or, for the absent check, in UTF-16 (either byte order) too. The absent
 check also looks for the rc bench's line marks (BENCH_MARKS: the window's
 "window: bench: " lines, port/platform/window_bench.c, and the tables'
 "bench: frame ", port/platform/bench_plan.c), which only an rc build's
-Android program holds, so they are not asked for by the present check. Exit 0 when
+Android program holds, so they are not asked for by the present check, and
+issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
+which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
 """
 import os
@@ -36,6 +44,7 @@ import zipfile
 
 TEXT = "Share a bug report"
 BENCH_MARKS = ["window: bench: ", "bench: frame "]
+DIAG_MARKS = ["window: diag179: "]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -50,14 +59,15 @@ def needles(utf16):
     out = [TEXT.encode("utf-8")]
     if utf16:
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
-        out += [m.encode("utf-8") for m in BENCH_MARKS]
+        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS]
     return out
 
 
-def hits(path, utf16):
-    """The places in path that hold the text: [path] or [path!entry, ...]."""
+def hits(path, utf16, keys=None):
+    """The places in path that hold the text (or keys): [path] or
+    [path!entry, ...]."""
     found = []
-    keys = needles(utf16)
+    keys = needles(utf16) if keys is None else keys
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
             for info in z.infolist():
@@ -95,6 +105,30 @@ def check(expect, files):
     return 1 if bad else 0
 
 
+def check_diag(expect, files):
+    """issue 179's test build's marks in every file (present) or in none"""
+    keys = [m.encode("utf-8") for m in DIAG_MARKS]
+    bad = 0
+    for path in files:
+        if not os.path.isfile(path):
+            print("check_rc_text: no file %s" % path)
+            bad += 1
+            continue
+        h = hits(path, False, keys)
+        if expect == "absent" and h:
+            for where in h:
+                print("check_rc_text: FAIL: %s holds issue 179's test build (%s) in a package "
+                      "that is not that variant" % (where, ", ".join('"%s"' % m for m in DIAG_MARKS)))
+            bad += 1
+        elif expect == "present" and not h:
+            print("check_rc_text: FAIL: %s lacks issue 179's test build's marks: the variant "
+                  "without ICO_DIAG179" % path)
+            bad += 1
+        else:
+            print("check_rc_text: %s: issue 179's test build %s" % (path, expect))
+    return 1 if bad else 0
+
+
 def code_lines(text):
     """(line number, text) of text with its /* */ comments blanked (string
     and character literals kept, so a "/*" inside one is no comment)."""
@@ -121,9 +155,9 @@ def code_lines(text):
     return list(enumerate("".join(out).split("\n"), 1))
 
 
-def rc_outside(text, pattern, all_code):
+def rc_outside(text, pattern, all_code, macro="ICO_RC_TOOLS"):
     """The line numbers of the C text's lines matching pattern that are not
-    inside an #if naming ICO_RC_TOOLS (without "!" or "||"; its #elif and
+    inside an #if naming macro (ICO_RC_TOOLS; without "!" or "||"; its #elif and
     #else parts are outside). all_code: every code line but the directives
     and the file's own header's #include."""
     stack, bad = [], []
@@ -132,7 +166,7 @@ def rc_outside(text, pattern, all_code):
         if m:
             kw, cond = m.group(1), m.group(2)
             if kw in ("if", "ifdef", "ifndef"):
-                stack.append(kw == "if" and re.search(r"\bICO_RC_TOOLS\b", cond) is not None
+                stack.append(kw == "if" and re.search(r"\b%s\b" % macro, cond) is not None
                              and "!" not in cond and "||" not in cond)
             elif kw in ("elif", "else") and stack:
                 stack[-1] = False
@@ -140,7 +174,8 @@ def rc_outside(text, pattern, all_code):
                 stack.pop()
             continue
         if not line.strip() or (all_code and not stack and
-                                re.match(r'\s*#\s*include\s+"window_(capture|bench)\.h"', line)):
+                                re.match(r'\s*#\s*include\s+"window_(capture|bench|diag179)\.h"',
+                                         line)):
             continue
         if re.search(pattern, line) and not any(stack):
             bad.append(ln)
@@ -286,7 +321,7 @@ def selftest():
             ok(outside == [], "%s: lines %s outside #if ICO_RC_TOOLS" % (rel, outside))
     rc_sources = ("window_capture.c", "capture_trigger.c", "window_bench.c", "bench_plan.c",
                   "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
-                  "rd_bench_live.c", "rd_bench_why.c")
+                  "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
@@ -296,6 +331,38 @@ def selftest():
                  "rd_bench_why.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
+    # issue 179's test build: off unless asked for, an rc variant alone, every
+    # call and its whole source inside #if ICO_DIAG179
+    cm = read("CMakeLists.txt")
+    ok(re.search(r'option\(ICO_DIAG179 "[^"]*" OFF\)', cm) is not None,
+       "CMakeLists.txt: option(ICO_DIAG179 ... OFF)")
+    ok(re.search(r"if\(NOT ICO_RC_TOOLS OR NOT ANDROID\)\s*\n\s*message\(FATAL_ERROR", cm)
+       is not None, "CMakeLists.txt refuses ICO_DIAG179 outside an Android rc")
+    ok(cmake_outside_rc(cm, ("window_diag179.c",), strict=False) != [],
+       "CMakeLists.txt adds window_diag179.c (inside the rc block)")
+    ok("findProperty('icoDiag179') ?: 'false'" in gr and "icoDiag179 && !icoRcTools" in gr,
+       "build.gradle: icoDiag179 false by default, refused without icoRcTools")
+    ok('option(ICO_DIAG179_HOST_TEST' in cm and 'NOT "${ICO_VERSION_LABEL}" STREQUAL ""' in cm,
+       "CMakeLists.txt: ICO_DIAG179_HOST_TEST refused with a version label")
+    for script in ("package_linux.sh", "package_win.sh", "package_macos.sh", "package_ios.sh",
+                   "package_android.sh", "package_common_lib.sh"):
+        ok("ICO_DIAG179_HOST_TEST" not in read("tools/" + script),
+           "tools/%s never names ICO_DIAG179_HOST_TEST" % script)
+    m = re.search(r"if \(icoDiag179\) \{\s*java\.srcDirs \+= 'src/diag179/java'\s*\}", gr)
+    ok(m is not None and gr.count("src/diag179") == 1,
+       "build.gradle adds src/diag179/java (DiagRestart) with icoDiag179 alone")
+    pa = read("tools/package_android.sh")
+    ok("--diag" in pa and "ICO_PKG_VARIANT" in pa and 'diag_flag="-PicoDiag179=false"' in pa,
+       "tools/package_android.sh checks the test build's marks and passes it off by default")
+    for rel, pat in [("port/platform/window_bench.c", r"\bwindow_diag179_\w+\s*\("),
+                     ("port/platform/window_switch.c", r"\bwindow_diag179_\w+\s*\("),
+                     ("port/platform/window_diag179.c", r"\S"),
+                     ("port/platform/android/main_android.c", r"ICO_GPU_ROBUST")]:
+        text = read(rel)
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        outside = rc_outside(text, pat, rel.endswith("window_diag179.c"), "ICO_DIAG179")
+        ok(seen != [], "%s names the test build" % rel)
+        ok(outside == [], "%s: lines %s outside #if ICO_DIAG179" % (rel, outside))
     sample = ("#include \"a.h\"\n#if ICO_RC_TOOLS && defined(__ANDROID__)\nint f(void);\n"
               "#else\nint g(void);\n#endif\n/* f(\n */ int h; \"/*\" ;\n#if !ICO_RC_TOOLS\n"
               "int k;\n#endif\n")
@@ -327,6 +394,8 @@ def main(argv):
         return check("present" if is_rc(argv[1]) else "absent", argv[2:])
     if len(argv) >= 3 and argv[0] == "--expect" and argv[1] in ("present", "absent"):
         return check(argv[1], argv[2:])
+    if len(argv) >= 3 and argv[0] == "--diag" and argv[1] in ("present", "absent"):
+        return check_diag(argv[1], argv[2:])
     print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
     return 2
 

@@ -18,6 +18,10 @@
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
 #include "rd_passring.h"      /* rd__passring_replay_now: the fillers' replay */
 #include "rd_shape.h"         /* the draw shapes' fillers */
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* the test build's filters */
+#include "rd_bench_run.h"             /* rd_bench_cmp_*: the test build's calls */
+#endif
 
 /* ------------------------------------------------------------ the plan */
 
@@ -648,8 +652,167 @@ bool rd__vu_compact_plane(void)
     return s_cmp.plane;
 }
 
+#if ICO_DIAG179
+#define RD_D179_CALLS 4096
+#define RD_D179_SKIP 8192 /* calls a replay the filter can leave out (more: drawn) */
+
+/* issue 179's test build (rd_bench_run.h rd_bench_cmp_filter): in play the
+   compaction is never drawn (the gate shut); a bench step opens it for its
+   replays (RD_BENCH_S_COMPACT) with a filter on the planned draws; its own
+   start-up test runs as it always does */
+static struct {
+    int gate;
+    IcoD179CmpFilter f;
+    IcoD179CmpState st;
+    uint32_t most;                 /* the most draws compacted in a replay since the filter */
+    const char *mesh;              /* the mesh of the command being planned */
+    char names[8][24], cur[8][24]; /* the meshes of the replay with the most, and this one's */
+    int nNames, nCur;
+    /* every planned draw the gate saw in the replay being made and in the
+       last one whole (its first value, list 0, place), and the last's takes:
+       the host test counts the filter's set from them */
+    uint32_t fv[2][RD_D179_CALLS], place[2][RD_D179_CALLS];
+    uint8_t l0[2][RD_D179_CALLS];
+    uint32_t nCalls[2], lastTakes;
+    uint32_t half[2];           /* the half place each of the two replays was cut at */
+    uint8_t skip[RD_D179_SKIP]; /* the replay's calls the filter left out of the draws */
+} s_d179;
+
+void rd_bench_cmp_filter(const IcoD179CmpFilter *f)
+{
+    if (f) {
+        s_d179.f = *f;
+    } else {
+        s_d179.f.kind = ICO_D179_CMP_ALL;
+        s_d179.f.lo = 0;
+        s_d179.f.hi = UINT32_MAX;
+    }
+    s_d179.most = 0;
+    s_d179.nNames = 0;
+}
+
+void rd__vu_compact_diag_gate(int open)
+{
+    s_d179.gate = open != 0;
+}
+
+void rd__vu_compact_diag_mesh(const char *name)
+{
+    s_d179.mesh = name;
+}
+
+uint32_t rd_bench_cmp_most(char names[][24], int max, int *n)
+{
+    const int k = s_d179.nNames < max ? s_d179.nNames : max;
+    for (int i = 0; i < k; i++) {
+        memcpy(names[i], s_d179.names[i], 24);
+    }
+    if (n) {
+        *n = k;
+    }
+    return s_d179.most;
+}
+
+uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
+                           uint32_t *takes, uint32_t *half)
+{
+    if (half) {
+        *half = s_d179.half[1];
+    }
+    const uint32_t n = s_d179.nCalls[1] < max ? s_d179.nCalls[1] : max;
+    for (uint32_t i = 0; i < n; i++) {
+        fv[i] = s_d179.fv[1][i];
+        l0[i] = s_d179.l0[1][i];
+        place[i] = s_d179.place[1][i];
+    }
+    if (takes) {
+        *takes = s_d179.lastTakes;
+    }
+    return n;
+}
+
+int rd_bench_cmp_gate(void)
+{
+    return s_d179.gate;
+}
+
+int rd_bench_cmp_state(void)
+{
+    if (!s_cmp.on || !s_cmp.runs || s_cmp.pipe.id == 0) {
+        return 2;
+    }
+    return s_cmp.refused ? 1 : 0;
+}
+
+/* A planned call under the filter (rd__vu_compact_add, after its plan):
+   every candidate is planned as the product plans it (the lists, raises,
+   fillers and the keep stage's work exactly the full compaction's), and a
+   call the filter does not take is only left out of the draws (its draw
+   finds no call: rd__vu_compact_find, its own list).  The filter reads
+   the drawn list's smallest value (lo + raise: ROOT179's shape S1 is that
+   value off a multiple of 4; the source's first index, kick * 4 + corner,
+   is always a multiple of 4) and the call's place in the lists */
+static void diagNote(uint32_t i)
+{
+    if (i < RD_D179_SKIP) {
+        s_d179.skip[i] = 0;
+    }
+    if (!s_d179.gate || s_cmp.ownRun) {
+        return;
+    }
+    const RdVuCmpCall *c = &s_cmp.calls[i];
+    const uint32_t value = c->lo + c->raise; /* mod 2^32, as the shader adds */
+    if (s_d179.nCalls[0] < RD_D179_CALLS) {
+        const uint32_t k = s_d179.nCalls[0]++;
+        s_d179.fv[0][k] = value;
+        s_d179.place[0][k] = c->at;
+        s_d179.l0[0][k] = c->list0;
+    }
+    const int take =
+        i < RD_D179_SKIP && ico_d179_cmp_take(&s_d179.f, &s_d179.st, value, c->list0, c->at);
+    if (i < RD_D179_SKIP) {
+        s_d179.skip[i] = (uint8_t)!take;
+    }
+    if (!take) {
+        return;
+    }
+    if (s_d179.nCur < 8) {
+        snprintf(s_d179.cur[s_d179.nCur++], 24, "%.23s", s_d179.mesh ? s_d179.mesh : "?");
+    }
+    if (s_d179.st.takes > s_d179.most) {
+        s_d179.most = s_d179.st.takes;
+        memcpy(s_d179.names, s_d179.cur, sizeof(s_d179.names));
+        s_d179.nNames = s_d179.nCur;
+    }
+}
+
+/* ICO_D179_CMP_START=1 (the test build's part that starts as the release
+   that lost the device: the twins' start-up test with the compaction): the
+   gate open from the start, every call taken */
+static int startGate(void)
+{
+    static int s_read = -1;
+    if (s_read < 0) {
+        const char *e = getenv("ICO_D179_CMP_START");
+        s_read = e != NULL && strcmp(e, "1") == 0;
+        if (s_read) {
+            s_d179.f.kind = ICO_D179_CMP_ALL;
+            s_d179.f.lo = 0;
+            s_d179.f.hi = UINT32_MAX;
+            s_d179.gate = 1;
+        }
+    }
+    return s_read;
+}
+#endif
+
 bool rd__vu_compact_active(void)
 {
+#if ICO_DIAG179
+    if (!s_cmp.ownRun && !s_d179.gate && !startGate()) {
+        return false; /* the test build: shut outside its own test and the bench's steps */
+    }
+#endif
     /* tried inside the record's self-test, run outside it only on its
        verdict (a self-test that never ran: off, but under the tests'
        switch); the Mali-G52's form inside its own test alone (the record's
@@ -735,6 +898,25 @@ RdVuCmpPlan *rd__vu_compact_plan_begin(uint32_t cap, bool raise)
 {
     uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
     m = m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu); /* never the restart value */
+#if ICO_DIAG179
+    if (s_d179.gate && s_d179.nCalls[0] > 0) {
+        /* the replay before whole: kept for the host test's count */
+        memcpy(s_d179.fv[1], s_d179.fv[0], sizeof(s_d179.fv[0]));
+        memcpy(s_d179.place[1], s_d179.place[0], sizeof(s_d179.place[0]));
+        memcpy(s_d179.l0[1], s_d179.l0[0], sizeof(s_d179.l0[0]));
+        s_d179.nCalls[1] = s_d179.nCalls[0];
+        s_d179.lastTakes = s_d179.st.takes;
+        s_d179.half[1] = s_d179.half[0];
+    }
+    /* the half of the replay before's lists (the same frame's replays plan
+       alike): the early and late draws' line */
+    const uint32_t half = s_d179.gate && s_d179.nCalls[0] > 0 ? s_cmp.plan.used / 2u : 0u;
+    s_d179.nCalls[0] = 0;
+    memset(&s_d179.st, 0, sizeof(s_d179.st)); /* the filter counts a replay's draws */
+    s_d179.st.half = half;
+    s_d179.half[0] = half;
+    s_d179.nCur = 0;
+#endif
     rd_vu_cmp_plan_reset(&s_cmp.plan, cap, m, raise);
     if ((s_cmp.far && rd__vu_prepass_selftest_running()) || s_cmp.ownRun) {
         /* the self-test's lists from the plane's middle (a whole texel):
@@ -847,6 +1029,9 @@ uint32_t rd__vu_compact_add(const uint32_t *src, uint32_t first, uint32_t count,
         return UINT32_MAX;
     }
     s_cmp.srcs[i] = src;
+#if ICO_DIAG179
+    diagNote(i); /* the test build's filter: drawn compacted or from its own list */
+#endif
     return i;
 }
 
@@ -860,6 +1045,11 @@ const RdVuCmpCall *rd__vu_compact_find(uint32_t c0, uint32_t n, uint8_t pass, ui
 {
     for (uint32_t i = c0; i < c0 + n && i < s_cmp.plan.calls; i++) {
         const RdVuCmpCall *c = &s_cmp.calls[i];
+#if ICO_DIAG179
+        if (s_d179.gate && !s_cmp.ownRun && i < RD_D179_SKIP && s_d179.skip[i]) {
+            continue; /* the test build's filter left it out: its own list */
+        }
+#endif
         if (c->pass == pass && c->first == first && c->count == count) {
             return c;
         }

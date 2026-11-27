@@ -15,6 +15,10 @@
 #ifdef __ANDROID__
 
 #include <android/log.h>
+#if ICO_DIAG179
+#include <stdlib.h>         /* setenv */
+#include "window_diag179.h" /* window_diag179_fs_root */
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "host_android.h"
@@ -55,6 +59,17 @@ int main(int argc, char *argv[])
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY, "0");
     SDL_SetHint(SDL_HINT_APP_NAME, "ICO");
+#if ICO_DIAG179
+    /* issue 179's test build (port/platform/window_diag179.h): robust access
+       in every start, as the safe base ran it, and so the window's robust
+       step after a loss writes nothing into the settings (it finds the
+       variable set); a [dev] gpu_robust the player wrote still rules */
+    setenv("ICO_GPU_ROBUST", "1", 0);
+    /* and no file written outside its own logs folder, logs/diag179
+       (host_config.c ico_host_logs_dir): the settings, saves, states, marks
+       and the game's own logs left byte for byte (host_fs.h) */
+    window_diag179_fs_root();
+#endif
 
     a.argc = argc;
     a.argv = argv;

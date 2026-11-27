@@ -143,6 +143,23 @@ enum {
                                application, so the picture check must catch it */
     RD_BENCH_S_WHY_FAKE,   /* the why steps' planted fault (the tests' ICO_RD_WHY_FAKE,
                                rd_why_fake.h): marked exact, on in its run alone */
+#if ICO_DIAG179
+    /* issue 179's test build's (rd_bench_run.h rd_bench_one_set) */
+    RD_BENCH_S_CUT_CARRY,     /* the clear carry the other way (rd__pass_cut_force) */
+    RD_BENCH_S_CUT_SKIP,      /* the clear skip the other way */
+    RD_BENCH_S_CUT_LAST,      /* the last store the other way */
+    RD_BENCH_S_SCOPES_NARROW, /* the barrier scopes narrow where the device runs wide (the
+                                 form that lost a Mali-G52's device: the test build's
+                                 breadcrumbs on) */
+    RD_BENCH_S_AB_ZERO,       /* the in-play judge's subject at its on arm alone (rd_ab_run.h
+                                 rd__ab_bench_force), the zero-area cull */
+    RD_BENCH_S_AB_NODISCARD,  /* the discard-free twins' proven classes */
+    RD_BENCH_S_AB_FASTPS,     /* the fast pixel build */
+    RD_BENCH_S_AB_ND_CAMERA,  /* the twins' camera rule class */
+    RD_BENCH_S_AB_ONEPASS,    /* the one-pass blend (the start's form) */
+    RD_BENCH_S_COMPACT,       /* the index compaction drawn under the step's filter
+                                 (rd_vu_compact.c rd__vu_compact_diag_gate) */
+#endif
     RD_BENCH_S_COUNT
 };
 
@@ -199,6 +216,12 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max);
 /* set's variants (RD_BENCH_SET_*) */
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max);
+#if ICO_DIAG179
+/* whether bench switch sw (RD_BENCH_S_*) can change frame b on this
+   device (issue 179's test build: RD_BENCH_SET_ONE then holds the
+   baseline alone; rd_bench_run.h rd_bench_one_set) */
+bool rd_bench_one_applies(const RdBenchFrame *b, int sw);
+#endif
 /* the variant's commands and switches in force (every switch of the
    variant before restored first); the count of commands made NOPs */
 uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v);

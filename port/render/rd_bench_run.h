@@ -42,6 +42,87 @@ struct RdFrame;
 /* the bench's sets of variants (rd_bench.h rd_bench_variants_of): the parts
    (rd_replay_tool --bench) and the release's candidates (the phone's) */
 enum { RD_BENCH_SET_PARTS = 0, RD_BENCH_SET_CANDIDATES = 1 };
+#if ICO_DIAG179
+/* issue 179's test build (port/platform/window_diag179.c): the baseline and
+   one switch alone (rd_bench_one_set names it), with the picture check and
+   the why as the candidates have them */
+enum { RD_BENCH_SET_ONE = 2 };
+
+/* the switch RD_BENCH_SET_ONE runs beside the baseline: a step's switch
+   (diag179_plan.h ICO_D179_SW_*; NONE the baseline alone, its picture
+   against itself), exact or priced, its name in the lines; 0, or -1 for a
+   switch this build has not (the set then holds the baseline alone) */
+int rd_bench_one_set(int d179sw, int exact, const char *name);
+/* the index compaction's sub-steps (port/render/rd_vu_compact.c): the filter
+   on the planned draws the step's replays compact (NULL every draw), set
+   before the step; the most draws a replay compacted since (and the meshes
+   of that replay's first 8 into names, their count in *n); the compaction's
+   state in this start: 0 runs, 1 turned itself off (its health check: a
+   picture whose stamps came back unwritten), 2 not in this start */
+struct IcoD179CmpFilter;
+void rd_bench_cmp_filter(const struct IcoD179CmpFilter *f);
+uint32_t rd_bench_cmp_most(char names[][24], int max, int *n);
+int rd_bench_cmp_state(void);
+/* the host test's count: the planned draws of the last whole replay under
+   the gate (first index value, list 0, place in the list buffer; at most
+   max), how many it compacted and the place that replay was halved at
+   (the early and late draws); the count.  The gate open now (1) */
+uint32_t rd_bench_cmp_last(uint32_t *fv, uint8_t *l0, uint32_t *place, uint32_t max,
+                           uint32_t *takes, uint32_t *half);
+int rd_bench_cmp_gate(void);
+/* the live phase (port/render/rd_submit_thread.c): one picture on the GPU at
+   a time on (1, where the start could have it), off (0: the order before it),
+   the start's own again (-1), the render and submit threads drained first;
+   the order in force (1 one at a time, 0 not), -1 no submit thread */
+int rd_bench_live_one(int mode);
+
+/* a frame's numbers as the test build keeps them (step and frame its
+   places in the run, frame < 0 not kept) and the breadcrumbs' words after a
+   loss ("the graphics chip began pass #N (<its pass ring entry>) and
+   finished pass #M (...) last"), shared by the window and the host test */
+/* Whether a step's switch took effect (the window and the host test): the
+   switch's own state read before every replay the bench posts, from
+   rd_bench_d179_watch (before the run) to rd_bench_d179_watched (after it):
+   the replays seen, those with the switch in force, and for the in-play
+   judge's subjects the replays the forced subject changed something in */
+typedef struct RdBenchD179Watch {
+    int polls, inForce;
+    uint32_t used;
+    int observable; /* 0: a switch with no state to read (its effect not observed) */
+} RdBenchD179Watch;
+
+void rd_bench_d179_watch(int d179sw);
+void rd_bench_d179_watched(RdBenchD179Watch *out);
+/* 1 when it took effect: in force at some replay, a judge's subject that
+   changed something, a compaction that compacted (takes > 0); 0 when not;
+   -1 when the switch has no state to read */
+int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes);
+/* A judge's subject its own start-up test refused (not triable in this
+   start: the twins, the camera rule's clipper check, the zero-area cull,
+   the fast pixel build, the one-pass blend): 1, its verdict (the
+   subject's own run line, as rd_replay_tool --stats prints it) into out;
+   0 for any other switch or a subject that may be tried */
+int rd_bench_d179_refused(int d179sw, char *out, size_t cap);
+/* the why steps' ceiling for the next runs (ms; <= 0: RD_WHY_CEIL_MS), and
+   the time they took since the last call (ms), the reserve's spent part */
+/* the twins' passes since the last call (the step's start: a call to
+   begin, its words dropped), for the subjects of the twins (ab_nodiscard,
+   ab_nd_camera): 1 when none drew through them and some were refused, the
+   words "not run on this frame: N passes refused for <reason> (<each
+   reason's count>)"; 0 the passes through them in the words; -1 another
+   switch (nothing written) */
+int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap);
+void rd_bench_d179_why_cap(double ms);
+double rd_bench_d179_why_spent(void);
+/* the subject's run line now (its draws through it, its refusals), "" for
+   a switch that is no judge's subject: the step's evidence */
+int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap);
+struct IcoD179Res;
+struct RdBenchFrameSum;
+void rd_bench_d179_res(const struct RdBenchFrameSum *fs, int step, int frame,
+                       struct IcoD179Res *out);
+void rd_bench_d179_crumbs(char *out, size_t cap);
+#endif
 
 /* the frame's number in the bench's replays (the renderer's lines and the
    records): this plus the kept frame's own, so no record of the game's own
@@ -72,6 +153,23 @@ typedef struct RdBenchPicSave {
     size_t frameLen;
 } RdBenchPicSave;
 
+#if ICO_DIAG179
+/* one frame's run as numbers (RdBenchRunCb.summary): every variant's
+   result and picture tally, the reference picture's hash */
+typedef struct RdBenchFrameSum {
+    int frame, frames, kind;
+    uint32_t number;
+    int nVariants;
+    const IcoBenchVariantInfo *info; /* nVariants each */
+    const IcoBenchResult *res;
+    const IcoBenchPicTally *tally;
+    int picRan; /* the reference picture read */
+    uint64_t refHash;
+    uint32_t w, h;
+    int stopped;
+} RdBenchFrameSum;
+#endif
+
 typedef struct RdBenchRunCb {
     /* between replays: 0 go on, RD_BENCH_SKIPPED or RD_BENCH_LEFT to stop */
     int (*poll)(void *user);
@@ -84,6 +182,11 @@ typedef struct RdBenchRunCb {
     /* the picture check's first difference of a variant (NULL: not saved) */
     void (*picture)(void *user, const RdBenchPicSave *s);
 } RdBenchRunCb;
+#if ICO_DIAG179
+/* a frame's numbers at the end of each rd_bench_run_frame (issue 179's
+   test build; NULL: none), until set again */
+void rd_bench_run_summary_set(void (*fn)(void *user, const RdBenchFrameSum *s), void *user);
+#endif
 
 typedef struct RdBenchRunCfg {
     int w, k, rounds, every;

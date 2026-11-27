@@ -256,6 +256,16 @@ int ico_config_save(void)
 {
     int r = 0;
 
+#if ICO_DIAG179
+    /* issue 179's test build: the player's settings never written (the
+       values stay in memory; host_fs.h's root refuses the file anyway) */
+    static int s_said;
+    if (!s_said) {
+        s_said = 1;
+        fprintf(stderr, "config: issue 179's test build: config.toml is not written\n");
+    }
+    return 0;
+#endif
     ensure();
     if (!ico_toml_has(toml, "version")) {
         r |= ico_toml_set_int(toml, "version", ICO_CONFIG_VERSION);
@@ -539,6 +549,10 @@ int ico_config_write_first_run(void)
     FILE *f;
     size_t n = sizeof(first_run_text) - 1;
     int ok;
+
+#if ICO_DIAG179
+    return 1; /* issue 179's test build: no settings file made */
+#endif
 
     ensure();
     if (toml_file[0] == '\0') {

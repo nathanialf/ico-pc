@@ -344,7 +344,7 @@ void vkr_pipeline_cache_init(void)
                     vkr_base_name(s_cachePath));
         }
     }
-    const uint32_t dropped = vkr_cache_drop_others(s_cachePath, NULL, 0);
+    const uint32_t dropped = VKR_D179_NO_CACHE ? 0u : vkr_cache_drop_others(s_cachePath, NULL, 0);
     void *blob = vkr_cache_load(&size);
     VkPipelineCacheCreateInfo ci = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
@@ -423,7 +423,7 @@ static size_t vkr_cache_write(bool skipSame, bool *same, bool sync)
     if (same) {
         *same = false;
     }
-    if (!g_vkr.pipelineCache || !s_cachePath[0] || g_vkr.deviceLost) {
+    if (!g_vkr.pipelineCache || !s_cachePath[0] || g_vkr.deviceLost || VKR_D179_NO_CACHE) {
         return 0;
     }
     /* the cache object is the compile's too: on a driver whose compiler is

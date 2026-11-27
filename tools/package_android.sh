@@ -25,6 +25,15 @@
 # password is handed to apksigner through the environment, never printed,
 # never logged, and the keystore is never copied.
 #
+# ICO_PKG_VARIANT=diag179 builds issue 179's test build in place of the
+# candidate (docs/port/ANDROID_DIAGNOSTICS.md, "The test build for one
+# report"; Gradle -PicoDiag179=true, CMake ICO_DIAG179): an rc label alone
+# (refused otherwise), the same package name and signing, as
+# dist/ico-pc-<label>-android-diag179.apk with its symbols under
+# dist/stage/android-diag179, checked to hold the test build's marks
+# (tools/check_rc_text.py --diag present); every other package is checked
+# to hold none of them (--diag absent).
+#
 # ICO_PKG_FILES="path ..." copies those working-tree files over the HEAD
 # worktree before the build, to try a change before it is committed (the
 # package then names HEAD but holds the change; the log lists the files).
@@ -35,10 +44,16 @@ pkg_name=package_android
 # shellcheck source=package_common_lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/package_common_lib.sh"
 pkg_begin "${1:-}"
-log="$root/build-host/pkg-android-$label.log"
+variant="${ICO_PKG_VARIANT:-}"
+case "$variant" in
+"") vsuf="" ;;
+diag179) vsuf="-diag179" ;;
+*) fail "ICO_PKG_VARIANT=$variant is not a variant this script builds (diag179)" ;;
+esac
+log="$root/build-host/pkg-android-$label$vsuf.log"
 wt="$root/build-host/pkg-android-wt"
-stage="$root/dist/stage/android"
-apk="$root/dist/ico-pc-$label-android.apk"
+stage="$root/dist/stage/android$vsuf"
+apk="$root/dist/ico-pc-$label-android$vsuf.apk"
 ksdir="$root/../android-keystores"
 ks="$ksdir/upload.jks"
 ksreadme="$ksdir/readme.txt"
@@ -99,16 +114,29 @@ done
 # tools"), never from ICO_GRADLE_ARGS.
 [[ "${ICO_GRADLE_ARGS:-}" != *icoRcTools* ]] ||
     fail "ICO_GRADLE_ARGS names icoRcTools: the rc tooling follows the label alone"
+[[ "${ICO_GRADLE_ARGS:-}" != *icoDiag179* ]] ||
+    fail "ICO_GRADLE_ARGS names icoDiag179: the test build follows ICO_PKG_VARIANT alone"
 rc_flag="$(python3 -I "$wt/tools/check_rc_text.py" --gradle-flag "$label")" ||
     fail "tools/check_rc_text.py --gradle-flag"
 echo "package_android: $rc_flag" >>"$log"
+diag_flag="-PicoDiag179=false"
+diag_expect="absent"
+if [[ "$variant" == "diag179" ]]; then
+    [[ "$rc_flag" != *=false ]] ||
+        fail "ICO_PKG_VARIANT=diag179 with $label: the test build is an rc's variant (-rc<N>)"
+    diag_flag="-PicoDiag179=true"
+    diag_expect="present"
+fi
+echo "package_android: $diag_flag" >>"$log"
 # shellcheck disable=SC2086
-(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" ${ICO_GRADLE_ARGS:-})
+(cd android && run ./gradlew --no-daemon assembleRelease "-PicoLabel=$label" "$rc_flag" "$diag_flag" ${ICO_GRADLE_ARGS:-})
 unsigned="$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 [[ -f "$unsigned" ]] || fail "Gradle did not produce app-release-unsigned.apk"
 # a release's APK holds no rc row (libmain.so, classes.dex and the resources,
 # each entry inflated), an rc's does
 run python3 -I "$wt/tools/check_rc_text.py" --label "$label" "$unsigned"
+# the test build's marks in its own package alone
+run python3 -I "$wt/tools/check_rc_text.py" --diag "$diag_expect" "$unsigned"
 so="$(ls "$wt"/android/app/build/intermediates/cxx/*/*/obj/arm64-v8a/libmain.so 2>/dev/null | head -n 1 || true)"
 map="$(ls "$wt"/android/app/build/intermediates/cxx/*/*/obj/arm64-v8a/ico_pc.map "$wt"/android/app/.cxx/*/*/arm64-v8a/ico_pc.map 2>/dev/null | head -n 1 || true)"
 [[ -n "$so" && -f "$so" ]] || fail "no unstripped libmain.so under android/app/build/intermediates/cxx"

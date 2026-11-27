@@ -7,6 +7,17 @@
 
 #include "rd_bench.h"
 #include "rd_bench_why.h"
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* IcoD179Res */
+#include "rd_ab_run.h"                /* the judge's forced subject */
+#include "rd_fastps.h"                /* the subjects' run lines */
+#include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
+#include "rd_onepass.h"
+#include "rd_vu_zero.h"
+#include "rd_passring.h"
+#include "rd_vis.h"     /* the occlusion test's mode */
+#include "rhi_native.h" /* the breadcrumbs */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,6 +112,190 @@ static int stopNow(const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
     return cb && cb->poll ? cb->poll(cb->user) : 0;
 }
 
+#if ICO_DIAG179
+static struct {
+    int sw, polls, inForce;
+    int wide0, cut0[RD_CUT_COUNT], passes0, vis0;
+    uint32_t used0;
+} s_watch;
+
+/* the why steps' ceiling the test build set (0: their own), and their time
+   since it was last read */
+static double s_d179WhyCap, s_d179WhySpent;
+
+void rd_bench_d179_watch(int d179sw)
+{
+    memset(&s_watch, 0, sizeof(s_watch));
+    s_watch.sw = d179sw;
+    s_watch.wide0 = rhi_limits()->wideBarriers;
+    for (int w = 0; w < RD_CUT_COUNT; w++) {
+        s_watch.cut0[w] = rd__pass_cut_on(w);
+    }
+    s_watch.passes0 = rd_perf_passes_mode();
+    s_watch.vis0 = rd__vis_mode();
+    s_watch.used0 = rd__ab_bench_used();
+}
+
+/* the switch's own state now against the state before the step; -1 a
+   switch with no state to read */
+static int watchState(void)
+{
+    switch (s_watch.sw) {
+    case ICO_D179_SW_PASSES:
+        return rd_perf_passes_mode() != s_watch.passes0;
+    case ICO_D179_SW_OCCLUSION:
+        return rd__vis_mode() != s_watch.vis0;
+    case ICO_D179_SW_SCOPES_NARROW:
+        return s_watch.wide0 && !rhi_limits()->wideBarriers;
+    case ICO_D179_SW_CUT_CARRY:
+        return rd__pass_cut_on(RD_CUT_CARRY) != s_watch.cut0[RD_CUT_CARRY];
+    case ICO_D179_SW_CUT_SKIP:
+        return rd__pass_cut_on(RD_CUT_SKIP) != s_watch.cut0[RD_CUT_SKIP];
+    case ICO_D179_SW_CUT_LAST:
+        return rd__pass_cut_on(RD_CUT_LAST) != s_watch.cut0[RD_CUT_LAST];
+    case ICO_D179_SW_AB_ZERO:
+        return rd__ab_bench_forced() == RD_AB_ZERO;
+    case ICO_D179_SW_AB_NODISCARD:
+        return rd__ab_bench_forced() == RD_AB_NODISCARD;
+    case ICO_D179_SW_AB_FASTPS:
+        return rd__ab_bench_forced() == RD_AB_FASTPS;
+    case ICO_D179_SW_AB_ND_CAMERA:
+        return rd__ab_bench_forced() == RD_AB_ND_CAMERA;
+    case ICO_D179_SW_AB_ONEPASS:
+        return rd__ab_bench_forced() == RD_AB_ONEPASS;
+    case ICO_D179_SW_COMPACT:
+        return rd_bench_cmp_gate();
+    default:
+        return -1;
+    }
+}
+
+static void watchPoll(void)
+{
+    const int st = watchState();
+    s_watch.polls++;
+    s_watch.inForce += st > 0;
+}
+
+void rd_bench_d179_watched(RdBenchD179Watch *out)
+{
+    out->polls = s_watch.polls;
+    out->inForce = s_watch.inForce;
+    out->used = rd__ab_bench_used() - s_watch.used0;
+    out->observable = watchState() >= 0 || s_watch.sw == ICO_D179_SW_PASSES ||
+                      s_watch.sw == ICO_D179_SW_OCCLUSION;
+}
+
+int rd_bench_d179_subject_text(int d179sw, char *out, size_t cap)
+{
+    if (cap == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    switch (d179sw) {
+    case ICO_D179_SW_AB_ZERO:
+        return rd__vu_zero_stats_text(out, cap);
+    case ICO_D179_SW_AB_NODISCARD:
+    case ICO_D179_SW_AB_ND_CAMERA:
+        return rd__nd_stats_text(out, cap);
+    case ICO_D179_SW_AB_FASTPS:
+        return rd__fps_stats_text(out, cap);
+    case ICO_D179_SW_AB_ONEPASS:
+        return rd__op_stats_text(out, cap);
+    default:
+        return 0;
+    }
+}
+
+int rd_bench_d179_subject_frame(int d179sw, char *out, size_t cap)
+{
+    static uint64_t s_draws, s_ref[RD_ND_REASONS];
+    if (cap) {
+        out[0] = '\0';
+    }
+    if (d179sw != ICO_D179_SW_AB_NODISCARD && d179sw != ICO_D179_SW_AB_ND_CAMERA) {
+        return -1;
+    }
+    uint64_t draws, ref[RD_ND_REASONS];
+    rd__nd_run_counts(&draws, ref);
+    const uint64_t d = draws - s_draws;
+    uint64_t r[RD_ND_REASONS], all = 0;
+    int top = -1;
+    for (int i = 1; i < RD_ND_REASONS; i++) {
+        r[i] = ref[i] - s_ref[i];
+        all += r[i];
+        top = top < 0 || r[i] > r[top] ? (r[i] ? i : top) : top;
+    }
+    s_draws = draws;
+    memcpy(s_ref, ref, sizeof(s_ref));
+    if (d > 0u || all == 0u) {
+        snprintf(out, cap, "%llu passes through the twins, %llu refused", (unsigned long long)d,
+                 (unsigned long long)all);
+        return 0;
+    }
+    char each[320];
+    int at = 0;
+    each[0] = '\0';
+    for (int i = 1; i < RD_ND_REASONS && at >= 0 && (size_t)at < sizeof(each); i++) {
+        if (r[i]) {
+            at += snprintf(each + at, sizeof(each) - (size_t)at, "%s%s %llu", at ? ", " : "",
+                           rd_nd_reason_name(i), (unsigned long long)r[i]);
+        }
+    }
+    snprintf(out, cap, "not run on this frame: %llu passes refused for %s (%s)",
+             (unsigned long long)all, top > 0 ? rd_nd_reason_name(top) : "?", each);
+    return 1;
+}
+
+void rd_bench_d179_why_cap(double ms)
+{
+    s_d179WhyCap = ms;
+}
+
+double rd_bench_d179_why_spent(void)
+{
+    const double s = s_d179WhySpent;
+    s_d179WhySpent = 0.0;
+    return s;
+}
+
+int rd_bench_d179_refused(int d179sw, char *out, size_t cap)
+{
+    const int subject = d179sw == ICO_D179_SW_AB_ZERO        ? RD_AB_ZERO
+                        : d179sw == ICO_D179_SW_AB_NODISCARD ? RD_AB_NODISCARD
+                        : d179sw == ICO_D179_SW_AB_ND_CAMERA ? RD_AB_ND_CAMERA
+                        : d179sw == ICO_D179_SW_AB_FASTPS    ? RD_AB_FASTPS
+                        : d179sw == ICO_D179_SW_AB_ONEPASS   ? RD_AB_ONEPASS
+                                                             : -1;
+    if (subject < 0 || rd__ab_bench_triable(subject)) {
+        return 0;
+    }
+    char line[512];
+    (void)rd_bench_d179_subject_text(d179sw, line, sizeof(line));
+    if (d179sw == ICO_D179_SW_AB_ND_CAMERA && rd__nd_on()) {
+        /* the twins on, their camera class refused: the clipper check's verdict */
+        snprintf(out, cap, "the clipper check: %s; %s", rd__nd_clipper_text(), line);
+    } else {
+        snprintf(out, cap, "%s", line);
+    }
+    return 1;
+}
+
+int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
+{
+    if (d179sw == ICO_D179_SW_COMPACT) {
+        return w->inForce > 0 && takes > 0;
+    }
+    if (d179sw >= ICO_D179_SW_AB_ZERO && d179sw <= ICO_D179_SW_AB_ONEPASS) {
+        return w->inForce > 0 && w->used > 0;
+    }
+    if (!w->observable) {
+        return -1;
+    }
+    return w->inForce > 0;
+}
+#endif
+
 static bool post(RdBenchFrame *b, int block, int timed)
 {
     if (s_posted >= SEQ_MAX) {
@@ -110,6 +305,9 @@ static bool post(RdBenchFrame *b, int block, int timed)
     s_seq[s_posted].timed = (int8_t)timed;
     s_postMs[s_posted] = rd__now_ms();
     s_posted++;
+#if ICO_DIAG179
+    watchPoll(); /* the test build: the step's switch's state at this replay */
+#endif
     if (!rd_bench_post(b)) {
         return false;
     }
@@ -207,6 +405,86 @@ static bool readPicture(uint32_t *w, uint32_t *h)
 
 /* The picture check over the frame (bench_pic.h's head comment); 0 or the
    stop */
+#if ICO_DIAG179
+void rd_bench_d179_res(const RdBenchFrameSum *fs, int step, int frame, IcoD179Res *out)
+{
+    IcoD179Res r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)step;
+    r.frame = (uint8_t)(frame >= 0 ? frame : 255);
+    r.baseMs = (float)fs->res[0].pic.median;
+    r.gpuBase = (float)fs->res[0].gpu.median;
+    const int v = fs->nVariants > 1 ? 1 : 0;
+    r.varMs = (float)fs->res[v].pic.median;
+    r.gpuVar = (float)fs->res[v].gpu.median;
+    r.lo = (float)fs->res[v].deltaLo;
+    r.hi = (float)fs->res[v].deltaHi;
+    r.outside = (uint8_t)(v &&
+                          (fs->res[v].pic.median < fs->res[0].pic.q1 ||
+                           fs->res[v].pic.median > fs->res[0].pic.q3) &&
+                          fs->res[v].deltaRounds > 0 &&
+                          ((fs->res[v].deltaLo > 0.0) == (fs->res[v].deltaHi > 0.0)));
+    r.priced = (uint8_t)(v && fs->info[v].priced);
+    r.compared = (uint16_t)fs->tally[v].compared;
+    r.differing = (uint16_t)fs->tally[v].differing;
+    r.pixels = (uint32_t)(fs->tally[v].mostPixels > 0xFFFFFFFFull ? 0xFFFFFFFFull
+                                                                  : fs->tally[v].mostPixels);
+    if (v == 0) {
+        r.varMs = r.baseMs;
+        r.gpuVar = r.gpuBase;
+    }
+    *out = r;
+}
+
+void rd_bench_d179_crumbs(char *out, size_t cap)
+{
+    uint64_t began = 0, ended = 0;
+    out[0] = '\0';
+    if (rhi_vk_crumb_read(&began, &ended) != 0) {
+        snprintf(out, cap, "no breadcrumb (not offered on this device)");
+        return;
+    }
+    char a[256], b[256];
+    snprintf(a, sizeof(a), "none since the step began");
+    snprintf(b, sizeof(b), "none since the step began");
+    for (uint32_t i = 0; i < rd_passring_count(); i++) {
+        const RdPassRec *e = rd_passring_get(i);
+        if (e == NULL) {
+            continue;
+        }
+        if (began && (uint32_t)e->seq == (uint32_t)began) {
+            (void)rd_passring_format(e, NULL, a, sizeof(a));
+        }
+        if (ended && (uint32_t)e->seq == (uint32_t)ended) {
+            (void)rd_passring_format(e, NULL, b, sizeof(b));
+        }
+    }
+    snprintf(out, cap, "the graphics chip began pass #%llu (%s) and finished pass #%llu (%s) last",
+             (unsigned long long)began, a, (unsigned long long)ended, b);
+}
+
+static void (*s_sumFn)(void *user, const RdBenchFrameSum *s);
+static void *s_sumUser;
+
+void rd_bench_run_summary_set(void (*fn)(void *user, const RdBenchFrameSum *s), void *user)
+{
+    s_sumFn = fn;
+    s_sumUser = user;
+}
+#endif
+
+/* the sets with the picture check and the why: the candidates (and issue
+   179's test build's one switch) */
+static bool picSet(int set)
+{
+#if ICO_DIAG179
+    if (set == RD_BENCH_SET_ONE) {
+        return true;
+    }
+#endif
+    return set == RD_BENCH_SET_CANDIDATES;
+}
+
 static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg *cfg,
                     const RdBenchRunCb *cb)
 {
@@ -222,7 +500,7 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
         }
     }
     s_pic.exact = ne - 1;
-    if (cfg->picRounds <= 0 || cfg->set != RD_BENCH_SET_CANDIDATES) {
+    if (cfg->picRounds <= 0 || !picSet(cfg->set)) {
         s_pic.why = "not asked (the parts' bench)";
         memset(s_tally, 0, sizeof(s_tally));
         return 0;
@@ -358,7 +636,23 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
     const RdWhyRun bb = {&s_var[v], s_var[v].name};
     const int i = s_nSteps++;
     s_stepsOf[i] = v;
+#if ICO_DIAG179
+    /* the test build's: the why's reserve left as their ceiling (a spent
+       one still runs them for the least the why takes: its line says the
+       budget was spent), their time counted against it */
+    const double cap = s_d179WhyCap > 0.0 ? s_d179WhyCap : RD_WHY_CEIL_MS;
+    const double t0 = rd__now_ms();
+    const int r =
+        rd_bench_why_steps(b, head, &a, &bb, false, cap < 1.0 ? 1.0 : cap, cb, &s_steps[i]);
+    const double took = rd__now_ms() - t0;
+    s_d179WhySpent += took;
+    if (s_d179WhyCap > 0.0) {
+        s_d179WhyCap = s_d179WhyCap > took + 1.0 ? s_d179WhyCap - took : 1.0;
+    }
+    return r;
+#else
     return rd_bench_why_steps(b, head, &a, &bb, false, RD_WHY_CEIL_MS, cb, &s_steps[i]);
+#endif
 }
 
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
@@ -539,6 +833,22 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
             stopped = RD_BENCH_LOST;
         }
+#if ICO_DIAG179
+        /* the test build: the pipelines this variant's replay asked for in the
+           background (the discard-free twins', the fast build's, the one-pass
+           blend's: play makes them between pictures, which the held screen
+           never reaches), made now and waited for, then the variant drawn
+           once more with them, so its timed replays draw through them */
+        if (!stopped && cfg->set == RD_BENCH_SET_ONE) {
+            rd_bench_settle();
+            for (int t = 0; t < 8; t++) {
+                rd__pipeline_twin_tick(true);
+            }
+            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                stopped = RD_BENCH_LOST;
+            }
+        }
+#endif
     }
     /* the baseline's picture time, for K */
     double pictureMs = 0.0;
@@ -579,7 +889,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
        condition of each difference it found */
     if (!stopped) {
         stopped = picPhase(b, frame, frames, cfg, cb);
-        if (!stopped && cfg->set == RD_BENCH_SET_CANDIDATES) {
+        if (!stopped && picSet(cfg->set)) {
             if (cb && cb->status) {
                 snprintf(text, sizeof(text), "Checking the pictures: frame %d of %d, why", frame,
                          frames);
@@ -605,9 +915,29 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
-    if (cfg->set == RD_BENCH_SET_CANDIDATES) {
+    if (picSet(cfg->set)) {
         picEmit(cb, out);
     }
+#if ICO_DIAG179
+    if (s_sumFn) {
+        RdBenchFrameSum fs;
+        memset(&fs, 0, sizeof(fs));
+        fs.frame = frame;
+        fs.frames = frames;
+        fs.kind = kind;
+        fs.number = s_run.number;
+        fs.nVariants = s_run.nVariants;
+        fs.info = s_run.info;
+        fs.res = s_res;
+        fs.tally = s_tally;
+        fs.picRan = s_pic.ran;
+        fs.refHash = s_pic.refHash;
+        fs.w = s_pic.w;
+        fs.h = s_pic.h;
+        fs.stopped = stopped;
+        s_sumFn(s_sumUser, &fs);
+    }
+#endif
     out->ran = ico_bench_variants_ran(s_res, s_run.nVariants);
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;

@@ -90,6 +90,8 @@ data_map_selftest 0.10
 desktop_entry 0.02
 df_index_disc 0.01
 diag 51.35
+diag179_fs 0.01  # estimate: a CPU-only unit test over a made-up folder (MALIRC round 2), as config
+diag179_plan 0.01  # estimate: a CPU-only unit test of the test build's rules (MALIRC), as bench_plan
 diag_switch 6.87
 difficulty 0.02
 difficulty_aug6 0.02

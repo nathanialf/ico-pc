@@ -1078,6 +1078,29 @@ const char *vkr_sync_name(void);
  *                      image's release);
  *   vkr_renderpass_shutdown every cached object destroyed, the device idle. */
 bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d);
+/* issue 179's test build: the pipeline cache read, never written, and no
+   other cache file removed (vk_pipeline.c: a word on lines of their own, so
+   the file's line numbers stay the release's) */
+#if ICO_DIAG179
+#define VKR_D179_NO_CACHE 1
+#else
+#define VKR_D179_NO_CACHE 0
+#endif
+#if ICO_DIAG179
+/* issue 179's test build's breadcrumb (vk_crumb.c): outside a pass, before
+   its begin (end 0) and after its end (1); nothing unless armed.  Called
+   through VKR_D179_CRUMB inside an existing line of vk_renderpass.c, so that
+   file's lines (and its log lines' numbers) stay the release's */
+void vkr_crumb_pass(VkrCmdList *c, int end);
+#define VKR_D179_CRUMB(c, end) vkr_crumb_pass((c), (end))
+/* the breadcrumbs' buffer destroyed before the device (vk_device.c's
+   teardown, the one path every shutdown, loss and re-creation takes) */
+void vkr_crumb_free(void);
+#define VKR_D179_CRUMB_FREE() vkr_crumb_free()
+#else
+#define VKR_D179_CRUMB(c, end) ((void)0)
+#define VKR_D179_CRUMB_FREE() ((void)0)
+#endif
 void vkr_pass_end(VkrCmdList *c);
 VkRenderPass vkr_renderpass_get(const VkrPassDesc *d);
 VkRenderPass vkr_renderpass_compat(uint32_t colorCount, const VkFormat *colorFormats,

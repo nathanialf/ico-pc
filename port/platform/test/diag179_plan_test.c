@@ -1,0 +1,1097 @@
+/*
+ * port/platform/test/diag179_plan_test.c
+ *
+ * Issue 179's test build's pure parts (diag179_plan.h), each start of the
+ * run modelled as a parse of the file the start before wrote: the table,
+ * the file's round trip, a step that "loses the device" (the next start
+ * marks it lost with what was in flight, never runs it again and goes on
+ * after it), a step the app left for the background (run again, at most
+ * twice), the reopen cap, the time bound and the sizing, another build's
+ * file, the player's skip, the frames' picks and the journey's presses.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "attempt_ledger.h"
+#include "diag179_plan.h"
+
+static int fails;
+
+#define CHECK(cond, ...)                                                                           \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__);                                            \
+            printf(__VA_ARGS__);                                                                   \
+            printf("\n");                                                                          \
+            fails++;                                                                               \
+        }                                                                                          \
+    } while (0)
+
+#define BUILD "v0.11.17-rc9 (commit test)"
+#define CAP (256u * 1024u)
+
+static char s_file[CAP];
+
+/* a start: the file the last one wrote read again, the resume done */
+static int start(IcoD179Progress *p)
+{
+    const int rc = ico_d179_parse(p, s_file, BUILD);
+    const int lost = ico_d179_resume(p);
+    (void)ico_d179_write(p, s_file, sizeof(s_file));
+    return rc < 0 ? -1 : lost;
+}
+
+static void save(const IcoD179Progress *p)
+{
+    (void)ico_d179_write(p, s_file, sizeof(s_file));
+}
+
+static void testTable(void)
+{
+    int n = 0;
+    const IcoD179Step *s = ico_d179_steps(&n);
+    CHECK(n > 10 && n <= ICO_D179_STEPS_MAX, "the table's length %d", n);
+    CHECK(s[0].kind == ICO_D179_K_JOURNEY && s[0].group == ICO_D179_G1,
+          "the run starts with G1's journey");
+    for (int i = 0; i < n; i++) {
+        CHECK(ico_d179_step_index(s[i].id) == i, "step %s's index", s[i].id);
+        CHECK(s[i].words && s[i].words[0], "step %s has words", s[i].id);
+        CHECK(strchr(s[i].id, ' ') == NULL && strchr(s[i].id, '|') == NULL,
+              "step %s's id is one word", s[i].id);
+        if (i > 0) {
+            CHECK(s[i].group >= s[i - 1].group, "the groups in order at %s", s[i].id);
+            /* a group's risky steps after its safe bench steps */
+            if (s[i].group == s[i - 1].group && s[i - 1].risky &&
+                s[i - 1].kind == ICO_D179_K_BENCH && s[i].kind == ICO_D179_K_BENCH) {
+                CHECK(s[i].risky, "a safe step %s after a risky one", s[i].id);
+            }
+        }
+        if (s[i].kind == ICO_D179_K_BENCH && s[i].sw == ICO_D179_SW_NONE) {
+            CHECK(s[i].exact, "the baseline against itself %s is compared", s[i].id);
+        }
+    }
+    CHECK(ico_d179_step_index("no such step") == -1, "an unknown id");
+}
+
+/* every attempt-ledger row covered: its step exists, or a reason; the
+   table in the ledger's order (a new row without a cover does not build) */
+static void testCover(void)
+{
+    for (int row = 0; row < ICO_ATT_COUNT; row++) {
+        int at = -1;
+        const char *why = NULL;
+        const char *step = ico_d179_cover(row, &at, &why);
+        CHECK(at == row, "row %d (%s): the cover's place holds row %d", row, ico_attempt_name(row),
+              at);
+        if (step != NULL) {
+            const int i = ico_d179_step_index(step);
+            CHECK(i >= 0, "row %d (%s): its step %s exists", row, ico_attempt_name(row), step);
+            CHECK(why == NULL, "row %d: a step and a reason", row);
+        } else {
+            CHECK(why != NULL && why[0] != '\0', "row %d (%s): neither a step nor a reason", row,
+                  ico_attempt_name(row));
+        }
+    }
+    const char *why = "x";
+    CHECK(ico_d179_cover(ICO_ATT_COUNT, NULL, &why) == NULL, "past the rows");
+    /* the in-play judge's five subjects each have a step of their own */
+    CHECK(ico_d179_cover(ICO_ATT_AB_ZERO, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_NODISCARD, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_FASTPS, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_ND_CAMERA, NULL, NULL) != NULL &&
+              ico_d179_cover(ICO_ATT_AB_ONEPASS, NULL, NULL) != NULL,
+          "the judge's subjects");
+}
+
+/* a group's start lost: what it tried is not run, the rest of G2 is */
+static void testStartLost(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    s_file[0] = '\0';
+    (void)start(p);
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        if (ico_d179_steps(NULL)[i].group == ICO_D179_G1) {
+            p->state[i] = ICO_D179_DONE;
+        }
+    }
+    const int st = ico_d179_group_start(ICO_D179_G2);
+    CHECK(st >= 0 && ico_d179_steps(NULL)[st].kind == ICO_D179_K_START, "G2's start step");
+    CHECK(ico_d179_group_now(p) == ICO_D179_G2, "G2 now");
+    ico_d179_begin(p, st, "the start-up tests");
+    save(p);
+    CHECK(start(p) == 1 && p->state[st] == ICO_D179_LOST, "the start lost");
+    const int closed = ico_d179_start_settle(p, ICO_D179_G2);
+    CHECK(closed >= 5, "the attempts' steps closed (%d)", closed);
+    const int zero = ico_d179_step_index("ab_zero");
+    const int self2 = ico_d179_step_index("base_self2");
+    CHECK(p->state[zero] == ICO_D179_NA && strstr(p->note[zero], "start lost") != NULL,
+          "the cull's step not applicable (%s)", p->note[zero]);
+    CHECK(p->state[self2] == ICO_D179_TODO, "the safe step of G2 still runs");
+    CHECK(ico_d179_start_settle(p, ICO_D179_G1) == 0, "G1 has no start step");
+    free(p);
+}
+
+/* the filters: which planned draws of a replay are compacted */
+static void testCmpTake(void)
+{
+    IcoD179CmpFilter f = {ICO_D179_CMP_ONE, 0, UINT32_MAX};
+    IcoD179CmpState st;
+    memset(&st, 0, sizeof(st));
+    /* one draw a replay, the first whose first value is a multiple of 4 */
+    CHECK(!ico_d179_cmp_take(&f, &st, 5, 1, 0), "one: 5 is not a multiple of 4");
+    CHECK(ico_d179_cmp_take(&f, &st, 8, 1, 0), "one: 8 is taken");
+    CHECK(!ico_d179_cmp_take(&f, &st, 12, 1, 0), "one: only one a replay");
+    memset(&st, 0, sizeof(st));
+    f.kind = ICO_D179_CMP_UNALIGNED;
+    f.lo = 1;
+    f.hi = 3;
+    /* the unaligned draws' ordinals 1 and 2 alone */
+    const uint32_t vals[] = {4, 1, 2, 8, 3, 5, 6};
+    int took[7];
+    for (int i = 0; i < 7; i++) {
+        took[i] = ico_d179_cmp_take(&f, &st, vals[i], 0, 0);
+    }
+    /* unaligned: 1 (ord 0), 2 (ord 1: taken), 3 (ord 2: taken), 5 (ord 3), 6 (ord 4) */
+    CHECK(!took[0] && !took[1] && took[2] && !took[3] && took[4] && !took[5] && !took[6],
+          "the unaligned range [1, 3): %d%d%d%d%d%d%d", took[0], took[1], took[2], took[3], took[4],
+          took[5], took[6]);
+    CHECK(st.ordinal == 5 && st.takes == 2, "ordinals %u takes %u", st.ordinal, st.takes);
+    memset(&st, 0, sizeof(st));
+    f.kind = ICO_D179_CMP_HIGH;
+    f.lo = 0;
+    f.hi = UINT32_MAX;
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, 999u), "the place's class: no half known, all early");
+    st.half = 1000u;
+    CHECK(!ico_d179_cmp_take(&f, &st, 0, 1, 999u) && ico_d179_cmp_take(&f, &st, 0, 1, 1000u),
+          "the place's class");
+    f.kind = ICO_D179_CMP_LIST0;
+    CHECK(ico_d179_cmp_take(&f, &st, 1, 1, 0) && !ico_d179_cmp_take(&f, &st, 1, 0, 0), "list 0");
+}
+
+static void setAll(IcoD179Progress *p, int group, int state)
+{
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        if (ico_d179_steps(NULL)[i].group == group) {
+            p->state[i] = (uint8_t)state;
+        }
+    }
+}
+
+static int idx(const char *id)
+{
+    const int i = ico_d179_step_index(id);
+    CHECK(i >= 0, "step %s", id);
+    return i < 0 ? 0 : i;
+}
+
+/* the bisection, each start the file read again (a loss ends the start) */
+static void testBisect(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    char words[512];
+    ico_d179_new(p, BUILD);
+    for (int g = ICO_D179_G1; g < ICO_D179_G3; g++) {
+        setAll(p, g, ICO_D179_DONE);
+    }
+    p->state[idx("g3_start")] = ICO_D179_DONE;
+    p->state[idx("base_self4")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 0 && strstr(words, "did not run"),
+          "nothing run yet (%s)", words);
+    CHECK(ico_d179_cmp_next(p) == idx("c_one"), "the passing shape first");
+    p->state[idx("c_one")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == idx("c_aligned"), "then the aligned draws");
+    p->state[idx("c_aligned")] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == idx("c_unaligned"), "then the unaligned");
+    /* the unaligned lose it, 40 draws a replay at most */
+    ico_d179_begin(p, idx("c_unaligned"), "x");
+    p->takes[idx("c_unaligned")] = 40;
+    save(p);
+    (void)start(p);
+    CHECK(p->state[idx("c_unaligned")] == ICO_D179_LOST && p->takes[idx("c_unaligned")] == 40,
+          "lost with its takes kept");
+    int k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_UNALIGNED && p->cmp[k].lo == 0 &&
+              p->cmp[k].hi == 20,
+          "the first half of the unaligned [0, 20) (%d: %u-%u)", k, p->cmp[k].lo, p->cmp[k].hi);
+    CHECK(p->state[idx("c_list0")] == ICO_D179_NA && p->state[idx("c_all")] == ICO_D179_NA,
+          "the other splits not needed");
+    p->state[k] = ICO_D179_DONE;
+    save(p);
+    (void)start(p); /* the planned halves come back from the file */
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half2") && p->cmp[k].lo == 20 && p->cmp[k].hi == 40,
+          "the other half [20, 40) (%u-%u)", p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 20;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half3") && p->cmp[k].lo == 20 && p->cmp[k].hi == 30,
+          "deeper: [20, 30) (%u-%u)", p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 10;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half4") && p->cmp[k].lo == 20 && p->cmp[k].hi == 25, "[20, 25) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_DONE;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half5") && p->cmp[k].lo == 25 && p->cmp[k].hi == 30, "[25, 30) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_LOST;
+    p->takes[k] = 5;
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 1 &&
+              strstr(words, "not a multiple of 4") != NULL &&
+              strstr(words, "the 26-th to the 30-th") != NULL && strstr(words, "c_half5") != NULL,
+          "the answer (%s)", words);
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half6") && p->cmp[k].lo == 25 && p->cmp[k].hi == 27, "[25, 27) (%u-%u)",
+          p->cmp[k].lo, p->cmp[k].hi);
+    p->state[k] = ICO_D179_DONE;
+    CHECK(ico_d179_cmp_next(p) == -1, "the halves used up");
+
+    /* the passing shape itself lost: nothing larger is run */
+    ico_d179_new(p, BUILD);
+    p->state[idx("c_one")] = ICO_D179_LOST;
+    CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_all")] == ICO_D179_NA &&
+              p->state[idx("c_half1")] == ICO_D179_NA,
+          "after the one draw's loss");
+    /* every split clean, every draw lost: the halves of every draw */
+    ico_d179_new(p, BUILD);
+    for (int i = idx("c_one"); i < idx("c_all"); i++) {
+        p->state[i] = ICO_D179_DONE;
+    }
+    CHECK(ico_d179_cmp_next(p) == idx("c_all"), "every draw last");
+    p->state[idx("c_all")] = ICO_D179_LOST;
+    k = ico_d179_cmp_next(p);
+    CHECK(k == idx("c_half1") && p->cmp[k].kind == ICO_D179_CMP_ALL && p->cmp[k].hi == 32,
+          "an unknown count halves 64 (%u)", p->cmp[k].hi);
+    /* nothing lost: the halves not needed, no answer */
+    ico_d179_new(p, BUILD);
+    for (int i = idx("c_one"); i <= idx("c_all"); i++) {
+        p->state[i] = ICO_D179_DONE;
+    }
+    CHECK(ico_d179_cmp_next(p) == -1 && p->state[idx("c_half1")] == ICO_D179_NA,
+          "clean: no halves");
+    CHECK(ico_d179_cmp_answer(p, words, sizeof(words)) == 0 &&
+              strstr(words, "no compaction sub-step lost") != NULL,
+          "clean's words (%s)", words);
+    free(p);
+}
+
+/* the live phase's numbers from made-up records: 25 a second with every
+   tenth interval 80 ms, the GPU 30 ms, half the pictures followed */
+static void testLive(void)
+{
+    IcoD179Live l;
+    ico_d179_live_reset(&l);
+    double t = 1000.0;
+    for (int i = 0; i < 101; i++) {
+        t += (i > 0 && i % 10 == 0) ? 80.0 : 40.0;
+        ico_d179_live_add(&l, 1, t, 1, 30.0, 0, i % 2 == 0, i % 4 == 0, 0, i % 2 == 0 ? 1u : 0u);
+    }
+    ico_d179_live_add(&l, 0, 0.0, 0, 0.0, 0, 0, 0, 0, 0); /* not presented: no interval */
+    IcoD179LiveRes r;
+    memset(&r, 0, sizeof(r));
+    r.step = 7;
+    ico_d179_live_finish(&l, &r);
+    CHECK(r.step == 7 && r.pictures == 101, "pictures %u", r.pictures);
+    /* 100 intervals: 90 of 40 ms, 10 of 80 ms (i = 10, 20, ... 100) */
+    CHECK(fabsf(r.ivMed - 40.0f) < 1e-3f && fabsf(r.ivMax - 80.0f) < 1e-3f, "intervals %.1f %.1f",
+          (double)r.ivMed, (double)r.ivMax);
+    CHECK(fabsf(r.stutter - 0.10f) < 1e-4f, "the stutters' share %.3f", (double)r.stutter);
+    const double span = (90.0 * 40.0 + 10.0 * 80.0) / 1000.0;
+    CHECK(fabs((double)r.seconds - span) < 1e-3 && fabs((double)r.rate - 100.0 / span) < 1e-3,
+          "rate %.3f over %.3f s", (double)r.rate, (double)r.seconds);
+    CHECK(fabsf(r.gpuMed - 30.0f) < 1e-3f, "GPU %.1f", (double)r.gpuMed);
+    CHECK(r.followed == 51 && r.recRunning == 26 && r.overWrites == 51, "the gap %u %u %u",
+          r.followed, r.recRunning, r.overWrites);
+    char text[512];
+    snprintf(r.extra, sizeof(r.extra), "the scene at 1x");
+    (void)ico_d179_live_text(&r, text, sizeof(text));
+    CHECK(strstr(text, "22.7 pictures a second over 4.4 s (101 pictures, 0 of them in between)") !=
+                  NULL &&
+              strstr(text,
+                     "the intervals 40.0 ms median, 95 % under 80.0, longest 80.0, 10.0 % "
+                     "over 1.5 times the median; GPU 30.0 ms a picture (30.0-30.0)") != NULL &&
+              strstr(text, "of 51 pictures followed, 26 recorded and 0 handed over while the "
+                           "picture before was unfinished, 51 writes") != NULL &&
+              strstr(text, "(the scene at 1x)") != NULL,
+          "the line: %s", text);
+    /* kept and back from the file */
+    IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
+    ico_d179_new(p, BUILD);
+    r.step = (uint8_t)idx("live_res");
+    ico_d179_live_keep(p, &r);
+    ico_d179_live_keep(p, &r); /* run again: the newest, not twice */
+    CHECK(p->nLive == 1, "kept once (%d)", p->nLive);
+    char *buf = malloc(CAP);
+    (void)ico_d179_write(p, buf, CAP);
+    CHECK(ico_d179_parse(q, buf, BUILD) == 0 && q->nLive == 1 &&
+              q->live[0].step == idx("live_res") && q->live[0].pictures == 101 &&
+              fabsf(q->live[0].stutter - 0.10f) < 1e-4f &&
+              strcmp(q->live[0].extra, "the scene at 1x") == 0,
+          "the live result back");
+    CHECK(ico_d179_live_left_ms(p) > 9.0 * ICO_D179_LIVE_MS, "ten configurations left");
+    CHECK(strstr(ico_d179_live_words(ICO_D179_LIVE_FREE_TWO), "uncapped") != NULL, "the words");
+    free(buf);
+    free(p);
+    free(q);
+}
+
+/* the answers' words from a planted run: a lost step with its breadcrumbs,
+   an exact step that differs on one picture, a priced step's cost, the
+   flat outputs' baseline differing, the pacing lines, the compaction's
+   answer and the steps not run */
+static void testSummary(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    char *text = malloc(CAP);
+    ico_d179_new(p, BUILD);
+    p->starts = 3;
+    p->finished = 1;
+    p->usedMs = 6.0 * 60000.0;
+    p->nFrames = 2;
+    p->frame[0].kind = ICO_D179_KIND_OTHER + 0; /* the title's opening */
+    p->frame[1].kind = 5;                       /* bench_plan's boat */
+    p->frame[1].baseHash[ICO_D179_G2] = 0x11;
+    p->frame[1].baseHash[ICO_D179_G2B] = 0x22; /* every corner read: otherwise */
+    p->frame[1].baseMs[ICO_D179_G1] = 88.0f;
+    p->frame[1].baseMs[ICO_D179_G2] = 61.5f;
+    const int narrow = idx("scopes_narrow");
+    p->state[narrow] = ICO_D179_LOST;
+    snprintf(p->note[narrow], sizeof(p->note[narrow]),
+             "lost the device on picture 2 of 7; the graphics chip began pass #4100");
+    const int occ = idx("occlusion"), crack = idx("crack_off");
+    p->state[occ] = p->state[crack] = ICO_D179_DONE;
+    IcoD179Res r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)occ;
+    r.frame = 1;
+    r.baseMs = 88.0f;
+    r.varMs = 87.5f;
+    r.lo = -0.8f;
+    r.hi = -0.2f;
+    r.gpuBase = 80.0f;
+    r.gpuVar = 79.4f;
+    r.outside = 0;
+    r.compared = 9;
+    r.differing = 3;
+    r.pixels = 1200;
+    ico_d179_result(p, &r);
+    r.step = (uint8_t)crack;
+    r.frame = 0;
+    r.varMs = 80.0f;
+    r.lo = -9.0f;
+    r.hi = -7.0f;
+    r.outside = 1;
+    r.priced = 1;
+    r.compared = r.differing = 0;
+    ico_d179_result(p, &r);
+    p->state[idx("c_one")] = ICO_D179_DONE;
+    p->state[idx("c_aligned")] = ICO_D179_DONE;
+    p->state[idx("c_unaligned")] = ICO_D179_LOST;
+    IcoD179LiveRes lr;
+    memset(&lr, 0, sizeof(lr));
+    lr.step = (uint8_t)idx("live_orig_one");
+    lr.rate = 24.9f;
+    lr.gpuMed = 30.0f;
+    ico_d179_live_keep(p, &lr);
+    lr.step = (uint8_t)idx("live_res");
+    lr.rate = 25.0f;
+    lr.gpuMed = 18.0f;
+    snprintf(lr.extra, sizeof(lr.extra), "the scene at 1x, not the player's size");
+    ico_d179_live_keep(p, &lr);
+    const size_t n = ico_d179_summary(p, text, CAP);
+    CHECK(n > 0 && n < CAP, "written %zu", n);
+    CHECK(strncmp(text, "diag179 results: " BUILD "; 3 starts (2 reopens asked, at most 8)", 64) ==
+              0,
+          "the head: %.120s", text);
+    const char *a = strstr(text, "(a) what loses the device and where:\n"),
+               *b = strstr(text, "(b) what changes the picture and why:\n"),
+               *c = strstr(text, "(c) what each switch costs or saves"),
+               *d = strstr(text, "(d) pacing"), *e = strstr(text, "(e) the vertex against");
+    CHECK(a && b && c && d && e && a < b && b < c && c < d && d < e, "the answers in order");
+    CHECK(strstr(text, "  scopes_narrow (the graphics chip's waits between passes made narrower; "
+                       "the safe settings") != NULL &&
+              strstr(text, "began pass #4100") != NULL,
+          "the loss with its breadcrumb");
+    CHECK(strstr(text, "  the answer: the index compaction loses the device with the draws whose "
+                       "smallest drawn index value is not a multiple of 4 compacted") != NULL,
+          "the compaction's answer");
+    CHECK(strstr(text, "  occlusion (skipping what is hidden behind walls): differs on 1 of 1 "
+                       "pictures, 3 of 9 compared (most 1200 pixels): the boat (stage 42) 3 of "
+                       "9;") != NULL,
+          "the picture's difference");
+    CHECK(strstr(text, "the boat (stage 42): two start-time forms") != NULL &&
+              strstr(text, "draws it otherwise than the vertex pre-pass on") != NULL,
+          "the forms' difference");
+    CHECK(strstr(text, "  crack_off (the fog's gap filling off (changes the picture)): the "
+                       "title's opening 80.00 against 88.00 ms (-8.00, rounds -9.00 to -7.00, "
+                       "outside; GPU 79.40 against 80.00);") != NULL,
+          "the priced cost");
+    CHECK(strstr(text, "  live_orig_one (Frame rate Original, one picture on the graphics chip at "
+                       "a time): 24.9 pictures a second") != NULL,
+          "the pacing line");
+    CHECK(strstr(text, "  the resolution step (the scene at 1x, not the player's size): GPU 18.0 "
+                       "ms a picture against 30.0, 25.0 pictures a second against 24.9") != NULL,
+          "the resolution step");
+    CHECK(strstr(text, "  the boat (stage 42): 61.50 ms a picture with the vertex pre-pass, 88.00 "
+                       "without") != NULL,
+          "the pre-pass on and off");
+    CHECK(strstr(text, "not run:\n  journey: to do\n") != NULL, "the steps not run");
+    CHECK(strstr(text, "the vertex stores (not offered on this graphics chip)") != NULL,
+          "the static answers");
+    /* a run with nothing lost and nothing differing says so */
+    ico_d179_new(p, BUILD);
+    (void)ico_d179_summary(p, text, CAP);
+    CHECK(strstr(text, "  no step lost the device\n") != NULL &&
+              strstr(text, "  no step changed the picture where it must not\n") != NULL &&
+              strstr(text, "(d) pacing (the first room held, each configuration 15 s):\n  not "
+                           "measured\n") != NULL,
+          "the empty run: %.400s", text);
+    free(text);
+    free(p);
+}
+
+static void testRoundTrip(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p)), *q = calloc(1, sizeof(*q));
+    ico_d179_new(p, BUILD);
+    const int step = ico_d179_step_index("occlusion");
+    ico_d179_begin(p, 1, "a frame | with a bar\nand a line");
+    ico_d179_end(p, 1, ICO_D179_DONE, "ran: 7 pictures", 1234.0, 1);
+    ico_d179_end(p, step, ICO_D179_NA, "not on this device", 0.0, 0);
+    p->nFrames = 1;
+    p->frame[0].stage = 42;
+    p->frame[0].kind = 5;
+    p->frame[0].number = 9001;
+    p->frame[0].bytes = 8123456;
+    snprintf(p->frame[0].file, sizeof(p->frame[0].file), "frame-2.rddump");
+    p->frame[0].baseHash[ICO_D179_G1] = 0xdeadbeefcafef00dull;
+    p->frame[0].baseMs[ICO_D179_G1] = 88.5f;
+    IcoD179Res r;
+    memset(&r, 0, sizeof(r));
+    r.step = (uint8_t)step;
+    r.frame = 0;
+    r.baseMs = 88.25f;
+    r.varMs = 80.5f;
+    r.lo = -9.0f;
+    r.hi = -6.5f;
+    r.gpuBase = 70.0f;
+    r.gpuVar = 62.0f;
+    r.outside = 1;
+    r.compared = 8;
+    r.differing = 2;
+    r.pixels = 400;
+    ico_d179_result(p, &r);
+    char *text = malloc(CAP);
+    const size_t n = ico_d179_write(p, text, CAP);
+    CHECK(n > 0 && n < CAP && strstr(text, "end\n") != NULL, "written (%zu)", n);
+    CHECK(strstr(text, "a frame   with a bar and a line") == NULL,
+          "the inflight cleared at the end");
+    CHECK(ico_d179_parse(q, text, BUILD) == 0, "parsed");
+    CHECK(q->state[1] == ICO_D179_DONE && strcmp(q->note[1], "ran: 7 pictures") == 0,
+          "step 1 back (%d %s)", q->state[1], q->note[1]);
+    CHECK(q->state[step] == ICO_D179_NA, "step %d back", step);
+    CHECK(fabs(q->usedMs - 1234.0) < 0.5, "used back (%.1f)", q->usedMs);
+    CHECK(q->nFrames == 1 && q->frame[0].number == 9001 && q->frame[0].bytes == 8123456 &&
+              strcmp(q->frame[0].file, "frame-2.rddump") == 0 &&
+              q->frame[0].baseHash[ICO_D179_G1] == 0xdeadbeefcafef00dull &&
+              fabsf(q->frame[0].baseMs[ICO_D179_G1] - 88.5f) < 0.01f,
+          "the frame back");
+    /* a kept frame's file name of two words comes back as one (the file's
+       fields are words) */
+    {
+        IcoD179Progress *w = calloc(1, sizeof(*w)), *v = calloc(1, sizeof(*v));
+        char *t2 = malloc(CAP);
+        ico_d179_new(w, BUILD);
+        w->nFrames = 1;
+        snprintf(w->frame[0].file, sizeof(w->frame[0].file), "the fixture");
+        w->frame[0].baseMs[ICO_D179_G2] = 61.5f;
+        (void)ico_d179_write(w, t2, CAP);
+        CHECK(ico_d179_parse(v, t2, BUILD) == 0 && v->nFrames == 1 &&
+                  strcmp(v->frame[0].file, "the_fixture") == 0 &&
+                  fabsf(v->frame[0].baseMs[ICO_D179_G2] - 61.5f) < 0.01f,
+              "a two-word file name kept (%d frames)", v->nFrames);
+        free(t2);
+        free(w);
+        free(v);
+    }
+    CHECK(q->nRes == 1 && q->res[0].step == step && fabsf(q->res[0].varMs - 80.5f) < 0.01f &&
+              q->res[0].differing == 2 && q->res[0].pixels == 400 && q->res[0].outside == 1,
+          "the result back");
+    /* another build's file: a new run */
+    CHECK(ico_d179_parse(q, text, "v0.11.17-rc10 (commit other)") == -1 && q->state[1] == 0 &&
+              q->nRes == 0,
+          "another build's file starts a new run");
+    CHECK(ico_d179_parse(q, "not a progress file\n", BUILD) == -1, "not a progress file");
+    /* a file cut short keeps what it held */
+    text[n / 2] = '\0';
+    CHECK(ico_d179_parse(q, text, BUILD) == 0, "a cut file parses");
+    free(text);
+    free(p);
+    free(q);
+}
+
+/* a step that loses the device: the next start marks it, never runs it
+   again, goes on after it */
+static void testLoss(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    s_file[0] = '\0';
+    CHECK(start(p) == -1, "the first start: no file");
+    CHECK(p->starts == 1 && ico_d179_group_now(p) == ICO_D179_G1, "group 1 first");
+    const int j = ico_d179_next(p, ICO_D179_G1);
+    CHECK(j == 0, "the journey first (%d)", j);
+    ico_d179_begin(p, j, "the opening");
+    ico_d179_end(p, j, ICO_D179_DONE, "7 pictures kept", 120000.0, 0);
+    const int a = ico_d179_next(p, ICO_D179_G1);
+    ico_d179_begin(p, a, "the kept pictures, picture 3 of 7, repeat 2");
+    save(p); /* written before the step; then the process ends inside it */
+    CHECK(start(p) == 1, "the next start marks one step lost");
+    CHECK(p->state[a] == ICO_D179_LOST, "step %d lost (%d)", a, p->state[a]);
+    CHECK(strstr(p->note[a], "picture 3 of 7, repeat 2") != NULL,
+          "its note names what was in "
+          "flight (%s)",
+          p->note[a]);
+    CHECK(p->inflight == -1, "nothing in flight now");
+    const int b = ico_d179_next(p, ICO_D179_G1);
+    CHECK(b > a, "the next step is after it (%d > %d)", b, a);
+    CHECK(p->starts == 2 && p->asked == 1, "one reopen counted (%d %d)", p->starts, p->asked);
+    /* the lost step is never run again: done the rest, nothing comes back */
+    for (int k = ico_d179_next(p, ICO_D179_G1); k >= 0; k = ico_d179_next(p, ICO_D179_G1)) {
+        CHECK(k != a, "the lost step came back");
+        ico_d179_begin(p, k, "x");
+        ico_d179_end(p, k, ICO_D179_DONE, NULL, 10.0, 1);
+    }
+    save(p);
+    CHECK(start(p) == 0 && p->state[a] == ICO_D179_LOST, "still lost at a third start");
+    free(p);
+}
+
+/* the app sent to the background inside a step and ended there: run again,
+   at most twice; a third end inside it is a loss */
+static void testBackground(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    s_file[0] = '\0';
+    (void)start(p);
+    const int a = ico_d179_step_index("passes");
+    p->state[0] = ICO_D179_DONE;
+    for (int i = 1; i < a; i++) {
+        p->state[i] = ICO_D179_DONE;
+    }
+    CHECK(ico_d179_next(p, ICO_D179_G1) == a, "passes next");
+    ico_d179_begin(p, a, "picture 1");
+    p->background = 1;
+    save(p);
+    CHECK(start(p) == 0 && p->state[a] == ICO_D179_PAUSED, "paused, not lost (%d)", p->state[a]);
+    CHECK(ico_d179_next(p, ICO_D179_G1) == a, "run again");
+    ico_d179_begin(p, a, "picture 1");
+    p->background = 1;
+    save(p);
+    CHECK(start(p) == 1 && p->state[a] == ICO_D179_LOST, "the third time inside it: lost (%d)",
+          p->state[a]);
+    /* paused in the process (the app left the screen, the bench stopped) */
+    const int b = ico_d179_next(p, ICO_D179_G1);
+    ico_d179_begin(p, b, "y");
+    ico_d179_end(p, b, ICO_D179_PAUSED, "the app left the screen", 5.0, 1);
+    CHECK(ico_d179_next(p, ICO_D179_G1) == b, "a paused step runs again in the same start");
+    free(p);
+}
+
+static void testCap(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    char words[200];
+    s_file[0] = '\0';
+    (void)start(p);
+    CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 1 &&
+              strstr(words, "open it again") != NULL && strstr(words, "1 of at most 8") != NULL,
+          "the first ask (%s)", words);
+    for (int i = 0; i < ICO_D179_RESTARTS; i++) {
+        save(p);
+        (void)start(p);
+    }
+    CHECK(p->starts == ICO_D179_RESTARTS + 1, "starts %d", p->starts);
+    CHECK(ico_d179_ask_reopen(p, 2, words, sizeof(words)) == 0, "past the cap: no ask (%s)", words);
+    CHECK(p->finished && ico_d179_group_now(p) == -1, "the run ends at the cap");
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    for (int i = 0; i < n; i++) {
+        CHECK(p->state[i] == ICO_D179_SKIPPED && strstr(p->note[i], "opened again") != NULL,
+              "step %d skipped by the cap (%d)", i, p->state[i]);
+    }
+    free(p);
+}
+
+static void testBound(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    ico_d179_new(p, BUILD);
+    const int left = ico_d179_bench_left(p, ICO_D179_G1);
+    CHECK(left > 5, "bench steps left %d", left);
+    const double b0 = ico_d179_frame_budget(p, ICO_D179_G1, 7, 150000.0);
+    /* the bound less the live reserve and the why's, over the frames left */
+    const double want = (ICO_D179_BOUND_MS - 150000.0 - ICO_D179_WHY_RESERVE_MS) / (left * 7);
+    const double clamp = want < ICO_D179_FRAME_LEAST_MS  ? ICO_D179_FRAME_LEAST_MS
+                         : want > ICO_D179_FRAME_MOST_MS ? ICO_D179_FRAME_MOST_MS
+                                                         : want;
+    CHECK(fabs(b0 - clamp) < 1e-6, "the budget %.1f (want %.1f)", b0, clamp);
+    const int s = ico_d179_step_index("occlusion");
+    CHECK(!ico_d179_over_bound(p, s), "inside the bound");
+    p->usedMs = ICO_D179_BOUND_MS;
+    CHECK(ico_d179_over_bound(p, s), "past the bound a bench step is skipped");
+    CHECK(!ico_d179_over_bound(p, 0), "the journey is not skipped by the bound");
+    CHECK(ico_d179_frame_budget(p, ICO_D179_G1, 7, 0.0) == ICO_D179_FRAME_LEAST_MS,
+          "past the bound the least");
+    p->usedMs = 0.0;
+    const double e = ico_d179_estimate_ms(p, 7, 0.0, 1);
+    CHECK(e > ICO_D179_JOURNEY_MS + ICO_D179_PREPARE_MS && e < 40.0 * 60000.0, "the estimate %.0f",
+          e);
+    free(p);
+}
+
+static void testSkip(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    ico_d179_new(p, BUILD);
+    p->state[0] = ICO_D179_DONE;
+    ico_d179_skip_rest(p, "not run: the player ended the test");
+    CHECK(p->finished && p->state[0] == ICO_D179_DONE && p->state[1] == ICO_D179_SKIPPED,
+          "skipped the rest");
+    CHECK(ico_d179_group_now(p) == -1, "nothing left");
+    int place = 0, total = 0;
+    ico_d179_new(p, BUILD);
+    ico_d179_end(p, 2, ICO_D179_NA, "x", 0.0, 0);
+    ico_d179_place(p, 3, &place, &total);
+    int n = 0;
+    (void)ico_d179_steps(&n);
+    CHECK(place == 3 && total == n - 1, "step 4's place %d of %d (one not applicable)", place,
+          total);
+    free(p);
+}
+
+static void testPick(void)
+{
+    static const int st[ICO_D179_PICK_STAGES] = {1, 41, 42, 43, 45, 40, 3};
+    IcoD179Pick k;
+    ico_d179_pick_init(&k, st, 1);
+    uint32_t f = 1;
+    /* the title's menus are not the opening */
+    for (int i = 0; i < 200; i++) {
+        CHECK(ico_d179_pick_picture(&k, 1, 0, 5000, f++) == -1, "a menu picture armed");
+    }
+    /* the opening: the 120th picture with enough triangles arms slot 0 */
+    int got = -1;
+    for (int i = 0; i < 119; i++) {
+        got = ico_d179_pick_picture(&k, 1, 1, 4000, f++);
+    }
+    CHECK(got == -1, "119 pictures arm nothing");
+    got = ico_d179_pick_picture(&k, 1, 1, 4000, f++);
+    CHECK(got == 0 && k.armedFrame == f - 1, "the 120th arms the title (%d)", got);
+    ico_d179_pick_done(&k, 1);
+    CHECK(k.done[0], "the title kept");
+    /* a fade (few triangles) after the settle does not arm */
+    for (int i = 0; i < 119; i++) {
+        (void)ico_d179_pick_picture(&k, 41, 0, 10000, f++);
+    }
+    CHECK(ico_d179_pick_picture(&k, 41, 0, 100, f++) == -1, "a fade picture arms nothing");
+    CHECK(ico_d179_pick_picture(&k, 41, 0, 6000, f++) == 1, "a heavy one arms the ride in");
+    ico_d179_pick_done(&k, 1);
+    /* the boat: the most triangles so far only */
+    for (int i = 0; i < 149; i++) {
+        (void)ico_d179_pick_picture(&k, 42, 0, 50000 + i, f++);
+    }
+    CHECK(ico_d179_pick_picture(&k, 42, 0, 40000, f++) == -1, "the boat below its most");
+    CHECK(ico_d179_pick_picture(&k, 42, 0, 60000, f++) == 2, "the boat at its most");
+    ico_d179_pick_done(&k, 1);
+    /* a hall: refused (neither model drawn): the arm moves on */
+    for (int i = 0; i < 30; i++) {
+        got = ico_d179_pick_picture(&k, 43, 0, 9000, f++);
+    }
+    CHECK(got == 3 && k.named[3], "the hall armed after 30, its models to check");
+    ico_d179_pick_done(&k, 0);
+    CHECK(!k.done[3] && k.armed == -1, "refused: not done");
+    CHECK(ico_d179_pick_picture(&k, 43, 0, 9000, f++) == 3, "the next picture arms it again");
+    /* a stage change drops the arm */
+    CHECK(ico_d179_pick_picture(&k, 45, 0, 9000, f++) == -1 && k.armed == -1,
+          "the arm dropped at the next stage");
+    CHECK(!ico_d179_pick_complete(&k), "not every slot kept");
+    CHECK(strcmp(ico_d179_pick_words(2), "the boat (stage 42)") == 0, "the boat's words");
+    /* a stage the disc has not is passed */
+    static const int st2[ICO_D179_PICK_STAGES] = {1, -1, 42, 43, 45, 40, 3};
+    ico_d179_pick_init(&k, st2, 1);
+    CHECK(k.done[1], "a stage the disc has not counts as passed");
+}
+
+static void testJourney(void)
+{
+    IcoD179Layouts l;
+    memset(&l, 0, sizeof(l));
+    l.stageTitle = 1;
+    l.layoutScene = 7;
+    l.layoutTitleContinue = 12;
+    l.layoutTitleNew = 13;
+    l.layoutVibe = 9;
+    l.layoutLoadFiles = 30;
+    l.layoutPause = 57;
+    l.layoutNewGame = 80;
+    l.padConfirm = 0x0040;
+    l.padBack = 0x0010;
+    IcoD179Journey j;
+    ico_d179_journey_init(&j);
+    const char *why = NULL;
+    double t = 0.0;
+    /* the title's opening: nothing until its frame is kept, then START
+       after ICO_D179_J_OPENING_MS more */
+    CHECK(ico_d179_journey_press(&j, &l, 1, 7, 3, 0, t, &why) == 0, "the opening plays");
+    CHECK(ico_d179_journey_press(&j, &l, 1, 7, 3, ICO_D179_J_TITLE_KEPT, t, &why) == 0,
+          "kept: it plays on a while");
+    t += ICO_D179_J_OPENING_MS + 1.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 7, 3, ICO_D179_J_TITLE_KEPT, t, &why) ==
+              ICO_D179_PAD_START,
+          "then START");
+    /* the menu: confirm where the cursor is, a gap between */
+    t += 100.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0, "the gap");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm as it is");
+    /* the cursor was on Continue: back, then Down and confirm */
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 30, 3, 1, t, &why) == 0x0010, "back from Continue");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == ICO_D179_PAD_DOWN, "down");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm");
+    /* the cursor went to Settings: back, then Up and confirm */
+    l.settingsOpen = 1;
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0010, "back from Settings");
+    l.settingsOpen = 0;
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == ICO_D179_PAD_UP, "up");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 12, 3, 1, t, &why) == 0x0040, "confirm");
+    /* a boot sign: LEFT, confirm, START in turn */
+    {
+        IcoD179Journey b;
+        ico_d179_journey_init(&b);
+        double u = 0.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == ICO_D179_PAD_LEFT, "LEFT");
+        u += 2500.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == 0x0040, "confirm");
+        u += 2500.0;
+        CHECK(ico_d179_journey_press(&b, &l, 1, 2, 3, 0, u, &why) == ICO_D179_PAD_START, "START");
+    }
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 9, 3, 1, t, &why) == 0x0040, "the vibration choice");
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 1, 80, 3, 1, t, &why) == ICO_D179_PAD_START,
+          "the New Game screen's start");
+    /* the scenes play themselves */
+    t += 1000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 42, 7, 3, 1, t, &why) == 0 && j.phase == ICO_D179_J_PLAY,
+          "nothing pressed in the boat");
+    t += 5000.0;
+    CHECK(ico_d179_journey_press(&j, &l, 3, 60, 3, 1, t, &why) == 0, "the room before its frame");
+    CHECK(ico_d179_journey_press(&j, &l, 3, 60, 3, 3, t, &why) == ICO_D179_PAD_START &&
+              why != NULL && strstr(why, "pause") != NULL,
+          "the room kept: the pause");
+    t += 100.0;
+    CHECK(ico_d179_journey_press(&j, &l, 3, 57, 3, 3, t, &why) == 0 && j.phase == ICO_D179_J_PAUSED,
+          "paused: nothing more");
+}
+
+/* G4: the release's own start: its tests on, the compaction drawn from the
+   start, the breadcrumbs from the first pass; G3 keeps the twins off and G2
+   the compaction off (the two companions) */
+static const char *envOf(int g, const char *key)
+{
+    const char *kv[64][2];
+    const int n = ico_d179_group_env(g, 0, kv, 64);
+    for (int i = 0; i < n; i++) {
+        if (strcmp(kv[i][0], key) == 0) {
+            return kv[i][1] ? kv[i][1] : "(unset)";
+        }
+    }
+    return "(absent)";
+}
+
+static void testG4(void)
+{
+    CHECK(idx("g4_start") >= 0 && ico_d179_steps(NULL)[idx("g4_start")].group == ICO_D179_G4 &&
+              ico_d179_steps(NULL)[idx("g4_start")].kind == ICO_D179_K_START,
+          "g4_start is G4's start");
+    CHECK(strcmp(envOf(ICO_D179_G4, "ICO_D179_CMP_START"), "1") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_D179_CRUMBS_START"), "1") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_COMPACT_ARM"), "form") == 0 &&
+              strcmp(envOf(ICO_D179_G4, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
+          "G4: tests on, compaction from the start, crumbs from the first pass");
+    CHECK(strcmp(envOf(ICO_D179_G3, "ICO_D179_CMP_START"), "(unset)") == 0 &&
+              strcmp(envOf(ICO_D179_G3, "ICO_RD_VU_NODISCARD"), "0") == 0,
+          "G3: the compaction without the twins");
+    CHECK(strcmp(envOf(ICO_D179_G2, "ICO_D179_CMP_START"), "(unset)") == 0 &&
+              strcmp(envOf(ICO_D179_G2, "ICO_RD_VU_NODISCARD"), "(unset)") == 0,
+          "G2: the twins without the compaction");
+}
+
+/* ------------------------------------------------ the run's bound
+
+   A model of the whole run over process starts, the window's order (and
+   the host tool's): ico_d179_start, the part's start step, the steps by
+   ico_d179_step_pick, the part's end by ico_d179_part_end.  The window
+   writes the file after each begin and end and at the part's end, so what
+   a dying start leaves is the state at its death: the model writes it then
+   (and at the part's end) and reads it again at each start, the only state
+   a start carries over.  Each execution of a step (a part's start step
+   too) meets an event: it ends, the device is lost inside it (the process
+   dies), or the app is ended in the background inside it.  Every start is
+   made (by the app itself or by hand). */
+enum { EV_OK, EV_LOSS, EV_BG };
+
+#define SIM_EXECS 128
+
+static char s_sim[CAP];
+
+static int simEvent(const uint8_t *ev, int *at)
+{
+    const int e = *at < SIM_EXECS ? ev[*at] : EV_OK;
+    (*at)++;
+    return e;
+}
+
+/* what a start can advance: the steps ended and the tries made */
+static uint32_t simMeasure(const IcoD179Progress *p)
+{
+    uint32_t m = 0;
+    for (int i = 0; i < p->nSteps; i++) {
+        m += p->tries[i];
+        m += p->state[i] != ICO_D179_TODO && p->state[i] != ICO_D179_PAUSED &&
+             p->state[i] != ICO_D179_RUNNING;
+    }
+    return m;
+}
+
+/* the starts the run took, -1 a property broken (why says which); *execs
+   the step executions it made */
+static int simRun(const uint8_t *ev, int *execs, char *why, size_t cap)
+{
+    static IcoD179Progress p;
+    int at = 0;
+    uint32_t last = 0;
+    s_sim[0] = '\0';
+    for (int starts = 1; starts <= ICO_D179_RESTARTS + 3; starts++) {
+        if (ico_d179_parse(&p, s_sim, BUILD) != 0) {
+            ico_d179_new(&p, BUILD);
+        }
+        IcoD179Start st;
+        ico_d179_start(&p, &st);
+        *execs = at;
+        if (st.group < 0) {
+            if (!p.finished || p.ends != 1 || ico_d179_group_now(&p) >= 0) {
+                snprintf(why, cap,
+                         "start %d ran no part but the run did not end through ico_d179_finish "
+                         "once (finished %d, ends %d)",
+                         starts, p.finished, p.ends);
+                return -1;
+            }
+            return starts;
+        }
+        if (p.finished || p.ends != 0) {
+            snprintf(why, cap, "start %d runs part %d of an ended run", starts, st.group);
+            return -1;
+        }
+        if (ico_d179_group_running(&p) != st.group) {
+            snprintf(why, cap, "start %d: the running part %d is not the start's %d", starts,
+                     ico_d179_group_running(&p), st.group);
+            return -1;
+        }
+        const uint32_t m = simMeasure(&p);
+        if (starts > 1 && m <= last) {
+            snprintf(why, cap, "start %d (part %d) did not advance: measure %u then %u", starts,
+                     st.group, (unsigned)last, (unsigned)m);
+            return -1;
+        }
+        last = m;
+        int died = 0;
+        const int st0 = ico_d179_group_start(st.group);
+        if (st0 >= 0 && p.state[st0] == ICO_D179_RUNNING) {
+            const int e = simEvent(ev, &at);
+            if (e == EV_OK) {
+                ico_d179_end(&p, st0, ICO_D179_DONE, "started", 0.0, 0);
+            } else {
+                p.background = e == EV_BG;
+                p.inflight = st0;
+                died = 1;
+            }
+        }
+        for (int picks = 0; !died; picks++) {
+            if (picks > ICO_D179_STEPS_MAX * 2) {
+                snprintf(why, cap, "start %d: the part's steps did not end", starts);
+                return -1;
+            }
+            const int step = ico_d179_step_pick(&p, st.group);
+            if (step < 0) {
+                break;
+            }
+            if (ico_d179_steps(NULL)[step].group != st.group ||
+                !(p.state[step] == ICO_D179_TODO || p.state[step] == ICO_D179_PAUSED)) {
+                snprintf(why, cap, "start %d: step %s picked outside part %d or not open", starts,
+                         ico_d179_steps(NULL)[step].id, st.group);
+                return -1;
+            }
+            ico_d179_begin(&p, step, "the model");
+            const int e = simEvent(ev, &at);
+            if (e != EV_OK) {
+                p.background = e == EV_BG;
+                died = 1;
+                break;
+            }
+            if (ico_d179_steps(NULL)[step].kind == ICO_D179_K_CMP) {
+                p.takes[step] = 40u; /* the widths the halves cut */
+            }
+            ico_d179_end(&p, step, ICO_D179_DONE, "ran", 0.0, 0);
+        }
+        int next = 0;
+        if (!died) {
+            char words[ICO_D179_NOTE];
+            next = ico_d179_part_end(&p, words, sizeof(words));
+        }
+        (void)ico_d179_write(&p, s_sim, sizeof(s_sim));
+        *execs = at;
+        if (next < 0) {
+            /* read back as the next start would: the end is on the disc */
+            static IcoD179Progress q;
+            if (ico_d179_parse(&q, s_sim, BUILD) != 0 || !q.finished || q.ends != 1 ||
+                ico_d179_group_now(&q) >= 0) {
+                snprintf(why, cap,
+                         "start %d: the run ended without ico_d179_finish once, or with steps "
+                         "open (finished %d, ends %d)",
+                         starts, q.finished, q.ends);
+                return -1;
+            }
+            return starts;
+        }
+    }
+    snprintf(why, cap, "the run did not end in %d starts", ICO_D179_RESTARTS + 3);
+    return -1;
+}
+
+static void testRunBound(void)
+{
+    static uint8_t ev[SIM_EXECS];
+    char why[160];
+    int runs = 0, worst = 0, bad = 0, clean = 0;
+    memset(ev, EV_OK, sizeof(ev));
+    const int n0 = simRun(ev, &clean, why, sizeof(why));
+    CHECK(n0 > 0 && clean > 0 && clean < SIM_EXECS, "the clean run: %d starts, %d executions (%s)",
+          n0, clean, n0 < 0 ? why : "");
+    /* every pattern of one or two events (losses or background ends) at
+       the clean run's executions (and the few more a loss adds) */
+    const int span = clean + 4 < SIM_EXECS ? clean + 4 : SIM_EXECS;
+    for (int a = 0; a < span && bad < 3; a++) {
+        for (int b = a; b < span && bad < 3; b++) {
+            for (int ea = EV_LOSS; ea <= EV_BG; ea++) {
+                for (int eb = EV_LOSS; eb <= EV_BG; eb++) {
+                    if (b == a && eb != EV_LOSS) {
+                        continue; /* one event: b == a stands for none */
+                    }
+                    memset(ev, EV_OK, sizeof(ev));
+                    ev[a] = (uint8_t)ea;
+                    if (b != a) {
+                        ev[b] = (uint8_t)eb;
+                    }
+                    int execs = 0;
+                    const int n = simRun(ev, &execs, why, sizeof(why));
+                    runs++;
+                    if (n < 0) {
+                        CHECK(0, "events at %d (%d) and %d (%d): %s", a, ea, b, eb, why);
+                        bad++;
+                    }
+                    worst = n > worst ? n : worst;
+                }
+            }
+        }
+    }
+    /* every k-th execution an event (a loss, a background end, the two in
+       turn): the cap reached */
+    for (int k = 1; k <= ICO_D179_RESTARTS + 3; k++) {
+        for (int kind = 0; kind < 3; kind++) {
+            for (int i = 0; i < SIM_EXECS; i++) {
+                const int turn = (i / k) % 2 ? EV_BG : EV_LOSS;
+                ev[i] = (uint8_t)(i % k != 0  ? EV_OK
+                                  : kind == 0 ? EV_LOSS
+                                  : kind == 1 ? EV_BG
+                                              : turn);
+            }
+            int execs = 0;
+            const int n = simRun(ev, &execs, why, sizeof(why));
+            runs++;
+            CHECK(n >= 0, "every %d-th execution an event of kind %d: %s", k, kind, why);
+            worst = n > worst ? n : worst;
+        }
+    }
+    CHECK(worst <= ICO_D179_RESTARTS + 2, "a run took %d starts (at most %d)", worst,
+          ICO_D179_RESTARTS + 2);
+    printf("the run's bound: %d runs modelled (%d executions clean), the most starts %d\n", runs,
+           clean, worst);
+}
+
+/* the why's reserve: in the first screen's estimate, out of the frame
+   budgets, spent by the why's time, kept across starts */
+static void testWhyReserve(void)
+{
+    IcoD179Progress *p = calloc(1, sizeof(*p));
+    ico_d179_new(p, BUILD);
+    const double e0 = ico_d179_estimate_ms(p, 3, 0.0, 1);
+    CHECK(ico_d179_why_left_ms(p) == ICO_D179_WHY_RESERVE_MS, "the whole reserve at first");
+    p->usedMs = ICO_D179_BOUND_MS - ICO_D179_WHY_RESERVE_MS - 1000.0;
+    CHECK(ico_d179_frame_budget(p, ICO_D179_G1, 3, 0.0) == ICO_D179_FRAME_LEAST_MS,
+          "the reserve is not the frames' (%.0f)", ico_d179_frame_budget(p, ICO_D179_G1, 3, 0.0));
+    p->usedMs = 0.0;
+    p->whyMs = 50000.0;
+    const double e1 = ico_d179_estimate_ms(p, 3, 0.0, 1);
+    CHECK(e1 < e0, "the estimate counts the reserve left (%.0f then %.0f)", e0, e1);
+    p->whyMs = ICO_D179_WHY_RESERVE_MS + 5000.0;
+    CHECK(ico_d179_why_left_ms(p) == 0.0, "a spent reserve is 0");
+    static char text[CAP];
+    p->whyMs = 61234.0;
+    (void)ico_d179_write(p, text, sizeof(text));
+    IcoD179Progress *q = calloc(1, sizeof(*q));
+    CHECK(ico_d179_parse(q, text, BUILD) == 0 && fabs(q->whyMs - 61234.0) < 1.0,
+          "the why's time back (%.0f)", q->whyMs);
+    free(q);
+    free(p);
+}
+
+int main(void)
+{
+    testTable();
+    testCover();
+    testStartLost();
+    testCmpTake();
+    testBisect();
+    testLive();
+    testSummary();
+    testRoundTrip();
+    testLoss();
+    testBackground();
+    testCap();
+    testBound();
+    testSkip();
+    testPick();
+    testJourney();
+    testG4();
+    testRunBound();
+    testWhyReserve();
+    if (fails) {
+        printf("diag179_plan: %d failures\n", fails);
+        return 1;
+    }
+    printf("diag179_plan: ok\n");
+    return 0;
+}

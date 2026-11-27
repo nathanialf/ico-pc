@@ -60,6 +60,33 @@ static uint32_t s_replays; /* begun this run */
 static int s_scenery;      /* __atomic: the game shows scenery now (rd_ab_scenery) */
 static bool s_tainted;     /* the replay being made drew a build for an unmade pipeline */
 
+#if ICO_DIAG179
+static int s_benchOn = -1; /* the test build's subject at its on arm, -1 none */
+
+static uint32_t s_benchUsed;   /* replays the forced subject changed something in */
+static uint32_t s_benchUsedAt; /* the replay last counted */
+
+void rd__ab_bench_force(int subject)
+{
+    s_benchOn = subject >= 0 && subject < N_SUBJ ? subject : -1;
+}
+
+int rd__ab_bench_forced(void)
+{
+    return s_benchOn;
+}
+
+uint32_t rd__ab_bench_used(void)
+{
+    return s_benchUsed;
+}
+
+bool rd__ab_bench_triable(int subject)
+{
+    return subject >= 0 && subject < N_SUBJ && k_subj[subject].triable();
+}
+#endif
+
 static void made(void)
 {
     if (s_made) {
@@ -143,6 +170,11 @@ void rd__ab_begin(RdPerfRecord *r)
     allow();
     const RdAbTag tag = rd_ab_begin(&s_ab, s_stage, rd__now_ms(), r->keep != 0);
     s_off = tag.off & s_allowed;
+#if ICO_DIAG179
+    if (s_benchOn >= 0) {
+        s_off = (uint8_t)(s_allowed & ~(1u << s_benchOn)); /* the test build's step */
+    }
+#endif
     r->abTrial = tag.trial;
     r->abSeq = tag.seq;
     r->abStage = tag.stage;
@@ -209,6 +241,12 @@ bool rd__ab_off(int subject)
 
 void rd__ab_used(int subject)
 {
+#if ICO_DIAG179
+    if (s_open && subject == s_benchOn && s_benchUsedAt != s_replays) {
+        s_benchUsedAt = s_replays;
+        s_benchUsed++; /* the test build's proof the forced subject drew */
+    }
+#endif
     if (s_open && subject >= 0 && subject < RD_AB_SUBJECTS) {
         g_rdPerf.abUsed = rd_ab_use_note(g_rdPerf.abUsed, &s_tainted, subject, RD_AB_NOTE_USED);
     }

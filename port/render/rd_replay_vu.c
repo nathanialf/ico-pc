@@ -3161,6 +3161,9 @@ static void vuCompactPass(void)
         }
         const RdMeshRec *m = e->src.m;
         const RdVuPayload *p = &e->src.p;
+#if ICO_DIAG179
+        rd__vu_compact_diag_mesh(m->name); /* the test build's sub-steps name their draws */
+#endif
         uint32_t last = p->firstBatch + p->batchCount;
         if (last > m->batchCount || p->batchCount == 0) {
             last = m->batchCount;

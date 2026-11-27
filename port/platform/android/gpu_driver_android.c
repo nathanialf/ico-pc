@@ -4,6 +4,9 @@
  * The player's graphics driver on Android (gpu_driver_android.h).
  */
 #include "gpu_driver_android.h"
+#if ICO_DIAG179
+#include "window_diag179.h"
+#endif
 #include <SDL3/SDL.h>
 #include <adrenotools/driver.h>
 #include <android/api-level.h>
@@ -466,6 +469,14 @@ void ico_gpu_driver_android_device_lost(void)
 {
     static SDL_AtomicInt s_done; /* once a run, whichever thread comes first */
     const char *root = driver_root();
+
+#if ICO_DIAG179
+    /* issue 179's test build: the step in flight marked lost (its
+       breadcrumbs), the progress on the disc, and the app started again by
+       itself where it can (window_diag179.h); the window's loss and hang
+       handlers call this first, on either thread */
+    window_diag179_device_lost();
+#endif
 
     if (!SDL_GetAtomicInt(&s_custom) || !SDL_CompareAndSwapAtomicInt(&s_done, 0, 1)) {
         return;

@@ -13,10 +13,19 @@
 #                   here, and in the program with ICO_RC_TOOLS on Android
 #                   alone (the root CMakeLists.txt)
 target_sources(ico_render PRIVATE rd_bench.c)
+if(ICO_DIAG179)
+    # issue 179's test build: its pure parts (the compaction's filter reads
+    # them in rd_vu_compact.c), in the renderer's library (the program and
+    # the host tool take them from there)
+    target_sources(ico_render PRIVATE ../platform/diag179_plan.c)
+endif()
 if(TARGET rd_replay_tool)
     target_sources(rd_replay_tool PRIVATE rd_bench_run.c rd_bench_live.c rd_bench_why.c
                                           ../platform/bench_plan.c
                                           ../platform/bench_pic.c ../platform/bench_live.c)
+    if(ICO_DIAG179)
+        target_sources(rd_replay_tool PRIVATE rd_diag179_tool.c) # --diag179 SPEC
+    endif()
 endif()
 
 # rd_bench_test: the classes over a frame built by hand (no device): each
@@ -127,4 +136,37 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     if(_env)
         set_tests_properties(rd_why_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
+endif()
+
+# rd_diag179_* (test/rd_diag179.cmake): issue 179's test build on lavapipe, in
+# an ICO_DIAG179_HOST_TEST build folder alone (the root CMakeLists.txt): the
+# forces, the breadcrumbs (with and without synchronisation validation), the
+# live toggles under the render and submit threads, and the whole run over
+# simulated process starts with planted faults.  No device: SKIP.
+if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET diag179_seq_env_test)
+    foreach(_d179 forces crumbs crumbs_sync live seq)
+        set(_d179_mode ${_d179})
+        set(_d179_val 0)
+        set(_d179_env "")
+        if(_d179 STREQUAL "crumbs_sync")
+            set(_d179_mode crumbs)
+            set(_d179_val 1)
+            set(_d179_env ${_env} "VK_KHRONOS_VALIDATION_SYNCVAL_SUBMIT_TIME_VALIDATION=true")
+        endif()
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rd_diag179_${_d179}")
+        add_test(NAME rd_diag179_${_d179}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DSEQENV=$<TARGET_FILE:diag179_seq_env_test>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_diag179_${_d179}"
+                         -DMODE=${_d179_mode} -DVALIDATE=${_d179_val}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_diag179.cmake")
+        set_tests_properties(rd_diag179_${_d179} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                             TIMEOUT 7200)
+        if(_d179_env)
+            set_tests_properties(rd_diag179_${_d179} PROPERTIES ENVIRONMENT "${_d179_env}")
+        endif()
+    endforeach()
 endif()

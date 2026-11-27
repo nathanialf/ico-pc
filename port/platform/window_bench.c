@@ -27,6 +27,10 @@
 #include "rd_bench_run.h"
 #include "rhi.h"
 #include "window_live.h" /* the live picture check (run with the bench) */
+#if ICO_DIAG179
+#include "diag179_plan.h"   /* ICO_D179_PIC_SAVES */
+#include "window_diag179.h" /* issue 179's test build, in place of the bench */
+#endif
 #include "window_present.h"
 
 #define s_pres g_windowPres
@@ -113,6 +117,11 @@ void window_bench_start(void)
         return; /* once a process */
     }
     s_started = 1;
+#if ICO_DIAG179
+    /* issue 179's test build runs its own sequence in place of the bench */
+    window_diag179_start();
+    return;
+#endif
     ico_bench_pick_init(&s_pick);
     s_stage[0] = ico_region_stage(ICO_BENCH_STAGE_BOAT);
     s_stage[1] = ico_region_stage(ICO_BENCH_STAGE_HALL43);
@@ -147,6 +156,10 @@ void window_bench_start(void)
 
 void window_bench_picture(const struct RdPerfRecord *r)
 {
+#if ICO_DIAG179
+    window_diag179_picture(r);
+    return;
+#endif
     if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES) {
         return;
     }
@@ -332,6 +345,7 @@ static int bench_poll(void *user)
     return 0;
 }
 
+#if !ICO_DIAG179
 /* the earlier runs' difference zips removed (once a process, before the
    first save: the share report takes this run's) */
 static int old_zip_visit(const char *path, const char *name, void *user)
@@ -343,6 +357,7 @@ static int old_zip_visit(const char *path, const char *name, void *user)
     }
     return 0;
 }
+#endif
 
 /* The picture check's first difference of a variant (rd_bench_run.h
    RdBenchPicSave): logs/bench-pictures-<date>-<n>.zip holding the frame's
@@ -361,7 +376,14 @@ static void bench_picture(void *user, const RdBenchPicSave *s)
     if ((s_savedKeys & bit) != 0) {
         return;
     }
+#if ICO_DIAG179
+    /* the test build: a run is several starts (no earlier zip removed),
+       more saves, the frames left out (they are beside the progress file,
+       window_diag179.c, and the share zip takes them while it has room) */
+    if (s_saves >= ICO_D179_PIC_SAVES) {
+#else
     if (s_saves >= ICO_BENCH_PIC_SAVES) {
+#endif
         fprintf(stderr,
                 "window: bench: frame %d | %s | the first difference not saved: %d saved this "
                 "run already (the bound)\n",
@@ -371,9 +393,11 @@ static void bench_picture(void *user, const RdBenchPicSave *s)
     if (ico_host_logs_dir(logs, sizeof(logs)) != 0) {
         return;
     }
+#if !ICO_DIAG179
     if (s_saves == 0 && s_savedKeys == 0) {
         (void)ico_dir_walk(logs, 0, old_zip_visit, NULL);
     }
+#endif
     s_savedKeys |= bit;
     if (tm == NULL || strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm) == 0) {
         snprintf(stamp, sizeof(stamp), "unknown");
@@ -402,7 +426,11 @@ static void bench_picture(void *user, const RdBenchPicSave *s)
         IcoZipMem e[4];
         int n = 0;
 
+#if ICO_DIAG179
+        if (0) {
+#else
         if (s->frameBytes != NULL && s->frameLen > 0) {
+#endif
             e[n].name = "frame.rddump";
             e[n].data = s->frameBytes;
             e[n].size = s->frameLen;
@@ -421,6 +449,9 @@ static void bench_picture(void *user, const RdBenchPicSave *s)
         e[n].size = strlen(note);
         n++;
         const int rc = ico_zip_mem_files(path, e, n, NULL, 0, why, sizeof(why));
+#if ICO_DIAG179
+        window_diag179_saved(rc >= 0 ? name : NULL, s->name, s->frame);
+#endif
         fprintf(stderr,
                 "window: bench: frame %d | %s | the first difference %s %s (the frame %s, both "
                 "pictures %ux%u, repeat %d, box %u,%u-%u,%u, %llu pixels)\n",
@@ -584,8 +615,105 @@ static void run(const char *where)
     ico_host_log_flush();
 }
 
+#if ICO_DIAG179
+const char *window_bench_diag_status(void)
+{
+    return s_text[s_textAt];
+}
+
+int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag *d,
+                          RdBenchRunOut *out, int *framesRun)
+{
+    char pref[ICO_PATH_MAX], tmp[ICO_PATH_MAX];
+    void *prevUser = NULL, *prevTopUser = NULL;
+    RdOverlayFn prev, prevTop;
+    RdBenchRunCfg cfg;
+    RdBenchRunCb cb = {bench_poll, bench_status, bench_line, bench_csv, NULL, bench_picture};
+    const Uint64 t0 = SDL_GetTicksNS();
+
+    memset(out, 0, sizeof(*out));
+    *framesRun = 0;
+    /* the frames' file in the test build's own folder (the only one it writes) */
+    if (ico_host_logs_dir(pref, sizeof(pref)) != 0) {
+        pref[0] = '\0';
+    }
+    if (n <= 0 || ico_path_join(tmp, sizeof(tmp), pref, "bench-frame.rddump") != 0) {
+        out->stopped = RD_BENCH_FAILED;
+        return out->stopped;
+    }
+    csv_open();
+    fprintf(stderr,
+            "window: bench: starts %s: %d frame%s, present mode %s (issue 179's test "
+            "build)\n",
+            d->where, n, n == 1 ? "" : "s", rhi_present_mode_name());
+    ico_host_log_flush();
+    ico_diag_watchdog_pause(1);
+    ico_audio_sdl_pause(1);
+    s_stopWhy = NULL;
+    s_background = 0;
+    s_benchStart = SDL_GetTicksNS();
+    s_passedOver = 0;
+    s_passedFirst[0] = '\0';
+    snprintf(s_skipWhy, sizeof(s_skipWhy), "a tap");
+    bench_status(NULL, "getting ready");
+    prev = rd_get_present_overlay(&prevUser);
+    prevTop = rd_get_present_overlay_top(&prevTopUser);
+    rd_set_present_overlay(d->overlay, d->user);
+    rd_set_present_overlay_top(NULL, NULL);
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.w = 1;
+    cfg.k = ICO_BENCH_K;
+    cfg.rounds = 1;
+    cfg.every = ICO_BENCH_EVERY;
+    cfg.frameBudgetMs = d->frameBudgetMs;
+    cfg.capMs = d->capMs;
+    cfg.presentMode = rhi_present_mode_name();
+    cfg.csvHeader = !s_csvHead;
+    s_csvHead = 1;
+    cfg.set = RD_BENCH_SET_ONE;
+    cfg.picRounds = d->picRounds;
+    cfg.picBudgetMs = d->picBudgetMs;
+    (void)rd_bench_run_kept(kept, n, tmp, &cfg, &cb, out, framesRun);
+    rd_set_present_overlay(prev, prevUser);
+    rd_set_present_overlay_top(prevTop, prevTopUser);
+    if (!(out->stopped == RD_BENCH_LEFT && s_background)) {
+        ico_audio_sdl_pause(0);
+        ico_diag_watchdog_pause(0);
+    }
+    {
+        const Uint64 dt = SDL_GetTicksNS() - t0;
+        window_pace_paused(dt);
+        s_pres.paceEnd = 0;
+        s_pres.paceEndCpuNs = 0;
+        memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
+        s_pres.paceSlow = false;
+        s_pres.skipOpen = false;
+        s_pres.cost = 0;
+        s_pres.lastReturn = 0;
+        window_timer_budget_reset();
+        if (s_csv != NULL) {
+            fflush(s_csv);
+        }
+        fprintf(stderr,
+                "window: bench: ended (%s%s%s) after %.1f s: %d of %d frames, %d of %d variants "
+                "with a timed replay, %d pictures compared and %d differing, %d differences "
+                "saved this run; %s%s; every switch put back\n",
+                rd_bench_stop_words(out->stopped), s_stopWhy != NULL ? ": " : "",
+                s_stopWhy != NULL ? s_stopWhy : "", (double)dt / 1e9, *framesRun, n, out->ran,
+                out->variants, out->picCompared, out->picDiffering, s_saves,
+                s_csvName[0] ? "the tables in " : "no CSV", s_csvName[0] ? s_csvName : "");
+    }
+    ico_host_log_flush();
+    return out->stopped;
+}
+#endif
+
 void window_bench_pump(void)
 {
+#if ICO_DIAG179
+    window_diag179_pump();
+    return;
+#endif
     const Uint64 now = SDL_GetTicksNS();
 
     if (!WINDOW_BENCH_DEFAULT) {

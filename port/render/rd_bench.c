@@ -4,6 +4,11 @@
  * The rc-only bench, the renderer's side (rd_bench.h).
  */
 #include "rd_bench.h"
+#if ICO_DIAG179
+#include "../platform/diag179_plan.h" /* the test build's steps' switches */
+#include "rd_ab_run.h"                /* rd__ab_bench_force */
+#include "rd_vu_compact.h"            /* rd__vu_compact_diag_gate */
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -318,6 +323,28 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
         rd__why_fake_on(0);
     }
+#if ICO_DIAG179
+    if (s_sw.set[RD_BENCH_S_CUT_CARRY]) {
+        rd__pass_cut_force(RD_CUT_CARRY, -1);
+    }
+    if (s_sw.set[RD_BENCH_S_CUT_SKIP]) {
+        rd__pass_cut_force(RD_CUT_SKIP, -1);
+    }
+    if (s_sw.set[RD_BENCH_S_CUT_LAST]) {
+        rd__pass_cut_force(RD_CUT_LAST, -1);
+    }
+    if (s_sw.set[RD_BENCH_S_SCOPES_NARROW]) {
+        (void)rhi_bench_scopes(-1);
+    }
+    for (int sw = RD_BENCH_S_AB_ZERO; sw <= RD_BENCH_S_AB_ONEPASS; sw++) {
+        if (s_sw.set[sw]) {
+            rd__ab_bench_force(-1);
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_COMPACT]) {
+        rd__vu_compact_diag_gate(0);
+    }
+#endif
     memset(&s_sw, 0, sizeof(s_sw));
 }
 
@@ -392,6 +419,38 @@ static void switchSet(int sw)
     case RD_BENCH_S_WHY_FAKE:
         rd__why_fake_on(1);
         break;
+#if ICO_DIAG179
+    case RD_BENCH_S_CUT_CARRY:
+        rd__pass_cut_force(RD_CUT_CARRY, rd__pass_cut_on(RD_CUT_CARRY) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CUT_SKIP:
+        rd__pass_cut_force(RD_CUT_SKIP, rd__pass_cut_on(RD_CUT_SKIP) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CUT_LAST:
+        rd__pass_cut_force(RD_CUT_LAST, rd__pass_cut_on(RD_CUT_LAST) ? 0 : 1);
+        break;
+    case RD_BENCH_S_SCOPES_NARROW:
+        (void)rhi_bench_scopes(0); /* wide to narrow: the test build's risky step */
+        break;
+    case RD_BENCH_S_AB_ZERO:
+        rd__ab_bench_force(RD_AB_ZERO);
+        break;
+    case RD_BENCH_S_AB_NODISCARD:
+        rd__ab_bench_force(RD_AB_NODISCARD);
+        break;
+    case RD_BENCH_S_AB_FASTPS:
+        rd__ab_bench_force(RD_AB_FASTPS);
+        break;
+    case RD_BENCH_S_AB_ND_CAMERA:
+        rd__ab_bench_force(RD_AB_ND_CAMERA);
+        break;
+    case RD_BENCH_S_AB_ONEPASS:
+        rd__ab_bench_force(RD_AB_ONEPASS);
+        break;
+    case RD_BENCH_S_COMPACT:
+        rd__vu_compact_diag_gate(1);
+        break;
+#endif
     default:
         break;
     }
@@ -833,8 +892,144 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     return n;
 }
 
+#if ICO_DIAG179
+/* issue 179's test build: the one switch its step runs (rd_bench_one_set) */
+static struct {
+    int sw, exact;
+    char name[96];
+} s_one;
+
+/* a step's switch (diag179_plan.h) as the bench's, -1 none in this build */
+static int fromStep(int d)
+{
+    switch (d) {
+    case ICO_D179_SW_NONE:
+        return RD_BENCH_S_NONE;
+    case ICO_D179_SW_PASSES:
+        return RD_BENCH_S_PASSES;
+    case ICO_D179_SW_OCCLUSION:
+        return RD_BENCH_S_CULL;
+    case ICO_D179_SW_DATE_ONE:
+        return RD_BENCH_S_DATE_ONE;
+    case ICO_D179_SW_DATE_SETUP:
+        return RD_BENCH_S_NO_DATE_SETUP;
+    case ICO_D179_SW_VOLUME_FS:
+        return RD_BENCH_S_VOLUME_FS;
+    case ICO_D179_SW_OWN_PASS:
+        return RD_BENCH_S_OWN_PASS;
+    case ICO_D179_SW_SHADOW_BOX:
+        return RD_BENCH_S_NO_BOX;
+    case ICO_D179_SW_PASTE_SPEC:
+        return RD_BENCH_S_PASTE_SPEC;
+    case ICO_D179_SW_LAMPS_1X:
+        return RD_BENCH_S_LAMPS_1X;
+    case ICO_D179_SW_LAMPS_FULL:
+        return RD_BENCH_S_LAMPS_FULL;
+    case ICO_D179_SW_CLEAR_DUE:
+        return RD_BENCH_S_CLEAR_DUE;
+    case ICO_D179_SW_CRACK_OFF:
+        return RD_BENCH_S_NO_CRACK;
+    case ICO_D179_SW_SCENE_PRESENT:
+        return RD_BENCH_S_SCENE;
+    case ICO_D179_SW_CUT_CARRY:
+        return RD_BENCH_S_CUT_CARRY;
+    case ICO_D179_SW_CUT_SKIP:
+        return RD_BENCH_S_CUT_SKIP;
+    case ICO_D179_SW_CUT_LAST:
+        return RD_BENCH_S_CUT_LAST;
+    case ICO_D179_SW_SCOPES_NARROW:
+        return RD_BENCH_S_SCOPES_NARROW;
+    case ICO_D179_SW_AB_ZERO:
+        return RD_BENCH_S_AB_ZERO;
+    case ICO_D179_SW_AB_NODISCARD:
+        return RD_BENCH_S_AB_NODISCARD;
+    case ICO_D179_SW_AB_FASTPS:
+        return RD_BENCH_S_AB_FASTPS;
+    case ICO_D179_SW_AB_ND_CAMERA:
+        return RD_BENCH_S_AB_ND_CAMERA;
+    case ICO_D179_SW_AB_ONEPASS:
+        return RD_BENCH_S_AB_ONEPASS;
+    case ICO_D179_SW_COMPACT:
+        return RD_BENCH_S_COMPACT;
+    case ICO_D179_SW_WHY_FAKE:
+        return RD_BENCH_S_WHY_FAKE;
+    default:
+        return -1;
+    }
+}
+
+int rd_bench_one_set(int d179sw, int exact, const char *name)
+{
+    const int sw = fromStep(d179sw);
+    s_one.sw = sw < 0 ? RD_BENCH_S_NONE : sw;
+    s_one.exact = exact != 0;
+    snprintf(s_one.name, sizeof(s_one.name), "%s", name ? name : "the step's switch");
+    return sw < 0 ? -1 : 0;
+}
+
+bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
+{
+    switch (sw) {
+    case RD_BENCH_S_PASSES:
+        return rhi_timestamps_supported();
+    case RD_BENCH_S_CULL:
+        return rd__vis_mode() != RD_VIS_OFF;
+    case RD_BENCH_S_DATE_ONE:
+    case RD_BENCH_S_NO_DATE_SETUP:
+    case RD_BENCH_S_NO_BOX:
+        return HAS(RD_BENCH_C_COMPOSITES);
+    case RD_BENCH_S_VOLUME_FS:
+    case RD_BENCH_S_OWN_PASS:
+        return HAS(RD_BENCH_C_VOLUMES);
+    case RD_BENCH_S_PASTE_SPEC:
+        return HAS(RD_BENCH_C_PASTE);
+    case RD_BENCH_S_LAMPS_1X:
+    case RD_BENCH_S_LAMPS_FULL:
+        return HAS(RD_BENCH_C_LAMPS);
+    case RD_BENCH_S_CLEAR_DUE:
+        return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
+    case RD_BENCH_S_NO_CRACK:
+        return HAS(RD_BENCH_C_FOG);
+    case RD_BENCH_S_SCENE:
+        return HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on();
+    case RD_BENCH_S_SCOPES_NARROW:
+        return rhi_backend() == RHI_BACKEND_VULKAN && rhi_limits()->wideBarriers;
+    case RD_BENCH_S_AB_ZERO:
+        return rd__ab_bench_triable(RD_AB_ZERO);
+    case RD_BENCH_S_AB_NODISCARD:
+        return rd__ab_bench_triable(RD_AB_NODISCARD);
+    case RD_BENCH_S_AB_FASTPS:
+        return rd__ab_bench_triable(RD_AB_FASTPS);
+    case RD_BENCH_S_AB_ND_CAMERA:
+        return rd__ab_bench_triable(RD_AB_ND_CAMERA);
+    case RD_BENCH_S_AB_ONEPASS:
+        return rd__ab_bench_triable(RD_AB_ONEPASS);
+    case RD_BENCH_S_COMPACT:
+        return rd_bench_cmp_state() == 0;
+    default:
+        return sw > RD_BENCH_S_NONE && sw < RD_BENCH_S_COUNT;
+    }
+}
+
+/* the baseline, and the step's switch where it can change this frame */
+static int oneSet(const RdBenchFrame *b, RdBenchVariant *out, int max)
+{
+    int n = 0;
+    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    if (g_rd.hasDevice && s_one.sw > RD_BENCH_S_NONE && rd_bench_one_applies(b, s_one.sw)) {
+        cand(out, max, &n, s_one.name, s_one.sw, s_one.exact);
+    }
+    return n;
+}
+#endif
+
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max)
 {
+#if ICO_DIAG179
+    if (set == RD_BENCH_SET_ONE) {
+        return oneSet(b, out, max);
+    }
+#endif
     return set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
                                           : rd_bench_variants(b, out, max);
 }
