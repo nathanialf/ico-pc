@@ -121,11 +121,26 @@ rc_flag="$(python3 -I "$wt/tools/check_rc_text.py" --gradle-flag "$label")" ||
 echo "package_android: $rc_flag" >>"$log"
 diag_flag="-PicoDiag179=false"
 diag_expect="absent"
+# the installs over the test build: Android takes an update only with a
+# versionCode at least the installed one's (the commit count, build.gradle),
+# so the test build's commit and count are kept in dist/, and a later
+# package must descend from that commit (an update over it then installs)
+diag_mark="$root/dist/diag179-installed-base.txt"
 if [[ "$variant" == "diag179" ]]; then
     [[ "$rc_flag" != *=false ]] ||
         fail "ICO_PKG_VARIANT=diag179 with $label: the test build is an rc's variant (-rc<N>)"
     diag_flag="-PicoDiag179=true"
     diag_expect="present"
+elif [[ -f "$diag_mark" ]]; then
+    read -r diag_count diag_commit <"$diag_mark" || true
+    if [[ -n "${diag_commit:-}" ]]; then
+        git merge-base --is-ancestor "$diag_commit" "$commit" ||
+            fail "$label from $commit does not descend from the test build's $diag_commit ($diag_mark): its versionCode may be lower, and Android would refuse it over the test build"
+        count="$(git rev-list --count "$commit")"
+        ((count >= diag_count)) ||
+            fail "$label's versionCode $count is under the test build's $diag_count ($diag_mark)"
+        echo "package_android: descends from the test build's $diag_commit (versionCode $count >= $diag_count)" >>"$log"
+    fi
 fi
 echo "package_android: $diag_flag" >>"$log"
 # shellcheck disable=SC2086
@@ -137,6 +152,11 @@ unsigned="$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 run python3 -I "$wt/tools/check_rc_text.py" --label "$label" "$unsigned"
 # the test build's marks in its own package alone
 run python3 -I "$wt/tools/check_rc_text.py" --diag "$diag_expect" "$unsigned"
+if [[ "$variant" == "diag179" ]]; then
+    mkdir -p "$root/dist"
+    echo "$(git rev-list --count "$commit") $commit" >"$diag_mark"
+    echo "package_android: the test build's versionCode and commit kept in $diag_mark" >>"$log"
+fi
 so="$(ls "$wt"/android/app/build/intermediates/cxx/*/*/obj/arm64-v8a/libmain.so 2>/dev/null | head -n 1 || true)"
 map="$(ls "$wt"/android/app/build/intermediates/cxx/*/*/obj/arm64-v8a/ico_pc.map "$wt"/android/app/.cxx/*/*/arm64-v8a/ico_pc.map 2>/dev/null | head -n 1 || true)"
 [[ -n "$so" && -f "$so" ]] || fail "no unstripped libmain.so under android/app/build/intermediates/cxx"
