@@ -580,8 +580,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   faked (`ICO_VK_FAKE_SCOPES=narrow`) against the tile rule's wide (Arm faked too: a Mac is
   narrow): every named target byte for byte, and each run must print the backend's `rhi_vk:
   barriers: narrow (...` / `wide (...` line (stderr), so a switch that did nothing fails.
-  `rd_vuprepass_selftest_lossrung` (the phones' loss rung: Arm faked and `ICO_LOSS_ROW=1`, the
-  backend's and the renderer's lines, the pre-pass off for the start, the self-test not run) and
+  `rd_vuprepass_selftest_lossrung` (the phones' loss rung: Arm faked and `ICO_LOSS_ROW=2`, the
+  backend's and the renderer's lines, the pre-pass off for the start, the self-test not run),
+  `_lossrung_kept` (Arm faked and `ICO_LOSS_ROW=1`, issue 179's v0.11.16 sequence: the backend's
+  kept line, the pre-pass on with its self-test passed, the index compaction off by the ladder) and
   `_lossrung_desktop` (lavapipe and `ICO_LOSS_ROW=1`: the wide scopes, the pre-pass on, no rung).
 - `rd_vumerge_ab.cmake`: the same dumps twice, every VU draw a GPU draw of its own
   (`ICO_RD_VU_MERGE=0`) and with the draw merge, through the record and through the programs' own

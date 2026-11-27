@@ -117,25 +117,38 @@ set_tests_properties(rd_vuprepass_selftest_sink_fail
                      PROPERTIES ENVIRONMENT
                                 "${_env};ICO_RD_VU_RECORD=stores;ICO_RD_VU_REC_SINK_FAIL=1;ICO_VK_LEGACY_PASSES=1;ICO_VK_SUBPASS_READ=1")
 # rd_vuprepass_selftest_lossrung: the phones' loss rung (port/rhi/rhi_tile_rule.h:
-# a start after a lost one on a tile-based phone GPU draws without the VU
-# pre-pass), Arm's phone GPU faked (ICO_VK_FAKE_VENDOR=0x13B5) and one lost
-# start (ICO_LOSS_ROW=1, as diag_host.c exports it): the backend's line, the
-# pre-pass off by the ladder, the self-test not run.  _desktop: the same lost
-# start on lavapipe (not a phone): the pre-pass on, no rung (the desktop's
-# rungs are the scopes and the wait)
+# from RHI_TILE_PREPASS_ROW (2) lost starts in a row a tile-based phone GPU
+# draws without the VU pre-pass), Arm's phone GPU faked
+# (ICO_VK_FAKE_VENDOR=0x13B5) and two lost starts (ICO_LOSS_ROW=2, as
+# diag_host.c exports it): the backend's line, the pre-pass off by the
+# ladder, the self-test not run.  _kept: one lost start on the same faked
+# phone (issue 179's v0.11.16 sequence: the compaction on, the loss in the
+# twins' self-test): the backend's kept line, the pre-pass on and its
+# self-test passed, the index compaction off by the ladder.  _desktop: one
+# lost start on lavapipe (not a phone): the pre-pass on, no rung (the
+# desktop's rungs are the scopes and the wait)
 add_test(NAME rd_vuprepass_selftest_lossrung
          COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=notrun
                  "-DLINE=off \\(self-test not run\\)"
                  "-DEXTRA=rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU \\(Arm, vendor 0x13B5 \\(ICO_VK_FAKE_VENDOR\\), the previous start lost the graphics device, nothing written to the settings\\).*rd: VU pre-pass: off by the loss ladder \\(a tile-based phone GPU, the previous start lost the graphics device: this start only, \\[dev\\] vu_prepass = true draws with it anyway\\): every VU draw"
                  -P "${_vst}")
+add_test(NAME rd_vuprepass_selftest_lossrung_kept
+         COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
+                 "-DLINE=${_vst_on}"
+                 "-DEXTRA=rhi_vk: VU pre-pass: kept on a tile-based phone GPU after a lost start \\(Arm, vendor 0x13B5 \\(ICO_VK_FAKE_VENDOR\\). the loss ladder takes every other attempt off this start and the pre-pass only after 2 starts in a row lost the device.*rd: VU index compaction: off \\(the loss ladder: a start after a lost one, every attempt off"
+                 "-DNOT_=rhi_vk: VU pre-pass: off for this start" -P "${_vst}")
 add_test(NAME rd_vuprepass_selftest_lossrung_desktop
          COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                  "-DLINE=${_vst_on}" "-DEXTRA=rhi_vk: barriers: wide \\(the previous start lost"
                  "-DNOT_=rhi_vk: VU pre-pass: off for this start" -P "${_vst}")
-set_tests_properties(rd_vuprepass_selftest_lossrung rd_vuprepass_selftest_lossrung_desktop
+set_tests_properties(rd_vuprepass_selftest_lossrung rd_vuprepass_selftest_lossrung_kept
+                     rd_vuprepass_selftest_lossrung_desktop
                      PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 set_tests_properties(rd_vuprepass_selftest_lossrung
-                     PROPERTIES ENVIRONMENT "${_env};ICO_VK_FAKE_VENDOR=0x13B5;ICO_LOSS_ROW=1")
+                     PROPERTIES ENVIRONMENT "${_env};ICO_VK_FAKE_VENDOR=0x13B5;ICO_LOSS_ROW=2")
+set_tests_properties(rd_vuprepass_selftest_lossrung_kept
+                     PROPERTIES ENVIRONMENT
+                     "${_env};ICO_VK_FAKE_VENDOR=0x13B5;ICO_LOSS_ROW=1;ICO_RD_VU_RECORD=compute;ICO_RD_VU_COMPACT_ARM=1")
 set_tests_properties(rd_vuprepass_selftest_lossrung_desktop
                      PROPERTIES ENVIRONMENT "${_env};ICO_LOSS_ROW=1")
 # rd_scope_ab, rd_scope_ab_tiler (test/rd_vu_env_ab.cmake; issues 179 and

@@ -465,13 +465,23 @@ to read the next log:
   378.0 ms after its last submit (the wait's end)` (`rd_perf_clock.c`; the CPU's clock read around
   the wait the backend makes anyway, nothing of the slot read while it runs).
 
-The loss ladder, never written to the settings. On a phone a start after one or more lost starts in
-a row draws without the VU pre-pass (the scopes and the wait are already the wide and single ones;
-the Adreno 740's device-table row does the same; OpenGL ES changes nothing):
+The loss ladder, never written to the settings. On a phone a start after one lost start draws with
+every attempt off (the index compaction, the zero-area cull, the discard-free twins, the fast pixel
+build, the one-pass blend, the rate card: each reads `ICO_LOSS_ROW` itself) and keeps the VU
+pre-pass; a start after two or more lost starts in a row (`RHI_TILE_PREPASS_ROW`: the start with
+every attempt off lost the device too) draws without the VU pre-pass as well (the scopes and the
+wait are already the wide and single ones; the Adreno 740's device-table row does the same; OpenGL
+ES changes nothing):
 
-    ico_pc: loss ladder: 1 start in a row lost the graphics device before this one: on Vulkan this start draws without the VU pre-pass (a tile-based phone GPU, ...); nothing is written to the settings
-    rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Qualcomm, vendor 0x5143; the previous start lost the graphics device; nothing written to the settings): ...
-    rd: VU pre-pass: off by the loss ladder (a tile-based phone GPU; the previous start lost the graphics device: this start only; [dev] vu_prepass = true draws with it anyway): ...
+    ico_pc: loss ladder: 1 start in a row lost the graphics device before this one: on Vulkan every attempt is off this start, the VU pre-pass kept (a tile-based phone GPU; ...); nothing is written to the settings
+    rhi_vk: VU pre-pass: kept on a tile-based phone GPU after a lost start (Arm, vendor 0x13B5; the loss ladder takes every other attempt off this start and the pre-pass only after 2 starts in a row lost the device; nothing written to the settings)
+    ico_pc: loss ladder: 2 starts in a row lost the graphics device before this one: on Vulkan every attempt is off this start, the VU pre-pass too (a tile-based phone GPU; ...); nothing is written to the settings
+    rhi_vk: VU pre-pass: off for this start on a tile-based phone GPU (Qualcomm, vendor 0x5143; 2 starts in a row lost the graphics device; nothing written to the settings): ...
+    rd: VU pre-pass: off by the loss ladder (a tile-based phone GPU; 2 starts in a row lost the graphics device: this start only; [dev] vu_prepass = true draws with it anyway): ...
+
+Before this rule a single lost start took the pre-pass off with the rest, so issue 179's v0.11.16
+loss (the index compaction on, the device lost in the discard-free twins' self-test) cost the
+phone the pre-pass on the starts after it, about 11-14 ms a picture in its first room.
 
 On a desktop's Vulkan the rungs are the wide scopes after one lost start and the single wait too
 after two (`... on Vulkan this start runs the wide barrier scopes and the single submission wait
@@ -500,7 +510,7 @@ the backend cannot tell a capture's lost submission from the picture's and keep 
 skin-check capture and the frame dump it asks for are CPU work on the frame record, and the photo
 a readback after the loss had already happened. The stalls themselves are issue 123's shape (the
 Adreno 740 showed them without a loss, with the VU pre-pass off by its device row; the 710 has no
-row and draws through the pre-pass, so after a lost start the ladder turns it off). Whether the
+row and draws through the pre-pass, so after two lost starts in a row the ladder turns it off). Whether the
 changes above keep the 710 from losing the device is what its next log says by the lines above.
 
 ### The first 3D scene's allocations made at start-up (issues 179 and 211)
