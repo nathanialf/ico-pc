@@ -68,6 +68,12 @@
  * the mesh's creation, before it, and never change after), the rest the
  * batch's distinct values */
 #define RD_VU_SHARE_MARKED 0x80000000u
+/* with RD_VU_SHARE_MARKED: a kick of the batch has ICO_VU_MARK_LATER (the
+ * native draw keeps such a batch on the reference, rd_native.h; one with the
+ * hide mark alone it draws, its hidden triangles made zero-area in the
+ * shared list, which the record path never draws for a marked batch) */
+#define RD_VU_SHARE_LATER 0x40000000u
+#define RD_VU_SHARE_COUNT 0x3FFFFFFFu
 
 /* why a candidate draw (a mesh command through the record under rule mode
  * none) kept the original list; RD_VU_SHARE_YES: it took the shared one */

@@ -24,6 +24,16 @@ static struct {
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
     uint64_t lists, listBytes;
+    uint64_t preEntries, preVerts, preBytes, dispatches, points, leftCmds, leftVerts;
+
+    /* the replay being drawn's pre-pass figures (added to the run's when a
+       draw of that replay counts it: a self-test's or gathering replay
+       without one adds nothing) */
+    struct {
+        uint32_t replay;
+        uint64_t entries, verts, bytes, dispatches, points, leftCmds, leftVerts;
+    } cur;
+
     uint32_t replays, lastReplay;
     bool anyReplay;
     double cpuMs, pipeMs;
@@ -62,9 +72,9 @@ bool rd_native_draw_on(void)
 
 const char *rd__native_refusal_name(int why)
 {
-    static const char *const names[RD_NATIVE_NO_N] = {"region", "marks", "selftest", "gather",
-                                                      "window", "skin",  "fused",    "probe",
-                                                      "pass",   "pipe",  "max"};
+    static const char *const names[RD_NATIVE_NO_N] = {"region", "later",  "marks", "selftest",
+                                                      "gather", "window", "skin",  "fused",
+                                                      "probe",  "pass",   "pipe",  "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 
@@ -179,10 +189,10 @@ int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], u
     if (m->indexShared != NULL && m->shareUnique != NULL && batches) {
         uint32_t distinct = 0;
         for (uint32_t b = first; b < last; b++) {
-            if ((m->shareUnique[b] & RD_VU_SHARE_MARKED) != 0u) {
-                return RD_NATIVE_NO_MARKS;
+            if ((m->shareUnique[b] & RD_VU_SHARE_LATER) != 0u) {
+                return RD_NATIVE_NO_LATER;
             }
-            distinct += m->shareUnique[b];
+            distinct += m->shareUnique[b] & RD_VU_SHARE_COUNT;
         }
         if (!regionOk(id, m, mem, clip)) {
             return RD_NATIVE_NO_REGION;
@@ -193,7 +203,7 @@ int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], u
         return -1;
     }
     if (m->kickMark != NULL) {
-        return RD_NATIVE_NO_MARKS;
+        return RD_NATIVE_NO_MARKS; /* marks and no shared list: not known */
     }
     return regionOk(id, m, mem, clip) ? -1 : RD_NATIVE_NO_REGION;
 }
@@ -214,12 +224,29 @@ uint8_t rd__native_fs(uint8_t fs)
 
 /* ------------------------------------------------------------ the counts */
 
+/* the current replay's figures, started again at a new replay */
+static void curReplay(void)
+{
+    if (s_nd.cur.replay != g_rd.replayCounter) {
+        memset(&s_nd.cur, 0, sizeof(s_nd.cur));
+        s_nd.cur.replay = g_rd.replayCounter;
+    }
+}
+
 static void replaySeen(void)
 {
     if (!s_nd.anyReplay || s_nd.lastReplay != g_rd.replayCounter) {
         s_nd.anyReplay = true;
         s_nd.lastReplay = g_rd.replayCounter;
         s_nd.replays++;
+        curReplay();
+        s_nd.preEntries += s_nd.cur.entries;
+        s_nd.preVerts += s_nd.cur.verts;
+        s_nd.preBytes += s_nd.cur.bytes;
+        s_nd.dispatches += s_nd.cur.dispatches;
+        s_nd.points += s_nd.cur.points;
+        s_nd.leftCmds += s_nd.cur.leftCmds;
+        s_nd.leftVerts += s_nd.cur.leftVerts;
     }
 }
 
@@ -270,6 +297,28 @@ void rd__native_pipe_ms(double ms)
     s_nd.pipeMs += ms;
 }
 
+void rd__native_prepass(uint32_t entries, uint64_t vertices, uint64_t bytes)
+{
+    curReplay();
+    s_nd.cur.entries += entries;
+    s_nd.cur.verts += vertices;
+    s_nd.cur.bytes += bytes;
+}
+
+void rd__native_prepass_left(uint32_t vertices)
+{
+    curReplay();
+    s_nd.cur.leftCmds++;
+    s_nd.cur.leftVerts += vertices;
+}
+
+void rd__native_dispatch(uint32_t points)
+{
+    curReplay();
+    s_nd.cur.dispatches++;
+    s_nd.cur.points += points;
+}
+
 void rd__native_list_made(uint64_t bytes)
 {
     s_nd.lists++;
@@ -310,6 +359,16 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
     uint64_t kept;
     listed(why, sizeof(why), s_nd.refused, RD_NATIVE_NO_N, rd__native_refusal_name, &kept);
     const uint32_t r = s_nd.replays ? s_nd.replays : 1u;
+    /* the pre-pass a replay (replays the line counts: those with a native
+       or counted draw; the pre-pass runs once a replay) */
+    char pre[256];
+    (void)snprintf(pre, sizeof(pre),
+                   "the pre-pass %llu entries, %llu vertices, %llu record bytes, %llu dispatches "
+                   "of %llu points a replay",
+                   (unsigned long long)(s_nd.preEntries / r),
+                   (unsigned long long)(s_nd.preVerts / r), (unsigned long long)(s_nd.preBytes / r),
+                   (unsigned long long)(s_nd.dispatches / r),
+                   (unsigned long long)(s_nd.points / r));
     const unsigned long long asked = s_nd.draws + kept;
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
@@ -317,10 +376,11 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                      "native draw: counted: %llu draws of prelit mesh commands over %u replays "
                      "through the reference path: %llu triangles submitted, %llu index values, "
                      "%llu vertex invocations at most, 148 varying bytes a vertex | %llu code 36 "
-                     "batches the native path draws once | %llu draws the native path keeps (%s)",
+                     "batches the native path draws once | %s | %llu draws the native path keeps "
+                     "(%s)",
                      (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
                      (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-                     (unsigned long long)s_nd.joined, (unsigned long long)kept,
+                     (unsigned long long)s_nd.joined, pre, (unsigned long long)kept,
                      kept ? why : "none");
     } else {
         w = snprintf(
@@ -328,7 +388,8 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "native draw: on: %llu draws of prelit mesh commands over %u replays from the "
             "meshes' own streams: %llu triangles submitted, %llu index values, %llu vertex "
             "invocations at most, 36 varying bytes a vertex (148 on the reference) | %llu code "
-            "36 batches drawn once (the reference's cut and kick draws) | 0 stream or index "
+            "36 commands drawn once (the reference's cut and kick draws of every batch) | %s, "
+            "%llu commands and %llu vertices left out for the native draw | 0 stream or index "
             "bytes uploaded a picture (%llu bytes of VuCB), %llu shared lists made for it (%llu "
             "bytes once) | vu_native_prelit_vs %u SPIR-V words (vu_main_vs %u, vu_merge_main_vs "
             "%u, vu_prelit_vs %u) | %llu draws kept on the reference path (%s) | the decisions "
@@ -336,7 +397,8 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "ms a replay (first uses make them)",
             (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
             (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-            (unsigned long long)s_nd.joined, (unsigned long long)(s_nd.uniformBytes / r),
+            (unsigned long long)s_nd.joined, pre, (unsigned long long)(s_nd.leftCmds / r),
+            (unsigned long long)(s_nd.leftVerts / r), (unsigned long long)(s_nd.uniformBytes / r),
             (unsigned long long)s_nd.lists, (unsigned long long)s_nd.listBytes,
             words("vu_native_prelit_vs"), words("vu_main_vs"), words("vu_merge_main_vs"),
             words("vu_prelit_vs"), (unsigned long long)kept, kept ? why : "none",

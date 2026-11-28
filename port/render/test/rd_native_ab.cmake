@@ -52,7 +52,9 @@ endforeach()
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
         ICO_RD_VOLUME_FS=1)
 set(onRe "native draw: on: ([0-9]+) draws of prelit mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
-set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 batches drawn once")
+set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 commands drawn once")
+set(preRe "native draw: [a-z]+: [^\n]*\\| the pre-pass ([0-9]+) entries, ([0-9]+) vertices, ([0-9]+) record bytes, ([0-9]+) dispatches of ([0-9]+) points a replay")
+set(leftRe "native draw: on: [^\n]*, ([0-9]+) commands and ([0-9]+) vertices left out for the native draw")
 set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared lists made for it \\(([0-9]+) bytes once\\) \\| vu_native_prelit_vs ([0-9]+) SPIR-V words \\(vu_main_vs ([0-9]+), vu_merge_main_vs ([0-9]+), vu_prelit_vs ([0-9]+)\\)")
 # (a CMake match keeps nine groups; the line has no semicolon, which the
 # run's text would turn into a comma)
@@ -111,6 +113,10 @@ foreach(name IN LISTS names)
   set(aValues "${CMAKE_MATCH_3}")
   set(aInv "${CMAKE_MATCH_4}")
   set(aBytes "${CMAKE_MATCH_5}")
+  set(aPre "?")
+  if(allA MATCHES "${preRe}")
+    set(aPre "${CMAKE_MATCH_1} entries, ${CMAKE_MATCH_2} vertices, ${CMAKE_MATCH_3} record bytes, ${CMAKE_MATCH_4} dispatches of ${CMAKE_MATCH_5} points")
+  endif()
   if(NOT allB MATCHES "${onRe}")
     message(SEND_ERROR "rd_native_ab: ${name}: the native run has no line of the native draw")
     math(EXPR failures "${failures} + 1")
@@ -125,6 +131,14 @@ foreach(name IN LISTS names)
   set(bJoined "?")
   if(allB MATCHES "${joinRe}")
     set(bJoined "${CMAKE_MATCH_1}")
+  endif()
+  set(bPre "?")
+  if(allB MATCHES "${preRe}")
+    set(bPre "${CMAKE_MATCH_1} entries, ${CMAKE_MATCH_2} vertices, ${CMAKE_MATCH_3} record bytes, ${CMAKE_MATCH_4} dispatches of ${CMAKE_MATCH_5} points")
+  endif()
+  set(bLeft "?")
+  if(allB MATCHES "${leftRe}")
+    set(bLeft "${CMAKE_MATCH_1} commands, ${CMAKE_MATCH_2} vertices")
   endif()
   if(NOT allB MATCHES "${onRe2}")
     message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no upload or shader part")
@@ -148,10 +162,11 @@ foreach(name IN LISTS names)
   set(bCpu "${CMAKE_MATCH_3}")
   set(bNs "${CMAKE_MATCH_4}")
   set(bPipe "${CMAKE_MATCH_5}")
-  # the same draws asked of both paths: the native path takes what the
-  # reference counted, less a draw whose pipeline it could not make (which
-  # =count does not ask for: "pipe" among the kept)
-  if(bDraws GREATER aDraws OR (NOT bDraws EQUAL aDraws AND NOT bWhy MATCHES "pipe"))
+  # the same triangles asked of both paths (code 36's batches joined into
+  # one draw a command under =1, so not the same draws): the native path
+  # takes what the reference counted, less a draw whose pipeline it could
+  # not make (which =count does not ask for: "pipe" among the kept)
+  if(bTris GREATER aTris OR (NOT bTris EQUAL aTris AND NOT bWhy MATCHES "pipe"))
     message(SEND_ERROR "rd_native_ab: ${name}: the native path took ${bDraws} draws (${bTris} triangles, ${bValues} values) where the reference counted ${aDraws} (${aTris}, ${aValues})")
     math(EXPR failures "${failures} + 1")
   endif()
@@ -163,6 +178,16 @@ foreach(name IN LISTS names)
   if(allB MATCHES "${drawsRe}")
     set(gpuB "${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} passes")
   endif()
+  # the vertex shaders' SPIR-V words weighted by their invocations (the
+  # reference's merge build of vu_main_vs, the native path's own)
+  set(wAInv "?")
+  set(wBInv "?")
+  if(aInv MATCHES "^[0-9]+$" AND wMerge MATCHES "^[0-9]+$")
+    math(EXPR wAInv "${aInv} * ${wMerge}")
+  endif()
+  if(bInv MATCHES "^[0-9]+$" AND wNative MATCHES "^[0-9]+$")
+    math(EXPR wBInv "${bInv} * ${wNative}")
+  endif()
   rd_fixture_require(${name} "${allB}" native_draws)
   math(EXPR total "${total} + ${bDraws}")
   execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}" "${dirB}"
@@ -170,11 +195,12 @@ foreach(name IN LISTS names)
   string(REGEX MATCH "png_dirs_diff: gate [^\n]*" diffLine "${diff}")
   message(STATUS "rd_native_ab: ${name} (${view}): reference: ${gpuA} on the GPU; "
                  "${aDraws} prelit draws the native path takes, ${aTris} triangles submitted, "
-                 "${aValues} index values, ${aInv} vertex invocations at most, ${aBytes} varying "
-                 "bytes a vertex | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
+                 "${aValues} index values, ${aInv} vertex invocations at most (${wAInv} SPIR-V "
+                 "words x invocations), ${aBytes} varying bytes a vertex, the pre-pass ${aPre} | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
                  "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
                  "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
-                 "drawn once, ${bUniform} bytes of VuCB "
+                 "drawn once (${wBInv} SPIR-V words x invocations), the pre-pass ${bPre}, left out "
+                 "of it ${bLeft}, ${bUniform} bytes of VuCB "
                  "a picture and no stream or index bytes, ${bLists} shared lists made for it "
                  "(${bListBytes} bytes once), vu_native_prelit_vs ${wNative} SPIR-V words "
                  "(vu_main_vs ${wMain}, vu_merge_main_vs ${wMerge}, vu_prelit_vs ${wPrelit}), ${bKept} draws kept on the reference path "

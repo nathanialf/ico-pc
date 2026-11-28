@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_native.h"
 #include "rd_vu_record.h"
 #include "attempt_ledger.h"
 #include "rd_device_rows.h" /* rd__device_value */
@@ -465,6 +466,7 @@ void rd__replay_dispatch(RhiCommandList cl, uint32_t points)
         return;
     }
     rhi_cmd_dispatch(cl, (points + 63u) / 64u, 1, 1);
+    rd__native_dispatch(points); /* the native draw's line counts the pre-pass's work */
     if (g_rdRec.classCompute) {
         ico_attempt_fire(ICO_ATT_VU_COMPUTE_CLASS, 1); /* the ledger's row (rd_vu_class.h) */
     }

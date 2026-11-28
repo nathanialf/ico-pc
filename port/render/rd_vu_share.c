@@ -67,6 +67,9 @@ void rd__vu_share_build(RdMeshRec *m)
         m->vertexCount >= ICO_VU_INDEX_KICK_LIMIT || !batchesInOrder(m)) {
         return;
     }
+    /* the native draw (rd_native.h) draws every mesh it takes from this
+       list: made where it saves nothing too */
+    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
     uint32_t *shared = malloc((size_t)m->indexCount * 4u);
     uint32_t *unique = calloc(m->batchCount, sizeof(uint32_t));
     uint32_t *canon = malloc((size_t)m->vertexCount * 4u);
@@ -107,20 +110,27 @@ void rd__vu_share_build(RdMeshRec *m)
             }
         }
         /* the hide and later marks of the batch's kicks, once (a triangle
-           the verdict may cull or whose depth the later bias moves) */
-        bool marked = false;
+           the verdict may cull or whose depth the later bias moves); under
+           the native draw a hidden triangle's three values made one (zero
+           area: drawn nowhere, as the hide mark's cull) */
+        bool marked = false, later = false;
         for (uint32_t i = i0; ok && m->kickMark && i < i1; i += 3u) {
             const uint32_t k = m->index[i] >> 2;
-            marked = marked || (k < m->markCount &&
-                                (m->kickMark[k] & (ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER)) != 0u);
+            const uint8_t mk = k < m->markCount ? m->kickMark[k] : 0u;
+            marked = marked || (mk & (ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER)) != 0u;
+            later = later || (mk & ICO_VU_MARK_LATER) != 0u;
+            if ((mk & ICO_VU_MARK_HIDE) != 0u && native) {
+                shared[i + 1u] = shared[i];
+                shared[i + 2u] = shared[i];
+            }
         }
-        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u);
+        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u) | (later ? RD_VU_SHARE_LATER : 0u);
         distinct += n;
     }
     s_markScans++;
     free(canon);
     free(kicked);
-    if (!ok || distinct >= m->indexCount) {
+    if (!ok || (distinct >= m->indexCount && !native)) {
         free(shared);
         free(unique);
         return;

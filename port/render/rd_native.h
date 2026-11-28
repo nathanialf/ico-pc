@@ -41,9 +41,16 @@
  *     then the rule draws every triangle exactly); else kept on the
  *     reference path, whose camera rule leaves out a dropped triangle facing
  *     away (an open mesh seen from behind near the eye, a cliff's inside);
- *   - the hide mark (the content table's triangles drawn nowhere) and the
- *     later mark (a coplanar overlap's depth bias): a range with either
- *     stays on the reference (the shared list's verdict per batch).
+ *   - the hide mark (the content table's triangles drawn nowhere): the
+ *     shared list, made under the env word for every mesh it can be,
+ *     gives a hidden triangle's corners one value (zero area), in batches
+ *     the record path never draws from it (rd_vu_share.h); the later mark
+ *     (a coplanar overlap's depth bias from the triangle's own slope): a
+ *     command with it stays on the reference, as a mesh with marks and no
+ *     shared list (a sheet of the content table) does;
+ *   - a command it takes is left out of the vertex pre-pass and its record
+ *     (rd_replay_vu.c vuPrepassRun; not one whose velocity the record
+ *     gives).
  * A draw also keeps the reference in a self-test's replay, the pipelines'
  * gathering, the loss bisect's window, the skin check, a fused pair's kick,
  * a probe, a pass whose pixel shader or destination read has no no-planes
@@ -120,7 +127,8 @@ bool rd_native_draw_on(void);
 /* why a draw of a prelit mesh command keeps the reference path */
 enum {
     RD_NATIVE_NO_REGION = 0, /* code 32 without the proof every vertex is inside */
-    RD_NATIVE_NO_MARKS,      /* a kick with the hide or later mark, or marks not known */
+    RD_NATIVE_NO_LATER,      /* a kick with the later mark (a coplanar overlap's depth bias) */
+    RD_NATIVE_NO_MARKS,      /* marks and no shared list (a sheet of the content table) */
     RD_NATIVE_NO_SELFTEST,   /* a start-up self-test's replay */
     RD_NATIVE_NO_GATHER,     /* the pipelines' gathering */
     RD_NATIVE_NO_WINDOW,     /* the loss bisect's window */
@@ -169,8 +177,8 @@ uint8_t rd__native_fs(uint8_t fs);
  *     its place: replay, pass, list, mesh, triangles);
  *   rd__native_drawn: one drawn natively, its triangles, index values,
  *     vertex invocations at most (values less the shared list's saving) and
- *     the uniform bytes it uploaded (its VuCB); joined: a code 36 batch
- *     drawn once where the reference draws it twice;
+ *     the uniform bytes it uploaded (its VuCB); joined: a code 36 command
+ *     drawn once (under =count: one of its kick draws, a batch);
  *   rd__native_counted: under =count, one the reference drew that the
  *     native path would have taken, the same and the reference's own
  *     vertex invocations at most;
@@ -190,13 +198,25 @@ void rd__native_refuse(int why);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
 void rd__native_list_made(uint64_t bytes);
+/* the vertex pre-pass's work (both runs, so the line shows what the native
+ * draw removes): rd__native_prepass a replay's recorded entries, their
+ * vertices and record bytes (the slots' planes); rd__native_prepass_left a
+ * command left out of it for the native draw, its vertices;
+ * rd__native_dispatch one record dispatch of its points (rd_vu_record.c
+ * rd__replay_dispatch) */
+void rd__native_prepass(uint32_t entries, uint64_t vertices, uint64_t bytes);
+void rd__native_prepass_left(uint32_t vertices);
+void rd__native_dispatch(uint32_t points);
 
 /* the run's line (rd_replay_tool --stats; no semicolons: the tests' scripts
  * read the line as a CMake string):
  *   native draw: on: D draws of prelit mesh commands over R replays from the
  *   meshes' own streams: T triangles submitted, V index values, I vertex
  *   invocations at most, 36 varying bytes a vertex (148 on the reference) |
- *   J code 36 batches drawn once (the reference's cut and kick draws) | 0
+ *   J code 36 commands drawn once (the reference's cut and kick draws of
+ *   every batch) | the pre-pass E entries, PV vertices, PB record bytes, PD
+ *   dispatches of PP points a replay, LC commands and LV vertices left out
+ *   for the native draw | 0
  *   stream or index bytes uploaded a picture (U bytes of VuCB), L shared
  *   lists made for it (B bytes once) | vu_native_prelit_vs W SPIR-V words
  *   (vu_main_vs M, vu_merge_main_vs G, vu_prelit_vs P) | K draws kept on the
@@ -207,7 +227,9 @@ void rd__native_list_made(uint64_t bytes);
  *   native draw: counted: D draws of prelit mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I
  *   vertex invocations at most, 148 varying bytes a vertex | J code 36
- *   batches the native path draws once | K draws the native path keeps
+ *   batches the native path draws once | the pre-pass E entries, PV
+ *   vertices, PB record bytes, PD dispatches of PP points a replay | K draws
+ *   the native path keeps
  *   (why N, ...)
  * (off: "native draw: off") */
 size_t rd_native_draw_stats_text(char *out, size_t cap);
