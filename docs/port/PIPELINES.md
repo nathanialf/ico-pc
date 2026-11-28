@@ -2761,7 +2761,8 @@ it in the marks form; then a depth probe over every case) replayed through the r
 (every native draw held) and through the native draw (drawn though a self-test runs; every other
 attempt held as in play's self-tests), SCENE read back after each and held to the gate below
 (`rd_native_gate`, the header's numbers); the native replay must draw a native draw a case and the
-reference replay none, and no pixel may show the later pair on top in one replay and the earlier
+reference replay none, SCENE holds the shown targets' rule (no wide pixel), and no pixel may show
+the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
@@ -2794,6 +2795,14 @@ difference (R, G, B, A); a pixel beyond the level bound is wide.
 | wide pixels | at most 10 a million of the picture, or 4 | measured none with the exact corners, one in a small shadow target with every corner's own position; single pixels where an alpha test flips on its edge |
 | wide block | none 2 x 2 | a wide run is at most one pixel across either way: no missing, added or moved piece, no seam wider than a pixel |
 | pixels differing at all | at most 500 a million | measured at most 2 pixels of an image (9 a million), about 50 times that |
+| wide pixels in a shown target (DISPLAY, the presented picture, and SCENE, its source) | none | measured with every prelit kind native on fx-mali-17008: DISPLAY 11 of 233,472 pixels and SCENE 10 of 466,944 differ, by 1 level at most |
+
+The wide allowance is the work targets' (the shadow counts, the aura, the work buffers): their
+differences reach the screen only through the shown targets, which hold no wide pixel. On
+fx-mali-17008 one texel of the shadow count in each of SHADOW0, SHADOW1 and SHADOW2 differs (by
+41, 13 and 1 levels, from one draw in the marks form), and DISPLAY shows it as at most a level.
+Each image's line of `png_dirs_diff.py --gate` names its class, and its last line gives each
+class's numbers apart.
 
 Above the numbers: no visible seam, no missing piece and no depth fighting. A difference the gate
 passes and the eye could still see is a reason to tighten it.

@@ -410,7 +410,8 @@ void rd__native_selftest(RdTargetRec *t)
                      (unsigned long long)natDraws, (unsigned)NS_CASES);
         } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
             snprintf(why, sizeof(why), "its pictures could not be compared");
-        } else if (order = orderDiffers(a, b, size), !gate.holds) {
+        } else if (order = orderDiffers(a, b, size), !gate.holdsShown) {
+            /* SCENE: the shown targets' rule */
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
             snprintf(why, sizeof(why), "the later triangles' order against their base differed");

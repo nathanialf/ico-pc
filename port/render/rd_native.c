@@ -210,8 +210,9 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
     free(cur);
     const bool wideOk = out->wide * 1000000u <= (uint64_t)RD_NATIVE_GATE_WIDE_PPM * out->pixels ||
                         out->wide <= RD_NATIVE_GATE_WIDE_MIN;
-    out->holds = wideOk && !out->block &&
-                 out->differ * 1000000u <= (uint64_t)RD_NATIVE_GATE_ANY_PPM * out->pixels;
+    const bool anyOk = out->differ * 1000000u <= (uint64_t)RD_NATIVE_GATE_ANY_PPM * out->pixels;
+    out->holds = wideOk && !out->block && anyOk;
+    out->holdsShown = out->wide <= RD_NATIVE_GATE_SHOWN_WIDE && anyOk;
     return true;
 }
 

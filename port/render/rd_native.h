@@ -116,7 +116,16 @@ struct RdVisBox;
  *     picture or RD_NATIVE_GATE_WIDE_MIN, whichever is more, and no 2 x 2
  *     block of them (none wider than one pixel either way: no missing or
  *     added piece, no seam);
- *   - pixels differing at all at most RD_NATIVE_GATE_ANY_PPM a million.
+ *   - pixels differing at all at most RD_NATIVE_GATE_ANY_PPM a million;
+ *   - the shown targets (DISPLAY, the presented picture, and SCENE, its
+ *     source) are held to the levels with at most RD_NATIVE_GATE_SHOWN_WIDE
+ *     wide pixels (none): the bounds above with the wide allowance are the
+ *     work targets' (the shadow counts, the aura, the work buffers), whose
+ *     differences reach the screen only through the shown ones.  Measured
+ *     with the marks form on fx-mali-17008: DISPLAY 11 of 233,472 pixels
+ *     and SCENE 10 of 466,944 differ, by 1 level at most; SHADOW0 one texel
+ *     of the shadow count by 41 levels, SHADOW1 one by 13, SHADOW2 one by
+ *     1 (draw 157, mesh m0165, the marks form).
  * Measured with the exact corners (code 34 and code 32 proved) on the five
  * Mali-G52 frames: the largest difference 1 level, no wide pixel, at most 2
  * pixels of an image (9 ppm); with every corner's own state (the triangle
@@ -126,6 +135,7 @@ struct RdVisBox;
 #define RD_NATIVE_GATE_WIDE_PPM 10u
 #define RD_NATIVE_GATE_WIDE_MIN 4u
 #define RD_NATIVE_GATE_ANY_PPM 500u
+#define RD_NATIVE_GATE_SHOWN_WIDE 0u
 
 /* The gate on two RGBA8 pictures of w x h texels (row stride bytes): the
  * pixels that differ, the largest channel difference, the wide pixels
@@ -135,7 +145,9 @@ struct RdVisBox;
 typedef struct RdNativeGate {
     uint64_t pixels, differ, wide;
     uint32_t largest;
-    bool block, holds;
+    /* holds: the work targets' rule; holdsShown: the shown targets' (at
+       most RD_NATIVE_GATE_SHOWN_WIDE wide pixels, the same share) */
+    bool block, holds, holdsShown;
 } RdNativeGate;
 
 bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t stride,
