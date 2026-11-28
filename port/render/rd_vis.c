@@ -947,6 +947,20 @@ bool rd__vis_mesh_gs_proof(uint32_t id, const RdMeshRec *m, const float (*mem)[4
     return e != NULL && e->boxOk && rd__vis_gs_proof(&mem[16], &e->box, scissor);
 }
 
+bool rd__vis_mesh_box(uint32_t id, const RdMeshRec *m, RdVisBox *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return false;
+    }
+    VisEntry *e = entryOf(id, m);
+    if (e == NULL || !e->boxOk) {
+        return false;
+    }
+    *out = e->box;
+    return true;
+}
+
 /* the per-batch boxes on a kept entry (made once a stream version); false
  * when the entry has none (no memory, a batch outside the stream) */
 static bool batchBoxes(VisEntry *e, const RdMeshRec *m)

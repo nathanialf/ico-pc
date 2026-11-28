@@ -2649,3 +2649,100 @@ the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds t
 hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
 `normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
 within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+### The native draw
+
+The native draw is the way a prelit mesh command can be drawn the way a native port draws world
+geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
+own clipping and interpolation, and no per-triangle work anywhere. It is behind the tests' env
+word `ICO_RD_NATIVE_DRAW=1` (no device draws through it yet), and unlike every other path here it
+is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
+
+**What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,
+ST, colour for the prelit program), its index list (`ICO_VU_INDEX(kick, corner)`), its shared
+vertices' list ([Shared vertices for clip mode none](#shared-vertices-for-clip-mode-none), made for
+codes 32 and 36 too under the env word) and its marks are made once and live in the device arena
+from the mesh's first upload. A picture changes only the command's VU memory (`VuCB`: the model to
+GS screen matrix at 16..19, the clip matrix at 20..23, the UV offset), the draw's state and its
+place in the lists.
+
+**The vertex shader** (`port/shaders/vu_native.hlsl` `vu_native_prelit_vs`, `RD_VS_VU_NATIVE`, for
+codes 32, 34 and 36 alike) reads the vertex the index value names (vertex `kick - 2 + corner`, for
+the list and the shared list alike), runs the program's own vertex statements (`vu_prelit.hlsl`
+`vu_prelit_vertex`: `M * pos`, the divide, ftoi4, the colour and ST) and outputs the position the
+reference gives that vertex as a corner of a triangle the GPU clips (`vu_corner_cut_position`): its
+GS position (the 12.4 X and Y, `gs_depth` of the ftoi4 Z) where it has one, else the homogeneous
+form (`vu_homogeneous_position`, the GS Z linear in clip space), which the GPU clips against the
+view volume and the target. Its outputs are the no-planes pixel shaders' input (`VuPSIn` under
+`ICO_VU_NO_PLANES`: colour, STQ and the chain plane's distance, 36 bytes a vertex against
+`VuVSOut`'s 148), and the draw's passes take `vu_np_ps` and `vu_texa_np_ps` (and their `_nodual`
+and `_dstatt` twins) in place of `vu_ps` and `vu_texa_ps`; the discard-free twins' and the fast
+build's bits are taken off the key (both read the planes). Everything else of the draw is the
+reference's: the planned passes, blend and tests, `DrawCB`, textures, the pass and the place in the
+list. It is drawn alone, not in the merge's run.
+
+**The console's per-triangle rules are not reproduced**: they imitate what the console's
+rasteriser did with triangles crossing its window, which the GPU clips exactly.
+- Code 36's cut and kick: the reference draws the triangles the VU cuts first, under the fans'
+  PRIM (ABE on), then the kicked ones; the native draw draws the batch once, in strip order, under
+  its own state. Visible only where the material does not blend and a cut triangle's alpha is below
+  128: the reference blended those pixels by As (by 1/128 at the prelit colour's 127: a level), the
+  native draw writes them.
+- Code 36's reject (all three corners past one of its clip planes) and its guard band: drawn and
+  clipped by the GPU.
+- Code 34's 16-bit wrap: not reproduced (the packet's box is inside the clip window).
+
+**The decisions that change what is seen stay, per command on the CPU** (`port/render/rd_native.c`
+`rd__native_command`, once a command in `rd_replay_vu.c` `doVuDraw`), never per triangle in the
+shader:
+- code 32 is taken where the CPU proved every vertex of the mesh inside the region window under
+  the command's matrix (`rd__native_region_proof`: the culler's kept box of the stream, its eight
+  corners through the matrix in double, each bound held clear by the float tolerance of the
+  shader's `h` and a quarter GS pixel for the divide's rounding; then the rule draws every
+  triangle exactly), else kept on the reference, whose camera rule leaves out a dropped triangle
+  facing away (an open mesh seen from behind near the eye);
+- a command with a kick carrying the hide mark (the content table's triangles drawn nowhere) or
+  the later mark (a coplanar overlap's depth bias) is kept (the shared list's verdict per batch).
+A draw also keeps the reference in a self-test's replay, the pipelines' gathering, the loss
+bisect's window, the skin check, a fused pair's kick, a probe, a pass whose pixel shader or
+destination read has no no-planes build, or one whose pipeline was not made; each is counted by
+why.
+
+**Depth.** A corner with a GS position takes the reference's bits. One without takes the
+homogeneous form the reference gives the same corner of a clipped triangle, and the GPU
+interpolates both and makes the clip planes' new corners, as it does for the reference's clipped
+triangles: the depth of every pixel the reference draws is the reference's, so the native draw
+orders against every other draw of the frame (the effects, the sprites, the shadow volumes, the
+fog's depth read, a coplanar pass of another program) as the reference does. The one exception: a
+corner inside the region window without a GS position (its Z saturated within about 8 units of the
+eye, or past GS Z 0) of a triangle the reference draws exactly takes the homogeneous form here.
+
+**What it gives up besides.** The attribute planes made the colour and STQ inside a triangle the
+same numbers at every frame width; the GPU's interpolation gives them to a few ulp, so a colour
+level or a texel's filter weight can round the other way, and an alpha test whose alpha sits on
+its reference can flip.
+
+**The counts.** The replay tool's `--stats` line (`native draw: on: ...` or `native draw:
+counted: ...`): the draws, triangles, index values and vertex invocations at most, the varying
+bytes a vertex, the code 36 batches drawn once, the uniform bytes a picture and the stream and
+index bytes (none), the shared lists made for it, the vertex shader's SPIR-V words against
+`vu_main_vs`'s, `vu_merge_main_vs`'s and `vu_prelit_vs`'s, the draws kept by why, the render
+thread's time in its decisions a replay and a draw, and apart from it the time in its pipeline
+lookups (a first use makes the pipeline).
+
+#### The native draw's gate
+
+The pictures of a frame drawn with the native draw against the reference's, target by target
+(`port/render/rd_native.h` `RD_NATIVE_GATE_*`; `tools/png_dirs_diff.py --gate`; the test
+`rd_native_ab` reads the numbers from the header). A pixel's difference is its largest channel
+difference (R, G, B, A); a pixel beyond the level bound is wide.
+
+| bound | value | why |
+| --- | --- | --- |
+| levels a pixel may differ by | 2 | measured 1 with the exact corners on the five Mali-G52 frames; a level of margin for the texture function's modulate and the blend |
+| wide pixels | at most 10 a million of the picture, or 4 | measured none with the exact corners, one in a small shadow target with every corner's own position; single pixels where an alpha test flips on its edge |
+| wide block | none 2 x 2 | a wide run is at most one pixel across either way: no missing, added or moved piece, no seam wider than a pixel |
+| pixels differing at all | at most 500 a million | measured at most 2 pixels of an image (9 a million), about 50 times that |
+
+Above the numbers: no visible seam, no missing piece and no depth fighting. A difference the gate
+passes and the eye could still see is a reason to tighten it.

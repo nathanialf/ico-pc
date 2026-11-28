@@ -1,0 +1,347 @@
+/* rd_native.c: the native draw of the prelit meshes: the env word, a
+ * command's verdict, the region proof, the pixel shaders' no-planes builds,
+ * the counts and their line (rd_native.h says what and why; the draw itself
+ * is rd_replay_vu.c vuDraw's, the shader port/shaders/vu_native.hlsl). */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_internal.h"
+#include "rd_mesh.h"
+#include "rd_native.h"
+#include "rd_vis.h"
+#include "rd_vu_share.h"
+#include "shader_consts.h"
+#include "shaders_gen.h"
+
+static struct {
+    int mode; /* -1: not read */
+    uint32_t max;
+    bool maxSet;
+    uint32_t taken;
+    /* the run's counts */
+    uint64_t draws, tris, values, invocations, joined, uniformBytes;
+    uint64_t refused[RD_NATIVE_NO_N];
+    uint64_t lists, listBytes;
+    uint32_t replays, lastReplay;
+    bool anyReplay;
+    double cpuMs, pipeMs;
+} s_nd = {.mode = -1};
+
+int rd_native_draw_mode(void)
+{
+    if (s_nd.mode < 0) {
+        const char *e = getenv("ICO_RD_NATIVE_DRAW");
+        s_nd.mode = e == NULL                 ? RD_NATIVE_DRAW_OFF
+                    : strcmp(e, "1") == 0     ? RD_NATIVE_DRAW_ON
+                    : strcmp(e, "count") == 0 ? RD_NATIVE_DRAW_COUNT
+                                              : RD_NATIVE_DRAW_OFF;
+        const char *m = getenv("ICO_RD_NATIVE_DRAW_MAX");
+        if (m != NULL && m[0] != '\0') {
+            s_nd.max = (uint32_t)strtoul(m, NULL, 10);
+            s_nd.maxSet = true;
+        }
+        if (s_nd.mode != RD_NATIVE_DRAW_OFF) {
+            rd__log("native draw: %s (ICO_RD_NATIVE_DRAW=%s, the tests): every prelit mesh draw "
+                    "of code 34, and of code 32 proved inside the region window, %s",
+                    s_nd.mode == RD_NATIVE_DRAW_ON ? "on" : "counted", e,
+                    s_nd.mode == RD_NATIVE_DRAW_ON
+                        ? "drawn from the mesh's own stream through vu_native_prelit_vs and the "
+                          "pixel shaders' no-planes builds"
+                        : "counted, drawn through the reference path");
+        }
+    }
+    return s_nd.mode;
+}
+
+bool rd_native_draw_on(void)
+{
+    return rd_native_draw_mode() == RD_NATIVE_DRAW_ON;
+}
+
+const char *rd__native_refusal_name(int why)
+{
+    static const char *const names[RD_NATIVE_NO_N] = {"region", "marks", "selftest", "gather",
+                                                      "window", "skin",  "fused",    "probe",
+                                                      "pass",   "pipe",  "max"};
+    return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
+}
+
+/* ------------------------------------------------------- the region proof */
+
+static bool finite4(const float v[4])
+{
+    return isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]) && isfinite(v[3]);
+}
+
+static double absMax(float a, float b)
+{
+    const double x = fabs((double)a), y = fabs((double)b);
+    return x > y ? x : y;
+}
+
+/* the region window (vu_common.hlsli VU_HI4094): X and Y below 4094, w
+ * below 16777214; X and Y held a quarter GS pixel inside it, past any
+ * rounding of the divide (Vulkan's 2.5 ulp on 1 / w and the product's
+ * half: under 2^-21 of 4094, a five-hundredth of a GS pixel) */
+#define RD_NATIVE_HI_XY 4094.0
+#define RD_NATIVE_HI_W 16777214.0
+#define RD_NATIVE_XY_MARGIN 0.25
+
+bool rd__native_region_proof(const float (*m)[4], const RdVisBox *b)
+{
+    if (m == NULL || b == NULL || b->n == 0) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (!finite4(m[i])) {
+            return false;
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        if (!isfinite(b->lo[c]) || !isfinite(b->hi[c]) || b->lo[c] > b->hi[c]) {
+            return false;
+        }
+    }
+    const double ax = absMax(b->lo[0], b->hi[0]), ay = absMax(b->lo[1], b->hi[1]);
+    const double az = absMax(b->lo[2], b->hi[2]);
+    /* each lane's tolerance: the shader's float h (vu_mat: four products
+       and three sums, each rounded) against the exact one, RD_VIS_TOL of
+       the sum of the absolute products, as the culler's proofs */
+    double tol[4];
+    for (int c = 0; c < 4; c++) {
+        tol[c] = RD_VIS_TOL * (fabs((double)m[0][c]) * ax + fabs((double)m[1][c]) * ay +
+                               fabs((double)m[2][c]) * az + fabs((double)m[3][c]));
+    }
+    const double hx = RD_NATIVE_HI_XY - RD_NATIVE_XY_MARGIN;
+    /* the linear functions whose signs the test needs, over the corners:
+       w, X w (> 0 for X > 0), Y w, hx w - X w, hx w - Y w (> 0 for X, Y
+       below the window's bound), and RD_NATIVE_HI_W - w */
+    double minW = 0.0, maxW = 0.0, minX = 0.0, minY = 0.0, minHx = 0.0, minHy = 0.0;
+    for (int k = 0; k < 8; k++) {
+        const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
+        const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
+        const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
+        double h[4];
+        for (int c = 0; c < 4; c++) {
+            h[c] =
+                (double)m[0][c] * x + (double)m[1][c] * y + (double)m[2][c] * z + (double)m[3][c];
+        }
+        if (!isfinite(h[0]) || !isfinite(h[1]) || !isfinite(h[3])) {
+            return false;
+        }
+        const double ex = hx * h[3] - h[0], ey = hx * h[3] - h[1];
+        minW = k == 0 || h[3] < minW ? h[3] : minW;
+        maxW = k == 0 || h[3] > maxW ? h[3] : maxW;
+        minX = k == 0 || h[0] < minX ? h[0] : minX;
+        minY = k == 0 || h[1] < minY ? h[1] : minY;
+        minHx = k == 0 || ex < minHx ? ex : minHx;
+        minHy = k == 0 || ey < minHy ? ey : minHy;
+    }
+    /* w above 0 by twice its tolerance (the float w and 1 / w positive),
+       below the bound by its tolerance; X and Y above 0 by theirs (a
+       positive float h.x times a positive q is positive); below the bound
+       by theirs and the bound's share of w's */
+    return minW > 2.0 * tol[3] && maxW + tol[3] < RD_NATIVE_HI_W && minX > tol[0] &&
+           minY > tol[1] && minHx > tol[0] + hx * tol[3] && minHy > tol[1] + hx * tol[3];
+}
+
+/* ------------------------------------------------------ a command's verdict */
+
+/* code 32's proof (code 34 needs none): the culler's kept box of the stream
+   (made once a stream version) through the command's matrix, eight corners */
+static bool regionOk(uint32_t id, const RdMeshRec *m, const float (*mem)[4], uint32_t clip)
+{
+    if (clip != RD_VU_CLIP_REGION) {
+        return true;
+    }
+    RdVisBox box;
+    return rd__vis_mesh_box(id, m, &box) && rd__native_region_proof(&mem[16], &box);
+}
+
+int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], uint32_t drawFlags,
+                       uint32_t clip, uint32_t chain, uint32_t first, uint32_t last,
+                       uint32_t firstIndex, uint32_t end, bool *shared, uint32_t *saved)
+{
+    (void)drawFlags;
+    (void)chain; /* the chain plane's distance is the vertex's own */
+    *shared = false;
+    *saved = 0;
+    if (m == NULL || mem == NULL) {
+        return RD_NATIVE_NO_MARKS;
+    }
+    /* the hide and later marks, decided per batch at the shared list's
+       build (rd_vu_share.h); a mesh without marks needs none */
+    const bool batches = m->batches != NULL && first < last && last <= m->batchCount &&
+                         m->batches[first].firstIndex == firstIndex &&
+                         m->batches[last - 1u].firstIndex + m->batches[last - 1u].indexCount == end;
+    if (m->indexShared != NULL && m->shareUnique != NULL && batches) {
+        uint32_t distinct = 0;
+        for (uint32_t b = first; b < last; b++) {
+            if ((m->shareUnique[b] & RD_VU_SHARE_MARKED) != 0u) {
+                return RD_NATIVE_NO_MARKS;
+            }
+            distinct += m->shareUnique[b];
+        }
+        if (!regionOk(id, m, mem, clip)) {
+            return RD_NATIVE_NO_REGION;
+        }
+        const uint32_t count = end - firstIndex;
+        *shared = true;
+        *saved = count > distinct ? count - distinct : 0u;
+        return -1;
+    }
+    if (m->kickMark != NULL) {
+        return RD_NATIVE_NO_MARKS;
+    }
+    return regionOk(id, m, mem, clip) ? -1 : RD_NATIVE_NO_REGION;
+}
+
+uint8_t rd__native_fs(uint8_t fs)
+{
+    switch (fs) {
+    case RD_FS_VU:
+    case RD_FS_VU_NP:
+        return RD_FS_VU_NP;
+    case RD_FS_VU_TEXA:
+    case RD_FS_VU_TEXA_NP:
+        return RD_FS_VU_TEXA_NP;
+    default:
+        return RD_NATIVE_FS_NONE;
+    }
+}
+
+/* ------------------------------------------------------------ the counts */
+
+static void replaySeen(void)
+{
+    if (!s_nd.anyReplay || s_nd.lastReplay != g_rd.replayCounter) {
+        s_nd.anyReplay = true;
+        s_nd.lastReplay = g_rd.replayCounter;
+        s_nd.replays++;
+    }
+}
+
+bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris)
+{
+    const uint32_t n = s_nd.taken++;
+    if (s_nd.maxSet && n >= s_nd.max) {
+        s_nd.refused[RD_NATIVE_NO_MAX]++;
+        return false;
+    }
+    if (s_nd.maxSet && n + 1u == s_nd.max) {
+        rd__log("native draw: draw %u (the last ICO_RD_NATIVE_DRAW_MAX takes): replay %u, pass "
+                "%u, list %d, mesh %s, %u triangles",
+                n, g_rd.replayCounter, pass, list, mesh != NULL && mesh[0] ? mesh : "?", tris);
+    }
+    return true;
+}
+
+void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invocations,
+                      uint32_t uniformBytes)
+{
+    replaySeen();
+    s_nd.draws++;
+    s_nd.tris += tris;
+    s_nd.values += values;
+    s_nd.invocations += invocations;
+    s_nd.joined += joined ? 1u : 0u;
+    s_nd.uniformBytes += uniformBytes;
+}
+
+void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations)
+{
+    rd__native_drawn(joined, tris, values, invocations, 0u);
+}
+
+void rd__native_refuse(int why)
+{
+    s_nd.refused[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
+}
+
+void rd__native_cpu(double ms)
+{
+    s_nd.cpuMs += ms;
+}
+
+void rd__native_pipe_ms(double ms)
+{
+    s_nd.pipeMs += ms;
+}
+
+void rd__native_list_made(uint64_t bytes)
+{
+    s_nd.lists++;
+    s_nd.listBytes += bytes;
+}
+
+static uint32_t words(const char *name)
+{
+    const IcoShaderBlob *b = ico_find_shader(name);
+    return b != NULL ? (uint32_t)(b->spirv_len / 4u) : 0u;
+}
+
+static void listed(char *out, size_t cap, const uint64_t *v, int n, const char *(*name)(int),
+                   uint64_t *sum)
+{
+    size_t k = 0;
+    *sum = 0;
+    out[0] = '\0';
+    for (int i = 0; i < n; i++) {
+        if (v[i] == 0u) {
+            continue;
+        }
+        *sum += v[i];
+        const int w = snprintf(out + k, k < cap ? cap - k : 0, "%s%s %llu", k ? ", " : "", name(i),
+                               (unsigned long long)v[i]);
+        k += w > 0 ? (size_t)w : 0u;
+    }
+}
+
+size_t rd_native_draw_stats_text(char *out, size_t cap)
+{
+    const int mode = rd_native_draw_mode();
+    if (mode == RD_NATIVE_DRAW_OFF) {
+        const int w = snprintf(out, cap, "native draw: off");
+        return w > 0 ? (size_t)w : 0u;
+    }
+    char why[512];
+    uint64_t kept;
+    listed(why, sizeof(why), s_nd.refused, RD_NATIVE_NO_N, rd__native_refusal_name, &kept);
+    const uint32_t r = s_nd.replays ? s_nd.replays : 1u;
+    const unsigned long long asked = s_nd.draws + kept;
+    int w;
+    if (mode == RD_NATIVE_DRAW_COUNT) {
+        w = snprintf(out, cap,
+                     "native draw: counted: %llu draws of prelit mesh commands over %u replays "
+                     "through the reference path: %llu triangles submitted, %llu index values, "
+                     "%llu vertex invocations at most, 148 varying bytes a vertex | %llu code 36 "
+                     "batches the native path draws once | %llu draws the native path keeps (%s)",
+                     (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
+                     (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
+                     (unsigned long long)s_nd.joined, (unsigned long long)kept,
+                     kept ? why : "none");
+    } else {
+        w = snprintf(
+            out, cap,
+            "native draw: on: %llu draws of prelit mesh commands over %u replays from the "
+            "meshes' own streams: %llu triangles submitted, %llu index values, %llu vertex "
+            "invocations at most, 36 varying bytes a vertex (148 on the reference) | %llu code "
+            "36 batches drawn once (the reference's cut and kick draws) | 0 stream or index "
+            "bytes uploaded a picture (%llu bytes of VuCB), %llu shared lists made for it (%llu "
+            "bytes once) | vu_native_prelit_vs %u SPIR-V words (vu_main_vs %u, vu_merge_main_vs "
+            "%u, vu_prelit_vs %u) | %llu draws kept on the reference path (%s) | the decisions "
+            "%.3f ms of the render thread a replay, %.0f ns a draw | its pipeline lookups %.3f "
+            "ms a replay (first uses make them)",
+            (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
+            (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
+            (unsigned long long)s_nd.joined, (unsigned long long)(s_nd.uniformBytes / r),
+            (unsigned long long)s_nd.lists, (unsigned long long)s_nd.listBytes,
+            words("vu_native_prelit_vs"), words("vu_main_vs"), words("vu_merge_main_vs"),
+            words("vu_prelit_vs"), (unsigned long long)kept, kept ? why : "none",
+            s_nd.cpuMs / (double)r, asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0,
+            s_nd.pipeMs / (double)r);
+    }
+    return w > 0 ? (size_t)w : 0u;
+}

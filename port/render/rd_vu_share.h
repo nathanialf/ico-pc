@@ -46,7 +46,13 @@
  * every present) never get one.
  *
  * The tests' switch ICO_RD_VU_SHARE=0 (docs/port/TESTING.md; no setting):
- * every draw keeps the original list. */
+ * every draw keeps the original list.
+ *
+ * Under the tests' native draw (rd_native.h, ICO_RD_NATIVE_DRAW) a prelit
+ * mesh of code 32 or 36 is a candidate too (rd__vu_share_candidate): the native
+ * draw's vertex shader reads each value's vertex alone, so it takes the
+ * shared list for its draws; the record path keeps the list for them
+ * (RD_VU_SHARE_CLIP). */
 #ifndef RD_VU_SHARE_H
 #define RD_VU_SHARE_H
 

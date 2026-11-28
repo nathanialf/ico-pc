@@ -1,0 +1,225 @@
+# rd_native_ab: the native draw (port/render/rd_native.h: a prelit mesh
+# command's draws from the mesh's own stream and list through
+# vu_native_prelit_vs and the pixel shaders' no-planes builds,
+# ICO_RD_NATIVE_DRAW=1) against the reference path's draw of the same frame
+# (ICO_RD_NATIVE_DRAW=count: every draw as it is, the same draws counted),
+# every target held to the native draw's "looks the same" gate
+# (rd_native.h RD_NATIVE_GATE_*, read from the header: tools/png_dirs_diff.py
+# --gate), over issue 179's Mali-G52 frames and the plain path's other
+# fixtures (lists/native_draw.txt) under the Arm fakes, the record by compute
+# dispatches, the volumes' stencil-only entry, at 21:9 (or the aspect a line
+# names after the fixture).  For each fixture, rd_replay_tool --pass-dump
+# --stats twice:
+#   - both runs exit 0; the =1 run's line "native draw: on: N draws ..."
+#     shows the fixture's declared native_draws (the path ran);
+#   - every target within the gate: per image the pixels that differ, the
+#     largest channel difference, the wide pixels (beyond the gate's levels)
+#     and whether any 2 x 2 block of them is wide;
+#   - printed for both paths: the GPU draws and passes (the stats line); the
+#     draws, triangles submitted, index values and vertex invocations at most
+#     of the draws the native path takes, the varying bytes a vertex; for the
+#     native run its uniform bytes a picture, the shared lists made for it,
+#     the vertex shader's SPIR-V words against the reference's, the draws it
+#     kept on the reference path by why, and the render thread's time in its
+#     decisions a replay.
+# When a fixture fails the gate, the first native draw that makes it fail is
+# found by bisection over ICO_RD_NATIVE_DRAW_MAX (the first N such draws
+# native, the rest the reference) and its place printed (the tool's "native
+# draw: draw N" line), with the gate's lines at it.  No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<lists/native_draw.txt>
+# -DHEADER=<rd_native.h> -DPYTHON=<python3> -DDIFF=<tools/png_dirs_diff.py>
+# -DOUT=<a folder the test may write>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
+rd_fixture_list("${LIST}" names)
+# the gate's numbers, from the header the device's check will read too
+file(STRINGS "${HEADER}" gateLines REGEX "^#define RD_NATIVE_GATE_[A-Z_]+ [0-9]+u$")
+set(gate "")
+foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM)
+  set(v "")
+  foreach(line IN LISTS gateLines)
+    if(line MATCHES "^#define RD_NATIVE_GATE_${word} ([0-9]+)u$")
+      set(v "${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  if(v STREQUAL "")
+    message(FATAL_ERROR "rd_native_ab: ${HEADER} has no RD_NATIVE_GATE_${word}")
+  endif()
+  list(APPEND gate "${v}")
+endforeach()
+set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
+        ICO_RD_VOLUME_FS=1)
+set(onRe "native draw: on: ([0-9]+) draws of prelit mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
+set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 batches drawn once")
+set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared lists made for it \\(([0-9]+) bytes once\\) \\| vu_native_prelit_vs ([0-9]+) SPIR-V words \\(vu_main_vs ([0-9]+), vu_merge_main_vs ([0-9]+), vu_prelit_vs ([0-9]+)\\)")
+# (a CMake match keeps nine groups; the line has no semicolon, which the
+# run's text would turn into a comma)
+set(keptRe "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(([^)]*)\\) \\| the decisions ([0-9.]+) ms of the render thread a replay, ([0-9]+) ns a draw \\| its pipeline lookups ([0-9.]+) ms")
+set(countRe "native draw: counted: ([0-9]+) draws of prelit mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| ([0-9]+) code 36 batches the native path draws once")
+set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
+set(failures 0)
+set(index 0)
+set(total 0)
+
+# one run: the tool under the env words, the targets into dir; its exit,
+# stdout and stderr in rc, all
+macro(native_run words dir)
+  file(REMOVE_RECURSE "${dir}")
+  file(MAKE_DIRECTORY "${dir}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${words} "${TOOL}" "${dump}" -
+                          --pass-dump "${dir}" --stats ${view}
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
+  string(REPLACE ";" "," all "${o}\n${e}")
+endmacro()
+
+foreach(name IN LISTS names)
+  rd_fixture_list_props(${name})
+  rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+  math(EXPR index "${index} + 1")
+  set(view --aspect 21:9)
+  if(RDFX_FIELDS_${name} MATCHES "^([0-9.]+(:[0-9]+)?)([ \t]|$)")
+    set(view --aspect ${CMAKE_MATCH_1})
+  endif()
+  set(dirA "${OUT}/${index}-${name}-reference")
+  set(dirB "${OUT}/${index}-${name}-native")
+  native_run(ICO_RD_NATIVE_DRAW=count "${dirA}")
+  if(rc EQUAL 77)
+    message(STATUS "SKIP: no device: ${e}")
+    return()
+  endif()
+  set(allA "${all}")
+  set(rcA ${rc})
+  file(WRITE "${OUT}/${index}-${name}-reference.log" "${o}\n${e}")
+  native_run(ICO_RD_NATIVE_DRAW=1 "${dirB}")
+  set(allB "${all}")
+  set(rcB ${rc})
+  file(WRITE "${OUT}/${index}-${name}-native.log" "${o}\n${e}")
+  if(NOT rcA EQUAL 0 OR NOT rcB EQUAL 0)
+    message(SEND_ERROR "rd_native_ab: ${name}: the tool exited ${rcA} (reference) and ${rcB} (native): ${OUT}/${index}-${name}-*.log")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  if(NOT allA MATCHES "${countRe}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the reference run has no counted line")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(aDraws "${CMAKE_MATCH_1}")
+  set(aTris "${CMAKE_MATCH_2}")
+  set(aValues "${CMAKE_MATCH_3}")
+  set(aInv "${CMAKE_MATCH_4}")
+  set(aBytes "${CMAKE_MATCH_5}")
+  if(NOT allB MATCHES "${onRe}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run has no line of the native draw")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bDraws "${CMAKE_MATCH_1}")
+  set(bReplays "${CMAKE_MATCH_2}")
+  set(bTris "${CMAKE_MATCH_3}")
+  set(bValues "${CMAKE_MATCH_4}")
+  set(bInv "${CMAKE_MATCH_5}")
+  set(bBytes "${CMAKE_MATCH_6}")
+  set(bJoined "?")
+  if(allB MATCHES "${joinRe}")
+    set(bJoined "${CMAKE_MATCH_1}")
+  endif()
+  if(NOT allB MATCHES "${onRe2}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no upload or shader part")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bUniform "${CMAKE_MATCH_1}")
+  set(bLists "${CMAKE_MATCH_2}")
+  set(bListBytes "${CMAKE_MATCH_3}")
+  set(wNative "${CMAKE_MATCH_4}")
+  set(wMain "${CMAKE_MATCH_5}")
+  set(wMerge "${CMAKE_MATCH_6}")
+  set(wPrelit "${CMAKE_MATCH_7}")
+  if(NOT allB MATCHES "${keptRe}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no kept or CPU part")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bKept "${CMAKE_MATCH_1}")
+  set(bWhy "${CMAKE_MATCH_2}")
+  set(bCpu "${CMAKE_MATCH_3}")
+  set(bNs "${CMAKE_MATCH_4}")
+  set(bPipe "${CMAKE_MATCH_5}")
+  # the same draws asked of both paths: the native path takes what the
+  # reference counted, less a draw whose pipeline it could not make (which
+  # =count does not ask for: "pipe" among the kept)
+  if(bDraws GREATER aDraws OR (NOT bDraws EQUAL aDraws AND NOT bWhy MATCHES "pipe"))
+    message(SEND_ERROR "rd_native_ab: ${name}: the native path took ${bDraws} draws (${bTris} triangles, ${bValues} values) where the reference counted ${aDraws} (${aTris}, ${aValues})")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  set(gpuA "?")
+  set(gpuB "?")
+  if(allA MATCHES "${drawsRe}")
+    set(gpuA "${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} passes")
+  endif()
+  if(allB MATCHES "${drawsRe}")
+    set(gpuB "${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} passes")
+  endif()
+  rd_fixture_require(${name} "${allB}" native_draws)
+  math(EXPR total "${total} + ${bDraws}")
+  execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}" "${dirB}"
+                  RESULT_VARIABLE held OUTPUT_VARIABLE diff ERROR_VARIABLE derr)
+  string(REGEX MATCH "png_dirs_diff: gate [^\n]*" diffLine "${diff}")
+  message(STATUS "rd_native_ab: ${name} (${view}): reference: ${gpuA} on the GPU; "
+                 "${aDraws} prelit draws the native path takes, ${aTris} triangles submitted, "
+                 "${aValues} index values, ${aInv} vertex invocations at most, ${aBytes} varying "
+                 "bytes a vertex | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
+                 "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
+                 "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
+                 "drawn once, ${bUniform} bytes of VuCB "
+                 "a picture and no stream or index bytes, ${bLists} shared lists made for it "
+                 "(${bListBytes} bytes once), vu_native_prelit_vs ${wNative} SPIR-V words "
+                 "(vu_main_vs ${wMain}, vu_merge_main_vs ${wMerge}, vu_prelit_vs ${wPrelit}), ${bKept} draws kept on the reference path "
+                 "(${bWhy}), ${bCpu} ms of the render thread a replay in its decisions (${bNs} ns "
+                 "a draw), ${bPipe} ms a replay in its pipeline lookups | ${diffLine}\n${diff}")
+  if(held EQUAL 0)
+    file(REMOVE_RECURSE "${dirA}" "${dirB}")
+    continue()
+  endif()
+  message(SEND_ERROR "rd_native_ab: ${name}: the pictures fail the gate (${gate}):\n${diff}${derr}")
+  math(EXPR failures "${failures} + 1")
+  # the first native draw that makes the gate fail: N in (lo, hi], the
+  # first N draws native
+  set(lo 0)
+  set(hi ${bDraws})
+  while(1)
+    math(EXPR span "${hi} - ${lo}")
+    if(span LESS_EQUAL 1)
+      break()
+    endif()
+    math(EXPR mid "(${lo} + ${hi}) / 2")
+    native_run("ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_DRAW_MAX=${mid}" "${OUT}/${index}-${name}-bisect")
+    execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}"
+                            "${OUT}/${index}-${name}-bisect"
+                    RESULT_VARIABLE s OUTPUT_QUIET ERROR_QUIET)
+    if(s EQUAL 0)
+      set(lo ${mid})
+    else()
+      set(hi ${mid})
+    endif()
+  endwhile()
+  native_run("ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_DRAW_MAX=${hi}" "${OUT}/${index}-${name}-first")
+  string(REGEX MATCH "native draw: draw [0-9]+ [^\n]*" place "${all}")
+  execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}"
+                          "${OUT}/${index}-${name}-first"
+                  OUTPUT_VARIABLE firstDiff ERROR_QUIET)
+  message(STATUS "rd_native_ab: ${name}: the first native draw that fails the gate is number "
+                 "${hi} of ${bDraws}: ${place}\n${firstDiff}")
+endforeach()
+if(total EQUAL 0)
+  message(SEND_ERROR "rd_native_ab: no draw was drawn by the native path over the list")
+  math(EXPR failures "${failures} + 1")
+endif()
+math(EXPR failures "${failures} + ${RDFX_FAILURES}")
+if(failures GREATER 0)
+  message(FATAL_ERROR "rd_native_ab: ${failures} failures")
+endif()
+message(STATUS "rd_native_ab: ${total} prelit draws drawn by the native path, every picture within the gate (${gate})")

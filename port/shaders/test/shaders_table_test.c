@@ -248,6 +248,10 @@ static const char *const expectedVelocity[] = {"vu_velocity_main_vs", "velocity_
    makes it only under the tests' ICO_RD_PLAIN_DRAW=1) */
 static const char *const expectedPlainDraw[] = {"plain_corner_vs"};
 
+/* the native draw's vertex shader (vu_native.hlsl; port/render/rd_native.c
+   makes it only under the tests' ICO_RD_NATIVE_DRAW=1) */
+static const char *const expectedNativeDraw[] = {"vu_native_prelit_vs"};
+
 /* the anti-aliasing's (rd_present.c, rd_replay.c's MSAA epoch) */
 static const char *const expectedAa[] = {"aa_reduce_ps", "depth_resolve_ps", "depth_upsample_ps",
                                          "msaa_resolve_ps"};
@@ -623,6 +627,13 @@ int main(void)
             failures++;
         }
     }
+    for (size_t i = 0; i < sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]); i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedNativeDraw[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_VERTEX) {
+            printf("FAIL %s: not in the table as a vertex shader\n", expectedNativeDraw[i]);
+            failures++;
+        }
+    }
     for (size_t i = 0; i < sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]); i++) {
         const IcoShaderBlob *b = ico_find_shader(expectedShadowFine[i]);
         if (!b || b->stage != ICO_SHADER_STAGE_FRAGMENT) {
@@ -766,7 +777,8 @@ int main(void)
                         nPrepass + nBatch + nMerge + nSmooth + nCrack + nShadowLoad + nAuraBox +
                         nBaked + nTone + nFsr1 + nVelocity + nPlainDraw + nStore + nCompute +
                         nZero + nPresentScene + nShadowTile +
-                        sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]);
+                        sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]) +
+                        sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]);
     if (g_icoShaderCount != nAll) {
         printf("FAIL table has %u entries, expected %zu\n", g_icoShaderCount, nAll);
         failures++;

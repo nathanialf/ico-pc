@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_native.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
 
@@ -130,8 +131,12 @@ void rd__vu_share_build(RdMeshRec *m)
 
 bool rd__vu_share_candidate(const RdCmd *c, const RdVuPayload *p)
 {
+    /* codes 32 and 36 too under the tests' native draw (rd_native.h: its
+       draws take the shared list; the record path keeps the list for them,
+       rd__vu_share_draw's RD_VU_SHARE_CLIP) */
     return c != NULL && p != NULL && c->type == RDC_MESH && p->prog == RD_PROG_PRELIT &&
-           p->clip == RD_VU_CLIP_NONE && c->b[5] == 0;
+           (p->clip == RD_VU_CLIP_NONE || rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) &&
+           c->b[5] == 0;
 }
 
 /* whether rd__vu_share_consider makes m's list for c now */
@@ -147,6 +152,9 @@ void rd__vu_share_consider(RdMeshRec *m, const RdCmd *c, const RdVuPayload *p)
     }
     m->shareTried = 1;
     rd__vu_share_build(m);
+    if (m->indexShared && p->clip != RD_VU_CLIP_NONE) {
+        rd__native_list_made((uint64_t)m->indexCount * 4u); /* for the native draw alone */
+    }
     if (m->indexShared && m->gpuChunk) {
         m->gpuDirty = 1; /* the device copy again, with the list (rd_upload.c) */
     }
