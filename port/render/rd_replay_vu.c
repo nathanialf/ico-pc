@@ -5594,7 +5594,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        the native path takes it */
     IcoVuCB both = vcb;
     both.draw[2] |= ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
-    const bool onceMarks = (scissorOnce || splitOnce) && !cmdUncut;
+    const bool onceMarks = (scissorOnce || splitOnce) && !cmdUncut && s_velArm == NULL;
     bool refOnly = false; /* the once draw refused: the reference's draws */
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];
@@ -5776,11 +5776,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             rd__native_c36_batches(cmdUncut ? RD_NATIVE_C36_PROVED : RD_NATIVE_C36_ONCE, 1u);
             if (cmdUncut) {
                 rd__vun_uncut_arm(m, b, b + 1u, br->firstIndex, end, indexOff, &mix, p.prog);
-            } else {
+            } else if (onceMarks) {
                 rd__vun_once_arm(&mix, p.prog);
+            } else {
+                rd__vun_batch(m, b, br->firstIndex, end, indexOff, &mix); /* (velocity) */
             }
             vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-                   streamSize, cmdUncut ? &vcb : &both, bonesOff, &mix, br->firstIndex,
+                   streamSize, onceMarks ? &both : &vcb, bonesOff, &mix, br->firstIndex,
                    end - br->firstIndex, NULL);
             refB = g_rdVun.only && !g_rdVun.taken; /* refused (counted): the reference's */
             g_rdVun.only = false;
