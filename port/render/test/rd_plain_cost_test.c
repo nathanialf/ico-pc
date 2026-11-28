@@ -42,16 +42,18 @@ int main(int argc, char **argv)
         const double k = r.kept ? (double)r.kept : 1.0;
         const double nsV = r.totalMs * 1e6 / v;
         const bool over = nsV > ceiling;
-        printf("rd_plain_cost: %s: %llu vertices of %llu commands, %llu draws, %llu kept "
-               "triangles of %llu, %llu list values; a picture on one thread: %.3f ms = %.1f ns "
-               "a vertex, %.1f ns a kept triangle; by stage (ns a vertex): vertices %.1f, "
-               "triangles' flags %.1f, verdicts %.1f, records and lists %.1f; %llu draws "
-               "failed; the ceiling %.0f ns a vertex: %s\n",
-               name, (unsigned long long)r.vertices, (unsigned long long)r.commands,
-               (unsigned long long)r.draws, (unsigned long long)r.kept,
-               (unsigned long long)r.triangles, (unsigned long long)r.values, r.totalMs, nsV,
-               r.totalMs * 1e6 / k, r.ms[0] * 1e6 / v, r.ms[1] * 1e6 / v, r.ms[2] * 1e6 / v,
-               r.ms[3] * 1e6 / v, (unsigned long long)r.failed, ceiling, over ? "over" : "pass");
+        printf(
+            "rd_plain_cost: %s: %llu vertices of %llu commands, %llu draws, %llu kept "
+            "triangles of %llu, %llu list values, %llu ring bytes; a picture on one thread: %.3f ms = %.1f ns "
+            "a vertex, %.1f ns a kept triangle; by stage (ns a vertex): vertices %.1f, "
+            "triangles' flags %.1f, verdicts %.1f, records and lists %.1f; %llu draws "
+            "failed; the ceiling %.0f ns a vertex: %s\n",
+            name, (unsigned long long)r.vertices, (unsigned long long)r.commands,
+            (unsigned long long)r.draws, (unsigned long long)r.kept,
+            (unsigned long long)r.triangles, (unsigned long long)r.values,
+            (unsigned long long)r.bytes, r.totalMs, nsV, r.totalMs * 1e6 / k, r.ms[0] * 1e6 / v,
+            r.ms[1] * 1e6 / v, r.ms[2] * 1e6 / v, r.ms[3] * 1e6 / v, (unsigned long long)r.failed,
+            ceiling, over ? "over" : "pass");
         failures += over || r.failed != 0u || r.vertices == 0u ? 1 : 0;
     }
     if (failures) {

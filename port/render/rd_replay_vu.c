@@ -1400,8 +1400,8 @@ static struct {
     RhiBindGroup g1, g2;
     uint64_t vOff, bonesOff;
     RhiRect sc;
-    uint32_t *list;
-    uint32_t used, cap;
+    uint64_t lOff; /* its list in the ring (the draws' lists one after the other) */
+    uint32_t used;
 } s_plainRun;
 
 static void plainFlush(Replay *r)
@@ -1416,13 +1416,8 @@ static void plainFlush(Replay *r)
         vuRunLost(n, "the plain draws' pass ended first");
         return;
     }
-    const uint64_t iOff = rd__ring_alloc((uint64_t)s_plainRun.used * 4u, 16);
-    if (iOff == ~0ull) {
-        vuRunLost(n, "the ring full (the plain draws' list)");
-        return;
-    }
-    memcpy(g_rd.ringMap[rd__ring_slot()] + iOff, s_plainRun.list, (size_t)s_plainRun.used * 4u);
-    g_rdPerf.uploadStreamBytes += (uint64_t)s_plainRun.used * 4u;
+    const double tm0 = rd__now_ms();
+    const uint64_t iOff = s_plainRun.lOff;
     const RhiCommandList cl = rd__replay_cl();
     const RhiRect now = r->sc;
     const bool scMoved = memcmp(&now, &s_plainRun.sc, sizeof(now)) != 0;
@@ -1456,6 +1451,7 @@ static void plainFlush(Replay *r)
         rhi_cmd_set_scissor(cl, &now);
     }
     s_plainRun.used = 0;
+    rd__plain_note_ms(rd__now_ms() - tm0);
 }
 
 /* a plain draw of np passes (its DrawCBs from dp, its pipelines with
@@ -1464,12 +1460,13 @@ static void plainFlush(Replay *r)
    (vuMergePasses 0, a destination read, under DATE) is drawn at once */
 static void plainHold(Replay *r, const RdDrawPass *dp, int np, RdPipeKeyInt *keys,
                       RhiPipeline *pipes, const DrawSetup *ds, RhiBindGroup g1, RhiBindGroup g2,
-                      const IcoVuCB *vcb, uint64_t bonesOff, const uint32_t *values, uint32_t count,
+                      const IcoVuCB *vcb, uint64_t bonesOff, uint64_t lOff, uint32_t count,
                       uint32_t trisAsked, bool noteable)
 {
     if (np > RD_PLAIN_RUN_PASSES || count == 0u) {
         return;
     }
+    const double tm0 = rd__now_ms();
     RdPipeKeyInt key[RD_PLAIN_RUN_PASSES];
     RhiPipeline p[RD_PLAIN_RUN_PASSES];
     uint64_t dOff[RD_PLAIN_RUN_PASSES];
@@ -1498,7 +1495,8 @@ static void plainHold(Replay *r, const RdDrawPass *dp, int np, RdPipeKeyInt *key
                 s_plainRun.frame.group.id == r->frameBG.group.id &&
                 s_plainRun.frame.offset == r->frameBG.offset &&
                 memcmp(&s_plainRun.sc, &r->sc, sizeof(r->sc)) == 0 &&
-                rd__stats_here()->draws == s_plainRun.expect;
+                rd__stats_here()->draws == s_plainRun.expect &&
+                lOff == s_plainRun.lOff + (uint64_t)s_plainRun.used * 4u; /* its list touches */
     for (int i = 0; same && i < np; i++) {
         same = s_plainRun.p[i].id == p[i].id &&
                memcmp(&s_plainRun.key[i], &key[i], sizeof(key[i])) == 0 &&
@@ -1527,26 +1525,14 @@ static void plainHold(Replay *r, const RdDrawPass *dp, int np, RdPipeKeyInt *key
         s_plainRun.vOff = vOff;
         s_plainRun.bonesOff = bonesOff;
         s_plainRun.sc = r->sc;
+        s_plainRun.lOff = lOff;
         s_plainRun.used = 0;
     }
-    if (s_plainRun.used + count > s_plainRun.cap) {
-        uint32_t cap = s_plainRun.cap ? s_plainRun.cap : 4096u;
-        while (cap < s_plainRun.used + count) {
-            cap *= 2u;
-        }
-        uint32_t *g = realloc(s_plainRun.list, (size_t)cap * 4u);
-        if (g == NULL) {
-            plainFlush(r);
-            return;
-        }
-        s_plainRun.list = g;
-        s_plainRun.cap = cap;
-    }
-    memcpy(s_plainRun.list + s_plainRun.used, values, (size_t)count * 4u);
     s_plainRun.used += count;
     s_plainRun.n++;
     vuMergeNote(r, noteable, p[0].id, g1.id, g2.id, &cb0);
     s_plainRun.expect = rd__stats_here()->draws;
+    rd__plain_note_ms(rd__now_ms() - tm0);
     if (!joins) {
         plainFlush(r);
     }
@@ -1700,7 +1686,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
      * recorded prelit mesh draw through the main shader from its CPU list,
      * drawn from the CPU's corners through plain_corner_vs, alone; under
      * =count counted and drawn as it is */
-    const uint32_t *plainList = NULL;
+    uint64_t plainLOff = 0;
     bool plainDrawn = false;
     const uint32_t trisAsked = count / 3u; /* the fast pixel build's count: the draw's own */
     if (s_plainArm && vs == RD_VS_VU_MAIN && !own && indexed && ix->cpu && !ix->cmp &&
@@ -1719,18 +1705,18 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                 pp[i] = pipes[i].id ? rd__get_pipeline(&pk[i]) : (RhiPipeline){0};
                 ok = ok && (!pipes[i].id || pp[i].id);
             }
-            const uint32_t *plist = NULL;
+            uint64_t plOff = 0;
             uint32_t n = 0;
             const bool merge = g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0;
             /* the workers' build of this draw, else the render thread's */
             bool built = false;
             if (!ok) {
                 rd__plain_draw_fallback("a pipeline of plain_corner_vs not had");
-            } else if (rd__plain_draw_find(s_plainArm, first, count, vcbAt.draw[2], &plist, &n)) {
+            } else if (rd__plain_draw_find(s_plainArm, first, count, vcbAt.draw[2], &plOff, &n)) {
                 built = true;
             } else if (vuPlainCmd(s_plainArm)) {
                 built =
-                    rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &plist, &n);
+                    rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &plOff, &n);
             } else {
                 rd__plain_draw_fallback("its command could not be evaluated");
             }
@@ -1739,7 +1725,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                     keys[i] = pk[i];
                     pipes[i] = pp[i];
                 }
-                plainList = plist;
+                plainLOff = plOff;
                 first = 0;
                 count = n;
                 plainDrawn = true;
@@ -1766,7 +1752,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         if (s_run.n) {
             rd__replay_vu_flush(r);
         }
-        plainHold(r, dp, np, keys, pipes, ds, g1, g2, vcb, bonesOff, plainList, count, trisAsked,
+        plainHold(r, dp, np, keys, pipes, ds, g1, g2, vcb, bonesOff, plainLOff, count, trisAsked,
                   noteable);
         r->st = saved;
         return;
@@ -4422,8 +4408,7 @@ void rd__vu_prepass_shutdown(void)
     rd__vu_zero_shutdown();    /* the zero-area cull's read back buffers (rd_vu_zero.h) */
     rd__plain_ab_shutdown();   /* the tests' plain path A/B's (rd_plain_ab.h) */
     rd__plain_draw_shutdown(); /* the tests' plain draw's (rd_plain_draw.h) */
-    free(s_plainRun.list);     /* the plain draws' run's list */
-    memset(&s_plainRun, 0, sizeof(s_plainRun));
+    memset(&s_plainRun, 0, sizeof(s_plainRun)); /* the plain draws' run */
     rd__nd_shutdown();  /* the discard-free twins' modules (rd_nodiscard.h) */
     rd__fps_shutdown(); /* the fast pixel build's modules (rd_fastps.h) */
     for (int v = 0; v < RD_VS_COUNT; v++) {
