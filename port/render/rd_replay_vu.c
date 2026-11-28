@@ -5227,20 +5227,25 @@ static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateB
         (p->prog != RD_PROG_PRELIT && p->prog != RD_PROG_LIT)) {
         return why;
     }
-    if (st->ds.abe) {
-        return RD_NATIVE_NO_CUT;
+    RdAlphaRange as = {0, 255}, av = {0, 255};
+    RdAlphaSrc asrc = {.kind = RD_ALPHA_SRC_VU,
+                       .prog = p->prog,
+                       .cmdType = c->type,
+                       .f = f,
+                       .c = c,
+                       .mesh = src->m,
+                       .vcb = &src->vcb};
+    if (!st->ds.abe) {
+        rd__alpha_range_of_draw(st, &asrc, &as);
+        /* the vertices' alone: the same state untextured */
+        RdStateBlock sv = *st;
+        sv.ds.texEnabled = 0;
+        rd__alpha_range_of_draw(&sv, &asrc, &av);
     }
-    RdAlphaRange as = {0, 255};
-    rd__alpha_range_of_draw(st,
-                            &(RdAlphaSrc){.kind = RD_ALPHA_SRC_VU,
-                                          .prog = p->prog,
-                                          .cmdType = c->type,
-                                          .f = f,
-                                          .c = c,
-                                          .mesh = src->m,
-                                          .vcb = &src->vcb},
-                            &as);
-    return as.lo < 0x80u ? RD_NATIVE_NO_CUT : why;
+    const int cut = rd__native_cut_verdict(st->ds.abe != 0, st->ds.blend, as.lo, as.hi, av.lo,
+                                           av.hi, st->ds.test.ate != 0, st->ds.test.atst,
+                                           st->ds.test.aref, st->ds.test.afail);
+    return cut >= 0 ? cut : why;
 }
 
 static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved)

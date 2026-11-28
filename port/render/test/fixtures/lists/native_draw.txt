@@ -4,17 +4,22 @@
 # (rd_fixture_helpers.cmake).  Issue 179's Mali-G52 frames, then the plain
 # path's drop-sheet frames, whose prelit sheets have every triangle with a
 # corner outside the region (kept on the reference: the gate over the
-# rest); a word
+# rest); native_tris, native_kept and native_prepass the floors and
+# ceilings of a fixture's coverage (the native run's triangles submitted,
+# the draws kept on the reference path, the pre-pass's vertices left), from
+# the coordinator's run before review M6's first fix (logs native-ab-10:
+# triangles less 5 %, kept draws plus 20, the pre-pass's vertices a quarter
+# more and 1000), so a change that takes much of the path away fails; a word
 # after the name that is an aspect replays the frame at it (a dump drawn at
 # one aspect shows only that one)
-fx-mali-frame native_draws>=1
-fx-mali-slow541 native_draws>=1
-fx-mali-17008 native_draws>=1
-fx-mali-loss native_draws>=1
-fx-mali-loss-before native_draws>=1
-fx-drops-mali native_draws>=1
-fx-drops-maingate 48:9 native_draws>=1
-fx-cards-189 16:10 native_draws>=1
+fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800
+fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400
+fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800
+fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000
+fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000
+fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400
+fx-drops-maingate 48:9 native_draws>=1 native_tris>=13200 native_kept<=37 native_prepass<=16200
+fx-cards-189 16:10 native_draws>=1 native_tris>=10200 native_kept<=27 native_prepass<=6200
 # the PowerVR phone's 4:3 frame replayed at 4:3 under the Original preset at
 # 1x (no extended state: every exact corner at its GS position, a saturated
 # Z near the eye included), and its GS 848x448 frame at 2.189

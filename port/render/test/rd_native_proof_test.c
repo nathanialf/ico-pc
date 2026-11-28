@@ -14,6 +14,12 @@
  *      identity and the identity moved): inside the region bounds of VU
  *      memory 0 and 1; a slot's box reaching past X 4094; a bone missing
  *      from the block; a NaN in a used bone; the weights' sum far off 1;
+ *   c  code 36's cut rule (rd__native_lerp_worst, rd__native_cut_verdict):
+ *      the lerp's worst difference at As 126 to 130 (4, 2, 0, 2, 4); vertex
+ *      alpha 127 native; 126 refused by the vertices; texels down to 0x40
+ *      refused by the texels, and native once ATE GREATER 0x7E discards
+ *      them; an order-free blend native, the lerp blended refused; an
+ *      additive ALPHA on an opaque material refused;
  *   f  rd__native_fs: vu_ps and vu_texa_ps to their no-planes builds, the
  *      builds to themselves, every other entry none;
  *   g  rd_native_gate on hand pictures (the work targets' rule, and the shown
@@ -126,6 +132,33 @@ int main(void)
         sk.emax = 0.6;
         CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
               "k: the weights' sum far off 1 proved");
+    }
+    /* c: code 36's cut rule */
+    {
+        const uint32_t want[5] = {4, 2, 0, 2, 4};
+        for (uint32_t a = 126; a <= 130; a++) {
+            CHECK(rd__native_lerp_worst(a, a) == want[a - 126u], "c: the lerp's worst at As %u", a);
+        }
+        const bool f = false;
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 127, 127, 127, 127, f, 0, 0, 0) < 0,
+              "c: vertex alpha 127 refused");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 126, 128, 126, 128, f, 0, 0, 0) ==
+                  RD_NATIVE_NO_CUT_VALPHA,
+              "c: vertex alpha 126 not refused by the vertices");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 64, 128, 128, 128, f, 0, 0, 0) ==
+                  RD_NATIVE_NO_CUT_TALPHA,
+              "c: texels down to 0x40 not refused by the texels");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 64, 128, 128, 128, true, RD_ATST_GREATER,
+                                     0x7E, RD_AFAIL_KEEP) < 0,
+              "c: the texels the alpha test discards still refused");
+        CHECK(rd__native_cut_verdict(true, RD_BLEND_CS_AS_ADD_CD, 0, 255, 0, 255, f, 0, 0, 0) < 0,
+              "c: an order-free blend refused");
+        CHECK(rd__native_cut_verdict(true, RD_BLEND_LERP_AS, 128, 128, 128, 128, f, 0, 0, 0) ==
+                  RD_NATIVE_NO_CUT,
+              "c: a blended lerp not refused");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_CS_AS_ADD_CD, 128, 128, 128, 128, f, 0, 0, 0) ==
+                  RD_NATIVE_NO_CUT_FORMULA,
+              "c: an additive ALPHA on an opaque material not refused");
     }
     /* p: GS X = 2048 + 100 x / z, Y alike, w = z */
     const float m[4][4] = {{100, 0, 0, 0}, {0, 100, 0, 0}, {2048, 2048, 0, 1}, {0, 0, 0, 0}};

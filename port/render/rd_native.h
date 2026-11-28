@@ -37,8 +37,8 @@
  *     blends (the order of overlapping triangles) and where a cut
  *     triangle's As is below 128 (the reference blends those pixels by As:
  *     a cutout texture's fringe between AREF and 0x80, TEXA, by up to half),
- *     so such a command keeps the reference (RD_NATIVE_NO_CUT: blending on,
- *     or the draw's As range reaching below 0x80); the rest differ by a
+ *     so such a command keeps the reference where that
+ *     difference can exceed the gate (rd__native_cut_verdict below); the rest differ by a
  *     level at most (the prelit colour's 127 against 128);
  *   - code 36's reject (all three corners past one clip plane): drawn and
  *     clipped by the GPU (past the guard band: off every target);
@@ -235,8 +235,13 @@ enum {
     RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
     RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
     RD_NATIVE_NO_LATE,       /* its mesh (or the grids) refused late before: kept in the pre-pass */
-    RD_NATIVE_NO_CUT,        /* code 36 whose cut triangles the reference blends (review M6) */
-    RD_NATIVE_NO_MAX,        /* past ICO_RD_NATIVE_DRAW_MAX */
+    /* code 36 whose cut triangles the reference draws apart from the native
+       draw beyond the gate (rd__native_cut_verdict): */
+    RD_NATIVE_NO_CUT,         /* cut-blend: a blending material whose blend depends on order */
+    RD_NATIVE_NO_CUT_VALPHA,  /* cut-vertex-alpha: the vertices' As past the bound */
+    RD_NATIVE_NO_CUT_TALPHA,  /* cut-texel-alpha: the texels' As past it (or not known) */
+    RD_NATIVE_NO_CUT_FORMULA, /* cut-formula: a non-blending material whose ALPHA is not a lerp */
+    RD_NATIVE_NO_MAX,         /* past ICO_RD_NATIVE_DRAW_MAX */
     RD_NATIVE_NO_N
 };
 
@@ -295,6 +300,38 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
  * rd__native_region_proof). */
 int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
                             uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv);
+
+/* Code 36's cut triangles (review M6, narrowed).  The reference draws a
+ * code 36 batch's cut triangles first under the fans' state (PRIM 0x5D,
+ * ABE on) and then its kicked ones; the native draw draws the batch once,
+ * in strip order, under the material's own state.
+ *   - A blending material (abe): the blend is the material's in both; only
+ *     the order of the command's overlapping triangles changes, which shows
+ *     unless the blend is order-free: Cs*As + Cd, Cs*FIX + Cd, Cd - Cs*As,
+ *     Cd - Cs*FIX (sums and differences, clamped at 0 and 255 at every
+ *     step: min(min(d + a, 255) + b, 255) = min(d + a + b, 255)) are; the
+ *     lerps are not (RD_NATIVE_NO_CUT, "cut-blend").
+ *   - A non-blending material: the reference blends its cut triangles by
+ *     the ALPHA register's formula, the native draw writes Cs.  For the lerp
+ *     (Cs - Cd) As >> 7 + Cd the difference at As is
+ *     max over d = Cs - Cd in -255..255 of |floor(d As / 128) - d|
+ *     (rd__native_lerp_worst): 2 at As 127 (d 255: 32385 >> 7 = 253), 0 at
+ *     128, 2 at 129, 4 at 126 and at 130 (measured over every d).  The gate's 2 levels
+ *     (RD_NATIVE_GATE_LEVELS) so allow As 127 to 129 and nothing else: a
+ *     vertex alpha of 127 (the prelit colours') draws within the gate.
+ *     The As range is the draw's (rd_alpha_plan.c rd__alpha_range_of_draw:
+ *     the vertices' span, widened a level where they differ, modulated by
+ *     the texture's scanned alpha range, computed once a texture), cut to
+ *     the values the draw's alpha test lets through where a failing pixel
+ *     is discarded (ATE, AFAIL KEEP, GEQUAL or GREATER AREF).  Past the
+ *     bound by the vertices alone: "cut-vertex-alpha"; by the texels (or a
+ *     texture whose alpha is not known): "cut-texel-alpha"; another
+ *     formula (Cs*As + Cd on an opaque material: Cd added): "cut-formula".
+ * -1 where the native draw holds the gate on the command's cut triangles,
+ * else the refusal. */
+uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi);
+int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,
+                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail);
 
 /* the no-planes build of a VU draw's pixel shader id (RD_FS_VU and
  * RD_FS_VU_TEXA to their twins, the twins to themselves), RD_NATIVE_FS_NONE

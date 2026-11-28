@@ -2756,9 +2756,15 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
   PRIM (ABE on), then the kicked ones; the native draw draws the batch once, in strip order, under
   its own state. That differs where the material blends (the order of overlapping triangles) and
   where a cut triangle's As is below 128 (the reference blends those pixels by As: a cutout
-  texture's fringe between AREF and 0x80, TEXA, by up to half of the difference), so a code 36
-  command whose blending is on or whose As range reaches below 0x80 keeps the reference (`cut`);
-  the rest differ by a level at most (As 127 against 128).
+  texture's fringe between AREF and 0x80, TEXA, by up to half of the difference). A code 36
+  command keeps the reference only where that can pass the gate (`rd_native.c`
+  `rd__native_cut_verdict`): a blending material whose blend depends on order (`cut-blend`: the
+  lerps; sums and differences clamped at each step are order-free); a non-blending material whose
+  ALPHA register is not the lerp (`cut-formula`); or, for the lerp, an As range (the draw's, the
+  vertices' span modulated by the texture's scanned alpha, cut to what the alpha test lets
+  through) outside 127 to 129, where max over d of |floor(d As / 128) - d| exceeds the gate's 2
+  levels (2 at 127 and 129, 4 at 126 and 130): `cut-vertex-alpha` where the vertices alone pass
+  it, else `cut-texel-alpha`. A vertex alpha of 127 draws natively.
 - Code 36's reject (all three corners past one of its clip planes) and its guard band: drawn and
   clipped by the GPU.
 - Code 34's 16-bit wrap: not reproduced (the packet's box is inside the clip window).

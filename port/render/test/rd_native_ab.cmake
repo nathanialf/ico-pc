@@ -300,6 +300,10 @@ foreach(name IN LISTS names)
     math(EXPR wBInv "(${bInv} - ${bMarksInv} - ${litInv} + ${litMarksInv}) * ${wNative} + (${bMarksInv} - ${litMarksInv}) * ${wMarks} + (${litInv} - ${litMarksInv}) * ${wLit} + ${litMarksInv} * ${wLitMarks}")
   endif()
   rd_fixture_require(${name} "${allB}" native_draws)
+  # the coverage's floors and ceilings where the list line states them
+  if(RDFX_FIELDS_${name} MATCHES "native_tris")
+    rd_fixture_require(${name} "${allB}" native_tris native_kept native_prepass)
+  endif()
   math(EXPR total "${total} + ${bDraws}")
   execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}" "${dirB}"
                   RESULT_VARIABLE held OUTPUT_VARIABLE diff ERROR_VARIABLE derr)

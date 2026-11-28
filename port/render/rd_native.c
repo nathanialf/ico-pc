@@ -273,9 +273,23 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
 
 const char *rd__native_refusal_name(int why)
 {
-    static const char *const names[RD_NATIVE_NO_N] = {
-        "region", "marks", "selftest", "held", "gather", "window", "skin",
-        "fused",  "probe", "pass",     "pipe", "late",   "cut",    "max"};
+    static const char *const names[RD_NATIVE_NO_N] = {"region",
+                                                      "marks",
+                                                      "selftest",
+                                                      "held",
+                                                      "gather",
+                                                      "window",
+                                                      "skin",
+                                                      "fused",
+                                                      "probe",
+                                                      "pass",
+                                                      "pipe",
+                                                      "late",
+                                                      "cut-blend",
+                                                      "cut-vertex-alpha",
+                                                      "cut-texel-alpha",
+                                                      "cut-formula",
+                                                      "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 
@@ -524,6 +538,51 @@ int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], u
     }
     *form = m->kickMark != NULL ? RD_NATIVE_FORM_MARKS : RD_NATIVE_FORM_OWN;
     return -1;
+}
+
+uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi)
+{
+    uint32_t worst = 0;
+    for (uint32_t as = asLo; as <= asHi && as <= 255u; as++) {
+        for (int d = -255; d <= 255; d++) {
+            const int prod = d * (int)as;
+            /* floor(prod / 128): the GS's arithmetic shift */
+            const int q = prod >= 0 ? prod / 128 : -((-prod + 127) / 128);
+            const uint32_t e = (uint32_t)(q > d ? q - d : d - q);
+            worst = e > worst ? e : worst;
+        }
+    }
+    return worst;
+}
+
+int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,
+                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail)
+{
+    if (abe) {
+        const bool orderFree = blend == RD_BLEND_CS_AS_ADD_CD || blend == RD_BLEND_CS_FIX_ADD_CD ||
+                               blend == RD_BLEND_CD_SUB_CS_AS || blend == RD_BLEND_CD_SUB_CS_FIX;
+        return orderFree ? -1 : RD_NATIVE_NO_CUT;
+    }
+    if (blend != RD_BLEND_LERP_AS && blend != RD_BLEND_LERP_AS_ALT) {
+        return RD_NATIVE_NO_CUT_FORMULA;
+    }
+    /* the values the alpha test lets through, where it discards */
+    uint32_t lo = asLo, vlo = vLo;
+    if (ate && afail == RD_AFAIL_KEEP && (atst == RD_ATST_GEQUAL || atst == RD_ATST_GREATER)) {
+        const uint32_t pass = (uint32_t)aref + (atst == RD_ATST_GREATER ? 1u : 0u);
+        lo = lo > pass ? lo : pass;
+        vlo = vlo > pass ? vlo : pass;
+    }
+    if (lo > asHi) {
+        return -1; /* nothing drawn */
+    }
+    if (rd__native_lerp_worst(lo, asHi) <= RD_NATIVE_GATE_LEVELS) {
+        return -1;
+    }
+    /* the vertices alone past the bound, or the texels */
+    return vlo <= vHi && rd__native_lerp_worst(vlo, vHi) > RD_NATIVE_GATE_LEVELS
+               ? RD_NATIVE_NO_CUT_VALPHA
+               : RD_NATIVE_NO_CUT_TALPHA;
 }
 
 int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
