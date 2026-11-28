@@ -16,7 +16,8 @@
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
 #include "rd_passring.h"
 #include "rd_perf_hooks.h"
-#include "rd_plain_ab.h" /* the tests' plain path A/B */
+#include "rd_plain_ab.h"   /* the tests' plain path A/B */
+#include "rd_plain_draw.h" /* the tests' plain draw */
 #include "rd_plain_camera.h"
 #include "rd_replay.h"
 #include "rd_velocity.h"
@@ -1372,6 +1373,12 @@ static uint64_t cmpIndexOffset(void)
     return 3u * cmpPlaneBytes();
 }
 
+/* the plain draw's command (rd_plain_draw.h): the entry doVuDraw armed
+   (NULL: none), and its evaluation (vuPlainCmd, after vuPrepassRun) */
+typedef struct VuPre VuPre;
+static const VuPre *s_plainArm;
+static bool vuPlainCmd(const VuPre *e);
+
 static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
                    uint8_t prog, uint8_t vs, uint8_t progVs, RhiBuffer streamBuf,
                    uint64_t streamBufSize, uint64_t streamOff, uint64_t streamSize,
@@ -1510,12 +1517,55 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         sel.plain = NULL;
         ix = &sel;
     }
+    /* the plain draw (rd_plain_draw.h, the tests' ICO_RD_PLAIN_DRAW): a
+     * recorded prelit mesh draw through the main shader from its CPU list,
+     * drawn from the CPU's corners through plain_corner_vs, alone; under
+     * =count counted and drawn as it is */
+    VuIdx pix;
+    bool plainDrawn = false;
+    const uint32_t trisAsked = count / 3u; /* the fast pixel build's count: the draw's own */
+    if (s_plainArm && vs == RD_VS_VU_MAIN && !own && indexed && ix->cpu && !ix->cmp &&
+        !g_rdSkinArm && !g_rdSkinTwin && !g_rdWin.first) {
+        if ((vcbAt.draw[2] & ICO_VU_FUSED) != 0u) {
+            rd__plain_draw_fallback("a fused scissor pair (drawn by the merge's run)");
+        } else if (rd_plain_draw_mode() == RD_PLAIN_DRAW_COUNT) {
+            rd__plain_draw_count(count);
+        } else if (vuPlainCmd(s_plainArm) &&
+                   rd__plain_draw_take(r->passSerial, rd__replay_list())) {
+            RdPipeKeyInt pk[8];
+            RhiPipeline pp[8];
+            bool ok = true;
+            for (int i = 0; i < np; i++) {
+                pk[i] = keys[i];
+                pk[i].vs = RD_VS_VU_PLAIN;
+                pp[i] = pipes[i].id ? rd__get_pipeline(&pk[i]) : (RhiPipeline){0};
+                ok = ok && (!pipes[i].id || pp[i].id);
+            }
+            uint64_t ibOff = 0;
+            uint32_t n = 0;
+            const bool merge = g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0;
+            if (!ok) {
+                rd__plain_draw_fallback("a pipeline of plain_corner_vs not had");
+            } else if (rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &ibOff,
+                                            &n)) {
+                for (int i = 0; i < np; i++) {
+                    keys[i] = pk[i];
+                    pipes[i] = pp[i];
+                }
+                pix = (VuIdx){g_rd.ring[rd__ring_slot()], ibOff, NULL, 0, 0, NULL, NULL, 0};
+                ix = &pix;
+                first = 0;
+                count = n;
+                plainDrawn = true;
+            }
+        }
+    }
     /* the passes a merged draw takes: one, or the no-dual pair; a
      * destination read only under GS state as shader data (rd_uber.c: the
      * attachment read in rasterization order, so a merged draw's triangles
      * read what the earlier ones wrote, as the draws one by one would) */
     const uint32_t mp = vuMergePasses(dp, np);
-    bool mergeable = mp != 0u;
+    bool mergeable = mp != 0u && !plainDrawn;
     for (uint32_t i = 0; mergeable && i < mp; i++) {
         mergeable = pipes[i].id && g_rd.vsMerge[keys[i].vs].id && vuMergeDst(&keys[i]);
     }
@@ -1619,7 +1669,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         /* the fast pixel build (rd_fastps.h), as in the run above; not the
            skin check's draws (their twins and box check read keys[0]) */
         if (!g_rdSkinArm && !g_rdSkinTwin) {
-            rd__fps_pass(&key, &p, &cb, count / 3u);
+            rd__fps_pass(&key, &p, &cb, trisAsked);
         }
         /* PC port: through the 2D draws' content cache, so equal DrawCBs
          * (across draws and passes) share one ring copy and one b1 offset */
@@ -3452,13 +3502,38 @@ static bool vuPlainAbEntry(const VuPre *e)
            e->src.m != NULL && e->src.m->stream != NULL && e->count >= 3u;
 }
 
+/* the mesh's stream and its mark bytes after it, as a draw binds them, in
+   one buffer of this file's (the check's and the plain draw's); NULL when
+   it cannot be had */
+static uint32_t (*s_abStream)[4];
+static uint64_t s_abStreamCap;
+
+static const uint32_t (*vuPlainStream(const RdMeshRec *m, uint32_t *qwOut))[4]
+{
+    const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
+    const uint64_t qw = vq + rd__mesh_mark_qw(m);
+    if (qw > UINT32_MAX) {
+        return NULL;
+    }
+    if (qw > s_abStreamCap) {
+        uint32_t (*g)[4] = realloc(s_abStream, (size_t)qw * 16u);
+        if (g == NULL) {
+            return NULL;
+        }
+        s_abStream = g;
+        s_abStreamCap = qw;
+    }
+    memcpy(s_abStream, m->stream, (size_t)vq * 16u);
+    rd__mesh_write_marks(m, (uint8_t *)(s_abStream + vq));
+    *qwOut = (uint32_t)qw;
+    return (const uint32_t (*)[4])s_abStream;
+}
+
 static void vuPlainAb(void)
 {
     if (!rd_plain_ab_on()) {
         return;
     }
-    static uint32_t (*s_abStream)[4];
-    static uint64_t s_abStreamCap;
     const uint32_t slot = rd__ring_slot();
     uint64_t vertices = 0;
     for (uint32_t i = 0; i < s_preN; i++) {
@@ -3473,22 +3548,11 @@ static void vuPlainAb(void)
             continue;
         }
         const RdMeshRec *m = e->src.m;
-        /* the stream and its mark bytes after it, as a draw binds them */
-        const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
-        const uint64_t qw = vq + rd__mesh_mark_qw(m);
-        if (qw > UINT32_MAX) {
+        uint32_t qw = 0;
+        const uint32_t (*stream)[4] = vuPlainStream(m, &qw);
+        if (stream == NULL) {
             continue;
         }
-        if (qw > s_abStreamCap) {
-            uint32_t (*g)[4] = realloc(s_abStream, (size_t)qw * 16u);
-            if (g == NULL) {
-                continue;
-            }
-            s_abStream = g;
-            s_abStreamCap = qw;
-        }
-        memcpy(s_abStream, m->stream, (size_t)vq * 16u);
-        rd__mesh_write_marks(m, (uint8_t *)(s_abStream + vq));
         IcoVuCB vcb = e->src.vcb;
         vuPreRecord(e, &vcb);
         vcb.draw[0] = 0; /* the stream from its first qword */
@@ -3501,13 +3565,45 @@ static void vuPlainAb(void)
             &vcb,
             (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
             (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
-            (const uint32_t (*)[4])s_abStream,
-            (uint32_t)qw,
+            stream,
+            qw,
             e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
             m->name,
         };
         rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, &ae);
     }
+}
+
+/* The plain draw's command (rd_plain_draw.h): entry e evaluated on the CPU
+ * once a replay from the bytes its record stages read (as vuPlainAb takes
+ * them); false when it cannot be */
+static bool vuPlainCmd(const VuPre *e)
+{
+    if (rd__plain_cmd_ready(e)) {
+        return true;
+    }
+    const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
+    uint32_t qw = 0;
+    const uint32_t (*stream)[4] = ring != NULL ? vuPlainStream(e->src.m, &qw) : NULL;
+    if (stream == NULL) {
+        return false;
+    }
+    IcoVuCB vcb = e->src.vcb;
+    vuPreRecord(e, &vcb);
+    vcb.draw[0] = 0;
+    const RdPlainCmd c = {
+        e,
+        &vcb,
+        (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+        (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+        stream,
+        qw,
+        e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+        e->first,
+        e->count,
+        e->src.m->name,
+    };
+    return rd__plain_cmd_set(&c);
 }
 
 static void vuPrepassRun(const RdFrame *f, int keep)
@@ -4050,6 +4146,7 @@ void rd__vu_prepass_shutdown(void)
     rd__vu_record_shutdown();  /* the store builds and their layout */
     rd__vu_zero_shutdown();    /* the zero-area cull's read back buffers (rd_vu_zero.h) */
     rd__plain_ab_shutdown();   /* the tests' plain path A/B's (rd_plain_ab.h) */
+    rd__plain_draw_shutdown(); /* the tests' plain draw's (rd_plain_draw.h) */
     rd__nd_shutdown();         /* the discard-free twins' modules (rd_nodiscard.h) */
     rd__fps_shutdown();        /* the fast pixel build's modules (rd_fastps.h) */
     for (int v = 0; v < RD_VS_COUNT; v++) {
@@ -4558,6 +4655,9 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     /* the zero-area cull's word for vuDraw (rd_vu_zero.h) */
     s_zeroArmed = pre && pre->rec && !pre->particle;
+    /* the plain draw's command (rd_plain_draw.h) */
+    s_plainArm =
+        rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF && pre && vuPlainAbEntry(pre) ? pre : NULL;
     s_zeroWord = s_zeroArmed ? pre->zeroWord : 0u;
     s_zeroWhy = s_zeroArmed ? pre->zeroWhy : RD_VU_ZERO_ENTRY;
     if (!s_velArm && s_vel.on && !s_vel.done && rd__passring_list_now() == 0 &&

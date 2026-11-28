@@ -1,0 +1,15 @@
+# rd_plain_draw_ab (port/render/test/rd_plain_draw_ab.cmake): the plain path's
+# draw against the record path's, every target byte for byte; plain_draws the
+# draws drawn from the CPU's corners (rd_fixture_helpers.cmake).  Issue 179's
+# Mali-G52 frames (their prelit vertices: lists/plain_eval.txt), then the
+# drop-sheet frames whose prelit sheets have every triangle with a corner
+# outside the region; a word after the name that is an aspect replays the
+# frame at it (a dump drawn at one aspect shows only that one)
+fx-mali-frame plain_draws>=1
+fx-mali-slow541 plain_draws>=1
+fx-mali-17008 plain_draws>=1
+fx-mali-loss plain_draws>=1
+fx-mali-loss-before plain_draws>=1
+fx-drops-mali plain_draws>=1
+fx-drops-maingate 48:9 plain_draws>=1
+fx-cards-189 16:10 plain_draws>=1

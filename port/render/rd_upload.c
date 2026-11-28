@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
 #include "rd_velocity.h"
@@ -159,6 +160,8 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
                        (rd_vu_share.h: the same count the writes take) */
                     total += rd__mesh_ring_bytes(m, c, &p, align);
                     total += (uint64_t)m->indexCount * 4 + 16; /* its run's copy */
+                    /* the tests' plain draw's corners and lists (rd_plain_draw.h) */
+                    total += rd__plain_ring_bytes(m->indexCount);
                 }
             }
         }

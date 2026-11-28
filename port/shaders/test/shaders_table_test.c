@@ -244,6 +244,10 @@ static const char *const expectedZeroCompute[] = {
 };
 static const char *const expectedVelocity[] = {"vu_velocity_main_vs", "velocity_ps"};
 
+/* the plain path's vertex shader (plain_corner.hlsl; port/render/rd_plain_draw.c
+   makes it only under the tests' ICO_RD_PLAIN_DRAW=1) */
+static const char *const expectedPlainDraw[] = {"plain_corner_vs"};
+
 /* the anti-aliasing's (rd_present.c, rd_replay.c's MSAA epoch) */
 static const char *const expectedAa[] = {"aa_reduce_ps", "depth_resolve_ps", "depth_upsample_ps",
                                          "msaa_resolve_ps"};
@@ -611,6 +615,14 @@ int main(void)
             failures++;
         }
     }
+    const size_t nPlainDraw = sizeof(expectedPlainDraw) / sizeof(expectedPlainDraw[0]);
+    for (size_t i = 0; i < nPlainDraw; i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedPlainDraw[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_VERTEX) {
+            printf("FAIL %s: not in the table as a vertex shader\n", expectedPlainDraw[i]);
+            failures++;
+        }
+    }
     for (size_t i = 0; i < sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]); i++) {
         const IcoShaderBlob *b = ico_find_shader(expectedShadowFine[i]);
         if (!b || b->stage != ICO_SHADER_STAGE_FRAGMENT) {
@@ -752,8 +764,8 @@ int main(void)
     const size_t nAll = sizeof(expected) / sizeof(expected[0]) + nAa + nNoDual + nNoDiscard +
                         nFast + nVariants + nDst + nUint + nTiler + nDiet + nPlanes + nPlain +
                         nPrepass + nBatch + nMerge + nSmooth + nCrack + nShadowLoad + nAuraBox +
-                        nBaked + nTone + nFsr1 + nVelocity + nStore + nCompute + nZero +
-                        nPresentScene + nShadowTile +
+                        nBaked + nTone + nFsr1 + nVelocity + nPlainDraw + nStore + nCompute +
+                        nZero + nPresentScene + nShadowTile +
                         sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]);
     if (g_icoShaderCount != nAll) {
         printf("FAIL table has %u entries, expected %zu\n", g_icoShaderCount, nAll);

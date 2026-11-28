@@ -1456,6 +1456,10 @@ typedef enum RdVsId {
      * (rd_vu_zero.h): never made at the start (rd__gpu_init, the record's
      * and the batches' sets leave it out), only once the cull is tried */
     RD_VS_VU_TRI_RULE_ZERO,
+    /* plain_corner_vs: the plain path's draw of a prelit command from the
+     * CPU's corners (rd_plain_draw.h): made only under the tests'
+     * ICO_RD_PLAIN_DRAW=1 */
+    RD_VS_VU_PLAIN,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1498,12 +1502,12 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
     return vs == RD_VS_VU_TRI_RULE_ZERO;
 }
 
-/* the record path's two drawing vertex shaders (vu_main_vs,
- * vu_particle_main_vs): group 1 = layoutVu, no vertex input, as the
- * program entries */
+/* the record path's drawing vertex shaders (vu_main_vs,
+ * vu_particle_main_vs, and the plain path's plain_corner_vs): group 1 =
+ * layoutVu, no vertex input, as the program entries */
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
-    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
+    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN;
 }
 
 typedef enum RdFsId {

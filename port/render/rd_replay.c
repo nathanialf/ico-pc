@@ -68,6 +68,7 @@
 #include "rd_layer.h"
 #include "rd_passring.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
+#include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h"
@@ -96,7 +97,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_skin_debug_pre_vs", "vu_grid_pre_vs", "vu_grid_lit_pre_vs", "vu_grid_spec_pre_vs",
     /* RD_VS_OPTIONAL_FIRST on */
     "vu_main_vs", "vu_particle_main_vs", "vu_tri_rule_pre_vs", "vu_tri_tick_pre_vs",
-    "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs"};
+    "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -340,7 +341,7 @@ bool rd__gpu_init(void *sdlWindow)
         /* a module from RD_VS_OPTIONAL_FIRST on that is missing from the
          * table leaves its id empty (its draws take their fallback) */
         if ((i >= RD_VS_OPTIONAL_FIRST && !optionalBuilt(s_vsNames[i])) ||
-            rd__vs_is_vu_zero((uint8_t)i)) {
+            rd__vs_is_vu_zero((uint8_t)i) || (i == RD_VS_VU_PLAIN && !rd_plain_draw_on())) {
             continue; /* the zero-area cull's: made only when it is tried (rd_vu_zero.h) */
         }
         g_rd.vs[i] = rd__make_shader(s_vsNames[i]);

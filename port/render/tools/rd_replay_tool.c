@@ -616,6 +616,7 @@
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
+#include "rd_plain_draw.h"       /* --stats: the plain path's draw (ICO_RD_PLAIN_DRAW) */
 #include "rd_ab_run.h"           /* --stats: the in-play judge's arms */
 #include "rd_fastps.h"           /* --stats: the fast pixel build */
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
@@ -3748,6 +3749,11 @@ int main(int argc, char **argv)
                 char plain[1536];
                 (void)rd_plain_ab_stats_text(plain, sizeof(plain));
                 printf("%s: stats: %s\n", dump, plain);
+            }
+            if (rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF) {
+                char pd[640];
+                (void)rd_plain_draw_stats_text(pd, sizeof(pd));
+                printf("%s: stats: %s\n", dump, pd);
             }
             /* the discard-free twins (rd_nodiscard.h): the run's passes
                through them and refused */
