@@ -25,7 +25,8 @@ static struct {
     /* the run's counts */
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
-    uint64_t late[RD_NATIVE_NO_N]; /* late refusals by why (rd__native_late) */
+    uint64_t late[RD_NATIVE_NO_N];         /* late refusals by why (rd__native_late) */
+    uint64_t verdictsDone, verdictsReused; /* rd__native_verdict_note */
     /* the draws kept on the reference path by kind and why, their
        triangles; the pre-pass's entries left, by kind and why, their
        vertices (rd__native_left) */
@@ -203,6 +204,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
     memset(s_nd.late, 0, sizeof(s_nd.late));
+    s_nd.verdictsDone = s_nd.verdictsReused = 0;
     memset(s_nd.keptDraws, 0, sizeof(s_nd.keptDraws));
     memset(s_nd.keptTris, 0, sizeof(s_nd.keptTris));
     memset(s_nd.leftEnt, 0, sizeof(s_nd.leftEnt));
@@ -653,6 +655,15 @@ void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t in
     rd__native_drawn(joined, tris, values, invocations, 0u);
 }
 
+void rd__native_verdict_note(bool computed)
+{
+    if (computed) {
+        s_nd.verdictsDone++;
+    } else {
+        s_nd.verdictsReused++;
+    }
+}
+
 void rd__native_late(int why)
 {
     s_nd.late[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
@@ -874,8 +885,12 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         uint64_t nl = 0;
         listed(lw, sizeof(lw), s_nd.late, RD_NATIVE_NO_N, rd__native_refusal_name, &nl);
         const size_t k = strlen(cov);
-        (void)snprintf(cov + k, sizeof(cov) - k, " | %llu late refusals (%s)",
-                       (unsigned long long)nl, nl ? lw : "none");
+        (void)snprintf(cov + k, sizeof(cov) - k,
+                       " | %llu late refusals (%s) | verdicts: %llu computed, %llu reused a "
+                       "replay",
+                       (unsigned long long)nl, nl ? lw : "none",
+                       (unsigned long long)(s_nd.verdictsDone / r),
+                       (unsigned long long)(s_nd.verdictsReused / r));
     }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {

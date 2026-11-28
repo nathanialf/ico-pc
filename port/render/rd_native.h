@@ -351,6 +351,9 @@ void rd__native_refuse(int why, int kind, uint32_t tris);
    counts them by why ("| L late refusals (why N, ...)"), and the tests
    hold them to 0 */
 void rd__native_late(int why);
+/* a command's verdict: computed (true) or reused from the pre-pass's
+   (false); the line's "| verdicts: C computed, R reused" (review L7) */
+void rd__native_verdict_note(bool computed);
 
 /* What the pre-pass still records (rd_replay_vu.c vuPrepassRun: every
  * entry it keeps, a replay), by kind (RD_NATIVE_KIND_* and

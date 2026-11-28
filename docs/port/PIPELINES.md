@@ -2706,7 +2706,9 @@ reference's record path), so every refusal a command can know is decided before 
 verdict, a held moment, the skin check's candidates: a skinned command stays in the pre-pass while
 the skin check is on), a pass with no no-planes build is avoided (`vu_texa_np_ps_dstatt` exists
 for the attachment read), and a mesh (or the grids) refused late once keeps its commands in the
-pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. A draw the native
+pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. Its very last part counts the
+commands' verdicts a replay, computed and reused: the pre-pass's exclusion computes a command's
+verdict once and its draw reuses it (`verdicts: C computed, R reused a replay`). A draw the native
 path will take keeps the two-pass blend plan: the one-pass blend's pairs were proven for the
 reference's pixel shaders.
 
