@@ -88,6 +88,11 @@ void rd_plain_stream_f(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t 
 void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
                             uint32_t v, uint32_t mode, RdPlainVtx *o);
 
+/* rd_plain_prelit_vertex over vertices v .. v + 3 into o[0 .. 3], four at
+   once (the compiler's 16-byte vectors), every word the same bit for bit */
+void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
+                             uint32_t v, uint32_t mode, RdPlainVtx o[4]);
+
 /* vu_divide on o->h: p, gx, gy, gz and gsOk; returns q (vu_rcp(h.w)) */
 float rd_plain_divide(RdPlainVtx *o);
 /* vu_inside: lo.x < p.x, lo.y < p.y, lo.w < w, p.x < hi.x, p.y < hi.y,

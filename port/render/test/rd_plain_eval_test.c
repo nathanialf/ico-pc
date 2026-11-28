@@ -68,6 +68,11 @@
  *       plane bit for bit, a dense record is the vertex's
  *       (rd_plain_dense_record), and rd_plain_tri_flags gives
  *       rd_plain_tri's flags word and slot C
+ *   t13 rd_plain_prelit_vertex4 (four vertices at once, the compiler's
+ *       vectors) against rd_plain_prelit_vertex, every record word bit for
+ *       bit: t1's and t3's vertices (a zero, a denormal and a NaN w, behind
+ *       the eye, a saturated Z, past the stream) and 4000 random ones, in
+ *       clip modes 32, 34 and 36, with batches
  *   t11 the plain draw's workers (rd_plain_workers_for): every hardware
  *       thread but two, 1 to RD_PLAIN_WORKERS_MAX, none on one core; the
  *       tests' word a count (0: the render thread), anything else ignored */
@@ -1144,6 +1149,59 @@ static void t12(void)
           forms[RD_PLAIN_REC_CULLED], forms[RD_PLAIN_REC_LATER]);
 }
 
+static void t13(void)
+{
+    static float st[64][4];
+    IcoVuCB cb;
+    sceneCb(&cb);
+    uint32_t same = 0, differ = 0;
+    const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    for (uint32_t round = 0; round < 1000u + 2u; round++) {
+        /* round 0: hand vertices; 1: the edges; then random ones */
+        for (uint32_t i = 0; i < 16u; i++) {
+            float x = rnd(-300.0f, 300.0f), y = rnd(-300.0f, 300.0f), z = rnd(-4.0f, 40.0f);
+            if (round == 0u) {
+                const float hand[4][3] = {{1.5f, -2, 2}, {-4, 4, 4}, {0, 0, 2}, {600, 0, 2}};
+                x = hand[i % 4u][0];
+                y = hand[i % 4u][1];
+                z = hand[i % 4u][2];
+            } else if (round == 1u) {
+                const float edge[8] = {0.0f, -0.0f, 1e-40f, -1e-40f, NAN, -1.0f, 1.0f, 1e-30f};
+                z = edge[i % 8u];
+            }
+            qw(st[3u * i], x, y, z, rnd(0.5f, 2.0f));
+            qw(st[3u * i + 1u], rnd(0, 1), rnd(0, 1), rnd(0.5f, 2.0f), 0);
+            qw(st[3u * i + 2u], rnd(0, 300), rnd(0, 255), rnd(-10, 255), rnd(0, 128));
+        }
+        for (uint32_t m = 0; m < 3u; m++) {
+            cb.draw[3] = round % 3u == 2u ? 5u : 0u; /* batches of 5 vertices */
+            cb.batch[0] = cb.draw[3] ? 1u : 0u;
+            cb.batch[1] = 0;
+            for (uint32_t v = 0; v + 4u <= 12u; v += 4u) {
+                RdPlainVtx a[4], b;
+                rd_plain_prelit_vertex4(&cb, streamOf((const float (*)[4])st), 48, v, modes[m], a);
+                for (uint32_t k = 0; k < 4u; k++) {
+                    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])st), 48, v + k,
+                                           modes[m], &b);
+                    uint32_t wa[RD_PLAIN_REC_WORDS], wb[RD_PLAIN_REC_WORDS];
+                    rd_plain_record_words(&a[k], wa);
+                    rd_plain_record_words(&b, wb);
+                    const bool eq = memcmp(wa, wb, sizeof(wa)) == 0 && a[k].gx == b.gx &&
+                                    a[k].gy == b.gy && a[k].clipf == b.clipf;
+                    same += eq ? 1u : 0u;
+                    differ += eq ? 0u : 1u;
+                    if (!eq && differ <= 3u) {
+                        printf("t13: round %u mode %u vertex %u: four at once differs\n", round,
+                               modes[m], v + k);
+                    }
+                }
+            }
+        }
+    }
+    CHECK(differ == 0u && same == 12u * 3u * 1002u, "t13: %u of %u vertices differ", differ,
+          same + differ);
+}
+
 int main(void)
 {
     t1();
@@ -1158,6 +1216,7 @@ int main(void)
     t10();
     t11();
     t12();
+    t13();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

@@ -2567,8 +2567,11 @@ VuCB, FrameCB and card bits copied; the mesh's own stream, marks and index list 
 within a replay), with its draws as `doVuDraw` makes them (the batches' range; a code 36 command's
 cut and kick draws), each draw's ring room reserved on the render thread by an upper bound (the
 dense records of its vertices, three qwords a value, a qword a triangle; the list). The workers
-then take a command a job in two phases. Phase A: its vertices (each vertex's dense GS record
-made as it is evaluated), its triangles' flags words alone (`rd_plain_tri_word`: the verdict needs
+then take a command a job in two phases. Phase A: its vertices, four at a time in the compiler's 16-byte vectors
+(`rd_plain_prelit_vertex4`: SSE2 on x86-64, NEON on arm64, each lane's operations the scalar
+evaluator's in its order with no fused multiply-add and IEEE division; the conversions and tests
+lane by lane; the same words bit for bit) and each vertex's dense GS record made as it is
+evaluated, its triangles' flags words alone (`rd_plain_tri_word`: the verdict needs
 no planes, the vertex shader makes them), then each draw's verdicts a value, the vertices its kept
 triangles' dense corners and planes use (marked, and ranked by a prefix count) and its list's
 length. When the last worker ends phase A it places every draw's list in the replay's one list

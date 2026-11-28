@@ -197,6 +197,100 @@ void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint
     }
 }
 
+/* ------------------------------------------------- four vertices at once
+ * rd_plain_prelit_vertex over four vertices, lane k vertex v + k: the
+ * compiler's 16-byte vectors (SSE2 on x86-64, NEON on arm64), every lane's
+ * operations the scalar code's in its order (each product and sum rounded
+ * on its own under -ffp-contract=off, IEEE division), the conversions and
+ * tests lane by lane through the scalar functions: the same words bit for
+ * bit (rd_plain_eval t13) */
+typedef float RdV4f __attribute__((vector_size(16)));
+typedef uint32_t RdV4u __attribute__((vector_size(16)));
+
+static RdV4f splat(float x)
+{
+    const RdV4f v = {x, x, x, x};
+    return v;
+}
+
+/* vu_mat with VU_MEM(at .. at + 3) on four vertices' x, y, z and w */
+static void matm4(const IcoVuCB *cb, uint32_t at, RdV4f x, RdV4f y, RdV4f z, RdV4f w, RdV4f out[4])
+{
+    for (int i = 0; i < 4; i++) {
+        RdV4f a = splat(cb->mem[at][i]) * x;
+        const RdV4f b = splat(cb->mem[at + 1u][i]) * y;
+        a = a + b;
+        const RdV4f c = splat(cb->mem[at + 2u][i]) * z;
+        a = a + c;
+        const RdV4f d = splat(cb->mem[at + 3u][i]) * w;
+        a = a + d;
+        out[i] = a;
+    }
+}
+
+void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
+                             uint32_t v, uint32_t mode, RdPlainVtx o[4])
+{
+    float pos[4][4], st[4][4], col[4][4];
+    for (uint32_t k = 0; k < 4u; k++) {
+        const uint32_t at = rd_plain_vertex_qw(cb, v + k);
+        rd_plain_stream_f(stream, streamQw, at, pos[k]);
+        rd_plain_stream_f(stream, streamQw, at + 1u, st[k]);
+        rd_plain_stream_f(stream, streamQw, at + 2u, col[k]);
+    }
+    const RdV4f px = {pos[0][0], pos[1][0], pos[2][0], pos[3][0]};
+    const RdV4f py = {pos[0][1], pos[1][1], pos[2][1], pos[3][1]};
+    const RdV4f pz = {pos[0][2], pos[1][2], pos[2][2], pos[3][2]};
+    const RdV4f pw = {pos[0][3], pos[1][3], pos[2][3], pos[3][3]};
+    const bool scissor = mode == ICO_VU_CLIP_SCISSOR;
+    RdV4f h[4];
+    matm4(cb, 16u, px, py, pz, scissor ? pw : splat(1.0f), h);
+    RdV4f cl[4];
+    if (scissor) {
+        matm4(cb, 20u, px, py, pz, pw, cl);
+    }
+    /* vu_rcp: 1 / w, a zero or denormal w to Fmax with its sign */
+    const RdV4f qd = splat(1.0f) / h[3];
+    RdV4u wb, qb;
+    memcpy(&wb, &h[3], 16);
+    memcpy(&qb, &qd, 16);
+    const RdV4u zeroExp = (RdV4u)((wb & 0x7F800000u) == 0u); /* all ones where so */
+    const RdV4u fmax = (wb & 0x80000000u) | 0x7F7FFFFFu;
+    const RdV4u rb = (fmax & zeroExp) | (qb & ~zeroExp);
+    RdV4f q;
+    memcpy(&q, &rb, 16);
+    const RdV4f ppx = h[0] * q, ppy = h[1] * q, ppz = h[2] * q;
+    const RdV4f s0 = (RdV4f){st[0][0], st[1][0], st[2][0], st[3][0]} + splat(cb->mem[2][0]);
+    const RdV4f s1 = (RdV4f){st[0][1], st[1][1], st[2][1], st[3][1]} + splat(cb->mem[2][1]);
+    const RdV4f s2 = (RdV4f){st[0][2], st[1][2], st[2][2], st[3][2]} + splat(0.0f);
+    const RdV4f t0 = s0 * q, t1 = s1 * q, t2 = s2 * q;
+    for (uint32_t k = 0; k < 4u; k++) {
+        RdPlainVtx *e = &o[k];
+        memset(e, 0, sizeof(*e));
+        e->h[0] = h[0][k];
+        e->h[1] = h[1][k];
+        e->h[2] = h[2][k];
+        e->h[3] = h[3][k];
+        e->p[0] = ppx[k];
+        e->p[1] = ppy[k];
+        e->gx = rd_plain_ftoi4(ppx[k]);
+        e->gy = rd_plain_ftoi4(ppy[k]);
+        e->gz = rd_plain_ftoi4(ppz[k]);
+        e->gsOk = gsOk(e->h[3], e->gx, e->gy, e->gz);
+        e->inside = mode == ICO_VU_CLIP_REGION ? insideLoHi(e->p, e->h[3]) : 1u;
+        if (scissor) {
+            const float c[4] = {cl[0][k], cl[1][k], cl[2][k], cl[3][k]};
+            e->clipf = clipw(c);
+        }
+        e->stq[0] = t0[k];
+        e->stq[1] = t1[k];
+        e->stq[2] = t2[k];
+        for (int i = 0; i < 4; i++) {
+            e->rgba[i] = (uint32_t)rd_plain_ftoi(col[k][i]) & 255u;
+        }
+    }
+}
+
 void rd_plain_record_words(const RdPlainVtx *v, uint32_t out[RD_PLAIN_REC_WORDS])
 {
     for (int i = 0; i < 4; i++) {

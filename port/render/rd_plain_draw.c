@@ -558,9 +558,19 @@ static void prepCmd(PlainCmd *c, Scratch *sc)
     const RdPlainTriIn in = triIn(c);
     const bool chainPlane = c->stride == 3u;
     const uint32_t sw = c->stride * 4u;
+    /* four vertices at once (rd_plain_prelit_vertex4: the same words), the
+       tail one by one */
+    uint32_t id4 = 0;
+    for (; id4 + 4u <= c->count; id4 += 4u) {
+        rd_plain_prelit_vertex4(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id4, clip,
+                                &c->vtx[id4]);
+    }
+    for (uint32_t id = id4; id < c->count; id++) {
+        rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip,
+                               &c->vtx[id]);
+    }
     for (uint32_t id = 0; id < c->count; id++) {
         RdPlainVtx *v = &c->vtx[id];
-        rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip, v);
         uint32_t *w = c->dense + (size_t)id * sw;
         w[0] = (uint32_t)v->gx;
         w[1] = (uint32_t)v->gy;
