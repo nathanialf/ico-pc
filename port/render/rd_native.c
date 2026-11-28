@@ -46,6 +46,7 @@ static struct {
     uint64_t fuseWhy[RD_NATIVE_FUSE_N]; /* rd__native_fuse_why */
     /* rd__native_extra, rd__native_made_in_play, rd__native_att_pass */
     uint64_t extraCmds, extraUncut, extraTris, playMade, playMadeRef, attPasses, attTexa;
+    uint64_t split[RD_NATIVE_SPLIT_N]; /* rd__native_split */
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
     uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
     uint64_t kindSeen[RD_NATIVE_KIND_N];
@@ -236,6 +237,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.c36Cmds, 0, sizeof(s_nd.c36Cmds));
     memset(s_nd.fuseWhy, 0, sizeof(s_nd.fuseWhy));
     s_nd.extraCmds = s_nd.extraUncut = s_nd.extraTris = s_nd.attPasses = s_nd.attTexa = 0;
+    memset(s_nd.split, 0, sizeof(s_nd.split));
     memset(s_nd.c36Batches, 0, sizeof(s_nd.c36Batches));
     memset(s_nd.c36Tris, 0, sizeof(s_nd.c36Tris));
     memset(s_nd.c36Inv, 0, sizeof(s_nd.c36Inv));
@@ -714,6 +716,35 @@ bool rd__native_one_plan_free(bool abe, uint8_t blend, bool zwrite)
                : zwrite;
 }
 
+bool rd__native_split_b_empty(uint8_t atst, uint8_t aref, uint8_t asLo, uint8_t asHi)
+{
+    if (asLo > asHi) {
+        return true;
+    }
+    return atst == RD_ATST_GREATER ? asLo > aref : atst == RD_ATST_GEQUAL ? asLo >= aref : false;
+}
+
+static int32_t lerpGs(int32_t c, int32_t d, int32_t as)
+{
+    /* the GS's ((A - B) C >> 7) + D, an arithmetic shift (a floor) */
+    const int32_t p = (c - d) * as;
+    return (p >= 0 ? p / 128 : -((-p + 127) / 128)) + d;
+}
+
+uint32_t rd__native_lerp_order_worst(uint32_t ctLo, uint32_t ctHi, uint32_t kv, uint32_t cv,
+                                     uint32_t as, uint32_t b)
+{
+    uint32_t worst = 0;
+    for (uint32_t ct = ctLo; ct <= ctHi && ct < 256u; ct++) {
+        const uint32_t k = (ct * kv) >> 7, cc = (ct * cv) >> 7;
+        const int32_t K = (int32_t)(k > 255u ? 255u : k), C = (int32_t)(cc > 255u ? 255u : cc);
+        const int32_t d = lerpGs(C, K, (int32_t)as) - lerpGs(C, (int32_t)b, (int32_t)as);
+        const uint32_t ad = (uint32_t)(d < 0 ? -d : d);
+        worst = ad > worst ? ad : worst;
+    }
+    return worst;
+}
+
 int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
                             uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv)
 {
@@ -998,6 +1029,13 @@ void rd__native_late(int why)
     s_nd.late[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
 }
 
+void rd__native_split(int how)
+{
+    if (how >= 0 && how < RD_NATIVE_SPLIT_N) {
+        s_nd.split[how]++;
+    }
+}
+
 void rd__native_extra(uint32_t uncutBatches, uint32_t tris)
 {
     s_nd.extraCmds++;
@@ -1259,7 +1297,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
         (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
         (unsigned long long)ks[3]);
-    char cov[1536];
+    char cov[2048];
     coverageText(cov, sizeof(cov), r);
     {
         /* the late refusals (rd__native_late) */
@@ -1274,12 +1312,16 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "reference's VU entries) | the one fused draw's extra passes: %llu "
             "commands with more cut passes than kick passes, %llu of their batches "
             "proved uncut drawn apart, %llu triangles through the cut's passes | "
-            "%llu native passes through the attachment read (%llu textured TEXA)",
+            "%llu native passes through the attachment read (%llu textured TEXA) | split plans "
+            "(commands): joined exact by proof %llu, joined within the gate %llu, a batch at a "
+            "time %llu",
             (unsigned long long)nl, nl ? lw : "none", (unsigned long long)(s_nd.verdictsDone / r),
             (unsigned long long)(s_nd.verdictsReused / r), (unsigned long long)s_nd.playMade,
             (unsigned long long)s_nd.playMadeRef, (unsigned long long)s_nd.extraCmds,
             (unsigned long long)s_nd.extraUncut, (unsigned long long)s_nd.extraTris,
-            (unsigned long long)s_nd.attPasses, (unsigned long long)s_nd.attTexa);
+            (unsigned long long)s_nd.attPasses, (unsigned long long)s_nd.attTexa,
+            (unsigned long long)s_nd.split[0], (unsigned long long)s_nd.split[1],
+            (unsigned long long)s_nd.split[2]);
     }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {

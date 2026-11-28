@@ -169,3 +169,13 @@ bool rd__vun_twice_forced(void)
     }
     return s_forced == 1;
 }
+
+bool rd__vun_split_exact(void)
+{
+    static int s_exact = -1; /* read once */
+    if (s_exact < 0) {
+        const char *e = getenv("ICO_RD_NATIVE_SPLIT_EXACT");
+        s_exact = e != NULL && strcmp(e, "1") == 0 ? 1 : 0;
+    }
+    return s_exact == 1;
+}

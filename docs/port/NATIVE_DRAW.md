@@ -114,11 +114,8 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     clear of the shader's float tolerance). No triangle has a clip flag, so the reference kicks
     every one at its GS position: the command is drawn once, every corner at its GS position
     (`VU_NATIVE_EXACT`), whatever its material: exactly the reference's kick draws where its plan is
-    one pass or a colour and alpha pair; a plan the draw merge may not join (an alpha-test split:
-    the passing fragments' pass A, then the failing ones' pass B with no Z write) is drawn a batch
-    at a time, since A over every batch and then B over every batch is not the reference's A and B
-    a batch: a failing fragment of an earlier batch at or in front of a passing one of a later batch
-    shows there instead of the later one, by the whole colour difference;
+    one pass or a colour and alpha pair; for an alpha-test split see "The alpha-test split over
+    several batches" below;
   - **once**: the batch drawn once in strip order under its own state where that holds the gate
     (`rd__native_cut_verdict`): an order-free blending material (sums and differences clamped at
     each step) with Z write off, or a non-blending material whose ALPHA register is the lerp and
@@ -127,7 +124,7 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     128) - d| is the gate's 2 levels at most (2 at 127 and 129, 4 at 126 and 130). A vertex alpha
     of 127 draws so. It is drawn through the marks form with the cut and kick flags both, each
     triangle by its own verdict, so a kicked corner takes its GS position as the reference's kick
-    (a saturated Z near the eye included), drawn a batch at a time where the plan is split;
+    (a saturated Z near the eye included);
   - **the exact cut form** (`RD_NATIVE_FORM_CUT`) for every other command: the reference's own
     two draws a batch, the cut draw under the fans' state and then the kick draw (under the fans'
     state with `ICO_VU_FUSED` where `vuFuseVerdict` fuses the pair, else under its own), each drawn
@@ -150,7 +147,7 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     `rd__vis_mesh_batches_box`) has an empty cut draw and kicks every triangle, so a run of
     consecutive such batches is one native draw under the command's own state at the GS
     positions, through the shared list where it has one (`rd_vu_native_arm.c` `rd__vun_uncut_arm`):
-    no clip flag read, the reference's order kept (a run of one batch where the plan is split).
+    no clip flag read, the reference's order kept (but for an alpha-test split, below).
   - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever its
     own verdict holds (`rd_native.c` `rd__native_fuse_passes`, called by `rd_replay_vu.c` `vuNativeFuseVerdict`: `vuFuseVerdict`'s proof pass by
     pass, so the alpha test's split pair fuses too, and without the one-pass blend's unfusing,
@@ -164,10 +161,9 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     blend with Z write on (only an exact tie of two of its triangles still follows the order);
     else the two-draw form (`order` among the verdicts). Either way each corner gives its triangle
     the reference's verdict from its neighbours' clip flags: cut triangles blended as the fans,
-    kicked ones written unblended, rejected ones culled. Not taken for a split plan (`split`: as
-    above, pass A over the whole command and then pass B is not the reference's order) nor under
-    the tests' `ICO_RD_NATIVE_TWICE=1` (`forced`: `rd_native_ab`'s twice runs draw the two-draw
-    form). Without dual-source blending a cut's lerp is a colour and an alpha pass where its kick
+    kicked ones written unblended, rejected ones culled. Not taken under the tests'
+    `ICO_RD_NATIVE_TWICE=1` (`forced`: `rd_native_ab`'s twice runs draw the two-draw form), nor for
+    a split plan under `ICO_RD_NATIVE_SPLIT_EXACT=1` (`split`). Without dual-source blending a cut's lerp is a colour and an alpha pass where its kick
     is one pass: there the batches proved uncut this picture are drawn apart under the kick's own
     pass (`the one fused draw's extra passes` on the line), and the fused draws take the runs of
     the other batches only. It is looks-the-same, not exact: a pixel differs only where a cut
@@ -260,6 +256,41 @@ index bytes (none), the shared lists made for it, the vertex shader's SPIR-V wor
 `vu_main_vs`'s, `vu_merge_main_vs`'s and `vu_prelit_vs`'s, the draws kept by why, the render
 thread's time in its decisions a replay and a draw, and apart from it the time in its pipeline
 lookups (a first use makes the pipeline).
+
+## The alpha-test split over several batches
+
+The split (`rd_pipeline.c`, the alpha test of `rd__plan_screen_draw`, cut to the draw's As range by
+`rd_alpha_plan.c`): pass A the fragments that pass ATST against AREF, with the state's Z write;
+pass B the failing ones, AFAIL FB_ONLY (colour, no Z write) or RGB_ONLY (RGB, no Z). With Z write
+off the alpha merge makes it one draw, so a split has Z write on. The reference draws code 36 a
+batch at a time, A then B. Every native form that draws several batches in one draw (code 36
+proved uncut, a run of uncut batches, the one fused draw) draws A over all of them, then B over all.
+
+- **Where they differ.** B writes no Z, so every A meets the same Z in both orders: the passing
+  fragments that survive and the final Z (Zf) are the same. A pixel whose reference last writer
+  is a failing fragment, or nothing, is the same in both. They differ exactly where the
+  reference's last writer is a passing fragment of batch j and a failing fragment of an earlier
+  batch i of the same draw lies at Zf or nearer (GEQUAL: at or above it; GREATER: above): the
+  joined order shows that failing fragment, the reference the passing one.
+- **Its size.** Without blending (the kick's plan) the failing fragment is written whole, so the
+  difference is the whole difference between the two texels' colours: there is no bound in the
+  failing fragment's alpha. Blended by a lerp, the failing fragment's As (at most AREF) scales it:
+  floor((Cb - Ca) As / 128), to a level.
+- **Exact by proof**, counted as such: a draw of one batch, and a draw whose As range has no
+  failing value (pass B draws nothing: `rd_native.c` `rd__native_split_b_empty`). No Z test state
+  makes it impossible: GEQUAL and GREATER both let an earlier failing fragment in front win.
+- **The default** is the joined order, under the owner's "looks the same" ruling: the joined order held
+  the gate on every fixture in both blend modes; the exact order's shown pictures differed from the
+  reference by at most 37 pixels at 1 level, as the joined order's, and cost the reference's own
+  draw count (fx-mali-slow541 2630 GPU draws against 302). The tests' `ICO_RD_NATIVE_SPLIT_EXACT=1` draws such a command a batch at a
+  time (`rd_native_ab`'s splitexact runs keep it tested). The line counts the split commands:
+  `split plans (commands): joined exact by proof E, joined within the gate J, a batch at a time P`.
+  `rd_native_proof` case s states the two orders on one pixel, inside the gate and past it.
+
+What the owner sees by design: where two pieces of the same cut-out surface (leaves, railings)
+overlap, a see-through pixel of the piece drawn first can show in front of a solid pixel of a
+piece drawn after it, where the console shows the solid one. It needs the see-through pixel to lie
+in front, so it shows only at such overlaps, and no fixture showed one.
 
 ## The native draw's start-up check
 

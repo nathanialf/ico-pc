@@ -37,9 +37,9 @@
  *     inside the clip window (rd__native_scissor_proof: no triangle is cut,
  *     so the command is drawn once at its GS positions, exactly where its
  *     plan is one pass or a colour and alpha pair; an alpha-test split's
- *     pass A over every batch then its pass B is not the reference's A, B
- *     a batch, so such a command is drawn a batch at a time: second review
- *     M2); else the batch once in strip order under its own state where
+ *     pass A over every batch then its pass B looks the same as the
+ *     reference's A, B a batch: RD_NATIVE_SPLIT_* below); else the batch
+ *     once in strip order under its own state where
  *     the cut triangles' difference stays within the gate
  *     (rd__native_cut_verdict below: the prelit colour's 127 against 128, a
  *     level or two), through the marks form with the cut and kick flags
@@ -411,6 +411,50 @@ int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, 
  * the command takes the two-draw form. */
 bool rd__native_one_plan_free(bool abe, uint8_t blend, bool zwrite);
 
+/* The alpha-test split over several batches (second review M2).  The split
+ * (rd_pipeline.c rd__plan_screen_draw's alpha test; rd_alpha_plan.c cuts it
+ * to the draw's As range): pass A the fragments that pass ATST against
+ * AREF, with the state's Z write; pass B the failing ones, AFAIL FB_ONLY
+ * (colour, no Z write; RGB_ONLY: RGB, no Z).  With Z write off the alpha
+ * merge makes it one draw, so a split has Z write on.  The reference draws
+ * A, B a batch; a draw over the batches j..k (code 36 proved uncut, a run,
+ * the one fused draw) draws A over all, then B over all.  B writes no Z, so
+ * every A meets the same Z in both orders and the A survivors and the final
+ * Z (Zf) are the same.  At a pixel whose reference last writer is a B, or
+ * nothing, both orders agree (that B passed against Zf, every later B
+ * failed against it).  They differ exactly where the reference's last
+ * writer is a passing fragment of batch j and a failing fragment of an
+ * earlier batch i < j of the same draw lies at Zf or nearer (GEQUAL: depth
+ * at or above Zf, GREATER: above): the joined order shows that failing
+ * fragment, the reference the passing one.  Without blending (the kick's
+ * plan) the failing fragment is written whole, so the difference is the
+ * whole colour difference of the two texels, with no bound in the failing
+ * alpha; blended (a lerp), the failing fragment's As (at most AREF) scales
+ * it: floor((Cb - Ca) As / 128) to a level.  Exact by proof, counted as
+ * such: a draw of one batch, or a draw whose As range has no failing value
+ * (pass B draws nothing).  RD_NATIVE_SPLIT_*: a split command joined exact
+ * by proof, joined (looks the same: the gate and the start-up check judge
+ * it), or drawn a batch at a time (the tests' ICO_RD_NATIVE_SPLIT_EXACT=1). */
+enum {
+    RD_NATIVE_SPLIT_PROOF = 0,
+    RD_NATIVE_SPLIT_JOINED,
+    RD_NATIVE_SPLIT_BATCH,
+    RD_NATIVE_SPLIT_N
+};
+
+void rd__native_split(int how);
+/* whether pass B of a split draws nothing: no As in [asLo, asHi] fails ATST
+   against aref (GREATER: As <= aref fails; GEQUAL: As < aref; another test
+   not proved) */
+bool rd__native_split_b_empty(uint8_t atst, uint8_t aref, uint8_t asLo, uint8_t asHi);
+/* the joined order's (and the one fused draw's) worst difference on a pixel
+   where a lerp at As of colour C over K is drawn instead of over B, for every
+   texel channel Ct in ctLo..ctHi under the texture function's modulate:
+   K = min(255, Ct kv >> 7), C = min(255, Ct cv >> 7), each side the GS's
+   floor((C - D) As >> 7) + D: the start-up check's order case's bound */
+uint32_t rd__native_lerp_order_worst(uint32_t ctLo, uint32_t ctHi, uint32_t kv, uint32_t cv,
+                                     uint32_t as, uint32_t b);
+
 /* the no-planes build of a VU draw's pixel shader id (RD_FS_VU and
  * RD_FS_VU_TEXA to their twins, the twins to themselves), RD_NATIVE_FS_NONE
  * for any other */
@@ -460,7 +504,7 @@ uint64_t rd__native_cut_total(void);
    _FUSED the one fused draw (the command's runs of batches in strip order
    under the fans' state, cut triangles blended, kicked ones unblended,
    rejected ones culled: rd_replay_vu.c doVuDraw, where vuNativeFuseVerdict
-   fuses the pair; not a split plan, not an order-dependent one plan; with
+   fuses the pair; not an order-dependent one plan; with
    more cut passes than kick passes its batches proved uncut drawn apart),
    _TWICE the two-draw form (each batch's cut and kick draws), _KEPT
    kept on the reference; rd__native_c36_command counts a command,

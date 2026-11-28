@@ -488,7 +488,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   asks for no key the start-up set lacks that the reference run has, and its set carries the
   native keys under the cache's bound); on the lines with `twice` the pair again under
   `ICO_RD_NATIVE_TWICE=1` in both blend modes, within the gate, the two-draw form drawn (code 36
-  commands twice, cut draws and kick draws above 0). A failure is
+  commands twice, cut draws and kick draws above 0); on the lines with `splitexact` the pair again
+  under `ICO_RD_NATIVE_SPLIT_EXACT=1` in both blend modes, within the gate, split commands drawn a
+  batch at a time above 0. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
@@ -503,8 +505,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
   fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
   and at Enhanced 2x; under `ICO_RD_UBER=on` (GS state as shader data) fx-mali-17008, fx-gate and
-  fx-adreno, the attachment read on and at least one textured TEXA native pass through it over
-  the three. No device: SKIP.
+  fx-adreno (each at its dump's own aspect), the attachment read on, no late refusal, the
+  textured TEXA native passes through it printed. No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws

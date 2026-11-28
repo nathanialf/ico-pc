@@ -187,6 +187,56 @@ int main(void)
                   rd__native_one_plan_free(false, RD_BLEND_LERP_AS, true) &&
                   !rd__native_one_plan_free(false, RD_BLEND_LERP_AS, false),
               "c: the one plan's order rule");
+        /* the start-up check's order case's bound, integer by integer
+           (second review, refused run: 191 measured against 189) */
+        CHECK(rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) == 192u &&
+                  rd__native_lerp_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) == 191u,
+              "c: the order case's worst %u (want 192), at Ct 132 %u (want 191)",
+              rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u),
+              rd__native_lerp_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u));
+    }
+    /* s: the alpha-test split over two batches (rd_native.h
+       RD_NATIVE_SPLIT_*), one pixel, Z GEQUAL with Z write, opaque: batch 0
+       a failing fragment (FB_ONLY: colour, no Z) at depth zb, batch 1 a
+       passing one at depth za; the reference draws A0 B0 A1 B1, the joined
+       draw A0 A1 B0 B1.  Earlier failing at or in front of later passing:
+       the joined order shows the failing colour (inside the gate where the
+       two colours are within its levels, past it where they are not);
+       behind it, or the order reversed, both agree; pass B empty: equal */
+    {
+        for (int k = 0; k < 6; k++) {
+            /* {zb, za, cb, ca, want a difference} */
+            static const int t[6][5] = {{3, 2, 200, 40, 1}, {2, 2, 200, 40, 1}, {1, 2, 200, 40, 0},
+                                        {3, 2, 41, 40, 1},  {3, 2, 40, 40, 0},  {3, 2, 0, 40, 1}};
+            const int zb = t[k][0], za = t[k][1], cb = t[k][2], ca = t[k][3];
+            /* the reference: A0 (none), B0 against the clear's Z 0, A1 */
+            int z = 0, ref = -1;
+            ref = zb >= z ? cb : ref; /* B0 */
+            if (za >= z) {            /* A1 */
+                ref = ca;
+                z = za;
+            }
+            /* joined: A1, then B0 against Zf */
+            int z2 = 0, nat = -1;
+            if (za >= z2) {
+                nat = ca;
+                z2 = za;
+            }
+            nat = zb >= z2 ? cb : nat;
+            const int d = nat > ref ? nat - ref : ref - nat;
+            CHECK((d != 0) == (t[k][4] != 0), "s: case %d: joined %d, reference %d", k, nat, ref);
+            if (k == 3) {
+                CHECK(d <= (int)RD_NATIVE_GATE_LEVELS, "s: the near colours not inside the gate");
+            }
+            if (k == 0) {
+                CHECK(d > (int)RD_NATIVE_GATE_LEVELS, "s: the far colours inside the gate");
+            }
+        }
+        CHECK(rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x41, 0x80) &&
+                  !rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x40, 0x80) &&
+                  rd__native_split_b_empty(RD_ATST_GEQUAL, 0x40, 0x40, 0x80) &&
+                  !rd__native_split_b_empty(RD_ATST_LESS, 0x40, 0x41, 0x80),
+              "s: pass B empty's rule");
     }
     /* x: the exact cut form (rd__native_cut_others, rd__native_cut_fate)
        against the reference's rule restated from vu_common.hlsli

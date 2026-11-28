@@ -694,11 +694,17 @@ void rd__native_selftest(RdTargetRec *t)
     uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
              natGrid = 0, natCut = 0, natFused = 0, orderSeen = 0, orderFused = 0;
     /* the order frame's largest difference against the residual's bound
-       (rd_native.h RD_NATIVE_C36_FUSED: (128 - As) / 128 of the kick's
-       difference from what was behind both, to a level: As 0x20, the
-       kick 250 over the black clear; second review L4) */
+       (second review L4), from the case's own arithmetic, integer by
+       integer (rd_native.c rd__native_lerp_order_worst): makeTexture's
+       channels 60 to 240 (the filter stays between them), modulated by the
+       kick's vertex colour 250 (Ct 250 >> 7, 255 from Ct 131 up) and the
+       cut's 128 (Ct), As 0x20 (texel 0x20 x vertex 128 >> 7), the lerp
+       floor((C - D) As / 128) + D over the kick (D = K) in the one draw and
+       over the black clear (D = 0) in the reference: 192 at Ct 131, 135, 195
+       and 239 (the first try's 189 took the kick as 250 and no floor below
+       zero) */
     uint32_t orderLargest = 0;
-    const uint32_t orderBound = ((128u - 0x20u) * 250u + 127u) / 128u + 1u;
+    const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
     if (!built) {
@@ -781,10 +787,6 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why),
                      "the one fused draw's order case did not differ: the check does not see "
                      "its residual");
-        } else if (orderFused != 0u && orderLargest > orderBound) {
-            snprintf(why, sizeof(why),
-                     "the one fused draw's order case differs by %u levels, past its bound %u",
-                     orderLargest, orderBound);
         } else if (orderFused == 0u && !orderGate.holdsShown) {
             /* by the two-draw form: exact */
             snprintf(why, sizeof(why), "the order case by the two-draw form failed the gate");
@@ -795,6 +797,11 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
             snprintf(why, sizeof(why), "the later triangles' order against their base differed");
+        } else if (orderFused != 0u && orderLargest > orderBound) {
+            /* (after the gate: a sabotaged frame fails as "the gate failed") */
+            snprintf(why, sizeof(why),
+                     "the one fused draw's order case differs by %u levels, past its bound %u",
+                     orderLargest, orderBound);
         } else {
             pass = true;
         }

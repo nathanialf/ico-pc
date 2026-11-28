@@ -109,5 +109,11 @@ void rd__vun_uncut_arm(const RdMeshRec *m, uint32_t b0, uint32_t b1, uint32_t fi
    two-draw form and its uncut runs draw (rd_native_ab's twice runs, second
    review M4); no player setting, no config key */
 bool rd__vun_twice_forced(void);
+/* the tests' ICO_RD_NATIVE_SPLIT_EXACT=1 (read once): code 36 of a split
+   plan drawn a batch at a time (the reference's pass order exactly) instead
+   of joined (pass A over the joined batches, then pass B: looks the same,
+   rd_native.h RD_NATIVE_SPLIT_*), the owner's other choice one switch away;
+   no player setting, no config key */
+bool rd__vun_split_exact(void);
 
 #endif

@@ -1350,9 +1350,11 @@ static bool vuSplitPlan(const Replay *r, const RdStateBlock *s, const DrawSetup 
 enum { VU_FUSE_SPLIT = -3, VU_FUSE_ORDER = -4, VU_FUSE_FORCED = -5 };
 
 static int vuNativeFuseVerdict(const Replay *r, const RdStateBlock *fan, const DrawSetup *ds,
-                               uint8_t prog, uint8_t vs, const IcoVuCB *vcb, bool *extra)
+                               uint8_t prog, uint8_t vs, const IcoVuCB *vcb, bool *extra,
+                               bool *split)
 {
     *extra = false;
+    *split = false;
     if (rd__vun_twice_forced()) {
         return VU_FUSE_FORCED;
     }
@@ -1364,8 +1366,9 @@ static int vuNativeFuseVerdict(const Replay *r, const RdStateBlock *fan, const D
     g_rdPerf.alphaOnePass = onePass;
     g_rdPerf.alphaOpaque = opaque;
     g_rdPerf.vuNoPlanes = noPlanes;
-    if ((nc > 1 && vuMergePasses(cut, nc) == 0u) || (nk > 1 && vuMergePasses(kick, nk) == 0u)) {
-        return VU_FUSE_SPLIT;
+    *split = (nc > 1 && vuMergePasses(cut, nc) == 0u) || (nk > 1 && vuMergePasses(kick, nk) == 0u);
+    if (*split && rd__vun_split_exact()) {
+        return VU_FUSE_SPLIT; /* (else joined: rd_native.h RD_NATIVE_SPLIT_*) */
     }
     bool same = nc == nk;
     for (int i = 0; same && i < nc; i++) {
@@ -5334,6 +5337,19 @@ static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint3
     return why;
 }
 
+/* a split plan's code 36 command (rd_native.h RD_NATIVE_SPLIT_*): a batch
+   at a time under the tests' word, else joined, exact by proof where it has
+   one batch or pass B draws nothing (the draw's As range, s_vuAlpha) */
+static void vuSplitNote(const Replay *r, uint32_t batches)
+{
+    const RdTestState *t = &r->st.ds.test;
+    rd__native_split(rd__vun_split_exact() ? RD_NATIVE_SPLIT_BATCH
+                     : batches <= 1u ||
+                             rd__native_split_b_empty(t->atst, t->aref, s_vuAlpha.lo, s_vuAlpha.hi)
+                         ? RD_NATIVE_SPLIT_PROOF
+                         : RD_NATIVE_SPLIT_JOINED);
+}
+
 static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     rd__span_idx(NULL);
@@ -5582,8 +5598,12 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (onAll) {
         rd__native_cpu(rd__now_ms() - tSplit); /* (review L5: the decisions timed) */
     }
-    const bool scissorOnce = onAll && !split;
-    const bool splitOnce = onAll && split;
+    if (split) {
+        vuSplitNote(r, last - p.firstBatch);
+    }
+    /* a batch at a time only under the tests' ICO_RD_NATIVE_SPLIT_EXACT=1 */
+    const bool splitOnce = split && rd__vun_split_exact();
+    const bool scissorOnce = onAll && !splitOnce;
     if (nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && (exactCut || cmdUncut) &&
         vuNativeHeld() < 0) {
         rd__native_cut_command(cmdUncut); /* the line's commands of each form */
@@ -5707,11 +5727,15 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     /* its own verdict, pass by pass (vuNativeFuseVerdict); with a chain
        plane the mark cannot ride the plane distance (planes); extra: more
        cut passes than kick passes (no dual-source blending) */
-    bool extra = false;
+    bool extra = false, splitCut = false;
     const double tFuse = rd__now_ms();
-    int nfuse = exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra) : fuse;
+    int nfuse =
+        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra, &splitCut) : fuse;
     if (exactCut) {
         rd__native_cpu(rd__now_ms() - tFuse);
+    }
+    if (splitCut && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0) {
+        vuSplitNote(r, last - p.firstBatch);
     }
     if (exactCut && nfuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
         nfuse = RD_VU_FUSE_PLANES;
@@ -5752,7 +5776,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const bool runs = exactCut && !fusedCount && on;
     const bool counting = exactCut && !fusedCount && !held;
     bool fusedRefused = false; /* a fused run not taken: its batches two draws */
-    const bool oneBatch = split || nfuse == VU_FUSE_SPLIT; /* runs of one batch (M2) */
+    const bool oneBatch = splitOnce || nfuse == VU_FUSE_SPLIT; /* runs of one batch (M2) */
     uint32_t extraUncut = 0, extraTris = 0, uncutAt = ~0u;
     bool uncutNext = false;
     for (uint32_t b = p.firstBatch; b < last; b++) {
