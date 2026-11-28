@@ -411,7 +411,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   cameras' slot C, the verdict from the words, slot C in the compare); the corner the main vertex
   shader outputs (`rd_plain_corner.c`): positions, depth, colour, STQ, the flat planes at corner 0
   alone, a culled corner, a corner behind the eye, the `VU_F_EXTENDED` snap, clip mode none's wrap,
-  the later bias, the chain plane's distance, the fused pair in the merge builds alone.
+  the later bias, the chain plane's distance, the fused pair in the merge builds alone; the plain draw's worker count (`rd_plain_workers_for`).
 - `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
   evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
@@ -435,7 +435,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   and values); printed for both paths the GPU's draws and passes, the prelit draws, triangles
   submitted, index values and varying bytes a vertex, and the plain path's triangles left out,
   corners written and shared, ring bytes a picture against the unshared form's and draws kept on
-  the record path; the path ran: each fixture's `plain_draws`.
+  the record path, the evaluation's workers, wall and CPU ms and the render thread's own ms, the
+  records by form and cause; the path ran: each fixture's `plain_draws`.
   A difference is bisected over `ICO_RD_PLAIN_DRAW_MAX` to the first plain draw that makes it,
   whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat

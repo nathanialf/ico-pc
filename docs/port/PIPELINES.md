@@ -2562,7 +2562,12 @@ vertices' dense records with the record stages' own statements (`vu_attr_planes`
 CPU's, carried in the first record's flags; under a chain plane `vu_plane_out`'s), and a provoking
 corner that is not its vertex's dense record takes one qword (its record and the dense one's place).
 The list is CPU-written: each record's first qword in t5 times four plus its form, in the draw's
-order. Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
+order. The commands' vertex and triangle words are evaluated on worker threads: after pass T every
+command the plain draws can take is added (its stream, VuCB, FrameCB and card bits copied) and
+handed to the workers, one command a job, and the first plain draw joins them. The workers are
+every hardware thread but the two the game and the render thread hold, 1 to 4, chosen without a
+setting (`rd_plain_workers_for`; on one core the render thread evaluates; the tests' word
+`ICO_RD_PLAIN_WORKERS=N` fixes the count, 0 the render thread). Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
 its vertex shader alone (`RD_VS_VU_PLAIN`). Such a draw is drawn alone, not held in the merge's
 run. One whose pipeline cannot be had yet, whose index values fall outside its command or whose
 ring room is missing keeps the record path, counted. `ICO_RD_PLAIN_DRAW=count` draws through the
@@ -2571,7 +2576,9 @@ draws and logs the Nth's place. The replay tool's `--stats` prints `plain draw: 
 record's prelit meshes over R replays from the CPU's corners: T triangles submitted of S (L left
 out, every corner culled, their corners not evaluated), V index values (vertex invocations at
 most), C corners written and H shared through the list, Q triangle qwords (B bytes with the lists,
-U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path` (or `plain draw:
+U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path; the evaluation: E vertices over
+R replays on W workers, X ms wall and Y ms CPU a replay; the render thread Z ms a replay (A waiting
+for the workers); records: ... dense, ... GS of their own, ... clipped, ... culled, ... later` (or `plain draw:
 counted: ...`). `rd_plain_draw_ab` holds the two paths' pictures equal pixel for pixel.
 
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
