@@ -3,7 +3,7 @@
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
 #           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in
-#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the gate held: ..., 0 where the later triangles' order differs)" with N
+#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: ..., 0 where the later triangles' order differs)" with N
 #           at least its fourteen cases, K at least one (the later case's mesh
 #           in the marks form), L and S at least one (the lit and skinned
 #           cases), X at least two or U at least one (the cut case's cut and kick draws, or
@@ -56,7 +56,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the largest by [0-9]+ of its bound [0-9]+, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the largest by [0-9]+ of its bound [0-9]+, the split case [0-9]+ beyond, the blend order case [0-9]+ beyond, the largest by [0-9]+ of its bound [0-9]+, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")

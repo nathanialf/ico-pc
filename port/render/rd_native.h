@@ -443,6 +443,31 @@ enum {
 };
 
 void rd__native_split(int how);
+/* Code 36 under one plan whose order can show (second review M3; the
+ * blend not one of rd__native_one_plan_free's), drawn in one draw in strip
+ * order by default (looks the same).  The reference draws a batch's cut
+ * triangles, then its kicked ones; the one draw keeps strip order, so they
+ * differ only where a cut triangle C and a kicked triangle K of the same
+ * batch, K before C in the strip, cover a pixel and the blend depends on
+ * order (an earlier batch's kicks come before a later batch's cuts in
+ * both).  Under the lerp with Z write off the reference gives
+ * K Ak + (C Ac + D (1 - Ac)) (1 - Ak) and the one draw
+ * C Ac + (K Ak + D (1 - Ak)) (1 - Ac): they differ by Ak Ac (K - C) / 128^2
+ * of the 0..255 range, to a level each step; with Z write on and C nearer
+ * the reference shows lerp(C, D) (K then fails Z) and the one draw
+ * lerp(C, lerp(K, D)): (128 - Ac) Ak / 128^2 of (K - D); with K nearer
+ * both show K's blend over what passed before it, equal unless C passed
+ * first in the strip.  Z write on never makes it exact: two triangles at one
+ * depth (GEQUAL) both pass in either order.  Exact by proof: a command none
+ * of whose batches has a cut triangle this picture (every batch proved
+ * uncut, rd__native_scissor_proof).  RD_NATIVE_SPLIT_PROOF, _JOINED count
+ * them (the line's "one plan's order"); ICO_RD_NATIVE_TWICE=1 draws them
+ * by the two-draw form (rd_native_ab's twice runs). */
+void rd__native_order(int how);
+/* the start-up check's blend order case: rd__native_lerp_order_worst with
+   the kick blended too (the one plan: the kick K' = lerp(K, b) under As) */
+uint32_t rd__native_lerp_blend_order_worst(uint32_t ctLo, uint32_t ctHi, uint32_t kv, uint32_t cv,
+                                           uint32_t as, uint32_t b);
 /* whether pass B of a split draws nothing: no As in [asLo, asHi] fails ATST
    against aref (GREATER: As <= aref fails; GEQUAL: As < aref; another test
    not proved) */
@@ -532,13 +557,10 @@ enum {
     RD_NATIVE_FUSE_SAME,
     RD_NATIVE_FUSE_VELOCITY,
     RD_NATIVE_FUSE_REASON,
-    /* refused (second review): the plan an alpha-test split (M2: its pass A
-       over every batch then its pass B is not the reference's A, B a
-       batch), an order-dependent one-plan draw (M3: a blend other than the
-       order-free sums with Z write off, or no blend with Z write off), the
-       tests' ICO_RD_NATIVE_TWICE=1 (M4) */
+    /* refused under the tests' words (second review): a split plan under
+       ICO_RD_NATIVE_SPLIT_EXACT=1 (M2), every command under
+       ICO_RD_NATIVE_TWICE=1 (M4) */
     RD_NATIVE_FUSE_SPLIT = RD_NATIVE_FUSE_REASON + 7,
-    RD_NATIVE_FUSE_ORDER,
     RD_NATIVE_FUSE_FORCED,
     RD_NATIVE_FUSE_N
 };

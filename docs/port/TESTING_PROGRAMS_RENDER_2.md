@@ -510,7 +510,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the gate held: ..., 0 where the later triangles' order differs)"
+  native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: ..., 0 where the later triangles' order differs)"
   with N at least its fourteen cases, X at least two or U at least one (the cut case: a code 36
   sliver of texel alpha 0x20 across the clip window beside a triangle inside it, opaque, drawn by
   its cut and kick draws or the one fused draw) (and the mixed cases' two), L, S and G at least one (the lit case, a normal_l mesh, the

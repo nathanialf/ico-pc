@@ -232,6 +232,14 @@ int main(void)
                 CHECK(d > (int)RD_NATIVE_GATE_LEVELS, "s: the far colours inside the gate");
             }
         }
+        /* the one plan's order (rd_native.h rd__native_order): the blend
+           order case's bound 48 (47 at Ct 132); a black kick (kv 0) gives 0,
+           inside the gate */
+        CHECK(rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) == 48u &&
+                  rd__native_lerp_blend_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) == 47u &&
+                  rd__native_lerp_blend_order_worst(60u, 240u, 0u, 128u, 0x20u, 0u) == 0u,
+              "s: the blend order case's worst %u (want 48)",
+              rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u));
         CHECK(rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x41, 0x80) &&
                   !rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x40, 0x80) &&
                   rd__native_split_b_empty(RD_ATST_GEQUAL, 0x40, 0x40, 0x80) &&

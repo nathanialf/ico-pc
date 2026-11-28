@@ -1342,19 +1342,21 @@ static bool vuSplitPlan(const Replay *r, const RdStateBlock *s, const DrawSetup 
 }
 
 /* the one fused draw's verdict (rd_native.h rd__native_fuse_passes):
-   VU_FUSE_SAME under one plan already, else the passes' verdict; refused
-   where a plan is split (VU_FUSE_SPLIT, second review M2), where one plan's
-   order shows (VU_FUSE_ORDER, M3: rd_native.h rd__native_one_plan_free),
-   under the tests' ICO_RD_NATIVE_TWICE=1 (VU_FUSE_FORCED, M4); *extra: the
+   VU_FUSE_SAME under one plan already (*order: its order can show,
+   rd_native.h rd__native_one_plan_free, RD_NATIVE_ORDER_*: joined), else
+   the passes' verdict; refused where a plan is split under the tests'
+   ICO_RD_NATIVE_SPLIT_EXACT=1 (VU_FUSE_SPLIT, second review M2), and every
+   command under ICO_RD_NATIVE_TWICE=1 (VU_FUSE_FORCED, M4); *extra: the
    cut's passes more than the kick's (M6: no dual-source blending) */
-enum { VU_FUSE_SPLIT = -3, VU_FUSE_ORDER = -4, VU_FUSE_FORCED = -5 };
+enum { VU_FUSE_SPLIT = -3, VU_FUSE_FORCED = -5 };
 
 static int vuNativeFuseVerdict(const Replay *r, const RdStateBlock *fan, const DrawSetup *ds,
                                uint8_t prog, uint8_t vs, const IcoVuCB *vcb, bool *extra,
-                               bool *split)
+                               bool *split, bool *order)
 {
     *extra = false;
     *split = false;
+    *order = false;
     if (rd__vun_twice_forced()) {
         return VU_FUSE_FORCED;
     }
@@ -1375,10 +1377,9 @@ static int vuNativeFuseVerdict(const Replay *r, const RdStateBlock *fan, const D
         same = vuPassEqual(&cut[i], &kick[i]);
     }
     if (same || r->st.ds.abe) {
-        return rd__native_one_plan_free(r->st.ds.abe != 0, r->st.ds.blend,
-                                        r->st.ds.zwrite == RD_ZWRITE_ON)
-                   ? VU_FUSE_SAME
-                   : VU_FUSE_ORDER;
+        *order = !rd__native_one_plan_free(r->st.ds.abe != 0, r->st.ds.blend,
+                                           r->st.ds.zwrite == RD_ZWRITE_ON);
+        return VU_FUSE_SAME;
     }
     *extra = nc > nk;
     return rd__native_fuse_passes(cut, nc, kick, nk, r->dateStNow != 0, r->st.ds.blendFix);
@@ -5727,15 +5728,25 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     /* its own verdict, pass by pass (vuNativeFuseVerdict); with a chain
        plane the mark cannot ride the plane distance (planes); extra: more
        cut passes than kick passes (no dual-source blending) */
-    bool extra = false, splitCut = false;
+    bool extra = false, splitCut = false, orderCut = false;
     const double tFuse = rd__now_ms();
     int nfuse =
-        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra, &splitCut) : fuse;
+        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra, &splitCut, &orderCut)
+                 : fuse;
     if (exactCut) {
         rd__native_cpu(rd__now_ms() - tFuse);
     }
     if (splitCut && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0) {
         vuSplitNote(r, last - p.firstBatch);
+    }
+    if (orderCut && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0) {
+        /* one plan whose order can show, joined (rd_native.h
+           RD_NATIVE_ORDER_*): exact where no batch has a cut triangle */
+        bool all = true;
+        for (uint32_t b = p.firstBatch; all && b < last; b++) {
+            all = rd__vun_batch_uncut(c->u[0], m, b, &vcb);
+        }
+        rd__native_order(all ? RD_NATIVE_SPLIT_PROOF : RD_NATIVE_SPLIT_JOINED);
     }
     if (exactCut && nfuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
         nfuse = RD_VU_FUSE_PLANES;
@@ -5745,7 +5756,6 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (exactCut && !held) {
         /* the line's verdicts on the exact cut form's commands */
         rd__native_fuse_why(nfuse == VU_FUSE_SPLIT    ? RD_NATIVE_FUSE_SPLIT
-                            : nfuse == VU_FUSE_ORDER  ? RD_NATIVE_FUSE_ORDER
                             : nfuse == VU_FUSE_FORCED ? RD_NATIVE_FUSE_FORCED
                             : nfuse >= 0              ? RD_NATIVE_FUSE_REASON + nfuse
                             : !oneFused               ? RD_NATIVE_FUSE_VELOCITY

@@ -157,9 +157,7 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     one native draw in strip order under the fans' state with `ICO_VU_FUSED` alone. Under one
     plan already (the state's ABE on, or the alpha plan's blending off on the cut): one native
     draw under the state with the cut and kick flags both (no mark; a pair the reference never
-    draws), and only where that order cannot show: an order-free blend with Z write off, or no
-    blend with Z write on (only an exact tie of two of its triangles still follows the order);
-    else the two-draw form (`order` among the verdicts). Either way each corner gives its triangle
+    draws), also where its order can show (see "The one plan's order" below). Either way each corner gives its triangle
     the reference's verdict from its neighbours' clip flags: cut triangles blended as the fans,
     kicked ones written unblended, rejected ones culled. Not taken under the tests'
     `ICO_RD_NATIVE_TWICE=1` (`forced`: `rd_native_ab`'s twice runs draw the two-draw form), nor for
@@ -181,7 +179,7 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
   invocations): once by proof C B T I, once within the gate C B T I, once fused C B T I, twice C
   B T I, kept K commands`) and the one fused draw's verdicts on the exact cut form's commands
   (`the one fused draw's verdicts (commands): marked N, one plan N, velocity N, off N, build N,
-  passes N, dst N, blend N, planes N, plans N, split N, order N, forced N`).
+  passes N, dst N, blend N, planes N, plans N, split N, forced N`).
     Elsewhere the command keeps the reference by the cut rule's arm: `cut-blend` (a lerp, or an
     order-free blend with Z write on), `cut-formula` (another ALPHA on a non-blending material),
     `cut-vertex-alpha` or `cut-texel-alpha`.
@@ -285,12 +283,47 @@ proved uncut, a run of uncut batches, the one fused draw) draws A over all of th
   draw count (fx-mali-slow541 2630 GPU draws against 302). The tests' `ICO_RD_NATIVE_SPLIT_EXACT=1` draws such a command a batch at a
   time (`rd_native_ab`'s splitexact runs keep it tested). The line counts the split commands:
   `split plans (commands): joined exact by proof E, joined within the gate J, a batch at a time P`.
-  `rd_native_proof` case s states the two orders on one pixel, inside the gate and past it.
+  `rd_native_proof` case s states the two orders on one pixel, inside the gate and past it. The
+  start-up check draws two split frames of its own: a code 36 mesh of two batches, under ATE
+  GREATER AREF 0x40 AFAIL RGB_ONLY with Z write, batch 0's failing triangle (As 0x20) in front of
+  batch 1's passing one. With equal colours both orders agree and the frame must hold the gate;
+  with batch 0 in another colour the joined order must differ beyond the gate's levels (and under
+  `ICO_RD_NATIVE_SPLIT_EXACT=1` hold it).
 
 What the owner sees by design: where two pieces of the same cut-out surface (leaves, railings)
 overlap, a see-through pixel of the piece drawn first can show in front of a solid pixel of a
 piece drawn after it, where the console shows the solid one. It needs the see-through pixel to lie
 in front, so it shows only at such overlaps, and no fixture showed one.
+
+## The one plan's order
+
+Code 36 under one plan already (the state's ABE on, or the cut planned opaque) is one native draw in
+strip order. The reference draws a batch's cut triangles, then its kicked ones.
+
+- **Where they differ.** A cut triangle C and a kicked triangle K of the same batch, K before C in
+  the strip, cover one pixel, and the blend depends on order (an earlier batch's kicks come before
+  a later batch's cuts in both orders). Order-free, and so exact: the clamped sums and differences
+  with Z write off (`rd_native.c` `rd__native_one_plan_free`).
+- **Its size, for the lerp.** With Z write off the reference gives K over (C over D) and the one draw
+  C over (K over D): they differ by Ak Ac (K - C) / 128^2. With Z write on and C nearer, the
+  reference shows C over D (K then fails the Z test) and the one draw C over (K over D): by
+  (128 - Ac) Ak / 128^2 of (K - D). Z write on never makes it exact, since two triangles at one
+  depth both pass under GEQUAL in either order.
+- **Exact by proof:** a command none of whose batches has a cut triangle this picture (every batch
+  proved uncut).
+- **The default** is the one draw, under the owner's "looks the same" ruling: drawn twice, 6 such
+  commands on fx-mali-slow541 (242 batches) cost 1158 GPU draws more, and the joined draw held
+  the gate on every fixture and mode. The tests' `ICO_RD_NATIVE_TWICE=1` draws them by the
+  two-draw form. The line: `one plan's order (commands): joined exact by proof E, joined within
+  the gate J`. The start-up check carries the case: the order case's pair under its lerp with ABE
+  on (the blend order frame), which must differ beyond the gate's levels by at most its bound (48,
+  `rd__native_lerp_blend_order_worst`), and hold the gate under `ICO_RD_NATIVE_TWICE=1`;
+  `rd_native_proof` checks the arithmetic inside the gate and past it.
+
+What the owner sees by design: where a see-through surface crosses the edge of the console's drawing
+window and overlaps itself, an edge piece can blend over a neighbouring piece of the same surface
+in another order than the console's, a small change of shade at that overlap. It is at most the
+two pieces' transparencies times their colour difference, and appears only at such overlaps.
 
 ## The native draw's start-up check
 
@@ -318,7 +351,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
