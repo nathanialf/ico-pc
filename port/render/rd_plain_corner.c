@@ -7,6 +7,7 @@
 
 #include "rd_plain_corner.h"
 #include "rd_plain_rule.h"
+#include "rd_plain_tri.h"
 
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
@@ -174,4 +175,138 @@ void rd_plain_corner(const RdPlainTriIn *in, uint32_t kick, uint32_t corner, con
         const uint32_t mark = fused & (cb->batch[2] == 0u ? 1u : 0u);
         o->plane[0] = mark != 0u ? -1.0f : o->plane[0];
     }
+}
+
+/* ------------------------------------------------------------ the records
+ * (the plain draw's ring forms, rd_plain_corner.h) */
+
+static uint32_t fBits(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, sizeof(u));
+    return u;
+}
+
+static uint32_t rgbaWord(const RdPlainVtx *v)
+{
+    return (v->rgba[0] & 255u) | ((v->rgba[1] & 255u) << 8) | ((v->rgba[2] & 255u) << 16) |
+           ((v->rgba[3] & 255u) << 24);
+}
+
+uint32_t rd_plain_dense_record(const RdPlainTriIn *in, const RdPlainVtx *v, uint32_t vertex,
+                               bool chainPlane, uint32_t w[12])
+{
+    memset(w, 0, 12u * sizeof(uint32_t));
+    w[0] = (uint32_t)v->gx;
+    w[1] = (uint32_t)v->gy;
+    w[2] = (uint32_t)v->gz;
+    w[3] = chainPlane ? 4u : 0u;
+    memcpy(&w[4], v->stq, 12);
+    w[7] = rgbaWord(v);
+    if (chainPlane) {
+        w[8] = fBits(rd_plain_plane_distance(in, vertex));
+        return 3u;
+    }
+    return 2u;
+}
+
+/* a code 36 corner's snap (rd_plain_corner.c rd_plain_corner_cut_position):
+   its GS position although it has none */
+static bool snaps(const RdPlainVtx *v, uint32_t drawZ)
+{
+    const bool xyOk =
+        v->gx != INT32_MAX && v->gx != INT32_MIN && v->gy != INT32_MAX && v->gy != INT32_MIN;
+    return (drawZ & ICO_VU_EXTENDED) != 0u && v->h[3] > 0.0f && v->gz == INT32_MAX &&
+           v->clipf == 0u && xyOk;
+}
+
+static bool wraps(const RdPlainVtx *v)
+{
+    return ((uint32_t)v->gx & 65535u) != (uint32_t)v->gx ||
+           ((uint32_t)v->gy & 65535u) != (uint32_t)v->gy;
+}
+
+int rd_plain_corner_record(const RdPlainTriIn *in, uint32_t kick, uint32_t corner,
+                           const RdPlainVtx v[3], const RdPlainTri *t, uint32_t ver, uint32_t drawZ,
+                           bool merge, uint32_t w[12], uint32_t *qw)
+{
+    const IcoVuCB *cb = in->cb;
+    const uint32_t rule = cb->rec[3];
+    const uint32_t mode = rule & ICO_VU_CLIP_MASK;
+    const uint32_t culled = (ver >> 4) & 1u, beside = (ver >> 3) & 1u;
+    uint32_t at = ver & 3u;
+    const RdPlainVtx *me = &v[corner];
+    memset(w, 0, 12u * sizeof(uint32_t));
+    if (merge && mode == ICO_VU_CLIP_SCISSOR && (drawZ & ICO_VU_FUSED) != 0u) {
+        return RD_PLAIN_REC_NONE; /* the fused pair's r.w: not in these forms */
+    }
+    const bool chainPlane = (rule & ICO_VU_TRI_CHAIN) != 0u && cb->batch[2] != 0u;
+    const bool later =
+        culled == 0u && (rule & ICO_VU_TRI_CHAIN) != 0u && (t->a[0] & RD_PLAIN_TF_LATER) != 0u;
+    if (culled != 0u || later) {
+        /* vu_out_init, or the later bias (its triangle's): rd_plain_corner's
+           lanes as a raw record */
+        RdPlainOut o;
+        rd_plain_corner(in, kick, corner, v, t, drawZ, merge, &o);
+        memcpy(&w[0], o.pos, 16);
+        memcpy(&w[4], o.stq, 12);
+        uint32_t c = 0;
+        for (int i = 0; i < 4; i++) {
+            c |= ((uint32_t)o.col[i] & 255u) << (8 * i);
+        }
+        w[7] = c;
+        memcpy(&w[8], o.plane, 8);
+        *qw = 3u;
+        return culled != 0u ? RD_PLAIN_REC_CULLED : RD_PLAIN_REC_LATER;
+    }
+    if (mode == ICO_VU_CLIP_NONE) {
+        at = wraps(me) ? 3u : 1u;
+    }
+    const float dist = chainPlane ? rd_plain_plane_distance(in, kick - 2u + corner) : 1.0f;
+    const bool gs = at == 1u || at == 3u || (at == 2u && (me->gsOk != 0u || snaps(me, drawZ)));
+    if (gs) {
+        if (at != 3u && beside == 0u) {
+            *qw = rd_plain_dense_record(in, me, kick - 2u + corner, chainPlane, w);
+            return RD_PLAIN_REC_DENSE;
+        }
+        w[0] = (uint32_t)me->gx;
+        w[1] = (uint32_t)me->gy;
+        w[2] = (uint32_t)me->gz;
+        const bool px = fBits(dist) != fBits(1.0f);
+        w[3] = (at == 3u ? 1u : 0u) | (beside != 0u ? 2u : 0u) | (px ? 4u : 0u);
+        memcpy(&w[4], me->stq, 12);
+        w[7] = rgbaWord(me);
+        w[8] = fBits(dist);
+        *qw = px ? 3u : 2u;
+        return RD_PLAIN_REC_GS;
+    }
+    /* the GPU clips it: the homogeneous form */
+    float pos[4];
+    rd_plain_homogeneous_position(in->fr, me->h, pos);
+    memcpy(&w[0], pos, 16);
+    memcpy(&w[4], me->stq, 12);
+    w[7] = rgbaWord(me);
+    w[8] = fBits(dist);
+    w[9] = fBits(beside != 0u ? 1.0f : 0.0f);
+    *qw = 3u;
+    return RD_PLAIN_REC_CLIP;
+}
+
+void rd_plain_record_decode(const IcoFrameCB *fr, const uint32_t w[12], uint32_t form,
+                            RdPlainOut *o)
+{
+    rd_plain_out_init(o);
+    memcpy(o->stq, &w[4], 12);
+    for (int i = 0; i < 4; i++) {
+        o->col[i] = (float)((w[7] >> (8 * i)) & 255u);
+    }
+    if (form == 0u) {
+        rd_plain_gs_position(fr, (int32_t)w[0], (int32_t)w[1], (int32_t)w[2], (w[3] & 1u) != 0u,
+                             o->pos);
+        o->plane[0] = (w[3] & 4u) != 0u ? bitsF(w[8]) : 1.0f;
+        o->plane[1] = (w[3] & 2u) != 0u ? 1.0f : 0.0f;
+        return;
+    }
+    memcpy(o->pos, &w[0], 16);
+    memcpy(o->plane, &w[8], 8);
 }

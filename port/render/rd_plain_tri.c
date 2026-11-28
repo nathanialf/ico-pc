@@ -35,8 +35,21 @@ uint32_t rd_plain_kick_marks(const RdPlainTriIn *in, uint32_t kick)
     if (cb->mark[2] != 0u) {
         const uint32_t k16 = kick >> 4, last = cb->mark[2] - 1u;
         uint32_t q[4];
-        rd_plain_stream_u(in->stream, in->streamQw,
-                          cb->draw[0] + cb->mark[0] + (k16 < last ? k16 : last), q);
+        const uint32_t qi = cb->draw[0] + cb->mark[0] + (k16 < last ? k16 : last);
+        if (in->marks == NULL || qi < in->streamQw) {
+            rd_plain_stream_u(in->stream, in->streamQw, qi, q);
+        } else {
+            /* the mark bytes apart: qword qi - streamQw of them */
+            const uint64_t at = (uint64_t)(qi - in->streamQw) * 16u;
+            uint8_t bytes[16];
+            memset(bytes, 0, sizeof(bytes));
+            if (qi - in->streamQw < in->markQw) {
+                for (uint32_t i = 0; i < 16u; i++) {
+                    bytes[i] = at + i < in->markBytes ? in->marks[at + i] : 0u;
+                }
+            }
+            memcpy(q, bytes, 16);
+        }
         const uint32_t word = q[(kick >> 2) & 3u];
         m |= (word >> ((kick & 3u) * 8u)) & 0xFFu;
     }
@@ -251,8 +264,23 @@ static uint32_t range16(const RdPlainVtx *v)
                : 0u;
 }
 
+static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
+                    const RdPlainVtx *c, RdPlainTri *out, bool planes);
+
 void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
                   const RdPlainVtx *c, RdPlainTri *out)
+{
+    triCore(in, kick, a, b, c, out, true);
+}
+
+void rd_plain_tri_flags(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a,
+                        const RdPlainVtx *b, const RdPlainVtx *c, RdPlainTri *out)
+{
+    triCore(in, kick, a, b, c, out, false);
+}
+
+static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
+                    const RdPlainVtx *c, RdPlainTri *out, bool planes)
 {
     const IcoVuCB *cb = in->cb;
     const IcoFrameCB *fr = in->fr;
@@ -333,14 +361,21 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
         }
     }
     PlaneTri t;
-    planeTri(fr, a, b, c, &t);
-    f |= t.k << RD_PLAIN_TF_ANCHOR_SHIFT;
+    memset(&t, 0, sizeof(t));
     Planes p;
     memset(&p, 0, sizeof(p));
-    attrPlanes(fr, &t, a, b, c, &p);
+    if (planes) {
+        planeTri(fr, a, b, c, &t);
+        attrPlanes(fr, &t, a, b, c, &p);
+    } else {
+        t.k = planeAnchor(fr, a, b, c); /* the anchor alone (planeTri's first step) */
+    }
+    f |= t.k << RD_PLAIN_TF_ANCHOR_SHIFT;
     if ((rule & ICO_VU_TRI_CHAIN) != 0u) {
         if (cb->batch[2] != 0u) {
-            planeOut(in, &t, kick, &p);
+            if (planes) {
+                planeOut(in, &t, kick, &p);
+            }
             const float da = rd_plain_plane_distance(in, kick - 2u),
                         db = rd_plain_plane_distance(in, kick - 1u);
             const float dc = rd_plain_plane_distance(in, kick);

@@ -1530,8 +1530,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             rd__plain_draw_fallback("a fused scissor pair (drawn by the merge's run)");
         } else if (rd_plain_draw_mode() == RD_PLAIN_DRAW_COUNT) {
             rd__plain_draw_count(count);
-        } else if (vuPlainCmd(s_plainArm) &&
-                   rd__plain_draw_take(r->passSerial, rd__replay_list())) {
+        } else if (rd__plain_draw_take(r->passSerial, rd__replay_list())) {
             RdPipeKeyInt pk[8];
             RhiPipeline pp[8];
             bool ok = true;
@@ -1544,10 +1543,19 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             uint64_t ibOff = 0;
             uint32_t n = 0;
             const bool merge = g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0;
+            /* the workers' build of this draw, else the render thread's */
+            bool built = false;
             if (!ok) {
                 rd__plain_draw_fallback("a pipeline of plain_corner_vs not had");
-            } else if (rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &ibOff,
-                                            &n)) {
+            } else if (rd__plain_draw_find(s_plainArm, first, count, vcbAt.draw[2], &ibOff, &n)) {
+                built = true;
+            } else if (vuPlainCmd(s_plainArm)) {
+                built =
+                    rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &ibOff, &n);
+            } else {
+                rd__plain_draw_fallback("its command could not be evaluated");
+            }
+            if (built) {
                 for (int i = 0; i < np; i++) {
                     keys[i] = pk[i];
                     pipes[i] = pp[i];
@@ -3578,6 +3586,70 @@ static void vuPlainAb(void)
  * the draws can take added with the bytes its record stages read (as
  * vuPlainAb takes them) and handed to the workers, after pass T; the first
  * draw that needs one joins them */
+/* entry e as the plain draw's command: its inputs as its record stages read
+   them (the mesh's own stream and marks), and its draws as doVuDraw makes
+   them (the batches' range, a code 36 command's cut and kick draws), at
+   most RD_PLAIN_VARS_MAX of them in vars */
+static bool vuPlainCmdOf(const VuPre *e, const uint8_t *ring, IcoVuCB *vcb, RdPlainVarSpec *vars,
+                         RdPlainCmd *c)
+{
+    const RdMeshRec *m = e->src.m;
+    const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
+    if (vq > UINT32_MAX || m->index == NULL) {
+        return false;
+    }
+    *vcb = e->src.vcb;
+    vuPreRecord(e, vcb);
+    vcb->draw[0] = 0;
+    uint32_t nVar = 0;
+    const RdVuPayload *p = &e->src.p;
+    uint32_t last = p->firstBatch + p->batchCount;
+    if (last > m->batchCount || p->batchCount == 0) {
+        last = m->batchCount;
+    }
+    const bool extended = rd__vu_extended();
+    const uint32_t z = e->src.vcb.draw[2];
+    if (p->firstBatch < last && p->clip != RD_VU_CLIP_SCISSOR) {
+        const RdVuBatchRec *b0 = &m->batches[p->firstBatch], *b1 = &m->batches[last - 1];
+        const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
+        if (end > b0->firstIndex) {
+            vars[nVar++] = (RdPlainVarSpec){b0->firstIndex, end - b0->firstIndex, z};
+        }
+    }
+    for (uint32_t b = p->firstBatch; p->clip == RD_VU_CLIP_SCISSOR && b < last; b++) {
+        const RdVuBatchRec *br = &m->batches[b];
+        const uint32_t end = rd__vu_sheet_end(m, br->firstIndex + br->indexCount, extended);
+        if (end <= br->firstIndex || nVar + 2u > RD_PLAIN_VARS_MAX) {
+            continue;
+        }
+        vars[nVar++] = (RdPlainVarSpec){br->firstIndex, end - br->firstIndex, z | ICO_VU_CUT_ONLY};
+        vars[nVar++] = (RdPlainVarSpec){br->firstIndex, end - br->firstIndex, z | ICO_VU_KICK_ONLY};
+    }
+    *c = (RdPlainCmd){
+        e,
+        vcb,
+        (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+        (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+        (const uint32_t (*)[4])(const void *)m->stream,
+        (uint32_t)vq,
+        m->kickMark,
+        m->markCount,
+        rd__mesh_mark_qw(m),
+        e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+        e->first,
+        e->count,
+        m->name,
+        m->index,
+        g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0,
+        vars,
+        nVar,
+    };
+    return true;
+}
+
+/* The plain draw's commands of this replay (rd_plain_draw.h): every entry
+ * the draws can take added with its draws and handed to the workers, after
+ * pass T; the first draw that needs one joins them */
 static void vuPlainStart(void)
 {
     if (!rd_plain_draw_on()) {
@@ -3590,27 +3662,12 @@ static void vuPlainStart(void)
         if (!vuPlainAbEntry(e)) {
             continue;
         }
-        uint32_t qw = 0;
-        const uint32_t (*stream)[4] = vuPlainStream(e->src.m, &qw);
-        if (stream == NULL) {
-            continue;
+        IcoVuCB vcb;
+        RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+        RdPlainCmd c;
+        if (vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
+            (void)rd__plain_cmd_add(&c);
         }
-        IcoVuCB vcb = e->src.vcb;
-        vuPreRecord(e, &vcb);
-        vcb.draw[0] = 0;
-        const RdPlainCmd c = {
-            e,
-            &vcb,
-            (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
-            (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
-            stream,
-            qw,
-            e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
-            e->first,
-            e->count,
-            e->src.m->name,
-        };
-        (void)rd__plain_cmd_add(&c);
     }
     rd__plain_eval_start();
 }
@@ -3624,26 +3681,13 @@ static bool vuPlainCmd(const VuPre *e)
         return true;
     }
     const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
-    uint32_t qw = 0;
-    const uint32_t (*stream)[4] = ring != NULL ? vuPlainStream(e->src.m, &qw) : NULL;
-    if (stream == NULL) {
+    IcoVuCB vcb;
+    RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+    RdPlainCmd c;
+    if (ring == NULL || !vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
         return false;
     }
-    IcoVuCB vcb = e->src.vcb;
-    vuPreRecord(e, &vcb);
-    vcb.draw[0] = 0;
-    const RdPlainCmd c = {
-        e,
-        &vcb,
-        (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
-        (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
-        stream,
-        qw,
-        e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
-        e->first,
-        e->count,
-        e->src.m->name,
-    };
+    c.nVar = 0; /* drawn by the render thread's own build */
     return rd__plain_cmd_set(&c);
 }
 
