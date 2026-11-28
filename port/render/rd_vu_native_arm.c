@@ -90,6 +90,22 @@ void rd__vun_cut_arm(const VuIdx *mix, uint8_t prog)
     g_rdVun.on = true;
 }
 
+void rd__vun_once_arm(const VuIdx *mix, uint8_t prog)
+{
+    g_rdVun.ix = *mix;
+    g_rdVun.saved = 0;
+    g_rdVun.why = -1;
+    g_rdVun.vs = rd__vun_vs(prog, true);
+    g_rdVun.joined = false;
+    g_rdVun.cut = false;
+    g_rdVun.uncut = false;
+    g_rdVun.fusedOk = false;
+    g_rdVun.only = true;
+    g_rdVun.taken = false;
+    g_rdVun.c36 = RD_NATIVE_C36_ONCE;
+    g_rdVun.on = true;
+}
+
 void rd__vun_fused_arm(const VuIdx *mix, uint8_t prog, bool only)
 {
     g_rdVun.ix = *mix;

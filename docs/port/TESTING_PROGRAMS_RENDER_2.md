@@ -483,7 +483,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   than 0 over the list; the coverage floors and ceilings a line states (`native_tris`,
   `native_kept`, `native_prepass`) and, on the lines with `native_le_ref` (the Mali-G52 frames),
   the native run's GPU draws and SPIR-V words times invocations at most the reference run's, and
-  the GPU draws' ceiling a line states (`draws<=`). A failure is
+  the GPU draws' ceiling a line states (`draws<=`, `draws_dual<=` for a `dualtoo` line's
+  dual-source run); on the lines with `keys` both runs' `rd_replay_tool --keys` (the native run
+  asks for no key the start-up set lacks that the reference run has, and its set carries the
+  native keys under the cache's bound); on the lines with `twice` the pair again under
+  `ICO_RD_NATIVE_TWICE=1` in both blend modes, within the gate, the two-draw form drawn (code 36
+  commands twice, cut draws and kick draws above 0). A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
@@ -497,7 +502,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
   draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
   fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
-  and at Enhanced 2x. No device: SKIP.
+  and at Enhanced 2x; under `ICO_RD_UBER=on` (GS state as shader data) fx-mali-17008, fx-gate and
+  fx-adreno, the attachment read on and at least one textured TEXA native pass through it over
+  the three. No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
@@ -519,7 +526,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
   loss ladder ..."); the held run also logs the 10 s line (`rd: native draw: on: ...`, the
   game's own log line) with the parts by kind, the commands seen by kind, the pre-pass left and the
-  draws kept by kind and why. No device: SKIP.
+  draws kept by kind and why; `=1` with `ICO_RD_NATIVE_TWICE=1`, with and without dual-source
+  blending (the check passes with its cut case in the exact cut form's two draws: X at least 2, U
+  0); and `rd_replay_tool --keys` with `=1`, with and without dual-source blending (the start-up
+  set's native keys line, the set under the cache's bound with them). No device: SKIP.
 - `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
   proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
   inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and

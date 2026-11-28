@@ -177,6 +177,16 @@ int main(void)
         CHECK(rd__native_cut_verdict(true, RD_BLEND_CS_AS_ADD_CD, 0, 255, 0, 255, f, 0, 0, 0,
                                      true) == RD_NATIVE_NO_CUT,
               "c: an order-free blend with Z write on not refused (the Z test's order)");
+        /* the one plan's one draw (second review M3): order-free only for
+           the clamped sums and differences with Z write off, or no blend
+           with Z write on; the lerps and Z write off without a blend not */
+        CHECK(rd__native_one_plan_free(true, RD_BLEND_CS_AS_ADD_CD, false) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_CS_AS_ADD_CD, true) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_LERP_AS, false) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_LERP_AS_ALT, false) &&
+                  rd__native_one_plan_free(false, RD_BLEND_LERP_AS, true) &&
+                  !rd__native_one_plan_free(false, RD_BLEND_LERP_AS, false),
+              "c: the one plan's order rule");
     }
     /* x: the exact cut form (rd__native_cut_others, rd__native_cut_fate)
        against the reference's rule restated from vu_common.hlsli

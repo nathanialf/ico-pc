@@ -24,6 +24,9 @@
 #   lost    =held with ICO_LOSS_ROW=1 (a start after a lost one): "native
 #           draw: off for this start: the loss ladder ..." and "native draw:
 #           off".
+# And twice-dual, twice-nodual: =1 with ICO_RD_NATIVE_TWICE=1 (the one fused
+# draw refused): the check passes, its cut case in the exact cut form's two
+# draws (X >= 2, U 0).
 # And keys: rd_replay_tool --keys with =1, with and without dual-source
 # blending: the native keys line and the set under the cache's bound with
 # them (second review M5).
@@ -148,6 +151,30 @@ else()
     math(EXPR failures "${failures} + 1")
   endif()
 endif()
+
+# the check with the one fused draw refused (the tests' ICO_RD_NATIVE_TWICE=1,
+# second review M4): its cut case by the exact cut form's two draws (X at
+# least 2, U 0) on the device's compiler, the order case by them holding
+# the gate, in both blend modes (a swapped cut and kick fate, or a kick draw
+# armed with the cut's flags, fails the cut case's gate)
+foreach(mode dual nodual)
+  set(twiceWords "ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_TWICE=1")
+  if(mode STREQUAL "nodual")
+    set(twiceWords "${twiceWords};ICO_VK_FAKE_NO_DUAL=1")
+  endif()
+  native_run(twice-${mode} "${twiceWords}")
+  if(NOT all MATCHES "${onRe}")
+    string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+    message(SEND_ERROR "rd_native_selftest: twice ${mode}: the check did not pass: ${line}")
+    math(EXPR failures "${failures} + 1")
+  elseif(CMAKE_MATCH_6 LESS 2 OR NOT CMAKE_MATCH_7 EQUAL 0)
+    message(SEND_ERROR "rd_native_selftest: twice ${mode}: ${CMAKE_MATCH_6} draws in the exact cut form and ${CMAKE_MATCH_7} fused (want at least 2 and none)")
+    math(EXPR failures "${failures} + 1")
+  else()
+    string(REGEX MATCH "native draw: on \\(start-up check: [^\n]*" line "${all}")
+    message(STATUS "rd_native_selftest: twice ${mode}: ${line}")
+  endif()
+endforeach()
 
 native_run(held "ICO_RD_NATIVE_DRAW=held")
 if(NOT all MATCHES "${onRe}")

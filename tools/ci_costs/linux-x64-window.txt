@@ -724,10 +724,10 @@ rd_plain_camera_ab 276.00  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116
 rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
 rd_plain_eval_ab 53.15  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (33.22; the merge check measured 6.74 s for five on lavapipe)
 rd_plain_draw_ab 53.15  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
-rd_native_ab 233.86  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
-rd_native_modes 315.86  # estimate: twenty-six comparisons, two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
+rd_native_ab 361.42  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) and two twice pairs (ICO_RD_NATIVE_TWICE=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
+rd_native_modes 352.31  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
 rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_selftest 46.67  # estimate: seven runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder; not run here)
+rd_native_selftest 73.34  # estimate: eleven runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here)
 rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
 rd_png_mem 0.01
 rd_present 163.67

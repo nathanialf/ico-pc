@@ -88,6 +88,12 @@ void rd__vun_batch(const RdMeshRec *m, uint32_t b, uint32_t firstIndex, uint32_t
                    uint64_t indexOff, const VuIdx *mix);
 /* the exact cut form's arm for a cut or kick draw */
 void rd__vun_cut_arm(const VuIdx *mix, uint8_t prog);
+/* code 36 drawn within the gate once (a command, or a batch of a split
+   plan): the marks form on the mesh's own list, drawn only where the native
+   path takes it (its VuCB carries both the cut and kick flags: each
+   triangle by its own verdict, a kicked one at its GS position; second
+   review L3) */
+void rd__vun_once_arm(const VuIdx *mix, uint8_t prog);
 /* the one fused draw's arm (rd_native.h RD_NATIVE_C36_FUSED); only: drawn
    only where the native path takes it */
 void rd__vun_fused_arm(const VuIdx *mix, uint8_t prog, bool only);

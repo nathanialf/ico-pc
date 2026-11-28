@@ -21,10 +21,14 @@
 # (the Pixel's); under nodual a blending draw is two GPU draws (its colour
 # pass and its alpha pass), so the nodual lines' draws<= are the coordinator's
 # measured no-dual counts plus 10 (run of b3193e008: 346, 302, 501, 230, 230,
-# 354; fx-mali-17008's one number covers its dual-source run's 434 too)
-fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref draws<=356 nodual
-fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref draws<=312 nodual
-fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref draws<=511 nodual dualtoo
+# 354), draws_dual<= a dualtoo line's dual-source run's (fx-mali-17008: 434
+# plus 10); keys (second review H1, M5): both runs' --keys, the native run
+# asking for no key the start-up set lacks that the reference run has;
+# twice (second review M4): replayed again under ICO_RD_NATIVE_TWICE=1 in both
+# blend modes (the one fused draw refused: the two-draw form drawn)
+fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref draws<=356 nodual keys twice
+fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref draws<=312 nodual keys
+fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref draws<=511 draws_dual<=444 nodual dualtoo keys
 fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
 fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
 fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400 draws<=364 nodual
