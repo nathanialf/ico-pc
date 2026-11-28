@@ -1477,6 +1477,9 @@ typedef enum RdVsId {
     /* vu_native_skin_vs: the same draw of a skinned command (cluster: codes
      * 20, 22 and 24, the variant in vu_rec.w; no marks it reads) */
     RD_VS_VU_NATIVE_SKIN,
+    /* vu_native_grid_vs: the same draw of a grid command (mesh: codes 20,
+     * 22 and 24, the payload's stream, the variant in vu_rec.w) */
+    RD_VS_VU_NATIVE_GRID,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1524,7 +1527,8 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
 static inline bool rd__vs_is_native(uint8_t vs)
 {
     return vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS || vs == RD_VS_VU_NATIVE_LIT ||
-           vs == RD_VS_VU_NATIVE_LIT_MARKS || vs == RD_VS_VU_NATIVE_SKIN;
+           vs == RD_VS_VU_NATIVE_LIT_MARKS || vs == RD_VS_VU_NATIVE_SKIN ||
+           vs == RD_VS_VU_NATIVE_GRID;
 }
 
 /* the record path's drawing vertex shaders (vu_main_vs,

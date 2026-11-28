@@ -336,6 +336,11 @@ ico_add_shader(vu_native_lit_marks_merge_vs vu_native_lit.hlsl vu_native_lit_mar
 ico_add_shader(vu_native_skin_vs vu_native_skin.hlsl vu_native_skin_vs vertex)
 ico_add_shader(vu_native_skin_merge_vs vu_native_skin.hlsl vu_native_skin_vs vertex
                DEFINES ICO_VU_MERGE=1)
+# the same draw for the grids (mesh, codes 20 to 24: the payload's stream,
+# the variant in vu_rec.w), and its merge build
+ico_add_shader(vu_native_grid_vs vu_native_grid.hlsl vu_native_grid_vs vertex)
+ico_add_shader(vu_native_grid_merge_vs vu_native_grid.hlsl vu_native_grid_vs vertex
+               DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

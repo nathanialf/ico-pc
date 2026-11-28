@@ -1575,7 +1575,8 @@ static struct {
 static bool vuNativeProg(uint8_t prog)
 {
     return prog == RD_PROG_PRELIT || prog == RD_PROG_LIT || prog == RD_PROG_LIT_SPEC ||
-           prog == RD_PROG_REFLECT || prog == RD_PROG_SKIN || prog == RD_PROG_SKIN_SPEC;
+           prog == RD_PROG_REFLECT || prog == RD_PROG_SKIN || prog == RD_PROG_SKIN_SPEC ||
+           prog == RD_PROG_GRID || prog == RD_PROG_GRID_LIT;
 }
 
 /* a command the native draw asks for: a mesh command of normal_c or
@@ -1583,7 +1584,10 @@ static bool vuNativeProg(uint8_t prog)
 static bool vuNativeCmd(uint8_t type, uint8_t prog)
 {
     const bool skin = prog == RD_PROG_SKIN || prog == RD_PROG_SKIN_SPEC;
-    return vuNativeProg(prog) && (skin ? type == RDC_SKINNED : type == RDC_MESH);
+    const bool grid = prog == RD_PROG_GRID || prog == RD_PROG_GRID_LIT;
+    return vuNativeProg(prog) && (skin   ? type == RDC_SKINNED
+                                  : grid ? type == RDC_GRID
+                                         : type == RDC_MESH);
 }
 
 /* its kind (rd_native.h RD_NATIVE_KIND_*) */
@@ -1591,6 +1595,7 @@ static uint8_t vuNativeKind(uint8_t prog)
 {
     return prog == RD_PROG_PRELIT                              ? RD_NATIVE_KIND_PRELIT
            : prog == RD_PROG_SKIN || prog == RD_PROG_SKIN_SPEC ? RD_NATIVE_KIND_SKIN
+           : prog == RD_PROG_GRID || prog == RD_PROG_GRID_LIT  ? RD_NATIVE_KIND_GRID
                                                                : RD_NATIVE_KIND_LIT;
 }
 
@@ -1602,6 +1607,9 @@ static uint8_t vuNativeVs(uint8_t prog, bool marks)
     }
     if (prog == RD_PROG_SKIN || prog == RD_PROG_SKIN_SPEC) {
         return RD_VS_VU_NATIVE_SKIN; /* no marks the program reads */
+    }
+    if (prog == RD_PROG_GRID || prog == RD_PROG_GRID_LIT) {
+        return RD_VS_VU_NATIVE_GRID; /* no mark bytes */
     }
     return marks ? RD_VS_VU_NATIVE_LIT_MARKS : RD_VS_VU_NATIVE_LIT;
 }
@@ -1813,9 +1821,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             /* the lit and skinned forms' variant (vu_native_lit.hlsl,
                vu_native_skin.hlsl) by the program's own entry: its
                vu_rec.w, read by nothing else in a native draw (no record) */
-            vcbAt.rec[3] = progVs == RD_VS_VU_LIT_SPEC || progVs == RD_VS_VU_SKIN_SPEC   ? 1u
-                           : progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ? 2u
-                                                                                         : 0u;
+            const bool v1 = progVs == RD_VS_VU_LIT_SPEC || progVs == RD_VS_VU_SKIN_SPEC ||
+                            progVs == RD_VS_VU_GRID_LIT;
+            const bool v2 = progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ||
+                            progVs == RD_VS_VU_GRID_SPEC;
+            vcbAt.rec[3] = v1 ? 1u : v2 ? 2u : 0u;
         }
     }
     /* the index compaction's list (rd_vu_compact.h): every pass through
@@ -2140,6 +2150,10 @@ typedef struct VuSource {
        proof, rd_native.h rd__native_skin_proof) */
     const float (*bones)[4];
     uint32_t boneQw;
+    /* a grid command's stream in the payload and its qwords (the grid
+       proof, rd__vis_grid_box); NULL, 0 for the others */
+    const float (*grid)[4];
+    uint32_t gridQw;
     /* the side bands or the camera rule off because the mesh has no
      * facing data: RD_VU_NOFACE_* + 1 (0: on, or off for another reason;
      * vuDropMode) */
@@ -2263,6 +2277,8 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
     s->boneQw = c->type == RDC_SKINNED && bones ? p.boneQw : 0u;
     at += (size_t)p.boneQw * 16;
     const uint8_t *stream = p.streamQw ? at : NULL;
+    s->grid = c->type == RDC_GRID ? (const float (*)[4])(const void *)stream : NULL;
+    s->gridQw = c->type == RDC_GRID && stream ? p.streamQw : 0u;
 
     RdMeshRec *m = NULL;
     if (c->type == RDC_MESH || c->type == RDC_SKINNED) {
@@ -5107,6 +5123,17 @@ static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint3
 {
     const RdMeshRec *m = src->m;
     const RdVuPayload *p = &src->p;
+    if (c->type == RDC_GRID) {
+        if (form) {
+            *form = RD_NATIVE_FORM_OWN;
+        }
+        if (saved) {
+            *saved = 0;
+        }
+        return rd__native_grid_command(src->vcb.draw[2], (const float (*)[4])src->vcb.mem,
+                                       src->grid, src->gridQw, p->batchCount, p->vertsPerBatch,
+                                       p->qwPerVertex);
+    }
     if (m == NULL || m->batches == NULL || p->firstBatch >= m->batchCount) {
         return RD_NATIVE_NO_MARKS;
     }
@@ -5323,6 +5350,20 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
          * from the shape too (vuRunWrite) */
         const VuIdx gix = {
             g_rd.ring[rd__ring_slot()], iOff, NULL, p.batchCount, vpb, NULL, NULL, 0};
+        if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF && vuNativeCmd(c->type, p.prog)) {
+            /* the native draw (rd_native.h): the same list and stream */
+            const double t0 = rd__now_ms();
+            s_nativeArm.why = vuNativeVerdict(c, src, NULL, NULL);
+            s_nativeArm.ix = gix;
+            s_nativeArm.saved = 0;
+            s_nativeArm.joined = false;
+            s_nativeArm.lit = true;
+            s_nativeArm.kind = RD_NATIVE_KIND_GRID;
+            s_nativeArm.vs = RD_VS_VU_NATIVE_GRID;
+            s_nativeArm.mesh = "grid";
+            s_nativeArm.on = true;
+            rd__native_cpu(rd__now_ms() - t0);
+        }
         for (uint32_t b = 0, k = 0; b < p.batchCount; b++) {
             for (uint32_t v = 2; v < vpb; v++) {
                 for (uint32_t cc = 0; cc < 3; cc++) {
