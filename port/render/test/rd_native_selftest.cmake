@@ -2,10 +2,11 @@
 # rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
-#           (start-up check: N draws native, K in the marks form, L lit, the gate
+#           (start-up check: N draws native, K in the marks form, L lit, S skinned, the gate
 #           held: ..., 0 where the later triangles' order differs)" with N
-#           at least its nine cases, K at least one (the later case's mesh
-#           in the marks form) and L at least one (the lit case), and the
+#           at least its ten cases, K at least one (the later case's mesh
+#           in the marks form), L and S at least one (the lit and skinned
+#           cases), and the
 #           frame's native draws after it;
 #   held    ICO_RD_NATIVE_DRAW=held (as a release candidate's default): the
 #           same line, and the frame drawn natively after the check (the
@@ -43,7 +44,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
@@ -52,8 +53,13 @@ if(all MATCHES "${onRe}")
   message(STATUS "rd_native_selftest: forced: ${line}")
   set(nMarks "${CMAKE_MATCH_2}")
   set(nLit "${CMAKE_MATCH_3}")
-  if(CMAKE_MATCH_1 LESS 9)
-    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 9")
+  set(nSkin "${CMAKE_MATCH_4}")
+  if(nSkin LESS 1)
+    message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the skinned kind (its skinned case)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  if(CMAKE_MATCH_1 LESS 10)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 10")
     math(EXPR failures "${failures} + 1")
   endif()
   if(nLit LESS 1)

@@ -469,7 +469,11 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   for it, the vertex shader's SPIR-V words against the reference's, the
   draws kept by why, the render thread's time in its decisions a replay and a draw, and its
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
-  make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is
+  make); by kind (prelit, lit, skinned, grid) for both runs the draws, triangles and invocations
+  and the commands the frame has of each kind, and over the list which fixtures have each kind
+  and how many native draws it made; a kind the path takes that the list has drew a native draw,
+  and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
+  than 0 over the list. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
@@ -477,8 +481,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, L lit, the gate held: ..., 0 where the later triangles' order differs)"
-  with N at least its nine cases, L at least one (the lit case, a normal_l mesh) and K at least
+  native, K in the marks form, L lit, S skinned, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its ten cases, L and S at least one (the lit case, a normal_l mesh, and the
+  skinned case, a cluster mesh of two bones) and K at least
   one: the later case, a quad's second
   triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
   replay shows the later pair on top and the other the earlier), `=held` (the same line, and the

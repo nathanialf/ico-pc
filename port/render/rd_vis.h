@@ -177,6 +177,9 @@ bool rd__vis_mesh_gs_proof(uint32_t id, const struct RdMeshRec *m, const float (
  * per stream version); false, *out zeroed, without one (the native draw's
  * region proof, rd_native.h) */
 bool rd__vis_mesh_box(uint32_t id, const struct RdMeshRec *m, RdVisBox *out);
+/* the culler's kept skinned bound of mesh id m (made once a stream
+   version), NULL when none or refused (the native draw's proof) */
+const RdVisSkin *rd__vis_mesh_skin(uint32_t id, const struct RdMeshRec *m);
 
 /* The renderer's side (rd_vis.c): the mode at rd_init (the start line);
  * the mode and its name; a test's mode (rd__vis_set_mode, -1: the

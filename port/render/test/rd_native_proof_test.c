@@ -10,6 +10,10 @@
  *      (vu_common.hlsli vu_mat, vu_rcp, vu_divide, vu_inside with VU_LO0
  *      and VU_HI4094); the proofs held and the points checked printed, at
  *      least 200 proofs held;
+ *   k  rd__native_skin_proof on a hand bound of two bone slots (the
+ *      identity and the identity moved): inside the region bounds of VU
+ *      memory 0 and 1; a slot's box reaching past X 4094; a bone missing
+ *      from the block; a NaN in a used bone; the weights' sum far off 1;
  *   f  rd__native_fs: vu_ps and vu_texa_ps to their no-planes builds, the
  *      builds to themselves, every other entry none;
  *   g  rd_native_gate on hand pictures (the work targets' rule, and the shown
@@ -82,6 +86,47 @@ static float rnd(float lo, float hi)
 
 int main(void)
 {
+    /* k: the skinned proof: memory 4..7 the same mapping, memory 0 and 1
+       the bounds (w above 0.5), slots 0 and 4 (addresses 16 and 20) */
+    {
+        static RdVisSkin sk;
+        memset(&sk, 0, sizeof(sk));
+        sk.ok = true;
+        sk.qwEnd = 8;
+        sk.emax = 0.0;
+        sk.used[0] = 1u | (1u << 4);
+        sk.box[0] = box(-1, 1, -1, 1, 1, 2);
+        sk.box[4] = box(-1, 1, -1, 1, 1, 2);
+        float mem[8][4];
+        memset(mem, 0, sizeof(mem));
+        const float lo[4] = {0, 0, 0, 0.5f}, hi[4] = {4095, 4095, 0, 16777215};
+        memcpy(mem[0], lo, sizeof(lo));
+        memcpy(mem[1], hi, sizeof(hi));
+        const float m4[4][4] = {{100, 0, 0, 0}, {0, 100, 0, 0}, {2048, 2048, 0, 1}, {0, 0, 0, 0}};
+        memcpy(mem[4], m4, sizeof(m4));
+        float bones[8][4];
+        memset(bones, 0, sizeof(bones));
+        for (int i = 0; i < 4; i++) {
+            bones[i][i] = 1.0f;
+            bones[4 + i][i] = 1.0f;
+        }
+        bones[7][0] = 0.5f;
+        CHECK(rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
+              "k: two bones well inside not proved");
+        sk.box[4] = box(-1, 21, -1, 1, 1, 2); /* X past 4094 at z 1 through the moved bone */
+        CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
+              "k: a slot reaching past X 4094 proved");
+        sk.box[4] = box(-1, 1, -1, 1, 1, 2);
+        CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 4, &sk),
+              "k: a bone missing from the block proved");
+        bones[5][1] = NAN;
+        CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
+              "k: a NaN in a used bone proved");
+        bones[5][1] = 1.0f;
+        sk.emax = 0.6;
+        CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
+              "k: the weights' sum far off 1 proved");
+    }
     /* p: GS X = 2048 + 100 x / z, Y alike, w = z */
     const float m[4][4] = {{100, 0, 0, 0}, {0, 100, 0, 0}, {2048, 2048, 0, 1}, {0, 0, 0, 0}};
     RdVisBox b = box(-1, 1, -1, 1, 1, 2);

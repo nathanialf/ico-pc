@@ -26,9 +26,11 @@ static struct {
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
     uint64_t lists, listBytes;
-    uint64_t marksDraws, marksTris, marksInv;       /* the marks form's (RD_NATIVE_FORM_MARKS) */
-    uint64_t kindDraws[2], kindTris[2], kindInv[2]; /* by kind: prelit, lit */
-    uint64_t litMarksInv;                           /* of marksInv, the lit kind's */
+    uint64_t marksDraws, marksTris, marksInv; /* the marks form's (RD_NATIVE_FORM_MARKS) */
+    /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
+    uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
+    uint64_t kindSeen[RD_NATIVE_KIND_N];
+    uint64_t litMarksInv; /* of marksInv, the lit kind's */
     uint64_t preEntries, preVerts, preBytes, dispatches, points, leftCmds, leftVerts;
 
     /* the replay being drawn's pre-pass figures (added to the run's when a
@@ -151,9 +153,9 @@ uint64_t rd__native_marks_total(void)
     return s_nd.marksDraws;
 }
 
-uint64_t rd__native_lit_total(void)
+uint64_t rd__native_kind_total(int kind)
 {
-    return s_nd.kindDraws[1];
+    return kind >= 0 && kind < RD_NATIVE_KIND_N ? s_nd.kindDraws[kind] : 0u;
 }
 
 void rd__native_counts_reset(void)
@@ -165,6 +167,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindDraws, 0, sizeof(s_nd.kindDraws));
     memset(s_nd.kindTris, 0, sizeof(s_nd.kindTris));
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
+    memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
     s_nd.replays = 0;
     s_nd.anyReplay = false;
@@ -257,8 +260,54 @@ static double absMax(float a, float b)
 #define RD_NATIVE_HI_W 16777214.0
 #define RD_NATIVE_XY_MARGIN 0.25
 
+/* the region test's inside (vu_common.hlsli vu_inside: lo < X, Y < hi
+ * after the divide, lo.w < w < hi.w) for every point whose clip position is
+ * a convex combination of the n corners h, each lane within tol of the
+ * shader's: the minima and maxima of the linear functions whose signs the
+ * test needs (w, X - lo.x w, hi.x w - X and the same for Y), each clear of
+ * its tolerance.  w above max(lo.w, 0) by twice its tolerance (the float w
+ * and 1 / w positive), below hi.w by it; X and Y held a quarter GS pixel
+ * inside a bound (the divide's rounding) but at a lower bound of 0 (a
+ * positive float h.x times a positive q is positive: the normal programs'
+ * bounds, VU_LO0) */
+static bool regionSigns(const double (*h)[4], uint32_t n, const double tol[4], const float lo[4],
+                        const float hi[4])
+{
+    if (n == 0) {
+        return false;
+    }
+    const double lw = lo[3] > 0.0f ? (double)lo[3] : 0.0;
+    double l[2], u[2];
+    for (int c = 0; c < 2; c++) {
+        l[c] = (double)lo[c] + (lo[c] != 0.0f ? RD_NATIVE_XY_MARGIN : 0.0);
+        u[c] = (double)hi[c] - RD_NATIVE_XY_MARGIN;
+    }
+    double minW = 0.0, maxW = 0.0, minL[2] = {0.0, 0.0}, minU[2] = {0.0, 0.0};
+    for (uint32_t k = 0; k < n; k++) {
+        if (!isfinite(h[k][0]) || !isfinite(h[k][1]) || !isfinite(h[k][3])) {
+            return false;
+        }
+        const double w = h[k][3];
+        minW = k == 0 || w < minW ? w : minW;
+        maxW = k == 0 || w > maxW ? w : maxW;
+        for (int c = 0; c < 2; c++) {
+            const double fl = h[k][c] - l[c] * w, fu = u[c] * w - h[k][c];
+            minL[c] = k == 0 || fl < minL[c] ? fl : minL[c];
+            minU[c] = k == 0 || fu < minU[c] ? fu : minU[c];
+        }
+    }
+    bool ok = minW - lw > 2.0 * tol[3] && maxW + tol[3] < (double)hi[3];
+    for (int c = 0; c < 2; c++) {
+        ok = ok && minL[c] > tol[c] + fabs(l[c]) * tol[3] && minU[c] > tol[c] + fabs(u[c]) * tol[3];
+    }
+    return ok;
+}
+
 bool rd__native_region_proof(const float (*m)[4], const RdVisBox *b)
 {
+    static const float kLo[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    static const float kHi[4] = {(float)RD_NATIVE_HI_XY, (float)RD_NATIVE_HI_XY, 0.0f,
+                                 (float)RD_NATIVE_HI_W};
     if (m == NULL || b == NULL || b->n == 0) {
         return false;
     }
@@ -282,37 +331,110 @@ bool rd__native_region_proof(const float (*m)[4], const RdVisBox *b)
         tol[c] = RD_VIS_TOL * (fabs((double)m[0][c]) * ax + fabs((double)m[1][c]) * ay +
                                fabs((double)m[2][c]) * az + fabs((double)m[3][c]));
     }
-    const double hx = RD_NATIVE_HI_XY - RD_NATIVE_XY_MARGIN;
-    /* the linear functions whose signs the test needs, over the corners:
-       w, X w (> 0 for X > 0), Y w, hx w - X w, hx w - Y w (> 0 for X, Y
-       below the window's bound), and RD_NATIVE_HI_W - w */
-    double minW = 0.0, maxW = 0.0, minX = 0.0, minY = 0.0, minHx = 0.0, minHy = 0.0;
+    /* h is linear in the position: the box's eight corners bound it */
+    double h[8][4];
     for (int k = 0; k < 8; k++) {
         const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
         const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
         const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
-        double h[4];
         for (int c = 0; c < 4; c++) {
-            h[c] =
+            h[k][c] =
                 (double)m[0][c] * x + (double)m[1][c] * y + (double)m[2][c] * z + (double)m[3][c];
         }
-        if (!isfinite(h[0]) || !isfinite(h[1]) || !isfinite(h[3])) {
+    }
+    return regionSigns((const double (*)[4])h, 8u, tol, kLo, kHi);
+}
+
+bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint32_t boneQw,
+                           const RdVisSkin *s)
+{
+    if (mem == NULL || bones == NULL || s == NULL || !s->ok || s->qwEnd == 0u ||
+        s->qwEnd > (boneQw < 240u ? boneQw : 240u) || !(s->emax < 0.5)) {
+        return false;
+    }
+    for (int i = 0; i < 8; i++) {
+        if (!finite4(mem[i])) {
             return false;
         }
-        const double ex = hx * h[3] - h[0], ey = hx * h[3] - h[1];
-        minW = k == 0 || h[3] < minW ? h[3] : minW;
-        maxW = k == 0 || h[3] > maxW ? h[3] : maxW;
-        minX = k == 0 || h[0] < minX ? h[0] : minX;
-        minY = k == 0 || h[1] < minY ? h[1] : minY;
-        minHx = k == 0 || ex < minHx ? ex : minHx;
-        minHy = k == 0 || ey < minHy ? ey : minHy;
     }
-    /* w above 0 by twice its tolerance (the float w and 1 / w positive),
-       below the bound by its tolerance; X and Y above 0 by theirs (a
-       positive float h.x times a positive q is positive); below the bound
-       by theirs and the bound's share of w's */
-    return minW > 2.0 * tol[3] && maxW + tol[3] < RD_NATIVE_HI_W && minX > tol[0] &&
-           minY > tol[1] && minHx > tol[0] + hx * tol[3] && minHy > tol[1] + hx * tol[3];
+    const float (*m4)[4] = &mem[4];
+    /* the blended position's bound per lane, twice the largest |B| (|p|,
+       1) of the slots (the culler's, rd_vis.c rd__vis_test_skin), and the
+       clip position's magnitude from it */
+    double pb[3] = {0.0, 0.0, 0.0};
+    uint32_t used = 0;
+    for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
+        if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
+            continue;
+        }
+        const float (*bm)[4] = &bones[i];
+        for (int r = 0; r < 4; r++) {
+            if (!finite4(bm[r])) {
+                return false;
+            }
+        }
+        const RdVisBox *b = &s->box[i];
+        for (int c = 0; c < 3; c++) {
+            if (!isfinite(b->lo[c]) || !isfinite(b->hi[c]) || b->lo[c] > b->hi[c]) {
+                return false;
+            }
+        }
+        const double ab[3] = {absMax(b->lo[0], b->hi[0]), absMax(b->lo[1], b->hi[1]),
+                              absMax(b->lo[2], b->hi[2])};
+        for (int k = 0; k < 3; k++) {
+            const double v = fabs((double)bm[0][k]) * ab[0] + fabs((double)bm[1][k]) * ab[1] +
+                             fabs((double)bm[2][k]) * ab[2] + fabs((double)bm[3][k]);
+            pb[k] = 2.0 * v > pb[k] ? 2.0 * v : pb[k];
+        }
+        used++;
+    }
+    if (used == 0u || used > RD_VIS_SLOTS) {
+        return false;
+    }
+    /* each lane's tolerance: the two products' float rounding (bone, then
+       world to GS screen; RD_VIS_TOL each of the magnitude) and the
+       weights' sum off 1 by emax (the blend's point that far from the
+       segment between the two bones' points) */
+    double tol[4];
+    for (int c = 0; c < 4; c++) {
+        const double mag = fabs((double)m4[0][c]) * pb[0] + fabs((double)m4[1][c]) * pb[1] +
+                           fabs((double)m4[2][c]) * pb[2] + fabs((double)m4[3][c]);
+        tol[c] = (4.0 * RD_VIS_TOL + s->emax) * mag;
+    }
+    /* weights in [0, 1] summing to 1: the blended point is on the segment
+       between B0 (p, 1) and B1 (p, 1), each in its slot's box through its
+       bone, so the boxes' corners through their bones, then mem 4..7,
+       bound every vertex's clip position (linear in the point) */
+    double (*h)[4] = malloc((size_t)used * 8u * sizeof(*h));
+    if (h == NULL) {
+        return false;
+    }
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
+        if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
+            continue;
+        }
+        const float (*bm)[4] = &bones[i];
+        const RdVisBox *b = &s->box[i];
+        for (int k = 0; k < 8; k++) {
+            const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
+            const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
+            const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
+            double xb[3];
+            for (int c = 0; c < 3; c++) {
+                xb[c] = (double)bm[0][c] * x + (double)bm[1][c] * y + (double)bm[2][c] * z +
+                        (double)bm[3][c];
+            }
+            for (int c = 0; c < 4; c++) {
+                h[n][c] = (double)m4[0][c] * xb[0] + (double)m4[1][c] * xb[1] +
+                          (double)m4[2][c] * xb[2] + (double)m4[3][c];
+            }
+            n++;
+        }
+    }
+    const bool ok = regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
+    free(h);
+    return ok;
 }
 
 /* ------------------------------------------------------ a command's verdict */
@@ -453,9 +575,16 @@ void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invo
     }
 }
 
-void rd__native_kind(bool lit, uint32_t tris, uint32_t invocations)
+void rd__native_seen(int kind)
 {
-    const int k = lit ? 1 : 0;
+    if (kind >= 0 && kind < RD_NATIVE_KIND_N) {
+        s_nd.kindSeen[kind]++;
+    }
+}
+
+void rd__native_kind(int kind, uint32_t tris, uint32_t invocations)
+{
+    const int k = kind >= 0 && kind < RD_NATIVE_KIND_N ? kind : RD_NATIVE_KIND_PRELIT;
     s_nd.kindDraws[k]++;
     s_nd.kindTris[k] += tris;
     s_nd.kindInv[k] += invocations;
@@ -571,16 +700,24 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "reading its hide and later marks: vu_native_prelit_marks_vs %u SPIR-V words)",
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
-    char kinds[320];
-    (void)snprintf(kinds, sizeof(kinds),
-                   "by kind: prelit %llu draws, %llu triangles, %llu vertex invocations, lit %llu "
-                   "draws, %llu triangles, %llu vertex invocations, %llu of them in the marks form "
-                   "(vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs %u, vu_lit_vs %u)",
-                   (unsigned long long)s_nd.kindDraws[0], (unsigned long long)s_nd.kindTris[0],
-                   (unsigned long long)s_nd.kindInv[0], (unsigned long long)s_nd.kindDraws[1],
-                   (unsigned long long)s_nd.kindTris[1], (unsigned long long)s_nd.kindInv[1],
-                   (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
-                   words("vu_native_lit_marks_vs"), words("vu_lit_vs"));
+    char kinds[768];
+    const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
+                   *ks = s_nd.kindSeen;
+    (void)snprintf(
+        kinds, sizeof(kinds),
+        "by kind (draws, triangles, vertex invocations): prelit %llu %llu %llu, lit %llu %llu "
+        "%llu, skinned %llu %llu %llu, grid %llu %llu %llu | the lit kind: %llu vertex "
+        "invocations in the marks form, vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs "
+        "%u, vu_lit_vs %u | the skinned kind: vu_native_skin_vs %u SPIR-V words, vu_skin_vs %u | "
+        "commands seen by kind: prelit %llu, lit %llu, skinned %llu, grid %llu",
+        (unsigned long long)kd[0], (unsigned long long)kt[0], (unsigned long long)ki[0],
+        (unsigned long long)kd[1], (unsigned long long)kt[1], (unsigned long long)ki[1],
+        (unsigned long long)kd[2], (unsigned long long)kt[2], (unsigned long long)ki[2],
+        (unsigned long long)kd[3], (unsigned long long)kt[3], (unsigned long long)ki[3],
+        (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
+        words("vu_native_lit_marks_vs"), words("vu_lit_vs"), words("vu_native_skin_vs"),
+        words("vu_skin_vs"), (unsigned long long)ks[0], (unsigned long long)ks[1],
+        (unsigned long long)ks[2], (unsigned long long)ks[3]);
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,
