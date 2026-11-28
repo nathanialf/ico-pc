@@ -311,6 +311,9 @@ static bool rangeOf(const PlainCmd *c, const uint32_t *values, uint32_t count, u
 /* the stages' times (rd_plain_cost: one thread; NULL else): the vertices,
    the triangles' flags, the verdicts, the records and lists */
 static double *s_stageMs;
+/* the cost test's counts: vertices through the four-wide loop and one by
+   one */
+static uint64_t s_costVec, s_costScalar;
 
 /* the vertex bits (PlainCmd.vb) */
 #define VB_WRAP 1u /* GS X or Y past 16 bits */
@@ -596,6 +599,10 @@ static void prepCmd(PlainCmd *c, Scratch *sc)
        tail one by one; each vertex's dense record and bits while it is
        fresh */
     uint32_t id4 = 0;
+    if (s_stageMs) {
+        s_costVec += c->count / 4u * 4u;
+        s_costScalar += c->count % 4u;
+    }
     for (; id4 + 4u <= c->count; id4 += 4u) {
         rd_plain_prelit_vertex4(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id4, clip,
                                 &c->vtx[id4]);
@@ -1473,6 +1480,7 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         memset(&sc, 0, sizeof(sc));
         double stage[4] = {0, 0, 0, 0};
         double addMs = 0, assignMs = 0, findMs = 0;
+        s_costVec = s_costScalar = 0;
         CostRing cr = {0, ringBytes + 64u};
         const RingAlloc ra = {costAlloc, costIndex, &cr};
         const double t0 = ico_thread_now_ms();
@@ -1547,6 +1555,8 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         for (int i = 0; i < 4; i++) {
             out->ms[i] = stage[i] / rp;
         }
+        out->vecVertices = s_costVec / (repeats ? repeats : 1u);
+        out->scalarVertices = s_costScalar / (repeats ? repeats : 1u);
         out->addMs = addMs / rp;
         out->assignMs = assignMs / rp;
         out->findMs = findMs / rp;

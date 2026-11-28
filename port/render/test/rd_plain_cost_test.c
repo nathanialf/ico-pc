@@ -43,6 +43,15 @@ int main(int argc, char **argv)
         const double nsV = r.totalMs * 1e6 / v;
         const bool over = nsV > ceiling;
         const double cmds = r.commands ? (double)r.commands : 1.0;
+        /* bytes touched: a vertex's stream (48) read, its evaluated words
+           (RD_PLAIN_VTX_BYTES) written and read back by the three
+           triangles at it, its dense record (32) written and copied, its
+           bits (1); a triangle's flags and lanes (8) written and read; a
+           value's index (4) read twice, its verdict byte written and read,
+           its list value (4) written; the rank (4) a vertex */
+        const double touched =
+            (double)r.vertices * (48.0 + 4.0 * RD_PLAIN_VTX_BYTES + 64.0 + 1.0 + 4.0) +
+            (double)r.triangles * 16.0 + (double)r.values * 14.0;
         const double draws = r.draws ? (double)r.draws : 1.0;
         printf("rd_plain_cost: %s: %llu vertices of %llu commands, %llu draws, %llu kept "
                "triangles of %llu, %llu list values, %llu ring bytes; a picture on one thread: "
@@ -50,14 +59,17 @@ int main(int argc, char **argv)
                "vertices %.1f, triangles' flags %.1f, verdicts %.1f, records and lists %.1f; the "
                "render thread's parts: adding the commands %.3f ms (%.0f ns a command), finding "
                "the draws %.3f ms (%.0f ns a draw, %llu found), placing the lists %.3f ms (the "
-               "last worker's); %llu draws failed; the ceiling %.0f ns a vertex: %s\n",
+               "last worker's); vertices four at a time %llu, one by one %llu; bytes touched a "
+               "vertex (from the structures' sizes) %.0f; %llu draws failed; the ceiling %.0f ns a "
+               "vertex: %s\n",
                name, (unsigned long long)r.vertices, (unsigned long long)r.commands,
                (unsigned long long)r.draws, (unsigned long long)r.kept,
                (unsigned long long)r.triangles, (unsigned long long)r.values,
                (unsigned long long)r.bytes, r.totalMs, nsV, r.totalMs * 1e6 / k, r.ms[0] * 1e6 / v,
                r.ms[1] * 1e6 / v, r.ms[2] * 1e6 / v, r.ms[3] * 1e6 / v, r.addMs,
                r.addMs * 1e6 / cmds, r.findMs, r.findMs * 1e6 / draws, (unsigned long long)r.found,
-               r.assignMs, (unsigned long long)r.failed, ceiling, over ? "over" : "pass");
+               r.assignMs, (unsigned long long)r.vecVertices, (unsigned long long)r.scalarVertices,
+               touched / v, (unsigned long long)r.failed, ceiling, over ? "over" : "pass");
         failures += over || r.failed != 0u || r.vertices == 0u || r.found != r.draws ? 1 : 0;
     }
     if (failures) {

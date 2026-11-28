@@ -434,7 +434,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   triangle, and a vertex by stage (the vertices, the triangles' flags, the verdicts, the records
   and lists); the render thread's own parts measured the same way (adding the commands with their
   draws' reserves and the list block, a command; finding every draw's build, a draw, every one
-  found; placing the lists between the phases); fails over 100 ns a vertex or on a draw that fails to build. No device for the
+  found; placing the lists between the phases); fails over 85 ns a vertex or on a draw that fails to build. No device for the
   capture: SKIP.
 - `rd_plain_draw_ab.cmake` (`rd_plain_draw_ab`; `rd_plain_path.cmake`): the plain path's draw
   (`ICO_RD_PLAIN_DRAW=1`, `port/render/rd_plain_draw.h`: the recorded prelit mesh draws from the
