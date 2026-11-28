@@ -416,7 +416,7 @@ play, a tick's own or one between ticks (its blended frame kept with it):
   host (`rd_native_live_ab`).
 
 The 10 s line names the first 8 pipelines made in play with the path on by their shaders (`8
-pipelines made in play with the path on (2 of the reference's VU entries; vu_merge_main_vs +
+pipelines made in play with the path on (2 of the reference's VU entries; vu_main_vs +
 vu_ps 4 samples blend 12 zwrite 0, ...)`). The lamps' 4-sample pass (list 7 on WORK2) draws its
 meshes at 4 samples: their keys (opaque, Z GEQUAL, Z write off and on, the record's main shader
 with `vu_ps`, and with the path on its two prelit forms with `vu_np_ps`) are in the start-up set
