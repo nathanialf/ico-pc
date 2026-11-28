@@ -72,6 +72,7 @@ static struct {
     uint32_t tRefused, tFlags0, tFlags1; /* arm 1's refusals, the first's DrawCB words */
     uint32_t replay;                     /* g_rd.replayCounter of rTaken, rSeen, rNoted */
     uint32_t rTaken, rSeen, rNoted;
+    uint32_t rAlpha; /* of rTaken, the two-pass blend's alpha passes (RD_COMP_SPEC_FORM_ALPHA) */
     uint64_t taken, seen; /* since rd_init, the self-test's replays left out */
     int lastWhy;
     bool said[RD_COMP_SPEC_WHY_COUNT], firstSaid;
@@ -260,7 +261,7 @@ static void replayRoll(void)
     }
     s_cs.nPend = 0;
     s_cs.replay = g_rd.replayCounter;
-    s_cs.rTaken = s_cs.rSeen = s_cs.rNoted = 0;
+    s_cs.rTaken = s_cs.rSeen = s_cs.rNoted = s_cs.rAlpha = 0;
 }
 
 static void kept(int why)
@@ -363,6 +364,9 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     s_cs.rTaken++;
+    if (rd_comp_spec_key_form(k) == RD_COMP_SPEC_FORM_ALPHA) {
+        s_cs.rAlpha++;
+    }
     if (s_cs.testing) {
         return tp;
     }
@@ -557,8 +561,15 @@ void rd__comp_spec_line(void)
  * The sources' alphas: a third 0 (the alpha test's discard), the rest up to
  * 255 (some past 0x80).  Replayed with the forms by sprite_ps (arm 0) and by
  * sprite_comp_ps (arm 1), each from SCENE's clear, SCENE read back each time.
+ * Without dual-source blending the replay draws every band as the game's
+ * draws are drawn there (rd_replay.c expandPasses through rd__expand_no_dual):
+ * bands 1-4 each a colour pass and an alpha pass by sprite_ps_nodual (arm 0)
+ * or sprite_comp_ps_nodual (arm 1), band 5 one pass, so the arms compare the
+ * two-pass blend's both passes on the device.
  * Passed: every byte equal, arm 1 drew by sprite_comp_ps every draw the gate
- * took (at least the four bands without DATE), arm 0 none.  MSAA held off.
+ * took (at least the four bands without DATE; without dual-source blending
+ * the three composite bands' six passes and the level's, three of them alpha
+ * passes), arm 0 none.  MSAA held off.
  * ICO_RD_COMP_SPEC=sabotage: arm 1's frame draws band 2 with its vertex
  * alpha one lower, so it must fail. */
 #define CS_BANDS 6u
@@ -758,7 +769,8 @@ bool rd__comp_spec_selftest(void)
     const bool sabotage = s_cs.env == 2;
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
-    uint32_t took[2] = {0, 0}, noted[2] = {0, 0}, seen[2] = {0, 0};
+    uint32_t took[2] = {0, 0}, noted[2] = {0, 0}, seen[2] = {0, 0}, alpha[2] = {0, 0};
+    const bool twoPass = g_rd.noDual; /* the two-pass blend's passes (above) */
     const char *err = NULL;
     if (!px[0] || !px[1]) {
         err = "no memory for its readbacks";
@@ -782,6 +794,7 @@ bool rd__comp_spec_selftest(void)
         took[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rTaken : 0u;
         noted[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rNoted : 0u;
         seen[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rSeen : 0u;
+        alpha[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rAlpha : 0u;
         rd__frame_free(&f);
         if (!done || !rd__read_target(rd_target(RD_TARGET_SCENE), px[arm], size, &rw, &rh) ||
             (size_t)rw * rh != texels) {
@@ -815,9 +828,11 @@ bool rd__comp_spec_selftest(void)
         nd = diffCount(px[0], px[1], texels, &first);
     }
     /* the four bands without DATE always pass the gate; the DATE band where
-     * DATE is the stencil bit's test */
-    const bool tookAll =
-        !err && took[1] >= 4u && took[1] == noted[1] && seen[1] >= 5u && took[0] == 0;
+     * DATE is the stencil bit's test; through the two-pass blend each
+     * composite band is two passes, the alpha pass among them */
+    const bool tookAll = !err && took[1] >= (twoPass ? 7u : 4u) && took[1] == noted[1] &&
+                         seen[1] >= (twoPass ? 9u : 5u) && took[0] == 0 &&
+                         (!twoPass || alpha[1] >= 3u);
     if (err) {
         snprintf(s_cs.words, sizeof(s_cs.words), "not run: %s", err);
         rd__log("composites: self-test not run (%s): sprite_ps draws the shadow composites and "
@@ -826,8 +841,11 @@ bool rd__comp_spec_selftest(void)
     } else if (!tookAll) {
         snprintf(s_cs.words, sizeof(s_cs.words),
                  "not run: the draws not taken as asked, %u of %u noted by sprite_comp_ps of %u of "
-                 "the forms, %u in the sprite_ps replay",
-                 took[1], noted[1], seen[1], took[0]);
+                 "the forms, %u in the sprite_ps replay%s",
+                 took[1], noted[1], seen[1], took[0],
+                 !twoPass        ? ""
+                 : alpha[1] < 3u ? ", too few two-pass alpha passes"
+                                 : ", through the two-pass blend");
         if (s_cs.tRefused) {
             rd__log("composites: self-test: %u draws of the forms refused by the gate in its "
                     "second replay, the first with DrawCB flags 0x%08X, TEXA word 0x%X (bit 31: a "
@@ -847,14 +865,19 @@ bool rd__comp_spec_selftest(void)
     } else {
         s_cs.test = 1;
         /* no brackets in the words: the tool's stats line holds them in its own */
+        char how[96] = "";
+        if (twoPass) {
+            snprintf(how, sizeof(how), " through the two-pass blend, %u of them its alpha passes",
+                     alpha[1]);
+        }
         snprintf(s_cs.words, sizeof(s_cs.words),
                  "passed: SCENE the same at %zu texels of %ux%u, %u draws of the two forms by "
-                 "each entry",
-                 texels, t->tw, t->th, took[1]);
+                 "each entry%s",
+                 texels, t->tw, t->th, took[1], how);
         rd__log("composites: the shadow composites and levels by their own entry (self-test: "
                 "SCENE the same at %zu texels, %ux%u at %ux%u texels, %u composite and level "
-                "draws each way): the same bytes",
-                texels, w, h, t->tw, t->th, took[1]);
+                "draws each way%s): the same bytes",
+                texels, w, h, t->tw, t->th, took[1], how);
     }
     free(px[0]);
     free(px[1]);

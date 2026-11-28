@@ -360,8 +360,10 @@ rd_boot_present_gl 0.00
 rd_cache_name 0.00
 rd_comp_spec 0.00
 rd_comp_spec_ab 475.12  # estimate: 294.0 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
-rd_comp_spec_sabotage 85.87  # estimate: 53.1 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.62
+rd_comp_spec_sabotage 171.74  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
 rd_comp_spec_selftest 4.07
+rd_comp_spec_selftest_mali 4.07  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_sabotage 3.73  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_sabotage 3.73
 rd_constant_reads_ab 532.31  # estimate: 329.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_cpu_phase 0.00

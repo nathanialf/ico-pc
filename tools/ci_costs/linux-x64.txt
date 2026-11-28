@@ -360,8 +360,10 @@ rd_boot_present_gl 0.01
 rd_cache_name 0.01
 rd_comp_spec 0.00
 rd_comp_spec_ab 254.93
-rd_comp_spec_sabotage 97.52
+rd_comp_spec_sabotage 195.04  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
 rd_comp_spec_selftest 5.34
+rd_comp_spec_selftest_mali 5.34  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_sabotage 4.22
 rd_constant_reads_ab 421.23
 rd_cpu_phase 0.00
