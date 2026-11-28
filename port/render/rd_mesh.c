@@ -37,7 +37,9 @@
 #include "rd_internal.h"
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
+#include "rd_fastps.h"      /* RD_NODUAL_FAST: the native keys clear it */
 #include "rd_native.h"      /* the native draw's keys in the start-up set */
+#include "rd_nodiscard.h"   /* RD_NODUAL_NODISCARD */
 #include "rd_mesh.h"
 #include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
 #include "rd_vu_rec_early.h"
@@ -3138,32 +3140,6 @@ static uint32_t addVuPlan(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t 
     return n;
 }
 
-/* the native draw's keys of the same plan (rd_native.h: vu_native_prelit_vs
-   with the pixel shaders' no-planes builds; the plan sets no discard-free or
-   fast bit), in the start-up set only where the path is on, so its first draws
-   find their pipelines made */
-static uint32_t addVuPlanNative(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t test, int zw,
-                                int blend, uint8_t vs)
-{
-    RdStateBlock s;
-    rd__reset_state_block(&s);
-    s.ds.test = rd_test_from_gs(test);
-    s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
-    s.ds.abe = blend >= 0;
-    s.ds.blend = (uint8_t)(blend >= 0 ? blend : 0);
-    RdDrawPass dp[2];
-    const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, RHI_FMT_RGBA8_UNORM,
-                                        RHI_FMT_D32F_S8, dp);
-    for (int i = 0; i < np * 2; i++) {
-        RdPipeKeyInt k = dp[i / 2].key;
-        k.gs.program = RD_PROG_PRELIT;
-        k.vs = vs;
-        k.fs = (i & 1) ? RD_FS_VU_TEXA_NP : RD_FS_VU_NP;
-        n = rd__add_pipe_key(out, max, n, &k);
-    }
-    return n;
-}
-
 /* ATE GREATER AREF 0x40 AFAIL RGB_ONLY, ZTE, Z GEQUAL: the AREF is no key
  * field (the dumps' materials take 0x01, 0x30, 0x40, 0x46 and 0x5A) */
 #define VU_TEST_AT_GT64_RGBONLY 0x5340Dull
@@ -3193,6 +3169,7 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             progList[nv++] = prog;
         }
     }
+    const uint32_t vuFirst = n; /* the VU keys from here (the native draw's derive) */
     /* Z ALWAYS (the last test) for the record path's two shaders only */
     const size_t nt = sizeof(kTests) / sizeof(kTests[0]) - (g_rd.vuPrepass ? 0u : 1u);
     for (uint32_t v = 0; v < nv; v++) {
@@ -3211,22 +3188,55 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                           vsList[v]);
         }
     }
-    /* each native vertex shader's (the marks form's too: the railings and
-       the content table's sheets) */
-    for (uint8_t vs = RD_VS_VU_NATIVE; rd_native_draw_on() && vs < RD_VS_COUNT; vs++) {
-        if (!rd__vs_is_native(vs) || !g_rd.vs[vs].id) {
-            continue;
-        }
-        for (size_t t = 0; t < nt; t++) {
-            for (int zw = 0; zw < 2; zw++) {
-                for (size_t b = 0; b < sizeof(kBlends) / sizeof(kBlends[0]); b++) {
-                    n = addVuPlanNative(out, max, n, kTests[t], zw, kBlends[b], vs);
+    /* the native draw's keys (rd_native.h; review M2): derived from the
+       reference's VU keys this set holds (the same states, the vertex
+       shader swapped, the pixel shader its no-planes build, the bits the
+       native draw takes off cleared), not from the state matrix; the
+       skinned, grid and marks forms without the Z ALWAYS and DATE keys
+       (the record path's and the shadows' states) */
+    if (rd_native_draw_on()) {
+        const uint32_t end = n < max ? n : max;
+        uint32_t ref = 0, perVs[RD_VS_COUNT];
+        memset(perVs, 0, sizeof(perVs));
+        const uint32_t n0 = n;
+        for (uint32_t i = vuFirst; i < end; i++) {
+            const RdPipeKeyInt r = out[i];
+            const uint8_t fs = rd__native_fs(r.fs);
+            if ((r.vs != RD_VS_VU_MAIN &&
+                 !(r.vs >= RD_VS_VU_PRELIT && r.vs <= RD_VS_VU_GRID_SPEC)) ||
+                fs == RD_NATIVE_FS_NONE || r.dst == RHI_DST_READ_STORAGE) {
+                continue;
+            }
+            ref++;
+            for (uint8_t vs = RD_VS_VU_NATIVE; vs < RD_VS_COUNT; vs++) {
+                if (!rd__vs_is_native(vs) || !g_rd.vs[vs].id) {
+                    continue;
                 }
+                const bool narrow = vs != RD_VS_VU_NATIVE && vs != RD_VS_VU_NATIVE_LIT;
+                if (narrow && (r.gs.ztst == RD_ZTST_ALWAYS || r.gs.date != RD_DATE_OFF)) {
+                    continue;
+                }
+                RdPipeKeyInt k = r;
+                k.vs = vs;
+                k.fs = fs;
+                k.gs.program = RD_PROG_PRELIT;
+                k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+                const uint32_t before = n;
+                n = rd__add_pipe_key(out, max, n, &k);
+                perVs[vs] += n != before ? 1u : 0u;
             }
         }
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, -1, vs);
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_LERP_AS, vs);
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_CS_FIX_ADD_CD, vs);
+        static bool said; /* once a run */
+        if (!said) {
+            said = true;
+            rd__log("native draw: %u keys in the start-up set from its %u reference VU keys "
+                    "(vu_native_prelit_vs %u, its marks form %u, vu_native_lit_vs %u, its marks "
+                    "form %u, vu_native_skin_vs %u, vu_native_grid_vs %u), the set %u keys of "
+                    "%u at most",
+                    n - n0, ref, perVs[RD_VS_VU_NATIVE], perVs[RD_VS_VU_NATIVE_MARKS],
+                    perVs[RD_VS_VU_NATIVE_LIT], perVs[RD_VS_VU_NATIVE_LIT_MARKS],
+                    perVs[RD_VS_VU_NATIVE_SKIN], perVs[RD_VS_VU_NATIVE_GRID], n, max);
+        }
     }
     return n;
 }

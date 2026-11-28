@@ -1,4 +1,4 @@
-/* rd_native.c: the native draw of the prelit meshes: the env word, a
+/* rd_native.c: the native draw of the world meshes: the env word, a
  * command's verdict, the region proof, the pixel shaders' no-planes builds,
  * the counts and their line (rd_native.h says what and why; the draw itself
  * is rd_replay_vu.c vuDraw's, the shader port/shaders/vu_native.hlsl). */
@@ -25,6 +25,7 @@ static struct {
     /* the run's counts */
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
+    uint64_t late[RD_NATIVE_NO_N]; /* late refusals by why (rd__native_late) */
     /* the draws kept on the reference path by kind and why, their
        triangles; the pre-pass's entries left, by kind and why, their
        vertices (rd__native_left) */
@@ -57,6 +58,10 @@ static struct {
     int self, lost;
 } s_nd = {.mode = -1};
 
+/* Read once a run.  The first read must come after the device exists (the
+ * device table's row is read through the live limits; before them
+ * rd__device_value sees a bare identity and would cache off for the run):
+ * today it is rd__gpu_init's shader loop, after the device (review L6). */
 int rd_native_draw_mode(void)
 {
     if (s_nd.mode < 0) {
@@ -93,20 +98,20 @@ int rd_native_draw_mode(void)
             s_nd.maxSet = true;
         }
         if (s_nd.mode != RD_NATIVE_DRAW_OFF) {
-            rd__log("native draw: %s (%s): every prelit and lit mesh draw (normal_c, normal_l) "
-                    "of codes 34 and 36, and of the region test's codes proved inside the "
-                    "region window, %s",
+            rd__log("native draw: %s (%s): every prelit, lit, skinned and grid draw (normal_c, "
+                    "normal_l, cluster, mesh) of codes 34 and 36, and of the region test's codes "
+                    "proved inside the region window, %s",
                     s_nd.mode == RD_NATIVE_DRAW_COUNT ? "counted"
                     : s_nd.held                       ? "on, held until its start-up check passes"
                                                       : "on",
                     e != NULL ? e : "the device table's NATIVE_DRAW row",
                     s_nd.mode == RD_NATIVE_DRAW_ON
                         ? "drawn from the mesh's own stream through vu_native_prelit_vs, "
-                          "vu_native_lit_vs and their marks forms and the pixel shaders' no-planes "
-                          "builds"
+                          "vu_native_lit_vs, their marks forms, vu_native_skin_vs and "
+                          "vu_native_grid_vs and the pixel shaders' no-planes builds"
                         : "counted, drawn through the reference path");
         }
-        (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost);
+        (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost, NULL);
     }
     return s_nd.mode;
 }
@@ -138,9 +143,9 @@ bool rd__native_forced(void)
     return s_nd.forced;
 }
 
-void rd__native_verdict(bool pass)
+void rd__native_verdict(bool pass, const char *why)
 {
-    (void)ico_attempt_decide_native(1, s_nd.forced, pass ? 1 : 0, s_nd.lost);
+    (void)ico_attempt_decide_native(1, s_nd.forced, pass ? 1 : 0, s_nd.lost, why);
     if (s_nd.forced) {
         return; /* the tests' word keeps it on whatever the check says */
     }
@@ -153,6 +158,27 @@ void rd__native_verdict(bool pass)
 uint64_t rd__native_drawn_total(void)
 {
     return s_nd.draws;
+}
+
+void rd__native_refused_copy(uint64_t *out)
+{
+    memcpy(out, s_nd.refused, sizeof(s_nd.refused));
+}
+
+size_t rd__native_refused_since(const uint64_t *before, char *out, size_t cap)
+{
+    size_t k = 0;
+    out[0] = '\0';
+    for (int i = 0; i < RD_NATIVE_NO_N; i++) {
+        const uint64_t d = s_nd.refused[i] - before[i];
+        if (d == 0u) {
+            continue;
+        }
+        const int w = snprintf(out + k, k < cap ? cap - k : 0, "%s%s %llu", k ? ", " : "",
+                               rd__native_refusal_name(i), (unsigned long long)d);
+        k += w > 0 ? (size_t)w : 0u;
+    }
+    return k;
 }
 
 uint64_t rd__native_marks_total(void)
@@ -176,6 +202,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
     memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
+    memset(s_nd.late, 0, sizeof(s_nd.late));
     memset(s_nd.keptDraws, 0, sizeof(s_nd.keptDraws));
     memset(s_nd.keptTris, 0, sizeof(s_nd.keptTris));
     memset(s_nd.leftEnt, 0, sizeof(s_nd.leftEnt));
@@ -244,9 +271,9 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
 
 const char *rd__native_refusal_name(int why)
 {
-    static const char *const names[RD_NATIVE_NO_N] = {"region", "marks",  "selftest", "held",
-                                                      "gather", "window", "skin",     "fused",
-                                                      "probe",  "pass",   "pipe",     "max"};
+    static const char *const names[RD_NATIVE_NO_N] = {
+        "region", "marks", "selftest", "held", "gather", "window", "skin",
+        "fused",  "probe", "pass",     "pipe", "late",   "cut",    "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 
@@ -416,10 +443,8 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
        between B0 (p, 1) and B1 (p, 1), each in its slot's box through its
        bone, so the boxes' corners through their bones, then mem 4..7,
        bound every vertex's clip position (linear in the point) */
-    double (*h)[4] = malloc((size_t)used * 8u * sizeof(*h));
-    if (h == NULL) {
-        return false;
-    }
+    /* the corners (the render thread's alone: no allocation a command) */
+    static double h[RD_VIS_SLOTS * 8u][4];
     uint32_t n = 0;
     for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
         if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
@@ -443,9 +468,7 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
             n++;
         }
     }
-    const bool ok = regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
-    free(h);
-    return ok;
+    return regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
 }
 
 /* ------------------------------------------------------ a command's verdict */
@@ -628,6 +651,11 @@ void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations)
 void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations)
 {
     rd__native_drawn(joined, tris, values, invocations, 0u);
+}
+
+void rd__native_late(int why)
+{
+    s_nd.late[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
 }
 
 void rd__native_left(int kind, int why, uint32_t vertices)
@@ -838,8 +866,17 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
         (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
         (unsigned long long)ks[3]);
-    char cov[1280];
+    char cov[1536];
     coverageText(cov, sizeof(cov), r);
+    {
+        /* the late refusals (rd__native_late) */
+        char lw[256];
+        uint64_t nl = 0;
+        listed(lw, sizeof(lw), s_nd.late, RD_NATIVE_NO_N, rd__native_refusal_name, &nl);
+        const size_t k = strlen(cov);
+        (void)snprintf(cov + k, sizeof(cov) - k, " | %llu late refusals (%s)",
+                       (unsigned long long)nl, nl ? lw : "none");
+    }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,

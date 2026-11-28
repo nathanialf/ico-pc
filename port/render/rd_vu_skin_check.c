@@ -76,7 +76,9 @@
 #include "attempt_ledger.h"
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_mesh.h"
+#include "rd_native.h" /* rd__native_self: the native draw's check */
 #include "rd_replay.h"
+#include "rd_vu_compact.h" /* rd__attempt_selftest_name */
 #include "rd_vu_skin_check.h"
 #include "shader_consts.h"
 
@@ -1280,12 +1282,15 @@ void rd__vu_skin_pick(const RdFrame *f, const RdCmd *c, const RdMeshRec *m)
     if (!f || !c || !m || !rd__vu_skin_check_on()) {
         return;
     }
-    if (rd__vu_prepass_selftest_running()) {
+    if (rd__vu_prepass_selftest_running() || rd__attempt_selftest_name() != NULL ||
+        rd__native_self() != 0) {
         /* the pre-pass self-test's replays (issue 123's v0.11.0 log: its
          * skinned toy mesh twinned, armed the capture and a frame dump and
-         * made a target of a mesh never seen again): neither checked nor
-         * counted, so the round robin below moves with the game's replays
-         * alone */
+         * made a target of a mesh never seen again), and every attempt's
+         * start-up check after it (the native draw's: its skinned case
+         * would be held as the skin check's draw and the check count it
+         * not drawn natively): neither checked nor counted, so the round
+         * robin below moves with the game's replays alone */
         return;
     }
     if (s_seenReplay != g_rd.replayCounter) {

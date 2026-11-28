@@ -164,7 +164,7 @@ typedef enum RhiDeviceChoice {
     RHI_DC_COMP_TWO_PASS,      /* bool: the shadow composites' own entry through the two-pass
                                   blend (rd_comp_spec.c sprite_comp_ps_nodual, behind its
                                   start-up self-test) */
-    RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the prelit meshes on by default,
+    RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
                                   behind its start-up check (rd_native.c; no row: off on every
                                   device until the owner rules where it draws) */
     RHI_DC_COUNT

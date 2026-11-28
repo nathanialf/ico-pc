@@ -1,4 +1,6 @@
-/* rd_native.h: the native draw of the prelit and lit meshes
+/* rd_native.h: the native draw of the world meshes (prelit, lit, skinned,
+ * grids; the skinned and grid kinds through vu_native_skin.hlsl and
+ * vu_native_grid.hlsl as the lit ones below)
  * (docs/port/PIPELINES.md, "The native draw"), behind the tests' env word
  * ICO_RD_NATIVE_DRAW.  The lit meshes (normal_l, codes 32 to 38) take the
  * same draw through vu_native_lit_vs and its marks form
@@ -31,10 +33,13 @@
  *   - code 36's cut and kick: the batch is one draw under its own state (the
  *     reference draws the triangles the VU cuts first, under the fans' PRIM
  *     with ABE on, then the kicked ones); a cut triangle is drawn with its
- *     material's blend, in strip order.  Visible only where the material
- *     does not blend and a cut triangle's alpha is below 128: the
- *     reference blended those pixels by As (by 1/128 at the prelit colour's
- *     127, a level), the native draw writes them;
+ *     material's blend, in strip order.  That differs where the material
+ *     blends (the order of overlapping triangles) and where a cut
+ *     triangle's As is below 128 (the reference blends those pixels by As:
+ *     a cutout texture's fringe between AREF and 0x80, TEXA, by up to half),
+ *     so such a command keeps the reference (RD_NATIVE_NO_CUT: blending on,
+ *     or the draw's As range reaching below 0x80); the rest differ by a
+ *     level at most (the prelit colour's 127 against 128);
  *   - code 36's reject (all three corners past one clip plane): drawn and
  *     clipped by the GPU (past the guard band: off every target);
  *   - code 34's 16-bit wrap: not reproduced (the packet's box is inside the
@@ -76,10 +81,11 @@
  * interpolates both and makes the clip planes' new corners: the depth of
  * every pixel the reference draws is the reference's, so the native draw
  * orders against every other draw of the frame (effects, sprites, shadows,
- * the fog's depth read, a coplanar pass) as the reference does.  The
- * differences: a corner inside the region window without a GS position
- * (its Z saturated within about 8 units of the eye, or past GS Z 0) of a
- * triangle the reference draws exactly takes the homogeneous form here.
+ * the fog's depth read, a coplanar pass) as the reference does.  Where
+ * every triangle is exact (clip mode none, a proved region test) each
+ * corner takes its GS position itself
+ * (vu_native_common.hlsli vu_native_position), a saturated Z near the eye
+ * and a Z past 0 included, as the reference in every state.
  *
  * What it does not reproduce bit for bit besides: the colour and STQ inside a
  * triangle (the GPU's interpolation against the attribute planes: a few
@@ -197,9 +203,13 @@ bool rd__native_held(void);
    for the run), the native draws made since the start */
 void rd__native_self_set(int self);
 bool rd__native_forced(void);
-void rd__native_verdict(bool pass);
+void rd__native_verdict(bool pass, const char *why);
 uint64_t rd__native_drawn_total(void);
-uint64_t rd__native_marks_total(void);    /* of them, in the marks form */
+uint64_t rd__native_marks_total(void); /* of them, in the marks form */
+/* the refusals so far by why (RD_NATIVE_NO_*), and those since a copy as
+   "why N, ..." (the check's reason when a case is not drawn natively) */
+void rd__native_refused_copy(uint64_t *out); /* RD_NATIVE_NO_N values */
+size_t rd__native_refused_since(const uint64_t *before, char *out, size_t cap);
 uint64_t rd__native_kind_total(int kind); /* of them, of a kind (RD_NATIVE_KIND_*) */
 /* the run's counts started again (after the check's own replays) */
 void rd__native_counts_reset(void);
@@ -224,6 +234,8 @@ enum {
     RD_NATIVE_NO_PROBE,      /* a probe draw (the tests' probe output) */
     RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
     RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
+    RD_NATIVE_NO_LATE,       /* its mesh (or the grids) refused late before: kept in the pre-pass */
+    RD_NATIVE_NO_CUT,        /* code 36 whose cut triangles the reference blends (review M6) */
     RD_NATIVE_NO_MAX,        /* past ICO_RD_NATIVE_DRAW_MAX */
     RD_NATIVE_NO_N
 };
@@ -334,6 +346,11 @@ enum {
 void rd__native_kind(int kind, uint32_t tris, uint32_t invocations);
 void rd__native_seen(int kind);
 void rd__native_refuse(int why, int kind, uint32_t tris);
+/* a late refusal: a draw refused after its command was left out of the
+   vertex pre-pass (drawn through the program's own entry); the run's line
+   counts them by why ("| L late refusals (why N, ...)"), and the tests
+   hold them to 0 */
+void rd__native_late(int why);
 
 /* What the pre-pass still records (rd_replay_vu.c vuPrepassRun: every
  * entry it keeps, a replay), by kind (RD_NATIVE_KIND_* and

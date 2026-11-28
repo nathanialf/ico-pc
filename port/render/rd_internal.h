@@ -886,6 +886,10 @@ typedef struct RdMeshRec {
      * a replay that draws it as a candidate, once */
     uint32_t *indexShared, *shareUnique;
     uint8_t shareTried;
+    /* the native draw (rd_native.h) refused a draw of a command of this mesh
+     * that it had left out of the vertex pre-pass (a late refusal): its
+     * commands stay in the pre-pass from the next replay on */
+    uint8_t nativeLate;
     /* The triangles' marks, a byte a kick (shader_consts.h ICO_VU_MARK_*;
      * markCount bytes, NULL when no triangle has one): ICO_VU_MARK_LATER
      * on each triangle that overlaps an earlier triangle of the mesh in

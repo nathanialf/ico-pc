@@ -258,7 +258,7 @@ enum {
        the verdicts with it, those without it (second), the trials run
        (third) */
     ICO_ATT_AB_ONEPASS,
-    /* rd_native.c: the native draw of the prelit meshes (their own streams,
+    /* rd_native.c: the native draw of the world meshes (their own streams,
        one small vertex shader, the GPU's clipping and interpolation, held to
        its gate by its start-up check); count the draws drawn natively,
        second count the prelit draws kept on the reference path */
@@ -506,7 +506,7 @@ int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn,
    or the device table's NATIVE_DRAW row), forced by the tests' =1, check its
    start-up check (-1 not run yet, 0 failed, 1 passed), lost the loss
    ladder's count (ICO_LOSS_ROW).  1 when its draws may take it */
-int ico_attempt_decide_native(int on, int forced, int check, int lost);
+int ico_attempt_decide_native(int on, int forced, int check, int lost, const char *checkWhy);
 /* the old robust-access line (window_robust.c window_robust_start, the
    window's first start): found config.toml held [dev] gpu_robust = true
    without the game's mark, removed it was taken off (0: the file could not

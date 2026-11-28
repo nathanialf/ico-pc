@@ -719,9 +719,9 @@ rd_plain_camera_ab 285.56  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116
 rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
 rd_plain_eval_ab 29.92  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (18.70; the merge check measured 6.74 s for five on lavapipe)
 rd_plain_draw_ab 29.92  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
-rd_native_ab 47.87  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_draw_ab, and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
+rd_native_ab 119.67  # estimate: ten fixtures, two runs each with --pass-dump and --present (a second replay), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
 rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_selftest 20.00  # estimate: three single replays of one fixture with the game's start-up self-tests (not run here)
+rd_native_selftest 40.00  # estimate: six runs of one fixture with the game's start-up self-tests (forced, held, the skin check on twice, the sabotage, the loss ladder; not run here)
 rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
 rd_png_mem 0.03
 rd_present 380.95

@@ -17,13 +17,8 @@
 // read, a hidden triangle culled, a later one's depth raised by the
 // reference's vu_later_bias of its three GS vertices.
 #include "vu_lit.hlsl"
+#include "vu_native_common.hlsli"
 
-struct VuNativeOut {
-    float4 pos : SV_Position;
-    VK_LOC(0) noperspective float4 col : COLOR0;
-    VK_LOC(1) noperspective float3 stq : TEXCOORD0;
-    VK_LOC(2) noperspective float2 plane : TEXCOORD1;
-};
 
 VuNativeOut vu_native_lit_vs(uint vid : SV_VertexID)
 {
@@ -33,7 +28,7 @@ VuNativeOut vu_native_lit_vs(uint vid : SV_VertexID)
     const uint mode = vu_lit_mode(variant);
     VuVtx a = vu_lit_vertex(v, mode, variant);
     VuNativeOut o;
-    o.pos = vu_corner_cut_position(a, vu_vtx_position(a));
+    o.pos = vu_native_position(a);
     o.col = float4(a.rgba);
     o.stq = a.stq;
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
@@ -49,7 +44,7 @@ VuNativeOut vu_native_lit_marks_vs(uint vid : SV_VertexID)
     const uint mode = vu_lit_mode(variant);
     VuVtx me = vu_lit_vertex(v, mode, variant);
     VuNativeOut o;
-    float4 pos = vu_corner_cut_position(me, vu_vtx_position(me));
+    float4 pos = vu_native_position(me);
     o.col = float4(me.rgba);
     o.stq = me.stq;
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);

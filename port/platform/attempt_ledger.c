@@ -97,7 +97,7 @@ static const AttRow k_rows[ICO_ATT_COUNT] = {
                               "verdicts with them so far", "without them"},
     [ICO_ATT_AB_ONEPASS] = {"the one-pass blend timed in play", "verdicts with it so far",
                             "without it"},
-    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the prelit meshes", "draws",
+    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the world meshes", "draws",
                              "kept on the reference path"},
 };
 
@@ -840,11 +840,12 @@ int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftes
     return on;
 }
 
-int ico_attempt_decide_native(int on, int forced, int check, int lost)
+int ico_attempt_decide_native(int on, int forced, int check, int lost, const char *checkWhy)
 {
     IcoAttemptState st;
     const char *why;
     static char lostWhy[128]; /* the row keeps the pointer (ico_attempt_state) */
+    static char failWhy[224];
     int take = 0;
     if (lost > 0) {
         st = ICO_ATT_OFF_DEFAULT;
@@ -862,7 +863,11 @@ int ico_attempt_decide_native(int on, int forced, int check, int lost)
         why = "ICO_RD_NATIVE_DRAW=1: the tests' word, whatever its start-up check says";
     } else if (check == 0) {
         st = ICO_ATT_REFUSED;
-        why = "its start-up check's pictures failed the gate on this device";
+        /* the check's own reason (rd_native_selftest.c): the gate, a case
+           not drawn natively and why, the device, not run */
+        snprintf(failWhy, sizeof failWhy, "its start-up check failed on this device: %s",
+                 checkWhy != NULL && checkWhy[0] ? checkWhy : "no reason given");
+        why = failWhy;
     } else if (check < 0) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "held until its start-up check passes";

@@ -2652,10 +2652,12 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 
 ### The native draw
 
-The native draw is the way a prelit or lit mesh command can be drawn the way a native port draws
+The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
-own clipping and interpolation, and no per-triangle work anywhere. It is behind the tests' env
-word `ICO_RD_NATIVE_DRAW=1` (no device draws through it yet), and unlike every other path here it
+own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
+grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1` and where a device-table row
+sets `NATIVE_DRAW` (none in a release: off on every device until the owner rules), and unlike every
+other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
 **What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,
@@ -2697,7 +2699,16 @@ grid) and the commands of each kind the frame has, taken or not. Its last parts 
 (prelit, lit, skinned, grid, particles) and why (velocity: its velocity is the record's; held: a
 moment that holds the native draw; counted: the reference run; program: no native form, the
 particles; or the verdict's refusal), and `kept on the reference path:` the draws and triangles by
-kind and refusal. The same line is the game's 10 s line while the path draws.
+kind and refusal. The same line is the game's 10 s line while the path draws. Its last part counts the late refusals:
+a draw the native path refuses after its command was left out of the vertex pre-pass would be drawn
+through the program's own entry (a pipeline made on first use in play, and a dearer draw than the
+reference's record path), so every refusal a command can know is decided before the exclusion (the
+verdict, a held moment, the skin check's candidates: a skinned command stays in the pre-pass while
+the skin check is on), a pass with no no-planes build is avoided (`vu_texa_np_ps_dstatt` exists
+for the attachment read), and a mesh (or the grids) refused late once keeps its commands in the
+pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. A draw the native
+path will take keeps the two-pass blend plan: the one-pass blend's pairs were proven for the
+reference's pixel shaders.
 
 **The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
@@ -2741,9 +2752,11 @@ programs' merge builds read theirs).
 rasteriser did with triangles crossing its window, which the GPU clips exactly.
 - Code 36's cut and kick: the reference draws the triangles the VU cuts first, under the fans'
   PRIM (ABE on), then the kicked ones; the native draw draws the batch once, in strip order, under
-  its own state. Visible only where the material does not blend and a cut triangle's alpha is below
-  128: the reference blended those pixels by As (by 1/128 at the prelit colour's 127: a level), the
-  native draw writes them.
+  its own state. That differs where the material blends (the order of overlapping triangles) and
+  where a cut triangle's As is below 128 (the reference blends those pixels by As: a cutout
+  texture's fringe between AREF and 0x80, TEXA, by up to half of the difference), so a code 36
+  command whose blending is on or whose As range reaches below 0x80 keeps the reference (`cut`);
+  the rest differ by a level at most (As 127 against 128).
 - Code 36's reject (all three corners past one of its clip planes) and its guard band: drawn and
   clipped by the GPU.
 - Code 34's 16-bit wrap: not reproduced (the packet's box is inside the clip window).
@@ -2781,6 +2794,13 @@ bisect's window, the skin check, a fused pair's kick, a probe, a pass whose pixe
 destination read has no no-planes build, or one whose pipeline was not made; each is counted by
 why.
 
+**Positions.** Where every triangle of a command is exact (clip mode none, or a region-test
+command proved inside the window) the native draw outputs each corner's GS position itself
+(`vu_native_common.hlsli` `vu_native_position`, the native draw's `vu_rec.w` bit 2), as the
+reference does in every state: a saturated Z near the eye and a Z past 0 included, so the
+Original preset at 4:3 and 1x draws those corners exactly too (`rd_native_ab`'s 4:3 fixture).
+Elsewhere (code 36, a grid drawn unproved) it takes the corner-cut position below.
+
 **Depth.** A corner with a GS position takes the reference's bits. One without takes the
 homogeneous form the reference gives the same corner of a clipped triangle, and the GPU
 interpolates both and makes the clip planes' new corners, as it does for the reference's clipped
@@ -2811,7 +2831,11 @@ checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE a
 and scale (codes 34, 32 inside the region window and 36 across its clip window; opaque, blended,
 added, textured and Gouraud; a later case, a quad split along one diagonal in one colour and then
 along the other in a far colour, so its mesh marks the second pair later and the native draw takes
-it in the marks form; then a depth probe over every case) replayed through the reference
+it in the marks form; a general matrix (a rotation and every lane scaled by 1.37, so no product or
+division is exact); two mixed cases, the same surface by both paths in one picture (a mesh whose
+stream reaches past the region window keeps the reference at code 32, the same positions drawn
+natively at code 34 over it at GEQUAL without Z write in a far colour, and the other way about), so
+a one-bit depth difference between the two paths' modules shows in the colours; then a depth probe over every case) replayed through the reference
 (every native draw held) and through the native draw (drawn though a self-test runs; every other
 attempt held as in play's self-tests), SCENE read back after each and held to the gate below
 (`rd_native_gate`, the header's numbers); the native replay must draw a native draw a case and the
@@ -2826,8 +2850,12 @@ against their coplanar base differs). Its line says the numbers either way:
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
 draw until the check passes, and a failed or skipped check turns only the native path off for the
 run. While the path draws, its line (`native draw: on: ...`, the run's so far) is logged every 10
-s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `addVuPlanNative`), so its
-first draws find them made.
+s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `enumerateVuDraws`), so its
+first draws find them made: derived from the reference's VU keys the set holds (the same states,
+the native vertex shader swapped in, the no-planes pixel shader), not from the state matrix, the
+skinned, grid and marks forms without the Z ALWAYS and DATE states; the count is logged once
+(`native draw: K keys in the start-up set from its R reference VU keys (by shader ...), the set N
+keys of M at most`).
 
 Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
 ([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until

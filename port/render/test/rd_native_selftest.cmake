@@ -15,6 +15,9 @@
 #           replay leaves a case out): "native draw: off for the run
 #           (start-up check: the gate failed: ...)" and the run's line
 #           "native draw: off" (only the native path off);
+#   skin1/2 =held with ICO_RD_VU_SKIN_CHECK=1 and =2 (the skin check on, as
+#           on an Adreno with a window): the check passes (its skinned case
+#           is not held as the skin check's draw);
 #   lost    =held with ICO_LOSS_ROW=1 (a start after a lost one): "native
 #           draw: off for this start: the loss ladder ..." and "native draw:
 #           off".
@@ -63,8 +66,8 @@ if(all MATCHES "${onRe}")
     message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the skinned kind (its skinned case)")
     math(EXPR failures "${failures} + 1")
   endif()
-  if(CMAKE_MATCH_1 LESS 11)
-    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 11")
+  if(CMAKE_MATCH_1 LESS 12)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 12")
     math(EXPR failures "${failures} + 1")
   endif()
   if(nLit LESS 1)
@@ -79,6 +82,19 @@ else()
   string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
   message(SEND_ERROR "rd_native_selftest: forced: the check did not pass: ${line}")
   math(EXPR failures "${failures} + 1")
+endif()
+
+# the start-up set's native keys (rd_mesh.c, review M2), where this run
+# makes the set: printed, and the set within its bound
+if(all MATCHES "native draw: ([0-9]+) keys in the start-up set from its ([0-9]+) reference VU keys [^\n]*the set ([0-9]+) keys of ([0-9]+) at most")
+  string(REGEX MATCH "native draw: [0-9]+ keys in the start-up set[^\n]*" setLine "${all}")
+  message(STATUS "rd_native_selftest: forced: ${setLine}")
+  if(CMAKE_MATCH_3 GREATER CMAKE_MATCH_4)
+    message(SEND_ERROR "rd_native_selftest: forced: the start-up set has ${CMAKE_MATCH_3} keys, past its ${CMAKE_MATCH_4}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+else()
+  message(STATUS "rd_native_selftest: forced: this run made no start-up set (no native keys line)")
 endif()
 
 native_run(held "ICO_RD_NATIVE_DRAW=held")
@@ -99,6 +115,21 @@ if(NOT all MATCHES "rd: native draw: on: [^\n]*\\| by kind \\(draws, triangles, 
   message(SEND_ERROR "rd_native_selftest: held: no 10 s line (rd: native draw: on: ...) with the parts by kind, the commands seen, the pre-pass left and the draws kept")
   math(EXPR failures "${failures} + 1")
 endif()
+
+# the skin check on, as on an Adreno with a window (the device table's
+# SKIN_CHECK_DEFAULT): its picks never reach the check's replays, so the
+# skinned case is drawn natively and the check passes; once thinned (1) and
+# every skinned command (2)
+foreach(mode 1 2)
+  native_run(skin${mode} "ICO_RD_NATIVE_DRAW=held;ICO_RD_VU_SKIN_CHECK=${mode}")
+  if(NOT all MATCHES "${onRe}")
+    string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+    message(SEND_ERROR "rd_native_selftest: skin check ${mode}: the check did not pass: ${line}")
+    math(EXPR failures "${failures} + 1")
+  else()
+    message(STATUS "rd_native_selftest: skin check ${mode}: the check passed")
+  endif()
+endforeach()
 
 native_run(failed "ICO_RD_NATIVE_DRAW=held;ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing")
 if(NOT all MATCHES "native draw: off for the run \\(start-up check: the gate failed: ")

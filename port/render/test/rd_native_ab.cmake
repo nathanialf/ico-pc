@@ -8,8 +8,9 @@
 # --gate), over issue 179's Mali-G52 frames and the plain path's other
 # fixtures (lists/native_draw.txt) under the Arm fakes, the record by compute
 # dispatches, the volumes' stencil-only entry, at 21:9 (or the aspect a line
-# names after the fixture).  For each fixture, rd_replay_tool --pass-dump
-# --stats twice:
+# names after the fixture; one at 4:3 under the Original preset at 1x, where
+# no state is extended).  For each fixture, rd_replay_tool --pass-dump
+# --present 960x720 (PRESENT.png, a shown target) --stats twice:
 #   - both runs exit 0; the =1 run's line "native draw: on: N draws ..."
 #     shows the fixture's declared native_draws (the path ran);
 #   - every target within the gate: per image the pixels that differ, the
@@ -22,6 +23,10 @@
 #     the vertex shader's SPIR-V words against the reference's, the draws it
 #     kept on the reference path by why, and the render thread's time in its
 #     decisions a replay.
+# The reference side (=count) builds the shared lists the native path would
+# take (codes 32 and 36, the lit meshes) where they save nothing; the record
+# path keeps its own list for those (rd__vu_share_draw's RD_VU_SHARE_CLIP),
+# so its picture is the shipped off path's (review L9).
 # When a fixture fails the gate, the first native draw that makes it fail is
 # found by bisection over ICO_RD_NATIVE_DRAW_MAX (the first N such draws
 # native, the rest the reference) and its place printed (the tool's "native
@@ -87,7 +92,7 @@ macro(native_run words dir)
   file(REMOVE_RECURSE "${dir}")
   file(MAKE_DIRECTORY "${dir}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${words} "${TOOL}" "${dump}" -
-                          --pass-dump "${dir}" --stats ${view}
+                          --pass-dump "${dir}" --present 960x720 --stats ${view}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
   string(REPLACE ";" "," all "${o}\n${e}")
 endmacro()
@@ -254,6 +259,17 @@ foreach(name IN LISTS names)
     math(EXPR failures "${failures} + 1")
   endif()
   message(STATUS "rd_native_ab: ${name}: coverage: native run: ${covB} | reference run: ${covA}")
+  # no draw refused after its command left the pre-pass (a late refusal
+  # draws through the program's own entry: a first-use stall in play)
+  if(allB MATCHES "native draw: on: [^\n]*\\| ([0-9]+) late refusals \\(([^)]*)\\)")
+    if(NOT CMAKE_MATCH_1 EQUAL 0)
+      message(SEND_ERROR "rd_native_ab: ${name}: ${CMAKE_MATCH_1} late refusals (${CMAKE_MATCH_2})")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  else()
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no late refusals part")
+    math(EXPR failures "${failures} + 1")
+  endif()
   set(bKinds "${BKinds} (the reference counted ${AKinds}), commands seen: prelit ${s0}, lit ${s1}, skinned ${s2}, grid ${s3}, vu_native_lit_vs ${wLit} SPIR-V words, its marks form ${wLitMarks}, vu_lit_vs ${wLitRef}")
   # the same triangles asked of both paths (code 36's batches joined into
   # one draw a command under =1, so not the same draws): the native path

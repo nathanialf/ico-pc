@@ -33,15 +33,8 @@
 // reads each draw's VuCB through the run's table, so consecutive native
 // draws of one state are one GPU draw (rd_replay_vu.c vuDraw's run).
 #include "vu_prelit.hlsl"
+#include "vu_native_common.hlsli"
 
-// The pixel shaders' no-planes input (vu_common.hlsli VuPSIn under
-// ICO_VU_NO_PLANES): the same locations, types and interpolation
-struct VuNativeOut {
-    float4 pos : SV_Position;
-    VK_LOC(0) noperspective float4 col : COLOR0;
-    VK_LOC(1) noperspective float3 stq : TEXCOORD0;
-    VK_LOC(2) noperspective float2 plane : TEXCOORD1;
-};
 
 VuNativeOut vu_native_prelit_vs(uint vid : SV_VertexID)
 {
@@ -50,7 +43,7 @@ VuNativeOut vu_native_prelit_vs(uint vid : SV_VertexID)
     const uint mode = vu_draw.z & VU_CLIP_MASK;
     VuVtx a = vu_prelit_vertex(v, mode);
     VuNativeOut o;
-    o.pos = vu_corner_cut_position(a, vu_vtx_position(a));
+    o.pos = vu_native_position(a);
     o.col = float4(a.rgba);
     o.stq = a.stq;
     // the chain plane's distance (no side band, not a fused kick)
@@ -81,7 +74,7 @@ VuNativeOut vu_native_prelit_marks_vs(uint vid : SV_VertexID)
     const uint mode = vu_draw.z & VU_CLIP_MASK;
     VuVtx me = vu_prelit_vertex(v, mode);
     VuNativeOut o;
-    float4 pos = vu_corner_cut_position(me, vu_vtx_position(me));
+    float4 pos = vu_native_position(me);
     o.col = float4(me.rgba);
     o.stq = me.stq;
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
