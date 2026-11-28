@@ -2829,7 +2829,11 @@ checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE a
 and scale (codes 34, 32 inside the region window and 36 across its clip window; opaque, blended,
 added, textured and Gouraud; a later case, a quad split along one diagonal in one colour and then
 along the other in a far colour, so its mesh marks the second pair later and the native draw takes
-it in the marks form; then a depth probe over every case) replayed through the reference
+it in the marks form; a general matrix (a rotation and every lane scaled by 1.37, so no product or
+division is exact); two mixed cases, the same surface by both paths in one picture (a mesh whose
+stream reaches past the region window keeps the reference at code 32, the same positions drawn
+natively at code 34 over it at GEQUAL without Z write in a far colour, and the other way about), so
+a one-bit depth difference between the two paths' modules shows in the colours; then a depth probe over every case) replayed through the reference
 (every native draw held) and through the native draw (drawn though a self-test runs; every other
 attempt held as in play's self-tests), SCENE read back after each and held to the gate below
 (`rd_native_gate`, the header's numbers); the native replay must draw a native draw a case and the

@@ -39,6 +39,19 @@
  *            four vertices sharing a row, the payload's stream with each
  *            strip's VIF qword, tag and colour and MSCNT) in a band above
  *            the cells, drawn through vu_native_grid_vs
+ *   general  code 34, textured, under a general matrix (a rotation of 0.3
+ *            radians and every lane scaled by 1.37: w 2.74, no division or
+ *            product exact), so the native vertex shader's float arithmetic
+ *            is the reference's pre-pass record's only if the two modules
+ *            compile the same precise statements to the same bits
+ * then two mixed cases (review M4), the same surface by both paths in one
+ * picture: a mesh whose stream reaches past the region window (so code 32
+ * keeps the reference: its proof fails; its far triangle off the target)
+ * drawn opaque with Z write, then the same positions in a far colour at Z
+ * GEQUAL without Z write through the other path (code 34: native), and the
+ * other way about; a one-bit depth difference between the paths on the
+ * coplanar surface shows as pixels of the first colour, counted with the
+ * later triangles' order (O must be 0);
  * then the depth probe: an untextured code 34 quad over every cell at GS Z
  * 0 with Z write off, drawn only where the depth is still the clear's, so a
  * depth one path wrote and the other did not shows in the colours.  The
@@ -79,6 +92,7 @@ enum {
     NS_LIT,
     NS_SKIN,
     NS_GRID,
+    NS_GENERAL,
     NS_PROBE,
     NS_CASES
 };
@@ -180,6 +194,40 @@ static RdMesh makeMesh(int c)
     return rd_create_vu_mesh(&d);
 }
 
+/* the mixed cases' meshes (review M4): a quad of two triangles at GS
+   (cx, cy) in one colour (red: R 250, G 10; else green), and a triangle
+   past the region window's right edge (GS X 4148: off every target), so
+   the stream's box reaches past the window and code 32's proof fails */
+static RdMesh makeMixMesh(float cx, float cy, bool red)
+{
+    static float q[1 + 9 * RD_VU_QW_PRELIT][4];
+    static const float kCorner[9][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, -1}, {1, 1},
+                                        {-1, 1},  {0, 0},  {1, 0},  {0, 1}};
+    qw(q[0], fbits(0x8000u | 9u), fbits(0x30064000u), fbits(0x512u), 0);
+    uint32_t at = 1;
+    const float z = 2.0f;
+    for (int v = 0; v < 9; v++) {
+        const bool far = v >= 6;
+        const float gx = (far ? 2048.0f + 2100.0f : cx) + (float)NS_HALF * kCorner[v][0];
+        const float gy = (far ? 2048.0f : cy) + (float)NS_HALF * kCorner[v][1];
+        qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
+        qw(q[at++], 0.0f, 0.0f, 1.0f, v % 3 == 0 ? 0.0f : 1.0f);
+        qw(q[at++], red ? 250.0f : 10.0f, red ? 10.0f : 250.0f, 90.0f, 128.0f);
+    }
+    const RdVuBatchDesc batch = {0, 0, 0};
+    const RdVuMeshDesc d = {(const float (*)[4])q,
+                            at,
+                            RD_VU_QW_PRELIT,
+                            1,
+                            &batch,
+                            0,
+                            "rd native draw self-test (mixed)",
+                            NULL,
+                            0,
+                            0};
+    return rd_create_vu_mesh(&d);
+}
+
 /* the other checks' VU memory (rd_fastps_selftest.c sceneBlock): model to
    GS screen 16..19 (GS X = 2048 + 16 x / z), the scissor clip space
    20..23 (|x| <= 64 z, 1 <= z <= 3); the lit case's lights (vu_lit.hlsl
@@ -219,7 +267,27 @@ static void sceneBlock(RdVuBlock *b)
 }
 
 /* a MESH command of mesh at its case's code */
+static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key);
+
 static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
+{
+    return pushMeshAs(f, mesh, c, 0, key);
+}
+
+/* the general case's VU memory 16..19: sceneBlock's, turned 0.3 radians
+   about the picture's centre and every lane scaled by 1.37 */
+static void generalBlock(RdVuBlock *b)
+{
+    float (*m)[4] = b->mem;
+    const float k = 1.37f, cs = 0.95533649f, sn = 0.29552021f;
+    qw(m[16], k * 16.0f * cs, k * 16.0f * sn, 0, 0);
+    qw(m[17], -k * 16.0f * sn, k * 16.0f * cs, 0, 0);
+    qw(m[18], k * 2048.0f, k * 2048.0f, k * 3145728.0f, k);
+    qw(m[19], 0, 0, -k * 3145728.0f, 0);
+}
+
+/* a MESH command of mesh at its case's code, or at code (32 or 34) */
+static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key)
 {
     /* the skinned case's bones: two, VuBoneCB qwords 0..3 and 4..7 */
     float bones[8][4];
@@ -234,15 +302,20 @@ static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
     RdVuPayload p;
     RdVuBlock vu;
     memset(&p, 0, sizeof(p));
-    p.code = skin ? 20 : c == NS_REGION || c == NS_LIT ? 32 : c == NS_SCISSOR ? 36 : 34;
-    p.clip = c == NS_REGION || c == NS_LIT ? RD_VU_CLIP_REGION
-             : c == NS_SCISSOR             ? RD_VU_CLIP_SCISSOR
-                                           : RD_VU_CLIP_NONE;
+    p.code = code != 0                       ? (uint8_t)code
+             : skin                          ? 20
+             : c == NS_REGION || c == NS_LIT ? 32
+             : c == NS_SCISSOR               ? 36
+                                             : 34;
+    p.clip = p.code == 32 ? RD_VU_CLIP_REGION : p.code == 36 ? RD_VU_CLIP_SCISSOR : RD_VU_CLIP_NONE;
     p.prog = skin ? RD_PROG_SKIN : c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
     p.batchCount = 1;
     p.qwPerVertex = skin ? RD_VU_QW_SKIN : c == NS_LIT ? RD_VU_QW_LIT : RD_VU_QW_PRELIT;
     p.boneQw = skin ? 8u : 0u;
     sceneBlock(&vu);
+    if (c == NS_GENERAL) {
+        generalBlock(&vu);
+    }
     memcpy(buf, &p, sizeof(p));
     memcpy(buf + sizeof(p), &vu, sizeof(vu));
     uint32_t size = (uint32_t)(sizeof(p) + sizeof(vu));
@@ -360,7 +433,7 @@ static bool pushGrid(RdFrame *f, uint32_t key)
 
 /* the frame; skip: a case left out (-1: none) */
 static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
-                       RdTex tex, int skip)
+                       const RdMesh *mix, RdTex tex, int skip)
 {
     static const uint8_t kClear[4] = {0, 0, 0, 0x80};
     memset(f, 0, sizeof(*f));
@@ -400,6 +473,17 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
             ok = k == NS_GRID ? pushGrid(f, (uint32_t)k + 1u)
                               : pushMesh(f, mesh[k], k, (uint32_t)k + 1u);
         }
+    }
+    /* the mixed cases: mix[0] (red) by the reference (code 32, unproved)
+       then mix[1] (green) natively (code 34) over it at GEQUAL without Z
+       write; mix[2] (red) natively then mix[3] (green) by the reference */
+    for (int k = 0; ok && k < 2; k++) {
+        ok = pushState(f, false, RD_BLEND_LERP_AS, none) &&
+             rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) &&
+             pushMeshAs(f, mix[k * 2], NS_GOURAUD, k == 0 ? 32 : 34, 40u + (uint32_t)k * 2u) &&
+             rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) &&
+             pushMeshAs(f, mix[k * 2 + 1], NS_GOURAUD, k == 0 ? 34 : 32, 41u + (uint32_t)k * 2u) &&
+             rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON);
     }
     ok = ok && pushState(f, false, RD_BLEND_LERP_AS, none) &&
          rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) &&
@@ -490,9 +574,17 @@ void rd__native_selftest(RdTargetRec *t)
     const size_t size = (size_t)t->tw * t->th * 4u;
     uint8_t *a = malloc(size), *b = malloc(size);
     const RdTex tex = makeTexture();
-    bool built = meshes && tex.id && a && b && buildFrame(&f, scene, t->w, t->h, mesh, tex, -1);
+    /* the mixed cases' meshes: two cells below the scissor band */
+    RdMesh mix[4];
+    for (int i = 0; i < 4; i++) {
+        mix[i] =
+            makeMixMesh(i < 2 ? 2048.0f - 40.0f : 2048.0f + 40.0f, 2048.0f + 60.0f, (i & 1) == 0);
+        meshes = meshes && mix[i].id;
+    }
+    bool built =
+        meshes && tex.id && a && b && buildFrame(&f, scene, t->w, t->h, mesh, mix, tex, -1);
     /* the sabotage's native frame leaves the opaque case out */
-    built = built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, tex, NS_OPAQUE));
+    built = built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, mix, tex, NS_OPAQUE));
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
@@ -554,6 +646,11 @@ void rd__native_selftest(RdTargetRec *t)
     for (int i = 0; i < NS_CASES; i++) {
         if (mesh[i].id) {
             rd_destroy_vu_mesh(mesh[i]);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (mix[i].id) {
+            rd_destroy_vu_mesh(mix[i]);
         }
     }
     if (tex.id) {
