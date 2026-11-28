@@ -259,6 +259,42 @@ public class IcoActivity extends SDLActivity {
         return -2;
     }
 
+    // GameManager.setGameState (Android 13, API 33): the system told once,
+    // at the window's open, that the game is in play (not loading, a
+    // gameplay that may be interrupted), the hint Android's game framework
+    // reads for a foreground game; nothing in the game changes by it. And
+    // whether the system offers the sustained performance mode
+    // (PowerManager.isSustainedPerformanceModeSupported, API 24), read for
+    // the log only: the port never asks for it (it holds the clocks lower).
+    // Returns -1 before API 33, -2 when the call failed, else 1, plus 2
+    // when the sustained mode is offered (host_android.c
+    // ico_android_game_state_play).
+    public static int gameStatePlay() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return -1;
+        }
+        int out = -2;
+        try {
+            if (sInstance != null) {
+                android.app.GameManager gm = (android.app.GameManager)
+                        sInstance.getSystemService(Context.GAME_SERVICE);
+                if (gm != null) {
+                    gm.setGameState(new android.app.GameState(false,
+                            android.app.GameState.MODE_GAMEPLAY_INTERRUPTIBLE));
+                    out = 1;
+                    PowerManager pm = (PowerManager)
+                            sInstance.getSystemService(Context.POWER_SERVICE);
+                    if (pm != null && pm.isSustainedPerformanceModeSupported()) {
+                        out |= 2;
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError e) {
+            // no answer is the answer
+        }
+        return out;
+    }
+
     // The display the activity is on, for the frame rate pin under Uncapped
     // (host_android.c ico_android_display_modes, window_display_rate.c): the
     // current mode's physical width and height, the display's refresh rate

@@ -1953,6 +1953,16 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     }
 }
 
+void rd__pipeline_hit_note(const RdPipeKeyInt *k, RhiPipeline p)
+{
+    RdPipeKeyInt tmp;
+    k = drawKey(k, &tmp);
+    if (p.id) {
+        rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
+        rd__list_draws_note(k->fs, k->gs.stencil); /* rd_list_draws.h */
+    }
+}
+
 RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
 {
     RdPipeKeyInt tmp;

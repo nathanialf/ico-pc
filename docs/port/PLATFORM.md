@@ -2033,6 +2033,16 @@ waits for the GPU; there is no setting.
   override or ANGLE is allowed in any mode. The mode the player chose (`GameManager.getGameMode`,
   `IcoActivity.gameMode`) is read once for the line only. The manifest already had
   `android:appCategory="game"` and `android:isGame="true"`.
+- **Game state** (Android 13 and later, `IcoActivity.gameStatePlay`): at the window's open the
+  system is told once that the game is in play (`GameManager.setGameState`: not loading, a
+  gameplay that may be interrupted), the hint Android's game framework reads for a foreground
+  game; nothing in the game changes by it, and what a phone's power framework does with it is the
+  vendor's. The same call reads whether the system offers the sustained performance mode
+  (`PowerManager.isSustainedPerformanceModeSupported`), which the port never asks for: it holds
+  the clocks lower and steadier. The line: `window: game state: the system told the game is in
+  play (GameManager.setGameState: not loading, gameplay that may be interrupted); the sustained
+  performance mode not offered (never asked for: it holds the clocks lower)`, or `not told (...)`
+  with why.
 
 The lines (how to read them with the CPU clocks: [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-performance-hints)):
 `window: performance hints: on (API 35; session of 3 threads: game 9001, render 9040, submit 9041;
