@@ -2567,16 +2567,24 @@ VuCB, FrameCB and card bits copied; the mesh's own stream, marks and index list 
 within a replay), with its draws as `doVuDraw` makes them (the batches' range; a code 36 command's
 cut and kick draws), each draw's ring room reserved on the render thread by an upper bound (the
 dense records of its vertices, three qwords a value, a qword a triangle; the list). The workers
-then take a command a job in two phases. Phase A: its vertices, four at a time in the compiler's 16-byte vectors
-(`rd_plain_prelit_vertex4`: SSE2 on x86-64, NEON on arm64, each lane's operations the scalar
-evaluator's in its order with no fused multiply-add and IEEE division; the conversions and tests
-lane by lane; the same words bit for bit) and each vertex's dense GS record made as it is
-evaluated, its triangles' flags words alone (`rd_plain_tri_word`: the verdict needs
-no planes, the vertex shader makes them), then each draw's verdicts a value, the vertices its kept
+then take a command a job in two phases. Phase A: its vertices into structure of arrays (each
+field its own array: h, p, GS X, Y and Z, STQ, the colour's bytes, a flags word with the region
+test, the GS position, the clip flags, the 16-bit wrap and the snap, and under a chain plane the
+distance; `rd_plain_prelit_soa`), four lanes a step (`rd_plain_lane.h`: SSE2 on x86-64, NEON on
+arm64, plain C elsewhere; each vertex's three qwords loaded as rows and turned to columns, each
+lane's operations the scalar evaluator's in its order with no fused multiply-add and IEEE division,
+the conversions and tests as lane masks; the same words bit for bit), then its triangles' flags
+words alone, four triangles a step from the arrays (`rd_plain_tri_words_soa`: the verdict needs no
+planes, the vertex shader makes them; a triangle with a corner outside the region, a first corner
+without its GS position, the scissor's corner code past its two trivial cases, and each command's
+last one to three triangles go through `rd_plain_tri_word`, the same words), then each draw's
+verdicts a value (one a triangle whose three values are of one kick; region mode's exact rule and
+clip mode none decided inline), the vertices its kept
 triangles' dense corners and planes use (marked, and ranked by a prefix count) and its list's
 length. When the last worker ends phase A it places every draw's list in the replay's one list
 block in the ring, one after the other in command order. Phase B: each draw's dense records (the
-marked vertices' alone, in rank order), its other records (`rd_plain_corner_record`: a wrapped or
+marked vertices' alone, in rank order, made from the arrays with the anchor of the triangle the
+vertex begins), its other records (`rd_plain_corner_record`: a wrapped or
 side-band corner a GS record of its own, a clipped one the homogeneous form, a culled or
 later-biased one `rd_plain_corner`'s lanes) and its list, written straight into the ring; a dense
 corner's value is its rank's place, with no corner evaluated and no table. The first plain draw joins

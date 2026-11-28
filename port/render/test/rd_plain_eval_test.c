@@ -68,16 +68,28 @@
  *       plane bit for bit, a dense record is the vertex's
  *       (rd_plain_dense_record), and rd_plain_tri_flags gives
  *       rd_plain_tri's flags word and slot C
- *   t13 rd_plain_prelit_vertex4 (four vertices at once, the compiler's
- *       vectors) against rd_plain_prelit_vertex, every record word bit for
- *       bit: t1's and t3's vertices (a zero, a denormal and a NaN w, behind
- *       the eye, a saturated Z, past the stream) and 4000 random ones, in
- *       clip modes 32, 34 and 36, with batches
- *   t14 the vector loop's and the marks' reads stay in their buffers: a
- *       stream of 8 vertices and 8 mark bytes each ending exactly at a page
- *       the test makes unreadable (mprotect), the last four vertices
- *       evaluated four at a time and one by one and their triangles'
- *       flags words made (an over-read faults; POSIX hosts)
+ *   t13 rd_plain_prelit_soa (the vertices as structure of arrays, four
+ *       lanes a step: SSE2, NEON or C) against rd_plain_prelit_vertex,
+ *       every record word, GS X and Y, the clip flags, the wrap and snap
+ *       bits and the chain plane's distance bit for bit: t1's and t3's
+ *       vertices (a zero, a denormal and a NaN w, behind the eye, a
+ *       saturated Z, past the stream) and 4000 random ones, in clip modes
+ *       32, 34 and 36, with and without batches, over whole groups, an odd
+ *       start and tails of one to three vertices
+ *   t14 the arrays' and the marks' reads stay in their buffers: a stream of
+ *       8 vertices and 8 mark bytes each ending exactly at a page the test
+ *       makes unreadable (mprotect), the vertices evaluated into the arrays
+ *       (a range ending at the stream's end, and one whose last group runs
+ *       past it) and their triangles' flags made four at a time, every word
+ *       the scalar code's (an over-read faults; POSIX hosts)
+ *   t15 rd_plain_tri_words_soa (the triangles' flags four at a time from the
+ *       arrays) against rd_plain_tri_word on random strips of small
+ *       triangles with jumps outside the region, behind the eye and to a
+ *       saturated GS X: every flags word and slot C's lanes bit for bit in
+ *       clip modes 32, 34 and 36, under the chain plane, the hide and later
+ *       marks in the stream, apart and the draw's alone (with the last mark
+ *       qword's clamp), the card bits, the zero-area test, the tick cameras
+ *       and the photo camera; the lanes that went by the rule counted
  *   t11 the plain draw's workers (rd_plain_workers_for): every hardware
  *       thread but two, 1 to RD_PLAIN_WORKERS_MAX, none on one core; the
  *       tests' word a count (0: the render thread), anything else ignored */
@@ -98,6 +110,7 @@
 #include "rd_plain_eval.h"
 #include "rd_plain_rule.h"
 #include "rd_plain_tri.h"
+#include "rd_vu_zero.h"
 #include "vu1_ref.h"
 
 static int s_fail;
@@ -1159,13 +1172,65 @@ static void t12(void)
           forms[RD_PLAIN_REC_CULLED], forms[RD_PLAIN_REC_LATER]);
 }
 
+/* the arrays for up to 200 vertices (rd_plain_prelit_soa's elements) */
+#define T_SOA_N 200u
+static uint32_t s_soa[RD_PLAIN_SOA_ARRAYS][RD_PLAIN_SOA_CAP(T_SOA_N)];
+
+static RdPlainSoa soaOf(bool dist)
+{
+    float *f[10];
+    for (int i = 0; i < 10; i++) {
+        f[i] = (float *)(void *)s_soa[i];
+    }
+    const RdPlainSoa o = {f[0],
+                          f[1],
+                          f[2],
+                          f[3],
+                          f[4],
+                          f[5],
+                          f[6],
+                          f[7],
+                          f[8],
+                          dist ? f[9] : NULL,
+                          (int32_t *)(void *)s_soa[10],
+                          (int32_t *)(void *)s_soa[11],
+                          (int32_t *)(void *)s_soa[12],
+                          s_soa[13],
+                          s_soa[14]};
+    return o;
+}
+
+/* element i of o against the scalar evaluation b of the same vertex: the
+   record words, GS X and Y, the clip flags, the wrap and snap bits (as
+   rd_plain_corner.c's wraps and snaps), the chain plane's distance d */
+static bool soaSame(const RdPlainSoa *o, uint32_t i, const RdPlainVtx *b, const float *d)
+{
+    RdPlainVtx a;
+    rd_plain_soa_get(o, i, &a);
+    uint32_t wa[RD_PLAIN_REC_WORDS], wb[RD_PLAIN_REC_WORDS];
+    rd_plain_record_words(&a, wa);
+    rd_plain_record_words(b, wb);
+    const bool wrap = ((uint32_t)b->gx & 65535u) != (uint32_t)b->gx ||
+                      ((uint32_t)b->gy & 65535u) != (uint32_t)b->gy;
+    const bool xyOk =
+        b->gx != INT32_MAX && b->gx != INT32_MIN && b->gy != INT32_MAX && b->gy != INT32_MIN;
+    const bool snap = b->h[3] > 0.0f && b->gz == INT32_MAX && b->clipf == 0u && xyOk;
+    const uint32_t vf = o->vf[i];
+    return memcmp(wa, wb, sizeof(wa)) == 0 && a.gx == b->gx && a.gy == b->gy &&
+           a.clipf == b->clipf && ((vf & RD_PLAIN_VF_WRAP) != 0u) == wrap &&
+           ((vf & RD_PLAIN_VF_SNAP) != 0u) == snap && (vf >> 10) == 0u &&
+           (d == NULL || o->dist == NULL || fb(o->dist[i]) == fb(*d));
+}
+
 static void t13(void)
 {
     static float st[64][4];
     IcoVuCB cb;
     sceneCb(&cb);
-    uint32_t same = 0, differ = 0;
+    uint32_t same = 0, differ = 0, want = 0;
     const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    /* ranges: whole groups, an odd start, tails of 1 to 3, one vertex */
+    const uint32_t ranges[5][2] = {{0, 12}, {1, 11}, {3, 6}, {0, 1}, {5, 7}};
     for (uint32_t round = 0; round < 1000u + 2u; round++) {
         /* round 0: hand vertices; 1: the edges; then random ones */
         for (uint32_t i = 0; i < 16u; i++) {
@@ -1183,33 +1248,43 @@ static void t13(void)
             qw(st[3u * i + 1u], rnd(0, 1), rnd(0, 1), rnd(0.5f, 2.0f), 0);
             qw(st[3u * i + 2u], rnd(0, 300), rnd(0, 255), rnd(-10, 255), rnd(0, 128));
         }
+        /* the chain plane: x, y or z, negated every other round, an offset */
+        cb.batch[2] = 1u + round % 3u + (round % 2u != 0u ? 4u : 0u);
+        cb.batch[3] = fb(rnd(-20.0f, 20.0f));
         for (uint32_t m = 0; m < 3u; m++) {
             cb.draw[3] = round % 3u == 2u ? 5u : 0u; /* batches of 5 vertices */
             cb.batch[0] = cb.draw[3] ? 1u : 0u;
             cb.batch[1] = 0;
-            for (uint32_t v = 0; v + 4u <= 12u; v += 4u) {
-                RdPlainVtx a[4], b;
-                rd_plain_prelit_vertex4(&cb, streamOf((const float (*)[4])st), 48, v, modes[m], a);
-                for (uint32_t k = 0; k < 4u; k++) {
-                    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])st), 48, v + k,
+            const IcoVuCB *pcb = &cb;
+            const RdPlainTriIn in = {pcb,  NULL, NULL, streamOf((const float (*)[4])st), 48, 0,
+                                     NULL, 0,    0};
+            for (uint32_t r = 0; r < 5u; r++) {
+                const RdPlainSoa o = soaOf(true);
+                const uint32_t v0 = ranges[r][0], n = ranges[r][1];
+                rd_plain_prelit_soa(&cb, streamOf((const float (*)[4])st), 48, v0, n, modes[m], &o);
+                for (uint32_t k = 0; k < n; k++) {
+                    RdPlainVtx b;
+                    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])st), 48, v0 + k,
                                            modes[m], &b);
-                    uint32_t wa[RD_PLAIN_REC_WORDS], wb[RD_PLAIN_REC_WORDS];
-                    rd_plain_record_words(&a[k], wa);
-                    rd_plain_record_words(&b, wb);
-                    const bool eq = memcmp(wa, wb, sizeof(wa)) == 0 && a[k].gx == b.gx &&
-                                    a[k].gy == b.gy && a[k].clipf == b.clipf;
+                    const float d = rd_plain_plane_distance(&in, v0 + k);
+                    const bool eq = soaSame(&o, k, &b, &d);
                     same += eq ? 1u : 0u;
                     differ += eq ? 0u : 1u;
+                    want++;
                     if (!eq && differ <= 3u) {
-                        printf("t13: round %u mode %u vertex %u: four at once differs\n", round,
-                               modes[m], v + k);
+                        printf("t13: round %u mode %u vertex %u of %u..%u: the arrays differ\n",
+                               round, modes[m], v0 + k, v0, v0 + n - 1u);
                     }
                 }
             }
         }
     }
-    CHECK(differ == 0u && same == 12u * 3u * 1002u, "t13: %u of %u vertices differ", differ,
-          same + differ);
+    CHECK(differ == 0u && same == want && want == 37u * 3u * 1002u,
+          "t13: %u of %u vertices differ (%u expected)", differ, same + differ, 37u * 3u * 1002u);
+    CHECK(strcmp(rd_plain_lane_name(), "C") == 0 || strcmp(rd_plain_lane_name(), "SSE2") == 0 ||
+              strcmp(rd_plain_lane_name(), "NEON") == 0,
+          "t13: the lanes %s", rd_plain_lane_name());
+    printf("t13: %u vertices the same in the arrays (lanes %s)\n", same, rd_plain_lane_name());
 }
 
 #ifdef RD_TEST_GUARD
@@ -1255,29 +1330,195 @@ static void t14(void)
     cb.tri[2] = ~0u;
     cb.mark[0] = 24u; /* the mark bytes' first qword: right after the stream */
     cb.mark[2] = 1u;
+    cb.batch[2] = 1u; /* the chain plane: the distances read too */
     IcoFrameCB fr;
     frameCb(&fr);
     const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
-    uint32_t done = 0;
+    uint32_t done = 0, differ = 0;
     for (uint32_t m = 0; m < 3u; m++) {
-        RdPlainVtx v[8];
-        rd_plain_prelit_vertex4(&cb, (const uint32_t (*)[4])st, 24, 0, modes[m], v);
-        rd_plain_prelit_vertex4(&cb, (const uint32_t (*)[4])st, 24, 4, modes[m], v + 4);
-        RdPlainVtx one;
-        rd_plain_prelit_vertex(&cb, (const uint32_t (*)[4])st, 24, 7, modes[m], &one);
         cb.rec[3] = modes[m] | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
         const RdPlainTriIn in = {&cb, &fr, NULL, (const uint32_t (*)[4])st, 24, 0, marks, 8, 1};
-        for (uint32_t k = 2; k < 8u; k++) {
-            uint32_t lanes = 0;
-            (void)rd_plain_tri_word(&in, k, &v[k - 2u], &v[k - 1u], &v[k], &lanes, NULL);
+        /* the arrays over the 8 vertices, and over 3 .. 7 (the last group's
+           lanes past the stream's end read through the bounds) */
+        for (uint32_t r = 0; r < 2u; r++) {
+            const uint32_t v0 = r == 0u ? 0u : 3u, n = 8u - v0;
+            const RdPlainSoa o = soaOf(true);
+            rd_plain_prelit_soa(&cb, (const uint32_t (*)[4])st, 24, v0, n, modes[m], &o);
+            uint32_t tf[8], tl[8], wantF[8], wantL[8];
+            rd_plain_tri_words_soa(&in, &o, v0 + 2u, n - 2u, tf, tl, NULL);
+            RdPlainVtx v[8];
+            for (uint32_t k = 0; k < n; k++) {
+                rd_plain_prelit_vertex(&cb, (const uint32_t (*)[4])st, 24, v0 + k, modes[m], &v[k]);
+                differ += soaSame(&o, k, &v[k], NULL) ? 0u : 1u;
+            }
+            for (uint32_t j = 0; j + 2u < n; j++) {
+                wantF[j] = rd_plain_tri_word(&in, v0 + 2u + j, &v[j], &v[j + 1u], &v[j + 2u],
+                                             &wantL[j], NULL);
+                differ += wantF[j] == tf[j] && wantL[j] == tl[j] ? 0u : 1u;
+            }
         }
         CHECK(rd_plain_kick_marks(&in, 7) == ICO_VU_MARK_JOINED, "t14: the last kick's mark");
         done++;
     }
-    CHECK(done == 3u, "t14: %u modes", done);
+    CHECK(done == 3u && differ == 0u, "t14: %u modes, %u words differ", done, differ);
     munmap(ms, msb);
     munmap(mm, mmb);
 #endif
+}
+
+/* t15's strip: a walk of small steps (triangles of a few pixels, some
+   covering no sample), now and then a jump outside the region or behind
+   the eye */
+static void walkVertex(float (*v)[4], float *x, float *y, float *z)
+{
+    *x += rnd(-0.4f, 0.4f);
+    *y += rnd(-0.4f, 0.4f);
+    *z += rnd(-0.3f, 0.3f);
+    *z = *z < 1.0f ? 1.0f : (*z > 10.0f ? 10.0f : *z);
+    float px = *x, pz = *z;
+    const float jump = rnd(0, 1);
+    if (jump < 0.04f) {
+        px = *x + 3000.0f; /* outside the region */
+    } else if (jump < 0.06f) {
+        pz = -0.5f; /* behind the eye */
+    } else if (jump < 0.07f) {
+        px = 1e30f; /* GS X saturated */
+    }
+    qw(v[0], px, *y, pz, 1);
+    qw(v[1], rnd(-4, 4), rnd(-4, 4), 1, 0);
+    qw(v[2], (float)(int)rnd(0, 255), (float)(int)rnd(0, 255), (float)(int)rnd(0, 255), 127);
+}
+
+static void t15(void)
+{
+    enum { N = 64 };
+
+    static float st[3 * N + 8][4];
+    static uint8_t marks[4 * 16];
+    static uint32_t bones[240][4];
+    IcoVuCB cb;
+    IcoFrameCB fr;
+    frameCb(&fr);
+    const RdVuZeroMap zm = {640,     448,     640,  448,  1.0f,  1.0f,  0.0f,
+                            1728.0f, 1824.0f, 4096, true, false, false, false};
+    int why = 0;
+    const uint32_t zeroWord = rd_vu_zero_word(&zm, &why);
+    const uint8_t markSet[6] = {0,
+                                ICO_VU_MARK_HIDE,
+                                ICO_VU_MARK_LATER,
+                                ICO_VU_MARK_JOINED,
+                                ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER,
+                                ICO_VU_MARK_LATER | ICO_VU_MARK_JOINED};
+    const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    uint64_t tris = 0, slow = 0, differ = 0, cards = 0, zeros = 0, past = 0, later = 0, hidden = 0;
+    for (uint32_t round = 0; round < 600u; round++) {
+        sceneCb(&cb);
+        float x = rnd(-60, 60), y = rnd(-60, 60), z = rnd(2, 8);
+        for (uint32_t i = 0; i < (uint32_t)N; i++) {
+            walkVertex(&st[3u * i], &x, &y, &z);
+        }
+        for (uint32_t i = 0; i < sizeof(marks); i++) {
+            marks[i] = markSet[(uint32_t)rnd(0, 5.99f)];
+        }
+        for (uint32_t i = 0; i < 240u; i++) {
+            for (uint32_t c = 0; c < 4u; c++) {
+                bones[i][c] = (uint32_t)rnd(0, 65535.0f) | ((uint32_t)rnd(0, 65535.0f) << 16);
+            }
+        }
+        const uint32_t mode = modes[round % 3u];
+        cb.rec[3] =
+            mode | (round % 2u ? ICO_VU_TRI_CHAIN : 0u) | (round % 5u != 0u ? ICO_VU_TRI_HIDE : 0u);
+        cb.batch[2] = round % 4u < 2u ? 0u : 1u + round % 3u + (round % 7u < 3u ? 4u : 0u);
+        cb.batch[3] = fb(rnd(-3.0f, 3.0f));
+        /* the marks: in the stream (after the vertices), apart, or the draw's
+           alone; a clamped last qword every fourth round */
+        const uint32_t mk = round % 3u;
+        cb.mark[0] = 3u * N;
+        cb.mark[1] = round % 6u == 0u ? ICO_VU_MARK_LATER : 0u;
+        cb.mark[2] = mk == 2u ? 0u : (round % 4u == 0u ? 2u : 5u);
+        if (mk == 0u) {
+            memcpy(st[3u * N], marks, sizeof(marks));
+        }
+        /* the cards: the strip's kicks 10 .. 10 + 30 */
+        cb.strip[0] = round % 2u ? 10u : 0u;
+        cb.strip[2] = round % 2u ? 30u : 0u;
+        cb.strip[3] = (uint32_t)rnd(0, 200);
+        /* the tick cameras on some rounds (their lanes go by the rule) */
+        if (round % 5u == 1u) {
+            cb.tri[2] = 0u;
+            cb.draw[2] |= ICO_VU_TICKS;
+            for (uint32_t k = 0; k < 8u; k++) {
+                for (uint32_t c = 0; c < 4u; c++) {
+                    cb.ticks[k][c] = cb.mem[16u + k % 4u][c] * (k < 4u ? 1.0f : 1.01f);
+                }
+            }
+            qw(cb.lo, 0, 0, 0, 0);
+            qw(cb.hi, 4094, 4094, 0, 16777214);
+        } else {
+            cb.tri[2] = ~0u;
+        }
+        if (round % 11u == 3u) {
+            cb.draw[2] |= ICO_VU_BEHIND_EYE;
+        }
+        const bool zero = round % 3u != 1u && zeroWord != 0u;
+        const uint32_t streamQw = mk == 0u ? 3u * N + 4u : 3u * N;
+        const RdPlainTriIn in = {&cb,
+                                 &fr,
+                                 round % 2u ? (const uint32_t (*)[4])bones : NULL,
+                                 streamOf((const float (*)[4])st),
+                                 streamQw,
+                                 zero ? zeroWord : 0u,
+                                 mk == 1u ? marks : NULL,
+                                 mk == 1u ? (uint32_t)N : 0u,
+                                 mk == 1u ? 4u : 0u};
+        /* ranges: the whole strip, and an odd start with a tail */
+        for (uint32_t r = 0; r < 2u; r++) {
+            const uint32_t v0 = r == 0u ? 0u : 5u, n = r == 0u ? (uint32_t)N : 37u;
+            const RdPlainSoa o = soaOf(cb.batch[2] != 0u);
+            rd_plain_prelit_soa(&cb, in.stream, streamQw, v0, n, mode, &o);
+            uint32_t tf[N], tl[N];
+            uint64_t one = 0;
+            rd_plain_tri_words_soa(&in, &o, v0 + 2u, n - 2u, tf, tl, &one);
+            RdPlainVtx v[N];
+            for (uint32_t k = 0; k < n; k++) {
+                rd_plain_prelit_vertex(&cb, in.stream, streamQw, v0 + k, mode, &v[k]);
+            }
+            for (uint32_t j = 0; j + 2u < n; j++) {
+                uint32_t lanes = 0;
+                const uint32_t f = rd_plain_tri_word(&in, v0 + 2u + j, &v[j], &v[j + 1u],
+                                                     &v[j + 2u], &lanes, NULL);
+                const bool eq = f == tf[j] && lanes == tl[j];
+                if (!eq && differ < 3u) {
+                    printf("t15: round %u mode %u kick %u: flags 0x%X lanes 0x%X, the rule's 0x%X "
+                           "0x%X\n",
+                           round, mode, v0 + 2u + j, tf[j], tl[j], f, lanes);
+                }
+                differ += eq ? 0u : 1u;
+                cards += (f & RD_PLAIN_TF_CARD) != 0u;
+                zeros += (f & RD_PLAIN_TF_ZERO) != 0u;
+                past += (f & RD_PLAIN_TF_PAST) != 0u;
+                later += (f & RD_PLAIN_TF_LATER) != 0u;
+                hidden += (f & RD_PLAIN_TF_HIDDEN) != 0u;
+                tris++;
+            }
+            slow += one;
+        }
+    }
+    CHECK(differ == 0u, "t15: %llu of %llu triangles' words differ", (unsigned long long)differ,
+          (unsigned long long)tris);
+    CHECK(zeroWord != 0u, "t15: no zero-area word (why %d)", why);
+    CHECK(slow > 0u && slow < tris / 2u && cards > 0u && zeros > 0u && past > 0u && later > 0u &&
+              hidden > 0u,
+          "t15: coverage: %llu of %llu by the rule, cards %llu, zero area %llu, past %llu, later "
+          "%llu, hidden %llu",
+          (unsigned long long)slow, (unsigned long long)tris, (unsigned long long)cards,
+          (unsigned long long)zeros, (unsigned long long)past, (unsigned long long)later,
+          (unsigned long long)hidden);
+    printf("t15: %llu triangles the same (%llu by the rule; cards %llu, zero area %llu, past %llu, "
+           "later %llu, hidden %llu)\n",
+           (unsigned long long)tris, (unsigned long long)slow, (unsigned long long)cards,
+           (unsigned long long)zeros, (unsigned long long)past, (unsigned long long)later,
+           (unsigned long long)hidden);
 }
 
 int main(void)
@@ -1296,6 +1537,7 @@ int main(void)
     t12();
     t13();
     t14();
+    t15();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

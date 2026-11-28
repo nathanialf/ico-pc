@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "rd_plain_eval.h"
+#include "rd_plain_lane.h"
 
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
@@ -197,165 +198,217 @@ void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint
     }
 }
 
-/* ------------------------------------------------- four vertices at once
- * rd_plain_prelit_vertex over four vertices, lane k vertex v + k: the
- * compiler's 16-byte vectors (SSE2 on x86-64, NEON on arm64), every lane's
- * operations the scalar code's in its order (each product and sum rounded
- * on its own under -ffp-contract=off, IEEE division), the conversions and
- * tests lane by lane through the scalar functions: the same words bit for
- * bit (rd_plain_eval t13) */
-typedef float RdV4f __attribute__((vector_size(16)));
-typedef uint32_t RdV4u __attribute__((vector_size(16)));
+/* ---------------------------------------------- the structure of arrays
+ * rd_plain_prelit_vertex over four vertices a step, lane l vertex v + i + l
+ * (rd_plain_lane.h): each vertex's three qwords loaded as rows and turned
+ * to columns (x, y, z, w; S, T, Q; R, G, B, A), every lane's operations the
+ * scalar code's in its order (each product and sum rounded on its own under
+ * -ffp-contract=off, IEEE division), the conversions and tests as lane
+ * masks, each field stored to its own array: the same words bit for bit
+ * (rd_plain_eval t13) */
 
-static RdV4f splat(float x)
+const char *rd_plain_lane_name(void)
 {
-    const RdV4f v = {x, x, x, x};
-    return v;
+    return RD_PLAIN_LANE_NAME;
 }
 
-/* vu_mat with VU_MEM(at .. at + 3) on four vertices' x, y, z and w */
-static void matm4(const IcoVuCB *cb, uint32_t at, RdV4f x, RdV4f y, RdV4f z, RdV4f w, RdV4f out[4])
+/* VU_MEM(at .. at + 3) a lane each: m[4 i + r] = mem[at + r][i] */
+static void matCols(const IcoVuCB *cb, uint32_t at, RdLf m[16])
 {
-    for (int i = 0; i < 4; i++) {
-        RdV4f a = splat(cb->mem[at][i]) * x;
-        const RdV4f b = splat(cb->mem[at + 1u][i]) * y;
-        a = a + b;
-        const RdV4f c = splat(cb->mem[at + 2u][i]) * z;
-        a = a + c;
-        const RdV4f d = splat(cb->mem[at + 3u][i]) * w;
-        a = a + d;
-        out[i] = a;
-    }
-}
-
-typedef int32_t RdV4i __attribute__((vector_size(16)));
-
-/* vu_ftoi lane by lane: truncation; at or above 2^31 to 0x7FFFFFFF; below
-   -2^31 and NaN to 0x80000000 (only lanes in range are converted, so no
-   conversion is undefined) */
-static RdV4i ftoi4v(RdV4f x)
-{
-    const RdV4i big = x >= splat(2147483648.0f);
-    const RdV4i ok = x >= splat(-2147483648.0f); /* false for NaN */
-    const RdV4i in = ok & ~big;
-    RdV4f safe;
-    {
-        RdV4u xb, ib;
-        memcpy(&xb, &x, 16);
-        memcpy(&ib, &in, 16);
-        const RdV4u sb = xb & ib;
-        memcpy(&safe, &sb, 16);
-    }
-    RdV4i r = __builtin_convertvector(safe, RdV4i);
-    const RdV4i maxv = {INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX};
-    const RdV4i minv = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN};
-    r = (r & ~big) | (maxv & big);
-    r = (r & ok) | (minv & ~ok);
-    return r;
-}
-
-/* one vertex's three qwords: in place when they lie in the stream (else
-   rd_plain_stream_f's zeros past it) */
-static void vertexQwords(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t at, float out[12])
-{
-    if (stream != NULL && at < streamQw && streamQw - at >= 3u) {
-        memcpy(out, stream[at], 48);
-        return;
-    }
-    rd_plain_stream_f(stream, streamQw, at, out);
-    rd_plain_stream_f(stream, streamQw, at + 1u, out + 4);
-    rd_plain_stream_f(stream, streamQw, at + 2u, out + 8);
-}
-
-void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
-                             uint32_t v, uint32_t mode, RdPlainVtx o[4])
-{
-    /* the four vertices' first qwords: one division for the four (a batch
-       boundary among them recomputed) */
-    const uint32_t vpb = cb->draw[3], step = cb->draw[1];
-    uint32_t at[4];
-    at[0] = rd_plain_vertex_qw(cb, v);
-    const uint32_t k0 = vpb != 0u ? v % vpb : 0u;
-    for (uint32_t k = 1; k < 4u; k++) {
-        at[k] = vpb == 0u || k0 + k < vpb ? at[0] + k * step : rd_plain_vertex_qw(cb, v + k);
-    }
-    float in[4][12];
-    for (uint32_t k = 0; k < 4u; k++) {
-        vertexQwords(stream, streamQw, at[k], in[k]);
-    }
-    const RdV4f px = {in[0][0], in[1][0], in[2][0], in[3][0]};
-    const RdV4f py = {in[0][1], in[1][1], in[2][1], in[3][1]};
-    const RdV4f pz = {in[0][2], in[1][2], in[2][2], in[3][2]};
-    const RdV4f pw = {in[0][3], in[1][3], in[2][3], in[3][3]};
-    const bool scissor = mode == ICO_VU_CLIP_SCISSOR;
-    RdV4f h[4];
-    matm4(cb, 16u, px, py, pz, scissor ? pw : splat(1.0f), h);
-    /* vu_rcp: 1 / w, a zero or denormal w to Fmax with its sign */
-    const RdV4f qd = splat(1.0f) / h[3];
-    RdV4u wb, qb;
-    memcpy(&wb, &h[3], 16);
-    memcpy(&qb, &qd, 16);
-    const RdV4u zeroExp = (RdV4u)((wb & 0x7F800000u) == 0u); /* all ones where so */
-    const RdV4u fmax = (wb & 0x80000000u) | 0x7F7FFFFFu;
-    const RdV4u rb = (fmax & zeroExp) | (qb & ~zeroExp);
-    RdV4f q;
-    memcpy(&q, &rb, 16);
-    const RdV4f ppx = h[0] * q, ppy = h[1] * q, ppz = h[2] * q;
-    const RdV4f s16 = splat(16.0f);
-    const RdV4i gx = ftoi4v(ppx * s16), gy = ftoi4v(ppy * s16), gz = ftoi4v(ppz * s16);
-    /* vu_gs_ok */
-    const RdV4i imax = {INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX};
-    const RdV4i imin = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN};
-    const RdV4i zero = {0, 0, 0, 0};
-    const RdV4i gok = (h[3] > splat(0.0f)) & (gz >= zero) & (gz != imax) & (gx != imax) &
-                      (gx != imin) & (gy != imax) & (gy != imin);
-    /* vu_inside with VU_LO0 and VU_HI4094 (region mode) */
-    const RdV4i ins = (splat(0.0f) < ppx) & (splat(0.0f) < ppy) & (splat(0.0f) < h[3]) &
-                      (ppx < splat(4094.0f)) & (ppy < splat(4094.0f)) & (h[3] < splat(16777214.0f));
-    /* vu_clipw of mem[20..23] times pos (code 36) */
-    RdV4i clip = zero;
-    if (scissor) {
-        RdV4f c[4];
-        matm4(cb, 20u, px, py, pz, pw, c);
-        RdV4u cwb;
-        memcpy(&cwb, &c[3], 16);
-        const RdV4u awb = cwb & 0x7FFFFFFFu;
-        RdV4f aw;
-        memcpy(&aw, &awb, 16);
-        const RdV4f naw = -aw;
-        clip = ((c[0] > aw) & 1) | ((c[0] < naw) & 2) | ((c[1] > aw) & 4) | ((c[1] < naw) & 8) |
-               ((c[2] > aw) & 16) | ((c[2] < naw) & 32);
-    }
-    const RdV4f s0 = (RdV4f){in[0][4], in[1][4], in[2][4], in[3][4]} + splat(cb->mem[2][0]);
-    const RdV4f s1 = (RdV4f){in[0][5], in[1][5], in[2][5], in[3][5]} + splat(cb->mem[2][1]);
-    const RdV4f s2 = (RdV4f){in[0][6], in[1][6], in[2][6], in[3][6]} + splat(0.0f);
-    const RdV4f t0 = s0 * q, t1 = s1 * q, t2 = s2 * q;
-    /* the colour's ftoi0 a channel */
-    RdV4i col[4];
-    for (int i = 0; i < 4; i++) {
-        col[i] = ftoi4v((RdV4f){in[0][8 + i], in[1][8 + i], in[2][8 + i], in[3][8 + i]}) & 255;
-    }
-    for (uint32_t k = 0; k < 4u; k++) {
-        RdPlainVtx *e = &o[k];
-        e->h[0] = h[0][k];
-        e->h[1] = h[1][k];
-        e->h[2] = h[2][k];
-        e->h[3] = h[3][k];
-        e->p[0] = ppx[k];
-        e->p[1] = ppy[k];
-        e->gx = gx[k];
-        e->gy = gy[k];
-        e->gz = gz[k];
-        for (int i = 0; i < 4; i++) {
-            e->rgba[i] = (uint32_t)col[i][k];
+    for (uint32_t i = 0; i < 4u; i++) {
+        for (uint32_t r = 0; r < 4u; r++) {
+            m[4u * i + r] = rdl_dup(cb->mem[at + r][i]);
         }
-        e->stq[0] = t0[k];
-        e->stq[1] = t1[k];
-        e->stq[2] = t2[k];
-        e->inside = mode == ICO_VU_CLIP_REGION ? (ins[k] != 0 ? 1u : 0u) : 1u;
-        e->clipf = (uint32_t)clip[k];
-        e->gsOk = gok[k] != 0 ? 1u : 0u;
     }
+}
+
+/* vu_mat's lane i: c0 * x, + c1 * y, + c2 * z, + c3 * w */
+static RdLf matRow(const RdLf *m, RdLf x, RdLf y, RdLf z, RdLf w)
+{
+    RdLf a = rdl_mul(m[0], x);
+    const RdLf b = rdl_mul(m[1], y);
+    a = rdl_add(a, b);
+    const RdLf c = rdl_mul(m[2], z);
+    a = rdl_add(a, c);
+    const RdLf d = rdl_mul(m[3], w);
+    return rdl_add(a, d);
+}
+
+/* the three qwords of the vertices at at[0 .. 3] where one of them does not
+   lie wholly in the stream: rd_plain_stream_f's zeros past it */
+__attribute__((noinline, cold)) static void rowsPast(const uint32_t (*stream)[4], uint32_t streamQw,
+                                                     const uint32_t at[4], float buf[4][12])
+{
+    for (uint32_t l = 0; l < 4u; l++) {
+        rd_plain_stream_f(stream, streamQw, at[l], buf[l]);
+        rd_plain_stream_f(stream, streamQw, at[l] + 1u, buf[l] + 4);
+        rd_plain_stream_f(stream, streamQw, at[l] + 2u, buf[l] + 8);
+    }
+}
+
+void rd_plain_prelit_soa(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
+                         uint32_t v, uint32_t count, uint32_t mode, const RdPlainSoa *o)
+{
+    const bool scissor = mode == ICO_VU_CLIP_SCISSOR, region = mode == ICO_VU_CLIP_REGION;
+    RdLf m16[16], m20[16];
+    matCols(cb, 16u, m16);
+    if (scissor) {
+        matCols(cb, 20u, m20);
+    }
+    const RdLf one = rdl_dup(1.0f), zf = rdl_dup(0.0f), s16 = rdl_dup(16.0f);
+    const RdLf uv0 = rdl_dup(cb->mem[2][0]), uv1 = rdl_dup(cb->mem[2][1]);
+    const RdLi ones = rdl_dupi(-1), zi = rdl_dupi(0), b255 = rdl_dupi(255);
+    const RdLi imax = rdl_dupi(INT32_MAX), imin = rdl_dupi(INT32_MIN);
+    /* vu_plane_distance: the axis (x, y, else z), its sign, the offset */
+    const uint32_t axis = (cb->batch[2] & 3u) - 1u;
+    const RdLi negD = rdl_dupi((cb->batch[2] & 4u) != 0u ? INT32_MIN : 0);
+    const RdLf offD = rdl_dup(bitsF(cb->batch[3]));
+    /* vu_vertex_qw carried from vertex to vertex: the batch's first qword
+       and the vertex in it (one division for the range) */
+    const uint32_t vpb = cb->draw[3];
+    const uint32_t bstride = cb->batch[0] + vpb * cb->draw[1] + cb->batch[1];
+    uint32_t k = vpb != 0u ? v % vpb : v;
+    uint32_t base = cb->draw[0] + (vpb != 0u ? v / vpb : 0u) * bstride;
+    const uint32_t step = cb->draw[1], head = cb->batch[0];
+    for (uint32_t i = 0; i < count; i += 4u) {
+        /* the four vertices' first qwords: a step apart within a batch */
+        uint32_t at[4];
+        if (vpb == 0u || k + 4u < vpb) {
+            const uint32_t a0 = base + head + k * step;
+            at[0] = a0;
+            at[1] = a0 + step;
+            at[2] = a0 + 2u * step;
+            at[3] = a0 + 3u * step;
+            k += 4u;
+        } else {
+            for (uint32_t l = 0; l < 4u; l++) {
+                at[l] = base + head + k * step;
+                if (++k == vpb) {
+                    k = 0;
+                    base += bstride;
+                }
+            }
+        }
+        /* their qwords as rows, in place when every one lies in the stream */
+        float buf[4][12];
+        const float *v0 = (const float *)(const void *)stream, *v1 = v0, *v2 = v0, *v3 = v0;
+        if (stream != NULL && at[0] < streamQw && streamQw - at[0] >= 3u && at[1] < streamQw &&
+            streamQw - at[1] >= 3u && at[2] < streamQw && streamQw - at[2] >= 3u &&
+            at[3] < streamQw && streamQw - at[3] >= 3u) {
+            v0 += (size_t)at[0] * 4u;
+            v1 += (size_t)at[1] * 4u;
+            v2 += (size_t)at[2] * 4u;
+            v3 += (size_t)at[3] * 4u;
+        } else {
+            rowsPast(stream, streamQw, at, buf);
+            v0 = buf[0];
+            v1 = buf[1];
+            v2 = buf[2];
+            v3 = buf[3];
+        }
+        RdLf r[12] = {rdl_ld(v0),     rdl_ld(v1),     rdl_ld(v2),     rdl_ld(v3),
+                      rdl_ld(v0 + 4), rdl_ld(v1 + 4), rdl_ld(v2 + 4), rdl_ld(v3 + 4),
+                      rdl_ld(v0 + 8), rdl_ld(v1 + 8), rdl_ld(v2 + 8), rdl_ld(v3 + 8)};
+        rdl_transpose(&r[0], &r[1], &r[2], &r[3]);   /* x, y, z, w */
+        rdl_transpose(&r[4], &r[5], &r[6], &r[7]);   /* S, T, Q */
+        rdl_transpose(&r[8], &r[9], &r[10], &r[11]); /* R, G, B, A */
+        const RdLf x = r[0], y = r[1], z = r[2], pw = r[3];
+        /* :152-155 M * pos with vf00.w; the scissor loop uses pos.w */
+        const RdLf w = scissor ? pw : one;
+        const RdLf hx = matRow(m16, x, y, z, w), hy = matRow(m16 + 4, x, y, z, w);
+        const RdLf hz = matRow(m16 + 8, x, y, z, w), hw = matRow(m16 + 12, x, y, z, w);
+        /* vu_rcp: 1 / w, a zero or denormal w to Fmax with its sign */
+        const RdLf qd = rdl_div(one, hw);
+        const RdLi wb = rdl_asi(hw);
+        const RdLi zeroExp = rdl_eqi(rdl_and(wb, rdl_dupi(0x7F800000)), zi);
+        const RdLi fmax = rdl_or(rdl_and(wb, imin), rdl_dupi(0x7F7FFFFF));
+        const RdLf q = rdl_asf(rdl_sel(zeroExp, fmax, rdl_asi(qd)));
+        const RdLf px = rdl_mul(hx, q), py = rdl_mul(hy, q), pz = rdl_mul(hz, q);
+        const RdLi gx = rdl_ftoi(rdl_mul(px, s16)), gy = rdl_ftoi(rdl_mul(py, s16));
+        const RdLi gz = rdl_ftoi(rdl_mul(pz, s16));
+        /* vu_gs_ok */
+        const RdLi bad = rdl_or(rdl_or(rdl_eqi(gx, imax), rdl_eqi(gx, imin)),
+                                rdl_or(rdl_eqi(gy, imax), rdl_eqi(gy, imin)));
+        const RdLi wpos = rdl_gt(hw, zf);
+        const RdLi zsat = rdl_eqi(gz, imax);
+        const RdLi gok = rdl_andn(rdl_andn(rdl_and(wpos, rdl_gti(gz, ones)), zsat), bad);
+        /* vu_inside with VU_LO0 and VU_HI4094 (region mode; 1 otherwise) */
+        RdLi ins = ones;
+        if (region) {
+            ins = rdl_and(rdl_and(rdl_lt(zf, px), rdl_lt(zf, py)), rdl_lt(zf, hw));
+            ins = rdl_and(ins, rdl_and(rdl_lt(px, rdl_dup(4094.0f)), rdl_lt(py, rdl_dup(4094.0f))));
+            ins = rdl_and(ins, rdl_lt(hw, rdl_dup(16777214.0f)));
+        }
+        /* vu_clipw of mem[20..23] times pos (code 36) */
+        RdLi clip = zi;
+        if (scissor) {
+            const RdLf c0 = matRow(m20, x, y, z, pw), c1 = matRow(m20 + 4, x, y, z, pw);
+            const RdLf c2 = matRow(m20 + 8, x, y, z, pw), c3 = matRow(m20 + 12, x, y, z, pw);
+            const RdLf aw = rdl_asf(rdl_and(rdl_asi(c3), imax));
+            const RdLf naw = rdl_asf(rdl_xor(rdl_asi(aw), imin));
+            clip = rdl_or(rdl_bits(rdl_gt(c0, aw), 1), rdl_bits(rdl_lt(c0, naw), 2));
+            clip = rdl_or(clip, rdl_or(rdl_bits(rdl_gt(c1, aw), 4), rdl_bits(rdl_lt(c1, naw), 8)));
+            clip =
+                rdl_or(clip, rdl_or(rdl_bits(rdl_gt(c2, aw), 16), rdl_bits(rdl_lt(c2, naw), 32)));
+        }
+        /* :157 ST + (UV offset xy, 0), then :172 mulq.xyz */
+        const RdLf s0 = rdl_add(r[4], uv0), s1 = rdl_add(r[5], uv1), s2 = rdl_add(r[6], zf);
+        /* :173 ftoi0 of the colour as sent, a byte a channel */
+        RdLi rgba = rdl_and(rdl_ftoi(r[8]), b255);
+        rgba = rdl_or(rgba, RDL_SLL(rdl_and(rdl_ftoi(r[9]), b255), 8));
+        rgba = rdl_or(rgba, RDL_SLL(rdl_and(rdl_ftoi(r[10]), b255), 16));
+        rgba = rdl_or(rgba, RDL_SLL(rdl_ftoi(r[11]), 24));
+        /* the bits: inside, gsOk, clipf, the wrap, the snap */
+        const RdLi wrap = rdl_or(rdl_nz(RDL_SRL(gx, 16)), rdl_nz(RDL_SRL(gy, 16)));
+        const RdLi snap = rdl_andn(rdl_and(rdl_and(wpos, zsat), rdl_eqi(clip, zi)), bad);
+        RdLi vf = rdl_or(rdl_bits(ins, (int32_t)RD_PLAIN_VF_INSIDE),
+                         rdl_bits(gok, (int32_t)RD_PLAIN_VF_GSOK));
+        vf = rdl_or(vf, RDL_SLL(clip, RD_PLAIN_VF_CLIP_SHIFT));
+        vf = rdl_or(vf, rdl_or(rdl_bits(wrap, (int32_t)RD_PLAIN_VF_WRAP),
+                               rdl_bits(snap, (int32_t)RD_PLAIN_VF_SNAP)));
+        rdl_st(o->hx + i, hx);
+        rdl_st(o->hy + i, hy);
+        rdl_st(o->hz + i, hz);
+        rdl_st(o->hw + i, hw);
+        rdl_st(o->px + i, px);
+        rdl_st(o->py + i, py);
+        rdl_sti(o->gx + i, gx);
+        rdl_sti(o->gy + i, gy);
+        rdl_sti(o->gz + i, gz);
+        rdl_st(o->s + i, rdl_mul(s0, q));
+        rdl_st(o->t + i, rdl_mul(s1, q));
+        rdl_st(o->q + i, rdl_mul(s2, q));
+        rdl_sti(o->rgba + i, rgba);
+        rdl_sti(o->vf + i, vf);
+        if (o->dist != NULL) {
+            /* vu_plane_distance: (axis value, negated) + offset */
+            const RdLf d = axis == 0u ? x : (axis == 1u ? y : z);
+            rdl_st(o->dist + i, rdl_add(rdl_asf(rdl_xor(rdl_asi(d), negD)), offD));
+        }
+    }
+}
+
+void rd_plain_soa_get(const RdPlainSoa *s, uint32_t i, RdPlainVtx *o)
+{
+    o->h[0] = s->hx[i];
+    o->h[1] = s->hy[i];
+    o->h[2] = s->hz[i];
+    o->h[3] = s->hw[i];
+    o->p[0] = s->px[i];
+    o->p[1] = s->py[i];
+    o->gx = s->gx[i];
+    o->gy = s->gy[i];
+    o->gz = s->gz[i];
+    for (int c = 0; c < 4; c++) {
+        o->rgba[c] = (s->rgba[i] >> (8 * c)) & 255u;
+    }
+    o->stq[0] = s->s[i];
+    o->stq[1] = s->t[i];
+    o->stq[2] = s->q[i];
+    const uint32_t vf = s->vf[i];
+    o->inside = vf & RD_PLAIN_VF_INSIDE;
+    o->gsOk = (vf & RD_PLAIN_VF_GSOK) != 0u ? 1u : 0u;
+    o->clipf = (vf >> RD_PLAIN_VF_CLIP_SHIFT) & 63u;
 }
 
 void rd_plain_record_words(const RdPlainVtx *v, uint32_t out[RD_PLAIN_REC_WORDS])

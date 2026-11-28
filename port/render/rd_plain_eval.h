@@ -88,10 +88,46 @@ void rd_plain_stream_f(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t 
 void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
                             uint32_t v, uint32_t mode, RdPlainVtx *o);
 
-/* rd_plain_prelit_vertex over vertices v .. v + 3 into o[0 .. 3], four at
-   once (the compiler's 16-byte vectors), every word the same bit for bit */
-void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
-                             uint32_t v, uint32_t mode, RdPlainVtx o[4]);
+/* The vertices of a command as structure of arrays (the plain draw's
+ * workers): each RdPlainVtx field its own array, element i vertex v + i of
+ * rd_plain_prelit_soa's range.  vf packs the flags: bit 0 inside, bit 1
+ * gsOk, bits 2..7 clipf (the record's flags word, rd_plain_record_words),
+ * bit 8 the 16-bit wrap (GS X or Y past 16 bits), bit 9 the code 36 snap
+ * but for VU_F_EXTENDED (w > 0, GS Z saturated, no clip flag, GS X and Y
+ * not saturated: rd_plain_corner.c's snaps); rgba the colour a byte a
+ * channel, R lowest; dist the chain plane's distance (vu_plane_distance of
+ * the vertex) or NULL where not wanted.  Each array holds at least
+ * RD_PLAIN_SOA_CAP(count) elements */
+typedef struct RdPlainSoa {
+    float *hx, *hy, *hz, *hw, *px, *py, *s, *t, *q, *dist;
+    int32_t *gx, *gy, *gz;
+    uint32_t *rgba, *vf;
+} RdPlainSoa;
+
+#define RD_PLAIN_VF_INSIDE 1u
+#define RD_PLAIN_VF_GSOK 2u
+#define RD_PLAIN_VF_CLIP_SHIFT 2u
+#define RD_PLAIN_VF_WRAP 256u
+#define RD_PLAIN_VF_SNAP 512u
+/* the elements an array of the structure needs for count vertices (four
+   lanes a step, and room for the triangles' loads a vertex and two on) */
+#define RD_PLAIN_SOA_CAP(count) ((((count) + 3u) & ~3u) + 8u)
+/* the arrays a structure has (15) */
+#define RD_PLAIN_SOA_ARRAYS 15u
+
+/* rd_plain_prelit_vertex over vertices v .. v + count - 1 into o's
+ * elements 0 .. count - 1, four lanes at a time (rd_plain_lane.h: SSE2,
+ * NEON or C), every word the same bit for bit; lanes count .. its multiple
+ * of four are evaluated too (vertices past the range, read with the same
+ * bounds: their elements are not the caller's).  o->dist (when not NULL)
+ * the chain plane's distance of each vertex (VuCB batch.zw, as
+ * rd_plain_tri.h rd_plain_plane_distance) */
+void rd_plain_prelit_soa(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
+                         uint32_t v, uint32_t count, uint32_t mode, const RdPlainSoa *o);
+/* element i of the structure as an RdPlainVtx */
+void rd_plain_soa_get(const RdPlainSoa *s, uint32_t i, RdPlainVtx *o);
+/* the lanes' implementation ("SSE2", "NEON" or "C") */
+const char *rd_plain_lane_name(void);
 
 /* vu_divide on o->h: p, gx, gy, gz and gsOk; returns q (vu_rcp(h.w)) */
 float rd_plain_divide(RdPlainVtx *o);
