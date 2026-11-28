@@ -1544,6 +1544,15 @@ typedef struct VuPre VuPre;
 static const VuPre *s_plainArm;
 static bool vuPlainCmd(const VuPre *e);
 
+/* the plain draw held off: every start-up self-test's replays (the VU
+   pre-pass's own and each attempt's: each tests its attempt against the
+   record path, and the plain draw's corners are not the record's on every
+   device; the plain path has its own check) */
+static bool vuPlainHeld(void)
+{
+    return rd__vu_prepass_selftest_running() || rd__attempt_selftest_name() != NULL;
+}
+
 static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
                    uint8_t prog, uint8_t vs, uint8_t progVs, RhiBuffer streamBuf,
                    uint64_t streamBufSize, uint64_t streamOff, uint64_t streamSize,
@@ -1689,10 +1698,13 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     uint64_t plainLOff = 0;
     bool plainDrawn = false;
     const uint32_t trisAsked = count / 3u; /* the fast pixel build's count: the draw's own */
-    /* a draw of an armed command the plain path cannot take, counted by why */
+    /* a draw of an armed command the plain path cannot take, counted by why
+       (a self-test's gathering replay sets the pass window to draw nothing:
+       counted as the self-test's, not the loss bisect's) */
     const int plainNo = !s_plainArm                   ? -1
-                        : g_rdWin.first               ? RD_PLAIN_NO_WINDOW
+                        : vuPlainHeld()               ? RD_PLAIN_NO_SELFTEST
                         : rd__pipeline_gathering()    ? RD_PLAIN_NO_GATHER
+                        : g_rdWin.first               ? RD_PLAIN_NO_WINDOW
                         : g_rdSkinArm || g_rdSkinTwin ? RD_PLAIN_NO_SKIN
                         : vs != RD_VS_VU_MAIN || own  ? RD_PLAIN_NO_OWN
                         : ix->cmp                     ? RD_PLAIN_NO_COMPACT
@@ -3839,9 +3851,10 @@ static bool vuPlainCmdOf(const VuPre *e, const uint8_t *ring, IcoVuCB *vcb, RdPl
  * pass K (the index compaction's plan known); the first draw that needs
  * one joins them.  An entry whose draws would not take the plain path is
  * decided here, before any evaluation, and counted by why: its draws read
- * the index compaction's lists (the compaction plans them and vuDraw takes
- * its list first), the loss bisect's window, the start-up set's pipelines
- * still gathered, the tests' ICO_RD_PLAIN_DRAW_MAX reached */
+ * a start-up self-test's replay (vuPlainHeld), the index compaction's lists
+ * (the compaction plans them and vuDraw takes its list first), the
+ * start-up set's pipelines still gathered, the loss bisect's window, the
+ * tests' ICO_RD_PLAIN_DRAW_MAX reached */
 static void vuPlainStart(void)
 {
     if (!rd_plain_draw_on()) {
@@ -3861,9 +3874,10 @@ static void vuPlainStart(void)
         if (!vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
             continue;
         }
-        const int no = compact && e->cmpN != 0u   ? RD_PLAIN_NO_COMPACT
-                       : g_rdWin.first            ? RD_PLAIN_NO_WINDOW
+        const int no = vuPlainHeld()              ? RD_PLAIN_NO_SELFTEST
+                       : compact && e->cmpN != 0u ? RD_PLAIN_NO_COMPACT
                        : rd__pipeline_gathering() ? RD_PLAIN_NO_GATHER
+                       : g_rdWin.first            ? RD_PLAIN_NO_WINDOW
                        : !rd__plain_cmd_takes()   ? RD_PLAIN_NO_MAX
                                                   : -1;
         if (no >= 0) {

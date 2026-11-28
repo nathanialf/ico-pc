@@ -155,6 +155,8 @@ enum {
     RD_PLAIN_NO_PIPE,        /* a pipeline of plain_corner_vs not had */
     RD_PLAIN_NO_EVAL,        /* its command could not be evaluated */
     RD_PLAIN_NO_BUILD,       /* its records or list could not be built */
+    RD_PLAIN_NO_SELFTEST,    /* a start-up self-test's replay (each tests its own attempt
+                                against the record path, never the plain draw's corners) */
     RD_PLAIN_NO_N
 };
 
