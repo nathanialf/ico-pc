@@ -446,6 +446,18 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
         const bool oneKick = (values[t + 1u] >> 2) == kv && (values[t + 2u] >> 2) == kv &&
                              kv >= base && kv - base < kicks;
         const uint32_t w1 = oneKick ? verdictFast(c, sc, kv - base, drawZ, mode, pastCull) : 0u;
+        if (oneKick && (w1 & 16u) != 0u && (values[t] & 3u) <= 2u && (values[t + 1u] & 3u) <= 2u &&
+            (values[t + 2u] & 3u) <= 2u) {
+            /* a culled triangle of one kick: no corner of it is kept, so
+               none is dense, carries planes or is marked (the bytes the
+               general pass gives it: the verdict, VER_KEPT not set) */
+            const uint32_t j = kv - base;
+            ver[t] = ver[t + 1u] = ver[t + 2u] = (uint8_t)w1;
+            lo = j < lo ? j : lo;
+            hi = j + 2u > hi ? j + 2u : hi;
+            unshared += 3u * (4u * 16u + 4u);
+            continue;
+        }
         for (uint32_t k = 0; k < 3u; k++) {
             const uint32_t val = values[t + k];
             const uint32_t j = (val >> 2) - base, corner = val & 3u;
@@ -572,6 +584,9 @@ static void writeVar(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v,
         fesetround(FE_TONEAREST);
     }
     bool ok = true;
+    RdPlainTri tt;
+    RdPlainVtx v3[3];
+    uint32_t triJ = UINT32_MAX;
     for (uint32_t t = 0; t < count && ok; t += 3u) {
         if ((ver[t] & VER_KEPT) == 0u) {
             continue;
@@ -593,12 +608,15 @@ static void writeVar(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v,
                     value = sc->at[slot];
                 } else {
                     uint32_t rw[12], qw = 0;
-                    RdPlainTri tt;
-                    triOf(c, j, &tt);
-                    RdPlainVtx v3[3];
-                    rd_plain_soa_get(sa, j, &v3[0]);
-                    rd_plain_soa_get(sa, j + 1u, &v3[1]);
-                    rd_plain_soa_get(sa, j + 2u, &v3[2]);
+                    if (j != triJ) {
+                        /* the triangle's words and corners, once for its
+                           corners of their own */
+                        triOf(c, j, &tt);
+                        rd_plain_soa_get(sa, j, &v3[0]);
+                        rd_plain_soa_get(sa, j + 1u, &v3[1]);
+                        rd_plain_soa_get(sa, j + 2u, &v3[2]);
+                        triJ = j;
+                    }
                     const int form = rd_plain_corner_record(&in, kick, corner, v3, &tt, w & 31u,
                                                             drawZ, c->merge, rw, &qw);
                     if (form == RD_PLAIN_REC_NONE || form == RD_PLAIN_REC_DENSE ||
