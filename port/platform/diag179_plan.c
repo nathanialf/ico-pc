@@ -298,7 +298,7 @@ static const Cover k_cover[] = {
     {ICO_ATT_AB_FASTPS, "ab_fastps", NULL},
     {ICO_ATT_AB_ND_CAMERA, "ab_nd_camera", NULL},
     {ICO_ATT_AB_ONEPASS, "ab_onepass", NULL},
-    {ICO_ATT_NATIVE_DRAW, NULL, "off in a release: no device-table row turns it on"},
+    {ICO_ATT_NATIVE_DRAW, NULL, "the device table's row mali: on behind its start-up check"},
 };
 
 _Static_assert(sizeof(k_cover) / sizeof(k_cover[0]) == ICO_ATT_COUNT,

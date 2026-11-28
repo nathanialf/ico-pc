@@ -13,7 +13,7 @@ target_sources(ico_render PRIVATE rd_native.c rd_native_selftest.c)
 # no-planes builds, the refusals' names
 add_executable(rd_native_proof_test test/rd_native_proof_test.c)
 target_compile_options(rd_native_proof_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_include_directories(rd_native_proof_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(rd_native_proof_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../shaders")
 target_link_libraries(rd_native_proof_test PRIVATE ico_render)
 if(ICO_RUN_TESTS)
     add_test(NAME rd_native_proof COMMAND rd_native_proof_test)

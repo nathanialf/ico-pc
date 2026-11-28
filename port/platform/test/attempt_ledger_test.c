@@ -410,7 +410,7 @@ static void test_classes(void)
         /* the shadow composites' own entry: likewise a dual-source Vulkan
            device whose self-test passed (rd_comp_spec.c) */
         CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 1, 0) == 1);
-        /* the native draw: no device-table row turns it on (a release) */
+        /* the native draw: no device-table row turns it on for this GPU */
         CHECK(ico_attempt_decide_native(0, 0, -1, 0, NULL) == 0);
         CHECK(ico_attempt_state_of(ICO_ATT_NATIVE_DRAW) == ICO_ATT_OFF_DEFAULT);
         /* the old robust-access line: the Mali-G52 reporter's config.toml

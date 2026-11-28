@@ -177,6 +177,12 @@ bool rd__vis_mesh_gs_proof(uint32_t id, const struct RdMeshRec *m, const float (
  * per stream version); false, *out zeroed, without one (the native draw's
  * region proof, rd_native.h) */
 bool rd__vis_mesh_box(uint32_t id, const struct RdMeshRec *m, RdVisBox *out);
+/* the box of the vertices batches first .. last - 1 of mesh m read (their
+   own vertices, qword 0 with its w lane; kept per batch on the entry): false
+   where a batch lies outside the stream, the mesh carries a sheet's tiles or
+   the range holds no vertex (rd_native.c's per-batch clip proof) */
+bool rd__vis_mesh_batches_box(uint32_t id, const struct RdMeshRec *m, uint32_t first, uint32_t last,
+                              RdVisBox *out);
 /* the culler's kept skinned bound of mesh id m (made once a stream
    version), NULL when none or refused (the native draw's proof) */
 const RdVisSkin *rd__vis_mesh_skin(uint32_t id, const struct RdMeshRec *m);

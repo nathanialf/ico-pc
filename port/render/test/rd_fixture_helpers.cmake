@@ -25,6 +25,10 @@
 # The quantities (each the first match of its regex in the --stats lines,
 # rd_replay_tool's words; add a row for a new property):
 set(_rdfx_q_draws "stats: ([0-9]+) draws, [0-9]+ passes")
+# the native draw's coverage (rd_native_ab: its run's line)
+set(_rdfx_q_native_tris "native draw: on: [0-9]+ draws of mesh commands over [0-9]+ replays from the meshes' own streams: ([0-9]+) triangles submitted")
+set(_rdfx_q_native_kept "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(")
+set(_rdfx_q_native_prepass "native draw: on: [^\n]*\\| the pre-pass [0-9]+ entries, ([0-9]+) vertices")
 set(_rdfx_q_passes "stats: [0-9]+ draws, ([0-9]+) passes")
 set(_rdfx_q_shadow_box_counts "shadow box on: ([0-9]+) counts and")
 set(_rdfx_q_shadow_box_composites "shadow box on: [0-9]+ counts and ([0-9]+) composites")

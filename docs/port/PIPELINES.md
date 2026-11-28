@@ -2655,8 +2655,9 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
 own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
-grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1` and where a device-table row
-sets `NATIVE_DRAW` (none in a release: off on every device until the owner rules), and unlike every
+grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1`, where a device-table row sets
+`NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan, the owner's ruling; off on every
+other device in a release), and by default in a release candidate's build, and unlike every
 other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
@@ -2752,15 +2753,75 @@ programs' merge builds read theirs).
 
 **The console's per-triangle rules are not reproduced**: they imitate what the console's
 rasteriser did with triangles crossing its window, which the GPU clips exactly.
-- Code 36's cut and kick: the reference draws the triangles the VU cuts first, under the fans'
-  PRIM (ABE on), then the kicked ones; the native draw draws the batch once, in strip order, under
-  its own state. That differs where the material blends (the order of overlapping triangles) and
-  where a cut triangle's As is below 128 (the reference blends those pixels by As: a cutout
-  texture's fringe between AREF and 0x80, TEXA, by up to half of the difference), so a code 36
-  command whose blending is on or whose As range reaches below 0x80 keeps the reference (`cut`);
-  the rest differ by a level at most (As 127 against 128).
-- Code 36's reject (all three corners past one of its clip planes) and its guard band: drawn and
-  clipped by the GPU.
+- Code 36's cut and kick: the reference draws a batch's triangles the VU cuts first, under the
+  fans' PRIM (ABE on, so blended by As), then the kicked ones. A code 36 command takes one of three
+  forms, decided per command and picture (`rd_replay_vu.c` `vuNativeVerdictSt`, in the pre-pass's
+  exclusion or at the draw; the form adds no pipeline key):
+  - **uncut**: every vertex of the mesh proved inside the clip window under the command's clip
+    matrix (`rd_native.c` `rd__native_scissor_proof`: the culler's box of the stream with its pos.w
+    range, sixteen corners through VU memory 20..23 in double, w and w plus or minus x, y and z held
+    clear of the shader's float tolerance). No triangle has a clip flag, so the reference kicks
+    every one at its GS position: the command is drawn once, every corner at its GS position
+    (`VU_NATIVE_EXACT`), whatever its material;
+  - **once**: the batch drawn once in strip order under its own state where that holds the gate
+    (`rd__native_cut_verdict`): an order-free blending material (sums and differences clamped at
+    each step) with Z write off, or a non-blending material whose ALPHA register is the lerp and
+    whose As range (the draw's, the vertices' span modulated by the texture's scanned alpha, cut
+    to what the alpha test lets through) is within 127 to 129, where max over d of |floor(d As /
+    128) - d| is the gate's 2 levels at most (2 at 127 and 129, 4 at 126 and 130). A vertex alpha
+    of 127 draws so;
+  - **the exact cut form** (`RD_NATIVE_FORM_CUT`) for every other command: the reference's own
+    two draws a batch, the cut draw under the fans' state and then the kick draw (under the fans'
+    state with `ICO_VU_FUSED` where `vuFuseVerdict` fuses the pair, else under its own), each drawn
+    natively through the marks form on the mesh's own list. Each corner evaluates its two
+    neighbours' clip flags (`vu_native_common.hlsli` `vu_native_clipf`: the program's own
+    `vu_clipw` of VU memory 20..23 times (pos, pos.w), the same bits) and gives its triangle the
+    reference's verdict (`vu_native_cut_fate`: cut where any corner has a flag, rejected where all
+    three share one): a triangle is drawn only by the draw that draws it in the reference, a kicked
+    one at its GS position and, in a fused kick, with the plane distance -1, so the no-planes
+    pixel shaders write it unblended as the reference's fused kick; a rejected one is culled. The
+    same triangles in the same order under the same states: the picture is the reference's but
+    for the interpolation. A flag interpolated from the vertices would not do: a vertex shared by a
+    cut and a kicked triangle has one value, and on a cut triangle with one flagged corner it is 0
+    along the edge between the other two. The form costs three invocations a triangle in each of
+    the two draws, each with two more clip products; it is taken where its pipelines are in the
+    start-up set (no DATE, a Z test other than ALWAYS) and no destination read goes through
+    storage, and a pair with a chain plane is not fused (the mark is the plane distance's sign).
+    Within such a command a batch whose own box is proved inside the clip window this picture
+    (`rd__native_scissor_proof` over the culler's per-batch box, `rd_vis.c`
+    `rd__vis_mesh_batches_box`) has an empty cut draw and kicks every triangle, so a run of
+    consecutive such batches is one native draw under the command's own state at the GS
+    positions, through the shared list where it has one (`vuNativeUncutArm`): no clip flag read,
+    the reference's order kept.
+  - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever its
+    own verdict holds (`rd_native.c` `rd__native_fuse_passes`, called by `rd_replay_vu.c` `vuNativeFuseVerdict`: `vuFuseVerdict`'s proof pass by
+    pass, so the alpha test's split pair fuses too, and without the one-pass blend's unfusing,
+    which a native draw never takes) and no velocity draw is noted. Marked: the whole command is
+    one native draw in strip order under the fans' state with `ICO_VU_FUSED` alone. Under one
+    plan already (the state's ABE on, or the alpha plan's blending off on the cut): one native
+    draw under the state with the cut and kick flags both (no mark; a pair the reference never
+    draws). Either way each corner gives its triangle the
+    reference's verdict from its neighbours' clip flags: cut triangles blended as the fans,
+    kicked ones written unblended, rejected ones culled. Its draw count is the once forms'. It is
+    looks-the-same, not exact: a pixel differs only where a cut triangle and a kicked triangle of
+    the command cover it in another order than the reference's (each batch's cut triangles
+    before its kicks), with the later one passing the depth test (a cut triangle in front of an
+    earlier kick, or at an equal depth under GEQUAL). There the reference blends the cut pixel
+    over what was behind the kick and the one draw over the kick, by (128 - As) / 128 of the
+    difference between the two for the lerp. `rd_native_ab`'s gate judges it on every fixture and
+    mode, and the start-up check carries the case inside the gate and, in a frame of its own,
+    outside it (it must show there). A draw the native path refuses draws nothing
+    (`rd_replay_vu.c` `s_nativeArm.only`) and the command takes the two-draw form.
+  The run's line counts code 36 by form (`code 36 by form (commands, batches, triangles, vertex
+  invocations): once by proof C B T I, once within the gate C B T I, once fused C B T I, twice C
+  B T I, kept K commands`) and the one fused draw's verdicts on the exact cut form's commands
+  (`the one fused draw's verdicts (commands): marked N, one plan N, velocity N, off N, build N,
+  passes N, dst N, blend N, planes N, plans N`).
+    Elsewhere the command keeps the reference by the cut rule's arm: `cut-blend` (a lerp, or an
+    order-free blend with Z write on), `cut-formula` (another ALPHA on a non-blending material),
+    `cut-vertex-alpha` or `cut-texel-alpha`.
+- Code 36's reject (all three corners past one of its clip planes) and its guard band: culled in
+  the exact cut form, drawn and clipped by the GPU in the other two.
 - Code 34's 16-bit wrap: not reproduced (the packet's box is inside the clip window).
 
 **The decisions that change what is seen stay, per command on the CPU** (`port/render/rd_native.c`
@@ -2792,7 +2853,7 @@ shader:
 - a command the native draw takes is left out of the vertex pre-pass and its record (unless the
   record gives it a velocity), so its vertices are evaluated once, by the native draw.
 A draw also keeps the reference in a self-test's replay, the pipelines' gathering, the loss
-bisect's window, the skin check, a fused pair's kick, a probe, a pass whose pixel shader or
+bisect's window, the skin check, a fused pair's kick outside the exact cut form, a probe, a pass whose pixel shader or
 destination read has no no-planes build, or one whose pipeline was not made; each is counted by
 why.
 
@@ -2801,7 +2862,8 @@ command proved inside the window) the native draw outputs each corner's GS posit
 (`vu_native_common.hlsli` `vu_native_position`, the native draw's `vu_rec.w` bit 2), as the
 reference does in every state: a saturated Z near the eye and a Z past 0 included, so the
 Original preset at 4:3 and 1x draws those corners exactly too (`rd_native_ab`'s 4:3 fixture).
-Elsewhere (code 36, a grid drawn unproved) it takes the corner-cut position below.
+Elsewhere (code 36 not proved uncut, a grid drawn unproved) it takes the corner-cut position below,
+but for a kicked triangle in the exact cut form, which takes its GS position as the reference's.
 
 **Depth.** A corner with a GS position takes the reference's bits. One without takes the
 homogeneous form the reference gives the same corner of a clipped triangle, and the GPU
@@ -2819,7 +2881,11 @@ its reference can flip.
 
 **The counts.** The replay tool's `--stats` line (`native draw: on: ...` or `native draw:
 counted: ...`): the draws, triangles, index values and vertex invocations at most, the varying
-bytes a vertex, the code 36 commands drawn once, the pre-pass's entries, vertices, record bytes
+bytes a vertex, the code 36 commands drawn once, the exact cut form's commands, cut and kick draws,
+triangles and vertex invocations and the commands proved uncut (`X code 36 commands in the exact cut
+form (C cut draws and K kick draws, T triangles, I vertex invocations, each corner reading its two
+neighbours' clip flags), U proved uncut (every vertex inside the clip window: drawn once at its GS
+positions)`), the pre-pass's entries, vertices, record bytes
 and dispatches a replay and the commands and vertices left out of it, the uniform bytes a picture and the stream and
 index bytes (none), the shared lists made for it, the vertex shader's SPIR-V words against
 `vu_main_vs`'s, `vu_merge_main_vs`'s and `vu_prelit_vs`'s, the draws kept by why, the render
@@ -2830,7 +2896,13 @@ lookups (a first use makes the pipeline).
 
 `port/render/rd_native_selftest.c`, run by `rd_vuprepass_selftest` after the other attempts'
 checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE at its real size
-and scale (codes 34, 32 inside the region window and 36 across its clip window; opaque, blended,
+and scale (codes 34, 32 inside the region window and 36 across its clip window; a code 36 cut
+case, an opaque sliver of texel alpha 0x20 across the clip window beside a triangle inside it,
+which the reference blends by As and writes, so it must be drawn in the exact cut form or the one
+fused draw; an order case, a black kicked triangle before a cut one in front of it, within the
+gate by either form, and the same pair with the kick bright in a frame of its own, whose pixels
+must differ beyond the gate's levels where the one fused draw took it and hold the gate where the
+two-draw form did; opaque, blended,
 added, textured and Gouraud; a later case, a quad split along one diagonal in one colour and then
 along the other in a far colour, so its mesh marks the second pair later and the native draw takes
 it in the marks form; a general matrix (a rotation and every lane scaled by 1.37, so no product or
@@ -2846,7 +2918,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
@@ -2860,8 +2932,14 @@ skinned, grid and marks forms without the Z ALWAYS and DATE states; the count is
 keys of M at most`).
 
 Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
-([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until
-the owner rules where it draws. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+([DEVICE_TABLE.md](DEVICE_TABLE.md)), which the row `mali` sets (Arm's Mali GPUs under Vulkan,
+the real GPU's: the tests' vendor fake does not reach it), and its start line says so (`native
+draw: on, held until its start-up check passes (on by the device table's row mali
+(NATIVE_DRAW)): ...`); every other device has it off in a release. A release candidate's build
+(`ICO_RC_TOOLS`) has it on by default on every device where neither the tests' word nor a row
+decides (`native draw: on: release candidate default (no test word, no device-table row on this
+GPU), held until its start-up check passes`), the same check, holds and loss rung in force; a
+release's build holds none of that default. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
 without it, nothing written to the settings. The attempt ledger's row `the native draw of the
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.

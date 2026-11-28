@@ -309,6 +309,17 @@ static const RhiDeviceSetting kMali[] = {
      "composites' path is 1127; the same bytes by construction, the self-test on the device "
      "(v01117/handbacks/PIXPASS.md)",
      "v0.11.17", "a Mali log with it on: list 3's ms and the composites' 10 s line"},
+    {RHI_DC_NATIVE_DRAW, 1,
+     "the native draw of the world meshes on by default (rd_native.c: held until its own "
+     "start-up picture check passes and off for the run where it fails, held during the other "
+     "start-up self-tests, off for a start after a lost one)",
+     NULL, "issue 179",
+     "the owner's ruling (2026-11-28: a device default for Mali); rd_native_ab's gate and "
+     "coverage on the Mali-G52 frames (v01117/handbacks/NATIVE.md); no device-table row reads "
+     "the tests' vendor fake for it, so the host's Arm fakes keep it off",
+     "v0.11.17",
+     "the owner's check on a Mali phone and its log: the start-up check's line and the 10 s "
+     "native draw line"},
 };
 
 /* rd_vu_compact.c rd_vu_cmp_class (no backend test: as the rule reads its

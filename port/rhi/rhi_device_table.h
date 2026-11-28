@@ -165,8 +165,8 @@ typedef enum RhiDeviceChoice {
                                   blend (rd_comp_spec.c sprite_comp_ps_nodual, behind its
                                   start-up self-test) */
     RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
-                                  behind its start-up check (rd_native.c; no row: off on every
-                                  device until the owner rules where it draws) */
+                                  behind its start-up check (rd_native.c; the row mali, Arm's
+                                  GPUs under Vulkan; off on every other device in a release) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

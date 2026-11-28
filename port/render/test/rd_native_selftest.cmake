@@ -2,11 +2,12 @@
 # rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
-#           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, the gate
-#           held: ..., 0 where the later triangles' order differs)" with N
-#           at least its ten cases, K at least one (the later case's mesh
+#           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in
+#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the gate held: ..., 0 where the later triangles' order differs)" with N
+#           at least its fourteen cases, K at least one (the later case's mesh
 #           in the marks form), L and S at least one (the lit and skinned
-#           cases), and the
+#           cases), X at least two or U at least one (the cut case's cut and kick draws, or
+#           the one fused draw), and the
 #           frame's native draws after it;
 #   held    ICO_RD_NATIVE_DRAW=held (as a release candidate's default): the
 #           same line, and the frame drawn natively after the check (the
@@ -47,7 +48,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
@@ -58,6 +59,12 @@ if(all MATCHES "${onRe}")
   set(nLit "${CMAKE_MATCH_3}")
   set(nSkin "${CMAKE_MATCH_4}")
   set(nGrid "${CMAKE_MATCH_5}")
+  set(nCut "${CMAKE_MATCH_6}")
+  set(nFused "${CMAKE_MATCH_7}")
+  if(nCut LESS 2 AND nFused LESS 1)
+    message(SEND_ERROR "rd_native_selftest: forced: ${nCut} draws of the check in the exact cut form and ${nFused} fused (its cut case: a cut and a kick draw, or the one fused draw)")
+    math(EXPR failures "${failures} + 1")
+  endif()
   if(nGrid LESS 1)
     message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the grid kind (its grid case)")
     math(EXPR failures "${failures} + 1")
@@ -66,8 +73,8 @@ if(all MATCHES "${onRe}")
     message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the skinned kind (its skinned case)")
     math(EXPR failures "${failures} + 1")
   endif()
-  if(CMAKE_MATCH_1 LESS 12)
-    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 12")
+  if(CMAKE_MATCH_1 LESS 14)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 14")
     math(EXPR failures "${failures} + 1")
   endif()
   if(nLit LESS 1)

@@ -66,6 +66,10 @@ VuNativeOut vu_native_prelit_vs(uint vid : SV_VertexID)
 // That is the reference's depth bit for bit, so the later triangle orders
 // against its coplanar base and every other draw as the reference's does.
 // The two other vertices are evaluated only on a later triangle's corners.
+// It is also the exact cut form's shader (rd_native.h RD_NATIVE_FORM_CUT):
+// in code 36's cut draw (VU_F_CUT_ONLY) and kick draw (VU_F_KICK_ONLY) each
+// corner reads its two neighbours' clip flags and draws its triangle only
+// where the reference's draw of that pass draws it (vu_native_cut_corner).
 VuNativeOut vu_native_prelit_marks_vs(uint vid : SV_VertexID)
 {
     vid = VU_MERGE_ENTRY(vid); // the merge build: the draw's own value, its VuCB
@@ -78,6 +82,9 @@ VuNativeOut vu_native_prelit_marks_vs(uint vid : SV_VertexID)
     o.col = float4(me.rgba);
     o.stq = me.stq;
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
+    // code 36's cut or kick draw in the exact cut form: the triangle's own
+    // verdict, its position and mark (vu_native_common.hlsli)
+    const uint fate = vu_native_cut_corner(me, kick, vid & 3u, mode, pos, o.plane);
     const uint marks = vu_kick_marks(kick);
     if ((marks & VU_MARK_LATER) != 0u) {
         VuVtx a = vu_prelit_vertex(kick - 2u, mode);
@@ -93,7 +100,9 @@ VuNativeOut vu_native_prelit_marks_vs(uint vid : SV_VertexID)
     // (each lane chosen apart, as vu_common.hlsli vu_plane_out: a whole
     // vector chosen after it is computed would be a select on a vector of
     // booleans)
-    const bool hidden = vu_content_hidden(marks);
+    // (1 or 0 each: flags combined after they are computed are uints)
+    const uint hide = (vu_content_hidden(marks) ? 1u : 0u) | (fate == 0u ? 1u : 0u);
+    const bool hidden = hide != 0u;
     o.pos.x = hidden ? VU_CULLED.x : pos.x;
     o.pos.y = hidden ? VU_CULLED.y : pos.y;
     o.pos.z = hidden ? VU_CULLED.z : pos.z;

@@ -14,6 +14,25 @@
  *      identity and the identity moved): inside the region bounds of VU
  *      memory 0 and 1; a slot's box reaching past X 4094; a bone missing
  *      from the block; a NaN in a used bone; the weights' sum far off 1;
+ *   c  code 36's cut rule (rd__native_lerp_worst, rd__native_cut_verdict):
+ *      the lerp's worst difference at As 126 to 130 (4, 2, 0, 2, 4); vertex
+ *      alpha 127 native; 126 refused by the vertices; texels down to 0x40
+ *      refused by the texels, and native once ATE GREATER 0x7E discards
+ *      them; an order-free blend native, the lerp blended refused; an
+ *      additive ALPHA on an opaque material refused;
+ *      an order-free blend with Z write on refused;
+ *   x  the exact cut form: each corner's two neighbours are its triangle's
+ *      other two vertices; every combination of three 6-bit clip flags in
+ *      the cut draw, the kick draw, the fused kick draw and the one fused
+ *      draw of the whole command (ICO_VU_FUSED alone) given the
+ *      reference's fate from each corner's view; a cut triangle of texel
+ *      alpha 0x20 beside a kicked one: drawn opaque beyond the gate, exact
+ *      in the exact cut form;
+ *   u  rd__native_scissor_proof on hand boxes under the start-up check's
+ *      clip matrix (inside; past the right plane, the near plane, behind
+ *      the eye; empty), and its soundness on 20,000 random clip matrices
+ *      and boxes (no point of a proved box has a clip flag as the shader
+ *      computes it; at least 200 proved);
  *   f  rd__native_fs: vu_ps and vu_texa_ps to their no-planes builds, the
  *      builds to themselves, every other entry none;
  *   g  rd_native_gate on hand pictures (the work targets' rule, and the shown
@@ -30,6 +49,7 @@
 #include "rd_internal.h"
 #include "rd_native.h"
 #include "rd_vis.h"
+#include "shader_consts.h"
 
 static int s_fail;
 
@@ -126,6 +146,219 @@ int main(void)
         sk.emax = 0.6;
         CHECK(!rd__native_skin_proof((const float (*)[4])mem, (const float (*)[4])bones, 8, &sk),
               "k: the weights' sum far off 1 proved");
+    }
+    /* c: code 36's cut rule */
+    {
+        const uint32_t want[5] = {4, 2, 0, 2, 4};
+        for (uint32_t a = 126; a <= 130; a++) {
+            CHECK(rd__native_lerp_worst(a, a) == want[a - 126u], "c: the lerp's worst at As %u", a);
+        }
+        const bool f = false;
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 127, 127, 127, 127, f, 0, 0, 0, f) < 0,
+              "c: vertex alpha 127 refused");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 126, 128, 126, 128, f, 0, 0, 0, f) ==
+                  RD_NATIVE_NO_CUT_VALPHA,
+              "c: vertex alpha 126 not refused by the vertices");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 64, 128, 128, 128, f, 0, 0, 0, f) ==
+                  RD_NATIVE_NO_CUT_TALPHA,
+              "c: texels down to 0x40 not refused by the texels");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 64, 128, 128, 128, true, RD_ATST_GREATER,
+                                     0x7E, RD_AFAIL_KEEP, f) < 0,
+              "c: the texels the alpha test discards still refused");
+        CHECK(rd__native_cut_verdict(true, RD_BLEND_CS_AS_ADD_CD, 0, 255, 0, 255, f, 0, 0, 0, f) <
+                  0,
+              "c: an order-free blend refused");
+        CHECK(rd__native_cut_verdict(true, RD_BLEND_LERP_AS, 128, 128, 128, 128, f, 0, 0, 0, f) ==
+                  RD_NATIVE_NO_CUT,
+              "c: a blended lerp not refused");
+        CHECK(rd__native_cut_verdict(f, RD_BLEND_CS_AS_ADD_CD, 128, 128, 128, 128, f, 0, 0, 0, f) ==
+                  RD_NATIVE_NO_CUT_FORMULA,
+              "c: an additive ALPHA on an opaque material not refused");
+        CHECK(rd__native_cut_verdict(true, RD_BLEND_CS_AS_ADD_CD, 0, 255, 0, 255, f, 0, 0, 0,
+                                     true) == RD_NATIVE_NO_CUT,
+              "c: an order-free blend with Z write on not refused (the Z test's order)");
+    }
+    /* x: the exact cut form (rd__native_cut_others, rd__native_cut_fate)
+       against the reference's rule restated from vu_common.hlsli
+       vu_triangle_out_pos (VU_CLIP_SCISSOR): drawn by the other pass where
+       cut with KICK_ONLY or uncut with CUT_ONLY, kicked where no corner has
+       a flag, rejected where all three share one, else cut; every
+       combination of three 6-bit flags in the cut draw, the kick draw and
+       the fused kick draw */
+    {
+        for (uint32_t corner = 0; corner < 3u; corner++) {
+            uint32_t o[2];
+            rd__native_cut_others(10u, corner, o);
+            const uint32_t me = 8u + corner;
+            CHECK(o[0] != o[1] && o[0] != me && o[1] != me && o[0] >= 8u && o[0] <= 10u &&
+                      o[1] >= 8u && o[1] <= 10u,
+                  "x: corner %u's neighbours %u, %u are not the triangle's other two", corner, o[0],
+                  o[1]);
+        }
+        const uint32_t draws[5] = {ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY,
+                                   ICO_VU_KICK_ONLY | ICO_VU_FUSED, ICO_VU_FUSED,
+                                   ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY};
+        unsigned wrong = 0, cutN = 0, kickN = 0;
+        for (uint32_t d = 0; d < 5u; d++) {
+            for (uint32_t fa = 0; fa < 64u; fa++) {
+                for (uint32_t fb = 0; fb < 64u; fb++) {
+                    for (uint32_t fc = 0; fc < 64u; fc++) {
+                        const bool cut = (fa | fb | fc) != 0u;
+                        /* both flags: the one draw under one plan, every
+                           triangle as the reference's verdict (no pass) */
+                        const uint32_t both = ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
+                        const uint32_t dfl = (draws[d] & both) == both ? 0u : draws[d];
+                        int want;
+                        if ((cut && (dfl & ICO_VU_KICK_ONLY) != 0u) ||
+                            (!cut && (dfl & ICO_VU_CUT_ONLY) != 0u)) {
+                            want = RD_NATIVE_CUT_NONE;
+                        } else if (!cut) {
+                            want = RD_NATIVE_CUT_KICKED;
+                        } else if ((fa & fb & fc) != 0u) {
+                            want = RD_NATIVE_CUT_NONE;
+                        } else {
+                            want = RD_NATIVE_CUT_CUT;
+                        }
+                        /* each corner's view: its own flag first */
+                        const int g0 = rd__native_cut_fate(fa, fb, fc, draws[d]);
+                        const int g1 = rd__native_cut_fate(fb, fa, fc, draws[d]);
+                        const int g2 = rd__native_cut_fate(fc, fa, fb, draws[d]);
+                        wrong += g0 != want || g1 != want || g2 != want ? 1u : 0u;
+                        cutN += g0 == RD_NATIVE_CUT_CUT ? 1u : 0u;
+                        kickN += g0 == RD_NATIVE_CUT_KICKED ? 1u : 0u;
+                    }
+                }
+            }
+        }
+        CHECK(wrong == 0, "x: %u flag combinations given another fate than the reference's", wrong);
+        CHECK(cutN > 0u && kickN == 4u,
+              "x: %u cut and %u kicked fates (the kick draws' and the one draws' one each)", cutN,
+              kickN);
+        /* the pixels: a cut triangle of texel alpha 0x20 (As 32) beside a
+           kicked one on an opaque material, over a destination Cd: the
+           reference blends the cut one ((Cs - Cd) As >> 7 + Cd) and writes
+           the kicked one; drawn opaque the cut one differs by far more than
+           the gate; the exact cut form gives each triangle its fate, so each
+           pixel the reference's */
+        const int cs = 200, cd = 40, as = 0x20;
+        const uint32_t fl[2][3] = {{1u, 0u, 0u}, {0u, 0u, 0u}}; /* cut, then kicked */
+        int ref[2], opaque[2], exact[2];
+        for (int t = 0; t < 2; t++) {
+            const bool tcut = (fl[t][0] | fl[t][1] | fl[t][2]) != 0u;
+            const int prod = (cs - cd) * as;
+            const int q = prod >= 0 ? prod / 128 : -((-prod + 127) / 128);
+            ref[t] = tcut ? q + cd : cs;
+            opaque[t] = cs;
+            /* the two draws: the cut draw (under the fans' state: blended),
+               then the kick draw (opaque, or the fused kick's unblended
+               pixel: Cs) */
+            int px = cd;
+            if (rd__native_cut_fate(fl[t][0], fl[t][1], fl[t][2], ICO_VU_CUT_ONLY) ==
+                RD_NATIVE_CUT_CUT) {
+                px = q + px;
+            }
+            if (rd__native_cut_fate(fl[t][0], fl[t][1], fl[t][2],
+                                    ICO_VU_KICK_ONLY | ICO_VU_FUSED) == RD_NATIVE_CUT_KICKED) {
+                px = cs;
+            }
+            exact[t] = px;
+        }
+        const int dOpaque = opaque[0] > ref[0] ? opaque[0] - ref[0] : ref[0] - opaque[0];
+        CHECK(dOpaque > (int)RD_NATIVE_GATE_LEVELS,
+              "x: the cut triangle drawn opaque is within the gate (%d levels)", dOpaque);
+        /* the one fused draw's residual: a kicked triangle (colour ck)
+           earlier in strip order under a cut one in front of it (Cs, As),
+           over a background cb: the reference blends the cut one over cb
+           (it draws first) and the kick then fails Z; the one draw blends it
+           over ck.  The two differ by (128 - As) / 128 of |ck - cb|, to a
+           level of the floor's rounding */
+        {
+            const int ck = 230, cb = 20;
+            const int qb = ((cs - cb) * as) >> 7, qk = ((cs - ck) * as);
+            const int qkf = qk >= 0 ? qk / 128 : -((-qk + 127) / 128);
+            const int refPx = qb + cb, onePx = qkf + ck;
+            const int diff = onePx > refPx ? onePx - refPx : refPx - onePx;
+            const int bound = ((128 - as) * (ck - cb)) / 128;
+            CHECK(diff >= bound - 1 && diff <= bound + 1,
+                  "x: the one fused draw's residual %d levels, (128 - As) / 128 of %d is %d", diff,
+                  ck - cb, bound);
+        }
+        CHECK(exact[0] == ref[0] && exact[1] == ref[1],
+              "x: the exact cut form's pixels %d, %d against the reference's %d, %d", exact[0],
+              exact[1], ref[0], ref[1]);
+    }
+    /* u: the uncut proof (rd__native_scissor_proof) under the start-up
+       check's clip matrix (|x| <= 64 z, 1 <= z <= 3 at w 1: clip (x / 64,
+       y / 64, 2 z - 3 w, z)) */
+    {
+        const float cm[4][4] = {
+            {0.015625f, 0, 0, 0}, {0, 0.015625f, 0, 0}, {0, 0, 2, 1}, {0, 0, -3, 0}};
+        /* |x| 60 at z 1.5: x / 64 = 0.94 within w 1.5 (the plane at |x| 96
+           there) */
+        RdVisBox ub = box(-60, 60, -60, 60, 1.5f, 2.5f);
+        CHECK(rd__native_scissor_proof(cm, &ub), "u: a box well inside not proved");
+        ub = box(-97, 60, -60, 60, 1.5f, 2.5f); /* x -97 at z 1.5: past the left plane */
+        CHECK(!rd__native_scissor_proof(cm, &ub),
+              "u: a box past the left plane at its near end proved");
+        ub = box(-100, 130, -100, 100, 2, 2); /* x 130 at z 2: past 128 */
+        CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box past the right plane proved");
+        ub = box(-20, 20, -20, 20, 0.5f, 2); /* z 0.5: 2 z - 3 < -z (x, y inside) */
+        CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box past the near plane proved");
+        ub = box(-20, 20, -20, 20, -1, 2); /* behind the eye */
+        CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box behind the eye proved");
+        ub = box(-60, 60, -60, 60, 1.5f, 2.5f);
+        ub.n = 0;
+        CHECK(!rd__native_scissor_proof(cm, &ub), "u: an empty box proved");
+        /* soundness: random clip matrices and boxes, every one of 64 points
+           of a proved box without a flag as the shader computes it */
+        unsigned uProved = 0, uOut = 0;
+        for (int t = 0; t < 20000; t++) {
+            float r[4][4];
+            for (int i = 0; i < 4; i++) {
+                for (int j = 0; j < 4; j++) {
+                    r[i][j] = rnd(-0.05f, 0.05f);
+                }
+            }
+            r[0][0] += rnd(0.005f, 0.03f);
+            r[1][1] += rnd(0.005f, 0.03f);
+            r[2][2] += rnd(0.5f, 3.0f);
+            r[2][3] += rnd(0.5f, 2.0f);
+            r[3][2] += rnd(-4.0f, 0.0f);
+            r[3][3] += rnd(-1.0f, 1.0f);
+            const float cx = rnd(-100.0f, 100.0f), cy = rnd(-100.0f, 100.0f);
+            const float cz = rnd(0.5f, 4.0f);
+            const float sx = rnd(0.1f, 60.0f), sy = rnd(0.1f, 60.0f), sz = rnd(0.01f, 1.0f);
+            RdVisBox rb = box(cx - sx, cx + sx, cy - sy, cy + sy, cz - sz, cz + sz);
+            rb.lo[3] = rnd(0.9f, 1.0f);
+            rb.hi[3] = rnd(1.0f, 1.1f);
+            if (!rd__native_scissor_proof(r, &rb)) {
+                continue;
+            }
+            uProved++;
+            for (int k = 0; k < 64; k++) {
+                const float v[4] = {
+                    k < 16 ? (k & 1 ? rb.hi[0] : rb.lo[0]) : rnd(rb.lo[0], rb.hi[0]),
+                    k < 16 ? (k & 2 ? rb.hi[1] : rb.lo[1]) : rnd(rb.lo[1], rb.hi[1]),
+                    k < 16 ? (k & 4 ? rb.hi[2] : rb.lo[2]) : rnd(rb.lo[2], rb.hi[2]),
+                    k < 16 ? (k & 8 ? rb.hi[3] : rb.lo[3]) : rnd(rb.lo[3], rb.hi[3])};
+                /* vu_mat in float, then vu_clipw */
+                float g[4];
+                for (int c = 0; c < 4; c++) {
+                    float a = r[0][c] * v[0];
+                    a = a + r[1][c] * v[1];
+                    a = a + r[2][c] * v[2];
+                    a = a + r[3][c] * v[3];
+                    g[c] = a;
+                }
+                const float w = fabsf(g[3]);
+                const bool flag =
+                    g[0] > w || g[0] < -w || g[1] > w || g[1] < -w || g[2] > w || g[2] < -w;
+                uOut += flag ? 1u : 0u;
+            }
+        }
+        printf("u: %u of 20000 boxes proved uncut, %u points with a clip flag\n", uProved, uOut);
+        CHECK(uOut == 0, "u: %u points of proved boxes have a clip flag", uOut);
+        CHECK(uProved >= 200, "u: only %u boxes proved uncut", uProved);
     }
     /* p: GS X = 2048 + 100 x / z, Y alike, w = z */
     const float m[4][4] = {{100, 0, 0, 0}, {0, 100, 0, 0}, {2048, 2048, 0, 1}, {0, 0, 0, 0}};

@@ -581,6 +581,11 @@ static void compare(const RefIn *in, bool withRun)
              faked ? vulkan && !in->moltenvk && fv == 0x13B5u
                    : ref_classOf(in) == RHI_DT_CLASS_MALI,
              v[RHI_DC_COMP_TWO_PASS]);
+        /* no rule before the table: v0.11.17's setting of the row mali
+           (rd_native.c rd_native_draw_mode, the owner's ruling), Arm's GPUs
+           under Vulkan but MoltenVK; no vendor fake read (the real GPU's) */
+        SAME(in, "NATIVE_DRAW", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
+             v[RHI_DC_NATIVE_DRAW]);
     }
     rendererReads(in, &c, true, NULL);
 
