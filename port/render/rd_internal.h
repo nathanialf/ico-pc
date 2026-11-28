@@ -1469,6 +1469,11 @@ typedef enum RdVsId {
      * triangle's marks, the later triangle's depth bias): made with
      * RD_VS_VU_NATIVE */
     RD_VS_VU_NATIVE_MARKS,
+    /* vu_native_lit_vs, vu_native_lit_marks_vs: the same two forms for a
+     * lit mesh command (normal_l: codes 32, 34, 36 and 38, the variant in
+     * the native draw's vu_rec.w) */
+    RD_VS_VU_NATIVE_LIT,
+    RD_VS_VU_NATIVE_LIT_MARKS,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1511,6 +1516,14 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
     return vs == RD_VS_VU_TRI_RULE_ZERO;
 }
 
+/* the native draw's vertex shaders (rd_native.h): made only where the path
+ * is on */
+static inline bool rd__vs_is_native(uint8_t vs)
+{
+    return vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS || vs == RD_VS_VU_NATIVE_LIT ||
+           vs == RD_VS_VU_NATIVE_LIT_MARKS;
+}
+
 /* the record path's drawing vertex shaders (vu_main_vs,
  * vu_particle_main_vs, the plain path's plain_corner_vs and the native
  * draw's vu_native_prelit_vs): group 1 = layoutVu, no vertex input, as the
@@ -1518,14 +1531,7 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
     return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN ||
-           vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS;
-}
-
-/* the native draw's vertex shaders (rd_native.h): made only where the path
- * is on */
-static inline bool rd__vs_is_native(uint8_t vs)
-{
-    return vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS;
+           rd__vs_is_native(vs);
 }
 
 typedef enum RdFsId {

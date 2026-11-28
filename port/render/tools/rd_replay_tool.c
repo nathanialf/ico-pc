@@ -3759,7 +3759,7 @@ int main(int argc, char **argv)
             /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW;
                "native draw: off" where its check turned it off) */
             if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF || getenv("ICO_RD_NATIVE_DRAW")) {
-                char nat[1536];
+                char nat[4096];
                 (void)rd_native_draw_stats_text(nat, sizeof(nat));
                 printf("%s: stats: %s\n", dump, nat);
             }

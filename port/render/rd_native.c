@@ -26,7 +26,9 @@ static struct {
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
     uint64_t lists, listBytes;
-    uint64_t marksDraws, marksTris, marksInv; /* the marks form's (RD_NATIVE_FORM_MARKS) */
+    uint64_t marksDraws, marksTris, marksInv;       /* the marks form's (RD_NATIVE_FORM_MARKS) */
+    uint64_t kindDraws[2], kindTris[2], kindInv[2]; /* by kind: prelit, lit */
+    uint64_t litMarksInv;                           /* of marksInv, the lit kind's */
     uint64_t preEntries, preVerts, preBytes, dispatches, points, leftCmds, leftVerts;
 
     /* the replay being drawn's pre-pass figures (added to the run's when a
@@ -82,15 +84,17 @@ int rd_native_draw_mode(void)
             s_nd.maxSet = true;
         }
         if (s_nd.mode != RD_NATIVE_DRAW_OFF) {
-            rd__log("native draw: %s (%s): every prelit mesh draw of codes 34 and 36, and of "
-                    "code 32 proved inside the region window, %s",
+            rd__log("native draw: %s (%s): every prelit and lit mesh draw (normal_c, normal_l) "
+                    "of codes 34 and 36, and of the region test's codes proved inside the "
+                    "region window, %s",
                     s_nd.mode == RD_NATIVE_DRAW_COUNT ? "counted"
                     : s_nd.held                       ? "on, held until its start-up check passes"
                                                       : "on",
                     e != NULL ? e : "the device table's NATIVE_DRAW row",
                     s_nd.mode == RD_NATIVE_DRAW_ON
-                        ? "drawn from the mesh's own stream through vu_native_prelit_vs and the "
-                          "pixel shaders' no-planes builds"
+                        ? "drawn from the mesh's own stream through vu_native_prelit_vs, "
+                          "vu_native_lit_vs and their marks forms and the pixel shaders' no-planes "
+                          "builds"
                         : "counted, drawn through the reference path");
         }
         (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost);
@@ -147,12 +151,20 @@ uint64_t rd__native_marks_total(void)
     return s_nd.marksDraws;
 }
 
+uint64_t rd__native_lit_total(void)
+{
+    return s_nd.kindDraws[1];
+}
+
 void rd__native_counts_reset(void)
 {
     s_nd.taken = 0;
     s_nd.draws = s_nd.tris = s_nd.values = s_nd.invocations = s_nd.joined = 0;
     s_nd.uniformBytes = 0;
-    s_nd.marksDraws = s_nd.marksTris = s_nd.marksInv = 0;
+    s_nd.marksDraws = s_nd.marksTris = s_nd.marksInv = s_nd.litMarksInv = 0;
+    memset(s_nd.kindDraws, 0, sizeof(s_nd.kindDraws));
+    memset(s_nd.kindTris, 0, sizeof(s_nd.kindTris));
+    memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
     s_nd.replays = 0;
     s_nd.anyReplay = false;
@@ -441,8 +453,17 @@ void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invo
     }
 }
 
-void rd__native_marks(uint32_t tris, uint32_t invocations)
+void rd__native_kind(bool lit, uint32_t tris, uint32_t invocations)
 {
+    const int k = lit ? 1 : 0;
+    s_nd.kindDraws[k]++;
+    s_nd.kindTris[k] += tris;
+    s_nd.kindInv[k] += invocations;
+}
+
+void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations)
+{
+    s_nd.litMarksInv += lit ? invocations : 0u;
     s_nd.marksDraws++;
     s_nd.marksTris += tris;
     s_nd.marksInv += invocations;
@@ -550,26 +571,36 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "reading its hide and later marks: vu_native_prelit_marks_vs %u SPIR-V words)",
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
+    char kinds[320];
+    (void)snprintf(kinds, sizeof(kinds),
+                   "by kind: prelit %llu draws, %llu triangles, %llu vertex invocations, lit %llu "
+                   "draws, %llu triangles, %llu vertex invocations, %llu of them in the marks form "
+                   "(vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs %u, vu_lit_vs %u)",
+                   (unsigned long long)s_nd.kindDraws[0], (unsigned long long)s_nd.kindTris[0],
+                   (unsigned long long)s_nd.kindInv[0], (unsigned long long)s_nd.kindDraws[1],
+                   (unsigned long long)s_nd.kindTris[1], (unsigned long long)s_nd.kindInv[1],
+                   (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
+                   words("vu_native_lit_marks_vs"), words("vu_lit_vs"));
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,
-                     "native draw: counted: %llu draws of prelit mesh commands over %u replays "
+                     "native draw: counted: %llu draws of mesh commands over %u replays "
                      "through the reference path: %llu triangles submitted, %llu index values, "
                      "%llu vertex invocations at most, 148 varying bytes a vertex | %llu code 36 "
-                     "batches the native path draws once | %s | %s | %llu draws the native path "
-                     "keeps (%s)",
+                     "batches the native path draws once | %s | %s | %s | %llu draws the native "
+                     "path keeps (%s)",
                      (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
                      (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-                     (unsigned long long)s_nd.joined, marks, pre, (unsigned long long)kept,
+                     (unsigned long long)s_nd.joined, marks, kinds, pre, (unsigned long long)kept,
                      kept ? why : "none");
     } else {
         w = snprintf(
             out, cap,
-            "native draw: on: %llu draws of prelit mesh commands over %u replays from the "
+            "native draw: on: %llu draws of mesh commands over %u replays from the "
             "meshes' own streams: %llu triangles submitted, %llu index values, %llu vertex "
             "invocations at most, 36 varying bytes a vertex (148 on the reference) | %llu code "
             "36 commands drawn once (the reference's cut and kick draws of every batch) | %s | "
-            "%s, "
+            "%s | %s, "
             "%llu commands and %llu vertices left out for the native draw | 0 stream or index "
             "bytes uploaded a picture (%llu bytes of VuCB), %llu shared lists made for it (%llu "
             "bytes once) | vu_native_prelit_vs %u SPIR-V words (vu_main_vs %u, vu_merge_main_vs "
@@ -578,13 +609,13 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "ms a replay (first uses make them)",
             (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
             (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-            (unsigned long long)s_nd.joined, marks, pre, (unsigned long long)(s_nd.leftCmds / r),
-            (unsigned long long)(s_nd.leftVerts / r), (unsigned long long)(s_nd.uniformBytes / r),
-            (unsigned long long)s_nd.lists, (unsigned long long)s_nd.listBytes,
-            words("vu_native_prelit_vs"), words("vu_main_vs"), words("vu_merge_main_vs"),
-            words("vu_prelit_vs"), (unsigned long long)kept, kept ? why : "none",
-            s_nd.cpuMs / (double)r, asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0,
-            s_nd.pipeMs / (double)r);
+            (unsigned long long)s_nd.joined, marks, kinds, pre,
+            (unsigned long long)(s_nd.leftCmds / r), (unsigned long long)(s_nd.leftVerts / r),
+            (unsigned long long)(s_nd.uniformBytes / r), (unsigned long long)s_nd.lists,
+            (unsigned long long)s_nd.listBytes, words("vu_native_prelit_vs"), words("vu_main_vs"),
+            words("vu_merge_main_vs"), words("vu_prelit_vs"), (unsigned long long)kept,
+            kept ? why : "none", s_nd.cpuMs / (double)r,
+            asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0, s_nd.pipeMs / (double)r);
     }
     return w > 0 ? (size_t)w : 0u;
 }

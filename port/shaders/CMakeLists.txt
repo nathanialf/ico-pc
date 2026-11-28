@@ -323,6 +323,14 @@ ico_add_shader(vu_native_prelit_merge_vs vu_native.hlsl vu_native_prelit_vs vert
 ico_add_shader(vu_native_prelit_marks_vs vu_native.hlsl vu_native_prelit_marks_vs vertex)
 ico_add_shader(vu_native_prelit_marks_merge_vs vu_native.hlsl vu_native_prelit_marks_vs vertex
                DEFINES ICO_VU_MERGE=1)
+# the same two forms for the lit meshes (normal_l, codes 32 to 38: the
+# variant in the native draw's vu_rec.w), and their merge builds
+ico_add_shader(vu_native_lit_vs vu_native_lit.hlsl vu_native_lit_vs vertex)
+ico_add_shader(vu_native_lit_merge_vs vu_native_lit.hlsl vu_native_lit_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+ico_add_shader(vu_native_lit_marks_vs vu_native_lit.hlsl vu_native_lit_marks_vs vertex)
+ico_add_shader(vu_native_lit_marks_merge_vs vu_native_lit.hlsl vu_native_lit_marks_vs vertex
+               DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

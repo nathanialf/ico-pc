@@ -2652,8 +2652,8 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 
 ### The native draw
 
-The native draw is the way a prelit mesh command can be drawn the way a native port draws world
-geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
+The native draw is the way a prelit or lit mesh command can be drawn the way a native port draws
+world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
 own clipping and interpolation, and no per-triangle work anywhere. It is behind the tests' env
 word `ICO_RD_NATIVE_DRAW=1` (no device draws through it yet), and unlike every other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
@@ -2679,7 +2679,23 @@ view volume and the target. Its outputs are the no-planes pixel shaders' input (
 and `_dstatt` twins) in place of `vu_ps` and `vu_texa_ps`; the discard-free twins' and the fast
 build's bits are taken off the key (both read the planes). Everything else of the draw is the
 reference's: the planned passes, blend and tests, `DrawCB`, textures, the pass and the place in the
-list. Consecutive native draws of one state are joined in the draw merge's run through its
+list.
+
+**The lit meshes** (normal_l: `RD_PROG_LIT` codes 32 and 36, `RD_PROG_LIT_SPEC` code 34,
+`RD_PROG_REFLECT` code 38) take the same draw through `port/shaders/vu_native_lit.hlsl`
+`vu_native_lit_vs` (`RD_VS_VU_NATIVE_LIT`) and its marks form `vu_native_lit_marks_vs`: the lit
+program's own vertex statements (`vu_lit.hlsl` `vu_lit_vertex`: the two light matrices of VU memory
+28..35 and the ambient column, the colour clamp, the specular pass's fourth power, the reflection's
+ST), the variant in the native draw's `vu_rec.w` (0 normal_l, 1 its specular pass, 2 the
+reflection: the VuCB word the triangle stage reads, unread in a native draw), the clip mode the
+reference's (`vu_lit_mode`: codes 34 and 38 the region test, so they need the region proof as code
+32). Their shared lists are made under the path as the prelit meshes'. Every native key carries the
+prelit program (the native pipeline reads its vertex shader, not the program), so the start-up
+set holds one set of keys a native vertex shader. The lighting is the same statements on the same
+words, so a lit vertex's colour is the reference's bit for bit; only its interpolation differs, as
+the prelit colour's.
+
+Consecutive native draws of one state are joined in the draw merge's run through its
 merge build (`vu_native_prelit_merge_vs`: each draw's `VuCB` through the run's table, as the
 programs' merge builds read theirs).
 
@@ -2766,7 +2782,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
