@@ -1,4 +1,4 @@
-# rd_native.cmake: the native draw of the prelit meshes (rd_native.c,
+# rd_native.cmake: the native draw of the world meshes (rd_native.c,
 # rd_native.h: a prelit mesh command's draws from the mesh's own stream and
 # list through vu_native_prelit_vs and the pixel shaders' no-planes builds,
 # behind the tests' ICO_RD_NATIVE_DRAW; docs/port/PIPELINES.md, "The native

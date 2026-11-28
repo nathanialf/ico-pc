@@ -1,4 +1,6 @@
-/* rd_native.h: the native draw of the prelit and lit meshes
+/* rd_native.h: the native draw of the world meshes (prelit, lit, skinned,
+ * grids; the skinned and grid kinds through vu_native_skin.hlsl and
+ * vu_native_grid.hlsl as the lit ones below)
  * (docs/port/PIPELINES.md, "The native draw"), behind the tests' env word
  * ICO_RD_NATIVE_DRAW.  The lit meshes (normal_l, codes 32 to 38) take the
  * same draw through vu_native_lit_vs and its marks form
@@ -79,8 +81,9 @@
  * interpolates both and makes the clip planes' new corners: the depth of
  * every pixel the reference draws is the reference's, so the native draw
  * orders against every other draw of the frame (effects, sprites, shadows,
- * the fog's depth read, a coplanar pass) as the reference does.  Where every triangle is exact (clip mode none,
- * a proved region test) each corner takes its GS position itself
+ * the fog's depth read, a coplanar pass) as the reference does.  Where
+ * every triangle is exact (clip mode none, a proved region test) each
+ * corner takes its GS position itself
  * (vu_native_common.hlsli vu_native_position), a saturated Z near the eye
  * and a Z past 0 included, as the reference in every state.
  *

@@ -258,7 +258,7 @@ enum {
        the verdicts with it, those without it (second), the trials run
        (third) */
     ICO_ATT_AB_ONEPASS,
-    /* rd_native.c: the native draw of the prelit meshes (their own streams,
+    /* rd_native.c: the native draw of the world meshes (their own streams,
        one small vertex shader, the GPU's clipping and interpolation, held to
        its gate by its start-up check); count the draws drawn natively,
        second count the prelit draws kept on the reference path */

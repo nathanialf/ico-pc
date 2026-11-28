@@ -97,7 +97,7 @@ static const AttRow k_rows[ICO_ATT_COUNT] = {
                               "verdicts with them so far", "without them"},
     [ICO_ATT_AB_ONEPASS] = {"the one-pass blend timed in play", "verdicts with it so far",
                             "without it"},
-    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the prelit meshes", "draws",
+    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the world meshes", "draws",
                              "kept on the reference path"},
 };
 

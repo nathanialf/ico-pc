@@ -2652,10 +2652,12 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 
 ### The native draw
 
-The native draw is the way a prelit or lit mesh command can be drawn the way a native port draws
+The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
-own clipping and interpolation, and no per-triangle work anywhere. It is behind the tests' env
-word `ICO_RD_NATIVE_DRAW=1` (no device draws through it yet), and unlike every other path here it
+own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
+grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1` and where a device-table row
+sets `NATIVE_DRAW` (none in a release: off on every device until the owner rules), and unlike every
+other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
 **What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,

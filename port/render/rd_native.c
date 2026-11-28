@@ -1,4 +1,4 @@
-/* rd_native.c: the native draw of the prelit meshes: the env word, a
+/* rd_native.c: the native draw of the world meshes: the env word, a
  * command's verdict, the region proof, the pixel shaders' no-planes builds,
  * the counts and their line (rd_native.h says what and why; the draw itself
  * is rd_replay_vu.c vuDraw's, the shader port/shaders/vu_native.hlsl). */
@@ -58,6 +58,10 @@ static struct {
     int self, lost;
 } s_nd = {.mode = -1};
 
+/* Read once a run.  The first read must come after the device exists (the
+ * device table's row is read through the live limits; before them
+ * rd__device_value sees a bare identity and would cache off for the run):
+ * today it is rd__gpu_init's shader loop, after the device (review L6). */
 int rd_native_draw_mode(void)
 {
     if (s_nd.mode < 0) {
@@ -94,17 +98,17 @@ int rd_native_draw_mode(void)
             s_nd.maxSet = true;
         }
         if (s_nd.mode != RD_NATIVE_DRAW_OFF) {
-            rd__log("native draw: %s (%s): every prelit and lit mesh draw (normal_c, normal_l) "
-                    "of codes 34 and 36, and of the region test's codes proved inside the "
-                    "region window, %s",
+            rd__log("native draw: %s (%s): every prelit, lit, skinned and grid draw (normal_c, "
+                    "normal_l, cluster, mesh) of codes 34 and 36, and of the region test's codes "
+                    "proved inside the region window, %s",
                     s_nd.mode == RD_NATIVE_DRAW_COUNT ? "counted"
                     : s_nd.held                       ? "on, held until its start-up check passes"
                                                       : "on",
                     e != NULL ? e : "the device table's NATIVE_DRAW row",
                     s_nd.mode == RD_NATIVE_DRAW_ON
                         ? "drawn from the mesh's own stream through vu_native_prelit_vs, "
-                          "vu_native_lit_vs and their marks forms and the pixel shaders' no-planes "
-                          "builds"
+                          "vu_native_lit_vs, their marks forms, vu_native_skin_vs and "
+                          "vu_native_grid_vs and the pixel shaders' no-planes builds"
                         : "counted, drawn through the reference path");
         }
         (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost, NULL);
@@ -439,10 +443,8 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
        between B0 (p, 1) and B1 (p, 1), each in its slot's box through its
        bone, so the boxes' corners through their bones, then mem 4..7,
        bound every vertex's clip position (linear in the point) */
-    double (*h)[4] = malloc((size_t)used * 8u * sizeof(*h));
-    if (h == NULL) {
-        return false;
-    }
+    /* the corners (the render thread's alone: no allocation a command) */
+    static double h[RD_VIS_SLOTS * 8u][4];
     uint32_t n = 0;
     for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
         if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
@@ -466,9 +468,7 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
             n++;
         }
     }
-    const bool ok = regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
-    free(h);
-    return ok;
+    return regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
 }
 
 /* ------------------------------------------------------ a command's verdict */

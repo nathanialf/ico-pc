@@ -23,6 +23,10 @@
 #     the vertex shader's SPIR-V words against the reference's, the draws it
 #     kept on the reference path by why, and the render thread's time in its
 #     decisions a replay.
+# The reference side (=count) builds the shared lists the native path would
+# take (codes 32 and 36, the lit meshes) where they save nothing; the record
+# path keeps its own list for those (rd__vu_share_draw's RD_VU_SHARE_CLIP),
+# so its picture is the shipped off path's (review L9).
 # When a fixture fails the gate, the first native draw that makes it fail is
 # found by bisection over ICO_RD_NATIVE_DRAW_MAX (the first N such draws
 # native, the rest the reference) and its place printed (the tool's "native
