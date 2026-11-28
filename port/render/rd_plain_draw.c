@@ -1369,6 +1369,7 @@ typedef struct CostIn {
     uint8_t *marks;
     uint32_t *values;
     RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+    bool hasBones;
     RdPlainCmd c;
 } CostIn;
 
@@ -1411,7 +1412,6 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         memset(ci, 0, sizeof(*ci));
         n++;
         RdPlainCmd *c = &ci->c;
-        c->key = ci;
         c->count = head[1];
         c->first = head[2];
         c->streamQw = head[3];
@@ -1442,18 +1442,27 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
             ci->vars[i] = (RdPlainVarSpec){v[0], v[1], v[2]};
             ringBytes += ((uint64_t)v[1] * 9u + 16u) * 16u + (uint64_t)v[1] * 4u + 64u;
         }
-        c->cb = &ci->cb;
-        c->fr = &ci->fr;
-        c->bones = hasBones ? (const uint32_t (*)[4])ci->bones : NULL;
-        c->stream = (const uint32_t (*)[4])ci->stream;
-        c->marks = c->markBytes ? ci->marks : NULL;
-        c->values = ci->values;
-        c->vars = ci->vars;
+        ci->hasBones = hasBones;
         out->vertices += c->count;
         out->triangles += c->count - 2u;
         out->commands++;
     }
     fclose(f);
+    /* the inputs' pointers once every command is read (the array moved as
+       it grew) */
+    for (uint32_t i = 0; ok && i < n; i++) {
+        CostIn *ci = &ins[i];
+        RdPlainCmd *c = &ci->c;
+        c->key = ci;
+        c->cb = &ci->cb;
+        c->fr = &ci->fr;
+        c->bones = ci->hasBones ? (const uint32_t (*)[4])ci->bones : NULL;
+        c->stream = (const uint32_t (*)[4])ci->stream;
+        c->marks = c->markBytes ? ci->marks : NULL;
+        c->values = ci->values;
+        c->vars = ci->vars;
+    }
+    fprintf(stderr, "rd_plain_cost: %s: %u commands read%s\n", path, n, ok ? "" : " (refused)");
     PlainCmd *cmds = ok ? calloc(n ? n : 1u, sizeof(*cmds)) : NULL;
     uint8_t *ring = ok ? malloc((size_t)ringBytes + 64u) : NULL;
     if (!ok || ring == NULL || cmds == NULL) {
@@ -1470,6 +1479,9 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         for (uint32_t r = 0; r < repeats && ok; r++) {
             /* the render thread's part before the workers: the commands
                added, their draws reserved, the list block */
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: adding the commands\n");
+            }
             const double a0 = ico_thread_now_ms();
             cr.used = 0;
             uint32_t listCap = 0;
@@ -1479,11 +1491,22 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
                 }
             }
             const uint64_t listOff = costAlloc(&cr, (uint64_t)listCap * 4u);
+            if (listOff == ~0ull) {
+                snprintf(why, cap, "%s: the test's ring too small", path);
+                ok = false;
+                break;
+            }
             const double a1 = ico_thread_now_ms();
             addMs += a1 - a0;
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: phase A (vertices, flags, verdicts)\n");
+            }
             s_stageMs = stage;
             for (uint32_t i = 0; i < n; i++) {
                 prepCmd(&cmds[i], &sc);
+            }
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: placing the lists, phase B (records, lists)\n");
             }
             const double p0 = ico_thread_now_ms();
             assignLists(cmds, n, listOff, listCap);
@@ -1493,6 +1516,9 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
                 writeCmd(&cmds[i], &sc, ring);
             }
             s_stageMs = NULL;
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: finding the draws\n");
+            }
             /* the render thread's look-ups: every draw found by its command
                and its range and flags, in the draws' order */
             const double f0 = ico_thread_now_ms();
