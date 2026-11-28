@@ -2591,11 +2591,13 @@ corner's value is its rank's place, with no corner evaluated and no table. The f
 them; a draw finds its build by its range and flags (`rd__plain_draw_find`), and one no worker
 built (other flags: a destination-read pass's `VU_F_NO_BESIDE`) is built on the render thread,
 counted. A command is handed to the workers only when its draws can take the plain path, decided
-at the replay's start after the index compaction's plan (`vuPlainStart`): one whose draws read the
-compaction's lists, one in the loss bisect's window, every one while the start-up set's pipelines
-are being gathered, and past the tests' `ICO_RD_PLAIN_DRAW_MAX` is not evaluated, and counted by
-its reason; a draw the plain path does not take is counted by its reason too (the compaction's
-list, the window, the skin check, the programs' own vertex shaders, no CPU list, a fused scissor
+at the replay's start after the index compaction's plan (`vuPlainStart`): every one in a start-up
+self-test's replays (the VU pre-pass's own and each attempt's: each tests its attempt against the
+record path, and the plain path's corners are not the record's on every device), one whose draws
+read the compaction's lists, every one while the start-up set's pipelines are being gathered, one
+in the loss bisect's window, and past the tests' `ICO_RD_PLAIN_DRAW_MAX` is not evaluated, and
+counted by its reason; a draw the plain path does not take is counted by its reason too (a
+self-test's replay, the compaction's list, the gathering, the window, the skin check, the programs' own vertex shaders, no CPU list, a fused scissor
 pair, a pipeline not had, its command not evaluated, its build failed), and a command evaluated
 none of whose draws took the plain path is counted with its vertices at the next replay's start.
 The workers are

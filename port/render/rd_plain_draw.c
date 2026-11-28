@@ -173,7 +173,8 @@ const char *rd__plain_refusal_name(int reason)
                                                  "a fused scissor pair",
                                                  "a pipeline of plain_corner_vs not had",
                                                  "its command not evaluated",
-                                                 "its build failed"};
+                                                 "its build failed",
+                                                 "a start-up self-test's replay"};
     return reason >= 0 && reason < RD_PLAIN_NO_N ? n[reason] : "?";
 }
 
