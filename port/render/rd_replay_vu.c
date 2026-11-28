@@ -1554,39 +1554,41 @@ static bool vuPlainHeld(void)
     return rd__vu_prepass_selftest_running() || rd__attempt_selftest_name() != NULL;
 }
 
-/* the native draw (rd_native.h) of the command doVuDraw draws: on a prelit
-   mesh command's draws (on: why -1 or RD_NATIVE_NO_*; off for every other
-   command, not counted), the command's verdict, its list (the mesh's shared
-   list or its list, as the device copy holds them) and the invocations the
-   shared list's values save; the mesh's name for the bisect's line */
+/* the native draw (rd_native.h) of the command doVuDraw draws: on for a
+   prelit mesh command's draws (off for every other command, not counted),
+   its form (form -1 the vertex form, else the triangle form and why), its
+   list (the vertex form: the mesh's shared list or its list; the triangle
+   form: the reference's own list, kick * 4 + corner), the invocations the
+   shared list's values save, the mesh's name for the bisect's line */
 static struct {
     bool on;
-    int why;
+    int form;
     VuIdx ix;
     uint32_t saved;
     const char *mesh;
 } s_nativeArm;
 
 /* a draw of the armed command through the native path: each planned pass's
-   key with vu_native_prelit_vs and its pixel shader's no-planes build (the
-   discard-free twin's and the fast build's bits off: they read the planes)
-   and its pipeline, into keys and pipes; false (counted by why, nothing
-   changed) where the path keeps the reference, and under =count, which
-   counts the draws it would take with the reference's own invocations
-   (refInv) */
+   key with the form's vertex shader and its pixel shader's no-planes build
+   (the discard-free twin's and the fast build's bits off: they read the
+   planes) and its pipeline, into keys and pipes; false (counted by why,
+   nothing changed) where the path keeps the reference, and under =count,
+   which counts the draws it would take with the reference's own
+   invocations (refInv).  The pipeline lookups are timed apart from the
+   decisions (a first use makes the pipeline) */
 static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pipes,
                          uint32_t drawFlags, uint32_t count, uint32_t refInv)
 {
     const double t0 = rd__now_ms();
-    int why = s_nativeArm.why;
-    if (why < 0) {
-        why = vuPlainHeld()                      ? RD_NATIVE_NO_SELFTEST
+    double pipeMs = 0.0;
+    const int form = s_nativeArm.form;
+    int why = vuPlainHeld()                      ? RD_NATIVE_NO_SELFTEST
               : rd__pipeline_gathering()         ? RD_NATIVE_NO_GATHER
               : g_rdWin.first                    ? RD_NATIVE_NO_WINDOW
               : g_rdSkinArm || g_rdSkinTwin      ? RD_NATIVE_NO_SKIN
               : (drawFlags & ICO_VU_FUSED) != 0u ? RD_NATIVE_NO_FUSED
+              : (drawFlags & ICO_VU_PROBE) != 0u ? RD_NATIVE_NO_PROBE
                                                  : -1;
-    }
     RdPipeKeyInt nk[8];
     RhiPipeline npp[8];
     const bool on = rd_native_draw_mode() == RD_NATIVE_DRAW_ON;
@@ -1597,18 +1599,24 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
             why = RD_NATIVE_NO_PASS;
             break;
         }
-        nk[i].vs = RD_VS_VU_NATIVE;
+        nk[i].vs = form < 0 ? RD_VS_VU_NATIVE : RD_VS_VU_NATIVE_TRI;
         nk[i].fs = fs;
         nk[i].gs.nodual = (uint8_t)(nk[i].gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
-        npp[i] = on ? rd__get_pipeline(&nk[i]) : (RhiPipeline){0};
-        if (on && !npp[i].id) {
-            why = RD_NATIVE_NO_PIPE;
+        if (on) {
+            const double p0 = rd__now_ms();
+            npp[i] = rd__get_pipeline(&nk[i]);
+            pipeMs += rd__now_ms() - p0;
+            if (!npp[i].id) {
+                why = RD_NATIVE_NO_PIPE;
+            }
         }
     }
+    rd__native_pipe_ms(pipeMs);
     const uint32_t tris = count / 3u;
+    const uint32_t inv = form < 0 && count > s_nativeArm.saved ? count - s_nativeArm.saved : count;
     if (why < 0 && !on) {
-        rd__native_counted(tris, count, refInv);
-        rd__native_cpu(rd__now_ms() - t0);
+        rd__native_counted(form, tris, count, refInv);
+        rd__native_cpu(rd__now_ms() - t0 - pipeMs);
         return false;
     }
     if (why < 0 && !rd__native_take(r->passSerial, rd__replay_list(), s_nativeArm.mesh, tris)) {
@@ -1617,16 +1625,15 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
         rd__native_refuse(why);
     }
     if (why >= 0) {
-        rd__native_cpu(rd__now_ms() - t0);
+        rd__native_cpu(rd__now_ms() - t0 - pipeMs);
         return false;
     }
     for (int i = 0; i < np; i++) {
         keys[i] = nk[i];
         pipes[i] = npp[i];
     }
-    const uint32_t inv = count > s_nativeArm.saved ? count - s_nativeArm.saved : count;
-    rd__native_drawn(tris, count, inv, (uint32_t)np, (uint32_t)sizeof(IcoVuCB));
-    rd__native_cpu(rd__now_ms() - t0);
+    rd__native_drawn(form, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
+    rd__native_cpu(rd__now_ms() - t0 - pipeMs);
     return true;
 }
 
@@ -5149,18 +5156,21 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             const double t0 = rd__now_ms();
             bool shared = false;
             uint32_t nSaved = 0;
-            s_nativeArm.why = rd__native_command(c->u[0], m, (const float (*)[4])vcb.mem,
-                                                 vcb.draw[2], p.clip, c->b[5], p.firstBatch, last,
-                                                 b0->firstIndex, end, &shared, &nSaved);
+            s_nativeArm.form = rd__native_command(c->u[0], m, (const float (*)[4])vcb.mem,
+                                                  vcb.draw[2], p.clip, c->b[5], p.firstBatch, last,
+                                                  b0->firstIndex, end, &shared, &nSaved);
+            /* the vertex form on its list (the shared one where it has
+               one), the triangle form on the reference's */
+            const bool sh = shared && s_nativeArm.form < 0;
             s_nativeArm.ix = (VuIdx){indexBuf,
-                                     indexOff + (shared ? (uint64_t)m->indexCount * 4u : 0u),
-                                     shared ? m->indexShared : m->index,
+                                     indexOff + (sh ? (uint64_t)m->indexCount * 4u : 0u),
+                                     sh ? m->indexShared : m->index,
                                      0,
                                      0,
                                      NULL,
                                      NULL,
                                      0};
-            s_nativeArm.saved = nSaved;
+            s_nativeArm.saved = s_nativeArm.form < 0 ? nSaved : 0u;
             s_nativeArm.mesh = m->name;
             s_nativeArm.on = true;
             rd__native_cpu(rd__now_ms() - t0);
@@ -5188,9 +5198,15 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         return;
     }
-    /* code 36: kept on the reference path (rd_native.h), each draw counted */
-    s_nativeArm.on = nativeAsks;
-    s_nativeArm.why = RD_NATIVE_NO_SCISSOR;
+    /* code 36: the triangle form (rd_native.h) for its cut and kick draws,
+       each under its own state and flags, on the reference's list */
+    if (nativeAsks) {
+        s_nativeArm.form = RD_NATIVE_TRI_SCISSOR;
+        s_nativeArm.ix = mix;
+        s_nativeArm.saved = 0;
+        s_nativeArm.mesh = m->name;
+        s_nativeArm.on = true;
+    }
     IcoVuCB cut = vcb, kick = vcb;
     cut.draw[2] |= ICO_VU_CUT_ONLY;
     kick.draw[2] |= ICO_VU_KICK_ONLY;

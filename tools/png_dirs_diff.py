@@ -25,7 +25,7 @@ difference (R, G, B and A, an RGB image's A 255); a pixel beyond LEVELS is
 wide.  An image holds when its wide pixels are at most WIDE_PPM parts a
 million of its pixels, no 2 x 2 block of pixels is wide (no wide run is
 more than one pixel across either way), and its differing pixels are at
-most ANY_PPM a million.  One line an image that differs ("NAME: gate holds:
+most ANY_PPM a million.  One line an image ("NAME: gate holds:
 P of M pixels differ (S ppm), the largest channel difference D, W wide (X
 ppm), no 2 x 2 wide block" or "NAME: gate fails (REASONS): ..." with the
 first wide pixel's place and both values), then "png_dirs_diff: gate L
@@ -167,6 +167,8 @@ def gate_main(levels, wide_ppm, any_ppm, da, db):
         n, total, d, wide, block, first = r
         if n == 0:
             same += 1
+            print("%s: gate holds: 0 of %d pixels differ (0 ppm), the largest channel difference "
+                  "0, 0 wide (0 ppm), no 2 x 2 wide block" % (name, total))
             continue
         pixels += n
         big = max(big, d)

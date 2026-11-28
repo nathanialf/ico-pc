@@ -250,7 +250,7 @@ static const char *const expectedPlainDraw[] = {"plain_corner_vs"};
 
 /* the native draw's vertex shader (vu_native.hlsl; port/render/rd_native.c
    makes it only under the tests' ICO_RD_NATIVE_DRAW=1) */
-static const char *const expectedNativeDraw[] = {"vu_native_prelit_vs"};
+static const char *const expectedNativeDraw[] = {"vu_native_prelit_vs", "vu_native_prelit_tri_vs"};
 
 /* the anti-aliasing's (rd_present.c, rd_replay.c's MSAA epoch) */
 static const char *const expectedAa[] = {"aa_reduce_ps", "depth_resolve_ps", "depth_upsample_ps",

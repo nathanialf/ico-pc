@@ -314,6 +314,8 @@ ico_add_shader(plain_corner_vs plain_corner.hlsl plain_corner_vs vertex DEFINES 
 # pixel shaders' no-planes builds; made only under the tests'
 # ICO_RD_NATIVE_DRAW=1
 ico_add_shader(vu_native_prelit_vs vu_native.hlsl vu_native_prelit_vs vertex)
+# its triangle form: the program's own rules without the attribute planes
+ico_add_shader(vu_native_prelit_tri_vs vu_native.hlsl vu_native_prelit_tri_vs vertex)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

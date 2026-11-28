@@ -2679,24 +2679,29 @@ the fast build's bits are taken off the key (both read the planes). Everything e
 is the reference's: the planned passes, blend and tests, `DrawCB`, textures, the pass and the
 place in the list. It is drawn alone, not in the merge's run.
 
-**Which draws** (`port/render/rd_native.c` `rd__native_command`, once a command in
-`rd_replay_vu.c` `doVuDraw`): a static prelit mesh command (not the interpolation's scratch copy,
-not a probe) of code 34, or of code 32 when the CPU proved every vertex of the mesh inside the
-region window under the command's matrix (`rd__native_region_proof`: the culler's box of the
-stream, its eight corners through the matrix in double, each bound held clear by the float
-tolerance of the shader's `h` and a quarter GS pixel for the divide's rounding); without a chain
-clip plane; with no kick of the range carrying the hide or the later mark (the shared list's
-verdict per batch; a mesh with marks and no shared list is kept). Under those conditions every
-triangle is the region rule's exact one, so the drops, the cut, the cards, the side bands and the
-tick cameras' rescue cannot apply, and nothing the reference decides per triangle is left out.
-Code 36 is kept (the cut and kick split), and so is a draw in a self-test's replay, the
-pipelines' gathering, the loss bisect's window, the skin check, a fused pair, a pass whose pixel
-shader or destination read has no no-planes build, or one whose pipeline was not made; each is
-counted by why. Under the env word a code 32 mesh gets its shared list too (`rd_vu_share.c`
-`rd__vu_share_candidate`; the record path keeps the list for its draws).
+**Two forms** (`port/render/rd_native.c` `rd__native_command`, once a command in
+`rd_replay_vu.c` `doVuDraw`). The vertex form above takes a static prelit mesh command of code 34,
+or of code 32 when the CPU proved every vertex of the mesh inside the region window under the
+command's matrix (`rd__native_region_proof`: the culler's kept box of the stream, its eight
+corners through the matrix in double, each bound held clear by the float tolerance of the
+shader's `h` and a quarter GS pixel for the divide's rounding), without a chain clip plane and
+with no kick of the range carrying the hide or the later mark (the shared list's verdict per
+batch). Under those conditions every triangle is the region rule's exact one, so nothing the
+reference decides per triangle applies. Every other prelit mesh draw takes the triangle form
+(`vu_native_prelit_tri_vs`, `RD_VS_VU_NATIVE_TRI`): the program's own entry's per-triangle
+statements (`vu_prelit_vs` and `vu_mesh_out` in their order: the region rule with its cards,
+side bands, camera rule and tick cameras; code 36's cut and reject under the draw's own cut or
+kick flag; the chain plane's distance and cull; the hide and later marks) on the stream, without
+the attribute planes, three invocations a triangle on the reference's own list. Code 36 keeps its
+two draws a batch, the cut draw under the fans' state and the kick draw under its own. A draw
+keeps the reference in a self-test's replay, the pipelines' gathering, the loss bisect's window,
+the skin check, a fused pair's kick (its unblended mark is the merge builds'), a probe, a pass
+whose pixel shader or destination read has no no-planes build, or one whose pipeline was not
+made; each is counted by why. Under the env word a code 32 mesh gets its shared list too
+(`rd_vu_share.c` `rd__vu_share_candidate`; the record path keeps the list for its draws).
 
 **Depth.** The corners' positions are the same statements on the same inputs as the reference's
-exact triangles, all `precise`, so their depth bits are the same: the native draw orders against
+(the exact triangles' in the vertex form, every corner's in the triangle form), all `precise`, so their depth bits are the same: the native draw orders against
 every other draw of the frame (the effects, the sprites, the shadow volumes, the fog's depth
 read, a coplanar pass of another program) exactly as the reference does, and its coverage is the
 reference's (no edge moves).
@@ -2709,8 +2714,10 @@ reference can flip. Nothing else differs.
 **The counts.** The replay tool's `--stats` line (`native draw: on: ...` or `native draw:
 counted: ...`): the draws, triangles, index values and vertex invocations at most, the varying
 bytes a vertex, the uniform bytes a picture and the stream and index bytes (none), the shared
-lists made for it, the vertex shader's SPIR-V words against `vu_main_vs`'s, `vu_merge_main_vs`'s
-and `vu_prelit_vs`'s, the draws kept by why, and the render thread's time in its decisions.
+lists made for it, the two vertex shaders' SPIR-V words against `vu_main_vs`'s,
+`vu_merge_main_vs`'s and `vu_prelit_vs`'s, each form's draws (the triangle form's by why), the
+draws kept by why, the render thread's time in its decisions a replay and a draw, and apart from
+it the time in its pipeline lookups (a first use makes the pipeline).
 
 #### The native draw's gate
 
@@ -2721,10 +2728,10 @@ difference (R, G, B, A); a pixel beyond the level bound is wide.
 
 | bound | value | why |
 | --- | --- | --- |
-| levels a pixel inside a triangle may differ by | 2 | an interpolated colour or texel a level apart passes the texture function's modulate (a product shifted by 7) and the blend, two roundings |
-| wide pixels | at most 1000 a million of the picture | an alpha test flipped on its edge, a texel picked across a filter edge: single pixels |
+| levels a pixel may differ by | 2 | measured 1 (the vertex form on the five Mali-G52 frames); a level of margin for the texture function's modulate and the blend |
+| wide pixels | at most 10 a million of the picture | measured none; a few single pixels where an alpha test flips on its edge |
 | wide block | none 2 x 2 | a wide run is at most one pixel across either way: no missing, added or moved piece, no seam wider than a pixel |
-| pixels differing at all | at most 20000 a million | the interpolation's ulps reach a level on a few pixels of a surface, not on whole surfaces |
+| pixels differing at all | at most 500 a million | measured at most 2 pixels of an image (9 a million), about 50 times that |
 
 The coverage needs no allowance of its own: the corners are where the reference puts them, so an
 edge that moved would show as a run of wide pixels and fail. A difference the gate passes and the

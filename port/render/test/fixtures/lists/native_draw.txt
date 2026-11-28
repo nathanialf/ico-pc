@@ -1,17 +1,16 @@
 # rd_native_ab (port/render/test/rd_native_ab.cmake): the native draw against
 # the reference path, every target held to the gate (rd_native.h
 # RD_NATIVE_GATE_*); native_draws the draws drawn from the meshes' own streams
-# (rd_fixture_helpers.cmake).  Issue 179's Mali-G52 frames, which hold the
-# prelit meshes the native path takes, then the plain path's drop-sheet
-# frames, whose prelit sheets have every triangle with a corner outside the
-# region (the proof fails there: the gate holds over the draws the native
-# path keeps); a word after the name that is an aspect replays the frame at
-# it (a dump drawn at one aspect shows only that one)
+# (rd_fixture_helpers.cmake).  Issue 179's Mali-G52 frames, then the plain
+# path's drop-sheet frames, whose prelit sheets have every triangle with a
+# corner outside the region (the triangle form's region rule there); a word
+# after the name that is an aspect replays the frame at it (a dump drawn at
+# one aspect shows only that one)
 fx-mali-frame native_draws>=1
 fx-mali-slow541 native_draws>=1
 fx-mali-17008 native_draws>=1
 fx-mali-loss native_draws>=1
 fx-mali-loss-before native_draws>=1
-fx-drops-mali native_draws>=0
-fx-drops-maingate 48:9 native_draws>=0
-fx-cards-189 16:10 native_draws>=0
+fx-drops-mali native_draws>=1
+fx-drops-maingate 48:9 native_draws>=1
+fx-cards-189 16:10 native_draws>=1

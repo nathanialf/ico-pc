@@ -1464,6 +1464,9 @@ typedef enum RdVsId {
      * its own stream, the GPU's interpolation (rd_native.h): made only under
      * the tests' ICO_RD_NATIVE_DRAW=1 */
     RD_VS_VU_NATIVE,
+    /* vu_native_prelit_tri_vs: its triangle form (the program's own entry's
+     * rules without the attribute planes) */
+    RD_VS_VU_NATIVE_TRI,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1513,7 +1516,7 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
     return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN ||
-           vs == RD_VS_VU_NATIVE;
+           vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_TRI;
 }
 
 typedef enum RdFsId {
