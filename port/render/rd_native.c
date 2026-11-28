@@ -748,24 +748,33 @@ static bool passEqual(const RdDrawPass *a, const RdDrawPass *b)
 int rd__native_fuse_passes(const RdDrawPass *cut, int nc, const RdDrawPass *kick, int nk,
                            bool dateSt, uint8_t blendFix)
 {
+    /* without dual-source blending each blended pass is its colour pass
+       (ICO_DF_NODUAL_FACTOR) and, its mask with A, the alpha pass after it
+       (rd__expand_no_dual): each such pair joined into the pass as planned
+       before the split (rd_replay_vu.c vuNoDualJoin's rule, pair by pair:
+       an alpha pass whose Z test is not its colour pass's keeps the pair
+       apart), so the kick's passes compare one to one.  The kicked pixel then
+       rides both passes of its pair: the colour pass at factor 1.0 (its c0.a
+       1, vu_common.hlsli vu_dual_out_f's unblended arm under ICO_NO_DUAL:
+       (Cs - Cd) x 1 + Cd = Cs), the alpha pass writing its As (with FBA's
+       MSB) as the kick's own one pass does */
     RdDrawPass joined[8];
     int nj = 0;
-    if (nc >= 1 && nc <= 2 && (cut[0].flags & ICO_DF_NODUAL_FACTOR) &&
-        (nc == 1 || (rd__no_dual_second(cut, 1) && cut[1].key.gs.ztst == cut[0].key.gs.ztst))) {
-        /* rd_replay_vu.c vuNoDualJoin: the colour and alpha passes as one */
-        joined[0] = cut[0];
-        joined[0].flags &= ~(uint32_t)ICO_DF_NODUAL_FACTOR;
-        if (nc == 2) {
-            joined[0].key.gs.colorMask |= cut[1].key.gs.colorMask;
-        }
-        nj = 1;
-    } else {
-        for (int i = 0; i < nc && i < 8; i++) {
-            if (cut[i].flags & ICO_DF_NODUAL_FACTOR) {
-                return RD_VU_FUSE_PASSES; /* a split cut of more than one pass */
-            }
+    for (int i = 0; i < nc && nj < 8; i++) {
+        if (!(cut[i].flags & ICO_DF_NODUAL_FACTOR)) {
             joined[nj++] = cut[i];
+            continue;
         }
+        joined[nj] = cut[i];
+        joined[nj].flags &= ~(uint32_t)ICO_DF_NODUAL_FACTOR;
+        if (i + 1 < nc && rd__no_dual_second(cut, i + 1)) {
+            if (cut[i + 1].key.gs.ztst != cut[i].key.gs.ztst) {
+                return RD_VU_FUSE_PASSES;
+            }
+            joined[nj].key.gs.colorMask |= cut[i + 1].key.gs.colorMask;
+            i++;
+        }
+        nj++;
     }
     if (nj != nk || nj < 1) {
         return RD_VU_FUSE_PASSES;

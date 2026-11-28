@@ -9,6 +9,8 @@
 #           cases), X at least two or U at least one (the cut case's cut and kick draws, or
 #           the one fused draw), and the
 #           frame's native draws after it;
+#   nodual  =1 with ICO_VK_FAKE_NO_DUAL=1 (the Mali-G52's blend, no
+#           dual-source blending): the same check passes, at least its cases;
 #   held    ICO_RD_NATIVE_DRAW=held (as a release candidate's default): the
 #           same line, and the frame drawn natively after the check (the
 #           path held until it passed: "native draw: on: N draws", N >= 1);
@@ -102,6 +104,27 @@ if(all MATCHES "native draw: ([0-9]+) keys in the start-up set from its ([0-9]+)
   endif()
 else()
   message(STATUS "rd_native_selftest: forced: this run made no start-up set (no native keys line)")
+endif()
+
+# the check in the Mali-G52's own blend mode (ICO_VK_FAKE_NO_DUAL=1: no
+# dual-source blending, the reporter's phone): it runs on the device in that
+# mode, so it must pass in it, its cut and order cases taken
+native_run(nodual "ICO_RD_NATIVE_DRAW=1;ICO_VK_FAKE_NO_DUAL=1")
+if(NOT all MATCHES "${onRe}")
+  string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: nodual: the check did not pass without dual-source blending: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "no dualSrcBlend \\(ICO_VK_FAKE_NO_DUAL\\)")
+  message(SEND_ERROR "rd_native_selftest: nodual: the run did not take the fake (no \"no dualSrcBlend\" line)")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "native draw: on \\(start-up check: [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: nodual: ${line}")
+  string(REGEX MATCH "${onRe}" nodualLine "${all}")
+  if(CMAKE_MATCH_1 LESS 14)
+    message(SEND_ERROR "rd_native_selftest: nodual: fewer native draws than its 14 cases")
+    math(EXPR failures "${failures} + 1")
+  endif()
 endif()
 
 native_run(held "ICO_RD_NATIVE_DRAW=held")

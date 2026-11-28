@@ -457,7 +457,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   streams through `vu_native_prelit_vs` and the pixel shaders' no-planes builds, codes 34 and 36
   and code 32 proved inside the region window, code 36's batch once) against the reference path's
   (`ICO_RD_NATIVE_DRAW=count`) on the fixtures of `test/fixtures/lists/native_draw.txt` under the
-  Arm fakes, one `--pass-dump --stats` replay each: every target within the native draw's gate
+  Arm fakes, one `--pass-dump --stats` replay each (a line with `nodual` under
+  `ICO_VK_FAKE_NO_DUAL=1` too, both runs of the pair: the Mali-G52's blend without dual-source
+  blending; `dualtoo` also with it: the Mali frames and fx-drops-mali so, fx-mali-17008 both
+  ways): every target within the native draw's gate
   (`RD_NATIVE_GATE_*`, read from the header: the shown targets DISPLAY and SCENE with no wide pixel,
   the work targets with the wide allowance, each class's numbers apart; `tools/png_dirs_diff.py --gate`: a line every image, the pixels
   that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
@@ -492,7 +495,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   after the tick before (`--prev PREV`, Original and `--motion-blur smooth`), the velocity pass
   (`ICO_RD_VELOCITY=1`, as the upscaler turns it on), and fx-mali-17008 under the Enhanced preset at
   2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
-  draw's gate, at least one native draw and no late refusal. No device: SKIP.
+  draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
+  fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
+  and at Enhanced 2x. No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
@@ -505,7 +510,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   one: the later case, a quad's second
   triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
   replay shows the later pair on top and the other the earlier), `=held` (the same line, and the
-  frame drawn natively after the check passed) and `=held` with
+  frame drawn natively after the check passed), `=1` with `ICO_VK_FAKE_NO_DUAL=1` (the check
+  passes without dual-source blending, at least its cases) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
   for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
   `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a

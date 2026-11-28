@@ -15,7 +15,10 @@
 #   vel     the velocity pass on (ICO_RD_VELOCITY=1, as the upscaler turns it
 #           on: rd_velocity.c), after the tick before;
 #   scale   the Enhanced preset at 2x and 3x (--enhanced --resolution Nx) and
-#           Full pixel (--full-pixel) on fx-mali-17008.
+#           Full pixel (--full-pixel) on fx-mali-17008;
+#   nodual  under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1): fx-gate's
+#           in-between picture at 0.5 and its motion blur Original and
+#           Smooth, fx-mali-17008 at 4:3 and at Enhanced 2x.
 # The glow is drawn in every run (fx-adreno's chain of lamps: lists/
 # glow_hold.txt).  For each run both paths' targets (--pass-dump, and
 # PRESENT through --present) within the gate; the native run drew at least
@@ -127,6 +130,19 @@ endforeach()
 native_mode(enhanced-2x fx-mali-17008 - --enhanced --resolution 2x --aspect 21:9)
 native_mode(enhanced-3x fx-mali-17008 - --enhanced --resolution 3x --aspect 21:9)
 native_mode(full-pixel fx-mali-17008 - --full-pixel --aspect 21:9)
+# the same modes under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1: no
+# dual-source blending, each blended pass its colour pass and alpha pass,
+# as the reporter's phone): fx-gate's in-between picture and its motion blur
+# Original and Smooth, fx-mali-17008 at 4:3 (the Original preset at 1x)
+native_mode(nodual-interp-fx-gate-0.5 fx-gate "ICO_VK_FAKE_NO_DUAL=1" --interp 0.5
+            "${dump_fx-gate-prev}")
+native_mode(nodual-blur-original-fx-gate fx-gate "ICO_VK_FAKE_NO_DUAL=1" --prev
+            "${dump_fx-gate-prev}")
+native_mode(nodual-blur-smooth-fx-gate fx-gate "ICO_VK_FAKE_NO_DUAL=1" --prev
+            "${dump_fx-gate-prev}" --motion-blur smooth)
+native_mode(nodual-4x3-fx-mali-17008 fx-mali-17008 "ICO_VK_FAKE_NO_DUAL=1" --aspect 4:3)
+native_mode(nodual-enhanced-2x fx-mali-17008 "ICO_VK_FAKE_NO_DUAL=1" --enhanced --resolution 2x
+            --aspect 21:9)
 
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
