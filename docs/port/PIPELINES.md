@@ -2590,7 +2590,15 @@ later-biased one `rd_plain_corner`'s lanes) and its list, written straight into 
 corner's value is its rank's place, with no corner evaluated and no table. The first plain draw joins
 them; a draw finds its build by its range and flags (`rd__plain_draw_find`), and one no worker
 built (other flags: a destination-read pass's `VU_F_NO_BESIDE`) is built on the render thread,
-counted. The workers are
+counted. A command is handed to the workers only when its draws can take the plain path, decided
+at the replay's start after the index compaction's plan (`vuPlainStart`): one whose draws read the
+compaction's lists, one in the loss bisect's window, every one while the start-up set's pipelines
+are being gathered, and past the tests' `ICO_RD_PLAIN_DRAW_MAX` is not evaluated, and counted by
+its reason; a draw the plain path does not take is counted by its reason too (the compaction's
+list, the window, the skin check, the programs' own vertex shaders, no CPU list, a fused scissor
+pair, a pipeline not had, its command not evaluated, its build failed), and a command evaluated
+none of whose draws took the plain path is counted with its vertices at the next replay's start.
+The workers are
 every hardware thread but the two the game and the render thread hold, 1 to 4, chosen without a
 setting (`rd_plain_workers_for`; on one core the render thread evaluates; the tests' word
 `ICO_RD_PLAIN_WORKERS=N` fixes the count, 0 the render thread). Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
@@ -2605,11 +2613,19 @@ draws and logs the Nth's place. The replay tool's `--stats` prints `plain draw: 
 record's prelit meshes over R replays from the CPU's corners: T triangles submitted of S (L left
 out, every corner culled, their corners not evaluated), V index values (vertex invocations at
 most), C corners written and H shared through the list, Q triangle qwords (B bytes with the lists,
-U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path; the evaluation: E vertices over
-R replays on W workers, X ms wall and Y ms CPU a replay; the render thread Z ms a replay (A waiting
-for the workers); records: ... dense, ... GS of their own, ... clipped, ... culled, ... later; ...
-draws built on the render thread; the render thread's parts a replay: adding the commands ... ms,
-finding the draws ..., waiting ..., its own builds ..., the runs ...` (or `plain draw:
+U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path (by reason:
+...)[ (the first build or pipeline refusal: ...)]; commands not handed to the workers N with M draws
+(by reason: ...); the evaluation: E vertices of C commands over R replays that evaluated on W
+workers, X ms wall (the start to the last worker's end) and Y ms CPU a replay that evaluated;
+commands evaluated none of whose draws took the plain path U (V vertices); records: ... dense, ...
+GS of their own, ... clipped, ... culled, ... later; ... draws built on the render thread; the
+render thread's parts: adding the commands ... ms and waiting for the workers ... a replay that
+evaluated (R), finding the draws ..., its own builds ... and the runs ... a replay that drew (D);
+the threads: worker i: core c at F MHz (seen on ...), ... ms CPU a replay that evaluated, ...
+vertices of ... commands; ...` (each figure a replay by its own count: the replays that evaluated
+or the replays that drew; a worker's core is the one it last ran on, its clock that core's
+`scaling_cur_freq` when the line is made, its time its own thread CPU time where the host gives one,
+else its wall time, said on the line; the render thread's own evaluations last) (or `plain draw:
 counted: ...`). `rd_plain_draw_ab` holds the two paths' pictures equal pixel for pixel.
 
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the

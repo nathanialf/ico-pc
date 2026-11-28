@@ -243,21 +243,45 @@ int rd_plain_corner_record(const RdPlainTriIn *in, uint32_t kick, uint32_t corne
     const bool chainPlane = (rule & ICO_VU_TRI_CHAIN) != 0u && cb->batch[2] != 0u;
     const bool later =
         culled == 0u && (rule & ICO_VU_TRI_CHAIN) != 0u && (t->a[0] & RD_PLAIN_TF_LATER) != 0u;
-    if (culled != 0u || later) {
-        /* vu_out_init, or the later bias (its triangle's): rd_plain_corner's
-           lanes as a raw record */
+    if (culled != 0u) {
+        /* vu_out_init's lanes as a raw record (rd_plain_corner's for a
+           culled triangle) */
         RdPlainOut o;
-        rd_plain_corner(in, kick, corner, v, t, drawZ, merge, &o);
+        rd_plain_out_init(&o);
         memcpy(&w[0], o.pos, 16);
         memcpy(&w[4], o.stq, 12);
-        uint32_t c = 0;
-        for (int i = 0; i < 4; i++) {
-            c |= ((uint32_t)o.col[i] & 255u) << (8 * i);
-        }
-        w[7] = c;
         memcpy(&w[8], o.plane, 8);
         *qw = 3u;
-        return culled != 0u ? RD_PLAIN_REC_CULLED : RD_PLAIN_REC_LATER;
+        return RD_PLAIN_REC_CULLED;
+    }
+    if (later) {
+        /* rd_plain_corner's lanes for a corner of a kept triangle under the
+           later bias, without its flat planes (not in the record) and in
+           its order: the colour, STQ, the position by the code, plane.y the
+           side band, plane.x the chain plane's distance, then pos.z plus
+           the bias times FrameCB z.x times pos.w (vu_fused_out leaves a
+           pass that is not a fused pair as it is) */
+        const RdPlainVtx *lm = &v[corner];
+        uint32_t lat = at;
+        if (mode == ICO_VU_CLIP_NONE) {
+            lat = wraps(lm) ? 3u : 1u;
+        }
+        float pos[4];
+        rd_plain_corner_position(in->fr, lm, mode, lat, drawZ, pos);
+        float plane[2] = {1.0f, beside != 0u ? 1.0f : 0.0f};
+        if (chainPlane) {
+            plane[0] = rd_plain_plane_distance(in, kick - 2u + corner);
+        }
+        const float lb = rd_plain_later_bias(&v[0], &v[1], &v[2]);
+        const float s = lb * in->fr->z[0];
+        const float sw = s * pos[3];
+        pos[2] = pos[2] + sw;
+        memcpy(&w[0], pos, 16);
+        memcpy(&w[4], lm->stq, 12);
+        w[7] = rgbaWord(lm);
+        memcpy(&w[8], plane, 8);
+        *qw = 3u;
+        return RD_PLAIN_REC_LATER;
     }
     if (mode == ICO_VU_CLIP_NONE) {
         at = wraps(me) ? 3u : 1u;
