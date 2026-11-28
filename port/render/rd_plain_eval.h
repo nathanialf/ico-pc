@@ -72,6 +72,14 @@ int32_t rd_plain_ftoi(float x);
 int32_t rd_plain_ftoi4(float x);
 float rd_plain_rcp(float x);
 
+/* vu_vertex_qw: vertex v's first qword in the bound stream (32-bit
+ * wrapping); vu_stream_f / vu_stream_u: qword qw of stream[0 .. streamQw)
+ * (past it: zeros) */
+uint32_t rd_plain_vertex_qw(const IcoVuCB *cb, uint32_t v);
+void rd_plain_stream_u(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t qw,
+                       uint32_t out[4]);
+void rd_plain_stream_f(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t qw, float out[4]);
+
 /* vertex v of a prelit draw (vu_prelit_vertex) in clip mode mode (VuCB
  * draw[2] & ICO_VU_CLIP_MASK): its qwords at vu_vertex_qw(v) of the bound
  * stream (stream[0 .. streamQw), cb->draw[0] its first qword); a qword past

@@ -395,15 +395,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   word the same where `ps2_div(1, w)` is the IEEE quotient, within the bound elsewhere (the two
   counts printed); `rd_plain_prelit_records` from the entry's first vertex in round to nearest,
   the caller's mode put back; the comparison's classes, counts by field, first difference and the
-  gate under `RD_PLAIN_EXACT`.
+  gate under `RD_PLAIN_EXACT`; the triangle's slots A and B (`rd_plain_tri.c`) on hand triangles
+  under a 640 x 448 FrameCB (the flags in each clip mode, the anchor's colour and place, the colour
+  and STQ planes worked out exactly, the photo camera's CLIP, an undecided triangle whose rule bits
+  are not compared, the content and later marks, the card bit, the chain plane's planes and PAST,
+  no planes without the exact viewport, the bound).
 - `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
   evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
   fakes at the reporter's settings (21:9, presented at 1612x720, the record by compute made at
-  start-up), two replays each: every prelit vertex the pre-pass recorded compared word for word.
+  start-up), two replays each: every prelit vertex the pre-pass recorded compared word for word,
+  and every prelit triangle's slots A and B (the undecided ones' rule bits left out).
   Each fixture's line is printed (the differing words by field, the vertices past the bound); the
   gate (`RD_PLAIN_EXACT`) must pass on every fixture. The path ran: each fixture's declared
-  `plain_ab_vertices`, and more than 0 vertices over the list. No device: SKIP.
+  `plain_ab_vertices` and `plain_ab_triangles`, and more than 0 vertices over the list. No device:
+  SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty
   and 1 the shipped build, 0 the twins, any other word the shipped build and named; the start line

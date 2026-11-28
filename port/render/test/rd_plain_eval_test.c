@@ -30,7 +30,16 @@
  *   t7  the comparison's classes (rd_plain_compare): the same words, one
  *       ULP of h, a colour level, two levels, GS X two sixteenths apart, a
  *       flag, Z one apart; the counts by field and the first difference's
- *       words; the gate under RD_PLAIN_EXACT */
+ *       words; the gate under RD_PLAIN_EXACT
+ *   t8  the triangle's slots (rd_plain_tri.c): t1's first triangle under a
+ *       640 x 448 FrameCB at one texel a GS pixel (every value worked out
+ *       below, exact): the flags (GS positions, EXACT, the anchor), the
+ *       anchor's colour and place, the colour and STQ planes; clip mode
+ *       none (WRAP, EXACT); the scissor's corner code (a +z corner); the photo camera's
+ *       CLIP and an undecided triangle (a corner outside) whose rule bits
+ *       the compare leaves out; the content mark (HIDDEN), the later mark
+ *       (LATER), the card bit; the chain plane's distance planes and PAST;
+ *       no planes without the exact viewport; the compare's classes */
 #include <fenv.h>
 #include <math.h>
 #include <stdio.h>
@@ -39,6 +48,7 @@
 
 #include "ps2float.h"
 #include "rd_plain_eval.h"
+#include "rd_plain_tri.h"
 #include "vu1_ref.h"
 
 static int s_fail;
@@ -503,6 +513,152 @@ static void t7(void)
           "the field names");
 }
 
+static void frameCb(IcoFrameCB *fr)
+{
+    memset(fr, 0, sizeof(*fr));
+    qw(fr->target, 640, 448, 1.0f / 640.0f, 1.0f / 448.0f);
+    qw(fr->origin, 2048 - 320, 2048 - 224, 0, 0);
+    qw(fr->frame, 1, 256, 224, 0.5f);
+    qw(fr->vp, 2.0f / 1024.0f, 2.0f / 512.0f, 1, 1);
+}
+
+static void triOf(const IcoVuCB *cb, const IcoFrameCB *fr, const uint32_t (*bones)[4],
+                  uint32_t first, uint32_t mode, RdPlainTri *t)
+{
+    RdPlainVtx v[3];
+    for (uint32_t i = 0; i < 3; i++) {
+        rd_plain_prelit_vertex(cb, streamOf((const float (*)[4])s_trace), 12, first + i, mode,
+                               &v[i]);
+    }
+    const RdPlainTriIn in = {cb, fr, bones, streamOf((const float (*)[4])s_trace), 12, 0};
+    rd_plain_tri(&in, first + 2u, &v[0], &v[1], &v[2], t);
+}
+
+static void t8(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    traceVertices();
+    IcoFrameCB fr;
+    frameCb(&fr);
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    RdPlainTri t;
+    /* v0 v1 v2 (GS 2060,2032; 2032,2064; 2048,2048): texels from the
+     * centre (px - 2048) + 0.5: (12.5, -15.5), (-15.5, 16.5), (0.5, 0.5);
+     * anchor 0; d1 = (-28, 32), d2 = (-12, 16), det -64: g = (-0.25, 0.5,
+     * -0.1875, 0.4375).  Colour across (b - a) g.x + (c - a) g.y: R
+     * -190 * -0.25 + 55 * 0.5 = 75, G 20 + 77.5, B 5 + 102.5; down: R
+     * 35.625 + 24.0625, G 15 + 67.8125, B 3.75 + 89.6875.  STQ across: S
+     * 0.03125 - 0.0625, T 0.078125 - 0.1875, Q 0.0625; down: S 0.0234375 -
+     * 0.0546875, T 0.05859375 - 0.1640625, Q 0.046875 */
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    const uint32_t wantA[RD_PLAIN_REC_WORDS] = {
+        RD_PLAIN_TF_GSPOS, 200u | (100u << 8) | (50u << 16) | (127u << 24),
+        fb(12.5f),         fb(-15.5f),
+        fb(-0.03125f),     fb(-0.109375f),
+        fb(0.0625f),       fb(0.0f),
+        fb(-0.03125f),     fb(-0.10546875f),
+        fb(0.046875f),     fb(0.0f)};
+    const uint32_t wantB[RD_PLAIN_REC_WORDS] = {fb(0.375f),   fb(0.5f),     fb(0.5f),     fb(0.0f),
+                                                fb(75.0f),    fb(97.5f),    fb(107.5f),   fb(0.0f),
+                                                fb(59.6875f), fb(82.8125f), fb(93.4375f), fb(0.0f)};
+    CHECK(!t.undecided, "t8: an inside triangle undecided");
+    for (uint32_t i = 0; i < RD_PLAIN_REC_WORDS; i++) {
+        CHECK(t.a[i] == wantA[i], "t8 slot A word %u: 0x%08X, expected 0x%08X (%g)", i, t.a[i],
+              wantA[i], bf(wantA[i]));
+        CHECK(t.b[i] == wantB[i], "t8 slot B word %u: 0x%08X, expected 0x%08X (%g)", i, t.b[i],
+              wantB[i], bf(wantB[i]));
+    }
+    RdPlainTriDiff d;
+    memset(&d, 0, sizeof(d));
+    CHECK(rd_plain_tri_compare(&t, wantA, wantB, "same", &d) == RD_PLAIN_SAME, "t8 compare same");
+    /* clip mode none: every GS X, Y within 16 bits: WRAP and EXACT */
+    cb.rec[3] = ICO_VU_CLIP_NONE | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_NONE, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | RD_PLAIN_TF_WRAP | RD_PLAIN_TF_EXACT),
+          "t8 code 34 flags 0x%X", t.a[0]);
+    /* the scissor: v1's M2 * pos is (-1/16, 1/16, 2 * 4 - 3, 4): +z (5 > 4),
+       so SCISSOR_COMMON's corner code 2, EXACT (every GS position), CUT */
+    cb.rec[3] = ICO_VU_CLIP_SCISSOR | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_SCISSOR, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | (2u << RD_PLAIN_TF_AT_SHIFT) | RD_PLAIN_TF_EXACT |
+                     RD_PLAIN_TF_CUT),
+          "t8 code 36 flags 0x%X", t.a[0]);
+    /* v1 v2 v3 in code 32: v3 outside: undecided; under the photo camera
+       CLIP */
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    triOf(&cb, &fr, NULL, 1, ICO_VU_CLIP_REGION, &t);
+    CHECK(t.undecided && (t.a[0] & RD_PLAIN_TF_RULE_MASK) == 0u, "t8 undecided: %d flags 0x%X",
+          t.undecided, t.a[0]);
+    uint32_t ga[RD_PLAIN_REC_WORDS];
+    memcpy(ga, t.a, sizeof(ga));
+    ga[0] |= 2u | RD_PLAIN_TF_BESIDE; /* the GPU's drop beside the picture */
+    CHECK(rd_plain_tri_compare(&t, ga, t.b, "undecided", &d) == RD_PLAIN_SAME,
+          "t8: an undecided triangle's rule bits compared");
+    ga[0] |= RD_PLAIN_TF_CARD;
+    CHECK(rd_plain_tri_compare(&t, ga, t.b, "card", &d) == RD_PLAIN_PAST,
+          "t8: a flag outside the rule bits not compared");
+    cb.draw[2] |= ICO_VU_BEHIND_EYE;
+    triOf(&cb, &fr, NULL, 1, ICO_VU_CLIP_REGION, &t);
+    CHECK(!t.undecided && (t.a[0] & RD_PLAIN_TF_RULE_MASK) == RD_PLAIN_RULE_CLIP,
+          "t8 photo camera: flags 0x%X", t.a[0]);
+    cb.draw[2] &= ~(uint32_t)ICO_VU_BEHIND_EYE;
+    /* the draw's marks: HIDE (under VU_TRI_HIDE) and LATER (under the chain,
+       every GS position, Z below 0xF0000000) */
+    cb.mark[1] = ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER;
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | RD_PLAIN_TF_HIDDEN | RD_PLAIN_TF_LATER),
+          "t8 marks: flags 0x%X", t.a[0]);
+    cb.mark[1] = 0;
+    /* the card bit of kick 2: vu_strip (first kick 2, 1 kick covered, qword
+       0), bit 0 of VuBoneCB qword 0 */
+    static uint32_t bones[240][4];
+    bones[0][0] = 1u;
+    cb.strip[0] = 2;
+    cb.strip[2] = 1;
+    cb.strip[3] = 0;
+    triOf(&cb, &fr, (const uint32_t (*)[4])bones, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK((t.a[0] & RD_PLAIN_TF_CARD) != 0u, "t8 card: flags 0x%X", t.a[0]);
+    cb.mark[1] = ICO_VU_MARK_JOINED;
+    triOf(&cb, &fr, (const uint32_t (*)[4])bones, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK((t.a[0] & RD_PLAIN_TF_CARD) == 0u, "t8 card of a joined strip: flags 0x%X", t.a[0]);
+    cb.mark[1] = 0;
+    memset(cb.strip, 0, sizeof(cb.strip));
+    /* the chain plane +x at offset 0: distances 1.5, -4, 0 (not all past);
+       a1.w 1.5, across (-5.5)(-0.25) + (-1.5)(0.5) = 0.625, down
+       (-5.5)(-0.1875) + (-1.5)(0.4375) = 0.375 */
+    cb.batch[2] = 1u;
+    cb.batch[3] = fb(0.0f);
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK(t.b[3] == fb(1.5f) && t.a[7] == fb(0.625f) && t.a[11] == fb(0.375f) &&
+              (t.a[0] & RD_PLAIN_TF_PAST) == 0u,
+          "t8 chain plane: a1.w %g x1.w %g y1.w %g flags 0x%X", bf(t.b[3]), bf(t.a[7]), bf(t.a[11]),
+          t.a[0]);
+    cb.batch[3] = fb(-10.0f); /* every distance x - 10 < 0 */
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK((t.a[0] & RD_PLAIN_TF_PAST) != 0u, "t8 past the plane: flags 0x%X", t.a[0]);
+    cb.batch[2] = cb.batch[3] = 0;
+    /* no exact viewport: no planes (slot B all 0, r 0) */
+    fr.vp[0] = 0.0f;
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    CHECK(t.b[4] == 0u && t.a[2] == 0u && t.a[1] == 0u, "t8 without the exact viewport");
+    /* the compare's bound: a plane word 2^-18 apart within, 2^-10 past */
+    frameCb(&fr);
+    triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_REGION, &t);
+    uint32_t gb[RD_PLAIN_REC_WORDS];
+    memcpy(gb, t.b, sizeof(gb));
+    gb[4] = fb(75.0f * (1.0f + 1.0f / 262144.0f));
+    CHECK(rd_plain_tri_compare(&t, t.a, gb, "near", &d) == RD_PLAIN_WITHIN, "t8 within");
+    gb[4] = fb(75.0f * (1.0f + 1.0f / 1024.0f));
+    CHECK(rd_plain_tri_compare(&t, t.a, gb, "far", &d) == RD_PLAIN_PAST, "t8 past");
+    CHECK(d.triangles == 5u && d.undecided == 2u && d.past == 2u && d.within == 1u &&
+              d.field[RD_PLAIN_T_X0] == 2u && d.field[RD_PLAIN_T_FLAGS] == 1u &&
+              !rd_plain_tri_gate_pass(&d),
+          "t8 counts: %llu triangles, %llu undecided, %llu past, %llu within",
+          (unsigned long long)d.triangles, (unsigned long long)d.undecided,
+          (unsigned long long)d.past, (unsigned long long)d.within);
+}
+
 int main(void)
 {
     t1();
@@ -512,6 +668,7 @@ int main(void)
     t5();
     t6();
     t7();
+    t8();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

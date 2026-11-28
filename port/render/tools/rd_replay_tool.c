@@ -3745,7 +3745,7 @@ int main(int argc, char **argv)
             /* the plain path's evaluator against the GPU's record (rd_plain_ab.h,
                the tests' ICO_RD_PLAIN_AB=1), every copy read first */
             if (rd_plain_ab_on()) {
-                char plain[768];
+                char plain[1536];
                 (void)rd_plain_ab_stats_text(plain, sizeof(plain));
                 printf("%s: stats: %s\n", dump, plain);
             }

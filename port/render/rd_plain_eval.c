@@ -60,20 +60,26 @@ float rd_plain_rcp(float x)
     return (u & 0x7F800000u) == 0u ? fmax : q;
 }
 
-/* vu_stream_f: qword qw of the bound stream as floats (past it: zeros) */
-static void streamF(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t qw, float out[4])
+void rd_plain_stream_u(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t qw, uint32_t out[4])
 {
     if (stream == NULL || qw >= streamQw) {
-        out[0] = out[1] = out[2] = out[3] = 0.0f;
+        out[0] = out[1] = out[2] = out[3] = 0u;
         return;
     }
+    memcpy(out, stream[qw], 16);
+}
+
+void rd_plain_stream_f(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t qw, float out[4])
+{
+    uint32_t u[4];
+    rd_plain_stream_u(stream, streamQw, qw, u);
     for (int i = 0; i < 4; i++) {
-        out[i] = bitsF(stream[qw][i]);
+        out[i] = bitsF(u[i]);
     }
 }
 
 /* vu_batch_qw, vu_vertex_qw (32-bit wrapping, as the shader's uint) */
-static uint32_t vertexQw(const IcoVuCB *cb, uint32_t v)
+uint32_t rd_plain_vertex_qw(const IcoVuCB *cb, uint32_t v)
 {
     const uint32_t vpb = cb->draw[3];
     const uint32_t b = vpb != 0u ? v / vpb : 0u;
@@ -155,11 +161,11 @@ void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint
     o->h[3] = 1.0f;
     o->inside = 1u;
     o->gsOk = 1u;
-    const uint32_t at = vertexQw(cb, v);
+    const uint32_t at = rd_plain_vertex_qw(cb, v);
     float pos[4], st[4], col[4];
-    streamF(stream, streamQw, at, pos);
-    streamF(stream, streamQw, at + 1u, st);
-    streamF(stream, streamQw, at + 2u, col);
+    rd_plain_stream_f(stream, streamQw, at, pos);
+    rd_plain_stream_f(stream, streamQw, at + 1u, st);
+    rd_plain_stream_f(stream, streamQw, at + 2u, col);
     /* :152-155 M * pos with vf00.w; the scissor loop uses pos.w (:337) */
     const float w = mode == ICO_VU_CLIP_SCISSOR ? pos[3] : 1.0f;
     matm(cb, 16u, pos, w, o->h);

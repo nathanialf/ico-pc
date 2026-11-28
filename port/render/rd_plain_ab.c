@@ -1,5 +1,6 @@
 /* rd_plain_ab.c: the plain path's evaluator against the GPU's record under
  * ICO_RD_PLAIN_AB=1 (rd_plain_ab.h says what is checked). */
+#include <fenv.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,12 +8,14 @@
 #include "rd_internal.h"
 #include "rd_plain_ab.h"
 #include "rd_plain_eval.h"
+#include "rd_plain_tri.h"
 
-/* an entry copied for the readback: its vertices' place in the readback
-   buffer (three planes of count texels from rbAt) and in the CPU's words */
+/* an entry copied for the readback: its vertices' three planes (count
+   texels each) from rbAt, then slot A's three planes and slot B's (kicks
+   texels each); its CPU words at cpuAt (vertices) and triAt (triangles) */
 typedef struct AbCopy {
     uint64_t rbAt;
-    uint32_t count, cpuAt;
+    uint32_t count, kicks, cpuAt, triAt;
     char mesh[24];
 } AbCopy;
 
@@ -22,6 +25,8 @@ typedef struct AbSlot {
     uint32_t n, cap;
     uint32_t (*cpu)[RD_PLAIN_REC_WORDS];
     uint32_t nCpu, capCpu;
+    RdPlainTri *tri;
+    uint32_t nTri, capTri;
     RhiBuffer rb;
     uint64_t rbBytes, used;
 } AbSlot;
@@ -30,7 +35,10 @@ static struct {
     int on; /* -1 not read, 0, 1 */
     AbSlot slot[RHI_FRAMES_IN_FLIGHT];
     RdPlainDiff d;
+    RdPlainTriDiff t;
     uint64_t entries, pictures, unread;
+    RdPlainVtx *vtx; /* one entry's vertices while its words are made */
+    uint32_t vtxCap;
 } s_ab = {.on = -1};
 
 bool rd_plain_ab_on(void)
@@ -39,9 +47,9 @@ bool rd_plain_ab_on(void)
         const char *e = getenv("ICO_RD_PLAIN_AB");
         s_ab.on = e != NULL && strcmp(e, "1") == 0 ? 1 : 0;
         if (s_ab.on) {
-            rd__log("plain path A/B: on (ICO_RD_PLAIN_AB=1, the tests): every prelit vertex the "
-                    "pre-pass records evaluated on the CPU and compared with the record read back "
-                    "after its fence (the gate: %s)",
+            rd__log("plain path A/B: on (ICO_RD_PLAIN_AB=1, the tests): every prelit vertex and "
+                    "triangle the pre-pass records evaluated on the CPU and compared with the "
+                    "record read back after its fence (the gate: %s)",
                     RD_PLAIN_EXACT ? "every word the same" : "within the bound");
         }
     }
@@ -52,15 +60,13 @@ bool rd_plain_ab_on(void)
 static void judgeSlot(AbSlot *s)
 {
     if (s->n == 0u || !s->rb.id) {
-        s->n = 0;
-        s->nCpu = 0;
+        s->n = s->nCpu = s->nTri = 0;
         return;
     }
     const uint32_t *m = rhi_map_buffer(s->rb);
     if (m == NULL) {
         s_ab.unread += s->n;
-        s->n = 0;
-        s->nCpu = 0;
+        s->n = s->nCpu = s->nTri = 0;
         return;
     }
     s_ab.pictures++;
@@ -79,10 +85,39 @@ static void judgeSlot(AbSlot *s)
             snprintf(what, sizeof(what), "replay %u, mesh %.23s, vertex %u", s->replay, k->mesh, i);
             (void)rd_plain_compare(s->cpu[k->cpuAt + i], gpu, what, &s_ab.d);
         }
+        /* slot A's planes, then slot B's, kicks texels each */
+        const uint32_t *a0 = p2 + (uint64_t)k->count * 4u;
+        const uint64_t kw = (uint64_t)k->kicks * 4u;
+        const uint32_t *b0 = a0 + 3u * kw;
+        for (uint32_t j = 0; j < k->kicks; j++) {
+            uint32_t ga[RD_PLAIN_REC_WORDS], gb[RD_PLAIN_REC_WORDS];
+            for (uint32_t p = 0; p < 3u; p++) {
+                memcpy(ga + 4u * p, a0 + p * kw + (uint64_t)j * 4u, 16);
+                memcpy(gb + 4u * p, b0 + p * kw + (uint64_t)j * 4u, 16);
+            }
+            char what[64];
+            snprintf(what, sizeof(what), "replay %u, mesh %.23s, kick %u", s->replay, k->mesh,
+                     j + 2u);
+            (void)rd_plain_tri_compare(&s->tri[k->triAt + j], ga, gb, what, &s_ab.t);
+        }
     }
     rhi_unmap_buffer(s->rb);
-    s->n = 0;
-    s->nCpu = 0;
+    s->n = s->nCpu = s->nTri = 0;
+}
+
+/* *p holds at least n elements of size bytes (false: it could not grow) */
+static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
+{
+    if (n <= *cap) {
+        return true;
+    }
+    void *g = realloc(*p, (size_t)n * size);
+    if (g == NULL) {
+        return false;
+    }
+    *p = g;
+    *cap = n;
+    return true;
 }
 
 void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
@@ -94,7 +129,8 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
     judgeSlot(s);
     s->replay = g_rd.replayCounter;
     s->used = 0;
-    const uint64_t bytes = (uint64_t)vertices * 48u;
+    /* a vertex's 48 bytes, and at most one triangle's two slots a vertex */
+    const uint64_t bytes = (uint64_t)vertices * 144u;
     if (bytes > s->rbBytes) {
         if (s->rb.id) {
             rhi_destroy_buffer(s->rb);
@@ -112,50 +148,66 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
                     (unsigned long long)size);
         }
     }
-    if (vertices > s->capCpu) {
-        uint32_t (*g)[RD_PLAIN_REC_WORDS] = realloc(s->cpu, (size_t)vertices * sizeof(*g));
-        if (g != NULL) {
-            s->cpu = g;
-            s->capCpu = vertices;
-        }
-    }
+    (void)grow((void **)&s->cpu, &s->capCpu, vertices, sizeof(*s->cpu));
+    (void)grow((void **)&s->tri, &s->capTri, vertices, sizeof(*s->tri));
 }
 
 void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t plane,
-                       uint32_t base, uint32_t count, const struct IcoVuCB *cb,
-                       const uint32_t (*stream)[4], uint32_t streamQw, const char *mesh)
+                       const RdPlainAbEntry *e)
 {
-    if (!rd_plain_ab_on() || slot >= RHI_FRAMES_IN_FLIGHT || !rec.id || count == 0u) {
+    if (!rd_plain_ab_on() || slot >= RHI_FRAMES_IN_FLIGHT || !rec.id || e->count < 3u) {
         return;
     }
     AbSlot *s = &s_ab.slot[slot];
-    const uint64_t bytes = (uint64_t)count * 48u;
-    if (!s->rb.id || s->used + bytes > s->rbBytes || (uint64_t)s->nCpu + count > s->capCpu ||
-        s->replay != g_rd.replayCounter) {
+    const uint32_t kicks = e->count - 2u;
+    const uint64_t bytes = (uint64_t)e->count * 48u + (uint64_t)kicks * 96u;
+    if (!s->rb.id || s->used + bytes > s->rbBytes || (uint64_t)s->nCpu + e->count > s->capCpu ||
+        (uint64_t)s->nTri + kicks > s->capTri || s->replay != g_rd.replayCounter ||
+        !grow((void **)&s->copies, &s->cap, s->n + 1u, sizeof(*s->copies)) ||
+        !grow((void **)&s_ab.vtx, &s_ab.vtxCap, e->count, sizeof(*s_ab.vtx))) {
         s_ab.unread++;
         return;
     }
-    if (s->n == s->cap) {
-        const uint32_t cap = s->cap ? s->cap * 2u : 256u;
-        AbCopy *g = realloc(s->copies, (size_t)cap * sizeof(*g));
-        if (g == NULL) {
-            s_ab.unread++;
-            return;
-        }
-        s->copies = g;
-        s->cap = cap;
-    }
     AbCopy *k = &s->copies[s->n++];
     k->rbAt = s->used;
-    k->count = count;
+    k->count = e->count;
+    k->kicks = kicks;
     k->cpuAt = s->nCpu;
-    snprintf(k->mesh, sizeof(k->mesh), "%s", mesh != NULL ? mesh : "?");
-    rd_plain_prelit_records(cb, stream, streamQw, count, s->cpu + s->nCpu);
-    s->nCpu += count;
-    const uint64_t pb = (uint64_t)count * 16u;
+    k->triAt = s->nTri;
+    snprintf(k->mesh, sizeof(k->mesh), "%s", e->mesh != NULL ? e->mesh : "?");
+    /* the CPU's words, in round to nearest (the shader's), the caller's
+       mode put back */
+    const int mode = fegetround();
+    if (mode != FE_TONEAREST) {
+        fesetround(FE_TONEAREST);
+    }
+    const IcoVuCB *cb = e->cb;
+    const uint32_t clip = cb->draw[2] & ICO_VU_CLIP_MASK;
+    for (uint32_t id = 0; id < e->count; id++) {
+        rd_plain_prelit_vertex(cb, e->stream, e->streamQw, cb->rec[2] + id, clip, &s_ab.vtx[id]);
+        rd_plain_record_words(&s_ab.vtx[id], s->cpu[s->nCpu + id]);
+    }
+    const RdPlainTriIn in = {cb, e->fr, e->bones, e->stream, e->streamQw, e->zeroWord};
+    for (uint32_t j = 0; j < kicks; j++) {
+        rd_plain_tri(&in, cb->rec[2] + 2u + j, &s_ab.vtx[j], &s_ab.vtx[j + 1u], &s_ab.vtx[j + 2u],
+                     &s->tri[s->nTri + j]);
+    }
+    if (mode != FE_TONEAREST) {
+        fesetround(mode);
+    }
+    s->nCpu += e->count;
+    s->nTri += kicks;
+    const uint64_t pb = (uint64_t)e->count * 16u, tb = (uint64_t)kicks * 16u;
     for (uint32_t p = 0; p < 3u; p++) {
-        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + base) * 16u, s->rb, k->rbAt + p * pb,
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->base) * 16u, s->rb, k->rbAt + p * pb,
                             pb);
+    }
+    const uint64_t at = k->rbAt + 3u * pb;
+    for (uint32_t p = 0; p < 3u; p++) {
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->slotA) * 16u, s->rb, at + p * tb,
+                            tb);
+        rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->slotB) * 16u, s->rb,
+                            at + (3u + p) * tb, tb);
     }
     s->used += bytes;
 }
@@ -169,8 +221,12 @@ void rd__plain_ab_shutdown(void)
         }
         free(s->copies);
         free(s->cpu);
+        free(s->tri);
         memset(s, 0, sizeof(*s));
     }
+    free(s_ab.vtx);
+    s_ab.vtx = NULL;
+    s_ab.vtxCap = 0;
 }
 
 int rd_plain_ab_stats_text(char *out, size_t cap)
@@ -185,20 +241,33 @@ int rd_plain_ab_stats_text(char *out, size_t cap)
         }
     }
     const RdPlainDiff *d = &s_ab.d;
+    const RdPlainTriDiff *t = &s_ab.t;
+    const bool pass = rd_plain_gate_pass(d) && rd_plain_tri_gate_pass(t);
+    const char *first = d->first[0] ? d->first : t->first;
     return snprintf(
         out, cap,
         "plain path A/B: %llu prelit vertices of %llu entries over %llu pictures compared with "
         "the GPU's record: %llu of %llu words differ (h %llu, p %llu, Z %llu, RGBA %llu, STQ "
         "%llu, flags %llu); %llu vertices within the bound (GS X and Y at most %u/16 px apart, "
-        "colours at most %u levels), %llu past it; %llu entries not compared; the gate "
-        "(RD_PLAIN_EXACT %d: %s): %s%s%s",
+        "colours at most %u levels), %llu past it; %llu triangles (%llu undecided: the region "
+        "rule's cut path, its rule bits not compared) compared with slots A and B: %llu of %llu "
+        "words differ (flags %llu, anchor RGBA %llu, r %llu, x1 %llu, y1 %llu, a1 %llu, x0 %llu, "
+        "y0 %llu); %llu triangles within the bound, %llu past it; %llu entries not compared; the "
+        "gate (RD_PLAIN_EXACT %d: %s): %s%s%s",
         (unsigned long long)d->vertices, (unsigned long long)s_ab.entries,
         (unsigned long long)s_ab.pictures, (unsigned long long)d->differ,
         (unsigned long long)d->words, (unsigned long long)d->field[RD_PLAIN_F_H],
         (unsigned long long)d->field[RD_PLAIN_F_P], (unsigned long long)d->field[RD_PLAIN_F_Z],
         (unsigned long long)d->field[RD_PLAIN_F_RGBA], (unsigned long long)d->field[RD_PLAIN_F_STQ],
         (unsigned long long)d->field[RD_PLAIN_F_FLAGS], (unsigned long long)d->within, d->xyMax,
-        d->rgbaMax, (unsigned long long)d->past, (unsigned long long)s_ab.unread, RD_PLAIN_EXACT,
-        RD_PLAIN_EXACT ? "every word the same" : "within the bound",
-        rd_plain_gate_pass(d) ? "pass" : "fail", d->first[0] ? "; first: " : "", d->first);
+        d->rgbaMax, (unsigned long long)d->past, (unsigned long long)t->triangles,
+        (unsigned long long)t->undecided, (unsigned long long)t->differ,
+        (unsigned long long)t->words, (unsigned long long)t->field[RD_PLAIN_T_FLAGS],
+        (unsigned long long)t->field[RD_PLAIN_T_RGBA], (unsigned long long)t->field[RD_PLAIN_T_R],
+        (unsigned long long)t->field[RD_PLAIN_T_X1], (unsigned long long)t->field[RD_PLAIN_T_Y1],
+        (unsigned long long)t->field[RD_PLAIN_T_A1], (unsigned long long)t->field[RD_PLAIN_T_X0],
+        (unsigned long long)t->field[RD_PLAIN_T_Y0], (unsigned long long)t->within,
+        (unsigned long long)t->past, (unsigned long long)s_ab.unread, RD_PLAIN_EXACT,
+        RD_PLAIN_EXACT ? "every word the same" : "within the bound", pass ? "pass" : "fail",
+        first[0] ? "; first: " : "", first);
 }

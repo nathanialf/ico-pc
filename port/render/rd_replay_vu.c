@@ -3327,11 +3327,13 @@ static void vuAuditEntries(void)
 }
 
 /* The tests' plain path A/B (rd_plain_ab.h): every prelit mesh command
- * recorded this replay, its vertices' record copied for the readback and
- * evaluated on the CPU from its pre-pass draw's VuCB and the mesh's stream
- * (the bytes the ring or the arena holds; draw.x counted from the stream's
- * start), after pass T (the bracket's end orders pass V's writes before the
- * copies, as for the zero-area cull's) */
+ * recorded this replay, its vertices' record and its kicks' slots A and B
+ * copied for the readback and evaluated on the CPU from the VuCB of its
+ * pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the
+ * mesh's stream with its mark bytes after it (the bytes the ring or the
+ * arena holds; draw.x counted from the stream's start), after pass T (the
+ * bracket's end orders the passes' writes before the copies, as for the
+ * zero-area cull's) */
 static bool vuPlainAbEntry(const VuPre *e)
 {
     return e->rec && !e->particle && e->cmd->type == RDC_MESH && e->src.vs == RD_VS_VU_PRELIT &&
@@ -3343,6 +3345,8 @@ static void vuPlainAb(void)
     if (!rd_plain_ab_on()) {
         return;
     }
+    static uint32_t (*s_abStream)[4];
+    static uint64_t s_abStreamCap;
     const uint32_t slot = rd__ring_slot();
     uint64_t vertices = 0;
     for (uint32_t i = 0; i < s_preN; i++) {
@@ -3350,19 +3354,46 @@ static void vuPlainAb(void)
     }
     rd__plain_ab_slot_begin(slot, vertices > UINT32_MAX ? UINT32_MAX : (uint32_t)vertices);
     const uint64_t plane = (uint64_t)s_recBufRows[slot] * ICO_VU_REC_W;
-    for (uint32_t i = 0; i < s_preN; i++) {
+    const uint8_t *ring = g_rd.ringMap[slot];
+    for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
         const VuPre *e = &s_pre[i];
         if (!vuPlainAbEntry(e)) {
             continue;
         }
         const RdMeshRec *m = e->src.m;
+        /* the stream and its mark bytes after it, as a draw binds them */
+        const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
+        const uint64_t qw = vq + rd__mesh_mark_qw(m);
+        if (qw > UINT32_MAX) {
+            continue;
+        }
+        if (qw > s_abStreamCap) {
+            uint32_t (*g)[4] = realloc(s_abStream, (size_t)qw * 16u);
+            if (g == NULL) {
+                continue;
+            }
+            s_abStream = g;
+            s_abStreamCap = qw;
+        }
+        memcpy(s_abStream, m->stream, (size_t)vq * 16u);
+        rd__mesh_write_marks(m, (uint8_t *)(s_abStream + vq));
         IcoVuCB vcb = e->src.vcb;
         vuPreRecord(e, &vcb);
         vcb.draw[0] = 0; /* the stream from its first qword */
-        const uint64_t qw = (uint64_t)m->vertexCount * m->qwPerVertex;
-        rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, e->base, e->count, &vcb,
-                          (const uint32_t (*)[4])m->stream,
-                          qw > UINT32_MAX ? UINT32_MAX : (uint32_t)qw, m->name);
+        const RdPlainAbEntry ae = {
+            e->base,
+            e->count,
+            e->slotA,
+            e->slotB,
+            &vcb,
+            (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+            (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+            (const uint32_t (*)[4])s_abStream,
+            (uint32_t)qw,
+            e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+            m->name,
+        };
+        rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, &ae);
     }
 }
 

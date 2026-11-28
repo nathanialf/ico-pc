@@ -4,11 +4,12 @@
 # record; docs/port/PIPELINES.md, "The plain path"), included at the end of
 # port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
 # is near the 256 KiB cap, tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_ab.c)
+target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_tri.c rd_plain_ab.c)
 # the shader's order, every product and sum on its own (ICO_SEMANTIC_OPTIONS
-# says it for the whole library; said again for the one file whose bits are
+# says it for the whole library; said again for the files whose bits are
 # the gate's)
-set_source_files_properties(rd_plain_eval.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+set_source_files_properties(rd_plain_eval.c rd_plain_tri.c PROPERTIES COMPILE_OPTIONS
+                                                              "-ffp-contract=off")
 
 # rd_plain_eval (test/rd_plain_eval_test.c): the evaluator on the CPU alone:
 # hand vectors whose bits are worked out in the comments (codes 32, 34 and
@@ -17,7 +18,8 @@ set_source_files_properties(rd_plain_eval.c PROPERTIES COMPILE_OPTIONS "-ffp-con
 # and the clip flags; against vu1_ref's card test (the same IEEE arithmetic:
 # h and the region verdict bit for bit) and against vu1_ref's normal_c
 # program (the PS2's divider: within vu1_test's bound, equal where ps2_div
-# gives the IEEE quotient); the comparison's classes and the gate
+# gives the IEEE quotient); the comparison's classes and the gate; the
+# triangle's slots A and B (rd_plain_tri.c) on hand triangles
 add_executable(rd_plain_eval_test test/rd_plain_eval_test.c)
 target_compile_options(rd_plain_eval_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_plain_eval_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -32,8 +34,9 @@ endif()
 # rd_plain_eval_ab (test/rd_plain_eval_ab.cmake): issue 179's Mali-G52
 # frames as committed fixtures (test/fixtures/lists/plain_eval.txt) under the
 # Arm fakes at the reporter's settings, the record by compute dispatches,
-# ICO_RD_PLAIN_AB=1: every prelit vertex the pre-pass recorded evaluated on
-# the CPU and compared with the record read back; the run's line printed a
+# ICO_RD_PLAIN_AB=1: every prelit vertex and triangle the pre-pass recorded
+# evaluated on the CPU and compared with the record (the vertices, slots A
+# and B) read back; the run's line printed a
 # fixture (the differing words by field), the gate's verdict under
 # RD_PLAIN_EXACT pass on every fixture, the vertices compared at least each
 # fixture's plain_ab_vertices.  No device: SKIP.
