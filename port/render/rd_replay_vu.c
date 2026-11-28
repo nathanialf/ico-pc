@@ -1647,7 +1647,8 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
         rd__native_cpu(rd__now_ms() - t0 - pipeMs);
         return false;
     }
-    if (why < 0 && !rd__native_take(r->passSerial, rd__replay_list(), s_nativeArm.mesh, tris)) {
+    if (why < 0 && !rd__native_take(r->passSerial, rd__replay_list(), s_nativeArm.mesh, tris,
+                                    rd__vs_name(s_nativeArm.vs))) {
         why = RD_NATIVE_NO_MAX; /* counted by the take */
     } else if (why >= 0) {
         rd__native_refuse(why);

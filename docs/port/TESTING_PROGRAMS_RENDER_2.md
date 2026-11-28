@@ -470,7 +470,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
   make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
-  (replay, pass, list, mesh, triangles) is printed. No device: SKIP.
+  (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
+  a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
+  levels and no wide pixel, with the pixel's place and both values). No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws

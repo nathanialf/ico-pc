@@ -25,7 +25,13 @@
 # When a fixture fails the gate, the first native draw that makes it fail is
 # found by bisection over ICO_RD_NATIVE_DRAW_MAX (the first N such draws
 # native, the rest the reference) and its place printed (the tool's "native
-# draw: draw N" line), with the gate's lines at it.  No device (77): SKIP.
+# draw: draw N" line: replay, pass, list, mesh, triangles and the vertex
+# shader, which names the form), with the gate's lines at it.  When it holds
+# with a wide pixel (beyond the gate's levels: an alpha test flipped, a texel
+# picked across a filter edge, an order changed), the first native draw that
+# brings one is found the same way against a strict gate (no wide pixel)
+# and printed with the wide pixel's place and both values: which draw, which
+# form.  No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<lists/native_draw.txt>
 # -DHEADER=<rd_native.h> -DPYTHON=<python3> -DDIFF=<tools/png_dirs_diff.py>
@@ -221,14 +227,27 @@ foreach(name IN LISTS names)
                  "(vu_main_vs ${wMain}, vu_merge_main_vs ${wMerge}, vu_prelit_vs ${wPrelit}), ${bKept} draws kept on the reference path "
                  "(${bWhy}), ${bCpu} ms of the render thread a replay in its decisions (${bNs} ns "
                  "a draw), ${bPipe} ms a replay in its pipeline lookups | ${diffLine}\n${diff}")
-  if(held EQUAL 0)
+  # the gate against which the bisection runs: the gate itself where it
+  # fails, else (a wide pixel within it) a strict one: the same levels, no
+  # wide pixel, any share of pixels differing
+  set(bisectGate "")
+  set(bisectWhat "")
+  if(NOT held EQUAL 0)
+    message(SEND_ERROR "rd_native_ab: ${name}: the pictures fail the gate (${gate}):\n${diff}${derr}")
+    math(EXPR failures "${failures} + 1")
+    set(bisectGate ${gate})
+    set(bisectWhat "fails the gate")
+  elseif(diffLine MATCHES "the most wide pixels in an image ([0-9]+)" AND NOT CMAKE_MATCH_1 EQUAL 0)
+    list(GET gate 0 levels)
+    set(bisectGate ${levels} 0 0 1000000)
+    set(bisectWhat "brings a wide pixel (within the gate)")
+  endif()
+  if(bisectGate STREQUAL "")
     file(REMOVE_RECURSE "${dirA}" "${dirB}")
     continue()
   endif()
-  message(SEND_ERROR "rd_native_ab: ${name}: the pictures fail the gate (${gate}):\n${diff}${derr}")
-  math(EXPR failures "${failures} + 1")
-  # the first native draw that makes the gate fail: N in (lo, hi], the
-  # first N draws native
+  # the first native draw that makes it: N in (lo, hi], the first N draws
+  # native
   set(lo 0)
   set(hi ${bDraws})
   while(1)
@@ -238,7 +257,7 @@ foreach(name IN LISTS names)
     endif()
     math(EXPR mid "(${lo} + ${hi}) / 2")
     native_run("ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_DRAW_MAX=${mid}" "${OUT}/${index}-${name}-bisect")
-    execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}"
+    execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${bisectGate} "${dirA}"
                             "${OUT}/${index}-${name}-bisect"
                     RESULT_VARIABLE s OUTPUT_QUIET ERROR_QUIET)
     if(s EQUAL 0)
@@ -249,10 +268,10 @@ foreach(name IN LISTS names)
   endwhile()
   native_run("ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_DRAW_MAX=${hi}" "${OUT}/${index}-${name}-first")
   string(REGEX MATCH "native draw: draw [0-9]+ [^\n]*" place "${all}")
-  execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}"
+  execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${bisectGate} "${dirA}"
                           "${OUT}/${index}-${name}-first"
                   OUTPUT_VARIABLE firstDiff ERROR_QUIET)
-  message(STATUS "rd_native_ab: ${name}: the first native draw that fails the gate is number "
+  message(STATUS "rd_native_ab: ${name}: the first native draw that ${bisectWhat} is number "
                  "${hi} of ${bDraws}: ${place}\n${firstDiff}")
 endforeach()
 if(total EQUAL 0)
