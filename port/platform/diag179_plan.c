@@ -1548,7 +1548,10 @@ int ico_d179_group_env(const IcoD179Progress *p, int g, int lean, const char *ri
         KV("ICO_LOSS_ROW", "");
         KV("ICO_RD_VU_RECORD", "compute");
     } else {
-        KV("ICO_LOSS_ROW", "1");
+        /* the safe settings: every attempt off and the VU pre-pass off, the
+           loss ladder's second rung (rhi_tile_rule.h RHI_TILE_PREPASS_ROW:
+           its first keeps the pre-pass) */
+        KV("ICO_LOSS_ROW", "2");
     }
     if (g == ICO_D179_G3 || g == ICO_D179_G4) {
         KV("ICO_RD_VU_COMPACT", NULL);

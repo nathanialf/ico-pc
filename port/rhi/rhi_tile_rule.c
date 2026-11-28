@@ -105,11 +105,19 @@ void rhi_tile_rule(const char *fakeScopes, bool phone, bool narrowRow, const cha
     }
 
     /* the phones' rung: the scopes and the wait are already v0.11.2's
-       there, so a start after a lost one draws without the VU pre-pass (the
-       Adreno 740's device-table row's remedy, its VU_PREPASS_OFF) */
-    if (phone && lossRow) {
+       there.  A start after one lost start keeps the VU pre-pass: every
+       other attempt is off at any row (each reads ICO_LOSS_ROW itself: the
+       index compaction, the zero-area cull, the twins, the fast pixel
+       build, the one-pass blend, the rate card, the judge's subjects with
+       them), so the pre-pass is the suspect only once a start with all of
+       them off has lost the device too: from RHI_TILE_PREPASS_ROW on the
+       start draws without it (the Adreno 740's device-table row's remedy,
+       its VU_PREPASS_OFF) */
+    if (phone && lossRow >= RHI_TILE_PREPASS_ROW) {
         out->noPrepass = true;
         snprintf(out->prepassWhy, sizeof out->prepassWhy, "%s", lossWords);
+    } else if (phone && lossRow) {
+        out->prepassKept = true;
     }
 }
 

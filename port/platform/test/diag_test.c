@@ -3754,14 +3754,33 @@ int main(int argc, char **argv)
         r = run(argv[0], "actlossnext", log);
         unsetenv("ICO_TEST_LADDER_PHONE");
         s = read_file(log);
+        /* one lost start: every attempt off, the pre-pass kept (issue 179's
+           v0.11.16: the loss was in the twins' self-test with the compaction
+           on; the start after it keeps the pre-pass) */
         CHECK(strstr(s, "ico_pc: loss ladder: 1 start in a row lost the graphics device before "
-                        "this one: on Vulkan this start draws without the VU pre-pass (a "
-                        "tile-based phone GPU, whose barrier scopes and submission wait are the "
-                        "wide and single ones already; the graphics backend's VU pre-pass line "
-                        "says what ran; OpenGL ES changes nothing); nothing is written to the "
+                        "this one: on Vulkan every attempt is off this start, the VU pre-pass "
+                        "kept (a tile-based phone GPU; the backend's VU pre-pass line says what "
+                        "ran; OpenGL ES changes nothing); nothing is written to the "
                         "settings\n") != NULL);
         CHECK(strstr(s, "test: loss row 1, ICO_LOSS_ROW 1\n") != NULL);
         CHECK(strstr(s, "wide barrier scopes (the graphics") == NULL);
+        /* a start after one loss that lost the device as well: the next
+           draws without the pre-pass too */
+        remove(act);
+        remove(ends);
+        setenv("ICO_TEST_THEN", "loss", 1);
+        run(argv[0], "actlossnext", log);
+        run(argv[0], "actlossnext", log);
+        unsetenv("ICO_TEST_THEN");
+        setenv("ICO_TEST_LADDER_PHONE", "1", 1);
+        r = run(argv[0], "actlossnext", log);
+        unsetenv("ICO_TEST_LADDER_PHONE");
+        s = read_file(log);
+        CHECK(strstr(s, "ico_pc: loss ladder: 2 starts in a row lost the graphics device before "
+                        "this one: on Vulkan every attempt is off this start, the VU pre-pass "
+                        "too (a tile-based phone GPU; the backend's VU pre-pass line says what "
+                        "ran; OpenGL ES changes nothing); nothing is written to the "
+                        "settings\n") != NULL);
         run(argv[0], "actlossnext", log);
         remove(act);
         remove(ends);

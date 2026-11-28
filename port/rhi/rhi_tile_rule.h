@@ -42,8 +42,10 @@
  * wide scopes and the pre-pass rung below); and
  * the loss ladder on every device: on a desktop after one lost start in a
  * row the wide scopes, after two or more the single wait too; on a phone,
- * whose scopes and wait are v0.11.2's already, after one or more the VU
- * pre-pass off for that start (noPrepass: what the Adreno 740's
+ * whose scopes and wait are v0.11.2's already, after one every other
+ * attempt off (their own ICO_LOSS_ROW tests) with the VU pre-pass kept
+ * (prepassKept), after RHI_TILE_PREPASS_ROW or more the VU
+ * pre-pass off for that start too (noPrepass: what the Adreno 740's
  * device-table row does (VU_PREPASS_OFF); lossRow: the starts in
  * a row that lost the device before this one, port/platform/diag_host.c's
  * count through ICO_LOSS_ROW; nothing is written to the settings).  The
@@ -57,11 +59,25 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* The lost starts in a row from which a phone draws without the VU
+ * pre-pass.  Before v0.11.17 it was 1: the first start after a loss turned
+ * the pre-pass off with every other attempt, so a loss in another
+ * attempt's start-up test (issue 179's v0.11.16: the index compaction on,
+ * the loss in the discard-free twins' self-test replay 28) cost the phone
+ * the pre-pass on a start whose suspects were all off already.  2: the
+ * start after one loss runs with every attempt off and the pre-pass on;
+ * only when that start loses the device as well does the next one draw
+ * without it. */
+#define RHI_TILE_PREPASS_ROW 2u
+
 typedef struct RhiTileRule {
     bool phone;     /* a tile-based phone GPU (rhi_tile_phone) */
     bool wide;      /* v0.11.2's barrier scopes and upload order */
     bool polled;    /* v0.11.3's polled recycle wait and calibrated timestamps */
     bool noPrepass; /* the phones' rung: the VU pre-pass off for this start */
+    /* a phone after fewer lost starts than RHI_TILE_PREPASS_ROW: the
+       pre-pass kept, every other attempt off (their own ICO_LOSS_ROW tests) */
+    bool prepassKept;
     /* its reason (RhiLimits.vuPrepassLoss: "the previous start lost the
      * graphics device", "2 starts in a row lost the graphics device"), ""
      * without the rung */

@@ -2028,11 +2028,11 @@ static void loss_ladder_export(int relaunched)
         /* a tile-based phone GPU (rhi_tile_rule.h): its scopes and wait are
            the wide and single ones already, the rung is the pre-pass */
         ico_diag_log("ico_pc: loss ladder: %u start%s in a row lost the graphics device before "
-                     "this one: on Vulkan this start draws without the VU pre-pass (a tile-based "
-                     "phone GPU, whose barrier scopes and submission wait are the wide and "
-                     "single ones already; the graphics backend's VU pre-pass line says what "
-                     "ran; OpenGL ES changes nothing); nothing is written to the settings",
-                     act_loss_row, act_loss_row == 1 ? "" : "s");
+                     "this one: on Vulkan every attempt is off this start%s (a tile-based phone "
+                     "GPU; the backend's VU pre-pass line says what ran; OpenGL ES changes "
+                     "nothing); nothing is written to the settings",
+                     act_loss_row, act_loss_row == 1 ? "" : "s",
+                     act_loss_row >= 2 ? ", the VU pre-pass too" : ", the VU pre-pass kept");
         return;
     }
     ico_diag_log("ico_pc: loss ladder: %u start%s in a row lost the graphics device before this "
