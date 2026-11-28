@@ -432,7 +432,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   ICO_RD_PLAIN_CAPTURE=...` (its first replay's prelit commands written out), then the workers'
   job over each capture 50 times (`rd_plain_cost_file`): the cost a picture, a vertex, a kept
   triangle, and a vertex by stage (the vertices, the triangles' flags, the verdicts, the records
-  and lists); fails over 100 ns a vertex or on a draw that fails to build. No device for the
+  and lists); the render thread's own parts measured the same way (adding the commands with their
+  draws' reserves and the list block, a command; finding every draw's build, a draw, every one
+  found; placing the lists between the phases); fails over 100 ns a vertex or on a draw that fails to build. No device for the
   capture: SKIP.
 - `rd_plain_draw_ab.cmake` (`rd_plain_draw_ab`; `rd_plain_path.cmake`): the plain path's draw
   (`ICO_RD_PLAIN_DRAW=1`, `port/render/rd_plain_draw.h`: the recorded prelit mesh draws from the

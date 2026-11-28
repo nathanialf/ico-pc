@@ -79,8 +79,12 @@ int rd_plain_workers_for(int cpus, const char *word);
    in all and by stage (the vertices, the triangles' flags, the verdicts,
    the records and lists) */
 typedef struct RdPlainCostResult {
-    uint64_t vertices, triangles, commands, draws, kept, values, failed, bytes;
+    uint64_t vertices, triangles, commands, draws, kept, values, failed, bytes, found;
     double totalMs, ms[4];
+    /* the render thread's parts a picture: the commands added (their
+       inputs, their draws' reserves, the list block), the lists placed
+       (between the phases: the last worker's), the draws found */
+    double addMs, assignMs, findMs;
 } RdPlainCostResult;
 
 bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *out, char *why,

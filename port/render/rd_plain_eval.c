@@ -228,27 +228,68 @@ static void matm4(const IcoVuCB *cb, uint32_t at, RdV4f x, RdV4f y, RdV4f z, RdV
     }
 }
 
+typedef int32_t RdV4i __attribute__((vector_size(16)));
+
+/* vu_ftoi lane by lane: truncation; at or above 2^31 to 0x7FFFFFFF; below
+   -2^31 and NaN to 0x80000000 (only lanes in range are converted, so no
+   conversion is undefined) */
+static RdV4i ftoi4v(RdV4f x)
+{
+    const RdV4i big = x >= splat(2147483648.0f);
+    const RdV4i ok = x >= splat(-2147483648.0f); /* false for NaN */
+    const RdV4i in = ok & ~big;
+    RdV4f safe;
+    {
+        RdV4u xb, ib;
+        memcpy(&xb, &x, 16);
+        memcpy(&ib, &in, 16);
+        const RdV4u sb = xb & ib;
+        memcpy(&safe, &sb, 16);
+    }
+    RdV4i r = __builtin_convertvector(safe, RdV4i);
+    const RdV4i maxv = {INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX};
+    const RdV4i minv = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN};
+    r = (r & ~big) | (maxv & big);
+    r = (r & ok) | (minv & ~ok);
+    return r;
+}
+
+/* one vertex's three qwords: in place when they lie in the stream (else
+   rd_plain_stream_f's zeros past it) */
+static void vertexQwords(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t at, float out[12])
+{
+    if (stream != NULL && at < streamQw && streamQw - at >= 3u) {
+        memcpy(out, stream[at], 48);
+        return;
+    }
+    rd_plain_stream_f(stream, streamQw, at, out);
+    rd_plain_stream_f(stream, streamQw, at + 1u, out + 4);
+    rd_plain_stream_f(stream, streamQw, at + 2u, out + 8);
+}
+
 void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
                              uint32_t v, uint32_t mode, RdPlainVtx o[4])
 {
-    float pos[4][4], st[4][4], col[4][4];
-    for (uint32_t k = 0; k < 4u; k++) {
-        const uint32_t at = rd_plain_vertex_qw(cb, v + k);
-        rd_plain_stream_f(stream, streamQw, at, pos[k]);
-        rd_plain_stream_f(stream, streamQw, at + 1u, st[k]);
-        rd_plain_stream_f(stream, streamQw, at + 2u, col[k]);
+    /* the four vertices' first qwords: one division for the four (a batch
+       boundary among them recomputed) */
+    const uint32_t vpb = cb->draw[3], step = cb->draw[1];
+    uint32_t at[4];
+    at[0] = rd_plain_vertex_qw(cb, v);
+    const uint32_t k0 = vpb != 0u ? v % vpb : 0u;
+    for (uint32_t k = 1; k < 4u; k++) {
+        at[k] = vpb == 0u || k0 + k < vpb ? at[0] + k * step : rd_plain_vertex_qw(cb, v + k);
     }
-    const RdV4f px = {pos[0][0], pos[1][0], pos[2][0], pos[3][0]};
-    const RdV4f py = {pos[0][1], pos[1][1], pos[2][1], pos[3][1]};
-    const RdV4f pz = {pos[0][2], pos[1][2], pos[2][2], pos[3][2]};
-    const RdV4f pw = {pos[0][3], pos[1][3], pos[2][3], pos[3][3]};
+    float in[4][12];
+    for (uint32_t k = 0; k < 4u; k++) {
+        vertexQwords(stream, streamQw, at[k], in[k]);
+    }
+    const RdV4f px = {in[0][0], in[1][0], in[2][0], in[3][0]};
+    const RdV4f py = {in[0][1], in[1][1], in[2][1], in[3][1]};
+    const RdV4f pz = {in[0][2], in[1][2], in[2][2], in[3][2]};
+    const RdV4f pw = {in[0][3], in[1][3], in[2][3], in[3][3]};
     const bool scissor = mode == ICO_VU_CLIP_SCISSOR;
     RdV4f h[4];
     matm4(cb, 16u, px, py, pz, scissor ? pw : splat(1.0f), h);
-    RdV4f cl[4];
-    if (scissor) {
-        matm4(cb, 20u, px, py, pz, pw, cl);
-    }
     /* vu_rcp: 1 / w, a zero or denormal w to Fmax with its sign */
     const RdV4f qd = splat(1.0f) / h[3];
     RdV4u wb, qb;
@@ -260,34 +301,60 @@ void rd_plain_prelit_vertex4(const IcoVuCB *cb, const uint32_t (*stream)[4], uin
     RdV4f q;
     memcpy(&q, &rb, 16);
     const RdV4f ppx = h[0] * q, ppy = h[1] * q, ppz = h[2] * q;
-    const RdV4f s0 = (RdV4f){st[0][0], st[1][0], st[2][0], st[3][0]} + splat(cb->mem[2][0]);
-    const RdV4f s1 = (RdV4f){st[0][1], st[1][1], st[2][1], st[3][1]} + splat(cb->mem[2][1]);
-    const RdV4f s2 = (RdV4f){st[0][2], st[1][2], st[2][2], st[3][2]} + splat(0.0f);
+    const RdV4f s16 = splat(16.0f);
+    const RdV4i gx = ftoi4v(ppx * s16), gy = ftoi4v(ppy * s16), gz = ftoi4v(ppz * s16);
+    /* vu_gs_ok */
+    const RdV4i imax = {INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX};
+    const RdV4i imin = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN};
+    const RdV4i zero = {0, 0, 0, 0};
+    const RdV4i gok = (h[3] > splat(0.0f)) & (gz >= zero) & (gz != imax) & (gx != imax) &
+                      (gx != imin) & (gy != imax) & (gy != imin);
+    /* vu_inside with VU_LO0 and VU_HI4094 (region mode) */
+    const RdV4i ins = (splat(0.0f) < ppx) & (splat(0.0f) < ppy) & (splat(0.0f) < h[3]) &
+                      (ppx < splat(4094.0f)) & (ppy < splat(4094.0f)) & (h[3] < splat(16777214.0f));
+    /* vu_clipw of mem[20..23] times pos (code 36) */
+    RdV4i clip = zero;
+    if (scissor) {
+        RdV4f c[4];
+        matm4(cb, 20u, px, py, pz, pw, c);
+        RdV4u cwb;
+        memcpy(&cwb, &c[3], 16);
+        const RdV4u awb = cwb & 0x7FFFFFFFu;
+        RdV4f aw;
+        memcpy(&aw, &awb, 16);
+        const RdV4f naw = -aw;
+        clip = ((c[0] > aw) & 1) | ((c[0] < naw) & 2) | ((c[1] > aw) & 4) | ((c[1] < naw) & 8) |
+               ((c[2] > aw) & 16) | ((c[2] < naw) & 32);
+    }
+    const RdV4f s0 = (RdV4f){in[0][4], in[1][4], in[2][4], in[3][4]} + splat(cb->mem[2][0]);
+    const RdV4f s1 = (RdV4f){in[0][5], in[1][5], in[2][5], in[3][5]} + splat(cb->mem[2][1]);
+    const RdV4f s2 = (RdV4f){in[0][6], in[1][6], in[2][6], in[3][6]} + splat(0.0f);
     const RdV4f t0 = s0 * q, t1 = s1 * q, t2 = s2 * q;
+    /* the colour's ftoi0 a channel */
+    RdV4i col[4];
+    for (int i = 0; i < 4; i++) {
+        col[i] = ftoi4v((RdV4f){in[0][8 + i], in[1][8 + i], in[2][8 + i], in[3][8 + i]}) & 255;
+    }
     for (uint32_t k = 0; k < 4u; k++) {
         RdPlainVtx *e = &o[k];
-        memset(e, 0, sizeof(*e));
         e->h[0] = h[0][k];
         e->h[1] = h[1][k];
         e->h[2] = h[2][k];
         e->h[3] = h[3][k];
         e->p[0] = ppx[k];
         e->p[1] = ppy[k];
-        e->gx = rd_plain_ftoi4(ppx[k]);
-        e->gy = rd_plain_ftoi4(ppy[k]);
-        e->gz = rd_plain_ftoi4(ppz[k]);
-        e->gsOk = gsOk(e->h[3], e->gx, e->gy, e->gz);
-        e->inside = mode == ICO_VU_CLIP_REGION ? insideLoHi(e->p, e->h[3]) : 1u;
-        if (scissor) {
-            const float c[4] = {cl[0][k], cl[1][k], cl[2][k], cl[3][k]};
-            e->clipf = clipw(c);
+        e->gx = gx[k];
+        e->gy = gy[k];
+        e->gz = gz[k];
+        for (int i = 0; i < 4; i++) {
+            e->rgba[i] = (uint32_t)col[i][k];
         }
         e->stq[0] = t0[k];
         e->stq[1] = t1[k];
         e->stq[2] = t2[k];
-        for (int i = 0; i < 4; i++) {
-            e->rgba[i] = (uint32_t)rd_plain_ftoi(col[k][i]) & 255u;
-        }
+        e->inside = mode == ICO_VU_CLIP_REGION ? (ins[k] != 0 ? 1u : 0u) : 1u;
+        e->clipf = (uint32_t)clip[k];
+        e->gsOk = gok[k] != 0 ? 1u : 0u;
     }
 }
 
