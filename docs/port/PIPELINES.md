@@ -2697,7 +2697,16 @@ grid) and the commands of each kind the frame has, taken or not. Its last parts 
 (prelit, lit, skinned, grid, particles) and why (velocity: its velocity is the record's; held: a
 moment that holds the native draw; counted: the reference run; program: no native form, the
 particles; or the verdict's refusal), and `kept on the reference path:` the draws and triangles by
-kind and refusal. The same line is the game's 10 s line while the path draws.
+kind and refusal. The same line is the game's 10 s line while the path draws. Its last part counts the late refusals:
+a draw the native path refuses after its command was left out of the vertex pre-pass would be drawn
+through the program's own entry (a pipeline made on first use in play, and a dearer draw than the
+reference's record path), so every refusal a command can know is decided before the exclusion (the
+verdict, a held moment, the skin check's candidates: a skinned command stays in the pre-pass while
+the skin check is on), a pass with no no-planes build is avoided (`vu_texa_np_ps_dstatt` exists
+for the attachment read), and a mesh (or the grids) refused late once keeps its commands in the
+pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. A draw the native
+path will take keeps the two-pass blend plan: the one-pass blend's pairs were proven for the
+reference's pixel shaders.
 
 **The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`

@@ -254,6 +254,17 @@ foreach(name IN LISTS names)
     math(EXPR failures "${failures} + 1")
   endif()
   message(STATUS "rd_native_ab: ${name}: coverage: native run: ${covB} | reference run: ${covA}")
+  # no draw refused after its command left the pre-pass (a late refusal
+  # draws through the program's own entry: a first-use stall in play)
+  if(allB MATCHES "native draw: on: [^\n]*\\| ([0-9]+) late refusals \\(([^)]*)\\)")
+    if(NOT CMAKE_MATCH_1 EQUAL 0)
+      message(SEND_ERROR "rd_native_ab: ${name}: ${CMAKE_MATCH_1} late refusals (${CMAKE_MATCH_2})")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  else()
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no late refusals part")
+    math(EXPR failures "${failures} + 1")
+  endif()
   set(bKinds "${BKinds} (the reference counted ${AKinds}), commands seen: prelit ${s0}, lit ${s1}, skinned ${s2}, grid ${s3}, vu_native_lit_vs ${wLit} SPIR-V words, its marks form ${wLitMarks}, vu_lit_vs ${wLitRef}")
   # the same triangles asked of both paths (code 36's batches joined into
   # one draw a command under =1, so not the same draws): the native path

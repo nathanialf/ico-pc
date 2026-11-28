@@ -25,6 +25,7 @@ static struct {
     /* the run's counts */
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
+    uint64_t late[RD_NATIVE_NO_N]; /* late refusals by why (rd__native_late) */
     /* the draws kept on the reference path by kind and why, their
        triangles; the pre-pass's entries left, by kind and why, their
        vertices (rd__native_left) */
@@ -197,6 +198,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
     memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
+    memset(s_nd.late, 0, sizeof(s_nd.late));
     memset(s_nd.keptDraws, 0, sizeof(s_nd.keptDraws));
     memset(s_nd.keptTris, 0, sizeof(s_nd.keptTris));
     memset(s_nd.leftEnt, 0, sizeof(s_nd.leftEnt));
@@ -265,9 +267,9 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
 
 const char *rd__native_refusal_name(int why)
 {
-    static const char *const names[RD_NATIVE_NO_N] = {"region", "marks",  "selftest", "held",
-                                                      "gather", "window", "skin",     "fused",
-                                                      "probe",  "pass",   "pipe",     "max"};
+    static const char *const names[RD_NATIVE_NO_N] = {
+        "region", "marks", "selftest", "held", "gather", "window", "skin",
+        "fused",  "probe", "pass",     "pipe", "late",   "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 
@@ -651,6 +653,11 @@ void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t in
     rd__native_drawn(joined, tris, values, invocations, 0u);
 }
 
+void rd__native_late(int why)
+{
+    s_nd.late[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
+}
+
 void rd__native_left(int kind, int why, uint32_t vertices)
 {
     if (kind >= 0 && kind < RD_NATIVE_LEFT_KINDS && why >= 0 && why < RD_NATIVE_LEFT_WHYS) {
@@ -859,8 +866,17 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
         (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
         (unsigned long long)ks[3]);
-    char cov[1280];
+    char cov[1536];
     coverageText(cov, sizeof(cov), r);
+    {
+        /* the late refusals (rd__native_late) */
+        char lw[256];
+        uint64_t nl = 0;
+        listed(lw, sizeof(lw), s_nd.late, RD_NATIVE_NO_N, rd__native_refusal_name, &nl);
+        const size_t k = strlen(cov);
+        (void)snprintf(cov + k, sizeof(cov) - k, " | %llu late refusals (%s)",
+                       (unsigned long long)nl, nl ? lw : "none");
+    }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,

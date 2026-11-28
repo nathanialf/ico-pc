@@ -228,6 +228,7 @@ enum {
     RD_NATIVE_NO_PROBE,      /* a probe draw (the tests' probe output) */
     RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
     RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
+    RD_NATIVE_NO_LATE,       /* its mesh (or the grids) refused late before: kept in the pre-pass */
     RD_NATIVE_NO_MAX,        /* past ICO_RD_NATIVE_DRAW_MAX */
     RD_NATIVE_NO_N
 };
@@ -338,6 +339,11 @@ enum {
 void rd__native_kind(int kind, uint32_t tris, uint32_t invocations);
 void rd__native_seen(int kind);
 void rd__native_refuse(int why, int kind, uint32_t tris);
+/* a late refusal: a draw refused after its command was left out of the
+   vertex pre-pass (drawn through the program's own entry); the run's line
+   counts them by why ("| L late refusals (why N, ...)"), and the tests
+   hold them to 0 */
+void rd__native_late(int why);
 
 /* What the pre-pass still records (rd_replay_vu.c vuPrepassRun: every
  * entry it keeps, a replay), by kind (RD_NATIVE_KIND_* and
