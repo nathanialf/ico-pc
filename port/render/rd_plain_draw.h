@@ -140,11 +140,38 @@ typedef struct RdPlainCmd {
     uint32_t nVar;
 } RdPlainCmd;
 
+/* Why a plain draw, or a command before its evaluation, is refused (the
+   draw keeps the record path; the command is not handed to the workers),
+   each counted on the line under its name (rd__plain_refusal_name) */
+enum {
+    RD_PLAIN_NO_COMPACT = 0, /* its draws take the index compaction's lists */
+    RD_PLAIN_NO_WINDOW,      /* the loss bisect's window */
+    RD_PLAIN_NO_GATHER,      /* the start-up set's pipelines still being gathered */
+    RD_PLAIN_NO_MAX,         /* past ICO_RD_PLAIN_DRAW_MAX (the tests) */
+    RD_PLAIN_NO_SKIN,        /* the skin check's draw */
+    RD_PLAIN_NO_OWN,         /* the programs' own vertex shaders (the main one not made) */
+    RD_PLAIN_NO_LIST,        /* not indexed, or no CPU list */
+    RD_PLAIN_NO_FUSED,       /* a fused scissor pair (the merge's run) */
+    RD_PLAIN_NO_PIPE,        /* a pipeline of plain_corner_vs not had */
+    RD_PLAIN_NO_EVAL,        /* its command could not be evaluated */
+    RD_PLAIN_NO_BUILD,       /* its records or list could not be built */
+    RD_PLAIN_NO_N
+};
+
+const char *rd__plain_refusal_name(int reason);
+
 /* the replay's commands: begun after the pre-pass (the last replay's run
-   joined), each added (its inputs copied), then handed to the workers;
-   the draws' first need of a command joins them */
+   joined; its commands none of whose draws were taken counted with their
+   vertices), each added (its inputs copied), then handed to the workers;
+   the draws' first need of a command joins them.  rd__plain_cmd_refuse:
+   a command the replay's start does not hand to the workers (its draws
+   would not take the plain path: reason), its draws counted */
 void rd__plain_replay_begin(void);
 bool rd__plain_cmd_add(const RdPlainCmd *c);
+void rd__plain_cmd_refuse(int reason, uint32_t draws);
+/* whether the next command's draws can be taken at all (not past
+   ICO_RD_PLAIN_DRAW_MAX) */
+bool rd__plain_cmd_takes(void);
 void rd__plain_eval_start(void);
 
 /* the draw the workers built of the command key: its range [first, first +
@@ -178,7 +205,11 @@ bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ
                           uint64_t *lOff, uint32_t *outCount);
 /* a draw that went back to the record path after it was built or taken
    (its pipeline) */
-void rd__plain_draw_fallback(const char *why);
+void rd__plain_draw_fallback(int reason, const char *why);
+/* a draw of an armed command that the plain path does not take before any
+   try (its list is the compaction's, the loss window, the skin check, the
+   programs' own shaders, no CPU list), counted under reason */
+void rd__plain_draw_refuse(int reason);
 /* ICO_RD_PLAIN_DRAW=count: a draw the plain path would take, its count
    index values */
 void rd__plain_draw_count(uint32_t count);

@@ -8,6 +8,7 @@
 #include "ico_thread.h"
 #include "rd_internal.h"
 #include "rd_plain_corner.h"
+#include "rd_plain_cpu.h"
 #include "rd_plain_draw.h"
 #include "rd_plain_eval.h"
 #include "rd_plain_rule.h" /* rd_plain_verdict, the positions */
@@ -82,6 +83,7 @@ typedef struct PlainCmd {
     uint32_t verCap, rankCap;
     double ms; /* its evaluation's time */
     bool ok;
+    bool drawn; /* a draw of it took the plain path this replay */
 } PlainCmd;
 
 /* a builder's tables, one a worker and one the render thread's (stamped a
@@ -92,6 +94,14 @@ typedef struct Scratch {
     uint32_t *at, *stamp, atCap;
     uint32_t *ver, *verStamp, *dStamp, verCap;
     uint32_t now;
+    /* what this thread did: its own CPU ms in the job (its wall ms where
+       the host gives no thread time), the commands and vertices it
+       evaluated, the core it last ran on and every core it was seen on
+       (bit c, c < 64) */
+    double cpuMs;
+    uint64_t commands, vertices;
+    int core;
+    uint64_t cores;
 } Scratch;
 
 /* The workers: count threads that take the replay's commands one at a time
@@ -109,6 +119,7 @@ typedef struct Pool {
     uint32_t leftA, left;
     uint32_t nextA, nextB; /* atomic */
     uint32_t n;            /* the commands handed out */
+    double endMs;          /* the last worker's end of the run (under mu) */
 } Pool;
 
 static struct {
@@ -136,14 +147,70 @@ static struct {
        thread's own ms in the plain path by part: adding the commands,
        finding the draws' builds, waiting for the workers, its own builds,
        holding and drawing the runs (rd_replay_vu.c, rd__plain_note_ms) */
-    uint64_t evalVertices, evalReplays;
+    uint64_t evalVertices, evalReplays, evalCommands;
     double wallMs, cpuMs, waitMs, addMs, findMs, buildMs, runMs;
+    /* refusals by reason (RD_PLAIN_NO_*): draws kept on the record path;
+       commands not handed to the workers and their draws; commands
+       evaluated none of whose draws took the plain path, their vertices */
+    uint64_t refused[RD_PLAIN_NO_N], cmdRefused[RD_PLAIN_NO_N], cmdRefusedDraws;
+    uint64_t wasted, wastedVertices;
     uint32_t lastReplay;
     uint32_t taken; /* draws asked to take (ICO_RD_PLAIN_DRAW_MAX) */
     char why[96];
 } s_pd = {.mode = -1, .workers = -1};
 
 static Pool s_pool;
+
+const char *rd__plain_refusal_name(int reason)
+{
+    static const char *const n[RD_PLAIN_NO_N] = {"the index compaction's lists",
+                                                 "the loss bisect's window",
+                                                 "the start-up pipelines being gathered",
+                                                 "past ICO_RD_PLAIN_DRAW_MAX",
+                                                 "the skin check",
+                                                 "the programs' own vertex shaders",
+                                                 "no CPU index list",
+                                                 "a fused scissor pair",
+                                                 "a pipeline of plain_corner_vs not had",
+                                                 "its command not evaluated",
+                                                 "its build failed"};
+    return reason >= 0 && reason < RD_PLAIN_NO_N ? n[reason] : "?";
+}
+
+/* "a name N, ..." of the non-zero counts c[], or "none" */
+static int reasonsText(char *out, size_t cap, const uint64_t c[RD_PLAIN_NO_N])
+{
+    int w = 0;
+    for (int i = 0; i < RD_PLAIN_NO_N; i++) {
+        if (c[i] != 0u && (size_t)w < cap) {
+            w += snprintf(out + w, cap - (size_t)w, "%s%s %llu", w ? ", " : "",
+                          rd__plain_refusal_name(i), (unsigned long long)c[i]);
+        }
+    }
+    if (w == 0 && cap > 0) {
+        w = snprintf(out, cap, "none");
+    }
+    return w;
+}
+
+/* the calling worker's time stamp for its job: its thread CPU ms, else the
+   wall clock's */
+static double jobClock(bool *thread)
+{
+    const double t = rd_plain_cpu_thread_ms();
+    *thread = t >= 0.0;
+    return t >= 0.0 ? t : ico_thread_now_ms();
+}
+
+/* the calling thread's core seen into sc */
+static void noteCore(Scratch *sc)
+{
+    const int c = rd_plain_cpu_now();
+    sc->core = c;
+    if (c >= 0 && c < 64) {
+        sc->cores |= 1ull << c;
+    }
+}
 
 int rd_plain_draw_mode(void)
 {
@@ -664,6 +731,8 @@ static void prepCmd(PlainCmd *c, Scratch *sc)
         s_stageMs[1] += t2 - t1;
     }
     c->ok = true;
+    sc->commands++;
+    sc->vertices += c->count;
     for (uint32_t i = 0; i < c->nVar; i++) {
         PlainVar *v = &c->var[i];
         prepVar(c, sc, v, c->ver + v->verAt, c->rank + v->rankAt);
@@ -722,6 +791,9 @@ static void workerMain(void *arg)
         seen = s_pool.gen;
         const uint32_t n = s_pool.n;
         ico_mutex_unlock(s_pool.mu);
+        bool thread = false;
+        const double c0 = jobClock(&thread);
+        noteCore(sc);
         for (;;) {
             const uint32_t i = __atomic_fetch_add(&s_pool.nextA, 1u, __ATOMIC_ACQ_REL);
             if (i >= n) {
@@ -748,8 +820,11 @@ static void workerMain(void *arg)
             }
             writeCmd(&s_pd.cmds[i], sc, s_pd.ring);
         }
+        noteCore(sc);
+        sc->cpuMs += jobClock(&thread) - c0;
         ico_mutex_lock(s_pool.mu);
         if (--s_pool.left == 0u) {
+            s_pool.endMs = ico_thread_now_ms();
             ico_cond_broadcast(s_pool.done);
         }
         ico_mutex_unlock(s_pool.mu);
@@ -805,17 +880,27 @@ static void joinAll(void)
     const double t1 = ico_thread_now_ms();
     s_pd.running = false;
     s_pd.waitMs += t1 - t0;
-    s_pd.wallMs += t1 - s_pd.startMs;
+    /* the wall: the run's start to its last worker's end (not to this join,
+       which waits for the first draw that needs the words) */
+    const double end = s_pool.made ? s_pool.endMs : t1;
+    s_pd.wallMs += end > s_pd.startMs ? end - s_pd.startMs : 0.0;
     for (uint32_t i = 0; i < s_pd.nCmd; i++) {
         s_pd.cpuMs += s_pd.cmds[i].ms;
         s_pd.evalVertices += s_pd.cmds[i].count;
     }
+    s_pd.evalCommands += s_pd.nCmd;
     s_pd.evalReplays++;
 }
 
 void rd__plain_replay_begin(void)
 {
     joinAll();
+    for (uint32_t i = 0; i < s_pd.nCmd; i++) {
+        if (s_pd.cmds[i].ok && !s_pd.cmds[i].drawn) {
+            s_pd.wasted++;
+            s_pd.wastedVertices += s_pd.cmds[i].count;
+        }
+    }
     s_pd.nCmd = 0;
     s_pd.cmdReplay = g_rd.replayCounter;
     s_pd.cur = NULL;
@@ -981,6 +1066,7 @@ static bool fillCmd(PlainCmd *k, const RdPlainCmd *c, const RingAlloc *ra, uint3
         strncat(k->mesh, c->mesh, sizeof(k->mesh) - 1u);
     }
     k->ok = false;
+    k->drawn = false;
     k->ms = 0.0;
     k->nVar = 0;
     uint32_t verUsed = 0, rankUsed = 0;
@@ -1038,15 +1124,20 @@ void rd__plain_eval_start(void)
     s_pd.startMs = t0;
     s_pd.running = true;
     if (workers() == 0) {
-        /* no worker: the render thread evaluates now */
+        /* no worker: the render thread evaluates now (its time the
+           evaluation's, not the adding's) */
+        Scratch *sc = &s_pd.scratch[RD_PLAIN_WORKERS_MAX];
+        bool thread = false;
+        const double c0 = jobClock(&thread);
+        noteCore(sc);
         for (uint32_t i = 0; i < s_pd.nCmd; i++) {
-            prepCmd(&s_pd.cmds[i], &s_pd.scratch[RD_PLAIN_WORKERS_MAX]);
+            prepCmd(&s_pd.cmds[i], sc);
         }
         assignLists(s_pd.cmds, s_pd.nCmd, s_pd.listOff, s_pd.listCap);
         for (uint32_t i = 0; i < s_pd.nCmd; i++) {
-            writeCmd(&s_pd.cmds[i], &s_pd.scratch[RD_PLAIN_WORKERS_MAX], s_pd.ring);
+            writeCmd(&s_pd.cmds[i], sc, s_pd.ring);
         }
-        s_pd.addMs += ico_thread_now_ms() - t0;
+        sc->cpuMs += jobClock(&thread) - c0;
         joinAll();
         return;
     }
@@ -1120,6 +1211,7 @@ bool rd__plain_draw_find(const void *key, uint32_t first, uint32_t count, uint32
             *lOff = v->lOff;
             *outCount = v->n;
             countVar(v);
+            k->drawn = true;
             found = true;
         }
     }
@@ -1168,6 +1260,7 @@ bool rd__plain_draw_take(uint32_t pass, int list)
 {
     const uint32_t n = s_pd.taken++;
     if (s_pd.maxSet && n >= s_pd.max) {
+        s_pd.refused[RD_PLAIN_NO_MAX]++;
         return false;
     }
     if (s_pd.maxSet && n + 1u == s_pd.max) {
@@ -1178,12 +1271,30 @@ bool rd__plain_draw_take(uint32_t pass, int list)
     return true;
 }
 
-void rd__plain_draw_fallback(const char *why)
+void rd__plain_draw_fallback(int reason, const char *why)
 {
     s_pd.fallbacks++;
+    s_pd.refused[reason >= 0 && reason < RD_PLAIN_NO_N ? reason : RD_PLAIN_NO_BUILD]++;
     if (s_pd.why[0] == '\0') {
-        snprintf(s_pd.why, sizeof(s_pd.why), "%s", why);
+        snprintf(s_pd.why, sizeof(s_pd.why), "%s",
+                 why != NULL ? why : rd__plain_refusal_name(reason));
     }
+}
+
+void rd__plain_draw_refuse(int reason)
+{
+    s_pd.refused[reason >= 0 && reason < RD_PLAIN_NO_N ? reason : RD_PLAIN_NO_BUILD]++;
+}
+
+void rd__plain_cmd_refuse(int reason, uint32_t draws)
+{
+    s_pd.cmdRefused[reason >= 0 && reason < RD_PLAIN_NO_N ? reason : RD_PLAIN_NO_BUILD]++;
+    s_pd.cmdRefusedDraws += draws;
+}
+
+bool rd__plain_cmd_takes(void)
+{
+    return !s_pd.maxSet || s_pd.taken < s_pd.max;
 }
 
 void rd__plain_draw_count(uint32_t count)
@@ -1248,22 +1359,25 @@ bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ
                     *lOff = lo;
                     *outCount = v.n;
                     countVar(&v);
+                    k->drawn = true;
                     s_pd.renderBuilt++;
                 } else {
-                    rd__plain_draw_fallback(v.why[0] ? v.why : "its build failed");
+                    rd__plain_draw_fallback(RD_PLAIN_NO_BUILD, v.why[0] ? v.why : NULL);
                 }
             } else {
-                rd__plain_draw_fallback("the ring full, or its corners past t5 or the index range");
+                rd__plain_draw_fallback(RD_PLAIN_NO_BUILD,
+                                        "the ring full, or its corners past t5 or the index range");
             }
         } else {
-            rd__plain_draw_fallback("an index value outside its command, or its vertices spread "
-                                    "wider than its list");
+            rd__plain_draw_fallback(RD_PLAIN_NO_BUILD, "an index value outside its command, or its "
+                                                       "vertices spread wider than its list");
         }
         free(rank);
         free(ver);
         free(tmp);
     } else {
-        rd__plain_draw_fallback(k != NULL && k->fr.z[3] != 0.0f
+        rd__plain_draw_fallback(RD_PLAIN_NO_BUILD,
+                                k != NULL && k->fr.z[3] != 0.0f
                                     ? "positions off the GS grid (ICO_RD_VU_OFFGRID)"
                                     : "no command evaluated, or no list of whole triangles");
     }
@@ -1313,6 +1427,60 @@ void rd__plain_draw_shutdown(void)
     }
 }
 
+/* the workers' part of the line: each thread's core (the last seen, and
+   every one seen), that core's clock now, its CPU ms a replay that
+   evaluated and its vertices; the render thread's own evaluations last */
+static int workersText(char *out, size_t cap, double er)
+{
+    int w = 0;
+    const int nw = s_pd.workers < 0 ? 0 : s_pd.workers;
+    for (int i = 0; i <= RD_PLAIN_WORKERS_MAX && (size_t)w < cap; i++) {
+        if (i >= nw && i != RD_PLAIN_WORKERS_MAX) {
+            continue;
+        }
+        const Scratch *sc = &s_pd.scratch[i];
+        if (i == RD_PLAIN_WORKERS_MAX && sc->commands == 0u) {
+            continue;
+        }
+        char seen[160];
+        int sw = 0;
+        seen[0] = '\0';
+        for (int c = 0; c < 64 && sw < (int)sizeof(seen) - 8; c++) {
+            if ((sc->cores >> c) & 1u) {
+                sw += snprintf(seen + sw, sizeof(seen) - (size_t)sw, "%s%d", sw ? " " : "", c);
+            }
+        }
+        const int mhz = rd_plain_cpu_mhz(sc->core);
+        char clk[24];
+        if (mhz > 0) {
+            snprintf(clk, sizeof(clk), "%d MHz", mhz);
+        } else {
+            snprintf(clk, sizeof(clk), "clock unknown");
+        }
+        char who[24], core[16];
+        if (i == RD_PLAIN_WORKERS_MAX) {
+            snprintf(who, sizeof(who), "the render thread");
+        } else {
+            snprintf(who, sizeof(who), "worker %d", i);
+        }
+        if (sc->core >= 0) {
+            snprintf(core, sizeof(core), "%d", sc->core);
+        } else {
+            snprintf(core, sizeof(core), "unknown");
+        }
+        w += snprintf(out + w, cap - (size_t)w,
+                      "%s%s: core %s at %s (seen on %s), %.2f ms %s a replay that evaluated, "
+                      "%llu vertices of %llu commands",
+                      w ? "; " : "", who, core, clk, seen[0] ? seen : "unknown", sc->cpuMs / er,
+                      rd_plain_cpu_thread_ms() >= 0.0 ? "CPU" : "wall",
+                      (unsigned long long)sc->vertices, (unsigned long long)sc->commands);
+    }
+    if (w == 0 && cap > 0) {
+        w = snprintf(out, cap, "none");
+    }
+    return w;
+}
+
 int rd_plain_draw_stats_text(char *out, size_t cap)
 {
     const int m = rd_plain_draw_mode();
@@ -1331,8 +1499,20 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
                         (unsigned long long)(s_pd.countedValues / 3u),
                         (unsigned long long)s_pd.countedValues, RD_PLAIN_VARYING_BYTES);
     }
-    const double rp = s_pd.replays ? (double)s_pd.replays : 1.0;
-    const double renderMs = s_pd.addMs + s_pd.findMs + s_pd.waitMs + s_pd.buildMs + s_pd.runMs;
+    /* each figure a replay by its own divisor: a replay that drew (took a
+       plain draw), or a replay that evaluated (handed commands to the
+       workers) */
+    const double dr = s_pd.replays ? (double)s_pd.replays : 1.0;
+    const double er = s_pd.evalReplays ? (double)s_pd.evalReplays : 1.0;
+    char refused[512], notHanded[512], work[1024];
+    reasonsText(refused, sizeof(refused), s_pd.refused);
+    reasonsText(notHanded, sizeof(notHanded), s_pd.cmdRefused);
+    workersText(work, sizeof(work), er);
+    uint64_t notHandedN = 0, refusedN = 0;
+    for (int i = 0; i < RD_PLAIN_NO_N; i++) {
+        notHandedN += s_pd.cmdRefused[i];
+        refusedN += s_pd.refused[i];
+    }
     return snprintf(
         out, cap,
         "plain draw: on: %llu draws of the record's prelit meshes over %llu replays "
@@ -1341,30 +1521,36 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
         "(vertex invocations at most), %llu corners written and %llu shared through "
         "the list, %llu triangle qwords (%llu bytes with the lists, %llu in the "
         "unshared form), %u varying "
-        "bytes a vertex; %llu draws kept on the record path%s%s%s; the evaluation: "
-        "%llu vertices over %llu replays on %d workers, %.2f ms wall and %.2f ms CPU "
-        "a replay; the render thread %.2f ms a replay (%.2f waiting for the "
-        "workers); records: %llu dense, %llu GS of their own, %llu clipped, %llu "
+        "bytes a vertex; %llu draws kept on the record path (by reason: %s)%s%s%s; "
+        "commands not handed to the workers %llu with %llu draws (by reason: %s); the "
+        "evaluation: %llu vertices of %llu commands over %llu replays that evaluated on %d "
+        "workers, %.2f ms wall (the start to the last worker's end) and %.2f ms CPU a "
+        "replay that evaluated; commands evaluated none of whose draws took the plain path "
+        "%llu (%llu vertices); records: %llu dense, %llu GS of their own, %llu clipped, %llu "
         "culled, %llu later; %llu draws built on the render thread; the render thread's "
-        "parts a replay: adding the commands %.2f ms, finding the draws %.2f, waiting %.2f, "
-        "its own builds %.2f, the runs %.2f",
+        "parts: adding the commands %.2f ms and waiting for the workers %.2f a replay that "
+        "evaluated (%llu), finding the draws %.2f, its own builds %.2f and the runs %.2f a "
+        "replay that drew (%llu); the threads: %s",
         (unsigned long long)s_pd.draws, (unsigned long long)s_pd.replays,
         (unsigned long long)s_pd.trisOut, (unsigned long long)s_pd.trisIn,
         (unsigned long long)(s_pd.trisIn - s_pd.trisOut), (unsigned long long)s_pd.values,
         (unsigned long long)s_pd.corners, (unsigned long long)s_pd.shared,
         (unsigned long long)s_pd.slots, (unsigned long long)s_pd.bytes,
         (unsigned long long)s_pd.bytesUnshared, RD_PLAIN_VARYING_BYTES,
-        (unsigned long long)s_pd.fallbacks, s_pd.why[0] ? " (the first: " : "", s_pd.why,
-        s_pd.why[0] ? ")" : "", (unsigned long long)s_pd.evalVertices,
-        (unsigned long long)s_pd.evalReplays, s_pd.workers < 0 ? 0 : s_pd.workers,
-        s_pd.evalReplays ? s_pd.wallMs / (double)s_pd.evalReplays : 0.0,
-        s_pd.evalReplays ? s_pd.cpuMs / (double)s_pd.evalReplays : 0.0, renderMs / rp,
-        s_pd.waitMs / rp, (unsigned long long)s_pd.rec[RD_PLAIN_REC_DENSE - 1],
+        (unsigned long long)refusedN, refused,
+        s_pd.why[0] ? " (the first build or pipeline refusal: " : "", s_pd.why,
+        s_pd.why[0] ? ")" : "", (unsigned long long)notHandedN,
+        (unsigned long long)s_pd.cmdRefusedDraws, notHanded, (unsigned long long)s_pd.evalVertices,
+        (unsigned long long)s_pd.evalCommands, (unsigned long long)s_pd.evalReplays,
+        s_pd.workers < 0 ? 0 : s_pd.workers, s_pd.wallMs / er, s_pd.cpuMs / er,
+        (unsigned long long)s_pd.wasted, (unsigned long long)s_pd.wastedVertices,
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_DENSE - 1],
         (unsigned long long)s_pd.rec[RD_PLAIN_REC_GS - 1],
         (unsigned long long)s_pd.rec[RD_PLAIN_REC_CLIP - 1],
         (unsigned long long)s_pd.rec[RD_PLAIN_REC_CULLED - 1],
         (unsigned long long)s_pd.rec[RD_PLAIN_REC_LATER - 1], (unsigned long long)s_pd.renderBuilt,
-        s_pd.addMs / rp, s_pd.findMs / rp, s_pd.waitMs / rp, s_pd.buildMs / rp, s_pd.runMs / rp);
+        s_pd.addMs / er, s_pd.waitMs / er, (unsigned long long)s_pd.evalReplays, s_pd.findMs / dr,
+        s_pd.buildMs / dr, s_pd.runMs / dr, (unsigned long long)s_pd.replays, work);
 }
 
 /* ------------------------------------------------------------ the cost test */

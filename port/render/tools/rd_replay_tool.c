@@ -3751,7 +3751,7 @@ int main(int argc, char **argv)
                 printf("%s: stats: %s\n", dump, plain);
             }
             if (rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF) {
-                char pd[2048];
+                char pd[4096]; /* the line with its threads and reasons */
                 (void)rd_plain_draw_stats_text(pd, sizeof(pd));
                 printf("%s: stats: %s\n", dump, pd);
             }

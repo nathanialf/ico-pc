@@ -36,7 +36,7 @@ set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compu
 # two expressions: a CMake match keeps nine groups
 set(onRe "plain draw: on: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays from the CPU's corners: ([0-9]+) triangles submitted of ([0-9]+) \\(([0-9]+) left out[^)]*\\), ([0-9]+) index values")
 set(onRe2 "plain draw: on: [^\n]* ([0-9]+) corners written and ([0-9]+) shared through the list[^(]*\\(([0-9]+) bytes with the lists, ([0-9]+) in the unshared form\\), ([0-9]+) varying bytes a vertex, ([0-9]+) draws kept on the record path")
-set(onRe3 "the evaluation: ([0-9]+) vertices over [0-9]+ replays on ([0-9]+) workers, ([0-9.]+) ms wall and ([0-9.]+) ms CPU a replay, the render thread ([0-9.]+) ms a replay \\(([0-9.]+) waiting for the workers\\), records: ([0-9]+) dense, ([0-9]+) GS of their own, ([0-9]+) clipped")
+set(onRe3 "the evaluation: ([0-9]+) vertices of [0-9]+ commands over ([0-9]+) replays that evaluated on ([0-9]+) workers, ([0-9.]+) ms wall \\(the start to the last worker's end\\) and ([0-9.]+) ms CPU a replay that evaluated, commands evaluated none of whose draws took the plain path ([0-9]+) \\(([0-9]+) vertices\\), records: ([0-9]+) dense")
 set(countRe "plain draw: counted: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays through the record: ([0-9]+) triangles submitted, ([0-9]+) index values[^,]*, ([0-9]+) varying bytes a vertex")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(failures 0)
@@ -113,7 +113,13 @@ foreach(name IN LISTS names)
   set(bKept "${CMAKE_MATCH_6}")
   set(evalLine "?")
   if(allB MATCHES "${onRe3}")
-    set(evalLine "${CMAKE_MATCH_1} vertices evaluated on ${CMAKE_MATCH_2} workers, ${CMAKE_MATCH_3} ms wall and ${CMAKE_MATCH_4} ms CPU a picture, the render thread ${CMAKE_MATCH_5} ms a picture (${CMAKE_MATCH_6} waiting), records ${CMAKE_MATCH_7} dense + ${CMAKE_MATCH_8} GS + ${CMAKE_MATCH_9} clipped")
+    set(evalLine "${CMAKE_MATCH_1} vertices evaluated over ${CMAKE_MATCH_2} replays on ${CMAKE_MATCH_3} workers, ${CMAKE_MATCH_4} ms wall and ${CMAKE_MATCH_5} ms CPU a replay that evaluated, ${CMAKE_MATCH_6} commands evaluated and not drawn (${CMAKE_MATCH_7} vertices), records ${CMAKE_MATCH_8} dense")
+    # every command handed to the workers is drawn: where no draw was kept on
+    # the record path, none was evaluated for nothing
+    if(bKept EQUAL 0 AND NOT CMAKE_MATCH_6 EQUAL 0)
+      message(SEND_ERROR "rd_plain_draw_ab: ${name}: ${CMAKE_MATCH_6} commands evaluated though none of their draws took the plain path, and no draw was refused")
+      math(EXPR failures "${failures} + 1")
+    endif()
   else()
     message(SEND_ERROR "rd_plain_draw_ab: ${name}: the plain run's line has no evaluation part")
     math(EXPR failures "${failures} + 1")

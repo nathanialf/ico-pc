@@ -447,8 +447,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   and values); printed for both paths the GPU's draws and passes, the prelit draws, triangles
   submitted, index values and varying bytes a vertex, and the plain path's triangles left out,
   corners written and shared, ring bytes a picture against the unshared form's and draws kept on
-  the record path, the evaluation's workers, wall and CPU ms and the render thread's own ms, the
-  records by form and cause; the path ran: each fixture's `plain_draws`.
+  the record path, the evaluation's workers, wall and CPU ms, the commands evaluated none of whose
+  draws took the plain path, the records by form and cause; the path ran: each fixture's
+  `plain_draws`; where no draw was kept on the record path, no command was evaluated for nothing.
   A difference is bisected over `ICO_RD_PLAIN_DRAW_MAX` to the first plain draw that makes it,
   whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat

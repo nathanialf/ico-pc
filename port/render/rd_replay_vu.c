@@ -1689,10 +1689,22 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     uint64_t plainLOff = 0;
     bool plainDrawn = false;
     const uint32_t trisAsked = count / 3u; /* the fast pixel build's count: the draw's own */
-    if (s_plainArm && vs == RD_VS_VU_MAIN && !own && indexed && ix->cpu && !ix->cmp &&
-        !g_rdSkinArm && !g_rdSkinTwin && !g_rdWin.first) {
+    /* a draw of an armed command the plain path cannot take, counted by why */
+    const int plainNo = !s_plainArm                   ? -1
+                        : g_rdWin.first               ? RD_PLAIN_NO_WINDOW
+                        : rd__pipeline_gathering()    ? RD_PLAIN_NO_GATHER
+                        : g_rdSkinArm || g_rdSkinTwin ? RD_PLAIN_NO_SKIN
+                        : vs != RD_VS_VU_MAIN || own  ? RD_PLAIN_NO_OWN
+                        : ix->cmp                     ? RD_PLAIN_NO_COMPACT
+                        : !indexed || ix->cpu == NULL ? RD_PLAIN_NO_LIST
+                                                      : -1;
+    if (plainNo >= 0 && rd_plain_draw_mode() == RD_PLAIN_DRAW_ON) {
+        rd__plain_draw_refuse(plainNo);
+    }
+    if (s_plainArm && plainNo < 0) {
         if ((vcbAt.draw[2] & ICO_VU_FUSED) != 0u) {
-            rd__plain_draw_fallback("a fused scissor pair (drawn by the merge's run)");
+            rd__plain_draw_fallback(RD_PLAIN_NO_FUSED,
+                                    "a fused scissor pair (drawn by the merge's run)");
         } else if (rd_plain_draw_mode() == RD_PLAIN_DRAW_COUNT) {
             rd__plain_draw_count(count);
         } else if (rd__plain_draw_take(r->passSerial, rd__replay_list())) {
@@ -1711,14 +1723,14 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             /* the workers' build of this draw, else the render thread's */
             bool built = false;
             if (!ok) {
-                rd__plain_draw_fallback("a pipeline of plain_corner_vs not had");
+                rd__plain_draw_fallback(RD_PLAIN_NO_PIPE, NULL);
             } else if (rd__plain_draw_find(s_plainArm, first, count, vcbAt.draw[2], &plOff, &n)) {
                 built = true;
             } else if (vuPlainCmd(s_plainArm)) {
                 built =
                     rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &plOff, &n);
             } else {
-                rd__plain_draw_fallback("its command could not be evaluated");
+                rd__plain_draw_fallback(RD_PLAIN_NO_EVAL, NULL);
             }
             if (built) {
                 for (int i = 0; i < np; i++) {
@@ -3824,7 +3836,12 @@ static bool vuPlainCmdOf(const VuPre *e, const uint8_t *ring, IcoVuCB *vcb, RdPl
 
 /* The plain draw's commands of this replay (rd_plain_draw.h): every entry
  * the draws can take added with its draws and handed to the workers, after
- * pass T; the first draw that needs one joins them */
+ * pass K (the index compaction's plan known); the first draw that needs
+ * one joins them.  An entry whose draws would not take the plain path is
+ * decided here, before any evaluation, and counted by why: its draws read
+ * the index compaction's lists (the compaction plans them and vuDraw takes
+ * its list first), the loss bisect's window, the start-up set's pipelines
+ * still gathered, the tests' ICO_RD_PLAIN_DRAW_MAX reached */
 static void vuPlainStart(void)
 {
     if (!rd_plain_draw_on()) {
@@ -3832,6 +3849,7 @@ static void vuPlainStart(void)
     }
     rd__plain_replay_begin();
     const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
+    const bool compact = rd__vu_compact_active();
     for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
         const VuPre *e = &s_pre[i];
         if (!vuPlainAbEntry(e)) {
@@ -3840,9 +3858,19 @@ static void vuPlainStart(void)
         IcoVuCB vcb;
         RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
         RdPlainCmd c;
-        if (vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
-            (void)rd__plain_cmd_add(&c);
+        if (!vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
+            continue;
         }
+        const int no = compact && e->cmpN != 0u   ? RD_PLAIN_NO_COMPACT
+                       : g_rdWin.first            ? RD_PLAIN_NO_WINDOW
+                       : rd__pipeline_gathering() ? RD_PLAIN_NO_GATHER
+                       : !rd__plain_cmd_takes()   ? RD_PLAIN_NO_MAX
+                                                  : -1;
+        if (no >= 0) {
+            rd__plain_cmd_refuse(no, c.nVar);
+            continue;
+        }
+        (void)rd__plain_cmd_add(&c);
     }
     rd__plain_eval_start();
 }
@@ -4371,12 +4399,16 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             }
         }
         if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
-            vuPlainAb();    /* the tests' plain path A/B (rd_plain_ab.h) */
-            vuPlainStart(); /* the tests' plain draw's evaluation (rd_plain_draw.h) */
+            vuPlainAb(); /* the tests' plain path A/B (rd_plain_ab.h) */
         }
         /* 6. pass K: the index compaction (rd_vu_compact.h), its own
          * bracket after pass T's (the stage reads slots A and C) */
         vuCompactPass();
+        if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
+            /* the plain draw's evaluation (rd_plain_draw.h): after the
+               compaction's plan, which decides the draws it takes */
+            vuPlainStart();
+        }
         vuAuditEntries(); /* the tests' bounds audit (rd_vu_audit.h) */
     }
     g_rd.passSamples = samples;

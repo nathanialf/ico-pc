@@ -2,12 +2,13 @@
 # CPU's evaluation of the VU programs' vertices, a mirror of the shaders;
 # rd_plain_tri.c, rd_plain_rule.c, rd_plain_corner.c: the triangle's record
 # words, the region rule and the corner's outputs;
+# rd_plain_draw.c, rd_plain_cpu.c: the draw, its workers and where they ran;
 # rd_plain_ab.c, rd_plain_ab.h: the tests' check of it against the GPU's
 # record; docs/port/PIPELINES.md, "The plain path"), included at the end of
 # port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
 # is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_tri.c rd_plain_rule.c rd_plain_corner.c
-                                   rd_plain_draw.c
+                                   rd_plain_draw.c rd_plain_cpu.c
                                    rd_plain_ab.c)
 # the shader's order, every product and sum on its own (ICO_SEMANTIC_OPTIONS
 # says it for the whole library; said again for the files whose bits are
