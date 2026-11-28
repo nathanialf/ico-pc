@@ -623,7 +623,10 @@ void rd__native_extra(uint32_t uncutBatches, uint32_t tris);
    rd__get_pipeline's first use) while the native path draws, vs its vertex
    shader (a reference VU entry or not); M1: a native pass through the
    attachment read (GS state as shader data), texa its fs vu_texa_np_ps */
-void rd__native_made_in_play(uint8_t vs);
+void rd__native_made_in_play(uint8_t vs, uint8_t fs, uint8_t msaa, uint8_t blend, uint8_t zwrite);
+/* the pipelines the 10 s line names by their shaders ("vu_merge_main_vs +
+   vu_ps 4 samples blend 12 zwrite 0"), the first of the run */
+#define RD_NATIVE_MADE_NAMED 8u
 void rd__native_att_pass(bool texa);
 /* a command's verdict: computed (true) or reused from the pre-pass's
    (false); the line's "| verdicts: C computed, R reused" (review L7) */
@@ -706,6 +709,50 @@ void rd__native_dispatch(uint32_t points);
  *   (why N, ...)
  * (off: "native draw: off") */
 size_t rd_native_draw_stats_text(char *out, size_t cap);
+
+/* The native draw against the reference in play (docs/port/NATIVE_DRAW.md,
+ * "The live check against the reference"; release candidates' live check
+ * and bench, rd_bench_live.c, rd_bench.c; nothing in play calls these):
+ *   rd__native_hold_only  only the commands whose payload offsets are in
+ *                         allowed (n of them; 0: none) draw natively, every
+ *                         other is refused RD_NATIVE_NO_HELD at its verdict
+ *                         (rd_replay_vu.c vuNativeVerdict: before the
+ *                         pre-pass's exclusion, so never a late refusal);
+ *                         n < 0 every command again.  false: no memory
+ *   rd__native_cmd_held   whether that command is held now
+ *   rd__native_bench_on   1 the path on for the bench where it is off
+ *                         (not by the loss ladder, its modules made): 1 when
+ *                         it is on then; -1 back to what it was
+ *   rd__native_bench_can_on  whether the bench may turn it on
+ *   rd__native_fault      the tests' fault (ICO_RD_NATIVE_FAULT=N): a
+ *                         native draw of N triangles or more draws nothing
+ *                         (rd_replay_vu.c vuDraw), outside the start-up check
+ *   rd__native_seen_*     the native draws taken since the reset: their
+ *                         count and triangles, the first's mesh and vertex
+ *                         shader, the last kind, code 36's forms (bits)
+ *   rd__native_frame_cmds the payload offsets of f's commands the path asks
+ *                         for, in the lists' order (at most max kept; the
+ *                         count)
+ *   rd__native_cmd_words  "list 0 command 12, sinkan_a_model (skinned),
+ *                         code 20 (clip mode 0), batches 4 from 0" */
+typedef struct RdNativeSeen {
+    uint32_t takes, tris, c36; /* c36: bit RD_NATIVE_C36_* of each form drawn */
+    int kind;                  /* RD_NATIVE_KIND_*, -1 none */
+    char mesh[24], vs[40];
+} RdNativeSeen;
+
+struct RdFrame;
+bool rd__native_hold_only(const uint32_t *allowed, int n);
+bool rd__native_cmd_held(uint32_t payloadOff);
+int rd__native_bench_on(int on);
+bool rd__native_bench_can_on(void);
+bool rd__native_fault(uint32_t tris);
+void rd__native_seen_reset(void);
+void rd__native_seen_get(RdNativeSeen *out);
+const char *rd__native_c36_name(int form);
+const char *rd__native_kind_name(int kind);
+int rd__native_frame_cmds(const struct RdFrame *f, uint32_t *offs, int max);
+size_t rd__native_cmd_words(const struct RdFrame *f, uint32_t payloadOff, char *out, size_t cap);
 
 #ifdef __cplusplus
 }

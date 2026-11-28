@@ -138,6 +138,10 @@ enum {
     RD_BENCH_S_CULL,       /* the occlusion test the other way ([dev] cull, rd_vis.c) */
     RD_BENCH_S_SHADOW_PS2, /* the shadow levels at the PS2's sizes (rd_shadowres.c, the
                                tests' ICO_RD_SHADOW_FINE=0) */
+    RD_BENCH_S_NATIVE,     /* the native draw the other way (rd_native.h): off where it is on
+                               (every command held: the reference path), on where it is off
+                               (rd__native_bench_on); timed, its picture held to the native
+                               draw's gate against the baseline's (RdBenchVariant.gated) */
     RD_BENCH_S_FAKE,       /* the tests' fake (ICO_RD_BENCH_FAKE=1): marked exact, the
                                first list with actions knocked out at every second
                                application, so the picture check must catch it */
@@ -197,6 +201,8 @@ typedef struct RdBenchVariant {
     uint8_t sum;      /* 1 a list, 2 a part of the parts' sum (bench_plan.h) */
     uint8_t exact;    /* a candidate whose picture must be the baseline's (the check) */
     uint8_t priced;   /* a candidate that changes the picture: timed only */
+    uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
+                         rd_native_gate) against the baseline's after the picture check */
 } RdBenchVariant;
 
 /* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */

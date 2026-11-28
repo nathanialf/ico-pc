@@ -2030,7 +2030,8 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         firstUseLine(k, ms);
     }
     if (p.id && (s_lazy.on || s_startupSet)) {
-        rd__native_made_in_play(k->vs); /* the native path's line (second review H1) */
+        rd__native_made_in_play(k->vs, k->fs, k->gs.msaa, k->gs.blend,
+                                k->gs.zwrite); /* the native path's line (second review H1) */
     }
     activityDone();
     char when[64] = "", why[224] = "";

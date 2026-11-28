@@ -1850,6 +1850,9 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     if (refLate && !nativeDrawn) {
         own = vuRefPipes(r, np, dp, keys, pipes, recorded, vs, progVs, prog, vcb);
     }
+    if (nativeDrawn && rd__native_fault(count / 3u)) {
+        return; /* the tests' fault: drawn as nothing (rd_native.h) */
+    }
     if (nativeDrawn) {
         ix = &g_rdVun.ix;
         /* vu_rec.w, read by nothing else in a native draw (no record):
@@ -5284,6 +5287,9 @@ static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint3
 {
     const RdMeshRec *m = src->m;
     const RdVuPayload *p = &src->p;
+    if (rd__native_cmd_held(c->u[1])) {
+        return RD_NATIVE_NO_HELD; /* the live check's hold (rd_native.h) */
+    }
     if (c->type == RDC_GRID) {
         if (form) {
             *form = RD_NATIVE_FORM_OWN;
@@ -5377,6 +5383,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        pre-pass for it */
     g_rdVun.left = pre != NULL && pre->nativeLeft != 0u;
     g_rdVun.rec = src->m;
+    g_rdVun.cmdOff = c->u[1];
     /* a draw under the ticks' cameras (vuSource), once a draw */
     g_rdPerf.vuTickDraws += (src->vcb.draw[2] & ICO_VU_TICKS) != 0u;
     if (src->noFacing) {

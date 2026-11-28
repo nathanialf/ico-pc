@@ -32,8 +32,8 @@ typedef struct LiveKept {
 static LiveKept s_kept[ICO_LIVE_HELD];
 static int s_n;
 static size_t s_bytes;
-static int s_stage = -1, s_stageHeld;
-static Uint64 s_stageSince, s_lastArm;
+static int s_stage = -1, s_stageHeld, s_scene, s_sceneHeld;
+static Uint64 s_stageSince, s_lastArm, s_sceneSince;
 static unsigned s_notKept;
 
 void window_live_start(void)
@@ -42,19 +42,23 @@ void window_live_start(void)
         return;
     }
     fprintf(stderr,
-            "window: bench: live check: on (a release candidate): in play a tick's own picture "
-            "(not one between ticks) is read back as play drew it, its DISPLAY target (the picture "
-            "the present scales: this build cannot read the screen's image), copied in its "
-            "present's list and read at its frame slot's recycle with no wait, and its frame "
-            "kept; at the next title or pause each is drawn again quietly (the threads idle, the "
-            "GPU drained) and the two compared. One every %.0f s in a stage's first %.0f s (not "
-            "in its first %.0f s), every %.0f s after, at most %d a stage visit and %d held (%u "
-            "MB); each costs play the frame's copy on the game thread (the bench's keep, about "
-            "40 ms: the spacing is set by it), the picture's copy out of the readback on the "
-            "render thread and one copy on the GPU, each logged\n",
+            "window: bench: live check: on (a release candidate): in play a picture (a tick's own, "
+            "or one between ticks with the blended frame it drew) is read back as play drew it, "
+            "its DISPLAY target (the picture the present scales: this build cannot read the "
+            "screen's image), copied in its present's list and read at its frame slot's recycle "
+            "with no wait, and its frame kept; at the next title or pause each is drawn again "
+            "quietly (the threads idle, the GPU drained) and the two compared, and where the "
+            "native draw is on drawn once more with it held (the reference path) and held to the "
+            "native draw's gate. One every %.0f s in a stage's first %.0f s (not in its first "
+            "%.0f s), every %.0f s after, at most %d a stage visit; in a cutscene one every %.0f "
+            "s, at most %d a cutscene; %d held (%u MB); each costs play the frame's copy (a "
+            "tick's on the game thread, the bench's keep: 16 to 27 ms in the PowerVR phone's "
+            "logs; a blended frame's on the render thread), the picture's copy out of the "
+            "readback on the render thread and one copy on the GPU, each logged\n",
             ICO_LIVE_EARLY_EVERY_MS / 1000.0, ICO_LIVE_EARLY_MS / 1000.0,
             ICO_LIVE_FIRST_MS / 1000.0, ICO_LIVE_EVERY_MS / 1000.0, ICO_LIVE_PER_STAGE,
-            ICO_LIVE_HELD, ICO_LIVE_HELD_BYTES >> 20);
+            ICO_LIVE_SCENE_EVERY_MS / 1000.0, ICO_LIVE_PER_SCENE, ICO_LIVE_HELD,
+            ICO_LIVE_HELD_BYTES >> 20);
 }
 
 int window_live_held(void)
@@ -90,10 +94,17 @@ static void keep(RdLivePic *p, int stage)
     if (s_n >= ICO_LIVE_HELD) {
         notKept(p->frame, "the pictures held are at their bound");
         free(p->px);
+        free(p->frameBytes);
         return;
     }
-    if (!rd_frame_retained(p->frame) ||
-        !rd_dump_retained_frame_mem(p->frame, &buf, &len, &dumped) || buf == NULL) {
+    if (p->frameBytes != NULL) {
+        /* a picture between ticks: its blended frame, copied at its record */
+        buf = p->frameBytes;
+        len = p->frameLen;
+        dumped = p->frame;
+        p->frameBytes = NULL;
+    } else if (!rd_frame_retained(p->frame) ||
+               !rd_dump_retained_frame_mem(p->frame, &buf, &len, &dumped) || buf == NULL) {
         notKept(p->frame, "the renderer no longer holds its frame or could not copy it");
         free(p->px);
         return;
@@ -112,6 +123,7 @@ static void keep(RdLivePic *p, int stage)
     k->stage = stage;
     s_bytes += len + pic;
     s_stageHeld++;
+    s_sceneHeld += s_scene;
     IcoLiveFlight fl;
     memset(&fl, 0, sizeof(fl));
     fl.known = p->overlapKnown;
@@ -126,16 +138,24 @@ static void keep(RdLivePic *p, int stage)
     fl.uploadKB = p->uploadBytes / 1024u;
     fl.wideScopes = p->wideScopes;
     (void)ico_live_flight_text(k->flight, sizeof(k->flight), &fl);
+    char between[128] = "";
+    if (p->between) {
+        snprintf(between, sizeof(between),
+                 ", between ticks at alpha %.4f (its blended frame copied on the render thread in "
+                 "%.1f ms)",
+                 (double)p->alpha, p->dumpMs);
+    }
     fprintf(stderr,
-            "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d, replay "
-            "%u), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms on the "
-            "render thread copying it out, %.1f ms on the game thread for the frame's %zu bytes; "
-            "in flight: %s\n",
-            s_n, ICO_LIVE_HELD, dumped, stage, p->replay, p->w, p->h, p->recycles, p->afterMs,
-            p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6, len, k->flight);
+            "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d%s, "
+            "replay %u%s), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms on "
+            "the render thread copying it out, %.1f ms on the game thread for the frame's %zu "
+            "bytes; in flight: %s\n",
+            s_n, ICO_LIVE_HELD, dumped, stage, s_scene ? ", a cutscene" : "", p->replay, between,
+            p->w, p->h, p->recycles, p->afterMs, p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6,
+            len, k->flight);
 }
 
-void window_live_pump(int stage, int inMenu)
+void window_live_pump(int stage, int inMenu, int scene)
 {
     if (!WINDOW_BENCH_DEFAULT) {
         return;
@@ -151,12 +171,22 @@ void window_live_pump(int stage, int inMenu)
         s_stageHeld = 0;
         s_lastArm = 0;
     }
+    scene = scene != 0;
+    if (scene != s_scene) {
+        s_scene = scene;
+        s_sceneSince = now;
+        s_sceneHeld = 0;
+        s_lastArm = 0;
+    }
     if (inMenu || rd_live_pic_busy()) {
         return;
     }
     const double sinceStage = (double)(now - s_stageSince) / 1e6;
+    const double sinceScene = (double)(now - s_sceneSince) / 1e6;
     const double sinceArm = s_lastArm ? (double)(now - s_lastArm) / 1e6 : -1.0;
-    if (ico_live_due(sinceStage, sinceArm, s_n, s_stageHeld) && rd_live_pic_arm()) {
+    const int due = s_scene ? ico_live_due_scene(sinceScene, sinceArm, s_n, s_sceneHeld)
+                            : ico_live_due(sinceStage, sinceArm, s_n, s_stageHeld);
+    if (due && rd_live_pic_arm()) {
         s_lastArm = now;
     }
 }
@@ -181,6 +211,8 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
         smp[i].w = s_kept[i].pic.w;
         smp[i].h = s_kept[i].pic.h;
         smp[i].flight = s_kept[i].flight;
+        smp[i].between = s_kept[i].pic.between;
+        smp[i].alpha = s_kept[i].pic.alpha;
     }
     if (cfg != NULL) {
         (void)rd_bench_live_run(smp, s_n, tmpPath, NULL, cfg, cb, &out);
@@ -198,5 +230,6 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
     s_n = 0;
     s_bytes = 0;
     s_stageHeld = 0; /* a stage's quota anew after a run */
+    s_sceneHeld = 0;
 }
 #endif

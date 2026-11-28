@@ -63,6 +63,7 @@ typedef struct RdVun {
     VuIdx ix;
     uint32_t saved;
     const char *mesh;
+    uint32_t cmdOff; /* the command's payload offset (rd_native.h rd__native_fault) */
 } RdVun;
 
 extern RdVun g_rdVun;

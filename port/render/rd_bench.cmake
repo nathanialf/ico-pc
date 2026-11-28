@@ -116,6 +116,30 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
+# rd_native_live_ab (test/rd_native_live_ab.cmake): rd_replay_tool
+# --live-check and --bench 1 --bench-candidates on lavapipe over the fixtures
+# of test/fixtures/lists/native_live.txt at the PowerVR phone's setting with
+# the native draw on: the live check's native draw against the reference
+# path (rd_bench_live.h) and the bench's "the native draw off" candidate
+# (rd_bench.h RD_BENCH_S_NATIVE) inside the gate, and with the tests' fault
+# (ICO_RD_NATIVE_FAULT=64) outside it: the live check's bisect naming one
+# command, both pictures saved.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_live_ab")
+    add_test(NAME rd_native_live_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/native_live.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_live_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_live_ab.cmake")
+    set_tests_properties(rd_native_live_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                      TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_native_live_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
 # rd_why_ab (test/rd_why_ab.cmake): rd_replay_tool --bench 1
 # --bench-candidates on lavapipe over the first fixture of
 # test/fixtures/lists/bench_pic.txt with each planted fault of

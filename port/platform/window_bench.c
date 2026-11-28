@@ -722,7 +722,8 @@ void window_bench_pump(void)
         return;
     }
     /* the live picture check: a picture of play armed and kept (window_live.h) */
-    window_live_pump(stage_no, in_title() || in_pause());
+    window_live_pump(stage_no, in_title() || in_pause(),
+                     current_layout_id == ico_region_cur()->layout_scene);
     /* an armed moment of the opening: kept while the renderer holds it */
     if (s_pick.armed >= 0 && s_pick.armed < ICO_BENCH_PAUSE && in_opening() &&
         rd_frame_retained(s_pick.armedFrame)) {

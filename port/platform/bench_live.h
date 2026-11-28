@@ -9,9 +9,9 @@
  * ICO_RC_TOOLS on Android (the root CMakeLists.txt's rc block) and into
  * rd_replay_tool.
  *
- * The spacing.  A picture is a tick's own (not one between ticks), read back
- * as play drew it (no wait: its frame slot's recycle) with its frame's dump
- * kept; what it costs play is the frame's copy on the game thread (the
+ * The spacing.  A picture is a tick's own or one between ticks (its blended
+ * frame's dump copied at its record, rd_live_pic.h), read back as play drew
+ * it (no wait: its frame slot's recycle) with its frame's dump kept; what it costs play is the frame's copy on the game thread (the
  * bench's keep: about 41 ms in the rc logs' "kept ... ms on the game thread"
  * lines, a hitch), the picture's copy out of the readback on the render
  * thread (a few ms) and one texture-to-buffer copy on the GPU.  The quiet
@@ -33,9 +33,18 @@
 
 #include "bench_pic.h"
 
-#define ICO_LIVE_HELD 4
+#define ICO_LIVE_HELD 6
 #define ICO_LIVE_PER_STAGE 2
-#define ICO_LIVE_HELD_BYTES (96u << 20)
+#define ICO_LIVE_HELD_BYTES (128u << 20)
+/* in a cutscene (the game's cutscene layout: the owner watches those for
+   the native draw's faults): one every ICO_LIVE_SCENE_EVERY_MS from
+   ICO_LIVE_FIRST_MS into it, at most ICO_LIVE_PER_SCENE a cutscene, the
+   held bounds above.  The cost a picture: the frame's copy, 16 to 27 ms in
+   the PowerVR phone's rc21 log (the bench's keeps of 3.9 to 13.6 MB frames
+   on the game thread; a picture between ticks copies its blended frame on
+   the render thread instead), so at most one such hitch every 2 s */
+#define ICO_LIVE_SCENE_EVERY_MS 2000.0
+#define ICO_LIVE_PER_SCENE 3
 #define ICO_LIVE_FIRST_MS 1000.0
 #define ICO_LIVE_EARLY_MS 10000.0
 #define ICO_LIVE_EARLY_EVERY_MS 3000.0
@@ -50,11 +59,21 @@
 /* the picture check's save key of the live picture i (bench_pic.h: one save
    a key a run; the bench's own keys are its switches, under 32) */
 #define ICO_LIVE_SAVE_KEY 40
+/* the native draw against the reference (rd_bench_live.h): the pictures
+   outside the gate saved a run at most, their save key (48 + i: bits the
+   bench's own keys and the live check's above never take), the bisect's
+   redraws at most */
+#define ICO_LIVE_NATIVE_SAVES 2
+#define ICO_LIVE_NATIVE_SAVE_KEY 48
+#define ICO_LIVE_NATIVE_BISECT 12
 
 /* 1 when a picture is to be armed now: sinceStageMs the stage's time in
    play, sinceArmMs the time since the last arm (< 0: none this stage),
    held the pictures held, stageHeld those taken this stage visit */
 int ico_live_due(double sinceStageMs, double sinceArmMs, int held, int stageHeld);
+/* the same in a cutscene: sinceSceneMs its time, sceneHeld the pictures
+   taken in it */
+int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int held, int sceneHeld);
 
 /* what was in flight at the picture (the gap in numbers' figures of its
    replay, port/render/rd_overlap.h, as plain numbers) */

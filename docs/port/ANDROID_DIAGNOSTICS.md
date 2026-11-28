@@ -1486,8 +1486,11 @@ with the same frame drawn again quietly. It runs in the rc builds with the bench
 renderer, armed only by them); a release has none of it.
 
 - **The picture.** In play (not at the title or a pause), at the spacing below, the window arms
-  the next presented picture of a tick (`rd_live_pic.h`): not one between ticks (the bench's load
-  takes no interpolation inputs, so such a picture could not be drawn again), not a keep frame,
+  the next presented picture (`rd_live_pic.h`): a tick's own, or one between ticks, whose blended
+  frame (the frame it drew: the tick's commands with the blended payload, scratch meshes and the
+  ticks' cameras, as F12's blended dump writes it) is copied as a dump at the picture's record on
+  the render thread, so the quiet redraw loads it as an ordinary frame and draws it as drawn (an
+  uncapped frame rate presents almost only such pictures); not a keep frame,
   not a picture presented from SCENE (DISPLAY not drawn), not one whose replay made a pipeline or
   left a VU draw to the old path. Its DISPLAY target (the picture the present scales: the window
   build cannot read the screen's image, so the present's scaling and the overlay are left out) is
@@ -1505,8 +1508,11 @@ renderer, armed only by them); a release has none of it.
   readback: two pictures at least), so it is never made there: it is made at the next title or
   pause, inside the bench's held screen. So the copy's hitch sets the spacing: one picture every 3
   s in a stage's first 10 s (none in its first second, while its pipelines are made), every 30 s
-  after, at most 2 a stage visit and 4 held, 96 MB in all; at most 4 hitches of about 45 ms
-  between two runs. Each kept picture's line says what it cost.
+  after, at most 2 a stage visit; in a cutscene (the game's cutscene layout) one every 2 s from its
+  first second, at most 3 a cutscene; 6 held, 128 MB in all. The PowerVR phone's log reads
+  16 to 27 ms for the bench's keeps of 3.9 to 13.6 MB frames, so a cutscene has at most one such
+  hitch every 2 s. Each kept picture's line says what it cost (a picture between ticks: its alpha
+  and its blended frame's copy on the render thread).
 - **The quiet redraw** (`rd_bench_live.c`). At the title or pause, after the bench's frames and
   inside its cap (and at most 40 s of its own), each picture's frame is loaded again and drawn
   three times, each time with the render and submit threads idle and the GPU drained first, posted
@@ -1522,6 +1528,14 @@ renderer, armed only by them); a release has none of it.
   the live picture: a condition whose redraw is the live picture is named; none means the
   difference needs the live timing (the game's threads, a new frame's uploads, the pictures between
   ticks) that a quiet redraw does not have.
+- **The native draw against the reference** ([NATIVE_DRAW.md](NATIVE_DRAW.md#the-live-check-against-the-reference)).
+  Where the native draw is on, each picture's frame is drawn once more quietly with the native draw
+  held for every command (the reference path), and the live picture and the native quiet redraw
+  are held to the native draw's gate against it. A picture outside it is saved as above
+  (`baseline.png` the reference, `variant.png` the live picture; at most 2 a run) and, where the
+  native quiet redraw is outside it too, bisected quietly down to one command (at most 12 redraws,
+  each with the threads idle and the GPU drained, never in play), whose mesh, kind, code, form and
+  gate numbers are logged.
 - **The lines.** At the start: `window: bench: live check: on (a release candidate): ...` (the
   rule above in the line). A kept picture: `window: bench: live check: kept picture 1 of at most 4:
   frame 1234 (stage 43, replay 5678), 2364x1080, read 2 pictures later (35.1 ms after its record);

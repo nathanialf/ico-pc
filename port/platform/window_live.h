@@ -29,8 +29,9 @@
 #include "rd_bench_run.h"
 
 void window_live_start(void);
-/* stage: the game's stage; inMenu: a title or pause on the screen */
-void window_live_pump(int stage, int inMenu);
+/* stage: the game's stage; inMenu: a title or pause on the screen; scene:
+   the game's cutscene layout (bench_live.h's cutscene spacing) */
+void window_live_pump(int stage, int inMenu, int scene);
 int window_live_held(void);
 void window_live_cancel(void);
 /* the pictures held drawn again and compared (the bench's callbacks and

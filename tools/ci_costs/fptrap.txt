@@ -584,6 +584,7 @@ rd_layout_mali 0.25
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 2.01
 rd_live_pic_ab 120.60  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 2.01
+rd_native_live_ab 482.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 2.01
 rd_local_probe_kept 8.09
 rd_local_probe_off 6.09
 rd_local_probe_rule 0.01

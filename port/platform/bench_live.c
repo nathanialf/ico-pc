@@ -19,6 +19,15 @@ int ico_live_due(double sinceStageMs, double sinceArmMs, int held, int stageHeld
     return sinceArmMs < 0.0 || sinceArmMs >= every;
 }
 
+int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int held, int sceneHeld)
+{
+    if (held >= ICO_LIVE_HELD || sceneHeld >= ICO_LIVE_PER_SCENE ||
+        sinceSceneMs < ICO_LIVE_FIRST_MS) {
+        return 0;
+    }
+    return sinceArmMs < 0.0 || sinceArmMs >= ICO_LIVE_SCENE_EVERY_MS;
+}
+
 static const char *beforeWords(int b)
 {
     switch (b) {

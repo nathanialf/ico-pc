@@ -377,6 +377,51 @@ without it, nothing written to the settings. The attempt ledger's row `the nativ
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.
 
+## The live check against the reference
+
+A release candidate's live picture check ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check);
+`port/render/rd_bench_live.c`) holds the native draw to its gate on the player's own pictures of
+play, a tick's own or one between ticks (its blended frame kept with it):
+
+- **The reference redraw.** At the next title or pause, inside the bench's held screen, the
+  picture's frame is drawn quietly with the native draw held for every command
+  (`rd__native_hold_only`: refused `held` at the command's verdict, `rd_replay_vu.c`
+  vuNativeVerdict, before the pre-pass's exclusion, so the commands keep their record and no
+  refusal is late).
+- **The numbers.** The live picture, and the native quiet redraw, against the reference redraw by
+  `rd_native_gate` (the gate below: the levels, no 2 x 2 block beyond them, the shares) with the
+  box of the differing pixels: `bench: live N | the native draw against the reference path (...),
+  the gate's numbers: the live picture (frame F, stage S, between ticks at alpha A) D of P pixels
+  differ, the largest by L levels, W beyond 2, box x0,y0-x1,y1: inside the gate; the native draw's
+  quiet redraw ...`.
+- **The bisect.** Where the native quiet redraw is outside the gate too, the frame is drawn with
+  only the first half of the remaining commands the path asks for native (`rd__native_frame_cmds`,
+  in the lists' order): outside the gate, the command is in that half, else in the other; at most
+  12 redraws, then the one left drawn alone native to confirm it: `bench: live N | the native
+  draw's command: list L command C, MESH (KIND), code K (clip mode M), batches B from F; drawn
+  natively through VS (KIND, FORM), T triangles in D draws; alone native against the reference:
+  ...`. Where its quiet redraw holds the gate the bisect is not run: the difference needs the live
+  timing.
+- **The file.** A picture outside the gate is saved in a `bench-pictures-*.zip` with the frame's
+  dump (`frame.rddump`, which `rd_fixture_tool` makes a fixture of), the reference as
+  `baseline.png` and the live picture as `variant.png`, at most 2 a run.
+- **The bench's A/B.** The bench's candidates hold `the native draw off (the reference path; held
+  to the native gate)` where the path draws (every command held), or `the native draw on` where it
+  was asked for at the start (its modules made) and is off (its check failed): timed as every
+  candidate, and its picture held to the gate against the baseline's after the picture check:
+  `bench: frame F | the native draw off (...) | its picture against the baseline's by the native
+  draw's gate: ...: inside the gate`.
+- **The tests' fault.** `ICO_RD_NATIVE_FAULT=N` (tests alone): a native draw of N triangles or
+  more draws nothing (`rd_replay_vu.c` vuDraw), so the check's detection, bisect and file run on the
+  host (`rd_native_live_ab`).
+
+The 10 s line names the first 8 pipelines made in play with the path on by their shaders (`8
+pipelines made in play with the path on (2 of the reference's VU entries; vu_merge_main_vs +
+vu_ps 4 samples blend 12 zwrite 0, ...)`). The lamps' 4-sample pass (list 7 on WORK2) draws its
+meshes at 4 samples: their keys (opaque, Z GEQUAL, Z write off and on, the record's main shader
+with `vu_ps`, and with the path on its two prelit forms with `vu_np_ps`) are in the start-up set
+(`rd_mesh.c` enumerateVuDraws).
+
 ## The native draw's gate
 
 The pictures of a frame drawn with the native draw against the reference's, target by target

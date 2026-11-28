@@ -7,6 +7,7 @@
 
 #include "rd_bench.h"
 #include "rd_bench_why.h"
+#include "rd_native.h" /* the native draw's gate (the gated candidate) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -669,6 +670,85 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
     return stopped > 0 ? stopped : 0;
 }
 
+/* The gated candidates (RdBenchVariant.gated: the native draw the other
+   way, rd_bench.c): after the picture check, one warm-up and one read
+   replay each, the picture held to the native draw's gate (rd_native.h
+   rd_native_gate) against the baseline's first; a picture outside it is
+   saved as a difference (RdBenchRunCb.picture) */
+static int gatePhase(RdBenchFrame *b, int frame, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
+{
+    int stopped = 0;
+    if (!s_pic.ran) {
+        return 0;
+    }
+    for (int v = 1; v < s_run.nVariants && !stopped; v++) {
+        if (!s_var[v].gated) {
+            continue;
+        }
+        (void)rd_bench_apply(b, &s_var[v]);
+        for (int j = 0; j < 2 && !stopped; j++) {
+            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+                stopped = RD_BENCH_LOST;
+            }
+        }
+        if (stopped) {
+            break;
+        }
+        rd_bench_settle();
+        char line[1024];
+        uint32_t w = 0, h = 0;
+        RdNativeGate g;
+        IcoBenchPicDiff d;
+        memset(&d, 0, sizeof(d));
+        const bool read = readPicture(&w, &h) && w == s_pic.w && h == s_pic.h;
+        const bool ok = read && rd_native_gate(s_cur, s_ref, w, h, w * 4u, &g);
+        if (!ok) {
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | %s | its picture against the baseline's by the native "
+                     "draw's gate: not measured (the picture %s)",
+                     frame, s_var[v].name, read ? "held no memory" : "not read at its size");
+        } else {
+            if (g.differ) {
+                ico_bench_pic_diff(s_ref, s_cur, w, h, &d);
+            }
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | %s | its picture against the baseline's by the native "
+                     "draw's gate: %llu of %llu pixels differ, the largest by %u levels, %llu "
+                     "beyond %u%s, box %u,%u-%u,%u: %s",
+                     frame, s_var[v].name, (unsigned long long)g.differ,
+                     (unsigned long long)g.pixels, g.largest, (unsigned long long)g.wide,
+                     RD_NATIVE_GATE_LEVELS, g.block ? ", a 2 x 2 block of them" : "", d.x0, d.y0,
+                     d.x1, d.y1, g.holds ? "inside the gate" : "OUTSIDE the gate");
+        }
+        if (cb && cb->line) {
+            cb->line(cb->user, line);
+        }
+        if (ok && !g.holds && cb && cb->picture) {
+            RdBenchPicSave sv;
+            memset(&sv, 0, sizeof(sv));
+            sv.frame = frame;
+            sv.frames = s_run.frames;
+            sv.kind = s_run.kind;
+            sv.number = s_run.number;
+            sv.key = s_var[v].sw;
+            sv.name = s_var[v].name;
+            sv.repeat = 1;
+            sv.ref = s_ref;
+            sv.pic = s_cur;
+            sv.w = w;
+            sv.h = h;
+            sv.diff = d;
+            sv.refHash = s_pic.refHash;
+            sv.picHash = ico_bench_pic_hash(s_cur, (size_t)w * h * 4u);
+            sv.frameBytes = s_keptNow ? s_keptNow->bytes : NULL;
+            sv.frameLen = s_keptNow ? s_keptNow->len : 0;
+            cb->picture(cb->user, &sv);
+        }
+    }
+    (void)rd_bench_apply(b, &s_var[0]);
+    return stopped;
+}
+
 /* The condition (the "why" of a difference, its third step): for each exact
    variant with a difference, its read replays again with one factor changed
    at a time (each other exact candidate's switch of the frame set beside
@@ -1008,6 +1088,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
                 cb->status(cb->user, text);
             }
             stopped = whyPhase(b, cfg, cb);
+        }
+        if (!stopped && picSet(cfg->set)) {
+            stopped = gatePhase(b, frame, cfg, cb);
         }
     } else {
         s_pic.why = "the bench stopped before it";
