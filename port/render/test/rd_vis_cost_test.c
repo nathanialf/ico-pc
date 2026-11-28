@@ -30,8 +30,9 @@
  *             pipeline after it, the keys made and gathered and their order
  *             the same; the look-ups made and answered summing to the loop's,
  *             fewer made; a tag that changes asks again
- *   walk      the walk's clauses (rd_walk_cost_text) to the byte, and the
- *             pre-pass's sums through rd_walk_cost_prepass and the take
+ *   walk      the walk's clauses (rd_walk_cost_text: the pre-pass's parts,
+ *             the VU blocks' copies) to the byte, and their sums through
+ *             rd_walk_cost_prepass, rd_walk_cost_vu and the take
  */
 #include <math.h>
 #include <stdio.h>
@@ -567,14 +568,34 @@ static void checkWalk(void)
                    "performance hints off (no session: the start's line says why); the pre-pass "
                    "1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked "
                    "up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40");
-    /* the sums' path: rd_walk_cost_prepass into rd_vis_cost_take, then
-       zeroed */
+    /* the VU blocks' copies: 760 KB of 3270 KB a picture */
+    memset(&l.c.w, 0, sizeof(l.c.w));
+    l.c.w.vuPictures = 172;
+    l.c.w.vuBytes = 172u * 760u * 1024u;
+    l.c.w.vuBytesStack = 172u * 3270u * 1024u;
+    l.c.w.vuSources = 172u * 962u;
+    l.c.w.vuBoneBlocks = 172u * 54u;
+    l.c.w.vuTakes = 172u * 860u;
+    (void)rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134 "
+                   "corners worked out a picture of the full test's 11820 (9686 left out after a "
+                   "kept verdict); the render thread on core 7 at 905 MHz in the block; "
+                   "performance hints off (no session: the start's line says why); the VU blocks' "
+                   "copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 "
+                   "sources, 54 with a VuBoneCB, 860 merge takes)");
+    /* the sums' path: rd_walk_cost_prepass and rd_walk_cost_vu into
+       rd_vis_cost_take, then zeroed */
     RdVisCost c;
     rd_vis_cost_take(&c);
     const double ms[RD_WALK_PRE_PARTS] = {0.5, 0.25, 1.0, 0.125, 0.5};
     rd_walk_cost_prepass(ms, 100u, 2000u);
     rd_walk_cost_prepass(ms, 20u, 300u);
+    rd_walk_cost_vu(962u, 54u, 860u, 780000u, 3300000u);
     rd_vis_cost_take(&c);
+    CHECK(c.w.vuPictures == 1u && c.w.vuSources == 962u && c.w.vuBoneBlocks == 54u &&
+              c.w.vuTakes == 860u && c.w.vuBytes == 780000u && c.w.vuBytesStack == 3300000u,
+          "the VU blocks taken: %llu pictures, %llu sources", (unsigned long long)c.w.vuPictures,
+          (unsigned long long)c.w.vuSources);
     CHECK(c.w.prePictures == 2u && c.w.preLooked == 120u && c.w.preMemo == 2300u &&
               fabs(c.w.preMs[RD_WALK_PRE_ITEMS] - 2.0) < 1e-6 &&
               fabs(c.w.preMs[RD_WALK_PRE_SORT] - 0.25) < 1e-6,
@@ -582,7 +603,8 @@ static void checkWalk(void)
           (unsigned long long)c.w.prePictures, (unsigned long long)c.w.preLooked,
           (unsigned long long)c.w.preMemo);
     rd_vis_cost_take(&c);
-    CHECK(c.w.prePictures == 0u && c.w.preMemo == 0u, "the take zeroes the pre-pass's");
+    CHECK(c.w.prePictures == 0u && c.w.preMemo == 0u && c.w.vuPictures == 0u && c.w.vuBytes == 0u,
+          "the take zeroes the walk's sums");
 }
 
 int main(void)

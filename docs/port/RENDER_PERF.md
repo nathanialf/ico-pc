@@ -464,7 +464,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes)
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -484,6 +484,17 @@ culler's:
   hit would (`rd__pipeline_hit_note`: outside the lists that is all a hit does besides its count).
   The pipelines made, their order and every draw are the same; the CPU phases' pipeline look-ups
   fall by the memo's figure (the record stages' 3 to 5 a mesh or grid entry, 1 a particle one).
+- *The VU blocks built where they are kept.* A VU command's VuCB is built in its source
+  (`vuSource`), which is zeroed whole first, not on the stack and copied in; a VuBoneCB (a skinned
+  draw's bones, a draw's card verdicts) is built where the ring holds it, at the offset `cbCopy`
+  gave it: the bones, zeros after them, the card verdicts over the zeros, the same 3840 bytes; a
+  draw the merge holds (`vuRunTake`) is built in the run's next slot when it may join the run (its
+  slot is under the merge's 16 there), or in the new run's first after the flush, copied from its
+  slot only when it may join and does not (its range past the device's). The ring's bytes, their
+  allocations, order and offsets are the same. The clause gives the bytes these wrote outside the
+  ring a picture against what the form through the stack wrote (a VuCB zeroed and copied a source,
+  a VuBoneCB zeroed, filled and copied, a held draw built and copied a take), counted a replay and
+  handed over at the next one's pre-pass.
 
 ### Performance notes
 

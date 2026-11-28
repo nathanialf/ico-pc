@@ -17,6 +17,18 @@
  *     pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort
  *     0.10, batch draws 0.40
  *
+ * - the VU commands' blocks written outside the ring: each source's VuCB
+ *   built where the source holds it (rd_replay_vu.c vuSource), a VuBoneCB
+ *   built where the ring holds it, a draw the merge holds built in its
+ *   run's slot (vuRunTake), against the form through the stack (a VuCB
+ *   zeroed and copied a source, a VuBoneCB zeroed, filled and copied, a
+ *   held draw built and copied a take); the ring's bytes, their order and
+ *   offsets the same:
+ *
+ *     ; the VU blocks' copies outside the ring 760 KB a picture of the
+ *     stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge
+ *     takes)
+ *
  * The pre-pass's memo.  An entry's record stages' pipeline keys are a pure
  * function of its pre-pass entry, its rule stage and whether it has ticks
  * (rd_replay_vu.c vuPreKeys: every other field of the keys is the
@@ -48,10 +60,17 @@ typedef struct RdWalkCost {
     uint64_t prePictures;            /* pre-passes recorded */
     double preMs[RD_WALK_PRE_PARTS]; /* their parts' time in all */
     uint64_t preLooked, preMemo;     /* the stages' look-ups made, and answered by the memo */
+    /* the VU commands' blocks (rd_replay_vu.c vuSource, vuRunTake): the
+     * replays counted, their sources, VuBoneCBs built and merge takes, and
+     * the bytes those wrote outside the ring against the stack form's */
+    uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
 } RdWalkCost;
 
 /* one pre-pass's parts (ms) and its stages' look-ups (render thread) */
 void rd_walk_cost_prepass(const double ms[RD_WALK_PRE_PARTS], uint32_t looked, uint32_t memo);
+/* one replay's VU blocks (render thread) */
+void rd_walk_cost_vu(uint32_t sources, uint32_t boneBlocks, uint32_t takes, uint64_t bytes,
+                     uint64_t bytesStack);
 /* the sums since the last take, then zeroed (any thread) */
 void rd_walk_cost_take(RdWalkCost *out);
 /* the clauses after the render CPU line's own ("; the pre-pass ..."),

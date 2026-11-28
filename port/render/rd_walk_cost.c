@@ -14,6 +14,7 @@ static struct {
     uint64_t prePictures;
     uint64_t preNs[RD_WALK_PRE_PARTS];
     uint64_t preLooked, preMemo;
+    uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
 } s_sum;
 
 static void add(uint64_t *at, uint64_t v)
@@ -38,6 +39,17 @@ void rd_walk_cost_prepass(const double ms[RD_WALK_PRE_PARTS], uint32_t looked, u
     add(&s_sum.preMemo, memo);
 }
 
+void rd_walk_cost_vu(uint32_t sources, uint32_t boneBlocks, uint32_t takes, uint64_t bytes,
+                     uint64_t bytesStack)
+{
+    add(&s_sum.vuPictures, 1u);
+    add(&s_sum.vuSources, sources);
+    add(&s_sum.vuBoneBlocks, boneBlocks);
+    add(&s_sum.vuTakes, takes);
+    add(&s_sum.vuBytes, bytes);
+    add(&s_sum.vuBytesStack, bytesStack);
+}
+
 void rd_walk_cost_take(RdWalkCost *out)
 {
     memset(out, 0, sizeof(*out));
@@ -47,6 +59,12 @@ void rd_walk_cost_take(RdWalkCost *out)
     }
     out->preLooked = take(&s_sum.preLooked);
     out->preMemo = take(&s_sum.preMemo);
+    out->vuPictures = take(&s_sum.vuPictures);
+    out->vuSources = take(&s_sum.vuSources);
+    out->vuBoneBlocks = take(&s_sum.vuBoneBlocks);
+    out->vuTakes = take(&s_sum.vuTakes);
+    out->vuBytes = take(&s_sum.vuBytes);
+    out->vuBytesStack = take(&s_sum.vuBytesStack);
 }
 
 static size_t put(char *out, size_t cap, size_t at, int n)
@@ -78,6 +96,16 @@ size_t rd_walk_cost_text(const RdWalkCost *c, char *out, size_t cap, size_t at)
                           (double)c->preLooked / n, (double)c->preMemo / n,
                           c->preMs[RD_WALK_PRE_ITEMS] / n, c->preMs[RD_WALK_PRE_SORT] / n,
                           c->preMs[RD_WALK_PRE_DRAWS] / n));
+    }
+    if (c->vuPictures) {
+        const double n = (double)c->vuPictures;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the VU blocks' copies outside the ring %.0f KB a picture of the stack "
+                          "form's %.0f KB (%.0f sources, %.0f with a VuBoneCB, %.0f merge takes)",
+                          (double)c->vuBytes / 1024.0 / n, (double)c->vuBytesStack / 1024.0 / n,
+                          (double)c->vuSources / n, (double)c->vuBoneBlocks / n,
+                          (double)c->vuTakes / n));
     }
     return at;
 }

@@ -90,6 +90,17 @@ static void vuVelNote(Replay *r, uint8_t vs, RhiBuffer streamBuf, uint64_t strea
 static void vuVelMaybe(Replay *r);
 static void vuVelBegin(void);
 
+/* the VU blocks' copies outside the ring this replay (rd_walk_cost.h): the
+ * sources, the VuBoneCBs built, the merge's takes and the bytes their
+ * VuCBs, VuBoneCBs and held draws were written outside the ring, against
+ * the bytes the form through the stack wrote (a VuCB zeroed and copied a
+ * source, a VuBoneCB zeroed, filled and copied, a held draw built and
+ * copied a take) */
+static struct {
+    uint32_t sources, boneBlocks, takes;
+    uint64_t bytes, bytesStack;
+} s_cpy;
+
 /* the zero-area cull (rd_vu_zero.h) of the command doVuDraw draws: armed
    when it is drawn through the record, with its pre-pass entry's lattice
    word (0: none) and the reason it has none */
@@ -1014,6 +1025,20 @@ void rd__replay_vu_flush(Replay *r)
     }
 }
 
+/* a held draw from its parts, not yet ranged */
+static void vuRunHold(VuRunDraw *d, const IcoVuCB *vcb, uint64_t bonesOff, const VuIdx *ix,
+                      uint32_t first, uint32_t count)
+{
+    d->vcb = *vcb;
+    s_cpy.bytes += sizeof(*d); /* rd_walk_cost.h */
+    d->bonesOff = bonesOff;
+    d->ix = *ix;
+    d->first = first;
+    d->count = count;
+    d->lo = d->hi = 0;
+    d->ranged = false;
+}
+
 /* Holds a draw of np passes (1, or the no-dual pair: vuMergePasses) in the
  * open run, or (it does not join) draws the run and opens one with it;
  * false when it cannot be held (a DrawCB not in the ring): the caller draws
@@ -1022,14 +1047,6 @@ static bool vuRunTake(Replay *r, uint32_t np, const RdPipeKeyInt *key, const Rhi
                       RhiBindGroup g1, RhiBindGroup g2, const IcoDrawCB *cb, const IcoVuCB *vcb,
                       uint64_t bonesOff, const VuIdx *ix, uint32_t first, uint32_t count)
 {
-    VuRunDraw nd;
-    nd.vcb = *vcb;
-    nd.bonesOff = bonesOff;
-    nd.ix = *ix;
-    nd.first = first;
-    nd.count = count;
-    nd.lo = nd.hi = 0;
-    nd.ranged = false;
     bool same = s_run.n && s_run.n < RD_VU_MERGE_MAX && s_run.replay == g_rd.replayCounter &&
                 r->passOpen && s_run.pass == r->passSerial && s_run.post == r->perfPost &&
                 s_run.np == np && s_run.g1.id == g1.id && s_run.g2.id == g2.id &&
@@ -1041,33 +1058,43 @@ static bool vuRunTake(Replay *r, uint32_t np, const RdPipeKeyInt *key, const Rhi
                memcmp(&s_run.cb[i], &cb[i], sizeof(cb[i])) == 0;
     }
     /* the index compaction's lists join only each other (rd_vu_compact.h) */
-    same = same && (nd.ix.cmp != NULL) == (s_run.d[0].ix.cmp != NULL);
+    same = same && (ix->cmp != NULL) == (s_run.d[0].ix.cmp != NULL);
+    s_cpy.takes++;
+    s_cpy.bytesStack += sizeof(VuRunDraw) * 2u; /* built on the stack, then copied */
+    /* the draw built where the run holds it: its next slot (s_run.n is
+       under RD_VU_MERGE_MAX here) when it may join, else the new run's
+       first after the flush; a draw that may join but does not is copied
+       from its slot to the first */
+    uint32_t held = 0;
     if (same) {
+        VuRunDraw *nd = &s_run.d[s_run.n];
+        vuRunHold(nd, vcb, bonesOff, ix, first, count);
         /* raised past the run's values, within the device's */
         if (s_run.n == 1) {
             vuRunRange(&s_run.d[0]);
             s_run.top = (uint64_t)s_run.d[0].hi + 1u;
         }
-        vuRunRange(&nd);
-        if (nd.ix.cmp) {
+        vuRunRange(nd);
+        if (nd->ix.cmp) {
             /* raised by the plan already: joins where its list follows the
                run's in the plane and its values lie past the run's (the
                plan's order, which is the walk's) */
             const VuRunDraw *e = &s_run.d[s_run.n - 1u];
-            if (nd.ix.buf.id == e->ix.buf.id && nd.ix.off == e->ix.off &&
-                nd.first == e->first + e->count && (uint64_t)nd.lo >= s_run.top) {
-                s_run.d[s_run.n++] = nd;
-                s_run.top = (uint64_t)nd.hi + 1u;
+            if (nd->ix.buf.id == e->ix.buf.id && nd->ix.off == e->ix.off &&
+                nd->first == e->first + e->count && (uint64_t)nd->lo >= s_run.top) {
+                s_run.n++;
+                s_run.top = (uint64_t)nd->hi + 1u;
                 return true;
             }
         } else {
-            const uint64_t last = s_run.top + (nd.hi - nd.lo);
+            const uint64_t last = s_run.top + (nd->hi - nd->lo);
             if (last <= maxIndexValue()) {
-                s_run.d[s_run.n++] = nd;
+                s_run.n++;
                 s_run.top = last + 1u;
                 return true;
             }
         }
+        held = s_run.n; /* the flush draws d[0 .. held) and leaves d[held] */
     }
     rd__replay_vu_flush(r);
     uint64_t dOff[2];
@@ -1092,7 +1119,12 @@ static bool vuRunTake(Replay *r, uint32_t np, const RdPipeKeyInt *key, const Rhi
     s_run.frame = r->frameBG;
     s_run.sc = r->sc;
     s_run.top = 0;
-    s_run.d[0] = nd;
+    if (held) {
+        s_run.d[0] = s_run.d[held];
+        s_cpy.bytes += sizeof(VuRunDraw);
+    } else {
+        vuRunHold(&s_run.d[0], vcb, bonesOff, ix, first, count);
+    }
     s_run.n = 1;
     return true;
 }
@@ -1774,9 +1806,11 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
     const uint8_t *at = f->payload + c->u[1];
     memcpy(&p, at, sizeof(p));
     at += sizeof(p);
-    IcoVuCB vcb;
-    memset(&vcb, 0, sizeof(vcb));
-    memcpy(vcb.mem, at, sizeof(RdVuBlock));
+    /* the VuCB built where the source holds it (zeroed above) */
+    IcoVuCB *const vcb = &s->vcb;
+    s_cpy.sources++;
+    s_cpy.bytesStack += sizeof(IcoVuCB) * 2u; /* the stack form's zeroed and copied VuCB */
+    memcpy(vcb->mem, at, sizeof(RdVuBlock));
     at += sizeof(RdVuBlock);
     const uint8_t *bones = p.boneQw ? at : NULL;
     at += (size_t)p.boneQw * 16;
@@ -1840,16 +1874,24 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
     /* bones: VuBoneCB (VU memory 16..255); a zero block for the others */
     uint64_t bonesOff;
     if (bones || withCards) {
-        IcoVuBoneCB bc;
-        memset(&bc, 0, sizeof(bc));
-        if (bones) {
-            memcpy(bc.bone, bones, (size_t)(p.boneQw > 240 ? 240 : p.boneQw) * 16);
+        /* built where the ring holds it (cbCopy's place, its bytes): the
+           bones, zeros after them, the card verdicts over the zeros */
+        const size_t nb = bones ? (size_t)(p.boneQw > 240 ? 240 : p.boneQw) * 16u : 0u;
+        const size_t nc = withCards ? (size_t)((cardKicks + 15u) / 16u) * 4u : 0u;
+        bonesOff = rd__ring_alloc(sizeof(IcoVuBoneCB), ua);
+        if (bonesOff != ~0ull) {
+            uint8_t *bc = g_rd.ringMap[rd__ring_slot()] + bonesOff;
+            if (nb) {
+                memcpy(bc, bones, nb);
+            }
+            memset(bc + nb, 0, sizeof(IcoVuBoneCB) - nb);
+            if (nc) {
+                memcpy(bc + (size_t)cardQw * 16u, pay + cardWords, nc);
+            }
+            g_rdPerf.uploadUniformBytes += sizeof(IcoVuBoneCB);
         }
-        if (withCards) {
-            const uint32_t words = (cardKicks + 15u) / 16u;
-            memcpy(bc.bone[cardQw], pay + cardWords, (size_t)words * 4u);
-        }
-        bonesOff = cbCopy(&bc, sizeof(bc), ua);
+        s_cpy.boneBlocks++;
+        s_cpy.bytesStack += sizeof(IcoVuBoneCB) * 2u + nb + nc; /* zeroed, filled, copied */
     } else {
         if (s_zeroBonesFor != g_rd.replayCounter) {
             static const IcoVuBoneCB zero;
@@ -1868,7 +1910,7 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         streamOff = m->gpuOff;
         streamSize = ((uint64_t)m->vertexCount * m->qwPerVertex + rd__mesh_mark_qw(m)) * 16;
         indexOff = m->gpuIndexOff;
-        vcb.draw[1] = m->qwPerVertex;
+        vcb->draw[1] = m->qwPerVertex;
     } else if (m) {
         /* the stream and its mark bytes after it, as in the arena */
         const uint64_t vb = (uint64_t)m->vertexCount * m->qwPerVertex * 16;
@@ -1896,40 +1938,40 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         streamOff = m->ringStream;
         streamSize = vb + mb;
         indexOff = m->ringIndex;
-        vcb.draw[1] = m->qwPerVertex;
+        vcb->draw[1] = m->qwPerVertex;
     } else {
         streamSize = (uint64_t)p.streamQw * 16;
         streamOff = ringCopy(stream, streamSize, ua);
         g_rdPerf.uploadStreamBytes += streamSize;
-        vcb.draw[1] = p.qwPerVertex;
+        vcb->draw[1] = p.qwPerVertex;
     }
     if (bonesOff == ~0ull || streamOff == ~0ull || indexOff == ~0ull) {
         return false;
     }
-    vcb.draw[0] = 0;
-    vcb.draw[2] = p.clip;
+    vcb->draw[0] = 0;
+    vcb->draw[2] = p.clip;
     if (c->type == RDC_MESH && c->b[5] != 0) {
         /* a clip plane in the model's space (rd_chain.h, rd_mesh.c's b[5]
          * and f[0]): vu_batch.z its code, w its offset (vu_common.hlsli
          * vu_plane_distance) */
-        vcb.batch[2] = c->b[5];
-        memcpy(&vcb.batch[3], &c->f[0], sizeof(vcb.batch[3]));
+        vcb->batch[2] = c->b[5];
+        memcpy(&vcb->batch[3], &c->f[0], sizeof(vcb->batch[3]));
     }
     if (f->camera.freeCamera) {
         /* photo mode: behind-eye triangles clipped, not dropped */
-        vcb.draw[2] |= ICO_VU_BEHIND_EYE;
+        vcb->draw[2] |= ICO_VU_BEHIND_EYE;
     }
     if (ico_region == ICO_REGION_JUN26) {
         /* the demo's cluster, mesh, normal_c and normal_l programs
          * (vu_common.hlsli g_vuVariant); nothing reads it yet */
-        vcb.draw[2] |= ICO_VU_JUN26;
+        vcb->draw[2] |= ICO_VU_JUN26;
     }
     if (rd__vu_extended()) {
         /* a triangle the region test drops is clipped unless it belongs
          * to a card (vu_region_rule); a clipped triangle's corner whose GS
          * Z alone saturated keeps its GS position when it has no scissor
          * clip flag (vu_corner_cut_position) */
-        vcb.draw[2] |= ICO_VU_EXTENDED;
+        vcb->draw[2] |= ICO_VU_EXTENDED;
         static bool logged; /* once a run (rd__log_once's flags are full) */
         if (!logged) {
             logged = true;
@@ -1945,8 +1987,8 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
          * normal_l, mesh: VU memory 16..18; cluster: 4..6), and what
          * becomes of the triangles the PS2's rule drops (vuDropMode) */
         const unsigned at = c->type == RDC_SKINNED ? 4u : 16u;
-        if (vu1ref_region_mirror(vcb.mem[at], vcb.mem[at + 1], vcb.mem[at + 2])) {
-            vcb.draw[2] |= ICO_VU_MIRROR;
+        if (vu1ref_region_mirror(vcb->mem[at], vcb->mem[at + 1], vcb->mem[at + 2])) {
+            vcb->draw[2] |= ICO_VU_MIRROR;
         }
         s->noFacing = noFacing;
         s->camera = cameraDrops ? 1u : 0u;
@@ -1955,9 +1997,9 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
                the drops' mode says) */
             s_vuTrace.have = true;
             s_vuTrace.d = (RdVuTraceDraw){
-                vcb.draw[2] | (cameraDrops ? (uint32_t)(ICO_VU_CAMERA | ICO_VU_NO_BESIDE)
-                               : drops == RD_DROPS_KEPT ? (uint32_t)ICO_VU_NO_BESIDE
-                                                        : 0u),
+                vcb->draw[2] | (cameraDrops ? (uint32_t)(ICO_VU_CAMERA | ICO_VU_NO_BESIDE)
+                                : drops == RD_DROPS_KEPT ? (uint32_t)ICO_VU_NO_BESIDE
+                                                         : 0u),
                 drops,
                 noFacing,
                 p.code,
@@ -1967,12 +2009,12 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         if (cameraDrops) {
             /* drawn clipped over the whole frame when they face the eye
              * (vu_drop_fate); no side bands */
-            vcb.draw[2] |= ICO_VU_CAMERA | ICO_VU_NO_BESIDE;
+            vcb->draw[2] |= ICO_VU_CAMERA | ICO_VU_NO_BESIDE;
             if (drops == RD_DROPS_CAMERA_TWO_SIDED) {
-                vcb.draw[2] |= ICO_VU_TWO_SIDED;
+                vcb->draw[2] |= ICO_VU_TWO_SIDED;
             }
         } else if (drops == RD_DROPS_KEPT) {
-            vcb.draw[2] |= ICO_VU_NO_BESIDE;
+            vcb->draw[2] |= ICO_VU_NO_BESIDE;
         } else {
             /* its cards keep the drop beside the picture (vu_rule_beside) */
             s->besideCards = withCards ? 1u : 0u;
@@ -1980,44 +2022,43 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
     } else if (rd__region_camera()) {
         /* a sprite the VU skips for its x/y window is drawn whole
          * (vu_particle_vs): the camera decides, in every state */
-        vcb.draw[2] |= ICO_VU_CAMERA;
+        vcb->draw[2] |= ICO_VU_CAMERA;
         s->camera = 1;
     }
     if (m && m->kickMark) {
         /* the triangles' marks, a byte a kick after the stream
            (vu_common.hlsli vu_kick_marks) */
-        vcb.mark[0] = m->vertexCount * m->qwPerVertex;
-        vcb.mark[2] = rd__mesh_mark_qw(m);
+        vcb->mark[0] = m->vertexCount * m->qwPerVertex;
+        vcb->mark[2] = rd__mesh_mark_qw(m);
     }
     if (c->type != RDC_PARTICLES) {
         /* the card test (vu_region_rule): its verdicts in VuBoneCB above */
-        vcb.strip[0] = withCards ? cards.firstKick : 0u;
-        vcb.strip[1] = 1;
-        vcb.strip[2] = cardKicks;
-        vcb.strip[3] = cardQw;
+        vcb->strip[0] = withCards ? cards.firstKick : 0u;
+        vcb->strip[1] = 1;
+        vcb->strip[2] = cardKicks;
+        vcb->strip[3] = cardQw;
     }
     if (f->hasTickCams && (c->u[3] & RD_VU_TICK_CAMERAS) != 0u) {
         /* drawn through a camera blended between two ticks'; a
          * triangle the rule drops there is clipped when the rule draws it
          * at either tick's camera (vu_region_rule) */
-        vcb.draw[2] |= ICO_VU_TICKS;
-        memcpy(vcb.ticks, f->tickCams, sizeof(vcb.ticks));
+        vcb->draw[2] |= ICO_VU_TICKS;
+        memcpy(vcb->ticks, f->tickCams, sizeof(vcb->ticks));
     }
     if (c->type == RDC_GRID) {
         /* the Mesh3D buffer as it is: per strip the VIF qword, tag and colour
          * before the vertices, MSCNT after them */
-        vcb.draw[3] = p.vertsPerBatch;
-        vcb.batch[0] = 3;
-        vcb.batch[1] = 1;
+        vcb->draw[3] = p.vertsPerBatch;
+        vcb->batch[0] = 3;
+        vcb->batch[1] = 1;
         /* strip i is the grid's rows i and i + 1
          * (Primitive.c prim_UpdateMesh3D), so with two strips or more
          * every strip shares a row of positions with a neighbour: joined,
          * never a card (vu_region_rule), the draw's mark */
-        vcb.mark[1] = p.batchCount >= 2 ? ICO_VU_MARK_JOINED : 0u;
+        vcb->mark[1] = p.batchCount >= 2 ? ICO_VU_MARK_JOINED : 0u;
     }
     s->p = p;
     s->m = m;
-    s->vcb = vcb;
     s->bonesOff = bonesOff;
     s->streamBuf = streamBuf;
     s->streamBufSize = streamBufSize;
@@ -2331,6 +2372,12 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     s_preN = s_preAt = 0;
     s_preReplay = 0;
     s_preEntryDraws = 0;
+    /* the replay before's copies into the render CPU line (rd_walk_cost.h) */
+    if (s_cpy.sources || s_cpy.takes) {
+        rd_walk_cost_vu(s_cpy.sources, s_cpy.boneBlocks, s_cpy.takes, s_cpy.bytes,
+                        s_cpy.bytesStack);
+    }
+    memset(&s_cpy, 0, sizeof(s_cpy));
     vuVelBegin();           /* the velocity pass's replay (rd_velocity.h) */
     rd__nd_replay_begin();  /* the discard-free twins' picture count (rd_nodiscard.h) */
     rd__fps_replay_begin(); /* the fast pixel build's (rd_fastps.h) */
