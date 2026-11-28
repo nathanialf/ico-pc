@@ -166,7 +166,7 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * and held to the gate; the native replay must draw every case natively and
  * the reference replay none.  Its verdict:
  *   rd: native draw: on (start-up check: N draws native, K in the marks
- *     form, L lit, S skinned, the gate held: P of M pixels differ, the largest by D levels, W
+ *     form, L lit, S skinned, G grid, the gate held: P of M pixels differ, the largest by D levels, W
  *     wide, no 2 x 2 block, O where the later triangles' order differs) on
  *     SCENE WxH at TWxTH texels in T ms
  *   rd: native draw: off for the run (start-up check: <why>: P of M pixels
@@ -333,7 +333,28 @@ enum {
    the path takes it or not) */
 void rd__native_kind(int kind, uint32_t tris, uint32_t invocations);
 void rd__native_seen(int kind);
-void rd__native_refuse(int why);
+void rd__native_refuse(int why, int kind, uint32_t tris);
+
+/* What the pre-pass still records (rd_replay_vu.c vuPrepassRun: every
+ * entry it keeps, a replay), by kind (RD_NATIVE_KIND_* and
+ * RD_NATIVE_LEFT_PARTICLES) and by why the native draw did not take it
+ * (RD_NATIVE_LEFT_*, or a refusal RD_NATIVE_NO_* at RD_NATIVE_LEFT_NO +
+ * why): its vertices. */
+enum {
+    RD_NATIVE_LEFT_PARTICLES = RD_NATIVE_KIND_N, /* a kind the path has no form of */
+    RD_NATIVE_LEFT_KINDS
+};
+
+enum {
+    RD_NATIVE_LEFT_VELOCITY = 0, /* its velocity is the record's */
+    RD_NATIVE_LEFT_HELD,         /* a moment that holds the native draw (self-test, gathering) */
+    RD_NATIVE_LEFT_COUNTED,      /* the reference run (=count): every draw as it is */
+    RD_NATIVE_LEFT_PROGRAM,      /* not a program the path draws (the particles) */
+    RD_NATIVE_LEFT_NO,           /* from here: RD_NATIVE_NO_* (the verdict's refusal) */
+    RD_NATIVE_LEFT_WHYS = RD_NATIVE_LEFT_NO + RD_NATIVE_NO_N
+};
+
+void rd__native_left(int kind, int why, uint32_t vertices);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
 void rd__native_list_made(uint64_t bytes);
@@ -370,7 +391,11 @@ void rd__native_dispatch(uint32_t points);
  *   (vu_main_vs M, vu_merge_main_vs G, vu_prelit_vs P) | K draws kept on the
  *   reference path (why N, ...) | the decisions C ms of the render thread a
  *   replay, N ns a draw | its pipeline lookups P ms a replay (first uses
- *   make them)
+ *   make them) | the pre-pass left a replay: K E entries V vertices (why E
+ *   V, ...), ... | kept on the reference path: K D draws T triangles (why D
+ *   T, ...), ... (K a kind: prelit, lit, skinned, grid, and particles in the
+ *   pre-pass; why velocity, held, counted, program or a refusal's name;
+ *   "nothing" where none)
  * or under =count
  *   native draw: counted: D draws of mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I

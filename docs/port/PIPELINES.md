@@ -2692,7 +2692,12 @@ reference's (`vu_lit_mode`: codes 34 and 38 the region test, so they need the re
 32). Their shared lists are made under the path as the prelit meshes'. Every native key carries the
 prelit program (the native pipeline reads its vertex shader, not the program), so the start-up
 set holds one set of keys a native vertex shader. The run's line counts the draws by kind (prelit, lit, skinned,
-grid) and the commands of each kind the frame has, taken or not.
+grid) and the commands of each kind the frame has, taken or not. Its last parts itemise what is not native:
+`the pre-pass left a replay:` the entries and vertices the vertex pre-pass still records by kind
+(prelit, lit, skinned, grid, particles) and why (velocity: its velocity is the record's; held: a
+moment that holds the native draw; counted: the reference run; program: no native form, the
+particles; or the verdict's refusal), and `kept on the reference path:` the draws and triangles by
+kind and refusal. The same line is the game's 10 s line while the path draws.
 
 **The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
@@ -2815,7 +2820,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
