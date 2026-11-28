@@ -2787,6 +2787,21 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     the two draws, each with two more clip products; it is taken where its pipelines are in the
     start-up set (no DATE, a Z test other than ALWAYS) and no destination read goes through
     storage, and a pair with a chain plane is not fused (the mark is the plane distance's sign).
+    Within such a command a batch whose own box is proved inside the clip window this picture
+    (`rd__native_scissor_proof` over the culler's per-batch box, `rd_vis.c`
+    `rd__vis_mesh_batches_box`) has an empty cut draw and kicks every triangle, so a run of
+    consecutive such batches is one native draw under the command's own state at the GS
+    positions, through the shared list where it has one (`vuNativeUncutArm`): no clip flag read,
+    the reference's order kept. Two orders that would save draws are not taken, because both are
+    observable: one draw a batch in strip order, and all the cut draws before all the kick draws.
+    In each, a cut triangle can come after an overlapping kicked triangle that the reference draws
+    after it. Where the cut triangle is in front with Z write on, the reference blends it over what
+    was there before and the kick then fails the Z test, but the reordered draw blends it over the
+    kick; at an equal depth under GEQUAL the reference shows the kick and the reordered draw the
+    blend. Both differ unless the cut triangle's result does not read the destination (As 0x80
+    for the lerp), which is the once form already. The run's line counts code 36 by form
+    (`code 36 by form (batches, triangles, vertex invocations): proved uncut B T I, once within
+    the gate B T I, twice B T I`).
     Elsewhere the command keeps the reference by the cut rule's arm: `cut-blend` (a lerp, or an
     order-free blend with Z write on), `cut-formula` (another ALPHA on a non-blending material),
     `cut-vertex-alpha` or `cut-texel-alpha`.

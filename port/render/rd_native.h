@@ -437,6 +437,18 @@ void rd__native_cut_command(bool uncut);
 void rd__native_cut_draw(bool cut, uint32_t tris, uint32_t invocations);
 uint64_t rd__native_cut_total(void);
 
+/* code 36 by form (the line's "code 36 by form" part): RD_NATIVE_C36_PROVED
+   batches no vertex of which has a clip flag (a command proved uncut, or a
+   run of such batches in an exact cut form command: drawn once at their GS
+   positions), _ONCE batches drawn once within the gate
+   (rd__native_cut_verdict), _TWICE batches drawn by their cut and kick
+   draws; rd__native_c36_batches counts a form's batches at the decision,
+   rd__native_c36_draw a draw's triangles and vertex invocations */
+enum { RD_NATIVE_C36_NONE = 0, RD_NATIVE_C36_PROVED, RD_NATIVE_C36_ONCE, RD_NATIVE_C36_TWICE };
+
+void rd__native_c36_batches(int form, uint32_t batches);
+void rd__native_c36_draw(int form, uint32_t tris, uint32_t invocations);
+
 /* the geometry kinds: prelit (normal_c), lit (normal_l), skinned (cluster),
    grid (the payload meshes) */
 enum {

@@ -269,15 +269,20 @@ int main(void)
     {
         const float cm[4][4] = {
             {0.015625f, 0, 0, 0}, {0, 0.015625f, 0, 0}, {0, 0, 2, 1}, {0, 0, -3, 0}};
-        RdVisBox ub = box(-100, 100, -100, 100, 1.5f, 2.5f);
+        /* |x| 60 at z 1.5: x / 64 = 0.94 within w 1.5 (the plane at |x| 96
+           there) */
+        RdVisBox ub = box(-60, 60, -60, 60, 1.5f, 2.5f);
         CHECK(rd__native_scissor_proof(cm, &ub), "u: a box well inside not proved");
+        ub = box(-97, 60, -60, 60, 1.5f, 2.5f); /* x -97 at z 1.5: past the left plane */
+        CHECK(!rd__native_scissor_proof(cm, &ub),
+              "u: a box past the left plane at its near end proved");
         ub = box(-100, 130, -100, 100, 2, 2); /* x 130 at z 2: past 128 */
         CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box past the right plane proved");
-        ub = box(-100, 100, -100, 100, 0.5f, 2); /* z 0.5: 2 z - 3 < -z */
+        ub = box(-20, 20, -20, 20, 0.5f, 2); /* z 0.5: 2 z - 3 < -z (x, y inside) */
         CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box past the near plane proved");
-        ub = box(-100, 100, -100, 100, -1, 2); /* behind the eye */
+        ub = box(-20, 20, -20, 20, -1, 2); /* behind the eye */
         CHECK(!rd__native_scissor_proof(cm, &ub), "u: a box behind the eye proved");
-        ub = box(-100, 100, -100, 100, 1.5f, 2.5f);
+        ub = box(-60, 60, -60, 60, 1.5f, 2.5f);
         ub.n = 0;
         CHECK(!rd__native_scissor_proof(cm, &ub), "u: an empty box proved");
         /* soundness: random clip matrices and boxes, every one of 64 points

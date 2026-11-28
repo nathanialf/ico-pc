@@ -80,6 +80,9 @@ set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-
 # the exact cut form's part (code 36: the reference's cut and kick draws of
 # every batch drawn natively, and the commands proved uncut)
 set(cutRe "native draw: on: [^\n]*\\| ([0-9]+ code 36 commands in the exact cut form \\([^)]*\\), [0-9]+ proved uncut)")
+# code 36 by form: batches, triangles, vertex invocations proved uncut, once
+# within the gate, twice (the exact cut form)
+set(formRe "native draw: on: [^\n]*\\| code 36 by form \\(batches, triangles, vertex invocations\\): proved uncut ([0-9]+) ([0-9]+) ([0-9]+), once within the gate ([0-9]+) ([0-9]+) ([0-9]+), twice ([0-9]+) ([0-9]+) ([0-9]+)")
 set(failures 0)
 foreach(k RANGE 3)
   set(seenTotal${k} 0)
@@ -201,6 +204,12 @@ foreach(name IN LISTS names)
   if(allB MATCHES "${cutRe}")
     set(bCut "${CMAKE_MATCH_1}")
   endif()
+  if(allB MATCHES "${formRe}")
+    set(bCut "${bCut}, code 36 by form (batches, triangles, invocations): proved uncut ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3}, once within the gate ${CMAKE_MATCH_4} ${CMAKE_MATCH_5} ${CMAKE_MATCH_6}, twice ${CMAKE_MATCH_7} ${CMAKE_MATCH_8} ${CMAKE_MATCH_9}")
+  else()
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no code 36 by form part")
+    math(EXPR failures "${failures} + 1")
+  endif()
   # by kind (prelit, lit, skinned, grid): the native run's draws and the
   # reference run's counted ones, the commands each kind has in the frame,
   # the lit shaders' words
@@ -288,11 +297,15 @@ foreach(name IN LISTS names)
   endif()
   set(gpuA "?")
   set(gpuB "?")
+  set(nGpuA "")
+  set(nGpuB "")
   if(allA MATCHES "${drawsRe}")
     set(gpuA "${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} passes")
+    set(nGpuA "${CMAKE_MATCH_1}")
   endif()
   if(allB MATCHES "${drawsRe}")
     set(gpuB "${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} passes")
+    set(nGpuB "${CMAKE_MATCH_1}")
   endif()
   # the vertex shaders' SPIR-V words weighted by their invocations (the
   # reference's merge build of vu_main_vs, the native path's own)
@@ -305,6 +318,20 @@ foreach(name IN LISTS names)
     # the marks form's invocations by its own shader's words
     # each form and kind by its own shader's words
     math(EXPR wBInv "(${bInv} - ${bMarksInv} - ${litInv} + ${litMarksInv}) * ${wNative} + (${bMarksInv} - ${litMarksInv}) * ${wMarks} + (${litInv} - ${litMarksInv}) * ${wLit} + ${litMarksInv} * ${wLitMarks}")
+  endif()
+  # native_le_ref (the Mali fixtures): the native run's GPU draws and its
+  # vertex shaders' SPIR-V words x invocations at most the reference run's
+  # (the two things a Mali-G52 pays for in the vertex stage), so a form that
+  # gives the saving back fails
+  if(RDFX_FIELDS_${name} MATCHES "native_le_ref")
+    if(nGpuA STREQUAL "" OR nGpuB STREQUAL "" OR NOT wAInv MATCHES "^[0-9]+$" OR
+       NOT wBInv MATCHES "^[0-9]+$")
+      message(SEND_ERROR "rd_native_ab: ${name}: native_le_ref: the runs' GPU draws or words x invocations not read")
+      math(EXPR failures "${failures} + 1")
+    elseif(nGpuB GREATER nGpuA OR wBInv GREATER wAInv)
+      message(SEND_ERROR "rd_native_ab: ${name}: native_le_ref: the native run's ${nGpuB} GPU draws and ${wBInv} SPIR-V words x invocations against the reference's ${nGpuA} and ${wAInv}")
+      math(EXPR failures "${failures} + 1")
+    endif()
   endif()
   rd_fixture_require(${name} "${allB}" native_draws)
   # the coverage's floors and ceilings where the list line states them

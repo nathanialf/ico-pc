@@ -65,7 +65,9 @@ VuNativeOut vu_native_lit_marks_vs(uint vid : SV_VertexID)
         }
     }
     // each lane chosen apart (vu_common.hlsli vu_plane_out)
-    const bool hidden = vu_content_hidden(marks) || fate == 0u;
+    // (1 or 0 each: flags combined after they are computed are uints)
+    const uint hide = (vu_content_hidden(marks) ? 1u : 0u) | (fate == 0u ? 1u : 0u);
+    const bool hidden = hide != 0u;
     o.pos.x = hidden ? VU_CULLED.x : pos.x;
     o.pos.y = hidden ? VU_CULLED.y : pos.y;
     o.pos.z = hidden ? VU_CULLED.z : pos.z;

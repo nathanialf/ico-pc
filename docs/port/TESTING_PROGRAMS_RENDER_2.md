@@ -463,7 +463,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
   wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
   triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
-  native run the code 36 batches drawn once, the draws in the marks form (the hide and later
+  native run the code 36 batches drawn once, the exact cut form's commands and draws and code 36
+  by form (batches, triangles and invocations proved uncut, once within the gate, twice; the line
+  must have that part), the draws in the marks form (the hide and later
   marks read per triangle) with their triangles, invocations and shader words (the SPIR-V words
   times invocations weigh each form by its own shader), its uniform bytes a picture, the shared lists made
   for it, the vertex shader's SPIR-V words against the reference's, the
@@ -475,7 +477,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   replay by kind and why, in entries and vertices, and the draws kept on the reference path by
   kind and why, in draws and triangles); a kind the path takes that the list has drew a native draw,
   and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
-  than 0 over the list. A failure is
+  than 0 over the list; the coverage floors and ceilings a line states (`native_tris`,
+  `native_kept`, `native_prepass`) and, on the lines with `native_le_ref` (the Mali-G52 frames),
+  the native run's GPU draws and SPIR-V words times invocations at most the reference run's. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
@@ -517,7 +521,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   write on refused), the exact cut form (each corner's two neighbours; every combination of three
   6-bit clip flags in the cut draw, the kick draw and the fused kick draw given the reference's fate
   from each corner's view; a cut triangle of texel alpha 0x20 beside a kicked one beyond the gate
-  drawn opaque and exact in the form), the uncut proof (`rd__native_scissor_proof`) on hand boxes
+  drawn opaque and exact in the form), the uncut proof (`rd__native_scissor_proof`) on hand boxes (inside; past the left plane at the
+  box's near end, the right plane, the near plane, behind the eye; empty)
   and its soundness on 20,000 random clip matrices and boxes (no point of a proved box with a clip
   flag; at least 200 proved), the pixel shaders' no-planes builds, the gate (`rd_native_gate`) on hand pictures
   (identical, nine pixels a level apart, four single wide pixels, a fifth, a 2 x 2 block, 550 a

@@ -1026,6 +1026,17 @@ static bool rangeBox(VisEntry *e, const RdMeshRec *m, uint32_t first, uint32_t l
     return out->n != 0;
 }
 
+bool rd__vis_mesh_batches_box(uint32_t id, const RdMeshRec *m, uint32_t first, uint32_t last,
+                              RdVisBox *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return false;
+    }
+    VisEntry *e = entryOf(id, m);
+    return e != NULL && rangeBox(e, m, first, last, out);
+}
+
 /* whether a triangle of m carries the later mark (kept per entry while
  * the marks are the same bytes) */
 static bool laterOf(VisEntry *e, const RdMeshRec *m)

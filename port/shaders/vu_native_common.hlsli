@@ -63,18 +63,18 @@ uint vu_native_clipf(uint v)
 // (their C statements, rd_native_proof's case x).
 uint vu_native_cut_fate(VuVtx me, uint kick, uint corner)
 {
+    // (flags combined after they are computed are uints, 1 or 0, as
+    // vu_clipw's: a choice between booleans is a select tools/check_spirv.py
+    // refuses)
     const uint fb = vu_native_clipf(kick - 2u + (corner == 0u ? 1u : 0u));
     const uint fc = vu_native_clipf(kick - (corner == 2u ? 1u : 0u));
-    const uint fOr = me.clipf | fb | fc;
-    const uint fAnd = me.clipf & fb & fc;
-    uint fate = fOr != 0u ? 2u : 1u;
-    if (fate == 1u && (vu_draw.z & VU_F_CUT_ONLY) != 0u) {
-        fate = 0u; // the kick draw's
-    }
-    if (fate == 2u && ((vu_draw.z & VU_F_KICK_ONLY) != 0u || fAnd != 0u)) {
-        fate = 0u; // the cut draw's, or the six fcor tests' reject
-    }
-    return fate;
+    const uint cut = (me.clipf | fb | fc) != 0u ? 1u : 0u;
+    const uint rejected = (me.clipf & fb & fc) != 0u ? 1u : 0u;
+    const uint cutOnly = (vu_draw.z & VU_F_CUT_ONLY) != 0u ? 1u : 0u;
+    const uint kickOnly = (vu_draw.z & VU_F_KICK_ONLY) != 0u ? 1u : 0u;
+    // the kick draw's, the cut draw's, or the six fcor tests' reject
+    const uint none = (cut & (kickOnly | rejected)) | ((1u - cut) & cutOnly);
+    return none != 0u ? 0u : (cut != 0u ? 2u : 1u);
 }
 
 // A marks-form corner in the exact cut form (fate: vu_native_cut_fate): a
@@ -91,11 +91,15 @@ uint vu_native_cut_corner(VuVtx me, uint kick, uint corner, uint mode, inout flo
                           inout float2 plane)
 {
     uint fate = 3u;
-    if (mode == VU_CLIP_SCISSOR && (vu_draw.z & (VU_F_CUT_ONLY | VU_F_KICK_ONLY)) != 0u) {
+    const uint split = (vu_draw.z & (VU_F_CUT_ONLY | VU_F_KICK_ONLY)) != 0u ? 1u : 0u;
+    const uint scissor = mode == VU_CLIP_SCISSOR ? 1u : 0u;
+    if ((split & scissor) != 0u) {
         fate = vu_native_cut_fate(me, kick, corner);
         if (fate == 1u) {
             pos = vu_vtx_position(me);
-            plane.x = (vu_draw.z & VU_F_FUSED) != 0u && vu_batch.z == 0u ? -1.0 : plane.x;
+            const uint fused = (vu_draw.z & VU_F_FUSED) != 0u ? 1u : 0u;
+            const uint mark = fused & (vu_batch.z == 0u ? 1u : 0u);
+            plane.x = mark != 0u ? -1.0 : plane.x;
         }
     }
     return fate;

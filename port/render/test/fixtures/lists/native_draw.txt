@@ -11,12 +11,14 @@
 # triangles less 5 %, kept draws plus 20, the pre-pass's vertices a quarter
 # more and 1000), so a change that takes much of the path away fails; a word
 # after the name that is an aspect replays the frame at it (a dump drawn at
-# one aspect shows only that one)
-fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800
-fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400
-fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800
-fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000
-fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000
+# one aspect shows only that one); native_le_ref (the Mali-G52 frames): the
+# native run's GPU draws and SPIR-V words x vertex invocations at most the
+# reference run's
+fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref
+fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref
+fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref
+fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref
+fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref
 fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400
 fx-drops-maingate 48:9 native_draws>=1 native_tris>=13200 native_kept<=37 native_prepass<=16200
 fx-cards-189 16:10 native_draws>=1 native_tris>=10200 native_kept<=27 native_prepass<=6200
