@@ -457,7 +457,9 @@ void rd__native_selftest_skip(const char *why)
     }
     s_skipped = true;
     const bool forced = rd__native_forced();
-    rd__native_verdict(false);
+    char reason[224];
+    snprintf(reason, sizeof(reason), "not run: %s", why);
+    rd__native_verdict(false, reason);
     rd__log("native draw: %s (start-up check not run: %s)",
             forced ? "on, forced by the tests' ICO_RD_NATIVE_DRAW=1" : "off for the run", why);
 }
@@ -472,7 +474,7 @@ void rd__native_selftest(RdTargetRec *t)
         return;
     }
     const double t0 = rd__now_ms();
-    char why[192] = "";
+    char why[320] = "";
     const char *sab = getenv("ICO_RD_NATIVE_SELFTEST_SABOTAGE");
     const bool missing = sab != NULL && strcmp(sab, "missing") == 0;
     RdMesh mesh[NS_CASES];
@@ -506,6 +508,8 @@ void rd__native_selftest(RdTargetRec *t)
         refDraws = rd__native_drawn_total() - d0;
         rd__native_self_set(2); /* the native draw, though a self-test runs */
         d0 = rd__native_drawn_total();
+        uint64_t refused0[RD_NATIVE_NO_N];
+        rd__native_refused_copy(refused0);
         const uint64_t m0 = rd__native_marks_total(),
                        l0 = rd__native_kind_total(RD_NATIVE_KIND_LIT),
                        s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN),
@@ -516,6 +520,10 @@ void rd__native_selftest(RdTargetRec *t)
         natLit = rd__native_kind_total(RD_NATIVE_KIND_LIT) - l0;
         natSkin = rd__native_kind_total(RD_NATIVE_KIND_SKIN) - s0;
         natGrid = rd__native_kind_total(RD_NATIVE_KIND_GRID) - g0;
+        char keptWhy[160];
+        if (rd__native_refused_since(refused0, keptWhy, sizeof(keptWhy)) == 0u) {
+            snprintf(keptWhy, sizeof(keptWhy), "none refused");
+        }
         rd__native_self_set(0);
         if (!okA || !okB) {
             snprintf(why, sizeof(why), "the device failed in the %s replay",
@@ -524,8 +532,12 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why), "the reference replay drew %llu native draws",
                      (unsigned long long)refDraws);
         } else if (natDraws < (uint64_t)NS_CASES - (missing ? 1u : 0u)) {
-            snprintf(why, sizeof(why), "%llu native draws for its %u cases",
-                     (unsigned long long)natDraws, (unsigned)NS_CASES);
+            /* not the pictures: a case the native replay drew on the
+               reference path, and why (the refusals during it) */
+            snprintf(why, sizeof(why),
+                     "a case not drawn natively: %llu native draws for its %u cases (kept on the "
+                     "reference path: %s)",
+                     (unsigned long long)natDraws, (unsigned)NS_CASES, keptWhy);
         } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
             snprintf(why, sizeof(why), "its pictures could not be compared");
         } else if (order = orderDiffers(a, b, size), !gate.holdsShown) {
@@ -552,7 +564,7 @@ void rd__native_selftest(RdTargetRec *t)
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
     s_skipped = true;
     const bool forced = rd__native_forced();
-    rd__native_verdict(pass);
+    rd__native_verdict(pass, why);
     rd__native_counts_reset(); /* the check's replays are not play's */
     char nums[256];
     snprintf(nums, sizeof(nums),

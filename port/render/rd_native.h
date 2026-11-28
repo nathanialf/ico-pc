@@ -197,9 +197,13 @@ bool rd__native_held(void);
    for the run), the native draws made since the start */
 void rd__native_self_set(int self);
 bool rd__native_forced(void);
-void rd__native_verdict(bool pass);
+void rd__native_verdict(bool pass, const char *why);
 uint64_t rd__native_drawn_total(void);
-uint64_t rd__native_marks_total(void);    /* of them, in the marks form */
+uint64_t rd__native_marks_total(void); /* of them, in the marks form */
+/* the refusals so far by why (RD_NATIVE_NO_*), and those since a copy as
+   "why N, ..." (the check's reason when a case is not drawn natively) */
+void rd__native_refused_copy(uint64_t *out); /* RD_NATIVE_NO_N values */
+size_t rd__native_refused_since(const uint64_t *before, char *out, size_t cap);
 uint64_t rd__native_kind_total(int kind); /* of them, of a kind (RD_NATIVE_KIND_*) */
 /* the run's counts started again (after the check's own replays) */
 void rd__native_counts_reset(void);

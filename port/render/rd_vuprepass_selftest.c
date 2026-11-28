@@ -880,6 +880,8 @@ static void attemptTest(const char *name, void (*test)(RdTargetRec *), void (*sk
 bool rd_vuprepass_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice) {
+        /* the native draw held for the whole run otherwise (rd_native.h) */
+        rd__native_selftest_skip("no device for the self-tests");
         return false;
     }
     /* first, whatever the pre-pass: the skin check's start-up probe and its

@@ -106,7 +106,7 @@ int rd_native_draw_mode(void)
                           "builds"
                         : "counted, drawn through the reference path");
         }
-        (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost);
+        (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost, NULL);
     }
     return s_nd.mode;
 }
@@ -138,9 +138,9 @@ bool rd__native_forced(void)
     return s_nd.forced;
 }
 
-void rd__native_verdict(bool pass)
+void rd__native_verdict(bool pass, const char *why)
 {
-    (void)ico_attempt_decide_native(1, s_nd.forced, pass ? 1 : 0, s_nd.lost);
+    (void)ico_attempt_decide_native(1, s_nd.forced, pass ? 1 : 0, s_nd.lost, why);
     if (s_nd.forced) {
         return; /* the tests' word keeps it on whatever the check says */
     }
@@ -153,6 +153,27 @@ void rd__native_verdict(bool pass)
 uint64_t rd__native_drawn_total(void)
 {
     return s_nd.draws;
+}
+
+void rd__native_refused_copy(uint64_t *out)
+{
+    memcpy(out, s_nd.refused, sizeof(s_nd.refused));
+}
+
+size_t rd__native_refused_since(const uint64_t *before, char *out, size_t cap)
+{
+    size_t k = 0;
+    out[0] = '\0';
+    for (int i = 0; i < RD_NATIVE_NO_N; i++) {
+        const uint64_t d = s_nd.refused[i] - before[i];
+        if (d == 0u) {
+            continue;
+        }
+        const int w = snprintf(out + k, k < cap ? cap - k : 0, "%s%s %llu", k ? ", " : "",
+                               rd__native_refusal_name(i), (unsigned long long)d);
+        k += w > 0 ? (size_t)w : 0u;
+    }
+    return k;
 }
 
 uint64_t rd__native_marks_total(void)

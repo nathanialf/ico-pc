@@ -506,7 +506,7 @@ int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn,
    or the device table's NATIVE_DRAW row), forced by the tests' =1, check its
    start-up check (-1 not run yet, 0 failed, 1 passed), lost the loss
    ladder's count (ICO_LOSS_ROW).  1 when its draws may take it */
-int ico_attempt_decide_native(int on, int forced, int check, int lost);
+int ico_attempt_decide_native(int on, int forced, int check, int lost, const char *checkWhy);
 /* the old robust-access line (window_robust.c window_robust_start, the
    window's first start): found config.toml held [dev] gpu_robust = true
    without the game's mark, removed it was taken off (0: the file could not

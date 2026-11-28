@@ -482,7 +482,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   levels and no wide pixel, with the pixel's place and both values). No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
-  fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
+  fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
   native, K in the marks form, L lit, S skinned, G grid, the gate held: ..., 0 where the later triangles' order differs)"
   with N at least its eleven cases, L, S and G at least one (the lit case, a normal_l mesh, the
   skinned case, a cluster mesh of two bones, and the grid case, two strips of a payload grid) and
@@ -493,7 +493,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame drawn natively after the check passed) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
   for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
-  `=held` with `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
+  `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a
+  window: the check passes, its skinned case not held as the skin check's draw), `=held` with
+  `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
   loss ladder ..."); the held run also logs the 10 s line (`rd: native draw: on: ...`, the
   game's own log line) with the parts by kind, the commands seen by kind, the pre-pass left and the
   draws kept by kind and why. No device: SKIP.
