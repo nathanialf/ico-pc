@@ -1265,6 +1265,18 @@ typedef struct RdProfile {
      * (Adreno, Mali, PowerVR, Apple, another tiler), off on the
      * immediate-mode ones; [dev] aura_box over it, read there */
     bool auraBox;
+    /* the aura's paste split without the local read (rd_aura_paste.c,
+     * rd_fx_plan.c fxAuraSplitSnap): the band's rows copied into SCENE's
+     * snapshot, the band drawn through it, the proven rows as the alpha
+     * alone, one pass; on on the tile-based classes (the same bytes; no
+     * key: ICO_RD_AURA_PASTE=0 turns the whole split off, the tests') */
+    bool auraBand;
+    /* the shadow composites and levels by their own entry through the
+     * two-pass blend (rd_comp_spec.c: sprite_comp_ps_nodual against
+     * sprite_ps_nodual, behind its start-up self-test) on a device without
+     * dual-source blending; set by the device table's class row alone (no
+     * key: ICO_RD_COMP_SPEC is the tests' switch) */
+    bool compTwoPass;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,
      * loads and stores only the tiles they touch; on by default on the

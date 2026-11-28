@@ -163,6 +163,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `PRESENT_FREE` | `rd_submit_thread.c` `rd__submit_thread_start` (the GPU's end first, `rd_submit_thread.h`: with the frame slots apart only; the tests force it with `rd__submit_test_gpu_first`) |
 | `ONE_AT_A_TIME` | `rd_submit_thread.c` `rd__submit_thread_start` (one picture on the GPU at a time and the ahead order held off, `rd_submit_thread.h` "one picture on the GPU at a time"; row `arm-android` only; the tests force it with `rd__submit_test_one_at_a_time`) |
 | `NARROW_SCOPES` | `rhi_tile_rule.c` `rhi_tile_rule` through `vk_device.c` `vkr_tile_rule_apply` (v0.11.3's narrow barrier scopes and upload order on a tile-based phone GPU, `rhi_tile_rule.h`; row `powervr-android` only; a start after a lost one takes the wide scopes back; `ICO_VK_FAKE_VENDOR` gives the faked vendor's Android value, `ICO_VK_FAKE_SCOPES` still overrides) |
+| `COMP_TWO_PASS` | `rd_profile.c` `rd__profile_init` (`RdProfile.compTwoPass`, read by `rd_comp_spec.c`: the shadow composites' own entry through the two-pass blend, behind its start-up self-test; row `mali` only; `ICO_VK_FAKE_VENDOR` gives the faked vendor's value, and the tests' `ICO_RD_COMP_SPEC=1` or `sabotage` takes it on any class) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -264,8 +265,9 @@ Left where they are, and why:
   noted clause, a row's value by id; the header of WARP on Direct3D 12, a GTX 750 Ti on Direct3D
   11 and llvmpipe on OpenGL; the summary's room (the longest summary leaves 128 bytes or more of
   2047, the longest header and row line fit the report's key line and the start lines' buffer
-  with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone and `NARROW_SCOPES` on
-  Imagination's alone, with `ICO_VK_FAKE_VENDOR`'s value for each.
+  with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone, `NARROW_SCOPES` on
+  Imagination's alone and `COMP_TWO_PASS` on the Mali class alone, with `ICO_VK_FAKE_VENDOR`'s
+  value for each.
 - `rhi_device_table_equiv` (`port/rhi/test/rhi_device_table_equiv_test.c`, pure): copies of every
   rule the table replaces (`rhi_device_table_ref.inc`, each naming its source lines) against the
   table, value and words byte for byte, over about 1.4 million identities (every vendor that sent
@@ -357,6 +359,7 @@ Left where they are, and why:
 | `PRESENT_FREE` | no | - |
 | `ONE_AT_A_TIME` | no | - |
 | `NARROW_SCOPES` | no | - |
+| `COMP_TWO_PASS` | no | - |
 
 ### The rows (29, in table order)
 
@@ -546,6 +549,7 @@ Matches Vulkan, vendor 0x13B5, not MoltenVK: backend Vulkan; vendor 0x13B5; Molt
 | --- | --- | --- | --- | --- | --- | --- |
 | `PROFILE_CLASS` | mali | profile class Mali | - | v0.7.10 | commit 85e9bc65e | never: a class |
 | `BLUR_FOLD_OFF` | yes | the blur fold off (the G52 is bound by its ALU) | - | v0.9.4 | commit cab17538a | a Mali log where the fold saves time |
+| `COMP_TWO_PASS` | yes | the shadow composites and levels by their own entry through the two-pass blend (sprite_comp_ps_nodual for both passes, on where its start-up self-test passes) | issue 179 | v0.11.17 | the Mali-G52's first room (v01116/evidence/179, L15:3930): list 3's pass 7.15 ms of 42.4, nine full-picture draws through sprite_ps_nodual (10030 SPIR-V words) where the composites' path is 1127; the same bytes by construction, the self-test on the device (v01117/handbacks/PIXPASS.md) | a Mali log with it on: list 3's ms and the composites' 10 s line |
 
 #### `mali-g52`
 
@@ -621,6 +625,6 @@ Matches a tile-based profile class: profile class adreno_qualcomm, adreno_turnip
 
 | Choice | Value | What | Issue | Since | Evidence | Revisit |
 | --- | --- | --- | --- | --- | --- | --- |
-| `TILE_COLUMNS` | yes | the tile-based columns: glow fold off, uint views off, local reads where offered, aura box, pass area, pass cut, shadow merge, menu text baked at scale 2 | - | v0.7.10 | commits 85e9bc65e, 5c97fa012 and the v0.10.0 to v0.10.1 profile rows | each column on a measurement of its own |
+| `TILE_COLUMNS` | yes | the tile-based columns: glow fold off, uint views off, local reads where offered, aura box, the aura paste's band through a copy where there is no local read, pass area, pass cut, shadow merge, menu text baked at scale 2 | - | v0.7.10 | commits 85e9bc65e, 5c97fa012 and the v0.10.0 to v0.10.1 profile rows; the aura paste's band: the Mali-G52's whole paste 3.86 ms of 42.4 a picture (issue 179, v01116/evidence/179) | each column on a measurement of its own |
 
 <!-- device-table:end -->

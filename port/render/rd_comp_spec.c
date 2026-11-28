@@ -15,12 +15,20 @@
  * The module is made here (rd__comp_spec_init, from rd__lamps_init after
  * rd__gpu_init) into g_rd.fs[RD_FS_SPRITE_COMP], an entry past the name
  * table's count (rd_internal.h RD_FS_SLOTS), as rd_paste_spec.c does:
- * rd_replay.c is at its size cap. */
+ * rd_replay.c is at its size cap; its two-pass twin sprite_comp_ps_nodual
+ * into g_rd.fsNoDual[RD_FS_SPRITE_COMP] on a class that takes it, where
+ * rd_pipeline.c pipelineDesc picks it for a key with gs.nodual. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h> /* _commit */
+#else
+#include <unistd.h> /* fsync */
+#endif
 
 #include "attempt_ledger.h"
+#include "host_fs.h"  /* ico_fopen: the mark's path, UTF-8 on Windows */
 #include "rd_bench.h" /* the bench's DATE set-up switch, defined here */
 #include "rd_comp_spec.h"
 #include "rd_replay.h"
@@ -42,7 +50,8 @@ static const char *const kWhy[RD_COMP_SPEC_WHY_COUNT] = {
     [RD_COMP_SPEC_WHY_OFF] = "off (ICO_RD_COMP_SPEC=0 or the build's RD_COMP_SPEC_DEFAULT 0)",
     [RD_COMP_SPEC_WHY_MODULE] = "no sprite_comp_ps module (made under Vulkan alone)",
     [RD_COMP_SPEC_WHY_TEST] = "its self-test has not passed",
-    [RD_COMP_SPEC_WHY_DEVICE] = "no dual-source blend, the exact blend or a multisampled pass",
+    [RD_COMP_SPEC_WHY_DEVICE] = ("no dual-source blend on a class without the two-pass entry, the "
+                                 "exact blend or a multisampled pass"),
     [RD_COMP_SPEC_WHY_FLAGS] = ("a flag sprite_comp_ps holds otherwise (DATE by the snapshot, "
                                 "DECAL, above 1x, GS levels, nearest, FBA, PABE, FIX)"),
     [RD_COMP_SPEC_WHY_TEXFMT] = "the texel not RGBA32",
@@ -69,6 +78,7 @@ static struct {
     uint32_t tRefused, tFlags0, tFlags1; /* arm 1's refusals, the first's DrawCB words */
     uint32_t replay;                     /* g_rd.replayCounter of rTaken, rSeen, rNoted */
     uint32_t rTaken, rSeen, rNoted;
+    uint32_t rAlpha; /* of rTaken, the two-pass blend's alpha passes (RD_COMP_SPEC_FORM_ALPHA) */
     uint64_t taken, seen; /* since rd_init, the self-test's replays left out */
     int lastWhy;
     bool said[RD_COMP_SPEC_WHY_COUNT], firstSaid;
@@ -81,12 +91,17 @@ static struct {
     } pend[CS_PEND];
 
     unsigned nPend, nextPend;
+    long lost;           /* ICO_LOSS_ROW: the lost starts in a row before this one */
+    char markPath[1024]; /* ICO_COMPSPEC_MARK: the platform's mark, "" none */
+    char markVer[64];    /* ICO_COMPSPEC_VERSION */
+    bool counting;       /* the mark says counting: pictures with a two-pass draw counted */
+    uint32_t pictures;   /* those pictures since the self-test passed */
 } s_cs = {.env = -1};
 
 /* the 10 s block's counts (__atomic: the render thread adds, the window's
  * line takes) */
 static struct {
-    uint64_t taken, seen, why[RD_COMP_SPEC_WHY_COUNT];
+    uint64_t taken, seen, alpha, why[RD_COMP_SPEC_WHY_COUNT];
 } s_blk;
 
 /* the bench's variant (rd__comp_spec_force): -1 none, 0, 1; kept apart from
@@ -105,29 +120,57 @@ int rd__comp_spec_env(const char *env)
     return e[0] == '0' ? 0 : 1;
 }
 
-/* asked for: the bench's variant, the switch, else the build's default */
+/* asked for: not after a lost start (the loss ladder), the bench's
+ * variant, the switch, else the build's default */
 static bool wanted(void)
 {
+    if (s_cs.lost > 0) {
+        return false;
+    }
     if (s_csForce >= 0) {
         return s_csForce == 1;
     }
     return s_cs.env >= 1 || (s_cs.env < 0 && RD_COMP_SPEC_DEFAULT);
 }
 
-/* the device's blend as the twin needs it: dual-source, the fixed-function
- * blend (no exact blend, no GS state as shader data) */
+/* the two-pass blend's entry on this class: the device table's class row
+ * (RdProfile.compTwoPass), or ICO_RD_COMP_SPEC=1 or sabotage on any class
+ * (the tests' switch) */
+static bool twoPassClass(void)
+{
+    return g_rd.profile.compTwoPass || s_cs.env >= 1;
+}
+
+/* the device's blend as the twin needs it: the fixed-function blend (no
+ * exact blend, no GS state as shader data), dual-source, or the two-pass
+ * blend on a class that takes its entry */
 static bool deviceOk(void)
 {
-    return !g_rd.noDual && g_rd.dstMode == RD_BLEND_EXACT_OFF;
+    return g_rd.dstMode == RD_BLEND_EXACT_OFF && (!g_rd.noDual || twoPassClass());
+}
+
+/* the twin's module for this device's blend (the two-pass build without
+ * dual-source blending, where rd__gpu_init makes sprite_ps_nodual alone) */
+static RhiShader compModule(void)
+{
+    return g_rd.noDual ? g_rd.fsNoDual[RD_FS_SPRITE_COMP] : g_rd.fs[RD_FS_SPRITE_COMP];
+}
+
+/* sprite_ps's own module for this device's blend */
+static bool generalMade(void)
+{
+    return (g_rd.noDual ? g_rd.fsNoDual[RD_FS_SPRITE] : g_rd.fs[RD_FS_SPRITE]).id != 0;
 }
 
 int rd_comp_spec_key_form(const RdPipeKeyInt *k)
 {
     const RdPipelineKey *g = &k->gs;
-    if (k->fs != RD_FS_SPRITE || k->dst != RHI_DST_READ_NONE || g->nodual || g->aa1 || g->msaa ||
-        g->program != RD_PROG_SCREEN || (k->vs != RD_VS_SPRITE_UI && k->vs != RD_VS_SPRITE_WORLD) ||
-        g->prim != RD_PRIM_TRIANGLES || k->colorFmt != RHI_FMT_RGBA8_UNORM || g->afailSplit != 0 ||
-        g->colorMask != 0xF) {
+    /* gs.nodual 0 (dual-source) or exactly 1 (the two-pass blend's plain
+     * pass: every other bit picks another module or blend) */
+    if (k->fs != RD_FS_SPRITE || k->dst != RHI_DST_READ_NONE || g->nodual > 1u || g->aa1 ||
+        g->msaa || g->program != RD_PROG_SCREEN ||
+        (k->vs != RD_VS_SPRITE_UI && k->vs != RD_VS_SPRITE_WORLD) || g->prim != RD_PRIM_TRIANGLES ||
+        k->colorFmt != RHI_FMT_RGBA8_UNORM || g->afailSplit != 0) {
         return RD_COMP_SPEC_FORM_NONE;
     }
     /* the planner keeps the alpha test out of the key (rd_pipeline.c
@@ -138,13 +181,21 @@ int rd_comp_spec_key_form(const RdPipeKeyInt *k)
     if (g->atst != RD_ATST_ALWAYS) {
         return RD_COMP_SPEC_FORM_NONE;
     }
-    if (g->blend == RD_BLEND_LERP_AS && g->zwrite == RD_ZWRITE_OFF &&
-        (g->stencil == RD_STENCIL_OFF || g->stencil == RD_STENCIL_DATE_TEST0 ||
-         g->stencil == RD_STENCIL_DATE_TEST1)) {
+    const bool zs = g->zwrite == RD_ZWRITE_OFF &&
+                    (g->stencil == RD_STENCIL_OFF || g->stencil == RD_STENCIL_DATE_TEST0 ||
+                     g->stencil == RD_STENCIL_DATE_TEST1);
+    /* the composite: mask RGBA, or under the two-pass blend its colour pass
+     * (rd__expand_no_dual: mask RGB, DF_NODUAL_FACTOR in the DrawCB) */
+    if (g->blend == RD_BLEND_LERP_AS && zs && g->colorMask == (g->nodual ? 0x7u : 0xFu)) {
         return RD_COMP_SPEC_FORM_COMPOSITE;
     }
-    if (g->blend == RD_BLEND_COUNT && g->atst == RD_ATST_ALWAYS && k->depthFmt == RHI_FMT_UNKNOWN &&
-        g->stencil == RD_STENCIL_OFF) {
+    /* its alpha pass (blending off, mask A, no Z write, the same Z and
+     * stencil test; DF_NODUAL_ALPHA_PASS in the DrawCB) */
+    if (g->nodual && g->blend == RD_BLEND_COUNT && g->colorMask == 0x8u && zs) {
+        return RD_COMP_SPEC_FORM_ALPHA;
+    }
+    if (g->blend == RD_BLEND_COUNT && k->depthFmt == RHI_FMT_UNKNOWN &&
+        g->stencil == RD_STENCIL_OFF && g->colorMask == 0xFu) {
         return RD_COMP_SPEC_FORM_LEVEL;
     }
     return RD_COMP_SPEC_FORM_NONE;
@@ -172,13 +223,29 @@ RdPipeKeyInt rd__comp_spec_twin(const RdPipeKeyInt *general)
 
 uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
-    if (!g_rd.fs[RD_FS_SPRITE_COMP].id || !g_rd.fs[RD_FS_SPRITE].id || !wanted() || !deviceOk()) {
+    if (!compModule().id || !generalMade() || !wanted() || !deviceOk()) {
         return n;
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {
-        if (rd_comp_spec_key_form(&out[i]) != RD_COMP_SPEC_FORM_NONE) {
-            const RdPipeKeyInt t = rd__comp_spec_twin(&out[i]);
-            n = rd__add_pipe_key(out, max, n, &t);
+        if (!g_rd.noDual || out[i].gs.nodual) {
+            if (rd_comp_spec_key_form(&out[i]) != RD_COMP_SPEC_FORM_NONE) {
+                const RdPipeKeyInt t = rd__comp_spec_twin(&out[i]);
+                n = rd__add_pipe_key(out, max, n, &t);
+            }
+            continue;
+        }
+        /* the passes the two-pass blend draws of the key (rd_pipeline.c
+         * rd__enumerate_reachable expands every key of the set so, and
+         * keeps a twin, whose entry has no _nodual name there, as it is) */
+        RdDrawPass in, ex[4];
+        memset(&in, 0, sizeof(in));
+        in.key = out[i];
+        const int m = rd__expand_no_dual(&in, 1, ex);
+        for (int j = 0; j < m; j++) {
+            if (rd_comp_spec_key_form(&ex[j].key) != RD_COMP_SPEC_FORM_NONE) {
+                const RdPipeKeyInt t = rd__comp_spec_twin(&ex[j].key);
+                n = rd__add_pipe_key(out, max, n, &t);
+            }
         }
     }
     return n;
@@ -186,7 +253,7 @@ uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
 
 bool rd__comp_spec_on(void)
 {
-    return g_rd.fs[RD_FS_SPRITE_COMP].id && wanted() && s_cs.test == 1 && deviceOk();
+    return compModule().id && wanted() && s_cs.test == 1 && deviceOk();
 }
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -194,10 +261,47 @@ static void blkAdd(uint64_t *v, uint64_t n)
     __atomic_fetch_add(v, n, __ATOMIC_RELAXED);
 }
 
+/* the two-pass entry's mark (port/platform/comp_mark.h): the stage word and
+ * the running version, synced where asked (trying, counting, failed); a
+ * record for the next start, never a gate */
+static void writeMark(const char *word, bool sync)
+{
+    if (s_cs.markPath[0] == '\0') {
+        return; /* no platform's mark (the replay tool, the tests) */
+    }
+    FILE *f = ico_fopen(s_cs.markPath, "wb");
+    if (f == NULL) {
+        rd__log("composites: the two-pass entry's mark %s could not be written (%s)", s_cs.markPath,
+                word);
+        return;
+    }
+    (void)(s_cs.markVer[0] != '\0' ? fprintf(f, "%s %s\n", word, s_cs.markVer)
+                                   : fprintf(f, "%s\n", word));
+    (void)fflush(f);
+    if (sync) {
+#ifdef _WIN32
+        (void)_commit(_fileno(f));
+#else
+        (void)fsync(fileno(f));
+#endif
+    }
+    (void)fclose(f);
+}
+
 static void replayRoll(void)
 {
     if (s_cs.replay == g_rd.replayCounter) {
         return;
+    }
+    /* the mark's probation: a picture of play that drew a pass by the
+     * two-pass entry */
+    if (s_cs.counting && !s_cs.testing && s_cs.rTaken > 0 &&
+        ++s_cs.pictures >= RD_COMP_SPEC_PROBATION) {
+        s_cs.counting = false;
+        writeMark("on", false);
+        rd__log("composites: %u pictures drawn with the two-pass entry since its self-test: its "
+                "mark says on",
+                (unsigned)RD_COMP_SPEC_PROBATION);
     }
     /* the last replay's notes its runs never drew (a draw outside a run) */
     for (unsigned i = 0; i < CS_PEND; i++) {
@@ -209,14 +313,16 @@ static void replayRoll(void)
     }
     s_cs.nPend = 0;
     s_cs.replay = g_rd.replayCounter;
-    s_cs.rTaken = s_cs.rSeen = s_cs.rNoted = 0;
+    s_cs.rTaken = s_cs.rSeen = s_cs.rNoted = s_cs.rAlpha = 0;
 }
 
 static void kept(int why)
 {
     s_cs.lastWhy = why;
     blkAdd(&s_blk.why[why], 1);
-    if (why != RD_COMP_SPEC_WHY_OFF && why != RD_COMP_SPEC_WHY_MODULE) {
+    /* counted where it is offered (not off, made, the class's) */
+    if (why != RD_COMP_SPEC_WHY_OFF && why != RD_COMP_SPEC_WHY_MODULE &&
+        !(g_rd.noDual && !twoPassClass())) {
         ico_attempt_fire2(ICO_ATT_COMP_SPEC, 1);
     }
     if (why != RD_COMP_SPEC_WHY_OFF && !s_cs.said[why]) {
@@ -242,7 +348,7 @@ void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         if (s_cs.testArm == 0) {
             return;
         }
-        if (!g_rd.fs[RD_FS_SPRITE_COMP].id || !deviceOk() || g_rd.passSamples > 1 ||
+        if (!compModule().id || !deviceOk() || g_rd.passSamples > 1 ||
             rd_comp_spec_flags_why(cb->mode[0], cb->mode[1]) != RD_COMP_SPEC_WHY_NONE) {
             if (s_cs.tRefused++ == 0) {
                 s_cs.tFlags0 = cb->mode[0] | (g_rd.passSamples > 1 ? 0x80000000u : 0u);
@@ -255,7 +361,9 @@ void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         blkAdd(&s_blk.seen, 1);
         if (!wanted()) {
             why = RD_COMP_SPEC_WHY_OFF;
-        } else if (!g_rd.fs[RD_FS_SPRITE_COMP].id) {
+        } else if (g_rd.noDual && !twoPassClass()) {
+            why = RD_COMP_SPEC_WHY_DEVICE; /* the class's row does not take the two-pass entry */
+        } else if (!compModule().id) {
             why = RD_COMP_SPEC_WHY_MODULE;
         } else if (s_cs.test != 1) {
             why = RD_COMP_SPEC_WHY_TEST;
@@ -310,11 +418,18 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     s_cs.rTaken++;
+    const bool alphaPass = rd_comp_spec_key_form(k) == RD_COMP_SPEC_FORM_ALPHA;
+    if (alphaPass) {
+        s_cs.rAlpha++;
+    }
     if (s_cs.testing) {
         return tp;
     }
     s_cs.taken++;
     blkAdd(&s_blk.taken, 1);
+    if (alphaPass) {
+        blkAdd(&s_blk.alpha, 1);
+    }
     ico_attempt_fire(ICO_ATT_COMP_SPEC, 1);
     if (!s_cs.firstSaid) {
         s_cs.firstSaid = true;
@@ -329,27 +444,41 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k)
 static void stateNote(void)
 {
     char line[sizeof(s_cs.stateSaid)];
+    char lostWords[192];
+    snprintf(lostWords, sizeof(lostWords),
+             "for this start: the loss ladder, %ld start%s in a row before this one lost the "
+             "graphics device or hung its driver, ICO_LOSS_ROW %ld; nothing written to the "
+             "settings",
+             s_cs.lost, s_cs.lost == 1 ? "" : "s", s_cs.lost);
     const char *how =
-        s_csForce == 0   ? "the bench's variant: off"
+        s_cs.lost > 0    ? lostWords
+        : s_csForce == 0 ? "the bench's variant: off"
         : s_csForce == 1 ? "the bench's variant: on"
         : s_cs.env == 0  ? "ICO_RD_COMP_SPEC=0"
         : s_cs.env == 1  ? "ICO_RD_COMP_SPEC=1"
         : s_cs.env == 2 ? "ICO_RD_COMP_SPEC=sabotage"
                         : (RD_COMP_SPEC_DEFAULT ? "the build's default" : "RD_COMP_SPEC_DEFAULT 0");
+    const bool classOff = g_rd.noDual && !twoPassClass();
     if (!wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);
-    } else if (!g_rd.fs[RD_FS_SPRITE_COMP].id) {
+    } else if (classOff) {
+        snprintf(line, sizeof(line),
+                 "off (%s): no dual-source blend, and this class's device-table row does not take "
+                 "the two-pass entry; sprite_ps draws them",
+                 how);
+    } else if (!compModule().id) {
         snprintf(line, sizeof(line), "off (%s): %s", how,
                  !g_rd.hasDevice ? "no device"
                  : rhi_backend() != RHI_BACKEND_VULKAN
                      ? "sprite_comp_ps is made under Vulkan alone; sprite_ps draws them"
-                     : "no sprite_comp_ps module in the shader table");
+                 : g_rd.noDual ? "no sprite_comp_ps_nodual module in the shader table"
+                               : "no sprite_comp_ps module in the shader table");
     } else if (!deviceOk()) {
-        snprintf(line, sizeof(line), "off (%s): %s; sprite_ps draws them", how,
-                 g_rd.noDual ? "no dual-source blend (the two-pass blend keeps sprite_ps)"
-                             : "the exact blend in force");
+        snprintf(line, sizeof(line), "off (%s): the exact blend in force; sprite_ps draws them",
+                 how);
     } else if (s_cs.test == 1) {
-        snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_cs.words);
+        snprintf(line, sizeof(line), "on (%s%s; self-test %s)", how,
+                 g_rd.noDual ? ", the two-pass blend's sprite_comp_ps_nodual" : "", s_cs.words);
     } else {
         snprintf(line, sizeof(line), "off until its self-test passes (%s; self-test %s)", how,
                  s_cs.words[0] ? s_cs.words : "not run yet");
@@ -360,10 +489,12 @@ static void stateNote(void)
                 "(sprite_comp_ps, sprite_ps's path for them alone): %s",
                 line);
     }
-    (void)ico_attempt_decide_comp_spec(g_rd.hasDevice && g_rd.fs[RD_FS_SPRITE_COMP].id != 0,
-                                       deviceOk() ? 1 : 0, s_cs.env < 0 ? -1 : (s_cs.env ? 1 : 0),
-                                       RD_COMP_SPEC_DEFAULT,
-                                       s_cs.test == 1 ? 1 : (s_cs.test == 2 ? 0 : -1));
+    /* module: made, or a class whose row does not take the two-pass entry
+     * (none made there: said through device) */
+    (void)ico_attempt_decide_comp_spec(
+        g_rd.hasDevice && (compModule().id != 0 || classOff),
+        !deviceOk() ? 0 : (g_rd.noDual ? 2 : 1), s_cs.env < 0 ? -1 : (s_cs.env ? 1 : 0),
+        RD_COMP_SPEC_DEFAULT, s_cs.test == 1 ? 1 : (s_cs.test == 2 ? 0 : -1), (int)s_cs.lost);
 }
 
 /* the bench's variant without DATE's stencil set-ups (rd_bench.h) */
@@ -385,28 +516,58 @@ void rd__comp_spec_force(int v)
     stateNote();
 }
 
-void rd__comp_spec_init(void)
-{
-    if (g_rd.fs[RD_FS_SPRITE_COMP].id && g_rd.hasDevice) {
-        rhi_destroy_shader(g_rd.fs[RD_FS_SPRITE_COMP]); /* made again without a shutdown */
-    }
-    g_rd.fs[RD_FS_SPRITE_COMP] = (RhiShader){0};
-    memset(&s_cs, 0, sizeof(s_cs));
-    s_cs.env = rd__comp_spec_env(NULL);
-    /* Vulkan alone (rd_paste_spec.c's rule): the other backends keep sprite_ps */
-    if (g_rd.hasDevice && rhi_backend() == RHI_BACKEND_VULKAN && s_cs.env != 0 &&
-        g_rd.fs[RD_FS_SPRITE].id && ico_find_shader(RD_COMP_SPEC_NAME)) {
-        g_rd.fs[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME);
-    }
-    stateNote();
-}
-
 void rd__comp_spec_shutdown(void)
 {
     if (g_rd.fs[RD_FS_SPRITE_COMP].id && g_rd.hasDevice) {
         rhi_destroy_shader(g_rd.fs[RD_FS_SPRITE_COMP]);
     }
+    if (g_rd.fsNoDual[RD_FS_SPRITE_COMP].id && g_rd.hasDevice) {
+        rhi_destroy_shader(g_rd.fsNoDual[RD_FS_SPRITE_COMP]);
+    }
     g_rd.fs[RD_FS_SPRITE_COMP] = (RhiShader){0};
+    g_rd.fsNoDual[RD_FS_SPRITE_COMP] = (RhiShader){0};
+}
+
+void rd__comp_spec_init(void)
+{
+    rd__comp_spec_shutdown(); /* made again without a shutdown */
+    memset(&s_cs, 0, sizeof(s_cs));
+    s_cs.env = rd__comp_spec_env(NULL);
+    /* the loss ladder (port/rhi/rhi_tile_rule.h: a start after a lost one
+     * draws with every attempt off; the platform's count, nothing written) */
+    const char *row = getenv("ICO_LOSS_ROW");
+    s_cs.lost = row != NULL ? strtol(row, NULL, 10) : 0;
+    s_cs.lost = s_cs.lost > 0 ? s_cs.lost : 0;
+    const char *mark = getenv("ICO_COMPSPEC_MARK");
+    snprintf(s_cs.markPath, sizeof(s_cs.markPath), "%s", mark != NULL ? mark : "");
+    const char *ver = getenv("ICO_COMPSPEC_VERSION");
+    snprintf(s_cs.markVer, sizeof(s_cs.markVer), "%.*s", 63, ver != NULL ? ver : "");
+    /* Vulkan alone (rd_paste_spec.c's rule): the other backends keep
+     * sprite_ps.  The builds this device's blend can draw, as rd__gpu_init
+     * made sprite_ps's (rd_init sets g_rd.noDual after this): the
+     * dual-source one where the device has the feature, the two-pass one
+     * on a class that takes it (RdProfile is made before) */
+    const RhiLimits *lim = g_rd.hasDevice ? rhi_limits() : NULL;
+    if (lim && rhi_backend() == RHI_BACKEND_VULKAN && s_cs.env != 0 && s_cs.lost == 0) {
+        if (lim->dualSourceBlend && g_rd.fs[RD_FS_SPRITE].id &&
+            ico_find_shader(RD_COMP_SPEC_NAME)) {
+            g_rd.fs[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME);
+        }
+        if (twoPassClass() && g_rd.fsNoDual[RD_FS_SPRITE].id &&
+            ico_find_shader(RD_COMP_SPEC_NAME_NODUAL)) {
+            /* the mark first (a device without the feature: the player's
+             * two-pass blend): a crash or a hang in the compile or the
+             * self-test leaves it for the next start's record */
+            if (!lim->dualSourceBlend) {
+                writeMark("trying", true);
+            }
+            g_rd.fsNoDual[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME_NODUAL);
+            if (!g_rd.fsNoDual[RD_FS_SPRITE_COMP].id && !lim->dualSourceBlend) {
+                writeMark("failed", true);
+            }
+        }
+    }
+    stateNote();
 }
 
 int rd__comp_spec_test_state(const char **words)
@@ -442,6 +603,14 @@ void rd__comp_spec_line(void)
     if (seen == 0) {
         return;
     }
+    /* the two-pass blend's: its passes (a composite two, a level one) by
+     * sprite_comp_ps_nodual, the alpha passes among them */
+    const uint64_t alpha = __atomic_exchange_n(&s_blk.alpha, 0, __ATOMIC_RELAXED);
+    char two[96] = "";
+    if (g_rd.noDual) {
+        snprintf(two, sizeof(two), " (the two-pass blend's passes, %llu of them alpha passes)",
+                 (unsigned long long)alpha);
+    }
     char why[768] = "";
     size_t at = 0;
     for (int i = 1; i < RD_COMP_SPEC_WHY_COUNT; i++) {
@@ -455,11 +624,12 @@ void rd__comp_spec_line(void)
         }
         at += (size_t)m;
     }
+    const char *nd = g_rd.noDual ? "_nodual" : "";
     fprintf(stderr,
-            "window: composites: %llu shadow composites and levels by sprite_comp_ps of %llu, "
-            "%llu kept on sprite_ps%s%s\n",
-            (unsigned long long)taken, (unsigned long long)seen,
-            (unsigned long long)(seen > taken ? seen - taken : 0u), why, at ? ")" : "");
+            "window: composites: %llu shadow composites and levels by sprite_comp_ps%s of %llu%s, "
+            "%llu kept on sprite_ps%s%s%s\n",
+            (unsigned long long)taken, nd, (unsigned long long)seen, two,
+            (unsigned long long)(seen > taken ? seen - taken : 0u), nd, why, at ? ")" : "");
 }
 
 /* ------------------------------------------------------------ the self-test
@@ -483,8 +653,15 @@ void rd__comp_spec_line(void)
  * The sources' alphas: a third 0 (the alpha test's discard), the rest up to
  * 255 (some past 0x80).  Replayed with the forms by sprite_ps (arm 0) and by
  * sprite_comp_ps (arm 1), each from SCENE's clear, SCENE read back each time.
+ * Without dual-source blending the replay draws every band as the game's
+ * draws are drawn there (rd_replay.c expandPasses through rd__expand_no_dual):
+ * bands 1-4 each a colour pass and an alpha pass by sprite_ps_nodual (arm 0)
+ * or sprite_comp_ps_nodual (arm 1), band 5 one pass, so the arms compare the
+ * two-pass blend's both passes on the device.
  * Passed: every byte equal, arm 1 drew by sprite_comp_ps every draw the gate
- * took (at least the four bands without DATE), arm 0 none.  MSAA held off.
+ * took (at least the four bands without DATE; without dual-source blending
+ * the three composite bands' six passes and the level's, three of them alpha
+ * passes), arm 0 none.  MSAA held off.
  * ICO_RD_COMP_SPEC=sabotage: arm 1's frame draws band 2 with its vertex
  * alpha one lower, so it must fail. */
 #define CS_BANDS 6u
@@ -646,8 +823,8 @@ bool rd__comp_spec_selftest(void)
 {
     s_cs.test = 0;
     s_cs.words[0] = '\0';
-    if (!g_rd.inited || !g_rd.hasDevice || !g_rd.fs[RD_FS_SPRITE_COMP].id ||
-        !g_rd.fs[RD_FS_SPRITE].id || !wanted() || !deviceOk()) {
+    if (!g_rd.inited || !g_rd.hasDevice || !compModule().id || !generalMade() || !wanted() ||
+        !deviceOk()) {
         stateNote();
         return true; /* not asked or not offered here: nothing to check */
     }
@@ -659,6 +836,9 @@ bool rd__comp_spec_selftest(void)
         snprintf(s_cs.words, sizeof(s_cs.words), "not run: no SCENE target to run it on");
         rd__log("composites: self-test not run (no SCENE target to run it on): sprite_ps draws "
                 "the shadow composites and levels");
+        if (g_rd.noDual) {
+            writeMark("failed", true);
+        }
         stateNote();
         return false;
     }
@@ -684,7 +864,8 @@ bool rd__comp_spec_selftest(void)
     const bool sabotage = s_cs.env == 2;
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
-    uint32_t took[2] = {0, 0}, noted[2] = {0, 0}, seen[2] = {0, 0};
+    uint32_t took[2] = {0, 0}, noted[2] = {0, 0}, seen[2] = {0, 0}, alpha[2] = {0, 0};
+    const bool twoPass = g_rd.noDual; /* the two-pass blend's passes (above) */
     const char *err = NULL;
     if (!px[0] || !px[1]) {
         err = "no memory for its readbacks";
@@ -708,6 +889,7 @@ bool rd__comp_spec_selftest(void)
         took[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rTaken : 0u;
         noted[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rNoted : 0u;
         seen[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rSeen : 0u;
+        alpha[arm] = s_cs.replay == g_rd.replayCounter ? s_cs.rAlpha : 0u;
         rd__frame_free(&f);
         if (!done || !rd__read_target(rd_target(RD_TARGET_SCENE), px[arm], size, &rw, &rh) ||
             (size_t)rw * rh != texels) {
@@ -741,9 +923,11 @@ bool rd__comp_spec_selftest(void)
         nd = diffCount(px[0], px[1], texels, &first);
     }
     /* the four bands without DATE always pass the gate; the DATE band where
-     * DATE is the stencil bit's test */
-    const bool tookAll =
-        !err && took[1] >= 4u && took[1] == noted[1] && seen[1] >= 5u && took[0] == 0;
+     * DATE is the stencil bit's test; through the two-pass blend each
+     * composite band is two passes, the alpha pass among them */
+    const bool tookAll = !err && took[1] >= (twoPass ? 7u : 4u) && took[1] == noted[1] &&
+                         seen[1] >= (twoPass ? 9u : 5u) && took[0] == 0 &&
+                         (!twoPass || alpha[1] >= 3u);
     if (err) {
         snprintf(s_cs.words, sizeof(s_cs.words), "not run: %s", err);
         rd__log("composites: self-test not run (%s): sprite_ps draws the shadow composites and "
@@ -752,8 +936,11 @@ bool rd__comp_spec_selftest(void)
     } else if (!tookAll) {
         snprintf(s_cs.words, sizeof(s_cs.words),
                  "not run: the draws not taken as asked, %u of %u noted by sprite_comp_ps of %u of "
-                 "the forms, %u in the sprite_ps replay",
-                 took[1], noted[1], seen[1], took[0]);
+                 "the forms, %u in the sprite_ps replay%s",
+                 took[1], noted[1], seen[1], took[0],
+                 !twoPass        ? ""
+                 : alpha[1] < 3u ? ", too few two-pass alpha passes"
+                                 : ", through the two-pass blend");
         if (s_cs.tRefused) {
             rd__log("composites: self-test: %u draws of the forms refused by the gate in its "
                     "second replay, the first with DrawCB flags 0x%08X, TEXA word 0x%X (bit 31: a "
@@ -773,17 +960,28 @@ bool rd__comp_spec_selftest(void)
     } else {
         s_cs.test = 1;
         /* no brackets in the words: the tool's stats line holds them in its own */
+        char how[96] = "";
+        if (twoPass) {
+            snprintf(how, sizeof(how), " through the two-pass blend, %u of them its alpha passes",
+                     alpha[1]);
+        }
         snprintf(s_cs.words, sizeof(s_cs.words),
                  "passed: SCENE the same at %zu texels of %ux%u, %u draws of the two forms by "
-                 "each entry",
-                 texels, t->tw, t->th, took[1]);
+                 "each entry%s",
+                 texels, t->tw, t->th, took[1], how);
         rd__log("composites: the shadow composites and levels by their own entry (self-test: "
                 "SCENE the same at %zu texels, %ux%u at %ux%u texels, %u composite and level "
-                "draws each way): the same bytes",
-                texels, w, h, t->tw, t->th, took[1]);
+                "draws each way%s): the same bytes",
+                texels, w, h, t->tw, t->th, took[1], how);
     }
     free(px[0]);
     free(px[1]);
+    /* the two-pass entry's mark: counting from here, or failed */
+    if (twoPass) {
+        s_cs.counting = s_cs.test == 1;
+        s_cs.pictures = 0;
+        writeMark(s_cs.test == 1 ? "counting" : "failed", true);
+    }
     stateNote();
     return s_cs.test == 1;
 }

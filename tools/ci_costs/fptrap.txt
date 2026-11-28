@@ -63,6 +63,7 @@ collision_carrier_disc_kor 0.01
 collision_carrier_disc_ntsc 0.01
 collision_carrier_jun26 0.02
 collision_carrier_ntsc 0.02
+comp_mark 0.02  # estimate: a CPU unit test with a few files, like onepass_mark (not run here)
 compact_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
 config 0.03
 content_table_chains 0.06
@@ -326,7 +327,7 @@ rd_alpha_plan 9.26
 rd_as_made_timer 0.01
 rd_aura_box_ab 821.69  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_aura_paste 0.01
-rd_aura_paste_ab 613.45  # estimate: 305.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
+rd_aura_paste_ab 858.83  # estimate: 613.45 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 627.51  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
 rd_bench_pic_ab 301.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 2.01
@@ -361,8 +362,11 @@ rd_boot_present_gl 0.01
 rd_cache_name 0.01
 rd_comp_spec 0.01
 rd_comp_spec_ab 590.47  # estimate: 294.0 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_comp_spec_sabotage 106.72  # estimate: 53.1 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 2.01
+rd_comp_spec_sabotage 213.44  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
 rd_comp_spec_selftest 4.63
+rd_comp_spec_selftest_mali 4.63  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_sabotage 6.03  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_lossrow 6.03  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
 rd_comp_spec_selftest_sabotage 6.03
 rd_constant_reads_ab 661.55  # estimate: 329.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_cpu_phase 0.01

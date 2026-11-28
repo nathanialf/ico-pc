@@ -34,6 +34,7 @@ target_sources(ico_platform PRIVATE
     fastps_mark.c
     compact_mark.c
     onepass_mark.c
+    comp_mark.c
     ratecard_env.c
     ahead_mark.c
     log_cost.c
@@ -545,6 +546,20 @@ if(ICO_RUN_TESTS)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/onepass_mark_test_files")
     add_test(NAME onepass_mark COMMAND onepass_mark_test
                                        "${CMAKE_CURRENT_BINARY_DIR}/onepass_mark_test_files")
+endif()
+
+# The shadow composites' own entry through the two-pass blend, its mark on the install
+# (comp_mark.c, issue 179; port/render/rd_comp_spec.c writes it): the zero-area cull's
+# stages and table with its own file and words (mark_record_check.h): every stage at every
+# end a record, never a gate, the file removed, the mark's path and version exported
+add_executable(comp_mark_test test/comp_mark_test.c)
+target_compile_options(comp_mark_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(comp_mark_test PRIVATE ico_platform ico_host_fs ico_miniz)
+if(ICO_RUN_TESTS)
+    # a folder of its own: last-run-previous.txt is written by every mark test
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/comp_mark_test_files")
+    add_test(NAME comp_mark COMMAND comp_mark_test
+                                    "${CMAKE_CURRENT_BINARY_DIR}/comp_mark_test_files")
 endif()
 
 # The next picture submitted ahead, its mark on the install (ahead_mark.c,

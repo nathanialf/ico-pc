@@ -165,7 +165,7 @@ static int fxPremulForm(uint8_t blend)
     }
 }
 
-enum { FX_CONSTANT = 0, FX_ADDITIVE = 1, FX_LOCAL = 2, FX_ALPHA = 3, FX_GLOW = 4 };
+enum { FX_CONSTANT = 0, FX_ADDITIVE = 1, FX_LOCAL = 2, FX_ALPHA = 3, FX_GLOW = 4, FX_SNAP = 5 };
 
 /* once a run each: what the plan drew, for a reporter's log */
 static void fxNote(int kind)
@@ -209,6 +209,12 @@ static struct {
     bool on;
     RhiRect rect;
 } s_clip;
+
+/* the aura's paste split without the local read (fxAuraSplitSnap): the
+ * band's draw reads its destination from the target's snapshot (s_snapDst),
+ * and the command draws more than one sprite into the pass (s_many: no
+ * last-store promise, rd_pass_cut.c rd__last_store_post) */
+static bool s_snapDst, s_many;
 
 static struct {
     bool on, drawing;
@@ -344,7 +350,7 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
     ds.tdId = key->depthFmt != RHI_FMT_UNKNOWN ? r->st.depth : 0;
     ds.depthFmt = (RhiFormat)key->depthFmt;
     ds.tex = local ? g_rd.dummy : srcTex;
-    ds.dateTex = t2 ? t2->color : g_rd.dummy;
+    ds.dateTex = t2 ? t2->color : s_snapDst ? x->tc->snap : g_rd.dummy;
     ds.tw = x->tw;
     ds.th = x->th;
     ds.textured = x->textured;
@@ -367,7 +373,7 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
          * begun here as bindDraw would begin it */
         rd__crack_fill_in_pass(r, ds.tdId);
     }
-    rd__last_store_post(!local && alone);
+    rd__last_store_post(!local && alone && !s_many);
     if (local) {
         /* the crack fill armed for this pass (the aura's paste): its first
          * draw, the pass begun here as bindDraw would begin it */
@@ -746,6 +752,66 @@ static int fxAuraSplit(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *kl)
     return 1;
 }
 
+/* The aura's paste split without the local read (RdProfile.auraBand;
+ * rd_aura_paste.c planned it, rd__aura_paste_snap_form): the band's rows of
+ * SCENE (those outside [c0, c1), their bounding rows in one copy) copied
+ * into SCENE's snapshot at their own place (takeSnap, which ends the open
+ * pass first), then in one pass the band drawn as doBlurSpriteDraw draws
+ * the whole paste on this device (its key, its DrawCB, fx_sprite_ps
+ * reading the destination from the snapshot at the fragment's own texel:
+ * the copy holds every texel the band reads, as the swap's old colour
+ * held them), scissored to its rows, and the rows [c0, c1) as the alpha
+ * alone (fxAuraSplit's constant fold, its key in the start-up set).  The
+ * rows are disjoint, so their order leaves the same bytes; the band is
+ * drawn first so that FEED128 is made readable before the pass begins.
+ * -1: not planned or not drawable (nothing drawn: the whole paste as
+ * before) */
+static int fxAuraSplitSnap(Replay *r, const RdFxDraw *x)
+{
+    uint32_t c0, c1;
+    if (!rd__aura_paste_due(x, &c0, &c1)) {
+        return -1;
+    }
+    RdTargetRec *tc = x->tc;
+    const uint32_t th = tc->th;
+    RdPipeKeyInt kc = *x->key;
+    kc.gs.colorMask = 8; /* the constant fold's key: the alpha alone (rd__fx_enumerate) */
+    RdFxDraw y = *x;
+    RdPostRec p = *x->p;
+    p.rgba[3] = 0;
+    y.p = &p;
+    y.textured = 0;
+    y.src = NULL;
+    y.srcTex = g_rd.dummy;
+    y.steps = 0;
+    uint8_t ident = 0, rgb[3];
+    const bool fold = rd__fx_fold(x->d, p.rgba, &ident, rgb) && (ident & 7u) == 7u;
+    if (c1 > th || c0 >= c1 || !fold || !rd__aura_paste_snap_form(x) ||
+        !rd__get_pipeline(x->key).id || !rd__get_pipeline(&kc).id) {
+        rd__aura_paste_kept(RD_AP_WHY_SNAP);
+        return -1;
+    }
+    uint64_t bytes = 0;
+    if (c0 > 0 || c1 < th) {
+        const uint32_t b0 = c0 > 0 ? 0u : c1, b1 = c1 < th ? th : c0;
+        if (!rd__replay_take_snap(r, tc, (RhiRect){0, (int32_t)b0, tc->tw, b1 - b0})) {
+            rd__aura_paste_kept(RD_AP_WHY_SNAP);
+            return -1;
+        }
+        bytes = (uint64_t)tc->tw * (b1 - b0) * 4u; /* RGBA8 (doBlurSpriteDraw's target) */
+    }
+    s_many = true;
+    s_snapDst = true;
+    fxDrawRows(r, x, x->key, 0, 0, NULL, 0, FX_SNAP, 0, c0);
+    fxDrawRows(r, x, x->key, 0, 0, NULL, 0, FX_SNAP, c1, th);
+    s_snapDst = false;
+    fxDrawRows(r, &y, &kc, 0, RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE, rgb, 0, FX_CONSTANT, c0, c1);
+    s_many = false;
+    rd__aura_paste_split(c0, c1, th);
+    rd__aura_paste_split_snap(c0, c1, th, bytes);
+    return 1;
+}
+
 static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
 {
     if (fxGlowFold(r, x)) {
@@ -787,6 +853,10 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
                 return split != 0;
             }
             return fxDraw(r, x, &k, 0, 0, NULL, 1, FX_LOCAL, NULL, NULL);
+        }
+        const int split = fxAuraSplitSnap(r, x); /* no local read: the band's snapshot */
+        if (split >= 0) {
+            return split != 0;
         }
         return false;
     }

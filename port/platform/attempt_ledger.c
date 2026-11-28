@@ -838,32 +838,46 @@ int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftes
     return on;
 }
 
-int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest)
+int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest,
+                                 int lost)
 {
     IcoAttemptState st = ICO_ATT_NA;
     const char *why;
     int on = 0;
+    static char lostWhy[128]; /* the row keeps the pointer (ico_attempt_state) */
     if (env == 0) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "ICO_RD_COMP_SPEC=0: the tests' switch";
+    } else if (lost > 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        snprintf(lostWhy, sizeof lostWhy,
+                 "off for this start: the loss ladder (%d start%s in a row before it lost the "
+                 "graphics device)",
+                 lost, lost == 1 ? "" : "s");
+        why = lostWhy;
     } else if (!module) {
         why = "sprite_comp_ps is made under Vulkan alone";
     } else if (!device) {
-        why = "no dual-source fixed-function blend (sprite_ps's two-pass or exact blend)";
+        why = "no dual-source fixed-function blend, and the two-pass blend's entry not taken by "
+              "this class's device-table row (or the exact blend)";
     } else if (env != 1 && !defaultOn) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "off by default (RD_COMP_SPEC_DEFAULT 0)";
     } else if (selftest == 0) {
         st = ICO_ATT_REFUSED;
-        why = "sprite_comp_ps's draws differ from sprite_ps's bytes on this device";
+        why = device == 2 ? "sprite_comp_ps_nodual's passes differ from sprite_ps_nodual's bytes "
+                            "on this device"
+                          : "sprite_comp_ps's draws differ from sprite_ps's bytes on this device";
     } else if (selftest < 0) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "its self-test not run yet";
     } else {
         st = ICO_ATT_ON;
         on = 1;
-        why = env == 1 ? "ICO_RD_COMP_SPEC=1, self-test passed"
-                       : "self-test passed: the same bytes as sprite_ps";
+        why = env == 1      ? "ICO_RD_COMP_SPEC=1, self-test passed"
+              : device == 2 ? "self-test passed through the two-pass blend: the same bytes as "
+                              "sprite_ps_nodual"
+                            : "self-test passed: the same bytes as sprite_ps";
     }
     ico_attempt_state(ICO_ATT_COMP_SPEC, st, why);
     return on;

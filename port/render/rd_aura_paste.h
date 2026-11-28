@@ -13,7 +13,10 @@
  * where As is 0), the others as the paste, scissored (the band).
  * ICO_RD_AURA_PASTE=0|1 (tests only, docs/port/TESTING.md; no config key);
  * on on every class and backend where the paste is drawn by the local
- * read. */
+ * read, and without it on the tile-based classes (RdProfile.auraBand): the
+ * band's rows of SCENE copied into its snapshot first, the band drawn
+ * through that copy, the proven rows as the alpha alone, in one pass
+ * (rd_fx_plan.c fxAuraSplitSnap). */
 #ifndef PORT_RENDER_RD_AURA_PASTE_H
 #define PORT_RENDER_RD_AURA_PASTE_H
 
@@ -85,8 +88,9 @@ enum {
     RD_AP_WHY_CHAIN, /* no record of alpha 0 rows in its source (the aura drew, an action between) */
     RD_AP_WHY_FORM,  /* the paste's form (its alpha at a 0 texel, the blend, a test, FBA, PABE) */
     RD_AP_WHY_SCISSOR, /* its scissor not the whole target */
-    RD_AP_WHY_LOCAL,   /* not drawn by the local read here */
+    RD_AP_WHY_LOCAL,   /* neither the local read nor the band's snapshot here */
     RD_AP_WHY_ROWS,    /* no row of SCENE reads proven rows only */
+    RD_AP_WHY_SNAP,    /* the band's snapshot could not be taken (its texture, a pipeline) */
     RD_AP_WHY_COUNT
 };
 
@@ -103,5 +107,11 @@ void rd__aura_paste_observe(struct Replay *r, const struct RdFxDraw *x);
 bool rd__aura_paste_due(const struct RdFxDraw *x, uint32_t *c0, uint32_t *c1);
 void rd__aura_paste_kept(int why);
 void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th);
+/* the split drawn without the local read, the band's rows (bytes, the
+ * copy) through the snapshot: counted for the 10 s line and once said */
+void rd__aura_paste_split_snap(uint32_t c0, uint32_t c1, uint32_t th, uint64_t bytes);
+/* the paste can take the band's snapshot form for x (no local read): the
+ * profile's auraBand, a device, no UINT view the whole paste would take */
+bool rd__aura_paste_snap_form(const struct RdFxDraw *x);
 
 #endif

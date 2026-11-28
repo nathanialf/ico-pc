@@ -485,14 +485,17 @@ int ico_attempt_decide_paste_spec(int module, int env, int defaultOn, int selfte
    the volumes may take it (each draw still passes its gate), else 0 */
 int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftest);
 /* the shadow composites' and levels' own entry (rd_comp_spec.c, at start-up
-   and after its self-test): module sprite_comp_ps was made (Vulkan; 0 on the
-   other backends), device the dual-source fixed-function blend (0: the
-   two-pass blend or the exact blend keep sprite_ps), env the tests' switch
+   and after its self-test): module sprite_comp_ps (or its two-pass build) was
+   made (Vulkan; 0 on the other backends), device 1 the dual-source
+   fixed-function blend, 2 the two-pass blend on a class whose device-table
+   row takes its entry (sprite_comp_ps_nodual), 0 neither (the two-pass blend
+   on another class, or the exact blend, keeps sprite_ps), env the tests' switch
    (ICO_RD_COMP_SPEC: -1 unset, 0, 1; its sabotage counts as 1), defaultOn
    RD_COMP_SPEC_DEFAULT, selftest its start-up self-test (-1 not run, 0
    failed, 1 passed).  1 when the draws may take it (each still passes its
    gate), else 0 */
-int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest);
+int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest,
+                                 int lost);
 /* the old robust-access line (window_robust.c window_robust_start, the
    window's first start): found config.toml held [dev] gpu_robust = true
    without the game's mark, removed it was taken off (0: the file could not

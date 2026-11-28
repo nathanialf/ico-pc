@@ -438,6 +438,11 @@ ico_add_shader(fx_local_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_D
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
 # alone), its DXIL and GLSL plain builds, never used
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1)
+# and its two-pass twin (ICO_NO_DUAL: c0 alone, the DrawCB's pass bits; rd_comp_spec.c makes it
+# in place of sprite_comp_ps on a device without dual-source blending, behind the same self-test
+# drawn through the two-pass blend against sprite_ps_nodual)
+ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

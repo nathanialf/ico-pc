@@ -3,7 +3,8 @@
 # byte): fixture names of this repository (port/render/test/fixtures/NAME.rdfix),
 # a name a line, then the line's own property (rd_fixture_list_props.cmake):
 # aura_paste_split, the pastes split once a replay at the PowerVR phone's
-# setting (each measured on the fixture, the same as on its source dump).
+# setting (each measured on the fixture, the same as on its source dump; the
+# Mali frame's from its commands, not yet measured by a run).
 #
 # the PowerVR phone's F12 frame of 2026-10-28 (the old list's cage frame of
 # v0.11.5 has no fixture; this one splits the same way: 1072 rows, 8 band rows)
@@ -12,6 +13,10 @@ fx-phone-4657 aura_paste_split=1
 fx-shadow-wide aura_paste_split=1
 # issue 164's paused frame (Mali-G52)
 fx-mobile-164 aura_paste_split=1
+# issue 179's Mali-G52 frame (1x, 912x512): AURA_WORK only its clear, WORK0 and
+# FEED128 drawn over every row, so the chain holds on every row (the commands:
+# the fixture keeps them); at the Mali's setting the split by the band's snapshot
+fx-mali-frame aura_paste_split=1
 # issue 163's lamp room
 fx-163-blended aura_paste_split=1
 # a 2026-10-07 capture (4:3, 512 GS pixels): the paste drawn whole
