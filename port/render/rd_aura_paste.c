@@ -516,12 +516,26 @@ void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th)
     }
 }
 
+/* ICO_RD_AURA_PASTE=band (the tests' A/B alone): the band's snapshot on any
+ * class, for lavapipe under the Mali fakes, whose ICO_VK_FAKE_VENDOR leaves
+ * the profile class desktop (the device table's TILE_COLUMNS reads the real
+ * vendor), so RdProfile.auraBand off there where the phone has it on */
+static bool bandForced(void)
+{
+    static int env = -1;
+    if (env < 0) {
+        const char *e = getenv("ICO_RD_AURA_PASTE");
+        env = e && strcmp(e, "band") == 0;
+    }
+    return env != 0;
+}
+
 bool rd__aura_paste_snap_form(const RdFxDraw *x)
 {
     /* doBlurSpriteDraw's UINT form (fx_sprite_u_ps) where both the source
      * and the destination have the view: not the key fxDraw draws with */
     const bool uintForm = x->src && x->src->uintView && x->tc && x->tc->uintView;
-    return g_rd.profile.auraBand && g_rd.hasDevice && x->tc && !uintForm;
+    return (g_rd.profile.auraBand || bandForced()) && g_rd.hasDevice && x->tc && !uintForm;
 }
 
 void rd__aura_paste_split_snap(uint32_t c0, uint32_t c1, uint32_t th, uint64_t bytes)

@@ -50,7 +50,12 @@ set(env_desk "")
 set(args_mali --resolution 1x --present 1612x720)
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
              ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
-             ICO_VK_FAKE_NO_DYNAMIC=1)
+             ICO_VK_FAKE_NO_DYNAMIC=1 ICO_RD_UINT_VIEW=0)
+# lavapipe under the vendor fake keeps the desktop profile class (the device table's
+# TILE_COLUMNS reads the real vendor): the Mali's own tile-based columns that the split
+# reads, the band's snapshot and no UINT views, are given by ICO_RD_AURA_PASTE=band on
+# arm 1 and ICO_RD_UINT_VIEW=0 (a Mali-G52 has both from its class, rd_profile.c)
+set(ap1_mali band)
 set(settings phone enh43 desk mali)
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
@@ -72,7 +77,11 @@ foreach(dump IN LISTS dumps)
       set(dir "${OUT}/${index}-${s}-${ap}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_${s}} ICO_RD_AURA_PASTE=${ap}
+      set(apv ${ap})
+      if(ap EQUAL 1 AND DEFINED ap1_${s})
+        set(apv ${ap1_${s}})
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_${s}} ICO_RD_AURA_PASTE=${apv}
                               "${TOOL}" "${dump}" "${dir}-out.png" --pass-dump "${dir}" --stats ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)
