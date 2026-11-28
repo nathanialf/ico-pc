@@ -86,6 +86,7 @@
 #include "attempt_ledger.h" /* ICO_ATT_SET_SIZE */
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
+#include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_internal.h"
 #include "rd_vu_zero.h"   /* rd__pipeline_drop_vs */
 #include "rd_fastps.h"    /* the fast pixel build's modules and pipelines */
@@ -2028,6 +2029,9 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
     } else if (p.id && s_startupSet) {
         firstUseLine(k, ms);
     }
+    if (p.id && (s_lazy.on || s_startupSet)) {
+        rd__native_made_in_play(k->vs); /* the native path's line (second review H1) */
+    }
     activityDone();
     char when[64] = "", why[224] = "";
     if (!p.id) {
@@ -3730,6 +3734,19 @@ uint32_t rd_precreate_pipelines(void)
         char sh[160];
         rd__sheet_set_words(sh, sizeof(sh));
         rd__log("pipelines: the start-up set by family: %s; %s", w, sh);
+        /* the native draw's keys among them (rd_mesh.c enumerateVuDraws), the
+           whole set against the cache it must fit (second review M5: a set
+           past it leaves its last families to first use) */
+        uint32_t nat = 0;
+        for (uint32_t i = 0; i < m; i++) {
+            nat += rd__vs_is_native(keys[i].vs) ? 1u : 0u;
+        }
+        if (rd_native_draw_on()) {
+            rd__log("native draw: %u of the start-up set's %u keys are the native draw's (the "
+                    "cache holds %d%s)",
+                    nat, n, (int)RD_PIPELINE_CACHE_MAX,
+                    n > m ? "; the set is past it: its last keys are made on first use" : "");
+        }
     }
     rd__uber_set_line(n); /* GS state as shader data: the set it replaces */
     if (n > m) {

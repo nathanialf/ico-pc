@@ -177,6 +177,74 @@ int main(void)
         CHECK(rd__native_cut_verdict(true, RD_BLEND_CS_AS_ADD_CD, 0, 255, 0, 255, f, 0, 0, 0,
                                      true) == RD_NATIVE_NO_CUT,
               "c: an order-free blend with Z write on not refused (the Z test's order)");
+        /* the one plan's one draw (second review M3): order-free only for
+           the clamped sums and differences with Z write off, or no blend
+           with Z write on; the lerps and Z write off without a blend not */
+        CHECK(rd__native_one_plan_free(true, RD_BLEND_CS_AS_ADD_CD, false) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_CS_AS_ADD_CD, true) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_LERP_AS, false) &&
+                  !rd__native_one_plan_free(true, RD_BLEND_LERP_AS_ALT, false) &&
+                  rd__native_one_plan_free(false, RD_BLEND_LERP_AS, true) &&
+                  !rd__native_one_plan_free(false, RD_BLEND_LERP_AS, false),
+              "c: the one plan's order rule");
+        /* the start-up check's order case's bound, integer by integer
+           (second review, refused run: 191 measured against 189) */
+        CHECK(rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) == 192u &&
+                  rd__native_lerp_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) == 191u,
+              "c: the order case's worst %u (want 192), at Ct 132 %u (want 191)",
+              rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u),
+              rd__native_lerp_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u));
+    }
+    /* s: the alpha-test split over two batches (rd_native.h
+       RD_NATIVE_SPLIT_*), one pixel, Z GEQUAL with Z write, opaque: batch 0
+       a failing fragment (FB_ONLY: colour, no Z) at depth zb, batch 1 a
+       passing one at depth za; the reference draws A0 B0 A1 B1, the joined
+       draw A0 A1 B0 B1.  Earlier failing at or in front of later passing:
+       the joined order shows the failing colour (inside the gate where the
+       two colours are within its levels, past it where they are not);
+       behind it, or the order reversed, both agree; pass B empty: equal */
+    {
+        for (int k = 0; k < 6; k++) {
+            /* {zb, za, cb, ca, want a difference} */
+            static const int t[6][5] = {{3, 2, 200, 40, 1}, {2, 2, 200, 40, 1}, {1, 2, 200, 40, 0},
+                                        {3, 2, 41, 40, 1},  {3, 2, 40, 40, 0},  {3, 2, 0, 40, 1}};
+            const int zb = t[k][0], za = t[k][1], cb = t[k][2], ca = t[k][3];
+            /* the reference: A0 (none), B0 against the clear's Z 0, A1 */
+            int z = 0, ref = -1;
+            ref = zb >= z ? cb : ref; /* B0 */
+            if (za >= z) {            /* A1 */
+                ref = ca;
+                z = za;
+            }
+            /* joined: A1, then B0 against Zf */
+            int z2 = 0, nat = -1;
+            if (za >= z2) {
+                nat = ca;
+                z2 = za;
+            }
+            nat = zb >= z2 ? cb : nat;
+            const int d = nat > ref ? nat - ref : ref - nat;
+            CHECK((d != 0) == (t[k][4] != 0), "s: case %d: joined %d, reference %d", k, nat, ref);
+            if (k == 3) {
+                CHECK(d <= (int)RD_NATIVE_GATE_LEVELS, "s: the near colours not inside the gate");
+            }
+            if (k == 0) {
+                CHECK(d > (int)RD_NATIVE_GATE_LEVELS, "s: the far colours inside the gate");
+            }
+        }
+        /* the one plan's order (rd_native.h rd__native_order): the blend
+           order case's bound 48 (47 at Ct 132); a black kick (kv 0) gives 0,
+           inside the gate */
+        CHECK(rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) == 48u &&
+                  rd__native_lerp_blend_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) == 47u &&
+                  rd__native_lerp_blend_order_worst(60u, 240u, 0u, 128u, 0x20u, 0u) == 0u,
+              "s: the blend order case's worst %u (want 48)",
+              rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u));
+        CHECK(rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x41, 0x80) &&
+                  !rd__native_split_b_empty(RD_ATST_GREATER, 0x40, 0x40, 0x80) &&
+                  rd__native_split_b_empty(RD_ATST_GEQUAL, 0x40, 0x40, 0x80) &&
+                  !rd__native_split_b_empty(RD_ATST_LESS, 0x40, 0x41, 0x80),
+              "s: pass B empty's rule");
     }
     /* x: the exact cut form (rd__native_cut_others, rd__native_cut_fate)
        against the reference's rule restated from vu_common.hlsli

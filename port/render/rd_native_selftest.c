@@ -91,6 +91,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
+#include "rd_vu_native_arm.h" /* the tests' words for the side frames */
 #include "shader_consts.h"
 
 #define NS_VERTS 6        /* two triangles a mesh */
@@ -260,6 +261,52 @@ static RdMesh makeOrderMesh(bool bright)
     return rd_create_vu_mesh(&d);
 }
 
+/* the split case's mesh (second review M2): two batches of one triangle
+   over the same GS pixels inside the clip window (X 1975 to 2005, Y 2090
+   to 2100, right of the order case), batch 0 at model depth 2.5 (in front
+   under Z GEQUAL) with vertex alpha 0x20 (As 0x20 under the 0x80 texture:
+   fails AREF 0x40) in colour far ? 40 : 128, batch 1 at depth 2 with alpha
+   0x80 (passes) in colour 128; each batch's corners as the order case's
+   kicked triangle's */
+static RdMesh makeSplitMesh(bool far)
+{
+    static float q[2 * (1 + 3 * RD_VU_QW_PRELIT)][4];
+    RdVuBatchDesc batch[2];
+    uint32_t at = 0;
+    for (int bt = 0; bt < 2; bt++) {
+        batch[bt] = (RdVuBatchDesc){at, 0, 0};
+        qw(q[at++], fbits(0x8000u | 3u), fbits(0x30064000u), fbits(0x512u), 0);
+        const float z = bt == 0 ? 2.5f : 2.0f;
+        for (int v = 0; v < 3; v++) {
+            const float x = v == 1 ? 2005.0f : 1975.0f, y = v == 2 ? 2100.0f : 2090.0f;
+            qw(q[at++], (x - 2048.0f) * z / 16.0f, (y - 2048.0f) * z / 16.0f, z, 1.0f);
+            qw(q[at++], (float)(v == 1), (float)(v == 2), 1.0f, v == 0 ? 0.0f : 1.0f);
+            const float k = bt == 0 && far ? 40.0f : 128.0f;
+            qw(q[at++], k, k, k, bt == 0 ? 32.0f : 128.0f);
+        }
+    }
+    const RdVuMeshDesc d = {(const float (*)[4])q,
+                            at,
+                            RD_VU_QW_PRELIT,
+                            2,
+                            batch,
+                            0,
+                            "rd native draw self-test (split)",
+                            NULL,
+                            0,
+                            0};
+    return rd_create_vu_mesh(&d);
+}
+
+/* a side frame's comparison (the reference replay, then the native one):
+   its native draws, its pixels beyond the gate's levels, the largest
+   difference, the gate */
+typedef struct SideFrame {
+    uint64_t drawn, beyond;
+    uint32_t largest;
+    RdNativeGate gate;
+} SideFrame;
+
 /* the mixed cases' meshes (review M4): a quad of two triangles at GS
    (cx, cy) in one colour (red: R 250, G 10; else green), and a triangle
    past the region window's right edge (GS X 4148: off every target), so
@@ -334,6 +381,7 @@ static void sceneBlock(RdVuBlock *b)
 
 /* a MESH command of mesh at its case's code */
 static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key);
+static uint32_t s_pushBatches = 1; /* the command's batch count (pushMeshBatches) */
 
 static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
 {
@@ -375,7 +423,7 @@ static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key)
                                                                : 34;
     p.clip = p.code == 32 ? RD_VU_CLIP_REGION : p.code == 36 ? RD_VU_CLIP_SCISSOR : RD_VU_CLIP_NONE;
     p.prog = skin ? RD_PROG_SKIN : c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
-    p.batchCount = 1;
+    p.batchCount = s_pushBatches;
     p.qwPerVertex = skin ? RD_VU_QW_SKIN : c == NS_LIT ? RD_VU_QW_LIT : RD_VU_QW_PRELIT;
     p.boneQw = skin ? 8u : 0u;
     sceneBlock(&vu);
@@ -563,8 +611,12 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
 
 /* the order frame: SCENE cleared as the frame's, the order case's pair with
    its kick bright alone */
+static bool pushMeshBatches(RdFrame *f, RdMesh mesh, int c, uint32_t key, uint32_t batches);
+
+/* the order frame: abe on, its blend order twin (second review M3: under
+   one plan, the one draw in strip order) */
 static bool buildOrderFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdMesh om,
-                            RdTex texCut)
+                            RdTex texCut, bool abe)
 {
     static const uint8_t kClear[4] = {0, 0, 0, 0x80};
     memset(f, 0, sizeof(*f));
@@ -583,8 +635,35 @@ static bool buildOrderFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, 
            rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) && rd__st_push1(f, 0, RDC_PABE, 0) &&
            rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
            rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80) &&
-           pushState(f, false, RD_BLEND_LERP_AS, texCut) &&
+           pushState(f, abe, RD_BLEND_LERP_AS, texCut) &&
            pushMesh(f, om, NS_ORDER, (uint32_t)NS_ORDER + 1u);
+}
+
+/* the split frames (second review M2): the split mesh under ATE GREATER
+   AREF 0x40 AFAIL RGB_ONLY (TEST 0x5340D: the failing fragments' colour,
+   no Z, no alpha) with Z write and Z GEQUAL, opaque, the 0x80 texture, a
+   code 36 command of its two batches */
+static bool buildSplitFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdMesh sm,
+                            RdTex tex)
+{
+    static const uint8_t kClear[4] = {0, 0, 0, 0x80};
+    memset(f, 0, sizeof(*f));
+    rd__reset_state_block(&f->startState);
+    f->gsW = w;
+    f->gsH = h;
+    bool ok = rd__st_target(f, 0, scene, w, h);
+    RdCmd *c = ok ? rd__st_push(f, 0, RDC_CLEAR) : NULL;
+    if (c) {
+        c->u[0] = scene;
+        memcpy(c->b, kClear, 4);
+        c->b[4] = 1;
+        c->u[1] = 0;
+    }
+    return ok && c && rd__st_test(f, 0, 0x5340Du) && rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) &&
+           rd__st_push1(f, 0, RDC_PABE, 0) && rd__st_push1(f, 0, RDC_COLCLAMP, 1) &&
+           rd__st_push1(f, 0, RDC_SHADE, 1) && rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80) &&
+           pushState(f, false, RD_BLEND_LERP_AS, tex) &&
+           pushMeshBatches(f, sm, NS_ORDER, (uint32_t)NS_ORDER + 1u, 2u);
 }
 
 static bool replayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t size)
@@ -599,6 +678,39 @@ static bool replayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t siz
 /* the frame's pipelines gathered and made before the timed replays (the
    reference's; the native draw's are made on first use in its replay, never
    in a gathering) */
+static bool pushMeshBatches(RdFrame *f, RdMesh mesh, int c, uint32_t key, uint32_t batches)
+{
+    s_pushBatches = batches;
+    const bool ok = pushMeshAs(f, mesh, c, 0, key);
+    s_pushBatches = 1;
+    return ok;
+}
+
+static void gatherAll(const RdFrame *f);
+
+static bool sideFrame(const RdFrame *fr, RdTargetRec *t, uint8_t *a, uint8_t *b, size_t size,
+                      SideFrame *x)
+{
+    rd__native_self_set(1);
+    gatherAll(fr);
+    bool ok = replayRead(fr, t, a, size);
+    rd__native_self_set(2);
+    const uint64_t d0 = rd__native_drawn_total();
+    ok = ok && replayRead(fr, t, b, size);
+    x->drawn = rd__native_drawn_total() - d0;
+    for (size_t i = 0; ok && i + 3u < size; i += 4u) {
+        uint32_t d = 0;
+        for (int ch = 0; ch < 4; ch++) {
+            const int u = a[i + (size_t)ch], v = b[i + (size_t)ch];
+            const uint32_t k = (uint32_t)(u > v ? u - v : v - u);
+            d = k > d ? k : d;
+        }
+        x->beyond += d > RD_NATIVE_GATE_LEVELS ? 1u : 0u;
+        x->largest = d > x->largest ? d : x->largest;
+    }
+    return ok && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &x->gate);
+}
+
 static void gatherAll(const RdFrame *f)
 {
     rd__replay_set_window(UINT32_MAX, 0);
@@ -687,12 +799,41 @@ void rd__native_selftest(RdTargetRec *t)
     /* the sabotage's native frame leaves the opaque case out */
     built =
         built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, mix, tex, texCut, NS_OPAQUE));
-    built = built && buildOrderFrame(&o, scene, t->w, t->h, orderBright, texCut);
+    built = built && buildOrderFrame(&o, scene, t->w, t->h, orderBright, texCut, false);
+    /* second review: the blend order frame (M3) and the split frames (M2) */
+    RdFrame ob, sn, sf;
+    memset(&ob, 0, sizeof(ob));
+    memset(&sn, 0, sizeof(sn));
+    memset(&sf, 0, sizeof(sf));
+    const RdMesh splitNear = makeSplitMesh(false), splitFar = makeSplitMesh(true);
+    built = built && splitNear.id && splitFar.id &&
+            buildOrderFrame(&ob, scene, t->w, t->h, orderBright, texCut, true) &&
+            buildSplitFrame(&sn, scene, t->w, t->h, splitNear, tex) &&
+            buildSplitFrame(&sf, scene, t->w, t->h, splitFar, tex);
+    SideFrame xb, xn, xf;
+    memset(&xb, 0, sizeof(xb));
+    memset(&xn, 0, sizeof(xn));
+    memset(&xf, 0, sizeof(xf));
+    /* the blend order case's bound: as the order case's, the kick blended
+       too (rd__native_lerp_blend_order_worst: 48) */
+    const uint32_t blendBound = rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
     uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
              natGrid = 0, natCut = 0, natFused = 0, orderSeen = 0, orderFused = 0;
+    /* the order frame's largest difference against the residual's bound
+       (second review L4), from the case's own arithmetic, integer by
+       integer (rd_native.c rd__native_lerp_order_worst): makeTexture's
+       channels 60 to 240 (the filter stays between them), modulated by the
+       kick's vertex colour 250 (Ct 250 >> 7, 255 from Ct 131 up) and the
+       cut's 128 (Ct), As 0x20 (texel 0x20 x vertex 128 >> 7), the lerp
+       floor((C - D) As / 128) + D over the kick (D = K) in the one draw and
+       over the black clear (D = 0) in the reference: 192 at Ct 131, 135, 195
+       and 239 (the first try's 189 took the kick as 250 and no floor below
+       zero) */
+    uint32_t orderLargest = 0;
+    const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
     if (!built) {
@@ -742,9 +883,12 @@ void rd__native_selftest(RdTargetRec *t)
                     d = k > d ? k : d;
                 }
                 orderSeen += d > RD_NATIVE_GATE_LEVELS ? 1u : 0u;
+                orderLargest = d > orderLargest ? d : orderLargest;
             }
             okO = okO && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &orderGate);
         }
+        okO = okO && sideFrame(&ob, t, a, b, size, &xb) && sideFrame(&sn, t, a, b, size, &xn) &&
+              sideFrame(&sf, t, a, b, size, &xf);
         char keptWhy[160];
         if (rd__native_refused_since(refused0, keptWhy, sizeof(keptWhy)) == 0u) {
             snprintf(keptWhy, sizeof(keptWhy), "none refused");
@@ -784,6 +928,31 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
             snprintf(why, sizeof(why), "the later triangles' order against their base differed");
+        } else if (orderFused != 0u && orderLargest > orderBound) {
+            /* (after the gate: a sabotaged frame fails as "the gate failed") */
+            snprintf(why, sizeof(why),
+                     "the one fused draw's order case differs by %u levels, past its bound %u",
+                     orderLargest, orderBound);
+        } else if (xn.drawn == 0u || xf.drawn == 0u || xb.drawn == 0u) {
+            snprintf(why, sizeof(why),
+                     "a side case not drawn natively (split %llu and %llu, blend order %llu draws)",
+                     (unsigned long long)xn.drawn, (unsigned long long)xf.drawn,
+                     (unsigned long long)xb.drawn);
+        } else if (!xn.gate.holdsShown) {
+            snprintf(why, sizeof(why), "the split case with equal colours failed the gate");
+        } else if (rd__vun_split_exact() ? !xf.gate.holdsShown : xf.beyond == 0u) {
+            snprintf(why, sizeof(why), "%s",
+                     rd__vun_split_exact() ? "the split case a batch at a time failed the gate"
+                                           : "the joined split case did not differ: the check does "
+                                             "not see its residual");
+        } else if (rd__vun_twice_forced() ? !xb.gate.holdsShown
+                                          : xb.beyond == 0u || xb.largest > blendBound) {
+            snprintf(
+                why, sizeof(why),
+                "the blend order case: %llu pixels beyond the gate's levels, the largest by %u "
+                "of its bound %u%s",
+                (unsigned long long)xb.beyond, xb.largest, blendBound,
+                rd__vun_twice_forced() ? " (by the two-draw form: must hold the gate)" : "");
         } else {
             pass = true;
         }
@@ -791,6 +960,15 @@ void rd__native_selftest(RdTargetRec *t)
     rd__frame_free(&f);
     rd__frame_free(&g);
     rd__frame_free(&o);
+    rd__frame_free(&ob);
+    rd__frame_free(&sn);
+    rd__frame_free(&sf);
+    if (splitNear.id) {
+        rd_destroy_vu_mesh(splitNear);
+    }
+    if (splitFar.id) {
+        rd_destroy_vu_mesh(splitFar);
+    }
     if (orderBright.id) {
         rd_destroy_vu_mesh(orderBright);
     }
@@ -825,15 +1003,17 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
              (unsigned long long)order);
     if (pass) {
-        rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
-                "lit, %llu skinned, %llu grid, %llu in the exact cut form, %llu fused, the order "
-                "case %llu pixels beyond the gate's levels, the gate held: %s) on "
-                "SCENE %ux%u at %ux%u texels in %.1f ms",
-                (unsigned long long)natDraws, (unsigned long long)natMarks,
-                (unsigned long long)natLit, (unsigned long long)natSkin,
-                (unsigned long long)natGrid, (unsigned long long)natCut,
-                (unsigned long long)natFused, (unsigned long long)orderSeen, nums, t->w, t->h,
-                t->tw, t->th, rd__now_ms() - t0);
+        rd__log(
+            "native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
+            "lit, %llu skinned, %llu grid, %llu in the exact cut form, %llu fused, the order "
+            "case %llu pixels beyond the gate's levels, the largest by %u of its bound %u, the "
+            "split case %llu beyond, the blend order case %llu beyond, the largest by %u of its "
+            "bound %u, the gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
+            (unsigned long long)natDraws, (unsigned long long)natMarks, (unsigned long long)natLit,
+            (unsigned long long)natSkin, (unsigned long long)natGrid, (unsigned long long)natCut,
+            (unsigned long long)natFused, (unsigned long long)orderSeen, orderLargest, orderBound,
+            (unsigned long long)xf.beyond, (unsigned long long)xb.beyond, xb.largest, blendBound,
+            nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

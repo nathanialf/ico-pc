@@ -18,7 +18,10 @@
 #           Full pixel (--full-pixel) on fx-mali-17008;
 #   nodual  under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1): fx-gate's
 #           in-between picture at 0.5 and its motion blur Original and
-#           Smooth, fx-mali-17008 at 4:3 and at Enhanced 2x.
+#           Smooth, fx-mali-17008 at 4:3 and at Enhanced 2x;
+#   uber    GS state as shader data (ICO_RD_UBER=on) on fx-mali-17008,
+#           fx-gate and fx-adreno: no late refusal, the textured TEXA passes
+#           through vu_texa_np_ps_dstatt printed.
 # The glow is drawn in every run (fx-adreno's chain of lamps: lists/
 # glow_hold.txt).  For each run both paths' targets (--pass-dump, and
 # PRESENT through --present) within the gate; the native run drew at least
@@ -143,6 +146,34 @@ native_mode(nodual-blur-smooth-fx-gate fx-gate "ICO_VK_FAKE_NO_DUAL=1" --prev
 native_mode(nodual-4x3-fx-mali-17008 fx-mali-17008 "ICO_VK_FAKE_NO_DUAL=1" --aspect 4:3)
 native_mode(nodual-enhanced-2x fx-mali-17008 "ICO_VK_FAKE_NO_DUAL=1" --enhanced --resolution 2x
             --aspect 21:9)
+# GS state as shader data (ICO_RD_UBER=on, rd_uber.c: lavapipe orders the
+# colour read, rd_blend_selftest_uber): the native keys keep the reference
+# pass's attachment read, through vu_np_ps_dstatt and vu_texa_np_ps_dstatt
+# (second review M1: the latter was built and never loaded, so every
+# textured TEXA pass refused late); both runs under it, the attachment read
+# on, no late refusal (the macro's), the textured TEXA passes drawn natively
+# through the read printed (the line's "(N textured TEXA)")
+set(uberTexa 0)
+# (each at its dump's own aspect: fx-gate was drawn at 2.189 and fx-adreno
+# at 1.5, which the tool refuses to show at 21:9)
+foreach(fx fx-mali-17008 fx-gate fx-adreno)
+  set(uberView "")
+  if(fx STREQUAL "fx-mali-17008")
+    set(uberView --aspect 21:9)
+  endif()
+  native_mode(uber-${fx} ${fx} "ICO_RD_UBER=on" ${uberView})
+  if(NOT allB MATCHES "GS state as shader data: on")
+    message(SEND_ERROR "rd_native_modes: uber-${fx}: GS state as shader data is not on")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  if(allB MATCHES "native passes through the attachment read \\(([0-9]+) textured TEXA\\)")
+    math(EXPR uberTexa "${uberTexa} + ${CMAKE_MATCH_1}")
+  endif()
+endforeach()
+# (printed, not required: the refused run measured 0 on fx-mali-17008, and
+# no list names a fixture known to draw a textured TEXA pass; the late
+# refusals' 0 is the requirement)
+message(STATUS "rd_native_modes: GS state as shader data: ${uberTexa} textured TEXA native passes through the attachment read")
 
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
