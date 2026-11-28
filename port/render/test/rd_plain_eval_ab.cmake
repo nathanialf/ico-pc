@@ -1,7 +1,8 @@
 # rd_plain_eval_ab: the plain path's CPU evaluation (port/render/rd_plain_eval.h)
 # against the GPU's record (port/render/rd_plain_ab.h) over issue 179's
 # Mali-G52 frames under the Arm fakes at the reporter's settings (1x, 21:9,
-# presented at 1612x720), the record by compute dispatches made at start-up
+# presented at 1612x720; a line that names an aspect after the fixture, a
+# frame drawn at that aspect alone, at it), the record by compute dispatches made at start-up
 # (ICO_RD_EARLY_PREPARE=1), the volumes' stencil-only entry on as the phone
 # ran it.  Each frame is replayed twice (both frame slots, each slot's copy
 # read back when the slot comes round, the last after the --stats wait) with
@@ -42,9 +43,14 @@ foreach(name IN LISTS names)
   rd_fixture_list_props(${name})
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   math(EXPR index "${index} + 1")
+  # the reporter's settings, or the frame's own aspect when the line names
+  # one after the fixture (a dump drawn at an aspect shows only that one)
+  set(view --aspect 21:9 --present 1612x720)
+  if(RDFX_FIELDS_${name} MATCHES "^([0-9.]+(:[0-9]+)?)([ \t]|$)")
+    set(view --aspect ${CMAKE_MATCH_1})
+  endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} "${TOOL}" "${dump}"
-                          "${OUT}/${index}-${name}.png" --aspect 21:9 --present 1612x720
-                          --repeat 2 --stats
+                          "${OUT}/${index}-${name}.png" ${view} --repeat 2 --stats
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(rc EQUAL 77)
     message(STATUS "SKIP: no device: ${err}")

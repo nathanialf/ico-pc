@@ -414,13 +414,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
   fakes at the reporter's settings (21:9, presented at 1612x720, the record by compute made at
   start-up), and three frames made with `@scene drops` and `@scene cards` whose drop sheets every
-  triangle has a corner outside the region; two replays each: every prelit vertex the pre-pass
+  triangle has a corner outside the region (`fx-drops-mali` at the reporter's settings,
+  `fx-drops-maingate` and `fx-cards-189` at the aspect named after them on the line); two replays each: every prelit vertex the pre-pass
   recorded compared word for word, and every prelit triangle's slots A and B and, under the tick
   cameras, slot C's lanes.
   Each fixture's line is printed (the differing words by field, the vertices past the bound); the
   gate (`RD_PLAIN_EXACT`) must pass on every fixture. The path ran: each fixture's declared
   `plain_ab_vertices`, `plain_ab_triangles` and `plain_ab_cut` (the triangles the region rule's cut
-  path decided; the list's total printed), and more than 0 vertices over the list. No device:
+  path decided, at least 1 on `fx-drops-mali`; the list's total printed), and more than 0 vertices over the list. No device:
   SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty
