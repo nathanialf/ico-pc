@@ -16,8 +16,9 @@
 #   - printed for both paths: the GPU draws and passes (the stats line), the
 #     draws, triangles submitted, index values (vertex invocations at most)
 #     and varying bytes a vertex of the plain path's draws, the triangles the
-#     plain path left out, the corners it wrote, the draws it kept on the
-#     record path.
+#     plain path left out, the corners it wrote and shared, its ring bytes a
+#     picture against the unshared form's, the draws it kept on the record
+#     path.
 # When a fixture's pictures differ, the first plain draw that makes them
 # differ is found by bisection over ICO_RD_PLAIN_DRAW_MAX (the first N such
 # draws drawn plain, the rest through the record) and its place printed (its
@@ -32,7 +33,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 rd_fixture_list("${LIST}" names)
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
         ICO_RD_VOLUME_FS=1)
-set(onRe "plain draw: on: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays from the CPU's corners: ([0-9]+) triangles submitted of ([0-9]+) \\(([0-9]+) left out[^)]*\\), ([0-9]+) index values[^,]*, ([0-9]+) corners written \\(([0-9]+) bytes[^)]*\\), ([0-9]+) varying bytes a vertex, ([0-9]+) draws kept on the record path")
+# two expressions: a CMake match keeps nine groups
+set(onRe "plain draw: on: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays from the CPU's corners: ([0-9]+) triangles submitted of ([0-9]+) \\(([0-9]+) left out[^)]*\\), ([0-9]+) index values")
+set(onRe2 "plain draw: on: [^\n]* ([0-9]+) corners written and ([0-9]+) shared through the list \\(([0-9]+) bytes with the lists, ([0-9]+) in the unshared form\\), ([0-9]+) varying bytes a vertex, ([0-9]+) draws kept on the record path")
 set(countRe "plain draw: counted: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays through the record: ([0-9]+) triangles submitted, ([0-9]+) index values[^,]*, ([0-9]+) varying bytes a vertex")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(failures 0)
@@ -96,10 +99,17 @@ foreach(name IN LISTS names)
   set(bTrisIn "${CMAKE_MATCH_3}")
   set(bOut "${CMAKE_MATCH_4}")
   set(bValues "${CMAKE_MATCH_5}")
-  set(bCorners "${CMAKE_MATCH_6}")
-  set(bRing "${CMAKE_MATCH_7}")
-  set(bBytes "${CMAKE_MATCH_8}")
-  set(bKept "${CMAKE_MATCH_9}")
+  if(NOT allB MATCHES "${onRe2}")
+    message(SEND_ERROR "rd_plain_draw_ab: ${name}: the plain run's line has no corner counts")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bCorners "${CMAKE_MATCH_1}")
+  set(bShared "${CMAKE_MATCH_2}")
+  set(bRing "${CMAKE_MATCH_3}")
+  set(bRingWas "${CMAKE_MATCH_4}")
+  set(bBytes "${CMAKE_MATCH_5}")
+  set(bKept "${CMAKE_MATCH_6}")
   set(gpuA "?")
   set(gpuB "?")
   if(allA MATCHES "${drawsRe}")
@@ -118,8 +128,8 @@ foreach(name IN LISTS names)
                  "(vertex invocations at most), ${aBytes} varying bytes a vertex | plain path: "
                  "${gpuB} on the GPU; ${bDraws} prelit draws, ${bTris} triangles submitted of "
                  "${bTrisIn} (${bOut} left out), ${bValues} index values (vertex invocations at "
-                 "most), ${bCorners} corners written (${bRing} bytes), ${bBytes} varying bytes a "
-                 "vertex, ${bKept} draws kept on the record path | ${diffLine}")
+                 "most), ${bCorners} corners written and ${bShared} shared, ${bRing} bytes a picture "
+                 "(${bRingWas} in the unshared form), ${bBytes} varying bytes a vertex, ${bKept} draws kept on the record path | ${diffLine}")
   if(same EQUAL 0)
     file(REMOVE_RECURSE "${dirA}" "${dirB}")
     continue()

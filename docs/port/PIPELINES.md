@@ -2546,20 +2546,26 @@ behind the tests' env word `ICO_RD_PLAIN_DRAW=1` (no device draws through it yet
 prelit mesh command the pre-pass recorded that would go through `vu_main_vs` from the mesh's CPU
 index list (not the index compaction's list, not a fused scissor pair, not the skin check's or the
 loss bisect's) is drawn from corners the CPU evaluated. The command's vertices and triangles are
-evaluated once a replay from the bytes its record stages read; each index value of the draw
-becomes its corner (`rd_plain_corner`, under the draw's own flags), written once into the upload
-ring in `plain_corner_vs`'s form (four qwords, eleven where a flat lane is not 0); the draw's list
-is CPU-written: those corners' first qwords in t5, in the draw's order, a triangle every corner of
-which is `VU_CULLED` left out (it draws nothing either way; a draw left with none keeps its first).
-The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
+evaluated once a replay from the bytes its record stages read. The draw's verdicts come first
+(`rd_plain_verdict` under the draw's own flags): a triangle every corner of which is `VU_CULLED`
+is left out and none of its corners evaluated (it draws nothing either way; a draw left with none
+keeps its first). Each index value of a kept triangle becomes its corner (`rd_plain_corner`),
+written into the upload ring in `plain_corner_vs`'s packed form: two qwords (the position; STQ and
+the colour a byte a channel), one more for the plane where it is not (1, 0), six more for the flat
+lanes where any is not 0 (r.xy, a0 a byte a channel, r.z and r.w as bits, a1, x0, x1, y0, y1). A
+corner whose lanes depend on its vertex, its position code and the side band alone (every corner
+but a provoking one with flat lanes and one with the later bias) is written once a draw and shared
+through the list. The list is CPU-written: each corner's first qword in t5 times four plus its
+form, in the draw's order. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
 its vertex shader alone (`RD_VS_VU_PLAIN`). Such a draw is drawn alone, not held in the merge's
 run. One whose pipeline cannot be had yet, whose index values fall outside its command or whose
 ring room is missing keeps the record path, counted. `ICO_RD_PLAIN_DRAW=count` draws through the
 record and counts the same draws; `ICO_RD_PLAIN_DRAW_MAX=N` takes only the process's first N such
 draws and logs the Nth's place. The replay tool's `--stats` prints `plain draw: on: D draws of the
 record's prelit meshes over R replays from the CPU's corners: T triangles submitted of S (L left
-out, every corner culled), V index values (vertex invocations at most), C corners written (B bytes
-with the lists), 148 varying bytes a vertex; K draws kept on the record path` (or `plain draw:
+out, every corner culled, their corners not evaluated), V index values (vertex invocations at
+most), C corners written and H shared through the list (B bytes with the lists, U in the unshared
+form), 148 varying bytes a vertex; K draws kept on the record path` (or `plain draw:
 counted: ...`). `rd_plain_draw_ab` holds the two paths' pictures equal pixel for pixel.
 
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the

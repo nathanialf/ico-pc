@@ -9,6 +9,7 @@
 #include "rd_plain_corner.h"
 #include "rd_plain_draw.h"
 #include "rd_plain_eval.h"
+#include "rd_plain_rule.h" /* rd_plain_verdict */
 #include "rd_plain_tri.h"
 
 /* rd_replay_vu.c: a ring range's first qword in t5 */
@@ -32,11 +33,14 @@ static struct {
     RdPlainVtx *vtx;
     RdPlainTri *tri;
     uint32_t vtxCap, triCap;
-    /* a corner's place in t5 for the draw being built (stamped) */
+    /* for the draw being built (stamped): a shared corner's index value by
+       its vertex, position code and side band (8 a vertex), a triangle's
+       verdict by its kick */
     uint32_t *at, *stamp, stampNow, atCap;
+    uint32_t *ver, *verStamp, verCap;
     /* counts over the process */
-    uint64_t draws, replays, trisIn, trisOut, values, corners, bytes, fallbacks, counted,
-        countedValues;
+    uint64_t draws, replays, trisIn, trisOut, values, corners, shared, bytes, bytesUnshared,
+        fallbacks, counted, countedValues;
     uint32_t lastReplay;
     uint32_t taken; /* draws asked to take (ICO_RD_PLAIN_DRAW_MAX) */
     char why[96];
@@ -112,16 +116,27 @@ bool rd__plain_cmd_set(const RdPlainCmd *c)
         !grow((void **)&s_pd.tri, &s_pd.triCap, c->count, sizeof(*s_pd.tri))) {
         return false;
     }
-    if (!grow((void **)&s_pd.at, &s_pd.atCap, 3u * c->count, sizeof(*s_pd.at))) {
+    const uint32_t atOld = s_pd.atCap, verOld = s_pd.verCap;
+    if (!grow((void **)&s_pd.at, &s_pd.atCap, 8u * c->count, sizeof(*s_pd.at)) ||
+        !grow((void **)&s_pd.ver, &s_pd.verCap, c->count, sizeof(*s_pd.ver))) {
         return false;
     }
-    uint32_t sc = s_pd.atCap;
-    void *st = realloc(s_pd.stamp, (size_t)sc * sizeof(*s_pd.stamp));
-    if (st == NULL) {
-        return false;
+    if (s_pd.atCap != atOld || s_pd.stamp == NULL) {
+        void *st = realloc(s_pd.stamp, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
+        if (st == NULL) {
+            return false;
+        }
+        s_pd.stamp = st;
     }
-    s_pd.stamp = st;
-    memset(s_pd.stamp, 0, (size_t)sc * sizeof(*s_pd.stamp));
+    if (s_pd.verCap != verOld || s_pd.verStamp == NULL) {
+        void *st = realloc(s_pd.verStamp, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
+        if (st == NULL) {
+            return false;
+        }
+        s_pd.verStamp = st;
+    }
+    memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
+    memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
     s_pd.stampNow = 0;
     memcpy(s_pd.stream, c->stream, (size_t)c->streamQw * 16u);
     s_pd.streamQw = c->streamQw;
@@ -191,48 +206,106 @@ uint64_t rd__plain_ring_bytes(uint32_t indexCount)
     if (!rd_plain_draw_on()) {
         return 0;
     }
-    /* every value its own corner, every third with planes; the list; a code
-       36 command's cut and kick draws take the range twice */
-    const uint64_t one = (uint64_t)indexCount * (RD_PLAIN_CORNER_QW * 16u + 4u) +
-                         (uint64_t)(indexCount / 3u + 1u) * 7u * 16u + 64u;
+    /* the room a draw takes before it knows its corners: every value its
+       own corner at its largest, and the list; a code 36 command's cut and
+       kick draws take the range twice */
+    const uint64_t one = (uint64_t)indexCount * (RD_PLAIN_CORNER_MAX_QW * 16u + 4u) + 64u;
     return 2u * one;
 }
 
-/* a corner's lanes into the ring at q (plain_corner.hlsl's form): its
-   qwords */
-static uint32_t writeCorner(uint8_t *q, const RdPlainOut *o, bool planes)
+/* a corner into the ring at q in plain_corner.hlsl's form, kind its
+   layout (the index value's low two bits): its qwords
+     q0      pos
+     q1      stq.xyz, col a byte a channel (R lowest)
+     kind 1, 3: q2 plane.xy (else the plane is (1, 0))
+     kind 2, 3: then six qwords: (r.x, r.y, a0 a byte a channel, bit 0 r.z,
+                bit 1 r.w), a1, x0, x1, y0, y1 (else every flat lane 0) */
+static uint32_t writeCorner(uint8_t *q, const RdPlainOut *o, uint32_t kind)
 {
-    uint32_t w[RD_PLAIN_CORNER_PLANES_QW * 4u];
+    uint32_t w[RD_PLAIN_CORNER_MAX_QW * 4];
     memset(w, 0, sizeof(w));
     memcpy(&w[0], o->pos, 16);
-    memcpy(&w[4], o->col, 16);
-    memcpy(&w[8], o->stq, 12);
-    memcpy(&w[11], &o->plane[0], 4);
-    memcpy(&w[12], &o->plane[1], 4);
-    w[13] = planes ? 1u : 0u;
-    if (planes) {
-        memcpy(&w[16], o->a0, 16);
-        memcpy(&w[20], o->a1, 16);
-        memcpy(&w[24], o->x0, 16);
-        memcpy(&w[28], o->x1, 16);
-        memcpy(&w[32], o->y0, 16);
-        memcpy(&w[36], o->y1, 16);
-        memcpy(&w[40], o->r, 16);
+    memcpy(&w[4], o->stq, 12);
+    uint32_t col = 0;
+    for (int i = 0; i < 4; i++) {
+        col |= ((uint32_t)o->col[i] & 255u) << (8 * i);
     }
-    const uint32_t qw = planes ? RD_PLAIN_CORNER_PLANES_QW : RD_PLAIN_CORNER_QW;
-    memcpy(q, w, (size_t)qw * 16u);
-    return qw;
+    w[7] = col;
+    uint32_t k = 8;
+    if ((kind & 1u) != 0u) {
+        memcpy(&w[k], o->plane, 8);
+        k += 4;
+    }
+    if ((kind & 2u) != 0u) {
+        memcpy(&w[k], o->r, 8);
+        uint32_t a0 = 0;
+        for (int i = 0; i < 4; i++) {
+            a0 |= ((uint32_t)o->a0[i] & 255u) << (8 * i);
+        }
+        w[k + 2] = a0;
+        w[k + 3] = (o->r[2] != 0.0f ? 1u : 0u) | (o->r[3] != 0.0f ? 2u : 0u);
+        memcpy(&w[k + 4], o->a1, 16);
+        memcpy(&w[k + 8], o->x0, 16);
+        memcpy(&w[k + 12], o->x1, 16);
+        memcpy(&w[k + 16], o->y0, 16);
+        memcpy(&w[k + 20], o->y1, 16);
+        k += 24;
+    }
+    memcpy(q, w, (size_t)k * 4u);
+    return k / 4u;
 }
 
-static bool culledOut(const RdPlainOut *o)
+/* whether a corner's lanes are what writeCorner's kind keeps (the plane
+   (1, 0) or carried; the flat lanes 0, or a0 bytes, r.z and r.w 0 or 1):
+   anything else (never from rd_plain_corner) keeps the record path */
+static bool cornerFits(const RdPlainOut *o, uint32_t kind)
 {
-    return o->pos[0] == 2.0f && o->pos[1] == 2.0f && o->pos[2] == 2.0f && o->pos[3] == 1.0f;
+    for (int i = 0; i < 4; i++) {
+        const float c = o->col[i], a = o->a0[i];
+        if (!(c >= 0.0f && c <= 255.0f && c == (float)(uint32_t)c) ||
+            !(a >= 0.0f && a <= 255.0f && a == (float)(uint32_t)a)) {
+            return false;
+        }
+    }
+    if ((kind & 2u) != 0u &&
+        ((o->r[2] != 0.0f && o->r[2] != 1.0f) || (o->r[3] != 0.0f && o->r[3] != 1.0f))) {
+        return false;
+    }
+    return true;
 }
 
 static uint32_t maxIndexValue(void)
 {
     const uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
     return m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu);
+}
+
+/* the verdict of the command's triangle j under the draw's flags (stamped
+   per draw): at | exact << 2 | beside << 3 | culled << 4 */
+static uint32_t verdictOf(uint32_t j, uint32_t drawZ)
+{
+    if (s_pd.verStamp[j] == s_pd.stampNow) {
+        return s_pd.ver[j];
+    }
+    uint32_t exact = 0, beside = 0, culled = 0;
+    const uint32_t at = rd_plain_verdict(&s_pd.cb, s_pd.tri[j].a[0], s_pd.tri[j].c, drawZ, &exact,
+                                         &beside, &culled);
+    const uint32_t v = at | (exact << 2) | (beside << 3) | (culled << 4);
+    s_pd.ver[j] = v;
+    s_pd.verStamp[j] = s_pd.stampNow;
+    return v;
+}
+
+static bool flatZero(const RdPlainOut *o)
+{
+    static const float zero[28];
+    return memcmp(o->a0, zero, sizeof(zero)) == 0;
+}
+
+static bool planeDefault(const RdPlainOut *o)
+{
+    static const float def[2] = {1.0f, 0.0f};
+    return memcmp(o->plane, def, sizeof(def)) == 0;
 }
 
 bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
@@ -251,68 +324,112 @@ bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ
             return false;
         }
     }
-    const uint64_t cBytes = (uint64_t)count * RD_PLAIN_CORNER_PLANES_QW * 16u;
+    if (++s_pd.stampNow == 0u) {
+        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
+        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
+        s_pd.stampNow = 1u;
+    }
+    const uint32_t clip = s_pd.cb.rec[3] & ICO_VU_CLIP_MASK;
+    const bool chainLater = (s_pd.cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u;
+    /* the verdicts first: the kept triangles and the room their corners
+       can take (RD_PLAIN_CORNER_MAX_QW at most a corner) */
+    uint32_t kept = 0;
+    uint64_t unshared = 0;
+    for (uint32_t t = 0; t < count; t += 3u) {
+        bool culled = true;
+        for (uint32_t c = 0; c < 3u; c++) {
+            const uint32_t j = (values[t + c] >> 2) - s_pd.first - 2u;
+            const uint32_t v = verdictOf(j, drawZ);
+            culled = culled && (v & 16u) != 0u;
+            /* the unshared form's bytes (a corner a value, its flat lanes
+               with it at a provoking corner whose planes hold) */
+            const bool planes = (values[t + c] & 3u) == 0u && (v & 4u) != 0u &&
+                                s_pd.fr.vp[0] != 0.0f && (v & 16u) == 0u;
+            unshared += 4u * 16u + (planes ? 7u * 16u : 0u) + 4u;
+        }
+        kept += culled ? 0u : 1u;
+    }
+    const uint32_t listN = kept != 0u ? 3u * kept : 3u;
+    const uint64_t cBytes = (uint64_t)listN * RD_PLAIN_CORNER_MAX_QW * 16u;
     const uint64_t cOff = rd__ring_alloc(cBytes, 16);
-    const uint64_t lOff = cOff == ~0ull ? ~0ull : rd__ring_alloc((uint64_t)count * 4u, 16);
+    const uint64_t lOff = cOff == ~0ull ? ~0ull : rd__ring_alloc((uint64_t)listN * 4u, 16);
     uint32_t q0 = 0;
     if (lOff == ~0ull || !rd__vu_ring_index(cOff, cBytes, &q0) ||
-        (uint64_t)q0 + cBytes / 16u > maxIndexValue()) {
+        ((uint64_t)q0 + cBytes / 16u) * 4u + 3u > maxIndexValue()) {
         rd__plain_draw_fallback("the ring full, or its corners past t5 or the index range");
         return false;
     }
     uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
     uint32_t *list = (uint32_t *)(ring + lOff);
-    if (++s_pd.stampNow == 0u) {
-        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-        s_pd.stampNow = 1u;
-    }
     const int mode = fegetround();
     if (mode != FE_TONEAREST) {
         fesetround(FE_TONEAREST);
     }
     const RdPlainTriIn in = {&s_pd.cb,      &s_pd.fr, NULL, (const uint32_t (*)[4])s_pd.stream,
                              s_pd.streamQw, 0};
-    uint32_t used = 0, n = 0, corners = 0;
-    for (uint32_t t = 0; t < count; t += 3u) {
-        uint32_t at[3];
+    uint32_t used = 0, n = 0, corners = 0, shared = 0;
+    bool fits = true;
+    for (uint32_t t = 0; t < count && fits; t += 3u) {
         bool culled = true;
+        for (uint32_t c = 0; c < 3u; c++) {
+            const uint32_t j = (values[t + c] >> 2) - s_pd.first - 2u;
+            culled = culled && (verdictOf(j, drawZ) & 16u) != 0u;
+        }
+        /* a triangle every corner of which is VU_CULLED draws nothing (the
+           first kept where none is, so the draw stays a draw) */
+        if (culled && !(kept == 0u && t == 0u)) {
+            continue;
+        }
         for (uint32_t c = 0; c < 3u; c++) {
             const uint32_t v = values[t + c];
             const uint32_t kick = v >> 2, corner = v & 3u;
             const uint32_t j = kick - s_pd.first - 2u;
-            const uint32_t slot = j * 3u + corner;
-            if (s_pd.stamp[slot] == s_pd.stampNow) {
-                at[c] = s_pd.at[slot];
-                culled = culled && (s_pd.at[slot] & 0x80000000u) != 0u;
-                at[c] &= 0x7FFFFFFFu;
+            const uint32_t ver = verdictOf(j, drawZ);
+            /* a corner whose lanes depend on its vertex, position code and
+               side band alone is shared: not a provoking corner with flat
+               lanes, not one with the later bias (its triangle's) */
+            const uint32_t vid = j + corner;
+            const bool later =
+                chainLater && (s_pd.tri[j].a[0] & RD_PLAIN_TF_LATER) != 0u && (ver & 16u) == 0u;
+            const bool flatMaybe =
+                corner == 0u && (ver & 16u) == 0u &&
+                (((ver & 4u) != 0u && s_pd.fr.vp[0] != 0.0f) ||
+                 (merge && clip == ICO_VU_CLIP_SCISSOR && (drawZ & ICO_VU_FUSED) != 0u));
+            const bool share = !later && !flatMaybe;
+            const uint32_t slot = vid * 8u + (ver & 3u) * 2u + ((ver >> 3) & 1u);
+            if (share && s_pd.stamp[slot] == s_pd.stampNow) {
+                list[n++] = s_pd.at[slot];
+                shared++;
                 continue;
             }
             RdPlainOut o;
             rd_plain_corner(&in, kick, corner, &s_pd.vtx[j], &s_pd.tri[j], drawZ, merge, &o);
-            /* the flat lanes where any is not 0 (the planes, or the fused
-               pair's r.w alone) */
-            static const float zero[28];
-            const bool planes = memcmp(o.a0, zero, sizeof(zero)) != 0;
-            const uint32_t qw = writeCorner(ring + cOff + (uint64_t)used * 16u, &o, planes);
-            const bool cul = culledOut(&o);
-            at[c] = q0 + used;
-            used += qw;
+            const uint32_t kind = (planeDefault(&o) ? 0u : 1u) | (flatZero(&o) ? 0u : 2u);
+            if ((kind & 2u) != 0u && share) {
+                fits = false; /* a flat lane where none was foreseen */
+                break;
+            }
+            if (!cornerFits(&o, kind)) {
+                fits = false;
+                break;
+            }
+            const uint32_t q = q0 + used;
+            used += writeCorner(ring + cOff + (uint64_t)used * 16u, &o, kind);
+            const uint32_t value = q * 4u + kind;
             corners++;
-            s_pd.stamp[slot] = s_pd.stampNow;
-            s_pd.at[slot] = at[c] | (cul ? 0x80000000u : 0u);
-            culled = culled && cul;
-        }
-        /* a triangle every corner of which is VU_CULLED draws nothing (the
-           first kept where none is left, so the draw stays a draw) */
-        if (!culled || (n == 0u && t + 3u >= count)) {
-            list[n] = at[0];
-            list[n + 1u] = at[1];
-            list[n + 2u] = at[2];
-            n += 3u;
+            if (share) {
+                s_pd.stamp[slot] = s_pd.stampNow;
+                s_pd.at[slot] = value;
+            }
+            list[n++] = value;
         }
     }
     if (mode != FE_TONEAREST) {
         fesetround(mode);
+    }
+    if (!fits) {
+        rd__plain_draw_fallback("a corner's lanes outside the packed form");
+        return false;
     }
     *ibOff = lOff;
     *outCount = n;
@@ -325,7 +442,9 @@ bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ
     s_pd.trisOut += n / 3u;
     s_pd.values += n;
     s_pd.corners += corners;
+    s_pd.shared += shared;
     s_pd.bytes += (uint64_t)used * 16u + (uint64_t)n * 4u;
+    s_pd.bytesUnshared += unshared;
     g_rdPerf.uploadStreamBytes += (uint64_t)used * 16u + (uint64_t)n * 4u;
     return true;
 }
@@ -337,6 +456,10 @@ void rd__plain_draw_shutdown(void)
     free(s_pd.tri);
     free(s_pd.at);
     free(s_pd.stamp);
+    free(s_pd.ver);
+    free(s_pd.verStamp);
+    s_pd.ver = s_pd.verStamp = NULL;
+    s_pd.verCap = 0;
     s_pd.stream = NULL;
     s_pd.vtx = NULL;
     s_pd.tri = NULL;
@@ -369,14 +492,16 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
     return snprintf(out, cap,
                     "plain draw: on: %llu draws of the record's prelit meshes over %llu replays "
                     "from the CPU's corners: %llu triangles submitted of %llu (%llu left out, "
-                    "every corner culled), %llu index values (vertex invocations at most), %llu "
-                    "corners written (%llu bytes with the lists), %u varying bytes a vertex; "
-                    "%llu draws kept on the record path%s%s%s",
+                    "every corner culled, their corners not evaluated), %llu index values "
+                    "(vertex invocations at most), %llu corners written and %llu shared through "
+                    "the list (%llu bytes with the lists, %llu in the unshared form), %u varying "
+                    "bytes a vertex; %llu draws kept on the record path%s%s%s",
                     (unsigned long long)s_pd.draws, (unsigned long long)s_pd.replays,
                     (unsigned long long)s_pd.trisOut, (unsigned long long)s_pd.trisIn,
                     (unsigned long long)(s_pd.trisIn - s_pd.trisOut),
                     (unsigned long long)s_pd.values, (unsigned long long)s_pd.corners,
-                    (unsigned long long)s_pd.bytes, RD_PLAIN_VARYING_BYTES,
+                    (unsigned long long)s_pd.shared, (unsigned long long)s_pd.bytes,
+                    (unsigned long long)s_pd.bytesUnshared, RD_PLAIN_VARYING_BYTES,
                     (unsigned long long)s_pd.fallbacks, s_pd.why[0] ? " (the first: " : "",
                     s_pd.why, s_pd.why[0] ? ")" : "");
 }

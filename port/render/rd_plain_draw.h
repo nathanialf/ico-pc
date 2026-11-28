@@ -9,13 +9,19 @@
  *     rd_plain_tri.h: the record's words, which rd_plain_eval_ab holds to
  *     the GPU's byte for byte), from the same VuCB, FrameCB, card bits,
  *     stream and marks the record stages read;
- *   - each index value of the draw (kick * 4 + corner) its corner as
- *     vu_main_vs outputs it (rd_plain_corner.h), under the draw's own
- *     flags, written once into the upload ring (plain_corner.hlsl's form:
- *     four qwords, eleven at a provoking corner with planes);
- *   - a CPU-written index list of those corners' places in t5, in the
- *     draw's order, a triangle whose three corners are all VU_CULLED left
- *     out (no fragment either way; a draw left with none keeps its first);
+ *   - the verdict of every triangle of the draw first (rd_plain_verdict
+ *     under the draw's own flags); a triangle whose three corners are all
+ *     VU_CULLED is left out (no fragment either way; a draw left with none
+ *     keeps its first) and none of its corners is evaluated;
+ *   - each index value of a kept triangle (kick * 4 + corner) its corner
+ *     as vu_main_vs outputs it (rd_plain_corner.h), written into the
+ *     upload ring in plain_corner.hlsl's packed form (two qwords; the
+ *     plane's where it is not (1, 0); six of flat lanes where any is not
+ *     0); a corner whose lanes depend on its vertex, position code and
+ *     side band alone (every corner but a provoking one with flat lanes or
+ *     one with the later bias) written once a draw and shared;
+ *   - a CPU-written index list: each corner's first qword in t5 times four
+ *     plus its form, in the draw's order;
  *   - the same passes, pipelines but for the vertex shader
  *     (RD_VS_VU_PLAIN, plain_corner_vs), DrawCBs and bind groups; the draw
  *     is drawn alone (not held in the merge's run).
@@ -53,9 +59,9 @@ int rd_plain_draw_stats_text(char *out, size_t cap);
 
 /* VuVSOut's varyings a vertex, the position left out (both paths) */
 #define RD_PLAIN_VARYING_BYTES 148u
-/* a corner's qwords in the ring: four, eleven with the planes */
-#define RD_PLAIN_CORNER_QW 4u
-#define RD_PLAIN_CORNER_PLANES_QW 11u
+/* a corner's qwords in the ring at most (plain_corner.hlsl's kind 3: two,
+   the plane's, six of flat lanes) */
+#define RD_PLAIN_CORNER_MAX_QW 9u
 
 #ifdef PORT_RENDER_RD_INTERNAL_H
 /* The command a draw is of: what its record stages read (rd_plain_ab.h's
