@@ -490,6 +490,22 @@ int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], u
     return -1;
 }
 
+int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
+                            uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv)
+{
+    /* a two-sided draw under the camera rule draws every triangle its
+       region rule drops, clipped (vu_common.hlsli vu_rule_beside,
+       vu_drop_fate): the GPU's clipping is the whole rule */
+    if ((drawFlags & ICO_VU_CAMERA) != 0u && (drawFlags & ICO_VU_TWO_SIDED) != 0u) {
+        return -1;
+    }
+    RdVisBox b;
+    return mem != NULL && rd__vis_grid_box(stream, streamQw, strips, stripLen, qpv, &b) &&
+                   rd__native_region_proof(&mem[16], &b)
+               ? -1
+               : RD_NATIVE_NO_REGION;
+}
+
 uint8_t rd__native_fs(uint8_t fs)
 {
     switch (fs) {
@@ -709,6 +725,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         "%llu, skinned %llu %llu %llu, grid %llu %llu %llu | the lit kind: %llu vertex "
         "invocations in the marks form, vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs "
         "%u, vu_lit_vs %u | the skinned kind: vu_native_skin_vs %u SPIR-V words, vu_skin_vs %u | "
+        "the grid kind: vu_native_grid_vs %u SPIR-V words, vu_grid_vs %u | "
         "commands seen by kind: prelit %llu, lit %llu, skinned %llu, grid %llu",
         (unsigned long long)kd[0], (unsigned long long)kt[0], (unsigned long long)ki[0],
         (unsigned long long)kd[1], (unsigned long long)kt[1], (unsigned long long)ki[1],
@@ -716,8 +733,9 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         (unsigned long long)kd[3], (unsigned long long)kt[3], (unsigned long long)ki[3],
         (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
         words("vu_native_lit_marks_vs"), words("vu_lit_vs"), words("vu_native_skin_vs"),
-        words("vu_skin_vs"), (unsigned long long)ks[0], (unsigned long long)ks[1],
-        (unsigned long long)ks[2], (unsigned long long)ks[3]);
+        words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
+        (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
+        (unsigned long long)ks[3]);
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,

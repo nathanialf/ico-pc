@@ -2704,7 +2704,27 @@ memory 0 and 1, so a command is taken only where `rd__native_skin_proof` proves 
 each used bone slot's box of the culler's skinned bound (`rd_vis.h` `RdVisSkin`) through its bone
 and memory 4..7, eight corners a slot (weights in [0, 1] put a vertex's blended point between its
 two bones' points; the weights' sum off 1 widens the tolerance), else the command keeps the
-reference (`region`). The skin check's draws keep the reference. The lighting is the same statements on the same
+reference (`region`). The skin check's draws keep the reference.
+
+**The grids** (mesh: `RD_PROG_GRID` code 20, `RD_PROG_GRID_LIT` codes 22 and 24, the procedural
+grids of cloth, flags and the barrier) take the same draw through `port/shaders/vu_native_grid.hlsl`
+`vu_native_grid_vs` (`RD_VS_VU_NATIVE_GRID`): the mesh program's own vertex statements
+(`vu_grid.hlsl` `vu_grid_vertex`) from the draw's payload stream in the ring, through the list the
+CPU writes for the draw, the variant in `vu_rec.w`. A grid has no facing data and is drawn
+two-sided under the camera rule (`ICO_VU_TWO_SIDED`: every triangle its region rule drops is drawn
+clipped), so there the GPU's clipping is the whole rule and no proof is asked for; elsewhere
+(`[dev] region_rule = ps2`) the draw is taken where every vertex of its strips is proved inside the
+region window (`rd__native_grid_command`).
+
+**What keeps the reference, and why.** The region rule's drops are the one per-triangle decision
+the GPU's clipping does not make: under the camera rule a dropped mesh triangle facing away from
+the eye stays dropped (the inside of a cliff the camera clips into), and a skinned draw keeps the
+PS2's drops (it is not under the camera rule). So a region-test command the CPU cannot prove
+inside the window (an object at the picture's edge or at the eye) keeps the reference. Deciding
+those triangles on the GPU is the reference program's rule itself (`vu_mesh_out` without the
+attribute planes): about 46,000 to 50,000 SPIR-V words with the tick cameras (17,568 without), three
+vertex evaluations an invocation, which costs more than the reference's record path for the same
+draws. The lighting is the same statements on the same
 words, so a lit vertex's colour is the reference's bit for bit; only its interpolation differs, as
 the prelit colour's.
 

@@ -273,6 +273,17 @@ struct RdVisSkin;
 bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint32_t boneQw,
                            const struct RdVisSkin *s);
 
+/* A grid command's verdict (mesh, RD_PROG_GRID*: the payload's stream, per
+ * strip its three header qwords, stripLen vertices of qpv qwords and
+ * MSCNT): -1 taken, else RD_NATIVE_NO_REGION.  Under the camera rule a grid
+ * is two-sided (ICO_VU_CAMERA with ICO_VU_TWO_SIDED in drawFlags): every
+ * triangle its region rule drops is drawn clipped, so the GPU's clipping is
+ * the whole rule and no proof is needed; else every vertex proved inside
+ * the region window under memory 16..19 (rd_vis.h rd__vis_grid_box, then
+ * rd__native_region_proof). */
+int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
+                            uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv);
+
 /* the no-planes build of a VU draw's pixel shader id (RD_FS_VU and
  * RD_FS_VU_TEXA to their twins, the twins to themselves), RD_NATIVE_FS_NONE
  * for any other */
@@ -349,6 +360,7 @@ void rd__native_dispatch(uint32_t points);
  *   grid D T I | the lit kind: IM vertex invocations in the marks form,
  *   vu_native_lit_vs W SPIR-V words, vu_native_lit_marks_vs W, vu_lit_vs W
  *   | the skinned kind: vu_native_skin_vs W SPIR-V words, vu_skin_vs W |
+ *   the grid kind: vu_native_grid_vs W SPIR-V words, vu_grid_vs W |
  *   commands seen by kind: prelit A, lit B, skinned C, grid G | the
  *   pre-pass E entries, PV vertices, PB record bytes, PD
  *   dispatches of PP points a replay, LC commands and LV vertices left out
