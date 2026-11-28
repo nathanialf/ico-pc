@@ -31,6 +31,10 @@
  *            normal a vertex through the two light matrices of VU memory
  *            28..35, the ambient column, the colour clamp) inside the
  *            region window, drawn through vu_native_lit_vs or its marks form
+ *   skin     code 20, textured, a skinned mesh (cluster, RD_PROG_SKIN: two
+ *            bones of VuBoneCB, the identity and the identity moved 2 GS
+ *            pixels, each vertex half to each) inside memory 0 and 1's
+ *            bounds, drawn through vu_native_skin_vs
  * then the depth probe: an untextured code 34 quad over every cell at GS Z
  * 0 with Z write off, drawn only where the depth is still the clear's, so a
  * depth one path wrote and the other did not shows in the colours.  The
@@ -69,6 +73,7 @@ enum {
     NS_SCISSOR,
     NS_LATER,
     NS_LIT,
+    NS_SKIN,
     NS_PROBE,
     NS_CASES
 };
@@ -110,7 +115,7 @@ static RdTex makeTexture(void)
    0) */
 static RdMesh makeMesh(int c)
 {
-    static float q[1 + NS_LATER_VERTS * RD_VU_QW_LIT][4];
+    static float q[1 + NS_LATER_VERTS * RD_VU_QW_SKIN][4];
     /* a quad along one diagonal, then (the later case) along the other */
     static const float kCorner[NS_LATER_VERTS][2] = {{-1, -1}, {1, -1},  {-1, 1},  {1, -1},
                                                      {1, 1},   {-1, 1},  {-1, -1}, {1, -1},
@@ -133,9 +138,14 @@ static RdMesh makeMesh(int c)
         }
         const float gx = cx + hx * kCorner[v][0], gy = cy + hy * kCorner[v][1];
         qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
-        if (c == NS_LIT) {
+        if (c == NS_LIT || c == NS_SKIN) {
             /* the normal: a different one a corner, w 1 (vu_lit_colour) */
             qw(q[at++], 0.2f + 0.1f * (float)v, 0.6f - 0.05f * (float)v, 0.7f, 1.0f);
+        }
+        if (c == NS_SKIN) {
+            /* the weights: bone addresses 16 and 20 (VuBoneCB qwords 0 and
+               4) as integers, half each */
+            qw(q[at++], fbits(16u), 0.5f, fbits(20u), 0.5f);
         }
         qw(q[at++], kCorner[v][0] > 0.0f ? 1.0f : 0.0f, kCorner[v][1] > 0.0f ? 1.0f : 0.0f, 1.0f,
            v % 3 == 0 ? 0.0f : 1.0f);
@@ -152,7 +162,9 @@ static RdMesh makeMesh(int c)
     const RdVuBatchDesc batch = {0, 0, 0};
     const RdVuMeshDesc d = {(const float (*)[4])q,
                             at,
-                            c == NS_LIT ? RD_VU_QW_LIT : RD_VU_QW_PRELIT,
+                            c == NS_SKIN  ? RD_VU_QW_SKIN
+                            : c == NS_LIT ? RD_VU_QW_LIT
+                                          : RD_VU_QW_PRELIT,
                             1,
                             &batch,
                             0,
@@ -204,22 +216,37 @@ static void sceneBlock(RdVuBlock *b)
 /* a MESH command of mesh at its case's code */
 static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
 {
-    uint8_t buf[sizeof(RdVuPayload) + sizeof(RdVuBlock)];
+    /* the skinned case's bones: two, VuBoneCB qwords 0..3 and 4..7 */
+    float bones[8][4];
+    memset(bones, 0, sizeof(bones));
+    for (int i = 0; i < 4; i++) {
+        bones[i][i] = 1.0f;
+        bones[4 + i][i] = 1.0f;
+    }
+    bones[7][0] = 0.25f; /* the second moved 2 GS pixels at depth 2 */
+    const bool skin = c == NS_SKIN;
+    uint8_t buf[sizeof(RdVuPayload) + sizeof(RdVuBlock) + sizeof(bones)];
     RdVuPayload p;
     RdVuBlock vu;
     memset(&p, 0, sizeof(p));
-    p.code = c == NS_REGION || c == NS_LIT ? 32 : c == NS_SCISSOR ? 36 : 34;
+    p.code = skin ? 20 : c == NS_REGION || c == NS_LIT ? 32 : c == NS_SCISSOR ? 36 : 34;
     p.clip = c == NS_REGION || c == NS_LIT ? RD_VU_CLIP_REGION
              : c == NS_SCISSOR             ? RD_VU_CLIP_SCISSOR
                                            : RD_VU_CLIP_NONE;
-    p.prog = c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
+    p.prog = skin ? RD_PROG_SKIN : c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
     p.batchCount = 1;
-    p.qwPerVertex = c == NS_LIT ? RD_VU_QW_LIT : RD_VU_QW_PRELIT;
+    p.qwPerVertex = skin ? RD_VU_QW_SKIN : c == NS_LIT ? RD_VU_QW_LIT : RD_VU_QW_PRELIT;
+    p.boneQw = skin ? 8u : 0u;
     sceneBlock(&vu);
     memcpy(buf, &p, sizeof(p));
     memcpy(buf + sizeof(p), &vu, sizeof(vu));
-    const uint32_t off = rd__frame_payload(f, buf, (uint32_t)sizeof(buf));
-    RdCmd *cmd = rd__st_push(f, 0, RDC_MESH);
+    uint32_t size = (uint32_t)(sizeof(p) + sizeof(vu));
+    if (skin) {
+        memcpy(buf + size, bones, sizeof(bones));
+        size += (uint32_t)sizeof(bones);
+    }
+    const uint32_t off = rd__frame_payload(f, buf, size);
+    RdCmd *cmd = rd__st_push(f, 0, skin ? RDC_SKINNED : RDC_MESH);
     if (!cmd) {
         return false;
     }
@@ -228,7 +255,7 @@ static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
     cmd->b[2] = p.clip;
     cmd->u[0] = mesh.id;
     cmd->u[1] = off;
-    cmd->u[2] = (uint32_t)sizeof(buf);
+    cmd->u[2] = size;
     cmd->u[3] = 0;
     cmd->keyLo = key;
     return true;
@@ -401,7 +428,7 @@ void rd__native_selftest(RdTargetRec *t)
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
-    uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0;
+    uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0;
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -412,11 +439,14 @@ void rd__native_selftest(RdTargetRec *t)
         refDraws = rd__native_drawn_total() - d0;
         rd__native_self_set(2); /* the native draw, though a self-test runs */
         d0 = rd__native_drawn_total();
-        const uint64_t m0 = rd__native_marks_total(), l0 = rd__native_lit_total();
+        const uint64_t m0 = rd__native_marks_total(),
+                       l0 = rd__native_kind_total(RD_NATIVE_KIND_LIT),
+                       s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN);
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
         natDraws = rd__native_drawn_total() - d0;
         natMarks = rd__native_marks_total() - m0;
-        natLit = rd__native_lit_total() - l0;
+        natLit = rd__native_kind_total(RD_NATIVE_KIND_LIT) - l0;
+        natSkin = rd__native_kind_total(RD_NATIVE_KIND_SKIN) - s0;
         rd__native_self_set(0);
         if (!okA || !okB) {
             snprintf(why, sizeof(why), "the device failed in the %s replay",
@@ -464,9 +494,10 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)order);
     if (pass) {
         rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
-                "lit, the gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
+                "lit, %llu skinned, the gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
                 (unsigned long long)natDraws, (unsigned long long)natMarks,
-                (unsigned long long)natLit, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
+                (unsigned long long)natLit, (unsigned long long)natSkin, nums, t->w, t->h, t->tw,
+                t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

@@ -340,10 +340,10 @@ if(total EQUAL 0)
   math(EXPR failures "${failures} + 1")
 endif()
 # by kind over the list: which fixtures have each kind and how many of its
-# commands the native path drew; a kind the path takes (prelit, lit) that a
+# commands the native path drew; a kind the path takes (prelit, lit, skinned) that a
 # fixture has must be drawn natively somewhere, and the list must have it
 set(kindNames prelit lit skinned grid)
-set(kindTaken 1 1 0 0)
+set(kindTaken 1 1 1 0)
 foreach(k RANGE 3)
   list(GET kindNames ${k} kn)
   list(GET kindTaken ${k} taken)

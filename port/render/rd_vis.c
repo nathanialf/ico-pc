@@ -1058,6 +1058,16 @@ static const RdVisSkin *skinOf(VisEntry *e, const RdMeshRec *m)
     return s;
 }
 
+const RdVisSkin *rd__vis_mesh_skin(uint32_t id, const RdMeshRec *m)
+{
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return NULL;
+    }
+    VisEntry *e = entryOf(id, m);
+    const RdVisSkin *s = e != NULL ? skinOf(e, m) : NULL;
+    return s != NULL && s->ok ? s : NULL;
+}
+
 /* the walk's counts and the command's verdict */
 typedef struct VisWalk {
     const RdFrame *f;

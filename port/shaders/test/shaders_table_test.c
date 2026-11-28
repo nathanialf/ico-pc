@@ -254,7 +254,8 @@ static const char *const expectedNativeDraw[] = {
     "vu_native_prelit_vs",       "vu_native_prelit_merge_vs",
     "vu_native_prelit_marks_vs", "vu_native_prelit_marks_merge_vs",
     "vu_native_lit_vs",          "vu_native_lit_merge_vs",
-    "vu_native_lit_marks_vs",    "vu_native_lit_marks_merge_vs"};
+    "vu_native_lit_marks_vs",    "vu_native_lit_marks_merge_vs",
+    "vu_native_skin_vs",         "vu_native_skin_merge_vs"};
 
 /* the anti-aliasing's (rd_present.c, rd_replay.c's MSAA epoch) */
 static const char *const expectedAa[] = {"aa_reduce_ps", "depth_resolve_ps", "depth_upsample_ps",

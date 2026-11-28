@@ -481,8 +481,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, L lit, the gate held: ..., 0 where the later triangles' order differs)"
-  with N at least its nine cases, L at least one (the lit case, a normal_l mesh) and K at least
+  native, K in the marks form, L lit, S skinned, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its ten cases, L and S at least one (the lit case, a normal_l mesh, and the
+  skinned case, a cluster mesh of two bones) and K at least
   one: the later case, a quad's second
   triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
   replay shows the later pair on top and the other the earlier), `=held` (the same line, and the

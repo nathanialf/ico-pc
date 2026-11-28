@@ -2692,7 +2692,19 @@ reference's (`vu_lit_mode`: codes 34 and 38 the region test, so they need the re
 32). Their shared lists are made under the path as the prelit meshes'. Every native key carries the
 prelit program (the native pipeline reads its vertex shader, not the program), so the start-up
 set holds one set of keys a native vertex shader. The run's line counts the draws by kind (prelit, lit, skinned,
-grid) and the commands of each kind the frame has, taken or not. The lighting is the same statements on the same
+grid) and the commands of each kind the frame has, taken or not.
+
+**The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
+the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
+(`RD_VS_VU_NATIVE_SKIN`): the cluster program's own vertex statements (`vu_skin.hlsl`
+`vu_skin_vertex`: two bones' points from `VuBoneCB` blended by the weights, VU memory 4..7, the
+blended normal through the lights), the variant in `vu_rec.w`, the mesh's own list (no shared list;
+the program reads no hide or later mark and has no chain plane). Its region test is against VU
+memory 0 and 1, so a command is taken only where `rd__native_skin_proof` proves every vertex inside:
+each used bone slot's box of the culler's skinned bound (`rd_vis.h` `RdVisSkin`) through its bone
+and memory 4..7, eight corners a slot (weights in [0, 1] put a vertex's blended point between its
+two bones' points; the weights' sum off 1 widens the tolerance), else the command keeps the
+reference (`region`). The skin check's draws keep the reference. The lighting is the same statements on the same
 words, so a lit vertex's colour is the reference's bit for bit; only its interpolation differs, as
 the prelit colour's.
 
@@ -2783,7 +2795,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native

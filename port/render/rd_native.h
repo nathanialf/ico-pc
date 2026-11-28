@@ -166,7 +166,7 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * and held to the gate; the native replay must draw every case natively and
  * the reference replay none.  Its verdict:
  *   rd: native draw: on (start-up check: N draws native, K in the marks
- *     form, L lit, the gate held: P of M pixels differ, the largest by D levels, W
+ *     form, L lit, S skinned, the gate held: P of M pixels differ, the largest by D levels, W
  *     wide, no 2 x 2 block, O where the later triangles' order differs) on
  *     SCENE WxH at TWxTH texels in T ms
  *   rd: native draw: off for the run (start-up check: <why>: P of M pixels
@@ -199,8 +199,8 @@ void rd__native_self_set(int self);
 bool rd__native_forced(void);
 void rd__native_verdict(bool pass);
 uint64_t rd__native_drawn_total(void);
-uint64_t rd__native_marks_total(void); /* of them, in the marks form */
-uint64_t rd__native_lit_total(void);   /* of them, of the lit kind */
+uint64_t rd__native_marks_total(void);    /* of them, in the marks form */
+uint64_t rd__native_kind_total(int kind); /* of them, of a kind (RD_NATIVE_KIND_*) */
 /* the run's counts started again (after the check's own replays) */
 void rd__native_counts_reset(void);
 
@@ -259,6 +259,19 @@ int rd__native_command(uint32_t id, const struct RdMeshRec *m, const float (*mem
  * the position, so the box's eight corners bound every vertex.  False when
  * anything is not finite or the box is empty or inverted. */
 bool rd__native_region_proof(const float (*m)[4], const struct RdVisBox *b);
+
+/* The same for a skinned command (vu_skin.hlsl vu_skin_vertex: the blend of
+ * two bones' points, then VU memory 4..7, the region test against memory 0
+ * and 1): every used bone slot's box (rd_vis.h RdVisSkin) through its bone
+ * (VuBoneCB from qword 0, boneQw qwords) and then memory 4..7, eight
+ * corners a slot; weights in [0, 1] put a vertex's blended point on the
+ * segment between its two bones' points, so the corners bound it (the
+ * weights' sum off 1 by the bound's emax widens the tolerance).  False when
+ * the bound is refused, a bone the slots read is not in the block or not
+ * finite, or any corner misses the bounds. */
+struct RdVisSkin;
+bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint32_t boneQw,
+                           const struct RdVisSkin *s);
 
 /* the no-planes build of a VU draw's pixel shader id (RD_FS_VU and
  * RD_FS_VU_TEXA to their twins, the twins to themselves), RD_NATIVE_FS_NONE
@@ -335,7 +348,8 @@ void rd__native_dispatch(uint32_t points);
  *   triangles, vertex invocations): prelit D T I, lit D T I, skinned D T I,
  *   grid D T I | the lit kind: IM vertex invocations in the marks form,
  *   vu_native_lit_vs W SPIR-V words, vu_native_lit_marks_vs W, vu_lit_vs W
- *   | commands seen by kind: prelit A, lit B, skinned C, grid G | the
+ *   | the skinned kind: vu_native_skin_vs W SPIR-V words, vu_skin_vs W |
+ *   commands seen by kind: prelit A, lit B, skinned C, grid G | the
  *   pre-pass E entries, PV vertices, PB record bytes, PD
  *   dispatches of PP points a replay, LC commands and LV vertices left out
  *   for the native draw | 0
