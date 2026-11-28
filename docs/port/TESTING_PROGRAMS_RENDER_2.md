@@ -458,7 +458,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   and code 32 proved inside the region window, code 36's batch once) against the reference path's
   (`ICO_RD_NATIVE_DRAW=count`) on the fixtures of `test/fixtures/lists/native_draw.txt` under the
   Arm fakes, one `--pass-dump --stats` replay each: every target within the native draw's gate
-  (`RD_NATIVE_GATE_*`, read from the header; `tools/png_dirs_diff.py --gate`: a line every image, the pixels
+  (`RD_NATIVE_GATE_*`, read from the header: the shown targets DISPLAY and SCENE with no wide pixel,
+  the work targets with the wide allowance, each class's numbers apart; `tools/png_dirs_diff.py --gate`: a line every image, the pixels
   that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
   wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
   triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
@@ -476,8 +477,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, the gate held: ..., 0 where the later triangles' order differs)"
-  with N at least its eight cases and K at least one: the later case, a quad's second
+  native, K in the marks form, L lit, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its nine cases, L at least one (the lit case, a normal_l mesh) and K at least
+  one: the later case, a quad's second
   triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
   replay shows the later pair on top and the other the earlier), `=held` (the same line, and the
   frame drawn natively after the check passed) and `=held` with

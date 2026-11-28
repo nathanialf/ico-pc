@@ -12,7 +12,8 @@
  *      least 200 proofs held;
  *   f  rd__native_fs: vu_ps and vu_texa_ps to their no-planes builds, the
  *      builds to themselves, every other entry none;
- *   g  rd_native_gate on hand pictures: identical; nine pixels a level apart;
+ *   g  rd_native_gate on hand pictures (the work targets' rule, and the shown
+ *      targets', no wide pixel): identical; nine pixels a level apart;
  *      four single wide pixels (the floor); a fifth; a 2 x 2 wide block; 550
  *      ppm a level apart;
  *   n  every refusal has a name.
@@ -190,8 +191,8 @@ int main(void)
         for (int x = 0; x < 9; x++) {
             gb[(50 * GW + x) * 4] ^= 1u; /* nine pixels a level apart */
         }
-        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.differ == 9 &&
-                  gt.largest == 1u && gt.wide == 0,
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.holdsShown &&
+                  gt.differ == 9 && gt.largest == 1u && gt.wide == 0,
               "g: nine pixels a level apart: holds %d, differ %llu, largest %u", gt.holds,
               (unsigned long long)gt.differ, gt.largest);
         memcpy(gb, ga, sizeof(ga));
@@ -200,6 +201,7 @@ int main(void)
         }
         CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.wide == 4 && !gt.block,
               "g: four single wide pixels (the floor) do not hold");
+        CHECK(!gt.holdsShown, "g: four wide pixels hold the shown targets' rule (none wide)");
         gb[(80 * GW + 100) * 4] ^= 0x40u; /* a fifth: over the floor and the share */
         CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.wide == 5,
               "g: five wide pixels of 20000 hold");

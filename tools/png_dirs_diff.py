@@ -16,7 +16,7 @@ pixel for pixel, 1 otherwise, 2 on a usage error.  Standard library only
 (the PNG reader is tools/band_seam.py's: 8-bit RGB or RGBA, not
 interlaced).
 
-  python3 -I tools/png_dirs_diff.py --gate LEVELS WIDE_PPM WIDE_MIN ANY_PPM A B
+  python3 -I tools/png_dirs_diff.py --gate LEVELS WIDE_PPM WIDE_MIN ANY_PPM [SHOWN_WIDE] A B
 
 holds each image pair to a "looks the same" gate instead (the native
 draw's, port/render/rd_native.h RD_NATIVE_GATE_*; port/render/test/
@@ -32,9 +32,19 @@ first wide pixel's place and both values), then "png_dirs_diff: gate L
 levels, W ppm wide, A ppm any: K images, I identical, J within the gate, F
 fail it, P pixels differ, the largest channel difference D, the most wide
 pixels in an image N (X ppm)"; exit 0 when every image holds, 1
-otherwise."""
+otherwise.  The shown targets (DISPLAY, PRESENT and SCENE, the presented
+picture's source: SHOWN below) are held to SHOWN_WIDE wide pixels at most
+(default 0: no pixel beyond LEVELS), the work targets (every other image:
+the shadow counts, the aura, the work buffers) to the rule above; each
+image's line names its class ("shown" or "work"), and the last line adds
+each class's images, differing pixels, largest difference and wide
+pixels ("| shown: K images, P pixels differ, the largest channel
+difference D, W wide | work: ...")."""
 import os
 import struct
+# the targets the player sees (DISPLAY, the presented picture) and their
+# source (SCENE), by the file's stem
+SHOWN = ("DISPLAY", "PRESENT", "SCENE")
 import sys
 import zlib
 
@@ -148,12 +158,16 @@ def gate_compare(pa, pb, levels):
     return n, wa * ha, big, wide, block, first
 
 
-def gate_main(levels, wide_ppm, wide_min, any_ppm, da, db):
+def gate_main(levels, wide_ppm, wide_min, any_ppm, shown_wide, da, db):
     names = sorted(set(f for f in os.listdir(da) if f.endswith(".png")) |
                    set(f for f in os.listdir(db) if f.endswith(".png")))
     same = held = failed = pixels = big = most = 0
     most_ppm = 0.0
+    # per class: images, differing pixels, largest difference, wide pixels
+    cls = {"shown": [0, 0, 0, 0], "work": [0, 0, 0, 0]}
     for name in names:
+        kind = "shown" if os.path.splitext(name)[0] in SHOWN else "work"
+        cls[kind][0] += 1
         pa, pb = os.path.join(da, name), os.path.join(db, name)
         if not os.path.exists(pa) or not os.path.exists(pb):
             print("%s: gate fails (in %s alone)" % (name, "A" if os.path.exists(pa) else "B"))
@@ -165,10 +179,13 @@ def gate_main(levels, wide_ppm, wide_min, any_ppm, da, db):
             failed += 1
             continue
         n, total, d, wide, block, first = r
+        cls[kind][1] += n
+        cls[kind][2] = max(cls[kind][2], d)
+        cls[kind][3] += wide
         if n == 0:
             same += 1
-            print("%s: gate holds: 0 of %d pixels differ (0 ppm), the largest channel difference "
-                  "0, 0 wide (0 ppm), no 2 x 2 wide block" % (name, total))
+            print("%s (%s): gate holds: 0 of %d pixels differ (0 ppm), the largest channel "
+                  "difference 0, 0 wide (0 ppm), no 2 x 2 wide block" % (name, kind, total))
             continue
         pixels += n
         big = max(big, d)
@@ -177,7 +194,9 @@ def gate_main(levels, wide_ppm, wide_min, any_ppm, da, db):
         if wide > most:
             most, most_ppm = wide, wshare
         why = []
-        if wide * 1000000 > wide_ppm * total and wide > wide_min:
+        if kind == "shown" and wide > shown_wide:
+            why.append("%d wide pixels in a shown target, over %d" % (wide, shown_wide))
+        elif kind == "work" and wide * 1000000 > wide_ppm * total and wide > wide_min:
             why.append("%d wide pixels over %d ppm and %d" % (wide, wide_ppm, wide_min))
         if block:
             why.append("a 2 x 2 block of wide pixels")
@@ -188,31 +207,35 @@ def gate_main(levels, wide_ppm, wide_min, any_ppm, da, db):
                                   ", the first at " + first if first else ""))
         if why:
             failed += 1
-            print("%s: gate fails (%s): %s" % (name, "; ".join(why), text))
+            print("%s (%s): gate fails (%s): %s" % (name, kind, "; ".join(why), text))
         else:
             held += 1
-            print("%s: gate holds: %s, no 2 x 2 wide block" % (name, text))
-    print("png_dirs_diff: gate %d levels, %d ppm or %d wide, %d ppm any: %d images, %d identical, %d "
-          "within the gate, %d fail it, %d pixels differ, the largest channel difference %d, "
-          "the most wide pixels in an image %d (%.0f ppm)" %
-          (levels, wide_ppm, wide_min, any_ppm, len(names), same, held, failed, pixels, big, most,
-           most_ppm))
+            print("%s (%s): gate holds: %s, no 2 x 2 wide block" % (name, kind, text))
+    classes = " ".join(
+        "| %s: %d images, %d pixels differ, the largest channel difference %d, %d wide" %
+        (k, cls[k][0], cls[k][1], cls[k][2], cls[k][3]) for k in ("shown", "work"))
+    print("png_dirs_diff: gate %d levels, %d ppm or %d wide, %d ppm any, %d wide in a shown target: "
+          "%d images, %d identical, %d within the gate, %d fail it, %d pixels differ, the largest "
+          "channel difference %d, the most wide pixels in an image %d (%.0f ppm) %s" %
+          (levels, wide_ppm, wide_min, any_ppm, shown_wide, len(names), same, held, failed, pixels,
+           big, most, most_ppm, classes))
     return 0 if failed == 0 else 1
 
 
 def main(argv):
-    if len(argv) == 8 and argv[1] == "--gate":
+    if len(argv) in (8, 9) and argv[1] == "--gate":
         try:
-            levels, wide_ppm, wide_min, any_ppm = (int(argv[2]), int(argv[3]), int(argv[4]),
-                                                   int(argv[5]))
+            nums = [int(v) for v in argv[2:len(argv) - 2]]
         except ValueError:
             print(__doc__)
             return 2
-        if not os.path.isdir(argv[6]) or not os.path.isdir(argv[7]) or min(
-                levels, wide_ppm, wide_min, any_ppm) < 0:
+        levels, wide_ppm, wide_min, any_ppm = nums[:4]
+        shown_wide = nums[4] if len(nums) == 5 else 0
+        da, db = argv[-2], argv[-1]
+        if not os.path.isdir(da) or not os.path.isdir(db) or min(nums) < 0:
             print(__doc__)
             return 2
-        return gate_main(levels, wide_ppm, wide_min, any_ppm, argv[6], argv[7])
+        return gate_main(levels, wide_ppm, wide_min, any_ppm, shown_wide, da, db)
     if len(argv) != 3 or not os.path.isdir(argv[1]) or not os.path.isdir(argv[2]):
         print(__doc__)
         return 2

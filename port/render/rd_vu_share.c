@@ -61,15 +61,16 @@ uint64_t rd__vu_share_mark_scans(void)
 void rd__vu_share_build(RdMeshRec *m)
 {
     rd__vu_share_free(m);
-    if (m == NULL || !m->vu || m->qwPerVertex != RD_VU_QW_PRELIT || m->index == NULL ||
-        m->batches == NULL || m->batchCount == 0 || m->indexCount < 3u ||
+    /* the native draw (rd_native.h) draws every mesh it takes from this
+       list: made where it saves nothing too, and for the lit meshes */
+    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
+    if (m == NULL || !m->vu ||
+        (m->qwPerVertex != RD_VU_QW_PRELIT && !(native && m->qwPerVertex == RD_VU_QW_LIT)) ||
+        m->index == NULL || m->batches == NULL || m->batchCount == 0 || m->indexCount < 3u ||
         m->indexCount % 3u != 0u || m->tiledFrom != 0u || m->vertexCount < 3u ||
         m->vertexCount >= ICO_VU_INDEX_KICK_LIMIT || !batchesInOrder(m)) {
         return;
     }
-    /* the native draw (rd_native.h) draws every mesh it takes from this
-       list: made where it saves nothing too */
-    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
     uint32_t *shared = malloc((size_t)m->indexCount * 4u);
     uint32_t *unique = calloc(m->batchCount, sizeof(uint32_t));
     uint32_t *canon = malloc((size_t)m->vertexCount * 4u);
@@ -141,11 +142,16 @@ void rd__vu_share_build(RdMeshRec *m)
 
 bool rd__vu_share_candidate(const RdCmd *c, const RdVuPayload *p)
 {
-    /* codes 32 and 36 too under the tests' native draw (rd_native.h: its
-       draws take the shared list; the record path keeps the list for them,
-       rd__vu_share_draw's RD_VU_SHARE_CLIP) */
-    return c != NULL && p != NULL && c->type == RDC_MESH && p->prog == RD_PROG_PRELIT &&
-           (p->clip == RD_VU_CLIP_NONE || rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) &&
+    /* codes 32 and 36 too under the native draw (rd_native.h: its draws
+       take the shared list; the record path keeps the list for them,
+       rd__vu_share_draw's RD_VU_SHARE_CLIP), and the lit meshes' commands
+       (normal_l: every code a clip mode, so the same) */
+    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
+    const bool lit = p != NULL && (p->prog == RD_PROG_LIT || p->prog == RD_PROG_LIT_SPEC ||
+                                   p->prog == RD_PROG_REFLECT);
+    return c != NULL && p != NULL && c->type == RDC_MESH &&
+           ((p->prog == RD_PROG_PRELIT && (p->clip == RD_VU_CLIP_NONE || native)) ||
+            (lit && native)) &&
            c->b[5] == 0;
 }
 
@@ -162,7 +168,7 @@ void rd__vu_share_consider(RdMeshRec *m, const RdCmd *c, const RdVuPayload *p)
     }
     m->shareTried = 1;
     rd__vu_share_build(m);
-    if (m->indexShared && p->clip != RD_VU_CLIP_NONE) {
+    if (m->indexShared && (p->clip != RD_VU_CLIP_NONE || p->prog != RD_PROG_PRELIT)) {
         rd__native_list_made((uint64_t)m->indexCount * 4u); /* for the native draw alone */
     }
     if (m->indexShared && m->gpuChunk) {

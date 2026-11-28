@@ -1,5 +1,9 @@
-/* rd_native.h: the native draw of the prelit meshes (docs/port/PIPELINES.md,
- * "The native draw"), behind the tests' env word ICO_RD_NATIVE_DRAW.
+/* rd_native.h: the native draw of the prelit and lit meshes
+ * (docs/port/PIPELINES.md, "The native draw"), behind the tests' env word
+ * ICO_RD_NATIVE_DRAW.  The lit meshes (normal_l, codes 32 to 38) take the
+ * same draw through vu_native_lit_vs and its marks form
+ * (port/shaders/vu_native_lit.hlsl: vu_lit_vertex's lights, the variant in
+ * the native draw's vu_rec.w); what follows says it of the prelit ones.
  *
  * What.  A draw of a prelit mesh command (normal_c, RD_PROG_PRELIT: codes 32,
  * 34 and 36) is drawn from the mesh's own stream, which the device arena
@@ -116,7 +120,16 @@ struct RdVisBox;
  *     picture or RD_NATIVE_GATE_WIDE_MIN, whichever is more, and no 2 x 2
  *     block of them (none wider than one pixel either way: no missing or
  *     added piece, no seam);
- *   - pixels differing at all at most RD_NATIVE_GATE_ANY_PPM a million.
+ *   - pixels differing at all at most RD_NATIVE_GATE_ANY_PPM a million;
+ *   - the shown targets (DISPLAY, the presented picture, and SCENE, its
+ *     source) are held to the levels with at most RD_NATIVE_GATE_SHOWN_WIDE
+ *     wide pixels (none): the bounds above with the wide allowance are the
+ *     work targets' (the shadow counts, the aura, the work buffers), whose
+ *     differences reach the screen only through the shown ones.  Measured
+ *     with the marks form on fx-mali-17008: DISPLAY 11 of 233,472 pixels
+ *     and SCENE 10 of 466,944 differ, by 1 level at most; SHADOW0 one texel
+ *     of the shadow count by 41 levels, SHADOW1 one by 13, SHADOW2 one by
+ *     1 (draw 157, mesh m0165, the marks form).
  * Measured with the exact corners (code 34 and code 32 proved) on the five
  * Mali-G52 frames: the largest difference 1 level, no wide pixel, at most 2
  * pixels of an image (9 ppm); with every corner's own state (the triangle
@@ -126,6 +139,7 @@ struct RdVisBox;
 #define RD_NATIVE_GATE_WIDE_PPM 10u
 #define RD_NATIVE_GATE_WIDE_MIN 4u
 #define RD_NATIVE_GATE_ANY_PPM 500u
+#define RD_NATIVE_GATE_SHOWN_WIDE 0u
 
 /* The gate on two RGBA8 pictures of w x h texels (row stride bytes): the
  * pixels that differ, the largest channel difference, the wide pixels
@@ -135,7 +149,9 @@ struct RdVisBox;
 typedef struct RdNativeGate {
     uint64_t pixels, differ, wide;
     uint32_t largest;
-    bool block, holds;
+    /* holds: the work targets' rule; holdsShown: the shown targets' (at
+       most RD_NATIVE_GATE_SHOWN_WIDE wide pixels, the same share) */
+    bool block, holds, holdsShown;
 } RdNativeGate;
 
 bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t stride,
@@ -150,7 +166,7 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * and held to the gate; the native replay must draw every case natively and
  * the reference replay none.  Its verdict:
  *   rd: native draw: on (start-up check: N draws native, K in the marks
- *     form, the gate held: P of M pixels differ, the largest by D levels, W
+ *     form, L lit, the gate held: P of M pixels differ, the largest by D levels, W
  *     wide, no 2 x 2 block, O where the later triangles' order differs) on
  *     SCENE WxH at TWxTH texels in T ms
  *   rd: native draw: off for the run (start-up check: <why>: P of M pixels
@@ -184,6 +200,7 @@ bool rd__native_forced(void);
 void rd__native_verdict(bool pass);
 uint64_t rd__native_drawn_total(void);
 uint64_t rd__native_marks_total(void); /* of them, in the marks form */
+uint64_t rd__native_lit_total(void);   /* of them, of the lit kind */
 /* the run's counts started again (after the check's own replays) */
 void rd__native_counts_reset(void);
 
@@ -275,7 +292,9 @@ void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invo
 void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations);
 /* a draw drawn (or under =count counted) in the marks form, its triangles
    and vertex invocations (its values: every one a corner of its own) */
-void rd__native_marks(uint32_t tris, uint32_t invocations);
+void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations);
+/* a draw drawn (or counted) of kind lit (normal_l) or prelit (normal_c) */
+void rd__native_kind(bool lit, uint32_t tris, uint32_t invocations);
 void rd__native_refuse(int why);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
@@ -292,13 +311,16 @@ void rd__native_dispatch(uint32_t points);
 
 /* the run's line (rd_replay_tool --stats; no semicolons: the tests' scripts
  * read the line as a CMake string):
- *   native draw: on: D draws of prelit mesh commands over R replays from the
+ *   native draw: on: D draws of mesh commands over R replays from the
  *   meshes' own streams: T triangles submitted, V index values, I vertex
  *   invocations at most, 36 varying bytes a vertex (148 on the reference) |
  *   J code 36 commands drawn once (the reference's cut and kick draws of
  *   every batch) | F draws in the marks form (FT triangles, FI vertex
  *   invocations, each reading its hide and later marks:
- *   vu_native_prelit_marks_vs FW SPIR-V words) | the
+ *   vu_native_prelit_marks_vs FW SPIR-V words) | by kind: prelit D draws,
+ *   T triangles, I vertex invocations, lit D, T, I, IM of them in the marks
+ *   form (vu_native_lit_vs W
+ *   SPIR-V words, vu_native_lit_marks_vs W, vu_lit_vs W) | the
  *   pre-pass E entries, PV vertices, PB record bytes, PD
  *   dispatches of PP points a replay, LC commands and LV vertices left out
  *   for the native draw | 0
@@ -309,7 +331,7 @@ void rd__native_dispatch(uint32_t points);
  *   replay, N ns a draw | its pipeline lookups P ms a replay (first uses
  *   make them)
  * or under =count
- *   native draw: counted: D draws of prelit mesh commands over R replays
+ *   native draw: counted: D draws of mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I
  *   vertex invocations at most, 148 varying bytes a vertex | J code 36
  *   batches the native path draws once | F draws in the marks form (...) |

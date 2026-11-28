@@ -43,7 +43,7 @@ rd_fixture_list("${LIST}" names)
 # the gate's numbers, from the header the device's check will read too
 file(STRINGS "${HEADER}" gateLines REGEX "^#define RD_NATIVE_GATE_[A-Z_]+ [0-9]+u$")
 set(gate "")
-foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM)
+foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM SHOWN_WIDE)
   set(v "")
   foreach(line IN LISTS gateLines)
     if(line MATCHES "^#define RD_NATIVE_GATE_${word} ([0-9]+)u$")
@@ -57,7 +57,7 @@ foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM)
 endforeach()
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
         ICO_RD_VOLUME_FS=1)
-set(onRe "native draw: on: ([0-9]+) draws of prelit mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
+set(onRe "native draw: on: ([0-9]+) draws of mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
 set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 commands drawn once")
 set(preRe "native draw: [a-z]+: [^\n]*\\| the pre-pass ([0-9]+) entries, ([0-9]+) vertices, ([0-9]+) record bytes, ([0-9]+) dispatches of ([0-9]+) points a replay")
 set(leftRe "native draw: on: [^\n]*, ([0-9]+) commands and ([0-9]+) vertices left out for the native draw")
@@ -65,8 +65,9 @@ set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared 
 # (a CMake match keeps nine groups; the line has no semicolon, which the
 # run's text would turn into a comma)
 set(keptRe "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(([^)]*)\\) \\| the decisions ([0-9.]+) ms of the render thread a replay, ([0-9]+) ns a draw \\| its pipeline lookups ([0-9.]+) ms")
-set(countRe "native draw: counted: ([0-9]+) draws of prelit mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| ([0-9]+) code 36 batches the native path draws once")
+set(countRe "native draw: counted: ([0-9]+) draws of mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| ([0-9]+) code 36 batches the native path draws once")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
+set(kindRe "native draw: on: [^\n]*\\| by kind: prelit ([0-9]+) draws, ([0-9]+) triangles, ([0-9]+) vertex invocations, lit ([0-9]+) draws, ([0-9]+) triangles, ([0-9]+) vertex invocations, ([0-9]+) of them in the marks form \\(vu_native_lit_vs ([0-9]+) SPIR-V words, vu_native_lit_marks_vs ([0-9]+)")
 set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-9]+) triangles, ([0-9]+) vertex invocations, each reading its hide and later marks: vu_native_prelit_marks_vs ([0-9]+) SPIR-V words\\)")
 set(failures 0)
 set(index 0)
@@ -180,6 +181,17 @@ foreach(name IN LISTS names)
   set(bMarksTris "${CMAKE_MATCH_2}")
   set(bMarksInv "${CMAKE_MATCH_3}")
   set(wMarks "${CMAKE_MATCH_4}")
+  # by kind (prelit, lit), the lit shaders' words
+  if(NOT allB MATCHES "${kindRe}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no part by kind")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bKinds "prelit ${CMAKE_MATCH_1} draws (${CMAKE_MATCH_2} triangles, ${CMAKE_MATCH_3} invocations), lit ${CMAKE_MATCH_4} draws (${CMAKE_MATCH_5} triangles, ${CMAKE_MATCH_6} invocations, ${CMAKE_MATCH_7} in the marks form; vu_native_lit_vs ${CMAKE_MATCH_8} SPIR-V words, its marks form ${CMAKE_MATCH_9})")
+  set(litInv "${CMAKE_MATCH_6}")
+  set(litMarksInv "${CMAKE_MATCH_7}")
+  set(wLit "${CMAKE_MATCH_8}")
+  set(wLitMarks "${CMAKE_MATCH_9}")
   # the same triangles asked of both paths (code 36's batches joined into
   # one draw a command under =1, so not the same draws): the native path
   # takes what the reference counted, less a draw whose pipeline it could
@@ -205,7 +217,8 @@ foreach(name IN LISTS names)
   endif()
   if(bInv MATCHES "^[0-9]+$" AND wNative MATCHES "^[0-9]+$")
     # the marks form's invocations by its own shader's words
-    math(EXPR wBInv "(${bInv} - ${bMarksInv}) * ${wNative} + ${bMarksInv} * ${wMarks}")
+    # each form and kind by its own shader's words
+    math(EXPR wBInv "(${bInv} - ${bMarksInv} - ${litInv} + ${litMarksInv}) * ${wNative} + (${bMarksInv} - ${litMarksInv}) * ${wMarks} + (${litInv} - ${litMarksInv}) * ${wLit} + ${litMarksInv} * ${wLitMarks}")
   endif()
   rd_fixture_require(${name} "${allB}" native_draws)
   math(EXPR total "${total} + ${bDraws}")
@@ -218,7 +231,7 @@ foreach(name IN LISTS names)
                  "words x invocations), ${aBytes} varying bytes a vertex, the pre-pass ${aPre} | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
                  "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
                  "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
-                 "drawn once, ${bMarks} draws in the marks form (${bMarksTris} triangles, "
+                 "drawn once, by kind ${bKinds}, ${bMarks} draws in the marks form (${bMarksTris} triangles, "
                  "${bMarksInv} invocations, vu_native_prelit_marks_vs ${wMarks} SPIR-V words) "
                  "(${wBInv} SPIR-V words x invocations), the pre-pass ${bPre}, left out "
                  "of it ${bLeft}, ${bUniform} bytes of VuCB "
@@ -239,7 +252,7 @@ foreach(name IN LISTS names)
     set(bisectWhat "fails the gate")
   elseif(diffLine MATCHES "the most wide pixels in an image ([0-9]+)" AND NOT CMAKE_MATCH_1 EQUAL 0)
     list(GET gate 0 levels)
-    set(bisectGate ${levels} 0 0 1000000)
+    set(bisectGate ${levels} 0 0 1000000 0)
     set(bisectWhat "brings a wide pixel (within the gate)")
   endif()
   if(bisectGate STREQUAL "")
