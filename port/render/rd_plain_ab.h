@@ -7,8 +7,9 @@
  * with rd_plain_eval (the words vu_prelit_pre_vs writes, from the same
  * VuCB and stream bytes) and its triangles with rd_plain_tri (the words
  * the rule and planes stages write into slots A and B, from the same VuCB,
- * FrameCB, card bits and marks), and the record's three planes of those
- * vertices and slots are copied for a readback.  When the frame slot comes round (its fence
+ * FrameCB, card bits and marks; under the tick cameras slot C's lanes, the
+ * tick stage's), and the record's planes of those vertices and slots are
+ * copied for a readback.  When the frame slot comes round (its fence
  * passed) or at the replay tool's --stats (after a full wait), the GPU's
  * words are compared with the CPU's, word for word (rd_plain_compare).
  * The run's line, rd_plain_ab_stats_text: the vertices and words compared,
@@ -41,14 +42,15 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices);
 
 /* One prelit entry of this replay: its vertices [base, base + count) of
    the record and its kicks' slots A and B (slotA + j, slotB + j for kick
-   first + 2 + j) copied for the readback; the CPU's words computed now
+   first + 2 + j) and, when slotC is not ~0u, slot C's plane 0 (slotC + j)
+   copied for the readback; the CPU's words computed now
    from cb (the entry's VuCB as its pre-pass draws have it), fr (its
    FrameCB's bytes), bones (its VuBoneCB's 240 qwords, the card bits) and
    the stream stream[0 .. streamQw) with its mark bytes after it
    (cb->draw[0] counting from it); zeroWord the rule stage's vu_tri.w in a
    zero-area build (else 0); mesh names it in the line */
 typedef struct RdPlainAbEntry {
-    uint32_t base, count, slotA, slotB;
+    uint32_t base, count, slotA, slotB, slotC;
     const struct IcoVuCB *cb;
     const struct IcoFrameCB *fr;
     const uint32_t (*bones)[4];

@@ -1,15 +1,17 @@
 # rd_plain_path.cmake: the plain path (rd_plain_eval.c, rd_plain_eval.h: the
 # CPU's evaluation of the VU programs' vertices, a mirror of the shaders;
+# rd_plain_tri.c, rd_plain_rule.c: the triangle's record words and the
+# region rule;
 # rd_plain_ab.c, rd_plain_ab.h: the tests' check of it against the GPU's
 # record; docs/port/PIPELINES.md, "The plain path"), included at the end of
 # port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
 # is near the 256 KiB cap, tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_tri.c rd_plain_ab.c)
+target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_tri.c rd_plain_rule.c rd_plain_ab.c)
 # the shader's order, every product and sum on its own (ICO_SEMANTIC_OPTIONS
 # says it for the whole library; said again for the files whose bits are
 # the gate's)
-set_source_files_properties(rd_plain_eval.c rd_plain_tri.c PROPERTIES COMPILE_OPTIONS
-                                                              "-ffp-contract=off")
+set_source_files_properties(rd_plain_eval.c rd_plain_tri.c rd_plain_rule.c
+                            PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 
 # rd_plain_eval (test/rd_plain_eval_test.c): the evaluator on the CPU alone:
 # hand vectors whose bits are worked out in the comments (codes 32, 34 and
@@ -19,7 +21,9 @@ set_source_files_properties(rd_plain_eval.c rd_plain_tri.c PROPERTIES COMPILE_OP
 # h and the region verdict bit for bit) and against vu1_ref's normal_c
 # program (the PS2's divider: within vu1_test's bound, equal where ps2_div
 # gives the IEEE quotient); the comparison's classes and the gate; the
-# triangle's slots A and B (rd_plain_tri.c) on hand triangles
+# triangle's slots A and B (rd_plain_tri.c) on hand triangles; the region
+# rule's cut path, the drop's fate, the tick cameras' slot C and the verdict
+# (rd_plain_rule.c) on hand triangles
 add_executable(rd_plain_eval_test test/rd_plain_eval_test.c)
 target_compile_options(rd_plain_eval_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_plain_eval_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"

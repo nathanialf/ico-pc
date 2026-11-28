@@ -2508,12 +2508,25 @@ triangle from its three evaluated vertices, the command's VuCB and FrameCB, its 
 corner's GS position, the content table's mark, the clip mode's verdict, the card bit, the
 zero-area test through `rd_vu_zero_test`, the anchor, the chain plane's `PAST`, the later mark's
 `LATER`), the anchor's colour and place and the STQ planes, and slot B's STQ at the anchor and
-colour planes (`vu_plane_tri`, `vu_attr_planes`, `vu_plane_out`). A triangle of the region mode with
-a corner outside is left undecided: the region rule's cut path (`vu_region_rule_cut`, the tick
-tail, `vu_drop_fate`) is still the GPU's, and its flags word's rule bits, `VU_TF_BESIDE` and
-`VU_TF_CAMERA` are not compared. The anchor's distance takes `sqrtf` where the shader's `length()`
-is the driver's (only when the first corner has no GS position), and the scissor's least `w`
-`fminf` where the shader's `min` leaves a NaN undefined. Its bound for the planes: within 2^-16 of
+colour planes (`vu_plane_tri`, `vu_attr_planes`, `vu_plane_out`).
+
+**The region rule's cut path** (`port/render/rd_plain_rule.c`, `rd_plain_rule.h`) decides a
+region-mode triangle with a corner outside the region, as the rule stage does: the corners'
+clip-space positions (`vu_cut_position`: the GS position through `gs_px_to_ndc` and
+`gs_z_to_depth`, or the homogeneous form for a corner without one), the triangle cut to
+0 <= z <= w (`vu_cut_z`) and to the picture's rows with its x extent met with the picture's columns
+(`vu_cut_rows`, Sutherland-Hodgman with the shader's caps on the corners each plane keeps), then
+`vu_region_rule_cut` (clipped when it lies wholly beside the picture, the card test's `STRIP` in a
+state other than out of the box, else a drop) and, for a drop, `vu_front_facing` and
+`vu_drop_fate` (`VU_TF_CAMERA` under the camera rule, `VU_TF_BESIDE` for the side bands). Under the
+tick cameras it writes slot C's two lanes as `vu_tri_tick_pre_vs` does (`vu_tick_vertex`,
+`vu_tick_shown`: 0 not shown at that tick, 1 through the card test, 2 drawn), and
+`rd_plain_verdict` gives the position code, `exact`, `beside` and `culled` from the words as
+`vu_tri_verdict` does. Three operations are the driver's in the shader and C's here: `lerp`, taken
+as `a + t (b - a)` (the form Mesa's NIR lowers it to where no fused multiply-add is used), and
+`min` and `max` as `fminf` and `fmaxf`. The anchor's distance takes `sqrtf` where the shader's
+`length()` is the driver's (only when the first corner has no GS position), and the scissor's and
+the card test's least `w` `fminf` where the shader's `min` leaves a NaN undefined. Its bound for the planes: within 2^-16 of
 each other or both under 2^-20, the anchor's colour within a level, the flags the same.
 
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
@@ -2521,14 +2534,14 @@ tests' `ICO_RD_PLAIN_AB=1`: after pass T (`rd_replay_vu.c` `vuPlainAb`) each pre
 the pre-pass recorded has its vertices and triangles evaluated on the CPU from the VuCB of its
 pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the mesh's stream with its mark
 bytes (the bytes the ring or the arena holds), and the record's three planes of those vertices and
-of its kicks' slots A and B copied for a readback; when the frame slot comes round, and at the replay tool's
-`--stats` after a full wait, every vertex's twelve words and every triangle's twenty-four are
-compared. The replay tool prints the
+of its kicks' slots A and B, and under the tick cameras slot C's first plane, copied for a readback;
+when the frame slot comes round, and at the replay tool's `--stats` after a full wait, every
+vertex's twelve words and every triangle's twenty-four (and slot C's two lanes) are compared. The replay tool prints the
 run's line: `plain path A/B: V prelit vertices of E entries over P pictures compared with the
 GPU's record: D of W words differ (h a, p b, Z c, RGBA d, STQ e, flags f); N vertices within the
-bound (GS X and Y at most x/16 px apart, colours at most c levels), Q past it; T triangles (U
-undecided: ...) compared with slots A and B: TD of TW words differ (flags .., anchor RGBA .., r ..,
-x1 .., y1 .., a1 .., x0 .., y0 ..); TN triangles within the bound, TQ past it; X entries not
+bound (GS X and Y at most x/16 px apart, colours at most c levels), Q past it; T triangles (K by
+the region rule's cut path, C under the tick cameras) compared with slots A, B and C: TD of TW
+words differ (flags .., anchor RGBA .., r .., x1 .., y1 .., a1 .., x0 .., y0 .., slot C ..); TN triangles within the bound, TQ past it; X entries not
 compared; the gate (RD_PLAIN_EXACT 1: every word the same): pass` (and the first differing
 vertex's words when one differs). `rd_plain_eval_ab` runs it on issue 179's Mali-G52 frames under
 the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds the evaluator to

@@ -12,10 +12,12 @@
 
 /* an entry copied for the readback: its vertices' three planes (count
    texels each) from rbAt, then slot A's three planes and slot B's (kicks
-   texels each); its CPU words at cpuAt (vertices) and triAt (triangles) */
+   texels each), then slot C's plane 0 when ticks (kicks texels); its CPU
+   words at cpuAt (vertices) and triAt (triangles) */
 typedef struct AbCopy {
     uint64_t rbAt;
     uint32_t count, kicks, cpuAt, triAt;
+    uint8_t ticks;
     char mesh[24];
 } AbCopy;
 
@@ -47,10 +49,11 @@ bool rd_plain_ab_on(void)
         const char *e = getenv("ICO_RD_PLAIN_AB");
         s_ab.on = e != NULL && strcmp(e, "1") == 0 ? 1 : 0;
         if (s_ab.on) {
-            rd__log("plain path A/B: on (ICO_RD_PLAIN_AB=1, the tests): every prelit vertex and "
-                    "triangle the pre-pass records evaluated on the CPU and compared with the "
-                    "record read back after its fence (the gate: %s)",
-                    RD_PLAIN_EXACT ? "every word the same" : "within the bound");
+            rd__log(
+                "plain path A/B: on (ICO_RD_PLAIN_AB=1, the tests): every prelit vertex and "
+                "triangle (slots A, B and C) the pre-pass records evaluated on the CPU and compared with the "
+                "record read back after its fence (the gate: %s)",
+                RD_PLAIN_EXACT ? "every word the same" : "within the bound");
         }
     }
     return s_ab.on == 1;
@@ -89,8 +92,12 @@ static void judgeSlot(AbSlot *s)
         const uint32_t *a0 = p2 + (uint64_t)k->count * 4u;
         const uint64_t kw = (uint64_t)k->kicks * 4u;
         const uint32_t *b0 = a0 + 3u * kw;
+        const uint32_t *c0 = b0 + 3u * kw;
         for (uint32_t j = 0; j < k->kicks; j++) {
-            uint32_t ga[RD_PLAIN_REC_WORDS], gb[RD_PLAIN_REC_WORDS];
+            uint32_t ga[RD_PLAIN_REC_WORDS], gb[RD_PLAIN_REC_WORDS], gc[2] = {0u, 0u};
+            if (k->ticks) {
+                memcpy(gc, c0 + (uint64_t)j * 4u, 8);
+            }
             for (uint32_t p = 0; p < 3u; p++) {
                 memcpy(ga + 4u * p, a0 + p * kw + (uint64_t)j * 4u, 16);
                 memcpy(gb + 4u * p, b0 + p * kw + (uint64_t)j * 4u, 16);
@@ -98,7 +105,8 @@ static void judgeSlot(AbSlot *s)
             char what[64];
             snprintf(what, sizeof(what), "replay %u, mesh %.23s, kick %u", s->replay, k->mesh,
                      j + 2u);
-            (void)rd_plain_tri_compare(&s->tri[k->triAt + j], ga, gb, what, &s_ab.t);
+            (void)rd_plain_tri_compare(&s->tri[k->triAt + j], ga, gb, k->ticks ? gc : NULL, what,
+                                       &s_ab.t);
         }
     }
     rhi_unmap_buffer(s->rb);
@@ -129,8 +137,9 @@ void rd__plain_ab_slot_begin(uint32_t slot, uint32_t vertices)
     judgeSlot(s);
     s->replay = g_rd.replayCounter;
     s->used = 0;
-    /* a vertex's 48 bytes, and at most one triangle's two slots a vertex */
-    const uint64_t bytes = (uint64_t)vertices * 144u;
+    /* a vertex's 48 bytes, and at most one triangle's slots a vertex (A
+       and B 48 bytes each, C 16) */
+    const uint64_t bytes = (uint64_t)vertices * 160u;
     if (bytes > s->rbBytes) {
         if (s->rb.id) {
             rhi_destroy_buffer(s->rb);
@@ -160,7 +169,8 @@ void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t
     }
     AbSlot *s = &s_ab.slot[slot];
     const uint32_t kicks = e->count - 2u;
-    const uint64_t bytes = (uint64_t)e->count * 48u + (uint64_t)kicks * 96u;
+    const bool ticks = e->slotC != ~0u;
+    const uint64_t bytes = (uint64_t)e->count * 48u + (uint64_t)kicks * (ticks ? 112u : 96u);
     if (!s->rb.id || s->used + bytes > s->rbBytes || (uint64_t)s->nCpu + e->count > s->capCpu ||
         (uint64_t)s->nTri + kicks > s->capTri || s->replay != g_rd.replayCounter ||
         !grow((void **)&s->copies, &s->cap, s->n + 1u, sizeof(*s->copies)) ||
@@ -174,6 +184,7 @@ void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t
     k->kicks = kicks;
     k->cpuAt = s->nCpu;
     k->triAt = s->nTri;
+    k->ticks = ticks ? 1u : 0u;
     snprintf(k->mesh, sizeof(k->mesh), "%s", e->mesh != NULL ? e->mesh : "?");
     /* the CPU's words, in round to nearest (the shader's), the caller's
        mode put back */
@@ -208,6 +219,9 @@ void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t
                             tb);
         rhi_cmd_copy_buffer(cl, rec, ((uint64_t)p * plane + e->slotB) * 16u, s->rb,
                             at + (3u + p) * tb, tb);
+    }
+    if (ticks) {
+        rhi_cmd_copy_buffer(cl, rec, (uint64_t)e->slotC * 16u, s->rb, at + 6u * tb, tb);
     }
     s->used += bytes;
 }
@@ -249,10 +263,10 @@ int rd_plain_ab_stats_text(char *out, size_t cap)
         "plain path A/B: %llu prelit vertices of %llu entries over %llu pictures compared with "
         "the GPU's record: %llu of %llu words differ (h %llu, p %llu, Z %llu, RGBA %llu, STQ "
         "%llu, flags %llu); %llu vertices within the bound (GS X and Y at most %u/16 px apart, "
-        "colours at most %u levels), %llu past it; %llu triangles (%llu undecided: the region "
-        "rule's cut path, its rule bits not compared) compared with slots A and B: %llu of %llu "
-        "words differ (flags %llu, anchor RGBA %llu, r %llu, x1 %llu, y1 %llu, a1 %llu, x0 %llu, "
-        "y0 %llu); %llu triangles within the bound, %llu past it; %llu entries not compared; the "
+        "colours at most %u levels), %llu past it; %llu triangles (%llu by the region rule's cut "
+        "path, %llu under the tick cameras) "
+        "compared with slots A, B and C: %llu of %llu words differ (flags %llu, anchor RGBA %llu, "
+        "r %llu, x1 %llu, y1 %llu, a1 %llu, x0 %llu, y0 %llu, slot C %llu); %llu triangles within the bound, %llu past it; %llu entries not compared; the "
         "gate (RD_PLAIN_EXACT %d: %s): %s%s%s",
         (unsigned long long)d->vertices, (unsigned long long)s_ab.entries,
         (unsigned long long)s_ab.pictures, (unsigned long long)d->differ,
@@ -261,13 +275,13 @@ int rd_plain_ab_stats_text(char *out, size_t cap)
         (unsigned long long)d->field[RD_PLAIN_F_RGBA], (unsigned long long)d->field[RD_PLAIN_F_STQ],
         (unsigned long long)d->field[RD_PLAIN_F_FLAGS], (unsigned long long)d->within, d->xyMax,
         d->rgbaMax, (unsigned long long)d->past, (unsigned long long)t->triangles,
-        (unsigned long long)t->undecided, (unsigned long long)t->differ,
+        (unsigned long long)t->cut, (unsigned long long)t->ticked, (unsigned long long)t->differ,
         (unsigned long long)t->words, (unsigned long long)t->field[RD_PLAIN_T_FLAGS],
         (unsigned long long)t->field[RD_PLAIN_T_RGBA], (unsigned long long)t->field[RD_PLAIN_T_R],
         (unsigned long long)t->field[RD_PLAIN_T_X1], (unsigned long long)t->field[RD_PLAIN_T_Y1],
         (unsigned long long)t->field[RD_PLAIN_T_A1], (unsigned long long)t->field[RD_PLAIN_T_X0],
-        (unsigned long long)t->field[RD_PLAIN_T_Y0], (unsigned long long)t->within,
-        (unsigned long long)t->past, (unsigned long long)s_ab.unread, RD_PLAIN_EXACT,
-        RD_PLAIN_EXACT ? "every word the same" : "within the bound", pass ? "pass" : "fail",
-        first[0] ? "; first: " : "", first);
+        (unsigned long long)t->field[RD_PLAIN_T_Y0], (unsigned long long)t->field[RD_PLAIN_T_C],
+        (unsigned long long)t->within, (unsigned long long)t->past, (unsigned long long)s_ab.unread,
+        RD_PLAIN_EXACT, RD_PLAIN_EXACT ? "every word the same" : "within the bound",
+        pass ? "pass" : "fail", first[0] ? "; first: " : "", first);
 }

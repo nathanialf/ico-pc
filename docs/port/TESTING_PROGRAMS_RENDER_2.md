@@ -397,18 +397,25 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the caller's mode put back; the comparison's classes, counts by field, first difference and the
   gate under `RD_PLAIN_EXACT`; the triangle's slots A and B (`rd_plain_tri.c`) on hand triangles
   under a 640 x 448 FrameCB (the flags in each clip mode, the anchor's colour and place, the colour
-  and STQ planes worked out exactly, the photo camera's CLIP, an undecided triangle whose rule bits
-  are not compared, the content and later marks, the card bit, the chain plane's planes and PAST,
-  no planes without the exact viewport, the bound).
+  and STQ planes worked out exactly, the photo camera's CLIP, the content and later marks, the card bit, the chain plane's planes and
+  PAST, no planes without the exact viewport, the bound, a rule bit apart past it); the region
+  rule's cut path (`rd_plain_rule.c`) on hand triangles with a corner outside, every value worked
+  out exactly (the picture and the frame in clip space, `gs_depth`, a drop reaching into the
+  picture kept, by the side band and by the camera rule, a clip wholly beside the picture, the card
+  test's STRIP, a corner behind the eye through the z cut and its homogeneous form, the tick
+  cameras' slot C, the verdict from the words, slot C in the compare).
 - `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
   evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
   fakes at the reporter's settings (21:9, presented at 1612x720, the record by compute made at
-  start-up), two replays each: every prelit vertex the pre-pass recorded compared word for word,
-  and every prelit triangle's slots A and B (the undecided ones' rule bits left out).
+  start-up), and three frames made with `@scene drops` and `@scene cards` whose drop sheets every
+  triangle has a corner outside the region; two replays each: every prelit vertex the pre-pass
+  recorded compared word for word, and every prelit triangle's slots A and B and, under the tick
+  cameras, slot C's lanes.
   Each fixture's line is printed (the differing words by field, the vertices past the bound); the
   gate (`RD_PLAIN_EXACT`) must pass on every fixture. The path ran: each fixture's declared
-  `plain_ab_vertices` and `plain_ab_triangles`, and more than 0 vertices over the list. No device:
+  `plain_ab_vertices`, `plain_ab_triangles` and `plain_ab_cut` (the triangles the region rule's cut
+  path decided; the list's total printed), and more than 0 vertices over the list. No device:
   SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty

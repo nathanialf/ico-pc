@@ -130,7 +130,7 @@ static uint32_t gsOk(float w, int32_t gx, int32_t gy, int32_t gz)
 }
 
 /* vu_divide: q = vu_rcp(h.w), p.xyz = h.xyz * q, the ftoi4s, gsOk */
-static float divide(RdPlainVtx *o)
+float rd_plain_divide(RdPlainVtx *o)
 {
     const float q = rd_plain_rcp(o->h[3]);
     const float px = o->h[0] * q, py = o->h[1] * q, pz = o->h[2] * q;
@@ -141,6 +141,13 @@ static float divide(RdPlainVtx *o)
     o->gz = rd_plain_ftoi4(pz);
     o->gsOk = gsOk(o->h[3], o->gx, o->gy, o->gz);
     return q;
+}
+
+uint32_t rd_plain_inside(const float p[2], float w, const float lo[4], const float hi[4])
+{
+    return lo[0] < p[0] && lo[1] < p[1] && lo[3] < w && p[0] < hi[0] && p[1] < hi[1] && w < hi[3]
+               ? 1u
+               : 0u;
 }
 
 /* vu_inside with VU_LO0 and VU_HI4094 (the pre-pass's prelit bounds) */
@@ -174,7 +181,7 @@ void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint
         matm(cb, 20u, pos, pos[3], c);
         o->clipf = clipw(c);
     }
-    const float q = divide(o);
+    const float q = rd_plain_divide(o);
     if (mode == ICO_VU_CLIP_REGION) {
         o->inside = insideLoHi(o->p, o->h[3]);
     }

@@ -3327,8 +3327,8 @@ static void vuAuditEntries(void)
 }
 
 /* The tests' plain path A/B (rd_plain_ab.h): every prelit mesh command
- * recorded this replay, its vertices' record and its kicks' slots A and B
- * copied for the readback and evaluated on the CPU from the VuCB of its
+ * recorded this replay, its vertices' record and its kicks' slots A, B
+ * and (under the tick cameras) C copied for the readback and evaluated on the CPU from the VuCB of its
  * pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the
  * mesh's stream with its mark bytes after it (the bytes the ring or the
  * arena holds; draw.x counted from the stream's start), after pass T (the
@@ -3385,6 +3385,7 @@ static void vuPlainAb(void)
             e->count,
             e->slotA,
             e->slotB,
+            e->ticks ? e->slotC : ~0u,
             &vcb,
             (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
             (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),

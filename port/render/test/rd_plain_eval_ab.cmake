@@ -8,13 +8,15 @@
 # ICO_RD_PLAIN_AB=1: every prelit vertex the pre-pass recorded is evaluated
 # on the CPU from the same VuCB and stream bytes and compared with its
 # twelve record words, and every prelit triangle's slots A and B (the rule
-# and planes stages: rd_plain_tri.h) with the CPU's, the undecided ones'
-# rule bits left out.  A fixture's run line (the vertices and words
+# and planes stages: rd_plain_tri.h, the region rule's cut path:
+# rd_plain_rule.h) and, under the tick cameras, slot C's two lanes with the
+# CPU's.  A fixture's run line (the vertices and words
 # compared, the differing words by field, the vertices within the bound and
 # past it) is printed; the gate's verdict under RD_PLAIN_EXACT
 # (rd_plain_eval.h: 1 every word the same, 0 within the bound) must be pass
 # on every fixture; the path ran: the vertices compared at least each
-# fixture's declared plain_ab_vertices and plain_ab_triangles
+# fixture's declared plain_ab_vertices, plain_ab_triangles and plain_ab_cut
+# (the triangles the cut path decided; the list's total printed)
 # (rd_fixture_helpers.cmake), and more
 # than 0 over the list.  The frames are committed fixtures
 # (lists/plain_eval.txt; docs/port/TESTING_FIXTURES.md: the command
@@ -34,6 +36,7 @@ set(runRe "plain path A/B: ([0-9]+) prelit vertices of [0-9]+ entries over [0-9]
 set(triRe "plain path A/B: [^\n]* past it; ([0-9]+) triangles[^;]* compared with slots A[^:]*: ([0-9]+) of ([0-9]+) words differ \\(([^)]*)\\); ([0-9]+) triangles within the bound, ([0-9]+) past it; ([0-9]+) entries not compared; the gate \\(RD_PLAIN_EXACT ([01])[^)]*\\): ([a-z]+)")
 set(failures 0)
 set(total 0)
+set(cutTotal 0)
 set(index 0)
 foreach(name IN LISTS names)
   rd_fixture_list_props(${name})
@@ -74,7 +77,12 @@ foreach(name IN LISTS names)
   set(verdict "${CMAKE_MATCH_9}")
   string(REGEX MATCH "plain path A/B: [0-9]+ prelit[^\n]*" line "${all}")
   message(STATUS "rd_plain_eval_ab: ${name}: vertices: ${differ} differing words (${fields}), ${past} past the bound, of ${vertices}; triangles: ${tdiffer} differing words (${tfields}), ${tpast} past the bound, of ${tris}: ${line}")
-  rd_fixture_require(${name} "${all}" plain_ab_vertices plain_ab_triangles)
+  rd_fixture_require(${name} "${all}" plain_ab_vertices plain_ab_triangles plain_ab_cut)
+  rd_fixture_quantity(plain_ab_cut "${all}" cut)
+  if(cut STREQUAL "")
+    set(cut 0)
+  endif()
+  math(EXPR cutTotal "${cutTotal} + ${cut}")
   math(EXPR total "${total} + ${vertices}")
   if(NOT verdict STREQUAL "pass")
     message(SEND_ERROR "rd_plain_eval_ab: ${name}: the gate refused: ${line}")
@@ -89,4 +97,4 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_plain_eval_ab: ${failures} failures")
 endif()
-message(STATUS "rd_plain_eval_ab: ${total} prelit vertices compared, the gate passed on every fixture")
+message(STATUS "rd_plain_eval_ab: ${total} prelit vertices compared (${cutTotal} triangles by the region rule's cut path), the gate passed on every fixture")

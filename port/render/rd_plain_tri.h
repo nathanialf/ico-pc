@@ -14,14 +14,14 @@
  *     anchor, the chain plane's PAST and the later bias's LATER;
  *   - the attribute planes (vu_plane_tri, vu_attr_planes, vu_plane_out):
  *     the anchor's colour and place, the colour and STQ changes across and
- *     down, the plane distance's.
- * Not mirrored yet: the region rule for a triangle not wholly inside (the
- * cut, the picture's reach, the tick tail, the drop's fate: vu_region_rule_cut,
- * vu_drop_fate); such a triangle is "undecided": its flags word's rule bits
- * and VU_TF_BESIDE / VU_TF_CAMERA are left 0 here, and a check masks them
- * (rd_plain_tri_compare).  The anchor's distance uses sqrtf where the
- * shader's length() is the driver's (only for a first corner without a GS
- * position); the scissor's least w uses fminf where the shader's min is
+ *     down, the plane distance's;
+ *   - for a region-mode triangle not wholly inside, the rule's cut path
+ *     (rd_plain_rule.h: vu_region_rule_cut, the drop's fate as VU_TF_CAMERA
+ *     or VU_TF_BESIDE) and, under the tick cameras, slot C's two lanes
+ *     (vu_tri_tick_pre_vs).
+ * The anchor's distance uses sqrtf where the shader's length() is the
+ * driver's (only for a first corner without a GS position); the scissor's
+ * and the card test's least w use fminf where the shader's min is
  * undefined for a NaN.
  *
  * Slot A's twelve words: r0 (flags, the anchor's RGBA a byte a channel, r.x,
@@ -58,8 +58,6 @@ extern "C" {
 #define RD_PLAIN_TF_ZERO 131072u
 #define RD_PLAIN_RULE_EXACT 0u
 #define RD_PLAIN_RULE_CLIP 1u
-/* the flags an undecided triangle's check leaves out */
-#define RD_PLAIN_TF_UNDECIDED_MASK (RD_PLAIN_TF_RULE_MASK | RD_PLAIN_TF_BESIDE | RD_PLAIN_TF_CAMERA)
 
 /* What the record stages read besides the vertices */
 typedef struct RdPlainTriIn {
@@ -74,7 +72,10 @@ typedef struct RdPlainTriIn {
 typedef struct RdPlainTri {
     uint32_t a[RD_PLAIN_REC_WORDS]; /* slot A */
     uint32_t b[RD_PLAIN_REC_WORDS]; /* slot B */
-    bool undecided;                 /* the region rule's cut path (above) */
+    uint32_t c[2];                  /* slot C's lanes x, y: ticks 0 and 1 (0 without them) */
+    bool ticks;                     /* the entry has slot C (cb->tri[2] != ~0u) */
+    bool cut;                       /* the region rule's cut path decided it (a corner
+                                       outside, not the photo camera) */
 } RdPlainTri;
 
 /* vu_kick_marks: the triangle's marks (the draw's and its byte) */
@@ -98,11 +99,14 @@ enum {
     RD_PLAIN_T_A1,        /* B0 .. B3 */
     RD_PLAIN_T_X0,        /* B4 .. B7 */
     RD_PLAIN_T_Y0,        /* B8 .. B11 */
+    RD_PLAIN_T_C,         /* slot C's lanes x, y */
     RD_PLAIN_T_FIELDS
 };
 
 typedef struct RdPlainTriDiff {
-    uint64_t triangles, words, differ, undecided;
+    uint64_t triangles, words, differ;
+    uint64_t ticked; /* of them, with slot C compared */
+    uint64_t cut;    /* of them, decided by the region rule's cut path */
     uint64_t field[RD_PLAIN_T_FIELDS];
     uint64_t within, past;
     char first[200];
@@ -110,13 +114,13 @@ typedef struct RdPlainTriDiff {
 
 const char *rd_plain_tri_field_name(int field);
 
-/* cpu against gpu (slots A and B), the flags an undecided triangle's CPU
- * words leave out masked: RD_PLAIN_SAME, _WITHIN (the floats within 2^-16
- * of each other or both under 2^-20, the colour within a level) or _PAST
- * (a flag, or more), counted into d (may be NULL) */
+/* cpu against gpu (slots A and B; slot C's lanes x and y, gpuC, when
+ * cpu->ticks): RD_PLAIN_SAME, _WITHIN (the floats within 2^-16 of each
+ * other or both under 2^-20, the colour within a level) or _PAST (a flag or
+ * a lane of slot C, or more), counted into d (may be NULL) */
 int rd_plain_tri_compare(const RdPlainTri *cpu, const uint32_t gpuA[RD_PLAIN_REC_WORDS],
-                         const uint32_t gpuB[RD_PLAIN_REC_WORDS], const char *what,
-                         RdPlainTriDiff *d);
+                         const uint32_t gpuB[RD_PLAIN_REC_WORDS], const uint32_t gpuC[2],
+                         const char *what, RdPlainTriDiff *d);
 
 /* the gate on d under RD_PLAIN_EXACT (rd_plain_eval.h) */
 bool rd_plain_tri_gate_pass(const RdPlainTriDiff *d);

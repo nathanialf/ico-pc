@@ -88,6 +88,12 @@ void rd_plain_stream_f(const uint32_t (*stream)[4], uint32_t streamQw, uint32_t 
 void rd_plain_prelit_vertex(const IcoVuCB *cb, const uint32_t (*stream)[4], uint32_t streamQw,
                             uint32_t v, uint32_t mode, RdPlainVtx *o);
 
+/* vu_divide on o->h: p, gx, gy, gz and gsOk; returns q (vu_rcp(h.w)) */
+float rd_plain_divide(RdPlainVtx *o);
+/* vu_inside: lo.x < p.x, lo.y < p.y, lo.w < w, p.x < hi.x, p.y < hi.y,
+   w < hi.w; 1 or 0 */
+uint32_t rd_plain_inside(const float p[2], float w, const float lo[4], const float hi[4]);
+
 /* the vertex's twelve record words (vu_pre_out) */
 void rd_plain_record_words(const RdPlainVtx *v, uint32_t out[RD_PLAIN_REC_WORDS]);
 

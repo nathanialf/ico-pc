@@ -36,10 +36,20 @@
  *       below, exact): the flags (GS positions, EXACT, the anchor), the
  *       anchor's colour and place, the colour and STQ planes; clip mode
  *       none (WRAP, EXACT); the scissor's corner code (a +z corner); the photo camera's
- *       CLIP and an undecided triangle (a corner outside) whose rule bits
- *       the compare leaves out; the content mark (HIDDEN), the later mark
- *       (LATER), the card bit; the chain plane's distance planes and PAST;
- *       no planes without the exact viewport; the compare's classes */
+ *       CLIP; the content mark (HIDDEN), the later mark (LATER), the card
+ *       bit; the chain plane's distance planes and PAST; no planes without
+ *       the exact viewport; the compare's classes (a rule bit apart past)
+ *   t9  the region rule's cut path (rd_plain_rule.c) on hand triangles
+ *       with a corner outside the region, every value worked out below,
+ *       exact: the positions (gs_depth, vu_ndc, the homogeneous form of a
+ *       corner behind the eye), the picture and the frame; a drop reaching
+ *       into the picture (back facing: no flag; the FLIP mark: the side
+ *       band; the camera rule: CAMERA, two-sided), a clip wholly beside
+ *       the picture, the card test's STRIP, a corner behind the eye (the
+ *       z cut, the anchor); the tick cameras' slot C (tick 0 drops, tick
+ *       1 shows) and the verdict from the words (the tick's rescue, the
+ *       card, the side band, the camera rule, the hidden flag, the chain
+ *       plane); slot C in the compare */
 #include <fenv.h>
 #include <math.h>
 #include <stdio.h>
@@ -48,6 +58,7 @@
 
 #include "ps2float.h"
 #include "rd_plain_eval.h"
+#include "rd_plain_rule.h"
 #include "rd_plain_tri.h"
 #include "vu1_ref.h"
 
@@ -562,7 +573,6 @@ static void t8(void)
     const uint32_t wantB[RD_PLAIN_REC_WORDS] = {fb(0.375f),   fb(0.5f),     fb(0.5f),     fb(0.0f),
                                                 fb(75.0f),    fb(97.5f),    fb(107.5f),   fb(0.0f),
                                                 fb(59.6875f), fb(82.8125f), fb(93.4375f), fb(0.0f)};
-    CHECK(!t.undecided, "t8: an inside triangle undecided");
     for (uint32_t i = 0; i < RD_PLAIN_REC_WORDS; i++) {
         CHECK(t.a[i] == wantA[i], "t8 slot A word %u: 0x%08X, expected 0x%08X (%g)", i, t.a[i],
               wantA[i], bf(wantA[i]));
@@ -571,7 +581,8 @@ static void t8(void)
     }
     RdPlainTriDiff d;
     memset(&d, 0, sizeof(d));
-    CHECK(rd_plain_tri_compare(&t, wantA, wantB, "same", &d) == RD_PLAIN_SAME, "t8 compare same");
+    CHECK(rd_plain_tri_compare(&t, wantA, wantB, NULL, "same", &d) == RD_PLAIN_SAME,
+          "t8 compare same");
     /* clip mode none: every GS X, Y within 16 bits: WRAP and EXACT */
     cb.rec[3] = ICO_VU_CLIP_NONE | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
     triOf(&cb, &fr, NULL, 0, ICO_VU_CLIP_NONE, &t);
@@ -584,24 +595,23 @@ static void t8(void)
     CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | (2u << RD_PLAIN_TF_AT_SHIFT) | RD_PLAIN_TF_EXACT |
                      RD_PLAIN_TF_CUT),
           "t8 code 36 flags 0x%X", t.a[0]);
-    /* v1 v2 v3 in code 32: v3 outside: undecided; under the photo camera
-       CLIP */
+    /* v1 v2 v3 in code 32: v3 outside (GS X 6848): the region rule's cut
+       path decides (t9 works such triangles out); the compare takes every
+       flag: a rule bit or the card bit apart is past the bound */
     cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
     triOf(&cb, &fr, NULL, 1, ICO_VU_CLIP_REGION, &t);
-    CHECK(t.undecided && (t.a[0] & RD_PLAIN_TF_RULE_MASK) == 0u, "t8 undecided: %d flags 0x%X",
-          t.undecided, t.a[0]);
     uint32_t ga[RD_PLAIN_REC_WORDS];
     memcpy(ga, t.a, sizeof(ga));
-    ga[0] |= 2u | RD_PLAIN_TF_BESIDE; /* the GPU's drop beside the picture */
-    CHECK(rd_plain_tri_compare(&t, ga, t.b, "undecided", &d) == RD_PLAIN_SAME,
-          "t8: an undecided triangle's rule bits compared");
-    ga[0] |= RD_PLAIN_TF_CARD;
-    CHECK(rd_plain_tri_compare(&t, ga, t.b, "card", &d) == RD_PLAIN_PAST,
-          "t8: a flag outside the rule bits not compared");
+    ga[0] ^= 1u;
+    CHECK(rd_plain_tri_compare(&t, ga, t.b, NULL, "rule", &d) == RD_PLAIN_PAST,
+          "t8: a rule bit apart not past the bound");
+    ga[0] ^= 1u | RD_PLAIN_TF_CARD;
+    CHECK(rd_plain_tri_compare(&t, ga, t.b, NULL, "card", &d) == RD_PLAIN_PAST,
+          "t8: the card bit apart not past the bound");
     cb.draw[2] |= ICO_VU_BEHIND_EYE;
     triOf(&cb, &fr, NULL, 1, ICO_VU_CLIP_REGION, &t);
-    CHECK(!t.undecided && (t.a[0] & RD_PLAIN_TF_RULE_MASK) == RD_PLAIN_RULE_CLIP,
-          "t8 photo camera: flags 0x%X", t.a[0]);
+    CHECK((t.a[0] & RD_PLAIN_TF_RULE_MASK) == RD_PLAIN_RULE_CLIP, "t8 photo camera: flags 0x%X",
+          t.a[0]);
     cb.draw[2] &= ~(uint32_t)ICO_VU_BEHIND_EYE;
     /* the draw's marks: HIDE (under VU_TRI_HIDE) and LATER (under the chain,
        every GS position, Z below 0xF0000000) */
@@ -648,15 +658,208 @@ static void t8(void)
     uint32_t gb[RD_PLAIN_REC_WORDS];
     memcpy(gb, t.b, sizeof(gb));
     gb[4] = fb(75.0f * (1.0f + 1.0f / 262144.0f));
-    CHECK(rd_plain_tri_compare(&t, t.a, gb, "near", &d) == RD_PLAIN_WITHIN, "t8 within");
+    CHECK(rd_plain_tri_compare(&t, t.a, gb, NULL, "near", &d) == RD_PLAIN_WITHIN, "t8 within");
     gb[4] = fb(75.0f * (1.0f + 1.0f / 1024.0f));
-    CHECK(rd_plain_tri_compare(&t, t.a, gb, "far", &d) == RD_PLAIN_PAST, "t8 past");
-    CHECK(d.triangles == 5u && d.undecided == 2u && d.past == 2u && d.within == 1u &&
-              d.field[RD_PLAIN_T_X0] == 2u && d.field[RD_PLAIN_T_FLAGS] == 1u &&
+    CHECK(rd_plain_tri_compare(&t, t.a, gb, NULL, "far", &d) == RD_PLAIN_PAST, "t8 past");
+    CHECK(d.triangles == 5u && d.ticked == 0u && d.past == 3u && d.within == 1u &&
+              d.field[RD_PLAIN_T_X0] == 2u && d.field[RD_PLAIN_T_FLAGS] == 2u &&
               !rd_plain_tri_gate_pass(&d),
-          "t8 counts: %llu triangles, %llu undecided, %llu past, %llu within",
-          (unsigned long long)d.triangles, (unsigned long long)d.undecided,
-          (unsigned long long)d.past, (unsigned long long)d.within);
+          "t8 counts: %llu triangles, %llu with slot C, %llu past, %llu within",
+          (unsigned long long)d.triangles, (unsigned long long)d.ticked, (unsigned long long)d.past,
+          (unsigned long long)d.within);
+}
+
+/* t9's three vertices (pos, ST, colour), corner by corner */
+static float s_t9[9][4];
+
+static void t9Vertex(uint32_t i, float x, float y, float z)
+{
+    qw(s_t9[3u * i], x, y, z, 1);
+    qw(s_t9[3u * i + 1u], 0, 0, 1, 0);
+    qw(s_t9[3u * i + 2u], 128, 128, 128, 128);
+}
+
+static void t9Tri(const IcoVuCB *cb, const IcoFrameCB *fr, RdPlainVtx v[3], RdPlainTri *t)
+{
+    const uint32_t (*st)[4] = streamOf((const float (*)[4])s_t9);
+    for (uint32_t i = 0; i < 3; i++) {
+        rd_plain_prelit_vertex(cb, st, 9, i, ICO_VU_CLIP_REGION, &v[i]);
+    }
+    const RdPlainTriIn in = {cb, fr, NULL, st, 9, 0};
+    rd_plain_tri(&in, 2u, &v[0], &v[1], &v[2], t);
+}
+
+static void t9(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    cb.tri[2] = ~0u; /* no slot C */
+    qw(cb.hi, 4094, 4094, 0, 16777214);
+    IcoFrameCB fr;
+    frameCb(&fr);
+    fr.z[0] = 1.0f / 4294967296.0f; /* D24S8's 2^-32 */
+    /* the positions: vu_ndc(px) = ((px - 2048) + 0.5) * (2 / 1024, -2 / 512);
+       the picture GS 1792 .. 2304 by 1824 .. 2272: x -0.4990234375 ..
+       0.5009765625, y 0.873046875 .. -0.876953125; the frame 1728 .. 2368
+       across: -0.6240234375 .. 0.6259765625 (wider: 1728 < 1792) */
+    float e[4];
+    rd_plain_picture_ndc(&fr, e);
+    CHECK(e[0] == -0.4990234375f && e[1] == 0.5009765625f && e[2] == 0.873046875f &&
+              e[3] == -0.876953125f,
+          "t9 picture: %g %g %g %g", e[0], e[1], e[2], e[3]);
+    rd_plain_frame_ndc(&fr, e);
+    CHECK(e[0] == -0.6240234375f && e[1] == 0.6259765625f && rd_plain_frame_wider(&fr) == 1u,
+          "t9 frame: %g %g, wider %u", e[0], e[1], rd_plain_frame_wider(&fr));
+    CHECK(rd_plain_gs_depth(0x80000000u, fr.z[0]) == 0.5f &&
+              rd_plain_gs_depth(0xFFFF0000u, 1.0f / 8589934592.0f) == 0.99609375f &&
+              rd_plain_gs_depth(0x01000000u, 1.0f / 16777216.0f) == 16777215.0f / 16777216.0f,
+          "t9 gs_depth");
+    RdPlainVtx v[3];
+    RdPlainTri t;
+    /* 1. a drop: (0, 0, 1), (10, 0, 1), (200, 10, 1) at GS (2048, 2048),
+       (2208, 2048), (5248, 2208): the last outside (X past 4094), every GS
+       position; clip x 0.0009765625, 0.3134765625, 6.2509765625, y within
+       the rows: it reaches into the picture, no card test (not
+       VU_F_EXTENDED): VU_RULE_DROP.  Facing: rows (x - 2048 w, y - 2048 w,
+       w) = (0, 0, 1), (160, 0, 1), (3200, 160, 1): m0 -160, m1 -3040, m2
+       25600, det 25600 > 0: back facing, the drop kept (no flag) */
+    t9Vertex(0, 0, 0, 1);
+    t9Vertex(1, 10, 0, 1);
+    t9Vertex(2, 200, 10, 1);
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(v[2].inside == 0u && v[0].inside == 1u && !t.ticks, "t9 drop: the region test");
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u), "t9 drop: flags 0x%X", t.a[0]);
+    /* the FLIP mark: front: the side band (the frame is wider) */
+    cb.mark[1] = ICO_VU_MARK_FLIP;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u | RD_PLAIN_TF_BESIDE), "t9 side band: flags 0x%X",
+          t.a[0]);
+    /* not under VU_F_NO_BESIDE */
+    cb.draw[2] |= ICO_VU_NO_BESIDE;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u), "t9 no side bands: flags 0x%X", t.a[0]);
+    /* the camera rule: front drawn (CAMERA); back facing kept, unless the
+       draw is two-sided */
+    cb.draw[2] = ICO_VU_CAMERA;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u | RD_PLAIN_TF_CAMERA), "t9 camera: flags 0x%X", t.a[0]);
+    cb.mark[1] = 0;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u), "t9 camera, back facing: flags 0x%X", t.a[0]);
+    cb.draw[2] = ICO_VU_CAMERA | ICO_VU_TWO_SIDED;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 2u | RD_PLAIN_TF_CAMERA), "t9 two-sided: flags 0x%X",
+          t.a[0]);
+    /* 2. the card test: VU_F_EXTENDED without the camera rule, a strip
+       covered (vu_strip.y), every w > 0: VU_RULE_STRIP */
+    cb.draw[2] = ICO_VU_EXTENDED;
+    cb.strip[1] = 1u;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 3u), "t9 card test: flags 0x%X", t.a[0]);
+    cb.draw[2] = 0;
+    cb.strip[1] = 0;
+    /* 3. a clip: (200, 0, 1), (210, 0, 1), (200, 10, 1) at GS X 5248, 5408,
+       5248: clip x from 6.25: wholly beside the picture: VU_RULE_CLIP */
+    t9Vertex(0, 200, 0, 1);
+    t9Vertex(1, 210, 0, 1);
+    t9Vertex(2, 200, 10, 1);
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.a[0] == (RD_PLAIN_TF_GSPOS | 1u), "t9 clip: flags 0x%X", t.a[0]);
+    /* 4. a corner behind the eye: (0, 0, -1): h (-2048, -2048, -6291456,
+       -1), no GS position, the homogeneous form x ((0) * 1 + 0.5 * -1) *
+       2/1024 = -0.0009765625, y 0.001953125, z 16 * -6291456 * 2^-32 =
+       -0.0234375, w -1; (10, 0, 1), (0, 10, 1) at GS (2208, 2048), (2048,
+       2208).  The z >= 0 cut: A to B crosses at t = 1 (B), C to A at t = 0
+       (C): B, B, C, C, all inside z <= w and the rows, x 0.0009765625 ..
+       0.3134765625: in the picture: VU_RULE_DROP.  Facing: (0, 0, -1),
+       (160, 0, 1), (0, 160, 1): m0 -160, m1 160, m2 25600, det -25600:
+       front: the side band.  No GS position at the first corner: the anchor
+       is the nearer of the others to the centre (160 and 160: corner 1) */
+    t9Vertex(0, 0, 0, -1);
+    t9Vertex(1, 10, 0, 1);
+    t9Vertex(2, 0, 10, 1);
+    t9Tri(&cb, &fr, v, &t);
+    float h[4];
+    rd_plain_cut_position(&fr, &v[0], h);
+    CHECK(v[0].gsOk == 0u && h[0] == -0.0009765625f && h[1] == 0.001953125f &&
+              h[2] == -0.0234375f && h[3] == -1.0f,
+          "t9 behind the eye: the homogeneous form %g %g %g %g", h[0], h[1], h[2], h[3]);
+    {
+        float pa[4], pb[4], pc[4];
+        rd_plain_cut_position(&fr, &v[0], pa);
+        rd_plain_cut_position(&fr, &v[1], pb);
+        rd_plain_cut_position(&fr, &v[2], pc);
+        RdPlainCutZ z;
+        rd_plain_cut_z(pa, pb, pc, &z);
+        CHECK(z.n == 4u && z.x[0] == 0.3134765625f && z.y[0] == -0.001953125f && z.w[0] == 1.0f &&
+                  z.x[3] == 0.0009765625f && z.y[3] == -0.626953125f,
+              "t9 the z cut: %u corners, the first (%g, %g, %g)", z.n, z.x[0], z.y[0], z.w[0]);
+        rd_plain_picture_ndc(&fr, e);
+        CHECK(rd_plain_cut_rows(&z, e), "t9 the rows: not reaching the picture");
+        const float below[4] = {-1.0f, 1.0f, -0.7f, -0.9f}; /* rows under every corner */
+        CHECK(!rd_plain_cut_rows(&z, below), "t9 the rows: reaching rows below the corners");
+    }
+    CHECK(t.a[0] == (2u | RD_PLAIN_TF_BESIDE | (1u << RD_PLAIN_TF_ANCHOR_SHIFT)),
+          "t9 behind the eye: flags 0x%X", t.a[0]);
+    /* 5. the tick cameras: triangle 1 (back facing: dropped at the draw's
+       camera); tick 0's camera the draw's (the identity: dropped there, 0),
+       tick 1's moved 1500 GS pixels left (h.x - 1500 w: GS X 548, 708,
+       3748, all inside; drawn exactly and reaching the frame: 2) */
+    t9Vertex(0, 0, 0, 1);
+    t9Vertex(1, 10, 0, 1);
+    t9Vertex(2, 200, 10, 1);
+    memset(cb.ticks, 0, sizeof(cb.ticks));
+    for (uint32_t k = 0; k < 2; k++) {
+        for (uint32_t i = 0; i < 4; i++) {
+            cb.ticks[4u * k + i][i] = 1.0f;
+        }
+    }
+    cb.ticks[7][0] = -1500.0f;
+    cb.draw[2] = ICO_VU_TICKS;
+    cb.tri[2] = 0u;
+    t9Tri(&cb, &fr, v, &t);
+    CHECK(t.ticks && t.c[0] == 0u && t.c[1] == 2u && t.a[0] == (RD_PLAIN_TF_GSPOS | 2u),
+          "t9 ticks: lanes %u %u, flags 0x%X", t.c[0], t.c[1], t.a[0]);
+    RdPlainVtx tk;
+    rd_plain_tick_vertex(&cb, &v[2], 1u, &tk);
+    CHECK(tk.h[0] == 3748.0f && tk.p[0] == 3748.0f && tk.inside == 1u && tk.gx == 3748 * 16,
+          "t9 tick 1's vertex: h.x %g inside %u", tk.h[0], tk.inside);
+    /* the verdict: the tick's rescue (slot C 2: clipped, its GS positions
+       exact); without VU_F_TICKS the drop culls */
+    uint32_t ex, bes, cul;
+    uint32_t at = rd_plain_verdict(&cb, t.a[0], t.c, ICO_VU_TICKS, &ex, &bes, &cul);
+    CHECK(at == 2u && ex == 1u && bes == 0u && cul == 0u, "t9 verdict, the tick's rescue: %u", at);
+    at = rd_plain_verdict(&cb, t.a[0], t.c, 0u, &ex, &bes, &cul);
+    CHECK(at == 0u && cul == 1u, "t9 verdict, a drop: %u", at);
+    const uint32_t s1[2] = {1u, 0u};
+    at = rd_plain_verdict(&cb, t.a[0] | RD_PLAIN_TF_CARD, s1, ICO_VU_TICKS, &ex, &bes, &cul);
+    CHECK(at == 0u && cul == 1u, "t9 verdict, a tick's card test on a card: %u", at);
+    at = rd_plain_verdict(&cb, t.a[0], s1, ICO_VU_TICKS, &ex, &bes, &cul);
+    CHECK(at == 2u && cul == 0u, "t9 verdict, a tick's card test on no card: %u", at);
+    const uint32_t s0[2] = {0u, 0u};
+    at = rd_plain_verdict(&cb, t.a[0] | RD_PLAIN_TF_BESIDE, s0, 0u, &ex, &bes, &cul);
+    CHECK(at == 2u && bes == 1u, "t9 verdict, the side band: %u beside %u", at, bes);
+    at = rd_plain_verdict(&cb, t.a[0] | RD_PLAIN_TF_BESIDE, s0, ICO_VU_NO_BESIDE, &ex, &bes, &cul);
+    CHECK(at == 0u && bes == 0u, "t9 verdict, the side band refused: %u", at);
+    at = rd_plain_verdict(&cb, t.a[0] | RD_PLAIN_TF_CAMERA, s0, 0u, &ex, &bes, &cul);
+    CHECK(at == 2u && bes == 0u, "t9 verdict, the camera rule: %u", at);
+    at = rd_plain_verdict(&cb, RD_PLAIN_TF_GSPOS | RD_PLAIN_TF_HIDDEN, s0, 0u, &ex, &bes, &cul);
+    CHECK(at == 0u && cul == 1u, "t9 verdict, hidden: %u", at);
+    cb.batch[2] = 1u;
+    at = rd_plain_verdict(&cb, RD_PLAIN_TF_GSPOS | RD_PLAIN_TF_PAST, s0, 0u, &ex, &bes, &cul);
+    CHECK(at == 1u && ex == 1u && cul == 1u, "t9 verdict, past the chain plane: %u", at);
+    cb.batch[2] = 0u;
+    /* slot C in the compare: a lane apart is past the bound */
+    RdPlainTriDiff d;
+    memset(&d, 0, sizeof(d));
+    const uint32_t gc[2] = {0u, 1u};
+    CHECK(rd_plain_tri_compare(&t, t.a, t.b, t.c, "same", &d) == RD_PLAIN_SAME &&
+              rd_plain_tri_compare(&t, t.a, t.b, gc, "lane", &d) == RD_PLAIN_PAST &&
+              d.ticked == 2u && d.field[RD_PLAIN_T_C] == 1u && d.words == 52u,
+          "t9 slot C compare: %llu with slot C, %llu lanes apart", (unsigned long long)d.ticked,
+          (unsigned long long)d.field[RD_PLAIN_T_C]);
+    CHECK(strstr(d.first, "slot C word 1 (slot C)") != NULL, "t9 first: %s", d.first);
 }
 
 int main(void)
@@ -669,6 +872,7 @@ int main(void)
     t6();
     t7();
     t8();
+    t9();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

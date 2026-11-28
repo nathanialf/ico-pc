@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "rd_plain_rule.h" /* the region rule's cut path, slot C */
 #include "rd_plain_tri.h"
 #include "rd_vu_zero.h" /* rd_vu_zero_test: vu_tri_zero, statement for statement */
 
@@ -265,16 +266,32 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
     }
     uint32_t r = RD_PLAIN_RULE_EXACT;
     if (mode == ICO_VU_CLIP_REGION) {
+        /* vu_region_rule up to its tick tail, and vu_rule_card's condition */
         if ((a->inside & b->inside & c->inside) == 0u) {
             if ((cb->draw[2] & ICO_VU_BEHIND_EYE) != 0u) {
                 r = RD_PLAIN_RULE_CLIP;
             } else {
-                out->undecided = true; /* vu_region_rule_cut: the GPU's (rd_plain_tri.h) */
+                float pic[4], pa[4], pb[4], pc[4];
+                rd_plain_picture_ndc(fr, pic);
+                rd_plain_cut_position(fr, a, pa);
+                rd_plain_cut_position(fr, b, pb);
+                rd_plain_cut_position(fr, c, pc);
+                RdPlainCutZ z;
+                rd_plain_cut_z(pa, pb, pc, &z);
+                r = rd_plain_region_rule_cut(cb, a, b, c, &z, pic);
+                out->cut = true;
             }
         }
-        f |= out->undecided ? 0u : r;
+        f |= r;
         if ((marks & ICO_VU_MARK_JOINED) == 0u && rd_plain_strip_card(in, kick)) {
             f |= RD_PLAIN_TF_CARD;
+        }
+        /* vu_rule_beside's conditions where the camera's own verdict is a
+           drop: vu_drop_fate */
+        if (r == RD_PLAIN_RULE_IS_DROP) {
+            const uint32_t fate =
+                rd_plain_drop_fate(cb, fr, rd_plain_front_facing(cb, a, b, c, marks));
+            f |= fate == 2u ? RD_PLAIN_TF_CAMERA : (fate == 1u ? RD_PLAIN_TF_BESIDE : 0u);
         }
     } else if (mode == ICO_VU_CLIP_NONE) {
         const uint32_t wrap = range16(a) & range16(b) & range16(c);
@@ -304,7 +321,7 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
         /* the zero-area builds (vu_tri.hlsl ICO_VU_ZERO) */
         const uint32_t at1 = mode == ICO_VU_CLIP_NONE ? ((f & RD_PLAIN_TF_WRAP) != 0u ? 1u : 0u)
                              : mode == ICO_VU_CLIP_REGION
-                                 ? (!out->undecided && r == RD_PLAIN_RULE_EXACT ? 1u : 0u)
+                                 ? ((f & RD_PLAIN_TF_RULE_MASK) == RD_PLAIN_RULE_EXACT ? 1u : 0u)
                                  : (((f >> RD_PLAIN_TF_AT_SHIFT) & 3u) == 1u ? 1u : 0u);
         const uint32_t zw = gsPos & at1 & (fr->vp[0] != 0.0f ? 1u : 0u) &
                             (fr->z[3] == 0.0f ? 1u : 0u) & (fr->jitter[0] == 0.0f ? 1u : 0u) &
@@ -336,6 +353,12 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
         f |= later != 0u ? RD_PLAIN_TF_LATER : 0u;
     }
     out->a[0] = f;
+    /* slot C (vu_tri_tick_pre_vs, ticks 0 and 1) */
+    out->ticks = cb->tri[2] != 0xFFFFFFFFu;
+    if (out->ticks) {
+        out->c[0] = rd_plain_tick_lane(cb, fr, a, b, c, 0u);
+        out->c[1] = rd_plain_tick_lane(cb, fr, a, b, c, 1u);
+    }
     out->a[1] = packRgba(p.a0);
     out->a[2] = fBits(p.r[0]);
     out->a[3] = fBits(p.r[1]);
@@ -352,13 +375,16 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
 
 const char *rd_plain_tri_field_name(int field)
 {
-    static const char *const n[RD_PLAIN_T_FIELDS] = {"flags", "anchor RGBA", "r",  "x1",
-                                                     "y1",    "a1",          "x0", "y0"};
+    static const char *const n[RD_PLAIN_T_FIELDS] = {"flags", "anchor RGBA", "r",  "x1",    "y1",
+                                                     "a1",    "x0",          "y0", "slot C"};
     return field >= 0 && field < RD_PLAIN_T_FIELDS ? n[field] : "?";
 }
 
 static int fieldOf(int slot, uint32_t w)
 {
+    if (slot == 2) {
+        return RD_PLAIN_T_C;
+    }
     if (slot == 0) {
         return w == 0u   ? RD_PLAIN_T_FLAGS
                : w == 1u ? RD_PLAIN_T_RGBA
@@ -391,19 +417,18 @@ static bool nearTri(uint32_t a, uint32_t b)
 }
 
 int rd_plain_tri_compare(const RdPlainTri *cpu, const uint32_t gpuA[RD_PLAIN_REC_WORDS],
-                         const uint32_t gpuB[RD_PLAIN_REC_WORDS], const char *what,
-                         RdPlainTriDiff *d)
+                         const uint32_t gpuB[RD_PLAIN_REC_WORDS], const uint32_t gpuC[2],
+                         const char *what, RdPlainTriDiff *d)
 {
     uint32_t nDiff = 0, firstSlot = 0, firstWord = 0, firstCpu = 0, firstGpu = 0;
     bool past = false;
-    for (int slot = 0; slot < 2; slot++) {
-        const uint32_t *c = slot == 0 ? cpu->a : cpu->b;
-        const uint32_t *g = slot == 0 ? gpuA : gpuB;
-        for (uint32_t i = 0; i < RD_PLAIN_REC_WORDS; i++) {
-            uint32_t cw = c[i], gw = g[i];
-            if (slot == 0 && i == 0u && cpu->undecided) {
-                gw &= ~RD_PLAIN_TF_UNDECIDED_MASK;
-            }
+    const bool withC = cpu->ticks && gpuC != NULL;
+    for (int slot = 0; slot < (withC ? 3 : 2); slot++) {
+        const uint32_t *c = slot == 0 ? cpu->a : slot == 1 ? cpu->b : cpu->c;
+        const uint32_t *g = slot == 0 ? gpuA : slot == 1 ? gpuB : gpuC;
+        const uint32_t words = slot == 2 ? 2u : RD_PLAIN_REC_WORDS;
+        for (uint32_t i = 0; i < words; i++) {
+            const uint32_t cw = c[i], gw = g[i];
             if (cw == gw) {
                 continue;
             }
@@ -417,7 +442,7 @@ int rd_plain_tri_compare(const RdPlainTri *cpu, const uint32_t gpuA[RD_PLAIN_REC
             if (d != NULL) {
                 d->field[f]++;
             }
-            if (f == RD_PLAIN_T_FLAGS) {
+            if (f == RD_PLAIN_T_FLAGS || f == RD_PLAIN_T_C) {
                 past = true;
             } else if (f == RD_PLAIN_T_RGBA) {
                 for (int k = 0; k < 4; k++) {
@@ -434,15 +459,16 @@ int rd_plain_tri_compare(const RdPlainTri *cpu, const uint32_t gpuA[RD_PLAIN_REC
         return verdict;
     }
     d->triangles++;
-    d->words += 2u * RD_PLAIN_REC_WORDS;
+    d->words += 2u * RD_PLAIN_REC_WORDS + (withC ? 2u : 0u);
     d->differ += nDiff;
-    d->undecided += cpu->undecided;
+    d->ticked += withC;
+    d->cut += cpu->cut;
     d->within += verdict == RD_PLAIN_WITHIN;
     d->past += verdict == RD_PLAIN_PAST;
     if (nDiff != 0u && d->first[0] == '\0') {
         snprintf(d->first, sizeof(d->first),
                  "%s: %u words differ, the first slot %c word %u (%s): CPU 0x%08X, GPU 0x%08X",
-                 what != NULL ? what : "a triangle", nDiff, firstSlot ? 'B' : 'A', firstWord,
+                 what != NULL ? what : "a triangle", nDiff, "ABC"[firstSlot], firstWord,
                  rd_plain_tri_field_name(fieldOf((int)firstSlot, firstWord)), firstCpu, firstGpu);
     }
     return verdict;
