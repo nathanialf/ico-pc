@@ -198,7 +198,7 @@ void rd__plain_ab_copy(RhiCommandList cl, uint32_t slot, RhiBuffer rec, uint64_t
         rd_plain_prelit_vertex(cb, e->stream, e->streamQw, cb->rec[2] + id, clip, &s_ab.vtx[id]);
         rd_plain_record_words(&s_ab.vtx[id], s->cpu[s->nCpu + id]);
     }
-    const RdPlainTriIn in = {cb, e->fr, e->bones, e->stream, e->streamQw, e->zeroWord};
+    const RdPlainTriIn in = {cb, e->fr, e->bones, e->stream, e->streamQw, e->zeroWord, NULL, 0, 0};
     for (uint32_t j = 0; j < kicks; j++) {
         rd_plain_tri(&in, cb->rec[2] + 2u + j, &s_ab.vtx[j], &s_ab.vtx[j + 1u], &s_ab.vtx[j + 2u],
                      &s->tri[s->nTri + j]);

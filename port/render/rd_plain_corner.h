@@ -66,6 +66,36 @@ float rd_plain_later_bias(const RdPlainVtx *a, const RdPlainVtx *b, const RdPlai
 void rd_plain_corner(const RdPlainTriIn *in, uint32_t kick, uint32_t corner, const RdPlainVtx v[3],
                      const RdPlainTri *t, uint32_t drawZ, bool merge, RdPlainOut *o);
 
+/* The plain draw's ring forms of a corner (plain_corner.hlsl): the form a
+   corner takes, RD_PLAIN_REC_NONE where none fits */
+enum {
+    RD_PLAIN_REC_NONE = 0,
+    RD_PLAIN_REC_DENSE = 1,  /* its vertex's dense GS record */
+    RD_PLAIN_REC_GS = 2,     /* a GS record of its own (the wrap, the side band, a plane x) */
+    RD_PLAIN_REC_CLIP = 3,   /* raw: the homogeneous position the GPU clips */
+    RD_PLAIN_REC_CULLED = 4, /* raw: vu_out_init */
+    RD_PLAIN_REC_LATER = 5   /* raw: the later bias in pos.z */
+};
+
+/* vertex v's dense GS record (absolute vertex `vertex` for the chain
+   plane's distance, chainPlane whether the draw has one): GS X, Y, Z, flags
+   (bit 2 the distance qword), STQ, the colour's bytes, the distance; its
+   qwords (2 or 3) */
+uint32_t rd_plain_dense_record(const RdPlainTriIn *in, const RdPlainVtx *v, uint32_t vertex,
+                               bool chainPlane, uint32_t w[12]);
+/* corner `corner` of the triangle of kick (vertices v[0..2], words t, its
+   verdict ver: at | exact << 2 | beside << 3 | culled << 4 under drawZ) as
+   a record: its words in w (a GS record's flags without the anchor bits),
+   *qw its qwords, the form; every lane but the flat planes the same as
+   rd_plain_corner's (rd_plain_record_decode reads them back) */
+int rd_plain_corner_record(const RdPlainTriIn *in, uint32_t kick, uint32_t corner,
+                           const RdPlainVtx v[3], const RdPlainTri *t, uint32_t ver, uint32_t drawZ,
+                           bool merge, uint32_t w[12], uint32_t *qw);
+/* a record's lanes as plain_corner_vs reads them (form 0 a GS record, 1 a
+   raw one), the flat planes left at vu_out_init's */
+void rd_plain_record_decode(const IcoFrameCB *fr, const uint32_t w[12], uint32_t form,
+                            RdPlainOut *o);
+
 #ifdef __cplusplus
 }
 #endif

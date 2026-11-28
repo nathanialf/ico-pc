@@ -84,16 +84,30 @@ int rd_plain_workers_for(int cpus, const char *word);
    entry: the VuCB as its pre-pass draws have it, draw[0] 0 and the stream
    from its first qword with its mark bytes after it), its vertices
    [first, first + count) */
+/* a draw of a command the workers build ahead: its range of the command's
+   list and its flags (vu_draw.z as drawn) */
+typedef struct RdPlainVarSpec {
+    uint32_t first, count, drawZ;
+} RdPlainVarSpec;
+
+#define RD_PLAIN_VARS_MAX 32u
+
 typedef struct RdPlainCmd {
     const void *key; /* the replay's entry (its pointer: one evaluation a replay) */
     const struct IcoVuCB *cb;
     const struct IcoFrameCB *fr;
     const uint32_t (*bones)[4];
-    const uint32_t (*stream)[4];
+    const uint32_t (*stream)[4]; /* the mesh's own stream (not copied: fixed in a replay) */
     uint32_t streamQw;
+    const uint8_t *marks; /* its mark bytes (rd_plain_tri.h RdPlainTriIn) */
+    uint32_t markBytes, markQw;
     uint32_t zeroWord;
     uint32_t first, count;
     const char *mesh;
+    const uint32_t *values;     /* the mesh's index list (ICO_VU_INDEX values) */
+    bool merge;                 /* the main shader's pipelines are the merge builds */
+    const RdPlainVarSpec *vars; /* its draws, built by the workers */
+    uint32_t nVar;
 } RdPlainCmd;
 
 /* the replay's commands: begun after the pre-pass (the last replay's run
@@ -102,6 +116,12 @@ typedef struct RdPlainCmd {
 void rd__plain_replay_begin(void);
 bool rd__plain_cmd_add(const RdPlainCmd *c);
 void rd__plain_eval_start(void);
+
+/* the draw the workers built of the command key: its range [first, first +
+   count) of the command's list under drawZ; the list at *ibOff, *outCount
+   values; false when none matches (the caller builds it) */
+bool rd__plain_draw_find(const void *key, uint32_t first, uint32_t count, uint32_t drawZ,
+                         uint64_t *ibOff, uint32_t *outCount);
 
 /* whether the command is evaluated for this replay (the workers joined
    first: the draw needs its words); else false, and the caller builds its

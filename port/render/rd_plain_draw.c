@@ -10,31 +10,67 @@
 #include "rd_plain_corner.h"
 #include "rd_plain_draw.h"
 #include "rd_plain_eval.h"
-#include "rd_plain_rule.h" /* rd_plain_verdict */
+#include "rd_plain_rule.h" /* rd_plain_verdict, the positions */
 #include "rd_plain_tri.h"
+
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
 
 /* rd_replay_vu.c: a ring range's first qword in t5 */
 bool rd__vu_ring_index(uint64_t off, uint64_t size, uint32_t *out);
 
-/* One command of a replay: its inputs copied, its vertices' and triangles'
-   words (rd_plain_eval.h, rd_plain_tri.h) once evaluated */
+/* ------------------------------------------------------------- the state */
+
+/* a draw the workers build: its range of the command's list, its flags, the
+   ring it is written to (reserved on the render thread) and what came of
+   it */
+typedef struct PlainVar {
+    uint32_t first, count, drawZ;
+    uint64_t bOff, lOff; /* the block (dense, other records, triangle qwords), the list */
+    uint32_t q0, blockQw, lo, hi;
+    uint32_t n; /* the list's values */
+    bool ok;
+    /* its counts */
+    uint32_t trisIn, written, shared, slots, rec[5];
+    uint64_t bytes, unshared;
+    char why[64];
+} PlainVar;
+
+/* One command of a replay: its inputs (the mesh's own stream and marks, by
+   pointer: they do not change within a replay), its vertices' and
+   triangles' words once evaluated, its draws */
 typedef struct PlainCmd {
     const void *key;
     IcoVuCB cb;
     IcoFrameCB fr;
     uint32_t bones[240][4];
     bool hasBones;
-    uint32_t (*stream)[4];
-    uint64_t streamCap;
+    const uint32_t (*stream)[4];
     uint32_t streamQw;
+    const uint8_t *marks;
+    uint32_t markBytes, markQw;
     uint32_t zeroWord, first, count;
+    const uint32_t *values;
+    bool merge;
     char mesh[24];
     RdPlainVtx *vtx;
     RdPlainTri *tri;
     uint32_t vtxCap, triCap;
+    PlainVar var[RD_PLAIN_VARS_MAX];
+    uint32_t nVar;
     double ms; /* its evaluation's time */
     bool ok;
 } PlainCmd;
+
+/* a builder's tables, one a worker and one the render thread's (stamped a
+   draw): a shared corner's value by its vertex, position code and side
+   band, a triangle's verdict, a vertex's dense record written */
+typedef struct Scratch {
+    uint32_t *at, *stamp, atCap;
+    uint32_t *ver, *verStamp, *dStamp, verCap;
+    uint32_t now;
+} Scratch;
 
 /* The workers: count threads that take the replay's commands one at a time
    (next) from the moment rd__plain_eval_start hands them out (gen) until
@@ -60,40 +96,23 @@ static struct {
     /* the replay's commands */
     PlainCmd *cmds;
     uint32_t nCmd, capCmd, cmdReplay;
-    bool running;   /* handed to the workers, not yet joined */
-    double startMs; /* when */
-    PlainCmd *cur;  /* the command the draws are of */
-    /* the current command's view (borrowed from cur) */
-    const void *key;
-    uint32_t replay;
-    bool ok;
-    IcoVuCB cb;
-    IcoFrameCB fr;
-    uint32_t (*stream)[4];
-    uint32_t streamQw;
-    uint32_t first, count;
-    char mesh[24];
-    RdPlainVtx *vtx;
-    RdPlainTri *tri;
-    /* for the draw being built (stamped): a shared corner's index value by
-       its vertex, position code and side band (8 a vertex), a triangle's
-       verdict by its kick */
-    uint32_t *at, *stamp, stampNow, atCap;
-    uint32_t *ver, *verStamp, verCap;
-    uint32_t *dStamp; /* a vertex's dense record written this draw */
+    uint8_t *ring; /* the slot's mapped ring while they are built */
+    bool running;  /* handed to the workers, not yet joined */
+    double startMs;
+    PlainCmd *cur; /* the command the render thread's own builds are of */
+    Scratch scratch[RD_PLAIN_WORKERS_MAX + 1];
     /* counts over the process */
     uint64_t draws, replays, trisIn, trisOut, values, corners, shared, slots, bytes, bytesUnshared,
-        fallbacks, counted, countedValues;
+        fallbacks, counted, countedValues, renderBuilt;
+    uint64_t rec[5];
     /* the evaluation: vertices, the workers' wall and CPU ms, the render
-       thread's own ms in the plain path (of it waiting for the workers),
-       the replays it ran in */
+       thread's own ms in the plain path (of it waiting for the workers) */
     uint64_t evalVertices, evalReplays;
     double wallMs, cpuMs, renderMs, waitMs;
-    /* the records by form and cause (dense, a GS record of its own, raw: the
-       position the GPU clips, a culled corner, the later bias) */
-    uint64_t recDense, recGs, recClip, recCulled, recLater;
     uint32_t lastReplay;
     uint32_t taken; /* draws asked to take (ICO_RD_PLAIN_DRAW_MAX) */
+    char lastMesh[24];
+    uint32_t lastFirst, lastCount;
     char why[96];
 } s_pd = {.mode = -1, .workers = -1};
 
@@ -158,9 +177,280 @@ static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
     return true;
 }
 
+/* the scratch tables for a command of count vertices, a new stamp */
+static bool scratchFor(Scratch *sc, uint32_t count)
+{
+    const uint32_t atOld = sc->atCap, verOld = sc->verCap;
+    if (!grow((void **)&sc->at, &sc->atCap, 8u * count, sizeof(*sc->at)) ||
+        !grow((void **)&sc->ver, &sc->verCap, count, sizeof(*sc->ver))) {
+        return false;
+    }
+    bool clear = false;
+    if (sc->atCap != atOld || sc->stamp == NULL) {
+        void *st = realloc(sc->stamp, (size_t)sc->atCap * sizeof(*sc->stamp));
+        if (st == NULL) {
+            return false;
+        }
+        sc->stamp = st;
+        clear = true;
+    }
+    if (sc->verCap != verOld || sc->verStamp == NULL || sc->dStamp == NULL) {
+        void *a = realloc(sc->verStamp, (size_t)sc->verCap * sizeof(*sc->verStamp));
+        if (a == NULL) {
+            return false;
+        }
+        sc->verStamp = a;
+        void *b = realloc(sc->dStamp, (size_t)sc->verCap * sizeof(*sc->dStamp));
+        if (b == NULL) {
+            return false;
+        }
+        sc->dStamp = b;
+        clear = true;
+    }
+    if (++sc->now == 0u || clear) {
+        memset(sc->stamp, 0, (size_t)sc->atCap * sizeof(*sc->stamp));
+        memset(sc->verStamp, 0, (size_t)sc->verCap * sizeof(*sc->verStamp));
+        memset(sc->dStamp, 0, (size_t)sc->verCap * sizeof(*sc->dStamp));
+        sc->now = 1u;
+    }
+    return true;
+}
+
+static void scratchFree(Scratch *sc)
+{
+    free(sc->at);
+    free(sc->stamp);
+    free(sc->ver);
+    free(sc->verStamp);
+    free(sc->dStamp);
+    memset(sc, 0, sizeof(*sc));
+}
+
+static RdPlainTriIn triIn(const PlainCmd *c)
+{
+    const RdPlainTriIn in = {
+        &c->cb,    &c->fr,       c->hasBones ? (const uint32_t (*)[4])c->bones : NULL,
+        c->stream, c->streamQw,  c->zeroWord,
+        c->marks,  c->markBytes, c->markQw};
+    return in;
+}
+
+static uint32_t maxIndexValue(void)
+{
+    const uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
+    return m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu);
+}
+
+/* the verdict of command c's triangle j under drawZ (stamped a draw): at |
+   exact << 2 | beside << 3 | culled << 4 */
+static uint32_t verdictOf(const PlainCmd *c, Scratch *sc, uint32_t j, uint32_t drawZ)
+{
+    if (sc->verStamp[j] == sc->now) {
+        return sc->ver[j];
+    }
+    uint32_t exact = 0, beside = 0, culled = 0;
+    const uint32_t at =
+        rd_plain_verdict(&c->cb, c->tri[j].a[0], c->tri[j].c, drawZ, &exact, &beside, &culled);
+    const uint32_t v = at | (exact << 2) | (beside << 3) | (culled << 4);
+    sc->ver[j] = v;
+    sc->verStamp[j] = sc->now;
+    return v;
+}
+
+/* the reserve a draw of count values over vertices lo .. hi needs: the block
+   (dense records, three qwords at most a value, a qword a triangle) */
+static uint32_t blockQwFor(uint32_t count, uint32_t lo, uint32_t hi, uint32_t stride)
+{
+    return (hi - lo + 1u) * stride + 3u * count + count / 3u;
+}
+
+/* the vertex range of a draw's values (each kick's three vertices) */
+static bool rangeOf(const PlainCmd *c, const uint32_t *values, uint32_t count, uint32_t *lo,
+                    uint32_t *hi)
+{
+    const uint32_t kicks = c->count - 2u;
+    uint32_t a = UINT32_MAX, b = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t kick = values[i] >> 2, corner = values[i] & 3u;
+        if (corner > 2u || kick < c->first + 2u || kick - c->first - 2u >= kicks) {
+            return false;
+        }
+        const uint32_t j = kick - c->first - 2u;
+        a = j < a ? j : a;
+        b = j + 2u > b ? j + 2u : b;
+    }
+    *lo = a;
+    *hi = b;
+    return count != 0u && b - a + 1u <= count + 2u;
+}
+
+/* The draw's records and list into the ring (its reserve: block at bOff,
+   t5 qword q0, blockQw qwords; the list at lOff, count values at most) from
+   command c's words: v's n, ok and counts */
+static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v)
+{
+    v->ok = false;
+    const uint32_t *values = c->values + v->first;
+    const uint32_t count = v->count;
+    const uint32_t drawZ = v->drawZ;
+    if (!scratchFor(sc, c->count)) {
+        snprintf(v->why, sizeof(v->why), "no memory for its tables");
+        return;
+    }
+    const uint32_t rule = c->cb.rec[3];
+    const bool chainPlane = (rule & ICO_VU_TRI_CHAIN) != 0u && c->cb.batch[2] != 0u;
+    const uint32_t stride = chainPlane ? 3u : 2u;
+    const RdPlainTriIn in = triIn(c);
+    uint32_t *list = (uint32_t *)(ring + v->lOff);
+    uint8_t *block = ring + v->bOff;
+    const uint32_t denseQw = (v->hi - v->lo + 1u) * stride;
+    uint32_t sparseAt = denseQw, n = 0, kept = 0, shared = 0, written = 0, slots = 0, denseW = 0;
+    uint32_t rec[5] = {0, 0, 0, 0, 0};
+    uint64_t unshared = 0;
+    /* the verdicts first: the kept triangles */
+    for (uint32_t t = 0; t < count; t += 3u) {
+        bool culled = true;
+        for (uint32_t k = 0; k < 3u; k++) {
+            const uint32_t j = (values[t + k] >> 2) - c->first - 2u;
+            const uint32_t ver = verdictOf(c, sc, j, drawZ);
+            culled = culled && (ver & 16u) != 0u;
+            const bool planes = (values[t + k] & 3u) == 0u && (ver & 4u) != 0u &&
+                                c->fr.vp[0] != 0.0f && (ver & 16u) == 0u;
+            unshared += 4u * 16u + (planes ? 7u * 16u : 0u) + 4u;
+        }
+        kept += culled ? 0u : 1u;
+    }
+    const int mode = fegetround();
+    if (mode != FE_TONEAREST) {
+        fesetround(FE_TONEAREST);
+    }
+    bool ok = true;
+    for (uint32_t t = 0; t < count && ok; t += 3u) {
+        bool culled = true;
+        for (uint32_t k = 0; k < 3u; k++) {
+            const uint32_t j = (values[t + k] >> 2) - c->first - 2u;
+            culled = culled && (verdictOf(c, sc, j, drawZ) & 16u) != 0u;
+        }
+        /* a triangle every corner of which is VU_CULLED draws nothing (the
+           first kept where none is, so the draw stays a draw) */
+        if (culled && !(kept == 0u && t == 0u)) {
+            continue;
+        }
+        for (uint32_t k = 0; k < 3u && ok; k++) {
+            const uint32_t val = values[t + k];
+            const uint32_t kick = val >> 2, corner = val & 3u;
+            const uint32_t j = kick - c->first - 2u;
+            const uint32_t ver = verdictOf(c, sc, j, drawZ);
+            const uint32_t vid = j + corner;
+            const bool cul = (ver & 16u) != 0u;
+            const bool later = !cul && (rule & ICO_VU_TRI_CHAIN) != 0u &&
+                               (c->tri[j].a[0] & RD_PLAIN_TF_LATER) != 0u;
+            const uint32_t slot = vid * 8u + (ver & 3u) * 2u + ((ver >> 3) & 1u);
+            uint32_t value;
+            if (!later && sc->stamp[slot] == sc->now) {
+                value = sc->at[slot];
+                shared++;
+            } else {
+                uint32_t w[12], qw = 0;
+                const int form = rd_plain_corner_record(&in, kick, corner, &c->vtx[j], &c->tri[j],
+                                                        ver, drawZ, c->merge, w, &qw);
+                if (form == RD_PLAIN_REC_NONE) {
+                    ok = false;
+                    break;
+                }
+                rec[form - 1]++;
+                if (form == RD_PLAIN_REC_DENSE) {
+                    const uint32_t at = (vid - v->lo) * stride;
+                    if (sc->dStamp[vid] != sc->now) {
+                        /* its triangle's anchor in its flags (the vertex is
+                           the first corner of triangle vid alone) */
+                        const uint32_t ka =
+                            vid + 2u < c->count
+                                ? (c->tri[vid].a[0] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u
+                                : 0u;
+                        w[3] |= ka << 3;
+                        memcpy(block + (uint64_t)at * 16u, w, (size_t)stride * 16u);
+                        sc->dStamp[vid] = sc->now;
+                        written++;
+                        denseW++;
+                    }
+                    value = (v->q0 + at) * 4u;
+                } else {
+                    if (sparseAt + qw > v->blockQw - count / 3u) {
+                        ok = false;
+                        break;
+                    }
+                    memcpy(block + (uint64_t)sparseAt * 16u, w, (size_t)qw * 16u);
+                    const bool raw = form != RD_PLAIN_REC_GS;
+                    value = (v->q0 + sparseAt) * 4u + (raw ? 1u : 0u);
+                    sparseAt += qw;
+                    written++;
+                }
+                if (!later) {
+                    sc->stamp[slot] = sc->now;
+                    sc->at[slot] = value;
+                }
+            }
+            /* the provoking corner of a triangle whose planes hold: its
+               planes made by the vertex shader from its three vertices'
+               dense records */
+            const bool planes =
+                k == 0u && corner == 0u && !cul && (ver & 4u) != 0u && c->fr.vp[0] != 0.0f;
+            if (planes) {
+                uint32_t qa = 0;
+                for (uint32_t d = 0; d < 3u; d++) {
+                    const uint32_t vd = j + d;
+                    const uint32_t at = (vd - v->lo) * stride;
+                    if (sc->dStamp[vd] != sc->now) {
+                        uint32_t w[12];
+                        (void)rd_plain_dense_record(&in, &c->vtx[vd], c->first + vd, chainPlane, w);
+                        const uint32_t ka = vd + 2u < c->count
+                                                ? (c->tri[vd].a[0] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u
+                                                : 0u;
+                        w[3] |= ka << 3;
+                        memcpy(block + (uint64_t)at * 16u, w, (size_t)stride * 16u);
+                        sc->dStamp[vd] = sc->now;
+                        written++;
+                        denseW++;
+                    }
+                    if (d == 0u) {
+                        qa = v->q0 + at;
+                    }
+                }
+                if (value == qa * 4u) {
+                    value |= 2u;
+                } else {
+                    const uint32_t sAt = v->blockQw - count / 3u + slots;
+                    uint32_t sw[4] = {value, qa, 0u, 0u};
+                    memcpy(block + (uint64_t)sAt * 16u, sw, 16);
+                    value = (v->q0 + sAt) * 4u + 3u;
+                    slots++;
+                }
+            }
+            list[n++] = value;
+        }
+    }
+    if (mode != FE_TONEAREST) {
+        fesetround(mode);
+    }
+    if (!ok) {
+        snprintf(v->why, sizeof(v->why), "a corner outside the record forms or its room");
+        return;
+    }
+    v->n = n;
+    v->trisIn = count / 3u;
+    v->written = written;
+    v->shared = shared;
+    v->slots = slots;
+    memcpy(v->rec, rec, sizeof(rec));
+    v->bytes = ((uint64_t)denseW * stride + (sparseAt - denseQw) + slots) * 16u + (uint64_t)n * 4u;
+    v->unshared = unshared;
+    v->ok = true;
+}
+
 /* a command's words, in round to nearest (the shader's), the caller's mode
-   put back */
-static void evaluate(PlainCmd *c)
+   put back; then its draws */
+static void evaluate(PlainCmd *c, Scratch *sc)
 {
     const double t0 = ico_thread_now_ms();
     const int mode = fegetround();
@@ -168,27 +458,28 @@ static void evaluate(PlainCmd *c)
         fesetround(FE_TONEAREST);
     }
     const uint32_t clip = c->cb.draw[2] & ICO_VU_CLIP_MASK;
-    const uint32_t (*stream)[4] = (const uint32_t (*)[4])c->stream;
     for (uint32_t id = 0; id < c->count; id++) {
-        rd_plain_prelit_vertex(&c->cb, stream, c->streamQw, c->cb.rec[2] + id, clip, &c->vtx[id]);
+        rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip,
+                               &c->vtx[id]);
     }
-    const RdPlainTriIn in = {
-        &c->cb, &c->fr,      c->hasBones ? (const uint32_t (*)[4])c->bones : NULL,
-        stream, c->streamQw, c->zeroWord};
+    const RdPlainTriIn in = triIn(c);
     for (uint32_t j = 0; j + 2u < c->count; j++) {
-        rd_plain_tri(&in, c->cb.rec[2] + 2u + j, &c->vtx[j], &c->vtx[j + 1u], &c->vtx[j + 2u],
-                     &c->tri[j]);
+        rd_plain_tri_flags(&in, c->cb.rec[2] + 2u + j, &c->vtx[j], &c->vtx[j + 1u], &c->vtx[j + 2u],
+                           &c->tri[j]);
     }
     if (mode != FE_TONEAREST) {
         fesetround(mode);
     }
-    c->ms = ico_thread_now_ms() - t0;
     c->ok = true;
+    for (uint32_t i = 0; i < c->nVar; i++) {
+        buildInto(c, sc, s_pd.ring, &c->var[i]);
+    }
+    c->ms = ico_thread_now_ms() - t0;
 }
 
 static void workerMain(void *arg)
 {
-    (void)arg;
+    Scratch *sc = (Scratch *)arg;
     uint32_t seen = 0;
     for (;;) {
         ico_mutex_lock(s_pool.mu);
@@ -207,7 +498,7 @@ static void workerMain(void *arg)
             if (i >= n) {
                 break;
             }
-            evaluate(&s_pd.cmds[i]);
+            evaluate(&s_pd.cmds[i], sc);
         }
         ico_mutex_lock(s_pool.mu);
         if (--s_pool.left == 0u) {
@@ -232,7 +523,7 @@ static int workers(void)
     }
     int made = 0;
     for (int i = 0; i < n; i++) {
-        s_pool.thread[i] = ico_thread_create(workerMain, NULL);
+        s_pool.thread[i] = ico_thread_create(workerMain, &s_pd.scratch[i]);
         if (s_pool.thread[i] == NULL) {
             break;
         }
@@ -247,7 +538,8 @@ static int workers(void)
     return made;
 }
 
-/* the workers' run joined (the render thread waits the rest) */
+/* the workers' run joined (the render thread waits the rest), its counts
+   taken */
 static void joinAll(void)
 {
     if (!s_pd.running) {
@@ -279,14 +571,42 @@ void rd__plain_replay_begin(void)
     s_pd.nCmd = 0;
     s_pd.cmdReplay = g_rd.replayCounter;
     s_pd.cur = NULL;
-    s_pd.ok = false;
+    s_pd.ring = g_rd.ringMap[rd__ring_slot()];
+}
+
+/* a draw of the command reserved in the ring: false (nothing reserved)
+   when it cannot be */
+static bool reserve(PlainCmd *k, const RdPlainVarSpec *spec)
+{
+    if (k->nVar >= RD_PLAIN_VARS_MAX || spec->count < 3u || spec->count % 3u != 0u) {
+        return false;
+    }
+    PlainVar *v = &k->var[k->nVar];
+    memset(v, 0, sizeof(*v));
+    v->first = spec->first;
+    v->count = spec->count;
+    v->drawZ = spec->drawZ;
+    if (!rangeOf(k, k->values + spec->first, spec->count, &v->lo, &v->hi)) {
+        return false;
+    }
+    const bool chainPlane = (k->cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u && k->cb.batch[2] != 0u;
+    v->blockQw = blockQwFor(spec->count, v->lo, v->hi, chainPlane ? 3u : 2u);
+    const uint64_t bBytes = (uint64_t)v->blockQw * 16u;
+    v->bOff = rd__ring_alloc(bBytes, 16);
+    v->lOff = v->bOff == ~0ull ? ~0ull : rd__ring_alloc((uint64_t)spec->count * 4u, 16);
+    if (v->lOff == ~0ull || !rd__vu_ring_index(v->bOff, bBytes, &v->q0) ||
+        ((uint64_t)v->q0 + v->blockQw) * 4u + 3u > maxIndexValue()) {
+        return false;
+    }
+    k->nVar++;
+    return true;
 }
 
 bool rd__plain_cmd_add(const RdPlainCmd *c)
 {
     const double t0 = ico_thread_now_ms();
     if (s_pd.running || c->count < 3u || c->cb == NULL || c->fr == NULL ||
-        s_pd.cmdReplay != g_rd.replayCounter) {
+        s_pd.cmdReplay != g_rd.replayCounter || s_pd.ring == NULL) {
         return false;
     }
     if (s_pd.nCmd == s_pd.capCmd) {
@@ -300,20 +620,15 @@ bool rd__plain_cmd_add(const RdPlainCmd *c)
         s_pd.capCmd = cap;
     }
     PlainCmd *k = &s_pd.cmds[s_pd.nCmd];
-    if (c->streamQw > k->streamCap) {
-        void *g = realloc(k->stream, (size_t)c->streamQw * 16u);
-        if (g == NULL) {
-            return false;
-        }
-        k->stream = g;
-        k->streamCap = c->streamQw;
-    }
     if (!grow((void **)&k->vtx, &k->vtxCap, c->count, sizeof(*k->vtx)) ||
         !grow((void **)&k->tri, &k->triCap, c->count, sizeof(*k->tri))) {
         return false;
     }
-    memcpy(k->stream, c->stream, (size_t)c->streamQw * 16u);
+    k->stream = c->stream;
     k->streamQw = c->streamQw;
+    k->marks = c->marks;
+    k->markBytes = c->markBytes;
+    k->markQw = c->markQw;
     k->key = c->key;
     k->cb = *c->cb;
     k->fr = *c->fr;
@@ -324,9 +639,15 @@ bool rd__plain_cmd_add(const RdPlainCmd *c)
     k->zeroWord = c->zeroWord;
     k->first = c->first;
     k->count = c->count;
+    k->values = c->values;
+    k->merge = c->merge;
     snprintf(k->mesh, sizeof(k->mesh), "%s", c->mesh != NULL ? c->mesh : "?");
     k->ok = false;
     k->ms = 0.0;
+    k->nVar = 0;
+    for (uint32_t i = 0; c->values != NULL && i < c->nVar; i++) {
+        (void)reserve(k, &c->vars[i]);
+    }
     s_pd.nCmd++;
     s_pd.renderMs += ico_thread_now_ms() - t0;
     return true;
@@ -342,7 +663,7 @@ void rd__plain_eval_start(void)
     if (workers() == 0) {
         /* no worker: the render thread evaluates now */
         for (uint32_t i = 0; i < s_pd.nCmd; i++) {
-            evaluate(&s_pd.cmds[i]);
+            evaluate(&s_pd.cmds[i], &s_pd.scratch[RD_PLAIN_WORKERS_MAX]);
         }
         s_pd.renderMs += ico_thread_now_ms() - s_pd.startMs;
         joinAll();
@@ -357,83 +678,71 @@ void rd__plain_eval_start(void)
     ico_mutex_unlock(s_pool.mu);
 }
 
-/* the per-draw tables for a command of count vertices */
-static bool drawTables(uint32_t count)
+static PlainCmd *findCmd(const void *key)
 {
-    const uint32_t atOld = s_pd.atCap, verOld = s_pd.verCap;
-    if (!grow((void **)&s_pd.at, &s_pd.atCap, 8u * count, sizeof(*s_pd.at)) ||
-        !grow((void **)&s_pd.ver, &s_pd.verCap, count, sizeof(*s_pd.ver))) {
-        return false;
-    }
-    if (s_pd.atCap != atOld || s_pd.stamp == NULL) {
-        void *st = realloc(s_pd.stamp, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-        if (st == NULL) {
-            return false;
-        }
-        s_pd.stamp = st;
-        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-        s_pd.stampNow = 0;
-    }
-    if (s_pd.verCap != verOld || s_pd.verStamp == NULL || s_pd.dStamp == NULL) {
-        void *st = realloc(s_pd.verStamp, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
-        if (st == NULL) {
-            return false;
-        }
-        s_pd.verStamp = st;
-        void *ds = realloc(s_pd.dStamp, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
-        if (ds == NULL) {
-            return false;
-        }
-        s_pd.dStamp = ds;
-        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
-        memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
-        s_pd.stampNow = 0;
-    }
-    if (s_pd.stampNow == 0u) {
-        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
-        memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
-    }
-    return true;
-}
-
-/* the command k the draws are of */
-static bool selectCmd(PlainCmd *k)
-{
-    if (!k->ok || !drawTables(k->count)) {
-        return false;
-    }
-    s_pd.cur = k;
-    s_pd.key = k->key;
-    s_pd.replay = g_rd.replayCounter;
-    s_pd.cb = k->cb;
-    s_pd.fr = k->fr;
-    s_pd.stream = k->stream;
-    s_pd.streamQw = k->streamQw;
-    s_pd.first = k->first;
-    s_pd.count = k->count;
-    snprintf(s_pd.mesh, sizeof(s_pd.mesh), "%s", k->mesh);
-    s_pd.vtx = k->vtx;
-    s_pd.tri = k->tri;
-    s_pd.ok = true;
-    return true;
-}
-
-bool rd__plain_cmd_ready(const void *key)
-{
-    if (s_pd.ok && s_pd.key == key && s_pd.replay == g_rd.replayCounter) {
-        return true;
-    }
     if (s_pd.cmdReplay != g_rd.replayCounter) {
-        return false;
+        return NULL;
     }
     joinAll(); /* the draws need the words now */
     for (uint32_t i = 0; i < s_pd.nCmd; i++) {
         if (s_pd.cmds[i].key == key) {
-            return selectCmd(&s_pd.cmds[i]);
+            return &s_pd.cmds[i];
         }
     }
-    return false;
+    return NULL;
+}
+
+static void countVar(const PlainCmd *k, const PlainVar *v)
+{
+    s_pd.draws++;
+    if (s_pd.lastReplay != g_rd.replayCounter) {
+        s_pd.lastReplay = g_rd.replayCounter;
+        s_pd.replays++;
+    }
+    s_pd.trisIn += v->trisIn;
+    s_pd.trisOut += v->n / 3u;
+    s_pd.values += v->n;
+    s_pd.corners += v->written;
+    s_pd.shared += v->shared;
+    s_pd.slots += v->slots;
+    for (int i = 0; i < 5; i++) {
+        s_pd.rec[i] += v->rec[i];
+    }
+    s_pd.bytes += v->bytes;
+    s_pd.bytesUnshared += v->unshared;
+    g_rdPerf.uploadStreamBytes += v->bytes;
+    snprintf(s_pd.lastMesh, sizeof(s_pd.lastMesh), "%s", k->mesh);
+    s_pd.lastFirst = k->first;
+    s_pd.lastCount = k->count;
+}
+
+bool rd__plain_draw_find(const void *key, uint32_t first, uint32_t count, uint32_t drawZ,
+                         uint64_t *ibOff, uint32_t *outCount)
+{
+    const double t0 = ico_thread_now_ms();
+    PlainCmd *k = findCmd(key);
+    bool found = false;
+    for (uint32_t i = 0; k != NULL && k->ok && i < k->nVar && !found; i++) {
+        PlainVar *v = &k->var[i];
+        if (v->ok && v->first == first && v->count == count && v->drawZ == drawZ) {
+            *ibOff = v->lOff;
+            *outCount = v->n;
+            countVar(k, v);
+            found = true;
+        }
+    }
+    s_pd.renderMs += ico_thread_now_ms() - t0;
+    return found;
+}
+
+bool rd__plain_cmd_ready(const void *key)
+{
+    PlainCmd *k = findCmd(key);
+    if (k == NULL || !k->ok) {
+        return false;
+    }
+    s_pd.cur = k;
+    return true;
 }
 
 bool rd__plain_cmd_set(const RdPlainCmd *c)
@@ -443,16 +752,19 @@ bool rd__plain_cmd_set(const RdPlainCmd *c)
         rd__plain_replay_begin();
     }
     joinAll();
-    if (!rd__plain_cmd_add(c)) {
+    RdPlainCmd one = *c;
+    one.nVar = 0;
+    if (!rd__plain_cmd_add(&one)) {
         return false;
     }
     const double t0 = ico_thread_now_ms();
     PlainCmd *k = &s_pd.cmds[s_pd.nCmd - 1u];
-    evaluate(k);
+    evaluate(k, &s_pd.scratch[RD_PLAIN_WORKERS_MAX]);
     s_pd.renderMs += ico_thread_now_ms() - t0;
     s_pd.cpuMs += k->ms;
     s_pd.evalVertices += k->count;
-    return selectCmd(k);
+    s_pd.cur = k;
+    return true;
 }
 
 bool rd__plain_draw_take(uint32_t pass, int list)
@@ -463,8 +775,8 @@ bool rd__plain_draw_take(uint32_t pass, int list)
     }
     if (s_pd.maxSet && n + 1u == s_pd.max) {
         rd__log("plain draw: draw %u (the last ICO_RD_PLAIN_DRAW_MAX takes): replay %u, pass %u, "
-                "list %d, mesh %s, vertices %u + %u",
-                n, g_rd.replayCounter, pass, list, s_pd.mesh, s_pd.first, s_pd.count);
+                "list %d",
+                n, g_rd.replayCounter, pass, list);
     }
     return true;
 }
@@ -492,363 +804,65 @@ uint64_t rd__plain_ring_bytes(uint32_t indexCount)
     if (!rd_plain_draw_on()) {
         return 0;
     }
-    /* the room a draw takes before it knows its corners: every value its
-       own corner at its largest, and the list; a code 36 command's cut and
-       kick draws take the range twice */
-    const uint64_t one = (uint64_t)indexCount * (RD_PLAIN_CORNER_MAX_QW * 16u + 4u) + 64u;
-    return 2u * one;
+    /* a draw's reserve (blockQwFor: the dense records of at most count + 2
+       vertices at three qwords, three qwords a value, a qword a triangle;
+       the list), taken by the workers' draw and once more by one the render
+       thread builds; a code 36 command's cut and kick draws take the range
+       twice */
+    const uint64_t one = ((uint64_t)indexCount * 7u + 6u) * 16u + (uint64_t)indexCount * 4u + 64u;
+    return 4u * one;
 }
-
-static uint32_t maxIndexValue(void)
-{
-    const uint32_t m = rhi_limits()->maxDrawIndexedIndexValue;
-    return m == 0u ? 0xFFFFFFu : (m < 0xFFFFFFFEu ? m : 0xFFFFFFFEu);
-}
-
-/* the verdict of the command's triangle j under the draw's flags (stamped
-   per draw): at | exact << 2 | beside << 3 | culled << 4 */
-static uint32_t verdictOf(uint32_t j, uint32_t drawZ)
-{
-    if (s_pd.verStamp[j] == s_pd.stampNow) {
-        return s_pd.ver[j];
-    }
-    uint32_t exact = 0, beside = 0, culled = 0;
-    const uint32_t at = rd_plain_verdict(&s_pd.cb, s_pd.tri[j].a[0], s_pd.tri[j].c, drawZ, &exact,
-                                         &beside, &culled);
-    const uint32_t v = at | (exact << 2) | (beside << 3) | (culled << 4);
-    s_pd.ver[j] = v;
-    s_pd.verStamp[j] = s_pd.stampNow;
-    return v;
-}
-
-static uint32_t fBits(float f)
-{
-    uint32_t u;
-    memcpy(&u, &f, sizeof(u));
-    return u;
-}
-
-static uint32_t packBytes(const float c[4], bool *ok)
-{
-    uint32_t w = 0;
-    for (int i = 0; i < 4; i++) {
-        const float v = c[i];
-        if (!(v >= 0.0f && v <= 255.0f) || v != (float)(uint32_t)v) {
-            *ok = false;
-            return 0;
-        }
-        w |= (uint32_t)v << (8 * i);
-    }
-    return w;
-}
-
-/* The draw being built: the ring block (the dense GS records of its
-   vertices lo .. hi at stride qwords each, then the other records, then the
-   triangles' qwords), its first qword in t5 */
-typedef struct Build {
-    uint8_t *ring;
-    uint64_t off; /* the block's ring offset */
-    uint32_t q0;  /* its first qword in t5 */
-    uint32_t lo, stride;
-    uint32_t denseQw, sparseAt, sparseEnd, slotAt, slotEnd;
-    const RdPlainTriIn *in;
-    uint32_t dense, sparse, slots; /* records written */
-    bool ok;
-} Build;
-
-static uint32_t *ringWords(const Build *b, uint32_t qw)
-{
-    return (uint32_t *)(b->ring + b->off + (uint64_t)qw * 16u);
-}
-
-/* the dense GS record of vertex vid (written once a draw): its qword in t5 */
-static uint32_t denseOf(Build *b, uint32_t vid)
-{
-    const uint32_t at = (vid - b->lo) * b->stride;
-    if (s_pd.dStamp[vid] != s_pd.stampNow) {
-        const RdPlainVtx *v = &s_pd.vtx[vid];
-        uint32_t *w = ringWords(b, at);
-        memset(w, 0, (size_t)b->stride * 16u);
-        w[0] = (uint32_t)v->gx;
-        w[1] = (uint32_t)v->gy;
-        w[2] = (uint32_t)v->gz;
-        w[3] = b->stride == 3u ? 4u : 0u;
-        memcpy(&w[4], v->stq, 12);
-        w[7] = v->rgba[0] | (v->rgba[1] << 8) | (v->rgba[2] << 16) | (v->rgba[3] << 24);
-        if (b->stride == 3u) {
-            w[8] = fBits(rd_plain_plane_distance(b->in, s_pd.first + vid));
-        }
-        s_pd.dStamp[vid] = s_pd.stampNow;
-        b->dense++;
-    }
-    return b->q0 + at;
-}
-
-static bool sameBits(const float *a, const float *b, size_t n)
-{
-    return memcmp(a, b, n * sizeof(float)) == 0;
-}
-
-/* corner o of vertex vid as a record: the dense one where o is it, else a
-   GS record of its own, else a raw one; its index value (form in the low
-   two bits) */
-static uint32_t placeCorner(Build *b, const RdPlainOut *o, uint32_t vid, bool later)
-{
-    const RdPlainVtx *v = &s_pd.vtx[vid];
-    float gs[4], gw[4], col[4];
-    rd_plain_gs_position(b->in->fr, v->gx, v->gy, v->gz, false, gs);
-    rd_plain_gs_position(b->in->fr, v->gx, v->gy, v->gz, true, gw);
-    for (int i = 0; i < 4; i++) {
-        col[i] = (float)v->rgba[i];
-    }
-    const bool vert = sameBits(o->col, col, 4) && sameBits(o->stq, v->stq, 3);
-    const float denseX = b->stride == 3u ? rd_plain_plane_distance(b->in, s_pd.first + vid) : 1.0f;
-    if (!later && vert && sameBits(o->pos, gs, 4) && fBits(o->plane[0]) == fBits(denseX) &&
-        fBits(o->plane[1]) == 0u) {
-        s_pd.recDense++;
-        return denseOf(b, vid) * 4u;
-    }
-    const bool wrap = !sameBits(o->pos, gs, 4) && sameBits(o->pos, gw, 4);
-    const uint32_t py = fBits(o->plane[1]);
-    const bool gsForm =
-        !later && vert && (sameBits(o->pos, gs, 4) || wrap) && (py == 0u || py == fBits(1.0f));
-    const uint32_t need = gsForm && fBits(o->plane[0]) == fBits(1.0f) ? 2u : 3u;
-    if (b->sparseAt + need > b->sparseEnd) {
-        b->ok = false;
-        return 0;
-    }
-    uint32_t *w = ringWords(b, b->sparseAt);
-    memset(w, 0, (size_t)need * 16u);
-    const uint32_t q = b->q0 + b->sparseAt;
-    b->sparseAt += need;
-    b->sparse++;
-    bool fits = true;
-    const uint32_t cw = packBytes(o->col, &fits);
-    memcpy(&w[4], o->stq, 12);
-    w[7] = cw;
-    if (gsForm) {
-        s_pd.recGs++;
-        w[0] = (uint32_t)v->gx;
-        w[1] = (uint32_t)v->gy;
-        w[2] = (uint32_t)v->gz;
-        w[3] = (wrap ? 1u : 0u) | (py != 0u ? 2u : 0u) | (need == 3u ? 4u : 0u);
-        if (need == 3u) {
-            w[8] = fBits(o->plane[0]);
-        }
-        return q * 4u;
-    }
-    if (!fits) {
-        b->ok = false;
-        return 0;
-    }
-    memcpy(&w[0], o->pos, 16);
-    memcpy(&w[8], o->plane, 8);
-    if (later) {
-        s_pd.recLater++;
-    } else if (o->pos[0] == 2.0f && o->pos[1] == 2.0f && o->pos[2] == 2.0f && o->pos[3] == 1.0f) {
-        s_pd.recCulled++;
-    } else {
-        s_pd.recClip++;
-    }
-    return q * 4u + 1u;
-}
-
-static bool build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
-                  uint64_t *ibOff, uint32_t *outCount);
 
 bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
                           uint64_t *ibOff, uint32_t *outCount)
 {
     const double t0 = ico_thread_now_ms();
-    const bool ok = build(values, count, drawZ, merge, ibOff, outCount);
+    PlainCmd *k = s_pd.cur;
+    bool ok = false;
+    if (k != NULL && k->ok && values != NULL && count >= 3u && count % 3u == 0u &&
+        s_pd.ring != NULL && k->fr.z[3] == 0.0f) {
+        /* the draw's range of the command's list (values points into it) */
+        PlainVar v;
+        memset(&v, 0, sizeof(v));
+        v.count = count;
+        v.drawZ = drawZ;
+        PlainCmd tmp = *k;
+        tmp.values = values;
+        tmp.merge = merge;
+        v.first = 0;
+        if (rangeOf(&tmp, values, count, &v.lo, &v.hi)) {
+            const bool chainPlane = (k->cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u && k->cb.batch[2] != 0u;
+            v.blockQw = blockQwFor(count, v.lo, v.hi, chainPlane ? 3u : 2u);
+            const uint64_t bBytes = (uint64_t)v.blockQw * 16u;
+            v.bOff = rd__ring_alloc(bBytes, 16);
+            v.lOff = v.bOff == ~0ull ? ~0ull : rd__ring_alloc((uint64_t)count * 4u, 16);
+            if (v.lOff != ~0ull && rd__vu_ring_index(v.bOff, bBytes, &v.q0) &&
+                ((uint64_t)v.q0 + v.blockQw) * 4u + 3u <= maxIndexValue()) {
+                buildInto(&tmp, &s_pd.scratch[RD_PLAIN_WORKERS_MAX], g_rd.ringMap[rd__ring_slot()],
+                          &v);
+                ok = v.ok;
+                if (ok) {
+                    *ibOff = v.lOff;
+                    *outCount = v.n;
+                    countVar(k, &v);
+                    s_pd.renderBuilt++;
+                } else {
+                    rd__plain_draw_fallback(v.why);
+                }
+            } else {
+                rd__plain_draw_fallback("the ring full, or its corners past t5 or the index range");
+            }
+        } else {
+            rd__plain_draw_fallback("an index value outside its command, or its vertices spread "
+                                    "wider than its list");
+        }
+    } else {
+        rd__plain_draw_fallback(k != NULL && k->fr.z[3] != 0.0f
+                                    ? "positions off the GS grid (ICO_RD_VU_OFFGRID)"
+                                    : "no command evaluated, or no list of whole triangles");
+    }
     s_pd.renderMs += ico_thread_now_ms() - t0;
     return ok;
-}
-
-static bool build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
-                  uint64_t *ibOff, uint32_t *outCount)
-{
-    if (!s_pd.ok || values == NULL || count < 3u || count % 3u != 0u) {
-        rd__plain_draw_fallback("no command evaluated, or no list of whole triangles");
-        return false;
-    }
-    if (s_pd.fr.z[3] != 0.0f) {
-        rd__plain_draw_fallback("positions off the GS grid (ICO_RD_VU_OFFGRID)");
-        return false;
-    }
-    const uint32_t kicks = s_pd.count - 2u;
-    /* every value within the command */
-    for (uint32_t i = 0; i < count; i++) {
-        const uint32_t kick = values[i] >> 2, corner = values[i] & 3u;
-        if (corner > 2u || kick < s_pd.first + 2u || kick - s_pd.first - 2u >= kicks) {
-            rd__plain_draw_fallback("an index value outside its command");
-            return false;
-        }
-    }
-    if (++s_pd.stampNow == 0u) {
-        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
-        memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
-        s_pd.stampNow = 1u;
-    }
-    const uint32_t rule = s_pd.cb.rec[3];
-    const bool chain = (rule & ICO_VU_TRI_CHAIN) != 0u;
-    const uint32_t stride = chain && s_pd.cb.batch[2] != 0u ? 3u : 2u;
-    /* the verdicts first: the kept triangles, the vertices their corners and
-       planes take, the unshared form's bytes */
-    uint32_t kept = 0, lo = UINT32_MAX, hi = 0;
-    uint64_t unshared = 0;
-    for (uint32_t t = 0; t < count; t += 3u) {
-        bool culled = true;
-        uint32_t tlo = UINT32_MAX, thi = 0;
-        for (uint32_t c = 0; c < 3u; c++) {
-            const uint32_t j = (values[t + c] >> 2) - s_pd.first - 2u;
-            const uint32_t v = verdictOf(j, drawZ);
-            culled = culled && (v & 16u) != 0u;
-            const uint32_t vid = j + (values[t + c] & 3u);
-            tlo = vid < tlo ? vid : tlo;
-            thi = j + 2u > thi ? j + 2u : thi;
-            /* the unshared form: a corner a value, the flat lanes with it at
-               a provoking corner whose planes hold */
-            const bool planes = (values[t + c] & 3u) == 0u && (v & 4u) != 0u &&
-                                s_pd.fr.vp[0] != 0.0f && (v & 16u) == 0u;
-            unshared += 4u * 16u + (planes ? 7u * 16u : 0u) + 4u;
-        }
-        if (!culled || t == 0u) {
-            /* (the first triangle's too: a draw of culled ones keeps it) */
-            lo = tlo < lo ? tlo : lo;
-            hi = thi > hi ? thi : hi;
-        }
-        kept += culled ? 0u : 1u;
-    }
-    if (hi - lo + 1u > count + 2u) {
-        rd__plain_draw_fallback("its vertices spread wider than its list");
-        return false;
-    }
-    const uint32_t listN = kept != 0u ? 3u * kept : 3u;
-    const uint32_t denseQw = (hi - lo + 1u) * stride;
-    const uint32_t sparseQw = listN * 3u, slotQw = listN / 3u;
-    const uint64_t blockBytes = ((uint64_t)denseQw + sparseQw + slotQw) * 16u;
-    const uint64_t bOff = rd__ring_alloc(blockBytes, 16);
-    const uint64_t lOff = bOff == ~0ull ? ~0ull : rd__ring_alloc((uint64_t)listN * 4u, 16);
-    uint32_t q0 = 0;
-    if (lOff == ~0ull || !rd__vu_ring_index(bOff, blockBytes, &q0) ||
-        ((uint64_t)q0 + blockBytes / 16u) * 4u + 3u > maxIndexValue()) {
-        rd__plain_draw_fallback("the ring full, or its corners past t5 or the index range");
-        return false;
-    }
-    Build b;
-    memset(&b, 0, sizeof(b));
-    b.ring = g_rd.ringMap[rd__ring_slot()];
-    b.off = bOff;
-    b.q0 = q0;
-    b.lo = lo;
-    b.stride = stride;
-    b.denseQw = denseQw;
-    b.sparseAt = denseQw;
-    b.sparseEnd = denseQw + sparseQw;
-    b.slotAt = b.sparseEnd;
-    b.slotEnd = b.sparseEnd + slotQw;
-    b.ok = true;
-    const RdPlainTriIn in = {&s_pd.cb,      &s_pd.fr, NULL, (const uint32_t (*)[4])s_pd.stream,
-                             s_pd.streamQw, 0};
-    b.in = &in;
-    uint32_t *list = (uint32_t *)(b.ring + lOff);
-    const int mode = fegetround();
-    if (mode != FE_TONEAREST) {
-        fesetround(FE_TONEAREST);
-    }
-    uint32_t n = 0, shared = 0;
-    for (uint32_t t = 0; t < count && b.ok; t += 3u) {
-        bool culled = true;
-        for (uint32_t c = 0; c < 3u; c++) {
-            const uint32_t j = (values[t + c] >> 2) - s_pd.first - 2u;
-            culled = culled && (verdictOf(j, drawZ) & 16u) != 0u;
-        }
-        /* a triangle every corner of which is VU_CULLED draws nothing (the
-           first kept where none is, so the draw stays a draw) */
-        if (culled && !(kept == 0u && t == 0u)) {
-            continue;
-        }
-        for (uint32_t c = 0; c < 3u && b.ok; c++) {
-            const uint32_t v = values[t + c];
-            const uint32_t kick = v >> 2, corner = v & 3u;
-            const uint32_t j = kick - s_pd.first - 2u;
-            const uint32_t ver = verdictOf(j, drawZ);
-            const uint32_t vid = j + corner;
-            const bool cul = (ver & 16u) != 0u;
-            /* the later bias is its triangle's: such a corner is its own */
-            const bool later = chain && (s_pd.tri[j].a[0] & RD_PLAIN_TF_LATER) != 0u && !cul;
-            const uint32_t slot = vid * 8u + (ver & 3u) * 2u + ((ver >> 3) & 1u);
-            uint32_t value;
-            if (!later && s_pd.stamp[slot] == s_pd.stampNow) {
-                value = s_pd.at[slot];
-                shared++;
-            } else {
-                RdPlainOut o;
-                rd_plain_corner(&in, kick, corner, &s_pd.vtx[j], &s_pd.tri[j], drawZ, merge, &o);
-                value = placeCorner(&b, &o, vid, later);
-                if (!later) {
-                    s_pd.stamp[slot] = s_pd.stampNow;
-                    s_pd.at[slot] = value;
-                }
-            }
-            /* the provoking corner of a triangle whose planes hold (as
-               rd_plain_corner decides them): its planes made in the vertex
-               shader from its three vertices' GS records */
-            const bool planes =
-                c == 0u && corner == 0u && !cul && (ver & 4u) != 0u && s_pd.fr.vp[0] != 0.0f;
-            if (planes && b.ok) {
-                const uint32_t qa = denseOf(&b, j);
-                (void)denseOf(&b, j + 1u);
-                (void)denseOf(&b, j + 2u);
-                const uint32_t k = (s_pd.tri[j].a[0] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u;
-                uint32_t *fw = ringWords(&b, qa - b.q0);
-                fw[3] = (fw[3] & ~(3u << 3)) | (k << 3);
-                if (value == qa * 4u) {
-                    value |= 2u;
-                } else if (b.slotAt < b.slotEnd) {
-                    uint32_t *sw = ringWords(&b, b.slotAt);
-                    sw[0] = value;
-                    sw[1] = qa;
-                    sw[2] = sw[3] = 0u;
-                    value = (b.q0 + b.slotAt) * 4u + 3u;
-                    b.slotAt++;
-                    b.slots++;
-                } else {
-                    b.ok = false;
-                }
-            }
-            list[n++] = value;
-        }
-    }
-    if (mode != FE_TONEAREST) {
-        fesetround(mode);
-    }
-    if (!b.ok) {
-        rd__plain_draw_fallback("a corner's lanes outside the packed forms, or its room");
-        return false;
-    }
-    *ibOff = lOff;
-    *outCount = n;
-    s_pd.draws++;
-    if (s_pd.lastReplay != g_rd.replayCounter) {
-        s_pd.lastReplay = g_rd.replayCounter;
-        s_pd.replays++;
-    }
-    const uint64_t bytes =
-        ((uint64_t)b.dense * stride + (b.sparseAt - b.denseQw) + (b.slotAt - b.sparseEnd)) * 16u +
-        (uint64_t)n * 4u;
-    s_pd.trisIn += count / 3u;
-    s_pd.trisOut += n / 3u;
-    s_pd.values += n;
-    s_pd.corners += b.dense + b.sparse;
-    s_pd.shared += shared;
-    s_pd.slots += b.slots;
-    s_pd.bytes += bytes;
-    s_pd.bytesUnshared += unshared;
-    g_rdPerf.uploadStreamBytes += bytes;
-    return true;
 }
 
 void rd__plain_draw_shutdown(void)
@@ -875,7 +889,6 @@ void rd__plain_draw_shutdown(void)
     memset(&s_pool, 0, sizeof(s_pool));
     s_pd.workers = -1;
     for (uint32_t i = 0; i < s_pd.capCmd; i++) {
-        free(s_pd.cmds[i].stream);
         free(s_pd.cmds[i].vtx);
         free(s_pd.cmds[i].tri);
     }
@@ -883,21 +896,9 @@ void rd__plain_draw_shutdown(void)
     s_pd.cmds = NULL;
     s_pd.nCmd = s_pd.capCmd = 0;
     s_pd.cur = NULL;
-    free(s_pd.at);
-    free(s_pd.stamp);
-    free(s_pd.ver);
-    free(s_pd.verStamp);
-    free(s_pd.dStamp);
-    s_pd.ver = s_pd.verStamp = s_pd.dStamp = NULL;
-    s_pd.verCap = 0;
-    s_pd.stream = NULL;
-    s_pd.vtx = NULL;
-    s_pd.tri = NULL;
-    s_pd.at = NULL;
-    s_pd.stamp = NULL;
-    s_pd.atCap = 0;
-    s_pd.ok = false;
-    s_pd.key = NULL;
+    for (int i = 0; i <= RD_PLAIN_WORKERS_MAX; i++) {
+        scratchFree(&s_pd.scratch[i]);
+    }
 }
 
 int rd_plain_draw_stats_text(char *out, size_t cap)
@@ -930,7 +931,7 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
         "%llu vertices over %llu replays on %d workers, %.2f ms wall and %.2f ms CPU "
         "a replay; the render thread %.2f ms a replay (%.2f waiting for the "
         "workers); records: %llu dense, %llu GS of their own, %llu clipped, %llu "
-        "culled, %llu later",
+        "culled, %llu later; %llu draws built on the render thread",
         (unsigned long long)s_pd.draws, (unsigned long long)s_pd.replays,
         (unsigned long long)s_pd.trisOut, (unsigned long long)s_pd.trisIn,
         (unsigned long long)(s_pd.trisIn - s_pd.trisOut), (unsigned long long)s_pd.values,
@@ -943,7 +944,10 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
         s_pd.evalReplays ? s_pd.wallMs / (double)s_pd.evalReplays : 0.0,
         s_pd.evalReplays ? s_pd.cpuMs / (double)s_pd.evalReplays : 0.0,
         s_pd.replays ? s_pd.renderMs / (double)s_pd.replays : 0.0,
-        s_pd.replays ? s_pd.waitMs / (double)s_pd.replays : 0.0, (unsigned long long)s_pd.recDense,
-        (unsigned long long)s_pd.recGs, (unsigned long long)s_pd.recClip,
-        (unsigned long long)s_pd.recCulled, (unsigned long long)s_pd.recLater);
+        s_pd.replays ? s_pd.waitMs / (double)s_pd.replays : 0.0,
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_DENSE - 1],
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_GS - 1],
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_CLIP - 1],
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_CULLED - 1],
+        (unsigned long long)s_pd.rec[RD_PLAIN_REC_LATER - 1], (unsigned long long)s_pd.renderBuilt);
 }

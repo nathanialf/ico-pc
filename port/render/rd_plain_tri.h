@@ -67,6 +67,11 @@ typedef struct RdPlainTriIn {
     const uint32_t (*stream)[4]; /* the bound stream, its mark bytes after it */
     uint32_t streamQw;
     uint32_t zeroWord; /* the rule stage's vu_tri.w in a zero-area build, else 0 */
+    /* the mark bytes apart (NULL: after the stream, as above): the bound
+       stream is stream[0 .. streamQw) and then markQw qwords whose first
+       markBytes bytes are marks[], the rest 0 (rd_mesh.c rd__mesh_write_marks) */
+    const uint8_t *marks;
+    uint32_t markBytes, markQw;
 } RdPlainTriIn;
 
 typedef struct RdPlainTri {
@@ -90,6 +95,11 @@ float rd_plain_plane_distance(const RdPlainTriIn *in, uint32_t v);
  * shader's bits) */
 void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
                   const RdPlainVtx *c, RdPlainTri *out);
+/* the same but for the planes: out's slot A word 0 (the flags with the
+ * anchor) and slot C, every other word 0 (the plain draw's verdicts; its
+ * vertex shader makes the planes) */
+void rd_plain_tri_flags(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a,
+                        const RdPlainVtx *b, const RdPlainVtx *c, RdPlainTri *out);
 
 /* The comparison of a triangle's slots (the CPU's and a GPU's) */
 enum {

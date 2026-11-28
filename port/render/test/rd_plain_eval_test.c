@@ -58,6 +58,16 @@
  *       VU_F_EXTENDED snap of a saturated Z; clip mode none's wrap; the
  *       later bias on a flat triangle (536) and its place in pos.z; the
  *       fused pair's r.w and plane.x in the merge builds alone
+ *   t12 the plain draw's ring forms (rd_plain_corner_record,
+ *       rd_plain_record_decode): every corner of t8's, t9's and t10's
+ *       triangles under their verdicts (inside, the photo camera, a drop
+ *       kept, by the side band and the camera rule, a clip beside the
+ *       picture, a corner behind the eye, the scissor's code 2, clip mode
+ *       none, the chain plane, the later bias, a hidden triangle): the
+ *       record read back gives rd_plain_corner's position, colour, STQ and
+ *       plane bit for bit, a dense record is the vertex's
+ *       (rd_plain_dense_record), and rd_plain_tri_flags gives
+ *       rd_plain_tri's flags word and slot C
  *   t11 the plain draw's workers (rd_plain_workers_for): every hardware
  *       thread but two, 1 to RD_PLAIN_WORKERS_MAX, none on one core; the
  *       tests' word a count (0: the render thread), anything else ignored */
@@ -554,7 +564,8 @@ static void triOf(const IcoVuCB *cb, const IcoFrameCB *fr, const uint32_t (*bone
         rd_plain_prelit_vertex(cb, streamOf((const float (*)[4])s_trace), 12, first + i, mode,
                                &v[i]);
     }
-    const RdPlainTriIn in = {cb, fr, bones, streamOf((const float (*)[4])s_trace), 12, 0};
+    const RdPlainTriIn in = {cb,   fr, bones, streamOf((const float (*)[4])s_trace), 12, 0,
+                             NULL, 0,  0};
     rd_plain_tri(&in, first + 2u, &v[0], &v[1], &v[2], t);
 }
 
@@ -698,7 +709,7 @@ static void t9Tri(const IcoVuCB *cb, const IcoFrameCB *fr, RdPlainVtx v[3], RdPl
     for (uint32_t i = 0; i < 3; i++) {
         rd_plain_prelit_vertex(cb, st, 9, i, ICO_VU_CLIP_REGION, &v[i]);
     }
-    const RdPlainTriIn in = {cb, fr, NULL, st, 9, 0};
+    const RdPlainTriIn in = {cb, fr, NULL, st, 9, 0, NULL, 0, 0};
     rd_plain_tri(&in, 2u, &v[0], &v[1], &v[2], t);
 }
 
@@ -890,7 +901,7 @@ static void t10(void)
     for (uint32_t i = 0; i < 3; i++) {
         rd_plain_prelit_vertex(&cb, st, 12, i, ICO_VU_CLIP_REGION, &v[i]);
     }
-    const RdPlainTriIn in = {&cb, &fr, NULL, st, 12, 0};
+    const RdPlainTriIn in = {&cb, &fr, NULL, st, 12, 0, NULL, 0, 0};
     RdPlainTri t;
     rd_plain_tri(&in, 2u, &v[0], &v[1], &v[2], &t);
     /* corner 0, v0 at GS (2060, 2032), Z 25165824 (3 * 2^23): clip x 12.5 /
@@ -988,7 +999,7 @@ static void t10(void)
     RdPlainVtx v9[3];
     RdPlainTri t9t;
     t9Tri(&c9, &fr, v9, &t9t);
-    const RdPlainTriIn in9 = {&c9, &fr, NULL, streamOf((const float (*)[4])s_t9), 9, 0};
+    const RdPlainTriIn in9 = {&c9, &fr, NULL, streamOf((const float (*)[4])s_t9), 9, 0, NULL, 0, 0};
     rd_plain_corner(&in9, 2u, 0u, v9, &t9t, c9.draw[2], false, &o);
     CHECK(o.pos[0] == -0.0009765625f && o.pos[1] == 0.001953125f && o.pos[2] == -0.0234375f &&
               o.pos[3] == -1.0f && o.plane[1] == 1.0f && o.r[2] == 0.0f,
@@ -1012,6 +1023,127 @@ static void t11(void)
     }
 }
 
+/* every corner of the triangle of kick under drawZ: its record read back
+   against rd_plain_corner (the lanes but the flat planes) */
+static void t12Tri(const char *what, const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx v[3],
+                   uint32_t drawZ, uint32_t *forms)
+{
+    RdPlainTri t, tf;
+    rd_plain_tri(in, kick, &v[0], &v[1], &v[2], &t);
+    rd_plain_tri_flags(in, kick, &v[0], &v[1], &v[2], &tf);
+    CHECK(tf.a[0] == t.a[0] && tf.c[0] == t.c[0] && tf.c[1] == t.c[1] && tf.ticks == t.ticks,
+          "t12 %s: the flags 0x%X against 0x%X", what, tf.a[0], t.a[0]);
+    uint32_t exact = 0, beside = 0, culled = 0;
+    const uint32_t at = rd_plain_verdict(in->cb, t.a[0], t.c, drawZ, &exact, &beside, &culled);
+    const uint32_t ver = at | (exact << 2) | (beside << 3) | (culled << 4);
+    for (uint32_t c = 0; c < 3u; c++) {
+        RdPlainOut want, got;
+        rd_plain_corner(in, kick, c, v, &t, drawZ, false, &want);
+        uint32_t w[12], qw = 0;
+        const int form = rd_plain_corner_record(in, kick, c, v, &tf, ver, drawZ, false, w, &qw);
+        CHECK(form != RD_PLAIN_REC_NONE && qw >= 2u && qw <= 3u, "t12 %s corner %u: form %d", what,
+              c, form);
+        if (form == RD_PLAIN_REC_NONE) {
+            continue;
+        }
+        forms[form] |= 1u;
+        rd_plain_record_decode(in->fr, w, form <= RD_PLAIN_REC_GS ? 0u : 1u, &got);
+        CHECK(memcmp(got.pos, want.pos, 16) == 0 && memcmp(got.col, want.col, 16) == 0 &&
+                  memcmp(got.stq, want.stq, 12) == 0 && memcmp(got.plane, want.plane, 8) == 0,
+              "t12 %s corner %u (form %d): pos %g %g %g %g, expected %g %g %g %g; plane %g %g, "
+              "expected %g %g",
+              what, c, form, got.pos[0], got.pos[1], got.pos[2], got.pos[3], want.pos[0],
+              want.pos[1], want.pos[2], want.pos[3], got.plane[0], got.plane[1], want.plane[0],
+              want.plane[1]);
+        if (form == RD_PLAIN_REC_DENSE) {
+            const bool chain = (in->cb->rec[3] & ICO_VU_TRI_CHAIN) != 0u && in->cb->batch[2] != 0u;
+            uint32_t d[12];
+            const uint32_t dq = rd_plain_dense_record(in, &v[c], kick - 2u + c, chain, d);
+            CHECK(dq == qw && memcmp(d, w, (size_t)dq * 16u) == 0,
+                  "t12 %s corner %u: a dense record that is not its vertex's", what, c);
+        }
+    }
+}
+
+static void t12(void)
+{
+    uint32_t forms[6] = {0, 0, 0, 0, 0, 0};
+    IcoVuCB cb;
+    sceneCb(&cb);
+    traceVertices();
+    cb.tri[2] = ~0u;
+    IcoFrameCB fr;
+    frameCb(&fr);
+    fr.z[0] = 1.0f / 4294967296.0f;
+    const uint32_t (*st)[4] = streamOf((const float (*)[4])s_trace);
+    const RdPlainTriIn in = {&cb, &fr, NULL, st, 12, 0, NULL, 0, 0};
+    RdPlainVtx v[4];
+    const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    for (uint32_t m = 0; m < 3u; m++) {
+        cb.rec[3] = modes[m] | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+        for (uint32_t i = 0; i < 4u; i++) {
+            rd_plain_prelit_vertex(&cb, st, 12, i, modes[m], &v[i]);
+        }
+        char what[48];
+        snprintf(what, sizeof(what), "t8 mode %u", modes[m]);
+        t12Tri(what, &in, 2u, &v[0], cb.draw[2], forms);
+        t12Tri(what, &in, 3u, &v[1], cb.draw[2], forms);
+        if (modes[m] == ICO_VU_CLIP_SCISSOR) {
+            t12Tri("t8 scissor, cut pass", &in, 2u, &v[0], ICO_VU_CUT_ONLY, forms);
+            t12Tri("t8 scissor, kick pass", &in, 2u, &v[0], ICO_VU_KICK_ONLY, forms);
+        }
+    }
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    for (uint32_t i = 0; i < 4u; i++) {
+        rd_plain_prelit_vertex(&cb, st, 12, i, ICO_VU_CLIP_REGION, &v[i]);
+    }
+    cb.draw[2] = ICO_VU_BEHIND_EYE;
+    t12Tri("t8 photo camera", &in, 3u, &v[1], cb.draw[2], forms);
+    cb.draw[2] = 0;
+    cb.batch[2] = 1u;
+    cb.batch[3] = fb(0.0f);
+    t12Tri("t8 chain plane", &in, 2u, &v[0], 0u, forms);
+    cb.batch[2] = cb.batch[3] = 0;
+    cb.mark[1] = ICO_VU_MARK_LATER;
+    t12Tri("t8 later", &in, 2u, &v[0], 0u, forms);
+    cb.mark[1] = ICO_VU_MARK_HIDE;
+    t12Tri("t8 hidden", &in, 2u, &v[0], 0u, forms);
+    cb.mark[1] = 0;
+    /* t9's triangles */
+    IcoVuCB c9;
+    sceneCb(&c9);
+    c9.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    c9.tri[2] = ~0u;
+    qw(c9.hi, 4094, 4094, 0, 16777214);
+    const RdPlainTriIn in9 = {&c9, &fr, NULL, streamOf((const float (*)[4])s_t9), 9, 0, NULL, 0, 0};
+    static const float tris[4][3][3] = {{{0, 0, 1}, {10, 0, 1}, {200, 10, 1}},
+                                        {{200, 0, 1}, {210, 0, 1}, {200, 10, 1}},
+                                        {{0, 0, -1}, {10, 0, 1}, {0, 10, 1}},
+                                        {{0, 0, 1}, {10, 0, 1}, {0, 10, 1}}};
+    static const uint32_t flags[4] = {0u, ICO_VU_CAMERA, ICO_VU_EXTENDED,
+                                      ICO_VU_CAMERA | ICO_VU_TWO_SIDED};
+    for (uint32_t k = 0; k < 4u; k++) {
+        for (uint32_t i = 0; i < 3u; i++) {
+            t9Vertex(i, tris[k][i][0], tris[k][i][1], tris[k][i][2]);
+        }
+        for (uint32_t f = 0; f < 4u; f++) {
+            c9.draw[2] = flags[f];
+            c9.mark[1] = f == 0u ? ICO_VU_MARK_FLIP : 0u;
+            RdPlainVtx v9[3];
+            RdPlainTri tt;
+            t9Tri(&c9, &fr, v9, &tt);
+            char what[48];
+            snprintf(what, sizeof(what), "t9 triangle %u, flags 0x%X", k, flags[f]);
+            t12Tri(what, &in9, 2u, v9, c9.draw[2], forms);
+        }
+    }
+    CHECK(forms[RD_PLAIN_REC_DENSE] && forms[RD_PLAIN_REC_GS] && forms[RD_PLAIN_REC_CLIP] &&
+              forms[RD_PLAIN_REC_CULLED] && forms[RD_PLAIN_REC_LATER],
+          "t12: not every form taken (dense %u, GS %u, clip %u, culled %u, later %u)",
+          forms[RD_PLAIN_REC_DENSE], forms[RD_PLAIN_REC_GS], forms[RD_PLAIN_REC_CLIP],
+          forms[RD_PLAIN_REC_CULLED], forms[RD_PLAIN_REC_LATER]);
+}
+
 int main(void)
 {
     t1();
@@ -1025,6 +1157,7 @@ int main(void)
     t9();
     t10();
     t11();
+    t12();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

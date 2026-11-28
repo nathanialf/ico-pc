@@ -2562,9 +2562,19 @@ vertices' dense records with the record stages' own statements (`vu_attr_planes`
 CPU's, carried in the first record's flags; under a chain plane `vu_plane_out`'s), and a provoking
 corner that is not its vertex's dense record takes one qword (its record and the dense one's place).
 The list is CPU-written: each record's first qword in t5 times four plus its form, in the draw's
-order. The commands' vertex and triangle words are evaluated on worker threads: after pass T every
-command the plain draws can take is added (its stream, VuCB, FrameCB and card bits copied) and
-handed to the workers, one command a job, and the first plain draw joins them. The workers are
+order. The work is the workers': after pass T every command the plain draws can take is added (its
+VuCB, FrameCB and card bits copied; the mesh's own stream, marks and index list by pointer, fixed
+within a replay), with its draws as `doVuDraw` makes them (the batches' range; a code 36 command's
+cut and kick draws), each draw's ring room reserved on the render thread by an upper bound (the
+dense records of its vertices, three qwords a value, a qword a triangle; the list). The workers
+then take a command a job: its vertices, its triangles' flags alone (`rd_plain_tri_flags`: the
+verdict needs no planes, the vertex shader makes them), then every draw's records and list into
+its reserved room (`rd_plain_corner_record`: a corner at its vertex's GS position is its dense
+record with no corner evaluated; a wrapped or side-band one a GS record of its own; a clipped one the
+homogeneous form; a culled or later-biased one `rd_plain_corner`'s lanes). The first plain draw joins
+them; a draw finds its build by its range and flags (`rd__plain_draw_find`), and one no worker
+built (other flags: a destination-read pass's `VU_F_NO_BESIDE`) is built on the render thread,
+counted. The workers are
 every hardware thread but the two the game and the render thread hold, 1 to 4, chosen without a
 setting (`rd_plain_workers_for`; on one core the render thread evaluates; the tests' word
 `ICO_RD_PLAIN_WORKERS=N` fixes the count, 0 the render thread). Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
@@ -2578,7 +2588,8 @@ out, every corner culled, their corners not evaluated), V index values (vertex i
 most), C corners written and H shared through the list, Q triangle qwords (B bytes with the lists,
 U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path; the evaluation: E vertices over
 R replays on W workers, X ms wall and Y ms CPU a replay; the render thread Z ms a replay (A waiting
-for the workers); records: ... dense, ... GS of their own, ... clipped, ... culled, ... later` (or `plain draw:
+for the workers); records: ... dense, ... GS of their own, ... clipped, ... culled, ... later; ...
+draws built on the render thread` (or `plain draw:
 counted: ...`). `rd_plain_draw_ab` holds the two paths' pictures equal pixel for pixel.
 
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
