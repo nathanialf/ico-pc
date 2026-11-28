@@ -2529,6 +2529,18 @@ as `a + t (b - a)` (the form Mesa's NIR lowers it to where no fused multiply-add
 the card test's least `w` `fminf` where the shader's `min` leaves a NaN undefined. Its bound for the planes: within 2^-16 of
 each other or both under 2^-20, the anchor's colour within a level, the flags the same.
 
+**The corner** (`port/render/rd_plain_corner.c`, `rd_plain_corner.h`) is what the main vertex
+shader (`vu_tri.hlsl` `vu_main_vs`, its shipped build: the verdict first, the flat planes at corner
+0 alone) outputs for a prelit corner, from the corner's vertex and the triangle's slots A, B and C
+as the CPU computed them: `vu_out_init` for a culled triangle; else the corner's colour and STQ, its
+position by the verdict's code (`vu_corner_position`: the GS position, `vu_corner_cut_position`
+with the `VU_F_EXTENDED` snap of a saturated Z, clip mode none's wrapped GS position), `plane.y` on
+a side band's triangle, the chain plane's distance in `plane.x` and the later bias in `pos.z`
+(`vu_later_bias`), the flat planes from slots A and B where they hold (`vu_rec_planes`), and in the
+merge builds the fused scissor pair's `r.w` and `plane.x` (`vu_fused_out`). Its output is
+VuVSOut's lanes in order (`RdPlainOut`: 41 floats, 164 bytes), what the plain path's vertex shader
+fetches.
+
 **The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
 tests' `ICO_RD_PLAIN_AB=1`: after pass T (`rd_replay_vu.c` `vuPlainAb`) each prelit mesh command
 the pre-pass recorded has its vertices and triangles evaluated on the CPU from the VuCB of its

@@ -82,6 +82,8 @@ typedef struct RdPlainTri {
 uint32_t rd_plain_kick_marks(const RdPlainTriIn *in, uint32_t kick);
 /* vu_strip_card */
 bool rd_plain_strip_card(const RdPlainTriIn *in, uint32_t kick);
+/* vu_plane_distance of vertex v (the chain plane, VuCB batch.zw) */
+float rd_plain_plane_distance(const RdPlainTriIn *in, uint32_t v);
 
 /* the triangle of kick (corners a, b, c: vertices kick - 2, kick - 1,
  * kick) into out; the caller's rounding mode (round to nearest for the

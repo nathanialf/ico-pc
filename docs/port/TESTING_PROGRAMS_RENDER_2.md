@@ -408,7 +408,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   out exactly (the picture and the frame in clip space, `gs_depth`, a drop reaching into the
   picture kept, by the side band and by the camera rule, a clip wholly beside the picture, the card
   test's STRIP, a corner behind the eye through the z cut and its homogeneous form, the tick
-  cameras' slot C, the verdict from the words, slot C in the compare).
+  cameras' slot C, the verdict from the words, slot C in the compare); the corner the main vertex
+  shader outputs (`rd_plain_corner.c`): positions, depth, colour, STQ, the flat planes at corner 0
+  alone, a culled corner, a corner behind the eye, the `VU_F_EXTENDED` snap, clip mode none's wrap,
+  the later bias, the chain plane's distance, the fused pair in the merge builds alone.
 - `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
   evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
