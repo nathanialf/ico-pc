@@ -255,7 +255,10 @@ R_GAP = re.compile(r"^window: the gap in numbers \((\d+) pictures; .*?blocked un
                    r"in place (\d+) of (\d+) \((\d+) of (\d+) KB\), the VU record (\d+) of (\d+); "
                    r"from such a write's submission to that picture's end: (?:shortest ([\d.]+) "
                    r"ms, median ([\d.]+) ms \((\d+) writes, (\d+) of them against an end seen by "
-                   r"a blocked wait\)|no such write)")
+                   r"a blocked wait\)|no such write)"
+                   r"(?:[^;]*; mesh ranges written again in place while an earlier picture that "
+                   r"may read them through the vertex stage was unfinished (\d+) of (\d+) "
+                   r"pictures \((\d+) of (\d+) KB\))?")
 R_GAP_UNKNOWN = re.compile(r"^window: the gap in numbers: not known \((\d+) pictures")
 R_CRASH = re.compile(r"^ico_pc: CRASH: (\S+) \((0x[0-9a-fA-F]+)\) at (\S+)")
 R_WHILE = re.compile(r"^ico_pc: while: (.*)$")
@@ -1550,6 +1553,11 @@ def section_gap(logs):
         out.append("  over an unfinished reader: mesh ranges again %d of %d pictures (%d of %d "
                    "KB), textures in place %d of %d (%d of %d KB), the VU record %d of %d" % tuple(
                        tot(i) for i in range(9, 19)))
+        if any(g[23] is not None for g in gs):
+            out.append("  mesh ranges written again in place over a range a picture not yet past "
+                       "its frame slot's fence drew: %d of %d pictures with an unfinished reader "
+                       "(%d of %d KB; 0 of 0 but under the tests' ICO_RD_ARENA_IN_PLACE=1)" % tuple(
+                           tot(i) for i in range(23, 27)))
         samp = [g for g in gs if g[19] is not None]
         if samp:
             n = sum(int(g[21]) for g in samp)

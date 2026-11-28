@@ -245,6 +245,9 @@ void rd__live_pic_collect(uint32_t slot)
     p.afterMs = c0 - s_c.t0;
     p.copyMs = rd__now_ms() - c0;
     p.overlapKnown = rd_overlap_now(s_c.replay, &p.ov);
+    /* read at the recycle of its slot: the next replay's uploads made, the
+       one after it not begun (it waited for this picture's slot) */
+    p.nextKnown = rd__arena_rewrites_of(s_c.replay + 1u, &p.next);
     p.uploadBytes = s_c.uploadBytes;
     p.meshUploads = s_c.meshUploads;
     p.textureUploads = s_c.textureUploads;

@@ -59,6 +59,7 @@
 #include "rd_bench_run.h"
 
 struct RdFrame;
+struct RdArenaRewrites;
 
 typedef struct RdBenchLiveSample {
     const void *frameBytes; /* the kept frame's dump bytes (NULL: the tool's own frame) */
@@ -70,6 +71,9 @@ typedef struct RdBenchLiveSample {
     const char *flight; /* what was in flight (bench_live.h ico_live_flight_text) */
     int between;        /* a picture between ticks (its frame the blended one) */
     float alpha;        /* its alpha */
+    /* the meshes the next replay wrote into the arena again while this
+       picture may have been unfinished (RdLivePic.next); NULL not known */
+    const struct RdArenaRewrites *next;
 } RdBenchLiveSample;
 
 typedef struct RdBenchLiveOut {

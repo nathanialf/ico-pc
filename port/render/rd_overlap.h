@@ -58,7 +58,14 @@
  *   1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600;
  *   from such a write's submission to that picture's end: shortest 0.42 ms,
  *   median 3.10 ms (15 writes, 14 of them against an end seen by a blocked
- *   wait)
+ *   wait); mesh ranges written again in place while an earlier picture that
+ *   may read them through the vertex stage was unfinished 0 of 0 pictures
+ *   (0 of 0 KB)
+ * (the mesh writes go to a fresh range of the same buffer since
+ * rd_arena_guard.h, so "mesh ranges again" counts writes into that buffer
+ * while an earlier picture reads it, and the last part the writes into a
+ * range such a picture may read: 0 of 0 but under the tests'
+ * ICO_RD_ARENA_IN_PLACE=1)
  * and, where the backend cannot read a submission's end without a wait
  * (the fence ring, OpenGL, Direct3D: rhi_submitted_finished -1), "the gap in
  * numbers: not known (N pictures; the backend cannot read a submission's
@@ -106,6 +113,11 @@ typedef struct RdOverlapNote {
     uint8_t record;               /* the VU pre-pass wrote its frame slot's record */
     uint32_t writes[RD_OV_KINDS]; /* the writes of each kind (RD_OV_REC: 0 or 1) */
     uint64_t bytes[RD_OV_KINDS];
+    /* of the mesh writes, those in place over a range a replay not yet past
+       its frame slot's fence drew from (rd_arena_guard.h: 0 but under the
+       tests' ICO_RD_ARENA_IN_PLACE=1) */
+    uint32_t inPlace;
+    uint64_t inPlaceBytes;
 } RdOverlapNote;
 
 typedef struct RdOverlapPic {
@@ -128,6 +140,11 @@ typedef struct RdOverlapBlock {
     unsigned pics[RD_OV_KINDS], over[RD_OV_KINDS]; /* pictures with writes of a kind; of them
                                                       over an unfinished reader */
     uint64_t bytes[RD_OV_KINDS], overBytes[RD_OV_KINDS];
+    /* pictures with mesh writes in place over a range a picture not yet past
+       its fence drew; of them with that reader unfinished (the mesh kind's
+       reader running at the hand-over) */
+    unsigned inPlacePics, inPlaceOver;
+    uint64_t inPlaceBytes, inPlaceOverBytes;
     unsigned endsWait, endsRead, endsUnseen; /* the pictures before's ends */
     float gap[RD_OV_GAPS];
     uint8_t gapHow[RD_OV_GAPS];
@@ -189,9 +206,13 @@ uint8_t rd__overlap_before_now(void);
 /* a frame slot's wait (rhi_wait_frame) begun at t0Ms has returned
    (rd_replay.c rd__wait_frame, rd_thread.c slotAhead) */
 void rd__overlap_waited(double t0Ms);
-/* the replay being recorded writes an upload of kind (RD_OV_MESH: a range
-   the arena held, written again; RD_OV_TEX: a texture in place) */
+/* the replay being recorded writes an upload of kind (RD_OV_MESH: a mesh
+   the arena held, written again: into a fresh range, rd_arena_guard.h;
+   RD_OV_TEX: a texture in place) */
 void rd__overlap_write(int kind, uint64_t bytes);
+/* of its mesh writes, one in place over a range a replay not yet past its
+   frame slot's fence drew (rd_arena_guard.c; the tests' in-place word) */
+void rd__overlap_in_place(uint64_t bytes);
 /* the replay's record ends (its job made: rd_submit_thread.c
    rd__submit_defer, or rd_submit.c submitting itself): its note, the VU
    draws and the record from g_rdPerf */
@@ -216,6 +237,7 @@ typedef struct RdOverlapNow {
     uint32_t writes[RD_OV_KINDS], over[RD_OV_KINDS];
     uint64_t bytes[RD_OV_KINDS];
     double gapMs[RD_OV_KINDS];
+    uint32_t inPlace, inPlaceOver; /* its mesh writes in place, of them over a running reader */
 } RdOverlapNow;
 
 bool rd_overlap_now(uint32_t replay, RdOverlapNow *out);

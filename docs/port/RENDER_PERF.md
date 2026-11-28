@@ -304,7 +304,7 @@ One line of the 10 s block says how far the pictures overlap on the GPU, from th
 renderer's own; printed by `port/platform/window_perf_rank.c` after the split lines; the report
 reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
 
-    window: the gap in numbers (600 pictures; the CPU's monotonic clock: each picture's first submit call against the end of the picture before as the CPU saw it, by the frame slot's wait that blocked until it in 590, by the first counter read that found it done in 8 (a bound: at most that read late), not seen in 2): recorded while the picture before was unfinished 598 (of them 10 not yet handed to the GPU), submitted while it was unfinished 560; written while an earlier picture that reads the same buffer was unfinished: mesh ranges again 12 of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600; from such a write's submission to that picture's end: shortest 0.42 ms, median 3.10 ms (15 writes, 14 of them against an end seen by a blocked wait)
+    window: the gap in numbers (600 pictures; the CPU's monotonic clock: each picture's first submit call against the end of the picture before as the CPU saw it, by the frame slot's wait that blocked until it in 590, by the first counter read that found it done in 8 (a bound: at most that read late), not seen in 2): recorded while the picture before was unfinished 598 (of them 10 not yet handed to the GPU), submitted while it was unfinished 560; written while an earlier picture that reads the same buffer was unfinished: mesh ranges again 12 of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600; from such a write's submission to that picture's end: shortest 0.42 ms, median 3.10 ms (15 writes, 14 of them against an end seen by a blocked wait); mesh ranges written again in place while an earlier picture that may read them through the vertex stage was unfinished 0 of 0 pictures (0 of 0 KB)
 
 - **Why not the stamps.** Every GPU stamp is written at the bottom of the pipe, so a picture's
   first stamp waits for all the work before it: the `GPU between replays` line's `0 begun before
@@ -322,9 +322,10 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
 - **Recorded while the picture before was unfinished**: at the replay's start (after its frame
   slot's wait) the picture before was not yet handed to the GPU (queued on the submit thread) or
   was read running. **Submitted while it was unfinished**: the hand-over's read found it running.
-- **The writes.** A mesh range the arena already held, written again (`rd_upload.c`
-  `rd__upload_meshes`: a morph's new vertices; the arena is one buffer every picture's VU draws
-  read); a texture written in place (an image that already existed: earlier pictures sample it);
+- **The writes.** A mesh the arena already held, written again (`rd_upload.c`
+  `rd__upload_meshes`: a morph's new vertices, into a fresh range of the same buffer since
+  [NATIVE_DRAW.md](NATIVE_DRAW.md#the-arenas-rewrites); the arena is one buffer every picture's VU
+  draws read); a texture written in place (an image that already existed: earlier pictures sample it);
   the VU record (one buffer a frame slot). A picture's writes of a kind are over an unfinished
   reader when, at its hand-over, the newest earlier picture that reads that buffer (the arena:
   one with VU draws; a texture: any; the record: the last one of the same frame slot that wrote
@@ -335,6 +336,10 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
   between reads). The VU record's count is 0 where the frame slot's wait orders it (the wait for
   the slot's last picture comes before its record); a count over 0 there is a third picture in
   flight.
+- **In place.** The last part counts the mesh writes into a range a picture not yet past its
+  frame slot's fence drew from (the arena's in-place writes): the pictures with such writes, of
+  them those whose reader was read running at the hand-over, and their bytes. A rewrite goes to a
+  fresh range, so this is `0 of 0` but under the tests' `ICO_RD_ARENA_IN_PLACE=1`.
 - **Not known.** Where the backend cannot read a submission's end without a wait (the fence ring
   of a Vulkan 1.1 driver, OpenGL, Direct3D: `rhi_submitted_finished` -1): `window: the gap in
   numbers: not known (N pictures; the backend cannot read a submission's end without waiting for

@@ -36,6 +36,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_arena_guard.h"
 #include "rd_overlap.h"
 #include "rhi.h"
 
@@ -67,6 +68,12 @@ typedef struct RdLivePic {
     bool between;
     float alpha;
     double dumpMs;
+    /* the meshes the next replay wrote into the arena again while this
+       picture may have been unfinished (rd_arena_guard.h: into fresh
+       ranges, or in place under the tests' word), at its read; nextKnown
+       false: that replay's figures not kept any more */
+    bool nextKnown;
+    RdArenaRewrites next;
 } RdLivePic;
 
 /* the next tick's picture copied (the caller's thread; any); false without

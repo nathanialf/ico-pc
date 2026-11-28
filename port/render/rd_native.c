@@ -12,6 +12,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
+#include "rd_arena_guard.h" /* the arena's rewrites on the line */
 #include "rd_vis.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -1426,6 +1427,14 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             words("vu_merge_main_vs"), words("vu_prelit_vs"), (unsigned long long)kept,
             kept ? why : "none", s_nd.cpuMs / (double)r,
             asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0, s_nd.pipeMs / (double)r, cov);
+    }
+    if (w > 0 && (size_t)w < cap) {
+        /* the meshes written again: into fresh ranges, none in place over a
+           range a picture not yet past its fence drew (rd_arena_guard.h) */
+        char ar[512];
+        (void)rd__arena_text(ar, sizeof(ar));
+        const int w2 = snprintf(out + w, cap - (size_t)w, " | %s", ar);
+        w += w2 > 0 ? w2 : 0;
     }
     return w > 0 ? (size_t)w : 0u;
 }

@@ -10,8 +10,10 @@
 #include <string.h>
 
 #include "../platform/bench_live.h"
+#include "rd_arena_guard.h" /* the next picture's rewrites of the arena */
 #include "rd_bench.h"
 #include "rd_bench_why.h"
+#include "rd_internal.h"
 #include "rd_live_pic.h"
 #include "rd_native.h"
 #include "rd_png.h"
@@ -254,11 +256,51 @@ static void formsWords(char *out, size_t cap, uint32_t bits)
     }
 }
 
+/* the meshes the next picture wrote into the arena again while the live
+   one may have been unfinished (rd_arena_guard.h; the sample's next) */
+static void rewriteWords(char *out, size_t cap, const RdArenaRewrites *r)
+{
+    if (r == NULL) {
+        snprintf(out, cap,
+                 "the meshes the next picture wrote into the arena again while it may have been "
+                 "unfinished: not known");
+        return;
+    }
+    int k = snprintf(out, cap,
+                     "the meshes the next picture wrote into the arena again while it may have "
+                     "been unfinished: %u (%u of them in place over the range it drew from, "
+                     "%llu KB)",
+                     r->meshes, r->inPlace, (unsigned long long)(r->bytes / 1024u));
+    for (uint32_t j = 0; j < r->named && j < RD_ARENA_NAMED && k > 0 && (size_t)k < cap; j++) {
+        const int w = snprintf(out + k, cap - (size_t)k, "%s%s%s", j ? ", " : ": ", r->name[j],
+                               r->namedInPlace[j] ? " (in place)" : "");
+        k += w > 0 ? w : 0;
+    }
+    if (r->meshes > r->named && k > 0 && (size_t)k < cap) {
+        snprintf(out + k, cap - (size_t)k, " and %u more", r->meshes - r->named);
+    }
+}
+
+/* the mesh name of f's mesh or skinned command at payloadOff ("" none) */
+static const char *cmdMesh(const RdFrame *f, uint32_t payloadOff)
+{
+    for (int l = 0; f != NULL && l < RD_LIST_COUNT; l++) {
+        for (uint32_t i = 0; i < f->lists[l].count; i++) {
+            const RdCmd *c = &f->lists[l].cmds[i];
+            if (c->u[1] == payloadOff && (c->type == RDC_MESH || c->type == RDC_SKINNED)) {
+                const RdMeshRec *m = rd__mesh_rec(c->u[0]);
+                return m != NULL ? m->name : "";
+            }
+        }
+    }
+    return "";
+}
+
 static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const uint8_t *quietPx,
                        const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0,
                        RdBenchLiveOut *out)
 {
-    static char line[3072], lw[512], qw[512], cw[512], words[256], forms[192];
+    static char line[3072], lw[512], qw[512], cw[512], words[256], forms[192], rw[640];
     char head[64];
     snprintf(head, sizeof(head), "bench: live %d | ", i + 1);
     if (!rd_native_draw_on() || rd__native_held()) {
@@ -291,11 +333,12 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
     } else {
         snprintf(when, sizeof(when), "a tick's own");
     }
+    rewriteWords(rw, sizeof(rw), s->next);
     snprintf(line, sizeof(line),
              "%sthe native draw against the reference path (the frame drawn again quietly with "
              "the native draw held for every command), the gate's numbers: the live picture "
-             "(frame %u, stage %d, %s) %s; the native draw's quiet redraw %s",
-             head, s->number, s->stage, when, lw, qw);
+             "(frame %u, stage %d, %s) %s; the native draw's quiet redraw %s; %s",
+             head, s->number, s->stage, when, lw, qw, rw);
     say(cb, line);
     if (liveOk && quietOk) {
         return 0;
@@ -382,8 +425,21 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
         return stopped;
     }
     gateWords(cw, sizeof(cw), s_bis, s_ref, w, h, &one);
+    char againWords[160];
+    againWords[0] = '\0';
     if (hi - lo == 1) {
         (void)rd__native_cmd_words(&b->f, offs[lo], words, sizeof(words));
+        /* its mesh among the next picture's rewrites (by name: a frame
+           loaded from its dump has meshes of its own) */
+        bool inPlace = false;
+        const bool again =
+            s->next != NULL && rd__arena_rewrites_name(s->next, cmdMesh(&b->f, offs[lo]), &inPlace);
+        snprintf(againWords, sizeof(againWords),
+                 "; its mesh written into the arena again by the next picture: %s",
+                 s->next == NULL ? "not known"
+                 : !again        ? "no"
+                 : inPlace       ? "yes, in place over the range this picture drew from"
+                                 : "yes, into a fresh range");
     } else {
         snprintf(words, sizeof(words),
                  "%d commands, from the %d-th of the frame's %d (the redraws' bound)", hi - lo,
@@ -393,11 +449,11 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
     snprintf(line, sizeof(line),
              "%sthe native draw's command: %s; drawn natively through %s (%s, %s), %u triangles "
              "in %u draws; alone native against the reference: %s%s (%d redraws of the frame, %d "
-             "commands of it the native draw asks for)",
+             "commands of it the native draw asks for)%s",
              head, words, seen.takes ? seen.vs : "nothing (refused)",
              rd__native_kind_name(seen.kind), forms, seen.tris, seen.takes, cw,
              one ? ": alone it holds the gate, so the difference needs more than one command" : "",
-             redraws, nc);
+             redraws, nc, againWords);
     say(cb, line);
     out->nativeFound += !one && hi - lo == 1 ? 1 : 0;
     free(offs);
@@ -679,6 +735,7 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
     smp.w = p.w;
     smp.h = p.h;
     smp.flight = flight;
+    smp.next = p.nextKnown ? &p.next : NULL;
     RdBenchRunCfg cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.startMs = rd__now_ms();
