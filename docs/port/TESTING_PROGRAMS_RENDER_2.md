@@ -528,9 +528,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     loop's and those made under a quarter of them; fixed asks: a tuple's second ask makes no
     look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
     asks again;
-  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies) to the
-    byte, and their sums through `rd_walk_cost_prepass`, `rd_walk_cost_vu` and `rd_vis_cost_take`
-    (taken, then zeroed).
+  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the
+    pipeline look-ups) to the byte, and their sums through `rd_walk_cost_prepass`,
+    `rd_walk_cost_vu`, `rd_walk_cost_pipes` and `rd_vis_cost_take` (taken, then zeroed).
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

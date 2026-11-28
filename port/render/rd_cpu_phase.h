@@ -40,7 +40,8 @@ enum {
 
 /* the per-draw look-ups, counted on the render thread (folded a picture) */
 typedef struct RdCpuCounts {
-    uint32_t pipeLookups, pipeHits;       /* rd_pipeline.c rd__get_pipeline */
+    uint32_t pipeLookups, pipeHits; /* rd_pipeline.c rd__get_pipeline */
+    uint32_t pipeLast; /* of the hits, those the thread's last hit's entry answered (no hash) */
     uint32_t uniformLookups, uniformHits; /* rd_replay.c uniformOffset, blocks of 256 B or less */
 } RdCpuCounts;
 

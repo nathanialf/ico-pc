@@ -1961,17 +1961,34 @@ void rd__pipeline_hit_note(const RdPipeKeyInt *k, RhiPipeline p)
     }
 }
 
+/* the calling thread's last hit: its cache entry + 1 (0 none).  Entries
+ * never move and keys are unique (a key goes in only where the probe found
+ * none), so an entry below s_used holding the key is the one the probe
+ * would find: no hash for a draw that asks for the key the one before it
+ * asked for (rd_walk_cost.h) */
+static _Thread_local uint32_t t_lastHit;
+
 RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
 {
     RdPipeKeyInt tmp;
     bool found;
     k = drawKey(k, &tmp);
-    const uint32_t at = probeKey(k, &found);
+    uint32_t entry;
+    uint32_t at = 0;
+    if (t_lastHit != 0u && t_lastHit <= s_used && keyEqual(&s_cache[t_lastHit - 1u].key, k)) {
+        found = true;
+        entry = t_lastHit - 1u;
+        g_rdCpu.pipeLast++;
+    } else {
+        at = probeKey(k, &found);
+        entry = found ? s_hash[at] - 1u : 0u;
+        t_lastHit = found ? entry + 1u : 0u;
+    }
     g_rdCpu.pipeLookups++; /* the CPU phases' count (rd_cpu_phase.c) */
     if (found) {
         g_rdCpu.pipeHits++;
         /* a failed entry: drawn as nothing, not created again */
-        const RhiPipeline p = s_cache[s_hash[at] - 1].pipe;
+        const RhiPipeline p = s_cache[entry].pipe;
         if (p.id) {
             rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
             rd__list_draws_note(k->fs, k->gs.stencil); /* rd_list_draws.h */

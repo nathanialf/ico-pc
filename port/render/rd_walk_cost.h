@@ -29,6 +29,14 @@
  *     stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge
  *     takes)
  *
+ * - the pipeline look-ups a picture and those the calling thread's last
+ *   hit answered: its cache entry, which never moves, compared with the key
+ *   before any hash (rd_pipeline.c rd__get_pipeline; the same entry the
+ *   probe finds, keys being unique in the cache):
+ *
+ *     ; the pipeline look-ups 2416 a picture, 1300 of them answered by the
+ *     last hit's entry (no hash)
+ *
  * The pre-pass's memo.  An entry's record stages' pipeline keys are a pure
  * function of its pre-pass entry, its rule stage and whether it has ticks
  * (rd_replay_vu.c vuPreKeys: every other field of the keys is the
@@ -64,6 +72,10 @@ typedef struct RdWalkCost {
      * replays counted, their sources, VuBoneCBs built and merge takes, and
      * the bytes those wrote outside the ring against the stack form's */
     uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
+    /* the pipeline look-ups (rd_pipeline.c rd__get_pipeline, every thread's,
+     * folded a picture by rd_cpu_picture): the pictures, the look-ups, and
+     * those the thread's last hit's entry answered without the hash */
+    uint64_t pipePictures, pipeLookups, pipeLast;
 } RdWalkCost;
 
 /* one pre-pass's parts (ms) and its stages' look-ups (render thread) */
@@ -71,6 +83,8 @@ void rd_walk_cost_prepass(const double ms[RD_WALK_PRE_PARTS], uint32_t looked, u
 /* one replay's VU blocks (render thread) */
 void rd_walk_cost_vu(uint32_t sources, uint32_t boneBlocks, uint32_t takes, uint64_t bytes,
                      uint64_t bytesStack);
+/* one picture's pipeline look-ups and those answered by the last hit */
+void rd_walk_cost_pipes(uint32_t lookups, uint32_t last);
 /* the sums since the last take, then zeroed (any thread) */
 void rd_walk_cost_take(RdWalkCost *out);
 /* the clauses after the render CPU line's own ("; the pre-pass ..."),

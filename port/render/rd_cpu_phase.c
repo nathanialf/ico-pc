@@ -30,6 +30,7 @@
 
 #include "rd_cpu_phase.h"
 #include "rd_internal.h"
+#include "rd_walk_cost.h"
 
 RdCpuCounts g_rdCpu;
 
@@ -95,6 +96,7 @@ void rd_cpu_picture(uint32_t frame)
     add(&s_sum.pipeHits, g_rdCpu.pipeHits);
     add(&s_sum.uniformLookups, g_rdCpu.uniformLookups);
     add(&s_sum.uniformHits, g_rdCpu.uniformHits);
+    rd_walk_cost_pipes(g_rdCpu.pipeLookups, g_rdCpu.pipeLast); /* the render CPU line's */
     memset(&g_rdCpu, 0, sizeof(g_rdCpu));
 }
 
