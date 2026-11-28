@@ -57,7 +57,10 @@
  *       (the homogeneous form, the side band's plane.y, no planes); the
  *       VU_F_EXTENDED snap of a saturated Z; clip mode none's wrap; the
  *       later bias on a flat triangle (536) and its place in pos.z; the
- *       fused pair's r.w and plane.x in the merge builds alone */
+ *       fused pair's r.w and plane.x in the merge builds alone
+ *   t11 the plain draw's workers (rd_plain_workers_for): every hardware
+ *       thread but two, 1 to RD_PLAIN_WORKERS_MAX, none on one core; the
+ *       tests' word a count (0: the render thread), anything else ignored */
 #include <fenv.h>
 #include <math.h>
 #include <stdio.h>
@@ -66,6 +69,7 @@
 
 #include "ps2float.h"
 #include "rd_plain_corner.h"
+#include "rd_plain_draw.h"
 #include "rd_plain_eval.h"
 #include "rd_plain_rule.h"
 #include "rd_plain_tri.h"
@@ -992,6 +996,22 @@ static void t10(void)
           o.plane[1]);
 }
 
+static void t11(void)
+{
+    static const struct {
+        int cpus;
+        const char *word;
+        int want;
+    } c[] = {{8, NULL, 4}, {6, NULL, 4}, {4, NULL, 2}, {3, NULL, 1}, {2, NULL, 1}, {1, NULL, 0},
+             {8, "0", 0},  {8, "2", 2},  {8, "9", 4},  {8, "x", 4},  {8, "", 4},   {8, "-1", 4}};
+
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        const int got = rd_plain_workers_for(c[i].cpus, c[i].word);
+        CHECK(got == c[i].want, "t11 %d cores, word %s: %d workers, expected %d", c[i].cpus,
+              c[i].word ? c[i].word : "(none)", got, c[i].want);
+    }
+}
+
 int main(void)
 {
     t1();
@@ -1004,6 +1024,7 @@ int main(void)
     t8();
     t9();
     t10();
+    t11();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

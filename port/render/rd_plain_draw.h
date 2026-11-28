@@ -64,6 +64,14 @@ bool rd_plain_draw_on(void);
 /* the run's line ("" and 0 when the word is unset) */
 int rd_plain_draw_stats_text(char *out, size_t cap);
 
+/* The evaluation's workers: at most this many threads */
+#define RD_PLAIN_WORKERS_MAX 4
+/* the workers for cpus hardware threads: every one but the two the game
+   and the render thread hold, 1 to RD_PLAIN_WORKERS_MAX (0 on one core:
+   the render thread evaluates); word the tests' ICO_RD_PLAIN_WORKERS (a
+   count, 0 the render thread) when it is one */
+int rd_plain_workers_for(int cpus, const char *word);
+
 /* VuVSOut's varyings a vertex, the position left out (both paths) */
 #define RD_PLAIN_VARYING_BYTES 148u
 /* the ring qwords an index value can take at most (the ring's estimate:
@@ -88,11 +96,20 @@ typedef struct RdPlainCmd {
     const char *mesh;
 } RdPlainCmd;
 
-/* whether the command is evaluated for this replay (key and replay the
-   same); else false, and the caller builds its RdPlainCmd */
+/* the replay's commands: begun after the pre-pass (the last replay's run
+   joined), each added (its inputs copied), then handed to the workers;
+   the draws' first need of a command joins them */
+void rd__plain_replay_begin(void);
+bool rd__plain_cmd_add(const RdPlainCmd *c);
+void rd__plain_eval_start(void);
+
+/* whether the command is evaluated for this replay (the workers joined
+   first: the draw needs its words); else false, and the caller builds its
+   RdPlainCmd */
 bool rd__plain_cmd_ready(const void *key);
-/* the command evaluated now (its vertices and triangles, its stream and
-   VuCB copied); false when it cannot be held */
+/* a command the replay's start did not add, evaluated now on the render
+   thread (its vertices and triangles, its inputs copied); false when it
+   cannot be held */
 bool rd__plain_cmd_set(const RdPlainCmd *c);
 
 /* the place of the draw being decided: 1 when it goes to the plain path

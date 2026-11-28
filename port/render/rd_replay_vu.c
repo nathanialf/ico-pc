@@ -3574,6 +3574,47 @@ static void vuPlainAb(void)
     }
 }
 
+/* The plain draw's commands of this replay (rd_plain_draw.h): every entry
+ * the draws can take added with the bytes its record stages read (as
+ * vuPlainAb takes them) and handed to the workers, after pass T; the first
+ * draw that needs one joins them */
+static void vuPlainStart(void)
+{
+    if (!rd_plain_draw_on()) {
+        return;
+    }
+    rd__plain_replay_begin();
+    const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
+    for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
+        const VuPre *e = &s_pre[i];
+        if (!vuPlainAbEntry(e)) {
+            continue;
+        }
+        uint32_t qw = 0;
+        const uint32_t (*stream)[4] = vuPlainStream(e->src.m, &qw);
+        if (stream == NULL) {
+            continue;
+        }
+        IcoVuCB vcb = e->src.vcb;
+        vuPreRecord(e, &vcb);
+        vcb.draw[0] = 0;
+        const RdPlainCmd c = {
+            e,
+            &vcb,
+            (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+            (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+            stream,
+            qw,
+            e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+            e->first,
+            e->count,
+            e->src.m->name,
+        };
+        (void)rd__plain_cmd_add(&c);
+    }
+    rd__plain_eval_start();
+}
+
 /* The plain draw's command (rd_plain_draw.h): entry e evaluated on the CPU
  * once a replay from the bytes its record stages read (as vuPlainAb takes
  * them); false when it cannot be */
@@ -4111,7 +4152,8 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             }
         }
         if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
-            vuPlainAb(); /* the tests' plain path A/B (rd_plain_ab.h) */
+            vuPlainAb();    /* the tests' plain path A/B (rd_plain_ab.h) */
+            vuPlainStart(); /* the tests' plain draw's evaluation (rd_plain_draw.h) */
         }
         /* 6. pass K: the index compaction (rd_vu_compact.h), its own
          * bracket after pass T's (the stage reads slots A and C) */

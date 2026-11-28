@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ico_thread.h"
 #include "rd_internal.h"
 #include "rd_plain_corner.h"
 #include "rd_plain_draw.h"
@@ -15,24 +16,65 @@
 /* rd_replay_vu.c: a ring range's first qword in t5 */
 bool rd__vu_ring_index(uint64_t off, uint64_t size, uint32_t *out);
 
+/* One command of a replay: its inputs copied, its vertices' and triangles'
+   words (rd_plain_eval.h, rd_plain_tri.h) once evaluated */
+typedef struct PlainCmd {
+    const void *key;
+    IcoVuCB cb;
+    IcoFrameCB fr;
+    uint32_t bones[240][4];
+    bool hasBones;
+    uint32_t (*stream)[4];
+    uint64_t streamCap;
+    uint32_t streamQw;
+    uint32_t zeroWord, first, count;
+    char mesh[24];
+    RdPlainVtx *vtx;
+    RdPlainTri *tri;
+    uint32_t vtxCap, triCap;
+    double ms; /* its evaluation's time */
+    bool ok;
+} PlainCmd;
+
+/* The workers: count threads that take the replay's commands one at a time
+   (next) from the moment rd__plain_eval_start hands them out (gen) until
+   none is left, then report (left) */
+typedef struct Pool {
+    bool made;
+    int count;
+    IcoThread *thread[RD_PLAIN_WORKERS_MAX];
+    IcoMutex *mu;
+    IcoCond *go, *done;
+    uint32_t gen;  /* under mu */
+    bool quit;     /* under mu */
+    uint32_t left; /* the workers still at it, under mu */
+    uint32_t next; /* the next command (atomic) */
+    uint32_t n;    /* the commands handed out */
+} Pool;
+
 static struct {
     int mode; /* -1 not read */
     uint32_t max;
     bool maxSet;
-    /* the command set last */
+    int workers; /* -1 not decided; 0 the render thread itself */
+    /* the replay's commands */
+    PlainCmd *cmds;
+    uint32_t nCmd, capCmd, cmdReplay;
+    bool running;   /* handed to the workers, not yet joined */
+    double startMs; /* when */
+    PlainCmd *cur;  /* the command the draws are of */
+    /* the current command's view (borrowed from cur) */
     const void *key;
     uint32_t replay;
     bool ok;
     IcoVuCB cb;
     IcoFrameCB fr;
     uint32_t (*stream)[4];
-    uint64_t streamCap;
     uint32_t streamQw;
     uint32_t first, count;
     char mesh[24];
     RdPlainVtx *vtx;
     RdPlainTri *tri;
-    uint32_t vtxCap, triCap;
     /* for the draw being built (stamped): a shared corner's index value by
        its vertex, position code and side band (8 a vertex), a triangle's
        verdict by its kick */
@@ -42,10 +84,20 @@ static struct {
     /* counts over the process */
     uint64_t draws, replays, trisIn, trisOut, values, corners, shared, slots, bytes, bytesUnshared,
         fallbacks, counted, countedValues;
+    /* the evaluation: vertices, the workers' wall and CPU ms, the render
+       thread's own ms in the plain path (of it waiting for the workers),
+       the replays it ran in */
+    uint64_t evalVertices, evalReplays;
+    double wallMs, cpuMs, renderMs, waitMs;
+    /* the records by form and cause (dense, a GS record of its own, raw: the
+       position the GPU clips, a culled corner, the later bias) */
+    uint64_t recDense, recGs, recClip, recCulled, recLater;
     uint32_t lastReplay;
     uint32_t taken; /* draws asked to take (ICO_RD_PLAIN_DRAW_MAX) */
     char why[96];
-} s_pd = {.mode = -1};
+} s_pd = {.mode = -1, .workers = -1};
+
+static Pool s_pool;
 
 int rd_plain_draw_mode(void)
 {
@@ -77,6 +129,20 @@ bool rd_plain_draw_on(void)
     return rd_plain_draw_mode() == RD_PLAIN_DRAW_ON;
 }
 
+int rd_plain_workers_for(int cpus, const char *word)
+{
+    if (word != NULL && word[0] != '\0') {
+        char *end = NULL;
+        const long v = strtol(word, &end, 10);
+        if (end != word && *end == '\0' && v >= 0) {
+            return v > RD_PLAIN_WORKERS_MAX ? RD_PLAIN_WORKERS_MAX : (int)v;
+        }
+    }
+    /* every core but the two the game and the render thread hold */
+    const int n = cpus - 2;
+    return n < 1 ? (cpus > 1 ? 1 : 0) : (n > RD_PLAIN_WORKERS_MAX ? RD_PLAIN_WORKERS_MAX : n);
+}
+
 /* *p holds at least n elements of size bytes */
 static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
 {
@@ -92,34 +158,211 @@ static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
     return true;
 }
 
-bool rd__plain_cmd_ready(const void *key)
+/* a command's words, in round to nearest (the shader's), the caller's mode
+   put back */
+static void evaluate(PlainCmd *c)
 {
-    return s_pd.ok && s_pd.key == key && s_pd.replay == g_rd.replayCounter;
+    const double t0 = ico_thread_now_ms();
+    const int mode = fegetround();
+    if (mode != FE_TONEAREST) {
+        fesetround(FE_TONEAREST);
+    }
+    const uint32_t clip = c->cb.draw[2] & ICO_VU_CLIP_MASK;
+    const uint32_t (*stream)[4] = (const uint32_t (*)[4])c->stream;
+    for (uint32_t id = 0; id < c->count; id++) {
+        rd_plain_prelit_vertex(&c->cb, stream, c->streamQw, c->cb.rec[2] + id, clip, &c->vtx[id]);
+    }
+    const RdPlainTriIn in = {
+        &c->cb, &c->fr,      c->hasBones ? (const uint32_t (*)[4])c->bones : NULL,
+        stream, c->streamQw, c->zeroWord};
+    for (uint32_t j = 0; j + 2u < c->count; j++) {
+        rd_plain_tri(&in, c->cb.rec[2] + 2u + j, &c->vtx[j], &c->vtx[j + 1u], &c->vtx[j + 2u],
+                     &c->tri[j]);
+    }
+    if (mode != FE_TONEAREST) {
+        fesetround(mode);
+    }
+    c->ms = ico_thread_now_ms() - t0;
+    c->ok = true;
 }
 
-bool rd__plain_cmd_set(const RdPlainCmd *c)
+static void workerMain(void *arg)
 {
+    (void)arg;
+    uint32_t seen = 0;
+    for (;;) {
+        ico_mutex_lock(s_pool.mu);
+        while (!s_pool.quit && s_pool.gen == seen) {
+            ico_cond_wait(s_pool.go, s_pool.mu);
+        }
+        if (s_pool.quit) {
+            ico_mutex_unlock(s_pool.mu);
+            return;
+        }
+        seen = s_pool.gen;
+        const uint32_t n = s_pool.n;
+        ico_mutex_unlock(s_pool.mu);
+        for (;;) {
+            const uint32_t i = __atomic_fetch_add(&s_pool.next, 1u, __ATOMIC_ACQ_REL);
+            if (i >= n) {
+                break;
+            }
+            evaluate(&s_pd.cmds[i]);
+        }
+        ico_mutex_lock(s_pool.mu);
+        if (--s_pool.left == 0u) {
+            ico_cond_broadcast(s_pool.done);
+        }
+        ico_mutex_unlock(s_pool.mu);
+    }
+}
+
+/* the workers, made once (0: none, the render thread evaluates) */
+static int workers(void)
+{
+    if (s_pd.workers >= 0) {
+        return s_pd.workers;
+    }
+    int n = rd_plain_workers_for(ico_thread_cpu_count(), getenv("ICO_RD_PLAIN_WORKERS"));
+    s_pool.mu = n > 0 ? ico_mutex_create() : NULL;
+    s_pool.go = s_pool.mu ? ico_cond_create() : NULL;
+    s_pool.done = s_pool.go ? ico_cond_create() : NULL;
+    if (s_pool.done == NULL) {
+        n = 0;
+    }
+    int made = 0;
+    for (int i = 0; i < n; i++) {
+        s_pool.thread[i] = ico_thread_create(workerMain, NULL);
+        if (s_pool.thread[i] == NULL) {
+            break;
+        }
+        made++;
+    }
+    s_pool.count = made;
+    s_pool.made = made > 0;
+    s_pd.workers = made;
+    rd__log("plain draw: the evaluation on %d worker thread%s (%d hardware threads%s)", made,
+            made == 1 ? "" : "s", ico_thread_cpu_count(),
+            made == 0 ? "; the render thread evaluates" : "");
+    return made;
+}
+
+/* the workers' run joined (the render thread waits the rest) */
+static void joinAll(void)
+{
+    if (!s_pd.running) {
+        return;
+    }
+    const double t0 = ico_thread_now_ms();
+    if (s_pool.made) {
+        ico_mutex_lock(s_pool.mu);
+        while (s_pool.left != 0u) {
+            ico_cond_wait(s_pool.done, s_pool.mu);
+        }
+        ico_mutex_unlock(s_pool.mu);
+    }
+    const double t1 = ico_thread_now_ms();
+    s_pd.running = false;
+    s_pd.waitMs += t1 - t0;
+    s_pd.renderMs += t1 - t0;
+    s_pd.wallMs += t1 - s_pd.startMs;
+    for (uint32_t i = 0; i < s_pd.nCmd; i++) {
+        s_pd.cpuMs += s_pd.cmds[i].ms;
+        s_pd.evalVertices += s_pd.cmds[i].count;
+    }
+    s_pd.evalReplays++;
+}
+
+void rd__plain_replay_begin(void)
+{
+    joinAll();
+    s_pd.nCmd = 0;
+    s_pd.cmdReplay = g_rd.replayCounter;
+    s_pd.cur = NULL;
     s_pd.ok = false;
-    s_pd.key = c->key;
-    s_pd.replay = g_rd.replayCounter;
-    if (c->count < 3u || c->cb == NULL || c->fr == NULL) {
+}
+
+bool rd__plain_cmd_add(const RdPlainCmd *c)
+{
+    const double t0 = ico_thread_now_ms();
+    if (s_pd.running || c->count < 3u || c->cb == NULL || c->fr == NULL ||
+        s_pd.cmdReplay != g_rd.replayCounter) {
         return false;
     }
-    if (c->streamQw > s_pd.streamCap) {
-        void *g = realloc(s_pd.stream, (size_t)c->streamQw * 16u);
+    if (s_pd.nCmd == s_pd.capCmd) {
+        const uint32_t cap = s_pd.capCmd ? 2u * s_pd.capCmd : 64u;
+        PlainCmd *g = realloc(s_pd.cmds, (size_t)cap * sizeof(*g));
         if (g == NULL) {
             return false;
         }
-        s_pd.stream = g;
-        s_pd.streamCap = c->streamQw;
+        memset(g + s_pd.capCmd, 0, (size_t)(cap - s_pd.capCmd) * sizeof(*g));
+        s_pd.cmds = g;
+        s_pd.capCmd = cap;
     }
-    if (!grow((void **)&s_pd.vtx, &s_pd.vtxCap, c->count, sizeof(*s_pd.vtx)) ||
-        !grow((void **)&s_pd.tri, &s_pd.triCap, c->count, sizeof(*s_pd.tri))) {
+    PlainCmd *k = &s_pd.cmds[s_pd.nCmd];
+    if (c->streamQw > k->streamCap) {
+        void *g = realloc(k->stream, (size_t)c->streamQw * 16u);
+        if (g == NULL) {
+            return false;
+        }
+        k->stream = g;
+        k->streamCap = c->streamQw;
+    }
+    if (!grow((void **)&k->vtx, &k->vtxCap, c->count, sizeof(*k->vtx)) ||
+        !grow((void **)&k->tri, &k->triCap, c->count, sizeof(*k->tri))) {
         return false;
     }
+    memcpy(k->stream, c->stream, (size_t)c->streamQw * 16u);
+    k->streamQw = c->streamQw;
+    k->key = c->key;
+    k->cb = *c->cb;
+    k->fr = *c->fr;
+    k->hasBones = c->bones != NULL;
+    if (k->hasBones) {
+        memcpy(k->bones, c->bones, sizeof(k->bones));
+    }
+    k->zeroWord = c->zeroWord;
+    k->first = c->first;
+    k->count = c->count;
+    snprintf(k->mesh, sizeof(k->mesh), "%s", c->mesh != NULL ? c->mesh : "?");
+    k->ok = false;
+    k->ms = 0.0;
+    s_pd.nCmd++;
+    s_pd.renderMs += ico_thread_now_ms() - t0;
+    return true;
+}
+
+void rd__plain_eval_start(void)
+{
+    if (s_pd.running || s_pd.nCmd == 0u) {
+        return;
+    }
+    s_pd.startMs = ico_thread_now_ms();
+    s_pd.running = true;
+    if (workers() == 0) {
+        /* no worker: the render thread evaluates now */
+        for (uint32_t i = 0; i < s_pd.nCmd; i++) {
+            evaluate(&s_pd.cmds[i]);
+        }
+        s_pd.renderMs += ico_thread_now_ms() - s_pd.startMs;
+        joinAll();
+        return;
+    }
+    ico_mutex_lock(s_pool.mu);
+    __atomic_store_n(&s_pool.next, 0u, __ATOMIC_RELEASE);
+    s_pool.n = s_pd.nCmd;
+    s_pool.left = (uint32_t)s_pool.count;
+    s_pool.gen++;
+    ico_cond_broadcast(s_pool.go);
+    ico_mutex_unlock(s_pool.mu);
+}
+
+/* the per-draw tables for a command of count vertices */
+static bool drawTables(uint32_t count)
+{
     const uint32_t atOld = s_pd.atCap, verOld = s_pd.verCap;
-    if (!grow((void **)&s_pd.at, &s_pd.atCap, 8u * c->count, sizeof(*s_pd.at)) ||
-        !grow((void **)&s_pd.ver, &s_pd.verCap, c->count, sizeof(*s_pd.ver))) {
+    if (!grow((void **)&s_pd.at, &s_pd.atCap, 8u * count, sizeof(*s_pd.at)) ||
+        !grow((void **)&s_pd.ver, &s_pd.verCap, count, sizeof(*s_pd.ver))) {
         return false;
     }
     if (s_pd.atCap != atOld || s_pd.stamp == NULL) {
@@ -128,6 +371,8 @@ bool rd__plain_cmd_set(const RdPlainCmd *c)
             return false;
         }
         s_pd.stamp = st;
+        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
+        s_pd.stampNow = 0;
     }
     if (s_pd.verCap != verOld || s_pd.verStamp == NULL || s_pd.dStamp == NULL) {
         void *st = realloc(s_pd.verStamp, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
@@ -140,40 +385,74 @@ bool rd__plain_cmd_set(const RdPlainCmd *c)
             return false;
         }
         s_pd.dStamp = ds;
+        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
+        memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
+        s_pd.stampNow = 0;
     }
-    memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
-    memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
-    memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
-    s_pd.stampNow = 0;
-    memcpy(s_pd.stream, c->stream, (size_t)c->streamQw * 16u);
-    s_pd.streamQw = c->streamQw;
-    s_pd.cb = *c->cb;
-    s_pd.fr = *c->fr;
-    s_pd.first = c->first;
-    s_pd.count = c->count;
-    snprintf(s_pd.mesh, sizeof(s_pd.mesh), "%s", c->mesh != NULL ? c->mesh : "?");
-    /* the record's words, in round to nearest (the shader's), the caller's
-       mode put back */
-    const int mode = fegetround();
-    if (mode != FE_TONEAREST) {
-        fesetround(FE_TONEAREST);
+    if (s_pd.stampNow == 0u) {
+        memset(s_pd.stamp, 0, (size_t)s_pd.atCap * sizeof(*s_pd.stamp));
+        memset(s_pd.verStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.verStamp));
+        memset(s_pd.dStamp, 0, (size_t)s_pd.verCap * sizeof(*s_pd.dStamp));
     }
-    const uint32_t clip = s_pd.cb.draw[2] & ICO_VU_CLIP_MASK;
-    const uint32_t (*stream)[4] = (const uint32_t (*)[4])s_pd.stream;
-    for (uint32_t id = 0; id < c->count; id++) {
-        rd_plain_prelit_vertex(&s_pd.cb, stream, s_pd.streamQw, s_pd.cb.rec[2] + id, clip,
-                               &s_pd.vtx[id]);
+    return true;
+}
+
+/* the command k the draws are of */
+static bool selectCmd(PlainCmd *k)
+{
+    if (!k->ok || !drawTables(k->count)) {
+        return false;
     }
-    const RdPlainTriIn in = {&s_pd.cb, &s_pd.fr, c->bones, stream, s_pd.streamQw, c->zeroWord};
-    for (uint32_t j = 0; j + 2u < c->count; j++) {
-        rd_plain_tri(&in, s_pd.cb.rec[2] + 2u + j, &s_pd.vtx[j], &s_pd.vtx[j + 1u],
-                     &s_pd.vtx[j + 2u], &s_pd.tri[j]);
-    }
-    if (mode != FE_TONEAREST) {
-        fesetround(mode);
-    }
+    s_pd.cur = k;
+    s_pd.key = k->key;
+    s_pd.replay = g_rd.replayCounter;
+    s_pd.cb = k->cb;
+    s_pd.fr = k->fr;
+    s_pd.stream = k->stream;
+    s_pd.streamQw = k->streamQw;
+    s_pd.first = k->first;
+    s_pd.count = k->count;
+    snprintf(s_pd.mesh, sizeof(s_pd.mesh), "%s", k->mesh);
+    s_pd.vtx = k->vtx;
+    s_pd.tri = k->tri;
     s_pd.ok = true;
     return true;
+}
+
+bool rd__plain_cmd_ready(const void *key)
+{
+    if (s_pd.ok && s_pd.key == key && s_pd.replay == g_rd.replayCounter) {
+        return true;
+    }
+    if (s_pd.cmdReplay != g_rd.replayCounter) {
+        return false;
+    }
+    joinAll(); /* the draws need the words now */
+    for (uint32_t i = 0; i < s_pd.nCmd; i++) {
+        if (s_pd.cmds[i].key == key) {
+            return selectCmd(&s_pd.cmds[i]);
+        }
+    }
+    return false;
+}
+
+bool rd__plain_cmd_set(const RdPlainCmd *c)
+{
+    /* a command the replay's start did not add: evaluated here, alone */
+    if (s_pd.cmdReplay != g_rd.replayCounter) {
+        rd__plain_replay_begin();
+    }
+    joinAll();
+    if (!rd__plain_cmd_add(c)) {
+        return false;
+    }
+    const double t0 = ico_thread_now_ms();
+    PlainCmd *k = &s_pd.cmds[s_pd.nCmd - 1u];
+    evaluate(k);
+    s_pd.renderMs += ico_thread_now_ms() - t0;
+    s_pd.cpuMs += k->ms;
+    s_pd.evalVertices += k->count;
+    return selectCmd(k);
 }
 
 bool rd__plain_draw_take(uint32_t pass, int list)
@@ -326,6 +605,7 @@ static uint32_t placeCorner(Build *b, const RdPlainOut *o, uint32_t vid, bool la
     const float denseX = b->stride == 3u ? rd_plain_plane_distance(b->in, s_pd.first + vid) : 1.0f;
     if (!later && vert && sameBits(o->pos, gs, 4) && fBits(o->plane[0]) == fBits(denseX) &&
         fBits(o->plane[1]) == 0u) {
+        s_pd.recDense++;
         return denseOf(b, vid) * 4u;
     }
     const bool wrap = !sameBits(o->pos, gs, 4) && sameBits(o->pos, gw, 4);
@@ -347,6 +627,7 @@ static uint32_t placeCorner(Build *b, const RdPlainOut *o, uint32_t vid, bool la
     memcpy(&w[4], o->stq, 12);
     w[7] = cw;
     if (gsForm) {
+        s_pd.recGs++;
         w[0] = (uint32_t)v->gx;
         w[1] = (uint32_t)v->gy;
         w[2] = (uint32_t)v->gz;
@@ -362,11 +643,30 @@ static uint32_t placeCorner(Build *b, const RdPlainOut *o, uint32_t vid, bool la
     }
     memcpy(&w[0], o->pos, 16);
     memcpy(&w[8], o->plane, 8);
+    if (later) {
+        s_pd.recLater++;
+    } else if (o->pos[0] == 2.0f && o->pos[1] == 2.0f && o->pos[2] == 2.0f && o->pos[3] == 1.0f) {
+        s_pd.recCulled++;
+    } else {
+        s_pd.recClip++;
+    }
     return q * 4u + 1u;
 }
 
+static bool build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
+                  uint64_t *ibOff, uint32_t *outCount);
+
 bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
                           uint64_t *ibOff, uint32_t *outCount)
+{
+    const double t0 = ico_thread_now_ms();
+    const bool ok = build(values, count, drawZ, merge, ibOff, outCount);
+    s_pd.renderMs += ico_thread_now_ms() - t0;
+    return ok;
+}
+
+static bool build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
+                  uint64_t *ibOff, uint32_t *outCount)
 {
     if (!s_pd.ok || values == NULL || count < 3u || count % 3u != 0u) {
         rd__plain_draw_fallback("no command evaluated, or no list of whole triangles");
@@ -553,9 +853,36 @@ bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ
 
 void rd__plain_draw_shutdown(void)
 {
-    free(s_pd.stream);
-    free(s_pd.vtx);
-    free(s_pd.tri);
+    joinAll();
+    if (s_pool.made) {
+        ico_mutex_lock(s_pool.mu);
+        s_pool.quit = true;
+        ico_cond_broadcast(s_pool.go);
+        ico_mutex_unlock(s_pool.mu);
+        for (int i = 0; i < s_pool.count; i++) {
+            ico_thread_join(s_pool.thread[i]);
+        }
+    }
+    if (s_pool.done) {
+        ico_cond_destroy(s_pool.done);
+    }
+    if (s_pool.go) {
+        ico_cond_destroy(s_pool.go);
+    }
+    if (s_pool.mu) {
+        ico_mutex_destroy(s_pool.mu);
+    }
+    memset(&s_pool, 0, sizeof(s_pool));
+    s_pd.workers = -1;
+    for (uint32_t i = 0; i < s_pd.capCmd; i++) {
+        free(s_pd.cmds[i].stream);
+        free(s_pd.cmds[i].vtx);
+        free(s_pd.cmds[i].tri);
+    }
+    free(s_pd.cmds);
+    s_pd.cmds = NULL;
+    s_pd.nCmd = s_pd.capCmd = 0;
+    s_pd.cur = NULL;
     free(s_pd.at);
     free(s_pd.stamp);
     free(s_pd.ver);
@@ -568,8 +895,7 @@ void rd__plain_draw_shutdown(void)
     s_pd.tri = NULL;
     s_pd.at = NULL;
     s_pd.stamp = NULL;
-    s_pd.streamCap = 0;
-    s_pd.vtxCap = s_pd.triCap = s_pd.atCap = 0;
+    s_pd.atCap = 0;
     s_pd.ok = false;
     s_pd.key = NULL;
 }
@@ -592,20 +918,32 @@ int rd_plain_draw_stats_text(char *out, size_t cap)
                         (unsigned long long)(s_pd.countedValues / 3u),
                         (unsigned long long)s_pd.countedValues, RD_PLAIN_VARYING_BYTES);
     }
-    return snprintf(out, cap,
-                    "plain draw: on: %llu draws of the record's prelit meshes over %llu replays "
-                    "from the CPU's corners: %llu triangles submitted of %llu (%llu left out, "
-                    "every corner culled, their corners not evaluated), %llu index values "
-                    "(vertex invocations at most), %llu corners written and %llu shared through "
-                    "the list, %llu triangle qwords (%llu bytes with the lists, %llu in the "
-                    "unshared form), %u varying "
-                    "bytes a vertex; %llu draws kept on the record path%s%s%s",
-                    (unsigned long long)s_pd.draws, (unsigned long long)s_pd.replays,
-                    (unsigned long long)s_pd.trisOut, (unsigned long long)s_pd.trisIn,
-                    (unsigned long long)(s_pd.trisIn - s_pd.trisOut),
-                    (unsigned long long)s_pd.values, (unsigned long long)s_pd.corners,
-                    (unsigned long long)s_pd.shared, (unsigned long long)s_pd.slots,
-                    (unsigned long long)s_pd.bytes, (unsigned long long)s_pd.bytesUnshared,
-                    RD_PLAIN_VARYING_BYTES, (unsigned long long)s_pd.fallbacks,
-                    s_pd.why[0] ? " (the first: " : "", s_pd.why, s_pd.why[0] ? ")" : "");
+    return snprintf(
+        out, cap,
+        "plain draw: on: %llu draws of the record's prelit meshes over %llu replays "
+        "from the CPU's corners: %llu triangles submitted of %llu (%llu left out, "
+        "every corner culled, their corners not evaluated), %llu index values "
+        "(vertex invocations at most), %llu corners written and %llu shared through "
+        "the list, %llu triangle qwords (%llu bytes with the lists, %llu in the "
+        "unshared form), %u varying "
+        "bytes a vertex; %llu draws kept on the record path%s%s%s; the evaluation: "
+        "%llu vertices over %llu replays on %d workers, %.2f ms wall and %.2f ms CPU "
+        "a replay; the render thread %.2f ms a replay (%.2f waiting for the "
+        "workers); records: %llu dense, %llu GS of their own, %llu clipped, %llu "
+        "culled, %llu later",
+        (unsigned long long)s_pd.draws, (unsigned long long)s_pd.replays,
+        (unsigned long long)s_pd.trisOut, (unsigned long long)s_pd.trisIn,
+        (unsigned long long)(s_pd.trisIn - s_pd.trisOut), (unsigned long long)s_pd.values,
+        (unsigned long long)s_pd.corners, (unsigned long long)s_pd.shared,
+        (unsigned long long)s_pd.slots, (unsigned long long)s_pd.bytes,
+        (unsigned long long)s_pd.bytesUnshared, RD_PLAIN_VARYING_BYTES,
+        (unsigned long long)s_pd.fallbacks, s_pd.why[0] ? " (the first: " : "", s_pd.why,
+        s_pd.why[0] ? ")" : "", (unsigned long long)s_pd.evalVertices,
+        (unsigned long long)s_pd.evalReplays, s_pd.workers < 0 ? 0 : s_pd.workers,
+        s_pd.evalReplays ? s_pd.wallMs / (double)s_pd.evalReplays : 0.0,
+        s_pd.evalReplays ? s_pd.cpuMs / (double)s_pd.evalReplays : 0.0,
+        s_pd.replays ? s_pd.renderMs / (double)s_pd.replays : 0.0,
+        s_pd.replays ? s_pd.waitMs / (double)s_pd.replays : 0.0, (unsigned long long)s_pd.recDense,
+        (unsigned long long)s_pd.recGs, (unsigned long long)s_pd.recClip,
+        (unsigned long long)s_pd.recCulled, (unsigned long long)s_pd.recLater);
 }
