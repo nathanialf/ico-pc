@@ -402,6 +402,13 @@ play, a tick's own or one between ticks (its blended frame kept with it):
   natively through VS (KIND, FORM), T triangles in D draws; alone native against the reference:
   ...`. Where its quiet redraw holds the gate the bisect is not run: the difference needs the live
   timing.
+- **The next picture's rewrites.** Both lines end with what the next picture wrote into the mesh
+  arena again while this one may have been unfinished (read at the picture's own read, when the
+  next picture's uploads are made and the one after it has not begun): `the meshes the next
+  picture wrote into the arena again while it may have been unfinished: N (I of them in place over
+  the range it drew from, K KB): NAME, ...`, and on the command's line `its mesh written into the
+  arena again by the next picture: no` (or `yes, into a fresh range`, or `yes, in place ...`, which
+  only the tests' word below makes). See [The arena's rewrites](#the-arenas-rewrites).
 - **The file.** A picture outside the gate is saved in a `bench-pictures-*.zip` with the frame's
   dump (`frame.rddump`, which `rd_fixture_tool` makes a fixture of), the reference as
   `baseline.png` and the live picture as `variant.png`, at most 2 a run.
@@ -421,6 +428,62 @@ vu_ps 4 samples blend 12 zwrite 0, ...)`). The lamps' 4-sample pass (list 7 on W
 meshes at 4 samples: their keys (opaque, Z GEQUAL, Z write off and on, the record's main shader
 with `vu_ps`, and with the path on its two prelit forms with `vu_np_ps`) are in the start-up set
 (`rd_mesh.c` enumerateVuDraws).
+
+## The arena's rewrites
+
+`port/render/rd_arena_guard.h`. The device arena (`rd_mesh.c`) holds each drawn VU mesh's stream,
+mark bytes and lists. A mesh rewritten on the CPU (`rd_update_vu_mesh`, the morphs: it marks the
+device copy dirty whether or not a byte changed; the joined and winding marks; a shared list made
+after the first upload) is uploaded again at the next replay's start, before its first pass.
+
+A copy over the range the pictures before drew from is ordered by the specification: the copy's
+barrier names the vertex stage on its first side (`rhi/vk/vk_cmd.c` vkr_buf_earlier_stages). On the reference path a picture reads a mesh's stream once, in the VU
+pre-pass at its start; the native draw reads it in every pass's vertex shaders, up to the
+picture's last pass. A driver that ran an earlier picture's vertex work after a copy it took for
+independent would draw a few of that picture's triangles from the next picture's vertices.
+
+So no write lands in a range an unfinished picture may read, whatever a driver does with a
+barrier:
+
+- **A fresh range.** A rewrite takes a fresh span of the mesh's chunk for the stream and its marks
+  (`rd__mesh_gpu_restream`). The lists stay where they are unless they changed (the shared list
+  made later, or a new size); then the mesh takes a fresh block for both.
+- **Retired, not freed.** A span a mesh lets go (a rewrite's old stream, a block that grew, a
+  mesh freed) is retired with the newest replay begun, and freed again only at the first upload
+  of a replay two replays later (`rd__mesh_gpu_reclaim`, RHI_FRAMES_IN_FLIGHT). That replay's
+  frame slot wait (`rd_replay.c` rd__wait_frame, one a replay) waited for the GPU to finish the
+  replay that retired it and every one before: the CPU has seen their end through a fence.
+- **No room.** With no room for a fresh span (every chunk full), the mesh is drawn from that
+  replay's upload ring, recycled only with its frame slot, and the next replay tries again;
+  counted.
+- **Cost.** A mesh rewritten every replay holds at most three stream spans at once (its own and
+  the two retired in the last two replays). The lists are copied again only when they changed.
+  A rewrite is one copy, the lists' copy apart only when they moved.
+
+The native draw's line ends with the figures: `the arena's rewrites: N meshes written again, F into
+a fresh range (L with their lists, K KB), 0 in place over a range a picture not yet past its frame
+slot's fence drew (0 in place in all); spans retired and not yet free at most P KB; R meshes drawn
+from the upload ring for want of a fresh range`. The gap in numbers
+([RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers)) ends with the same in-place count against the
+pictures it saw unfinished: `mesh ranges written again in place while an earlier picture that may
+read them through the vertex stage was unfinished 0 of 0 pictures (0 of 0 KB)`. Its `mesh ranges
+again` part still counts the rewrites: they are into the same buffer, at other ranges.
+
+The tests' word `ICO_RD_ARENA_IN_PLACE=1` writes a rewrite in place again, the old way.
+`rd_arena_guard` and `rd_arena_guard_inplace` (`port/render/test/rd_arena_guard_test.c`) draw
+three quads with the native draw on and the pictures between ticks through the renderer's own
+thread:
+
+- **The trace.** Every range a replay draws from and every copy into the arena are recorded. No
+  copy may meet a range drawn by a replay its frame slot wait does not prove finished. In place, at
+  least one does.
+- **The fault model.** The picture before's draws are run after the next picture's copies
+  (`rd__arena_late_read`: each mesh rewritten in the replay drawn from the spans it had before).
+  With a fresh range that picture is the reference's byte for byte. In place it is outside the
+  gate, showing the moved shape.
+
+The host runs work in submission order, so this models a reordering and cannot show one. Whether
+the phone's driver reorders this way is still unproved.
 
 ## The native draw's gate
 

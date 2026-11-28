@@ -172,7 +172,8 @@ void rd__vu_share_consider(RdMeshRec *m, const RdCmd *c, const RdVuPayload *p)
         rd__native_list_made((uint64_t)m->indexCount * 4u); /* for the native draw alone */
     }
     if (m->indexShared && m->gpuChunk) {
-        m->gpuDirty = 1; /* the device copy again, with the list (rd_upload.c) */
+        m->gpuDirty = 1;      /* the device copy again, with the list (rd_upload.c) */
+        m->gpuIndexDirty = 1; /* its lists into a fresh block (rd_arena_guard.h) */
     }
 }
 

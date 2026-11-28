@@ -916,12 +916,22 @@ typedef struct RdMeshRec {
     uint32_t replaySeen; /* g_rd.replayCounter of the replay that uploaded it */
     uint64_t ringStream, ringIndex;
     /* the device copy (rd_mesh.c's arena, rd_upload.c
-     * rd__upload_meshes): stream at gpuOff, indices at gpuIndexOff of chunk
-     * gpuChunk - 1 (0: none), gpuSize bytes reserved; uploaded again when
-     * gpuDirty (rd_update_vu_mesh).  transient: rewritten every present (the
-     * interpolation's scratch meshes), drawn from the ring instead */
-    uint64_t gpuOff, gpuIndexOff, gpuSize;
-    uint8_t gpuChunk, gpuDirty, transient;
+     * rd__upload_meshes): the stream and its marks in the span gpuOff ..
+     * + gpuStreamSpan, the lists (gpuIndexBytes written) in gpuIndexOff ..
+     * + gpuIndexSpan, both of chunk gpuChunk - 1 (0: none), made as one
+     * block and retired apart; uploaded again when gpuDirty
+     * (rd_update_vu_mesh), into a fresh stream span (rd_arena_guard.h: the
+     * lists again only when gpuIndexDirty or their size changed).
+     * transient: rewritten every present (the interpolation's scratch
+     * meshes), drawn from the ring instead */
+    uint64_t gpuOff, gpuIndexOff, gpuStreamSpan, gpuIndexSpan, gpuIndexBytes;
+    uint8_t gpuChunk, gpuDirty, transient, gpuIndexDirty;
+    /* rd_arena_guard.h: the replay (g_rd.replayCounter) that last drew
+       from the device copy and the one whose upload last wrote it again;
+       the spans before that rewrite (the tests' late read) */
+    uint32_t gpuReadReplay, gpuRewriteReplay;
+    uint64_t gpuPrevOff, gpuPrevIndexOff, gpuPrevStreamBytes;
+    uint8_t gpuPrevChunk;
     char name[24];
     /* The stream's versions for the presenter (rd_update_vu_mesh).
      * verFrame is the frame that was recording when the stream was last
@@ -1011,13 +1021,25 @@ RdMeshRec *rd__mesh_rec(uint32_t id);
 /* The device arena of the meshes' copies (rd_mesh.c): device
  * buffers of RD_MESH_CHUNK bytes (a larger mesh gets one of its own), first
  * fit with coalescing.  rd__mesh_gpu_reserve gives m a range for its stream
- * and indices (false: the arena is full, the mesh is drawn from the ring);
- * meshFree returns it.  A range freed while the GPU may still read it is
- * safe to reuse: every later write to it is a buffer copy recorded after,
- * which waits for earlier reads (rhi.h rhi_cmd_copy_buffer). */
+ * and indices (false: the arena is full, the mesh is drawn from the ring).
+ * A span a mesh lets go (meshFree, a regrown block, a rewrite's old stream:
+ * rd__mesh_gpu_restream) is retired, not freed: free again only at the
+ * reclaim of a replay RHI_FRAMES_IN_FLIGHT replays later
+ * (rd__mesh_gpu_reclaim, at rd__upload_meshes: that replay's rd__wait_frame
+ * waited for the frame slot of every replay that could read it), so no
+ * write ever lands in a range an unfinished picture may read, whatever
+ * order the driver runs a barrier's two sides in (rd_arena_guard.h). */
 #define RD_MESH_CHUNK (32u << 20)
 #define RD_MESH_CHUNKS 32
 bool rd__mesh_gpu_reserve(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align);
+/* a rewrite: m's stream (and marks, streamBytes) into a fresh span of its
+   chunk, the old one retired; with indexChanged, or no room in its chunk,
+   a fresh block for both (*indexMoved true: write the lists too).  False:
+   no room anywhere, nothing changed (drawn from the ring this replay) */
+bool rd__mesh_gpu_restream(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align,
+                           bool indexChanged, bool *indexMoved);
+/* the retired spans whose readers are past their frame slot's fence freed */
+void rd__mesh_gpu_reclaim(void);
 RhiBuffer rd__mesh_gpu_buffer(uint32_t chunk);
 /* Its size in bytes (the VU stream binds it whole). */
 uint64_t rd__mesh_gpu_buffer_size(uint32_t chunk);

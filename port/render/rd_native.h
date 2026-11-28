@@ -707,7 +707,11 @@ void rd__native_dispatch(uint32_t points);
  *   vertices, PB record bytes, PD dispatches of PP points a replay | K draws
  *   the native path keeps
  *   (why N, ...)
- * (off: "native draw: off") */
+ * (off: "native draw: off"); both end with the arena's rewrites
+ * (rd_arena_guard.h rd__arena_text: " | the arena's rewrites: N meshes
+ * written again, F into a fresh range (...), 0 in place over a range a
+ * picture not yet past its frame slot's fence drew (...); spans retired and
+ * not yet free at most P KB; R meshes drawn from the upload ring ...") */
 size_t rd_native_draw_stats_text(char *out, size_t cap);
 
 /* The native draw against the reference in play (docs/port/NATIVE_DRAW.md,

@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
 #include "rd_internal.h"
+#include "rd_arena_guard.h"
 #include "rd_why_fake.h"
 #include "rd_shape.h" /* the optional paths' draw shapes */
 #include "rd_mesh.h"
@@ -2420,6 +2421,9 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         streamOff = m->gpuOff;
         streamSize = ((uint64_t)m->vertexCount * m->qwPerVertex + rd__mesh_mark_qw(m)) * 16;
         indexOff = m->gpuIndexOff;
+        /* drawn from it in this replay (rd_arena_guard.h; the tests' late read) */
+        rd__arena_read(m, &streamBuf, &streamBufSize, &streamOff, &indexOff, &streamSize);
+        indexBuf = streamBuf;
         vcb->draw[1] = m->qwPerVertex;
     } else if (m) {
         /* the stream and its mark bytes after it, as in the arena */

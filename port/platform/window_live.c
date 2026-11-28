@@ -213,6 +213,7 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
         smp[i].flight = s_kept[i].flight;
         smp[i].between = s_kept[i].pic.between;
         smp[i].alpha = s_kept[i].pic.alpha;
+        smp[i].next = s_kept[i].pic.nextKnown ? &s_kept[i].pic.next : NULL;
     }
     if (cfg != NULL) {
         (void)rd_bench_live_run(smp, s_n, tmpPath, NULL, cfg, cb, &out);

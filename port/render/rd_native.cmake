@@ -6,7 +6,30 @@
 # own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_native.c rd_native_bench.c rd_native_selftest.c
-                                   rd_vu_native_arm.c)
+                                   rd_vu_native_arm.c rd_arena_guard.c)
+
+# rd_arena_guard (test/rd_arena_guard_test.c): no write into a mesh range an
+# unfinished picture may read (rd_arena_guard.h), with the native draw on:
+# the in-between pictures with the renderer's own thread, every copy into the
+# arena against the ranges the replays not yet past their frame slot's fence
+# drew (none), and the fault model (the picture before drawn after the next
+# one's copies: the same bytes); rd_arena_guard_inplace the same under the
+# tests' ICO_RD_ARENA_IN_PLACE=1 (the old in-place write: the overlap seen,
+# the fault model's picture outside the gate).  No device: skipped (77).
+add_executable(rd_arena_guard_test test/rd_arena_guard_test.c)
+target_compile_options(rd_arena_guard_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_arena_guard_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                       "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                       "${CMAKE_CURRENT_SOURCE_DIR}/../shaders")
+target_link_libraries(rd_arena_guard_test PRIVATE ico_render)
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_arena_guard COMMAND rd_arena_guard_test)
+    set_tests_properties(rd_arena_guard PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600
+                         ENVIRONMENT "ICO_RD_NATIVE_DRAW=1")
+    add_test(NAME rd_arena_guard_inplace COMMAND rd_arena_guard_test)
+    set_tests_properties(rd_arena_guard_inplace PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600
+                         ENVIRONMENT "ICO_RD_NATIVE_DRAW=1;ICO_RD_ARENA_IN_PLACE=1")
+endif()
 
 # rd_native_proof (test/rd_native_proof_test.c): the native draw's CPU side
 # alone: the region proof on hand boxes and its soundness on random cameras
