@@ -18,14 +18,16 @@
 # (the two-draw form's extra draws: expected none on these frames); nodual
 # the pair under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1: no dual-source
 # blending, the reporter's phone), dualtoo under dual-source blending too
-# (the Pixel's); the GPU draws count a colour and alpha pass pair once, so
-# draws<= holds in either mode
-fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref draws<=275 nodual
-fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref draws<=191 nodual
-fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref draws<=444 nodual dualtoo
-fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=180 nodual
-fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=180 nodual
-fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400 draws<=283 nodual
+# (the Pixel's); under nodual a blending draw is two GPU draws (its colour
+# pass and its alpha pass), so the nodual lines' draws<= are the coordinator's
+# measured no-dual counts plus 10 (run of b3193e008: 346, 302, 501, 230, 230,
+# 354; fx-mali-17008's one number covers its dual-source run's 434 too)
+fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref draws<=356 nodual
+fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref draws<=312 nodual
+fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref draws<=511 nodual dualtoo
+fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
+fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
+fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400 draws<=364 nodual
 fx-drops-maingate 48:9 native_draws>=1 native_tris>=13200 native_kept<=37 native_prepass<=16200 draws<=286
 fx-cards-189 16:10 native_draws>=1 native_tris>=10200 native_kept<=27 native_prepass<=6200 draws<=237
 # the PowerVR phone's 4:3 frame replayed at 4:3 under the Original preset at
