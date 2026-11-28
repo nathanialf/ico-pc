@@ -1,0 +1,51 @@
+# rd_plain_path.cmake: the plain path (rd_plain_eval.c, rd_plain_eval.h: the
+# CPU's evaluation of the VU programs' vertices, a mirror of the shaders;
+# rd_plain_ab.c, rd_plain_ab.h: the tests' check of it against the GPU's
+# record; docs/port/PIPELINES.md, "The plain path"), included at the end of
+# port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
+# is near the 256 KiB cap, tools/check_no_rom.sh).
+target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_ab.c)
+# the shader's order, every product and sum on its own (ICO_SEMANTIC_OPTIONS
+# says it for the whole library; said again for the one file whose bits are
+# the gate's)
+set_source_files_properties(rd_plain_eval.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+
+# rd_plain_eval (test/rd_plain_eval_test.c): the evaluator on the CPU alone:
+# hand vectors whose bits are worked out in the comments (codes 32, 34 and
+# 36), the record words' layout, the shaders' ftoi and divide at their
+# edges (zero, denormal and negative w, NaN, saturation), the region bounds
+# and the clip flags; against vu1_ref's card test (the same IEEE arithmetic:
+# h and the region verdict bit for bit) and against vu1_ref's normal_c
+# program (the PS2's divider: within vu1_test's bound, equal where ps2_div
+# gives the IEEE quotient); the comparison's classes and the gate
+add_executable(rd_plain_eval_test test/rd_plain_eval_test.c)
+target_compile_options(rd_plain_eval_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_plain_eval_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                      "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                      "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                      "${CMAKE_SOURCE_DIR}/port/math")
+target_link_libraries(rd_plain_eval_test PRIVATE ico_render ico_vu1_ref ico_math)
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_plain_eval COMMAND rd_plain_eval_test)
+endif()
+
+# rd_plain_eval_ab (test/rd_plain_eval_ab.cmake): issue 179's Mali-G52
+# frames as committed fixtures (test/fixtures/lists/plain_eval.txt) under the
+# Arm fakes at the reporter's settings, the record by compute dispatches,
+# ICO_RD_PLAIN_AB=1: every prelit vertex the pre-pass recorded evaluated on
+# the CPU and compared with the record read back; the run's line printed a
+# fixture (the differing words by field), the gate's verdict under
+# RD_PLAIN_EXACT pass on every fixture, the vertices compared at least each
+# fixture's plain_ab_vertices.  No device: SKIP.
+include(rd_fixture.cmake)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plain_eval_ab")
+    add_test(NAME rd_plain_eval_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/plain_eval.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_eval_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_eval_ab.cmake")
+    set_tests_properties(rd_plain_eval_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+endif()

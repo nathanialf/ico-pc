@@ -114,6 +114,8 @@ set(_rdfx_q_vu_audit_entries "rd: VU audit: ([0-9]+) entries")
 set(_rdfx_q_vu_audit_lists "rd: VU audit: [0-9]+ entries \\([0-9]+ index values\\), ([0-9]+) compacted lists")
 set(_rdfx_q_vu_audit_plane_draws "rd: VU audit: [^\n]*draws: ([0-9]+) of the fourth plane")
 set(_rdfx_q_vu_audit_violations "rd: VU audit: [0-9]+ entries[^\n]*, ([0-9]+) violations")
+# the plain path's CPU evaluation against the record (rd_plain_ab.h): the vertices compared
+set(_rdfx_q_plain_ab_vertices "plain path A/B: ([0-9]+) prelit vertices")
 # the wide frames: the side bands' mode
 set(_rdfx_q_side_band_card_draws "side bands: ([0-9]+) draws with cards")
 # the fog's depth read, the aura's paste after it, the blended frame between two ticks

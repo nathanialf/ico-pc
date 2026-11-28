@@ -712,6 +712,8 @@ rd_pixel_vk11ext 304.27
 rd_pixel_vk11s 243.18
 rd_plain_camera 0.00  # estimate: 0.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.03
 rd_plain_camera_ab 285.56  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.03
+rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
+rd_plain_eval_ab 18.70  # estimate: five fixture replays of two pictures against rd_vu_audit's twelve of four (46.76 here) x 0.4 (not run here)
 rd_png_mem 0.03
 rd_present 380.95
 rd_present_attachment 379.18

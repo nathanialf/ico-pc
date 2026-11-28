@@ -16,6 +16,7 @@
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
 #include "rd_passring.h"
 #include "rd_perf_hooks.h"
+#include "rd_plain_ab.h" /* the tests' plain path A/B */
 #include "rd_plain_camera.h"
 #include "rd_replay.h"
 #include "rd_velocity.h"
@@ -3325,6 +3326,46 @@ static void vuAuditEntries(void)
     }
 }
 
+/* The tests' plain path A/B (rd_plain_ab.h): every prelit mesh command
+ * recorded this replay, its vertices' record copied for the readback and
+ * evaluated on the CPU from its pre-pass draw's VuCB and the mesh's stream
+ * (the bytes the ring or the arena holds; draw.x counted from the stream's
+ * start), after pass T (the bracket's end orders pass V's writes before the
+ * copies, as for the zero-area cull's) */
+static bool vuPlainAbEntry(const VuPre *e)
+{
+    return e->rec && !e->particle && e->cmd->type == RDC_MESH && e->src.vs == RD_VS_VU_PRELIT &&
+           e->src.m != NULL && e->src.m->stream != NULL && e->count >= 3u;
+}
+
+static void vuPlainAb(void)
+{
+    if (!rd_plain_ab_on()) {
+        return;
+    }
+    const uint32_t slot = rd__ring_slot();
+    uint64_t vertices = 0;
+    for (uint32_t i = 0; i < s_preN; i++) {
+        vertices += vuPlainAbEntry(&s_pre[i]) ? s_pre[i].count : 0u;
+    }
+    rd__plain_ab_slot_begin(slot, vertices > UINT32_MAX ? UINT32_MAX : (uint32_t)vertices);
+    const uint64_t plane = (uint64_t)s_recBufRows[slot] * ICO_VU_REC_W;
+    for (uint32_t i = 0; i < s_preN; i++) {
+        const VuPre *e = &s_pre[i];
+        if (!vuPlainAbEntry(e)) {
+            continue;
+        }
+        const RdMeshRec *m = e->src.m;
+        IcoVuCB vcb = e->src.vcb;
+        vuPreRecord(e, &vcb);
+        vcb.draw[0] = 0; /* the stream from its first qword */
+        const uint64_t qw = (uint64_t)m->vertexCount * m->qwPerVertex;
+        rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, e->base, e->count, &vcb,
+                          (const uint32_t (*)[4])m->stream,
+                          qw > UINT32_MAX ? UINT32_MAX : (uint32_t)qw, m->name);
+    }
+}
+
 static void vuPrepassRun(const RdFrame *f, int keep)
 {
     /* 1. every mesh, grid and particle command: its source, its vertices
@@ -3821,6 +3862,9 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                                  e->slotA, rv.rec[3] & ICO_VU_CLIP_MASK, e->zeroWord);
             }
         }
+        if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
+            vuPlainAb(); /* the tests' plain path A/B (rd_plain_ab.h) */
+        }
         /* 6. pass K: the index compaction (rd_vu_compact.h), its own
          * bracket after pass T's (the stage reads slots A and C) */
         vuCompactPass();
@@ -3853,6 +3897,7 @@ void rd__vu_prepass_shutdown(void)
     rd__vu_compact_shutdown(); /* its pipeline before the store layout (rd_vu_compact.h) */
     rd__vu_record_shutdown();  /* the store builds and their layout */
     rd__vu_zero_shutdown();    /* the zero-area cull's read back buffers (rd_vu_zero.h) */
+    rd__plain_ab_shutdown();   /* the tests' plain path A/B's (rd_plain_ab.h) */
     rd__nd_shutdown();         /* the discard-free twins' modules (rd_nodiscard.h) */
     rd__fps_shutdown();        /* the fast pixel build's modules (rd_fastps.h) */
     for (int v = 0; v < RD_VS_COUNT; v++) {

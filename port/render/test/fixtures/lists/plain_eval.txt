@@ -1,0 +1,11 @@
+# rd_plain_eval_ab (port/render/test/rd_plain_eval_ab.cmake): issue 179's
+# Mali-G52 frames, the plain path's CPU evaluation of every prelit vertex
+# against the GPU's record; the vertices compared on each line (the
+# quantity's row: rd_fixture_helpers.cmake).  fx-mali-slow541 holds prelit
+# code 34 draws (lists/vu_share.txt); the others' prelit share is what the
+# run prints
+fx-mali-frame plain_ab_vertices>=0
+fx-mali-slow541 plain_ab_vertices>=1
+fx-mali-17008 plain_ab_vertices>=0
+fx-mali-loss plain_ab_vertices>=0
+fx-mali-loss-before plain_ab_vertices>=0

@@ -2466,3 +2466,53 @@ from 36 floats to 8 and a flat word. The replay's record counts the pre-passes
 them, so a log shows the pre-passes' own GPU time next to the lists' ([Performance
 records](RENDER.md#performance-records)).
 
+
+### The plain path
+
+The plain path is the way a VU command can be drawn without the vertex pre-pass: the CPU
+evaluates the command's vertices (clip-space position, colour, texture coordinates and the flags
+the record carries), a small vertex shader fetches them and hands them to the existing pixel
+shaders, and nothing is computed per corner from a record. It is built for the tile-based phone
+GPUs on which the main scene pass's cost is work a triangle (issue 179's Mali-G52), in steps; the
+first is the evaluator and its check against the GPU's record, which change nothing the GPU draws.
+
+**The evaluator** (`port/render/rd_plain_eval.c`, `rd_plain_eval.h`) mirrors the shaders, not the
+PS2: for a prelit command (codes 32, 34 and 36, `vu_prelit.hlsl` `vu_prelit_vertex` with
+`vu_common.hlsli` `vu_divide`) it computes each vertex's twelve record words as `vu_pre_out`
+writes them, statement for statement:
+
+- the matrix in the VU's accumulator order, every product and sum rounded on its own (`vu_mat`,
+  `precise` in the shader; the file is built with `-ffp-contract=off`);
+- the divide as IEEE single precision `1 / w` with the shader's rule for a zero or denormal `w`
+  (`vu_rcp`: +-Fmax by `w`'s sign), not `vu1_ref`'s `ps2_div`; `vu1_ref` stays the PS2's oracle;
+- `vu_ftoi`'s conversions (truncation; 2^31 and above to `0x7FFFFFFF`; below -2^31 and NaN to
+  `0x80000000`), the region test on `p` and `w` against 0 and (4094, 4094, -, 16777214), code 36's
+  clip flags of `mem[20..23]` times the position, `vu_gs_ok`;
+- `st.z + 0.0` kept as written (it turns -0 into +0), the colour's `ftoi0` bytes;
+- round to nearest: `rd_plain_prelit_records` sets it for its range and puts the caller's mode back
+  (the simulation thread runs toward zero).
+
+On a GPU whose arithmetic is IEEE the two agree bit for bit. Elsewhere they can differ only by the
+driver's `1 / w` (Vulkan allows 2.5 ULP; a driver may compute a reciprocal) and its flushing of
+denormals, which moves GS X or Y by a sixteenth of a pixel where `p * 16` lands on a whole number,
+and Z and STQ by a few ULP. `rd_plain_compare` classes each vertex's words: the same; within the
+bound (GS X and Y at most 1/16 px apart, a colour channel at most one level, Z at most one unit or
+2^-20 of it, the other floats within 2^-20 of each other or both zero or denormal); or past it (a
+flag differs, or anything more). `RD_PLAIN_EXACT` (`rd_plain_eval.h`) is the gate: 1 takes only
+identical words, 0 the bound.
+
+**The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
+tests' `ICO_RD_PLAIN_AB=1`: after pass T (`rd_replay_vu.c` `vuPlainAb`) each prelit mesh command
+the pre-pass recorded has its vertices evaluated on the CPU from the VuCB of its pre-pass draw
+and the mesh's stream (the bytes the ring or the arena holds), and the record's three planes of
+those vertices copied for a readback; when the frame slot comes round, and at the replay tool's
+`--stats` after a full wait, every vertex's twelve words are compared. The replay tool prints the
+run's line: `plain path A/B: V prelit vertices of E entries over P pictures compared with the
+GPU's record: D of W words differ (h a, p b, Z c, RGBA d, STQ e, flags f); N vertices within the
+bound (GS X and Y at most x/16 px apart, colours at most c levels), Q past it; U entries not
+compared; the gate (RD_PLAIN_EXACT 1: every word the same): pass` (and the first differing
+vertex's words when one differs). `rd_plain_eval_ab` runs it on issue 179's Mali-G52 frames under
+the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds the evaluator to
+hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
+`normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
+within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

@@ -1,0 +1,521 @@
+/* rd_plain_eval_test.c: the plain path's CPU evaluation of the prelit
+ * vertices (port/render/rd_plain_eval.c, rd_plain_eval.h), on the CPU:
+ *   t1  hand vectors, codes 32 and 34 (vu1_test's normal_c trace: the same
+ *       matrix, UV offset and vertices, every value worked out there and in
+ *       the comments below; every division by a power of two, so exact):
+ *       h, p, GS X, Y and Z, STQ, RGBA, the region verdict and the twelve
+ *       record words in vu_pre_out's layout
+ *   t2  code 36's scissor: h with pos.w, the clip flags of mem[20..23]
+ *       times pos (vu1_test's traceScissor vertex v3: +x), no region test
+ *   t3  the shader's edges: vu_ftoi at +-2^31, NaN, truncation; vu_rcp of
+ *       0, -0, a denormal (+-Fmax) and of 2 and -4; vu_gs_ok behind the eye
+ *       and on a saturated Z; a vertex past the stream (zeros: h is mem[19]
+ *       times 1, Fmax as q, GS Z saturated, no GS position); the batch
+ *       addressing (vu_vertex_qw with vertices a batch and the batch's
+ *       head and tail qwords)
+ *   t4  against vu1_ref's card test (vu1ref_region_position,
+ *       vu1ref_region_inside_at: the shaders' IEEE arithmetic): h bit for
+ *       bit and the region verdict on 2000 random vertices
+ *   t5  against vu1_ref's normal_c program (vu1ref_normal_c codes 32, 34
+ *       and 36: the PS2's divider ps2_div): where ps2_div(1, w) is the
+ *       IEEE quotient every GS X, Y, Z, STQ, colour, region verdict and
+ *       clip flag is the same; where it is not, within vu1_test's bound (X
+ *       and Y within 1/16 px, Z and STQ within 2^-20 relative, the colours
+ *       and verdicts the same): the divide is the only difference
+ *   t6  rd_plain_prelit_records: the entry's vertices from rec[2], every
+ *       word the per-vertex evaluation's in round to nearest, and the
+ *       caller's rounding mode (toward zero, the simulation thread's) put
+ *       back; under that mode the quotient 1/3 would differ (the mode was
+ *       set)
+ *   t7  the comparison's classes (rd_plain_compare): the same words, one
+ *       ULP of h, a colour level, two levels, GS X two sixteenths apart, a
+ *       flag, Z one apart; the counts by field and the first difference's
+ *       words; the gate under RD_PLAIN_EXACT */
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ps2float.h"
+#include "rd_plain_eval.h"
+#include "vu1_ref.h"
+
+static int s_fail;
+
+#define CHECK(c, ...)                                                                              \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__);                                            \
+            printf(__VA_ARGS__);                                                                   \
+            printf("\n");                                                                          \
+            s_fail++;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+static uint32_t fb(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, 4);
+    return u;
+}
+
+static float bf(uint32_t u)
+{
+    float f;
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+static void qw(float *d, float x, float y, float z, float w)
+{
+    d[0] = x;
+    d[1] = y;
+    d[2] = z;
+    d[3] = w;
+}
+
+/* vu1_test's scene matrix M (normal_c.vsm SET_NORMAL_MATRIX's first four
+ * qwords): x' = 16x + 2048z, y' = 16y + 2048z, z' = 3145728 (z - w), w' = z;
+ * the scissor's M2 (x/64, y/64, 2z - 3, z); the UV offset (0.5, 0.25) */
+static void sceneCb(IcoVuCB *cb)
+{
+    memset(cb, 0, sizeof(*cb));
+    qw(cb->mem[16], 16, 0, 0, 0);
+    qw(cb->mem[17], 0, 16, 0, 0);
+    qw(cb->mem[18], 2048, 2048, 3145728, 1);
+    qw(cb->mem[19], 0, 0, -3145728, 0);
+    qw(cb->mem[20], 1.0f / 64.0f, 0, 0, 0);
+    qw(cb->mem[21], 0, 1.0f / 64.0f, 0, 0);
+    qw(cb->mem[22], 0, 0, 2, 1);
+    qw(cb->mem[23], 0, 0, -3, 0);
+    qw(cb->mem[2], 0.5f, 0.25f, 0, 0);
+    cb->draw[1] = 3; /* pos, ST, colour */
+}
+
+/* vu1_test's four normal_c vertices (traceNormalC) */
+static float s_trace[12][4];
+
+static void traceVertices(void)
+{
+    qw(s_trace[0], 1.5f, -2, 2, 1);
+    qw(s_trace[1], 0.25f, 0.75f, 1, 0);
+    qw(s_trace[2], 200, 100, 50, 127);
+    qw(s_trace[3], -4, 4, 4, 1);
+    qw(s_trace[4], 0.5f, 0.5f, 1, 1);
+    qw(s_trace[5], 10, 20, 30, 127);
+    qw(s_trace[6], 0, 0, 2, 1);
+    qw(s_trace[7], 0, 0, 1, 1);
+    qw(s_trace[8], 255, 255, 255, 127);
+    qw(s_trace[9], 600, 0, 2, 1);
+    qw(s_trace[10], 0, 0, 1, 1);
+    qw(s_trace[11], 1, 2, 3, 127);
+}
+
+static const uint32_t (*streamOf(const float (*v)[4]))[4]
+{
+    return (const uint32_t (*)[4])(const void *)v;
+}
+
+static void expectVertex(const char *what, const RdPlainVtx *o, float hx, float hy, float hz,
+                         float hw, int32_t gx, int32_t gy, int32_t gz, float s, float t, float q,
+                         const uint32_t rgba[4], uint32_t inside)
+{
+    CHECK(o->h[0] == hx && o->h[1] == hy && o->h[2] == hz && o->h[3] == hw,
+          "%s: h %g %g %g %g, expected %g %g %g %g", what, o->h[0], o->h[1], o->h[2], o->h[3], hx,
+          hy, hz, hw);
+    CHECK(o->gx == gx && o->gy == gy && o->gz == gz, "%s: GS %d %d %d, expected %d %d %d", what,
+          o->gx, o->gy, o->gz, gx, gy, gz);
+    CHECK(o->stq[0] == s && o->stq[1] == t && o->stq[2] == q, "%s: STQ %g %g %g, expected %g %g %g",
+          what, o->stq[0], o->stq[1], o->stq[2], s, t, q);
+    CHECK(memcmp(o->rgba, rgba, sizeof(o->rgba)) == 0, "%s: RGBA %u %u %u %u", what, o->rgba[0],
+          o->rgba[1], o->rgba[2], o->rgba[3]);
+    CHECK(o->inside == inside, "%s: inside %u, expected %u", what, o->inside, inside);
+}
+
+static void t1(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    traceVertices();
+    const uint32_t (*st)[4] = streamOf((const float (*)[4])s_trace);
+    RdPlainVtx o;
+    /* v0: h = (16*1.5 + 2048*2, 16*-2 + 2048*2, 3145728*2 - 3145728, 2) =
+     * (4120, 4064, 3145728, 2); q = 1/2: p = (2060, 2032, 1572864), GS
+     * (32960, 32512, 25165824); STQ ((0.25 + 0.5) / 2, (0.75 + 0.25) / 2,
+     * (1 + 0) / 2); inside (0 < 2060, 2032 < 4094, 0 < 2 < 16777214) */
+    const uint32_t c0[4] = {200, 100, 50, 127}, c1[4] = {10, 20, 30, 127};
+    const uint32_t c2[4] = {255, 255, 255, 127}, c3[4] = {1, 2, 3, 127};
+    rd_plain_prelit_vertex(&cb, st, 12, 0, ICO_VU_CLIP_REGION, &o);
+    expectVertex("v0 code 32", &o, 4120, 4064, 3145728, 2, 32960, 32512, 25165824, 0.375f, 0.5f,
+                 0.5f, c0, 1);
+    CHECK(o.p[0] == 2060.0f && o.p[1] == 2032.0f && o.gsOk == 1u && o.clipf == 0u,
+          "v0: p %g %g gsOk %u clipf %u", o.p[0], o.p[1], o.gsOk, o.clipf);
+    uint32_t w[RD_PLAIN_REC_WORDS];
+    rd_plain_record_words(&o, w);
+    const uint32_t want0[RD_PLAIN_REC_WORDS] = {
+        fb(4120.0f), fb(4064.0f), fb(3145728.0f), fb(2.0f),
+        fb(2060.0f), fb(2032.0f), 25165824u,      200u | (100u << 8) | (50u << 16) | (127u << 24),
+        fb(0.375f),  fb(0.5f),    fb(0.5f),       3u};
+    CHECK(memcmp(w, want0, sizeof(w)) == 0, "v0's record words");
+    /* v1: h = (-64 + 8192, 64 + 8192, 3145728 * 3, 4); q = 1/4: GS
+     * (32512, 33024, 37748736); STQ (1/4, 0.75/4, 1/4) */
+    rd_plain_prelit_vertex(&cb, st, 12, 1, ICO_VU_CLIP_REGION, &o);
+    expectVertex("v1 code 32", &o, 8128, 8256, 9437184, 4, 32512, 33024, 37748736, 0.25f, 0.1875f,
+                 0.25f, c1, 1);
+    /* v2: (4096, 4096, 3145728, 2): GS (32768, 32768, 25165824); STQ (0.25,
+     * 0.125, 0.5) */
+    rd_plain_prelit_vertex(&cb, st, 12, 2, ICO_VU_CLIP_REGION, &o);
+    expectVertex("v2 code 32", &o, 4096, 4096, 3145728, 2, 32768, 32768, 25165824, 0.25f, 0.125f,
+                 0.5f, c2, 1);
+    /* v3: x = 9600 + 4096 = 13696, p.x = 6848 >= 4094: outside in code 32,
+     * GS X 109568 (the 16-bit wrap is the GS's, not the record's) */
+    rd_plain_prelit_vertex(&cb, st, 12, 3, ICO_VU_CLIP_REGION, &o);
+    expectVertex("v3 code 32", &o, 13696, 4096, 3145728, 2, 109568, 32768, 25165824, 0.25f, 0.125f,
+                 0.5f, c3, 0);
+    rd_plain_record_words(&o, w);
+    CHECK(w[11] == 2u, "v3 code 32: flags %u, expected 2 (gsOk, not inside)", w[11]);
+    /* code 34: no region test */
+    rd_plain_prelit_vertex(&cb, st, 12, 3, ICO_VU_CLIP_NONE, &o);
+    expectVertex("v3 code 34", &o, 13696, 4096, 3145728, 2, 109568, 32768, 25165824, 0.25f, 0.125f,
+                 0.5f, c3, 1);
+}
+
+static void t2(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    float v[3][4];
+    /* traceScissor's v3: pos (256, 0, 2, 1): M2 * pos = (4, 0, 1, 2): +x
+     * (4 > |2|); h = (16 * 256 + 4096, 4096, 3145728, 2) with pos.w = 1 */
+    qw(v[0], 256, 0, 2, 1);
+    qw(v[1], 1, 0, 1, 1);
+    qw(v[2], 80, 96, 128, 127);
+    RdPlainVtx o;
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3, 0, ICO_VU_CLIP_SCISSOR, &o);
+    CHECK(o.clipf == 1u, "scissor: clip flags %u, expected 1 (+x)", o.clipf);
+    CHECK(o.h[0] == 8192.0f && o.h[3] == 2.0f && o.inside == 1u, "scissor: h.x %g w %g inside %u",
+          o.h[0], o.h[3], o.inside);
+    /* pos.w = 2: h takes it (the scissor loop's w), M2 too: (4, 0, -2, 2):
+     * z within; x past */
+    qw(v[0], 256, 0, 2, 2);
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3, 0, ICO_VU_CLIP_SCISSOR, &o);
+    CHECK(o.h[2] == 0.0f && o.clipf == 1u, "scissor w 2: h.z %g (3145728 * (2 - 2)), flags %u",
+          o.h[2], o.clipf);
+    /* the same vertex in code 34 ignores pos.w (vf00.w): h.z = 3145728 */
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3, 0, ICO_VU_CLIP_NONE, &o);
+    CHECK(o.h[2] == 3145728.0f && o.clipf == 0u, "code 34 w 2: h.z %g flags %u", o.h[2], o.clipf);
+    /* -x, +y, -y, +z, -z one at a time through M2 (w = z = 2) */
+    const float pv[5][3] = {{-256, 0, 2}, {0, 256, 2}, {0, -256, 2}, {0, 0, 6}, {0, 0, 0.5f}};
+    /* (-4, 0, 1, 2): -x; (0, 4, 1, 2): +y; (0, -4, 1, 2): -y; z = 6: (0, 0,
+       9, 6), +z; z = 0.5: (0, 0, -2, 0.5), -z */
+    const uint32_t flags[5] = {2u, 4u, 8u, 16u, 32u};
+    for (int i = 0; i < 5; i++) {
+        qw(v[0], pv[i][0], pv[i][1], pv[i][2], 1);
+        rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3, 0, ICO_VU_CLIP_SCISSOR, &o);
+        CHECK(o.clipf == flags[i], "scissor case %d: flags %u, expected %u", i, o.clipf, flags[i]);
+    }
+}
+
+static void t3(void)
+{
+    CHECK(rd_plain_ftoi(2147483648.0f) == INT32_MAX, "ftoi 2^31");
+    CHECK(rd_plain_ftoi(-2147483648.0f) == INT32_MIN, "ftoi -2^31");
+    CHECK(rd_plain_ftoi(-2147483904.0f) == INT32_MIN, "ftoi below -2^31");
+    CHECK(rd_plain_ftoi(bf(0x7FC00000u)) == INT32_MIN, "ftoi NaN (the shader's 0x80000000)");
+    CHECK(rd_plain_ftoi(bf(0xFFC00000u)) == INT32_MIN, "ftoi -NaN");
+    CHECK(rd_plain_ftoi(1.9f) == 1 && rd_plain_ftoi(-1.9f) == -1, "ftoi truncates");
+    CHECK(rd_plain_ftoi(2147483520.0f) == 2147483520, "ftoi the largest float under 2^31");
+    CHECK(rd_plain_ftoi4(2.0625f) == 33 && rd_plain_ftoi4(134217728.0f) == INT32_MAX,
+          "ftoi4 2.0625, 2^27");
+    CHECK(fb(rd_plain_rcp(0.0f)) == 0x7F7FFFFFu, "rcp 0: +Fmax, 0x%08X", fb(rd_plain_rcp(0.0f)));
+    CHECK(fb(rd_plain_rcp(-0.0f)) == 0xFF7FFFFFu, "rcp -0: -Fmax");
+    CHECK(fb(rd_plain_rcp(bf(0x00000100u))) == 0x7F7FFFFFu, "rcp of a denormal: +Fmax");
+    CHECK(fb(rd_plain_rcp(bf(0x80400000u))) == 0xFF7FFFFFu, "rcp of a negative denormal: -Fmax");
+    CHECK(rd_plain_rcp(2.0f) == 0.5f && rd_plain_rcp(-4.0f) == -0.25f, "rcp 2, -4");
+
+    IcoVuCB cb;
+    sceneCb(&cb);
+    float v[6][4];
+    memset(v, 0, sizeof(v));
+    /* behind the eye: z = -2, w' = -2: no GS position, outside */
+    qw(v[0], 1, 1, -2, 1);
+    RdPlainVtx o;
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 6, 0, ICO_VU_CLIP_REGION, &o);
+    CHECK(o.gsOk == 0u && o.inside == 0u, "behind the eye: gsOk %u inside %u", o.gsOk, o.inside);
+    /* a vertex past the stream reads zeros: h = mem[19] = (0, 0, -3145728,
+     * 0), q = +Fmax, p.z = -inf: GS Z 0x80000000, no GS position; Q
+     * (0 + 0) * Fmax = 0 */
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 6, 5, ICO_VU_CLIP_REGION, &o);
+    CHECK(o.h[2] == -3145728.0f && o.h[3] == 0.0f && o.gz == INT32_MIN && o.gsOk == 0u &&
+              o.stq[2] == 0.0f && o.inside == 0u,
+          "past the stream: h.z %g w %g gz %d gsOk %u", o.h[2], o.h[3], o.gz, o.gsOk);
+    /* Z saturated in front of the eye: z' huge (z just above w) is not
+       reachable through this M, so a matrix of its own: z' = 2^40 z */
+    IcoVuCB big = cb;
+    qw(big.mem[18], 2048, 2048, 1099511627776.0f, 1);
+    qw(big.mem[19], 0, 0, 0, 0);
+    qw(v[0], 0, 0, 1, 1);
+    rd_plain_prelit_vertex(&big, streamOf((const float (*)[4])v), 6, 0, ICO_VU_CLIP_NONE, &o);
+    CHECK(o.gz == INT32_MAX && o.gsOk == 0u, "Z saturated: gz %d gsOk %u", o.gz, o.gsOk);
+    /* the batch addressing: 2 vertices a batch (draw.w), a head of 1 qword
+       (batch.x), a tail of 2 (batch.y), draw.x 1: vertex 3 is batch 1's
+       second: 1 + 1 * (1 + 2 * 3 + 2) + 1 + 1 * 3 = 14 */
+    float s[20][4];
+    memset(s, 0, sizeof(s));
+    qw(s[14], 1.5f, -2, 2, 1);
+    qw(s[15], 0.25f, 0.75f, 1, 0);
+    qw(s[16], 200, 100, 50, 127);
+    IcoVuCB bc = cb;
+    bc.draw[0] = 1;
+    bc.draw[3] = 2;
+    bc.batch[0] = 1;
+    bc.batch[1] = 2;
+    rd_plain_prelit_vertex(&bc, streamOf((const float (*)[4])s), 20, 3, ICO_VU_CLIP_REGION, &o);
+    CHECK(o.gx == 32960 && o.gy == 32512 && o.rgba[0] == 200u,
+          "batch addressing: GS %d %d R %u (vertex 3 at qword 14)", o.gx, o.gy, o.rgba[0]);
+}
+
+/* a little LCG (the same draws on every run) */
+static uint32_t s_rng = 12345u;
+
+static float rnd(float lo, float hi)
+{
+    s_rng = s_rng * 1664525u + 1013904223u;
+    return lo + (hi - lo) * (float)(s_rng >> 8) * (1.0f / 16777216.0f);
+}
+
+/* x and y within +-400, z (the clip w) within 0.6 .. 12: about a sixth of
+   the vertices fall outside the region test's 0 .. 4094 (16 |x| / z >
+   2046); every tenth draw's z a power of two (the quotient exact on both
+   dividers) */
+static uint32_t s_draws;
+
+static void randomVertex(float (*v)[4])
+{
+    const float z = s_draws++ % 10u == 0u ? (rnd(0, 1) < 0.5f ? 2.0f : 4.0f) : rnd(0.6f, 12);
+    qw(v[0], rnd(-400, 400), rnd(-400, 400), z, 1);
+    qw(v[1], rnd(-4, 4), rnd(-4, 4), 1, rnd(0, 1) < 0.2f ? 0.0f : 1.0f);
+    qw(v[2], (float)(int)rnd(0, 255), (float)(int)rnd(0, 255), (float)(int)rnd(0, 255), 127);
+}
+
+static void t4(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    uint32_t inside = 0;
+    for (int i = 0; i < 2000; i++) {
+        float v[3][4];
+        randomVertex(v);
+        RdPlainVtx o;
+        rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3, 0, ICO_VU_CLIP_REGION, &o);
+        float h[4], lo[4], hi[4];
+        vu1ref_region_position(VU1REF_CARD_NORMAL, (const float (*)[4])cb.mem, NULL,
+                               (const float (*)[4])v, h, lo, hi);
+        CHECK(memcmp(h, o.h, sizeof(h)) == 0, "random %d: h differs from the card test's", i);
+        const int in = vu1ref_region_inside_at(h, lo, hi);
+        CHECK((uint32_t)in == o.inside, "random %d: inside %u, the card test's %d", i, o.inside,
+              in);
+        inside += o.inside;
+    }
+    CHECK(inside > 100u && inside < 1900u, "t4: %u of 2000 inside (both verdicts reached)", inside);
+}
+
+static bool nearRel(float a, float b)
+{
+    if (a == b) {
+        return true;
+    }
+    const double big = fabs((double)a) > fabs((double)b) ? fabs((double)a) : fabs((double)b);
+    return fabs((double)a - (double)b) <= big * (1.0 / 1048576.0);
+}
+
+static VuBatchOut s_out;
+
+static void t5(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    Vu1Ref r;
+    float m[12][4];
+    memset(m, 0, sizeof(m));
+    memcpy(m, cb.mem[16], 8 * sizeof(m[0])); /* M and M2 (mem[16..23]) */
+    const int codes[3] = {32, 34, 36};
+    const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    uint32_t same = 0, other = 0;
+    for (int c = 0; c < 3; c++) {
+        for (int b = 0; b < 20; b++) {
+            enum { N = 60 };
+
+            float in[1 + 3 * N][4];
+            memset(in, 0, sizeof(in));
+            uint32_t t = 0x8000u | N;
+            memcpy(&in[0][0], &t, 4);
+            for (int k = 0; k < N; k++) {
+                randomVertex(&in[1 + 3 * k]);
+            }
+            vu1ref_init(&r);
+            const float uv[4] = {0.5f, 0.25f, 0, 0};
+            vu1ref_set_uv_offset(&r, uv);
+            vu1ref_normal_set_matrix(&r, (const float (*)[4])m);
+            r.vi[9] = 0;
+            vu1ref_normal_c(&r, codes[c], (const float (*)[4])in, &s_out);
+            CHECK(s_out.count == N, "code %d: %d vertices out", codes[c], s_out.count);
+            for (int k = 0; k < N && k < s_out.count; k++) {
+                RdPlainVtx o;
+                rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4]) & in[1]), 3u * N,
+                                       (uint32_t)k, modes[c], &o);
+                const VuGsVertex *g = &s_out.v[k];
+                const bool q = ps2_div(1.0f, o.h[3]) == rd_plain_rcp(o.h[3]);
+                same += q;
+                other += !q;
+                const bool xyz = g->xyz[0] == o.gx && g->xyz[1] == o.gy && g->xyz[2] == o.gz;
+                const bool stq = fb(g->stq[0]) == fb(o.stq[0]) && fb(g->stq[1]) == fb(o.stq[1]) &&
+                                 fb(g->stq[2]) == fb(o.stq[2]);
+                bool col = true;
+                for (int i = 0; i < 4; i++) {
+                    col = col && ((uint32_t)g->rgba[i] & 255u) == o.rgba[i];
+                }
+                CHECK(col, "code %d vertex %d: the colour differs", codes[c], k);
+                CHECK(g->clipFlags == o.clipf, "code %d vertex %d: clip flags %u, the PS2's %u",
+                      codes[c], k, o.clipf, g->clipFlags);
+                if (q) {
+                    CHECK(xyz && stq && (uint32_t)g->inside == o.inside,
+                          "code %d vertex %d: the same quotient, other words (GS %d %d %d against "
+                          "%d %d %d)",
+                          codes[c], k, o.gx, o.gy, o.gz, g->xyz[0], g->xyz[1], g->xyz[2]);
+                    continue;
+                }
+                const int32_t z = o.gz < 0 ? -o.gz : o.gz;
+                const int32_t zb = (z >> 20) > 1 ? (z >> 20) : 1;
+                CHECK(abs(g->xyz[0] - o.gx) <= 1 && abs(g->xyz[1] - o.gy) <= 1 &&
+                          abs(g->xyz[2] - o.gz) <= zb,
+                      "code %d vertex %d: GS %d %d %d, the PS2's %d %d %d (past 1/16 px or Z's "
+                      "bound)",
+                      codes[c], k, o.gx, o.gy, o.gz, g->xyz[0], g->xyz[1], g->xyz[2]);
+                CHECK(nearRel(g->stq[0], o.stq[0]) && nearRel(g->stq[1], o.stq[1]) &&
+                          nearRel(g->stq[2], o.stq[2]),
+                      "code %d vertex %d: STQ past 2^-20", codes[c], k);
+            }
+        }
+    }
+    printf("rd_plain_eval_test: t5: %u vertices with the PS2's quotient the IEEE one, %u with "
+           "another (within the bound)\n",
+           same, other);
+    CHECK(same > 0u, "t5: no vertex with the same quotient");
+}
+
+static void t6(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+
+    enum { N = 40 };
+
+    float v[3 * N][4];
+    for (int k = 0; k < N; k++) {
+        randomVertex(&v[3 * k]);
+    }
+    /* vertex 7's w' = 3: q = 1/3, whose bits round to nearest and toward
+       zero differ */
+    qw(v[3 * 7], 5, 7, 3, 1);
+    cb.rec[2] = 5; /* the entry's first vertex */
+    static uint32_t words[N - 5][RD_PLAIN_REC_WORDS];
+    fesetround(FE_TOWARDZERO);
+    rd_plain_prelit_records(&cb, streamOf((const float (*)[4])v), 3u * N, N - 5, words);
+    CHECK(fegetround() == FE_TOWARDZERO, "the caller's rounding mode not put back");
+    RdPlainVtx z;
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3u * N, 7, ICO_VU_CLIP_REGION, &z);
+    fesetround(FE_TONEAREST);
+    for (uint32_t id = 0; id < N - 5u; id++) {
+        RdPlainVtx o;
+        rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3u * N, 5u + id,
+                               ICO_VU_CLIP_REGION, &o);
+        uint32_t w[RD_PLAIN_REC_WORDS];
+        rd_plain_record_words(&o, w);
+        CHECK(memcmp(w, words[id], sizeof(w)) == 0, "records: vertex %u's words", 5u + id);
+    }
+    RdPlainVtx n;
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])v), 3u * N, 7, ICO_VU_CLIP_REGION, &n);
+    CHECK(fb(n.p[0]) != fb(z.p[0]) || fb(n.stq[2]) != fb(z.stq[2]),
+          "toward zero gave round to nearest's bits for 1/3 (the mode not taken)");
+}
+
+static void t7(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    traceVertices();
+    RdPlainVtx o;
+    rd_plain_prelit_vertex(&cb, streamOf((const float (*)[4])s_trace), 12, 0, ICO_VU_CLIP_REGION,
+                           &o);
+    uint32_t a[RD_PLAIN_REC_WORDS], b[RD_PLAIN_REC_WORDS];
+    rd_plain_record_words(&o, a);
+    RdPlainDiff d;
+    memset(&d, 0, sizeof(d));
+    memcpy(b, a, sizeof(b));
+    CHECK(rd_plain_compare(a, b, "same", &d) == RD_PLAIN_SAME, "the same words");
+    CHECK(rd_plain_gate_pass(&d), "the gate on the same words");
+    b[0] = a[0] + 1u; /* one ULP of h.x */
+    CHECK(rd_plain_compare(a, b, "ulp", &d) == RD_PLAIN_WITHIN, "one ULP of h");
+    CHECK(strstr(d.first, "ulp: 1 words differ, the first word 0 (h)") != NULL, "first: %s",
+          d.first);
+    memcpy(b, a, sizeof(b));
+    b[7] = a[7] + 1u; /* R one level */
+    CHECK(rd_plain_compare(a, b, "level", &d) == RD_PLAIN_WITHIN, "a colour level");
+    b[7] = a[7] + 2u;
+    CHECK(rd_plain_compare(a, b, "levels", &d) == RD_PLAIN_PAST, "two colour levels");
+    memcpy(b, a, sizeof(b));
+    b[4] = fb(2060.125f); /* GS X 32962: two sixteenths */
+    CHECK(rd_plain_compare(a, b, "x", &d) == RD_PLAIN_PAST, "GS X two sixteenths apart");
+    memcpy(b, a, sizeof(b));
+    b[4] = a[4] + 1u; /* p.x one ULP: GS X the same */
+    CHECK(rd_plain_compare(a, b, "x ulp", &d) == RD_PLAIN_WITHIN, "p.x one ULP");
+    memcpy(b, a, sizeof(b));
+    b[11] = a[11] ^ 1u;
+    CHECK(rd_plain_compare(a, b, "flag", &d) == RD_PLAIN_PAST, "a flag");
+    memcpy(b, a, sizeof(b));
+    b[6] = a[6] + 1u;
+    CHECK(rd_plain_compare(a, b, "z", &d) == RD_PLAIN_WITHIN, "Z one apart");
+    memcpy(b, a, sizeof(b));
+    b[8] = fb(0.0f);
+    a[8] = fb(-0.0f);
+    CHECK(rd_plain_compare(a, b, "zeros", &d) == RD_PLAIN_WITHIN, "-0 against +0");
+    CHECK(d.vertices == 9u && d.past == 3u && d.within == 5u,
+          "counts: %llu vertices, %llu within, "
+          "%llu past",
+          (unsigned long long)d.vertices, (unsigned long long)d.within, (unsigned long long)d.past);
+    CHECK(d.field[RD_PLAIN_F_H] == 1u && d.field[RD_PLAIN_F_P] == 2u &&
+              d.field[RD_PLAIN_F_Z] == 1u && d.field[RD_PLAIN_F_RGBA] == 2u &&
+              d.field[RD_PLAIN_F_STQ] == 1u && d.field[RD_PLAIN_F_FLAGS] == 1u && d.differ == 8u,
+          "the fields' counts");
+    CHECK(d.xyMax == 2u && d.rgbaMax == 2u, "largest: X %u, colour %u", d.xyMax, d.rgbaMax);
+    CHECK(rd_plain_gate_pass(&d) == false, "the gate with vertices past the bound");
+    RdPlainDiff w;
+    memset(&w, 0, sizeof(w));
+    w.vertices = 1;
+    w.differ = 1;
+    w.within = 1;
+    CHECK(rd_plain_gate_pass(&w) == !RD_PLAIN_EXACT,
+          "the gate on a difference within the bound (RD_PLAIN_EXACT %d)", RD_PLAIN_EXACT);
+    CHECK(strcmp(rd_plain_field_name(rd_plain_word_field(10)), "STQ") == 0 &&
+              strcmp(rd_plain_field_name(rd_plain_word_field(7)), "RGBA") == 0,
+          "the field names");
+}
+
+int main(void)
+{
+    t1();
+    t2();
+    t3();
+    t4();
+    t5();
+    t6();
+    t7();
+    if (s_fail) {
+        printf("rd_plain_eval_test: %d failures\n", s_fail);
+        return 1;
+    }
+    printf("rd_plain_eval_test: ok\n");
+    return 0;
+}
