@@ -478,6 +478,13 @@ static void testLive(void)
     CHECK(ico_live_due(40000.0, 30000.0, 1, 1), "30 s after an arm, late");
     CHECK(!ico_live_due(40000.0, 30000.0, 1, ICO_LIVE_PER_STAGE), "the stage's bound");
     CHECK(!ico_live_due(40000.0, 30000.0, ICO_LIVE_HELD, 0), "the held bound");
+    /* a cutscene: not in its first second, then every 2 s, its own bound */
+    CHECK(!ico_live_due_scene(500.0, -1.0, 0, 0), "in the cutscene's first second");
+    CHECK(ico_live_due_scene(1500.0, -1.0, 0, 0), "the cutscene's first arm");
+    CHECK(!ico_live_due_scene(20000.0, 1900.0, 1, 1), "1.9 s after an arm in a cutscene");
+    CHECK(ico_live_due_scene(20000.0, 2000.0, 1, 1), "2 s after an arm in a cutscene");
+    CHECK(!ico_live_due_scene(20000.0, 2000.0, 1, ICO_LIVE_PER_SCENE), "the cutscene's bound");
+    CHECK(!ico_live_due_scene(20000.0, 2000.0, ICO_LIVE_HELD, 0), "the held bound in a cutscene");
     char line[1024];
     IcoLiveFlight f;
     memset(&f, 0, sizeof(f));

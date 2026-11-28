@@ -1194,7 +1194,8 @@ static bool s_recOpen;
 void rd__perf_begin(const RdFrame *f, int keep, bool present)
 {
     memset(&g_rdPerf, 0, sizeof(g_rdPerf));
-    rd__perf_hooks_begin(); /* the cost counters' state (rd_perf_hooks.h) */
+    rd__live_pic_frame(f, s_alpha); /* the live check's frame between ticks (rd_live_pic.h) */
+    rd__perf_hooks_begin();         /* the cost counters' state (rd_perf_hooks.h) */
     s_recOpen = true;
     g_rdPerf.replay = ++s_replay;
     g_rdPerf.frame = f ? f->number : 0;
@@ -1788,6 +1789,7 @@ bool rd_perf_last_replay_work(RdReplayWork *out)
 void rd__perf_end(void)
 {
     RdPerfRecord *r = &g_rdPerf;
+    rd__live_pic_frame(NULL, 0.0f);
     s_recOpen = false;
     rd__ab_end();         /* no arm read after it (rd_ab_run.h) */
     rd__perf_hooks_end(); /* the last break's loads */

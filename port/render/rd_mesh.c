@@ -36,6 +36,7 @@
 #include "../core/region.h" /* ico_region: which disc's VU programs */
 #include "rd_internal.h"
 #include "rd_hold.h"
+#include "rd_lamps.h"       /* rd__lamps_lowres_ms: the lamps' 4-sample pass */
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
 #include "rd_fastps.h"      /* RD_NODUAL_FAST: the native keys clear it */
 #include "rd_native.h"      /* the native draw's keys in the start-up set */
@@ -3236,6 +3237,43 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                     n - n0, ref, perVs[RD_VS_VU_NATIVE], perVs[RD_VS_VU_NATIVE_MARKS],
                     perVs[RD_VS_VU_NATIVE_LIT], perVs[RD_VS_VU_NATIVE_LIT_MARKS],
                     perVs[RD_VS_VU_NATIVE_SKIN], perVs[RD_VS_VU_NATIVE_GRID], n, max);
+        }
+    }
+    /* the lamps' meshes in their 4-sample pass (rd_lamps.h LOWRESMS, list 7
+       on WORK2; a key there is the same key at 4 samples, rd_pipeline.c
+       drawKeyTurned): opaque under Z GEQUAL, Z write off and on, through the
+       vertex shader the mesh draws take and vu_ps (WORK2 is at the GS
+       size: the planes kept), and with the native draw on its two prelit
+       forms with vu_np_ps.  The PowerVR phone made these six in play
+       (rc21's log, list 7: vu_merge_main_vs + vu_ps and the native prelit
+       and marks merge builds + vu_np_ps, blend 12, zwrite 0 and 1) */
+    if (rd__lamps_lowres_ms()) {
+        for (int zw = 0; zw < 2; zw++) {
+            RdStateBlock s;
+            rd__reset_state_block(&s);
+            s.ds.test = rd_test_from_gs(RD_TEST_Z_GEQUAL);
+            s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
+            RdDrawPass dp[2];
+            const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD,
+                                                RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, dp);
+            for (int i = 0; i < np; i++) {
+                RdPipeKeyInt k = dp[i].key;
+                k.gs.program = RD_PROG_PRELIT;
+                k.vs = g_rd.vuPrepass ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
+                k.fs = RD_FS_VU;
+                k.gs.msaa = 4;
+                n = rd__add_pipe_key(out, max, n, &k);
+                if (rd_native_draw_on()) {
+                    k.fs = RD_FS_VU_NP;
+                    k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+                    for (uint8_t vs = RD_VS_VU_NATIVE; vs <= RD_VS_VU_NATIVE_MARKS; vs++) {
+                        if (g_rd.vs[vs].id) {
+                            k.vs = vs;
+                            n = rd__add_pipe_key(out, max, n, &k);
+                        }
+                    }
+                }
+            }
         }
     }
     return n;

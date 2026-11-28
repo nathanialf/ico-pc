@@ -1,0 +1,10 @@
+# Fixtures for rd_native_live_ab (port/render/test/rd_native_live_ab.cmake:
+# the live check's and the bench's native draw against the reference path,
+# rd_bench_live.h and rd_bench.h RD_BENCH_S_NATIVE, through rd_replay_tool
+# --live-check and --bench-candidates with the native draw on): fixture
+# names of this repository (port/render/test/fixtures/NAME.rdfix), a name a
+# line.
+#
+# the PowerVR phone's F12 frame of 2026-10-28 at its own aspect (2.189), in
+# rd_native_ab's list (native_draw.txt): its native draws hold the gate there
+fx-drops-4657

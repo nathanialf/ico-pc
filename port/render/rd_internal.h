@@ -4168,6 +4168,11 @@ bool rd__read_texture(RdTex t, void *dst, size_t dstSize, uint32_t *w, uint32_t 
 #define RD_DUMP_VERSION 17u
 #define RD_DUMP_REGION_BYTES 8
 bool rd__dump_frame(const RdFrame *f, const char *path);
+/* the same dump of f in memory (malloc'd: the caller frees *buf), in the
+   reads-only mode (no drain: the replaying thread's own call inside its
+   picture's reads): the live check's picture between ticks, its blended
+   frame (rd_live_pic.c) */
+bool rd__dump_frame_mem_of(const RdFrame *f, void **buf, size_t *len);
 bool rd__load_frame(const char *path, RdFrame *out);
 
 /* A dump's header, read without loading it (rd_replay_tool sizes the

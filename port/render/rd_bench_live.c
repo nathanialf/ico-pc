@@ -13,12 +13,16 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_live_pic.h"
+#include "rd_native.h"
 #include "rd_png.h"
 #include "rd_why_fake.h"
 
 /* the quiet redraws' pictures (ICO_LIVE_REDRAWS) and the why's */
 static uint8_t *s_buf[ICO_LIVE_REDRAWS + 1];
+/* the native draw's check: the reference redraw and the bisect's */
+static uint8_t *s_ref, *s_bis;
 static size_t s_cap;
+
 /* the condition whose quiet redraw is the live picture, by the why (the
    steps after it compare the two runs): its variant, -2 the frame posted
    behind a picture still on the GPU, -1 none */
@@ -29,12 +33,15 @@ static bool grow(size_t need)
     if (need <= s_cap) {
         return true;
     }
-    for (int i = 0; i <= ICO_LIVE_REDRAWS; i++) {
-        uint8_t *p = realloc(s_buf[i], need);
+    for (int i = 0; i <= ICO_LIVE_REDRAWS + 2; i++) {
+        uint8_t **slot = i <= ICO_LIVE_REDRAWS       ? &s_buf[i]
+                         : i == ICO_LIVE_REDRAWS + 1 ? &s_ref
+                                                     : &s_bis;
+        uint8_t *p = realloc(*slot, need);
         if (!p) {
             return false;
         }
-        s_buf[i] = p;
+        *slot = p;
     }
     s_cap = need;
     return true;
@@ -189,6 +196,214 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
     return stopped;
 }
 
+/* ------------------------------------------- the native draw's check */
+
+/* the gate's words of a against ref (rd_native_gate, the box of the
+   pixels that differ); *holds whether the gate holds */
+static void gateWords(char *out, size_t cap, const uint8_t *a, const uint8_t *ref, uint32_t w,
+                      uint32_t h, bool *holds)
+{
+    RdNativeGate g;
+    IcoBenchPicDiff d;
+    memset(&d, 0, sizeof(d));
+    const bool ok = rd_native_gate(a, ref, w, h, w * 4u, &g);
+    *holds = ok && g.holds;
+    if (!ok) {
+        snprintf(out, cap, "not measured (no memory)");
+        return;
+    }
+    if (g.differ) {
+        ico_bench_pic_diff(a, ref, w, h, &d);
+    }
+    snprintf(out, cap,
+             "%llu of %llu pixels differ, the largest by %u levels, %llu beyond %u%s, box "
+             "%u,%u-%u,%u: %s",
+             (unsigned long long)g.differ, (unsigned long long)g.pixels, g.largest,
+             (unsigned long long)g.wide, RD_NATIVE_GATE_LEVELS,
+             g.block ? ", a 2 x 2 block of them" : "", d.x0, d.y0, d.x1, d.y1,
+             g.holds ? "inside the gate" : "OUTSIDE the gate");
+}
+
+/* one quiet redraw with only the n commands offs native (n 0: none, the
+   reference path) into dst, w x h; the hold put back after it */
+static bool quietHeld(RdBenchFrame *b, const uint32_t *offs, int n, uint8_t *dst, uint32_t w,
+                      uint32_t h)
+{
+    if (!rd__native_hold_only(offs, n)) {
+        return false;
+    }
+    uint32_t qw = 0, qh = 0;
+    const bool ok = quiet(b, dst, &qw, &qh);
+    (void)rd__native_hold_only(NULL, -1);
+    return ok && qw == w && qh == h;
+}
+
+/* code 36's forms a command's native draws took (RdNativeSeen.c36) */
+static void formsWords(char *out, size_t cap, uint32_t bits)
+{
+    size_t k = 0;
+    out[0] = '\0';
+    for (int f = RD_NATIVE_C36_NONE + 1; f < RD_NATIVE_C36_N; f++) {
+        if ((bits & (1u << f)) != 0u && k < cap) {
+            const int w = snprintf(out + k, cap - k, "%s%s", k ? ", " : "", rd__native_c36_name(f));
+            k += w > 0 ? (size_t)w : 0u;
+        }
+    }
+    if (k == 0u) {
+        snprintf(out, cap, "%s", rd__native_c36_name(RD_NATIVE_C36_NONE));
+    }
+}
+
+static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const uint8_t *quietPx,
+                       const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0,
+                       RdBenchLiveOut *out)
+{
+    static char line[3072], lw[512], qw[512], cw[512], words[256], forms[192];
+    char head[64];
+    snprintf(head, sizeof(head), "bench: live %d | ", i + 1);
+    if (!rd_native_draw_on() || rd__native_held()) {
+        return 0; /* off or held in this run: nothing to hold it to */
+    }
+    int stopped = stopNow(cfg, cb, t0);
+    if (stopped) {
+        return stopped;
+    }
+    const uint32_t w = s->w, h = s->h;
+    if (!quietHeld(b, NULL, 0, s_ref, w, h)) {
+        snprintf(line, sizeof(line),
+                 "%sthe native draw against the reference path: not compared (its quiet redraw "
+                 "with the native draw held could not be read at %ux%u)",
+                 head, w, h);
+        say(cb, line);
+        return 0;
+    }
+    out->nativeCompared++;
+    bool liveOk = true, quietOk = true;
+    gateWords(lw, sizeof(lw), s->px, s_ref, w, h, &liveOk);
+    if (quietPx != NULL) {
+        gateWords(qw, sizeof(qw), quietPx, s_ref, w, h, &quietOk);
+    } else {
+        snprintf(qw, sizeof(qw), "not compared");
+    }
+    char when[96];
+    if (s->between) {
+        snprintf(when, sizeof(when), "between ticks at alpha %.4f", (double)s->alpha);
+    } else {
+        snprintf(when, sizeof(when), "a tick's own");
+    }
+    snprintf(line, sizeof(line),
+             "%sthe native draw against the reference path (the frame drawn again quietly with "
+             "the native draw held for every command), the gate's numbers: the live picture "
+             "(frame %u, stage %d, %s) %s; the native draw's quiet redraw %s",
+             head, s->number, s->stage, when, lw, qw);
+    say(cb, line);
+    if (liveOk && quietOk) {
+        return 0;
+    }
+    out->nativeOutside++;
+    if (cb && cb->picture && out->nativeSaved < ICO_LIVE_NATIVE_SAVES) {
+        RdBenchPicSave sv;
+        memset(&sv, 0, sizeof(sv));
+        sv.frame = i + 1;
+        sv.frames = i + 1;
+        sv.kind = -1;
+        sv.number = s->number;
+        sv.key = ICO_LIVE_NATIVE_SAVE_KEY + out->nativeSaved;
+        sv.name = "the live picture (the native draw) against the reference path's quiet redraw "
+                  "(baseline.png the reference, variant.png the live picture)";
+        sv.repeat = 1;
+        sv.ref = s_ref;
+        sv.pic = s->px;
+        sv.w = w;
+        sv.h = h;
+        ico_bench_pic_diff(s_ref, s->px, w, h, &sv.diff);
+        sv.refHash = ico_bench_pic_hash(s_ref, (size_t)w * h * 4u);
+        sv.picHash = ico_bench_pic_hash(s->px, (size_t)w * h * 4u);
+        sv.frameBytes = s->frameBytes;
+        sv.frameLen = s->frameLen;
+        cb->picture(cb->user, &sv);
+        out->nativeSaved++;
+    }
+    if (quietOk) {
+        snprintf(line, sizeof(line),
+                 "%sthe native draw's bisect: not run: its quiet redraw holds the gate, so the "
+                 "difference needs the live timing (the game's threads, the pictures in flight)",
+                 head);
+        say(cb, line);
+        return 0;
+    }
+    out->nativeQuietOutside++;
+    const int n = rd__native_frame_cmds(&b->f, NULL, 0);
+    uint32_t *offs = n > 0 ? malloc((size_t)n * sizeof(uint32_t)) : NULL;
+    if (offs == NULL) {
+        snprintf(line, sizeof(line), "%sthe native draw's bisect: not run (%s)", head,
+                 n > 0 ? "no memory" : "no command the native draw takes in the frame");
+        say(cb, line);
+        return 0;
+    }
+    const int nc = rd__native_frame_cmds(&b->f, offs, n); /* (each command once) */
+    /* the half [lo, mid) alone native: outside the gate, the command is in
+       it; else in [mid, hi) (confirmed alone at the end) */
+    int lo = 0, hi = nc < n ? nc : n, redraws = 0;
+    bool broken = false;
+    while (hi - lo > 1 && redraws < ICO_LIVE_NATIVE_BISECT && !broken) {
+        if ((stopped = stopNow(cfg, cb, t0)) != 0) {
+            break;
+        }
+        const int mid = lo + (hi - lo) / 2;
+        if (!quietHeld(b, offs + lo, mid - lo, s_bis, w, h)) {
+            broken = true;
+            break;
+        }
+        redraws++;
+        RdNativeGate g;
+        const bool holds = rd_native_gate(s_bis, s_ref, w, h, w * 4u, &g) && g.holds;
+        if (!holds) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    bool one = true;
+    RdNativeSeen seen;
+    memset(&seen, 0, sizeof(seen));
+    seen.kind = -1;
+    if (!stopped && !broken) {
+        rd__native_seen_reset();
+        broken = !quietHeld(b, offs + lo, hi - lo, s_bis, w, h);
+        rd__native_seen_get(&seen);
+        redraws++;
+    }
+    if (stopped || broken) {
+        snprintf(line, sizeof(line), "%sthe native draw's bisect: %s after %d redraws", head,
+                 stopped ? "stopped" : "a redraw could not be read", redraws);
+        say(cb, line);
+        free(offs);
+        return stopped;
+    }
+    gateWords(cw, sizeof(cw), s_bis, s_ref, w, h, &one);
+    if (hi - lo == 1) {
+        (void)rd__native_cmd_words(&b->f, offs[lo], words, sizeof(words));
+    } else {
+        snprintf(words, sizeof(words),
+                 "%d commands, from the %d-th of the frame's %d (the redraws' bound)", hi - lo,
+                 lo + 1, nc);
+    }
+    formsWords(forms, sizeof(forms), seen.c36);
+    snprintf(line, sizeof(line),
+             "%sthe native draw's command: %s; drawn natively through %s (%s, %s), %u triangles "
+             "in %u draws; alone native against the reference: %s%s (%d redraws of the frame, %d "
+             "commands of it the native draw asks for)",
+             head, words, seen.takes ? seen.vs : "nothing (refused)",
+             rd__native_kind_name(seen.kind), forms, seen.tris, seen.takes, cw,
+             one ? ": alone it holds the gate, so the difference needs more than one command" : "",
+             redraws, nc);
+    say(cb, line);
+    out->nativeFound += !one && hi - lo == 1 ? 1 : 0;
+    free(offs);
+    return 0;
+}
+
 static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
                    const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0, RdBenchLiveOut *out)
 {
@@ -232,11 +447,13 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     if (verdict == ICO_LIVE_SAME) {
         out->compared++;
         out->same++;
-        return 0;
+        return nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
     }
     if (verdict != ICO_LIVE_DIFFERS) {
         out->notCompared++;
-        return 0;
+        /* a picture carried from the one before: its later quiet redraws
+           follow the frame itself, as the reference's does */
+        return verdict == ICO_LIVE_CARRIED ? nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out) : 0;
     }
     out->compared++;
     out->differing++;
@@ -265,6 +482,10 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     const int stopped2 = whyCondition(b, i, s, cfg, cb, t0);
     if (stopped2) {
         return stopped2;
+    }
+    const int stopped3 = nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
+    if (stopped3) {
+        return stopped3;
     }
     /* where and the draw's inputs (rd_bench_why.h): the quiet baseline
        against the condition that gave the live picture; with none, the live
@@ -354,6 +575,15 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
              rd_bench_stop_words(stopped), out->compared, n, out->same, out->differing,
              out->notCompared, out->saved);
     say(cb, text);
+    if (out->nativeCompared > 0) {
+        snprintf(text, sizeof(text),
+                 "bench: live check: the native draw against the reference path: %d pictures "
+                 "held to the gate, %d outside it (%d of them in the quiet redraw too, %d with "
+                 "the command found), %d saved",
+                 out->nativeCompared, out->nativeOutside, out->nativeQuietOutside, out->nativeFound,
+                 out->nativeSaved);
+        say(cb, text);
+    }
     out->stopped = stopped;
     return stopped;
 }
@@ -375,15 +605,21 @@ static void toolPicture(void *user, const RdBenchPicSave *s)
 {
     ToolLive *t = user;
     char quietPath[1024], livePath[1024];
-    snprintf(quietPath, sizeof(quietPath), "%s/live-f%d-quiet.png", t->dir, s->frame);
-    snprintf(livePath, sizeof(livePath), "%s/live-f%d-live.png", t->dir, s->frame);
+    /* the native draw's check: the reference picture and the live one */
+    const bool native = s->key >= ICO_LIVE_NATIVE_SAVE_KEY;
+    snprintf(quietPath, sizeof(quietPath), "%s/%s-f%d-%s.png", t->dir, native ? "native" : "live",
+             s->frame, native ? "reference" : "quiet");
+    snprintf(livePath, sizeof(livePath), "%s/%s-f%d-live.png", t->dir, native ? "native" : "live",
+             s->frame);
+
     const bool ok = rd_write_png(quietPath, s->ref, s->w, s->h, s->w * 4u, 0) &&
                     rd_write_png(livePath, s->pic, s->w, s->h, s->w * 4u, 0);
     t->saved += ok;
-    printf("bench: live %d | the difference saved: %s: %s and %s, the frame %s (box %u,%u-%u,%u, "
-           "%llu pixels)\n",
-           s->frame, ok ? "written" : "NOT written", quietPath, livePath, t->dump ? t->dump : "?",
-           s->diff.x0, s->diff.y0, s->diff.x1, s->diff.y1, (unsigned long long)s->diff.pixels);
+    printf("bench: live %d | the %sdifference saved: %s: %s and %s, the frame %s (box "
+           "%u,%u-%u,%u, %llu pixels)\n",
+           s->frame, native ? "native draw's " : "", ok ? "written" : "NOT written", quietPath,
+           livePath, t->dump ? t->dump : "?", s->diff.x0, s->diff.y0, s->diff.x1, s->diff.y1,
+           (unsigned long long)s->diff.pixels);
 }
 
 int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
@@ -451,5 +687,6 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
     RdBenchLiveOut out;
     (void)rd_bench_live_run(&smp, 1, NULL, f, &cfg, &cb, &out);
     free(p.px);
+    free(p.frameBytes);
     return out.compared + out.notCompared > 0 && out.stopped == RD_BENCH_DONE ? 0 : 1;
 }

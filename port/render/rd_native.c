@@ -912,8 +912,17 @@ static void replaySeen(void)
     }
 }
 
+/* the native draws taken since rd__native_seen_reset (the live check's
+   bisect: the one command left native, rd_native.h RdNativeSeen) */
+static RdNativeSeen s_seen;
+
 bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris, const char *vs)
 {
+    if (s_seen.takes++ == 0u) {
+        snprintf(s_seen.mesh, sizeof(s_seen.mesh), "%s", mesh != NULL && mesh[0] ? mesh : "?");
+        snprintf(s_seen.vs, sizeof(s_seen.vs), "%s", vs != NULL ? vs : "?");
+    }
+    s_seen.tris += tris;
     const uint32_t n = s_nd.taken++;
     if (s_nd.maxSet && n >= s_nd.max) {
         s_nd.refused[RD_NATIVE_NO_MAX]++;
@@ -953,6 +962,7 @@ void rd__native_seen(int kind)
 void rd__native_kind(int kind, uint32_t tris, uint32_t invocations)
 {
     const int k = kind >= 0 && kind < RD_NATIVE_KIND_N ? kind : RD_NATIVE_KIND_PRELIT;
+    s_seen.kind = k;
     s_nd.kindDraws[k]++;
     s_nd.kindTris[k] += tris;
     s_nd.kindInv[k] += invocations;
@@ -1021,6 +1031,7 @@ void rd__native_c36_batches(int form, uint32_t batches)
 
 void rd__native_c36_draw(int form, uint32_t tris, uint32_t invocations)
 {
+    s_seen.c36 |= form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N ? 1u << form : 0u;
     if (form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N) {
         s_nd.c36Tris[form] += tris;
         s_nd.c36Inv[form] += invocations;
@@ -1067,10 +1078,22 @@ void rd__native_extra(uint32_t uncutBatches, uint32_t tris)
     s_nd.extraTris += tris;
 }
 
-void rd__native_made_in_play(uint8_t vs)
+/* the first pipelines made in play with the path on, by their shaders (the
+   10 s line names them) */
+static char s_made[RD_NATIVE_MADE_NAMED][72];
+
+void rd__native_made_in_play(uint8_t vs, uint8_t fs, uint8_t msaa, uint8_t blend, uint8_t zwrite)
 {
     if (rd_native_draw_mode() != RD_NATIVE_DRAW_ON || s_nd.self != 0) {
         return; /* (the start-up check's own replays are at the start) */
+    }
+    if (s_nd.playMade < RD_NATIVE_MADE_NAMED) {
+        snprintf(s_made[s_nd.playMade], sizeof(s_made[0]), "%s + %s%s blend %u zwrite %u",
+                 rd__vs_name(vs), rd__fs_name(fs), msaa > 1u ? " 4 samples" : "", blend, zwrite);
+        if (msaa > 1u && msaa != 4u) {
+            snprintf(s_made[s_nd.playMade], sizeof(s_made[0]), "%s + %s %u samples blend %u",
+                     rd__vs_name(vs), rd__fs_name(fs), msaa, blend);
+        }
     }
     s_nd.playMade++;
     s_nd.playMadeRef += vs == RD_VS_VU_MAIN || (vs >= RD_VS_VU_PRELIT && vs <= RD_VS_VU_GRID_SPEC);
@@ -1242,6 +1265,26 @@ static void coverageText(char *out, size_t cap, uint32_t r)
 #undef CAT
 }
 
+/* "vu_merge_main_vs + vu_ps 4 samples blend 12 zwrite 0, ..." (the first
+   RD_NATIVE_MADE_NAMED, then "and N more") */
+static const char *madeText(void)
+{
+    static char t[RD_NATIVE_MADE_NAMED * 76 + 32];
+    size_t k = 0;
+    t[0] = '\0';
+    const uint64_t named =
+        s_nd.playMade < RD_NATIVE_MADE_NAMED ? s_nd.playMade : RD_NATIVE_MADE_NAMED;
+    for (uint64_t i = 0; i < named && k < sizeof(t); i++) {
+        const int w = snprintf(t + k, sizeof(t) - k, "%s%s", i ? ", " : "", s_made[i]);
+        k += w > 0 ? (size_t)w : 0u;
+    }
+    if (s_nd.playMade > named && k < sizeof(t)) {
+        snprintf(t + k, sizeof(t) - k, " and %llu more",
+                 (unsigned long long)(s_nd.playMade - named));
+    }
+    return t;
+}
+
 size_t rd_native_draw_stats_text(char *out, size_t cap)
 {
     const int mode = rd_native_draw_mode();
@@ -1320,7 +1363,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
         (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
         (unsigned long long)ks[3]);
-    char cov[2048];
+    char cov[3072];
     coverageText(cov, sizeof(cov), r);
     {
         /* the late refusals (rd__native_late) */
@@ -1332,7 +1375,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             cov + k, sizeof(cov) - k,
             " | %llu late refusals (%s) | verdicts: %llu computed, %llu reused a "
             "replay | %llu pipelines made in play with the path on (%llu of the "
-            "reference's VU entries) | the one fused draw's extra passes: %llu "
+            "reference's VU entries%s%s) | the one fused draw's extra passes: %llu "
             "commands with more cut passes than kick passes, %llu of their batches "
             "proved uncut drawn apart, %llu triangles through the cut's passes | "
             "%llu native passes through the attachment read (%llu textured TEXA) | split plans "
@@ -1341,12 +1384,12 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "within the gate %llu",
             (unsigned long long)nl, nl ? lw : "none", (unsigned long long)(s_nd.verdictsDone / r),
             (unsigned long long)(s_nd.verdictsReused / r), (unsigned long long)s_nd.playMade,
-            (unsigned long long)s_nd.playMadeRef, (unsigned long long)s_nd.extraCmds,
-            (unsigned long long)s_nd.extraUncut, (unsigned long long)s_nd.extraTris,
-            (unsigned long long)s_nd.attPasses, (unsigned long long)s_nd.attTexa,
-            (unsigned long long)s_nd.split[0], (unsigned long long)s_nd.split[1],
-            (unsigned long long)s_nd.split[2], (unsigned long long)s_nd.order[0],
-            (unsigned long long)s_nd.order[1]);
+            (unsigned long long)s_nd.playMadeRef, s_nd.playMade ? "; " : "", madeText(),
+            (unsigned long long)s_nd.extraCmds, (unsigned long long)s_nd.extraUncut,
+            (unsigned long long)s_nd.extraTris, (unsigned long long)s_nd.attPasses,
+            (unsigned long long)s_nd.attTexa, (unsigned long long)s_nd.split[0],
+            (unsigned long long)s_nd.split[1], (unsigned long long)s_nd.split[2],
+            (unsigned long long)s_nd.order[0], (unsigned long long)s_nd.order[1]);
     }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
@@ -1385,4 +1428,108 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0, s_nd.pipeMs / (double)r, cov);
     }
     return w > 0 ? (size_t)w : 0u;
+}
+
+/* ------------------------------ the live check's and the bench's own hold
+ * (rd_native.h, "The native draw against the reference in play"): which
+ * commands may draw natively, by their payload offset; the bench's on and
+ * off; the tests' fault; what the native draws taken since a reset were */
+static struct {
+    int n; /* -1: every command (no hold); else the allowed count */
+    uint32_t *allowed, cap;
+    bool forcedOn;
+    int savedMode;
+    bool savedHeld;
+    int fault; /* ICO_RD_NATIVE_FAULT: -1 not read, 0 off, else the least triangles */
+} s_nb = {.n = -1, .fault = -1};
+
+static int cmpU32(const void *a, const void *b)
+{
+    const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+bool rd__native_hold_only(const uint32_t *allowed, int n)
+{
+    if (n < 0) {
+        s_nb.n = -1;
+        return true;
+    }
+    if ((uint32_t)n > s_nb.cap) {
+        uint32_t *p = realloc(s_nb.allowed, (size_t)n * sizeof(uint32_t));
+        if (p == NULL) {
+            return false;
+        }
+        s_nb.allowed = p;
+        s_nb.cap = (uint32_t)n;
+    }
+    if (n > 0) {
+        memcpy(s_nb.allowed, allowed, (size_t)n * sizeof(uint32_t));
+        qsort(s_nb.allowed, (size_t)n, sizeof(uint32_t), cmpU32);
+    }
+    s_nb.n = n;
+    return true;
+}
+
+bool rd__native_cmd_held(uint32_t payloadOff)
+{
+    if (s_nb.n < 0) {
+        return false;
+    }
+    return s_nb.n == 0 ||
+           bsearch(&payloadOff, s_nb.allowed, (size_t)s_nb.n, sizeof(uint32_t), cmpU32) == NULL;
+}
+
+int rd__native_bench_on(int on)
+{
+    (void)rd_native_draw_mode();
+    if (on < 0) {
+        if (s_nb.forcedOn) {
+            s_nd.mode = s_nb.savedMode;
+            s_nd.held = s_nb.savedHeld;
+            s_nb.forcedOn = false;
+        }
+        return 0;
+    }
+    if (s_nd.mode != RD_NATIVE_DRAW_OFF || s_nd.lost > 0 || !g_rd.vs[RD_VS_VU_NATIVE].id) {
+        return s_nd.mode == RD_NATIVE_DRAW_ON ? 1 : 0;
+    }
+    s_nb.savedMode = s_nd.mode;
+    s_nb.savedHeld = s_nd.held;
+    s_nb.forcedOn = true;
+    s_nd.mode = RD_NATIVE_DRAW_ON;
+    s_nd.held = false;
+    return 1;
+}
+
+bool rd__native_bench_can_on(void)
+{
+    (void)rd_native_draw_mode();
+    return s_nd.mode == RD_NATIVE_DRAW_OFF && s_nd.lost == 0 && g_rd.vs[RD_VS_VU_NATIVE].id != 0;
+}
+
+bool rd__native_fault(uint32_t tris)
+{
+    if (s_nb.fault < 0) {
+        const char *e = getenv("ICO_RD_NATIVE_FAULT");
+        const long v = e != NULL ? strtol(e, NULL, 10) : 0;
+        s_nb.fault = v > 0 && v < 0x7FFFFFFF ? (int)v : 0;
+        if (s_nb.fault > 0) {
+            rd__log("native draw: the tests' fault (ICO_RD_NATIVE_FAULT=%d): every native draw "
+                    "of %d triangles or more draws nothing",
+                    s_nb.fault, s_nb.fault);
+        }
+    }
+    return s_nb.fault > 0 && s_nd.self == 0 && tris >= (uint32_t)s_nb.fault;
+}
+
+void rd__native_seen_reset(void)
+{
+    memset(&s_seen, 0, sizeof(s_seen));
+    s_seen.kind = -1;
+}
+
+void rd__native_seen_get(RdNativeSeen *out)
+{
+    *out = s_seen;
 }

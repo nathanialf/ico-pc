@@ -3,8 +3,9 @@
  * play drew it, read back without a wait of its own.
  *
  * Armed (rd_live_pic_arm, the rc build's window: window_live.c, or
- * rd_replay_tool --live-check), the next presented picture of a tick (not
- * one between ticks, not a keep frame, not a bench replay, its DISPLAY
+ * rd_replay_tool --live-check), the next presented picture (a tick's own,
+ * or one between ticks with its blended frame's dump copied at its record:
+ * RdLivePic.frameBytes; not a keep frame, not a bench replay, its DISPLAY
  * drawn: not presented from SCENE; no pipeline made in its replay and no VU
  * draw left to the old path) has its DISPLAY target (the picture the
  * present scales: the window build cannot read the screen's image, rd.h
@@ -57,6 +58,15 @@ typedef struct RdLivePic {
     uint32_t meshUploads, textureUploads;
     int wideScopes; /* the barrier scopes then: 1 wide, 0 narrow */
     bool fake;      /* the tests' fake was applied */
+    /* a picture between ticks: the blended frame it drew, as a dump
+       (rd_dump.c's writer, the caller frees it; NULL for a tick's own
+       picture, whose frame the renderer still holds), its alpha and the
+       copy's time on the replaying thread */
+    void *frameBytes;
+    size_t frameLen;
+    bool between;
+    float alpha;
+    double dumpMs;
 } RdLivePic;
 
 /* the next tick's picture copied (the caller's thread; any); false without
@@ -75,6 +85,11 @@ const char *rd_live_pic_passed(unsigned *count);
 /* the renderer's: the present's list (rd_submit.c, before the present's
    pass), and the slot's recycle (rd_perf.c rd__perf_collect_gpu) */
 void rd__live_pic_record(RhiCommandList cl);
+/* the frame the replaying thread draws and its alpha (rd_perf.c, around
+   each replay; NULL after it): a picture between ticks keeps its blended
+   frame's dump (RdLivePic.frameBytes) */
+struct RdFrame;
+void rd__live_pic_frame(const struct RdFrame *f, float alpha);
 void rd__live_pic_collect(uint32_t slot);
 
 #endif /* RD_LIVE_PIC_H */

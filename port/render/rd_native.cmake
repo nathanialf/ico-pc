@@ -5,7 +5,8 @@
 # draw"), included at the end of port/render/CMakeLists.txt (a file of its
 # own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_native.c rd_native_selftest.c rd_vu_native_arm.c)
+target_sources(ico_render PRIVATE rd_native.c rd_native_bench.c rd_native_selftest.c
+                                   rd_vu_native_arm.c)
 
 # rd_native_proof (test/rd_native_proof_test.c): the native draw's CPU side
 # alone: the region proof on hand boxes and its soundness on random cameras

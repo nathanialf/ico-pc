@@ -18,6 +18,7 @@
 #include "rd_date_one.h"
 #include "rd_lamps.h"
 #include "rd_mesh.h"
+#include "rd_native.h" /* the native draw's switch */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
@@ -323,6 +324,10 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
         rd__why_fake_on(0);
     }
+    if (s_sw.set[RD_BENCH_S_NATIVE]) {
+        (void)rd__native_hold_only(NULL, -1);
+        (void)rd__native_bench_on(-1);
+    }
 #if ICO_DIAG179
     if (s_sw.set[RD_BENCH_S_CUT_CARRY]) {
         rd__pass_cut_force(RD_CUT_CARRY, -1);
@@ -418,6 +423,15 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_WHY_FAKE:
         rd__why_fake_on(1);
+        break;
+    case RD_BENCH_S_NATIVE:
+        /* off where it draws (every command held at its verdict, so kept in
+           the pre-pass: the reference path), on where it is off */
+        if (rd_native_draw_on()) {
+            (void)rd__native_hold_only(NULL, 0);
+        } else {
+            (void)rd__native_bench_on(1);
+        }
         break;
 #if ICO_DIAG179
     case RD_BENCH_S_CUT_CARRY:
@@ -865,6 +879,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__vis_mode() == RD_VIS_FULL ? "the occlusion test off (the frustum skip alone)"
                                            : "the occlusion test on",
              RD_BENCH_S_CULL, 1);
+    }
+    /* the native draw the other way: timed, its picture held to the gate
+       (gated: the A/B of the path on the frame, rd_native.h) */
+    if (rd_native_draw_on() && !rd__native_held()) {
+        cand(out, max, &n, "the native draw off (the reference path; held to the native gate)",
+             RD_BENCH_S_NATIVE, 0);
+        out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_NATIVE;
+    } else if (rd__native_bench_can_on()) {
+        cand(out, max, &n, "the native draw on (not the reference path; held to the native gate)",
+             RD_BENCH_S_NATIVE, 0);
+        out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_NATIVE;
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
