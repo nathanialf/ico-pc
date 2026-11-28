@@ -99,7 +99,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     /* RD_VS_OPTIONAL_FIRST on */
     "vu_main_vs", "vu_particle_main_vs", "vu_tri_rule_pre_vs", "vu_tri_tick_pre_vs",
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
-    "vu_native_prelit_vs", "vu_native_prelit_tri_vs"};
+    "vu_native_prelit_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -344,7 +344,7 @@ bool rd__gpu_init(void *sdlWindow)
          * table leaves its id empty (its draws take their fallback) */
         if ((i >= RD_VS_OPTIONAL_FIRST && !optionalBuilt(s_vsNames[i])) ||
             rd__vs_is_vu_zero((uint8_t)i) || (i == RD_VS_VU_PLAIN && !rd_plain_draw_on()) ||
-            ((i == RD_VS_VU_NATIVE || i == RD_VS_VU_NATIVE_TRI) && !rd_native_draw_on())) {
+            (i == RD_VS_VU_NATIVE && !rd_native_draw_on())) {
             continue; /* the zero-area cull's: made only when it is tried (rd_vu_zero.h) */
         }
         g_rd.vs[i] = rd__make_shader(s_vsNames[i]);

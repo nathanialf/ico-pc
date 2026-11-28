@@ -176,9 +176,6 @@ int main(void)
     for (int i = 0; i < RD_NATIVE_NO_N; i++) {
         CHECK(strcmp(rd__native_refusal_name(i), "?") != 0, "n: refusal %d has no name", i);
     }
-    for (int i = 0; i < RD_NATIVE_TRI_N; i++) {
-        CHECK(strcmp(rd__native_tri_name(i), "?") != 0, "n: triangle form's why %d has no name", i);
-    }
     printf("rd_native_proof_test: %s\n", s_fail ? "FAILED" : "ok");
     return s_fail ? 1 : 0;
 }

@@ -3,7 +3,8 @@
 # RD_NATIVE_GATE_*); native_draws the draws drawn from the meshes' own streams
 # (rd_fixture_helpers.cmake).  Issue 179's Mali-G52 frames, then the plain
 # path's drop-sheet frames, whose prelit sheets have every triangle with a
-# corner outside the region (the triangle form's region rule there); a word
+# corner outside the region (kept on the reference: the gate over the
+# rest); a word
 # after the name that is an aspect replays the frame at it (a dump drawn at
 # one aspect shows only that one)
 fx-mali-frame native_draws>=1

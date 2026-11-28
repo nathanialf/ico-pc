@@ -454,16 +454,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
 - `rd_native_ab.cmake` (`rd_native_ab`; `rd_native.cmake`): the native draw
   (`ICO_RD_NATIVE_DRAW=1`, `port/render/rd_native.h`: the prelit mesh draws from the meshes' own
-  streams through `vu_native_prelit_vs` (code 34, and code 32 proved inside the region window) or
-  `vu_native_prelit_tri_vs` (every other) and the pixel shaders' no-planes builds) against the reference path's
+  streams through `vu_native_prelit_vs` and the pixel shaders' no-planes builds, codes 34 and 36
+  and code 32 proved inside the region window, code 36's batch once) against the reference path's
   (`ICO_RD_NATIVE_DRAW=count`) on the fixtures of `test/fixtures/lists/native_draw.txt` under the
   Arm fakes, one `--pass-dump --stats` replay each: every target within the native draw's gate
   (`RD_NATIVE_GATE_*`, read from the header; `tools/png_dirs_diff.py --gate`: a line every image, the pixels
   that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
   wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
   triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
-  native run each form's draws (the triangle form's by why), its uniform bytes a picture, the
-  shared lists made for it, the two vertex shaders' SPIR-V words against the reference's, the
+  native run the code 36 batches drawn once, its uniform bytes a picture, the shared lists made
+  for it, the vertex shader's SPIR-V words against the reference's, the
   draws kept by why, the render thread's time in its decisions a replay and a draw, and its
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
   make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is

@@ -44,7 +44,7 @@ uint32_t rd__shader_plan(const RhiLimits *lim, bool dstStorage, bool dstAttach)
            the native draw's under ICO_RD_NATIVE_DRAW=1 */
         n += planMade(rd__vs_name((uint8_t)i)) && !rd__vs_is_vu_zero((uint8_t)i) &&
                      (i != RD_VS_VU_PLAIN || rd_plain_draw_on()) &&
-                     ((i != RD_VS_VU_NATIVE && i != RD_VS_VU_NATIVE_TRI) || rd_native_draw_on())
+                     (i != RD_VS_VU_NATIVE || rd_native_draw_on())
                  ? 1u
                  : 0u;
     }

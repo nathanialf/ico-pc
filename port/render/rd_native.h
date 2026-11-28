@@ -1,55 +1,66 @@
 /* rd_native.h: the native draw of the prelit meshes (docs/port/PIPELINES.md,
  * "The native draw"), behind the tests' env word ICO_RD_NATIVE_DRAW.
  *
- * What.  A draw of a prelit mesh command (normal_c, RD_PROG_PRELIT) is drawn
- * from the mesh's own stream, which the device arena holds from the mesh's
- * first upload, through the mesh's own index list (its shared vertices'
- * list where it has one, rd_vu_share.h), by vu_native_prelit_vs
- * (port/shaders/vu_native.hlsl): one invocation a vertex the GPU does not
- * reuse, the program's own vertex statements, the reference's position for
- * that vertex as a corner of an exact triangle (the same X, Y and depth
- * bits), and the pixel shaders' no-planes builds (vu_np_ps, vu_texa_np_ps),
- * which take the GPU's own interpolation of the colour and STQ instead of
- * the triangle's attribute planes.  No pre-pass record is read, no
- * per-triangle work is done on the GPU or the CPU, nothing of the mesh is
- * uploaded a picture.  The same passes, blend, tests, DrawCBs, textures and
- * draw order as the reference (rd_replay_vu.c vuDraw: the planned passes'
- * keys with the vertex shader and the pixel shader's no-planes build
- * swapped in); the draw is drawn alone (not in the merge's run).
+ * What.  A draw of a prelit mesh command (normal_c, RD_PROG_PRELIT: codes 32,
+ * 34 and 36) is drawn from the mesh's own stream, which the device arena
+ * holds from the mesh's first upload, through the mesh's own index list (its
+ * shared vertices' list where it has one, rd_vu_share.h), by one small
+ * vertex shader, vu_native_prelit_vs (port/shaders/vu_native.hlsl): one
+ * invocation a vertex the GPU does not reuse, the program's own vertex
+ * statements, no decision per triangle anywhere.  Its position is the one
+ * the reference gives the vertex as a corner of a triangle the GPU clips
+ * (vu_corner_cut_position): the GS position where the vertex has one (the
+ * reference's X, Y and depth bits), else the homogeneous form, which the
+ * GPU clips against the view volume and the target.  The pixel shaders'
+ * no-planes builds (vu_np_ps, vu_texa_np_ps) take the GPU's interpolation
+ * of the colour and STQ instead of the triangle's attribute planes.  No
+ * pre-pass record is read, nothing of the mesh is uploaded a picture.  The
+ * same passes, blend, tests, DrawCBs, textures and draw order as the
+ * reference (rd_replay_vu.c vuDraw: the planned passes' keys with the
+ * vertex shader and the pixel shader's no-planes build swapped in); the
+ * draw is drawn alone (not in the merge's run).
  *
- * Two forms.  The vertex form (vu_native_prelit_vs) takes a command the
- * native draw reproduces without any per-triangle rule (rd__native_command):
- *   - code 34 (clip mode none: no rule, each vertex its own 16-bit wrap), or
- *     code 32 (the region test) when the CPU proved every vertex of the
- *     mesh inside the region window under the command's matrix
- *     (rd__native_region_proof): then every triangle is the rule's exact
- *     one, and the drops, the cut, the cards, the side bands and the tick
- *     cameras' rescue cannot apply;
- *   - a static mesh, no chain clip plane (RDC_MESH b[5]), no kick of the
- *     range with the hide or the later mark, as the shared list's verdict
- *     per batch says (rd_vu_share.h RD_VU_SHARE_MARKED).
- * It draws the shared list: one invocation a distinct vertex.  Every other
- * prelit mesh draw takes the triangle form (vu_native_prelit_tri_vs): the
- * program's own entry's per-triangle statements (vu_prelit_vs,
- * vu_mesh_out: the region rule with its cards, side bands, camera rule and
- * tick cameras, code 36's cut and reject under the draw's own cut or kick
- * flag, the chain plane, hide and later marks) on the stream, without the
- * attribute planes, three invocations a triangle on the mesh's list, the
- * same draws (code 36's cut and kick draws under their own states).  A draw
- * keeps the reference in a self-test's replay, the pipelines' gathering,
- * the loss bisect's window, the skin check, a fused pair's kick (its
- * unblended mark is the merge builds'), a probe, a pass whose pixel shader
- * or destination read has no no-planes build, or a pipeline not made.
+ * The console's per-triangle rules are what it does not reproduce, because
+ * they imitate what the console's rasteriser did with triangles crossing its
+ * window, which a GPU clips exactly:
+ *   - code 36's cut and kick: the batch is one draw under its own state (the
+ *     reference draws the triangles the VU cuts first, under the fans' PRIM
+ *     with ABE on, then the kicked ones); a cut triangle is drawn with its
+ *     material's blend, in strip order.  Visible only where the material
+ *     does not blend and a cut triangle's alpha is below 128: the
+ *     reference blended those pixels by As (by 1/128 at the prelit colour's
+ *     127, a level), the native draw writes them;
+ *   - code 36's reject (all three corners past one clip plane): drawn and
+ *     clipped by the GPU (past the guard band: off every target);
+ *   - code 34's 16-bit wrap: not reproduced (the packet's box is inside the
+ *     clip window, so no vertex wraps).
+ * The decisions that change what is seen stay, per command on the CPU
+ * (rd__native_command), never per triangle in the shader:
+ *   - code 32: taken where the CPU proved every vertex of the mesh inside
+ *     the region window under the command's matrix (rd__native_region_proof:
+ *     then the rule draws every triangle exactly); else kept on the
+ *     reference path, whose camera rule leaves out a dropped triangle facing
+ *     away (an open mesh seen from behind near the eye, a cliff's inside);
+ *   - the hide mark (the content table's triangles drawn nowhere) and the
+ *     later mark (a coplanar overlap's depth bias): a range with either
+ *     stays on the reference (the shared list's verdict per batch).
+ * A draw also keeps the reference in a self-test's replay, the pipelines'
+ * gathering, the loss bisect's window, the skin check, a fused pair's kick,
+ * a probe, a pass whose pixel shader or destination read has no no-planes
+ * build, or one whose pipeline was not made; each counted by why.
  *
- * Depth.  The position is the reference's for the corner: in the vertex form
- * vu_vtx_position's (or the wrapped vu_gs_position under code 34), the
- * statements every exact triangle of the reference takes; in the triangle
- * form vu_triangle_out_pos's and the later bias, the reference's own; all
- * precise: the same depth bits, so it orders against every other
- * draw of the frame (effects, sprites, shadows, the fog's depth read)
- * exactly as the reference.
+ * Depth.  A corner with a GS position takes the reference's bits; one
+ * without takes the homogeneous form the reference gives the same corner
+ * of a clipped triangle (the GS Z linear in clip space), and the GPU
+ * interpolates both and makes the clip planes' new corners: the depth of
+ * every pixel the reference draws is the reference's, so the native draw
+ * orders against every other draw of the frame (effects, sprites, shadows,
+ * the fog's depth read, a coplanar pass) as the reference does.  The
+ * differences: a corner inside the region window without a GS position
+ * (its Z saturated within about 8 units of the eye, or past GS Z 0) of a
+ * triangle the reference draws exactly takes the homogeneous form here.
  *
- * What it does not reproduce bit for bit: the colour and STQ inside a
+ * What it does not reproduce bit for bit besides: the colour and STQ inside a
  * triangle (the GPU's interpolation against the attribute planes: a few
  * ulp, a level where a value sits on a rounding edge), and what follows
  * from them (an alpha test on the edge of its reference, a texel pick).
@@ -83,18 +94,20 @@ struct RdVisBox;
  *     interpolated colour or STQ a level apart, through the texture
  *     function's modulate and the blend);
  *   - pixels beyond that (an alpha test flipped on its edge, a texel picked
- *     across a filter edge) number at most RD_NATIVE_GATE_WIDE_PPM parts a
- *     million of the picture, and no 2 x 2 block of them (none wider than
- *     one pixel either way: no missing or added piece);
+ *     across a filter edge, a cut triangle's pixel the reference blended)
+ *     number at most RD_NATIVE_GATE_WIDE_PPM parts a million of the
+ *     picture or RD_NATIVE_GATE_WIDE_MIN, whichever is more, and no 2 x 2
+ *     block of them (none wider than one pixel either way: no missing or
+ *     added piece, no seam);
  *   - pixels differing at all at most RD_NATIVE_GATE_ANY_PPM a million.
- * Measured with the vertex form on the five Mali-G52 frames (rd_native_ab's
- * first run): the largest difference 1 level, no wide pixel, at most 2
- * pixels of an image (9 ppm).  The bounds are that plus a margin: one level,
- * a few single pixels, about 50 times the share.  The coverage is the
- * reference's: the corners are at the same positions, so no edge moves (an
- * edge run would show as wide pixels). */
+ * Measured with the exact corners (code 34 and code 32 proved) on the five
+ * Mali-G52 frames: the largest difference 1 level, no wide pixel, at most 2
+ * pixels of an image (9 ppm); with every corner's own state (the triangle
+ * form, the same positions) one wide pixel of a 29,184-pixel shadow target
+ * (13 levels).  The bounds are that plus a margin. */
 #define RD_NATIVE_GATE_LEVELS 2u
 #define RD_NATIVE_GATE_WIDE_PPM 10u
+#define RD_NATIVE_GATE_WIDE_MIN 4u
 #define RD_NATIVE_GATE_ANY_PPM 500u
 
 /* the env word: off, count, on (read once) */
@@ -104,37 +117,26 @@ int rd_native_draw_mode(void);
 /* mode on: vu_native_prelit_vs is made at the start (rd_replay.c) */
 bool rd_native_draw_on(void);
 
-/* why a prelit mesh command's draws take the triangle form
- * (vu_native_prelit_tri_vs: the program's own per-triangle rules) instead of
- * the vertex form (rd__native_command) */
-enum {
-    RD_NATIVE_TRI_SCISSOR = 0, /* code 36: the cut and kick draws, the reject */
-    RD_NATIVE_TRI_REGION,      /* code 32 without the proof every vertex is inside */
-    RD_NATIVE_TRI_CHAIN,       /* a chain clip plane */
-    RD_NATIVE_TRI_MARKS,       /* a kick with the hide or later mark, or marks not known */
-    RD_NATIVE_TRI_FORM,        /* a range off the batches, a transient mesh */
-    RD_NATIVE_TRI_N
-};
-
 /* why a draw of a prelit mesh command keeps the reference path */
 enum {
-    RD_NATIVE_NO_SELFTEST = 0, /* a start-up self-test's replay */
-    RD_NATIVE_NO_GATHER,       /* the pipelines' gathering */
-    RD_NATIVE_NO_WINDOW,       /* the loss bisect's window */
-    RD_NATIVE_NO_SKIN,         /* the skin check's draws */
-    RD_NATIVE_NO_FUSED,        /* a fused scissor pair's kick (its unblended mark) */
-    RD_NATIVE_NO_PROBE,        /* a probe draw (the tests' probe output) */
-    RD_NATIVE_NO_PASS, /* a pass's pixel shader or destination read has no no-planes build */
-    RD_NATIVE_NO_PIPE, /* a pipeline of the native vertex shader not made */
-    RD_NATIVE_NO_MAX,  /* past ICO_RD_NATIVE_DRAW_MAX */
+    RD_NATIVE_NO_REGION = 0, /* code 32 without the proof every vertex is inside */
+    RD_NATIVE_NO_MARKS,      /* a kick with the hide or later mark, or marks not known */
+    RD_NATIVE_NO_SELFTEST,   /* a start-up self-test's replay */
+    RD_NATIVE_NO_GATHER,     /* the pipelines' gathering */
+    RD_NATIVE_NO_WINDOW,     /* the loss bisect's window */
+    RD_NATIVE_NO_SKIN,       /* the skin check's draws */
+    RD_NATIVE_NO_FUSED,      /* a fused scissor pair's kick (its unblended mark) */
+    RD_NATIVE_NO_PROBE,      /* a probe draw (the tests' probe output) */
+    RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
+    RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
+    RD_NATIVE_NO_MAX,        /* past ICO_RD_NATIVE_DRAW_MAX */
     RD_NATIVE_NO_N
 };
 
-const char *rd__native_tri_name(int why);
 const char *rd__native_refusal_name(int why);
 
-/* A command's form before its draws (rd_replay_vu.c doVuDraw): -1 the
- * vertex form, else the triangle form and why (RD_NATIVE_TRI_*).  mem: the command's VU
+/* A command's verdict before its draws (rd_replay_vu.c doVuDraw): -1 when
+ * the native draw takes it, else why not (RD_NATIVE_NO_REGION, _MARKS).  mem: the command's VU
  * memory (VuCB.mem, 16..19 the model to GS screen matrix), drawFlags its
  * vu_draw.z, clip its clip mode (RD_VU_CLIP_*), chain its RDC_MESH b[5];
  * batches first .. last - 1 over the list's [firstIndex, end).  *shared:
@@ -165,10 +167,10 @@ uint8_t rd__native_fs(uint8_t fs);
  *   rd__native_take: a draw the native path would take, under the
  *     _MAX limit (false past it, counted; the last one taken logged with
  *     its place: replay, pass, list, mesh, triangles);
- *   rd__native_drawn: one drawn natively, its form (tri: the triangle form
- *     and why, -1 the vertex form), triangles, index values, vertex
- *     invocations at most (values less the shared list's saving, the vertex
- *     form) and the uniform bytes it uploaded (its VuCB);
+ *   rd__native_drawn: one drawn natively, its triangles, index values,
+ *     vertex invocations at most (values less the shared list's saving) and
+ *     the uniform bytes it uploaded (its VuCB); joined: a code 36 batch
+ *     drawn once where the reference draws it twice;
  *   rd__native_counted: under =count, one the reference drew that the
  *     native path would have taken, the same and the reference's own
  *     vertex invocations at most;
@@ -181,9 +183,9 @@ uint8_t rd__native_fs(uint8_t fs);
  *   rd__native_list_made: a shared list made for a code 32 mesh only
  *     because the native path is on (its bytes, uploaded once) */
 bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris);
-void rd__native_drawn(int tri, uint32_t tris, uint32_t values, uint32_t invocations,
+void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invocations,
                       uint32_t uniformBytes);
-void rd__native_counted(int tri, uint32_t tris, uint32_t values, uint32_t invocations);
+void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations);
 void rd__native_refuse(int why);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
@@ -194,20 +196,19 @@ void rd__native_list_made(uint64_t bytes);
  *   native draw: on: D draws of prelit mesh commands over R replays from the
  *   meshes' own streams: T triangles submitted, V index values, I vertex
  *   invocations at most, 36 varying bytes a vertex (148 on the reference) |
- *   vertex form DV draws, TV triangles, IV invocations at most | triangle
- *   form DT draws, TT triangles (scissor n, region n, chain n, marks n, form
- *   n) | 0 stream or index bytes uploaded a picture (U bytes of VuCB), L
- *   shared lists made for it (B bytes once) | vu_native_prelit_vs W SPIR-V
- *   words, vu_native_prelit_tri_vs W2 (vu_main_vs M, vu_merge_main_vs G,
- *   vu_prelit_vs P) | K draws kept on the reference path (why N, ...) | the
- *   decisions C ms of the render thread a replay, N ns a draw | its
- *   pipeline lookups P ms a replay (first uses make them)
+ *   J code 36 batches drawn once (the reference's cut and kick draws) | 0
+ *   stream or index bytes uploaded a picture (U bytes of VuCB), L shared
+ *   lists made for it (B bytes once) | vu_native_prelit_vs W SPIR-V words
+ *   (vu_main_vs M, vu_merge_main_vs G, vu_prelit_vs P) | K draws kept on the
+ *   reference path (why N, ...) | the decisions C ms of the render thread a
+ *   replay, N ns a draw | its pipeline lookups P ms a replay (first uses
+ *   make them)
  * or under =count
  *   native draw: counted: D draws of prelit mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I
- *   vertex invocations at most, 148 varying bytes a vertex | vertex form DV
- *   draws | triangle form DT draws | K draws the native path keeps (why N,
- *   ...)
+ *   vertex invocations at most, 148 varying bytes a vertex | J code 36
+ *   batches the native path draws once | K draws the native path keeps
+ *   (why N, ...)
  * (off: "native draw: off") */
 size_t rd_native_draw_stats_text(char *out, size_t cap);
 

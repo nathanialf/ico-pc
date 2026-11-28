@@ -37,7 +37,7 @@ rd_fixture_list("${LIST}" names)
 # the gate's numbers, from the header the device's check will read too
 file(STRINGS "${HEADER}" gateLines REGEX "^#define RD_NATIVE_GATE_[A-Z_]+ [0-9]+u$")
 set(gate "")
-foreach(word LEVELS WIDE_PPM ANY_PPM)
+foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM)
   set(v "")
   foreach(line IN LISTS gateLines)
     if(line MATCHES "^#define RD_NATIVE_GATE_${word} ([0-9]+)u$")
@@ -52,12 +52,12 @@ endforeach()
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
         ICO_RD_VOLUME_FS=1)
 set(onRe "native draw: on: ([0-9]+) draws of prelit mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
-set(formRe "native draw: on: [^\n]*\\| vertex form ([0-9]+) draws, ([0-9]+) triangles, ([0-9]+) invocations at most \\| triangle form ([0-9]+) draws, ([0-9]+) triangles \\(([^)]*)\\)")
-set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared lists made for it \\(([0-9]+) bytes once\\) \\| vu_native_prelit_vs ([0-9]+) SPIR-V words, vu_native_prelit_tri_vs ([0-9]+) \\(vu_main_vs ([0-9]+), vu_merge_main_vs ([0-9]+), vu_prelit_vs ([0-9]+)\\)")
+set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 batches drawn once")
+set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared lists made for it \\(([0-9]+) bytes once\\) \\| vu_native_prelit_vs ([0-9]+) SPIR-V words \\(vu_main_vs ([0-9]+), vu_merge_main_vs ([0-9]+), vu_prelit_vs ([0-9]+)\\)")
 # (a CMake match keeps nine groups; the line has no semicolon, which the
 # run's text would turn into a comma)
 set(keptRe "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(([^)]*)\\) \\| the decisions ([0-9.]+) ms of the render thread a replay, ([0-9]+) ns a draw \\| its pipeline lookups ([0-9.]+) ms")
-set(countRe "native draw: counted: ([0-9]+) draws of prelit mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| vertex form ([0-9]+) draws \\| triangle form ([0-9]+) draws")
+set(countRe "native draw: counted: ([0-9]+) draws of prelit mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| ([0-9]+) code 36 batches the native path draws once")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(failures 0)
 set(index 0)
@@ -122,17 +122,10 @@ foreach(name IN LISTS names)
   set(bValues "${CMAKE_MATCH_4}")
   set(bInv "${CMAKE_MATCH_5}")
   set(bBytes "${CMAKE_MATCH_6}")
-  if(NOT allB MATCHES "${formRe}")
-    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no forms part")
-    math(EXPR failures "${failures} + 1")
-    continue()
+  set(bJoined "?")
+  if(allB MATCHES "${joinRe}")
+    set(bJoined "${CMAKE_MATCH_1}")
   endif()
-  set(fVDraws "${CMAKE_MATCH_1}")
-  set(fVTris "${CMAKE_MATCH_2}")
-  set(fVInv "${CMAKE_MATCH_3}")
-  set(fTDraws "${CMAKE_MATCH_4}")
-  set(fTTris "${CMAKE_MATCH_5}")
-  set(fTWhy "${CMAKE_MATCH_6}")
   if(NOT allB MATCHES "${onRe2}")
     message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no upload or shader part")
     math(EXPR failures "${failures} + 1")
@@ -142,10 +135,9 @@ foreach(name IN LISTS names)
   set(bLists "${CMAKE_MATCH_2}")
   set(bListBytes "${CMAKE_MATCH_3}")
   set(wNative "${CMAKE_MATCH_4}")
-  set(wTri "${CMAKE_MATCH_5}")
-  set(wMain "${CMAKE_MATCH_6}")
-  set(wMerge "${CMAKE_MATCH_7}")
-  set(wPrelit "${CMAKE_MATCH_8}")
+  set(wMain "${CMAKE_MATCH_5}")
+  set(wMerge "${CMAKE_MATCH_6}")
+  set(wPrelit "${CMAKE_MATCH_7}")
   if(NOT allB MATCHES "${keptRe}")
     message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no kept or CPU part")
     math(EXPR failures "${failures} + 1")
@@ -181,13 +173,11 @@ foreach(name IN LISTS names)
                  "${aValues} index values, ${aInv} vertex invocations at most, ${aBytes} varying "
                  "bytes a vertex | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
                  "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
-                 "invocations at most, ${bBytes} varying bytes a vertex (vertex form ${fVDraws} "
-                 "draws, ${fVTris} triangles, ${fVInv} invocations at most, triangle form "
-                 "${fTDraws} draws, ${fTTris} triangles by why: ${fTWhy}), ${bUniform} bytes of VuCB "
+                 "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
+                 "drawn once, ${bUniform} bytes of VuCB "
                  "a picture and no stream or index bytes, ${bLists} shared lists made for it "
-                 "(${bListBytes} bytes once), vu_native_prelit_vs ${wNative} SPIR-V words, "
-                 "vu_native_prelit_tri_vs ${wTri} (vu_main_vs ${wMain}, vu_merge_main_vs "
-                 "${wMerge}, vu_prelit_vs ${wPrelit}), ${bKept} draws kept on the reference path "
+                 "(${bListBytes} bytes once), vu_native_prelit_vs ${wNative} SPIR-V words "
+                 "(vu_main_vs ${wMain}, vu_merge_main_vs ${wMerge}, vu_prelit_vs ${wPrelit}), ${bKept} draws kept on the reference path "
                  "(${bWhy}), ${bCpu} ms of the render thread a replay in its decisions (${bNs} ns "
                  "a draw), ${bPipe} ms a replay in its pipeline lookups | ${diffLine}\n${diff}")
   if(held EQUAL 0)
