@@ -37,6 +37,7 @@
 #include "rd_internal.h"
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
+#include "rd_native.h"      /* the native draw's keys in the start-up set */
 #include "rd_mesh.h"
 #include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
 #include "rd_vu_rec_early.h"
@@ -3137,6 +3138,32 @@ static uint32_t addVuPlan(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t 
     return n;
 }
 
+/* the native draw's keys of the same plan (rd_native.h: vu_native_prelit_vs
+   with the pixel shaders' no-planes builds; the plan sets no discard-free or
+   fast bit), in the start-up set only where the path is on, so its first draws
+   find their pipelines made */
+static uint32_t addVuPlanNative(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t test, int zw,
+                                int blend)
+{
+    RdStateBlock s;
+    rd__reset_state_block(&s);
+    s.ds.test = rd_test_from_gs(test);
+    s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
+    s.ds.abe = blend >= 0;
+    s.ds.blend = (uint8_t)(blend >= 0 ? blend : 0);
+    RdDrawPass dp[2];
+    const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, RHI_FMT_RGBA8_UNORM,
+                                        RHI_FMT_D32F_S8, dp);
+    for (int i = 0; i < np * 2; i++) {
+        RdPipeKeyInt k = dp[i / 2].key;
+        k.gs.program = RD_PROG_PRELIT;
+        k.vs = RD_VS_VU_NATIVE;
+        k.fs = (i & 1) ? RD_FS_VU_TEXA_NP : RD_FS_VU_NP;
+        n = rd__add_pipe_key(out, max, n, &k);
+    }
+    return n;
+}
+
 /* ATE GREATER AREF 0x40 AFAIL RGB_ONLY, ZTE, Z GEQUAL: the AREF is no key
  * field (the dumps' materials take 0x01, 0x30, 0x40, 0x46 and 0x5A) */
 #define VU_TEST_AT_GT64_RGBONLY 0x5340Dull
@@ -3183,6 +3210,18 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             n = addVuPlan(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, kRgbOnlyBlends[b], progList[v],
                           vsList[v]);
         }
+    }
+    if (rd_native_draw_on() && g_rd.vs[RD_VS_VU_NATIVE].id) {
+        for (size_t t = 0; t < nt; t++) {
+            for (int zw = 0; zw < 2; zw++) {
+                for (size_t b = 0; b < sizeof(kBlends) / sizeof(kBlends[0]); b++) {
+                    n = addVuPlanNative(out, max, n, kTests[t], zw, kBlends[b]);
+                }
+            }
+        }
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, -1);
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_LERP_AS);
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_CS_FIX_ADD_CD);
     }
     return n;
 }

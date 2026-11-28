@@ -118,6 +118,58 @@ struct RdVisBox;
 #define RD_NATIVE_GATE_WIDE_MIN 4u
 #define RD_NATIVE_GATE_ANY_PPM 500u
 
+/* The gate on two RGBA8 pictures of w x h texels (row stride bytes): the
+ * pixels that differ, the largest channel difference, the wide pixels
+ * (beyond RD_NATIVE_GATE_LEVELS), whether a 2 x 2 block of them is wide, and
+ * whether the gate holds (tools/png_dirs_diff.py --gate's rule with the
+ * header's numbers) */
+typedef struct RdNativeGate {
+    uint64_t pixels, differ, wide;
+    uint32_t largest;
+    bool block, holds;
+} RdNativeGate;
+
+bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t stride,
+                    RdNativeGate *out);
+
+/* The path's own start-up check (rd_native_selftest.c, run by
+ * rd_vuprepass_selftest after the other attempts' checks, with them held
+ * off): a frame of prelit meshes (codes 34, 32 inside the region window and
+ * 36 crossing its clip window, opaque, blended, textured and Gouraud, then a
+ * depth probe) on SCENE at its real size and scale, replayed through the
+ * reference path and through the native draw, SCENE read back after each
+ * and held to the gate; the native replay must draw every case natively and
+ * the reference replay none.  Its verdict:
+ *   rd: native draw: on (start-up check: N draws native, the gate held: P of
+ *     M pixels differ, the largest by D levels, W wide, no 2 x 2 block) on
+ *     SCENE WxH at TWxTH texels in T ms
+ *   rd: native draw: off for the run (start-up check: <why>: P of M pixels
+ *     differ, the largest by D levels, W wide[, a 2 x 2 block]) ...
+ * A run the tests' ICO_RD_NATIVE_DRAW=1 forces keeps the path on whatever
+ * the check says (its line says so); a run that turned it on otherwise (a
+ * release candidate's default, the tests' ICO_RD_NATIVE_DRAW=held) holds
+ * every native draw (RD_NATIVE_NO_HELD)
+ * until the check passes, and turns only the native path off when it fails
+ * or does not run.  ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (tests): the
+ * native replay leaves one case out, so the gate must fail. */
+struct RdTargetRec;
+void rd__native_selftest(struct RdTargetRec *t);
+void rd__native_selftest_skip(const char *why);
+/* the check's replays: 0 none, 1 the reference replay (every native draw
+   held), 2 the native replay (drawn natively although a self-test runs) */
+int rd__native_self(void);
+/* the native path held until its check passes (a run not forced) */
+bool rd__native_held(void);
+/* the check's own (rd_native_selftest.c): its replays' state, whether the
+   env word forced the path, the verdict (a run not forced: unheld, or off
+   for the run), the native draws made since the start */
+void rd__native_self_set(int self);
+bool rd__native_forced(void);
+void rd__native_verdict(bool pass);
+uint64_t rd__native_drawn_total(void);
+/* the run's counts started again (after the check's own replays) */
+void rd__native_counts_reset(void);
+
 /* the env word: off, count, on (read once) */
 enum { RD_NATIVE_DRAW_OFF = 0, RD_NATIVE_DRAW_COUNT = 1, RD_NATIVE_DRAW_ON = 2 };
 
@@ -131,6 +183,7 @@ enum {
     RD_NATIVE_NO_LATER,      /* a kick with the later mark (a coplanar overlap's depth bias) */
     RD_NATIVE_NO_MARKS,      /* marks and no shared list (a sheet of the content table) */
     RD_NATIVE_NO_SELFTEST,   /* a start-up self-test's replay */
+    RD_NATIVE_NO_HELD,       /* held until its own start-up check passes (rd__native_selftest) */
     RD_NATIVE_NO_GATHER,     /* the pipelines' gathering */
     RD_NATIVE_NO_WINDOW,     /* the loss bisect's window */
     RD_NATIVE_NO_SKIN,       /* the skin check's draws */

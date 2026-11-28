@@ -1572,7 +1572,18 @@ static struct {
    batch is drawn once only where none does) */
 static int vuNativeHeld(void)
 {
-    return vuPlainHeld()                 ? RD_NATIVE_NO_SELFTEST
+    /* the path's own start-up check (rd_native_selftest.c): its reference
+       replay holds every native draw, its native replay draws them though
+       a self-test runs; else held until that check passes, and held in
+       every other self-test */
+    const int self = rd__native_self();
+    if (self == 1) {
+        return RD_NATIVE_NO_SELFTEST;
+    }
+    if (self != 2 && rd__native_held()) {
+        return RD_NATIVE_NO_HELD;
+    }
+    return self != 2 && vuPlainHeld()    ? RD_NATIVE_NO_SELFTEST
            : rd__pipeline_gathering()    ? RD_NATIVE_NO_GATHER
            : g_rdWin.first               ? RD_NATIVE_NO_WINDOW
            : g_rdSkinArm || g_rdSkinTwin ? RD_NATIVE_NO_SKIN

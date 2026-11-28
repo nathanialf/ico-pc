@@ -37,6 +37,10 @@ static struct {
     uint32_t replays, lastReplay;
     bool anyReplay;
     double cpuMs, pipeMs;
+    /* the start-up check (rd_native_selftest.c): forced by the env word;
+       held until it passes; its replays (rd__native_self) */
+    bool forced, held;
+    int self;
 } s_nd = {.mode = -1};
 
 int rd_native_draw_mode(void)
@@ -46,7 +50,12 @@ int rd_native_draw_mode(void)
         s_nd.mode = e == NULL                 ? RD_NATIVE_DRAW_OFF
                     : strcmp(e, "1") == 0     ? RD_NATIVE_DRAW_ON
                     : strcmp(e, "count") == 0 ? RD_NATIVE_DRAW_COUNT
+                    : strcmp(e, "held") == 0  ? RD_NATIVE_DRAW_ON
                                               : RD_NATIVE_DRAW_OFF;
+        /* the tests' word forces the path; any other way on holds it until
+           its own start-up check passes */
+        s_nd.forced = e != NULL && strcmp(e, "held") != 0;
+        s_nd.held = s_nd.mode == RD_NATIVE_DRAW_ON && !s_nd.forced;
         const char *m = getenv("ICO_RD_NATIVE_DRAW_MAX");
         if (m != NULL && m[0] != '\0') {
             s_nd.max = (uint32_t)strtoul(m, NULL, 10);
@@ -70,11 +79,116 @@ bool rd_native_draw_on(void)
     return rd_native_draw_mode() == RD_NATIVE_DRAW_ON;
 }
 
+bool rd__native_held(void)
+{
+    (void)rd_native_draw_mode();
+    return s_nd.held;
+}
+
+int rd__native_self(void)
+{
+    return s_nd.self;
+}
+
+void rd__native_self_set(int self)
+{
+    s_nd.self = self;
+}
+
+bool rd__native_forced(void)
+{
+    (void)rd_native_draw_mode();
+    return s_nd.forced;
+}
+
+void rd__native_verdict(bool pass)
+{
+    if (s_nd.forced) {
+        return; /* the tests' word keeps it on whatever the check says */
+    }
+    s_nd.held = false;
+    if (!pass) {
+        s_nd.mode = RD_NATIVE_DRAW_OFF; /* only the native path, for the run */
+    }
+}
+
+uint64_t rd__native_drawn_total(void)
+{
+    return s_nd.draws;
+}
+
+void rd__native_counts_reset(void)
+{
+    s_nd.taken = 0;
+    s_nd.draws = s_nd.tris = s_nd.values = s_nd.invocations = s_nd.joined = 0;
+    s_nd.uniformBytes = 0;
+    memset(s_nd.refused, 0, sizeof(s_nd.refused));
+    s_nd.replays = 0;
+    s_nd.anyReplay = false;
+    s_nd.preEntries = s_nd.preVerts = s_nd.preBytes = s_nd.dispatches = s_nd.points = 0;
+    s_nd.leftCmds = s_nd.leftVerts = 0;
+    memset(&s_nd.cur, 0, sizeof(s_nd.cur));
+    s_nd.cpuMs = s_nd.pipeMs = 0.0;
+}
+
+bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t stride,
+                    RdNativeGate *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->pixels = (uint64_t)w * h;
+    if (a == NULL || b == NULL || w == 0 || h == 0 || stride < w * 4u) {
+        return false;
+    }
+    /* the wide pixels of the row above, one bit a pixel */
+    uint8_t *prev = calloc(w, 1), *cur = calloc(w, 1);
+    if (prev == NULL || cur == NULL) {
+        free(prev);
+        free(cur);
+        return false;
+    }
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t *ra = a + (size_t)y * stride, *rb = b + (size_t)y * stride;
+        memset(cur, 0, w);
+        if (memcmp(ra, rb, (size_t)w * 4u) != 0) {
+            for (uint32_t x = 0; x < w; x++) {
+                uint32_t d = 0;
+                for (uint32_t c = 0; c < 4u; c++) {
+                    const int u = ra[x * 4u + c], v = rb[x * 4u + c];
+                    const uint32_t k = (uint32_t)(u > v ? u - v : v - u);
+                    d = k > d ? k : d;
+                }
+                if (d == 0u) {
+                    continue;
+                }
+                out->differ++;
+                out->largest = d > out->largest ? d : out->largest;
+                if (d > RD_NATIVE_GATE_LEVELS) {
+                    out->wide++;
+                    cur[x] = 1;
+                    if (x > 0 && cur[x - 1] && prev[x] && prev[x - 1]) {
+                        out->block = true;
+                    }
+                }
+            }
+        }
+        uint8_t *t = prev;
+        prev = cur;
+        cur = t;
+    }
+    free(prev);
+    free(cur);
+    const bool wideOk = out->wide * 1000000u <= (uint64_t)RD_NATIVE_GATE_WIDE_PPM * out->pixels ||
+                        out->wide <= RD_NATIVE_GATE_WIDE_MIN;
+    out->holds = wideOk && !out->block &&
+                 out->differ * 1000000u <= (uint64_t)RD_NATIVE_GATE_ANY_PPM * out->pixels;
+    return true;
+}
+
 const char *rd__native_refusal_name(int why)
 {
-    static const char *const names[RD_NATIVE_NO_N] = {"region", "later",  "marks", "selftest",
-                                                      "gather", "window", "skin",  "fused",
-                                                      "probe",  "pass",   "pipe",  "max"};
+    static const char *const names[RD_NATIVE_NO_N] = {
+        "region", "later", "marks", "selftest", "held", "gather", "window",
+        "skin",   "fused", "probe", "pass",     "pipe", "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 
@@ -235,6 +349,18 @@ static void curReplay(void)
 
 static void replaySeen(void)
 {
+    if (s_nd.mode == RD_NATIVE_DRAW_ON && s_nd.self == 0) {
+        /* the path's numbers every 10 s while it draws (the run's so far) */
+        static double s_lastSaid;
+        const double now = rd__now_ms();
+        if (now - s_lastSaid >= 10000.0) {
+            static char text[4096];
+            s_lastSaid = now;
+            if (rd_native_draw_stats_text(text, sizeof(text)) > 0) {
+                rd__log("%s", text);
+            }
+        }
+    }
     if (!s_nd.anyReplay || s_nd.lastReplay != g_rd.replayCounter) {
         s_nd.anyReplay = true;
         s_nd.lastReplay = g_rd.replayCounter;

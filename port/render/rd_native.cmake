@@ -5,7 +5,7 @@
 # draw"), included at the end of port/render/CMakeLists.txt (a file of its
 # own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_native.c)
+target_sources(ico_render PRIVATE rd_native.c rd_native_selftest.c)
 
 # rd_native_proof (test/rd_native_proof_test.c): the native draw's CPU side
 # alone: the region proof on hand boxes and its soundness on random cameras
@@ -38,4 +38,20 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_ab.cmake")
     set_tests_properties(rd_native_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+endif()
+
+# rd_native_selftest (test/rd_native_selftest.cmake): the native draw's own
+# start-up check through rd_replay_tool --game-selftests on fx-mali-frame:
+# passing forced (ICO_RD_NATIVE_DRAW=1) and held (=held), the frame drawn
+# natively after it, and the sabotage's failed gate turning only the native
+# path off.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_selftest")
+    add_test(NAME rd_native_selftest
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}" -DFIXTURE=fx-mali-frame
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_selftest"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_selftest.cmake")
+    set_tests_properties(rd_native_selftest PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
 endif()
