@@ -1335,7 +1335,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                                                       : RD_FPS_MODULE_NAME); /* rd_fastps.h */
     } else if ((k->gs.nodual & RD_NODUAL_NODISCARD) && rd_nd_module_name(k->fs)) {
         snprintf(out, size, "%s", rd_nd_module_name(k->fs)); /* rd_nodiscard.h */
-    } else if (k->gs.nodual && k->fs < RD_FS_COUNT && g_rd.fsNoDual[k->fs].id) {
+    } else if (k->gs.nodual && k->fs < RD_FS_SLOTS && g_rd.fsNoDual[k->fs].id) {
+        /* sprite_comp_ps_nodual among them (rd_comp_spec.c: fsNoDual holds the
+           slots past the name table's count) */
         snprintf(out, size, "%s_nodual", f);
     } else {
         snprintf(out, size, "%s", f);

@@ -9,6 +9,14 @@
  *     texture's TEXTURED and TCC pass; each flag sprite_ps reads, added alone,
  *     refuses; a flag it never reads in this build does not; the TEXA word
  *   rd__comp_spec_twin: the fragment entry alone differs
+ *   the two-pass blend (g_rd.noDual): the composite's two passes as
+ *     rd__expand_no_dual makes them (the colour pass under mask RGB, the
+ *     alpha pass under mask A) and the level's one pass take their forms
+ *     with gs.nodual 1, their DrawCB words with the pass bits pass; the
+ *     one-pass blend's, the discard-free and the fast builds' bits, a mask
+ *     of the other pass and a Z write refuse; their twins keep gs.nodual;
+ *     a draw noted on a class whose row does not take the entry is kept
+ *     for the device
  *   without a device: a draw noted and its run's bind (rd__comp_spec_turn)
  *     leave the pipeline as it was, counted as seen and kept; the start-up
  *     set gains no twin; the self-test is not asked
@@ -20,6 +28,9 @@
 #include "attempt_ledger.h"
 #include "rd_bench.h"
 #include "rd_comp_spec.h"
+#include "rd_fastps.h"    /* RD_NODUAL_FAST */
+#include "rd_nodiscard.h" /* RD_NODUAL_NODISCARD */
+#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "shader_consts.h"
 
 static int failures;
@@ -198,13 +209,104 @@ static void testFlags(void)
     CHECK(rd_comp_spec_flags_why(0u, 0u) == RD_COMP_SPEC_WHY_FLAGS);
     /* bits read only by other builds, or under a refused one: taken */
     static const uint32_t kOther[] = {
-        ICO_DF_DATM,         ICO_DF_TEXA_MAG_LINEAR, ICO_DF_TEXA_MIN_LINEAR,  ICO_DF_TEXA_CLAMP_S,
-        ICO_DF_TEXA_CLAMP_T, ICO_DF_PLANE,           ICO_DF_GS_BILINEAR_GRID, ICO_DF_NODUAL_FACTOR,
+        ICO_DF_DATM,
+        ICO_DF_TEXA_MAG_LINEAR,
+        ICO_DF_TEXA_MIN_LINEAR,
+        ICO_DF_TEXA_CLAMP_S,
+        ICO_DF_TEXA_CLAMP_T,
+        ICO_DF_PLANE,
+        ICO_DF_GS_BILINEAR_GRID,
+        ICO_DF_NODUAL_FACTOR,
+        ICO_DF_NODUAL_ALPHA_PASS,
     };
     for (size_t i = 0; i < sizeof(kOther) / sizeof(kOther[0]); i++) {
         CHECK((RD_COMP_SPEC_READ & kOther[i]) == 0u);
         CHECK(rd_comp_spec_flags_why(fixed | kOther[i], 0u) == RD_COMP_SPEC_WHY_NONE);
     }
+}
+
+/* the two-pass blend's passes (g_rd.noDual, set by hand: no device) */
+static void testTwoPass(void)
+{
+    const bool was = g_rd.noDual;
+    g_rd.noDual = true;
+    const uint32_t tex = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA;
+    for (int dz = 0; dz < 2; dz++) {
+        const RhiFormat depth = dz ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN;
+        RdStateBlock c = compositeState(false);
+        const RdDrawPass p = planned(&c, RD_SPACE_WORLD, depth);
+        RdDrawPass ex[4];
+        const int m = rd__expand_no_dual(&p, 1, ex);
+        CHECK(m == 2);
+        if (m != 2) {
+            continue;
+        }
+        CHECK(ex[0].key.gs.nodual == 1 && ex[0].key.gs.colorMask == 0x7);
+        CHECK((ex[0].flags & ICO_DF_NODUAL_FACTOR) != 0u);
+        CHECK(rd_comp_spec_key_form(&ex[0].key) == RD_COMP_SPEC_FORM_COMPOSITE);
+        CHECK(rd_comp_spec_flags_why(ex[0].flags | tex, 0u) == RD_COMP_SPEC_WHY_NONE);
+        CHECK(ex[1].key.gs.nodual == 1 && ex[1].key.gs.colorMask == 0x8);
+        CHECK((ex[1].flags & ICO_DF_NODUAL_ALPHA_PASS) != 0u);
+        CHECK(rd_comp_spec_key_form(&ex[1].key) == RD_COMP_SPEC_FORM_ALPHA);
+        CHECK(rd_comp_spec_flags_why(ex[1].flags | tex, 0u) == RD_COMP_SPEC_WHY_NONE);
+        for (int j = 0; j < 2; j++) {
+            /* the twin keeps gs.nodual: the pipeline takes sprite_comp_ps_nodual */
+            const RdPipeKeyInt t = rd__comp_spec_twin(&ex[j].key);
+            CHECK(t.fs == RD_FS_SPRITE_COMP && t.gs.nodual == 1);
+            RdPipeKeyInt k = ex[j].key;
+            static const uint8_t kBits[] = {RD_NODUAL_ONEPASS, RD_NODUAL_NODISCARD, RD_NODUAL_FAST};
+            for (size_t b = 0; b < sizeof(kBits); b++) {
+                k = ex[j].key;
+                k.gs.nodual = (uint8_t)(k.gs.nodual | kBits[b]);
+                CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+            }
+            k = ex[j].key;
+            k.gs.zwrite = RD_ZWRITE_ON;
+            CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+            k = ex[j].key;
+            k.gs.stencil = RD_STENCIL_INCR;
+            CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+        }
+        /* the colour pass under mask RGBA, the alpha pass's form without the two-pass bit */
+        RdPipeKeyInt k = ex[0].key;
+        k.gs.colorMask = 0xF;
+        CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+        k = ex[1].key;
+        k.gs.nodual = 0;
+        CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+        k = ex[1].key;
+        k.gs.colorMask = 0x9;
+        CHECK(rd_comp_spec_key_form(&k) == RD_COMP_SPEC_FORM_NONE);
+        /* the level: one pass, the *_nodual entry */
+        RdStateBlock l = levelState();
+        const RdDrawPass pl = planned(&l, RD_SPACE_WORLD, RHI_FMT_UNKNOWN);
+        const int ml = rd__expand_no_dual(&pl, 1, ex);
+        CHECK(ml == 1 && ex[0].key.gs.nodual == 1);
+        CHECK(rd_comp_spec_key_form(&ex[0].key) == RD_COMP_SPEC_FORM_LEVEL);
+        CHECK(rd_comp_spec_flags_why(ex[0].flags | tex, 0u) == RD_COMP_SPEC_WHY_NONE);
+    }
+    /* no device and no class row: a composite's pass noted is kept for the
+     * device (the class does not take the two-pass entry), no twin in the set */
+    rd__comp_spec_init();
+    RdStateBlock c = compositeState(false);
+    const RdDrawPass p = planned(&c, RD_SPACE_WORLD, RHI_FMT_D32F_S8);
+    RdDrawPass ex[4];
+    const int m = rd__expand_no_dual(&p, 1, ex);
+    CHECK(m == 2);
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    cb.mode[0] = ex[0].flags | tex;
+    rd__comp_spec_note(&ex[0].key, &cb);
+    uint64_t taken = 9, seen = 9;
+    int last = -1;
+    rd__comp_spec_counts(&taken, &seen, &last);
+    CHECK(taken == 0 && seen == 1);
+    CHECK(last == (RD_COMP_SPEC_DEFAULT ? RD_COMP_SPEC_WHY_DEVICE : RD_COMP_SPEC_WHY_OFF));
+    RdPipeKeyInt keys[4];
+    keys[0] = p.key;
+    CHECK(rd__comp_spec_keys(keys, 4, 1, 1) == 1);
+    CHECK(!rd__comp_spec_on());
+    g_rd.noDual = was;
 }
 
 static void testNoDevice(void)
@@ -280,6 +382,7 @@ int main(void)
 {
     testForms();
     testFlags();
+    testTwoPass();
     testNoDevice();
     testWords();
     testLedger();

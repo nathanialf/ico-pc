@@ -66,7 +66,8 @@ endif()
 # docs/port/TESTING_FIXTURES.md; a listed fixture that is absent fails) with the
 # composites and levels by sprite_comp_ps (ICO_RD_COMP_SPEC=1) against sprite_ps
 # (ICO_RD_COMP_SPEC=0) at the PowerVR phone's setting, a desktop Enhanced 2x at 16:9,
-# the Mali reporter's class (not offered: no dual-source blend) and MSAA 4x at 2x: every
+# the Mali reporter's class (the two-pass blend's passes by sprite_comp_ps_nodual) and
+# MSAA 4x at 2x: every
 # PNG byte for byte, the same draws, passes and traffic, the self-test passed, at least
 # one draw by it, the fixtures' declared properties shown (the path ran);
 # rd_comp_spec_sabotage the phone's setting with the self-test sabotaged

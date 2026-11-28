@@ -12,7 +12,8 @@
 #           composites' DrawCB has no DATE flag);
 #   desk    lavapipe's own class, Enhanced 2x at 16:9 (the plain desktop);
 #   mali    the Mali reporter's class (ICO_VK_FAKE_LIMITS=mali, no destination read, no
-#           dual-source blending: the entry is not offered there, arm 1 "off") at 1x,
+#           dual-source blending: the two-pass blend's passes by sprite_comp_ps_nodual
+#           against sprite_ps_nodual, ICO_RD_COMP_SPEC=1 taking it on any class) at 1x,
 #           presented at 1612x720;
 #   msaa    Enhanced 2x under MSAA 4x (the MSAA epoch's draws keep sprite_ps).
 # With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's setting alone.
@@ -22,13 +23,13 @@
 #   - the same draws and passes ("stats: N draws, M passes") and the same traffic text;
 #   - the same draws of the two forms seen in both arms; arm 0 "stats: comp spec off"
 #     with 0 by sprite_comp_ps;
-#   - arm 1 at phone and desk "comp spec on (self-test passed" with at most the draws
+#   - arm 1 at phone, desk and mali "comp spec on (self-test passed" with at most the draws
 #     seen by sprite_comp_ps (a draw of the forms with another flag keeps sprite_ps: a UI
 #     sprite of the composite's key under DECAL, DATE by the snapshot on the desktop
 #     class), at least one at phone on a fixture whose run shows volume draws (its
 #     three levels pass the gate: MODULATE with TCC from an RGBA32 target at scale 1, no
 #     blend, no depth);
-#   - arm 1 at mali "comp spec off" with 0 (no dual-source blend), at msaa at most seen;
+#   - arm 1 at msaa at most seen;
 #   - sabotage: arm 1 "off" with its self-test failed and 0 by sprite_comp_ps;
 #   - the path ran (rd_fixture_require on arm 1 at phone; under the sabotage too): the
 #     fixture's declared shadow_volume_draws and comp_spec_seen (draws of the two
@@ -140,11 +141,6 @@ foreach(dump IN LISTS dumps)
     if(SABOTAGE)
       if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR NOT test_1 MATCHES "^failed at texel")
         message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} draws by sprite_comp_ps (want off, failed at texel, 0)")
-        math(EXPR failures "${failures} + 1")
-      endif()
-    elseif(s STREQUAL "mali")
-      if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0)
-        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} with ${taken_1} draws by sprite_comp_ps (want off: no dual-source blend)")
         math(EXPR failures "${failures} + 1")
       endif()
     elseif(s STREQUAL "msaa")
