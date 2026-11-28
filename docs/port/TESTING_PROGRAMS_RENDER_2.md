@@ -434,7 +434,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`tools/png_dirs_diff.py`: a differing image's count of differing pixels, the first one's place
   and values); printed for both paths the GPU's draws and passes, the prelit draws, triangles
   submitted, index values and varying bytes a vertex, and the plain path's triangles left out,
-  corners written and draws kept on the record path; the path ran: each fixture's `plain_draws`.
+  corners written and shared, ring bytes a picture against the unshared form's and draws kept on
+  the record path; the path ran: each fixture's `plain_draws`.
   A difference is bisected over `ICO_RD_PLAIN_DRAW_MAX` to the first plain draw that makes it,
   whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
