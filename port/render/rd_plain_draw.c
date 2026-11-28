@@ -55,7 +55,8 @@ typedef struct PlainCmd {
     const void *key;
     IcoVuCB cb;
     IcoFrameCB fr;
-    uint32_t bones[240][4];
+    uint32_t bones[240][4];      /* the cost test's own copy */
+    const uint32_t (*bonesP)[4]; /* the card bits (the ring's, fixed in a replay; NULL none) */
     bool hasBones;
     const uint32_t (*stream)[4];
     uint32_t streamQw;
@@ -253,10 +254,8 @@ static void scratchFree(Scratch *sc)
 
 static RdPlainTriIn triIn(const PlainCmd *c)
 {
-    const RdPlainTriIn in = {
-        &c->cb,    &c->fr,       c->hasBones ? (const uint32_t (*)[4])c->bones : NULL,
-        c->stream, c->streamQw,  c->zeroWord,
-        c->marks,  c->markBytes, c->markQw};
+    const RdPlainTriIn in = {&c->cb,      &c->fr,   c->bonesP,    c->stream, c->streamQw,
+                             c->zeroWord, c->marks, c->markBytes, c->markQw};
     return in;
 }
 
@@ -347,15 +346,22 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
     const bool chain = (rule & ICO_VU_TRI_CHAIN) != 0u;
     const bool snapOn = (drawZ & ICO_VU_EXTENDED) != 0u;
     const bool planesOn = c->fr.vp[0] != 0.0f;
-    uint32_t kept = 0;
+    const uint32_t kicks = c->count - 2u, base = c->first + 2u;
+    uint32_t kept = 0, lo = UINT32_MAX, hi = 0;
     uint64_t unshared = 0;
+    /* one pass: every value's verdict, its triangle kept or not, the
+       vertices the kept triangles' dense corners and planes take marked */
     for (uint32_t t = 0; t < count; t += 3u) {
-        uint32_t vv[3], all = 16u;
+        uint32_t vv[3], jj[3], all = 16u;
         for (uint32_t k = 0; k < 3u; k++) {
             const uint32_t val = values[t + k];
-            const uint32_t j = (val >> 2) - c->first - 2u;
+            const uint32_t j = (val >> 2) - base, corner = val & 3u;
+            if (corner > 2u || (val >> 2) < base || j >= kicks) {
+                snprintf(v->why, sizeof(v->why), "an index value outside its command");
+                return;
+            }
             uint32_t w = verdictOf(c, sc, j, drawZ);
-            const uint32_t at = w & 3u, vid = j + (val & 3u);
+            const uint32_t at = w & 3u, vid = j + corner;
             const bool cul = (w & 16u) != 0u;
             const bool later = !cul && chain && (c->tf[j] & RD_PLAIN_TF_LATER) != 0u;
             const uint32_t bits = c->vb[vid];
@@ -368,18 +374,31 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
                      : (at == 1u || (at == 2u && ((bits & VB_GSOK) != 0u ||
                                                   (snapOn && (bits & VB_SNAP) != 0u)))));
             w |= dense ? VER_DENSE : 0u;
-            if (k == 0u && (val & 3u) == 0u && !cul && (w & 4u) != 0u && planesOn) {
+            if (k == 0u && corner == 0u && !cul && (w & 4u) != 0u && planesOn) {
                 w |= VER_PLANES;
             }
             vv[k] = w;
+            jj[k] = j;
             all &= w;
+            lo = j < lo ? j : lo;
+            hi = j + 2u > hi ? j + 2u : hi;
         }
         const bool keep = (all & 16u) == 0u;
         kept += keep ? 1u : 0u;
         for (uint32_t k = 0; k < 3u; k++) {
             ver[t + k] = (uint8_t)(vv[k] | (keep ? VER_KEPT : 0u));
+            if (keep && (vv[k] & VER_DENSE) != 0u) {
+                sc->dStamp[jj[k] + (values[t + k] & 3u)] = sc->now;
+            }
+        }
+        if (keep && (vv[0] & VER_PLANES) != 0u) {
+            sc->dStamp[jj[0]] = sc->dStamp[jj[0] + 1u] = sc->dStamp[jj[0] + 2u] = sc->now;
         }
         unshared += 3u * (4u * 16u + 4u) + ((vv[0] & VER_PLANES) != 0u ? 7u * 16u : 0u);
+    }
+    if (count == 0u || hi - lo + 1u > count + 2u) {
+        snprintf(v->why, sizeof(v->why), "its vertices spread wider than its list");
+        return;
     }
     if (kept == 0u) {
         /* a draw of culled triangles alone keeps its first (so the draw
@@ -388,27 +407,13 @@ static void prepVar(const PlainCmd *c, Scratch *sc, PlainVar *v, uint8_t *ver, u
         ver[1] |= VER_KEPT;
         ver[2] |= VER_KEPT;
     }
-    /* the vertices the kept triangles' dense corners and planes take */
-    for (uint32_t t = 0; t < count; t += 3u) {
-        if ((ver[t] & VER_KEPT) == 0u) {
-            continue;
-        }
-        for (uint32_t k = 0; k < 3u; k++) {
-            const uint32_t val = values[t + k];
-            const uint32_t j = (val >> 2) - c->first - 2u;
-            if ((ver[t + k] & VER_DENSE) != 0u) {
-                sc->dStamp[j + (val & 3u)] = sc->now;
-            }
-            if ((ver[t + k] & VER_PLANES) != 0u) {
-                sc->dStamp[j] = sc->dStamp[j + 1u] = sc->dStamp[j + 2u] = sc->now;
-            }
-        }
-    }
-    const uint32_t range = v->hi - v->lo + 1u;
+    v->lo = lo;
+    v->hi = hi;
+    const uint32_t range = hi - lo + 1u;
     uint32_t r = 0;
     for (uint32_t i = 0; i < range; i++) {
         rank[i] = r;
-        r += sc->dStamp[v->lo + i] == sc->now ? 1u : 0u;
+        r += sc->dStamp[lo + i] == sc->now ? 1u : 0u;
     }
     rank[range] = r;
     v->denseN = r;
@@ -544,6 +549,35 @@ static bool cmdArrays(PlainCmd *k, uint32_t count)
            grow((void **)&k->vb, &k->vbCap, count, sizeof(*k->vb));
 }
 
+/* vertex id's dense GS record and bits (VB_*) */
+static inline void denseOf(PlainCmd *c, const RdPlainTriIn *in, uint32_t id, bool chainPlane,
+                           uint32_t sw)
+{
+    const RdPlainVtx *v = &c->vtx[id];
+    uint32_t *w = c->dense + (size_t)id * sw;
+    w[0] = (uint32_t)v->gx;
+    w[1] = (uint32_t)v->gy;
+    w[2] = (uint32_t)v->gz;
+    w[3] = chainPlane ? 4u : 0u;
+    memcpy(&w[4], v->stq, 12);
+    w[7] = (v->rgba[0] & 255u) | ((v->rgba[1] & 255u) << 8) | ((v->rgba[2] & 255u) << 16) |
+           ((v->rgba[3] & 255u) << 24);
+    if (chainPlane) {
+        const float d = rd_plain_plane_distance(in, c->first + id);
+        memcpy(&w[8], &d, 4);
+        w[9] = w[10] = w[11] = 0u;
+    }
+    const bool xyOk =
+        v->gx != INT32_MAX && v->gx != INT32_MIN && v->gy != INT32_MAX && v->gy != INT32_MIN;
+    c->vb[id] =
+        (uint8_t)((((uint32_t)v->gx & 65535u) != (uint32_t)v->gx ||
+                           ((uint32_t)v->gy & 65535u) != (uint32_t)v->gy
+                       ? VB_WRAP
+                       : 0u) |
+                  (v->h[3] > 0.0f && v->gz == INT32_MAX && v->clipf == 0u && xyOk ? VB_SNAP : 0u) |
+                  (v->gsOk != 0u ? VB_GSOK : 0u));
+}
+
 /* Phase A of a command, in round to nearest (the shader's), the caller's
    mode put back: its vertices with their dense records and bits, its
    triangles' flags, every draw's prepVar */
@@ -559,41 +593,20 @@ static void prepCmd(PlainCmd *c, Scratch *sc)
     const bool chainPlane = c->stride == 3u;
     const uint32_t sw = c->stride * 4u;
     /* four vertices at once (rd_plain_prelit_vertex4: the same words), the
-       tail one by one */
+       tail one by one; each vertex's dense record and bits while it is
+       fresh */
     uint32_t id4 = 0;
     for (; id4 + 4u <= c->count; id4 += 4u) {
         rd_plain_prelit_vertex4(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id4, clip,
                                 &c->vtx[id4]);
+        for (uint32_t id = id4; id < id4 + 4u; id++) {
+            denseOf(c, &in, id, chainPlane, sw);
+        }
     }
     for (uint32_t id = id4; id < c->count; id++) {
         rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip,
                                &c->vtx[id]);
-    }
-    for (uint32_t id = 0; id < c->count; id++) {
-        RdPlainVtx *v = &c->vtx[id];
-        uint32_t *w = c->dense + (size_t)id * sw;
-        w[0] = (uint32_t)v->gx;
-        w[1] = (uint32_t)v->gy;
-        w[2] = (uint32_t)v->gz;
-        w[3] = chainPlane ? 4u : 0u;
-        memcpy(&w[4], v->stq, 12);
-        w[7] = (v->rgba[0] & 255u) | ((v->rgba[1] & 255u) << 8) | ((v->rgba[2] & 255u) << 16) |
-               ((v->rgba[3] & 255u) << 24);
-        if (chainPlane) {
-            float d = rd_plain_plane_distance(&in, c->first + id);
-            memcpy(&w[8], &d, 4);
-            w[9] = w[10] = w[11] = 0u;
-        }
-        const bool xyOk =
-            v->gx != INT32_MAX && v->gx != INT32_MIN && v->gy != INT32_MAX && v->gy != INT32_MIN;
-        c->vb[id] =
-            (uint8_t)((((uint32_t)v->gx & 65535u) != (uint32_t)v->gx ||
-                               ((uint32_t)v->gy & 65535u) != (uint32_t)v->gy
-                           ? VB_WRAP
-                           : 0u) |
-                      (v->h[3] > 0.0f && v->gz == INT32_MAX && v->clipf == 0u && xyOk ? VB_SNAP
-                                                                                      : 0u) |
-                      (v->gsOk != 0u ? VB_GSOK : 0u));
+        denseOf(c, &in, id, chainPlane, sw);
     }
     const double t1 = s_stageMs ? ico_thread_now_ms() : 0.0;
     for (uint32_t j = 0; j + 2u < c->count; j++) {
@@ -773,7 +786,30 @@ void rd__plain_replay_begin(void)
 
 /* a draw of the command reserved in the ring: false (nothing reserved)
    when it cannot be */
-static bool reserve(PlainCmd *k, const RdPlainVarSpec *spec, uint32_t *verUsed, uint32_t *rankUsed)
+/* where the reserves come from: the ring (rd__ring_alloc, its t5 place),
+   or the cost test's own memory */
+typedef struct RingAlloc {
+    uint64_t (*alloc)(void *ctx, uint64_t bytes);
+    bool (*index)(void *ctx, uint64_t off, uint64_t bytes, uint32_t *qw);
+    void *ctx;
+} RingAlloc;
+
+static uint64_t ringAlloc(void *ctx, uint64_t bytes)
+{
+    (void)ctx;
+    return rd__ring_alloc(bytes, 16);
+}
+
+static bool ringIndexOf(void *ctx, uint64_t off, uint64_t bytes, uint32_t *qw)
+{
+    (void)ctx;
+    return rd__vu_ring_index(off, bytes, qw);
+}
+
+static RingAlloc s_ringAlloc = {ringAlloc, ringIndexOf, NULL};
+
+static bool reserve(PlainCmd *k, const RdPlainVarSpec *spec, uint32_t *verUsed, uint32_t *rankUsed,
+                    const RingAlloc *ra)
 {
     if (k->nVar >= RD_PLAIN_VARS_MAX || spec->count < 3u || spec->count % 3u != 0u) {
         return false;
@@ -784,20 +820,19 @@ static bool reserve(PlainCmd *k, const RdPlainVarSpec *spec, uint32_t *verUsed, 
     v->count = spec->count;
     v->drawZ = spec->drawZ;
     v->lOff = ~0ull;
-    if (!rangeOf(k, k->values + spec->first, spec->count, &v->lo, &v->hi)) {
-        return false;
-    }
-    v->blockQw = blockQwFor(spec->count, v->lo, v->hi, k->stride);
+    /* the room by a bound (phase A finds the vertices and checks the
+       values): the dense records of at most count + 2 vertices */
+    v->blockQw = blockQwFor(spec->count, 0u, spec->count + 1u, k->stride);
     const uint64_t bBytes = (uint64_t)v->blockQw * 16u;
-    v->bOff = rd__ring_alloc(bBytes, 16);
-    if (v->bOff == ~0ull || !rd__vu_ring_index(v->bOff, bBytes, &v->q0) ||
+    v->bOff = ra->alloc(ra->ctx, bBytes);
+    if (v->bOff == ~0ull || !ra->index(ra->ctx, v->bOff, bBytes, &v->q0) ||
         ((uint64_t)v->q0 + v->blockQw) * 4u + 3u > maxIndexValue()) {
         return false;
     }
     v->verAt = *verUsed;
     *verUsed += spec->count;
     v->rankAt = *rankUsed;
-    *rankUsed += v->hi - v->lo + 2u;
+    *rankUsed += spec->count + 3u;
     k->nVar++;
     return true;
 }
@@ -860,7 +895,7 @@ static void plainCapture(const PlainCmd *k, const RdPlainCmd *c)
               fwrite(&k->cb, sizeof(k->cb), 1, s_capFile) == 1 &&
               fwrite(&k->fr, sizeof(k->fr), 1, s_capFile) == 1;
     if (ok && k->hasBones) {
-        ok = fwrite(k->bones, sizeof(k->bones), 1, s_capFile) == 1;
+        ok = fwrite(k->bonesP, 16u, 240u, s_capFile) == 240u;
     }
     ok = ok && fwrite(k->stream, 16u, k->streamQw, s_capFile) == k->streamQw;
     if (ok && k->markBytes != 0u) {
@@ -876,6 +911,50 @@ static void plainCapture(const PlainCmd *k, const RdPlainCmd *c)
         s_capFile = NULL;
         s_capState = 2;
     }
+}
+
+/* command k from c: its inputs (VuCB and FrameCB copied; stream, marks,
+   card bits and index list by pointer), its draws reserved through ra; the
+   values its lists may take into *listCap */
+static bool fillCmd(PlainCmd *k, const RdPlainCmd *c, const RingAlloc *ra, uint32_t *listCap)
+{
+    k->cb = *c->cb;
+    if (!cmdArrays(k, c->count)) {
+        return false;
+    }
+    k->stream = c->stream;
+    k->streamQw = c->streamQw;
+    k->marks = c->marks;
+    k->markBytes = c->markBytes;
+    k->markQw = c->markQw;
+    k->key = c->key;
+    k->fr = *c->fr;
+    k->bonesP = c->bones;
+    k->hasBones = c->bones != NULL;
+    k->zeroWord = c->zeroWord;
+    k->first = c->first;
+    k->count = c->count;
+    k->values = c->values;
+    k->merge = c->merge;
+    k->mesh[0] = '\0';
+    if (c->mesh != NULL) {
+        strncat(k->mesh, c->mesh, sizeof(k->mesh) - 1u);
+    }
+    k->ok = false;
+    k->ms = 0.0;
+    k->nVar = 0;
+    uint32_t verUsed = 0, rankUsed = 0;
+    for (uint32_t i = 0; c->values != NULL && i < c->nVar; i++) {
+        (void)reserve(k, &c->vars[i], &verUsed, &rankUsed, ra);
+    }
+    if (!grow((void **)&k->ver, &k->verCap, verUsed, sizeof(*k->ver)) ||
+        !grow((void **)&k->rank, &k->rankCap, rankUsed, sizeof(*k->rank))) {
+        k->nVar = 0;
+    }
+    for (uint32_t i = 0; i < k->nVar; i++) {
+        *listCap += k->var[i].count;
+    }
+    return true;
 }
 
 bool rd__plain_cmd_add(const RdPlainCmd *c)
@@ -896,40 +975,8 @@ bool rd__plain_cmd_add(const RdPlainCmd *c)
         s_pd.capCmd = cap;
     }
     PlainCmd *k = &s_pd.cmds[s_pd.nCmd];
-    k->cb = *c->cb;
-    if (!cmdArrays(k, c->count)) {
+    if (!fillCmd(k, c, &s_ringAlloc, &s_pd.listCap)) {
         return false;
-    }
-    k->stream = c->stream;
-    k->streamQw = c->streamQw;
-    k->marks = c->marks;
-    k->markBytes = c->markBytes;
-    k->markQw = c->markQw;
-    k->key = c->key;
-    k->fr = *c->fr;
-    k->hasBones = c->bones != NULL;
-    if (k->hasBones) {
-        memcpy(k->bones, c->bones, sizeof(k->bones));
-    }
-    k->zeroWord = c->zeroWord;
-    k->first = c->first;
-    k->count = c->count;
-    k->values = c->values;
-    k->merge = c->merge;
-    snprintf(k->mesh, sizeof(k->mesh), "%s", c->mesh != NULL ? c->mesh : "?");
-    k->ok = false;
-    k->ms = 0.0;
-    k->nVar = 0;
-    uint32_t verUsed = 0, rankUsed = 0;
-    for (uint32_t i = 0; c->values != NULL && i < c->nVar; i++) {
-        (void)reserve(k, &c->vars[i], &verUsed, &rankUsed);
-    }
-    if (!grow((void **)&k->ver, &k->verCap, verUsed, sizeof(*k->ver)) ||
-        !grow((void **)&k->rank, &k->rankCap, rankUsed, sizeof(*k->rank))) {
-        k->nVar = 0;
-    }
-    for (uint32_t i = 0; i < k->nVar; i++) {
-        s_pd.listCap += k->var[i].count;
     }
     plainCapture(k, c);
     s_pd.nCmd++;
@@ -975,8 +1022,21 @@ void rd__plain_eval_start(void)
     s_pd.addMs += ico_thread_now_ms() - t0;
 }
 
-/* the replay's command key (a short walk from the last found: the draws
-   come in the commands' order) */
+/* the command key among cmds[0 .. n) (a short walk from the last found,
+   *at: the draws come in the commands' order) */
+static PlainCmd *findIn(PlainCmd *cmds, uint32_t n, const void *key, uint32_t *at)
+{
+    for (uint32_t m = 0; m < n; m++) {
+        const uint32_t i = (*at + m) % n;
+        if (cmds[i].key == key) {
+            *at = i;
+            return &cmds[i];
+        }
+    }
+    return NULL;
+}
+
+/* the replay's command key */
 static PlainCmd *findCmd(const void *key)
 {
     if (s_pd.cmdReplay != g_rd.replayCounter) {
@@ -984,14 +1044,7 @@ static PlainCmd *findCmd(const void *key)
     }
     joinAll(); /* the draws need the words now */
     static uint32_t s_at;
-    for (uint32_t m = 0; m < s_pd.nCmd; m++) {
-        const uint32_t i = (s_at + m) % s_pd.nCmd;
-        if (s_pd.cmds[i].key == key) {
-            s_at = i;
-            return &s_pd.cmds[i];
-        }
-    }
-    return NULL;
+    return findIn(s_pd.cmds, s_pd.nCmd, key, &s_at);
 }
 
 static void countVar(const PlainVar *v)
@@ -1113,7 +1166,7 @@ uint64_t rd__plain_ring_bytes(uint32_t indexCount)
        its list in the list block), taken by the workers' draw and once more
        by one the render thread builds; a code 36 command's cut and kick
        draws take the range twice */
-    const uint64_t one = ((uint64_t)indexCount * 7u + 6u) * 16u + (uint64_t)indexCount * 4u + 64u;
+    const uint64_t one = ((uint64_t)indexCount * 9u + 16u) * 16u + (uint64_t)indexCount * 4u + 64u;
     return 4u * one;
 }
 
@@ -1283,6 +1336,43 @@ static bool readAll(FILE *f, void *p, size_t size, size_t n)
     return n == 0u || fread(p, size, n, f) == n;
 }
 
+/* the cost test's ring: its own memory, bump-allocated */
+typedef struct CostRing {
+    uint64_t used, cap;
+} CostRing;
+
+static uint64_t costAlloc(void *ctx, uint64_t bytes)
+{
+    CostRing *r = (CostRing *)ctx;
+    const uint64_t at = (r->used + 15u) / 16u * 16u;
+    if (at + bytes > r->cap) {
+        return ~0ull;
+    }
+    r->used = at + bytes;
+    return at;
+}
+
+static bool costIndex(void *ctx, uint64_t off, uint64_t bytes, uint32_t *qw)
+{
+    (void)ctx;
+    (void)bytes;
+    *qw = (uint32_t)(off / 16u);
+    return true;
+}
+
+/* one captured command's inputs */
+typedef struct CostIn {
+    IcoVuCB cb;
+    IcoFrameCB fr;
+    uint32_t bones[240][4];
+    uint32_t (*stream)[4];
+    uint8_t *marks;
+    uint32_t *values;
+    RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+    bool hasBones;
+    RdPlainCmd c;
+} CostIn;
+
 bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *out, char *why,
                         size_t cap)
 {
@@ -1296,9 +1386,9 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         }
         return false;
     }
-    PlainCmd *cmds = NULL;
-    uint32_t n = 0, capN = 0, listCap = 0;
-    uint64_t ringQw = 0;
+    CostIn *ins = NULL;
+    uint32_t n = 0, capN = 0;
+    uint64_t ringBytes = 0;
     bool ok = true;
     for (;;) {
         uint32_t head[12];
@@ -1311,102 +1401,155 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         }
         if (n == capN) {
             capN = capN ? 2u * capN : 64u;
-            PlainCmd *g = realloc(cmds, (size_t)capN * sizeof(*g));
+            CostIn *g = realloc(ins, (size_t)capN * sizeof(*g));
             if (g == NULL) {
                 ok = false;
                 break;
             }
-            cmds = g;
+            ins = g;
         }
-        PlainCmd *k = &cmds[n];
-        memset(k, 0, sizeof(*k));
+        CostIn *ci = &ins[n];
+        memset(ci, 0, sizeof(*ci));
         n++;
-        k->count = head[1];
-        k->first = head[2];
-        k->streamQw = head[3];
-        k->markBytes = head[4];
-        k->markQw = head[5];
-        k->zeroWord = head[6];
-        k->merge = head[7] != 0u;
-        const uint32_t nVar = head[8];
+        RdPlainCmd *c = &ci->c;
+        c->count = head[1];
+        c->first = head[2];
+        c->streamQw = head[3];
+        c->markBytes = head[4];
+        c->markQw = head[5];
+        c->zeroWord = head[6];
+        c->merge = head[7] != 0u;
+        c->nVar = head[8];
         const uint32_t nValues = head[9];
-        k->hasBones = head[10] != 0u;
-        uint32_t (*stream)[4] = malloc((size_t)k->streamQw * 16u + 16u);
-        uint8_t *marks = malloc((size_t)k->markBytes + 1u);
-        uint32_t *values = malloc((size_t)nValues * 4u + 4u);
-        k->stream = (const uint32_t (*)[4])stream;
-        k->marks = k->markBytes ? marks : NULL;
-        k->values = values;
-        if (stream == NULL || marks == NULL || values == NULL ||
-            !readAll(f, &k->cb, sizeof(k->cb), 1) || !readAll(f, &k->fr, sizeof(k->fr), 1) ||
-            (k->hasBones && !readAll(f, k->bones, sizeof(k->bones), 1)) ||
-            !readAll(f, stream, 16u, k->streamQw) || !readAll(f, marks, 1u, k->markBytes) ||
-            !readAll(f, values, 4u, nValues) || !cmdArrays(k, k->count)) {
+        const bool hasBones = head[10] != 0u;
+        ci->stream = malloc((size_t)c->streamQw * 16u + 16u);
+        ci->marks = malloc((size_t)c->markBytes + 1u);
+        ci->values = malloc((size_t)nValues * 4u + 4u);
+        if (ci->stream == NULL || ci->marks == NULL || ci->values == NULL ||
+            !readAll(f, &ci->cb, sizeof(ci->cb), 1) || !readAll(f, &ci->fr, sizeof(ci->fr), 1) ||
+            (hasBones && !readAll(f, ci->bones, sizeof(ci->bones), 1)) ||
+            !readAll(f, ci->stream, 16u, c->streamQw) || !readAll(f, ci->marks, 1u, c->markBytes) ||
+            !readAll(f, ci->values, 4u, nValues)) {
             ok = false;
             break;
         }
-        uint32_t verUsed = 0, rankUsed = 0;
-        for (uint32_t i = 0; i < nVar && ok; i++) {
+        for (uint32_t i = 0; i < c->nVar; i++) {
             uint32_t v[3];
             if (!readAll(f, v, sizeof(v), 1) || v[0] + v[1] > nValues) {
                 ok = false;
                 break;
             }
-            PlainVar *pv = &k->var[k->nVar];
-            memset(pv, 0, sizeof(*pv));
-            pv->first = v[0];
-            pv->count = v[1];
-            pv->drawZ = v[2];
-            if (!rangeOf(k, values + v[0], v[1], &pv->lo, &pv->hi)) {
-                continue; /* not built (as reserve refuses it) */
-            }
-            pv->blockQw = blockQwFor(v[1], pv->lo, pv->hi, k->stride);
-            pv->bOff = ringQw * 16u;
-            pv->q0 = (uint32_t)ringQw;
-            ringQw += pv->blockQw;
-            pv->verAt = verUsed;
-            verUsed += v[1];
-            pv->rankAt = rankUsed;
-            rankUsed += pv->hi - pv->lo + 2u;
-            listCap += v[1];
-            k->nVar++;
+            ci->vars[i] = (RdPlainVarSpec){v[0], v[1], v[2]};
+            ringBytes += ((uint64_t)v[1] * 9u + 16u) * 16u + (uint64_t)v[1] * 4u + 64u;
         }
-        if (ok && (!grow((void **)&k->ver, &k->verCap, verUsed, 1u) ||
-                   !grow((void **)&k->rank, &k->rankCap, rankUsed, 4u))) {
-            ok = false;
-        }
-        out->vertices += k->count;
-        out->triangles += k->count - 2u;
+        ci->hasBones = hasBones;
+        out->vertices += c->count;
+        out->triangles += c->count - 2u;
         out->commands++;
     }
     fclose(f);
-    /* the ring: the blocks, then the list block */
-    const uint64_t listOff = ringQw * 16u;
-    uint8_t *ring = ok ? malloc((size_t)listOff + (size_t)listCap * 4u + 16u) : NULL;
-    if (!ok || ring == NULL) {
+    /* the inputs' pointers once every command is read (the array moved as
+       it grew) */
+    for (uint32_t i = 0; ok && i < n; i++) {
+        CostIn *ci = &ins[i];
+        RdPlainCmd *c = &ci->c;
+        c->key = ci;
+        c->cb = &ci->cb;
+        c->fr = &ci->fr;
+        c->bones = ci->hasBones ? (const uint32_t (*)[4])ci->bones : NULL;
+        c->stream = (const uint32_t (*)[4])ci->stream;
+        c->marks = c->markBytes ? ci->marks : NULL;
+        c->values = ci->values;
+        c->vars = ci->vars;
+    }
+    fprintf(stderr, "rd_plain_cost: %s: %u commands read%s\n", path, n, ok ? "" : " (refused)");
+    PlainCmd *cmds = ok ? calloc(n ? n : 1u, sizeof(*cmds)) : NULL;
+    uint8_t *ring = ok ? malloc((size_t)ringBytes + 64u) : NULL;
+    if (!ok || ring == NULL || cmds == NULL) {
         snprintf(why, cap, "%s: a command could not be read or held", path);
+        ok = false;
     } else {
         Scratch sc;
         memset(&sc, 0, sizeof(sc));
         double stage[4] = {0, 0, 0, 0};
-        s_stageMs = stage;
+        double addMs = 0, assignMs = 0, findMs = 0;
+        CostRing cr = {0, ringBytes + 64u};
+        const RingAlloc ra = {costAlloc, costIndex, &cr};
         const double t0 = ico_thread_now_ms();
-        for (uint32_t r = 0; r < repeats; r++) {
+        for (uint32_t r = 0; r < repeats && ok; r++) {
+            /* the render thread's part before the workers: the commands
+               added, their draws reserved, the list block */
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: adding the commands\n");
+            }
+            const double a0 = ico_thread_now_ms();
+            cr.used = 0;
+            uint32_t listCap = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                if (!fillCmd(&cmds[i], &ins[i].c, &ra, &listCap)) {
+                    ok = false;
+                }
+            }
+            const uint64_t listOff = costAlloc(&cr, (uint64_t)listCap * 4u);
+            if (listOff == ~0ull) {
+                snprintf(why, cap, "%s: the test's ring too small", path);
+                ok = false;
+                break;
+            }
+            const double a1 = ico_thread_now_ms();
+            addMs += a1 - a0;
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: phase A (vertices, flags, verdicts)\n");
+            }
+            s_stageMs = stage;
             for (uint32_t i = 0; i < n; i++) {
                 prepCmd(&cmds[i], &sc);
             }
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: placing the lists, phase B (records, lists)\n");
+            }
+            const double p0 = ico_thread_now_ms();
             assignLists(cmds, n, listOff, listCap);
+            const double p1 = ico_thread_now_ms();
+            assignMs += p1 - p0;
             for (uint32_t i = 0; i < n; i++) {
                 writeCmd(&cmds[i], &sc, ring);
             }
+            s_stageMs = NULL;
+            if (r == 0u) {
+                fprintf(stderr, "rd_plain_cost: finding the draws\n");
+            }
+            /* the render thread's look-ups: every draw found by its command
+               and its range and flags, in the draws' order */
+            const double f0 = ico_thread_now_ms();
+            uint32_t at = 0, found = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                const PlainCmd *k = findIn(cmds, n, &ins[i], &at);
+                for (uint32_t j = 0; k != NULL && j < ins[i].c.nVar; j++) {
+                    const RdPlainVarSpec *sp = &ins[i].vars[j];
+                    for (uint32_t m = 0; m < k->nVar; m++) {
+                        const PlainVar *v = &k->var[m];
+                        if (v->ok && v->first == sp->first && v->count == sp->count &&
+                            v->drawZ == sp->drawZ) {
+                            found++;
+                            break;
+                        }
+                    }
+                }
+            }
+            findMs += ico_thread_now_ms() - f0;
+            out->found = found;
         }
         const double t1 = ico_thread_now_ms();
-        s_stageMs = NULL;
         scratchFree(&sc);
-        out->totalMs = (t1 - t0) / (double)(repeats ? repeats : 1u);
+        const double rp = (double)(repeats ? repeats : 1u);
+        out->totalMs = (t1 - t0) / rp;
         for (int i = 0; i < 4; i++) {
-            out->ms[i] = stage[i] / (double)(repeats ? repeats : 1u);
+            out->ms[i] = stage[i] / rp;
         }
+        out->addMs = addMs / rp;
+        out->assignMs = assignMs / rp;
+        out->findMs = findMs / rp;
         for (uint32_t i = 0; i < n; i++) {
             for (uint32_t j = 0; j < cmds[i].nVar; j++) {
                 const PlainVar *v = &cmds[i].var[j];
@@ -1419,10 +1562,7 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         }
     }
     free(ring);
-    for (uint32_t i = 0; i < n; i++) {
-        free((void *)cmds[i].stream);
-        free((void *)cmds[i].marks);
-        free((void *)cmds[i].values);
+    for (uint32_t i = 0; cmds != NULL && i < n; i++) {
         free(cmds[i].vtx);
         free(cmds[i].tf);
         free(cmds[i].tl);
@@ -1432,5 +1572,11 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         free(cmds[i].rank);
     }
     free(cmds);
-    return ok && ring != NULL;
+    for (uint32_t i = 0; i < n; i++) {
+        free(ins[i].stream);
+        free(ins[i].marks);
+        free(ins[i].values);
+    }
+    free(ins);
+    return ok;
 }

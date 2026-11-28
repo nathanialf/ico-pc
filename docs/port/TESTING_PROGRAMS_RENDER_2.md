@@ -411,7 +411,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   cameras' slot C, the verdict from the words, slot C in the compare); the corner the main vertex
   shader outputs (`rd_plain_corner.c`): positions, depth, colour, STQ, the flat planes at corner 0
   alone, a culled corner, a corner behind the eye, the `VU_F_EXTENDED` snap, clip mode none's wrap,
-  the later bias, the chain plane's distance, the fused pair in the merge builds alone; the plain draw's worker count (`rd_plain_workers_for`); the four-vertex evaluator (`rd_plain_prelit_vertex4`) against the scalar one, every record word bit for bit, on hand, edge (zero, denormal and NaN w) and 4000 random vertices in clip modes 32, 34 and 36 with and without batches; the plain draw's ring forms (`rd_plain_corner_record` read back by `rd_plain_record_decode`: `rd_plain_corner`'s lanes bit for bit for every corner of the hand triangles, every form taken; a dense record the vertex's; `rd_plain_tri_flags` the flags of `rd_plain_tri`).
+  the later bias, the chain plane's distance, the fused pair in the merge builds alone; the plain draw's worker count (`rd_plain_workers_for`); the four-vertex evaluator (`rd_plain_prelit_vertex4`) against the scalar one, every record word bit for bit, on hand, edge (zero, denormal and NaN w) and 4000 random vertices in clip modes 32, 34 and 36 with and without batches; the four-vertex evaluator's and the marks' reads kept in their buffers (a stream and mark bytes ending exactly at a page made unreadable with `mprotect`: an over-read faults; POSIX hosts); the plain draw's ring forms (`rd_plain_corner_record` read back by `rd_plain_record_decode`: `rd_plain_corner`'s lanes bit for bit for every corner of the hand triangles, every form taken; a dense record the vertex's; `rd_plain_tri_flags` the flags of `rd_plain_tri`).
 - `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
   evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
   fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
@@ -432,7 +432,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   ICO_RD_PLAIN_CAPTURE=...` (its first replay's prelit commands written out), then the workers'
   job over each capture 50 times (`rd_plain_cost_file`): the cost a picture, a vertex, a kept
   triangle, and a vertex by stage (the vertices, the triangles' flags, the verdicts, the records
-  and lists); fails over 100 ns a vertex or on a draw that fails to build. No device for the
+  and lists); the render thread's own parts measured the same way (adding the commands with their
+  draws' reserves and the list block, a command; finding every draw's build, a draw, every one
+  found; placing the lists between the phases); fails over 100 ns a vertex or on a draw that fails to build. No device for the
   capture: SKIP.
 - `rd_plain_draw_ab.cmake` (`rd_plain_draw_ab`; `rd_plain_path.cmake`): the plain path's draw
   (`ICO_RD_PLAIN_DRAW=1`, `port/render/rd_plain_draw.h`: the recorded prelit mesh draws from the

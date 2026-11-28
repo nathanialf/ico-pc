@@ -73,10 +73,20 @@
  *       bit: t1's and t3's vertices (a zero, a denormal and a NaN w, behind
  *       the eye, a saturated Z, past the stream) and 4000 random ones, in
  *       clip modes 32, 34 and 36, with batches
+ *   t14 the vector loop's and the marks' reads stay in their buffers: a
+ *       stream of 8 vertices and 8 mark bytes each ending exactly at a page
+ *       the test makes unreadable (mprotect), the last four vertices
+ *       evaluated four at a time and one by one and their triangles'
+ *       flags words made (an over-read faults; POSIX hosts)
  *   t11 the plain draw's workers (rd_plain_workers_for): every hardware
  *       thread but two, 1 to RD_PLAIN_WORKERS_MAX, none on one core; the
  *       tests' word a count (0: the render thread), anything else ignored */
 #include <fenv.h>
+#if defined(__linux__) || defined(__APPLE__)
+#include <sys/mman.h>
+#include <unistd.h>
+#define RD_TEST_GUARD 1
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1202,6 +1212,74 @@ static void t13(void)
           same + differ);
 }
 
+#ifdef RD_TEST_GUARD
+/* bytes ending exactly at an unreadable page (NULL: none could be had) */
+static void *guardEnd(size_t bytes, void **map, size_t *mapBytes)
+{
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    const size_t span = (bytes + page - 1u) / page * page;
+    uint8_t *m =
+        mmap(NULL, span + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED) {
+        return NULL;
+    }
+    if (mprotect(m + span, page, PROT_NONE) != 0) {
+        munmap(m, span + page);
+        return NULL;
+    }
+    *map = m;
+    *mapBytes = span + page;
+    return m + span - bytes;
+}
+#endif
+
+static void t14(void)
+{
+#ifdef RD_TEST_GUARD
+    void *ms = NULL, *mm = NULL;
+    size_t msb = 0, mmb = 0;
+    uint32_t (*st)[4] = guardEnd(24u * 16u, &ms, &msb);
+    uint8_t *marks = guardEnd(8u, &mm, &mmb);
+    CHECK(st != NULL && marks != NULL, "t14: no guarded memory");
+    if (st == NULL || marks == NULL) {
+        return;
+    }
+    traceVertices();
+    for (uint32_t i = 0; i < 24u; i++) {
+        memcpy(st[i], s_trace[i % 12u], 16);
+    }
+    memset(marks, ICO_VU_MARK_JOINED, 8);
+    IcoVuCB cb;
+    sceneCb(&cb);
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    cb.tri[2] = ~0u;
+    cb.mark[0] = 24u; /* the mark bytes' first qword: right after the stream */
+    cb.mark[2] = 1u;
+    IcoFrameCB fr;
+    frameCb(&fr);
+    const uint32_t modes[3] = {ICO_VU_CLIP_REGION, ICO_VU_CLIP_NONE, ICO_VU_CLIP_SCISSOR};
+    uint32_t done = 0;
+    for (uint32_t m = 0; m < 3u; m++) {
+        RdPlainVtx v[8];
+        rd_plain_prelit_vertex4(&cb, (const uint32_t (*)[4])st, 24, 0, modes[m], v);
+        rd_plain_prelit_vertex4(&cb, (const uint32_t (*)[4])st, 24, 4, modes[m], v + 4);
+        RdPlainVtx one;
+        rd_plain_prelit_vertex(&cb, (const uint32_t (*)[4])st, 24, 7, modes[m], &one);
+        cb.rec[3] = modes[m] | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+        const RdPlainTriIn in = {&cb, &fr, NULL, (const uint32_t (*)[4])st, 24, 0, marks, 8, 1};
+        for (uint32_t k = 2; k < 8u; k++) {
+            uint32_t lanes = 0;
+            (void)rd_plain_tri_word(&in, k, &v[k - 2u], &v[k - 1u], &v[k], &lanes, NULL);
+        }
+        CHECK(rd_plain_kick_marks(&in, 7) == ICO_VU_MARK_JOINED, "t14: the last kick's mark");
+        done++;
+    }
+    CHECK(done == 3u, "t14: %u modes", done);
+    munmap(ms, msb);
+    munmap(mm, mmb);
+#endif
+}
+
 int main(void)
 {
     t1();
@@ -1217,6 +1295,7 @@ int main(void)
     t11();
     t12();
     t13();
+    t14();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;
