@@ -252,7 +252,8 @@ uint8_t rd__native_fs(uint8_t fs);
 /* the draws' counts (the replay's thread):
  *   rd__native_take: a draw the native path would take, under the
  *     _MAX limit (false past it, counted; the last one taken logged with
- *     its place: replay, pass, list, mesh, triangles);
+ *     its place: replay, pass, list, mesh, triangles, and its vertex
+ *     shader, which names the form);
  *   rd__native_drawn: one drawn natively, its triangles, index values,
  *     vertex invocations at most (values less the shared list's saving) and
  *     the uniform bytes it uploaded (its VuCB); joined: a code 36 command
@@ -268,7 +269,7 @@ uint8_t rd__native_fs(uint8_t fs);
  *     holds them), not a decision;
  *   rd__native_list_made: a shared list made for a code 32 mesh only
  *     because the native path is on (its bytes, uploaded once) */
-bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris);
+bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris, const char *vs);
 void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invocations,
                       uint32_t uniformBytes);
 void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations);

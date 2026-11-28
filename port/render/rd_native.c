@@ -409,7 +409,7 @@ static void replaySeen(void)
     }
 }
 
-bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris)
+bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris, const char *vs)
 {
     const uint32_t n = s_nd.taken++;
     if (s_nd.maxSet && n >= s_nd.max) {
@@ -418,8 +418,9 @@ bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris)
     }
     if (s_nd.maxSet && n + 1u == s_nd.max) {
         rd__log("native draw: draw %u (the last ICO_RD_NATIVE_DRAW_MAX takes): replay %u, pass "
-                "%u, list %d, mesh %s, %u triangles",
-                n, g_rd.replayCounter, pass, list, mesh != NULL && mesh[0] ? mesh : "?", tris);
+                "%u, list %d, mesh %s, %u triangles, through %s",
+                n, g_rd.replayCounter, pass, list, mesh != NULL && mesh[0] ? mesh : "?", tris,
+                vs != NULL ? vs : "?");
     }
     return true;
 }
