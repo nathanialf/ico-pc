@@ -99,14 +99,44 @@ set(total 0)
 macro(native_run words dir)
   file(REMOVE_RECURSE "${dir}")
   file(MAKE_DIRECTORY "${dir}")
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${words} "${TOOL}" "${dump}" -
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${modeEnv} ${words} "${TOOL}" "${dump}" -
                           --pass-dump "${dir}" --present 960x720 --stats ${view}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
   string(REPLACE ";" "," all "${o}\n${e}")
 endmacro()
 
+# the runs: a fixture whose line has the word nodual runs under the
+# Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1: no dual-source blending, every
+# lerp and Cd*FIX + Cs pass its colour pass and its alpha pass, as the
+# reporter's phone); with dualtoo also under dual-source blending (the
+# Pixel's mode); every other line under dual-source blending (the Arm fakes
+# on lavapipe have it).  Both runs of a pair in the same mode.
+set(runs "")
 foreach(name IN LISTS names)
-  rd_fixture_list_props(${name})
+  if(RDFX_FIELDS_${name} MATCHES "(^|[ \t])nodual([ \t]|$)")
+    list(APPEND runs "${name}|nodual")
+    if(RDFX_FIELDS_${name} MATCHES "(^|[ \t])dualtoo([ \t]|$)")
+      list(APPEND runs "${name}|dual")
+    endif()
+  else()
+    list(APPEND runs "${name}|dual")
+  endif()
+endforeach()
+set(propsDone "")
+foreach(run IN LISTS runs)
+  string(REPLACE "|" ";" runParts "${run}")
+  list(GET runParts 0 name)
+  list(GET runParts 1 blendMode)
+  list(FIND propsDone "${name}" seenAt)
+  if(seenAt LESS 0)
+    rd_fixture_list_props(${name})
+    list(APPEND propsDone "${name}")
+  endif()
+  set(modeEnv "")
+  if(blendMode STREQUAL "nodual")
+    set(modeEnv ICO_VK_FAKE_NO_DUAL=1)
+  endif()
+  message(STATUS "rd_native_ab: ${name}: blend mode ${blendMode} (${modeEnv})")
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   math(EXPR index "${index} + 1")
   set(view --aspect 21:9)

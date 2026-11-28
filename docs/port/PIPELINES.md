@@ -2796,7 +2796,9 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
   - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever its
     own verdict holds (`rd_native.c` `rd__native_fuse_passes`, called by `rd_replay_vu.c` `vuNativeFuseVerdict`: `vuFuseVerdict`'s proof pass by
     pass, so the alpha test's split pair fuses too, and without the one-pass blend's unfusing,
-    which a native draw never takes) and no velocity draw is noted. Marked: the whole command is
+    which a native draw never takes; without dual-source blending each colour and alpha pass
+    pair of the cut joined before the comparison, the kicked pixel taking its colour pass at
+    factor 1.0 and its alpha pass's As as the kick's own pass) and no velocity draw is noted. Marked: the whole command is
     one native draw in strip order under the fans' state with `ICO_VU_FUSED` alone. Under one
     plan already (the state's ABE on, or the alpha plan's blending off on the cut): one native
     draw under the state with the cut and kick flags both (no mark; a pair the reference never
