@@ -2792,16 +2792,25 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     `rd__vis_mesh_batches_box`) has an empty cut draw and kicks every triangle, so a run of
     consecutive such batches is one native draw under the command's own state at the GS
     positions, through the shared list where it has one (`vuNativeUncutArm`): no clip flag read,
-    the reference's order kept. Two orders that would save draws are not taken, because both are
-    observable: one draw a batch in strip order, and all the cut draws before all the kick draws.
-    In each, a cut triangle can come after an overlapping kicked triangle that the reference draws
-    after it. Where the cut triangle is in front with Z write on, the reference blends it over what
-    was there before and the kick then fails the Z test, but the reordered draw blends it over the
-    kick; at an equal depth under GEQUAL the reference shows the kick and the reordered draw the
-    blend. Both differ unless the cut triangle's result does not read the destination (As 0x80
-    for the lerp), which is the once form already. The run's line counts code 36 by form
-    (`code 36 by form (batches, triangles, vertex invocations): proved uncut B T I, once within
-    the gate B T I, twice B T I`).
+    the reference's order kept.
+  - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever
+    `vuFuseVerdict` fuses the pair (the kick drawn under the fans' state writes what its own
+    state writes) and no velocity draw is noted: the whole command is one native draw in strip
+    order under the fans' state with `ICO_VU_FUSED` alone, each corner giving its triangle the
+    reference's verdict from its neighbours' clip flags: cut triangles blended as the fans,
+    kicked ones written unblended, rejected ones culled. Its draw count is the once forms'. It is
+    looks-the-same, not exact: a pixel differs only where a cut triangle and a kicked triangle of
+    the command cover it in another order than the reference's (each batch's cut triangles
+    before its kicks), with the later one passing the depth test (a cut triangle in front of an
+    earlier kick, or at an equal depth under GEQUAL). There the reference blends the cut pixel
+    over what was behind the kick and the one draw over the kick, by (128 - As) / 128 of the
+    difference between the two for the lerp. `rd_native_ab`'s gate judges it on every fixture and
+    mode, and the start-up check carries the case inside the gate and, in a frame of its own,
+    outside it (it must show there). A draw the native path refuses draws nothing
+    (`rd_replay_vu.c` `s_nativeArm.only`) and the command takes the two-draw form.
+  The run's line counts code 36 by form (`code 36 by form (commands, batches, triangles, vertex
+  invocations): once by proof C B T I, once within the gate C B T I, once fused C B T I, twice C
+  B T I, kept K commands`).
     Elsewhere the command keeps the reference by the cut rule's arm: `cut-blend` (a lerp, or an
     order-free blend with Z write on), `cut-formula` (another ALPHA on a non-blending material),
     `cut-vertex-alpha` or `cut-texel-alpha`.
@@ -2883,7 +2892,11 @@ lookups (a first use makes the pipeline).
 checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE at its real size
 and scale (codes 34, 32 inside the region window and 36 across its clip window; a code 36 cut
 case, an opaque sliver of texel alpha 0x20 across the clip window beside a triangle inside it,
-which the reference blends by As and writes, so it must be drawn in the exact cut form; opaque, blended,
+which the reference blends by As and writes, so it must be drawn in the exact cut form or the one
+fused draw; an order case, a black kicked triangle before a cut one in front of it, within the
+gate by either form, and the same pair with the kick bright in a frame of its own, whose pixels
+must differ beyond the gate's levels where the one fused draw took it and hold the gate where the
+two-draw form did; opaque, blended,
 added, textured and Gouraud; a later case, a quad split along one diagonal in one colour and then
 along the other in a far colour, so its mesh marks the second pair later and the native draw takes
 it in the marks form; a general matrix (a rotation and every lane scaled by 1.37, so no product or
@@ -2899,7 +2912,7 @@ the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native

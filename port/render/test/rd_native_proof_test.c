@@ -23,7 +23,8 @@
  *      an order-free blend with Z write on refused;
  *   x  the exact cut form: each corner's two neighbours are its triangle's
  *      other two vertices; every combination of three 6-bit clip flags in
- *      the cut draw, the kick draw and the fused kick draw given the
+ *      the cut draw, the kick draw, the fused kick draw and the one fused
+ *      draw of the whole command (ICO_VU_FUSED alone) given the
  *      reference's fate from each corner's view; a cut triangle of texel
  *      alpha 0x20 beside a kicked one: drawn opaque beyond the gate, exact
  *      in the exact cut form;
@@ -194,10 +195,10 @@ int main(void)
                   "x: corner %u's neighbours %u, %u are not the triangle's other two", corner, o[0],
                   o[1]);
         }
-        const uint32_t draws[3] = {ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY,
-                                   ICO_VU_KICK_ONLY | ICO_VU_FUSED};
+        const uint32_t draws[4] = {ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY,
+                                   ICO_VU_KICK_ONLY | ICO_VU_FUSED, ICO_VU_FUSED};
         unsigned wrong = 0, cutN = 0, kickN = 0;
-        for (uint32_t d = 0; d < 3u; d++) {
+        for (uint32_t d = 0; d < 4u; d++) {
             for (uint32_t fa = 0; fa < 64u; fa++) {
                 for (uint32_t fb = 0; fb < 64u; fb++) {
                     for (uint32_t fc = 0; fc < 64u; fc++) {
@@ -225,7 +226,8 @@ int main(void)
             }
         }
         CHECK(wrong == 0, "x: %u flag combinations given another fate than the reference's", wrong);
-        CHECK(cutN > 0u && kickN == 2u, "x: %u cut and %u kicked fates (the kick draws' one each)",
+        CHECK(cutN > 0u && kickN == 3u,
+              "x: %u cut and %u kicked fates (the kick draws' and the one fused draw's one each)",
               cutN, kickN);
         /* the pixels: a cut triangle of texel alpha 0x20 (As 32) beside a
            kicked one on an opaque material, over a destination Cd: the
@@ -259,6 +261,23 @@ int main(void)
         const int dOpaque = opaque[0] > ref[0] ? opaque[0] - ref[0] : ref[0] - opaque[0];
         CHECK(dOpaque > (int)RD_NATIVE_GATE_LEVELS,
               "x: the cut triangle drawn opaque is within the gate (%d levels)", dOpaque);
+        /* the one fused draw's residual: a kicked triangle (colour ck)
+           earlier in strip order under a cut one in front of it (Cs, As),
+           over a background cb: the reference blends the cut one over cb
+           (it draws first) and the kick then fails Z; the one draw blends it
+           over ck.  The two differ by (128 - As) / 128 of |ck - cb|, to a
+           level of the floor's rounding */
+        {
+            const int ck = 230, cb = 20;
+            const int qb = ((cs - cb) * as) >> 7, qk = ((cs - ck) * as);
+            const int qkf = qk >= 0 ? qk / 128 : -((-qk + 127) / 128);
+            const int refPx = qb + cb, onePx = qkf + ck;
+            const int diff = onePx > refPx ? onePx - refPx : refPx - onePx;
+            const int bound = ((128 - as) * (ck - cb)) / 128;
+            CHECK(diff >= bound - 1 && diff <= bound + 1,
+                  "x: the one fused draw's residual %d levels, (128 - As) / 128 of %d is %d", diff,
+                  ck - cb, bound);
+        }
         CHECK(exact[0] == ref[0] && exact[1] == ref[1],
               "x: the exact cut form's pixels %d, %d against the reference's %d, %d", exact[0],
               exact[1], ref[0], ref[1]);

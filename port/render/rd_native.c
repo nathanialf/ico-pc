@@ -40,7 +40,9 @@ static struct {
        draws, their triangles and invocations; the commands proved uncut */
     uint64_t cutCmds, cutDraws, cutKicks, cutTris, cutInv, uncutCmds, cutTotal;
     /* code 36 by form (RD_NATIVE_C36_*): batches, triangles, invocations */
-    uint64_t c36Batches[4], c36Tris[4], c36Inv[4];
+    uint64_t c36Cmds[RD_NATIVE_C36_N], c36Batches[RD_NATIVE_C36_N], c36Tris[RD_NATIVE_C36_N],
+        c36Inv[RD_NATIVE_C36_N];
+    uint64_t c36Total[RD_NATIVE_C36_N]; /* commands since the start (the start-up check's) */
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
     uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
     uint64_t kindSeen[RD_NATIVE_KIND_N];
@@ -228,6 +230,7 @@ void rd__native_counts_reset(void)
     s_nd.marksDraws = s_nd.marksTris = s_nd.marksInv = s_nd.litMarksInv = 0;
     s_nd.cutCmds = s_nd.cutDraws = s_nd.cutKicks = s_nd.cutTris = s_nd.cutInv = 0;
     s_nd.uncutCmds = 0;
+    memset(s_nd.c36Cmds, 0, sizeof(s_nd.c36Cmds));
     memset(s_nd.c36Batches, 0, sizeof(s_nd.c36Batches));
     memset(s_nd.c36Tris, 0, sizeof(s_nd.c36Tris));
     memset(s_nd.c36Inv, 0, sizeof(s_nd.c36Inv));
@@ -847,16 +850,29 @@ uint64_t rd__native_cut_total(void)
     return s_nd.cutTotal;
 }
 
+void rd__native_c36_command(int form)
+{
+    if (form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N) {
+        s_nd.c36Cmds[form]++;
+        s_nd.c36Total[form]++;
+    }
+}
+
+uint64_t rd__native_c36_total(int form)
+{
+    return form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N ? s_nd.c36Total[form] : 0u;
+}
+
 void rd__native_c36_batches(int form, uint32_t batches)
 {
-    if (form > RD_NATIVE_C36_NONE && form <= RD_NATIVE_C36_TWICE) {
+    if (form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N) {
         s_nd.c36Batches[form] += batches;
     }
 }
 
 void rd__native_c36_draw(int form, uint32_t tris, uint32_t invocations)
 {
-    if (form > RD_NATIVE_C36_NONE && form <= RD_NATIVE_C36_TWICE) {
+    if (form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N) {
         s_nd.c36Tris[form] += tris;
         s_nd.c36Inv[form] += invocations;
     }
@@ -1070,21 +1086,25 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
     /* the exact cut form (RD_NATIVE_FORM_CUT) and the uncut commands */
-    char cut[640];
-    const uint64_t *cb = s_nd.c36Batches, *ct = s_nd.c36Tris, *ci = s_nd.c36Inv;
+    char cut[768];
+    const uint64_t *cc = s_nd.c36Cmds, *cb = s_nd.c36Batches, *ct = s_nd.c36Tris, *ci = s_nd.c36Inv;
     (void)snprintf(cut, sizeof(cut),
                    "%llu code 36 commands in the exact cut form (%llu cut draws and %llu kick "
                    "draws, %llu triangles, %llu vertex invocations, each corner reading its two "
                    "neighbours' clip flags), %llu proved uncut (every vertex inside the clip "
-                   "window: drawn once at its GS positions) | code 36 by form (batches, "
-                   "triangles, vertex invocations): proved uncut %llu %llu %llu, once within "
-                   "the gate %llu %llu %llu, twice %llu %llu %llu",
+                   "window: drawn once at its GS positions) | code 36 by form (commands, "
+                   "batches, triangles, vertex invocations): once by proof %llu %llu %llu %llu, "
+                   "once within the gate %llu %llu %llu %llu, once fused %llu %llu %llu %llu, "
+                   "twice %llu %llu %llu %llu, kept %llu commands",
                    (unsigned long long)s_nd.cutCmds, (unsigned long long)s_nd.cutDraws,
                    (unsigned long long)s_nd.cutKicks, (unsigned long long)s_nd.cutTris,
                    (unsigned long long)s_nd.cutInv, (unsigned long long)s_nd.uncutCmds,
-                   (unsigned long long)cb[1], (unsigned long long)ct[1], (unsigned long long)ci[1],
-                   (unsigned long long)cb[2], (unsigned long long)ct[2], (unsigned long long)ci[2],
-                   (unsigned long long)cb[3], (unsigned long long)ct[3], (unsigned long long)ci[3]);
+                   (unsigned long long)cc[1], (unsigned long long)cb[1], (unsigned long long)ct[1],
+                   (unsigned long long)ci[1], (unsigned long long)cc[2], (unsigned long long)cb[2],
+                   (unsigned long long)ct[2], (unsigned long long)ci[2], (unsigned long long)cc[3],
+                   (unsigned long long)cb[3], (unsigned long long)ct[3], (unsigned long long)ci[3],
+                   (unsigned long long)cc[4], (unsigned long long)cb[4], (unsigned long long)ct[4],
+                   (unsigned long long)ci[4], (unsigned long long)cc[5]);
     char kinds[768];
     const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
                    *ks = s_nd.kindSeen;

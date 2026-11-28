@@ -479,7 +479,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
   than 0 over the list; the coverage floors and ceilings a line states (`native_tris`,
   `native_kept`, `native_prepass`) and, on the lines with `native_le_ref` (the Mali-G52 frames),
-  the native run's GPU draws and SPIR-V words times invocations at most the reference run's. A failure is
+  the native run's GPU draws and SPIR-V words times invocations at most the reference run's, and
+  the GPU draws' ceiling a line states (`draws<=`). A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
@@ -495,9 +496,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, the gate held: ..., 0 where the later triangles' order differs)"
-  with N at least its thirteen cases, X at least two (the cut case: a code 36 sliver of texel alpha
-  0x20 across the clip window beside a triangle inside it, opaque, drawn by its cut and kick draws) (and the mixed cases' two), L, S and G at least one (the lit case, a normal_l mesh, the
+  native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its fourteen cases, X at least two or U at least one (the cut case: a code 36
+  sliver of texel alpha 0x20 across the clip window beside a triangle inside it, opaque, drawn by
+  its cut and kick draws or the one fused draw) (and the mixed cases' two), L, S and G at least one (the lit case, a normal_l mesh, the
   skinned case, a cluster mesh of two bones, and the grid case, two strips of a payload grid) and
   K at least
   one: the later case, a quad's second
@@ -519,9 +521,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   points of each proved box pass the region test as the shader computes it in float; at least 200
   proved), code 36's cut rule (the lerp's worst difference, the arms, an order-free blend with Z
   write on refused), the exact cut form (each corner's two neighbours; every combination of three
-  6-bit clip flags in the cut draw, the kick draw and the fused kick draw given the reference's fate
+  6-bit clip flags in the cut draw, the kick draw, the fused kick draw and the one fused draw given the reference's fate
   from each corner's view; a cut triangle of texel alpha 0x20 beside a kicked one beyond the gate
-  drawn opaque and exact in the form), the uncut proof (`rd__native_scissor_proof`) on hand boxes (inside; past the left plane at the
+  drawn opaque and exact in the form; the one fused draw's residual over an earlier kick (128 - As)
+  / 128 of the kick's difference from the background, to a level), the uncut proof (`rd__native_scissor_proof`) on hand boxes (inside; past the left plane at the
   box's near end, the right plane, the near plane, behind the eye; empty)
   and its soundness on 20,000 random clip matrices and boxes (no point of a proved box with a clip
   flag; at least 200 proved), the pixel shaders' no-planes builds, the gate (`rd_native_gate`) on hand pictures

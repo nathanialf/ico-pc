@@ -437,15 +437,29 @@ void rd__native_cut_command(bool uncut);
 void rd__native_cut_draw(bool cut, uint32_t tris, uint32_t invocations);
 uint64_t rd__native_cut_total(void);
 
-/* code 36 by form (the line's "code 36 by form" part): RD_NATIVE_C36_PROVED
-   batches no vertex of which has a clip flag (a command proved uncut, or a
-   run of such batches in an exact cut form command: drawn once at their GS
-   positions), _ONCE batches drawn once within the gate
-   (rd__native_cut_verdict), _TWICE batches drawn by their cut and kick
-   draws; rd__native_c36_batches counts a form's batches at the decision,
-   rd__native_c36_draw a draw's triangles and vertex invocations */
-enum { RD_NATIVE_C36_NONE = 0, RD_NATIVE_C36_PROVED, RD_NATIVE_C36_ONCE, RD_NATIVE_C36_TWICE };
+/* code 36 by form (the line's "code 36 by form" part), per command and
+   picture: RD_NATIVE_C36_PROVED no vertex with a clip flag (the command, or
+   a run of its batches in the two-draw form: drawn once at their GS
+   positions), _ONCE drawn once within the gate (rd__native_cut_verdict),
+   _FUSED the one fused draw (the whole command once in strip order under
+   the fans' state, cut triangles blended, kicked ones unblended, rejected
+   ones culled: rd_replay_vu.c doVuDraw, where vuFuseVerdict fuses the
+   pair), _TWICE the two-draw form (each batch's cut and kick draws), _KEPT
+   kept on the reference; rd__native_c36_command counts a command,
+   rd__native_c36_batches a form's batches, rd__native_c36_draw a draw's
+   triangles and vertex invocations */
+enum {
+    RD_NATIVE_C36_NONE = 0,
+    RD_NATIVE_C36_PROVED,
+    RD_NATIVE_C36_ONCE,
+    RD_NATIVE_C36_FUSED,
+    RD_NATIVE_C36_TWICE,
+    RD_NATIVE_C36_KEPT,
+    RD_NATIVE_C36_N
+};
 
+void rd__native_c36_command(int form);
+uint64_t rd__native_c36_total(int form); /* a form's commands since the start */
 void rd__native_c36_batches(int form, uint32_t batches);
 void rd__native_c36_draw(int form, uint32_t tris, uint32_t invocations);
 

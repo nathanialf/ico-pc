@@ -80,9 +80,9 @@ set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-
 # the exact cut form's part (code 36: the reference's cut and kick draws of
 # every batch drawn natively, and the commands proved uncut)
 set(cutRe "native draw: on: [^\n]*\\| ([0-9]+ code 36 commands in the exact cut form \\([^)]*\\), [0-9]+ proved uncut)")
-# code 36 by form: batches, triangles, vertex invocations proved uncut, once
-# within the gate, twice (the exact cut form)
-set(formRe "native draw: on: [^\n]*\\| code 36 by form \\(batches, triangles, vertex invocations\\): proved uncut ([0-9]+) ([0-9]+) ([0-9]+), once within the gate ([0-9]+) ([0-9]+) ([0-9]+), twice ([0-9]+) ([0-9]+) ([0-9]+)")
+# code 36 by form: commands, batches, triangles, vertex invocations once by
+# proof, once within the gate, once fused, twice (the two-draw form); kept
+set(formRe "native draw: on: [^\n]*\\| (code 36 by form \\(commands, batches, triangles, vertex invocations\\): once by proof [0-9 ]+, once within the gate [0-9 ]+, once fused [0-9 ]+, twice [0-9 ]+, kept [0-9]+ commands)")
 set(failures 0)
 foreach(k RANGE 3)
   set(seenTotal${k} 0)
@@ -205,7 +205,7 @@ foreach(name IN LISTS names)
     set(bCut "${CMAKE_MATCH_1}")
   endif()
   if(allB MATCHES "${formRe}")
-    set(bCut "${bCut}, code 36 by form (batches, triangles, invocations): proved uncut ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3}, once within the gate ${CMAKE_MATCH_4} ${CMAKE_MATCH_5} ${CMAKE_MATCH_6}, twice ${CMAKE_MATCH_7} ${CMAKE_MATCH_8} ${CMAKE_MATCH_9}")
+    set(bCut "${bCut}, ${CMAKE_MATCH_1}")
   else()
     message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no code 36 by form part")
     math(EXPR failures "${failures} + 1")
@@ -337,6 +337,10 @@ foreach(name IN LISTS names)
   # the coverage's floors and ceilings where the list line states them
   if(RDFX_FIELDS_${name} MATCHES "native_tris")
     rd_fixture_require(${name} "${allB}" native_tris native_kept native_prepass)
+  endif()
+  # the native run's GPU draws' ceiling where the line states one (draws<=)
+  if(RDFX_FIELDS_${name} MATCHES "(^|[ \t])draws<=")
+    rd_fixture_require(${name} "${allB}" draws)
   endif()
   math(EXPR total "${total} + ${bDraws}")
   execute_process(COMMAND "${PYTHON}" -I "${DIFF}" --gate ${gate} "${dirA}" "${dirB}"

@@ -27,10 +27,40 @@ struct VuNativeOut {
 // gives a corner of a clipped triangle (vu_corner_cut_position: the GS
 // position where the vertex has one, else the homogeneous form the GPU
 // clips).
+//
+// The corner-cut position is the native form's own statement of
+// vu_common.hlsli vu_corner_cut_position (the same values): its flags as
+// 1-or-0 uints joined by &, each lane chosen apart, where the shared
+// helper's && chain is a branch in the reference's modules but became a
+// select between booleans in the marks form's (tools/check_spirv.py's
+// shape rule), and the reference's modules must keep their words.
+float4 vu_native_cut_position(VuVtx v, float4 vtx)
+{
+    const uint xyOk = (v.gx != 2147483647 ? 1u : 0u) & (v.gx != (int)0x80000000u ? 1u : 0u) &
+                      (v.gy != 2147483647 ? 1u : 0u) & (v.gy != (int)0x80000000u ? 1u : 0u);
+    const uint snap = ((vu_draw.z & VU_F_EXTENDED) != 0u ? 1u : 0u) & (v.h.w > 0.0 ? 1u : 0u) &
+                      (v.gz == 2147483647 ? 1u : 0u) & (v.clipf == 0u ? 1u : 0u) & xyOk;
+    const uint keep = vu_has_gs_position(v) | snap;
+    const float4 hom = vu_homogeneous_position(v.h);
+    float4 o;
+    o.x = keep != 0u ? vtx.x : hom.x;
+    o.y = keep != 0u ? vtx.y : hom.y;
+    o.z = keep != 0u ? vtx.z : hom.z;
+    o.w = keep != 0u ? vtx.w : hom.w;
+    return o;
+}
+
 float4 vu_native_position(VuVtx v)
 {
     const float4 vtx = vu_vtx_position(v);
-    return (vu_rec.w & VU_NATIVE_EXACT) != 0u ? vtx : vu_corner_cut_position(v, vtx);
+    const float4 cut = vu_native_cut_position(v, vtx);
+    const uint exact = (vu_rec.w & VU_NATIVE_EXACT) != 0u ? 1u : 0u;
+    float4 o;
+    o.x = exact != 0u ? vtx.x : cut.x;
+    o.y = exact != 0u ? vtx.y : cut.y;
+    o.z = exact != 0u ? vtx.z : cut.z;
+    o.w = exact != 0u ? vtx.w : cut.w;
+    return o;
 }
 
 // The exact cut form (rd_native.h RD_NATIVE_FORM_CUT): a code 36 batch drawn
@@ -86,12 +116,16 @@ uint vu_native_cut_fate(VuVtx me, uint kick, uint corner)
 // gives every corner of code 36 already (vu_native_position: the
 // reference's codes 1 and 2 put the same bits there, the corner's GS
 // position where it has one).  Returns the fate, or 3 in every other draw
-// (neither flag: drawn as it is).
+// (no flag of the three: drawn as it is).
 uint vu_native_cut_corner(VuVtx me, uint kick, uint corner, uint mode, inout float4 pos,
                           inout float2 plane)
 {
     uint fate = 3u;
-    const uint split = (vu_draw.z & (VU_F_CUT_ONLY | VU_F_KICK_ONLY)) != 0u ? 1u : 0u;
+    // the cut draw, the kick draw, or (VU_F_FUSED alone) the one fused draw
+    // of the whole command: cut triangles blended under the fans' state,
+    // kicked ones written unblended
+    const uint split =
+        (vu_draw.z & (VU_F_CUT_ONLY | VU_F_KICK_ONLY | VU_F_FUSED)) != 0u ? 1u : 0u;
     const uint scissor = mode == VU_CLIP_SCISSOR ? 1u : 0u;
     if ((split & scissor) != 0u) {
         fate = vu_native_cut_fate(me, kick, corner);

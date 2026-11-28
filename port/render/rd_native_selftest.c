@@ -47,6 +47,18 @@
  *            would differ by about 120 levels, so the native draw must take
  *            it in the exact cut form (rd_native.h RD_NATIVE_FORM_CUT: its
  *            cut and kick draws, at least two of that form)
+ *   order    code 36, the cut case's texture and state: a kicked triangle
+ *            at model depth 2 in strip order before a cut triangle (across
+ *            the clip window, depth 2.5: in front) over it, the kicked one
+ *            black on the black clear, so where the one fused draw blends
+ *            the cut triangle over the kick instead of the clear (rd_native.h
+ *            RD_NATIVE_C36_FUSED's residual: (128 - As) / 128 of the
+ *            difference between the two) nothing differs: inside the gate;
+ *            the same pair with the kick bright is replayed in a frame of
+ *            its own after the gate's (the order frame), whose pixels must
+ *            differ beyond the gate's levels where the one fused draw took
+ *            it, and hold the gate where the two-draw form did: so the
+ *            check is known to see that residual
  *   general  code 34, textured, under a general matrix (a rotation of 0.3
  *            radians and every lane scaled by 1.37: w 2.74, no division or
  *            product exact), so the native vertex shader's float arithmetic
@@ -102,6 +114,7 @@ enum {
     NS_GRID,
     NS_GENERAL,
     NS_CUT,
+    NS_ORDER,
     NS_PROBE,
     NS_CASES
 };
@@ -206,6 +219,41 @@ static RdMesh makeMesh(int c)
                             &batch,
                             0,
                             "rd native draw self-test",
+                            NULL,
+                            0,
+                            0};
+    return rd_create_vu_mesh(&d);
+}
+
+/* the order case's mesh: a kicked triangle (0, 1, 2: inside the clip
+   window, model depth 2) and then a cut triangle over it (3, 4, 5: to GS X
+   2048 + 1400, past the clip window, depth 2.5, in front under Z GEQUAL),
+   the kicked one black or bright, the cut one mid grey; at GS Y 2090 to
+   2100, left of the mixed cases */
+static RdMesh makeOrderMesh(bool bright)
+{
+    static float q[1 + NS_VERTS * RD_VU_QW_PRELIT][4];
+    static const float kPos[NS_VERTS][3] = {{1930, 2090, 2},    {1960, 2090, 2},
+                                            {1930, 2100, 2},    {1932, 2091, 2.5f},
+                                            {3448, 2091, 2.5f}, {1932, 2099, 2.5f}};
+    qw(q[0], fbits(0x8000u | (uint32_t)NS_VERTS), fbits(0x30064000u), fbits(0x512u), 0);
+    uint32_t at = 1;
+    for (int v = 0; v < NS_VERTS; v++) {
+        const float z = kPos[v][2];
+        qw(q[at++], (kPos[v][0] - 2048.0f) * z / 16.0f, (kPos[v][1] - 2048.0f) * z / 16.0f, z,
+           1.0f);
+        qw(q[at++], (float)(v % 3 == 1), (float)(v % 3 == 2), 1.0f, v % 3 == 0 ? 0.0f : 1.0f);
+        const float k = v < 3 ? (bright ? 250.0f : 0.0f) : 128.0f;
+        qw(q[at++], k, k, k, 128.0f);
+    }
+    const RdVuBatchDesc batch = {0, 0, 0};
+    const RdVuMeshDesc d = {(const float (*)[4])q,
+                            at,
+                            RD_VU_QW_PRELIT,
+                            1,
+                            &batch,
+                            0,
+                            "rd native draw self-test (order)",
                             NULL,
                             0,
                             0};
@@ -320,11 +368,11 @@ static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key)
     RdVuPayload p;
     RdVuBlock vu;
     memset(&p, 0, sizeof(p));
-    p.code = code != 0                        ? (uint8_t)code
-             : skin                           ? 20
-             : c == NS_REGION || c == NS_LIT  ? 32
-             : c == NS_SCISSOR || c == NS_CUT ? 36
-                                              : 34;
+    p.code = code != 0                                         ? (uint8_t)code
+             : skin                                            ? 20
+             : c == NS_REGION || c == NS_LIT                   ? 32
+             : c == NS_SCISSOR || c == NS_CUT || c == NS_ORDER ? 36
+                                                               : 34;
     p.clip = p.code == 32 ? RD_VU_CLIP_REGION : p.code == 36 ? RD_VU_CLIP_SCISSOR : RD_VU_CLIP_NONE;
     p.prog = skin ? RD_PROG_SKIN : c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
     p.batchCount = 1;
@@ -480,6 +528,7 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
             ok = pushState(f, true, RD_BLEND_CS_AS_ADD_CD, tex);
             break;
         case NS_CUT:
+        case NS_ORDER:
             ok = pushState(f, false, RD_BLEND_LERP_AS, texCut);
             break;
         case NS_GOURAUD:
@@ -510,6 +559,32 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
          rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) &&
          pushMesh(f, mesh[NS_PROBE], NS_PROBE, (uint32_t)NS_PROBE + 1u);
     return ok;
+}
+
+/* the order frame: SCENE cleared as the frame's, the order case's pair with
+   its kick bright alone */
+static bool buildOrderFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdMesh om,
+                            RdTex texCut)
+{
+    static const uint8_t kClear[4] = {0, 0, 0, 0x80};
+    memset(f, 0, sizeof(*f));
+    rd__reset_state_block(&f->startState);
+    f->gsW = w;
+    f->gsH = h;
+    bool ok = rd__st_target(f, 0, scene, w, h);
+    RdCmd *c = ok ? rd__st_push(f, 0, RDC_CLEAR) : NULL;
+    if (c) {
+        c->u[0] = scene;
+        memcpy(c->b, kClear, 4);
+        c->b[4] = 1;
+        c->u[1] = 0;
+    }
+    return ok && c && rd__st_test(f, 0, RD_TEST_Z_GEQUAL) &&
+           rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) && rd__st_push1(f, 0, RDC_PABE, 0) &&
+           rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
+           rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80) &&
+           pushState(f, false, RD_BLEND_LERP_AS, texCut) &&
+           pushMesh(f, om, NS_ORDER, (uint32_t)NS_ORDER + 1u);
 }
 
 static bool replayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t size)
@@ -585,12 +660,17 @@ void rd__native_selftest(RdTargetRec *t)
     RdMesh mesh[NS_CASES];
     bool meshes = true;
     for (int i = 0; i < NS_CASES; i++) {
-        mesh[i] = i == NS_GRID ? (RdMesh){0} : makeMesh(i); /* the grid: payload only */
+        mesh[i] = i == NS_GRID    ? (RdMesh){0} /* the grid: payload only */
+                  : i == NS_ORDER ? makeOrderMesh(false)
+                                  : makeMesh(i);
         meshes = meshes && (i == NS_GRID || mesh[i].id);
     }
-    RdFrame f, g;
+    RdFrame f, g, o;
     memset(&f, 0, sizeof(f));
     memset(&g, 0, sizeof(g));
+    memset(&o, 0, sizeof(o));
+    const RdMesh orderBright = makeOrderMesh(true);
+    meshes = meshes && orderBright.id;
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     const size_t size = (size_t)t->tw * t->th * 4u;
     uint8_t *a = malloc(size), *b = malloc(size);
@@ -607,11 +687,14 @@ void rd__native_selftest(RdTargetRec *t)
     /* the sabotage's native frame leaves the opaque case out */
     built =
         built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, mix, tex, texCut, NS_OPAQUE));
+    built = built && buildOrderFrame(&o, scene, t->w, t->h, orderBright, texCut);
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
     uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
-             natGrid = 0, natCut = 0;
+             natGrid = 0, natCut = 0, natFused = 0, orderSeen = 0, orderFused = 0;
+    RdNativeGate orderGate;
+    memset(&orderGate, 0, sizeof(orderGate));
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -627,7 +710,8 @@ void rd__native_selftest(RdTargetRec *t)
         const uint64_t m0 = rd__native_marks_total(),
                        l0 = rd__native_kind_total(RD_NATIVE_KIND_LIT),
                        s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN),
-                       g0 = rd__native_kind_total(RD_NATIVE_KIND_GRID), x0 = rd__native_cut_total();
+                       g0 = rd__native_kind_total(RD_NATIVE_KIND_GRID), x0 = rd__native_cut_total(),
+                       u0 = rd__native_c36_total(RD_NATIVE_C36_FUSED);
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
         natDraws = rd__native_drawn_total() - d0;
         natMarks = rd__native_marks_total() - m0;
@@ -635,12 +719,38 @@ void rd__native_selftest(RdTargetRec *t)
         natSkin = rd__native_kind_total(RD_NATIVE_KIND_SKIN) - s0;
         natGrid = rd__native_kind_total(RD_NATIVE_KIND_GRID) - g0;
         natCut = rd__native_cut_total() - x0;
+        natFused = rd__native_c36_total(RD_NATIVE_C36_FUSED) - u0;
+        /* the main frame's comparison, before the order frame's replays
+           take the readbacks */
+        const bool compared = okB && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate);
+        order = okB ? orderDiffers(a, b, size) : 0u;
+        /* the order frame: the reference, then the native draw */
+        bool okO = okB;
+        if (okO) {
+            rd__native_self_set(1);
+            gatherAll(&o);
+            okO = replayRead(&o, t, a, size);
+            rd__native_self_set(2);
+            const uint64_t f0 = rd__native_c36_total(RD_NATIVE_C36_FUSED);
+            okO = okO && replayRead(&o, t, b, size);
+            orderFused = rd__native_c36_total(RD_NATIVE_C36_FUSED) - f0;
+            for (size_t i = 0; okO && i + 3u < size; i += 4u) {
+                uint32_t d = 0;
+                for (int ch = 0; ch < 4; ch++) {
+                    const int u = a[i + (size_t)ch], v = b[i + (size_t)ch];
+                    const uint32_t k = (uint32_t)(u > v ? u - v : v - u);
+                    d = k > d ? k : d;
+                }
+                orderSeen += d > RD_NATIVE_GATE_LEVELS ? 1u : 0u;
+            }
+            okO = okO && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &orderGate);
+        }
         char keptWhy[160];
         if (rd__native_refused_since(refused0, keptWhy, sizeof(keptWhy)) == 0u) {
             snprintf(keptWhy, sizeof(keptWhy), "none refused");
         }
         rd__native_self_set(0);
-        if (!okA || !okB) {
+        if (!okA || !okB || !okO) {
             snprintf(why, sizeof(why), "the device failed in the %s replay",
                      okA ? "native" : "reference");
         } else if (refDraws != 0u) {
@@ -653,14 +763,23 @@ void rd__native_selftest(RdTargetRec *t)
                      "a case not drawn natively: %llu native draws for its %u cases (kept on the "
                      "reference path: %s)",
                      (unsigned long long)natDraws, (unsigned)NS_CASES, keptWhy);
-        } else if (natCut < 2u && !missing) {
-            /* the cut case's two draws (its cut and kick draws) */
+        } else if (natCut < 2u && natFused == 0u && !missing) {
+            /* the cut case: its cut and kick draws, or the one fused draw */
             snprintf(why, sizeof(why),
-                     "the cut case not drawn in the exact cut form: %llu draws of that form",
+                     "the cut case not drawn in the exact cut form: %llu draws of that form, no "
+                     "one fused draw",
                      (unsigned long long)natCut);
-        } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
+        } else if (orderFused != 0u && orderSeen == 0u) {
+            /* the order frame by the one fused draw: its residual must show */
+            snprintf(why, sizeof(why),
+                     "the one fused draw's order case did not differ: the check does not see "
+                     "its residual");
+        } else if (orderFused == 0u && !orderGate.holdsShown) {
+            /* by the two-draw form: exact */
+            snprintf(why, sizeof(why), "the order case by the two-draw form failed the gate");
+        } else if (!compared) {
             snprintf(why, sizeof(why), "its pictures could not be compared");
-        } else if (order = orderDiffers(a, b, size), !gate.holdsShown) {
+        } else if (!gate.holdsShown) {
             /* SCENE: the shown targets' rule */
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
@@ -671,6 +790,10 @@ void rd__native_selftest(RdTargetRec *t)
     }
     rd__frame_free(&f);
     rd__frame_free(&g);
+    rd__frame_free(&o);
+    if (orderBright.id) {
+        rd_destroy_vu_mesh(orderBright);
+    }
     for (int i = 0; i < NS_CASES; i++) {
         if (mesh[i].id) {
             rd_destroy_vu_mesh(mesh[i]);
@@ -703,12 +826,14 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)order);
     if (pass) {
         rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
-                "lit, %llu skinned, %llu grid, %llu in the exact cut form, the gate held: %s) on "
+                "lit, %llu skinned, %llu grid, %llu in the exact cut form, %llu fused, the order "
+                "case %llu pixels beyond the gate's levels, the gate held: %s) on "
                 "SCENE %ux%u at %ux%u texels in %.1f ms",
                 (unsigned long long)natDraws, (unsigned long long)natMarks,
                 (unsigned long long)natLit, (unsigned long long)natSkin,
-                (unsigned long long)natGrid, (unsigned long long)natCut, nums, t->w, t->h, t->tw,
-                t->th, rd__now_ms() - t0);
+                (unsigned long long)natGrid, (unsigned long long)natCut,
+                (unsigned long long)natFused, (unsigned long long)orderSeen, nums, t->w, t->h,
+                t->tw, t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",
