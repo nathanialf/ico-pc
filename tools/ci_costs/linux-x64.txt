@@ -721,6 +721,7 @@ rd_plain_eval_ab 35.65  # estimate: eight fixture replays of two pictures, 1.6 x
 rd_plain_draw_ab 35.65  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
 rd_native_ab 35.65  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_draw_ab (not run here)
 rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
+rd_native_selftest 20.00  # estimate: three single replays of one fixture with the game's start-up self-tests (not run here)
 rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
 rd_png_mem 0.01
 rd_present 173.84

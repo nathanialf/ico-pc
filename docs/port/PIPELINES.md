@@ -2738,6 +2738,33 @@ index bytes (none), the shared lists made for it, the vertex shader's SPIR-V wor
 thread's time in its decisions a replay and a draw, and apart from it the time in its pipeline
 lookups (a first use makes the pipeline).
 
+#### The native draw's start-up check
+
+`port/render/rd_native_selftest.c`, run by `rd_vuprepass_selftest` after the other attempts'
+checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE at its real size
+and scale (codes 34, 32 inside the region window and 36 across its clip window; opaque, blended,
+added, textured and Gouraud; then a depth probe over every case) replayed through the reference
+(every native draw held) and through the native draw (drawn though a self-test runs; every other
+attempt held as in play's self-tests), SCENE read back after each and held to the gate below
+(`rd_native_gate`, the header's numbers); the native replay must draw a native draw a case and the
+reference replay none. Its line says the numbers either way:
+
+    rd: native draw: on (start-up check: N draws native, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
+
+A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
+draw until the check passes, and a failed or skipped check turns only the native path off for the
+run. While the path draws, its line (`native draw: on: ...`, the run's so far) is logged every 10
+s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `addVuPlanNative`), so its
+first draws find them made.
+
+Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
+([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until
+the owner rules where it draws. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+without it, nothing written to the settings. The attempt ledger's row `the native draw of the
+prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
+the reference path.
+
 #### The native draw's gate
 
 The pictures of a frame drawn with the native draw against the reference's, target by target

@@ -469,12 +469,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles) is printed. No device: SKIP.
+- `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
+  start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
+  fakes, three runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
+  native, the gate held: ..." with N at least its seven cases), `=held` (the same line, and the
+  frame drawn natively after the check passed) and `=held` with
+  `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off"). No
+  device: SKIP.
 - `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
   proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
   inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and
   an inverted box), its soundness on 20,000 random cameras and boxes (every corner and 56 random
   points of each proved box pass the region test as the shader computes it in float; at least 200
-  proved), the pixel shaders' no-planes builds and the refusals' names.
+  proved), the pixel shaders' no-planes builds, the gate (`rd_native_gate`) on hand pictures
+  (identical, nine pixels a level apart, four single wide pixels, a fifth, a 2 x 2 block, 550 a
+  million a level apart) and the refusals' names.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty
   and 1 the shipped build, 0 the twins, any other word the shipped build and named; the start line

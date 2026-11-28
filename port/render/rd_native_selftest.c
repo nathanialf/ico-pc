@@ -1,0 +1,400 @@
+/* rd_native_selftest.c: the native draw's own start-up check (rd_native.h
+ * rd__native_selftest), run by rd_vuprepass_selftest after the other
+ * attempts' checks, on SCENE at its real size and scale.
+ *
+ * The frame (built here, never recorded; the fast pixel build's self-test's
+ * form, rd_fastps_selftest.c): SCENE cleared, Z GEQUAL with Z write, Gouraud;
+ * prelit meshes of two triangles each in a cell of their own at model depth
+ * 2 (GS X = 2048 + 8 x), a 4x4 RGBA32 texture (alpha 0x80, a linear filter,
+ * MODULATE with TCC), the corners' alpha 0x80 (the game's prelit colours):
+ *   opaque   code 34, textured, ABE off
+ *   lerp     code 34, textured, (Cs - Cd) As + Cd
+ *   add      code 34, textured, Cs As + Cd
+ *   gouraud  code 34, untextured
+ *   region   code 32, textured, every vertex inside the region window (the
+ *            CPU's proof holds)
+ *   scissor  code 36, textured, a band across the target from GS X 2048 -
+ *            1400 to 2048 + 1400, past the program's clip window (2048 -+
+ *            1024 at this depth): the reference's cut and kick draws, the
+ *            native draw's one draw clipped by the GPU
+ * then the depth probe: an untextured code 34 quad over every cell at GS Z
+ * 0 with Z write off, drawn only where the depth is still the clear's, so a
+ * depth one path wrote and the other did not shows in the colours.  The
+ * frame is replayed through the reference (every native draw held) and
+ * through the native draw (its pipelines made on first use: they are the
+ * ones play takes), SCENE read back after each and held to the gate
+ * (rd_native_gate: the header's numbers); the native replay must draw at
+ * least one native draw a case and the reference replay none.  The verdict
+ * (rd__native_verdict) keeps the path on, or turns only it off for the run;
+ * a run the tests' word forces stays on whatever it says.  The run's counts
+ * start again after it (rd__native_counts_reset: the check's own replays
+ * are not play's). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_internal.h"
+#include "rd_mesh.h"
+#include "rd_native.h"
+#include "shader_consts.h"
+
+#define NS_VERTS 6 /* two triangles a mesh */
+#define NS_HALF 12 /* a triangle's legs, GS pixels */
+
+enum { NS_OPAQUE, NS_LERP, NS_ADD, NS_GOURAUD, NS_REGION, NS_SCISSOR, NS_PROBE, NS_CASES };
+
+static float fbits(uint32_t u)
+{
+    float f;
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+static void qw(float *d, float x, float y, float z, float w)
+{
+    d[0] = x;
+    d[1] = y;
+    d[2] = z;
+    d[3] = w;
+}
+
+static float cellX(int c)
+{
+    return 2048.0f + 36.0f * ((float)c - 2.5f);
+}
+
+static RdTex makeTexture(void)
+{
+    uint8_t px[4 * 4 * 4];
+    for (int i = 0; i < 16; i++) {
+        px[i * 4 + 0] = (uint8_t)(60 + 45 * (i % 4));
+        px[i * 4 + 1] = (uint8_t)(220 - 40 * (i / 4));
+        px[i * 4 + 2] = (uint8_t)(90 + 10 * i);
+        px[i * 4 + 3] = 0x80;
+    }
+    return rd_create_texture_src(4, 4, px, RD_TEXSRC_RGBA32, "rd native draw self-test");
+}
+
+/* case c's mesh: a cell's quad; the scissor case's band across the target
+   below the cells; the probe's quad over every cell at model depth 1 (GS Z
+   0) */
+static RdMesh makeMesh(int c)
+{
+    static float q[1 + NS_VERTS * RD_VU_QW_PRELIT][4];
+    static const float kCorner[NS_VERTS][2] = {{-1, -1}, {1, -1}, {-1, 1},
+                                               {1, -1},  {1, 1},  {-1, 1}};
+    qw(q[0], fbits(0x8000u | NS_VERTS), fbits(0x30064000u), fbits(0x512u), 0);
+    uint32_t at = 1;
+    for (int v = 0; v < NS_VERTS; v++) {
+        float cx = cellX(c), cy = 2048.0f, hx = (float)NS_HALF, hy = (float)NS_HALF, z = 2.0f;
+        if (c == NS_SCISSOR) {
+            cx = 2048.0f;
+            cy = 2048.0f + 30.0f;
+            hx = 1400.0f;
+            hy = 8.0f;
+        } else if (c == NS_PROBE) {
+            cx = 2048.0f;
+            hx = 220.0f;
+            hy = 50.0f;
+            z = 1.0f;
+        }
+        const float gx = cx + hx * kCorner[v][0], gy = cy + hy * kCorner[v][1];
+        qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
+        qw(q[at++], kCorner[v][0] > 0.0f ? 1.0f : 0.0f, kCorner[v][1] > 0.0f ? 1.0f : 0.0f, 1.0f,
+           v % 3 == 0 ? 0.0f : 1.0f);
+        qw(q[at++], c == NS_PROBE ? 30.0f : (float)(50 + 17 * c + 9 * v), (float)(210 - 15 * v),
+           c == NS_PROBE ? 240.0f : (float)(100 + 11 * c), 128.0f);
+    }
+    const RdVuBatchDesc batch = {0, 0, 0};
+    const RdVuMeshDesc d = {(const float (*)[4])q,
+                            at,
+                            RD_VU_QW_PRELIT,
+                            1,
+                            &batch,
+                            0,
+                            "rd native draw self-test",
+                            NULL,
+                            0,
+                            0};
+    return rd_create_vu_mesh(&d);
+}
+
+/* the other checks' VU memory (rd_fastps_selftest.c sceneBlock): model to
+   GS screen 16..19 (GS X = 2048 + 16 x / z), the scissor clip space
+   20..23 (|x| <= 64 z, 1 <= z <= 3) */
+static void sceneBlock(RdVuBlock *b)
+{
+    float (*m)[4] = b->mem;
+    memset(b, 0, sizeof(*b));
+    qw(m[0], 0, 0, 0, 1);
+    qw(m[1], 4095, 4095, 0, 16777215);
+    qw(m[3], fbits(0x8000u), fbits(0x302EC000u), fbits(0x512u), 0);
+    qw(m[4], 16, 0, 0, 0);
+    qw(m[5], 0, 16, 0, 0);
+    qw(m[6], 2048, 2048, 3145728, 1);
+    qw(m[7], 0, 0, -3145728, 0);
+    qw(m[8], 1024, 0, 0, 0);
+    qw(m[9], 0, 1024, 0, 0);
+    qw(m[10], 0, 0, 1048576, 0);
+    qw(m[11], 2048, 2048, 1048576, 1);
+    for (int i = 0; i < 4; i++) {
+        m[12 + i][i] = 1.0f;
+        m[24 + i][i] = 1.0f;
+    }
+    memcpy(m[16], m[4], 4 * sizeof(m[0]));
+    qw(m[20], 0.015625f, 0, 0, 0);
+    qw(m[21], 0, 0.015625f, 0, 0);
+    qw(m[22], 0, 0, 2, 1);
+    qw(m[23], 0, 0, -3, 0);
+}
+
+/* a MESH command of mesh at its case's code */
+static bool pushMesh(RdFrame *f, RdMesh mesh, int c, uint32_t key)
+{
+    uint8_t buf[sizeof(RdVuPayload) + sizeof(RdVuBlock)];
+    RdVuPayload p;
+    RdVuBlock vu;
+    memset(&p, 0, sizeof(p));
+    p.code = c == NS_REGION ? 32 : c == NS_SCISSOR ? 36 : 34;
+    p.clip = c == NS_REGION    ? RD_VU_CLIP_REGION
+             : c == NS_SCISSOR ? RD_VU_CLIP_SCISSOR
+                               : RD_VU_CLIP_NONE;
+    p.prog = RD_PROG_PRELIT;
+    p.batchCount = 1;
+    p.qwPerVertex = RD_VU_QW_PRELIT;
+    sceneBlock(&vu);
+    memcpy(buf, &p, sizeof(p));
+    memcpy(buf + sizeof(p), &vu, sizeof(vu));
+    const uint32_t off = rd__frame_payload(f, buf, (uint32_t)sizeof(buf));
+    RdCmd *cmd = rd__st_push(f, 0, RDC_MESH);
+    if (!cmd) {
+        return false;
+    }
+    cmd->b[0] = p.prog;
+    cmd->b[1] = p.code;
+    cmd->b[2] = p.clip;
+    cmd->u[0] = mesh.id;
+    cmd->u[1] = off;
+    cmd->u[2] = (uint32_t)sizeof(buf);
+    cmd->u[3] = 0;
+    cmd->keyLo = key;
+    return true;
+}
+
+static bool pushState(RdFrame *f, bool abe, uint8_t mode, RdTex tex)
+{
+    RdCmd *b = rd__st_push(f, 0, RDC_BLEND);
+    if (!b) {
+        return false;
+    }
+    b->b[0] = mode;
+    b->b[1] = 0;
+    b->b[2] = abe ? 1u : 0u;
+    if (!rd__st_push1(f, 0, RDC_FBA, 0)) {
+        return false;
+    }
+    if (!tex.id) {
+        return rd__st_push(f, 0, RDC_TEXTURE_OFF) != NULL;
+    }
+    RdCmd *c = rd__st_push(f, 0, RDC_TEXTURE);
+    if (!c) {
+        return false;
+    }
+    c->u[0] = tex.id;
+    c->b[0] = RD_TEXFN_MODULATE;
+    c->b[1] = RD_TCC_RGBA;
+    c = rd__st_push(f, 0, RDC_FILTER);
+    if (!c) {
+        return false;
+    }
+    c->b[0] = RD_FILTER_LINEAR;
+    c->b[1] = RD_FILTER_LINEAR;
+    c->u[0] = 0;
+    return true;
+}
+
+/* the frame; skip: a case left out (-1: none) */
+static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
+                       RdTex tex, int skip)
+{
+    static const uint8_t kClear[4] = {0, 0, 0, 0x80};
+    memset(f, 0, sizeof(*f));
+    rd__reset_state_block(&f->startState);
+    f->gsW = w;
+    f->gsH = h;
+    bool ok = rd__st_target(f, 0, scene, w, h);
+    RdCmd *c = ok ? rd__st_push(f, 0, RDC_CLEAR) : NULL;
+    if (c) {
+        c->u[0] = scene;
+        memcpy(c->b, kClear, 4);
+        c->b[4] = 1;
+        c->u[1] = 0;
+    }
+    ok = ok && c && rd__st_test(f, 0, RD_TEST_Z_GEQUAL) &&
+         rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) && rd__st_push1(f, 0, RDC_PABE, 0) &&
+         rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
+         rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80);
+    const RdTex none = {0};
+    for (int k = 0; ok && k < NS_PROBE; k++) {
+        switch (k) {
+        case NS_LERP:
+            ok = pushState(f, true, RD_BLEND_LERP_AS, tex);
+            break;
+        case NS_ADD:
+            ok = pushState(f, true, RD_BLEND_CS_AS_ADD_CD, tex);
+            break;
+        case NS_GOURAUD:
+            ok = pushState(f, false, RD_BLEND_LERP_AS, none);
+            break;
+        default:
+            ok = pushState(f, false, RD_BLEND_LERP_AS, tex);
+            break;
+        }
+        if (ok && k != skip) {
+            ok = pushMesh(f, mesh[k], k, (uint32_t)k + 1u);
+        }
+    }
+    ok = ok && pushState(f, false, RD_BLEND_LERP_AS, none) &&
+         rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) &&
+         pushMesh(f, mesh[NS_PROBE], NS_PROBE, (uint32_t)NS_PROBE + 1u);
+    return ok;
+}
+
+static bool replayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t size)
+{
+    if (!rd__replay_frame(f, 0, false) || rhi_device_lost()) {
+        return false;
+    }
+    return rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, px, size) &&
+           !rhi_device_lost();
+}
+
+/* the frame's pipelines gathered and made before the timed replays (the
+   reference's; the native draw's are made on first use in its replay, never
+   in a gathering) */
+static void gatherAll(const RdFrame *f)
+{
+    rd__replay_set_window(UINT32_MAX, 0);
+    rd__pipeline_gather(true);
+    (void)rd__replay_frame(f, 0, false);
+    rd__pipeline_gather(false);
+    rd__replay_set_window(0, 0);
+    rhi_wait_idle();
+    if (!rhi_device_lost()) {
+        bool stopped = false;
+        (void)rd__pipeline_create_gathered(&stopped);
+    }
+}
+
+static bool s_skipped; /* the check ran or was skipped this run */
+
+void rd__native_selftest_skip(const char *why)
+{
+    if (!rd_native_draw_on() || s_skipped) {
+        return;
+    }
+    s_skipped = true;
+    const bool forced = rd__native_forced();
+    rd__native_verdict(false);
+    rd__log("native draw: %s (start-up check not run: %s)",
+            forced ? "on, forced by the tests' ICO_RD_NATIVE_DRAW=1" : "off for the run", why);
+}
+
+void rd__native_selftest(RdTargetRec *t)
+{
+    if (!rd_native_draw_on()) {
+        return;
+    }
+    if (!t || !t->color.id || t->format != RHI_FMT_RGBA8_UNORM || t->w < 256u || t->h < 96u) {
+        rd__native_selftest_skip("no SCENE target to run it on");
+        return;
+    }
+    const double t0 = rd__now_ms();
+    char why[192] = "";
+    const char *sab = getenv("ICO_RD_NATIVE_SELFTEST_SABOTAGE");
+    const bool missing = sab != NULL && strcmp(sab, "missing") == 0;
+    RdMesh mesh[NS_CASES];
+    bool meshes = true;
+    for (int i = 0; i < NS_CASES; i++) {
+        mesh[i] = makeMesh(i);
+        meshes = meshes && mesh[i].id;
+    }
+    RdFrame f, g;
+    memset(&f, 0, sizeof(f));
+    memset(&g, 0, sizeof(g));
+    const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+    const size_t size = (size_t)t->tw * t->th * 4u;
+    uint8_t *a = malloc(size), *b = malloc(size);
+    const RdTex tex = makeTexture();
+    bool built = meshes && tex.id && a && b && buildFrame(&f, scene, t->w, t->h, mesh, tex, -1);
+    /* the sabotage's native frame leaves the opaque case out */
+    built = built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, tex, NS_OPAQUE));
+    RdNativeGate gate;
+    memset(&gate, 0, sizeof(gate));
+    bool pass = false;
+    uint64_t natDraws = 0, refDraws = 0;
+    if (!built) {
+        snprintf(why, sizeof(why), "could not build its frame");
+    } else {
+        rd__native_self_set(1); /* the reference: every native draw held */
+        gatherAll(&f);
+        uint64_t d0 = rd__native_drawn_total();
+        const bool okA = replayRead(&f, t, a, size);
+        refDraws = rd__native_drawn_total() - d0;
+        rd__native_self_set(2); /* the native draw, though a self-test runs */
+        d0 = rd__native_drawn_total();
+        const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
+        natDraws = rd__native_drawn_total() - d0;
+        rd__native_self_set(0);
+        if (!okA || !okB) {
+            snprintf(why, sizeof(why), "the device failed in the %s replay",
+                     okA ? "native" : "reference");
+        } else if (refDraws != 0u) {
+            snprintf(why, sizeof(why), "the reference replay drew %llu native draws",
+                     (unsigned long long)refDraws);
+        } else if (natDraws < (uint64_t)NS_CASES - (missing ? 1u : 0u)) {
+            snprintf(why, sizeof(why), "%llu native draws for its %u cases",
+                     (unsigned long long)natDraws, (unsigned)NS_CASES);
+        } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
+            snprintf(why, sizeof(why), "its pictures could not be compared");
+        } else if (!gate.holds) {
+            snprintf(why, sizeof(why), "the gate failed");
+        } else {
+            pass = true;
+        }
+    }
+    rd__frame_free(&f);
+    rd__frame_free(&g);
+    for (int i = 0; i < NS_CASES; i++) {
+        if (mesh[i].id) {
+            rd_destroy_vu_mesh(mesh[i]);
+        }
+    }
+    if (tex.id) {
+        rd_destroy_texture(tex);
+    }
+    free(a);
+    free(b);
+    t->clearPending = 1; /* the next replay starts SCENE from its clear */
+    s_skipped = true;
+    const bool forced = rd__native_forced();
+    rd__native_verdict(pass);
+    rd__native_counts_reset(); /* the check's replays are not play's */
+    char nums[192];
+    snprintf(nums, sizeof(nums),
+             "%llu of %llu pixels differ, the largest by %u levels, %llu wide%s",
+             (unsigned long long)gate.differ, (unsigned long long)gate.pixels, gate.largest,
+             (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block");
+    if (pass) {
+        rd__log("native draw: on (start-up check: %llu draws native, the gate held: %s) on SCENE "
+                "%ux%u at %ux%u texels in %.1f ms",
+                (unsigned long long)natDraws, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
+    } else {
+        rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
+                "%ux%u texels in %.1f ms",
+                forced ? "on, forced by the tests' ICO_RD_NATIVE_DRAW=1 whatever its check says"
+                       : "off for the run",
+                why, nums, (unsigned long long)natDraws, t->w, t->h, t->tw, t->th,
+                rd__now_ms() - t0);
+    }
+}

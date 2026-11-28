@@ -12,6 +12,9 @@
  *      least 200 proofs held;
  *   f  rd__native_fs: vu_ps and vu_texa_ps to their no-planes builds, the
  *      builds to themselves, every other entry none;
+ *   g  rd_native_gate on hand pictures: identical; nine pixels a level apart;
+ *      four single wide pixels (the floor); a fifth; a 2 x 2 wide block; 550
+ *      ppm a level apart;
  *   n  every refusal has a name.
  * Exit 0 when every case holds. */
 #include <math.h>
@@ -171,6 +174,48 @@ int main(void)
         others += rd__native_fs((uint8_t)i) != RD_NATIVE_FS_NONE ? 1u : 0u;
     }
     CHECK(others == 0, "f: %u other entries have a no-planes build", others);
+
+    /* g: the gate on hand pictures (rd_native_gate, the header's numbers) */
+    {
+        enum { GW = 200, GH = 100 };
+
+        static uint8_t ga[GW * GH * 4], gb[GW * GH * 4];
+        for (int i = 0; i < GW * GH * 4; i++) {
+            ga[i] = (uint8_t)(i * 7 + i / 13);
+        }
+        RdNativeGate gt;
+        memcpy(gb, ga, sizeof(ga));
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.differ == 0,
+              "g: identical pictures do not hold");
+        for (int x = 0; x < 9; x++) {
+            gb[(50 * GW + x) * 4] ^= 1u; /* nine pixels a level apart */
+        }
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.differ == 9 &&
+                  gt.largest == 1u && gt.wide == 0,
+              "g: nine pixels a level apart: holds %d, differ %llu, largest %u", gt.holds,
+              (unsigned long long)gt.differ, gt.largest);
+        memcpy(gb, ga, sizeof(ga));
+        for (int k = 0; k < 4; k++) {
+            gb[((10 + 7 * k) * GW + 20 + 9 * k) * 4 + 1] ^= 0x40u; /* four single wide pixels */
+        }
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && gt.holds && gt.wide == 4 && !gt.block,
+              "g: four single wide pixels (the floor) do not hold");
+        gb[(80 * GW + 100) * 4] ^= 0x40u; /* a fifth: over the floor and the share */
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.wide == 5,
+              "g: five wide pixels of 20000 hold");
+        memcpy(gb, ga, sizeof(ga));
+        for (int k = 0; k < 4; k++) {
+            gb[((60 + k / 2) * GW + 30 + k % 2) * 4 + 2] ^= 0x40u; /* a 2 x 2 block */
+        }
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.block,
+              "g: a 2 x 2 wide block holds");
+        memcpy(gb, ga, sizeof(ga));
+        for (int x = 0; x < 11; x++) {
+            gb[(5 * GW + x * 3) * 4 + 3] ^= 1u; /* 11 pixels: 550 ppm, over the share */
+        }
+        CHECK(rd_native_gate(ga, gb, GW, GH, GW * 4, &gt) && !gt.holds && gt.differ == 11,
+              "g: 550 ppm of pixels a level apart hold");
+    }
 
     /* n: the refusals' names */
     for (int i = 0; i < RD_NATIVE_NO_N; i++) {

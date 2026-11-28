@@ -1,0 +1,97 @@
+# rd_native_selftest: the native draw's own start-up check (port/render/
+# rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
+# one committed fixture (FIXTURE) under the Arm fakes, four runs:
+#   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
+#           (start-up check: N draws native, the gate held: ...)" with N at
+#           least its seven cases, and the frame's native draws after it;
+#   held    ICO_RD_NATIVE_DRAW=held (as a release candidate's default): the
+#           same line, and the frame drawn natively after the check (the
+#           path held until it passed: "native draw: on: N draws", N >= 1);
+#   failed  =held with ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (the native
+#           replay leaves a case out): "native draw: off for the run
+#           (start-up check: the gate failed: ...)" and the run's line
+#           "native draw: off" (only the native path off);
+#   lost    =held with ICO_LOSS_ROW=1 (a start after a lost one): "native
+#           draw: off for this start: the loss ladder ..." and "native draw:
+#           off".
+# No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<dir>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
+set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
+        ICO_RD_VOLUME_FS=1)
+set(failures 0)
+
+macro(native_run name words)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${words} "${TOOL}" "${dump}" "${OUT}/${name}.png"
+                          --stats --game-selftests --aspect 21:9
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
+  string(REPLACE ";" "," all "${o}\n${e}")
+  file(WRITE "${OUT}/${name}.log" "${all}")
+  if(rc EQUAL 77)
+    message(STATUS "SKIP: no device: ${e}")
+    return()
+  endif()
+  if(NOT rc EQUAL 0)
+    message(SEND_ERROR "rd_native_selftest: ${name}: the tool exited ${rc}: ${OUT}/${name}.log")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endmacro()
+
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, the gate held: [^)]*\\)")
+set(drawsRe "native draw: on: ([0-9]+) draws of prelit mesh commands")
+
+native_run(forced "ICO_RD_NATIVE_DRAW=1")
+if(all MATCHES "${onRe}")
+  string(REGEX MATCH "native draw: on \\(start-up check: [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: forced: ${line}")
+  if(CMAKE_MATCH_1 LESS 7)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 7")
+    math(EXPR failures "${failures} + 1")
+  endif()
+else()
+  string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: forced: the check did not pass: ${line}")
+  math(EXPR failures "${failures} + 1")
+endif()
+
+native_run(held "ICO_RD_NATIVE_DRAW=held")
+if(NOT all MATCHES "${onRe}")
+  string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: held: the check did not pass: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${drawsRe}" OR CMAKE_MATCH_1 LESS 1)
+  message(SEND_ERROR "rd_native_selftest: held: the frame drew no native draw after the check passed")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: held: the check passed, the frame drew ${CMAKE_MATCH_1} native draws")
+endif()
+
+native_run(failed "ICO_RD_NATIVE_DRAW=held;ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing")
+if(NOT all MATCHES "native draw: off for the run \\(start-up check: the gate failed: ")
+  string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: failed: the sabotage did not turn the path off: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "stats: native draw: off")
+  message(SEND_ERROR "rd_native_selftest: failed: the run's line is not \"native draw: off\"")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "native draw: off for the run \\(start-up check: [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: failed (sabotage): ${line}")
+endif()
+
+native_run(lost "ICO_RD_NATIVE_DRAW=held;ICO_LOSS_ROW=1")
+if(NOT all MATCHES "native draw: off for this start: the loss ladder \\(1 start in a row" OR
+   NOT all MATCHES "stats: native draw: off")
+  message(SEND_ERROR "rd_native_selftest: lost: a start after a lost one did not draw without the native path")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: lost: the loss ladder's start drew without the native path")
+endif()
+
+if(failures GREATER 0)
+  message(FATAL_ERROR "rd_native_selftest: ${failures} failures")
+endif()
+message(STATUS "rd_native_selftest: the check passes forced and held, and a failed check turns only the native path off")
