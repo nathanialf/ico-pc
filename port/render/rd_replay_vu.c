@@ -1870,7 +1870,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
      * attachment read in rasterization order, so a merged draw's triangles
      * read what the earlier ones wrote, as the draws one by one would) */
     const uint32_t mp = vuMergePasses(dp, np);
-    bool mergeable = mp != 0u && !plainDrawn && !nativeDrawn;
+    bool mergeable = mp != 0u && !plainDrawn;
     for (uint32_t i = 0; mergeable && i < mp; i++) {
         mergeable = pipes[i].id && g_rd.vsMerge[keys[i].vs].id && vuMergeDst(&keys[i]);
     }
@@ -1904,8 +1904,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             rd__replay_fill_draw_cb(r, &dp[i], ds, &cb[i]);
             /* the fast pixel build (rd_fastps.h): a pass whose DrawCB is in
                its set takes its pipeline once made (never waited for); not
-               the skin check's draws (none are held in the run) */
-            rd__fps_pass(&keys[i], &pipes[i], &cb[i], count / 3u);
+               the skin check's draws (none are held in the run) nor a
+               native draw (the fast build reads the planes) */
+            if (!nativeDrawn) {
+                rd__fps_pass(&keys[i], &pipes[i], &cb[i], count / 3u);
+            }
             rd__replay_dst_pass_mode(r, &keys[i]); /* a storage pass ends first (its run drawn) */
         }
         if (vuRunTake(r, mp, keys, pipes, g1, g2, cb, vcb, bonesOff, ix, first, count)) {
@@ -4853,6 +4856,16 @@ static void vuMergeInit(void)
         } else {
             vuMergeFree();
         }
+    }
+    if (g_rd.vuMerge && rd_native_draw_on()) {
+        /* the native draw's merge build (rd_native.h): its draws joined in
+           the run as the programs' are; without it each is drawn alone */
+        char name[64];
+        rd__vu_merge_name(RD_VS_VU_NATIVE, false, name, sizeof(name));
+        g_rd.vsMerge[RD_VS_VU_NATIVE] = rd__make_shader(name);
+        rd__log("native draw: %s %s", name,
+                g_rd.vsMerge[RD_VS_VU_NATIVE].id ? "made: its draws joined in the merge's run"
+                                                 : "could not be made: each native draw alone");
     }
     /* the fused scissor pair (vuFuseVerdict): with the merge alone */
     const char *fenv = getenv("ICO_RD_VU_FUSE");

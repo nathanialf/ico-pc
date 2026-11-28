@@ -29,7 +29,9 @@
 // The value is the mesh list's: kick * 4 + corner, or the shared list's
 // canonical value of the same vertex; both name vertex kick - 2 + corner.
 // The command's VuCB and stream are bound as for every VU draw (group 1,
-// layoutVu; not a merge build).
+// layoutVu); the merge build (ICO_VU_MERGE: vu_native_prelit_merge_vs)
+// reads each draw's VuCB through the run's table, so consecutive native
+// draws of one state are one GPU draw (rd_replay_vu.c vuDraw's run).
 #include "vu_prelit.hlsl"
 
 // The pixel shaders' no-planes input (vu_common.hlsli VuPSIn under
@@ -43,6 +45,7 @@ struct VuNativeOut {
 
 VuNativeOut vu_native_prelit_vs(uint vid : SV_VertexID)
 {
+    vid = VU_MERGE_ENTRY(vid); // the merge build: the draw's own value, its VuCB
     const uint v = (vid >> 2) - 2u + (vid & 3u);
     const uint mode = vu_draw.z & VU_CLIP_MASK;
     VuVtx a = vu_prelit_vertex(v, mode);
