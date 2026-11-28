@@ -95,6 +95,12 @@ float rd_plain_plane_distance(const RdPlainTriIn *in, uint32_t v);
  * shader's bits) */
 void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
                   const RdPlainVtx *c, RdPlainTri *out);
+/* the triangle's flags word alone (slot A word 0, its anchor in it): slot
+ * C's lanes into *lanes (tick 0 in bits 0..7, tick 1 in 8..15; 0 without
+ * the tick slots), whether the region rule's cut path decided it into *cut
+ * (either may be NULL) */
+uint32_t rd_plain_tri_word(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a,
+                           const RdPlainVtx *b, const RdPlainVtx *c, uint32_t *lanes, bool *cut);
 /* the same but for the planes: out's slot A word 0 (the flags with the
  * anchor) and slot C, every other word 0 (the plain draw's verdicts; its
  * vertex shader makes the planes) */
