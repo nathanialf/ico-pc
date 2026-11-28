@@ -63,6 +63,7 @@ collision_carrier_disc_kor 0.02
 collision_carrier_disc_ntsc 0.04
 collision_carrier_jun26 0.03
 collision_carrier_ntsc 0.03
+comp_mark 0.02  # estimate: a CPU unit test with a few files, like onepass_mark (not run here)
 compact_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
 config 0.05
 content_table_chains 0.05
@@ -364,6 +365,7 @@ rd_comp_spec_sabotage 148.56  # estimate: the line before x 2 (the Mali's settin
 rd_comp_spec_selftest 4.64
 rd_comp_spec_selftest_mali 4.64  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
 rd_comp_spec_selftest_mali_sabotage 5.19  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_lossrow 5.19  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
 rd_comp_spec_selftest_sabotage 5.19
 rd_constant_reads_ab 649.42
 rd_cpu_phase 0.04

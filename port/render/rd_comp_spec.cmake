@@ -64,8 +64,10 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
     # dynamic state, no destination read, no dual-source blending), the self-test's two arms
     # through the two-pass blend (each composite band a colour pass and an alpha pass by
     # sprite_ps_nodual, then by sprite_comp_ps_nodual): passed with the two-pass words and
-    # at least three alpha passes, the entry on (ICO_RD_COMP_SPEC=1); sabotaged, SCENE
-    # differs and the entry stays off
+    # at least three alpha passes, the entry on by the build's default (no switch: the
+    # device table's COMP_TWO_PASS, row mali, through ICO_VK_FAKE_VENDOR=0x13B5); sabotaged,
+    # SCENE differs and the entry stays off; _mali_lossrow: a start after a lost one
+    # (ICO_LOSS_ROW=1, the loss ladder): off for this start, nothing made or tested
     set(_cs_mali ${_cs_st_env} "ICO_VK_FAKE_LIMITS=mali" "ICO_VK_FAKE_VENDOR=0x13B5"
                  "ICO_VK_FAKE_API=1.1" "ICO_VK_FAKE_NO_DUAL=1" "ICO_VK_FAKE_NO_VERTEX_STORES=1"
                  "ICO_VK_FAKE_NO_DST=1" "ICO_VK_FAKE_NO_DYNAMIC=1")
@@ -74,7 +76,7 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
                      "-DPATH=(one|seven) draws?"
                      "-DRESULTS=[^)]*"
                      "-DEXTRA=composites: the shadow composites and levels by their own entry \\(self-test: SCENE the same at [0-9]+ texels, [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels, [7-9] composite and level draws each way through the two-pass blend, [3-4] of them its alpha passes\\): the same bytes"
-                     "-DEXTRA2=sprite_ps's path for them alone\\): on \\(ICO_RD_COMP_SPEC=1, the two-pass blend's sprite_comp_ps_nodual; self-test passed: "
+                     "-DEXTRA2=sprite_ps's path for them alone\\): on \\(the build's default, the two-pass blend's sprite_comp_ps_nodual; self-test passed: "
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
     add_test(NAME rd_comp_spec_selftest_mali_sabotage
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
@@ -83,10 +85,18 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
                      "-DEXTRA=composites: self-test failed: SCENE differs at [1-9][0-9]* of [0-9]+ texels"
                      "-DEXTRA2=sprite_ps's path for them alone\\): off until its self-test passes \\(ICO_RD_COMP_SPEC=sabotage; self-test failed at texel "
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
+    add_test(NAME rd_comp_spec_selftest_mali_lossrow
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
+                     "-DPATH=(one|seven) draws?"
+                     "-DRESULTS=[^)]*"
+                     "-DEXTRA=sprite_ps's path for them alone\\): off \\(for this start: the loss ladder, 1 start in a row before this one lost the graphics device or hung its driver, ICO_LOSS_ROW 1; nothing written to the settings\\)"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
     set_tests_properties(rd_comp_spec_selftest_mali rd_comp_spec_selftest_mali_sabotage
+                         rd_comp_spec_selftest_mali_lossrow
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
-    set_tests_properties(rd_comp_spec_selftest_mali PROPERTIES ENVIRONMENT
-                         "${_cs_mali};ICO_RD_COMP_SPEC=1")
+    set_tests_properties(rd_comp_spec_selftest_mali PROPERTIES ENVIRONMENT "${_cs_mali}")
+    set_tests_properties(rd_comp_spec_selftest_mali_lossrow PROPERTIES ENVIRONMENT
+                         "${_cs_mali};ICO_LOSS_ROW=1")
     set_tests_properties(rd_comp_spec_selftest_mali_sabotage PROPERTIES ENVIRONMENT
                          "${_cs_mali};ICO_RD_COMP_SPEC=sabotage")
 endif()

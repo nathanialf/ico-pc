@@ -62,6 +62,10 @@
  *   auraBand      on on the tile-based classes, off on the others: the
  *                 aura's paste split (rd_aura_paste.c) without the local
  *                 read, its band through a copy of the band's rows (no key)
+ *   compTwoPass   on on the Mali class (the device table's COMP_TWO_PASS,
+ *                 row mali), off on the others: the shadow composites and
+ *                 levels by their own entry through the two-pass blend
+ *                 (rd_comp_spec.c, behind its start-up self-test; no key)
  *   passArea      on on the tile-based classes, off on desktop Vulkan,
  *                 D3D12, D3D11 and OpenGL: a pass on a target with a depth
  *                 whose draws are all 2D and known before it begins gets a
@@ -460,6 +464,11 @@ void rd__profile_init(void)
      * local read, on the tile-based classes (issue 179: the whole paste's
      * shading was 3.86 ms of the Mali-G52's 42.4 a picture; rd_aura_paste.c) */
     p->auraBand = tile;
+    /* the shadow composites' own entry through the two-pass blend where the
+     * table's class row takes it (the Mali class: rd_comp_spec.c, behind
+     * its start-up self-test; issue 179: list 3's composites through
+     * sprite_ps_nodual were 7.15 ms of the Mali-G52's 42.4 a picture) */
+    p->compTwoPass = rd__device_value(RHI_DC_COMP_TWO_PASS) != 0;
     /* the pass area on the tile-based classes, where a pass loads and
      * stores its target's tiles (rd_pass_area.c reads ICO_RD_PASS_AREA
      * over it) */

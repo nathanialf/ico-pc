@@ -293,12 +293,22 @@ static const RhiDeviceSetting kArmAndroid[] = {
      "time; another Arm GPU's log whose rate falls by the GPU's idle gap"},
 };
 
-/* rd_profile.c classOf and the blur fold's row */
+/* rd_profile.c classOf, the blur fold's row and the composites' two-pass
+   entry (rd_profile.c compTwoPass, read by rd_comp_spec.c) */
 static const RhiDeviceSetting kMali[] = {
     {RHI_DC_PROFILE_CLASS, RHI_DT_CLASS_MALI, "profile class Mali", NULL, "", "commit 85e9bc65e",
      "v0.7.10", "never: a class"},
     {RHI_DC_BLUR_FOLD_OFF, 1, "the blur fold off (the G52 is bound by its ALU)", NULL, "",
      "commit cab17538a", "v0.9.4", "a Mali log where the fold saves time"},
+    {RHI_DC_COMP_TWO_PASS, 1,
+     "the shadow composites and levels by their own entry through the two-pass blend "
+     "(sprite_comp_ps_nodual for both passes, on where its start-up self-test passes)",
+     NULL, "issue 179",
+     "the Mali-G52's first room (v01116/evidence/179, L15:3930): list 3's pass 7.15 ms of 42.4, "
+     "nine full-picture draws through sprite_ps_nodual (10030 SPIR-V words) where the "
+     "composites' path is 1127; the same bytes by construction, the self-test on the device "
+     "(v01117/handbacks/PIXPASS.md)",
+     "v0.11.17", "a Mali log with it on: list 3's ms and the composites' 10 s line"},
 };
 
 /* rd_vu_compact.c rd_vu_cmp_class (no backend test: as the rule reads its
@@ -706,6 +716,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_PRESENT_FREE] = "PRESENT_FREE",
     [RHI_DC_ONE_AT_A_TIME] = "ONE_AT_A_TIME",
     [RHI_DC_NARROW_SCOPES] = "NARROW_SCOPES",
+    [RHI_DC_COMP_TWO_PASS] = "COMP_TWO_PASS",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)
@@ -1116,6 +1127,20 @@ void rhi_device_table_eval(const RhiDeviceId *id, const RhiDeviceFakes *fk, RhiD
                 int8_t fcache[RHI_DT_MAX_ROWS];
                 Resolved fr2;
                 f.os = RHI_DT_ANDROID;
+                f.vendorId = fk->vendor;
+                memset(fcache, -1, sizeof fcache);
+                resolve(c, &f, o->value, fcache, &fr2);
+                fake(o, c, fr2.value, fr2.row, fr2.setting, RHI_DT_FAKE_VENDOR);
+            }
+            break;
+        case RHI_DC_COMP_TWO_PASS:
+            /* rd_profile.c compTwoPass: the faked vendor's GPU on the
+               device's own backend (the row reads no derived fact), so the
+               tests' Arm on lavapipe takes the Mali class's value */
+            if (fk->vendorSet) {
+                RhiDeviceId f = *id;
+                int8_t fcache[RHI_DT_MAX_ROWS];
+                Resolved fr2;
                 f.vendorId = fk->vendor;
                 memset(fcache, -1, sizeof fcache);
                 resolve(c, &f, o->value, fcache, &fr2);

@@ -23,6 +23,7 @@
  *   ICO_RD_COMP_SPEC's words, the bench's force and its DATE set-up switch,
  *   the reasons' words, the attempt ledger's row */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "attempt_ledger.h"
@@ -355,6 +356,41 @@ static void testNoDevice(void)
     CHECK(!rd__date_setup_bench_skipped());
 }
 
+/* the loss ladder (ICO_LOSS_ROW): off for this start, said in the state,
+ * the module not asked for; unset again, as before */
+static void testLossRung(void)
+{
+#ifdef _WIN32
+    (void)_putenv_s("ICO_LOSS_ROW", "1");
+#else
+    (void)setenv("ICO_LOSS_ROW", "1", 1);
+#endif
+    rd__comp_spec_init();
+    CHECK(!rd__comp_spec_on());
+    RdStateBlock c = compositeState(false);
+    const RdDrawPass p = planned(&c, RD_SPACE_WORLD, RHI_FMT_D32F_S8);
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    cb.mode[0] = p.flags | ICO_DF_TEXTURED | ICO_DF_TCC_RGBA;
+    rd__comp_spec_note(&p.key, &cb);
+    uint64_t taken = 9, seen = 9;
+    int last = -1;
+    rd__comp_spec_counts(&taken, &seen, &last);
+    CHECK(taken == 0 && seen == 1 && last == RD_COMP_SPEC_WHY_OFF);
+    CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_OFF_DEFAULT);
+    CHECK(ico_attempt_why_of(ICO_ATT_COMP_SPEC) != NULL &&
+          strstr(ico_attempt_why_of(ICO_ATT_COMP_SPEC), "the loss ladder") != NULL);
+#ifdef _WIN32
+    (void)_putenv_s("ICO_LOSS_ROW", "");
+#else
+    (void)unsetenv("ICO_LOSS_ROW");
+#endif
+    rd__comp_spec_init();
+    rd__comp_spec_note(&p.key, &cb);
+    rd__comp_spec_counts(&taken, &seen, &last);
+    CHECK(last == (RD_COMP_SPEC_DEFAULT ? RD_COMP_SPEC_WHY_MODULE : RD_COMP_SPEC_WHY_OFF));
+}
+
 static void testWords(void)
 {
     CHECK(rd__comp_spec_env("0") == 0);
@@ -370,11 +406,11 @@ static void testWords(void)
 
 static void testLedger(void)
 {
-    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 1) == 1);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 1, 0) == 1);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_ON);
-    CHECK(ico_attempt_decide_comp_spec(0, 1, -1, 1, -1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(0, 1, -1, 1, -1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_NA);
-    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 0) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 0, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_REFUSED);
 }
 
@@ -384,6 +420,7 @@ int main(void)
     testFlags();
     testTwoPass();
     testNoDevice();
+    testLossRung();
     testWords();
     testLedger();
     printf("rd_comp_spec_test: %s\n", failures ? "FAILED" : "ok");

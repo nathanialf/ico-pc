@@ -50,6 +50,15 @@
  * rd_replay.c is not touched.  Vulkan alone (the module is made there; the
  * other backends keep sprite_ps, said once).
  *
+ * The ways back on the two-pass blend's class (each logged, none written to
+ * the settings): the start-up self-test (a byte differs: sprite_ps_nodual
+ * for the run); the loss ladder (ICO_LOSS_ROW, port/rhi/rhi_tile_rule.h: a
+ * start after a lost one draws every composite by sprite_ps, the module
+ * not made, on every device); the install's mark (port/platform/comp_mark.h:
+ * "trying" synced before the module is made, "counting" when the self-test
+ * passed, "on" after RD_COMP_SPEC_PROBATION pictures with a pass by it,
+ * "failed"; a record for the next start's log, never a gate).
+ *
  * Switches (the tests only, no config key): ICO_RD_COMP_SPEC=0|1|sabotage;
  * the sabotage draws the self-test's second arm with one band's vertex alpha
  * one lower, so it must fail.  RD_COMP_SPEC_DEFAULT 1 (on wherever the module
@@ -77,6 +86,10 @@ extern "C" {
 #define RD_COMP_SPEC_NAME "sprite_comp_ps"
 /* its two-pass twin's (made in its place without dual-source blending) */
 #define RD_COMP_SPEC_NAME_NODUAL "sprite_comp_ps_nodual"
+
+/* the pictures with a pass by the two-pass entry after its self-test before
+ * its mark (port/platform/comp_mark.h) says on */
+#define RD_COMP_SPEC_PROBATION 250u
 
 /* DrawCB.mode[0]'s bits sprite_ps reads in its dual-source plain build
  * (sprite.hlsl sprite_ps, common.hlsli): DATE (the snapshot's test), TEXTURED,
