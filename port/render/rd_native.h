@@ -459,6 +459,43 @@ enum {
 };
 
 void rd__native_c36_command(int form);
+
+/* the one fused draw's verdict on an exact cut form command (the line's
+   "the one fused draw's verdicts" part): taken marked (its kicks unblended
+   under the fans' state), taken under one plan (no mark), refused for a
+   velocity draw, or refused by vuFuseVerdict's reason (RD_NATIVE_FUSE_REASON
+   + RD_VU_FUSE_*: off, build, passes, dst, blend, planes, plans) */
+enum {
+    RD_NATIVE_FUSE_MARKED = 0,
+    RD_NATIVE_FUSE_SAME,
+    RD_NATIVE_FUSE_VELOCITY,
+    RD_NATIVE_FUSE_REASON,
+    RD_NATIVE_FUSE_N = RD_NATIVE_FUSE_REASON + 7
+};
+
+void rd__native_fuse_why(int why);
+
+/* The one fused draw's proof on a code 36 command's planned passes (the
+ * cut's under the fans' state, cut[0..nc), the kick's under its own,
+ * kick[0..nk), not equal: rd_replay_vu.c vuNativeFuseVerdict), its kicked
+ * triangles drawn under the cut's passes with the unblended mark: -1 where
+ * each kick pass writes what its own does, else the reason (rd.h
+ * RD_VU_FUSE_*).  It is vuFuseVerdict's proof pass by pass: a native draw
+ * keeps the two-pass plan (no one-pass blend, so its unfusing does not
+ * apply), and the alpha test's split pair (ATE with AFAIL FB_ONLY and Z
+ * write: the passing fragments' pass, then the failing ones') fuses pass by
+ * pass, where the reference fuses one pass alone (on the host's Arm fakes it
+ * refused every split command: "passes").  Without dual-source blending a
+ * one-pass cut split into its colour and alpha passes is joined as
+ * vuNoDualJoin does; a split cut of more passes is refused (passes); DATE
+ * through the stencil bit (dateSt) or a destination read other than the
+ * attachment read under GS state as shader data (dst); a blend other than a
+ * lerp or Cd*FIX + Cs (blend); a pixel shader without a no-planes twin or a
+ * clip plane (planes); plans that differ in more than the blend (plans).
+ * blendFix: the state's FIX (the kick's plan normalised with ABE off). */
+struct RdDrawPass;
+int rd__native_fuse_passes(const struct RdDrawPass *cut, int nc, const struct RdDrawPass *kick,
+                           int nk, bool dateSt, uint8_t blendFix);
 uint64_t rd__native_c36_total(int form); /* a form's commands since the start */
 void rd__native_c36_batches(int form, uint32_t batches);
 void rd__native_c36_draw(int form, uint32_t tris, uint32_t invocations);

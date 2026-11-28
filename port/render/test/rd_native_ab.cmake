@@ -83,6 +83,8 @@ set(cutRe "native draw: on: [^\n]*\\| ([0-9]+ code 36 commands in the exact cut 
 # code 36 by form: commands, batches, triangles, vertex invocations once by
 # proof, once within the gate, once fused, twice (the two-draw form); kept
 set(formRe "native draw: on: [^\n]*\\| (code 36 by form \\(commands, batches, triangles, vertex invocations\\): once by proof [0-9 ]+, once within the gate [0-9 ]+, once fused [0-9 ]+, twice [0-9 ]+, kept [0-9]+ commands)")
+# the one fused draw's verdicts on the exact cut form's commands
+set(fuseRe "native draw: on: [^\n]*\\| (the one fused draw's verdicts \\(commands\\): [^|\n]*[0-9])")
 set(failures 0)
 foreach(k RANGE 3)
   set(seenTotal${k} 0)
@@ -206,6 +208,9 @@ foreach(name IN LISTS names)
   endif()
   if(allB MATCHES "${formRe}")
     set(bCut "${bCut}, ${CMAKE_MATCH_1}")
+    if(allB MATCHES "${fuseRe}")
+      set(bCut "${bCut}, ${CMAKE_MATCH_1}")
+    endif()
   else()
     message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no code 36 by form part")
     math(EXPR failures "${failures} + 1")

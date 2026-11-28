@@ -195,17 +195,22 @@ int main(void)
                   "x: corner %u's neighbours %u, %u are not the triangle's other two", corner, o[0],
                   o[1]);
         }
-        const uint32_t draws[4] = {ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY,
-                                   ICO_VU_KICK_ONLY | ICO_VU_FUSED, ICO_VU_FUSED};
+        const uint32_t draws[5] = {ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY,
+                                   ICO_VU_KICK_ONLY | ICO_VU_FUSED, ICO_VU_FUSED,
+                                   ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY};
         unsigned wrong = 0, cutN = 0, kickN = 0;
-        for (uint32_t d = 0; d < 4u; d++) {
+        for (uint32_t d = 0; d < 5u; d++) {
             for (uint32_t fa = 0; fa < 64u; fa++) {
                 for (uint32_t fb = 0; fb < 64u; fb++) {
                     for (uint32_t fc = 0; fc < 64u; fc++) {
                         const bool cut = (fa | fb | fc) != 0u;
+                        /* both flags: the one draw under one plan, every
+                           triangle as the reference's verdict (no pass) */
+                        const uint32_t both = ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
+                        const uint32_t dfl = (draws[d] & both) == both ? 0u : draws[d];
                         int want;
-                        if ((cut && (draws[d] & ICO_VU_KICK_ONLY) != 0u) ||
-                            (!cut && (draws[d] & ICO_VU_CUT_ONLY) != 0u)) {
+                        if ((cut && (dfl & ICO_VU_KICK_ONLY) != 0u) ||
+                            (!cut && (dfl & ICO_VU_CUT_ONLY) != 0u)) {
                             want = RD_NATIVE_CUT_NONE;
                         } else if (!cut) {
                             want = RD_NATIVE_CUT_KICKED;
@@ -226,9 +231,9 @@ int main(void)
             }
         }
         CHECK(wrong == 0, "x: %u flag combinations given another fate than the reference's", wrong);
-        CHECK(cutN > 0u && kickN == 3u,
-              "x: %u cut and %u kicked fates (the kick draws' and the one fused draw's one each)",
-              cutN, kickN);
+        CHECK(cutN > 0u && kickN == 4u,
+              "x: %u cut and %u kicked fates (the kick draws' and the one draws' one each)", cutN,
+              kickN);
         /* the pixels: a cut triangle of texel alpha 0x20 (As 32) beside a
            kicked one on an opaque material, over a destination Cd: the
            reference blends the cut one ((Cs - Cd) As >> 7 + Cd) and writes

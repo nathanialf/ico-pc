@@ -100,8 +100,13 @@ uint vu_native_cut_fate(VuVtx me, uint kick, uint corner)
     const uint fc = vu_native_clipf(kick - (corner == 2u ? 1u : 0u));
     const uint cut = (me.clipf | fb | fc) != 0u ? 1u : 0u;
     const uint rejected = (me.clipf & fb & fc) != 0u ? 1u : 0u;
-    const uint cutOnly = (vu_draw.z & VU_F_CUT_ONLY) != 0u ? 1u : 0u;
-    const uint kickOnly = (vu_draw.z & VU_F_KICK_ONLY) != 0u ? 1u : 0u;
+    const uint cutFlag = (vu_draw.z & VU_F_CUT_ONLY) != 0u ? 1u : 0u;
+    const uint kickFlag = (vu_draw.z & VU_F_KICK_ONLY) != 0u ? 1u : 0u;
+    // both: the one draw under one plan (every triangle, no mark;
+    // rd_replay_vu.c doVuDraw, VU_FUSE_SAME), which the reference never draws
+    const uint one = cutFlag & kickFlag;
+    const uint cutOnly = cutFlag & (1u - one);
+    const uint kickOnly = kickFlag & (1u - one);
     // the kick draw's, the cut draw's, or the six fcor tests' reject
     const uint none = (cut & (kickOnly | rejected)) | ((1u - cut) & cutOnly);
     return none != 0u ? 0u : (cut != 0u ? 2u : 1u);

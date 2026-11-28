@@ -2793,10 +2793,14 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     consecutive such batches is one native draw under the command's own state at the GS
     positions, through the shared list where it has one (`vuNativeUncutArm`): no clip flag read,
     the reference's order kept.
-  - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever
-    `vuFuseVerdict` fuses the pair (the kick drawn under the fans' state writes what its own
-    state writes) and no velocity draw is noted: the whole command is one native draw in strip
-    order under the fans' state with `ICO_VU_FUSED` alone, each corner giving its triangle the
+  - **the one fused draw** (`RD_NATIVE_C36_FUSED`), taken before the two-draw form wherever its
+    own verdict holds (`rd_native.c` `rd__native_fuse_passes`, called by `rd_replay_vu.c` `vuNativeFuseVerdict`: `vuFuseVerdict`'s proof pass by
+    pass, so the alpha test's split pair fuses too, and without the one-pass blend's unfusing,
+    which a native draw never takes) and no velocity draw is noted. Marked: the whole command is
+    one native draw in strip order under the fans' state with `ICO_VU_FUSED` alone. Under one
+    plan already (the state's ABE on, or the alpha plan's blending off on the cut): one native
+    draw under the state with the cut and kick flags both (no mark; a pair the reference never
+    draws). Either way each corner gives its triangle the
     reference's verdict from its neighbours' clip flags: cut triangles blended as the fans,
     kicked ones written unblended, rejected ones culled. Its draw count is the once forms'. It is
     looks-the-same, not exact: a pixel differs only where a cut triangle and a kicked triangle of
@@ -2810,7 +2814,9 @@ rasteriser did with triangles crossing its window, which the GPU clips exactly.
     (`rd_replay_vu.c` `s_nativeArm.only`) and the command takes the two-draw form.
   The run's line counts code 36 by form (`code 36 by form (commands, batches, triangles, vertex
   invocations): once by proof C B T I, once within the gate C B T I, once fused C B T I, twice C
-  B T I, kept K commands`).
+  B T I, kept K commands`) and the one fused draw's verdicts on the exact cut form's commands
+  (`the one fused draw's verdicts (commands): marked N, one plan N, velocity N, off N, build N,
+  passes N, dst N, blend N, planes N, plans N`).
     Elsewhere the command keeps the reference by the cut rule's arm: `cut-blend` (a lerp, or an
     order-free blend with Z write on), `cut-formula` (another ALPHA on a non-blending material),
     `cut-vertex-alpha` or `cut-texel-alpha`.

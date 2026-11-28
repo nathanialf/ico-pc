@@ -43,6 +43,7 @@ static struct {
     uint64_t c36Cmds[RD_NATIVE_C36_N], c36Batches[RD_NATIVE_C36_N], c36Tris[RD_NATIVE_C36_N],
         c36Inv[RD_NATIVE_C36_N];
     uint64_t c36Total[RD_NATIVE_C36_N]; /* commands since the start (the start-up check's) */
+    uint64_t fuseWhy[RD_NATIVE_FUSE_N]; /* rd__native_fuse_why */
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
     uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
     uint64_t kindSeen[RD_NATIVE_KIND_N];
@@ -231,6 +232,7 @@ void rd__native_counts_reset(void)
     s_nd.cutCmds = s_nd.cutDraws = s_nd.cutKicks = s_nd.cutTris = s_nd.cutInv = 0;
     s_nd.uncutCmds = 0;
     memset(s_nd.c36Cmds, 0, sizeof(s_nd.c36Cmds));
+    memset(s_nd.fuseWhy, 0, sizeof(s_nd.fuseWhy));
     memset(s_nd.c36Batches, 0, sizeof(s_nd.c36Batches));
     memset(s_nd.c36Tris, 0, sizeof(s_nd.c36Tris));
     memset(s_nd.c36Inv, 0, sizeof(s_nd.c36Inv));
@@ -592,11 +594,14 @@ void rd__native_cut_others(uint32_t kick, uint32_t corner, uint32_t out[2])
 int rd__native_cut_fate(uint32_t f0, uint32_t f1, uint32_t f2, uint32_t drawFlags)
 {
     const uint32_t fOr = f0 | f1 | f2, fAnd = f0 & f1 & f2;
+    /* both flags: the one draw under one plan (every triangle, no mark) */
+    const bool one = (drawFlags & ICO_VU_CUT_ONLY) != 0u && (drawFlags & ICO_VU_KICK_ONLY) != 0u;
+    const bool cutOnly = !one && (drawFlags & ICO_VU_CUT_ONLY) != 0u;
+    const bool kickOnly = !one && (drawFlags & ICO_VU_KICK_ONLY) != 0u;
     if (fOr == 0u) {
-        return (drawFlags & ICO_VU_CUT_ONLY) != 0u ? RD_NATIVE_CUT_NONE : RD_NATIVE_CUT_KICKED;
+        return cutOnly ? RD_NATIVE_CUT_NONE : RD_NATIVE_CUT_KICKED;
     }
-    return (drawFlags & ICO_VU_KICK_ONLY) != 0u || fAnd != 0u ? RD_NATIVE_CUT_NONE
-                                                              : RD_NATIVE_CUT_CUT;
+    return kickOnly || fAnd != 0u ? RD_NATIVE_CUT_NONE : RD_NATIVE_CUT_CUT;
 }
 
 /* ------------------------------------------------------ a command's verdict */
@@ -730,6 +735,77 @@ uint8_t rd__native_fs(uint8_t fs)
     }
 }
 
+/* ---------------------------------------------- the one fused draw's proof */
+
+static bool passEqual(const RdDrawPass *a, const RdDrawPass *b)
+{
+    /* rd_replay_vu.c vuPassEqual */
+    return memcmp(&a->key, &b->key, sizeof(a->key)) == 0 && a->flags == b->flags &&
+           a->modeZ == b->modeZ && a->aref == b->aref && a->fix == b->fix && a->fixGs == b->fixGs &&
+           a->dstWant == b->dstWant && a->csOnly == b->csOnly;
+}
+
+int rd__native_fuse_passes(const RdDrawPass *cut, int nc, const RdDrawPass *kick, int nk,
+                           bool dateSt, uint8_t blendFix)
+{
+    RdDrawPass joined[8];
+    int nj = 0;
+    if (nc >= 1 && nc <= 2 && (cut[0].flags & ICO_DF_NODUAL_FACTOR) &&
+        (nc == 1 || (rd__no_dual_second(cut, 1) && cut[1].key.gs.ztst == cut[0].key.gs.ztst))) {
+        /* rd_replay_vu.c vuNoDualJoin: the colour and alpha passes as one */
+        joined[0] = cut[0];
+        joined[0].flags &= ~(uint32_t)ICO_DF_NODUAL_FACTOR;
+        if (nc == 2) {
+            joined[0].key.gs.colorMask |= cut[1].key.gs.colorMask;
+        }
+        nj = 1;
+    } else {
+        for (int i = 0; i < nc && i < 8; i++) {
+            if (cut[i].flags & ICO_DF_NODUAL_FACTOR) {
+                return RD_VU_FUSE_PASSES; /* a split cut of more than one pass */
+            }
+            joined[nj++] = cut[i];
+        }
+    }
+    if (nj != nk || nj < 1) {
+        return RD_VU_FUSE_PASSES;
+    }
+    if (dateSt) {
+        return RD_VU_FUSE_DST;
+    }
+    for (int i = 0; i < nj; i++) {
+        const RdDrawPass *c0 = &joined[i];
+        const bool uber = rd__uber_on() && c0->key.dst == RHI_DST_READ_ATTACHMENT &&
+                          kick[i].key.dst == RHI_DST_READ_ATTACHMENT;
+        if (!uber && (c0->key.dst != RHI_DST_READ_NONE || kick[i].key.dst != RHI_DST_READ_NONE)) {
+            return RD_VU_FUSE_DST;
+        }
+        const RdBlendPath bp =
+            c0->key.colorFmt == RHI_FMT_RGBA8_UINT ? RD_BP_NONE : rd__blend_path(c0->key.gs.blend);
+        if (!uber && bp != RD_BP_LERP && bp != RD_BP_DST_FIX) {
+            return RD_VU_FUSE_BLEND;
+        }
+        /* the native draw takes a no-planes twin, which reads the plane
+           distance's sign: no clip plane */
+        if (rd__native_fs(c0->key.fs) == RD_NATIVE_FS_NONE || (c0->flags & ICO_DF_PLANE)) {
+            return RD_VU_FUSE_PLANES;
+        }
+        RdDrawPass off = *c0;
+        if (uber) {
+            off.csOnly = 1;
+        } else {
+            off.key.gs.blend = RD_BLEND_COUNT;
+            off.flags &= ~(uint32_t)(ICO_DF_FIX_FACTOR | ICO_DF_PREMUL | ICO_DF_C1_DST);
+            off.fix = blendFix;
+            off.dstWant = 0;
+        }
+        if (!passEqual(&off, &kick[i])) {
+            return RD_VU_FUSE_PLANS;
+        }
+    }
+    return -1;
+}
+
 /* ------------------------------------------------------------ the counts */
 
 /* the current replay's figures, started again at a new replay */
@@ -855,6 +931,13 @@ void rd__native_c36_command(int form)
     if (form > RD_NATIVE_C36_NONE && form < RD_NATIVE_C36_N) {
         s_nd.c36Cmds[form]++;
         s_nd.c36Total[form]++;
+    }
+}
+
+void rd__native_fuse_why(int why)
+{
+    if (why >= 0 && why < RD_NATIVE_FUSE_N) {
+        s_nd.fuseWhy[why]++;
     }
 }
 
@@ -1086,7 +1169,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
     /* the exact cut form (RD_NATIVE_FORM_CUT) and the uncut commands */
-    char cut[768];
+    char cut[1024];
     const uint64_t *cc = s_nd.c36Cmds, *cb = s_nd.c36Batches, *ct = s_nd.c36Tris, *ci = s_nd.c36Inv;
     (void)snprintf(cut, sizeof(cut),
                    "%llu code 36 commands in the exact cut form (%llu cut draws and %llu kick "
@@ -1095,7 +1178,9 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "window: drawn once at its GS positions) | code 36 by form (commands, "
                    "batches, triangles, vertex invocations): once by proof %llu %llu %llu %llu, "
                    "once within the gate %llu %llu %llu %llu, once fused %llu %llu %llu %llu, "
-                   "twice %llu %llu %llu %llu, kept %llu commands",
+                   "twice %llu %llu %llu %llu, kept %llu commands | the one fused draw's "
+                   "verdicts (commands): marked %llu, one plan %llu, velocity %llu, off %llu, "
+                   "build %llu, passes %llu, dst %llu, blend %llu, planes %llu, plans %llu",
                    (unsigned long long)s_nd.cutCmds, (unsigned long long)s_nd.cutDraws,
                    (unsigned long long)s_nd.cutKicks, (unsigned long long)s_nd.cutTris,
                    (unsigned long long)s_nd.cutInv, (unsigned long long)s_nd.uncutCmds,
@@ -1104,7 +1189,12 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    (unsigned long long)ct[2], (unsigned long long)ci[2], (unsigned long long)cc[3],
                    (unsigned long long)cb[3], (unsigned long long)ct[3], (unsigned long long)ci[3],
                    (unsigned long long)cc[4], (unsigned long long)cb[4], (unsigned long long)ct[4],
-                   (unsigned long long)ci[4], (unsigned long long)cc[5]);
+                   (unsigned long long)ci[4], (unsigned long long)cc[5],
+                   (unsigned long long)s_nd.fuseWhy[0], (unsigned long long)s_nd.fuseWhy[1],
+                   (unsigned long long)s_nd.fuseWhy[2], (unsigned long long)s_nd.fuseWhy[3],
+                   (unsigned long long)s_nd.fuseWhy[4], (unsigned long long)s_nd.fuseWhy[5],
+                   (unsigned long long)s_nd.fuseWhy[6], (unsigned long long)s_nd.fuseWhy[7],
+                   (unsigned long long)s_nd.fuseWhy[8], (unsigned long long)s_nd.fuseWhy[9]);
     char kinds[768];
     const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
                    *ks = s_nd.kindSeen;
