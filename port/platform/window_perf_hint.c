@@ -8,6 +8,31 @@
 #include "clock_trap.h"
 #include "window_clock_trap.h"
 
+#include <stdio.h>
+#include <string.h>
+#include "rd_vis_cost.h"
+
+/* The render CPU line (rd_vis_cost.h) after the block's hint line: the
+   culler's walks, the render thread's core and clock (the worst second's,
+   worked out by window_clock_trap_block just before) and the hints in
+   force (hint RD_VIS_COST_HINT_*, st the session's block when on) */
+static void cpu_line(int hint, double targetMs, double cpuMs, double gpuMs, unsigned reports)
+{
+    RdVisCostLine l;
+    char line[1536]; /* the walk's clauses too (rd_walk_cost.h) */
+
+    memset(&l, 0, sizeof(l));
+    rd_vis_cost_take(&l.c);
+    window_clock_trap_render_clock(&l.core, &l.coreMhz);
+    l.hint = hint;
+    l.hintTargetMs = targetMs;
+    l.hintCpuMs = cpuMs;
+    l.hintGpuMs = gpuMs;
+    l.hintReports = reports;
+    (void)rd_vis_cost_text(&l, line, sizeof(line));
+    fprintf(stderr, "window: %s\n", line);
+}
+
 #ifdef __ANDROID__
 #include <stdio.h>
 #include <string.h>
@@ -125,6 +150,20 @@ void window_perf_hint_open(void)
     s_gameTid = (int32_t)thread_stat_tid();
     /* GameManager.getGameMode, for the line only (IcoActivity.gameMode) */
     s_gameMode = ico_android_game_mode();
+    {
+        /* the game state (IcoActivity.gameStatePlay): said once */
+        const int gs = ico_android_game_state_play();
+        fprintf(stderr,
+                "window: game state: %s; the sustained performance mode %s (never asked for: it "
+                "holds the clocks lower)\n",
+                gs == -1   ? "not told (GameManager.setGameState is Android 13 and later)"
+                : gs == -2 ? "not told (GameManager.setGameState could not be called)"
+                           : "the system told the game is in play (GameManager.setGameState: "
+                             "not loading, gameplay that may be interrupted)",
+                gs < 0     ? "not read"
+                : (gs & 2) ? "offered by the system"
+                           : "not offered");
+    }
     if (!perf_hint_android_ops(&ops, &s_info)) {
         fprintf(stderr,
                 "window: performance hints: off (%s; game mode %s); the port runs as before\n",
@@ -260,11 +299,14 @@ void window_perf_hint_block(void)
     window_clock_trap_block(); /* the worst second (clock_trap.h) */
     if (!s_on || __atomic_load_n(&s_made, __ATOMIC_ACQUIRE) == 0 ||
         __atomic_load_n(&s_refused, __ATOMIC_ACQUIRE)) {
+        cpu_line(RD_VIS_COST_HINT_OFF, 0.0, 0.0, 0.0, 0u);
         return;
     }
     perf_hint_take(&s_h, &st);
     perf_hint_block_text(&st, s_h.ops.withGpu, s_target, line, sizeof(line));
     fprintf(stderr, "window: %s\n", line);
+    cpu_line(RD_VIS_COST_HINT_ON, (double)s_target / 1e6, st.reports ? st.cpuMs / st.reports : 0.0,
+             st.gpuReports ? st.gpuMs / st.gpuReports : 0.0, st.reports);
 }
 
 void window_perf_hint_close(void)
@@ -311,6 +353,7 @@ void window_perf_hint_active(bool active)
 void window_perf_hint_block(void)
 {
     window_clock_trap_block();
+    cpu_line(RD_VIS_COST_HINT_NONE, 0.0, 0.0, 0.0, 0u);
 }
 
 void window_perf_hint_close(void) {}

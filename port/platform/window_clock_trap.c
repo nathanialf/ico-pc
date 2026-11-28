@@ -203,6 +203,12 @@ void window_clock_trap_ranked(char *line, size_t cap)
     }
 }
 
+void window_clock_trap_render_clock(int *core, double *mhz)
+{
+    *core = s_due.core;
+    *mhz = s_due.coreMhz;
+}
+
 void window_clock_trap_block(void)
 {
     const GpuSysfsRing *ring = NULL;

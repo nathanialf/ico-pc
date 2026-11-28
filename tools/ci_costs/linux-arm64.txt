@@ -861,6 +861,7 @@ rd_video_mali 6.98
 rd_video_window 5.18
 rd_video_window_gl 3.65
 rd_vis 0.68
+rd_vis_cost 0.10  # estimate: a CPU unit test of the culler's early verdict over random draws (not run here: about rd_vis_hiz's size)
 rd_vis_hiz 0.13
 rd_vis_hiz_corpus 316.06
 rd_volume_fs 0.00
