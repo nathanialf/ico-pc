@@ -274,17 +274,17 @@ void rd_plain_tri_flags(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx 
     triCore(in, kick, a, b, c, out, false);
 }
 
-static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
-                    const RdPlainVtx *c, RdPlainTri *out, bool planes)
+uint32_t rd_plain_tri_word(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a,
+                           const RdPlainVtx *b, const RdPlainVtx *c, uint32_t *lanes, bool *cut)
 {
     const IcoVuCB *cb = in->cb;
     const IcoFrameCB *fr = in->fr;
-    memset(out, 0, sizeof(*out));
     const uint32_t rule = cb->rec[3];
     const uint32_t mode = rule & ICO_VU_CLIP_MASK;
     const uint32_t marks = rd_plain_kick_marks(in, kick);
     const uint32_t gsPos = a->gsOk & b->gsOk & c->gsOk;
     uint32_t f = gsPos != 0u ? RD_PLAIN_TF_GSPOS : 0u;
+    bool isCut = false;
     if ((rule & ICO_VU_TRI_HIDE) != 0u && (marks & ICO_VU_MARK_HIDE) != 0u) {
         f |= RD_PLAIN_TF_HIDDEN;
     }
@@ -303,7 +303,7 @@ static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, 
                 RdPlainCutZ z;
                 rd_plain_cut_z(pa, pb, pc, &z);
                 r = rd_plain_region_rule_cut(cb, a, b, c, &z, pic);
-                out->cut = true;
+                isCut = true;
             }
         }
         f |= r;
@@ -355,22 +355,9 @@ static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, 
             f |= RD_PLAIN_TF_ZERO | RD_PLAIN_TF_HIDDEN;
         }
     }
-    PlaneTri t;
-    memset(&t, 0, sizeof(t));
-    Planes p;
-    memset(&p, 0, sizeof(p));
-    if (planes) {
-        planeTri(fr, a, b, c, &t);
-        attrPlanes(fr, &t, a, b, c, &p);
-    } else {
-        t.k = planeAnchor(fr, a, b, c); /* the anchor alone (planeTri's first step) */
-    }
-    f |= t.k << RD_PLAIN_TF_ANCHOR_SHIFT;
+    f |= planeAnchor(fr, a, b, c) << RD_PLAIN_TF_ANCHOR_SHIFT;
     if ((rule & ICO_VU_TRI_CHAIN) != 0u) {
         if (cb->batch[2] != 0u) {
-            if (planes) {
-                planeOut(in, &t, kick, &p);
-            }
             const float da = rd_plain_plane_distance(in, kick - 2u),
                         db = rd_plain_plane_distance(in, kick - 1u);
             const float dc = rd_plain_plane_distance(in, kick);
@@ -384,12 +371,45 @@ static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, 
             ((marks & ICO_VU_MARK_LATER) != 0u ? 1u : 0u) & gsPos & (zmax < 0xF0000000u ? 1u : 0u);
         f |= later != 0u ? RD_PLAIN_TF_LATER : 0u;
     }
-    out->a[0] = f;
     /* slot C (vu_tri_tick_pre_vs, ticks 0 and 1) */
+    uint32_t l = 0;
+    if (cb->tri[2] != 0xFFFFFFFFu) {
+        l = rd_plain_tick_lane(cb, fr, a, b, c, 0u) |
+            (rd_plain_tick_lane(cb, fr, a, b, c, 1u) << 8);
+    }
+    if (lanes != NULL) {
+        *lanes = l;
+    }
+    if (cut != NULL) {
+        *cut = isCut;
+    }
+    return f;
+}
+
+static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,
+                    const RdPlainVtx *c, RdPlainTri *out, bool planes)
+{
+    const IcoVuCB *cb = in->cb;
+    const IcoFrameCB *fr = in->fr;
+    memset(out, 0, sizeof(*out));
+    uint32_t lanes = 0;
+    bool cut = false;
+    const uint32_t f = rd_plain_tri_word(in, kick, a, b, c, &lanes, &cut);
+    out->cut = cut;
+    out->a[0] = f;
     out->ticks = cb->tri[2] != 0xFFFFFFFFu;
-    if (out->ticks) {
-        out->c[0] = rd_plain_tick_lane(cb, fr, a, b, c, 0u);
-        out->c[1] = rd_plain_tick_lane(cb, fr, a, b, c, 1u);
+    out->c[0] = lanes & 255u;
+    out->c[1] = lanes >> 8;
+    if (!planes) {
+        return;
+    }
+    PlaneTri t;
+    planeTri(fr, a, b, c, &t);
+    Planes p;
+    memset(&p, 0, sizeof(p));
+    attrPlanes(fr, &t, a, b, c, &p);
+    if ((cb->rec[3] & ICO_VU_TRI_CHAIN) != 0u && cb->batch[2] != 0u) {
+        planeOut(in, &t, kick, &p);
     }
     out->a[1] = packRgba(p.a0);
     out->a[2] = fBits(p.r[0]);

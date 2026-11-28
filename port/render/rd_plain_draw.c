@@ -56,8 +56,12 @@ typedef struct PlainCmd {
     bool merge;
     char mesh[24];
     RdPlainVtx *vtx;
-    RdPlainTri *tri;
-    uint32_t vtxCap, triCap;
+    /* a triangle's flags word and slot C's lanes (rd_plain_tri_word); a
+       vertex's dense GS record (its stride's words, its first triangle's
+       anchor in its flags) and its bits (VB_*) */
+    uint32_t *tf, *tl, *dense;
+    uint8_t *vb;
+    uint32_t vtxCap, tfCap, tlCap, denseCap, vbCap, stride;
     PlainVar var[RD_PLAIN_VARS_MAX];
     uint32_t nVar;
     uint32_t *lists; /* the draws' lists (the render thread copies them into the ring) */
@@ -254,8 +258,8 @@ static uint32_t verdictOf(const PlainCmd *c, Scratch *sc, uint32_t j, uint32_t d
         return sc->ver[j];
     }
     uint32_t exact = 0, beside = 0, culled = 0;
-    const uint32_t at =
-        rd_plain_verdict(&c->cb, c->tri[j].a[0], c->tri[j].c, drawZ, &exact, &beside, &culled);
+    const uint32_t lanes[2] = {c->tl[j] & 255u, c->tl[j] >> 8};
+    const uint32_t at = rd_plain_verdict(&c->cb, c->tf[j], lanes, drawZ, &exact, &beside, &culled);
     const uint32_t v = at | (exact << 2) | (beside << 3) | (culled << 4);
     sc->ver[j] = v;
     sc->verStamp[j] = sc->now;
@@ -296,6 +300,21 @@ static bool rangeOf(const PlainCmd *c, const uint32_t *values, uint32_t count, u
    the triangles' flags, the verdicts, the records and lists */
 static double *s_stageMs;
 
+/* the vertex bits (PlainCmd.vb) */
+#define VB_WRAP 1u /* GS X or Y past 16 bits */
+#define VB_SNAP 2u /* a code 36 snap but for VU_F_EXTENDED (rd_plain_corner_cut_position) */
+#define VB_GSOK 4u
+
+/* a triangle's words as rd_plain_corner's callers take them */
+static void triOf(const PlainCmd *c, uint32_t j, RdPlainTri *t)
+{
+    memset(t, 0, sizeof(*t));
+    t->a[0] = c->tf[j];
+    t->c[0] = c->tl[j] & 255u;
+    t->c[1] = c->tl[j] >> 8;
+    t->ticks = c->cb.tri[2] != 0xFFFFFFFFu;
+}
+
 static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v, uint32_t *list)
 {
     const double tb0 = s_stageMs ? ico_thread_now_ms() : 0.0;
@@ -308,32 +327,40 @@ static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v
         return;
     }
     const uint32_t rule = c->cb.rec[3];
-    const bool chainPlane = (rule & ICO_VU_TRI_CHAIN) != 0u && c->cb.batch[2] != 0u;
-    const uint32_t stride = chainPlane ? 3u : 2u;
+    const uint32_t mode = rule & ICO_VU_CLIP_MASK;
+    const bool chain = (rule & ICO_VU_TRI_CHAIN) != 0u;
+    const uint32_t stride = c->stride;
     const RdPlainTriIn in = triIn(c);
     uint8_t *block = ring + v->bOff;
     const uint32_t denseQw = (v->hi - v->lo + 1u) * stride;
-    uint32_t sparseAt = denseQw, n = 0, kept = 0, shared = 0, written = 0, slots = 0, denseW = 0;
+    const bool snapOn = (drawZ & ICO_VU_EXTENDED) != 0u;
+    const bool planesOn = c->fr.vp[0] != 0.0f;
+    uint32_t sparseAt = denseQw, n = 0, kept = 0, shared = 0, written = 0, slots = 0;
     uint32_t rec[5] = {0, 0, 0, 0, 0};
     uint64_t unshared = 0;
     /* the verdicts first: the kept triangles */
     for (uint32_t t = 0; t < count; t += 3u) {
-        bool culled = true;
-        for (uint32_t k = 0; k < 3u; k++) {
-            const uint32_t j = (values[t + k] >> 2) - c->first - 2u;
-            const uint32_t ver = verdictOf(c, sc, j, drawZ);
-            culled = culled && (ver & 16u) != 0u;
-            const bool planes = (values[t + k] & 3u) == 0u && (ver & 4u) != 0u &&
-                                c->fr.vp[0] != 0.0f && (ver & 16u) == 0u;
-            unshared += 4u * 16u + (planes ? 7u * 16u : 0u) + 4u;
-        }
-        kept += culled ? 0u : 1u;
+        const uint32_t j0 = (values[t] >> 2) - c->first - 2u;
+        const uint32_t j1 = (values[t + 1u] >> 2) - c->first - 2u;
+        const uint32_t j2 = (values[t + 2u] >> 2) - c->first - 2u;
+        const uint32_t v0 = verdictOf(c, sc, j0, drawZ);
+        const uint32_t v1 = j1 == j0 ? v0 : verdictOf(c, sc, j1, drawZ);
+        const uint32_t v2 = j2 == j0 ? v0 : verdictOf(c, sc, j2, drawZ);
+        kept += (v0 & v1 & v2 & 16u) != 0u ? 0u : 1u;
+        /* the unshared form: a corner a value, the flat lanes with it at a
+           provoking corner whose planes hold */
+        unshared += 3u * (4u * 16u + 4u) +
+                    ((values[t] & 3u) == 0u && (v0 & 20u) == 4u && planesOn ? 7u * 16u : 0u);
     }
+    /* the dense records of the draw's vertices, one copy (the evaluation
+       made them) */
+    memcpy(block, c->dense + (size_t)v->lo * stride * 4u, (size_t)denseQw * 16u);
     const double tb1 = s_stageMs ? ico_thread_now_ms() : 0.0;
-    const int mode = fegetround();
-    if (mode != FE_TONEAREST) {
+    const int mode0 = fegetround();
+    if (mode0 != FE_TONEAREST) {
         fesetround(FE_TONEAREST);
     }
+    const uint32_t denseBase = (v->q0 - v->lo * stride) * 4u; /* + vid * stride * 4 */
     bool ok = true;
     for (uint32_t t = 0; t < count && ok; t += 3u) {
         bool culled = true;
@@ -352,86 +379,65 @@ static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v
             const uint32_t j = kick - c->first - 2u;
             const uint32_t ver = verdictOf(c, sc, j, drawZ);
             const uint32_t vid = j + corner;
+            const uint32_t at = ver & 3u, beside = (ver >> 3) & 1u;
             const bool cul = (ver & 16u) != 0u;
-            const bool later = !cul && (rule & ICO_VU_TRI_CHAIN) != 0u &&
-                               (c->tri[j].a[0] & RD_PLAIN_TF_LATER) != 0u;
-            const uint32_t slot = vid * 8u + (ver & 3u) * 2u + ((ver >> 3) & 1u);
+            const bool later = !cul && chain && (c->tf[j] & RD_PLAIN_TF_LATER) != 0u;
+            const uint32_t bits = c->vb[vid];
+            /* the dense case (rd_plain_corner_record's): the vertex at its GS
+               position, no side band, no wrap, no later bias */
+            const bool dense =
+                !cul && !later && beside == 0u &&
+                (mode == ICO_VU_CLIP_NONE
+                     ? (bits & VB_WRAP) == 0u
+                     : (at == 1u || (at == 2u && ((bits & VB_GSOK) != 0u ||
+                                                  (snapOn && (bits & VB_SNAP) != 0u)))));
             uint32_t value;
-            if (!later && sc->stamp[slot] == sc->now) {
-                value = sc->at[slot];
-                shared++;
+            if (dense) {
+                value = denseBase + vid * stride * 4u;
             } else {
-                uint32_t w[12], qw = 0;
-                const int form = rd_plain_corner_record(&in, kick, corner, &c->vtx[j], &c->tri[j],
-                                                        ver, drawZ, c->merge, w, &qw);
-                if (form == RD_PLAIN_REC_NONE) {
-                    ok = false;
-                    break;
-                }
-                rec[form - 1]++;
-                if (form == RD_PLAIN_REC_DENSE) {
-                    const uint32_t at = (vid - v->lo) * stride;
-                    if (sc->dStamp[vid] != sc->now) {
-                        /* its triangle's anchor in its flags (the vertex is
-                           the first corner of triangle vid alone) */
-                        const uint32_t ka =
-                            vid + 2u < c->count
-                                ? (c->tri[vid].a[0] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u
-                                : 0u;
-                        w[3] |= ka << 3;
-                        memcpy(block + (uint64_t)at * 16u, w, (size_t)stride * 16u);
-                        sc->dStamp[vid] = sc->now;
-                        written++;
-                        denseW++;
-                    }
-                    value = (v->q0 + at) * 4u;
+                const uint32_t slot = vid * 8u + at * 2u + beside;
+                if (!later && sc->stamp[slot] == sc->now) {
+                    value = sc->at[slot];
+                    shared++;
                 } else {
-                    if (sparseAt + qw > v->blockQw - count / 3u) {
+                    uint32_t w[12], qw = 0;
+                    RdPlainTri tt;
+                    triOf(c, j, &tt);
+                    const int form = rd_plain_corner_record(&in, kick, corner, &c->vtx[j], &tt, ver,
+                                                            drawZ, c->merge, w, &qw);
+                    if (form == RD_PLAIN_REC_NONE) {
                         ok = false;
                         break;
                     }
-                    memcpy(block + (uint64_t)sparseAt * 16u, w, (size_t)qw * 16u);
-                    const bool raw = form != RD_PLAIN_REC_GS;
-                    value = (v->q0 + sparseAt) * 4u + (raw ? 1u : 0u);
-                    sparseAt += qw;
-                    written++;
-                }
-                if (!later) {
-                    sc->stamp[slot] = sc->now;
-                    sc->at[slot] = value;
+                    rec[form - 1]++;
+                    if (form == RD_PLAIN_REC_DENSE) {
+                        value = denseBase + vid * stride * 4u;
+                    } else {
+                        if (sparseAt + qw > v->blockQw - count / 3u) {
+                            ok = false;
+                            break;
+                        }
+                        memcpy(block + (uint64_t)sparseAt * 16u, w, (size_t)qw * 16u);
+                        value = (v->q0 + sparseAt) * 4u + (form != RD_PLAIN_REC_GS ? 1u : 0u);
+                        sparseAt += qw;
+                        written++;
+                    }
+                    if (!later) {
+                        sc->stamp[slot] = sc->now;
+                        sc->at[slot] = value;
+                    }
                 }
             }
-            /* the provoking corner of a triangle whose planes hold: its
-               planes made by the vertex shader from its three vertices'
-               dense records */
-            const bool planes =
-                k == 0u && corner == 0u && !cul && (ver & 4u) != 0u && c->fr.vp[0] != 0.0f;
-            if (planes) {
-                uint32_t qa = 0;
-                for (uint32_t d = 0; d < 3u; d++) {
-                    const uint32_t vd = j + d;
-                    const uint32_t at = (vd - v->lo) * stride;
-                    if (sc->dStamp[vd] != sc->now) {
-                        uint32_t w[12];
-                        (void)rd_plain_dense_record(&in, &c->vtx[vd], c->first + vd, chainPlane, w);
-                        const uint32_t ka = vd + 2u < c->count
-                                                ? (c->tri[vd].a[0] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u
-                                                : 0u;
-                        w[3] |= ka << 3;
-                        memcpy(block + (uint64_t)at * 16u, w, (size_t)stride * 16u);
-                        sc->dStamp[vd] = sc->now;
-                        written++;
-                        denseW++;
-                    }
-                    if (d == 0u) {
-                        qa = v->q0 + at;
-                    }
-                }
+            /* the provoking corner of a triangle whose planes hold: the
+               vertex shader makes its planes from its three vertices' dense
+               records (the anchor in the first one's flags) */
+            if (k == 0u && corner == 0u && !cul && (ver & 4u) != 0u && planesOn) {
+                const uint32_t qa = v->q0 + (j - v->lo) * stride;
                 if (value == qa * 4u) {
                     value |= 2u;
                 } else {
                     const uint32_t sAt = v->blockQw - count / 3u + slots;
-                    uint32_t sw[4] = {value, qa, 0u, 0u};
+                    const uint32_t sw[4] = {value, qa, 0u, 0u};
                     memcpy(block + (uint64_t)sAt * 16u, sw, 16);
                     value = (v->q0 + sAt) * 4u + 3u;
                     slots++;
@@ -440,22 +446,24 @@ static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v
             list[n++] = value;
         }
     }
-    if (mode != FE_TONEAREST) {
-        fesetround(mode);
+    if (mode0 != FE_TONEAREST) {
+        fesetround(mode0);
     }
     if (!ok) {
         snprintf(v->why, sizeof(v->why), "a corner outside the record forms or its room");
         return;
     }
+    rec[RD_PLAIN_REC_DENSE - 1] += v->hi - v->lo + 1u;
     v->n = n;
     v->trisIn = count / 3u;
-    v->written = written;
-    v->shared = shared;
+    v->written = written + (v->hi - v->lo + 1u);
+    v->shared = n > v->written ? n - v->written : 0u;
     v->slots = slots;
     memcpy(v->rec, rec, sizeof(rec));
-    v->bytes = ((uint64_t)denseW * stride + (sparseAt - denseQw) + slots) * 16u + (uint64_t)n * 4u;
+    v->bytes = ((uint64_t)denseQw + (sparseAt - denseQw) + slots) * 16u + (uint64_t)n * 4u;
     v->unshared = unshared;
     v->ok = true;
+    (void)shared;
     if (s_stageMs) {
         const double tb2 = ico_thread_now_ms();
         s_stageMs[2] += tb1 - tb0;
@@ -464,7 +472,8 @@ static void buildInto(const PlainCmd *c, Scratch *sc, uint8_t *ring, PlainVar *v
 }
 
 /* a command's words, in round to nearest (the shader's), the caller's mode
-   put back; then its draws */
+   put back: its vertices with their dense records and bits, its triangles'
+   flags; then its draws */
 static void evaluate(PlainCmd *c, Scratch *sc)
 {
     const double t0 = ico_thread_now_ms();
@@ -473,15 +482,31 @@ static void evaluate(PlainCmd *c, Scratch *sc)
         fesetround(FE_TONEAREST);
     }
     const uint32_t clip = c->cb.draw[2] & ICO_VU_CLIP_MASK;
+    const RdPlainTriIn in = triIn(c);
+    const bool chainPlane = (c->cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u && c->cb.batch[2] != 0u;
+    const uint32_t sw = c->stride * 4u;
     for (uint32_t id = 0; id < c->count; id++) {
-        rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip,
-                               &c->vtx[id]);
+        RdPlainVtx *v = &c->vtx[id];
+        rd_plain_prelit_vertex(&c->cb, c->stream, c->streamQw, c->cb.rec[2] + id, clip, v);
+        uint32_t w[12];
+        (void)rd_plain_dense_record(&in, v, c->first + id, chainPlane, w);
+        memcpy(c->dense + (size_t)id * sw, w, (size_t)sw * 4u);
+        const bool xyOk =
+            v->gx != INT32_MAX && v->gx != INT32_MIN && v->gy != INT32_MAX && v->gy != INT32_MIN;
+        c->vb[id] =
+            (((uint32_t)v->gx & 65535u) != (uint32_t)v->gx ||
+                     ((uint32_t)v->gy & 65535u) != (uint32_t)v->gy
+                 ? VB_WRAP
+                 : 0u) |
+            (v->h[3] > 0.0f && v->gz == INT32_MAX && v->clipf == 0u && xyOk ? VB_SNAP : 0u) |
+            (v->gsOk != 0u ? VB_GSOK : 0u);
     }
     const double t1 = s_stageMs ? ico_thread_now_ms() : 0.0;
-    const RdPlainTriIn in = triIn(c);
     for (uint32_t j = 0; j + 2u < c->count; j++) {
-        rd_plain_tri_flags(&in, c->cb.rec[2] + 2u + j, &c->vtx[j], &c->vtx[j + 1u], &c->vtx[j + 2u],
-                           &c->tri[j]);
+        c->tf[j] = rd_plain_tri_word(&in, c->cb.rec[2] + 2u + j, &c->vtx[j], &c->vtx[j + 1u],
+                                     &c->vtx[j + 2u], &c->tl[j], NULL);
+        /* the anchor in the triangle's first vertex's dense record */
+        c->dense[(size_t)j * sw + 3u] |= ((c->tf[j] >> RD_PLAIN_TF_ANCHOR_SHIFT) & 3u) << 3;
     }
     if (mode != FE_TONEAREST) {
         fesetround(mode);
@@ -496,6 +521,18 @@ static void evaluate(PlainCmd *c, Scratch *sc)
         buildInto(c, sc, s_pd.ring, &c->var[i], c->lists + c->var[i].listAt);
     }
     c->ms = ico_thread_now_ms() - t0;
+}
+
+/* a command's per-vertex and per-triangle arrays for count vertices */
+static bool cmdArrays(PlainCmd *k, uint32_t count)
+{
+    const bool chainPlane = (k->cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u && k->cb.batch[2] != 0u;
+    k->stride = chainPlane ? 3u : 2u;
+    return grow((void **)&k->vtx, &k->vtxCap, count, sizeof(*k->vtx)) &&
+           grow((void **)&k->tf, &k->tfCap, count, sizeof(*k->tf)) &&
+           grow((void **)&k->tl, &k->tlCap, count, sizeof(*k->tl)) &&
+           grow((void **)&k->dense, &k->denseCap, count * k->stride * 4u, sizeof(*k->dense)) &&
+           grow((void **)&k->vb, &k->vbCap, count, sizeof(*k->vb));
 }
 
 static void workerMain(void *arg)
@@ -718,8 +755,8 @@ bool rd__plain_cmd_add(const RdPlainCmd *c)
         s_pd.capCmd = cap;
     }
     PlainCmd *k = &s_pd.cmds[s_pd.nCmd];
-    if (!grow((void **)&k->vtx, &k->vtxCap, c->count, sizeof(*k->vtx)) ||
-        !grow((void **)&k->tri, &k->triCap, c->count, sizeof(*k->tri))) {
+    k->cb = *c->cb;
+    if (!cmdArrays(k, c->count)) {
         return false;
     }
     k->stream = c->stream;
@@ -993,7 +1030,10 @@ void rd__plain_draw_shutdown(void)
     s_pd.workers = -1;
     for (uint32_t i = 0; i < s_pd.capCmd; i++) {
         free(s_pd.cmds[i].vtx);
-        free(s_pd.cmds[i].tri);
+        free(s_pd.cmds[i].tf);
+        free(s_pd.cmds[i].tl);
+        free(s_pd.cmds[i].dense);
+        free(s_pd.cmds[i].vb);
         free(s_pd.cmds[i].lists);
     }
     free(s_pd.cmds);
@@ -1117,19 +1157,20 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         k->stream = (const uint32_t (*)[4])stream;
         k->marks = k->markBytes ? marks : NULL;
         k->values = values;
-        k->vtx = malloc((size_t)k->count * sizeof(*k->vtx));
-        k->tri = malloc((size_t)k->count * sizeof(*k->tri));
         k->lists = malloc((size_t)nValues * k->nVar * 4u + 4u);
-        if (stream == NULL || marks == NULL || values == NULL || k->vtx == NULL || k->tri == NULL ||
-            k->lists == NULL || !readAll(f, &k->cb, sizeof(k->cb), 1) ||
-            !readAll(f, &k->fr, sizeof(k->fr), 1) ||
+        if (stream == NULL || marks == NULL || values == NULL || k->lists == NULL ||
+            !readAll(f, &k->cb, sizeof(k->cb), 1) || !readAll(f, &k->fr, sizeof(k->fr), 1) ||
             (k->hasBones && !readAll(f, k->bones, sizeof(k->bones), 1)) ||
             !readAll(f, stream, 16u, k->streamQw) || !readAll(f, marks, 1u, k->markBytes) ||
             !readAll(f, values, 4u, nValues)) {
             ok = false;
             break;
         }
-        const bool chainPlane = (k->cb.rec[3] & ICO_VU_TRI_CHAIN) != 0u && k->cb.batch[2] != 0u;
+        if (!cmdArrays(k, k->count)) {
+            ok = false;
+            break;
+        }
+        const bool chainPlane = k->stride == 3u;
         for (uint32_t i = 0; i < k->nVar && ok; i++) {
             uint32_t v[3];
             if (!readAll(f, v, sizeof(v), 1) || v[0] + v[1] > nValues) {
@@ -1207,7 +1248,10 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         free((void *)cmds[i].marks);
         free((void *)cmds[i].values);
         free(cmds[i].vtx);
-        free(cmds[i].tri);
+        free(cmds[i].tf);
+        free(cmds[i].tl);
+        free(cmds[i].dense);
+        free(cmds[i].vb);
         free(cmds[i].lists);
     }
     free(cmds);

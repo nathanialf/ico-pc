@@ -2567,10 +2567,12 @@ VuCB, FrameCB and card bits copied; the mesh's own stream, marks and index list 
 within a replay), with its draws as `doVuDraw` makes them (the batches' range; a code 36 command's
 cut and kick draws), each draw's ring room reserved on the render thread by an upper bound (the
 dense records of its vertices, three qwords a value, a qword a triangle; the list). The workers
-then take a command a job: its vertices, its triangles' flags alone (`rd_plain_tri_flags`: the
+then take a command a job: its vertices, its triangles' flags words alone (`rd_plain_tri_word`: the
 verdict needs no planes, the vertex shader makes them), then every draw's records and list into
-its reserved room (`rd_plain_corner_record`: a corner at its vertex's GS position is its dense
-record with no corner evaluated; a wrapped or side-band one a GS record of its own; a clipped one the
+its reserved room. Each vertex's dense GS record is made as the vertex is evaluated, and a draw's
+dense records are one copy of its vertex range; a corner at its vertex's GS position (no side band,
+no wrap, no later bias) takes its dense record's place with no corner evaluated and no branch on a
+table (`rd_plain_corner_record` holds the rule; a wrapped or side-band one a GS record of its own; a clipped one the
 homogeneous form; a culled or later-biased one `rd_plain_corner`'s lanes). The first plain draw joins
 them; a draw finds its build by its range and flags (`rd__plain_draw_find`), and one no worker
 built (other flags: a destination-read pass's `VU_F_NO_BESIDE`) is built on the render thread,
