@@ -17,8 +17,9 @@
  * pre-pass record is read, nothing of the mesh is uploaded a picture.  The
  * same passes, blend, tests, DrawCBs, textures and draw order as the
  * reference (rd_replay_vu.c vuDraw: the planned passes' keys with the
- * vertex shader and the pixel shader's no-planes build swapped in); the
- * draw is drawn alone (not in the merge's run).
+ * vertex shader and the pixel shader's no-planes build swapped in);
+ * consecutive native draws of one state are one GPU draw through its merge
+ * build (vu_native_prelit_merge_vs, the run's table of VuCBs).
  *
  * The console's per-triangle rules are what it does not reproduce, because
  * they imitate what the console's rasteriser did with triangles crossing its

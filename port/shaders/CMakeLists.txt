@@ -314,6 +314,9 @@ ico_add_shader(plain_corner_vs plain_corner.hlsl plain_corner_vs vertex DEFINES 
 # the GPU clips), the GPU's interpolation into the pixel shaders' no-planes
 # builds; made only under the tests' ICO_RD_NATIVE_DRAW=1
 ico_add_shader(vu_native_prelit_vs vu_native.hlsl vu_native_prelit_vs vertex)
+# its draw merge's build (the run's table of VuCBs, as vu_X_merge_vs)
+ico_add_shader(vu_native_prelit_merge_vs vu_native.hlsl vu_native_prelit_vs vertex
+               DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

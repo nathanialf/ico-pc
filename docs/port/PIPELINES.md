@@ -2679,7 +2679,9 @@ view volume and the target. Its outputs are the no-planes pixel shaders' input (
 and `_dstatt` twins) in place of `vu_ps` and `vu_texa_ps`; the discard-free twins' and the fast
 build's bits are taken off the key (both read the planes). Everything else of the draw is the
 reference's: the planned passes, blend and tests, `DrawCB`, textures, the pass and the place in the
-list. It is drawn alone, not in the merge's run.
+list. Consecutive native draws of one state are joined in the draw merge's run through its
+merge build (`vu_native_prelit_merge_vs`: each draw's `VuCB` through the run's table, as the
+programs' merge builds read theirs).
 
 **The console's per-triangle rules are not reproduced**: they imitate what the console's
 rasteriser did with triangles crossing its window, which the GPU clips exactly.
