@@ -31,10 +31,13 @@
  *   - code 36's cut and kick: the batch is one draw under its own state (the
  *     reference draws the triangles the VU cuts first, under the fans' PRIM
  *     with ABE on, then the kicked ones); a cut triangle is drawn with its
- *     material's blend, in strip order.  Visible only where the material
- *     does not blend and a cut triangle's alpha is below 128: the
- *     reference blended those pixels by As (by 1/128 at the prelit colour's
- *     127, a level), the native draw writes them;
+ *     material's blend, in strip order.  That differs where the material
+ *     blends (the order of overlapping triangles) and where a cut
+ *     triangle's As is below 128 (the reference blends those pixels by As:
+ *     a cutout texture's fringe between AREF and 0x80, TEXA, by up to half),
+ *     so such a command keeps the reference (RD_NATIVE_NO_CUT: blending on,
+ *     or the draw's As range reaching below 0x80); the rest differ by a
+ *     level at most (the prelit colour's 127 against 128);
  *   - code 36's reject (all three corners past one clip plane): drawn and
  *     clipped by the GPU (past the guard band: off every target);
  *   - code 34's 16-bit wrap: not reproduced (the packet's box is inside the
@@ -76,10 +79,10 @@
  * interpolates both and makes the clip planes' new corners: the depth of
  * every pixel the reference draws is the reference's, so the native draw
  * orders against every other draw of the frame (effects, sprites, shadows,
- * the fog's depth read, a coplanar pass) as the reference does.  The
- * differences: a corner inside the region window without a GS position
- * (its Z saturated within about 8 units of the eye, or past GS Z 0) of a
- * triangle the reference draws exactly takes the homogeneous form here.
+ * the fog's depth read, a coplanar pass) as the reference does.  Where every triangle is exact (clip mode none,
+ * a proved region test) each corner takes its GS position itself
+ * (vu_native_common.hlsli vu_native_position), a saturated Z near the eye
+ * and a Z past 0 included, as the reference in every state.
  *
  * What it does not reproduce bit for bit besides: the colour and STQ inside a
  * triangle (the GPU's interpolation against the attribute planes: a few
@@ -229,6 +232,7 @@ enum {
     RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
     RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
     RD_NATIVE_NO_LATE,       /* its mesh (or the grids) refused late before: kept in the pre-pass */
+    RD_NATIVE_NO_CUT,        /* code 36 whose cut triangles the reference blends (review M6) */
     RD_NATIVE_NO_MAX,        /* past ICO_RD_NATIVE_DRAW_MAX */
     RD_NATIVE_NO_N
 };

@@ -15,13 +15,8 @@
 // triangle is the reference's exact one.  The position is
 // vu_corner_cut_position, the outputs the no-planes pixel shaders' input.
 #include "vu_skin.hlsl"
+#include "vu_native_common.hlsli"
 
-struct VuNativeOut {
-    float4 pos : SV_Position;
-    VK_LOC(0) noperspective float4 col : COLOR0;
-    VK_LOC(1) noperspective float3 stq : TEXCOORD0;
-    VK_LOC(2) noperspective float2 plane : TEXCOORD1;
-};
 
 VuNativeOut vu_native_skin_vs(uint vid : SV_VertexID)
 {
@@ -29,7 +24,7 @@ VuNativeOut vu_native_skin_vs(uint vid : SV_VertexID)
     const uint v = (vid >> 2) - 2u + (vid & 3u);
     VuVtx a = vu_skin_vertex(v, vu_rec.w & 3u);
     VuNativeOut o;
-    o.pos = vu_corner_cut_position(a, vu_vtx_position(a));
+    o.pos = vu_native_position(a);
     o.col = float4(a.rgba);
     o.stq = a.stq;
     o.plane = float2(1.0, 0.0); // no chain plane

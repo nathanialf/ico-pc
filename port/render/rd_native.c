@@ -269,7 +269,7 @@ const char *rd__native_refusal_name(int why)
 {
     static const char *const names[RD_NATIVE_NO_N] = {
         "region", "marks", "selftest", "held", "gather", "window", "skin",
-        "fused",  "probe", "pass",     "pipe", "late",   "max"};
+        "fused",  "probe", "pass",     "pipe", "late",   "cut",    "max"};
     return why >= 0 && why < RD_NATIVE_NO_N ? names[why] : "?";
 }
 

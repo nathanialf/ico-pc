@@ -8,8 +8,9 @@
 # --gate), over issue 179's Mali-G52 frames and the plain path's other
 # fixtures (lists/native_draw.txt) under the Arm fakes, the record by compute
 # dispatches, the volumes' stencil-only entry, at 21:9 (or the aspect a line
-# names after the fixture).  For each fixture, rd_replay_tool --pass-dump
-# --stats twice:
+# names after the fixture; one at 4:3 under the Original preset at 1x, where
+# no state is extended).  For each fixture, rd_replay_tool --pass-dump
+# --present 960x720 (PRESENT.png, a shown target) --stats twice:
 #   - both runs exit 0; the =1 run's line "native draw: on: N draws ..."
 #     shows the fixture's declared native_draws (the path ran);
 #   - every target within the gate: per image the pixels that differ, the
@@ -87,7 +88,7 @@ macro(native_run words dir)
   file(REMOVE_RECURSE "${dir}")
   file(MAKE_DIRECTORY "${dir}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${words} "${TOOL}" "${dump}" -
-                          --pass-dump "${dir}" --stats ${view}
+                          --pass-dump "${dir}" --present 960x720 --stats ${view}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
   string(REPLACE ";" "," all "${o}\n${e}")
 endmacro()

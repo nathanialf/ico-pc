@@ -15,3 +15,8 @@ fx-mali-loss-before native_draws>=1
 fx-drops-mali native_draws>=1
 fx-drops-maingate 48:9 native_draws>=1
 fx-cards-189 16:10 native_draws>=1
+# the PowerVR phone's 4:3 frame replayed at 4:3 under the Original preset at
+# 1x (no extended state: every exact corner at its GS position, a saturated
+# Z near the eye included), and its GS 848x448 frame at 2.189
+fx-drops-6818 4:3 native_draws>=1
+fx-drops-4657 2.189 native_draws>=1

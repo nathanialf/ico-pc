@@ -2750,9 +2750,11 @@ programs' merge builds read theirs).
 rasteriser did with triangles crossing its window, which the GPU clips exactly.
 - Code 36's cut and kick: the reference draws the triangles the VU cuts first, under the fans'
   PRIM (ABE on), then the kicked ones; the native draw draws the batch once, in strip order, under
-  its own state. Visible only where the material does not blend and a cut triangle's alpha is below
-  128: the reference blended those pixels by As (by 1/128 at the prelit colour's 127: a level), the
-  native draw writes them.
+  its own state. That differs where the material blends (the order of overlapping triangles) and
+  where a cut triangle's As is below 128 (the reference blends those pixels by As: a cutout
+  texture's fringe between AREF and 0x80, TEXA, by up to half of the difference), so a code 36
+  command whose blending is on or whose As range reaches below 0x80 keeps the reference (`cut`);
+  the rest differ by a level at most (As 127 against 128).
 - Code 36's reject (all three corners past one of its clip planes) and its guard band: drawn and
   clipped by the GPU.
 - Code 34's 16-bit wrap: not reproduced (the packet's box is inside the clip window).
@@ -2789,6 +2791,13 @@ A draw also keeps the reference in a self-test's replay, the pipelines' gatherin
 bisect's window, the skin check, a fused pair's kick, a probe, a pass whose pixel shader or
 destination read has no no-planes build, or one whose pipeline was not made; each is counted by
 why.
+
+**Positions.** Where every triangle of a command is exact (clip mode none, or a region-test
+command proved inside the window) the native draw outputs each corner's GS position itself
+(`vu_native_common.hlsli` `vu_native_position`, the native draw's `vu_rec.w` bit 2), as the
+reference does in every state: a saturated Z near the eye and a Z past 0 included, so the
+Original preset at 4:3 and 1x draws those corners exactly too (`rd_native_ab`'s 4:3 fixture).
+Elsewhere (code 36, a grid drawn unproved) it takes the corner-cut position below.
 
 **Depth.** A corner with a GS position takes the reference's bits. One without takes the
 homogeneous form the reference gives the same corner of a clipped triangle, and the GPU

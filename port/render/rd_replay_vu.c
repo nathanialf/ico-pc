@@ -1841,16 +1841,23 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                      ix->plain && recorded && !own ? count - ix->saved : count);
     if (nativeDrawn) {
         ix = &s_nativeArm.ix;
-        if (s_nativeArm.kind != RD_NATIVE_KIND_PRELIT) {
-            /* the lit and skinned forms' variant (vu_native_lit.hlsl,
-               vu_native_skin.hlsl) by the program's own entry: its
-               vu_rec.w, read by nothing else in a native draw (no record) */
-            const bool v1 = progVs == RD_VS_VU_LIT_SPEC || progVs == RD_VS_VU_SKIN_SPEC ||
-                            progVs == RD_VS_VU_GRID_LIT;
-            const bool v2 = progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ||
-                            progVs == RD_VS_VU_GRID_SPEC;
-            vcbAt.rec[3] = v1 ? 1u : v2 ? 2u : 0u;
-        }
+        /* vu_rec.w, read by nothing else in a native draw (no record):
+           the lit, skinned and grid forms' variant by the program's own
+           entry, and whether every triangle of the command is exact
+           (vu_native_common.hlsli VU_NATIVE_EXACT: clip mode none or a
+           proved region test, not code 36, not a grid taken unproved under
+           the camera rule) */
+        const bool v1 = progVs == RD_VS_VU_LIT_SPEC || progVs == RD_VS_VU_SKIN_SPEC ||
+                        progVs == RD_VS_VU_GRID_LIT;
+        const bool v2 = progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ||
+                        progVs == RD_VS_VU_GRID_SPEC;
+        const uint32_t clipMode = vcbAt.draw[2] & ICO_VU_CLIP_MASK;
+        const bool scissor =
+            clipMode == ICO_VU_CLIP_SCISSOR && (prog == RD_PROG_PRELIT || prog == RD_PROG_LIT);
+        const bool gridUnproved = s_nativeArm.kind == RD_NATIVE_KIND_GRID &&
+                                  (vcbAt.draw[2] & ICO_VU_CAMERA) != 0u &&
+                                  (vcbAt.draw[2] & ICO_VU_TWO_SIDED) != 0u;
+        vcbAt.rec[3] = (v1 ? 1u : v2 ? 2u : 0u) | (!scissor && !gridUnproved ? 4u : 0u);
     }
     /* the index compaction's list (rd_vu_compact.h): every pass through
      * the main shader, a merge build wherever its values are raised (the
@@ -4142,6 +4149,8 @@ static bool vuPlainCmd(const VuPre *e)
 }
 
 static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved);
+static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateBlock *st,
+                             const RdFrame *f, int *form, uint32_t *saved);
 
 static void vuPrepassRun(const RdFrame *f, int keep)
 {
@@ -4260,7 +4269,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 const int natWhy =
                     natEarly >= 0 ? natEarly
                     : e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0
-                        ? vuNativeVerdict(c, &e->src, NULL, NULL)
+                        ? vuNativeVerdictSt(c, &e->src, &st, f, NULL, NULL)
                         : -1;
                 if (e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0 &&
                     natWhy < 0) {
@@ -5185,6 +5194,38 @@ static const RdVuCmpCall *cmpCall(const VuPre *e, uint8_t pass, uint32_t first, 
    (rd_native.h rd__native_command over the command's batch range and its
    sheet's end, as doVuDraw draws it): -1 taken, else why not; *form and
    *saved its list's choice (either may be NULL) */
+/* the verdict under the command's state st (review M6): code 36 drawn once
+   draws the triangles the VU cuts under the material's own state, where the
+   reference draws them first under the fans' state (ABE on, blended by
+   As), so a code 36 command whose material blends (the order of its
+   overlapping triangles changes) or whose As can fall below 0x80 (a cutout
+   texture's fringe, TEXA: the reference blends those pixels, the native
+   draw writes them) keeps the reference ("cut") */
+static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateBlock *st,
+                             const RdFrame *f, int *form, uint32_t *saved)
+{
+    const int why = vuNativeVerdict(c, src, form, saved);
+    const RdVuPayload *p = &src->p;
+    if (why >= 0 || p->clip != RD_VU_CLIP_SCISSOR ||
+        (p->prog != RD_PROG_PRELIT && p->prog != RD_PROG_LIT)) {
+        return why;
+    }
+    if (st->ds.abe) {
+        return RD_NATIVE_NO_CUT;
+    }
+    RdAlphaRange as = {0, 255};
+    rd__alpha_range_of_draw(st,
+                            &(RdAlphaSrc){.kind = RD_ALPHA_SRC_VU,
+                                          .prog = p->prog,
+                                          .cmdType = c->type,
+                                          .f = f,
+                                          .c = c,
+                                          .mesh = src->m,
+                                          .vcb = &src->vcb},
+                            &as);
+    return as.lo < 0x80u ? RD_NATIVE_NO_CUT : why;
+}
+
 static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved)
 {
     const RdMeshRec *m = src->m;
@@ -5482,7 +5523,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        holds every draw back */
     const bool scissorOnce = nativeAsks && p.clip == RD_VU_CLIP_SCISSOR &&
                              rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
-                             vuNativeVerdict(c, src, NULL, NULL) < 0;
+                             vuNativeVerdictSt(c, src, &r->st, f, NULL, NULL) < 0;
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];
         const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
@@ -5490,7 +5531,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             const double t0 = rd__now_ms();
             int form = RD_NATIVE_FORM_OWN;
             uint32_t nSaved = 0;
-            s_nativeArm.why = vuNativeVerdict(c, src, &form, &nSaved);
+            s_nativeArm.why = vuNativeVerdictSt(c, src, &r->st, f, &form, &nSaved);
             /* its list: the shared one where it has one; the marks form's
                vertex shader on the mesh's own list */
             const bool sh = form == RD_NATIVE_FORM_SHARED && s_nativeArm.why < 0;
@@ -5547,7 +5588,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         s_nativeArm.saved = 0;
         s_nativeArm.lit = p.prog != RD_PROG_PRELIT;
         s_nativeArm.kind = vuNativeKind(p.prog);
-        nativeWhy = vuNativeVerdict(c, src, NULL, NULL);
+        nativeWhy = vuNativeVerdictSt(c, src, &r->st, f, NULL, NULL);
         rd__native_cpu(rd__now_ms() - t0);
     }
     IcoVuCB cut = vcb, kick = vcb;
