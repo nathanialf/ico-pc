@@ -2655,8 +2655,9 @@ within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_REN
 The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
 own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
-grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1` and where a device-table row
-sets `NATIVE_DRAW` (none in a release: off on every device until the owner rules), and unlike every
+grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1`, where a device-table row sets
+`NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan, the owner's ruling; off on every
+other device in a release), and by default in a release candidate's build, and unlike every
 other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
@@ -2897,8 +2898,14 @@ skinned, grid and marks forms without the Z ALWAYS and DATE states; the count is
 keys of M at most`).
 
 Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
-([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until
-the owner rules where it draws. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+([DEVICE_TABLE.md](DEVICE_TABLE.md)), which the row `mali` sets (Arm's Mali GPUs under Vulkan,
+the real GPU's: the tests' vendor fake does not reach it), and its start line says so (`native
+draw: on, held until its start-up check passes (on by the device table's row mali
+(NATIVE_DRAW)): ...`); every other device has it off in a release. A release candidate's build
+(`ICO_RC_TOOLS`) has it on by default on every device where neither the tests' word nor a row
+decides (`native draw: on: release candidate default (no test word, no device-table row on this
+GPU), held until its start-up check passes`), the same check, holds and loss rung in force; a
+release's build holds none of that default. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
 without it, nothing written to the settings. The attempt ledger's row `the native draw of the
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.

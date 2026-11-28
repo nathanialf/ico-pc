@@ -901,6 +901,12 @@ static void testCompTwoPass(void)
               k[i].tag);
         CHECK(c.value[RHI_DC_COMP_TWO_PASS] == (c.value[RHI_DC_PROFILE_CLASS] == RHI_DT_CLASS_MALI),
               "%s: the Mali profile class's", k[i].tag);
+        /* the native draw's device default (the owner's ruling): the same
+           row, the same identities */
+        CHECK(c.value[RHI_DC_NATIVE_DRAW] == k[i].want, "%s: NATIVE_DRAW %d, want %d", k[i].tag,
+              (int)c.value[RHI_DC_NATIVE_DRAW], k[i].want);
+        CHECK(!k[i].want || c.row[RHI_DC_NATIVE_DRAW] == row, "%s: NATIVE_DRAW set by the mali row",
+              k[i].tag);
     }
 
     static const struct {
@@ -931,6 +937,11 @@ static void testCompTwoPass(void)
         CHECK(!f[i].want || (c.row[RHI_DC_COMP_TWO_PASS] == row &&
                              c.faked[RHI_DC_COMP_TWO_PASS] == RHI_DT_FAKE_VENDOR),
               "%s: the row's value, faked", f[i].tag);
+        /* NATIVE_DRAW reads no vendor fake: the real GPU's (the host's Arm
+           fakes keep the native draw off, so their byte tests stand) */
+        CHECK(c.value[RHI_DC_NATIVE_DRAW] == (f[i].real == 0x13B5u ? 1 : 0),
+              "%s: NATIVE_DRAW %d, want the real GPU's", f[i].tag,
+              (int)c.value[RHI_DC_NATIVE_DRAW]);
     }
 }
 
