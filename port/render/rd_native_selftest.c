@@ -39,6 +39,14 @@
  *            four vertices sharing a row, the payload's stream with each
  *            strip's VIF qword, tag and colour and MSCNT) in a band above
  *            the cells, drawn through vu_native_grid_vs
+ *   cut      code 36, a 4x4 texture of alpha 0x20 (As 0x20), opaque (ABE
+ *            off): a sliver from GS X 2048 - 100 to 2048 + 1400, past the
+ *            clip window, beside a small triangle inside it, so the
+ *            reference blends the first by As (its cut draw, under the
+ *            fans' state) and writes the second; drawn opaque the first
+ *            would differ by about 120 levels, so the native draw must take
+ *            it in the exact cut form (rd_native.h RD_NATIVE_FORM_CUT: its
+ *            cut and kick draws, at least two of that form)
  *   general  code 34, textured, under a general matrix (a rotation of 0.3
  *            radians and every lane scaled by 1.37: w 2.74, no division or
  *            product exact), so the native vertex shader's float arithmetic
@@ -93,6 +101,7 @@ enum {
     NS_SKIN,
     NS_GRID,
     NS_GENERAL,
+    NS_CUT,
     NS_PROBE,
     NS_CASES
 };
@@ -117,14 +126,14 @@ static float cellX(int c)
     return 2048.0f + 36.0f * ((float)c - 2.5f);
 }
 
-static RdTex makeTexture(void)
+static RdTex makeTexture(uint8_t alpha)
 {
     uint8_t px[4 * 4 * 4];
     for (int i = 0; i < 16; i++) {
         px[i * 4 + 0] = (uint8_t)(60 + 45 * (i % 4));
         px[i * 4 + 1] = (uint8_t)(220 - 40 * (i / 4));
         px[i * 4 + 2] = (uint8_t)(90 + 10 * i);
-        px[i * 4 + 3] = 0x80;
+        px[i * 4 + 3] = alpha;
     }
     return rd_create_texture_src(4, 4, px, RD_TEXSRC_RGBA32, "rd native draw self-test");
 }
@@ -155,7 +164,16 @@ static RdMesh makeMesh(int c)
             hy = 50.0f;
             z = 1.0f;
         }
-        const float gx = cx + hx * kCorner[v][0], gy = cy + hy * kCorner[v][1];
+        float gx = cx + hx * kCorner[v][0], gy = cy + hy * kCorner[v][1];
+        if (c == NS_CUT) {
+            /* the sliver (0, 1, 2) across the clip window's right plane
+               (GS X 2048 + 1024 at this depth), the small triangle (3, 4,
+               5) inside it, both in a row of their own above the grid */
+            static const float kCut[NS_VERTS][2] = {{1948, 2003}, {3448, 2003}, {1948, 2008},
+                                                    {1924, 2003}, {1940, 2003}, {1924, 2008}};
+            gx = kCut[v][0];
+            gy = kCut[v][1];
+        }
         qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
         if (c == NS_LIT || c == NS_SKIN) {
             /* the normal: a different one a corner, w 1 (vu_lit_colour) */
@@ -302,11 +320,11 @@ static bool pushMeshAs(RdFrame *f, RdMesh mesh, int c, int code, uint32_t key)
     RdVuPayload p;
     RdVuBlock vu;
     memset(&p, 0, sizeof(p));
-    p.code = code != 0                       ? (uint8_t)code
-             : skin                          ? 20
-             : c == NS_REGION || c == NS_LIT ? 32
-             : c == NS_SCISSOR               ? 36
-                                             : 34;
+    p.code = code != 0                        ? (uint8_t)code
+             : skin                           ? 20
+             : c == NS_REGION || c == NS_LIT  ? 32
+             : c == NS_SCISSOR || c == NS_CUT ? 36
+                                              : 34;
     p.clip = p.code == 32 ? RD_VU_CLIP_REGION : p.code == 36 ? RD_VU_CLIP_SCISSOR : RD_VU_CLIP_NONE;
     p.prog = skin ? RD_PROG_SKIN : c == NS_LIT ? RD_PROG_LIT : RD_PROG_PRELIT;
     p.batchCount = 1;
@@ -433,7 +451,7 @@ static bool pushGrid(RdFrame *f, uint32_t key)
 
 /* the frame; skip: a case left out (-1: none) */
 static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
-                       const RdMesh *mix, RdTex tex, int skip)
+                       const RdMesh *mix, RdTex tex, RdTex texCut, int skip)
 {
     static const uint8_t kClear[4] = {0, 0, 0, 0x80};
     memset(f, 0, sizeof(*f));
@@ -460,6 +478,9 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
             break;
         case NS_ADD:
             ok = pushState(f, true, RD_BLEND_CS_AS_ADD_CD, tex);
+            break;
+        case NS_CUT:
+            ok = pushState(f, false, RD_BLEND_LERP_AS, texCut);
             break;
         case NS_GOURAUD:
         case NS_LATER:
@@ -573,7 +594,7 @@ void rd__native_selftest(RdTargetRec *t)
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     const size_t size = (size_t)t->tw * t->th * 4u;
     uint8_t *a = malloc(size), *b = malloc(size);
-    const RdTex tex = makeTexture();
+    const RdTex tex = makeTexture(0x80), texCut = makeTexture(0x20);
     /* the mixed cases' meshes: two cells below the scissor band */
     RdMesh mix[4];
     for (int i = 0; i < 4; i++) {
@@ -581,15 +602,16 @@ void rd__native_selftest(RdTargetRec *t)
             makeMixMesh(i < 2 ? 2048.0f - 40.0f : 2048.0f + 40.0f, 2048.0f + 60.0f, (i & 1) == 0);
         meshes = meshes && mix[i].id;
     }
-    bool built =
-        meshes && tex.id && a && b && buildFrame(&f, scene, t->w, t->h, mesh, mix, tex, -1);
+    bool built = meshes && tex.id && texCut.id && a && b &&
+                 buildFrame(&f, scene, t->w, t->h, mesh, mix, tex, texCut, -1);
     /* the sabotage's native frame leaves the opaque case out */
-    built = built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, mix, tex, NS_OPAQUE));
+    built =
+        built && (!missing || buildFrame(&g, scene, t->w, t->h, mesh, mix, tex, texCut, NS_OPAQUE));
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
     uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
-             natGrid = 0;
+             natGrid = 0, natCut = 0;
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -605,13 +627,14 @@ void rd__native_selftest(RdTargetRec *t)
         const uint64_t m0 = rd__native_marks_total(),
                        l0 = rd__native_kind_total(RD_NATIVE_KIND_LIT),
                        s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN),
-                       g0 = rd__native_kind_total(RD_NATIVE_KIND_GRID);
+                       g0 = rd__native_kind_total(RD_NATIVE_KIND_GRID), x0 = rd__native_cut_total();
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
         natDraws = rd__native_drawn_total() - d0;
         natMarks = rd__native_marks_total() - m0;
         natLit = rd__native_kind_total(RD_NATIVE_KIND_LIT) - l0;
         natSkin = rd__native_kind_total(RD_NATIVE_KIND_SKIN) - s0;
         natGrid = rd__native_kind_total(RD_NATIVE_KIND_GRID) - g0;
+        natCut = rd__native_cut_total() - x0;
         char keptWhy[160];
         if (rd__native_refused_since(refused0, keptWhy, sizeof(keptWhy)) == 0u) {
             snprintf(keptWhy, sizeof(keptWhy), "none refused");
@@ -630,6 +653,11 @@ void rd__native_selftest(RdTargetRec *t)
                      "a case not drawn natively: %llu native draws for its %u cases (kept on the "
                      "reference path: %s)",
                      (unsigned long long)natDraws, (unsigned)NS_CASES, keptWhy);
+        } else if (natCut < 2u && !missing) {
+            /* the cut case's two draws (its cut and kick draws) */
+            snprintf(why, sizeof(why),
+                     "the cut case not drawn in the exact cut form: %llu draws of that form",
+                     (unsigned long long)natCut);
         } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
             snprintf(why, sizeof(why), "its pictures could not be compared");
         } else if (order = orderDiffers(a, b, size), !gate.holdsShown) {
@@ -656,6 +684,9 @@ void rd__native_selftest(RdTargetRec *t)
     if (tex.id) {
         rd_destroy_texture(tex);
     }
+    if (texCut.id) {
+        rd_destroy_texture(texCut);
+    }
     free(a);
     free(b);
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
@@ -672,11 +703,12 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)order);
     if (pass) {
         rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
-                "lit, %llu skinned, %llu grid, the gate held: %s) on SCENE %ux%u at %ux%u texels "
-                "in %.1f ms",
+                "lit, %llu skinned, %llu grid, %llu in the exact cut form, the gate held: %s) on "
+                "SCENE %ux%u at %ux%u texels in %.1f ms",
                 (unsigned long long)natDraws, (unsigned long long)natMarks,
                 (unsigned long long)natLit, (unsigned long long)natSkin,
-                (unsigned long long)natGrid, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
+                (unsigned long long)natGrid, (unsigned long long)natCut, nums, t->w, t->h, t->tw,
+                t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

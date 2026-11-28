@@ -15,7 +15,9 @@
 // vu_native_lit_marks_vs is the marks form (vu_native.hlsl
 // vu_native_prelit_marks_vs): the mesh's own list, the triangle's marks
 // read, a hidden triangle culled, a later one's depth raised by the
-// reference's vu_later_bias of its three GS vertices.
+// reference's vu_later_bias of its three GS vertices, and the exact cut
+// form's code 36 cut and kick draws (vu_native_common.hlsli
+// vu_native_cut_corner).
 #include "vu_lit.hlsl"
 #include "vu_native_common.hlsli"
 
@@ -48,6 +50,8 @@ VuNativeOut vu_native_lit_marks_vs(uint vid : SV_VertexID)
     o.col = float4(me.rgba);
     o.stq = me.stq;
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
+    // code 36's cut or kick draw in the exact cut form (vu_native_common.hlsli)
+    const uint fate = vu_native_cut_corner(me, kick, vid & 3u, mode, pos, o.plane);
     const uint marks = vu_kick_marks(kick);
     if ((marks & VU_MARK_LATER) != 0u) {
         VuVtx a = vu_lit_vertex(kick - 2u, mode, variant);
@@ -61,7 +65,7 @@ VuNativeOut vu_native_lit_marks_vs(uint vid : SV_VertexID)
         }
     }
     // each lane chosen apart (vu_common.hlsli vu_plane_out)
-    const bool hidden = vu_content_hidden(marks);
+    const bool hidden = vu_content_hidden(marks) || fate == 0u;
     o.pos.x = hidden ? VU_CULLED.x : pos.x;
     o.pos.y = hidden ? VU_CULLED.y : pos.y;
     o.pos.z = hidden ? VU_CULLED.z : pos.z;

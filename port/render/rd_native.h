@@ -30,18 +30,24 @@
  * The console's per-triangle rules are what it does not reproduce, because
  * they imitate what the console's rasteriser did with triangles crossing its
  * window, which a GPU clips exactly:
- *   - code 36's cut and kick: the batch is one draw under its own state (the
- *     reference draws the triangles the VU cuts first, under the fans' PRIM
- *     with ABE on, then the kicked ones); a cut triangle is drawn with its
- *     material's blend, in strip order.  That differs where the material
- *     blends (the order of overlapping triangles) and where a cut
- *     triangle's As is below 128 (the reference blends those pixels by As:
- *     a cutout texture's fringe between AREF and 0x80, TEXA, by up to half),
- *     so such a command keeps the reference where that
- *     difference can exceed the gate (rd__native_cut_verdict below); the rest differ by a
- *     level at most (the prelit colour's 127 against 128);
- *   - code 36's reject (all three corners past one clip plane): drawn and
- *     clipped by the GPU (past the guard band: off every target);
+ *   - code 36's cut and kick: the reference draws a batch's triangles the
+ *     VU cuts first, under the fans' PRIM with ABE on, then the kicked
+ *     ones.  The native draw takes one of three forms per command and
+ *     picture (rd_replay_vu.c vuNativeVerdictSt): every vertex proved
+ *     inside the clip window (rd__native_scissor_proof: no triangle is cut,
+ *     so the command is drawn once at its GS positions, exactly); else
+ *     the batch once in strip order under its own state where the cut
+ *     triangles' difference stays within the gate (rd__native_cut_verdict
+ *     below: the prelit colour's 127 against 128, a level or two); else
+ *     the exact cut form (RD_NATIVE_FORM_CUT): the reference's two draws a
+ *     batch, cut then kick, each through the marks form, whose corners
+ *     read their triangle's three clip flags and draw only the triangles
+ *     the reference's draw of that pass draws (the kick under the fused
+ *     pair's state where the reference fuses it, its pixels unblended), so
+ *     the same triangles in the same order under the same states;
+ *   - code 36's reject (all three corners past one clip plane): culled in
+ *     the exact cut form; drawn and clipped by the GPU in the other two
+ *     (past the guard band: off every target);
  *   - code 34's 16-bit wrap: not reproduced (the packet's box is inside the
  *     clip window, so no vertex wraps).
  * The decisions that change what is seen stay, per command on the CPU
@@ -71,8 +77,8 @@
  *     (rd_replay_vu.c vuPrepassRun; not one whose velocity the record
  *     gives).
  * A draw also keeps the reference in a self-test's replay, the pipelines'
- * gathering, the loss bisect's window, the skin check, a fused pair's kick,
- * a probe, a pass whose pixel shader or destination read has no no-planes
+ * gathering, the loss bisect's window, the skin check, a fused pair's kick
+ * outside the exact cut form, a probe, a pass whose pixel shader or destination read has no no-planes
  * build, or one whose pipeline was not made; each counted by why.
  *
  * Depth.  A corner with a GS position takes the reference's bits; one
@@ -230,7 +236,7 @@ enum {
     RD_NATIVE_NO_GATHER,     /* the pipelines' gathering */
     RD_NATIVE_NO_WINDOW,     /* the loss bisect's window */
     RD_NATIVE_NO_SKIN,       /* the skin check's draws */
-    RD_NATIVE_NO_FUSED,      /* a fused scissor pair's kick (its unblended mark) */
+    RD_NATIVE_NO_FUSED,      /* a fused scissor pair's kick outside the exact cut form */
     RD_NATIVE_NO_PROBE,      /* a probe draw (the tests' probe output) */
     RD_NATIVE_NO_PASS,       /* a pass's pixel shader or destination read has no no-planes build */
     RD_NATIVE_NO_PIPE,       /* a pipeline of the native vertex shader not made */
@@ -253,7 +259,56 @@ const char *rd__native_refusal_name(int why);
  * vu_native_prelit_marks_vs, every value one corner of one triangle, which
  * reads the triangle's marks (hidden: culled; later: the reference's depth
  * bias of its three GS vertices, vu_later_bias) */
-enum { RD_NATIVE_FORM_OWN = 0, RD_NATIVE_FORM_SHARED, RD_NATIVE_FORM_MARKS };
+enum { RD_NATIVE_FORM_OWN = 0, RD_NATIVE_FORM_SHARED, RD_NATIVE_FORM_MARKS, RD_NATIVE_FORM_CUT };
+
+/* Code 36's forms (rd_replay_vu.c vuNativeVerdictSt), beside the list's:
+ *   - RD_NATIVE_FORM_UNCUT (a bit on the form): every vertex of the
+ *     command's mesh proved inside the clip window (rd__native_scissor_proof),
+ *     so no triangle has a clip flag and the reference kicks every one at
+ *     its GS position: the command is drawn once, every corner at its GS
+ *     position (vu_native_common.hlsli VU_NATIVE_EXACT), whatever its
+ *     material and As;
+ *   - RD_NATIVE_FORM_CUT, the exact cut form: where neither that nor the
+ *     cut rule (rd__native_cut_verdict) holds, the reference's own two draws
+ *     a batch (the cut draw under the fans' state, then the kick draw under
+ *     the state rd_replay_vu.c vuFuseVerdict gives it), each drawn natively
+ *     through the marks form on the mesh's own list: each corner evaluates
+ *     its two neighbours' clip flags (rd__native_cut_others, VU memory
+ *     20..23 times (pos, pos.w)) and gives its triangle the reference's
+ *     verdict (rd__native_cut_fate), so a triangle is drawn by the draw that
+ *     draws it in the reference, at the reference's positions (a kicked one
+ *     at its GS position, a cut one at its corner-cut position), and a
+ *     fused kick's pixels unblended (the plane distance -1, as
+ *     vu_fused_out); taken where the draws' pipelines are in the start-up
+ *     set (no DATE, a Z test other than ALWAYS) and no destination read
+ *     goes through storage.  It costs three invocations a triangle in each
+ *     of the two draws (six a triangle), each with two more clip products;
+ *     its index list is the reference's (the mesh's own), its pipelines the
+ *     reference's states with the marks form's vertex shader: no key is
+ *     added. */
+#define RD_NATIVE_FORM_MASK 3u
+#define RD_NATIVE_FORM_UNCUT 16u
+
+/* Whether no vertex inside box b (its pos.w range too, and 1) has a clip
+   flag under code 36's clip matrix c (VU memory 20..23: vu_common.hlsli
+   vu_clipw of c[0] x + c[1] y + c[2] z + c[3] w): w above 0 and |x|, |y|,
+   |z| at most w at every corner of the box, each clear of the shader's float
+   tolerance (RD_VIS_TOL of the sum of the absolute products, as the other
+   proofs).  The clip position is linear in the position, so the corners
+   bound every vertex.  False when anything is not finite or the box is
+   empty or inverted. */
+bool rd__native_scissor_proof(const float (*c)[4], const struct RdVisBox *b);
+
+/* The exact cut form's triangle (kick - 2, kick - 1, kick), seen from its
+   corner (0..2): the two other vertices (vu_native_common.hlsli
+   vu_native_cut_fate's), and its fate in a draw of flags drawFlags (vu_draw.z:
+   ICO_VU_CUT_ONLY, ICO_VU_KICK_ONLY) from its three clip flags: the
+   reference's (vu_common.hlsli vu_triangle_out_pos, VU_CLIP_SCISSOR: cut
+   where any corner has a flag, rejected where all three share one) */
+enum { RD_NATIVE_CUT_NONE = 0, RD_NATIVE_CUT_KICKED, RD_NATIVE_CUT_CUT };
+
+void rd__native_cut_others(uint32_t kick, uint32_t corner, uint32_t out[2]);
+int rd__native_cut_fate(uint32_t f0, uint32_t f1, uint32_t f2, uint32_t drawFlags);
 
 /* A command's verdict before its draws (rd_replay_vu.c doVuDraw): -1 when
  * the native draw takes it, else why not (RD_NATIVE_NO_REGION, _MARKS).  mem: the command's VU
@@ -301,16 +356,20 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
 int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
                             uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv);
 
-/* Code 36's cut triangles (review M6, narrowed).  The reference draws a
- * code 36 batch's cut triangles first under the fans' state (PRIM 0x5D,
- * ABE on) and then its kicked ones; the native draw draws the batch once,
- * in strip order, under the material's own state.
+/* Code 36's cut triangles (review M6, narrowed): whether the batch drawn
+ * once holds the gate.  The reference draws a code 36 batch's cut triangles
+ * first under the fans' state (PRIM 0x5D, ABE on) and then its kicked ones;
+ * drawn once, the batch is in strip order, under the material's own state.
+ * Where this refuses, the command takes the exact cut form
+ * (RD_NATIVE_FORM_CUT) where it can, else keeps the reference.
  *   - A blending material (abe): the blend is the material's in both; only
  *     the order of the command's overlapping triangles changes, which shows
- *     unless the blend is order-free: Cs*As + Cd, Cs*FIX + Cd, Cd - Cs*As,
- *     Cd - Cs*FIX (sums and differences, clamped at 0 and 255 at every
- *     step: min(min(d + a, 255) + b, 255) = min(d + a + b, 255)) are; the
- *     lerps are not (RD_NATIVE_NO_CUT, "cut-blend").
+ *     unless the blend is order-free and nothing else depends on the order:
+ *     Cs*As + Cd, Cs*FIX + Cd, Cd - Cs*As, Cd - Cs*FIX (sums and differences,
+ *     clamped at 0 and 255 at every step: min(min(d + a, 255) + b, 255) =
+ *     min(d + a + b, 255)) are, with Z write off (zwrite: with it on, which
+ *     of two overlapping triangles passes the Z test depends on which came
+ *     first); the lerps are not (RD_NATIVE_NO_CUT, "cut-blend").
  *   - A non-blending material: the reference blends its cut triangles by
  *     the ALPHA register's formula, the native draw writes Cs.  For the lerp
  *     (Cs - Cd) As >> 7 + Cd the difference at As is
@@ -331,7 +390,8 @@ int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const flo
  * else the refusal. */
 uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi);
 int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,
-                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail);
+                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail,
+                           bool zwrite);
 
 /* the no-planes build of a VU draw's pixel shader id (RD_FS_VU and
  * RD_FS_VU_TEXA to their twins, the twins to themselves), RD_NATIVE_FS_NONE
@@ -366,6 +426,14 @@ void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t in
 /* a draw drawn (or under =count counted) in the marks form, its triangles
    and vertex invocations (its values: every one a corner of its own) */
 void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations);
+/* the exact cut form's (RD_NATIVE_FORM_CUT): a command drawn (or counted)
+   in it, a command drawn once because it was proved uncut
+   (RD_NATIVE_FORM_UNCUT); one of its draws drawn or counted (cut: the cut
+   draw, else the kick draw), its triangles and vertex invocations; the
+   form's draws since the start (the start-up check's) */
+void rd__native_cut_command(bool uncut);
+void rd__native_cut_draw(bool cut, uint32_t tris, uint32_t invocations);
+uint64_t rd__native_cut_total(void);
 
 /* the geometry kinds: prelit (normal_c), lit (normal_l), skinned (cluster),
    grid (the payload meshes) */
@@ -431,7 +499,11 @@ void rd__native_dispatch(uint32_t points);
  *   meshes' own streams: T triangles submitted, V index values, I vertex
  *   invocations at most, 36 varying bytes a vertex (148 on the reference) |
  *   J code 36 commands drawn once (the reference's cut and kick draws of
- *   every batch) | F draws in the marks form (FT triangles, FI vertex
+ *   every batch) | X code 36 commands in the exact cut form (XC cut draws
+ *   and XK kick draws, XT triangles, XI vertex invocations, each corner
+ *   reading its two neighbours' clip flags), XU proved uncut (every vertex
+ *   inside the clip window: drawn once at its GS positions) | F draws in
+ *   the marks form (FT triangles, FI vertex
  *   invocations, each reading its hide and later marks:
  *   vu_native_prelit_marks_vs FW SPIR-V words) | by kind (draws,
  *   triangles, vertex invocations): prelit D T I, lit D T I, skinned D T I,
@@ -457,7 +529,8 @@ void rd__native_dispatch(uint32_t points);
  *   native draw: counted: D draws of mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I
  *   vertex invocations at most, 148 varying bytes a vertex | J code 36
- *   batches the native path draws once | F draws in the marks form (...) |
+ *   batches the native path draws once | X code 36 commands in the exact
+ *   cut form (...) | F draws in the marks form (...) |
  *   the pre-pass E entries, PV
  *   vertices, PB record bytes, PD dispatches of PP points a replay | K draws
  *   the native path keeps

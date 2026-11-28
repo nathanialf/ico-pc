@@ -36,6 +36,9 @@ static struct {
     uint64_t leftVtx[RD_NATIVE_LEFT_KINDS][RD_NATIVE_LEFT_WHYS];
     uint64_t lists, listBytes;
     uint64_t marksDraws, marksTris, marksInv; /* the marks form's (RD_NATIVE_FORM_MARKS) */
+    /* the exact cut form's (RD_NATIVE_FORM_CUT): its commands, cut and kick
+       draws, their triangles and invocations; the commands proved uncut */
+    uint64_t cutCmds, cutDraws, cutKicks, cutTris, cutInv, uncutCmds, cutTotal;
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
     uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
     uint64_t kindSeen[RD_NATIVE_KIND_N];
@@ -198,6 +201,8 @@ void rd__native_counts_reset(void)
     s_nd.draws = s_nd.tris = s_nd.values = s_nd.invocations = s_nd.joined = 0;
     s_nd.uniformBytes = 0;
     s_nd.marksDraws = s_nd.marksTris = s_nd.marksInv = s_nd.litMarksInv = 0;
+    s_nd.cutCmds = s_nd.cutDraws = s_nd.cutKicks = s_nd.cutTris = s_nd.cutInv = 0;
+    s_nd.uncutCmds = 0;
     memset(s_nd.kindDraws, 0, sizeof(s_nd.kindDraws));
     memset(s_nd.kindTris, 0, sizeof(s_nd.kindTris));
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
@@ -487,6 +492,82 @@ bool rd__native_skin_proof(const float (*mem)[4], const float (*bones)[4], uint3
     return regionSigns((const double (*)[4])h, n, tol, mem[0], mem[1]);
 }
 
+/* code 36's clip window (vu_common.hlsli vu_clipw: a flag where x, y or z
+ * passes |w|): no flag at any vertex of the box, its pos.w range and 1
+ * (as rd_vis.c rd__vis_gs_proof) */
+bool rd__native_scissor_proof(const float (*c)[4], const RdVisBox *b)
+{
+    if (c == NULL || b == NULL || b->n == 0) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (!finite4(c[i])) {
+            return false;
+        }
+    }
+    for (int k = 0; k < 4; k++) {
+        if (!isfinite(b->lo[k]) || !isfinite(b->hi[k]) || b->lo[k] > b->hi[k]) {
+            return false;
+        }
+    }
+    const double ws[2] = {b->lo[3] < 1.0f ? (double)b->lo[3] : 1.0,
+                          b->hi[3] > 1.0f ? (double)b->hi[3] : 1.0};
+    const double ax = absMax(b->lo[0], b->hi[0]), ay = absMax(b->lo[1], b->hi[1]);
+    const double az = absMax(b->lo[2], b->hi[2]);
+    const double aw = fabs(ws[0]) > fabs(ws[1]) ? fabs(ws[0]) : fabs(ws[1]);
+    /* each lane's tolerance: the shader's float product (vu_mat: four
+       products and three sums, each rounded) against the exact one */
+    double tol[4];
+    for (int k = 0; k < 4; k++) {
+        tol[k] = RD_VIS_TOL * (fabs((double)c[0][k]) * ax + fabs((double)c[1][k]) * ay +
+                               fabs((double)c[2][k]) * az + fabs((double)c[3][k]) * aw);
+    }
+    /* linear in (x, y, z, w): the sixteen corners' minima of w, w - x,
+       w + x and the same for y and z bound every vertex's */
+    for (int k = 0; k < 16; k++) {
+        const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
+        const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
+        const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
+        const double w = ws[k >> 3];
+        double g[4];
+        for (int l = 0; l < 4; l++) {
+            g[l] = (double)c[0][l] * x + (double)c[1][l] * y + (double)c[2][l] * z +
+                   (double)c[3][l] * w;
+            if (!isfinite(g[l])) {
+                return false;
+            }
+        }
+        /* w > 0 in float too (twice its tolerance), so |w| is w */
+        if (!(g[3] > 2.0 * tol[3])) {
+            return false;
+        }
+        for (int l = 0; l < 3; l++) {
+            const double need = tol[3] + tol[l];
+            if (!(g[3] - g[l] > need) || !(g[3] + g[l] > need)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void rd__native_cut_others(uint32_t kick, uint32_t corner, uint32_t out[2])
+{
+    /* vu_native_common.hlsli vu_native_cut_fate: the same arithmetic */
+    out[0] = kick - 2u + (corner == 0u ? 1u : 0u);
+    out[1] = kick - (corner == 2u ? 1u : 0u);
+}
+
+int rd__native_cut_fate(uint32_t f0, uint32_t f1, uint32_t f2, uint32_t drawFlags)
+{
+    const uint32_t fOr = f0 | f1 | f2, fAnd = f0 & f1 & f2;
+    if (fOr == 0u) {
+        return (drawFlags & ICO_VU_CUT_ONLY) != 0u ? RD_NATIVE_CUT_NONE : RD_NATIVE_CUT_KICKED;
+    }
+    return (drawFlags & ICO_VU_KICK_ONLY) != 0u || fAnd != 0u ? RD_NATIVE_CUT_NONE
+                                                              : RD_NATIVE_CUT_CUT;
+}
+
 /* ------------------------------------------------------ a command's verdict */
 
 /* code 32's proof (code 34 needs none): the culler's kept box of the stream
@@ -556,12 +637,15 @@ uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi)
 }
 
 int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,
-                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail)
+                           uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail,
+                           bool zwrite)
 {
     if (abe) {
         const bool orderFree = blend == RD_BLEND_CS_AS_ADD_CD || blend == RD_BLEND_CS_FIX_ADD_CD ||
                                blend == RD_BLEND_CD_SUB_CS_AS || blend == RD_BLEND_CD_SUB_CS_FIX;
-        return orderFree ? -1 : RD_NATIVE_NO_CUT;
+        /* with Z write on, which of two overlapping triangles passes the Z
+           test depends on their order */
+        return orderFree && !zwrite ? -1 : RD_NATIVE_NO_CUT;
     }
     if (blend != RD_BLEND_LERP_AS && blend != RD_BLEND_LERP_AS_ALT) {
         return RD_NATIVE_NO_CUT_FORMULA;
@@ -633,7 +717,7 @@ static void replaySeen(void)
         static double s_lastSaid;
         const double now = rd__now_ms();
         if (now - s_lastSaid >= 10000.0) {
-            static char text[4096];
+            static char text[8192];
             s_lastSaid = now;
             if (rd_native_draw_stats_text(text, sizeof(text)) > 0) {
                 rd__log("%s", text);
@@ -707,6 +791,32 @@ void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations)
     s_nd.marksDraws++;
     s_nd.marksTris += tris;
     s_nd.marksInv += invocations;
+}
+
+void rd__native_cut_command(bool uncut)
+{
+    if (uncut) {
+        s_nd.uncutCmds++;
+    } else {
+        s_nd.cutCmds++;
+    }
+}
+
+void rd__native_cut_draw(bool cut, uint32_t tris, uint32_t invocations)
+{
+    if (cut) {
+        s_nd.cutDraws++;
+    } else {
+        s_nd.cutKicks++;
+    }
+    s_nd.cutTris += tris;
+    s_nd.cutInv += invocations;
+    s_nd.cutTotal++;
+}
+
+uint64_t rd__native_cut_total(void)
+{
+    return s_nd.cutTotal;
 }
 
 void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations)
@@ -916,6 +1026,16 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "reading its hide and later marks: vu_native_prelit_marks_vs %u SPIR-V words)",
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
+    /* the exact cut form (RD_NATIVE_FORM_CUT) and the uncut commands */
+    char cut[320];
+    (void)snprintf(cut, sizeof(cut),
+                   "%llu code 36 commands in the exact cut form (%llu cut draws and %llu kick "
+                   "draws, %llu triangles, %llu vertex invocations, each corner reading its two "
+                   "neighbours' clip flags), %llu proved uncut (every vertex inside the clip "
+                   "window: drawn once at its GS positions)",
+                   (unsigned long long)s_nd.cutCmds, (unsigned long long)s_nd.cutDraws,
+                   (unsigned long long)s_nd.cutKicks, (unsigned long long)s_nd.cutTris,
+                   (unsigned long long)s_nd.cutInv, (unsigned long long)s_nd.uncutCmds);
     char kinds[768];
     const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
                    *ks = s_nd.kindSeen;
@@ -957,12 +1077,12 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                      "native draw: counted: %llu draws of mesh commands over %u replays "
                      "through the reference path: %llu triangles submitted, %llu index values, "
                      "%llu vertex invocations at most, 148 varying bytes a vertex | %llu code 36 "
-                     "batches the native path draws once | %s | %s | %s | %llu draws the native "
-                     "path keeps (%s) | %s",
+                     "batches the native path draws once | %s | %s | %s | %s | %llu draws the "
+                     "native path keeps (%s) | %s",
                      (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
                      (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-                     (unsigned long long)s_nd.joined, marks, kinds, pre, (unsigned long long)kept,
-                     kept ? why : "none", cov);
+                     (unsigned long long)s_nd.joined, cut, marks, kinds, pre,
+                     (unsigned long long)kept, kept ? why : "none", cov);
     } else {
         w = snprintf(
             out, cap,
@@ -970,7 +1090,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "meshes' own streams: %llu triangles submitted, %llu index values, %llu vertex "
             "invocations at most, 36 varying bytes a vertex (148 on the reference) | %llu code "
             "36 commands drawn once (the reference's cut and kick draws of every batch) | %s | "
-            "%s | %s, "
+            "%s | %s | %s, "
             "%llu commands and %llu vertices left out for the native draw | 0 stream or index "
             "bytes uploaded a picture (%llu bytes of VuCB), %llu shared lists made for it (%llu "
             "bytes once) | vu_native_prelit_vs %u SPIR-V words (vu_main_vs %u, vu_merge_main_vs "
@@ -979,7 +1099,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "ms a replay (first uses make them) | %s",
             (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
             (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
-            (unsigned long long)s_nd.joined, marks, kinds, pre,
+            (unsigned long long)s_nd.joined, cut, marks, kinds, pre,
             (unsigned long long)(s_nd.leftCmds / r), (unsigned long long)(s_nd.leftVerts / r),
             (unsigned long long)(s_nd.uniformBytes / r), (unsigned long long)s_nd.lists,
             (unsigned long long)s_nd.listBytes, words("vu_native_prelit_vs"), words("vu_main_vs"),

@@ -77,6 +77,9 @@ set(litWordsRe "native draw: on: [^\n]*\\| the lit kind: [0-9]+ vertex invocatio
 set(covRe "native draw: [a-z]+: [^\n]*\\| (the pre-pass left a replay:[^|\n]*) \\| (kept on the reference path:[^|\n]*)")
 set(seenRe "native draw: [a-z]+: [^\n]*\\| commands seen by kind: prelit ([0-9]+), lit ([0-9]+), skinned ([0-9]+), grid ([0-9]+)")
 set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-9]+) triangles, ([0-9]+) vertex invocations, each reading its hide and later marks: vu_native_prelit_marks_vs ([0-9]+) SPIR-V words\\)")
+# the exact cut form's part (code 36: the reference's cut and kick draws of
+# every batch drawn natively, and the commands proved uncut)
+set(cutRe "native draw: on: [^\n]*\\| ([0-9]+ code 36 commands in the exact cut form \\([^)]*\\), [0-9]+ proved uncut)")
 set(failures 0)
 foreach(k RANGE 3)
   set(seenTotal${k} 0)
@@ -194,6 +197,10 @@ foreach(name IN LISTS names)
   set(bMarksTris "${CMAKE_MATCH_2}")
   set(bMarksInv "${CMAKE_MATCH_3}")
   set(wMarks "${CMAKE_MATCH_4}")
+  set(bCut "no exact cut form part")
+  if(allB MATCHES "${cutRe}")
+    set(bCut "${CMAKE_MATCH_1}")
+  endif()
   # by kind (prelit, lit, skinned, grid): the native run's draws and the
   # reference run's counted ones, the commands each kind has in the frame,
   # the lit shaders' words
@@ -314,7 +321,7 @@ foreach(name IN LISTS names)
                  "words x invocations), ${aBytes} varying bytes a vertex, the pre-pass ${aPre} | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
                  "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
                  "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
-                 "drawn once, by kind ${bKinds}, ${bMarks} draws in the marks form (${bMarksTris} triangles, "
+                 "drawn once, ${bCut}, by kind ${bKinds}, ${bMarks} draws in the marks form (${bMarksTris} triangles, "
                  "${bMarksInv} invocations, vu_native_prelit_marks_vs ${wMarks} SPIR-V words) "
                  "(${wBInv} SPIR-V words x invocations), the pre-pass ${bPre}, left out "
                  "of it ${bLeft}, ${bUniform} bytes of VuCB "

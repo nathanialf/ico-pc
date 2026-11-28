@@ -1560,9 +1560,12 @@ static bool vuPlainHeld(void)
    mesh's shared list or its list), the invocations the shared list's
    values save, whether the draw is a code 36 batch drawn once (joined), the
    mesh's name for the bisect's line, its vertex shader (RD_VS_VU_NATIVE, or
-   _MARKS for the marks form: rd_native.h RD_NATIVE_FORM_MARKS) */
+   _MARKS for the marks form: rd_native.h RD_NATIVE_FORM_MARKS); cut: a draw
+   of the exact cut form (RD_NATIVE_FORM_CUT: code 36's cut or kick draw,
+   the fused pair's kick taken too); uncut: a code 36 command proved uncut
+   (RD_NATIVE_FORM_UNCUT: every corner at its GS position) */
 static struct {
-    bool on, joined, lit;
+    bool on, joined, lit, cut, uncut;
     /* left: the command was left out of the pre-pass (a refusal now is
        late); mesh: its mesh record (the late bit), NULL for a grid */
     bool left;
@@ -1662,9 +1665,12 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
         why = vuNativeHeld();
     }
     if (why < 0) {
-        why = (drawFlags & ICO_VU_FUSED) != 0u   ? RD_NATIVE_NO_FUSED
-              : (drawFlags & ICO_VU_PROBE) != 0u ? RD_NATIVE_NO_PROBE
-                                                 : -1;
+        /* a fused pair's kick only in the exact cut form, whose vertex
+           shader marks its kicked triangles' pixels unblended (the plane
+           distance -1: vu_native_common.hlsli vu_native_cut_fate's caller) */
+        why = (drawFlags & ICO_VU_FUSED) != 0u && !s_nativeArm.cut ? RD_NATIVE_NO_FUSED
+              : (drawFlags & ICO_VU_PROBE) != 0u                   ? RD_NATIVE_NO_PROBE
+                                                                   : -1;
     }
     RdPipeKeyInt nk[8];
     RhiPipeline npp[8];
@@ -1700,6 +1706,9 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
             s_nativeArm.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
             rd__native_marks(s_nativeArm.kind == RD_NATIVE_KIND_LIT, tris, count);
         }
+        if (s_nativeArm.cut) {
+            rd__native_cut_draw((drawFlags & ICO_VU_CUT_ONLY) != 0u, tris, count);
+        }
         rd__native_kind(s_nativeArm.kind, tris, refInv);
         rd__native_cpu(rd__now_ms() - t0 - pipeMs);
         return false;
@@ -1732,6 +1741,9 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
     rd__native_drawn(s_nativeArm.joined, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
     if (s_nativeArm.vs == RD_VS_VU_NATIVE_MARKS || s_nativeArm.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
         rd__native_marks(s_nativeArm.kind == RD_NATIVE_KIND_LIT, tris, inv);
+    }
+    if (s_nativeArm.cut) {
+        rd__native_cut_draw((drawFlags & ICO_VU_CUT_ONLY) != 0u, tris, inv);
     }
     rd__native_kind(s_nativeArm.kind, tris, inv);
     rd__native_cpu(rd__now_ms() - t0 - pipeMs);
@@ -1852,8 +1864,9 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         const bool v2 = progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ||
                         progVs == RD_VS_VU_GRID_SPEC;
         const uint32_t clipMode = vcbAt.draw[2] & ICO_VU_CLIP_MASK;
-        const bool scissor =
-            clipMode == ICO_VU_CLIP_SCISSOR && (prog == RD_PROG_PRELIT || prog == RD_PROG_LIT);
+        /* (code 36 proved uncut: every triangle kicked, so exact) */
+        const bool scissor = clipMode == ICO_VU_CLIP_SCISSOR &&
+                             (prog == RD_PROG_PRELIT || prog == RD_PROG_LIT) && !s_nativeArm.uncut;
         const bool gridUnproved = s_nativeArm.kind == RD_NATIVE_KIND_GRID &&
                                   (vcbAt.draw[2] & ICO_VU_CAMERA) != 0u &&
                                   (vcbAt.draw[2] & ICO_VU_TWO_SIDED) != 0u;
@@ -5211,13 +5224,20 @@ static const RdVuCmpCall *cmpCall(const VuPre *e, uint8_t pass, uint32_t first, 
    (rd_native.h rd__native_command over the command's batch range and its
    sheet's end, as doVuDraw draws it): -1 taken, else why not; *form and
    *saved its list's choice (either may be NULL) */
-/* the verdict under the command's state st (review M6): code 36 drawn once
-   draws the triangles the VU cuts under the material's own state, where the
-   reference draws them first under the fans' state (ABE on, blended by
-   As), so a code 36 command whose material blends (the order of its
-   overlapping triangles changes) or whose As can fall below 0x80 (a cutout
-   texture's fringe, TEXA: the reference blends those pixels, the native
-   draw writes them) keeps the reference ("cut") */
+/* the verdict under the command's state st (review M6) for code 36, whose
+   reference draws a batch's cut triangles first under the fans' state (ABE
+   on, blended by As), then its kicked ones (rd_native.h RD_NATIVE_FORM_*):
+   - every vertex of the mesh inside the clip window under the command's
+     clip matrix (rd__native_scissor_proof): no triangle is cut, the command
+     drawn once at its GS positions (RD_NATIVE_FORM_UNCUT on the form);
+   - else drawn once where its cut triangles drawn under the material's own
+     state hold the gate (rd__native_cut_verdict);
+   - else the exact cut form (RD_NATIVE_FORM_CUT: the reference's two draws a
+     batch, each native) where its draws' pipelines are in the start-up set
+     (the marks form's keys: no DATE, no Z test ALWAYS) and no destination
+     read goes through storage (the native draw has no build of it);
+   - else the cut rule's refusal (cut-blend, cut-vertex-alpha,
+     cut-texel-alpha, cut-formula). */
 static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateBlock *st,
                              const RdFrame *f, int *form, uint32_t *saved)
 {
@@ -5226,6 +5246,14 @@ static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateB
     if (why >= 0 || p->clip != RD_VU_CLIP_SCISSOR ||
         (p->prog != RD_PROG_PRELIT && p->prog != RD_PROG_LIT)) {
         return why;
+    }
+    RdVisBox box;
+    if (src->m != NULL && rd__vis_mesh_box(c->u[0], src->m, &box) &&
+        rd__native_scissor_proof((const float (*)[4]) & src->vcb.mem[20], &box)) {
+        if (form) {
+            *form |= (int)RD_NATIVE_FORM_UNCUT;
+        }
+        return -1;
     }
     RdAlphaRange as = {0, 255}, av = {0, 255};
     RdAlphaSrc asrc = {.kind = RD_ALPHA_SRC_VU,
@@ -5242,10 +5270,24 @@ static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateB
         sv.ds.texEnabled = 0;
         rd__alpha_range_of_draw(&sv, &asrc, &av);
     }
-    const int cut = rd__native_cut_verdict(st->ds.abe != 0, st->ds.blend, as.lo, as.hi, av.lo,
-                                           av.hi, st->ds.test.ate != 0, st->ds.test.atst,
-                                           st->ds.test.aref, st->ds.test.afail);
-    return cut >= 0 ? cut : why;
+    const int cut = rd__native_cut_verdict(
+        st->ds.abe != 0, st->ds.blend, as.lo, as.hi, av.lo, av.hi, st->ds.test.ate != 0,
+        st->ds.test.atst, st->ds.test.aref, st->ds.test.afail, st->ds.zwrite == RD_ZWRITE_ON);
+    if (cut < 0) {
+        return why;
+    }
+    const bool keys = st->ds.test.date == RD_DATE_OFF && st->ds.test.zte != 0 &&
+                      st->ds.test.ztst != RD_ZTST_ALWAYS;
+    if (keys && g_rd.dstMode != RD_BLEND_EXACT_STORAGE) {
+        if (form) {
+            *form = RD_NATIVE_FORM_CUT;
+        }
+        if (saved) {
+            *saved = 0;
+        }
+        return -1;
+    }
+    return cut;
 }
 
 static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved)
@@ -5319,6 +5361,8 @@ static void vuNativeBatch(const RdMeshRec *m, uint32_t b, uint32_t firstIndex, u
     s_nativeArm.ix = *mix;
     s_nativeArm.saved = 0;
     s_nativeArm.why = -1;
+    s_nativeArm.cut = false;
+    s_nativeArm.uncut = false;
     s_nativeArm.vs = vuNativeVs(s_nativeArm.lit ? RD_PROG_LIT : RD_PROG_PRELIT, false);
     if (known && (m->shareUnique[b] & RD_VU_SHARE_LATER) == 0u) {
         s_nativeArm.ix.off = indexOff + (uint64_t)m->indexCount * 4u;
@@ -5331,10 +5375,28 @@ static void vuNativeBatch(const RdMeshRec *m, uint32_t b, uint32_t firstIndex, u
     s_nativeArm.on = true;
 }
 
+/* the exact cut form's arm (rd_native.h RD_NATIVE_FORM_CUT) for one of a
+   code 36 batch's two draws, the cut draw or the kick draw: the marks form
+   of the program (prelit or lit) on the mesh's own list, the reference's
+   list for the same draw, nothing saved */
+static void vuNativeCutArm(const VuIdx *mix, uint8_t prog)
+{
+    s_nativeArm.ix = *mix;
+    s_nativeArm.saved = 0;
+    s_nativeArm.why = -1;
+    s_nativeArm.vs = vuNativeVs(prog, true);
+    s_nativeArm.joined = false;
+    s_nativeArm.cut = true;
+    s_nativeArm.uncut = false;
+    s_nativeArm.on = true;
+}
+
 static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     rd__span_idx(NULL);
     s_nativeArm.on = false; /* armed below for a prelit mesh command's draws */
+    s_nativeArm.cut = false;
+    s_nativeArm.uncut = false;
     if (r->st.ds.test.date != RD_DATE_OFF) {
         /* DATE: its snapshot or its stencil bit is recorded as the draw is
            bound (rd__replay_prepare_draw, rd__replay_bind_draw_keep), after
@@ -5559,17 +5621,33 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             rd__native_verdict_note(true);
         }
     }
+    /* code 36's forms (rd_native.h): the list's form, and whether the
+       command was proved uncut (drawn once, every corner at its GS
+       position) or takes the exact cut form (the reference's cut and kick
+       draws of every batch below, each drawn natively).  The form is the
+       command's this picture (its verdict: the pre-pass's or computed
+       above); it changes no pipeline key: the exact cut form's draws take
+       the marks form's vertex shader under the reference's own states */
+    const int cmdBase = cmdForm & (int)RD_NATIVE_FORM_MASK;
+    const bool cmdUncut = (cmdForm & (int)RD_NATIVE_FORM_UNCUT) != 0;
+    const bool exactCut =
+        nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && cmdBase == RD_NATIVE_FORM_CUT;
     const bool scissorOnce = nativeAsks && p.clip == RD_VU_CLIP_SCISSOR &&
                              rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
-                             cmdWhy < 0;
+                             cmdWhy < 0 && !exactCut;
+    if (nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && (exactCut || cmdUncut) &&
+        vuNativeHeld() < 0) {
+        rd__native_cut_command(cmdUncut); /* the line's commands of each form */
+    }
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];
         const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
         if (nativeAsks) {
             const double t0 = rd__now_ms();
-            const int form = cmdForm;
+            const int form = cmdBase;
             const uint32_t nSaved = cmdSaved;
             s_nativeArm.why = cmdWhy;
+            s_nativeArm.uncut = cmdUncut && p.clip == RD_VU_CLIP_SCISSOR;
             /* its list: the shared one where it has one; the marks form's
                vertex shader on the mesh's own list */
             const bool sh = form == RD_NATIVE_FORM_SHARED && s_nativeArm.why < 0;
@@ -5613,11 +5691,16 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         return;
     }
-    /* code 36 on the reference's draws (rd_native.h): under =count the kick
-       draw of each batch counted as the native path's (its triangles), the
-       cut draw not; under =1 a command scissorOnce did not take, each kick
-       draw refused by why (the command's verdict, or what holds the draws
-       back: its kick draw never draws the batch natively) */
+    /* code 36 on the reference's draws (rd_native.h): in the exact cut form
+       (exactCut) both draws of every batch drawn natively (under =count
+       counted), each through the marks form, which draws only the
+       triangles the reference's draw of that pass draws, the kick under
+       the fused pair's state where vuFuseVerdict fuses it (its kicked
+       pixels unblended); else under =count the kick draw of each batch
+       counted as the native path's (its triangles), the cut draw not; under
+       =1 a command scissorOnce did not take, each kick draw refused by why
+       (the command's verdict, or what holds the draws back: its kick draw
+       never draws the batch natively) */
     int nativeWhy = -1;
     if (nativeAsks) {
         const double t0 = rd__now_ms();
@@ -5636,7 +5719,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     fan.ds.abe = 1; /* the fans' PRIM is the common block's 0x5D: ABE on */
     /* the fused pair: the kicks under the cut's state, their pixels
      * unblended (vuFuseVerdict) */
-    const int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, &vcb);
+    int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, &vcb);
+    if (exactCut && fuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
+        /* the exact cut form's kick marks its pixels unblended by the plane
+           distance's sign, which a chain plane's draw carries its distance
+           in (vu_native_common.hlsli): the kick under its own state */
+        fuse = RD_VU_FUSE_PLANES;
+    }
     rd__op_cut_fused(fuse == VU_FUSE_YES); /* its cut draws' class (rd_onepass.h) */
     if (fuse == VU_FUSE_YES) {
         kick.draw[2] |= ICO_VU_FUSED;
@@ -5658,11 +5747,17 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         } else {
             g_rdPerf.vuFuseKept[fuse]++;
         }
-        s_nativeArm.on = false; /* (=count: the cut draw is not one the native path draws) */
+        if (exactCut) {
+            vuNativeCutArm(&mix, p.prog);
+        } else {
+            s_nativeArm.on = false; /* (=count: the cut draw is not one the native path draws) */
+        }
         vuDraw(r, &fan, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
                streamSize, &cut, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
                cmpCall(pre, RD_VU_CMP_CUT, br->firstIndex, end - br->firstIndex));
-        if (nativeAsks) {
+        if (exactCut) {
+            vuNativeCutArm(&mix, p.prog);
+        } else if (nativeAsks) {
             vuNativeBatch(m, b, br->firstIndex, end, indexOff, &mix);
             if (nativeWhy >= 0) {
                 s_nativeArm.why = nativeWhy;
