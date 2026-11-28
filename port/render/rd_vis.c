@@ -118,6 +118,7 @@
 #include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_perf_hooks.h"
 #include "rd_vis.h"
+#include "rd_vis_cost.h" /* the walks' sums for the 10 s line */
 #include "shader_consts.h"
 
 /* the lists tested: the scene's (list 11 is the 2D layer and the fades,
@@ -337,6 +338,47 @@ static int decide(const VisAcc *a, const double mag[4], bool scissor, double ema
     return RD_VIS_KEEP;
 }
 
+/* The early verdict (rd_vis.h rd__vis_every_corner): KEEP is decided once
+ * a corner is not finite, or every side has one of its two planes' maxima
+ * at or above 0 and, outside code 36, so has the eye's plane (8): beyond()
+ * is false for a plane whose maximum is not negative, and a maximum only
+ * grows with more corners (accCorner keeps the larger), so decide() can
+ * only answer KEEP from here (code 36 does not test plane 8: its front
+ * test only keeps). */
+static bool s_everyCorner;                 /* the tests' full form */
+static uint64_t s_cornerDone, s_cornerAll; /* the walk's (render thread) counts */
+
+void rd__vis_every_corner(bool on)
+{
+    s_everyCorner = on;
+}
+
+void rd__vis_corners(uint64_t *done, uint64_t *all)
+{
+    *done = s_cornerDone;
+    *all = s_cornerAll;
+    s_cornerDone = s_cornerAll = 0;
+}
+
+static bool accKept(const VisAcc *a, bool scissor)
+{
+    if (s_everyCorner) {
+        return false;
+    }
+    if (a->bad) {
+        return true;
+    }
+    if (!a->any || (!scissor && !(a->max[8] >= 0.0))) {
+        return false;
+    }
+    for (int s = 0; s < 4; s++) {
+        if (!(a->max[2 * s] >= 0.0) && !(a->max[2 * s + 1] >= 0.0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool finiteCols(const float (*m)[4], int n)
 {
     for (int i = 0; i < n; i++) {
@@ -389,6 +431,7 @@ int rd__vis_test(const float (*m)[4], const RdVisBox *b, bool scissor, const RdV
     VisAcc a;
     accInit(&a, r);
     const int nw = scissor ? 2 : 1;
+    s_cornerAll += (uint64_t)(8 * nw);
     for (int k = 0; k < 8; k++) {
         const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
         const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
@@ -397,6 +440,10 @@ int rd__vis_test(const float (*m)[4], const RdVisBox *b, bool scissor, const RdV
             double h[4];
             hOf(m, x, y, z, ws[j], h);
             accCorner(&a, h);
+            s_cornerDone++;
+            if (accKept(&a, scissor)) {
+                return RD_VIS_KEEP; /* what decide() gives from here on */
+            }
         }
     }
     return decide(&a, mag, scissor, 0.0, NULL);
@@ -488,8 +535,37 @@ int rd__vis_test_skin(const float (*mem)[4], const float (*bones)[4], uint32_t b
         return RD_VIS_KEEP;
     }
     const float (*m4)[4] = &mem[4];
+    VisAcc a;
+    accInit(&a, r);
+    for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
+        if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
+            continue;
+        }
+        const float (*bm)[4] = &bones[i];
+        const RdVisBox *b = &s->box[i];
+        s_cornerAll += 8u;
+        for (int k = 0; k < 8; k++) {
+            const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
+            const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
+            const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
+            double xb[4], h[4];
+            hOf(bm, x, y, z, 1.0, xb);
+            hOf(m4, xb[0], xb[1], xb[2], 1.0, h);
+            accCorner(&a, h);
+            s_cornerDone++;
+            if (accKept(&a, false)) {
+                /* KEEP from here (accKept), as a bone not finite below
+                   keeps it: the slots left counted as the full test's */
+                for (uint32_t j = i + 1u; j < RD_VIS_SLOTS; j++) {
+                    s_cornerAll += (s->used[j >> 5] & (1u << (j & 31u))) ? 8u : 0u;
+                }
+                return RD_VIS_KEEP;
+            }
+        }
+    }
     /* the blend w0 X0 + w1 X1 (X = B (p, 1)): each lane at most twice the
-     * largest |B| (|p|, 1) of the slots it reads */
+     * largest |B| (|p|, 1) of the slots it reads (decide()'s tolerances,
+     * after the corners: a bone not finite keeps the draw either way) */
     double pb[3] = {0.0, 0.0, 0.0};
     for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
         if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
@@ -500,11 +576,11 @@ int rd__vis_test_skin(const float (*mem)[4], const float (*bones)[4], uint32_t b
             return RD_VIS_KEEP;
         }
         const RdVisBox *b = &s->box[i];
-        const double a[3] = {absMax(b->lo[0], b->hi[0]), absMax(b->lo[1], b->hi[1]),
-                             absMax(b->lo[2], b->hi[2])};
+        const double ab[3] = {absMax(b->lo[0], b->hi[0]), absMax(b->lo[1], b->hi[1]),
+                              absMax(b->lo[2], b->hi[2])};
         for (int k = 0; k < 3; k++) {
-            const double v = fabs((double)bm[0][k]) * a[0] + fabs((double)bm[1][k]) * a[1] +
-                             fabs((double)bm[2][k]) * a[2] + fabs((double)bm[3][k]);
+            const double v = fabs((double)bm[0][k]) * ab[0] + fabs((double)bm[1][k]) * ab[1] +
+                             fabs((double)bm[2][k]) * ab[2] + fabs((double)bm[3][k]);
             pb[k] = 2.0 * v > pb[k] ? 2.0 * v : pb[k];
         }
     }
@@ -512,24 +588,6 @@ int rd__vis_test_skin(const float (*mem)[4], const float (*bones)[4], uint32_t b
     for (int c = 0; c < 4; c++) {
         mag[c] = fabs((double)m4[0][c]) * pb[0] + fabs((double)m4[1][c]) * pb[1] +
                  fabs((double)m4[2][c]) * pb[2] + fabs((double)m4[3][c]);
-    }
-    VisAcc a;
-    accInit(&a, r);
-    for (uint32_t i = 0; i < RD_VIS_SLOTS; i++) {
-        if (!(s->used[i >> 5] & (1u << (i & 31u)))) {
-            continue;
-        }
-        const float (*bm)[4] = &bones[i];
-        const RdVisBox *b = &s->box[i];
-        for (int k = 0; k < 8; k++) {
-            const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
-            const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
-            const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
-            double xb[4], h[4];
-            hOf(bm, x, y, z, 1.0, xb);
-            hOf(m4, xb[0], xb[1], xb[2], 1.0, h);
-            accCorner(&a, h);
-        }
     }
     /* the planes' values at the translation (mem[7]: the blend's origin,
      * where a vertex whose weights sum to s lies a share 1 - s of the way) */
@@ -1758,6 +1816,32 @@ static void noMemoryLine(void)
     }
 }
 
+/* the walks' sums since rd_vis_cost_take (rd_vis_cost.h): added on the
+ * render thread at each walk's end, taken on the game thread */
+static struct {
+    uint64_t walks, corners, cornersAll, us, proofsAsked, proofs;
+} s_cost;
+
+void rd__vis_proof_count(unsigned asked, unsigned made)
+{
+    if (asked) {
+        __atomic_fetch_add(&s_cost.proofsAsked, (uint64_t)asked, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&s_cost.proofs, (uint64_t)made, __ATOMIC_RELAXED);
+    }
+}
+
+void rd_vis_cost_take(RdVisCost *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->walks = __atomic_exchange_n(&s_cost.walks, 0u, __ATOMIC_RELAXED);
+    out->corners = __atomic_exchange_n(&s_cost.corners, 0u, __ATOMIC_RELAXED);
+    out->cornersAll = __atomic_exchange_n(&s_cost.cornersAll, 0u, __ATOMIC_RELAXED);
+    out->ms = (double)__atomic_exchange_n(&s_cost.us, 0u, __ATOMIC_RELAXED) / 1000.0;
+    out->proofsAsked = __atomic_exchange_n(&s_cost.proofsAsked, 0u, __ATOMIC_RELAXED);
+    out->proofs = __atomic_exchange_n(&s_cost.proofs, 0u, __ATOMIC_RELAXED);
+    rd_walk_cost_take(&out->w);
+}
+
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
 {
     s_vis.src = NULL;
@@ -1778,6 +1862,7 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
     memset(&w, 0, sizeof(w));
     w.f = f;
     s_vis.nSkip = 0;
+    s_cornerDone = s_cornerAll = 0; /* this walk's (the tests' own calls before it dropped) */
     hizCollect(&w, f, keep);
     const bool hizRan = s_hiz.active;
     RdStateBlock st = f->startState;
@@ -1835,6 +1920,12 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
         noMemoryLine();
     }
     w.n.ms = rd__now_ms() - t0;
+    rd__vis_corners(&w.n.corners, &w.n.cornersAll);
+    __atomic_fetch_add(&s_cost.walks, 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_cost.corners, w.n.corners, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_cost.cornersAll, w.n.cornersAll, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_cost.us, (uint64_t)(w.n.ms > 0.0 ? w.n.ms * 1000.0 + 0.5 : 0.0),
+                       __ATOMIC_RELAXED);
     s_vis.last = w.n;
     g_rdPerf.cullDraws = w.n.draws;
     g_rdPerf.cullSkipped = w.n.skipped;

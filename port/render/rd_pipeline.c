@@ -1335,7 +1335,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                                                       : RD_FPS_MODULE_NAME); /* rd_fastps.h */
     } else if ((k->gs.nodual & RD_NODUAL_NODISCARD) && rd_nd_module_name(k->fs)) {
         snprintf(out, size, "%s", rd_nd_module_name(k->fs)); /* rd_nodiscard.h */
-    } else if (k->gs.nodual && k->fs < RD_FS_COUNT && g_rd.fsNoDual[k->fs].id) {
+    } else if (k->gs.nodual && k->fs < RD_FS_SLOTS && g_rd.fsNoDual[k->fs].id) {
+        /* sprite_comp_ps_nodual among them (rd_comp_spec.c: fsNoDual holds the
+           slots past the name table's count) */
         snprintf(out, size, "%s_nodual", f);
     } else {
         snprintf(out, size, "%s", f);
@@ -1948,6 +1950,16 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     if (bits & RHI_DYN_BLEND) {
         const RhiBlendState b = blendState(keyBlendPath(dk), dk->gs.colorMask, dk->gs.nodual);
         rhi_cmd_set_blend_state(cl, &b);
+    }
+}
+
+void rd__pipeline_hit_note(const RdPipeKeyInt *k, RhiPipeline p)
+{
+    RdPipeKeyInt tmp;
+    k = drawKey(k, &tmp);
+    if (p.id) {
+        rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
+        rd__list_draws_note(k->fs, k->gs.stencil); /* rd_list_draws.h */
     }
 }
 

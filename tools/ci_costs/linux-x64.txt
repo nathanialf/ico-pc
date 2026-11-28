@@ -63,6 +63,7 @@ collision_carrier_disc_kor 0.01
 collision_carrier_disc_ntsc 0.01
 collision_carrier_jun26 0.02
 collision_carrier_ntsc 0.03
+comp_mark 0.02  # estimate: a CPU unit test with a few files, like onepass_mark (not run here)
 compact_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
 config 0.01
 content_table_chains 0.05
@@ -325,7 +326,7 @@ rd_alpha_plan 5.88
 rd_as_made_timer 0.02
 rd_aura_box_ab 343.54
 rd_aura_paste 0.01
-rd_aura_paste_ab 294.11
+rd_aura_paste_ab 411.75  # estimate: 294.11 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 144.17
 rd_bench_pic_ab 69.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.46
@@ -360,8 +361,11 @@ rd_boot_present_gl 0.01
 rd_cache_name 0.01
 rd_comp_spec 0.00
 rd_comp_spec_ab 254.93
-rd_comp_spec_sabotage 97.52
+rd_comp_spec_sabotage 195.04  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
 rd_comp_spec_selftest 5.34
+rd_comp_spec_selftest_mali 5.34  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_lossrow 4.22  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
 rd_comp_spec_selftest_sabotage 4.22
 rd_constant_reads_ab 421.23
 rd_cpu_phase 0.00
@@ -858,6 +862,7 @@ rd_video_mali 0.80
 rd_video_window 23.45
 rd_video_window_gl 21.72
 rd_vis 1.91
+rd_vis_cost 0.10  # estimate: a CPU unit test of the culler's early verdict over random draws (not run here: about rd_vis_hiz's size)
 rd_vis_hiz 0.23
 rd_vis_hiz_corpus 146.64
 rd_volume_fs 0.01

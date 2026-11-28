@@ -14,10 +14,26 @@
  * statements in the same order.
  *
  * Exact: a draw goes through sprite_comp_ps only when its key is of the
- * composite's or the level's form (rd_comp_spec_key_form) on a dual-source
- * device of the plain build (no destination read, single-sampled), and its
- * DrawCB holds, of the flags sprite_ps reads, exactly RD_COMP_SPEC_FIXED
- * (rd_comp_spec_flags_why) and an RGBA32 texel.  The pipeline is the
+ * composite's or the level's form (rd_comp_spec_key_form) of the plain
+ * build (no destination read, single-sampled), and its DrawCB holds, of the
+ * flags sprite_ps reads, exactly RD_COMP_SPEC_FIXED (rd_comp_spec_flags_why)
+ * and an RGBA32 texel.
+ *
+ * Without dual-source blending (g_rd.noDual) a composite is two passes
+ * (rd_pipeline.c rd__expand_no_dual: the colour pass under mask RGB with
+ * DF_NODUAL_FACTOR, the alpha pass under mask A, blending off, with
+ * DF_NODUAL_ALPHA_PASS) drawn by sprite_ps_nodual, and a level one pass by
+ * it.  There the twin is sprite_comp_ps_nodual (ICO_NO_DUAL: c0 alone,
+ * gs_dual_out given the DrawCB's two pass bits as sprite_ps_nodual's is):
+ * each pass's key of the forms (the colour pass's, the alpha pass's, the
+ * level's, each with gs.nodual exactly 1: the one-pass blend's, the
+ * discard-free and the fast builds' bits select other modules or blends,
+ * rd_pipeline.c pipelineDesc and blendState, and keep their builds) takes
+ * it alone, each pass's pipeline the general one's with the fragment entry
+ * changed.  Only on a class whose device-table row sets
+ * RdProfile.compTwoPass (ICO_RD_COMP_SPEC=1 on any class, the tests'),
+ * behind the same self-test drawn through the two-pass blend against
+ * sprite_ps_nodual; the module is made on such a class alone.  The pipeline is the
  * general key's with the fragment entry alone changed, so every fixed-function
  * state (the blend, the depth and stencil tests, the mask) is the same; and
  * a start-up self-test draws the shadow chain's sprite forms both ways on
@@ -33,6 +49,15 @@
  * holds every enumerated key of the two forms' twins (rd__comp_spec_keys).
  * rd_replay.c is not touched.  Vulkan alone (the module is made there; the
  * other backends keep sprite_ps, said once).
+ *
+ * The ways back on the two-pass blend's class (each logged, none written to
+ * the settings): the start-up self-test (a byte differs: sprite_ps_nodual
+ * for the run); the loss ladder (ICO_LOSS_ROW, port/rhi/rhi_tile_rule.h: a
+ * start after a lost one draws every composite by sprite_ps, the module
+ * not made, on every device); the install's mark (port/platform/comp_mark.h:
+ * "trying" synced before the module is made, "counting" when the self-test
+ * passed, "on" after RD_COMP_SPEC_PROBATION pictures with a pass by it,
+ * "failed"; a record for the next start's log, never a gate).
  *
  * Switches (the tests only, no config key): ICO_RD_COMP_SPEC=0|1|sabotage;
  * the sabotage draws the self-test's second arm with one band's vertex alpha
@@ -59,6 +84,12 @@ extern "C" {
 
 /* the module's name in the shader table (port/shaders/CMakeLists.txt) */
 #define RD_COMP_SPEC_NAME "sprite_comp_ps"
+/* its two-pass twin's (made in its place without dual-source blending) */
+#define RD_COMP_SPEC_NAME_NODUAL "sprite_comp_ps_nodual"
+
+/* the pictures with a pass by the two-pass entry after its self-test before
+ * its mark (port/platform/comp_mark.h) says on */
+#define RD_COMP_SPEC_PROBATION 250u
 
 /* DrawCB.mode[0]'s bits sprite_ps reads in its dual-source plain build
  * (sprite.hlsl sprite_ps, common.hlsli): DATE (the snapshot's test), TEXTURED,
@@ -77,8 +108,11 @@ extern "C" {
 /* the key's form (rd_comp_spec_key_form) */
 enum {
     RD_COMP_SPEC_FORM_NONE = 0,
-    RD_COMP_SPEC_FORM_COMPOSITE, /* a LERP, Z write off, mask RGBA (the alpha test is DrawCB words) */
+    RD_COMP_SPEC_FORM_COMPOSITE, /* a LERP, Z write off, mask RGBA (the alpha test is DrawCB
+                                    words); the two-pass blend's colour pass: mask RGB */
     RD_COMP_SPEC_FORM_LEVEL,     /* no blend, no alpha test, no depth, mask RGBA */
+    RD_COMP_SPEC_FORM_ALPHA,     /* the two-pass blend's alpha pass of a composite: blending
+                                    off, mask A, the composite's Z and stencil test */
 };
 
 /* why a draw of the forms kept sprite_ps (the 10 s line, --stats, the log once) */
@@ -87,7 +121,8 @@ enum {
     RD_COMP_SPEC_WHY_OFF,      /* ICO_RD_COMP_SPEC=0, or the build's default 0 */
     RD_COMP_SPEC_WHY_MODULE,   /* no module: not Vulkan, or the table has none */
     RD_COMP_SPEC_WHY_TEST,     /* its self-test failed or has not run */
-    RD_COMP_SPEC_WHY_DEVICE,   /* no dual-source blend, the exact blend, a multisampled pass */
+    RD_COMP_SPEC_WHY_DEVICE,   /* the two-pass blend on a class without its entry, the exact
+                                  blend, a multisampled pass */
     RD_COMP_SPEC_WHY_FLAGS,    /* a flag sprite_comp_ps holds otherwise (DATE by the snapshot,
                                   DECAL, above 1x, GS levels, nearest, FBA, PABE, ...) */
     RD_COMP_SPEC_WHY_TEXFMT,   /* the texel not RGBA32 (a TEXA expansion) */
@@ -106,19 +141,24 @@ const char *rd__comp_spec_why_text(int why);
 int rd__comp_spec_env(const char *env);
 
 /* The key's form, pure: RD_COMP_SPEC_FORM_* (NONE for any key that is not
- * sprite_ps's dual-source plain build of a triangle list into RGBA8 with one
- * of the two forms' fixed-function states) */
+ * sprite_ps's plain build, dual-source (gs.nodual 0) or the two-pass blend's
+ * (gs.nodual exactly 1), of a triangle list into RGBA8 with one of the
+ * forms' fixed-function states: with gs.nodual 0 the composite under mask
+ * RGBA or the level; with 1 the composite's colour pass under mask RGB, its
+ * alpha pass, or the level) */
 int rd_comp_spec_key_form(const RdPipeKeyInt *k);
 /* The DrawCB's words against sprite_comp_ps's constants, pure:
  * RD_COMP_SPEC_WHY_NONE, _FLAGS or _TEXFMT */
 int rd_comp_spec_flags_why(uint32_t mode0, uint32_t mode1);
-/* the key's twin: the fragment entry sprite_comp_ps, every other field the same */
+/* the key's twin: the fragment entry sprite_comp_ps, every other field the
+ * same (gs.nodual kept: the pipeline takes sprite_comp_ps_nodual with it) */
 RdPipeKeyInt rd__comp_spec_twin(const RdPipeKeyInt *general);
 
 /* the start-up set (rd_pipeline.c enumerateAll, after every family): the
- * twin of each of out[0 .. n0 - 1] of the two forms, where the module is
- * made and the switch wants it, on a dual-source device without the exact
- * blend */
+ * twin of each of out[0 .. n0 - 1] of the forms, where the module is made
+ * and the switch wants it, without the exact blend; without dual-source
+ * blending the twins of the passes rd__expand_no_dual makes of each (keys
+ * with gs.nodual 1, which the set's own expansion keeps as they are) */
 uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0);
 
 /* rd_pixel_plan.c rd__fill_draw_cb_extra: a draw pass's final DrawCB and
@@ -129,7 +169,7 @@ void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb);
  * general one; the twin's where a noted draw's screen run is drawn now */
 RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k);
 
-/* in force: the module, the switch, the self-test passed */
+/* in force: the module, the switch, the device, the self-test passed */
 bool rd__comp_spec_on(void);
 /* the bench's switch (rd_bench.c): 0 off, 1 on (still behind the module and
  * the self-test), -1 the switch's own */

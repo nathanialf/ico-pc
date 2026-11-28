@@ -95,11 +95,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `port/render/test/fixtures/lists/aura_paste.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   listed fixture that is absent FAILS) with `ICO_RD_AURA_PASTE=0` and `1`,
   `--pass-dump --stats`, `ICO_RD_VU_PREPASS=0`, at the phone's Resolution Auto and Enhanced 2x 4:3
-  (both `ICO_VK_FAKE_LIMITS=moltenvk`) and a desktop 16:9 window: every PNG byte for byte, the same
-  passes and attachment MB, the off run splitting nothing; at the phone's setting each fixture's
-  declared `aura_paste_split` (the path ran: 1 on the PowerVR phone's, the Pixel's, issue 164's and
-  issue 163's frames, 0 on a 4:3 capture whose paste is drawn whole) and every split with at most
-  32 band rows; at least one split over the list. No device: SKIP.
+  (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and issue 179's Mali-G52 at 1x into
+  1612x720 (the `mali` profile of [TESTING.md](TESTING.md): no local read, so the split by the
+  band's snapshot): every PNG byte for byte, the same passes and attachment MB (at the Mali's
+  setting the MB loaded and stored; the MB copied may grow by the band's copy), the off run
+  splitting nothing; at the phone's setting each fixture's declared `aura_paste_split` (the path
+  ran: 1 on the PowerVR phone's, the Pixel's, issue 164's, issue 179's and issue 163's frames, 0 on
+  a 4:3 capture whose paste is drawn whole) and every split with at most 32 band rows; at least one
+  split over the list; at the Mali's setting at least one split, each by the band's snapshot (its
+  once line in the run's log) and shading at most a quarter of SCENE's rows (the rows the paste
+  shades with the split and without, printed). No device: SKIP.
 - `rd_late_pass_test.c` (`rd_late_pass`, CPU, record-only): the late passes' predicate
   (`rd_late_pass.c` `rd__late_pass_class`) on made-up commands: state, NOPs, overlay text, a clear
   or copy of another target, a sprite into another target (untextured, from another target, the
@@ -279,8 +284,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   phone's setting on OpenGL: off (the module is Vulkan's alone), the same bytes, the declared
   `paste_spec_seen` shown.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
-- `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the TEXA word); the twin; no device: seen, kept, none taken, no twin; the words; the ledger.
-- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class (off) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'.
+- `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
+- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.
 - `rd_volume_fs_ab.cmake` (`rd_volume_fs_ab`, `rd_volume_fs_sabotage`; `rd_volume_fs.cmake`): the fixtures of `test/fixtures/lists/volume_fs.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): a character's shadow at 21:9, the opening's lamps view with no volume, the opening's sun, the Mali-G52's frame, the main gate at 32:9; an absent one FAILS), `ICO_RD_VOLUME_FS=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class at 1x and MSAA 4x at 2x: every PNG, the draws, passes and traffic the same, arm 1's self-test passed, every single-sampled volume draw by `date_clear_ps`. The path ran: at the three single-sampled settings arm 1 shows each fixture's declared `shadow_volume_draws` (none on the lamps view) and `volume_fs_taken`; a fixture no setting checked fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` shown. `rd_volume_fs_selftest` and `_selftest_sabotage` (`test/rd_shadow_selftest.cmake` through `rd_fog_selftest_test`): the device self-test's passed line and the entry on; sabotaged, the Z ALWAYS frame differs and it stays off.
 - `rd_vu_compact_test.c` (`rd_vu_compact`; `rd_vu_compact.cmake`, CPU): the index compaction's pure
   parts (`rd_vu_compact.c`): the plan's places (two calls one after the other in the plane, their
@@ -537,6 +542,34 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   128 forgotten as before the table. Each of these fails under its mutation (the restore never
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).
+- `rd_vis_cost_test.c` (`rd_vis_cost`; `rd_vis_cost.cmake`, CPU): the visibility test's early
+  verdict and its render CPU line ([RENDER_PERF.md](RENDER_PERF.md#culling)):
+  - fixed draws through an orthographic block over a 512 x 448 frame: a box inside decided at its
+    first corner of 8 (of 16 under code 36's w range), one 3 GS pixels left of the frame skipped
+    after all 8, one straddling the left side kept at its second corner; a skin of 3 slots inside
+    decided at its first corner of 24, one left of the frame skipped after all 24, a bone not
+    finite in its w lane (no corner reads it) kept after all 24 by the tolerance pass, one not
+    finite in a lane the corners read kept at that slot's first corner;
+  - 40000 random cameras and boxes over four frame sizes, a quarter under code 36, and 6000
+    random skins of 2 to 40 bone slots (a weights' error up to 0.4, a bone not finite now and
+    then): every verdict the same as with every corner worked out (`rd__vis_every_corner`), every
+    verdict seen, the corners worked out never more than the full test's and fewer over the draws,
+    the full test's count the same both ways;
+  - `rd_vis_cost_text` to the byte with the hints off, on and not on the system, the clock known
+    and not, no walk in the block, the box proofs' clause, and cut short in a 24-byte buffer; the
+    proofs' counts through `rd__vis_proof_count` and `rd_vis_cost_take` (taken, then zeroed);
+  - the pre-pass's pipelines' memo (`rd_walk_cost.h` `rd_pre_memo_made`) against the loop of
+    look-ups it stands for, over a fake pipeline cache (a key made at its first look-up, failed or
+    gathered by its id, hit after, a hit handing its pipeline to the pass ring) and 60 rounds of
+    random entries over 41 tuples, a gathering round in five and one round whose rule stage
+    changes: every entry's answer, the pass ring's newest pipeline after each entry, the keys made
+    and gathered and their order the same both ways, the look-ups made and answered summing to the
+    loop's and those made under a quarter of them; fixed asks: a tuple's second ask makes no
+    look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
+    asks again;
+  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies) to the
+    byte, and their sums through `rd_walk_cost_prepass`, `rd_walk_cost_vu` and `rd_vis_cost_take`
+    (taken, then zeroed).
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

@@ -11,31 +11,33 @@
 #           ICO_RD_LATE_PASS=1 (the phone's shape: DATE through the stencil bit, so the
 #           composites' DrawCB has no DATE flag);
 #   desk    lavapipe's own class, Enhanced 2x at 16:9 (the plain desktop);
-#   mali    the Mali reporter's class (ICO_VK_FAKE_LIMITS=mali, no destination read, no
-#           dual-source blending: the entry is not offered there, arm 1 "off") at 1x,
-#           presented at 1612x720;
+#   mali    the Mali reporter's class (docs/port/TESTING.md's mali profile: Arm's vendor,
+#           Vulkan 1.1 without dynamic state, no destination read, no dual-source
+#           blending: the two-pass blend's both passes by sprite_comp_ps_nodual against
+#           sprite_ps_nodual) at 1x, presented at 1612x720;
 #   msaa    Enhanced 2x under MSAA 4x (the MSAA epoch's draws keep sprite_ps).
-# With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's setting alone.
+# With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's and the Mali's settings (the
+# self-test's two arms through the two-pass blend there).
 # A fixture a setting cannot show ("cannot show") is skipped there.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
 #   - the same draws and passes ("stats: N draws, M passes") and the same traffic text;
 #   - the same draws of the two forms seen in both arms; arm 0 "stats: comp spec off"
 #     with 0 by sprite_comp_ps;
-#   - arm 1 at phone and desk "comp spec on (self-test passed" with at most the draws
+#   - arm 1 at phone, desk and mali "comp spec on (self-test passed" with at most the draws
 #     seen by sprite_comp_ps (a draw of the forms with another flag keeps sprite_ps: a UI
 #     sprite of the composite's key under DECAL, DATE by the snapshot on the desktop
 #     class), at least one at phone on a fixture whose run shows volume draws (its
 #     three levels pass the gate: MODULATE with TCC from an RGBA32 target at scale 1, no
 #     blend, no depth);
-#   - arm 1 at mali "comp spec off" with 0 (no dual-source blend), at msaa at most seen;
+#   - arm 1 at msaa at most seen;
 #   - sabotage: arm 1 "off" with its self-test failed and 0 by sprite_comp_ps;
 #   - the path ran (rd_fixture_require on arm 1 at phone; under the sabotage too): the
 #     fixture's declared shadow_volume_draws and comp_spec_seen (draws of the two
 #     forms) and, not under the sabotage, its declared comp_spec_taken (draws by
 #     sprite_comp_ps); a fixture whose properties the phone's setting did not check
 #     FAILS;
-# and over the list, at least one draw by sprite_comp_ps at phone and desk.
+# and over the list, at least one draw by sprite_comp_ps at phone, desk and mali.
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a fixture list>
@@ -54,20 +56,22 @@ list(LENGTH dumps ndumps)
 
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(args_desk --enhanced --aspect 16:9 --resolution 2x)
-set(args_mali --present 1612x720)
+set(args_mali --resolution 1x --present 1612x720)
 set(args_msaa --enhanced --resolution 2x --aa msaa4 --present 1280x720)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(env_desk "")
-set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
+set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
+             ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
+             ICO_VK_FAKE_NO_DYNAMIC=1)
 set(env_msaa "")
 if(SABOTAGE)
-  set(settings phone)
+  set(settings phone mali)
   set(needTaken "")
   set(ranQuantities shadow_volume_draws comp_spec_seen)
   set(arm1 ICO_RD_COMP_SPEC=sabotage)
 else()
   set(settings phone desk mali msaa)
-  set(needTaken phone desk)
+  set(needTaken phone desk mali)
   set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken)
   set(arm1 ICO_RD_COMP_SPEC=1)
 endif()
@@ -140,11 +144,6 @@ foreach(dump IN LISTS dumps)
     if(SABOTAGE)
       if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR NOT test_1 MATCHES "^failed at texel")
         message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} draws by sprite_comp_ps (want off, failed at texel, 0)")
-        math(EXPR failures "${failures} + 1")
-      endif()
-    elseif(s STREQUAL "mali")
-      if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0)
-        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} with ${taken_1} draws by sprite_comp_ps (want off: no dual-source blend)")
         math(EXPR failures "${failures} + 1")
       endif()
     elseif(s STREQUAL "msaa")

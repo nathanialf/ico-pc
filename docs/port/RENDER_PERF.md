@@ -456,6 +456,46 @@ the design's `--nop` measurement (a pass less with the four zero clears the code
 section). Off by default in this release (the PowerVR phone flickered with it on, cause not
 found); its saving on the phone was not measured.
 
+### The walk's CPU
+
+Cuts of the render thread's own CPU that leave the commands the GPU gets the same (the same draws,
+pipelines, bind groups, ring bytes and offsets, in the same order) are counted in clauses of the
+10 s `window: render CPU:` line ([Culling](#culling); `port/render/rd_walk_cost.h`), after the
+culler's:
+
+```
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes)
+```
+
+- *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
+  phases' `walk pre-pass`) split by its steps: entries (every mesh, grid and particle command's
+  source, its rows, the record made), pipelines (the slots and each entry's record stages looked
+  up), items (passes V and T: each stage's VuCB into the ring and its group 1) less the batches'
+  sort and batch draws (`preBatchesDraw`). Four clock reads a pre-pass and three a batched pass,
+  none an entry. The clause is there only in a block where the pre-pass recorded.
+- *The record stages' pipelines once a tuple.* An entry's record stage keys (`vuPreKeys`: its
+  pre-pass entry, the rule stage, the tick stage under the masks R and G with ticks, the planes
+  stage; the sprite stage for a particle command) are a function of its pre-pass entry, the rule
+  stage's shader and whether it has ticks; every other field is the renderer's state, which none
+  of the look-ups changes. So within one pre-pass the first entry of each such tuple looks its keys
+  up as before (each made on its first use, gathered while the start-up set gathers, a failed one
+  named once), and every later entry takes that answer from a memo (`rd_pre_memo_made`): whether
+  all of them were made, and the last found pipeline, which it hands the pass ring as the look-up's
+  hit would (`rd__pipeline_hit_note`: outside the lists that is all a hit does besides its count).
+  The pipelines made, their order and every draw are the same; the CPU phases' pipeline look-ups
+  fall by the memo's figure (the record stages' 3 to 5 a mesh or grid entry, 1 a particle one).
+- *The VU blocks built where they are kept.* A VU command's VuCB is built in its source
+  (`vuSource`), which is zeroed whole first, not on the stack and copied in; a VuBoneCB (a skinned
+  draw's bones, a draw's card verdicts) is built where the ring holds it, at the offset `cbCopy`
+  gave it: the bones, zeros after them, the card verdicts over the zeros, the same 3840 bytes; a
+  draw the merge holds (`vuRunTake`) is built in the run's next slot when it may join the run (its
+  slot is under the merge's 16 there), or in the new run's first after the flush, copied from its
+  slot only when it may join and does not (its range past the device's). The ring's bytes, their
+  allocations, order and offsets are the same. The clause gives the bytes these wrote outside the
+  ring a picture against what the form through the stack wrote (a VuCB zeroed and copied a source,
+  a VuBoneCB zeroed, filled and copied, a held draw built and copied a take), counted a replay and
+  handed over at the next one's pre-pass.
+
 ### Performance notes
 
 **The render thread's reads.** On the PowerVR phone a picture's interpolation, upload and walk took
@@ -885,6 +925,31 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   and a vertex whose weights sum to `s` lies `1 - s` of the way to the blend's origin, so a plane's
   bound is `(1 - e) m + e |c|` (`m` the corners' largest value, `c` the plane at `mem[7]`, `e` the
   largest `|w0 + w1 - 1|`, kept below 0.5).
+- *The early verdict.* A plane's largest value over the corners only grows as corners are added,
+  and a plane whose largest value is not negative can never be passed. So once every side has a
+  corner on the inner side of one of its two planes (and, outside code 36, a corner in front of the
+  eye), or a corner is not finite, the draw is kept whatever the other corners give, and the test
+  stops there (`accKept` in `rd_vis.c`). A skinned draw's corners come first, bone slot by bone
+  slot, and its tolerance pass over the slots after them, only when no early verdict was reached:
+  a bone not finite keeps the draw on either path. A draw inside the frame is decided at its first
+  corner instead of its 8 or 16, a skinned one at its first slot's instead of 8 for each slot it
+  reads. Skipped draws still take every corner. The verdicts are the full test's by construction;
+  `rd_vis_cost_test` holds them equal on random draws (`rd__vis_every_corner` is its form with
+  every corner, the tests' alone) and `rd_cull_ab` holds the pictures and the skip counts.
+  The 10 s line `window: render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134
+  corners worked out a picture of the full test's 11820 (9686 left out after a kept verdict); the
+  render thread on core 7 at 905 MHz in the block; performance hints off (no session: the start's
+  line says why)` (`rd_vis_cost.h`) says what the culler cost and what the early verdict left out on
+  the player's frames, beside the render thread's clock and the hints in force; `the culler did not
+  run in the block` when the cull is off or nothing was replayed, `its clock not sampled here` off
+  Android, `performance hints on (actual CPU ... / GPU ... ms of the ... ms target over N reports)`
+  with a session, `no performance hints on this system` off Android.
+- *The box proof once a draw.* The discard-free twins and the one-pass blend each ask, for a prelit
+  mesh draw of a clip mode other than none, whether every vertex keeps its GS position
+  (`rd__vis_mesh_gs_proof`, the box under the draw's own matrix). It is one pure function of the
+  command's mesh, matrix and clip mode, so `doVuDraw` works it out once where both ask and gives
+  each its answer. The render CPU line ends `; the box proofs 140 of 280 asked worked out a
+  picture` where any draw asked.
 - *Why nothing it skips draws a pixel.* A corner the GPU gets at its GS position (every corner of a
   triangle drawn exactly, and a clipped triangle's corner in front of the eye with X and Y not
   saturated, `vu_vtx_position`) has `w > 0`: the region test needs `0 < w` (cluster: `mem[0].w < w`,

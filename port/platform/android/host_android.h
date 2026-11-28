@@ -130,6 +130,13 @@ ThermalState ico_host_thermal(const char **why);
    ico_host_vibrate. */
 int ico_android_game_mode(void);
 
+/* The system told the game is in play (IcoActivity.gameStatePlay:
+   GameManager.setGameState(not loading, gameplay that may be interrupted),
+   Android 13 and later), once at the window's open: -1 before Android 13,
+   -2 the call failed, else 1, plus 2 when the system offers the sustained
+   performance mode (read for the line only, never asked for) */
+int ico_android_game_state_play(void);
+
 /* The display the activity is on (IcoActivity.displayModes, Android 11 and
    later), for the frame rate pin under Uncapped (window_display_rate.c):
    up to cap floats into out, the current mode's physical width and

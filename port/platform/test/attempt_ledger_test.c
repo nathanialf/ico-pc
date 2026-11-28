@@ -409,7 +409,7 @@ static void test_classes(void)
         CHECK(ico_attempt_decide_volume_fs(1, -1, 1, 1) == 1);
         /* the shadow composites' own entry: likewise a dual-source Vulkan
            device whose self-test passed (rd_comp_spec.c) */
-        CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 1) == 1);
+        CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 1, 0) == 1);
         /* the old robust-access line: the Mali-G52 reporter's config.toml
            held [dev] gpu_robust = true without the mark (issue 179's v0.11.5
            log, line 15), removed at the start; no other class's did */
@@ -878,19 +878,32 @@ static void test_classes(void)
     /* the shadow composites' own entry, each state (rd_comp_spec.c): the
        tests' 0, another backend, the two-pass blend, the build's default 0,
        a refusal, not run yet, the switch's 1 */
-    CHECK(ico_attempt_decide_comp_spec(1, 1, 0, 1, 1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, 0, 1, 1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_OFF_DEFAULT);
-    CHECK(ico_attempt_decide_comp_spec(0, 1, -1, 1, -1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(0, 1, -1, 1, -1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_NA);
-    CHECK(ico_attempt_decide_comp_spec(1, 0, -1, 1, -1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 0, -1, 1, -1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_NA);
-    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 0, 1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 0, 1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_OFF_DEFAULT);
-    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 0) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, 0, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_REFUSED);
-    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, -1) == 0);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, -1, 1, -1, 0) == 0);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_OFF_DEFAULT);
-    CHECK(ico_attempt_decide_comp_spec(1, 1, 1, 0, 1) == 1);
+    /* the two-pass blend on a class whose row takes it (device 2): on with
+       its own words, refused with its own */
+    CHECK(ico_attempt_decide_comp_spec(1, 2, -1, 1, 1, 0) == 1);
+    CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_ON);
+    CHECK(strstr(ico_attempt_why_of(ICO_ATT_COMP_SPEC), "through the two-pass blend") != NULL);
+    CHECK(ico_attempt_decide_comp_spec(1, 2, -1, 1, 0, 0) == 0);
+    CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_REFUSED);
+    CHECK(strstr(ico_attempt_why_of(ICO_ATT_COMP_SPEC), "sprite_comp_ps_nodual") != NULL);
+    /* the loss ladder: off for this start whatever the rest */
+    CHECK(ico_attempt_decide_comp_spec(1, 2, -1, 1, 1, 1) == 0);
+    CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_OFF_DEFAULT);
+    CHECK(strstr(ico_attempt_why_of(ICO_ATT_COMP_SPEC), "the loss ladder (1 start in a row") !=
+          NULL);
+    CHECK(ico_attempt_decide_comp_spec(1, 1, 1, 0, 1, 0) == 1);
     CHECK(ico_attempt_state_of(ICO_ATT_COMP_SPEC) == ICO_ATT_ON);
     ico_attempt_fire(ICO_ATT_COMP_SPEC, 9);
     ico_attempt_fire2(ICO_ATT_COMP_SPEC, 1);

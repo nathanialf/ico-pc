@@ -380,10 +380,10 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 }
 
 #ifdef ICO_SPRITE_COMP
-// sprite_comp_ps (built with ICO_SPRITE_COMP=1 alone): sprite_ps for the
+// sprite_comp_ps (built with ICO_SPRITE_COMP=1): sprite_ps for the
 // draws the shadow composites and levels make (port/render/rd_comp_spec.c,
 // behind its start-up self-test against sprite_ps).  The CPU takes this
-// entry only for a dual-source key of the plain build (no destination read,
+// entry only for a key of the plain build (no destination read,
 // single-sampled) whose DrawCB has, of the flags sprite_ps reads, TEXTURED
 // and TCC alone (RD_COMP_SPEC_FIXED: MODULATE, no DATE in the shader, no
 // above-1x kernel, no GS levels, nearest or fold, no FBA, PABE, FIX factor,
@@ -394,7 +394,19 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 // the DrawCB (a real one: g_mode.z and g_mode.w stay run-time words), the
 // two outputs (the blend's factor As / 128 in c1: LERP draws need it).
 // Every branch sprite_ps takes on another flag is left out.
+// sprite_comp_ps_nodual (ICO_SPRITE_COMP=1 with ICO_NO_DUAL=1): the same
+// for sprite_ps_nodual, on a device without dual-source blending, where a
+// LERP is two passes (rd_pipeline.c rd__expand_no_dual): gs_dual_out takes
+// the DrawCB's two pass bits as sprite_ps_nodual's GS_RETURN does
+// (DF_NODUAL_FACTOR: c0.a the factor As / 128; DF_NODUAL_ALPHA_PASS: c0.a
+// the stored alpha), run-time words, every other flag the constants'.
 #define SPRITE_COMP_FLAGS (DF_TEXTURED | DF_TCC_RGBA)
+#ifdef ICO_NO_DUAL
+#define SPRITE_COMP_OUT_FLAGS                                                                      \
+    (SPRITE_COMP_FLAGS | (g_mode.x & (DF_NODUAL_FACTOR | DF_NODUAL_ALPHA_PASS)))
+#else
+#define SPRITE_COMP_OUT_FLAGS SPRITE_COMP_FLAGS
+#endif
 
 GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 {
@@ -404,7 +416,7 @@ GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
     if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
         discard;
     }
-    return gs_dual_out(col, SPRITE_COMP_FLAGS, g_blend.y);
+    return gs_dual_out(col, SPRITE_COMP_OUT_FLAGS, g_blend.y);
 }
 #endif
 

@@ -1828,6 +1828,14 @@ read together, from the same 10 s block:
 - `window: N replays: CPU ...: interp, upload, walk, ...`: the phases the clocks act on (the walk
   was 1.3 ms in the run with core 7 and 4.1 ms in the next in the same scene); the picture time
   follows the GPU line where the GPU is the limit.
+- `window: render CPU: the culler T ms a picture over N pictures, its bounds C corners worked out a
+  picture of the full test's F (L left out after a kept verdict); the render thread on core K at M
+  MHz in the block; performance hints on (...) | off (no session: ...)`: the culler's own cost (the
+  CPU phases line's `upload cull`) with the render thread's clock beside it, every block, with or
+  without a session. T against an earlier log's `upload cull` at a like clock is the early verdict's
+  saving ([RENDER_PERF.md](RENDER_PERF.md#culling)); C over F is the work it kept. A clock well
+  under the cluster's allowed most (the `thermal in the block` line) with the render thread busy a
+  small part of the picture is the governor reading a thread that mostly waits for the GPU.
 
 Where the render thread runs matters for the clock line. On the Pixel 10 Pro Fold the render
 thread asks for core 7 alone, and in six of the owner's seven runs on it
