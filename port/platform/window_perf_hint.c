@@ -150,6 +150,20 @@ void window_perf_hint_open(void)
     s_gameTid = (int32_t)thread_stat_tid();
     /* GameManager.getGameMode, for the line only (IcoActivity.gameMode) */
     s_gameMode = ico_android_game_mode();
+    {
+        /* the game state (IcoActivity.gameStatePlay): said once */
+        const int gs = ico_android_game_state_play();
+        fprintf(stderr,
+                "window: game state: %s; the sustained performance mode %s (never asked for: it "
+                "holds the clocks lower)\n",
+                gs == -1   ? "not told (GameManager.setGameState is Android 13 and later)"
+                : gs == -2 ? "not told (GameManager.setGameState could not be called)"
+                           : "the system told the game is in play (GameManager.setGameState: "
+                             "not loading, gameplay that may be interrupted)",
+                gs < 0     ? "not read"
+                : (gs & 2) ? "offered by the system"
+                           : "not offered");
+    }
     if (!perf_hint_android_ops(&ops, &s_info)) {
         fprintf(stderr,
                 "window: performance hints: off (%s; game mode %s); the port runs as before\n",
