@@ -616,6 +616,7 @@
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
+#include "rd_native.h"           /* --stats: the native draw (ICO_RD_NATIVE_DRAW) */
 #include "rd_plain_draw.h"       /* --stats: the plain path's draw (ICO_RD_PLAIN_DRAW) */
 #include "rd_ab_run.h"           /* --stats: the in-play judge's arms */
 #include "rd_fastps.h"           /* --stats: the fast pixel build */
@@ -3754,6 +3755,12 @@ int main(int argc, char **argv)
                 char pd[4096]; /* the line with its threads and reasons */
                 (void)rd_plain_draw_stats_text(pd, sizeof(pd));
                 printf("%s: stats: %s\n", dump, pd);
+            }
+            /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW) */
+            if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) {
+                char nat[1536];
+                (void)rd_native_draw_stats_text(nat, sizeof(nat));
+                printf("%s: stats: %s\n", dump, nat);
             }
             /* the discard-free twins (rd_nodiscard.h): the run's passes
                through them and refused */

@@ -3618,6 +3618,8 @@ include(rd_diag_notes.cmake)
 include(rd_crashlog.cmake)
 # the plain path: the VU programs' vertices evaluated on the CPU (rd_plain_eval.c; issue 179)
 include(rd_plain_path.cmake)
+# the native draw: the prelit meshes from their own streams, the GPU's interpolation (rd_native.c; issue 179)
+include(rd_native.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

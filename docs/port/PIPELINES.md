@@ -2649,3 +2649,83 @@ the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds t
 hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
 `normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
 within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+### The native draw
+
+The native draw is the way a prelit mesh command can be drawn the way a native port draws world
+geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
+own interpolation, and no per-triangle work anywhere. It is behind the tests' env word
+`ICO_RD_NATIVE_DRAW=1` (no device draws through it yet), and unlike every other path here it is
+not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
+
+**What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,
+ST, colour for the prelit program), its index list (`ICO_VU_INDEX(kick, corner)`), its shared
+vertices' list ([Shared vertices for clip mode none](#shared-vertices-for-clip-mode-none)) and its
+marks are made once and live in the device arena from the mesh's first upload. A picture changes
+only the command's VU memory (`VuCB`: the model to GS screen matrix at 16..19, the UV offset), the
+draw's state and its place in the lists.
+
+**The vertex shader** (`port/shaders/vu_native.hlsl` `vu_native_prelit_vs`, `RD_VS_VU_NATIVE`)
+reads the vertex the index value names (vertex `kick - 2 + corner`, for the list and the shared
+list alike), runs the program's own vertex statements (`vu_prelit.hlsl` `vu_prelit_vertex`:
+`M * pos`, the divide, ftoi4, the colour and ST, the same source the reference compiles) and
+outputs the position the reference gives that vertex as a corner of an exact triangle:
+`vu_vtx_position` (the 12.4 X and Y, `gs_depth` of the ftoi4 Z), or under code 34 the 16-bit
+wrapped `vu_gs_position` where the wrap changes X or Y. Its outputs are the no-planes pixel
+shaders' input (`VuPSIn` under `ICO_VU_NO_PLANES`: colour, STQ, plane, 36 bytes a vertex against
+`VuVSOut`'s 148), and the draw's passes take `vu_np_ps` and `vu_texa_np_ps` (and their
+`_nodual` and `_dstatt` twins) in place of `vu_ps` and `vu_texa_ps`; the discard-free twins' and
+the fast build's bits are taken off the key (both read the planes). Everything else of the draw
+is the reference's: the planned passes, blend and tests, `DrawCB`, textures, the pass and the
+place in the list. It is drawn alone, not in the merge's run.
+
+**Which draws** (`port/render/rd_native.c` `rd__native_command`, once a command in
+`rd_replay_vu.c` `doVuDraw`): a static prelit mesh command (not the interpolation's scratch copy,
+not a probe) of code 34, or of code 32 when the CPU proved every vertex of the mesh inside the
+region window under the command's matrix (`rd__native_region_proof`: the culler's box of the
+stream, its eight corners through the matrix in double, each bound held clear by the float
+tolerance of the shader's `h` and a quarter GS pixel for the divide's rounding); without a chain
+clip plane; with no kick of the range carrying the hide or the later mark (the shared list's
+verdict per batch; a mesh with marks and no shared list is kept). Under those conditions every
+triangle is the region rule's exact one, so the drops, the cut, the cards, the side bands and the
+tick cameras' rescue cannot apply, and nothing the reference decides per triangle is left out.
+Code 36 is kept (the cut and kick split), and so is a draw in a self-test's replay, the
+pipelines' gathering, the loss bisect's window, the skin check, a fused pair, a pass whose pixel
+shader or destination read has no no-planes build, or one whose pipeline was not made; each is
+counted by why. Under the env word a code 32 mesh gets its shared list too (`rd_vu_share.c`
+`rd__vu_share_candidate`; the record path keeps the list for its draws).
+
+**Depth.** The corners' positions are the same statements on the same inputs as the reference's
+exact triangles, all `precise`, so their depth bits are the same: the native draw orders against
+every other draw of the frame (the effects, the sprites, the shadow volumes, the fog's depth
+read, a coplanar pass of another program) exactly as the reference does, and its coverage is the
+reference's (no edge moves).
+
+**What it gives up.** The attribute planes made the colour and STQ inside a triangle the same
+numbers at every frame width; the GPU's interpolation gives them to a few ulp, so a colour level
+or a texel's filter weight can round the other way, and an alpha test whose alpha sits on its
+reference can flip. Nothing else differs.
+
+**The counts.** The replay tool's `--stats` line (`native draw: on: ...` or `native draw:
+counted: ...`): the draws, triangles, index values and vertex invocations at most, the varying
+bytes a vertex, the uniform bytes a picture and the stream and index bytes (none), the shared
+lists made for it, the vertex shader's SPIR-V words against `vu_main_vs`'s, `vu_merge_main_vs`'s
+and `vu_prelit_vs`'s, the draws kept by why, and the render thread's time in its decisions.
+
+#### The native draw's gate
+
+The pictures of a frame drawn with the native draw against the reference's, target by target
+(`port/render/rd_native.h` `RD_NATIVE_GATE_*`; `tools/png_dirs_diff.py --gate`; the test
+`rd_native_ab` reads the numbers from the header). A pixel's difference is its largest channel
+difference (R, G, B, A); a pixel beyond the level bound is wide.
+
+| bound | value | why |
+| --- | --- | --- |
+| levels a pixel inside a triangle may differ by | 2 | an interpolated colour or texel a level apart passes the texture function's modulate (a product shifted by 7) and the blend, two roundings |
+| wide pixels | at most 1000 a million of the picture | an alpha test flipped on its edge, a texel picked across a filter edge: single pixels |
+| wide block | none 2 x 2 | a wide run is at most one pixel across either way: no missing, added or moved piece, no seam wider than a pixel |
+| pixels differing at all | at most 20000 a million | the interpolation's ulps reach a level on a few pixels of a surface, not on whole surfaces |
+
+The coverage needs no allowance of its own: the corners are where the reference puts them, so an
+edge that moved would show as a run of wide pixels and fail. A difference the gate passes and the
+eye could still see (a seam, a missing piece, depth fighting) is a reason to tighten it.

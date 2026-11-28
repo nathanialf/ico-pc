@@ -1460,6 +1460,10 @@ typedef enum RdVsId {
      * CPU's corners (rd_plain_draw.h): made only under the tests'
      * ICO_RD_PLAIN_DRAW=1 */
     RD_VS_VU_PLAIN,
+    /* vu_native_prelit_vs: the native draw of a prelit mesh command from
+     * its own stream, the GPU's interpolation (rd_native.h): made only under
+     * the tests' ICO_RD_NATIVE_DRAW=1 */
+    RD_VS_VU_NATIVE,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1503,11 +1507,13 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
 }
 
 /* the record path's drawing vertex shaders (vu_main_vs,
- * vu_particle_main_vs, and the plain path's plain_corner_vs): group 1 =
- * layoutVu, no vertex input, as the program entries */
+ * vu_particle_main_vs, the plain path's plain_corner_vs and the native
+ * draw's vu_native_prelit_vs): group 1 = layoutVu, no vertex input, as the
+ * program entries */
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
-    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN;
+    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN ||
+           vs == RD_VS_VU_NATIVE;
 }
 
 typedef enum RdFsId {

@@ -452,6 +452,28 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `plain_draws`; where no draw was kept on the record path, no command was evaluated for nothing.
   A difference is bisected over `ICO_RD_PLAIN_DRAW_MAX` to the first plain draw that makes it,
   whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
+- `rd_native_ab.cmake` (`rd_native_ab`; `rd_native.cmake`): the native draw
+  (`ICO_RD_NATIVE_DRAW=1`, `port/render/rd_native.h`: the prelit mesh draws of code 34, and of
+  code 32 proved inside the region window, from the meshes' own streams through
+  `vu_native_prelit_vs` and the pixel shaders' no-planes builds) against the reference path's
+  (`ICO_RD_NATIVE_DRAW=count`) on the fixtures of `test/fixtures/lists/native_draw.txt` under the
+  Arm fakes, one `--pass-dump --stats` replay each: every target within the native draw's gate
+  (`RD_NATIVE_GATE_*`, read from the header; `tools/png_dirs_diff.py --gate`: per image the pixels
+  that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
+  wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
+  triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
+  native run its uniform bytes a picture, the shared lists made for it, the vertex shader's SPIR-V
+  words against the reference's, the draws kept by why and the render thread's time in its
+  decisions; the native path takes the draws the reference counted (less a pipeline it could not
+  make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is
+  bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
+  (replay, pass, list, mesh, triangles) is printed. No device: SKIP.
+- `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
+  proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
+  inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and
+  an inverted box), its soundness on 20,000 random cameras and boxes (every corner and 56 random
+  points of each proved box pass the region test as the shader computes it in float; at least 200
+  proved), the pixel shaders' no-planes builds and the refusals' names.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty
   and 1 the shipped build, 0 the twins, any other word the shipped build and named; the start line

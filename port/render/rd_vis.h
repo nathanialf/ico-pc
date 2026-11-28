@@ -173,6 +173,10 @@ bool rd__vis_gs_proof(const float (*m)[4], const RdVisBox *b, bool scissor);
 struct RdMeshRec;
 bool rd__vis_mesh_gs_proof(uint32_t id, const struct RdMeshRec *m, const float (*mem)[4],
                            bool scissor);
+/* mesh m's (id) whole stream's box as rd__vis_mesh_gs_proof reads it (kept
+ * per stream version); false, *out zeroed, without one (the native draw's
+ * region proof, rd_native.h) */
+bool rd__vis_mesh_box(uint32_t id, const struct RdMeshRec *m, RdVisBox *out);
 
 /* The renderer's side (rd_vis.c): the mode at rd_init (the start line);
  * the mode and its name; a test's mode (rd__vis_set_mode, -1: the
