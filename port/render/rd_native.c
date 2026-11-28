@@ -26,9 +26,11 @@ static struct {
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
     uint64_t lists, listBytes;
-    uint64_t marksDraws, marksTris, marksInv;       /* the marks form's (RD_NATIVE_FORM_MARKS) */
-    uint64_t kindDraws[2], kindTris[2], kindInv[2]; /* by kind: prelit, lit */
-    uint64_t litMarksInv;                           /* of marksInv, the lit kind's */
+    uint64_t marksDraws, marksTris, marksInv; /* the marks form's (RD_NATIVE_FORM_MARKS) */
+    /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
+    uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
+    uint64_t kindSeen[RD_NATIVE_KIND_N];
+    uint64_t litMarksInv; /* of marksInv, the lit kind's */
     uint64_t preEntries, preVerts, preBytes, dispatches, points, leftCmds, leftVerts;
 
     /* the replay being drawn's pre-pass figures (added to the run's when a
@@ -153,7 +155,7 @@ uint64_t rd__native_marks_total(void)
 
 uint64_t rd__native_lit_total(void)
 {
-    return s_nd.kindDraws[1];
+    return s_nd.kindDraws[RD_NATIVE_KIND_LIT];
 }
 
 void rd__native_counts_reset(void)
@@ -165,6 +167,7 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindDraws, 0, sizeof(s_nd.kindDraws));
     memset(s_nd.kindTris, 0, sizeof(s_nd.kindTris));
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
+    memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
     s_nd.replays = 0;
     s_nd.anyReplay = false;
@@ -453,9 +456,16 @@ void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invo
     }
 }
 
-void rd__native_kind(bool lit, uint32_t tris, uint32_t invocations)
+void rd__native_seen(int kind)
 {
-    const int k = lit ? 1 : 0;
+    if (kind >= 0 && kind < RD_NATIVE_KIND_N) {
+        s_nd.kindSeen[kind]++;
+    }
+}
+
+void rd__native_kind(int kind, uint32_t tris, uint32_t invocations)
+{
+    const int k = kind >= 0 && kind < RD_NATIVE_KIND_N ? kind : RD_NATIVE_KIND_PRELIT;
     s_nd.kindDraws[k]++;
     s_nd.kindTris[k] += tris;
     s_nd.kindInv[k] += invocations;
@@ -571,16 +581,22 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "reading its hide and later marks: vu_native_prelit_marks_vs %u SPIR-V words)",
                    (unsigned long long)s_nd.marksDraws, (unsigned long long)s_nd.marksTris,
                    (unsigned long long)s_nd.marksInv, words("vu_native_prelit_marks_vs"));
-    char kinds[320];
-    (void)snprintf(kinds, sizeof(kinds),
-                   "by kind: prelit %llu draws, %llu triangles, %llu vertex invocations, lit %llu "
-                   "draws, %llu triangles, %llu vertex invocations, %llu of them in the marks form "
-                   "(vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs %u, vu_lit_vs %u)",
-                   (unsigned long long)s_nd.kindDraws[0], (unsigned long long)s_nd.kindTris[0],
-                   (unsigned long long)s_nd.kindInv[0], (unsigned long long)s_nd.kindDraws[1],
-                   (unsigned long long)s_nd.kindTris[1], (unsigned long long)s_nd.kindInv[1],
-                   (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
-                   words("vu_native_lit_marks_vs"), words("vu_lit_vs"));
+    char kinds[640];
+    const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
+                   *ks = s_nd.kindSeen;
+    (void)snprintf(
+        kinds, sizeof(kinds),
+        "by kind (draws, triangles, vertex invocations): prelit %llu %llu %llu, lit %llu %llu "
+        "%llu, skinned %llu %llu %llu, grid %llu %llu %llu | the lit kind: %llu vertex "
+        "invocations in the marks form, vu_native_lit_vs %u SPIR-V words, vu_native_lit_marks_vs "
+        "%u, vu_lit_vs %u | commands seen by kind: prelit %llu, lit %llu, skinned %llu, grid %llu",
+        (unsigned long long)kd[0], (unsigned long long)kt[0], (unsigned long long)ki[0],
+        (unsigned long long)kd[1], (unsigned long long)kt[1], (unsigned long long)ki[1],
+        (unsigned long long)kd[2], (unsigned long long)kt[2], (unsigned long long)ki[2],
+        (unsigned long long)kd[3], (unsigned long long)kt[3], (unsigned long long)ki[3],
+        (unsigned long long)s_nd.litMarksInv, words("vu_native_lit_vs"),
+        words("vu_native_lit_marks_vs"), words("vu_lit_vs"), (unsigned long long)ks[0],
+        (unsigned long long)ks[1], (unsigned long long)ks[2], (unsigned long long)ks[3]);
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,

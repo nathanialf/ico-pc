@@ -469,7 +469,11 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   for it, the vertex shader's SPIR-V words against the reference's, the
   draws kept by why, the render thread's time in its decisions a replay and a draw, and its
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
-  make); the path ran: each fixture's `native_draws`, more than 0 over the list. A failure is
+  make); by kind (prelit, lit, skinned, grid) for both runs the draws, triangles and invocations
+  and the commands the frame has of each kind, and over the list which fixtures have each kind
+  and how many native draws it made; a kind the path takes that the list has drew a native draw,
+  and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
+  than 0 over the list. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same

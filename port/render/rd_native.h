@@ -293,8 +293,22 @@ void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t in
 /* a draw drawn (or under =count counted) in the marks form, its triangles
    and vertex invocations (its values: every one a corner of its own) */
 void rd__native_marks(bool lit, uint32_t tris, uint32_t invocations);
-/* a draw drawn (or counted) of kind lit (normal_l) or prelit (normal_c) */
-void rd__native_kind(bool lit, uint32_t tris, uint32_t invocations);
+
+/* the geometry kinds: prelit (normal_c), lit (normal_l), skinned (cluster),
+   grid (the payload meshes) */
+enum {
+    RD_NATIVE_KIND_PRELIT = 0,
+    RD_NATIVE_KIND_LIT,
+    RD_NATIVE_KIND_SKIN,
+    RD_NATIVE_KIND_GRID,
+    RD_NATIVE_KIND_N
+};
+
+/* a draw drawn (or counted) of a kind; a command of a kind seen (every VU
+   mesh, skinned and grid command while the path is on or counted, whether
+   the path takes it or not) */
+void rd__native_kind(int kind, uint32_t tris, uint32_t invocations);
+void rd__native_seen(int kind);
 void rd__native_refuse(int why);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
@@ -317,10 +331,11 @@ void rd__native_dispatch(uint32_t points);
  *   J code 36 commands drawn once (the reference's cut and kick draws of
  *   every batch) | F draws in the marks form (FT triangles, FI vertex
  *   invocations, each reading its hide and later marks:
- *   vu_native_prelit_marks_vs FW SPIR-V words) | by kind: prelit D draws,
- *   T triangles, I vertex invocations, lit D, T, I, IM of them in the marks
- *   form (vu_native_lit_vs W
- *   SPIR-V words, vu_native_lit_marks_vs W, vu_lit_vs W) | the
+ *   vu_native_prelit_marks_vs FW SPIR-V words) | by kind (draws,
+ *   triangles, vertex invocations): prelit D T I, lit D T I, skinned D T I,
+ *   grid D T I | the lit kind: IM vertex invocations in the marks form,
+ *   vu_native_lit_vs W SPIR-V words, vu_native_lit_marks_vs W, vu_lit_vs W
+ *   | commands seen by kind: prelit A, lit B, skinned C, grid G | the
  *   pre-pass E entries, PV vertices, PB record bytes, PD
  *   dispatches of PP points a replay, LC commands and LV vertices left out
  *   for the native draw | 0

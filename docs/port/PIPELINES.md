@@ -2691,7 +2691,8 @@ reflection: the VuCB word the triangle stage reads, unread in a native draw), th
 reference's (`vu_lit_mode`: codes 34 and 38 the region test, so they need the region proof as code
 32). Their shared lists are made under the path as the prelit meshes'. Every native key carries the
 prelit program (the native pipeline reads its vertex shader, not the program), so the start-up
-set holds one set of keys a native vertex shader. The lighting is the same statements on the same
+set holds one set of keys a native vertex shader. The run's line counts the draws by kind (prelit, lit, skinned,
+grid) and the commands of each kind the frame has, taken or not. The lighting is the same statements on the same
 words, so a lit vertex's colour is the reference's bit for bit; only its interpolation differs, as
 the prelit colour's.
 

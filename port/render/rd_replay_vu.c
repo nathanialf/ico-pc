@@ -1665,7 +1665,7 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
             s_nativeArm.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
             rd__native_marks(s_nativeArm.lit, tris, count);
         }
-        rd__native_kind(s_nativeArm.lit, tris, refInv);
+        rd__native_kind(s_nativeArm.lit ? RD_NATIVE_KIND_LIT : RD_NATIVE_KIND_PRELIT, tris, refInv);
         rd__native_cpu(rd__now_ms() - t0 - pipeMs);
         return false;
     }
@@ -1687,7 +1687,7 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
     if (s_nativeArm.vs == RD_VS_VU_NATIVE_MARKS || s_nativeArm.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
         rd__native_marks(s_nativeArm.lit, tris, inv);
     }
-    rd__native_kind(s_nativeArm.lit, tris, inv);
+    rd__native_kind(s_nativeArm.lit ? RD_NATIVE_KIND_LIT : RD_NATIVE_KIND_PRELIT, tris, inv);
     rd__native_cpu(rd__now_ms() - t0 - pipeMs);
     return true;
 }
@@ -5162,6 +5162,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
            holds, the skinned draws that keep the PS2's drops (vuDropMode) */
         rd__plain_camera_note(src->camera != 0u, c->type == RDC_SKINNED, &g_rdPerf.vuPlainCamera,
                               &g_rdPerf.vuPlainKept);
+    }
+    if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF && c->type != RDC_PARTICLES) {
+        /* the geometry kinds the frame has (rd_native.h), taken or not */
+        rd__native_seen(c->type == RDC_SKINNED          ? RD_NATIVE_KIND_SKIN
+                        : c->type == RDC_GRID           ? RD_NATIVE_KIND_GRID
+                        : src->p.prog == RD_PROG_PRELIT ? RD_NATIVE_KIND_PRELIT
+                                                        : RD_NATIVE_KIND_LIT);
     }
     DrawSetup ds;
     if (!rd__replay_prepare_draw(r, &ds, NULL)) {
