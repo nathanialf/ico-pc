@@ -17,6 +17,16 @@
  *            1400 to 2048 + 1400, past the program's clip window (2048 -+
  *            1024 at this depth): the reference's cut and kick draws, the
  *            native draw's one draw clipped by the GPU
+ *   later    code 34, untextured, opaque: a cell's quad split along one
+ *            diagonal in one colour, then the same quad along the other
+ *            diagonal in a far colour, so the mesh marks the second pair
+ *            later (rd_mesh.c markLaterOverlaps) and the native draw takes
+ *            it in the marks form; the pixels where one replay shows the
+ *            later colour and the other the earlier (any channel apart by
+ *            more than RD_NATIVE_SELF_ORDER levels: no interpolation or
+ *            texel difference comes near) are the pixels where the later
+ *            triangle's order against its coplanar base differs, and must
+ *            be none
  * then the depth probe: an untextured code 34 quad over every cell at GS Z
  * 0 with Z write off, drawn only where the depth is still the clear's, so a
  * depth one path wrote and the other did not shows in the colours.  The
@@ -38,10 +48,25 @@
 #include "rd_native.h"
 #include "shader_consts.h"
 
-#define NS_VERTS 6 /* two triangles a mesh */
-#define NS_HALF 12 /* a triangle's legs, GS pixels */
+#define NS_VERTS 6        /* two triangles a mesh */
+#define NS_LATER_VERTS 12 /* the later case's four */
+#define NS_HALF 12        /* a triangle's legs, GS pixels */
+/* the later case's colours are 240 levels apart in R and G; a pixel apart
+   by more than this is one where the two replays drew different triangles
+   on top */
+#define RD_NATIVE_SELF_ORDER 100
 
-enum { NS_OPAQUE, NS_LERP, NS_ADD, NS_GOURAUD, NS_REGION, NS_SCISSOR, NS_PROBE, NS_CASES };
+enum {
+    NS_OPAQUE,
+    NS_LERP,
+    NS_ADD,
+    NS_GOURAUD,
+    NS_REGION,
+    NS_SCISSOR,
+    NS_LATER,
+    NS_PROBE,
+    NS_CASES
+};
 
 static float fbits(uint32_t u)
 {
@@ -80,12 +105,15 @@ static RdTex makeTexture(void)
    0) */
 static RdMesh makeMesh(int c)
 {
-    static float q[1 + NS_VERTS * RD_VU_QW_PRELIT][4];
-    static const float kCorner[NS_VERTS][2] = {{-1, -1}, {1, -1}, {-1, 1},
-                                               {1, -1},  {1, 1},  {-1, 1}};
-    qw(q[0], fbits(0x8000u | NS_VERTS), fbits(0x30064000u), fbits(0x512u), 0);
+    static float q[1 + NS_LATER_VERTS * RD_VU_QW_PRELIT][4];
+    /* a quad along one diagonal, then (the later case) along the other */
+    static const float kCorner[NS_LATER_VERTS][2] = {{-1, -1}, {1, -1},  {-1, 1},  {1, -1},
+                                                     {1, 1},   {-1, 1},  {-1, -1}, {1, -1},
+                                                     {1, 1},   {-1, -1}, {1, 1},   {-1, 1}};
+    const int nv = c == NS_LATER ? NS_LATER_VERTS : NS_VERTS;
+    qw(q[0], fbits(0x8000u | (uint32_t)nv), fbits(0x30064000u), fbits(0x512u), 0);
     uint32_t at = 1;
-    for (int v = 0; v < NS_VERTS; v++) {
+    for (int v = 0; v < nv; v++) {
         float cx = cellX(c), cy = 2048.0f, hx = (float)NS_HALF, hy = (float)NS_HALF, z = 2.0f;
         if (c == NS_SCISSOR) {
             cx = 2048.0f;
@@ -102,8 +130,15 @@ static RdMesh makeMesh(int c)
         qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
         qw(q[at++], kCorner[v][0] > 0.0f ? 1.0f : 0.0f, kCorner[v][1] > 0.0f ? 1.0f : 0.0f, 1.0f,
            v % 3 == 0 ? 0.0f : 1.0f);
-        qw(q[at++], c == NS_PROBE ? 30.0f : (float)(50 + 17 * c + 9 * v), (float)(210 - 15 * v),
-           c == NS_PROBE ? 240.0f : (float)(100 + 11 * c), 128.0f);
+        if (c == NS_LATER) {
+            /* the earlier pair dark red on green, the later pair the other
+               way about */
+            const bool later = v >= NS_VERTS;
+            qw(q[at++], later ? 250.0f : 10.0f, later ? 10.0f : 250.0f, 60.0f, 128.0f);
+        } else {
+            qw(q[at++], c == NS_PROBE ? 30.0f : (float)(50 + 17 * c + 9 * v), (float)(210 - 15 * v),
+               c == NS_PROBE ? 240.0f : (float)(100 + 11 * c), 128.0f);
+        }
     }
     const RdVuBatchDesc batch = {0, 0, 0};
     const RdVuMeshDesc d = {(const float (*)[4])q,
@@ -244,6 +279,7 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
             ok = pushState(f, true, RD_BLEND_CS_AS_ADD_CD, tex);
             break;
         case NS_GOURAUD:
+        case NS_LATER:
             ok = pushState(f, false, RD_BLEND_LERP_AS, none);
             break;
         default:
@@ -284,6 +320,21 @@ static void gatherAll(const RdFrame *f)
         bool stopped = false;
         (void)rd__pipeline_create_gathered(&stopped);
     }
+}
+
+/* the pixels where one replay drew the later case's later pair on top and
+   the other its earlier pair (R or G more than RD_NATIVE_SELF_ORDER apart) */
+static uint64_t orderDiffers(const uint8_t *a, const uint8_t *b, size_t size)
+{
+    uint64_t n = 0;
+    for (size_t i = 0; i + 3u < size; i += 4u) {
+        const int dr = (int)a[i] - (int)b[i], dg = (int)a[i + 1u] - (int)b[i + 1u];
+        n += (dr > RD_NATIVE_SELF_ORDER || dr < -RD_NATIVE_SELF_ORDER ||
+              dg > RD_NATIVE_SELF_ORDER || dg < -RD_NATIVE_SELF_ORDER)
+                 ? 1u
+                 : 0u;
+    }
+    return n;
 }
 
 static bool s_skipped; /* the check ran or was skipped this run */
@@ -332,7 +383,7 @@ void rd__native_selftest(RdTargetRec *t)
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
-    uint64_t natDraws = 0, refDraws = 0;
+    uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0;
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -343,8 +394,10 @@ void rd__native_selftest(RdTargetRec *t)
         refDraws = rd__native_drawn_total() - d0;
         rd__native_self_set(2); /* the native draw, though a self-test runs */
         d0 = rd__native_drawn_total();
+        const uint64_t m0 = rd__native_marks_total();
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
         natDraws = rd__native_drawn_total() - d0;
+        natMarks = rd__native_marks_total() - m0;
         rd__native_self_set(0);
         if (!okA || !okB) {
             snprintf(why, sizeof(why), "the device failed in the %s replay",
@@ -357,8 +410,10 @@ void rd__native_selftest(RdTargetRec *t)
                      (unsigned long long)natDraws, (unsigned)NS_CASES);
         } else if (!rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate)) {
             snprintf(why, sizeof(why), "its pictures could not be compared");
-        } else if (!gate.holds) {
+        } else if (order = orderDiffers(a, b, size), !gate.holds) {
             snprintf(why, sizeof(why), "the gate failed");
+        } else if (order != 0u) {
+            snprintf(why, sizeof(why), "the later triangles' order against their base differed");
         } else {
             pass = true;
         }
@@ -380,15 +435,18 @@ void rd__native_selftest(RdTargetRec *t)
     const bool forced = rd__native_forced();
     rd__native_verdict(pass);
     rd__native_counts_reset(); /* the check's replays are not play's */
-    char nums[192];
+    char nums[256];
     snprintf(nums, sizeof(nums),
-             "%llu of %llu pixels differ, the largest by %u levels, %llu wide%s",
+             "%llu of %llu pixels differ, the largest by %u levels, %llu wide%s, %llu where the "
+             "later triangles' order differs",
              (unsigned long long)gate.differ, (unsigned long long)gate.pixels, gate.largest,
-             (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block");
+             (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
+             (unsigned long long)order);
     if (pass) {
-        rd__log("native draw: on (start-up check: %llu draws native, the gate held: %s) on SCENE "
-                "%ux%u at %ux%u texels in %.1f ms",
-                (unsigned long long)natDraws, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
+        rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, the "
+                "gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
+                (unsigned long long)natDraws, (unsigned long long)natMarks, nums, t->w, t->h, t->tw,
+                t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

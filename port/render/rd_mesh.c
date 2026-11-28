@@ -3143,7 +3143,7 @@ static uint32_t addVuPlan(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t 
    fast bit), in the start-up set only where the path is on, so its first draws
    find their pipelines made */
 static uint32_t addVuPlanNative(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t test, int zw,
-                                int blend)
+                                int blend, uint8_t vs)
 {
     RdStateBlock s;
     rd__reset_state_block(&s);
@@ -3157,7 +3157,7 @@ static uint32_t addVuPlanNative(RdPipeKeyInt *out, uint32_t max, uint32_t n, uin
     for (int i = 0; i < np * 2; i++) {
         RdPipeKeyInt k = dp[i / 2].key;
         k.gs.program = RD_PROG_PRELIT;
-        k.vs = RD_VS_VU_NATIVE;
+        k.vs = vs;
         k.fs = (i & 1) ? RD_FS_VU_TEXA_NP : RD_FS_VU_NP;
         n = rd__add_pipe_key(out, max, n, &k);
     }
@@ -3211,17 +3211,22 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                           vsList[v]);
         }
     }
-    if (rd_native_draw_on() && g_rd.vs[RD_VS_VU_NATIVE].id) {
+    /* each native vertex shader's (the marks form's too: the railings and
+       the content table's sheets) */
+    for (uint8_t vs = RD_VS_VU_NATIVE; rd_native_draw_on() && vs < RD_VS_COUNT; vs++) {
+        if (!rd__vs_is_native(vs) || !g_rd.vs[vs].id) {
+            continue;
+        }
         for (size_t t = 0; t < nt; t++) {
             for (int zw = 0; zw < 2; zw++) {
                 for (size_t b = 0; b < sizeof(kBlends) / sizeof(kBlends[0]); b++) {
-                    n = addVuPlanNative(out, max, n, kTests[t], zw, kBlends[b]);
+                    n = addVuPlanNative(out, max, n, kTests[t], zw, kBlends[b], vs);
                 }
             }
         }
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, -1);
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_LERP_AS);
-        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_CS_FIX_ADD_CD);
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, -1, vs);
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_LERP_AS, vs);
+        n = addVuPlanNative(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, RD_BLEND_CS_FIX_ADD_CD, vs);
     }
     return n;
 }

@@ -45,10 +45,19 @@
  *   - the hide mark (the content table's triangles drawn nowhere): the
  *     shared list, made under the env word for every mesh it can be,
  *     gives a hidden triangle's corners one value (zero area), in batches
- *     the record path never draws from it (rd_vu_share.h); the later mark
- *     (a coplanar overlap's depth bias from the triangle's own slope): a
- *     command with it stays on the reference, as a mesh with marks and no
- *     shared list (a sheet of the content table) does;
+ *     the record path never draws from it (rd_vu_share.h);
+ *   - the later mark (a triangle over an earlier coplanar one of its mesh,
+ *     the railings' lattice, whose depth the reference raises by a bias
+ *     from its own three GS vertices), and marks on a mesh without a
+ *     shared list (a sheet of the content table): the marks form, the
+ *     mesh's own list through vu_native_prelit_marks_vs, whose value names
+ *     the vertex's triangle (kick * 4 + corner), so it reads the
+ *     triangle's marks and culls a hidden one, and on a later one
+ *     evaluates the other two vertices and adds vu_later_bias as the
+ *     reference does: the same depth bits, so the later triangle orders
+ *     against its base and everything else as the reference's (no
+ *     rasteriser depth bias, whose slope is the clipped primitive's and
+ *     whose float form is relative);
  *   - a command it takes is left out of the vertex pre-pass and its record
  *     (rd_replay_vu.c vuPrepassRun; not one whose velocity the record
  *     gives).
@@ -140,13 +149,16 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * reference path and through the native draw, SCENE read back after each
  * and held to the gate; the native replay must draw every case natively and
  * the reference replay none.  Its verdict:
- *   rd: native draw: on (start-up check: N draws native, the gate held: P of
- *     M pixels differ, the largest by D levels, W wide, no 2 x 2 block) on
+ *   rd: native draw: on (start-up check: N draws native, K in the marks
+ *     form, the gate held: P of M pixels differ, the largest by D levels, W
+ *     wide, no 2 x 2 block, O where the later triangles' order differs) on
  *     SCENE WxH at TWxTH texels in T ms
  *   rd: native draw: off for the run (start-up check: <why>: P of M pixels
  *     differ, the largest by D levels, W wide[, a 2 x 2 block]) ...
  * A run the tests' ICO_RD_NATIVE_DRAW=1 forces keeps the path on whatever
- * the check says (its line says so); a run that turned it on otherwise (a
+ * the check says (its line says so); the check fails where O is not 0 (the
+ * later case: a quad's second triangulation over its first, rd_native_selftest.c);
+ * a run that turned it on otherwise (a
  * release candidate's default, the tests' ICO_RD_NATIVE_DRAW=held) holds
  * every native draw (RD_NATIVE_NO_HELD)
  * until the check passes, and turns only the native path off when it fails
@@ -171,6 +183,7 @@ void rd__native_self_set(int self);
 bool rd__native_forced(void);
 void rd__native_verdict(bool pass);
 uint64_t rd__native_drawn_total(void);
+uint64_t rd__native_marks_total(void); /* of them, in the marks form */
 /* the run's counts started again (after the check's own replays) */
 void rd__native_counts_reset(void);
 
@@ -184,8 +197,7 @@ bool rd_native_draw_on(void);
 /* why a draw of a prelit mesh command keeps the reference path */
 enum {
     RD_NATIVE_NO_REGION = 0, /* code 32 without the proof every vertex is inside */
-    RD_NATIVE_NO_LATER,      /* a kick with the later mark (a coplanar overlap's depth bias) */
-    RD_NATIVE_NO_MARKS,      /* marks and no shared list (a sheet of the content table) */
+    RD_NATIVE_NO_MARKS,      /* no mesh, or its batches not known */
     RD_NATIVE_NO_SELFTEST,   /* a start-up self-test's replay */
     RD_NATIVE_NO_HELD,       /* held until its own start-up check passes (rd__native_selftest) */
     RD_NATIVE_NO_GATHER,     /* the pipelines' gathering */
@@ -201,16 +213,24 @@ enum {
 
 const char *rd__native_refusal_name(int why);
 
+/* A taken command's form: the mesh's own list through vu_native_prelit_vs
+ * (no marks), its shared list through it (hide marks: a hidden triangle's
+ * values one, zero area), or the marks form: the mesh's own list through
+ * vu_native_prelit_marks_vs, every value one corner of one triangle, which
+ * reads the triangle's marks (hidden: culled; later: the reference's depth
+ * bias of its three GS vertices, vu_later_bias) */
+enum { RD_NATIVE_FORM_OWN = 0, RD_NATIVE_FORM_SHARED, RD_NATIVE_FORM_MARKS };
+
 /* A command's verdict before its draws (rd_replay_vu.c doVuDraw): -1 when
  * the native draw takes it, else why not (RD_NATIVE_NO_REGION, _MARKS).  mem: the command's VU
  * memory (VuCB.mem, 16..19 the model to GS screen matrix), drawFlags its
  * vu_draw.z, clip its clip mode (RD_VU_CLIP_*), chain its RDC_MESH b[5];
- * batches first .. last - 1 over the list's [firstIndex, end).  *shared:
- * whether the draw takes the mesh's shared list, *saved the vertex
- * invocations its values save on the draw (0 for the list itself). */
+ * batches first .. last - 1 over the list's [firstIndex, end).  *form: the
+ * list and vertex shader (RD_NATIVE_FORM_*), *saved the vertex invocations
+ * the shared list's values save on the draw (0 for the mesh's own list). */
 int rd__native_command(uint32_t id, const struct RdMeshRec *m, const float (*mem)[4],
                        uint32_t drawFlags, uint32_t clip, uint32_t chain, uint32_t first,
-                       uint32_t last, uint32_t firstIndex, uint32_t end, bool *shared,
+                       uint32_t last, uint32_t firstIndex, uint32_t end, int *form,
                        uint32_t *saved);
 
 /* Whether every vertex inside box b keeps the region test's inside under h =
@@ -252,6 +272,9 @@ bool rd__native_take(uint32_t pass, int list, const char *mesh, uint32_t tris);
 void rd__native_drawn(bool joined, uint32_t tris, uint32_t values, uint32_t invocations,
                       uint32_t uniformBytes);
 void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t invocations);
+/* a draw drawn (or under =count counted) in the marks form, its triangles
+   and vertex invocations (its values: every one a corner of its own) */
+void rd__native_marks(uint32_t tris, uint32_t invocations);
 void rd__native_refuse(int why);
 void rd__native_cpu(double ms);
 void rd__native_pipe_ms(double ms);
@@ -272,7 +295,10 @@ void rd__native_dispatch(uint32_t points);
  *   meshes' own streams: T triangles submitted, V index values, I vertex
  *   invocations at most, 36 varying bytes a vertex (148 on the reference) |
  *   J code 36 commands drawn once (the reference's cut and kick draws of
- *   every batch) | the pre-pass E entries, PV vertices, PB record bytes, PD
+ *   every batch) | F draws in the marks form (FT triangles, FI vertex
+ *   invocations, each reading its hide and later marks:
+ *   vu_native_prelit_marks_vs FW SPIR-V words) | the
+ *   pre-pass E entries, PV vertices, PB record bytes, PD
  *   dispatches of PP points a replay, LC commands and LV vertices left out
  *   for the native draw | 0
  *   stream or index bytes uploaded a picture (U bytes of VuCB), L shared
@@ -285,7 +311,8 @@ void rd__native_dispatch(uint32_t points);
  *   native draw: counted: D draws of prelit mesh commands over R replays
  *   through the reference path: T triangles submitted, V index values, I
  *   vertex invocations at most, 148 varying bytes a vertex | J code 36
- *   batches the native path draws once | the pre-pass E entries, PV
+ *   batches the native path draws once | F draws in the marks form (...) |
+ *   the pre-pass E entries, PV
  *   vertices, PB record bytes, PD dispatches of PP points a replay | K draws
  *   the native path keeps
  *   (why N, ...)
