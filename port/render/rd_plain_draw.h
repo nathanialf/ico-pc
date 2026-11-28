@@ -85,16 +85,22 @@ typedef struct RdPlainCostResult {
        inputs, their draws' reserves, the list block), the lists placed
        (between the phases: the last worker's), the draws found */
     double addMs, assignMs, findMs;
-    /* the vertices a picture through the four-wide loop and one by one */
-    uint64_t vecVertices, scalarVertices;
+    /* a picture: the vertices through the four-lane loop and the lanes it
+       ran past the commands' ends; the triangles' flags made four at a
+       time and by rd_plain_tri_word (lanes that need the cut path, the
+       anchor's distances or the scissor's corner code; each command's last
+       n % 4) */
+    uint64_t vecVertices, padLanes, tri4, tri1;
+    /* the lanes' implementation (rd_plain_eval.h rd_plain_lane_name) */
+    const char *lanes;
 } RdPlainCostResult;
 
 bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *out, char *why,
                         size_t cap);
 
-/* rd_plain_eval.h RdPlainVtx's bytes (the cost test's count of bytes
-   touched) */
-#define RD_PLAIN_VTX_BYTES 76.0
+/* the bytes a vertex's arrays hold (rd_plain_eval.h RdPlainSoa: 15 words;
+   the cost test's count of bytes touched) */
+#define RD_PLAIN_SOA_BYTES 60.0
 
 /* VuVSOut's varyings a vertex, the position left out (both paths) */
 #define RD_PLAIN_VARYING_BYTES 148u

@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "rd_plain_lane.h"
 #include "rd_plain_rule.h" /* the region rule's cut path, slot C */
 #include "rd_plain_tri.h"
 #include "rd_vu_zero.h" /* rd_vu_zero_test: vu_tri_zero, statement for statement */
@@ -384,6 +385,168 @@ uint32_t rd_plain_tri_word(const RdPlainTriIn *in, uint32_t kick, const RdPlainV
         *cut = isCut;
     }
     return f;
+}
+
+/* ------------------------------------------- four triangles at a time */
+
+/* the marks of kicks kick .. kick + 3 (rd_plain_kick_marks): their bytes
+   one after the other where the four lie in one source (the stream, or the
+   mark bytes apart) below the last mark qword's clamp, else one by one */
+static void marks4(const RdPlainTriIn *in, uint32_t kick, uint32_t m[4])
+{
+    const IcoVuCB *cb = in->cb;
+    if (cb->mark[2] == 0u) {
+        m[0] = m[1] = m[2] = m[3] = cb->mark[1];
+        return;
+    }
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    /* kick's byte is lane (kick >> 2) & 3, byte kick & 3 of qword qi: byte
+       kick & 15 of it, so consecutive kicks are consecutive bytes */
+    const uint32_t k3 = kick + 3u, last = cb->mark[2] - 1u;
+    if (k3 > kick && (k3 >> 4) < last) {
+        const uint32_t q0 = cb->draw[0] + cb->mark[0] + (kick >> 4);
+        const uint32_t q3 = cb->draw[0] + cb->mark[0] + (k3 >> 4);
+        const uint8_t *b = NULL;
+        if (q3 >= q0 && in->stream != NULL && q3 < in->streamQw) {
+            b = (const uint8_t *)(const void *)in->stream + (size_t)q0 * 16u + (kick & 15u);
+        } else if (q3 >= q0 && in->marks != NULL && q0 >= in->streamQw &&
+                   q3 - in->streamQw < in->markQw) {
+            const uint64_t at = (uint64_t)(q0 - in->streamQw) * 16u + (kick & 15u);
+            b = at + 4u <= in->markBytes ? in->marks + at : NULL;
+        }
+        if (b != NULL) {
+            for (uint32_t i = 0; i < 4u; i++) {
+                m[i] = cb->mark[1] | b[i];
+            }
+            return;
+        }
+    }
+#endif
+    for (uint32_t i = 0; i < 4u; i++) {
+        m[i] = rd_plain_kick_marks(in, kick + i);
+    }
+}
+
+/* triangle j by rd_plain_tri_word, its corners taken from the arrays */
+static void triScalar(const RdPlainTriIn *in, const RdPlainSoa *v, uint32_t kick, uint32_t j,
+                      uint32_t *tf, uint32_t *tl)
+{
+    RdPlainVtx a, b, c;
+    rd_plain_soa_get(v, j, &a);
+    rd_plain_soa_get(v, j + 1u, &b);
+    rd_plain_soa_get(v, j + 2u, &c);
+    tf[j] = rd_plain_tri_word(in, kick, &a, &b, &c, &tl[j], NULL);
+}
+
+void rd_plain_tri_words_soa(const RdPlainTriIn *in, const RdPlainSoa *v, uint32_t kick0, uint32_t n,
+                            uint32_t *tf, uint32_t *tl, uint64_t *scalar)
+{
+    const IcoVuCB *cb = in->cb;
+    const IcoFrameCB *fr = in->fr;
+    const uint32_t rule = cb->rec[3];
+    const uint32_t mode = rule & ICO_VU_CLIP_MASK;
+    const bool chain = (rule & ICO_VU_TRI_CHAIN) != 0u;
+    const bool plane = chain && cb->batch[2] != 0u;
+    const bool hide = (rule & ICO_VU_TRI_HIDE) != 0u;
+    /* the zero-area test's frame conditions (rd_plain_tri_word) */
+    const bool zeroOn = in->zeroWord != 0u && fr->vp[0] != 0.0f && fr->z[3] == 0.0f &&
+                        fr->jitter[0] == 0.0f && fr->jitter[1] == 0.0f;
+    const RdLi zi = rdl_dupi(0), ones = rdl_dupi(-1);
+    const RdLi gsBit = rdl_dupi((int32_t)RD_PLAIN_VF_GSOK);
+    const RdLi inBit = rdl_dupi((int32_t)RD_PLAIN_VF_INSIDE);
+    const RdLi wrapBit = rdl_dupi((int32_t)RD_PLAIN_VF_WRAP);
+    const RdLi clipBits = rdl_dupi((int32_t)(63u << RD_PLAIN_VF_CLIP_SHIFT));
+    const RdLi zLimit = rdl_dupi((int32_t)0xF0000000u);
+    const RdLf zf = rdl_dup(0.0f);
+    const uint32_t n4 = plane && v->dist == NULL ? 0u : n & ~3u;
+    uint64_t slow = 0;
+    for (uint32_t j = 0; j < n4; j += 4u) {
+        const RdLi fa = rdl_ldi(v->vf + j), fb = rdl_ldi(v->vf + j + 1u);
+        const RdLi fc = rdl_ldi(v->vf + j + 2u);
+        const RdLi all = rdl_and(rdl_and(fa, fb), fc), any = rdl_or(rdl_or(fa, fb), fc);
+        const RdLi gsPos = rdl_nz(rdl_and(all, gsBit));
+        uint32_t mk[4];
+        marks4(in, kick0 + j, mk);
+        const RdLi m = rdl_ldi(mk);
+        RdLi f = rdl_bits(gsPos, (int32_t)RD_PLAIN_TF_GSPOS);
+        if (hide) {
+            f = rdl_or(f, rdl_bits(rdl_nz(rdl_and(m, rdl_dupi((int32_t)ICO_VU_MARK_HIDE))),
+                                   (int32_t)RD_PLAIN_TF_HIDDEN));
+        }
+        /* a first corner without its GS position: the anchor's distances */
+        RdLi need = rdl_eqi(rdl_and(fa, gsBit), zi);
+        if (mode == ICO_VU_CLIP_REGION) {
+            /* a corner outside: the cut path; inside, the rule is EXACT */
+            need = rdl_or(need, rdl_eqi(rdl_and(all, inBit), zi));
+        } else if (mode == ICO_VU_CLIP_NONE) {
+            f = rdl_or(f, rdl_bits(rdl_eqi(rdl_and(any, wrapBit), zi),
+                                   (int32_t)(RD_PLAIN_TF_WRAP | RD_PLAIN_TF_EXACT)));
+        } else {
+            /* the scissor's corner code: no clip flag (1, EXACT), or one
+               flag every corner has (rejected, 0); the rest by the rule */
+            const RdLi none = rdl_eqi(rdl_and(any, clipBits), zi);
+            const RdLi rej = rdl_nz(rdl_and(all, clipBits));
+            f = rdl_or(f,
+                       rdl_bits(none, (int32_t)((1u << RD_PLAIN_TF_AT_SHIFT) | RD_PLAIN_TF_EXACT)));
+            f = rdl_or(f, rdl_andn(rdl_dupi((int32_t)RD_PLAIN_TF_CUT), none));
+            need = rdl_or(need, rdl_andn(rdl_andn(ones, none), rej));
+        }
+        if (chain) {
+            if (plane) {
+                const RdLi past = rdl_and(
+                    rdl_and(rdl_lt(rdl_ld(v->dist + j), zf), rdl_lt(rdl_ld(v->dist + j + 1u), zf)),
+                    rdl_lt(rdl_ld(v->dist + j + 2u), zf));
+                f = rdl_or(f, rdl_bits(past, (int32_t)RD_PLAIN_TF_PAST));
+            }
+            /* LATER: the mark, every GS position, the largest GS Z (unsigned)
+               under 0xF0000000 */
+            const RdLi zok = rdl_and(rdl_and(rdl_ltu(rdl_ldi(v->gz + j), zLimit),
+                                             rdl_ltu(rdl_ldi(v->gz + j + 1u), zLimit)),
+                                     rdl_ltu(rdl_ldi(v->gz + j + 2u), zLimit));
+            const RdLi later = rdl_and(
+                rdl_and(rdl_nz(rdl_and(m, rdl_dupi((int32_t)ICO_VU_MARK_LATER))), gsPos), zok);
+            f = rdl_or(f, rdl_bits(later, (int32_t)RD_PLAIN_TF_LATER));
+        }
+        uint32_t fo[4];
+        rdl_sti(fo, f);
+        const unsigned nm = rdl_mask(need);
+        for (uint32_t l = 0; l < 4u; l++) {
+            const uint32_t jj = j + l, kick = kick0 + jj;
+            if (((nm >> l) & 1u) != 0u) {
+                triScalar(in, v, kick, jj, tf, tl);
+                slow++;
+                continue;
+            }
+            uint32_t w = fo[l];
+            if (mode == ICO_VU_CLIP_REGION && (mk[l] & ICO_VU_MARK_JOINED) == 0u &&
+                kick - cb->strip[0] < cb->strip[2] && rd_plain_strip_card(in, kick)) {
+                w |= RD_PLAIN_TF_CARD;
+            }
+            if (zeroOn && (w & RD_PLAIN_TF_GSPOS) != 0u) {
+                const uint32_t at1 =
+                    mode == ICO_VU_CLIP_NONE ? ((w & RD_PLAIN_TF_WRAP) != 0u ? 1u : 0u)
+                    : mode == ICO_VU_CLIP_REGION
+                        ? ((w & RD_PLAIN_TF_RULE_MASK) == RD_PLAIN_RULE_EXACT ? 1u : 0u)
+                        : (((w >> RD_PLAIN_TF_AT_SHIFT) & 3u) == 1u ? 1u : 0u);
+                const bool r16 =
+                    ((v->vf[jj] | v->vf[jj + 1u] | v->vf[jj + 2u]) & RD_PLAIN_VF_WRAP) == 0u;
+                if (at1 != 0u && r16 &&
+                    rd_vu_zero_test(v->gx[jj], v->gy[jj], v->gx[jj + 1u], v->gy[jj + 1u],
+                                    v->gx[jj + 2u], v->gy[jj + 2u], in->zeroWord)) {
+                    w |= RD_PLAIN_TF_ZERO | RD_PLAIN_TF_HIDDEN;
+                }
+            }
+            tf[jj] = w;
+            tl[jj] = 0u;
+        }
+    }
+    for (uint32_t j = n4; j < n; j++) {
+        triScalar(in, v, kick0 + j, j, tf, tl);
+        slow++;
+    }
+    if (scalar != NULL) {
+        *scalar += slow;
+    }
 }
 
 static void triCore(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, const RdPlainVtx *b,

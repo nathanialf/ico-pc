@@ -101,6 +101,18 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
  * (either may be NULL) */
 uint32_t rd_plain_tri_word(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a,
                            const RdPlainVtx *b, const RdPlainVtx *c, uint32_t *lanes, bool *cut);
+/* rd_plain_tri_word for the triangles of kicks kick0 + j, j in [0, n),
+ * from a command's vertices as structure of arrays (corners v's elements
+ * j, j + 1, j + 2; rd_plain_eval.h rd_plain_prelit_soa, v->dist set under a
+ * chain plane): tf[j] its flags word, tl[j] slot C's lanes, every word the
+ * same bit for bit.  Four triangles a step (rd_plain_lane.h); a lane that
+ * needs the region rule's cut path, a first corner without its GS position
+ * (the anchor's distances), the scissor's corner code past the trivial
+ * cases or the chain plane's distance without v->dist goes through
+ * rd_plain_tri_word, as do the last n % 4 triangles.  *scalar (may be
+ * NULL) gains the triangles that went through rd_plain_tri_word */
+void rd_plain_tri_words_soa(const RdPlainTriIn *in, const RdPlainSoa *v, uint32_t kick0, uint32_t n,
+                            uint32_t *tf, uint32_t *tl, uint64_t *scalar);
 /* the same but for the planes: out's slot A word 0 (the flags with the
  * anchor) and slot C, every other word 0 (the plain draw's verdicts; its
  * vertex shader makes the planes) */
