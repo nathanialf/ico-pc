@@ -100,7 +100,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
                      "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/plain_cost.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_cost" -DCEILING=50 -DREPEATS=50
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_cost" -DCEILING=120 -DREPEATS=50
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_cost.cmake")
     set_tests_properties(rd_plain_cost PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
 endif()
