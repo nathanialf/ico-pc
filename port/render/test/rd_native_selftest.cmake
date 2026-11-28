@@ -2,7 +2,7 @@
 # rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
-#           (start-up check: N draws native, K in the marks form, L lit, S skinned, the gate
+#           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, the gate
 #           held: ..., 0 where the later triangles' order differs)" with N
 #           at least its ten cases, K at least one (the later case's mesh
 #           in the marks form), L and S at least one (the lit and skinned
@@ -44,7 +44,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
@@ -54,12 +54,17 @@ if(all MATCHES "${onRe}")
   set(nMarks "${CMAKE_MATCH_2}")
   set(nLit "${CMAKE_MATCH_3}")
   set(nSkin "${CMAKE_MATCH_4}")
+  set(nGrid "${CMAKE_MATCH_5}")
+  if(nGrid LESS 1)
+    message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the grid kind (its grid case)")
+    math(EXPR failures "${failures} + 1")
+  endif()
   if(nSkin LESS 1)
     message(SEND_ERROR "rd_native_selftest: forced: no draw of the check of the skinned kind (its skinned case)")
     math(EXPR failures "${failures} + 1")
   endif()
-  if(CMAKE_MATCH_1 LESS 10)
-    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 10")
+  if(CMAKE_MATCH_1 LESS 11)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 11")
     math(EXPR failures "${failures} + 1")
   endif()
   if(nLit LESS 1)
@@ -86,6 +91,13 @@ elseif(NOT all MATCHES "${drawsRe}" OR CMAKE_MATCH_1 LESS 1)
   math(EXPR failures "${failures} + 1")
 else()
   message(STATUS "rd_native_selftest: held: the check passed, the frame drew ${CMAKE_MATCH_1} native draws")
+endif()
+# the 10 s line (the game's own log line, rd_native.c replaySeen): the
+# same text as the tool's, its parts by kind, the commands seen, the
+# pre-pass left and the draws kept by kind and why
+if(NOT all MATCHES "rd: native draw: on: [^\n]*\\| by kind \\(draws, triangles, vertex invocations\\): prelit [^\n]*\\| commands seen by kind: prelit [0-9]+, lit [0-9]+, skinned [0-9]+, grid [0-9]+ [^\n]*\\| the pre-pass left a replay:[^\n]*\\| kept on the reference path:")
+  message(SEND_ERROR "rd_native_selftest: held: no 10 s line (rd: native draw: on: ...) with the parts by kind, the commands seen, the pre-pass left and the draws kept")
+  math(EXPR failures "${failures} + 1")
 endif()
 
 native_run(failed "ICO_RD_NATIVE_DRAW=held;ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing")

@@ -471,7 +471,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
   make); by kind (prelit, lit, skinned, grid) for both runs the draws, triangles and invocations
   and the commands the frame has of each kind, and over the list which fixtures have each kind
-  and how many native draws it made; a kind the path takes that the list has drew a native draw,
+  and how many native draws it made, and both runs' coverage (what the pre-pass still records a
+  replay by kind and why, in entries and vertices, and the draws kept on the reference path by
+  kind and why, in draws and triangles); a kind the path takes that the list has drew a native draw,
   and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
   than 0 over the list. A failure is
   bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
@@ -481,9 +483,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, K in the marks form, L lit, S skinned, the gate held: ..., 0 where the later triangles' order differs)"
-  with N at least its ten cases, L and S at least one (the lit case, a normal_l mesh, and the
-  skinned case, a cluster mesh of two bones) and K at least
+  native, K in the marks form, L lit, S skinned, G grid, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its eleven cases, L, S and G at least one (the lit case, a normal_l mesh, the
+  skinned case, a cluster mesh of two bones, and the grid case, two strips of a payload grid) and
+  K at least
   one: the later case, a quad's second
   triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
   replay shows the later pair on top and the other the earlier), `=held` (the same line, and the
@@ -491,7 +494,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
   for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
   `=held` with `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
-  loss ladder ..."). No device: SKIP.
+  loss ladder ..."); the held run also logs the 10 s line (`rd: native draw: on: ...`, the
+  game's own log line) with the parts by kind, the commands seen by kind, the pre-pass left and the
+  draws kept by kind and why. No device: SKIP.
 - `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
   proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
   inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and

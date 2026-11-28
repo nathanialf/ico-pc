@@ -1700,7 +1700,7 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
                                     rd__vs_name(s_nativeArm.vs))) {
         why = RD_NATIVE_NO_MAX; /* counted by the take */
     } else if (why >= 0) {
-        rd__native_refuse(why);
+        rd__native_refuse(why, s_nativeArm.kind, tris);
     }
     if (why >= 0) {
         rd__native_cpu(rd__now_ms() - t0 - pipeMs);
@@ -4177,6 +4177,10 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 e->zeroWord = 0; /* the sprites' own slots */
                 e->particle = 1;
                 e->count = e->src.p.vertsPerBatch;
+                if (e->count && e->frame.group.id && rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) {
+                    /* the pre-pass's entries left (rd_native.h): no native form */
+                    rd__native_left(RD_NATIVE_LEFT_PARTICLES, RD_NATIVE_LEFT_PROGRAM, e->count);
+                }
             } else {
                 e->preVs = rd__vu_pre_vs(e->src.vs);
                 e->ticks = (e->src.vcb.draw[2] & ICO_VU_TICKS) != 0u;
@@ -4214,11 +4218,34 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                    the record gives, nor in a moment that holds the native
                    draw back; a draw the native path then refuses takes the
                    program's own entry) */
-                if (e->count && !e->vel && vuNativeCmd(c->type, e->src.p.prog) &&
-                    rd_native_draw_on() && vuNativeHeld() < 0 &&
-                    vuNativeVerdict(c, &e->src, NULL, NULL) < 0) {
+                const bool natCmd = vuNativeCmd(c->type, e->src.p.prog);
+                const int natHeld = natCmd && rd_native_draw_on() ? vuNativeHeld() : -1;
+                const int natWhy =
+                    e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0
+                        ? vuNativeVerdict(c, &e->src, NULL, NULL)
+                        : -1;
+                if (e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0 &&
+                    natWhy < 0) {
                     rd__native_prepass_left(e->count);
                     e->count = 0;
+                }
+                if (e->count && e->frame.group.id && rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) {
+                    /* what the pre-pass still records, by kind and why
+                       (rd_native.h rd__native_left) */
+                    const int why = !natCmd                ? RD_NATIVE_LEFT_PROGRAM
+                                    : !rd_native_draw_on() ? RD_NATIVE_LEFT_COUNTED
+                                    : e->vel               ? RD_NATIVE_LEFT_VELOCITY
+                                    : natHeld >= 0         ? RD_NATIVE_LEFT_HELD
+                                    : natWhy >= 0          ? RD_NATIVE_LEFT_NO + natWhy
+                                                           : RD_NATIVE_LEFT_PROGRAM;
+                    rd__native_left(natCmd                   ? (int)vuNativeKind(e->src.p.prog)
+                                    : c->type == RDC_GRID    ? RD_NATIVE_KIND_GRID
+                                    : c->type == RDC_SKINNED ? RD_NATIVE_KIND_SKIN
+                                    : c->type == RDC_MESH
+                                        ? (e->src.p.prog == RD_PROG_PRELIT ? RD_NATIVE_KIND_PRELIT
+                                                                           : RD_NATIVE_KIND_LIT)
+                                        : RD_NATIVE_LEFT_PARTICLES,
+                                    why, e->count);
                 }
             }
             if (!e->frame.group.id) {

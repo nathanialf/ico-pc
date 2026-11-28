@@ -69,6 +69,7 @@ set(countRe "native draw: counted: ([0-9]+) draws of mesh commands over [0-9]+ r
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(kindRe "native draw: [a-z]+: [^\n]*\\| by kind \\(draws, triangles, vertex invocations\\): prelit ([0-9]+) ([0-9]+) ([0-9]+), lit ([0-9]+) ([0-9]+) ([0-9]+), skinned ([0-9]+) [0-9]+ [0-9]+, grid ([0-9]+) [0-9]+ [0-9]+ \\| the lit kind: ([0-9]+) vertex invocations in the marks form")
 set(litWordsRe "native draw: on: [^\n]*\\| the lit kind: [0-9]+ vertex invocations in the marks form, vu_native_lit_vs ([0-9]+) SPIR-V words, vu_native_lit_marks_vs ([0-9]+), vu_lit_vs ([0-9]+)")
+set(covRe "native draw: [a-z]+: [^\n]*\\| (the pre-pass left a replay:[^|\n]*) \\| (kept on the reference path:[^|\n]*)")
 set(seenRe "native draw: [a-z]+: [^\n]*\\| commands seen by kind: prelit ([0-9]+), lit ([0-9]+), skinned ([0-9]+), grid ([0-9]+)")
 set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-9]+) triangles, ([0-9]+) vertex invocations, each reading its hide and later marks: vu_native_prelit_marks_vs ([0-9]+) SPIR-V words\\)")
 set(failures 0)
@@ -239,6 +240,20 @@ foreach(name IN LISTS names)
   list(GET BSeen 1 s1)
   list(GET BSeen 2 s2)
   list(GET BSeen 3 s3)
+  # what is left: the pre-pass's entries and the reference path's draws by
+  # kind and why, both runs
+  set(covA "?")
+  set(covB "?")
+  if(allA MATCHES "${covRe}")
+    set(covA "${CMAKE_MATCH_1}, ${CMAKE_MATCH_2}")
+  endif()
+  if(allB MATCHES "${covRe}")
+    set(covB "${CMAKE_MATCH_1}, ${CMAKE_MATCH_2}")
+  else()
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no coverage part")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  message(STATUS "rd_native_ab: ${name}: coverage: native run: ${covB} | reference run: ${covA}")
   set(bKinds "${BKinds} (the reference counted ${AKinds}), commands seen: prelit ${s0}, lit ${s1}, skinned ${s2}, grid ${s3}, vu_native_lit_vs ${wLit} SPIR-V words, its marks form ${wLitMarks}, vu_lit_vs ${wLitRef}")
   # the same triangles asked of both paths (code 36's batches joined into
   # one draw a command under =1, so not the same draws): the native path

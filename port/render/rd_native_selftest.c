@@ -35,6 +35,10 @@
  *            bones of VuBoneCB, the identity and the identity moved 2 GS
  *            pixels, each vertex half to each) inside memory 0 and 1's
  *            bounds, drawn through vu_native_skin_vs
+ *   grid     code 20, textured, a grid (mesh, RD_PROG_GRID: two strips of
+ *            four vertices sharing a row, the payload's stream with each
+ *            strip's VIF qword, tag and colour and MSCNT) in a band above
+ *            the cells, drawn through vu_native_grid_vs
  * then the depth probe: an untextured code 34 quad over every cell at GS Z
  * 0 with Z write off, drawn only where the depth is still the clear's, so a
  * depth one path wrote and the other did not shows in the colours.  The
@@ -74,6 +78,7 @@ enum {
     NS_LATER,
     NS_LIT,
     NS_SKIN,
+    NS_GRID,
     NS_PROBE,
     NS_CASES
 };
@@ -293,6 +298,66 @@ static bool pushState(RdFrame *f, bool abe, uint8_t mode, RdTex tex)
     return true;
 }
 
+/* the grid case's command: two strips (rows 0-1 and 1-2 of a 3 x 2
+   grid), each its VIF qword, GIF tag and colour, four vertices (pos, ST)
+   and MSCNT, as the Mesh3D buffer (rd_replay_vu.c vuSource: vu_batch 3, 1) */
+#define NS_GRID_STRIPS 2u
+#define NS_GRID_LEN 4u
+
+static bool pushGrid(RdFrame *f, uint32_t key)
+{
+    enum { PER = NS_GRID_LEN * RD_VU_QW_GRID + 4u, QW = NS_GRID_STRIPS * PER };
+
+    uint8_t buf[sizeof(RdVuPayload) + sizeof(RdVuBlock) + QW * 16u];
+    RdVuPayload p;
+    RdVuBlock vu;
+    memset(&p, 0, sizeof(p));
+    p.code = 20;
+    p.clip = RD_VU_CLIP_REGION;
+    p.prog = RD_PROG_GRID;
+    p.batchCount = NS_GRID_STRIPS;
+    p.vertsPerBatch = NS_GRID_LEN;
+    p.streamQw = QW;
+    p.qwPerVertex = RD_VU_QW_GRID;
+    sceneBlock(&vu);
+    float q[QW][4];
+    memset(q, 0, sizeof(q));
+    for (uint32_t s = 0; s < NS_GRID_STRIPS; s++) {
+        float (*h)[4] = &q[s * PER];
+        qw(h[0], 0, 0, 0, 0);                                                         /* VIF */
+        qw(h[1], fbits(0x8000u | NS_GRID_LEN), fbits(0x30064000u), fbits(0x512u), 0); /* tag */
+        qw(h[2], (float)(90 + 60 * s), 160.0f, (float)(200 - 50 * s), 128.0f);        /* colour */
+        for (uint32_t k = 0; k < NS_GRID_LEN; k++) {
+            /* a zigzag down the strip: rows s and s + 1, columns k / 2 */
+            const float gx = 2048.0f - 30.0f + 30.0f * (float)(k / 2u);
+            const float gy = 2048.0f - 38.0f + 8.0f * (float)(s + (k & 1u));
+            qw(h[3 + k * RD_VU_QW_GRID], (gx - 2048.0f) * 2.0f / 16.0f,
+               (gy - 2048.0f) * 2.0f / 16.0f, 2.0f, 1.0f);
+            qw(h[3 + k * RD_VU_QW_GRID + 1], (float)(k / 2u), (float)(s + (k & 1u)) * 0.5f, 1.0f,
+               0.0f);
+        }
+        qw(h[3 + NS_GRID_LEN * RD_VU_QW_GRID], 0, 0, 0, 0); /* MSCNT */
+    }
+    memcpy(buf, &p, sizeof(p));
+    memcpy(buf + sizeof(p), &vu, sizeof(vu));
+    memcpy(buf + sizeof(p) + sizeof(vu), q, sizeof(q));
+    const uint32_t off = rd__frame_payload(f, buf, (uint32_t)sizeof(buf));
+    RdCmd *cmd = rd__st_push(f, 0, RDC_GRID);
+    if (!cmd) {
+        return false;
+    }
+    cmd->b[0] = p.prog;
+    cmd->b[1] = p.code;
+    cmd->b[2] = p.clip;
+    cmd->b[5] = RD_GRID_ST_NONE;
+    cmd->u[0] = 0;
+    cmd->u[1] = off;
+    cmd->u[2] = (uint32_t)sizeof(buf);
+    cmd->u[3] = 0;
+    cmd->keyLo = key;
+    return true;
+}
+
 /* the frame; skip: a case left out (-1: none) */
 static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
                        RdTex tex, int skip)
@@ -332,7 +397,8 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const
             break;
         }
         if (ok && k != skip) {
-            ok = pushMesh(f, mesh[k], k, (uint32_t)k + 1u);
+            ok = k == NS_GRID ? pushGrid(f, (uint32_t)k + 1u)
+                              : pushMesh(f, mesh[k], k, (uint32_t)k + 1u);
         }
     }
     ok = ok && pushState(f, false, RD_BLEND_LERP_AS, none) &&
@@ -412,8 +478,8 @@ void rd__native_selftest(RdTargetRec *t)
     RdMesh mesh[NS_CASES];
     bool meshes = true;
     for (int i = 0; i < NS_CASES; i++) {
-        mesh[i] = makeMesh(i);
-        meshes = meshes && mesh[i].id;
+        mesh[i] = i == NS_GRID ? (RdMesh){0} : makeMesh(i); /* the grid: payload only */
+        meshes = meshes && (i == NS_GRID || mesh[i].id);
     }
     RdFrame f, g;
     memset(&f, 0, sizeof(f));
@@ -428,7 +494,8 @@ void rd__native_selftest(RdTargetRec *t)
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
-    uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0;
+    uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
+             natGrid = 0;
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -441,12 +508,14 @@ void rd__native_selftest(RdTargetRec *t)
         d0 = rd__native_drawn_total();
         const uint64_t m0 = rd__native_marks_total(),
                        l0 = rd__native_kind_total(RD_NATIVE_KIND_LIT),
-                       s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN);
+                       s0 = rd__native_kind_total(RD_NATIVE_KIND_SKIN),
+                       g0 = rd__native_kind_total(RD_NATIVE_KIND_GRID);
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
         natDraws = rd__native_drawn_total() - d0;
         natMarks = rd__native_marks_total() - m0;
         natLit = rd__native_kind_total(RD_NATIVE_KIND_LIT) - l0;
         natSkin = rd__native_kind_total(RD_NATIVE_KIND_SKIN) - s0;
+        natGrid = rd__native_kind_total(RD_NATIVE_KIND_GRID) - g0;
         rd__native_self_set(0);
         if (!okA || !okB) {
             snprintf(why, sizeof(why), "the device failed in the %s replay",
@@ -494,10 +563,11 @@ void rd__native_selftest(RdTargetRec *t)
              (unsigned long long)order);
     if (pass) {
         rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
-                "lit, %llu skinned, the gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
+                "lit, %llu skinned, %llu grid, the gate held: %s) on SCENE %ux%u at %ux%u texels "
+                "in %.1f ms",
                 (unsigned long long)natDraws, (unsigned long long)natMarks,
-                (unsigned long long)natLit, (unsigned long long)natSkin, nums, t->w, t->h, t->tw,
-                t->th, rd__now_ms() - t0);
+                (unsigned long long)natLit, (unsigned long long)natSkin,
+                (unsigned long long)natGrid, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

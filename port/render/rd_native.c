@@ -25,6 +25,13 @@ static struct {
     /* the run's counts */
     uint64_t draws, tris, values, invocations, joined, uniformBytes;
     uint64_t refused[RD_NATIVE_NO_N];
+    /* the draws kept on the reference path by kind and why, their
+       triangles; the pre-pass's entries left, by kind and why, their
+       vertices (rd__native_left) */
+    uint64_t keptDraws[RD_NATIVE_KIND_N][RD_NATIVE_NO_N],
+        keptTris[RD_NATIVE_KIND_N][RD_NATIVE_NO_N];
+    uint64_t leftEnt[RD_NATIVE_LEFT_KINDS][RD_NATIVE_LEFT_WHYS];
+    uint64_t leftVtx[RD_NATIVE_LEFT_KINDS][RD_NATIVE_LEFT_WHYS];
     uint64_t lists, listBytes;
     uint64_t marksDraws, marksTris, marksInv; /* the marks form's (RD_NATIVE_FORM_MARKS) */
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
@@ -169,6 +176,10 @@ void rd__native_counts_reset(void)
     memset(s_nd.kindInv, 0, sizeof(s_nd.kindInv));
     memset(s_nd.kindSeen, 0, sizeof(s_nd.kindSeen));
     memset(s_nd.refused, 0, sizeof(s_nd.refused));
+    memset(s_nd.keptDraws, 0, sizeof(s_nd.keptDraws));
+    memset(s_nd.keptTris, 0, sizeof(s_nd.keptTris));
+    memset(s_nd.leftEnt, 0, sizeof(s_nd.leftEnt));
+    memset(s_nd.leftVtx, 0, sizeof(s_nd.leftVtx));
     s_nd.replays = 0;
     s_nd.anyReplay = false;
     s_nd.preEntries = s_nd.preVerts = s_nd.preBytes = s_nd.dispatches = s_nd.points = 0;
@@ -619,8 +630,20 @@ void rd__native_counted(bool joined, uint32_t tris, uint32_t values, uint32_t in
     rd__native_drawn(joined, tris, values, invocations, 0u);
 }
 
-void rd__native_refuse(int why)
+void rd__native_left(int kind, int why, uint32_t vertices)
 {
+    if (kind >= 0 && kind < RD_NATIVE_LEFT_KINDS && why >= 0 && why < RD_NATIVE_LEFT_WHYS) {
+        s_nd.leftEnt[kind][why]++;
+        s_nd.leftVtx[kind][why] += vertices;
+    }
+}
+
+void rd__native_refuse(int why, int kind, uint32_t tris)
+{
+    if (kind >= 0 && kind < RD_NATIVE_KIND_N && why >= 0 && why < RD_NATIVE_NO_N) {
+        s_nd.keptDraws[kind][why]++;
+        s_nd.keptTris[kind][why] += tris;
+    }
     if (s_nd.self == 0 && s_nd.mode == RD_NATIVE_DRAW_ON) {
         ico_attempt_fire2(ICO_ATT_NATIVE_DRAW, 1); /* kept on the reference path */
     }
@@ -688,6 +711,85 @@ static void listed(char *out, size_t cap, const uint64_t *v, int n, const char *
     }
 }
 
+static const char *leftWhyName(int why)
+{
+    static const char *const names[RD_NATIVE_LEFT_NO] = {"velocity", "held", "counted", "program"};
+    return why < RD_NATIVE_LEFT_NO ? names[why] : rd__native_refusal_name(why - RD_NATIVE_LEFT_NO);
+}
+
+/* the coverage parts: what the pre-pass still records a replay, and the
+   draws kept on the reference path, by kind and why (only kinds and whys
+   with any) */
+static void coverageText(char *out, size_t cap, uint32_t r)
+{
+    static const char *const kinds[RD_NATIVE_LEFT_KINDS] = {"prelit", "lit", "skinned", "grid",
+                                                            "particles"};
+    size_t k = 0;
+#define CAT(...)                                                                                   \
+    do {                                                                                           \
+        const int w_ = snprintf(out + k, k < cap ? cap - k : 0, __VA_ARGS__);                      \
+        k += w_ > 0 ? (size_t)w_ : 0u;                                                             \
+    } while (0)
+    CAT("the pre-pass left a replay:");
+    bool any = false;
+    for (int g = 0; g < RD_NATIVE_LEFT_KINDS; g++) {
+        uint64_t e = 0, v = 0;
+        for (int w = 0; w < RD_NATIVE_LEFT_WHYS; w++) {
+            e += s_nd.leftEnt[g][w];
+            v += s_nd.leftVtx[g][w];
+        }
+        if (e == 0u) {
+            continue;
+        }
+        CAT("%s %s %llu entries %llu vertices (", any ? "," : "", kinds[g],
+            (unsigned long long)(e / r), (unsigned long long)(v / r));
+        bool first = true;
+        for (int w = 0; w < RD_NATIVE_LEFT_WHYS; w++) {
+            if (s_nd.leftEnt[g][w] == 0u) {
+                continue;
+            }
+            CAT("%s%s %llu %llu", first ? "" : ", ", leftWhyName(w),
+                (unsigned long long)(s_nd.leftEnt[g][w] / r),
+                (unsigned long long)(s_nd.leftVtx[g][w] / r));
+            first = false;
+        }
+        CAT(")");
+        any = true;
+    }
+    if (!any) {
+        CAT(" nothing");
+    }
+    CAT(" | kept on the reference path:");
+    any = false;
+    for (int g = 0; g < RD_NATIVE_KIND_N; g++) {
+        uint64_t d = 0, t = 0;
+        for (int w = 0; w < RD_NATIVE_NO_N; w++) {
+            d += s_nd.keptDraws[g][w];
+            t += s_nd.keptTris[g][w];
+        }
+        if (d == 0u) {
+            continue;
+        }
+        CAT("%s %s %llu draws %llu triangles (", any ? "," : "", kinds[g], (unsigned long long)d,
+            (unsigned long long)t);
+        bool first = true;
+        for (int w = 0; w < RD_NATIVE_NO_N; w++) {
+            if (s_nd.keptDraws[g][w] == 0u) {
+                continue;
+            }
+            CAT("%s%s %llu %llu", first ? "" : ", ", rd__native_refusal_name(w),
+                (unsigned long long)s_nd.keptDraws[g][w], (unsigned long long)s_nd.keptTris[g][w]);
+            first = false;
+        }
+        CAT(")");
+        any = true;
+    }
+    if (!any) {
+        CAT(" nothing");
+    }
+#undef CAT
+}
+
 size_t rd_native_draw_stats_text(char *out, size_t cap)
 {
     const int mode = rd_native_draw_mode();
@@ -736,6 +838,8 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         words("vu_skin_vs"), words("vu_native_grid_vs"), words("vu_grid_vs"),
         (unsigned long long)ks[0], (unsigned long long)ks[1], (unsigned long long)ks[2],
         (unsigned long long)ks[3]);
+    char cov[1280];
+    coverageText(cov, sizeof(cov), r);
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {
         w = snprintf(out, cap,
@@ -743,11 +847,11 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                      "through the reference path: %llu triangles submitted, %llu index values, "
                      "%llu vertex invocations at most, 148 varying bytes a vertex | %llu code 36 "
                      "batches the native path draws once | %s | %s | %s | %llu draws the native "
-                     "path keeps (%s)",
+                     "path keeps (%s) | %s",
                      (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
                      (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
                      (unsigned long long)s_nd.joined, marks, kinds, pre, (unsigned long long)kept,
-                     kept ? why : "none");
+                     kept ? why : "none", cov);
     } else {
         w = snprintf(
             out, cap,
@@ -761,7 +865,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             "bytes once) | vu_native_prelit_vs %u SPIR-V words (vu_main_vs %u, vu_merge_main_vs "
             "%u, vu_prelit_vs %u) | %llu draws kept on the reference path (%s) | the decisions "
             "%.3f ms of the render thread a replay, %.0f ns a draw | its pipeline lookups %.3f "
-            "ms a replay (first uses make them)",
+            "ms a replay (first uses make them) | %s",
             (unsigned long long)s_nd.draws, s_nd.replays, (unsigned long long)s_nd.tris,
             (unsigned long long)s_nd.values, (unsigned long long)s_nd.invocations,
             (unsigned long long)s_nd.joined, marks, kinds, pre,
@@ -770,7 +874,7 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
             (unsigned long long)s_nd.listBytes, words("vu_native_prelit_vs"), words("vu_main_vs"),
             words("vu_merge_main_vs"), words("vu_prelit_vs"), (unsigned long long)kept,
             kept ? why : "none", s_nd.cpuMs / (double)r,
-            asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0, s_nd.pipeMs / (double)r);
+            asked ? s_nd.cpuMs * 1.0e6 / (double)asked : 0.0, s_nd.pipeMs / (double)r, cov);
     }
     return w > 0 ? (size_t)w : 0u;
 }
