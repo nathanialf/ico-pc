@@ -79,7 +79,7 @@ int rd_plain_workers_for(int cpus, const char *word);
    in all and by stage (the vertices, the triangles' flags, the verdicts,
    the records and lists) */
 typedef struct RdPlainCostResult {
-    uint64_t vertices, triangles, commands, draws, kept, values, failed;
+    uint64_t vertices, triangles, commands, draws, kept, values, failed, bytes;
     double totalMs, ms[4];
 } RdPlainCostResult;
 
@@ -132,10 +132,13 @@ bool rd__plain_cmd_add(const RdPlainCmd *c);
 void rd__plain_eval_start(void);
 
 /* the draw the workers built of the command key: its range [first, first +
-   count) of the command's list under drawZ; the list at *list (cached memory, the command's), *outCount
+   count) of the command's list under drawZ; the list in the ring at *lOff (the workers wrote it there), *outCount
    values; false when none matches (the caller builds it) */
 bool rd__plain_draw_find(const void *key, uint32_t first, uint32_t count, uint32_t drawZ,
-                         const uint32_t **list, uint32_t *outCount);
+                         uint64_t *lOff, uint32_t *outCount);
+/* the render thread's ms holding and drawing the plain draws' runs
+   (rd_replay_vu.c), for the line */
+void rd__plain_note_ms(double ms);
 
 /* whether the command is evaluated for this replay (the workers joined
    first: the draw needs its words); else false, and the caller builds its
@@ -153,10 +156,10 @@ bool rd__plain_draw_take(uint32_t pass, int list);
 /* One draw of the command set last: its index values values[0 .. count),
    its flags drawZ (vu_draw.z as drawn), merge 1 where its pipelines are the
    merge builds (vu_fused_out).  The corners and the list written into the
-   ring, the list at *list (the render thread's own, until its next build), *outCount; false (nothing to draw from it: the
+   ring, the list at ring offset *lOff, *outCount; false (nothing to draw from it: the
    record path draws it, counted under why) */
 bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
-                          const uint32_t **list, uint32_t *outCount);
+                          uint64_t *lOff, uint32_t *outCount);
 /* a draw that went back to the record path after it was built or taken
    (its pipeline) */
 void rd__plain_draw_fallback(const char *why);
