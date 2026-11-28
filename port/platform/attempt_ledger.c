@@ -97,6 +97,8 @@ static const AttRow k_rows[ICO_ATT_COUNT] = {
                               "verdicts with them so far", "without them"},
     [ICO_ATT_AB_ONEPASS] = {"the one-pass blend timed in play", "verdicts with it so far",
                             "without it"},
+    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the prelit meshes", "draws",
+                             "kept on the reference path"},
 };
 
 static const AttMore k_more[ICO_ATT_COUNT] = {
@@ -836,6 +838,41 @@ int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftes
     }
     ico_attempt_state(ICO_ATT_VOLUME_FS, st, why);
     return on;
+}
+
+int ico_attempt_decide_native(int on, int forced, int check, int lost)
+{
+    IcoAttemptState st;
+    const char *why;
+    static char lostWhy[128]; /* the row keeps the pointer (ico_attempt_state) */
+    int take = 0;
+    if (lost > 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        snprintf(lostWhy, sizeof lostWhy,
+                 "off for this start: the loss ladder (%d start%s in a row before it lost the "
+                 "graphics device)",
+                 lost, lost == 1 ? "" : "s");
+        why = lostWhy;
+    } else if (!on) {
+        st = ICO_ATT_OFF_DEFAULT;
+        why = "off by default: no device-table row turns it on (the owner rules where it draws)";
+    } else if (forced) {
+        st = ICO_ATT_ON;
+        take = 1;
+        why = "ICO_RD_NATIVE_DRAW=1: the tests' word, whatever its start-up check says";
+    } else if (check == 0) {
+        st = ICO_ATT_REFUSED;
+        why = "its start-up check's pictures failed the gate on this device";
+    } else if (check < 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        why = "held until its start-up check passes";
+    } else {
+        st = ICO_ATT_ON;
+        take = 1;
+        why = "start-up check passed: the pictures within the gate";
+    }
+    ico_attempt_state(ICO_ATT_NATIVE_DRAW, st, why);
+    return take;
 }
 
 int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest,

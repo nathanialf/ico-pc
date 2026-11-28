@@ -150,8 +150,12 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * release candidate's default, the tests' ICO_RD_NATIVE_DRAW=held) holds
  * every native draw (RD_NATIVE_NO_HELD)
  * until the check passes, and turns only the native path off when it fails
- * or does not run.  ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (tests): the
- * native replay leaves one case out, so the gate must fail. */
+ * or does not run.  Without the tests' word the path is asked for by the
+ * device table's NATIVE_DRAW (no row sets it: off in a release); a start
+ * after a lost one (ICO_LOSS_ROW) draws without it; the attempt ledger's
+ * row ICO_ATT_NATIVE_DRAW says which and counts its draws.
+ * ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (tests): the native replay leaves
+ * one case out, so the gate must fail. */
 struct RdTargetRec;
 void rd__native_selftest(struct RdTargetRec *t);
 void rd__native_selftest_skip(const char *why);

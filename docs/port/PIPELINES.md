@@ -2758,6 +2758,13 @@ run. While the path draws, its line (`native draw: on: ...`, the run's so far) i
 s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `addVuPlanNative`), so its
 first draws find them made.
 
+Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
+([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until
+the owner rules where it draws. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+without it, nothing written to the settings. The attempt ledger's row `the native draw of the
+prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
+the reference path.
+
 #### The native draw's gate
 
 The pictures of a frame drawn with the native draw against the reference's, target by target

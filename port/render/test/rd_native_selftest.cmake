@@ -1,6 +1,6 @@
 # rd_native_selftest: the native draw's own start-up check (port/render/
 # rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
-# one committed fixture (FIXTURE) under the Arm fakes, three runs:
+# one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
 #           (start-up check: N draws native, the gate held: ...)" with N at
 #           least its seven cases, and the frame's native draws after it;
@@ -10,7 +10,10 @@
 #   failed  =held with ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (the native
 #           replay leaves a case out): "native draw: off for the run
 #           (start-up check: the gate failed: ...)" and the run's line
-#           "native draw: off" (only the native path off).
+#           "native draw: off" (only the native path off);
+#   lost    =held with ICO_LOSS_ROW=1 (a start after a lost one): "native
+#           draw: off for this start: the loss ladder ..." and "native draw:
+#           off".
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<dir>
@@ -77,6 +80,15 @@ elseif(NOT all MATCHES "stats: native draw: off")
 else()
   string(REGEX MATCH "native draw: off for the run \\(start-up check: [^\n]*" line "${all}")
   message(STATUS "rd_native_selftest: failed (sabotage): ${line}")
+endif()
+
+native_run(lost "ICO_RD_NATIVE_DRAW=held;ICO_LOSS_ROW=1")
+if(NOT all MATCHES "native draw: off for this start: the loss ladder \\(1 start in a row" OR
+   NOT all MATCHES "stats: native draw: off")
+  message(SEND_ERROR "rd_native_selftest: lost: a start after a lost one did not draw without the native path")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: lost: the loss ladder's start drew without the native path")
 endif()
 
 if(failures GREATER 0)

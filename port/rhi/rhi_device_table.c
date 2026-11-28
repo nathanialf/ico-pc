@@ -717,6 +717,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_ONE_AT_A_TIME] = "ONE_AT_A_TIME",
     [RHI_DC_NARROW_SCOPES] = "NARROW_SCOPES",
     [RHI_DC_COMP_TWO_PASS] = "COMP_TWO_PASS",
+    [RHI_DC_NATIVE_DRAW] = "NATIVE_DRAW",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

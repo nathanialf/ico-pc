@@ -53,7 +53,7 @@ static void attemptsOn(char *out, size_t size)
         ICO_ATT_COMPACTION,      ICO_ATT_REC_NEED,         ICO_ATT_FLAT0,     ICO_ATT_DATE_ONE,
         ICO_ATT_EMPTY_SKIP,      ICO_ATT_VOLUME_FS,        ICO_ATT_COMP_SPEC, ICO_ATT_PASTE_SPEC,
         ICO_ATT_NO_VOLUME_BREAK, ICO_ATT_VU_COMPUTE_CLASS, ICO_ATT_TURN_FOLD, ICO_ATT_SUBPASS,
-        ICO_ATT_ADRENO_A};
+        ICO_ATT_ADRENO_A,        ICO_ATT_NATIVE_DRAW};
     size_t at = 0;
     out[0] = '\0';
     for (size_t i = 0; i < sizeof rows / sizeof rows[0] && at + 1u < size; i++) {
