@@ -49,7 +49,15 @@
  *       z cut, the anchor); the tick cameras' slot C (tick 0 drops, tick
  *       1 shows) and the verdict from the words (the tick's rescue, the
  *       card, the side band, the camera rule, the hidden flag, the chain
- *       plane); slot C in the compare */
+ *       plane); slot C in the compare
+ *   t10 the corner as the main vertex shader outputs it (rd_plain_corner.c):
+ *       t8's inside triangle's corners 0 and 1 (positions, depth, colour,
+ *       STQ, the flat planes at corner 0 alone, the plane lanes); a
+ *       culled triangle's corner (vu_out_init); t9's corner behind the eye
+ *       (the homogeneous form, the side band's plane.y, no planes); the
+ *       VU_F_EXTENDED snap of a saturated Z; clip mode none's wrap; the
+ *       later bias on a flat triangle (536) and its place in pos.z; the
+ *       fused pair's r.w and plane.x in the merge builds alone */
 #include <fenv.h>
 #include <math.h>
 #include <stdio.h>
@@ -57,6 +65,7 @@
 #include <string.h>
 
 #include "ps2float.h"
+#include "rd_plain_corner.h"
 #include "rd_plain_eval.h"
 #include "rd_plain_rule.h"
 #include "rd_plain_tri.h"
@@ -862,6 +871,127 @@ static void t9(void)
     CHECK(strstr(d.first, "slot C word 1 (slot C)") != NULL, "t9 first: %s", d.first);
 }
 
+static void t10(void)
+{
+    IcoVuCB cb;
+    sceneCb(&cb);
+    traceVertices();
+    cb.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    cb.tri[2] = ~0u;
+    IcoFrameCB fr;
+    frameCb(&fr);
+    fr.z[0] = 1.0f / 4294967296.0f;
+    const uint32_t (*st)[4] = streamOf((const float (*)[4])s_trace);
+    RdPlainVtx v[3];
+    for (uint32_t i = 0; i < 3; i++) {
+        rd_plain_prelit_vertex(&cb, st, 12, i, ICO_VU_CLIP_REGION, &v[i]);
+    }
+    const RdPlainTriIn in = {&cb, &fr, NULL, st, 12, 0};
+    RdPlainTri t;
+    rd_plain_tri(&in, 2u, &v[0], &v[1], &v[2], &t);
+    /* corner 0, v0 at GS (2060, 2032), Z 25165824 (3 * 2^23): clip x 12.5 /
+       512, y 15.5 / 256, depth 3 / 512; colour (200, 100, 50, 127), STQ
+       (0.375, 0.5, 0.5); the flat planes from slots A and B (t8's) */
+    RdPlainOut o;
+    rd_plain_corner(&in, 2u, 0u, v, &t, cb.draw[2], false, &o);
+    CHECK(o.pos[0] == 0.0244140625f && o.pos[1] == 0.060546875f && o.pos[2] == 0.005859375f &&
+              o.pos[3] == 1.0f,
+          "t10 corner 0 position %g %g %g %g", o.pos[0], o.pos[1], o.pos[2], o.pos[3]);
+    CHECK(o.col[0] == 200.0f && o.col[3] == 127.0f && o.stq[0] == 0.375f && o.stq[2] == 0.5f &&
+              o.plane[0] == 1.0f && o.plane[1] == 0.0f,
+          "t10 corner 0 colour, STQ, plane");
+    CHECK(o.a0[0] == 200.0f && o.a0[1] == 100.0f && o.r[0] == 12.5f && o.r[1] == -15.5f &&
+              o.r[2] == 1.0f && o.x0[0] == 75.0f && o.y0[0] == 59.6875f && o.a1[0] == 0.375f &&
+              o.x1[1] == -0.109375f && o.y1[2] == 0.046875f,
+          "t10 corner 0 planes: a0 %g r %g %g x0 %g", o.a0[0], o.r[0], o.r[1], o.x0[0]);
+    /* corner 1, v1 at GS (2032, 2064): clip x -15.5 / 512, y -16.5 / 256;
+       no flat planes (the provoking corner's alone) */
+    rd_plain_corner(&in, 2u, 1u, v, &t, cb.draw[2], false, &o);
+    CHECK(o.pos[0] == -0.0302734375f && o.pos[1] == -0.064453125f && o.r[2] == 0.0f &&
+              o.x0[0] == 0.0f && o.a0[0] == 0.0f,
+          "t10 corner 1: %g %g, r.z %g", o.pos[0], o.pos[1], o.r[2]);
+    /* hidden: vu_out_init */
+    RdPlainTri th = t;
+    th.a[0] |= RD_PLAIN_TF_HIDDEN;
+    rd_plain_corner(&in, 2u, 0u, v, &th, cb.draw[2], false, &o);
+    CHECK(o.pos[0] == 2.0f && o.pos[3] == 1.0f && o.col[0] == 0.0f && o.stq[2] == 1.0f &&
+              o.plane[0] == 1.0f && o.r[2] == 0.0f,
+          "t10 culled corner");
+    /* the later bias on a flat triangle at Z 25165824: slope 0, cap
+       max(Z / 256, 1024) = 98304, 512 + Z / 2^20 = 536 */
+    RdPlainVtx la = v[0], lb2 = v[1], lc = v[2];
+    la.gz = lb2.gz = lc.gz = 25165824;
+    CHECK(rd_plain_later_bias(&la, &lb2, &lc) == 536.0f, "t10 later bias %g",
+          rd_plain_later_bias(&la, &lb2, &lc));
+    RdPlainTri tl = t;
+    tl.a[0] |= RD_PLAIN_TF_LATER;
+    rd_plain_corner(&in, 2u, 0u, v, &tl, cb.draw[2], false, &o);
+    const float lz = 0.005859375f + rd_plain_later_bias(&v[0], &v[1], &v[2]) * fr.z[0] * 1.0f;
+    CHECK(o.pos[2] == lz && o.pos[2] > 0.005859375f, "t10 later: pos.z %g, expected %g", o.pos[2],
+          lz);
+    /* the chain plane +x at offset 0: plane.x the corner's distance (v1's x, -4) */
+    cb.batch[2] = 1u;
+    cb.batch[3] = fb(0.0f);
+    rd_plain_corner(&in, 2u, 1u, v, &t, cb.draw[2], false, &o);
+    CHECK(o.plane[0] == -4.0f, "t10 chain plane.x %g", o.plane[0]);
+    cb.batch[2] = cb.batch[3] = 0u;
+    /* the VU_F_EXTENDED snap: GS Z saturated, in front, no clip flag, X and
+       Y fine: the GS position (depth gs_depth(0x7FFFFFFF) = 0.5) */
+    RdPlainVtx sv;
+    memset(&sv, 0, sizeof(sv));
+    sv.h[0] = 2048.0f;
+    sv.h[1] = 2048.0f;
+    sv.h[2] = 5e8f;
+    sv.h[3] = 1.0f;
+    sv.gx = sv.gy = 2048 * 16;
+    sv.gz = INT32_MAX;
+    float vtx[4], cut[4];
+    rd_plain_vtx_position(&fr, &sv, vtx);
+    rd_plain_corner_cut_position(&fr, &sv, vtx, ICO_VU_EXTENDED, cut);
+    CHECK(memcmp(vtx, cut, 16) == 0 && vtx[2] == 0.5f, "t10 snap: %g", cut[2]);
+    rd_plain_corner_cut_position(&fr, &sv, vtx, 0u, cut);
+    CHECK(cut[2] != 0.5f && cut[3] == 1.0f, "t10 no snap out of the box: %g", cut[2]);
+    /* clip mode none's wrap: GS X 98304 (65536 + 2048 * 16) keeps 32768:
+       clip x 0.5 / 512 */
+    float w[4];
+    rd_plain_gs_position(&fr, 98304, 2048 * 16, 0, true, w);
+    CHECK(w[0] == 0.0009765625f && w[3] == 1.0f, "t10 wrap %g", w[0]);
+    /* the fused pair (the scissor's cut triangle, t8: code 2, CUT, EXACT):
+       r.w 1 and plane.x -1 in the merge builds alone */
+    cb.rec[3] = ICO_VU_CLIP_SCISSOR | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    for (uint32_t i = 0; i < 3; i++) {
+        rd_plain_prelit_vertex(&cb, st, 12, i, ICO_VU_CLIP_SCISSOR, &v[i]);
+    }
+    rd_plain_tri(&in, 2u, &v[0], &v[1], &v[2], &t);
+    const uint32_t z = ICO_VU_FUSED | ICO_VU_CUT_ONLY;
+    rd_plain_corner(&in, 2u, 0u, v, &t, z, true, &o);
+    CHECK(o.r[3] == 1.0f && o.plane[0] == -1.0f && o.r[2] == 1.0f, "t10 fused: r.w %g plane %g",
+          o.r[3], o.plane[0]);
+    rd_plain_corner(&in, 2u, 0u, v, &t, z, false, &o);
+    CHECK(o.r[3] == 0.0f && o.plane[0] == 1.0f, "t10 fused outside the merge builds");
+    rd_plain_corner(&in, 2u, 0u, v, &t, ICO_VU_FUSED | ICO_VU_KICK_ONLY, true, &o);
+    CHECK(o.pos[0] == 2.0f && o.r[3] == 0.0f, "t10 the other pass's triangle culled");
+    /* t9's corner behind the eye (the side band): the homogeneous form,
+       plane.y 1, no planes (no GS position) */
+    IcoVuCB c9;
+    sceneCb(&c9);
+    c9.rec[3] = ICO_VU_CLIP_REGION | ICO_VU_TRI_CHAIN | ICO_VU_TRI_HIDE;
+    c9.tri[2] = ~0u;
+    qw(c9.hi, 4094, 4094, 0, 16777214);
+    t9Vertex(0, 0, 0, -1);
+    t9Vertex(1, 10, 0, 1);
+    t9Vertex(2, 0, 10, 1);
+    RdPlainVtx v9[3];
+    RdPlainTri t9t;
+    t9Tri(&c9, &fr, v9, &t9t);
+    const RdPlainTriIn in9 = {&c9, &fr, NULL, streamOf((const float (*)[4])s_t9), 9, 0};
+    rd_plain_corner(&in9, 2u, 0u, v9, &t9t, c9.draw[2], false, &o);
+    CHECK(o.pos[0] == -0.0009765625f && o.pos[1] == 0.001953125f && o.pos[2] == -0.0234375f &&
+              o.pos[3] == -1.0f && o.plane[1] == 1.0f && o.r[2] == 0.0f,
+          "t10 behind the eye: %g %g %g %g, plane.y %g", o.pos[0], o.pos[1], o.pos[2], o.pos[3],
+          o.plane[1]);
+}
+
 int main(void)
 {
     t1();
@@ -873,6 +1003,7 @@ int main(void)
     t7();
     t8();
     t9();
+    t10();
     if (s_fail) {
         printf("rd_plain_eval_test: %d failures\n", s_fail);
         return 1;

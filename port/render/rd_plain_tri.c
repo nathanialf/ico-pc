@@ -203,7 +203,7 @@ static void attrPlanes(const IcoFrameCB *fr, const PlaneTri *t, const RdPlainVtx
 }
 
 /* vu_plane_distance */
-static float planeDistance(const RdPlainTriIn *in, uint32_t v)
+float rd_plain_plane_distance(const RdPlainTriIn *in, uint32_t v)
 {
     const IcoVuCB *cb = in->cb;
     float p[4];
@@ -221,8 +221,9 @@ static void planeOut(const RdPlainTriIn *in, const PlaneTri *t, uint32_t kick, P
     if (in->cb->batch[2] == 0u || o->r[2] == 0.0f) {
         return;
     }
-    const float da = planeDistance(in, kick - 2u), db = planeDistance(in, kick - 1u);
-    const float dc = planeDistance(in, kick);
+    const float da = rd_plain_plane_distance(in, kick - 2u),
+                db = rd_plain_plane_distance(in, kick - 1u);
+    const float dc = rd_plain_plane_distance(in, kick);
     const float ra = turn(t->k, 0u, da, db, dc), rb = turn(t->k, 1u, da, db, dc);
     const float rc = turn(t->k, 2u, da, db, dc);
     o->a1[3] = ra;
@@ -340,8 +341,9 @@ void rd_plain_tri(const RdPlainTriIn *in, uint32_t kick, const RdPlainVtx *a, co
     if ((rule & ICO_VU_TRI_CHAIN) != 0u) {
         if (cb->batch[2] != 0u) {
             planeOut(in, &t, kick, &p);
-            const float da = planeDistance(in, kick - 2u), db = planeDistance(in, kick - 1u);
-            const float dc = planeDistance(in, kick);
+            const float da = rd_plain_plane_distance(in, kick - 2u),
+                        db = rd_plain_plane_distance(in, kick - 1u);
+            const float dc = rd_plain_plane_distance(in, kick);
             if (da < 0.0f && db < 0.0f && dc < 0.0f) {
                 f |= RD_PLAIN_TF_PAST;
             }
