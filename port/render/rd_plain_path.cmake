@@ -81,3 +81,26 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_draw_ab.cmake")
     set_tests_properties(rd_plain_draw_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
 endif()
+
+# rd_plain_cost (test/rd_plain_cost.cmake, test/rd_plain_cost_test.c): the
+# plain draw's CPU cost on one thread with lavapipe idle: each fixture of
+# test/fixtures/lists/plain_cost.txt captured by one replay
+# (ICO_RD_PLAIN_CAPTURE), then the workers' job over the captures 50 times:
+# the cost a picture, a vertex, a kept triangle and a vertex by stage;
+# over 400 ns a vertex fails.  No device for the capture: SKIP.
+add_executable(rd_plain_cost_test test/rd_plain_cost_test.c)
+target_compile_options(rd_plain_cost_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_plain_cost_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rd_plain_cost_test PRIVATE ico_render)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plain_cost")
+    add_test(NAME rd_plain_cost
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DCOST=$<TARGET_FILE:rd_plain_cost_test>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/plain_cost.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_cost" -DCEILING=400 -DREPEATS=50
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_cost.cmake")
+    set_tests_properties(rd_plain_cost PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
+endif()

@@ -426,6 +426,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `plain_ab_vertices`, `plain_ab_triangles` and `plain_ab_cut` (the triangles the region rule's cut
   path decided, at least 1 on `fx-drops-mali`; the list's total printed), and more than 0 vertices over the list. No device:
   SKIP.
+- `rd_plain_cost.cmake`, `rd_plain_cost_test.c` (`rd_plain_cost`; `rd_plain_path.cmake`): the plain
+  draw's CPU cost on one thread, lavapipe idle: each fixture of `test/fixtures/lists/plain_cost.txt`
+  replayed once under the Arm fakes with `ICO_RD_PLAIN_DRAW=1 ICO_RD_PLAIN_WORKERS=0
+  ICO_RD_PLAIN_CAPTURE=...` (its first replay's prelit commands written out), then the workers'
+  job over each capture 50 times (`rd_plain_cost_file`): the cost a picture, a vertex, a kept
+  triangle, and a vertex by stage (the vertices, the triangles' flags, the verdicts, the records
+  and lists); fails over 400 ns a vertex or on a draw that fails to build. No device for the
+  capture: SKIP.
 - `rd_plain_draw_ab.cmake` (`rd_plain_draw_ab`; `rd_plain_path.cmake`): the plain path's draw
   (`ICO_RD_PLAIN_DRAW=1`, `port/render/rd_plain_draw.h`: the recorded prelit mesh draws from the
   CPU's corners through `plain_corner_vs`) against the record path's (`ICO_RD_PLAIN_DRAW=count`)

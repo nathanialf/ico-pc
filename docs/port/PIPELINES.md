@@ -2578,8 +2578,11 @@ counted. The workers are
 every hardware thread but the two the game and the render thread hold, 1 to 4, chosen without a
 setting (`rd_plain_workers_for`; on one core the render thread evaluates; the tests' word
 `ICO_RD_PLAIN_WORKERS=N` fixes the count, 0 the render thread). Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
-its vertex shader alone (`RD_VS_VU_PLAIN`). Such a draw is drawn alone, not held in the merge's
-run. One whose pipeline cannot be had yet, whose index values fall outside its command or whose
+its vertex shader alone (`RD_VS_VU_PLAIN`). Consecutive plain draws of one pass with the same
+pipelines, DrawCBs (one ring offset), textures, FrameCB, scissor and timing effect, nothing drawn
+between, are one indexed draw: the workers' lists, held in cached memory, copied one after the
+other into the ring when the run is drawn (their values are places in t5: no table, no raise); a
+draw under DATE, a destination read or passes the merge does not join is drawn at once. One whose pipeline cannot be had yet, whose index values fall outside its command or whose
 ring room is missing keeps the record path, counted. `ICO_RD_PLAIN_DRAW=count` draws through the
 record and counts the same draws; `ICO_RD_PLAIN_DRAW_MAX=N` takes only the process's first N such
 draws and logs the Nth's place. The replay tool's `--stats` prints `plain draw: on: D draws of the

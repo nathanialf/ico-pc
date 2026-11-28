@@ -34,24 +34,19 @@ uint32_t rd_plain_kick_marks(const RdPlainTriIn *in, uint32_t kick)
     uint32_t m = cb->mark[1];
     if (cb->mark[2] != 0u) {
         const uint32_t k16 = kick >> 4, last = cb->mark[2] - 1u;
-        uint32_t q[4];
         const uint32_t qi = cb->draw[0] + cb->mark[0] + (k16 < last ? k16 : last);
         if (in->marks == NULL || qi < in->streamQw) {
+            uint32_t q[4];
             rd_plain_stream_u(in->stream, in->streamQw, qi, q);
-        } else {
-            /* the mark bytes apart: qword qi - streamQw of them */
-            const uint64_t at = (uint64_t)(qi - in->streamQw) * 16u;
-            uint8_t bytes[16];
-            memset(bytes, 0, sizeof(bytes));
-            if (qi - in->streamQw < in->markQw) {
-                for (uint32_t i = 0; i < 16u; i++) {
-                    bytes[i] = at + i < in->markBytes ? in->marks[at + i] : 0u;
-                }
-            }
-            memcpy(q, bytes, 16);
+            const uint32_t word = q[(kick >> 2) & 3u];
+            m |= (word >> ((kick & 3u) * 8u)) & 0xFFu;
+        } else if (qi - in->streamQw < in->markQw) {
+            /* the mark bytes apart: the kick's byte of qword qi - streamQw
+               (lane (kick >> 2) & 3, byte kick & 3, little-endian) */
+            const uint64_t at =
+                (uint64_t)(qi - in->streamQw) * 16u + ((kick >> 2) & 3u) * 4u + (kick & 3u);
+            m |= at < in->markBytes ? in->marks[at] : 0u;
         }
-        const uint32_t word = q[(kick >> 2) & 3u];
-        m |= (word >> ((kick & 3u) * 8u)) & 0xFFu;
     }
     return m;
 }
