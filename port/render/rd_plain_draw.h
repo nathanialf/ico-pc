@@ -72,6 +72,20 @@ int rd_plain_draw_stats_text(char *out, size_t cap);
    count, 0 the render thread) when it is one */
 int rd_plain_workers_for(int cpus, const char *word);
 
+/* The cost test (rd_plain_cost): a capture's commands (ICO_RD_PLAIN_CAPTURE,
+   the first replay's) put through the workers' job on one thread repeats
+   times: the vertices, triangles, commands and draws, the kept triangles
+   and the list values a picture, the draws that failed, the ms a picture
+   in all and by stage (the vertices, the triangles' flags, the verdicts,
+   the records and lists) */
+typedef struct RdPlainCostResult {
+    uint64_t vertices, triangles, commands, draws, kept, values, failed;
+    double totalMs, ms[4];
+} RdPlainCostResult;
+
+bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *out, char *why,
+                        size_t cap);
+
 /* VuVSOut's varyings a vertex, the position left out (both paths) */
 #define RD_PLAIN_VARYING_BYTES 148u
 /* the ring qwords an index value can take at most (the ring's estimate:
@@ -118,10 +132,10 @@ bool rd__plain_cmd_add(const RdPlainCmd *c);
 void rd__plain_eval_start(void);
 
 /* the draw the workers built of the command key: its range [first, first +
-   count) of the command's list under drawZ; the list at *ibOff, *outCount
+   count) of the command's list under drawZ; the list at *list (cached memory, the command's), *outCount
    values; false when none matches (the caller builds it) */
 bool rd__plain_draw_find(const void *key, uint32_t first, uint32_t count, uint32_t drawZ,
-                         uint64_t *ibOff, uint32_t *outCount);
+                         const uint32_t **list, uint32_t *outCount);
 
 /* whether the command is evaluated for this replay (the workers joined
    first: the draw needs its words); else false, and the caller builds its
@@ -139,10 +153,10 @@ bool rd__plain_draw_take(uint32_t pass, int list);
 /* One draw of the command set last: its index values values[0 .. count),
    its flags drawZ (vu_draw.z as drawn), merge 1 where its pipelines are the
    merge builds (vu_fused_out).  The corners and the list written into the
-   ring: *ibOff, *outCount the list; false (nothing to draw from it: the
+   ring, the list at *list (the render thread's own, until its next build), *outCount; false (nothing to draw from it: the
    record path draws it, counted under why) */
 bool rd__plain_draw_build(const uint32_t *values, uint32_t count, uint32_t drawZ, bool merge,
-                          uint64_t *ibOff, uint32_t *outCount);
+                          const uint32_t **list, uint32_t *outCount);
 /* a draw that went back to the record path after it was built or taken
    (its pipeline) */
 void rd__plain_draw_fallback(const char *why);
