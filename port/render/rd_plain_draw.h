@@ -14,13 +14,20 @@
  *     VU_CULLED is left out (no fragment either way; a draw left with none
  *     keeps its first) and none of its corners is evaluated;
  *   - each index value of a kept triangle (kick * 4 + corner) its corner
- *     as vu_main_vs outputs it (rd_plain_corner.h), written into the
- *     upload ring in plain_corner.hlsl's packed form (two qwords; the
- *     plane's where it is not (1, 0); six of flat lanes where any is not
- *     0); a corner whose lanes depend on its vertex, position code and
- *     side band alone (every corner but a provoking one with flat lanes or
- *     one with the later bias) written once a draw and shared;
- *   - a CPU-written index list: each corner's first qword in t5 times four
+ *     as vu_main_vs outputs it (rd_plain_corner.h) but for the flat
+ *     planes, as a record in the upload ring (plain_corner.hlsl's forms):
+ *     the vertex's dense GS record (GS X, Y, Z, STQ, colour: two qwords,
+ *     three under a chain plane) where the corner is the vertex at its GS
+ *     position, else a GS record or a raw one of its own; a corner whose
+ *     lanes depend on its vertex, position code and side band alone (every
+ *     corner but one with the later bias) written once a draw and shared;
+ *   - the flat planes of a triangle whose planes hold made by the vertex
+ *     shader at its provoking corner from its three vertices' dense records
+ *     (the record stages' own statements: vu_attr_planes, the anchor the
+ *     CPU's, under a chain plane vu_plane_out's), so no per-triangle plane
+ *     words are written; a provoking corner that is not its vertex's dense
+ *     record takes one qword (its record and the dense one's place);
+ *   - a CPU-written index list: each record's first qword in t5 times four
  *     plus its form, in the draw's order;
  *   - the same passes, pipelines but for the vertex shader
  *     (RD_VS_VU_PLAIN, plain_corner_vs), DrawCBs and bind groups; the draw
@@ -59,8 +66,9 @@ int rd_plain_draw_stats_text(char *out, size_t cap);
 
 /* VuVSOut's varyings a vertex, the position left out (both paths) */
 #define RD_PLAIN_VARYING_BYTES 148u
-/* a corner's qwords in the ring at most (plain_corner.hlsl's kind 3: two,
-   the plane's, six of flat lanes) */
+/* the ring qwords an index value can take at most (the ring's estimate:
+   its own record, three, and its share of the dense records and the
+   triangles' qwords) */
 #define RD_PLAIN_CORNER_MAX_QW 9u
 
 #ifdef PORT_RENDER_RD_INTERNAL_H

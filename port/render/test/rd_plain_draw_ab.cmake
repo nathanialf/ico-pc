@@ -35,7 +35,7 @@ set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compu
         ICO_RD_VOLUME_FS=1)
 # two expressions: a CMake match keeps nine groups
 set(onRe "plain draw: on: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays from the CPU's corners: ([0-9]+) triangles submitted of ([0-9]+) \\(([0-9]+) left out[^)]*\\), ([0-9]+) index values")
-set(onRe2 "plain draw: on: [^\n]* ([0-9]+) corners written and ([0-9]+) shared through the list \\(([0-9]+) bytes with the lists, ([0-9]+) in the unshared form\\), ([0-9]+) varying bytes a vertex, ([0-9]+) draws kept on the record path")
+set(onRe2 "plain draw: on: [^\n]* ([0-9]+) corners written and ([0-9]+) shared through the list[^(]*\\(([0-9]+) bytes with the lists, ([0-9]+) in the unshared form\\), ([0-9]+) varying bytes a vertex, ([0-9]+) draws kept on the record path")
 set(countRe "plain draw: counted: ([0-9]+) draws of the record's prelit meshes over [0-9]+ replays through the record: ([0-9]+) triangles submitted, ([0-9]+) index values[^,]*, ([0-9]+) varying bytes a vertex")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(failures 0)
@@ -110,6 +110,10 @@ foreach(name IN LISTS names)
   set(bRingWas "${CMAKE_MATCH_4}")
   set(bBytes "${CMAKE_MATCH_5}")
   set(bKept "${CMAKE_MATCH_6}")
+  set(sharePct 0)
+  if(bValues GREATER 0)
+    math(EXPR sharePct "100 * ${bShared} / ${bValues}")
+  endif()
   set(gpuA "?")
   set(gpuB "?")
   if(allA MATCHES "${drawsRe}")
@@ -128,7 +132,7 @@ foreach(name IN LISTS names)
                  "(vertex invocations at most), ${aBytes} varying bytes a vertex | plain path: "
                  "${gpuB} on the GPU; ${bDraws} prelit draws, ${bTris} triangles submitted of "
                  "${bTrisIn} (${bOut} left out), ${bValues} index values (vertex invocations at "
-                 "most), ${bCorners} corners written and ${bShared} shared, ${bRing} bytes a picture "
+                 "most), ${bCorners} corners written and ${bShared} shared (${sharePct} % of the values), ${bRing} bytes a picture "
                  "(${bRingWas} in the unshared form), ${bBytes} varying bytes a vertex, ${bKept} draws kept on the record path | ${diffLine}")
   if(same EQUAL 0)
     file(REMOVE_RECURSE "${dirA}" "${dirB}")
