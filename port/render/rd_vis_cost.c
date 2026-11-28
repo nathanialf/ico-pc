@@ -72,5 +72,5 @@ size_t rd_vis_cost_text(const RdVisCostLine *l, char *out, size_t cap)
                           "; the box proofs %.0f of %.0f asked worked out a picture",
                           (double)l->c.proofs / w, (double)l->c.proofsAsked / w));
     }
-    return at;
+    return rd_walk_cost_text(&l->c.w, out, cap, at);
 }

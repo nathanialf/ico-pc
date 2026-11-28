@@ -19,7 +19,7 @@
 static void cpu_line(int hint, double targetMs, double cpuMs, double gpuMs, unsigned reports)
 {
     RdVisCostLine l;
-    char line[512];
+    char line[1536]; /* the walk's clauses too (rd_walk_cost.h) */
 
     memset(&l, 0, sizeof(l));
     rd_vis_cost_take(&l.c);

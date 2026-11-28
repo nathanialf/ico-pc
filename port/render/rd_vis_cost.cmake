@@ -4,6 +4,9 @@
 # the end of port/render/CMakeLists.txt (a file of its own:
 # port/render/CMakeLists.txt is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_vis_cost.c)
+# rd_walk_cost.h: the walk's CPU counts (the pre-pass's parts and its
+# pipelines' memo) and their clauses of the same line; pure
+target_sources(ico_render PRIVATE rd_walk_cost.c)
 
 # rd_vis_cost_test (test/rd_vis_cost_test.c, CPU only): the plane tests'
 # early verdict (rd_vis.c rd__vis_test, rd__vis_test_skin) against every

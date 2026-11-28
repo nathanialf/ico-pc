@@ -1933,6 +1933,10 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k);
  * before its own entry is pushed, then asks again after it (rd_replay.c
  * shadowReduce, rd__shadow_one_draw; rd_shadow_one.c) */
 RhiPipeline rd__get_pipeline_held(const RdPipeKeyInt *k);
+/* What a hit of k naming p does besides its count (the pass ring's newest
+ * entry, the list draws' note): for a memo of the look-ups' answers that
+ * looks no key up again (rd_walk_cost.h, the pre-pass's memo) */
+void rd__pipeline_hit_note(const RdPipeKeyInt *k, RhiPipeline p);
 /* Binds p and sets the dynamic state the key asks for where the device
  * left it dynamic (RhiLimits.dynamicDepth / dynamicBlend: the depth test,
  * write and compare, the blend and the colour mask), from the

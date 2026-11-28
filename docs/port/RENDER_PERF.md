@@ -456,6 +456,35 @@ the design's `--nop` measurement (a pass less with the four zero clears the code
 section). Off by default in this release (the PowerVR phone flickered with it on, cause not
 found); its saving on the phone was not measured.
 
+### The walk's CPU
+
+Cuts of the render thread's own CPU that leave the commands the GPU gets the same (the same draws,
+pipelines, bind groups, ring bytes and offsets, in the same order) are counted in clauses of the
+10 s `window: render CPU:` line ([Culling](#culling); `port/render/rd_walk_cost.h`), after the
+culler's:
+
+```
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40
+```
+
+- *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
+  phases' `walk pre-pass`) split by its steps: entries (every mesh, grid and particle command's
+  source, its rows, the record made), pipelines (the slots and each entry's record stages looked
+  up), items (passes V and T: each stage's VuCB into the ring and its group 1) less the batches'
+  sort and batch draws (`preBatchesDraw`). Four clock reads a pre-pass and three a batched pass,
+  none an entry. The clause is there only in a block where the pre-pass recorded.
+- *The record stages' pipelines once a tuple.* An entry's record stage keys (`vuPreKeys`: its
+  pre-pass entry, the rule stage, the tick stage under the masks R and G with ticks, the planes
+  stage; the sprite stage for a particle command) are a function of its pre-pass entry, the rule
+  stage's shader and whether it has ticks; every other field is the renderer's state, which none
+  of the look-ups changes. So within one pre-pass the first entry of each such tuple looks its keys
+  up as before (each made on its first use, gathered while the start-up set gathers, a failed one
+  named once), and every later entry takes that answer from a memo (`rd_pre_memo_made`): whether
+  all of them were made, and the last found pipeline, which it hands the pass ring as the look-up's
+  hit would (`rd__pipeline_hit_note`: outside the lists that is all a hit does besides its count).
+  The pipelines made, their order and every draw are the same; the CPU phases' pipeline look-ups
+  fall by the memo's figure (the record stages' 3 to 5 a mesh or grid entry, 1 a particle one).
+
 ### Performance notes
 
 **The render thread's reads.** On the PowerVR phone a picture's interpolation, upload and walk took

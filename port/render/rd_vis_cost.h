@@ -29,6 +29,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_walk_cost.h" /* the walk's own clauses */
+
 typedef struct RdVisCost {
     uint64_t walks;      /* rd__vis_frame walks (one a replayed picture) */
     uint64_t corners;    /* the corners worked out over them */
@@ -38,9 +40,10 @@ typedef struct RdVisCost {
      * one-pass blend's, rd_replay_vu.c doVuDraw) and worked out (once a
      * draw where both ask) */
     uint64_t proofsAsked, proofs;
+    RdWalkCost w; /* the walk's counts (rd_walk_cost.h), their clauses last */
 } RdVisCost;
 
-/* The sums since the last take, then zeroed (any thread) */
+/* The sums since the last take (the walk's too), then zeroed (any thread) */
 void rd_vis_cost_take(RdVisCost *out);
 
 enum {

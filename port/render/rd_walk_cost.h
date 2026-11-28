@@ -1,0 +1,94 @@
+/*
+ * port/render/rd_walk_cost.h
+ *
+ * The render thread's walk, its CPU work counted where a cut leaves the
+ * commands the GPU gets unchanged (docs/port/RENDER_PERF.md "The walk's
+ * CPU"), and the clauses it adds to the 10 s render CPU line
+ * (rd_vis_cost.h):
+ *
+ * - the VU pre-pass's recording (rd_replay_vu.c vuPrepassRun) by part: its
+ *   entries (every mesh, grid and particle command's source, rows and
+ *   record), its pipelines (each entry's record stages looked up), its
+ *   items (each stage's VuCB into the ring and its group), the batches'
+ *   sort and their draws; and the stages' look-ups made against those the
+ *   memo below answered:
+ *
+ *     ; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60,
+ *     pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort
+ *     0.10, batch draws 0.40
+ *
+ * The pre-pass's memo.  An entry's record stages' pipeline keys are a pure
+ * function of its pre-pass entry, its rule stage and whether it has ticks
+ * (rd_replay_vu.c vuPreKeys: every other field of the keys is the
+ * renderer's state, which no look-up in the loop changes), so within one
+ * pre-pass the first entry of each such tuple looks its keys up and every
+ * later one takes that answer: whether all of them were made, and the
+ * pipeline the last found one names, which a look-up's hit hands the pass
+ * ring (rd__pipeline_hit_note; outside the lists that is all a hit does
+ * besides its count).  No pipeline is made, bound or left out that the
+ * look-ups would not have made, bound or left out.
+ */
+#ifndef ICO_RENDER_RD_WALK_COST_H
+#define ICO_RENDER_RD_WALK_COST_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    RD_WALK_PRE_ENTRIES = 0, /* step 1 and 2: the entries, their rows, the record */
+    RD_WALK_PRE_PIPES,       /* step 3: the slots and the stages' pipelines */
+    RD_WALK_PRE_ITEMS,       /* passes V and T less their sorts and batch draws */
+    RD_WALK_PRE_SORT,        /* preBatchesDraw's sort */
+    RD_WALK_PRE_DRAWS,       /* preBatchesDraw's batch draws */
+    RD_WALK_PRE_PARTS
+};
+
+typedef struct RdWalkCost {
+    uint64_t prePictures;            /* pre-passes recorded */
+    double preMs[RD_WALK_PRE_PARTS]; /* their parts' time in all */
+    uint64_t preLooked, preMemo;     /* the stages' look-ups made, and answered by the memo */
+} RdWalkCost;
+
+/* one pre-pass's parts (ms) and its stages' look-ups (render thread) */
+void rd_walk_cost_prepass(const double ms[RD_WALK_PRE_PARTS], uint32_t looked, uint32_t memo);
+/* the sums since the last take, then zeroed (any thread) */
+void rd_walk_cost_take(RdWalkCost *out);
+/* the clauses after the render CPU line's own ("; the pre-pass ..."),
+ * appended at out + at; the new length (cut at cap - 1) */
+size_t rd_walk_cost_text(const RdWalkCost *c, char *out, size_t cap, size_t at);
+
+/* ------------------------------------------------- the pre-pass's memo */
+#define RD_PRE_MEMO_TUPLES 1024u /* (pre-pass entry << 2 | ticks << 1 | particle) */
+
+typedef struct RdPreMemoSlot {
+    uint32_t stamp;  /* the pre-pass it was filled in */
+    uint32_t lastId; /* the last found pipeline's id, 0 none */
+    uint8_t tag;     /* the rule stage's vertex shader */
+    uint8_t made;    /* every look-up made (or gathered) */
+    uint8_t lastAt;  /* its key's index, 0xFF none */
+    uint8_t looked;  /* the look-ups the loop made */
+} RdPreMemoSlot;
+
+typedef struct RdPreMemo {
+    uint32_t stamp;
+    uint32_t looked, memo; /* this pre-pass's look-ups made and answered */
+    RdPreMemoSlot slot[RD_PRE_MEMO_TUPLES];
+} RdPreMemo;
+
+/* key k of the entry's n: its pipeline's id (0 none) and *made (the id, or
+ * the start-up set gathering) */
+typedef uint32_t (*RdPreLook)(void *ctx, uint32_t k, bool *made);
+/* what a hit of key k naming pipeline id does besides its count */
+typedef void (*RdPreNote)(void *ctx, uint32_t k, uint32_t id);
+
+/* a pre-pass begins: every slot forgotten, the counts zeroed */
+void rd_pre_memo_begin(RdPreMemo *m);
+/* whether the entry's n keys (n <= 8) are all made: the loop of look-ups
+ * stopping at the first not made, or the answer of the tuple's first entry
+ * this pre-pass (tag the same), its last found pipeline noted again;
+ * *failedAt the key not made when the loop ran and stopped, else n */
+bool rd_pre_memo_made(RdPreMemo *m, uint32_t tuple, uint8_t tag, uint32_t n, RdPreLook look,
+                      RdPreNote note, void *ctx, uint32_t *failedAt);
+
+#endif /* ICO_RENDER_RD_WALK_COST_H */

@@ -1839,6 +1839,7 @@ void rd_vis_cost_take(RdVisCost *out)
     out->ms = (double)__atomic_exchange_n(&s_cost.us, 0u, __ATOMIC_RELAXED) / 1000.0;
     out->proofsAsked = __atomic_exchange_n(&s_cost.proofsAsked, 0u, __ATOMIC_RELAXED);
     out->proofs = __atomic_exchange_n(&s_cost.proofs, 0u, __ATOMIC_RELAXED);
+    rd_walk_cost_take(&out->w);
 }
 
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep)

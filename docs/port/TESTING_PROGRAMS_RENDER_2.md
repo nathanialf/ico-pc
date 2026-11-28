@@ -518,7 +518,18 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     the full test's count the same both ways;
   - `rd_vis_cost_text` to the byte with the hints off, on and not on the system, the clock known
     and not, no walk in the block, the box proofs' clause, and cut short in a 24-byte buffer; the
-    proofs' counts through `rd__vis_proof_count` and `rd_vis_cost_take` (taken, then zeroed).
+    proofs' counts through `rd__vis_proof_count` and `rd_vis_cost_take` (taken, then zeroed);
+  - the pre-pass's pipelines' memo (`rd_walk_cost.h` `rd_pre_memo_made`) against the loop of
+    look-ups it stands for, over a fake pipeline cache (a key made at its first look-up, failed or
+    gathered by its id, hit after, a hit handing its pipeline to the pass ring) and 60 rounds of
+    random entries over 41 tuples, a gathering round in five and one round whose rule stage
+    changes: every entry's answer, the pass ring's newest pipeline after each entry, the keys made
+    and gathered and their order the same both ways, the look-ups made and answered summing to the
+    loop's and those made under a quarter of them; fixed asks: a tuple's second ask makes no
+    look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
+    asks again;
+  - the walk's clauses (`rd_walk_cost_text`) to the byte, and the pre-pass's sums through
+    `rd_walk_cost_prepass` and `rd_vis_cost_take` (taken, then zeroed).
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

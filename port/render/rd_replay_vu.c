@@ -31,7 +31,8 @@
 #include "rd_vu_zero.h"
 #include "rd_fastps.h"
 #include "rd_nodiscard.h"
-#include "rd_vis.h" /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
+#include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
+#include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -2252,6 +2253,49 @@ static uint32_t vuPreKeys(const VuPre *e, RdPipeKeyInt keys[5])
     return n;
 }
 
+/* vuPreKeys' count without the keys */
+static uint32_t vuPreKeyCount(const VuPre *e)
+{
+    return e->particle ? 1u : (e->ticks ? 5u : 3u);
+}
+
+/* step 3's look-ups through the pre-pass's memo (rd_walk_cost.h): the
+ * entry's keys made on the first ask */
+typedef struct PreLookCtx {
+    const VuPre *e;
+    RdPipeKeyInt keys[5];
+    bool built;
+} PreLookCtx;
+
+static const RdPipeKeyInt *preLookKey(PreLookCtx *x, uint32_t k)
+{
+    if (!x->built) {
+        (void)vuPreKeys(x->e, x->keys);
+        x->built = true;
+    }
+    return &x->keys[k];
+}
+
+static uint32_t preLook(void *ctx, uint32_t k, bool *made)
+{
+    const RhiPipeline p = rd__get_pipeline(preLookKey(ctx, k));
+    *made = p.id || rd__pipeline_gathering();
+    return p.id;
+}
+
+static void preNote(void *ctx, uint32_t k, uint32_t id)
+{
+    rd__pipeline_hit_note(preLookKey(ctx, k), (RhiPipeline){id});
+}
+
+static RdPreMemo s_preMemo;
+
+/* the pre-pass's parts this replay (rd_walk_cost.h): the clock at step 3's
+ * start and end, the batches' sort and draws */
+static struct {
+    double t0, pipes0, pipes1, sort, draws;
+} s_preT;
+
 /* the pre-pass's draws' DrawCB */
 static IcoDrawCB s_preDrawCB;
 
@@ -2306,7 +2350,24 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd__vu_zero_slot_begin(rd__ring_slot());  /* the zero-area cull's checks (rd_vu_zero.h) */
     rd__vu_audit_slot_begin(rd__ring_slot()); /* the tests' bounds audit (rd_vu_audit.h) */
     g_rdPerf.vuTrisLeftOut = rd__vu_compact_last_left_out(); /* that picture's (rd.h) */
+    memset(&s_preT, 0, sizeof(s_preT));
+    rd_pre_memo_begin(&s_preMemo);
+    s_preT.t0 = rd__now_ms();
     vuPrepassRun(f, keep);
+    /* its parts into the render CPU line (rd_walk_cost.h): the entries to
+       step 3, step 3, the passes after it less their sorts and draws */
+    {
+        const double end = rd__now_ms();
+        const double p0 = s_preT.pipes0 ? s_preT.pipes0 : end;
+        const double p1 = s_preT.pipes1 ? s_preT.pipes1 : p0;
+        double ms[RD_WALK_PRE_PARTS];
+        ms[RD_WALK_PRE_ENTRIES] = p0 - s_preT.t0;
+        ms[RD_WALK_PRE_PIPES] = p1 - p0;
+        ms[RD_WALK_PRE_SORT] = s_preT.sort;
+        ms[RD_WALK_PRE_DRAWS] = s_preT.draws;
+        ms[RD_WALK_PRE_ITEMS] = end - p1 - s_preT.sort - s_preT.draws;
+        rd_walk_cost_prepass(ms, s_preMemo.looked, s_preMemo.memo);
+    }
     s_preRunning = false;
 }
 
@@ -2789,10 +2850,13 @@ static int preBatchDraw(const uint32_t *order, uint32_t n)
  * leaves its command to the old way (VuPre.rec 0); the draws made */
 static uint32_t preBatchesDraw(void)
 {
+    const double t0 = rd__now_ms();
     for (uint32_t i = 0; i < s_itemN; i++) {
         s_itemOrder[i] = i;
     }
     qsort(s_itemOrder, s_itemN, sizeof(*s_itemOrder), preItemCmp);
+    const double t1 = rd__now_ms();
+    s_preT.sort += t1 - t0; /* the render CPU line's parts (rd_walk_cost.h) */
     uint32_t draws = 0;
     for (uint32_t i = 0; i < s_itemN;) {
         uint32_t n = 1;
@@ -2811,6 +2875,7 @@ static uint32_t preBatchesDraw(void)
         i += n;
     }
     s_itemN = 0;
+    s_preT.draws += rd__now_ms() - t1;
     return draws;
 }
 
@@ -3511,6 +3576,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
      * drawKey) */
     const uint8_t samples = g_rd.passSamples;
     g_rd.passSamples = 1;
+    s_preT.pipes0 = rd__now_ms();
     const uint32_t t0 = rowsV * ICO_VU_REC_W;
     uint32_t vAt = 0, tAt = t0, vEnd = 0, tEnd = t0;
     for (uint32_t i = 0; i < taken; i++) {
@@ -3531,19 +3597,25 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             tAt += vuPreTSlots(e);
         }
         vAt += vuPreVSlots(e);
-        RdPipeKeyInt keys[5];
-        const uint32_t nk = vuPreKeys(e, keys);
-        bool made = true;
-        for (uint32_t k = 0; k < nk && made; k++) {
-            made = rd__get_pipeline(&keys[k]).id || rd__pipeline_gathering();
-            if (!made) {
-                static bool logged; /* once a run */
-                if (!logged) {
-                    logged = true;
-                    rd__log("VU pre-pass: the pipeline of %s could not be made: its commands are "
-                            "drawn the old way (reported once)",
-                            rd__vs_name(keys[k].vs));
-                }
+        /* the stages' pipelines, looked up once a (pre-pass entry, rule
+           stage, ticks) this pre-pass: the keys are a function of those
+           alone (rd_walk_cost.h, the pre-pass's memo) */
+        PreLookCtx lx;
+        lx.e = e;
+        lx.built = false;
+        const uint32_t nk = vuPreKeyCount(e);
+        const uint32_t tuple = e->particle ? 1u : ((uint32_t)e->preVs << 2 | (e->ticks ? 2u : 0u));
+        const uint8_t ruleVs = e->particle ? 0u : rd__vu_zero_rule_vs(e->zeroWord);
+        uint32_t failed = nk;
+        const bool made =
+            rd_pre_memo_made(&s_preMemo, tuple, ruleVs, nk, preLook, preNote, &lx, &failed);
+        if (!made && failed < nk) {
+            static bool logged; /* once a run */
+            if (!logged) {
+                logged = true;
+                rd__log("VU pre-pass: the pipeline of %s could not be made: its commands are "
+                        "drawn the old way (reported once)",
+                        rd__vs_name(preLookKey(&lx, failed)->vs));
             }
         }
         if (!made) {
@@ -3553,6 +3625,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
         vEnd = vAt;
         tEnd = e->particle ? tEnd : tAt;
     }
+    s_preT.pipes1 = rd__now_ms();
     const uint32_t usedV = vuRows(vEnd), usedT = vuRows((uint64_t)tEnd - t0);
     /* the draws' DrawCB (b1 of group 1; no record stage reads it) */
     const uint64_t ua = rhi_limits()->uniformAlign;
