@@ -2466,3 +2466,85 @@ from 36 floats to 8 and a flat word. The replay's record counts the pre-passes
 them, so a log shows the pre-passes' own GPU time next to the lists' ([Performance
 records](RENDER.md#performance-records)).
 
+
+### The plain path
+
+The plain path is the way a VU command can be drawn without the vertex pre-pass: the CPU
+evaluates the command's vertices (clip-space position, colour, texture coordinates and the flags
+the record carries), a small vertex shader fetches them and hands them to the existing pixel
+shaders, and nothing is computed per corner from a record. It is built for the tile-based phone
+GPUs on which the main scene pass's cost is work a triangle (issue 179's Mali-G52), in steps; the
+first is the evaluator and its check against the GPU's record, which change nothing the GPU draws.
+
+**The evaluator** (`port/render/rd_plain_eval.c`, `rd_plain_eval.h`) mirrors the shaders, not the
+PS2: for a prelit command (codes 32, 34 and 36, `vu_prelit.hlsl` `vu_prelit_vertex` with
+`vu_common.hlsli` `vu_divide`) it computes each vertex's twelve record words as `vu_pre_out`
+writes them, statement for statement:
+
+- the matrix in the VU's accumulator order, every product and sum rounded on its own (`vu_mat`,
+  `precise` in the shader; the file is built with `-ffp-contract=off`);
+- the divide as IEEE single precision `1 / w` with the shader's rule for a zero or denormal `w`
+  (`vu_rcp`: +-Fmax by `w`'s sign), not `vu1_ref`'s `ps2_div`; `vu1_ref` stays the PS2's oracle;
+- `vu_ftoi`'s conversions (truncation; 2^31 and above to `0x7FFFFFFF`; below -2^31 and NaN to
+  `0x80000000`), the region test on `p` and `w` against 0 and (4094, 4094, -, 16777214), code 36's
+  clip flags of `mem[20..23]` times the position, `vu_gs_ok`;
+- `st.z + 0.0` kept as written (it turns -0 into +0), the colour's `ftoi0` bytes;
+- round to nearest: `rd_plain_prelit_records` sets it for its range and puts the caller's mode back
+  (the simulation thread runs toward zero).
+
+On a GPU whose arithmetic is IEEE the two agree bit for bit. Elsewhere they can differ only by the
+driver's `1 / w` (Vulkan allows 2.5 ULP; a driver may compute a reciprocal) and its flushing of
+denormals, which moves GS X or Y by a sixteenth of a pixel where `p * 16` lands on a whole number,
+and Z and STQ by a few ULP. `rd_plain_compare` classes each vertex's words: the same; within the
+bound (GS X and Y at most 1/16 px apart, a colour channel at most one level, Z at most one unit or
+2^-20 of it, the other floats within 2^-20 of each other or both zero or denormal); or past it (a
+flag differs, or anything more). `RD_PLAIN_EXACT` (`rd_plain_eval.h`) is the gate: 1 takes only
+identical words, 0 the bound.
+
+**The triangle side** (`port/render/rd_plain_tri.c`, `rd_plain_tri.h`) mirrors the pre-pass's rule
+and planes stages (`vu_tri.hlsl` `vu_tri_rule_pre_vs`, `vu_tri_planes_pre_vs`) for a prelit
+triangle from its three evaluated vertices, the command's VuCB and FrameCB, its card bits
+(VuBoneCB) and its marks (the mark bytes after the stream): slot A's flags word (`VU_TF_*`: every
+corner's GS position, the content table's mark, the clip mode's verdict, the card bit, the
+zero-area test through `rd_vu_zero_test`, the anchor, the chain plane's `PAST`, the later mark's
+`LATER`), the anchor's colour and place and the STQ planes, and slot B's STQ at the anchor and
+colour planes (`vu_plane_tri`, `vu_attr_planes`, `vu_plane_out`).
+
+**The region rule's cut path** (`port/render/rd_plain_rule.c`, `rd_plain_rule.h`) decides a
+region-mode triangle with a corner outside the region, as the rule stage does: the corners'
+clip-space positions (`vu_cut_position`: the GS position through `gs_px_to_ndc` and
+`gs_z_to_depth`, or the homogeneous form for a corner without one), the triangle cut to
+0 <= z <= w (`vu_cut_z`) and to the picture's rows with its x extent met with the picture's columns
+(`vu_cut_rows`, Sutherland-Hodgman with the shader's caps on the corners each plane keeps), then
+`vu_region_rule_cut` (clipped when it lies wholly beside the picture, the card test's `STRIP` in a
+state other than out of the box, else a drop) and, for a drop, `vu_front_facing` and
+`vu_drop_fate` (`VU_TF_CAMERA` under the camera rule, `VU_TF_BESIDE` for the side bands). Under the
+tick cameras it writes slot C's two lanes as `vu_tri_tick_pre_vs` does (`vu_tick_vertex`,
+`vu_tick_shown`: 0 not shown at that tick, 1 through the card test, 2 drawn), and
+`rd_plain_verdict` gives the position code, `exact`, `beside` and `culled` from the words as
+`vu_tri_verdict` does. Three operations are the driver's in the shader and C's here: `lerp`, taken
+as `a + t (b - a)` (the form Mesa's NIR lowers it to where no fused multiply-add is used), and
+`min` and `max` as `fminf` and `fmaxf`. The anchor's distance takes `sqrtf` where the shader's
+`length()` is the driver's (only when the first corner has no GS position), and the scissor's and
+the card test's least `w` `fminf` where the shader's `min` leaves a NaN undefined. Its bound for the planes: within 2^-16 of
+each other or both under 2^-20, the anchor's colour within a level, the flags the same.
+
+**The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
+tests' `ICO_RD_PLAIN_AB=1`: after pass T (`rd_replay_vu.c` `vuPlainAb`) each prelit mesh command
+the pre-pass recorded has its vertices and triangles evaluated on the CPU from the VuCB of its
+pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the mesh's stream with its mark
+bytes (the bytes the ring or the arena holds), and the record's three planes of those vertices and
+of its kicks' slots A and B, and under the tick cameras slot C's first plane, copied for a readback;
+when the frame slot comes round, and at the replay tool's `--stats` after a full wait, every
+vertex's twelve words and every triangle's twenty-four (and slot C's two lanes) are compared. The replay tool prints the
+run's line: `plain path A/B: V prelit vertices of E entries over P pictures compared with the
+GPU's record: D of W words differ (h a, p b, Z c, RGBA d, STQ e, flags f); N vertices within the
+bound (GS X and Y at most x/16 px apart, colours at most c levels), Q past it; T triangles (K by
+the region rule's cut path, C under the tick cameras) compared with slots A, B and C: TD of TW
+words differ (flags .., anchor RGBA .., r .., x1 .., y1 .., a1 .., x0 .., y0 .., slot C ..); TN triangles within the bound, TQ past it; X entries not
+compared; the gate (RD_PLAIN_EXACT 1: every word the same): pass` (and the first differing
+vertex's words when one differs). `rd_plain_eval_ab` runs it on issue 179's Mali-G52 frames under
+the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds the evaluator to
+hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
+`normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
+within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

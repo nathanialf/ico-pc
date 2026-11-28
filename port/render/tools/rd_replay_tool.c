@@ -615,6 +615,7 @@
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
+#include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
 #include "rd_ab_run.h"           /* --stats: the in-play judge's arms */
 #include "rd_fastps.h"           /* --stats: the fast pixel build */
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
@@ -3741,6 +3742,13 @@ int main(int argc, char **argv)
             char zero[640];
             (void)rd__vu_zero_stats_text(zero, sizeof(zero));
             printf("%s: stats: %s\n", dump, zero);
+            /* the plain path's evaluator against the GPU's record (rd_plain_ab.h,
+               the tests' ICO_RD_PLAIN_AB=1), every copy read first */
+            if (rd_plain_ab_on()) {
+                char plain[1536];
+                (void)rd_plain_ab_stats_text(plain, sizeof(plain));
+                printf("%s: stats: %s\n", dump, plain);
+            }
             /* the discard-free twins (rd_nodiscard.h): the run's passes
                through them and refused */
             char nd[640];

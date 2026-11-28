@@ -3616,6 +3616,8 @@ include(rd_ledger.cmake)
 include(rd_diag_notes.cmake)
 # what a device loss names of what was being drawn (rd_shape.c, rd_loss_test.c; issue 179)
 include(rd_crashlog.cmake)
+# the plain path: the VU programs' vertices evaluated on the CPU (rd_plain_eval.c; issue 179)
+include(rd_plain_path.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)
