@@ -304,6 +304,10 @@ foreach(_v prelit:prelit lit:lit lit_spec:lit reflect:lit grid:grid grid_lit:gri
                    DEFINES ICO_VU_MERGE=1 ICO_VU_PLAIN=1)
 endforeach()
 ico_add_shader(vu_merge_main_vs vu_tri.hlsl vu_main_vs vertex DEFINES ICO_VU_MERGE=1)
+# The plain path's vertex shader (port/render/rd_plain_draw.c): a prelit
+# draw's corners as the CPU evaluated them (rd_plain_corner.c), fetched from
+# the ring at t5 and passed on; made only under the tests' ICO_RD_PLAIN_DRAW=1
+ico_add_shader(plain_corner_vs plain_corner.hlsl plain_corner_vs vertex DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

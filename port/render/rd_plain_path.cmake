@@ -7,6 +7,7 @@
 # port/render/CMakeLists.txt (a file of its own: port/render/CMakeLists.txt
 # is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_plain_eval.c rd_plain_tri.c rd_plain_rule.c rd_plain_corner.c
+                                   rd_plain_draw.c
                                    rd_plain_ab.c)
 # the shader's order, every product and sum on its own (ICO_SEMANTIC_OPTIONS
 # says it for the whole library; said again for the files whose bits are
@@ -57,4 +58,26 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_eval_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_eval_ab.cmake")
     set_tests_properties(rd_plain_eval_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+endif()
+
+# rd_plain_draw_ab (test/rd_plain_draw_ab.cmake): the plain path's draw
+# (rd_plain_draw.h, the tests' ICO_RD_PLAIN_DRAW=1: the recorded prelit mesh
+# draws from the CPU's corners through plain_corner_vs) against the record
+# path's (ICO_RD_PLAIN_DRAW=count) on the fixtures of
+# test/fixtures/lists/plain_draw.txt under the Arm fakes: every target the same
+# pixel for pixel (tools/png_dirs_diff.py), both paths' counts printed, the
+# plain draws at least each fixture's plain_draws; a difference bisected to
+# its first draw.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plain_draw_ab")
+    add_test(NAME rd_plain_draw_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/plain_draw.txt"
+                     "-DPYTHON=${Python3_EXECUTABLE}"
+                     "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_dirs_diff.py"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_draw_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_draw_ab.cmake")
+    set_tests_properties(rd_plain_draw_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
 endif()
