@@ -2,8 +2,10 @@
 # rd_native_selftest.c) through rd_replay_tool --game-selftests --stats on
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
-#           (start-up check: N draws native, the gate held: ...)" with N at
-#           least its seven cases, and the frame's native draws after it;
+#           (start-up check: N draws native, K in the marks form, the gate
+#           held: ..., 0 where the later triangles' order differs)" with N
+#           at least its eight cases and K at least one (the later case's
+#           mesh in the marks form), and the frame's native draws after it;
 #   held    ICO_RD_NATIVE_DRAW=held (as a release candidate's default): the
 #           same line, and the frame drawn natively after the check (the
 #           path held until it passed: "native draw: on: N draws", N >= 1);
@@ -40,15 +42,20 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, the gate held: [^)]*\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of prelit mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
 if(all MATCHES "${onRe}")
   string(REGEX MATCH "native draw: on \\(start-up check: [^\n]*" line "${all}")
   message(STATUS "rd_native_selftest: forced: ${line}")
-  if(CMAKE_MATCH_1 LESS 7)
-    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 7")
+  set(nMarks "${CMAKE_MATCH_2}")
+  if(CMAKE_MATCH_1 LESS 8)
+    message(SEND_ERROR "rd_native_selftest: forced: ${CMAKE_MATCH_1} native draws in the check, its cases are 8")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  if(nMarks LESS 1)
+    message(SEND_ERROR "rd_native_selftest: forced: no draw of the check in the marks form (its later case)")
     math(EXPR failures "${failures} + 1")
   endif()
 else()

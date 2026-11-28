@@ -462,7 +462,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
   wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
   triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
-  native run the code 36 batches drawn once, its uniform bytes a picture, the shared lists made
+  native run the code 36 batches drawn once, the draws in the marks form (the hide and later
+  marks read per triangle) with their triangles, invocations and shader words (the SPIR-V words
+  times invocations weigh each form by its own shader), its uniform bytes a picture, the shared lists made
   for it, the vertex shader's SPIR-V words against the reference's, the
   draws kept by why, the render thread's time in its decisions a replay and a draw, and its
   pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
@@ -471,12 +473,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (replay, pass, list, mesh, triangles) is printed. No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
-  fakes, three runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
-  native, the gate held: ..." with N at least its seven cases), `=held` (the same line, and the
+  fakes, four runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
+  native, K in the marks form, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its eight cases and K at least one: the later case, a quad's second
+  triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
+  replay shows the later pair on top and the other the earlier), `=held` (the same line, and the
   frame drawn natively after the check passed) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
-  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off"). No
-  device: SKIP.
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
+  `=held` with `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
+  loss ladder ..."). No device: SKIP.
 - `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
   proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
   inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and

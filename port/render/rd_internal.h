@@ -1464,6 +1464,11 @@ typedef enum RdVsId {
      * its own stream, the GPU's interpolation (rd_native.h): made only under
      * the tests' ICO_RD_NATIVE_DRAW=1 */
     RD_VS_VU_NATIVE,
+    /* vu_native_prelit_marks_vs: the same draw of a command whose triangles
+     * carry the hide or later mark, through the mesh's own list (the
+     * triangle's marks, the later triangle's depth bias): made with
+     * RD_VS_VU_NATIVE */
+    RD_VS_VU_NATIVE_MARKS,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1513,7 +1518,14 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
     return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN ||
-           vs == RD_VS_VU_NATIVE;
+           vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS;
+}
+
+/* the native draw's vertex shaders (rd_native.h): made only where the path
+ * is on */
+static inline bool rd__vs_is_native(uint8_t vs)
+{
+    return vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS;
 }
 
 typedef enum RdFsId {

@@ -317,6 +317,12 @@ ico_add_shader(vu_native_prelit_vs vu_native.hlsl vu_native_prelit_vs vertex)
 # its draw merge's build (the run's table of VuCBs, as vu_X_merge_vs)
 ico_add_shader(vu_native_prelit_merge_vs vu_native.hlsl vu_native_prelit_vs vertex
                DEFINES ICO_VU_MERGE=1)
+# the same draw of a command with the hide or later mark, through the mesh's
+# own list: the triangle's marks, the later triangle's depth as the
+# reference's (vu_later_bias); and its merge build
+ico_add_shader(vu_native_prelit_marks_vs vu_native.hlsl vu_native_prelit_marks_vs vertex)
+ico_add_shader(vu_native_prelit_marks_merge_vs vu_native.hlsl vu_native_prelit_marks_vs vertex
+               DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)

@@ -61,6 +61,7 @@ set(onRe2 "native draw: on: [^\n]*\\(([0-9]+) bytes of VuCB\\), ([0-9]+) shared 
 set(keptRe "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(([^)]*)\\) \\| the decisions ([0-9.]+) ms of the render thread a replay, ([0-9]+) ns a draw \\| its pipeline lookups ([0-9.]+) ms")
 set(countRe "native draw: counted: ([0-9]+) draws of prelit mesh commands over [0-9]+ replays through the reference path: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex \\| ([0-9]+) code 36 batches the native path draws once")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
+set(marksRe "native draw: on: [^\n]*\\| ([0-9]+) draws in the marks form \\(([0-9]+) triangles, ([0-9]+) vertex invocations, each reading its hide and later marks: vu_native_prelit_marks_vs ([0-9]+) SPIR-V words\\)")
 set(failures 0)
 set(index 0)
 set(total 0)
@@ -162,6 +163,17 @@ foreach(name IN LISTS names)
   set(bCpu "${CMAKE_MATCH_3}")
   set(bNs "${CMAKE_MATCH_4}")
   set(bPipe "${CMAKE_MATCH_5}")
+  # the marks form (the hide and later marks read per triangle: the
+  # railings' later triangles, the content table's sheets)
+  if(NOT allB MATCHES "${marksRe}")
+    message(SEND_ERROR "rd_native_ab: ${name}: the native run's line has no marks form part")
+    math(EXPR failures "${failures} + 1")
+    continue()
+  endif()
+  set(bMarks "${CMAKE_MATCH_1}")
+  set(bMarksTris "${CMAKE_MATCH_2}")
+  set(bMarksInv "${CMAKE_MATCH_3}")
+  set(wMarks "${CMAKE_MATCH_4}")
   # the same triangles asked of both paths (code 36's batches joined into
   # one draw a command under =1, so not the same draws): the native path
   # takes what the reference counted, less a draw whose pipeline it could
@@ -186,7 +198,8 @@ foreach(name IN LISTS names)
     math(EXPR wAInv "${aInv} * ${wMerge}")
   endif()
   if(bInv MATCHES "^[0-9]+$" AND wNative MATCHES "^[0-9]+$")
-    math(EXPR wBInv "${bInv} * ${wNative}")
+    # the marks form's invocations by its own shader's words
+    math(EXPR wBInv "(${bInv} - ${bMarksInv}) * ${wNative} + ${bMarksInv} * ${wMarks}")
   endif()
   rd_fixture_require(${name} "${allB}" native_draws)
   math(EXPR total "${total} + ${bDraws}")
@@ -199,7 +212,9 @@ foreach(name IN LISTS names)
                  "words x invocations), ${aBytes} varying bytes a vertex, the pre-pass ${aPre} | native: ${gpuB} on the GPU; ${bDraws} draws over ${bReplays} "
                  "replays, ${bTris} triangles submitted, ${bValues} index values, ${bInv} vertex "
                  "invocations at most, ${bBytes} varying bytes a vertex, ${bJoined} code 36 batches "
-                 "drawn once (${wBInv} SPIR-V words x invocations), the pre-pass ${bPre}, left out "
+                 "drawn once, ${bMarks} draws in the marks form (${bMarksTris} triangles, "
+                 "${bMarksInv} invocations, vu_native_prelit_marks_vs ${wMarks} SPIR-V words) "
+                 "(${wBInv} SPIR-V words x invocations), the pre-pass ${bPre}, left out "
                  "of it ${bLeft}, ${bUniform} bytes of VuCB "
                  "a picture and no stream or index bytes, ${bLists} shared lists made for it "
                  "(${bListBytes} bytes once), vu_native_prelit_vs ${wNative} SPIR-V words "

@@ -2705,9 +2705,21 @@ shader:
   facing away (an open mesh seen from behind near the eye);
 - the hide mark (the content table's triangles drawn nowhere) is made per mesh: under the env
   word the shared list gives a hidden triangle's three corners one value (zero area: no pixel), in
-  the batches the record path never draws from that list; a command with a kick carrying the
-  later mark (a coplanar overlap's depth bias, a function of the triangle's own slope on screen)
-  is kept, and so is a mesh with marks and no shared list (a sheet of the content table);
+  the batches the record path never draws from that list;
+- a command with a kick carrying the later mark (a triangle over an earlier coplanar one of its
+  mesh: the railings' lattice), and a mesh with marks and no shared list (a sheet of the content
+  table), are drawn in the marks form: the mesh's own list through `vu_native_prelit_marks_vs`.
+  Each value of that list (`kick * 4 + corner`) is one corner of one triangle, so the invocation
+  reads its triangle's marks (`vu_kick_marks`): a hidden triangle's corners are culled, and on a
+  later triangle's corners it evaluates the other two vertices and adds the reference's own bias
+  (`vu_later_bias` of the three GS vertices, where all three have their GS position and Z is below
+  the top band, times `g_z.x` and w). The depth is the reference's bit for bit, so the later
+  triangle orders against its base and every other draw as the reference's does. A rasteriser
+  depth bias was not used: its slope is the clipped primitive's per pixel (the reference's is the
+  sum of the GS gradients), its scale depends on the target's, its float form is relative to the
+  depth where the reference adds 512 GS units, and its clamp is an optional Vulkan feature. The
+  form costs three invocations a triangle (no shared values) and two more vertex evaluations on
+  a later triangle's corners;
 - a command the native draw takes is left out of the vertex pre-pass and its record (unless the
   record gives it a velocity), so its vertices are evaluated once, by the native draw.
 A draw also keeps the reference in a self-test's replay, the pipelines' gathering, the loss
@@ -2743,13 +2755,17 @@ lookups (a first use makes the pipeline).
 `port/render/rd_native_selftest.c`, run by `rd_vuprepass_selftest` after the other attempts'
 checks (or alone where the pre-pass is off): a frame of prelit meshes on SCENE at its real size
 and scale (codes 34, 32 inside the region window and 36 across its clip window; opaque, blended,
-added, textured and Gouraud; then a depth probe over every case) replayed through the reference
+added, textured and Gouraud; a later case, a quad split along one diagonal in one colour and then
+along the other in a far colour, so its mesh marks the second pair later and the native draw takes
+it in the marks form; then a depth probe over every case) replayed through the reference
 (every native draw held) and through the native draw (drawn though a self-test runs; every other
 attempt held as in play's self-tests), SCENE read back after each and held to the gate below
 (`rd_native_gate`, the header's numbers); the native replay must draw a native draw a case and the
-reference replay none. Its line says the numbers either way:
+reference replay none, and no pixel may show the later pair on top in one replay and the earlier
+in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
+against their coplanar base differs). Its line says the numbers either way:
 
-    rd: native draw: on (start-up check: N draws native, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block) on SCENE WxH at TWxTH texels in T ms
+    rd: native draw: on (start-up check: N draws native, K in the marks form, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
 
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native

@@ -57,3 +57,53 @@ VuNativeOut vu_native_prelit_vs(uint vid : SV_VertexID)
     o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
     return o;
 }
+
+// The same draw of a command whose triangles carry the content table's
+// hide mark or the later mark (rd_native.h, "the marks form"), through the
+// mesh's own list: every value kick * 4 + corner is one corner of one
+// triangle (kick - 2, kick - 1, kick), so the invocation knows its triangle
+// and reads its marks (vu_kick_marks, the stream's mark qwords the VuCB
+// names, as the reference's vu_prelit_vs and triangle stage read them).  A
+// hidden triangle's corners are VU_CULLED (the reference draws it nowhere:
+// vu_prelit_vs returns vu_out_init, the triangle stage VU_TF_HIDDEN).  A
+// later triangle's corners take vu_later_out's depth: the bias of its own
+// three GS vertices (vu_later_bias, the same precise statements on the same
+// VuVtx values in the same order a, b, c), where all three have their GS
+// position and Z is below the top band, added to the position's z times w.
+// That is the reference's depth bit for bit, so the later triangle orders
+// against its coplanar base and every other draw as the reference's does.
+// The two other vertices are evaluated only on a later triangle's corners.
+VuNativeOut vu_native_prelit_marks_vs(uint vid : SV_VertexID)
+{
+    vid = VU_MERGE_ENTRY(vid); // the merge build: the draw's own value, its VuCB
+    const uint kick = vid >> 2;
+    const uint v = kick - 2u + (vid & 3u);
+    const uint mode = vu_draw.z & VU_CLIP_MASK;
+    VuVtx me = vu_prelit_vertex(v, mode);
+    VuNativeOut o;
+    float4 pos = vu_corner_cut_position(me, vu_vtx_position(me));
+    o.col = float4(me.rgba);
+    o.stq = me.stq;
+    o.plane = float2(vu_batch.z != 0u ? vu_plane_distance(v) : 1.0, 0.0);
+    const uint marks = vu_kick_marks(kick);
+    if ((marks & VU_MARK_LATER) != 0u) {
+        VuVtx a = vu_prelit_vertex(kick - 2u, mode);
+        VuVtx b = vu_prelit_vertex(kick - 1u, mode);
+        VuVtx c = vu_prelit_vertex(kick, mode);
+        uint zmax = max(asuint(a.gz), max(asuint(b.gz), asuint(c.gz)));
+        if ((vu_has_gs_position(a) & vu_has_gs_position(b) & vu_has_gs_position(c)) != 0u &&
+            zmax < 0xF0000000u) {
+            precise float z = pos.z + vu_later_bias(a, b, c) * g_z.x * pos.w;
+            pos.z = z;
+        }
+    }
+    // (each lane chosen apart, as vu_common.hlsli vu_plane_out: a whole
+    // vector chosen after it is computed would be a select on a vector of
+    // booleans)
+    const bool hidden = vu_content_hidden(marks);
+    o.pos.x = hidden ? VU_CULLED.x : pos.x;
+    o.pos.y = hidden ? VU_CULLED.y : pos.y;
+    o.pos.z = hidden ? VU_CULLED.z : pos.z;
+    o.pos.w = hidden ? VU_CULLED.w : pos.w;
+    return o;
+}
