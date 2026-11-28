@@ -2844,8 +2844,12 @@ against their coplanar base differs). Its line says the numbers either way:
 A run that turned the path on other than by the tests' `ICO_RD_NATIVE_DRAW=1` holds every native
 draw until the check passes, and a failed or skipped check turns only the native path off for the
 run. While the path draws, its line (`native draw: on: ...`, the run's so far) is logged every 10
-s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `addVuPlanNative`), so its
-first draws find them made.
+s. Its pipelines are in the start-up set where it is on (`rd_mesh.c` `enumerateVuDraws`), so its
+first draws find them made: derived from the reference's VU keys the set holds (the same states,
+the native vertex shader swapped in, the no-planes pixel shader), not from the state matrix, the
+skinned, grid and marks forms without the Z ALWAYS and DATE states; the count is logged once
+(`native draw: K keys in the start-up set from its R reference VU keys (by shader ...), the set N
+keys of M at most`).
 
 Without the tests' word the path is asked for by the device table's choice `NATIVE_DRAW`
 ([DEVICE_TABLE.md](DEVICE_TABLE.md)), which no row sets: off on every device in a release until

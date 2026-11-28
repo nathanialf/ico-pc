@@ -84,6 +84,19 @@ else()
   math(EXPR failures "${failures} + 1")
 endif()
 
+# the start-up set's native keys (rd_mesh.c, review M2), where this run
+# makes the set: printed, and the set within its bound
+if(all MATCHES "native draw: ([0-9]+) keys in the start-up set from its ([0-9]+) reference VU keys [^\n]*the set ([0-9]+) keys of ([0-9]+) at most")
+  string(REGEX MATCH "native draw: [0-9]+ keys in the start-up set[^\n]*" setLine "${all}")
+  message(STATUS "rd_native_selftest: forced: ${setLine}")
+  if(CMAKE_MATCH_3 GREATER CMAKE_MATCH_4)
+    message(SEND_ERROR "rd_native_selftest: forced: the start-up set has ${CMAKE_MATCH_3} keys, past its ${CMAKE_MATCH_4}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+else()
+  message(STATUS "rd_native_selftest: forced: this run made no start-up set (no native keys line)")
+endif()
+
 native_run(held "ICO_RD_NATIVE_DRAW=held")
 if(NOT all MATCHES "${onRe}")
   string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
