@@ -40,6 +40,26 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     set_tests_properties(rd_native_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
 endif()
 
+# rd_native_modes (test/rd_native_modes.cmake): the native draw against the
+# reference path in the modes rd_native_ab's single replays do not draw: the
+# in-between pictures of two two-tick fixture pairs at alpha 0.25, 0.5 and
+# 0.75, the motion blur (Original and Smooth) and the velocity pass after the
+# tick before, the Enhanced preset at 2x and 3x and Full pixel; every target
+# within the gate, no late refusal.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_modes")
+    add_test(NAME rd_native_modes
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/rd_native.h"
+                     "-DPYTHON=${Python3_EXECUTABLE}"
+                     "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_dirs_diff.py"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_modes"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_modes.cmake")
+    set_tests_properties(rd_native_modes PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+endif()
+
 # rd_native_selftest (test/rd_native_selftest.cmake): the native draw's own
 # start-up check through rd_replay_tool --game-selftests on fx-mali-frame:
 # passing forced (ICO_RD_NATIVE_DRAW=1) and held (=held), the frame drawn

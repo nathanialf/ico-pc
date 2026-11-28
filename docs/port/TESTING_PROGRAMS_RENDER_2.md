@@ -480,6 +480,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
   a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
   levels and no wide pixel, with the pixel's place and both values). No device: SKIP.
+- `rd_native_modes.cmake` (`rd_native_modes`; `rd_native.cmake`): the native draw
+  (`ICO_RD_NATIVE_DRAW=1`) against the reference path (`=count`) in the modes `rd_native_ab` does
+  not draw, under the Arm fakes: the in-between pictures of the two-tick pairs fx-gate-prev/fx-gate
+  and fx-adreno-prev/fx-adreno at alpha 0.25, 0.5 and 0.75 (`--interp T PREV`), the motion blur
+  after the tick before (`--prev PREV`, Original and `--motion-blur smooth`), the velocity pass
+  (`ICO_RD_VELOCITY=1`, as the upscaler turns it on), and fx-mali-17008 under the Enhanced preset at
+  2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
+  draw's gate, at least one native draw and no late refusal. No device: SKIP.
 - `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
   start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
   fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws

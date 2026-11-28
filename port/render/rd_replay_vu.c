@@ -2629,6 +2629,12 @@ typedef struct VuPre {
     /* left out of the pre-pass for the native draw (rd_native.h): a draw of
        it the native path refuses is a late refusal */
     uint8_t nativeLeft;
+    /* the native draw's verdict as the exclusion computed it (nativeHave:
+       computed), its list form and the shared list's saving, reused by the
+       command's draw (review L7) */
+    uint8_t nativeHave, nativeForm;
+    int8_t nativeWhy;
+    uint32_t nativeSaved;
 } VuPre;
 
 static VuPre *s_pre;
@@ -4266,11 +4272,22 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                                          ? RD_NATIVE_NO_LATE
                                          : -1;
                 const int natHeld = natCmd && rd_native_draw_on() ? vuNativeHeld() : -1;
-                const int natWhy =
-                    natEarly >= 0 ? natEarly
-                    : e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0
-                        ? vuNativeVerdictSt(c, &e->src, &st, f, NULL, NULL)
-                        : -1;
+                int natForm = RD_NATIVE_FORM_OWN;
+                uint32_t natSaved = 0;
+                const bool natAsk = natEarly < 0 && e->count && !e->vel && natCmd &&
+                                    rd_native_draw_on() && natHeld < 0;
+                const int natWhy = natEarly >= 0 ? natEarly
+                                   : natAsk
+                                       ? vuNativeVerdictSt(c, &e->src, &st, f, &natForm, &natSaved)
+                                       : -1;
+                if (natAsk) {
+                    /* kept for the command's draw (review L7) */
+                    e->nativeHave = 1;
+                    e->nativeForm = (uint8_t)natForm;
+                    e->nativeWhy = (int8_t)natWhy;
+                    e->nativeSaved = natSaved;
+                    rd__native_verdict_note(true);
+                }
                 if (e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0 &&
                     natWhy < 0) {
                     rd__native_prepass_left(e->count);
@@ -5521,17 +5538,33 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        (the reference's cut and kick draws of every batch joined, the GPU
        clipping what the VU cut), where it takes the command and nothing
        holds every draw back */
+    /* the command's verdict once (review L7): the pre-pass's where it made
+       it, else computed here */
+    int cmdForm = RD_NATIVE_FORM_OWN;
+    uint32_t cmdSaved = 0;
+    int cmdWhy = -1;
+    if (nativeAsks) {
+        if (pre != NULL && pre->nativeHave) {
+            cmdWhy = pre->nativeWhy;
+            cmdForm = pre->nativeForm;
+            cmdSaved = pre->nativeSaved;
+            rd__native_verdict_note(false);
+        } else {
+            cmdWhy = vuNativeVerdictSt(c, src, &r->st, f, &cmdForm, &cmdSaved);
+            rd__native_verdict_note(true);
+        }
+    }
     const bool scissorOnce = nativeAsks && p.clip == RD_VU_CLIP_SCISSOR &&
                              rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
-                             vuNativeVerdictSt(c, src, &r->st, f, NULL, NULL) < 0;
+                             cmdWhy < 0;
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];
         const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
         if (nativeAsks) {
             const double t0 = rd__now_ms();
-            int form = RD_NATIVE_FORM_OWN;
-            uint32_t nSaved = 0;
-            s_nativeArm.why = vuNativeVerdictSt(c, src, &r->st, f, &form, &nSaved);
+            const int form = cmdForm;
+            const uint32_t nSaved = cmdSaved;
+            s_nativeArm.why = cmdWhy;
             /* its list: the shared one where it has one; the marks form's
                vertex shader on the mesh's own list */
             const bool sh = form == RD_NATIVE_FORM_SHARED && s_nativeArm.why < 0;
@@ -5588,7 +5621,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         s_nativeArm.saved = 0;
         s_nativeArm.lit = p.prog != RD_PROG_PRELIT;
         s_nativeArm.kind = vuNativeKind(p.prog);
-        nativeWhy = vuNativeVerdictSt(c, src, &r->st, f, NULL, NULL);
+        nativeWhy = cmdWhy;
         rd__native_cpu(rd__now_ms() - t0);
     }
     IcoVuCB cut = vcb, kick = vcb;
