@@ -384,7 +384,7 @@ add a row when a family needs one):
 | `vu_shared_triangles` | `VU shared vertices on: N triangles` (the on word alone: `rd_vu_share.h`) |
 | `vu_zero_culled` | `VU zero-area cull on (ICO_RD_VU_ZERO=1): N of S triangle slots culled` (the slots the checks read back found culled: `rd_vu_zero.h`) |
 | `plain_ab_vertices` | `plain path A/B: N prelit vertices` (the vertices the plain path's check compared with the GPU's record: `rd_plain_ab.h`) |
-| `plain_ab_triangles` | `plain path A/B: ... past it; N triangles (` (the triangles whose slots A and B the plain path's check compared: `rd_plain_ab.h`) |
+| `plain_ab_triangles` | `plain path A/B: ... past it; N triangles` (the stats are read with every `;` made `,`, so the expression takes either) (the triangles whose slots A and B the plain path's check compared: `rd_plain_ab.h`) |
 | `prepass_draws` | `VU pre-pass on: P passes, V vertices in N draws` |
 | `vu_merged_draws` | `VU merge: D draws in G GPU draws (N merged into M` (the draws the merge's runs joined) |
 | `store_depth_dropped` | `stores: N depth and M colour stores dropped` |
