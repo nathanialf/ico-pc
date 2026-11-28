@@ -2701,8 +2701,13 @@ shader:
   shader's `h` and a quarter GS pixel for the divide's rounding; then the rule draws every
   triangle exactly), else kept on the reference, whose camera rule leaves out a dropped triangle
   facing away (an open mesh seen from behind near the eye);
-- a command with a kick carrying the hide mark (the content table's triangles drawn nowhere) or
-  the later mark (a coplanar overlap's depth bias) is kept (the shared list's verdict per batch).
+- the hide mark (the content table's triangles drawn nowhere) is made per mesh: under the env
+  word the shared list gives a hidden triangle's three corners one value (zero area: no pixel), in
+  the batches the record path never draws from that list; a command with a kick carrying the
+  later mark (a coplanar overlap's depth bias, a function of the triangle's own slope on screen)
+  is kept, and so is a mesh with marks and no shared list (a sheet of the content table);
+- a command the native draw takes is left out of the vertex pre-pass and its record (unless the
+  record gives it a velocity), so its vertices are evaluated once, by the native draw.
 A draw also keeps the reference in a self-test's replay, the pipelines' gathering, the loss
 bisect's window, the skin check, a fused pair's kick, a probe, a pass whose pixel shader or
 destination read has no no-planes build, or one whose pipeline was not made; each is counted by
@@ -2724,7 +2729,8 @@ its reference can flip.
 
 **The counts.** The replay tool's `--stats` line (`native draw: on: ...` or `native draw:
 counted: ...`): the draws, triangles, index values and vertex invocations at most, the varying
-bytes a vertex, the code 36 batches drawn once, the uniform bytes a picture and the stream and
+bytes a vertex, the code 36 commands drawn once, the pre-pass's entries, vertices, record bytes
+and dispatches a replay and the commands and vertices left out of it, the uniform bytes a picture and the stream and
 index bytes (none), the shared lists made for it, the vertex shader's SPIR-V words against
 `vu_main_vs`'s, `vu_merge_main_vs`'s and `vu_prelit_vs`'s, the draws kept by why, the render
 thread's time in its decisions a replay and a draw, and apart from it the time in its pipeline
