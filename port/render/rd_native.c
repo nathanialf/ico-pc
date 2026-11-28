@@ -44,6 +44,8 @@ static struct {
         c36Inv[RD_NATIVE_C36_N];
     uint64_t c36Total[RD_NATIVE_C36_N]; /* commands since the start (the start-up check's) */
     uint64_t fuseWhy[RD_NATIVE_FUSE_N]; /* rd__native_fuse_why */
+    /* rd__native_extra, rd__native_made_in_play, rd__native_att_pass */
+    uint64_t extraCmds, extraUncut, extraTris, playMade, playMadeRef, attPasses, attTexa;
     /* by kind (RD_NATIVE_KIND_*): drawn or counted; the commands seen */
     uint64_t kindDraws[RD_NATIVE_KIND_N], kindTris[RD_NATIVE_KIND_N], kindInv[RD_NATIVE_KIND_N];
     uint64_t kindSeen[RD_NATIVE_KIND_N];
@@ -233,6 +235,7 @@ void rd__native_counts_reset(void)
     s_nd.uncutCmds = 0;
     memset(s_nd.c36Cmds, 0, sizeof(s_nd.c36Cmds));
     memset(s_nd.fuseWhy, 0, sizeof(s_nd.fuseWhy));
+    s_nd.extraCmds = s_nd.extraUncut = s_nd.extraTris = s_nd.attPasses = s_nd.attTexa = 0;
     memset(s_nd.c36Batches, 0, sizeof(s_nd.c36Batches));
     memset(s_nd.c36Tris, 0, sizeof(s_nd.c36Tris));
     memset(s_nd.c36Inv, 0, sizeof(s_nd.c36Inv));
@@ -705,6 +708,12 @@ int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, 
                : RD_NATIVE_NO_CUT_TALPHA;
 }
 
+bool rd__native_one_plan_free(bool abe, uint8_t blend, bool zwrite)
+{
+    return abe ? rd__native_cut_verdict(true, blend, 0, 255, 0, 255, false, 0, 0, 0, zwrite) < 0
+               : zwrite;
+}
+
 int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const float (*stream)[4],
                             uint32_t streamQw, uint32_t strips, uint32_t stripLen, uint32_t qpv)
 {
@@ -989,6 +998,28 @@ void rd__native_late(int why)
     s_nd.late[why >= 0 && why < RD_NATIVE_NO_N ? why : RD_NATIVE_NO_PASS]++;
 }
 
+void rd__native_extra(uint32_t uncutBatches, uint32_t tris)
+{
+    s_nd.extraCmds++;
+    s_nd.extraUncut += uncutBatches;
+    s_nd.extraTris += tris;
+}
+
+void rd__native_made_in_play(uint8_t vs)
+{
+    if (rd_native_draw_mode() != RD_NATIVE_DRAW_ON || s_nd.self != 0) {
+        return; /* (the start-up check's own replays are at the start) */
+    }
+    s_nd.playMade++;
+    s_nd.playMadeRef += vs == RD_VS_VU_MAIN || (vs >= RD_VS_VU_PRELIT && vs <= RD_VS_VU_GRID_SPEC);
+}
+
+void rd__native_att_pass(bool texa)
+{
+    s_nd.attPasses++;
+    s_nd.attTexa += texa ? 1u : 0u;
+}
+
 void rd__native_left(int kind, int why, uint32_t vertices)
 {
     if (kind >= 0 && kind < RD_NATIVE_LEFT_KINDS && why >= 0 && why < RD_NATIVE_LEFT_WHYS) {
@@ -1189,7 +1220,8 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    "once within the gate %llu %llu %llu %llu, once fused %llu %llu %llu %llu, "
                    "twice %llu %llu %llu %llu, kept %llu commands | the one fused draw's "
                    "verdicts (commands): marked %llu, one plan %llu, velocity %llu, off %llu, "
-                   "build %llu, passes %llu, dst %llu, blend %llu, planes %llu, plans %llu",
+                   "build %llu, passes %llu, dst %llu, blend %llu, planes %llu, plans %llu, "
+                   "split %llu, order %llu, forced %llu",
                    (unsigned long long)s_nd.cutCmds, (unsigned long long)s_nd.cutDraws,
                    (unsigned long long)s_nd.cutKicks, (unsigned long long)s_nd.cutTris,
                    (unsigned long long)s_nd.cutInv, (unsigned long long)s_nd.uncutCmds,
@@ -1203,7 +1235,10 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
                    (unsigned long long)s_nd.fuseWhy[2], (unsigned long long)s_nd.fuseWhy[3],
                    (unsigned long long)s_nd.fuseWhy[4], (unsigned long long)s_nd.fuseWhy[5],
                    (unsigned long long)s_nd.fuseWhy[6], (unsigned long long)s_nd.fuseWhy[7],
-                   (unsigned long long)s_nd.fuseWhy[8], (unsigned long long)s_nd.fuseWhy[9]);
+                   (unsigned long long)s_nd.fuseWhy[8], (unsigned long long)s_nd.fuseWhy[9],
+                   (unsigned long long)s_nd.fuseWhy[RD_NATIVE_FUSE_SPLIT],
+                   (unsigned long long)s_nd.fuseWhy[RD_NATIVE_FUSE_ORDER],
+                   (unsigned long long)s_nd.fuseWhy[RD_NATIVE_FUSE_FORCED]);
     char kinds[768];
     const uint64_t *kd = s_nd.kindDraws, *kt = s_nd.kindTris, *ki = s_nd.kindInv,
                    *ks = s_nd.kindSeen;
@@ -1232,12 +1267,19 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
         uint64_t nl = 0;
         listed(lw, sizeof(lw), s_nd.late, RD_NATIVE_NO_N, rd__native_refusal_name, &nl);
         const size_t k = strlen(cov);
-        (void)snprintf(cov + k, sizeof(cov) - k,
-                       " | %llu late refusals (%s) | verdicts: %llu computed, %llu reused a "
-                       "replay",
-                       (unsigned long long)nl, nl ? lw : "none",
-                       (unsigned long long)(s_nd.verdictsDone / r),
-                       (unsigned long long)(s_nd.verdictsReused / r));
+        (void)snprintf(
+            cov + k, sizeof(cov) - k,
+            " | %llu late refusals (%s) | verdicts: %llu computed, %llu reused a "
+            "replay | %llu pipelines made in play with the path on (%llu of the "
+            "reference's VU entries) | the one fused draw's extra passes: %llu "
+            "commands with more cut passes than kick passes, %llu of their batches "
+            "proved uncut drawn apart, %llu triangles through the cut's passes | "
+            "%llu native passes through the attachment read (%llu textured TEXA)",
+            (unsigned long long)nl, nl ? lw : "none", (unsigned long long)(s_nd.verdictsDone / r),
+            (unsigned long long)(s_nd.verdictsReused / r), (unsigned long long)s_nd.playMade,
+            (unsigned long long)s_nd.playMadeRef, (unsigned long long)s_nd.extraCmds,
+            (unsigned long long)s_nd.extraUncut, (unsigned long long)s_nd.extraTris,
+            (unsigned long long)s_nd.attPasses, (unsigned long long)s_nd.attTexa);
     }
     int w;
     if (mode == RD_NATIVE_DRAW_COUNT) {

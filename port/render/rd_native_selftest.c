@@ -693,6 +693,12 @@ void rd__native_selftest(RdTargetRec *t)
     bool pass = false;
     uint64_t natDraws = 0, refDraws = 0, order = 0, natMarks = 0, natLit = 0, natSkin = 0,
              natGrid = 0, natCut = 0, natFused = 0, orderSeen = 0, orderFused = 0;
+    /* the order frame's largest difference against the residual's bound
+       (rd_native.h RD_NATIVE_C36_FUSED: (128 - As) / 128 of the kick's
+       difference from what was behind both, to a level: As 0x20, the
+       kick 250 over the black clear; second review L4) */
+    uint32_t orderLargest = 0;
+    const uint32_t orderBound = ((128u - 0x20u) * 250u + 127u) / 128u + 1u;
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
     if (!built) {
@@ -742,6 +748,7 @@ void rd__native_selftest(RdTargetRec *t)
                     d = k > d ? k : d;
                 }
                 orderSeen += d > RD_NATIVE_GATE_LEVELS ? 1u : 0u;
+                orderLargest = d > orderLargest ? d : orderLargest;
             }
             okO = okO && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &orderGate);
         }
@@ -774,6 +781,10 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why),
                      "the one fused draw's order case did not differ: the check does not see "
                      "its residual");
+        } else if (orderFused != 0u && orderLargest > orderBound) {
+            snprintf(why, sizeof(why),
+                     "the one fused draw's order case differs by %u levels, past its bound %u",
+                     orderLargest, orderBound);
         } else if (orderFused == 0u && !orderGate.holdsShown) {
             /* by the two-draw form: exact */
             snprintf(why, sizeof(why), "the order case by the two-draw form failed the gate");
@@ -827,13 +838,13 @@ void rd__native_selftest(RdTargetRec *t)
     if (pass) {
         rd__log("native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "
                 "lit, %llu skinned, %llu grid, %llu in the exact cut form, %llu fused, the order "
-                "case %llu pixels beyond the gate's levels, the gate held: %s) on "
-                "SCENE %ux%u at %ux%u texels in %.1f ms",
+                "case %llu pixels beyond the gate's levels, the largest by %u of its bound %u, the "
+                "gate held: %s) on SCENE %ux%u at %ux%u texels in %.1f ms",
                 (unsigned long long)natDraws, (unsigned long long)natMarks,
                 (unsigned long long)natLit, (unsigned long long)natSkin,
                 (unsigned long long)natGrid, (unsigned long long)natCut,
-                (unsigned long long)natFused, (unsigned long long)orderSeen, nums, t->w, t->h,
-                t->tw, t->th, rd__now_ms() - t0);
+                (unsigned long long)natFused, (unsigned long long)orderSeen, orderLargest,
+                orderBound, nums, t->w, t->h, t->tw, t->th, rd__now_ms() - t0);
     } else {
         rd__log("native draw: %s (start-up check: %s: %s; %llu draws native) on SCENE %ux%u at "
                 "%ux%u texels in %.1f ms",

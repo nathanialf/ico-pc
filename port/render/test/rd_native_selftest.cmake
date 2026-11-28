@@ -3,7 +3,7 @@
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
 #           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in
-#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the gate held: ..., 0 where the later triangles' order differs)" with N
+#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the gate held: ..., 0 where the later triangles' order differs)" with N
 #           at least its fourteen cases, K at least one (the later case's mesh
 #           in the marks form), L and S at least one (the lit and skinned
 #           cases), X at least two or U at least one (the cut case's cut and kick draws, or
@@ -24,6 +24,9 @@
 #   lost    =held with ICO_LOSS_ROW=1 (a start after a lost one): "native
 #           draw: off for this start: the loss ladder ..." and "native draw:
 #           off".
+# And keys: rd_replay_tool --keys with =1, with and without dual-source
+# blending: the native keys line and the set under the cache's bound with
+# them (second review M5).
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<dir>
@@ -50,7 +53,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the largest by [0-9]+ of its bound [0-9]+, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
@@ -93,18 +96,37 @@ else()
   math(EXPR failures "${failures} + 1")
 endif()
 
-# the start-up set's native keys (rd_mesh.c, review M2), where this run
-# makes the set: printed, and the set within its bound
-if(all MATCHES "native draw: ([0-9]+) keys in the start-up set from its ([0-9]+) reference VU keys [^\n]*the set ([0-9]+) keys of ([0-9]+) at most")
-  string(REGEX MATCH "native draw: [0-9]+ keys in the start-up set[^\n]*" setLine "${all}")
-  message(STATUS "rd_native_selftest: forced: ${setLine}")
-  if(CMAKE_MATCH_3 GREATER CMAKE_MATCH_4)
-    message(SEND_ERROR "rd_native_selftest: forced: the start-up set has ${CMAKE_MATCH_3} keys, past its ${CMAKE_MATCH_4}")
-    math(EXPR failures "${failures} + 1")
+# the start-up set's native keys (rd_mesh.c; second review M5): the set
+# enumerated as rd_precreate_pipelines makes it (rd_replay_tool --keys, the
+# native draw on) in both blend modes: its native keys line and the set
+# within the cache with them (no family after them pushed out; the frame's
+# keys against the reference run's: rd_native_ab's keys)
+foreach(mode dual nodual)
+  set(modeWords ICO_RD_NATIVE_DRAW=1)
+  if(mode STREQUAL "nodual")
+    list(APPEND modeWords ICO_VK_FAKE_NO_DUAL=1)
   endif()
-else()
-  message(STATUS "rd_native_selftest: forced: this run made no start-up set (no native keys line)")
-endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ${modeWords} "${TOOL}" "${dump}" -
+                          --keys --aspect 21:9
+                  RESULT_VARIABLE krc OUTPUT_VARIABLE ko ERROR_VARIABLE ke)
+  string(REPLACE ";" "," kall "${ko}\n${ke}")
+  file(WRITE "${OUT}/keys-${mode}.log" "${kall}")
+  string(REGEX MATCH "keys: [0-9]+ asked in [0-9]+ rounds, [0-9]+ in the set of [0-9]+, [0-9]+ missing" ksum "${kall}")
+  if(NOT kall MATCHES "native draw: ([0-9]+) keys in the start-up set from its ([0-9]+) reference VU keys [^\n]*the set ([0-9]+) keys of ([0-9]+) at most")
+    message(SEND_ERROR "rd_native_selftest: keys ${mode}: no native keys line (exit ${krc}): ${OUT}/keys-${mode}.log")
+    math(EXPR failures "${failures} + 1")
+  else()
+    set(nNative "${CMAKE_MATCH_1}")
+    set(nSet "${CMAKE_MATCH_3}")
+    set(nMax "${CMAKE_MATCH_4}")
+    string(REGEX MATCH "native draw: [0-9]+ keys in the start-up set[^\n]*" setLine "${kall}")
+    message(STATUS "rd_native_selftest: keys ${mode}: ${setLine}; ${ksum}")
+    if(nNative LESS 1 OR NOT nSet LESS nMax)
+      message(SEND_ERROR "rd_native_selftest: keys ${mode}: ${nNative} native keys, the set ${nSet} of ${nMax} (full: the families after the VU keys pushed out)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  endif()
+endforeach()
 
 # the check in the Mali-G52's own blend mode (ICO_VK_FAKE_NO_DUAL=1: no
 # dual-source blending, the reporter's phone): it runs on the device in that

@@ -1571,8 +1571,9 @@ static int vuNativeHeld(void)
     if (self != 2 && rd__native_held()) {
         return RD_NATIVE_NO_HELD;
     }
+    /* (the pipelines' gathering does not hold it: its draws gather the
+       native keys, second review H1) */
     return self != 2 && vuPlainHeld()    ? RD_NATIVE_NO_SELFTEST
-           : rd__pipeline_gathering()    ? RD_NATIVE_NO_GATHER
            : g_rdWin.first               ? RD_NATIVE_NO_WINDOW
            : g_rdSkinArm || g_rdSkinTwin ? RD_NATIVE_NO_SKIN
                                          : -1;
@@ -1622,8 +1623,8 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
             const double p0 = rd__now_ms();
             npp[i] = rd__get_pipeline(&nk[i]);
             pipeMs += rd__now_ms() - p0;
-            if (!npp[i].id) {
-                why = RD_NATIVE_NO_PIPE;
+            if (!npp[i].id && !rd__pipeline_gathering()) {
+                why = RD_NATIVE_NO_PIPE; /* (a gathered key: nothing drawn either way) */
             }
         }
     }
@@ -1667,6 +1668,9 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
     for (int i = 0; i < np; i++) {
         keys[i] = nk[i];
         pipes[i] = npp[i];
+        if (nk[i].dst == RHI_DST_READ_ATTACHMENT) {
+            rd__native_att_pass(nk[i].fs == RD_FS_VU_TEXA_NP); /* second review M1 */
+        }
     }
     rd__native_drawn(g_rdVun.joined, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
     if (g_rdVun.vs == RD_VS_VU_NATIVE_MARKS || g_rdVun.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
@@ -1679,6 +1683,43 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
     rd__native_kind(g_rdVun.kind, tris, inv);
     rd__native_cpu(rd__now_ms() - t0 - pipeMs);
     return true;
+}
+
+/* each pass's pipeline (vuDraw): the main shader's, or (it could not be
+ * made) the program's own entry, which ignores the record (logged once);
+ * true where a pass took the program's own entry */
+static bool vuRefPipes(const Replay *r, int np, RdDrawPass *dp, RdPipeKeyInt *keys,
+                       RhiPipeline *pipes, bool recorded, uint8_t vs, uint8_t progVs, uint8_t prog,
+                       const IcoVuCB *vcb)
+{
+    bool own = false;
+    for (int i = 0; i < np; i++) {
+        pipes[i] = rd__get_pipeline(&keys[i]);
+        if (!pipes[i].id && recorded && !rd__pipeline_gathering()) {
+            static bool logged; /* once a run */
+            if (!logged) {
+                logged = true;
+                rd__log("VU pre-pass: a pipeline of %s could not be made; its draws take their "
+                        "programs' own vertex shaders (reported once)",
+                        rd__vs_name(vs));
+            }
+            keys[i].vs = progVs;
+            keys[i].gs.program = prog;
+            pipes[i] = rd__get_pipeline(&keys[i]);
+            g_rdPerf.vuPreFallbacks++;
+            own = true;
+        }
+        /* the discard-free twin (rd_nodiscard.h): a pass the CPU proved
+           none of the *_nodual build's discards can fire for takes its
+           twin's pipeline once that is made (asked for in the background,
+           never waited for); not the skin check's draws */
+        if (!g_rdSkinArm && !g_rdSkinTwin) {
+            rd__nd_pass(&keys[i], &pipes[i], &dp[i], vcb->draw[2], vcb->batch[2] != 0u,
+                        prog == RD_PROG_PARTICLE, r->dateStNow != 0, prog == RD_PROG_PRELIT,
+                        s_ndFront);
+        }
+    }
+    return own;
 }
 
 static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
@@ -1739,41 +1780,20 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             vcbAt.draw[2] |= ICO_VU_NO_BESIDE;
         }
     }
-    /* each pass's pipeline: the main shader's, or (it could not be made)
-     * the program's own entry, which ignores the record (logged once) */
     RdPipeKeyInt keys[8];
     RhiPipeline pipes[8];
-    bool own = false;
     for (int i = 0; i < np; i++) {
         keys[i] = dp[i].key;
         if (rd__why_fake_key(&keys[i], streamBuf, streamOff)) {
             dp[i].key = keys[i]; /* the why's planted state fault (rd_why_fake.h) */
         }
-        pipes[i] = rd__get_pipeline(&keys[i]);
-        if (!pipes[i].id && recorded && !rd__pipeline_gathering()) {
-            static bool logged; /* once a run */
-            if (!logged) {
-                logged = true;
-                rd__log("VU pre-pass: a pipeline of %s could not be made; its draws take their "
-                        "programs' own vertex shaders (reported once)",
-                        rd__vs_name(vs));
-            }
-            keys[i].vs = progVs;
-            keys[i].gs.program = prog;
-            pipes[i] = rd__get_pipeline(&keys[i]);
-            g_rdPerf.vuPreFallbacks++;
-            own = true;
-        }
-        /* the discard-free twin (rd_nodiscard.h): a pass the CPU proved
-           none of the *_nodual build's discards can fire for takes its
-           twin's pipeline once that is made (asked for in the background,
-           never waited for); not the skin check's draws */
-        if (!g_rdSkinArm && !g_rdSkinTwin) {
-            rd__nd_pass(&keys[i], &pipes[i], &dp[i], vcb->draw[2], vcb->batch[2] != 0u,
-                        prog == RD_PROG_PARTICLE, r->dateStNow != 0, prog == RD_PROG_PRELIT,
-                        s_ndFront);
-        }
+        pipes[i] = (RhiPipeline){0};
     }
+    /* a draw the native path takes never asks for the reference's pipelines
+       (its command has no record: the program's own entry, made on first
+       use; second review H1): asked only once the native take refuses */
+    const bool refLate = nativeLikely && ix->buf.id != 0;
+    bool own = !refLate && vuRefPipes(r, np, dp, keys, pipes, recorded, vs, progVs, prog, vcb);
     /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW): a draw
      * of a prelit mesh command doVuDraw proved for it, from the mesh's own
      * stream and list through vu_native_prelit_vs, alone; under =count
@@ -1791,6 +1811,9 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             g_rdPerf.vuTris -= count / 3u;
             return;
         }
+    }
+    if (refLate && !nativeDrawn) {
+        own = vuRefPipes(r, np, dp, keys, pipes, recorded, vs, progVs, prog, vcb);
     }
     if (nativeDrawn) {
         ix = &g_rdVun.ix;
@@ -4218,13 +4241,16 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 /* what a draw could refuse that the command cannot know
                    here keeps it in the pre-pass: the skin check's picks
                    (made at the draw), a mesh or grid refused late before */
-                const int natEarly = !natCmd ? -1
-                                     : c->type == RDC_SKINNED && rd__vu_skin_check_on()
-                                         ? RD_NATIVE_NO_SKIN
-                                     : (e->src.m != NULL && e->src.m->nativeLate) ||
-                                             (c->type == RDC_GRID && g_rdVunGridLate)
-                                         ? RD_NATIVE_NO_LATE
-                                         : -1;
+                const int natEarly =
+                    !natCmd                                            ? -1
+                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() ? RD_NATIVE_NO_SKIN
+                    : (e->src.m != NULL && e->src.m->nativeLate) ||
+                            (c->type == RDC_GRID && g_rdVunGridLate)
+                        ? RD_NATIVE_NO_LATE
+                    /* known here, so never late (second review H1) */
+                    : (e->src.vcb.draw[2] & ICO_VU_PROBE) != 0u           ? RD_NATIVE_NO_PROBE
+                    : g_rd.dstMode == RD_BLEND_EXACT_STORAGE && st.ds.abe ? RD_NATIVE_NO_PASS
+                                                                          : -1;
                 const int natHeld = natCmd && rd_native_draw_on() ? vuNativeHeld() : -1;
                 int natForm = RD_NATIVE_FORM_OWN;
                 uint32_t natSaved = 0;

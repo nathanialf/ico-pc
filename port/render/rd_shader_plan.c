@@ -66,7 +66,8 @@ uint32_t rd__shader_plan(const RhiLimits *lim, bool dstStorage, bool dstAttach)
                 snprintf(twin, sizeof(twin), "%s_dstatt", name);
                 n += planMade(twin) ? 1u : 0u;
             }
-        } else if (dstAttach && i == RD_FS_VU_NP && rd__uber_wanted(NULL)) {
+        } else if (dstAttach && (i == RD_FS_VU_NP || i == RD_FS_VU_TEXA_NP) &&
+                   rd__uber_wanted(NULL)) {
             snprintf(twin, sizeof(twin), "%s_dstatt", name);
             n += planMade(twin) ? 1u : 0u;
         }
