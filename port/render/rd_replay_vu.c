@@ -4345,16 +4345,19 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        where a twin could take it */
     {
         const uint32_t clip = vcb.draw[2] & ICO_VU_CLIP_MASK;
-        s_ndFront = c->type == RDC_MESH && p.prog == RD_PROG_PRELIT && clip != ICO_VU_CLIP_NONE &&
-                    rd__nd_on() &&
-                    rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb.mem,
-                                          clip == ICO_VU_CLIP_SCISSOR);
-        /* the one-pass blend's own: every corner at its GS position, so
-           its colour stays within its corners' (rd_op_safe_draw) */
-        s_opFront = c->type == RDC_MESH && p.prog == RD_PROG_PRELIT && clip != ICO_VU_CLIP_NONE &&
-                    rd__op_on() &&
-                    rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb.mem,
-                                          clip == ICO_VU_CLIP_SCISSOR);
+        /* the one-pass blend's own is the same proof (every corner at its
+           GS position, so its colour stays within its corners':
+           rd_op_safe_draw), a pure function of the command's mesh, matrix
+           and clip mode: worked out once where both ask (rd_vis_cost.h) */
+        const bool asks =
+            c->type == RDC_MESH && p.prog == RD_PROG_PRELIT && clip != ICO_VU_CLIP_NONE;
+        const bool nd = asks && rd__nd_on(), op = asks && rd__op_on();
+        const bool front =
+            (nd || op) && rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb.mem,
+                                                clip == ICO_VU_CLIP_SCISSOR);
+        s_ndFront = nd && front;
+        s_opFront = op && front;
+        rd__vis_proof_count((nd ? 1u : 0u) + (op ? 1u : 0u), (nd || op) ? 1u : 0u);
     }
     /* the zero-area cull's word for vuDraw (rd_vu_zero.h) */
     s_zeroArmed = pre && pre->rec && !pre->particle;

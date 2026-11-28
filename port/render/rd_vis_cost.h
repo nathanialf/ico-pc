@@ -16,7 +16,9 @@
  *   bounds 2134 corners worked out a picture of the full test's 11820 (9686
  *   left out after a kept verdict); the render thread on core 7 at 905 MHz
  *   in the block; performance hints off (no session: the start's line says
- *   why)
+ *   why); the box proofs 140 of 280 asked worked out a picture
+ *
+ * (the last clause only where a VU draw asked for a proof)
  *
  * rd_vis_cost_take is called on the game thread (window_perf_hint.c, the
  * 10 s block), the sums are added on the render thread at each walk's end.
@@ -32,6 +34,10 @@ typedef struct RdVisCost {
     uint64_t corners;    /* the corners worked out over them */
     uint64_t cornersAll; /* the corners the full test works out */
     double ms;           /* the walks' time in all */
+    /* the VU draws' box proofs asked for (the discard-free twins' and the
+     * one-pass blend's, rd_replay_vu.c doVuDraw) and worked out (once a
+     * draw where both ask) */
+    uint64_t proofsAsked, proofs;
 } RdVisCost;
 
 /* The sums since the last take, then zeroed (any thread) */

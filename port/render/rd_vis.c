@@ -1819,8 +1819,16 @@ static void noMemoryLine(void)
 /* the walks' sums since rd_vis_cost_take (rd_vis_cost.h): added on the
  * render thread at each walk's end, taken on the game thread */
 static struct {
-    uint64_t walks, corners, cornersAll, us;
+    uint64_t walks, corners, cornersAll, us, proofsAsked, proofs;
 } s_cost;
+
+void rd__vis_proof_count(unsigned asked, unsigned made)
+{
+    if (asked) {
+        __atomic_fetch_add(&s_cost.proofsAsked, (uint64_t)asked, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&s_cost.proofs, (uint64_t)made, __ATOMIC_RELAXED);
+    }
+}
 
 void rd_vis_cost_take(RdVisCost *out)
 {
@@ -1829,6 +1837,8 @@ void rd_vis_cost_take(RdVisCost *out)
     out->corners = __atomic_exchange_n(&s_cost.corners, 0u, __ATOMIC_RELAXED);
     out->cornersAll = __atomic_exchange_n(&s_cost.cornersAll, 0u, __ATOMIC_RELAXED);
     out->ms = (double)__atomic_exchange_n(&s_cost.us, 0u, __ATOMIC_RELAXED) / 1000.0;
+    out->proofsAsked = __atomic_exchange_n(&s_cost.proofsAsked, 0u, __ATOMIC_RELAXED);
+    out->proofs = __atomic_exchange_n(&s_cost.proofs, 0u, __ATOMIC_RELAXED);
 }
 
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep)

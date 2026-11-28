@@ -904,6 +904,12 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   run in the block` when the cull is off or nothing was replayed, `its clock not sampled here` off
   Android, `performance hints on (actual CPU ... / GPU ... ms of the ... ms target over N reports)`
   with a session, `no performance hints on this system` off Android.
+- *The box proof once a draw.* The discard-free twins and the one-pass blend each ask, for a prelit
+  mesh draw of a clip mode other than none, whether every vertex keeps its GS position
+  (`rd__vis_mesh_gs_proof`, the box under the draw's own matrix). It is one pure function of the
+  command's mesh, matrix and clip mode, so `doVuDraw` works it out once where both ask and gives
+  each its answer. The render CPU line ends `; the box proofs 140 of 280 asked worked out a
+  picture` where any draw asked.
 - *Why nothing it skips draws a pixel.* A corner the GPU gets at its GS position (every corner of a
   triangle drawn exactly, and a clipped triangle's corner in front of the eye with X and Y not
   saturated, `vu_vtx_position`) has `w > 0`: the region test needs `0 < w` (cluster: `mem[0].w < w`,

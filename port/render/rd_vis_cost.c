@@ -65,5 +65,12 @@ size_t rd_vis_cost_text(const RdVisCostLine *l, char *out, size_t cap)
         at = put(out, cap, at,
                  snprintf(out + at, cap - at, "; no performance hints on this system"));
     }
+    if (l->c.proofsAsked && l->c.walks) {
+        const double w = (double)l->c.walks;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the box proofs %.0f of %.0f asked worked out a picture",
+                          (double)l->c.proofs / w, (double)l->c.proofsAsked / w));
+    }
     return at;
 }

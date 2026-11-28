@@ -150,6 +150,11 @@ void rd__vis_every_corner(bool on);
 /* the corners worked out and the full test's since the last call (counts
  * of the calls' thread, the render thread's in the game), then zeroed */
 void rd__vis_corners(uint64_t *done, uint64_t *all);
+/* the box proofs (rd__vis_mesh_gs_proof) a VU draw asked for (the
+ * discard-free twins' and the one-pass blend's, the same proof) and those
+ * worked out (once a draw where both ask), into the render CPU line's sums
+ * (rd_vis_cost.h); any thread */
+void rd__vis_proof_count(unsigned asked, unsigned made);
 
 /* The discard-free twins' proof that a mesh draw lies wholly in front of
  * the eye (EYEBOX, rd_nodiscard.h): true when every vertex of the box b

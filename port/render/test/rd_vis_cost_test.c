@@ -20,7 +20,8 @@
  *             then) the same
  *   line      rd_vis_cost_text on fixed sums: the hints on, off and not on
  *             this system, the clock known and not, no walk in the block,
- *             and a buffer too short (cut, ended)
+ *             the box proofs' clause, and a buffer too short (cut, ended);
+ *             the proofs' counts through rd__vis_proof_count and the take
  */
 #include <math.h>
 #include <stdio.h>
@@ -324,6 +325,28 @@ static void checkLine(void)
                    "kept verdict); the render thread on core 7, its clock not sampled here; "
                    "performance hints on (actual CPU 16.30 / GPU 53.50 ms of the 40.00 ms target "
                    "over 172 reports)");
+    /* the box proofs: 280 asked, 140 worked out a picture (both asking) */
+    l.c.proofsAsked = 172u * 280u;
+    l.c.proofs = 172u * 140u;
+    l.hint = RD_VIS_COST_HINT_OFF;
+    (void)rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134 "
+                   "corners worked out a picture of the full test's 11820 (9686 left out after a "
+                   "kept verdict); the render thread on core 7, its clock not sampled here; "
+                   "performance hints off (no session: the start's line says why); the box proofs "
+                   "140 of 280 asked worked out a picture");
+    /* the counts' path: rd__vis_proof_count into rd_vis_cost_take, then
+       zeroed; nothing counted for a draw that asked for none */
+    RdVisCost c;
+    rd_vis_cost_take(&c);
+    rd__vis_proof_count(2u, 1u);
+    rd__vis_proof_count(1u, 1u);
+    rd__vis_proof_count(0u, 0u);
+    rd_vis_cost_take(&c);
+    CHECK(c.proofsAsked == 3u && c.proofs == 2u, "proofs taken %llu of %llu",
+          (unsigned long long)c.proofs, (unsigned long long)c.proofsAsked);
+    rd_vis_cost_take(&c);
+    CHECK(c.proofsAsked == 0u && c.proofs == 0u, "the take zeroes the proofs");
     memset(&l, 0, sizeof(l));
     l.core = -1;
     l.hint = RD_VIS_COST_HINT_NONE;
