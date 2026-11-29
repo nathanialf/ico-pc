@@ -111,10 +111,14 @@ typedef struct IcoLiveSlot {
     unsigned again;     /* mesh ranges written again in its replay (IcoLiveFlight.writes[0]) */
     unsigned againOver; /* of them over a running reader (IcoLiveFlight.over[0]) */
     uint32_t seq;       /* the order taken, from 1 */
+    /* the flicker watch's record whose jump armed it (port/render/
+       rd_live_flick.h), 0 none */
+    uint32_t flick;
 } IcoLiveSlot;
 
-/* 4 a mesh range written again over a running reader, + 2 a mesh range
-   written again, + 1 a cutscene */
+/* 8 a flicker jump's picture (the flicker watch's: flick_watch.h), + 4 a
+   mesh range written again over a running reader, + 2 a mesh range written
+   again, + 1 a cutscene */
 int ico_live_rank(const IcoLiveSlot *s);
 /* the used slots of stage among cap */
 int ico_live_count(const IcoLiveSlot *slots, int cap, int stage);
@@ -146,7 +150,8 @@ enum {
     ICO_LIVE_LOST_PASSED,   /* its armed picture was passed over */
     ICO_LIVE_LOST_FRAME,    /* taken, its frame no longer held or not copied */
     ICO_LIVE_LOST_BYTES,    /* taken, over the held bytes' bound */
-    ICO_LIVE_LOST_GAVE_WAY  /* kept, then gave way to a later stage's */
+    ICO_LIVE_LOST_GAVE_WAY, /* kept, then gave way to a later stage's */
+    ICO_LIVE_LOST_LET_GO    /* taken for a flicker jump, let go (no return, or after it) */
 };
 
 typedef struct IcoLiveCover {
@@ -224,5 +229,27 @@ int ico_live_verdict_line(char *out, size_t size, int i, int n, uint32_t number,
                           uint32_t replay, uint32_t w, uint32_t h, int verdict,
                           const IcoBenchPicDiff *d, uint32_t quietW, uint32_t quietH,
                           const char *flight);
+
+/* A flicker event's kept picture at the run (port/render/rd_bench_live.c):
+   the native draw against the reference path's outcome */
+enum {
+    ICO_LIVE_NATIVE_OFF = 0,   /* the native draw off or held: not compared */
+    ICO_LIVE_NATIVE_NOT_READ,  /* its reference redraw could not be read */
+    ICO_LIVE_NATIVE_INSIDE,    /* inside the gate */
+    ICO_LIVE_NATIVE_LIVE_ONLY, /* outside in the live picture, its quiet redraw inside */
+    ICO_LIVE_NATIVE_QUIET,     /* outside in its quiet redraw too, no single command found */
+    ICO_LIVE_NATIVE_FOUND      /* outside in its quiet redraw too, the command found */
+};
+
+/* "bench: live 3 | flicker event: <the event's words>; its picture against
+   its quiet redraw: the same bytes (the frame draws it so) | differs: box
+   x0,y0-x1,y1, P pixels (play's timing drew it) | not compared (<why>);
+   the native draw against the reference path: <outcome>[: the command:
+   <cmd>]"; the length written, as snprintf */
+int ico_live_flick_verdict_line(char *out, size_t size, int i, const char *eventWords, int verdict,
+                                const IcoBenchPicDiff *d, int native, const char *cmd);
+/* the run's end line's part: "; flicker events: 3 seen in play, 2 with a
+   picture kept, 2 with a verdict"; the length written, as snprintf */
+int ico_live_flick_done_text(char *out, size_t size, int seen, int kept, int verdicts);
 
 #endif /* ICO_PLATFORM_BENCH_LIVE_H */

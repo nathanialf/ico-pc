@@ -13,6 +13,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_arena_guard.h" /* the arena's rewrites on the line */
+#include "rd_live_pic.h"    /* RD_LIVE_PIC_BENCH_BASE: the fault by frames */
 #include "rd_vis.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -1486,6 +1487,9 @@ static struct {
     int savedMode;
     bool savedHeld;
     int fault; /* ICO_RD_NATIVE_FAULT: -1 not read, 0 off, else the least triangles */
+    /* the flicker watch's test (rd__native_fault_frames): the least
+       triangles (0 off) and the frames it draws wrong */
+    uint32_t winTris, winFirst, winLast;
 } s_nb = {.n = -1, .fault = -1};
 
 static int cmpU32(const void *a, const void *b)
@@ -1553,8 +1557,24 @@ bool rd__native_bench_can_on(void)
     return s_nd.mode == RD_NATIVE_DRAW_OFF && s_nd.lost == 0 && g_rd.vs[RD_VS_VU_NATIVE].id != 0;
 }
 
+void rd__native_fault_frames(uint32_t tris, uint32_t first, uint32_t last)
+{
+    s_nb.winTris = tris;
+    s_nb.winFirst = first;
+    s_nb.winLast = last;
+}
+
 bool rd__native_fault(uint32_t tris)
 {
+    if (s_nb.winTris > 0u && s_nd.self == 0 && tris >= s_nb.winTris) {
+        /* a bench replay's frame is its own number past the bench's base */
+        const uint32_t f = g_rdPerf.frame >= RD_LIVE_PIC_BENCH_BASE
+                               ? g_rdPerf.frame - RD_LIVE_PIC_BENCH_BASE
+                               : g_rdPerf.frame;
+        if (f >= s_nb.winFirst && f <= s_nb.winLast) {
+            return true;
+        }
+    }
     if (s_nb.fault < 0) {
         const char *e = getenv("ICO_RD_NATIVE_FAULT");
         const long v = e != NULL ? strtol(e, NULL, 10) : 0;

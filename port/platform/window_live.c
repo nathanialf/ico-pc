@@ -16,6 +16,7 @@
 #include "diag_host.h" /* the phone's free memory: the held bytes' bound */
 #include "rd.h"
 #include "rd_bench_live.h"
+#include "rd_live_flick.h"
 #include "rd_live_pic.h"
 
 #ifndef WINDOW_BENCH_DEFAULT
@@ -27,6 +28,10 @@ typedef struct LiveKept {
     size_t frameLen;
     RdLivePic pic;
     char flight[512];
+    /* a flicker jump's picture (IcoLiveSlot.flick): 1 inside its event's
+       jump, and the event's words (rd_live_flick_words) */
+    int flickIn;
+    char flick[1024];
 } LiveKept;
 
 /* the kept set (bench_live.h ico_live_place: the used places first) */
@@ -42,6 +47,13 @@ static int s_stage = -1, s_stageTaken, s_scene, s_sceneTaken, s_coverStage = -1;
 static int s_armed;
 static Uint64 s_stageSince, s_lastArm, s_sceneSince;
 static unsigned s_notKept;
+/* the flicker watch (rd_live_flick.h): tried once in play, its 10 s line's
+   clock and counts, the events at the last run, the event lines said */
+static int s_flickTried, s_flickOn;
+static Uint64 s_flickSince;
+static IcoFlickCounts s_flickLast;
+static uint64_t s_flickRunEvents;
+static unsigned s_flickSaid;
 
 void window_live_start(void)
 {
@@ -112,7 +124,28 @@ static size_t heldBound(long *availMb)
 /* the picture read: its frame's dump bytes copied while the renderer still
    holds it (the bench's keep), both held, at the place the kept set's rule
    gives it (bench_live.h ico_live_place) */
-static void keep(RdLivePic *p, int stage, int scene)
+/* the held picture at at let go (the places stay contiguous) */
+static void dropAt(int at)
+{
+    const int stage = s_slot[at].stage;
+    s_bytes -= s_kept[at].frameLen + (size_t)s_kept[at].pic.w * s_kept[at].pic.h * 4u +
+               s_kept[at].pic.held.len;
+    free(s_kept[at].frame);
+    free(s_kept[at].pic.px);
+    free(s_kept[at].pic.held.bytes);
+    s_n--;
+    if (at != s_n) {
+        s_kept[at] = s_kept[s_n];
+        s_slot[at] = s_slot[s_n];
+    }
+    memset(&s_kept[s_n], 0, sizeof(s_kept[s_n]));
+    memset(&s_slot[s_n], 0, sizeof(s_slot[s_n]));
+    if (ico_live_count(s_slot, ICO_LIVE_HELD, stage) == 0) {
+        ico_live_cover_lost(&s_cover, stage, ICO_LIVE_LOST_LET_GO);
+    }
+}
+
+static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
 {
     void *buf = NULL;
     size_t len = 0;
@@ -145,6 +178,7 @@ static void keep(RdLivePic *p, int stage, int scene)
     cand.again = p->overlapKnown ? p->ov.writes[0] : 0u;
     cand.againOver = p->overlapKnown ? p->ov.over[0] : 0u;
     cand.seq = ++s_seq;
+    cand.flick = flick;
     long availMb = -1;
     const size_t bound = heldBound(&availMb);
     const int room = s_n < ICO_LIVE_HELD && s_bytes + len + pic <= bound;
@@ -189,6 +223,9 @@ static void keep(RdLivePic *p, int stage, int scene)
     k->frame = buf;
     k->frameLen = len;
     k->pic = *p;
+    if (flick != 0u) {
+        snprintf(k->flick, sizeof(k->flick), "its jump's picture, its return not yet seen");
+    }
     s_slot[at] = cand;
     s_bytes += len + pic;
     ico_live_cover_lost(&s_cover, stage, ICO_LIVE_LOST_NONE); /* it holds one */
@@ -233,14 +270,113 @@ static void keep(RdLivePic *p, int stage, int scene)
         snprintf(freeWords, sizeof(freeWords), "the phone's free memory not read");
     }
     fprintf(stderr,
-            "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d%s, "
+            "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d%s%s, "
             "replay %u%s), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms on "
             "the render thread copying it out, %.1f ms on the game thread for the frame's %zu "
             "bytes%s; rank %d%s; held %zu MB of at most %zu MB (%s); in flight: %s\n",
-            s_n, ICO_LIVE_HELD, dumped, stage, scene ? ", a cutscene" : "", p->replay, between,
-            p->w, p->h, p->recycles, p->afterMs, p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6,
-            len, heldWords, ico_live_rank(&cand), instead, s_bytes >> 20, bound >> 20, freeWords,
-            k->flight);
+            s_n, ICO_LIVE_HELD, dumped, stage, scene ? ", a cutscene" : "",
+            flick ? ", a flicker jump's" : "", p->replay, between, p->w, p->h, p->recycles,
+            p->afterMs, p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6, len, heldWords,
+            ico_live_rank(&cand), instead, s_bytes >> 20, bound >> 20, freeWords, k->flight);
+}
+
+/* a resolved flicker record: its kept picture confirmed or let go, an
+   event's line (the first 8, then every 100th) */
+static void flickResolved(const RdFlickRec *r)
+{
+    static char words[1024];
+    int at = -1;
+    for (int i = 0; i < s_n; i++) {
+        if (s_slot[i].flick == r->id) {
+            at = i;
+        }
+    }
+    if (r->evNo != 0) {
+        (void)rd_live_flick_words(words, sizeof(words), r);
+        if (s_flickSaid++ < 8u || s_flickSaid % 100u == 0) {
+            fprintf(stderr, "window: flicker watch: %s (%u events said so far)\n", words,
+                    s_flickSaid);
+        }
+    }
+    if (at < 0) {
+        return;
+    }
+    if (rd_live_flick_in_jump(r)) {
+        s_kept[at].flickIn = 1;
+        snprintf(s_kept[at].flick, sizeof(s_kept[at].flick), "%s", words);
+    } else {
+        notKept(s_kept[at].pic.frame, r->state == RD_FLICK_NO_RETURN
+                                          ? "taken for a flicker jump that did not return: let go"
+                                          : "taken for a flicker jump after its last picture: "
+                                            "let go");
+        dropAt(at);
+    }
+}
+
+/* the flicker watch: on once in play, told the stage and the places left,
+   its resolved records read, its 10 s line */
+static void flickPump(int stage, int inMenu, int scene, Uint64 now)
+{
+    if (!s_flickTried && !inMenu) {
+        s_flickTried = 1;
+        s_flickOn = rd_live_flick_on();
+        s_flickSince = now;
+        memset(&s_flickLast, 0, sizeof(s_flickLast));
+        if (s_flickOn) {
+            int gx = 0, gy = 0;
+            ico_flick_grid(2364u, 1080u, &gx, &gy);
+            fprintf(stderr,
+                    "window: flicker watch: on (a release candidate): every presented picture in "
+                    "play box-averaged on the GPU to tile means (%d rows of square tiles, %dx%d "
+                    "at 2364x1080; at most %zu bytes read back a picture, at its frame slot's "
+                    "recycle, no wait); a tile's jump of %d levels or more over twice its own "
+                    "motion that comes back within %d pictures while the rest of the picture "
+                    "stays within %d levels is an event; a jump arms the live check's picture "
+                    "(rank 8, at most %d held, %d a stage visit, %.0f s apart), let go when it "
+                    "does not return or is taken after it; each event a line, the counts every "
+                    "10 s\n",
+                    ICO_FLICK_GY, gx, gy, (size_t)ICO_FLICK_BYTES_MAX, ICO_FLICK_T, ICO_FLICK_K,
+                    ICO_FLICK_Q, ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
+                    ICO_FLICK_ARM_EVERY_MS / 1000.0);
+        }
+    }
+    if (!s_flickOn) {
+        return;
+    }
+    rd_live_flick_play(stage, scene, !inMenu);
+    int held = 0;
+    for (int i = 0; i < s_n; i++) {
+        held += s_slot[i].flick != 0u;
+    }
+    rd_live_flick_room(ICO_FLICK_HELD - held);
+    RdFlickRec r;
+    while (rd_live_flick_poll(&r)) {
+        flickResolved(&r);
+    }
+    if (now - s_flickSince >= 10000000000ull) {
+        IcoFlickCounts c, d;
+        rd_live_flick_counts(&c);
+        d = c;
+        d.pictures -= s_flickLast.pictures;
+        d.gaps -= s_flickLast.gaps;
+        d.jumps -= s_flickLast.jumps;
+        d.events -= s_flickLast.events;
+        d.whole -= s_flickLast.whole;
+        d.moved -= s_flickLast.moved;
+        d.expired -= s_flickLast.expired;
+        d.armed -= s_flickLast.armed;
+        d.overBound -= s_flickLast.overBound;
+        d.kept -= s_flickLast.kept;
+        d.letGo -= s_flickLast.letGo;
+        d.cpuMs -= s_flickLast.cpuMs;
+        if (d.pictures > 0 || d.jumps > 0) {
+            static char line[768];
+            (void)ico_flick_ten_text(line, sizeof(line), &d, (double)(now - s_flickSince) / 1e9);
+            fprintf(stderr, "window: %s\n", line);
+        }
+        s_flickLast = c;
+        s_flickSince = now;
+    }
 }
 
 void window_live_pump(int stage, int inMenu, int scene)
@@ -252,8 +388,11 @@ void window_live_pump(int stage, int inMenu, int scene)
     RdLivePic p;
     if (rd_live_pic_take(&p) == 1) {
         s_armed = 0;
-        keep(&p, s_stage, s_scene); /* drawn a few pictures ago: the stage then */
+        RdFlickRec fr;
+        const uint32_t flick = rd_live_flick_claim(p.replay, &fr) ? fr.id : 0u;
+        keep(&p, s_stage, s_scene, flick); /* drawn a few pictures ago: the stage then */
     }
+    flickPump(stage, inMenu, scene, now);
     if (stage != s_stage) {
         if (s_armed && s_stage >= 0 && ico_live_count(s_slot, ICO_LIVE_HELD, s_stage) == 0) {
             /* left with its armed picture passed over every time (it stays
@@ -327,8 +466,21 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
         smp[j].alpha = k->pic.alpha;
         smp[j].next = k->pic.nextKnown ? &k->pic.next : NULL;
         smp[j].held = &k->pic.held;
+        smp[j].flick = s_slot[order[j]].flick != 0u ? k->flick : NULL;
     }
     if (cfg != NULL) {
+        if (s_flickOn) {
+            /* the events seen in play since the last run, and those whose
+               picture is held inside their jump */
+            IcoFlickCounts c;
+            rd_live_flick_counts(&c);
+            int kept = 0;
+            for (int i = 0; i < s_n; i++) {
+                kept += s_slot[i].flick != 0u && s_kept[i].flickIn;
+            }
+            rd_bench_live_flick((int)(c.events - s_flickRunEvents), kept);
+            s_flickRunEvents = c.events;
+        }
         (void)rd_bench_live_run(smp, n, tmpPath, NULL, &s_cover, cfg, cb, &out);
     } else {
         fprintf(stderr,

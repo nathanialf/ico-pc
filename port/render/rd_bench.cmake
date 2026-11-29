@@ -16,7 +16,13 @@
 #                   record (rd_live_pic.c) and written back at the head of
 #                   its quiet redraws (rd_upload.c; every build, off unless
 #                   the live check turns it on: rd_live_held.h)
-target_sources(ico_render PRIVATE rd_bench.c rd_live_held.c)
+#   rd_live_flick.c the flicker watch's reduce of every presented picture and
+#                   its rule (../platform/flick_watch.c): in ico_render, set
+#                   through rd_live_pic.c's hooks by the rc program's window
+#                   and rd_replay_tool alone, so a release program links
+#                   neither (rd_live_flick.h)
+target_sources(ico_render PRIVATE rd_bench.c rd_live_held.c rd_live_flick.c
+                                  ../platform/flick_watch.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and

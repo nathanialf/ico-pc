@@ -107,4 +107,18 @@ struct RdFrame;
 void rd__live_pic_frame(const struct RdFrame *f, float alpha);
 void rd__live_pic_collect(uint32_t slot);
 
+/* the flicker watch's hooks (rd_live_flick.h): set by rd_live_flick_on
+   alone (the rc program's window, rd_replay_tool), NULL otherwise, so a
+   release's pictures meet two tests of an unset pointer and nothing else.
+   record: at the end of a presented picture's scene list (rd_submit.c,
+   before the present's own list); collect: at a frame slot's recycle, before
+   the live picture's own read */
+typedef struct RdLivePicWatch {
+    void (*record)(RhiCommandList cl);
+    void (*collect)(uint32_t slot);
+} RdLivePicWatch;
+
+void rd__live_pic_watch(const RdLivePicWatch *w);
+void rd__live_pic_scene_end(RhiCommandList cl);
+
 #endif /* RD_LIVE_PIC_H */

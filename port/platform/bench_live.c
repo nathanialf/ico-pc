@@ -30,7 +30,8 @@ int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int sceneTaken)
 
 int ico_live_rank(const IcoLiveSlot *s)
 {
-    return (s->againOver > 0u ? 4 : 0) + (s->again > 0u ? 2 : 0) + (s->scene ? 1 : 0);
+    return (s->flick != 0u ? 8 : 0) + (s->againOver > 0u ? 4 : 0) + (s->again > 0u ? 2 : 0) +
+           (s->scene ? 1 : 0);
 }
 
 int ico_live_count(const IcoLiveSlot *slots, int cap, int stage)
@@ -262,6 +263,9 @@ static const char *lostWords(int lost)
         return "its picture was over the held bytes' bound";
     case ICO_LIVE_LOST_GAVE_WAY:
         return "its picture gave way to a later stage's";
+    case ICO_LIVE_LOST_LET_GO:
+        return "its picture, taken for a flicker jump, was let go (the jump did not return, or the "
+               "picture came after its return)";
     default:
         return "no picture taken there: under 1 s of play in it, or none could be armed";
     }
@@ -481,4 +485,72 @@ int ico_live_verdict_line(char *out, size_t size, int i, int n, uint32_t number,
     return snprintf(out, size,
                     "bench: live %d of %d: frame %u (%sreplay %u, %ux%u): %s; in flight: %s", i, n,
                     number, where, replay, w, h, what, flight ? flight : "not known");
+}
+
+static const char *flickNotWords(int verdict)
+{
+    switch (verdict) {
+    case ICO_LIVE_CARRIED:
+        return "it depends on the picture before";
+    case ICO_LIVE_UNSTEADY:
+        return "its quiet redraws differ from each other";
+    case ICO_LIVE_SIZE:
+        return "the quiet redraw is another size";
+    case ICO_LIVE_NOT_LOADED:
+        return "its frame could not be loaded again";
+    case ICO_LIVE_NOT_READ:
+        return "DISPLAY could not be read back";
+    case ICO_LIVE_FROM_HELD:
+        return "it starts from a held target whose bytes were not written back";
+    default:
+        return "not compared";
+    }
+}
+
+static const char *flickNativeWords(int native)
+{
+    switch (native) {
+    case ICO_LIVE_NATIVE_NOT_READ:
+        return "not compared (its reference redraw could not be read)";
+    case ICO_LIVE_NATIVE_INSIDE:
+        return "inside the gate";
+    case ICO_LIVE_NATIVE_LIVE_ONLY:
+        return "OUTSIDE the gate in the live picture alone (its quiet redraw holds it: the "
+               "difference needs play's timing)";
+    case ICO_LIVE_NATIVE_QUIET:
+        return "OUTSIDE the gate in its quiet redraw too, no single command found";
+    case ICO_LIVE_NATIVE_FOUND:
+        return "OUTSIDE the gate in its quiet redraw too";
+    default:
+        return "not compared (the native draw off or held)";
+    }
+}
+
+int ico_live_flick_verdict_line(char *out, size_t size, int i, const char *eventWords, int verdict,
+                                const IcoBenchPicDiff *d, int native, const char *cmd)
+{
+    char pic[192];
+    if (verdict == ICO_LIVE_SAME) {
+        snprintf(pic, sizeof(pic), "the same bytes (the frame draws it so)");
+    } else if (verdict == ICO_LIVE_DIFFERS && d != NULL) {
+        snprintf(pic, sizeof(pic), "differs: box %u,%u-%u,%u, %llu pixels (play's timing drew it)",
+                 d->x0, d->y0, d->x1, d->y1, (unsigned long long)d->pixels);
+    } else {
+        snprintf(pic, sizeof(pic), "not compared (%s)", flickNotWords(verdict));
+    }
+    const int found = (native == ICO_LIVE_NATIVE_FOUND || native == ICO_LIVE_NATIVE_QUIET) &&
+                      cmd != NULL && cmd[0] != '\0';
+    return snprintf(out, size,
+                    "bench: live %d | flicker event: %s; its picture against its quiet redraw: "
+                    "%s; the native draw against the reference path: %s%s%s%s",
+                    i, eventWords ? eventWords : "?", pic, flickNativeWords(native),
+                    found ? (native == ICO_LIVE_NATIVE_FOUND ? ": the command: " : " (") : "",
+                    found ? cmd : "", found && native == ICO_LIVE_NATIVE_QUIET ? ")" : "");
+}
+
+int ico_live_flick_done_text(char *out, size_t size, int seen, int kept, int verdicts)
+{
+    return snprintf(out, size,
+                    "; flicker events: %d seen in play, %d with a picture kept, %d with a verdict",
+                    seen, kept, verdicts);
 }
