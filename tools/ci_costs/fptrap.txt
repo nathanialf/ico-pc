@@ -475,6 +475,7 @@ rd_fades_fold_ab 758.18  # estimate: 377.5 s local (merge-wt_FIX-P5b-20261115T23
 rd_fastps 0.01  # estimate: a CPU unit test of the eligibility table and a file read, like rd_nodiscard (not run here)
 rd_fastps_ab 110.50  # estimate: rd_nodiscard_ab x 1.3 (three fixtures under four profiles; not run here)
 rd_fastps_ab_gl 81.38  # estimate: rd_nodiscard_ab_gl (three fixtures; not run here)
+rd_gl42_ab 54.25  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
 rd_fastps_ab_nd 165.75  # estimate: rd_fastps_ab x 1.5 (--repeat 3; not run here)
 rd_fill11_ab 489.34  # estimate: 243.7 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
 rd_fill11_gl 95.45  # estimate: 47.5 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
@@ -564,6 +565,7 @@ rd_icon_pass 0.01
 rd_inames 0.00
 rd_interp 7.73
 rd_interp_gl 14.45
+rd_interp_gl42 14.45  # estimate: rd_interp_gl (not run here)
 rd_interp_mali 10.33
 rd_interp_minlimits 6.97
 rd_interp_nodual 9.74
@@ -585,6 +587,7 @@ rd_late_pass_ab 380.57  # estimate: 189.5 s local (merge-wt_GLOWHOLD-20261116T00
 rd_late_pass_gl 145.16  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_layout 0.64
 rd_layout_gl 2.53
+rd_layout_gl42 2.53  # estimate: rd_layout_gl (not run here)
 rd_layout_mali 0.25
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 2.01
@@ -1062,6 +1065,8 @@ rhi_device_table_docs 0.00
 rhi_device_table_equiv 28.46
 rhi_driver_version 0.00
 rhi_gl 1.31
+rhi_gl_gl42 1.31  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
+rhi_gl_gl42_refused 0.66  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
 rhi_gl_compute 0.07
 rhi_gl_glsl 0.01
 rhi_gl_nobindcache 1.51
@@ -1213,6 +1218,8 @@ settings_step_cn 0.06
 settings_step_jpn 0.08
 settings_step_kor 0.15
 shaders_glsl 7.35
+shaders_glsl_gl42 7.35  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
+shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
 shaders_pixel 3.75
 shaders_pixel_mali 2.31
 shaders_pixel_nodual 4.31
@@ -1230,6 +1237,7 @@ spu2 0.26
 spu2_render_crc 10.89
 stage_disp 0.01  # estimate: a CPU-only walk of two rows on five discs (GRID221)
 stall_coincide 0.01
+start_box 0.01  # estimate: CPU only, a few strings (not run here)
 startup_retry 0.01
 state_carry_check 15.00  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
 state_carry_image 0.20  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)

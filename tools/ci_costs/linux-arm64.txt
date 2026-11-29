@@ -479,6 +479,7 @@ rd_fades_fold_ab 347.41
 rd_fastps 0.01  # estimate: a CPU unit test of the eligibility table and a file read, like rd_nodiscard (not run here)
 rd_fastps_ab 55.51  # estimate: rd_nodiscard_ab x 1.3 (three fixtures under four profiles; not run here)
 rd_fastps_ab_gl 46.60  # estimate: rd_nodiscard_ab_gl (three fixtures; not run here)
+rd_gl42_ab 31.07  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
 rd_fastps_ab_nd 83.27  # estimate: rd_fastps_ab x 1.5 (--repeat 3; not run here)
 rd_fill11_ab 349.94
 rd_fill11_gl 60.47
@@ -568,6 +569,7 @@ rd_icon_pass 0.01
 rd_inames 0.00
 rd_interp 8.51
 rd_interp_gl 10.62
+rd_interp_gl42 10.62  # estimate: rd_interp_gl (not run here)
 rd_interp_mali 7.07
 rd_interp_minlimits 8.60
 rd_interp_nodual 8.42
@@ -589,6 +591,7 @@ rd_late_pass_ab 174.23
 rd_late_pass_gl 79.58
 rd_layout 0.20
 rd_layout_gl 1.29
+rd_layout_gl42 1.29  # estimate: rd_layout_gl (not run here)
 rd_layout_mali 0.47
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.29
@@ -1066,6 +1069,8 @@ rhi_device_table_docs 0.00
 rhi_device_table_equiv 19.07
 rhi_driver_version 0.00
 rhi_gl 2.00
+rhi_gl_gl42 2.00  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
+rhi_gl_gl42_refused 1.00  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
 rhi_gl_compute 0.04
 rhi_gl_glsl 0.00
 rhi_gl_nobindcache 0.25
@@ -1217,6 +1222,8 @@ settings_step_cn 0.06
 settings_step_jpn 0.07
 settings_step_kor 0.09
 shaders_glsl 5.89
+shaders_glsl_gl42 5.89  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
+shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
 shaders_pixel 3.69
 shaders_pixel_mali 0.66
 shaders_pixel_nodual 6.91
@@ -1234,6 +1241,7 @@ spu2 0.19
 spu2_render_crc 8.72
 stage_disp 0.01  # estimate: a CPU-only walk of two rows on five discs (GRID221)
 stall_coincide 0.00
+start_box 0.01  # estimate: CPU only, a few strings (not run here)
 startup_retry 0.01
 state_carry_check 15.00  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
 state_carry_image 0.20  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)

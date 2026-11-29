@@ -5,9 +5,10 @@
  * the struct the other files call through, glf.BindBuffer(...), with the
  * types and enums of SDL's own headers (SDL_opengl.h, SDL_opengl_glext.h).
  * GL_FUNCS lists them: X(required, type, Name) for glName.  A required entry
- * (OpenGL 4.3 core) that the driver does not give fails the load with a line
- * naming it; an optional one (core in a later version, an extension the
- * backend checks before use) is left NULL. */
+ * (OpenGL 4.3 core; on a 4.2 context the extension gl_device.c requires
+ * gives it under the same name) that the driver does not give fails the
+ * load with a line naming it; an optional one (core in a later version, an
+ * extension the backend checks before use) is left NULL. */
 #ifndef PORT_RHI_GL_GL_LOADER_H
 #define PORT_RHI_GL_GL_LOADER_H
 
@@ -195,8 +196,10 @@ extern GlFuncs rhi_gl_funcs;
 
 /* Fetches every entry point of GL_FUNCS with SDL_GL_GetProcAddress (the
  * context current).  False when a required one is missing: the line
- * "rhi_gl: the driver has no glName (OpenGL 4.3 core)" names the first.
- * *optionalMissing counts the optional ones left NULL. */
+ * "rhi_gl: the driver has no glName (OpenGL 4.3 core; on a 4.2 context its
+ * extension)" names each (the first 8), and the others are still fetched,
+ * so the version check can run before the caller clears them
+ * (gl_loader_clear).  *optionalMissing counts the optional ones left NULL. */
 bool gl_loader_load(unsigned *optionalMissing);
 /* Clears every entry point (rhi_shutdown). */
 void gl_loader_clear(void);

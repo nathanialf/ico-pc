@@ -1,8 +1,11 @@
 /* gl_internal.h: shared state of the OpenGL backend of port/rhi/rhi.h.
  *
- * OpenGL 4.3 core with ARB_clip_control and ARB_buffer_storage, on a context
- * SDL makes (on the game's window, or on a hidden 1x1 window the backend
- * owns when headless); every entry point through gl_loader.h (glf.Name).
+ * OpenGL 4.3 core with ARB_clip_control and ARB_buffer_storage, or a 4.2
+ * core context with every 4.3 feature the backend uses as an extension
+ * (gl_device.c s_gl42Needs; the shaders' #version line rewritten,
+ * gl_glsl.c), on a context SDL makes (on the game's window, or on a hidden
+ * 1x1 window the backend owns when headless); every entry point through
+ * gl_loader.h (glf.Name).
  * docs/port/RHI.md, "OpenGL backend", describes the conventions:
  *
  *  - Clip space: glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE) at init and
@@ -52,7 +55,8 @@
  *   gl_pipeline.c   create_pipeline, create_pipelines, destroy_pipeline
  *   gl_cmd.c        begin_commands, end_commands, submit, and every other
  *                   rhi_cmd_* entry point
- *   gl_glsl.c       rhi_gl_inflate_glsl (the deflated GLSL of the table)
+ *   gl_glsl.c       rhi_gl_inflate_glsl (the deflated GLSL of the table),
+ *                   rhi_gl_glsl_for_version (its #version line on 4.2)
  */
 #ifndef PORT_RHI_GL_GL_INTERNAL_H
 #define PORT_RHI_GL_GL_INTERNAL_H
@@ -68,8 +72,8 @@
 #include "gl_loader.h"
 
 /* gl_glsl.c (port/rhi/gl/gl_glsl.h): the text of a table entry's deflated
- * GLSL as a malloc'd NUL-terminated string, NULL on failure. */
-char *rhi_gl_inflate_glsl(const void *deflated, size_t len, size_t textLen);
+ * GLSL, and its version line on a 4.2 context (rhi_gl_glsl_for_version) */
+#include "gl_glsl.h"
 
 /* ------------------------------------------------------------ formats */
 typedef struct GlFormat {
@@ -340,6 +344,11 @@ typedef struct GlState {
     char versionText[160];
     int major, minor; /* GL_MAJOR_VERSION, GL_MINOR_VERSION */
     bool core;        /* a core profile context */
+    /* the 4.3 core request was refused and a 4.2 core one asked for
+     * (gl_device.c gl_create_context); the shaders whose #version line was
+     * rewritten for a 4.2 context (gl_resource.c rhi_create_shader) */
+    bool refused43;
+    uint32_t glslRewritten;
 
     /* the context and the window it is current on */
     SDL_GLContext context;

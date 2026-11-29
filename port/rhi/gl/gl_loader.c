@@ -11,7 +11,7 @@ GlFuncs rhi_gl_funcs;
 typedef struct GlEntry {
     const char *name; /* "glName" */
     size_t offset;    /* of the member in GlFuncs */
-    bool required;    /* OpenGL 4.3 core */
+    bool required;    /* OpenGL 4.3 core (on a 4.2 context: its extension's) */
 } GlEntry;
 
 #define GL__ENTRY(req, type, n) {"gl" #n, offsetof(GlFuncs, n), (req) != 0},
@@ -27,16 +27,22 @@ unsigned gl_loader_count(void)
 
 bool gl_loader_load(unsigned *optionalMissing)
 {
-    unsigned missing = 0;
+    unsigned missing = 0, requiredMissing = 0;
     memset(&rhi_gl_funcs, 0, sizeof(rhi_gl_funcs));
     for (unsigned i = 0; i < gl_loader_count(); i++) {
         const GlEntry *e = &s_entries[i];
         SDL_FunctionPointer p = SDL_GL_GetProcAddress(e->name);
         if (!p) {
             if (e->required) {
-                fprintf(stderr, "rhi_gl: the driver has no %s (OpenGL 4.3 core)\n", e->name);
-                gl_loader_clear();
-                return false;
+                /* every one named (the first 8), the load goes on so the
+                 * version check can name the extension a 4.2 driver lacks */
+                if (++requiredMissing <= 8u) {
+                    fprintf(stderr,
+                            "rhi_gl: the driver has no %s (OpenGL 4.3 core; on a 4.2 context "
+                            "its extension)\n",
+                            e->name);
+                }
+                continue;
             }
             missing++;
             continue;
@@ -48,7 +54,7 @@ bool gl_loader_load(unsigned *optionalMissing)
     if (optionalMissing) {
         *optionalMissing = missing;
     }
-    return true;
+    return requiredMissing == 0;
 }
 
 void gl_loader_clear(void)

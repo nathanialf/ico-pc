@@ -604,6 +604,31 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     if (desc->stage == RHI_STAGE_VERTEX) {
         text = gl_flip_vertex_y(gl_redeclare_per_vertex(text));
     }
+    /* a 4.2 context: the version line #version 420 with the extensions the
+     * text uses (gl_glsl.h); on 4.3 or later the text as it is, the same
+     * bytes */
+    unsigned needs = 0;
+    bool rewritten = false;
+    text = rhi_gl_glsl_for_version(text, g_gl.major, g_gl.minor, &needs, &rewritten);
+    if (!text) {
+        GL_LOG("shader %s: no memory for its GLSL", name);
+        return out;
+    }
+    if (rewritten && g_gl.glslRewritten++ == 0) {
+        char exts[160] = "";
+        size_t el = 0;
+        for (unsigned i = 0; i < RHI_GL_GLSL_EXT_COUNT && el < sizeof exts; i++) {
+            if (needs & (1u << i)) {
+                const int k = snprintf(exts + el, sizeof exts - el, "%s%s", el ? ", " : "",
+                                       rhi_gl_glsl_ext_name(1u << i));
+                el += k > 0 ? (size_t)k : 0u;
+            }
+        }
+        GL_LOG_DIRECT("GLSL on the OpenGL 4.2 context: each shader's #version 430 written as "
+                      "#version 420 with an #extension line for each extension its text uses "
+                      "(the first, %s: %s)",
+                      name, el ? exts : "none");
+    }
     const GLenum type = desc->stage == RHI_STAGE_VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
     /* one of the start-up set: the progress screen (gl_start_screen.c) */
     gl_start_screen_shader(desc->planIndex, desc->planTotal);

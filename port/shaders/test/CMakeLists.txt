@@ -12,6 +12,9 @@
 #   shaders_glsl   every entry with GLSL compiled and linked by the OpenGL
 #                  backend with the debug output on (exit 77 without an
 #                  OpenGL context or a table without GLSL)
+#   shaders_glsl_gl42     the same on llvmpipe held to OpenGL 4.2 (each
+#                  entry's #version line rewritten for the 4.2 context)
+#   shaders_glsl_rewrite  that rewrite over the whole table, CPU only
 add_executable(shaders_table_test shaders_table_test.c)
 target_compile_options(shaders_table_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(shaders_table_test PRIVATE ico_shaders)
@@ -85,6 +88,22 @@ if(ICO_RUN_TESTS)
         add_test(NAME shaders_glsl COMMAND shaders_glsl_test)
         set_tests_properties(shaders_glsl PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_env_glsl}")
+        # on the driver's own version (4.3 or later) no shader is rewritten
+        set_tests_properties(shaders_glsl PROPERTIES FAIL_REGULAR_EXPRESSION
+                             "GLSL on the OpenGL 4\\.2 context;asking for an OpenGL 4\\.2 core context")
+        # shaders_glsl_gl42: every entry compiled on llvmpipe held to OpenGL
+        # 4.2 and GLSL 4.20 (Mesa's overrides), where #version 430 is refused:
+        # each compiles only through its rewritten version line and the
+        # extensions it names; ICO_GL_EXPECT_CONTEXT=4.2 ends the run with
+        # exit code 3 on any other context, and no skip code is taken
+        add_test(NAME shaders_glsl_gl42 COMMAND shaders_glsl_test)
+        set_tests_properties(shaders_glsl_gl42 PROPERTIES ENVIRONMENT
+                             "${_env_glsl};MESA_GL_VERSION_OVERRIDE=4.2;MESA_GLSL_VERSION_OVERRIDE=420;ICO_GL_EXPECT_CONTEXT=4.2"
+                             LABELS "rhi;gl42")
+        # shaders_glsl_rewrite: the version line's rewrite over the whole
+        # table, CPU only (--rewrite; 77 only for a table without GLSL)
+        add_test(NAME shaders_glsl_rewrite COMMAND shaders_glsl_test --rewrite)
+        set_tests_properties(shaders_glsl_rewrite PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     if(TARGET vu1_test)
         add_test(NAME vu1 COMMAND vu1_test)

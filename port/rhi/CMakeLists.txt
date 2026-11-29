@@ -1074,6 +1074,30 @@ if(_ico_have_gl)
         add_test(NAME rhi_gl COMMAND rhi_gl_test)
         set_tests_properties(rhi_gl PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_test_env}")
+        # on the driver's own version (llvmpipe: 4.5) the 4.2 context's path
+        # never runs: its lines fail the test
+        set_tests_properties(rhi_gl PROPERTIES FAIL_REGULAR_EXPRESSION
+                             "asking for an OpenGL 4\\.2 core context;OpenGL 4\\.2 context: ;GLSL on the OpenGL 4\\.2 context")
+        # rhi_gl_gl42: the cells on llvmpipe held to OpenGL 4.2 and GLSL 4.20
+        # (Mesa's overrides): the 4.2 core context after the 4.3 request is
+        # refused, every 4.3 feature from its extension, the shaders' version
+        # line rewritten; ICO_GL_EXPECT_CONTEXT=4.2 ends the run with exit
+        # code 3 on any other context, and no skip code is taken (a 77 here
+        # fails: rhi_gl had a device)
+        set(_ico_gl42_env ${_ico_gl_test_env} "MESA_GL_VERSION_OVERRIDE=4.2"
+            "MESA_GLSL_VERSION_OVERRIDE=420")
+        add_test(NAME rhi_gl_gl42 COMMAND rhi_gl_test)
+        set_tests_properties(rhi_gl_gl42 PROPERTIES ENVIRONMENT
+                             "${_ico_gl42_env};ICO_GL_EXPECT_CONTEXT=4.2" LABELS "rhi;gl42")
+        # rhi_gl_gl42_refused (test/rhi_gl42_refused.cmake): the same 4.2
+        # driver without ARB_shader_storage_buffer_object: the start refused
+        # naming it (exit 77 and the lines, or a failure)
+        add_test(NAME rhi_gl_gl42_refused
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rhi_gl_test>
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gl42_refused.cmake")
+        set_tests_properties(rhi_gl_gl42_refused PROPERTIES ENVIRONMENT
+                             "${_ico_gl42_env};MESA_EXTENSION_OVERRIDE=-GL_ARB_shader_storage_buffer_object"
+                             LABELS "rhi;gl42")
         # the cells without dual-source blending (cells 0 and 1 keep the clear)
         add_test(NAME rhi_gl_nodual COMMAND rhi_gl_test)
         set(_ico_gl_nodual_env ${_ico_gl_test_env} "ICO_GL_FAKE_NO_DUAL=1")
