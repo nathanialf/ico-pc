@@ -61,8 +61,10 @@ for the attachment read), and a mesh (or the grids) refused late once keeps its 
 pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. Its very last part counts the
 commands' verdicts a replay, computed and reused: the pre-pass's exclusion computes a command's
 verdict once and its draw reuses it (`verdicts: C computed, R reused a replay`). A draw the native
-path will take keeps the two-pass blend plan: the one-pass blend's pairs were proven for the
-reference's pixel shaders.
+path takes keeps the reference's plan until it is taken; then its colour and alpha pairs go to one
+pass on its own keys where the one-pass blend's plain class is in use and the native draw's own
+start-up check drew them byte for byte ([PIPELINES.md](PIPELINES.md#the-one-pass-blend), "The
+native draws' pairs"; every corner at its GS position: `VU_NATIVE_EXACT`).
 
 **The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
@@ -495,9 +497,9 @@ checked and any seen with none, and why:
   sequence drawn wrong, so the flicker watch's event, its kept picture and its verdict run on
   the host (`rd_flick_ab`).
 - **The flicker watch's pictures.** A fault that lasts a few pictures is rarely among the
-  pictures the spacing keeps, so every presented picture of play is reduced to tile means on
-  the GPU and a tile that jumps and comes back within 8 pictures while the rest of the picture
-  stays put is an event, logged at once; its jump arms the live check's picture, kept at the
+  pictures the spacing keeps, so every presented picture of play is read into tile means on
+  the GPU (16 taps a tile) and a still tile that jumps and comes back to where it was within 8
+  pictures while its surroundings stay put is an event, logged at once; its jump arms the live check's picture, kept at the
   highest rank ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)). At the
   check its verdict line joins the two answers: `bench: live N | flicker event: event E: ...;
   its picture against its quiet redraw: the same bytes (the frame draws it so); the native draw

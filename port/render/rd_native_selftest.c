@@ -6,9 +6,17 @@
  * form, rd_fastps_selftest.c): SCENE cleared, Z GEQUAL with Z write, Gouraud;
  * prelit meshes of two triangles each in a cell of their own at model depth
  * 2 (GS X = 2048 + 8 x), a 4x4 RGBA32 texture (alpha 0x80, a linear filter,
- * MODULATE with TCC), the corners' alpha 0x80 (the game's prelit colours):
+ * MODULATE with TCC), the corners' alpha 0x80 (the game's prelit colours)
+ * but the lerp case's:
  *   opaque   code 34, textured, ABE off
- *   lerp     code 34, textured, (Cs - Cd) As + Cd
+ *   lerp     code 34, textured, (Cs - Cd) As + Cd, its corners' alpha 40 to
+ *            120 (NS_LERP_ALPHA), so As spans 39..121 in the alpha plan
+ *            (rd_alpha_plan.c, widened by one each way): at most 128, and
+ *            not the one value 0x80 the plan draws with blending off, so
+ *            without dual-source blending it is a colour and an alpha pass,
+ *            a pair of the one-pass blend's plain class (the native draws'
+ *            one-pass arm below takes it; As 64 and up store apart under
+ *            its control's 127/255)
  *   add      code 34, textured, Cs As + Cd
  *   gouraud  code 34, untextured
  *   region   code 32, textured, every vertex inside the region window (the
@@ -98,6 +106,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_native_share.h"  /* the skinned and later-marked meshes' shared vertices */
+#include "rd_onepass.h"       /* the native draws' pairs in one pass: its arm here */
 #include "rd_vu_native_arm.h" /* the tests' words for the side frames */
 #include "shader_consts.h"
 
@@ -108,6 +117,8 @@
    by more than this is one where the two replays drew different triangles
    on top */
 #define RD_NATIVE_SELF_ORDER 100
+/* the lerp case's corner v's alpha: 40 to 120 (the header) */
+#define NS_LERP_ALPHA(v) (40.0f + 16.0f * (float)(v))
 
 enum {
     NS_OPAQUE,
@@ -221,7 +232,8 @@ static RdMesh makeMesh(int c)
             qw(q[at++], later ? 250.0f : 10.0f, later ? 10.0f : 250.0f, 60.0f, 128.0f);
         } else {
             qw(q[at++], c == NS_PROBE ? 30.0f : (float)(50 + 17 * c + 9 * v), (float)(210 - 15 * v),
-               c == NS_PROBE ? 240.0f : (float)(100 + 11 * c), 128.0f);
+               c == NS_PROBE ? 240.0f : (float)(100 + 11 * c),
+               c == NS_LERP ? NS_LERP_ALPHA(v) : 128.0f);
         }
     }
     const RdVuBatchDesc batch = {0, 0, 0};
@@ -754,6 +766,67 @@ static uint64_t orderDiffers(const uint8_t *a, const uint8_t *b, size_t size)
     return n;
 }
 
+/* The one-pass blend's arm on the native draws (rd_onepass.h, "the native
+ * draw's pairs"), after the native replay ref of frame fr: the frame drawn
+ * natively again with the native draws' pairs in one pass (their pipelines
+ * made in the draw, as the native draw's own), which must give ref's bytes
+ * with at least one pair taken, then again with the constant's alpha
+ * 127/255, which must differ (the arm is known to draw the one-pass form).
+ * Its words into why; true where it passed */
+static bool nativeOnePass(const RdFrame *fr, RdTargetRec *t, const uint8_t *ref, size_t size,
+                          char *why, size_t cap)
+{
+    uint8_t *c = malloc(size);
+    if (c == NULL) {
+        snprintf(why, cap, "no memory for its readback");
+        return false;
+    }
+    uint64_t unmade = 0, unmadeS = 0, differ = 0;
+    (void)rd__op_native_taken(NULL);
+    rd__op_native_arm(0);
+    const bool ok = replayRead(fr, t, c, size);
+    const uint64_t one = rd__op_native_taken(&unmade);
+    for (size_t i = 0; ok && i + 3u < size; i += 4u) {
+        differ += memcmp(ref + i, c + i, 4u) != 0 ? 1u : 0u;
+    }
+    rd__op_native_arm(1);
+    const bool okS = ok && replayRead(fr, t, c, size);
+    const uint64_t oneS = rd__op_native_taken(&unmadeS);
+    const bool seen = okS && memcmp(ref, c, size) != 0;
+    rd__op_native_arm(-1);
+    free(c);
+    if (!ok || !okS) {
+        snprintf(why, cap, "the device failed in its one-pass replay");
+        return false;
+    }
+    if (one == 0u || oneS == 0u) {
+        snprintf(why, cap,
+                 "no pair of a native draw in one pass (%llu and %llu; %llu without a pipeline)",
+                 (unsigned long long)one, (unsigned long long)oneS,
+                 (unsigned long long)(unmade + unmadeS));
+        return false;
+    }
+    if (differ != 0u) {
+        snprintf(why, cap,
+                 "%llu pairs of native draws in one pass, %llu pixels differ from their two "
+                 "passes'",
+                 (unsigned long long)one, (unsigned long long)differ);
+        return false;
+    }
+    if (!seen) {
+        snprintf(why, cap,
+                 "%llu pairs of native draws in one pass, the same bytes, but its control (the "
+                 "constant's alpha 127/255) did not differ",
+                 (unsigned long long)one);
+        return false;
+    }
+    snprintf(why, cap,
+             "%llu pairs of native draws in one pass, the same bytes as their two passes, its "
+             "control (the constant's alpha 127/255) differed",
+             (unsigned long long)one);
+    return true;
+}
+
 static bool s_skipped; /* the check ran or was skipped this run */
 
 void rd__native_selftest_skip(const char *why)
@@ -856,6 +929,8 @@ void rd__native_selftest(RdTargetRec *t)
     const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
+    bool opRan = false, opPass = false;
+    char opWhy[256] = "";
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -903,6 +978,11 @@ void rd__native_selftest(RdTargetRec *t)
             for (size_t i = 0; shRan && i + 3u < size; i += 4u) {
                 shDiffer += memcmp(a + i, b + i, 4u) != 0 ? 1u : 0u;
             }
+        }
+        /* the one-pass blend on the native draws, against this replay */
+        if (okB && rd__op_native_checkable()) {
+            opRan = true;
+            opPass = nativeOnePass(missing ? &g : &f, t, b, size, opWhy, sizeof(opWhy));
         }
         /* the order frame: the reference, then the native draw */
         bool okO = okB;
@@ -1066,5 +1146,10 @@ void rd__native_selftest(RdTargetRec *t)
                        : "off for the run",
                 why, nums, (unsigned long long)natDraws, t->w, t->h, t->tw, t->th,
                 rd__now_ms() - t0);
+    }
+    /* the native draws' pairs: on only where both this check and its
+       one-pass arm passed (logged by the verdict) */
+    if (opRan) {
+        rd__op_native_verdict(pass && opPass, pass ? opWhy : "the native draw's check failed");
     }
 }

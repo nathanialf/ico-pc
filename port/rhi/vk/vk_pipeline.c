@@ -1423,8 +1423,10 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
     return true;
 }
 
-/* Any thread: the driver call alone (no pool, no log) */
-static void vkr_pipe_compile(VkrPipeJob *j)
+/* Any thread: the driver call alone (no pool, no log), through cache (the
+   device's g_vkr.pipelineCache; VK_NULL_HANDLE only for the rc bench's
+   compile without it, rhi_bench_pipeline) */
+static void vkr_pipe_compile_in(VkrPipeJob *j, VkPipelineCache cache)
 {
     if (!j->id) {
         return;
@@ -1433,12 +1435,16 @@ static void vkr_pipe_compile(VkrPipeJob *j)
        time is the compile's own, not the wait for the lock */
     vkr_compile_lock();
     const uint64_t t0 = vkr_now_ns();
-    j->result = j->compute ? vkCreateComputePipelines(g_vkr.device, g_vkr.pipelineCache, 1, &j->cci,
-                                                      NULL, &j->pipeline)
-                           : vkCreateGraphicsPipelines(g_vkr.device, g_vkr.pipelineCache, 1, &j->ci,
-                                                       NULL, &j->pipeline);
+    j->result = j->compute
+                    ? vkCreateComputePipelines(g_vkr.device, cache, 1, &j->cci, NULL, &j->pipeline)
+                    : vkCreateGraphicsPipelines(g_vkr.device, cache, 1, &j->ci, NULL, &j->pipeline);
     j->ms = (float)((double)(vkr_now_ns() - t0) / 1e6);
     vkr_compile_unlock();
+}
+
+static void vkr_pipe_compile(VkrPipeJob *j)
+{
+    vkr_pipe_compile_in(j, g_vkr.pipelineCache);
 }
 
 static RhiPipeline vkr_pipe_finish(const RhiPipelineDesc *d, VkrPipeJob *j)
@@ -1480,6 +1486,24 @@ RhiPipeline rhi_create_pipeline(const RhiPipelineDesc *d)
         return (RhiPipeline){0};
     }
     vkr_pipe_compile(&j);
+    return vkr_pipe_finish(d, &j);
+}
+
+/* the rc bench's pipeline made again (rhi_native.h): the same three steps
+ * as rhi_create_pipeline, the driver's compile through the device's
+ * pipeline cache or through none (VK_NULL_HANDLE: the driver neither reads
+ * a binary it kept nor adds this one to the cache the window writes) */
+RhiPipeline rhi_bench_pipeline(const RhiPipelineDesc *d, int driverCache, int *viaCache)
+{
+    const VkPipelineCache cache = driverCache ? g_vkr.pipelineCache : VK_NULL_HANDLE;
+    if (viaCache != NULL) {
+        *viaCache = cache != VK_NULL_HANDLE ? 1 : 0;
+    }
+    VkrPipeJob j;
+    if (!vkr_pipe_prepare(d, &j)) {
+        return (RhiPipeline){0};
+    }
+    vkr_pipe_compile_in(&j, cache);
     return vkr_pipe_finish(d, &j);
 }
 

@@ -467,6 +467,86 @@ static void testPic(void)
           "self: %s", line);
 }
 
+/* the lamp frames' undoings' lines (ico_bench_undo_line): what each made
+   again, placed or held, and nothing for any other variant */
+static void testUndo(void)
+{
+    char line[1024];
+    IcoBenchUndo u;
+    memset(&u, 0, sizeof(u));
+    CHECK(ico_bench_undo_line(line, sizeof(line), 1, "baseline", &u) == 0 && line[0] == '\0',
+          "none: %s", line);
+    u.kind = ICO_BENCH_UNDO_PIPES;
+    u.made = 23;
+    u.noCache = 23;
+    u.ms = 812.4;
+    u.longestMs = 120.3;
+    u.binds = 410;
+    u.turned = 398;
+    u.notCached = 12;
+    ico_bench_undo_line(line, sizeof(line), 1,
+                        "the frame's pipelines made again without the driver's cache", &u);
+    CHECK(strcmp(line, "bench: frame 1 | the frame's pipelines made again without the driver's "
+                       "cache | made again: 23 pipelines (without the driver's cache asked: 0 made "
+                       "through it, 23 without it; 0 failed, 0 keys past the bound) in 812.4 ms "
+                       "on the drawing thread (the longest 120.3 ms); binds 410: 398 to a "
+                       "pipeline made again, 12 as they were (12 not the cache's pipeline for "
+                       "their key)") == 0,
+          "pipes: %s", line);
+    u.cacheAsked = 1;
+    u.viaCache = 23;
+    u.noCache = 0;
+    ico_bench_undo_line(line, sizeof(line), 1, "cached", &u);
+    CHECK(strstr(line, "(through the driver's cache asked: 23 made through it, 0 without it;") !=
+              NULL,
+          "cached: %s", line);
+    memset(&u, 0, sizeof(u));
+    u.kind = ICO_BENCH_UNDO_PIPES;
+    u.made = 6;
+    u.noCache = 6;
+    u.ms = 600.0;
+    u.longestMs = 150.0;
+    u.binds = 410;
+    u.turned = 30;
+    u.notCached = 12;
+    u.outside = 368;
+    u.lampsKeys = 6;
+    ico_bench_undo_line(line, sizeof(line), 2, "lamps", &u);
+    CHECK(strcmp(line, "bench: frame 2 | lamps | made again: 6 pipelines (without the driver's "
+                       "cache asked: 0 made through it, 6 without it; 0 failed, 0 keys past the "
+                       "bound) in 600.0 ms on the drawing thread (the longest 150.0 ms); binds "
+                       "410: 30 to a pipeline made again, 380 as they were (12 not the cache's "
+                       "pipeline for their key, 368 outside the lamps' 6 keys)") == 0,
+          "lamps: %s", line);
+    memset(&u, 0, sizeof(u));
+    u.kind = ICO_BENCH_UNDO_ARENA;
+    u.meshes = 120;
+    u.retiredFreed = 4;
+    u.retiredBytes = 8192;
+    u.placedKnown = 1;
+    u.moved = 3;
+    u.chunkMoved = 1;
+    u.back = 120;
+    ico_bench_undo_line(line, sizeof(line), 2, "arena", &u);
+    CHECK(strcmp(line, "bench: frame 2 | arena | placed by the old arena's rule: 120 meshes "
+                       "(every retired span free at once first: 4 spans, 8 KB), 3 in another "
+                       "place than the fix had them (1 in another chunk); put back where they "
+                       "were after it 120, not 0; written again in its blocks 0 meshes, 0 in "
+                       "place") == 0,
+          "arena: %s", line);
+    u.placedKnown = 0;
+    ico_bench_undo_line(line, sizeof(line), 2, "arena", &u);
+    CHECK(strstr(line, "8 KB), not known yet: 3 in another place") != NULL, "arena unknown: %s",
+          line);
+    memset(&u, 0, sizeof(u));
+    u.kind = ICO_BENCH_UNDO_HELD;
+    u.heldAsked = u.heldWritten = 80384u * 1024u;
+    ico_bench_undo_line(line, sizeof(line), 1, "held", &u);
+    CHECK(strcmp(line, "bench: frame 1 | held | held once more: 80384 KB written of 80384 KB "
+                       "asked (the bytes the live check holds)") == 0,
+          "held: %s", line);
+}
+
 /* the live picture check's pure parts (bench_live.h): the spacing, the
    in-flight words and the verdict lines, word for word */
 static void testLive(void)
@@ -858,6 +938,7 @@ int main(void)
     testK();
     testQuantiles();
     testResults();
+    testUndo();
     if (fails) {
         printf("bench_plan_test: %d failures\n", fails);
         return 1;

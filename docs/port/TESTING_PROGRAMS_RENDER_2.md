@@ -542,7 +542,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame drawn natively after the check passed), `=1` with `ICO_VK_FAKE_NO_DUAL=1` (the check
   passes without dual-source blending, at least its cases) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
-  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off"), `=1`
+  with `ICO_VK_FAKE_NO_DUAL=1` again (`onepass`: the one-pass blend's check puts the plain class in
+  use, then the native check's one-pass arm passes with at least one pair: "one-pass blend: native
+  draws: on (start-up check: N pairs of native draws in one pass, the same bytes as their two
+  passes, ...)") and with `ICO_RD_ONEPASS_SABOTAGE=native` (`opsabotage`: the arm differs, "one-pass
+  blend: native draws: off for the run (start-up check: ... pixels differ", the native draw itself
+  on) and
   `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a
   window: the check passes, its skinned case not held as the skin check's draw), `=held` with
   `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
@@ -957,8 +963,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   a camera rule draw only when proven in front of the eye, never particles or a cut), the run's choice under `ICO_RD_ONEPASS=full` and
   `=plain` and under the check's arms (the alpha pass dropped, the passes after it moved down; REF
   and B take nothing; the unfuse under each arm; without a device the check's pipelines not made,
-  counted for its retry), the fast pixel build taking a one-pass key and the dynamic blend state
-  folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
+  counted for its retry), the native draws' pairs (`rd__op_take_native` under `=plain`: taken on
+  their native keys where every corner is at its GS position, the plan, keys and pipelines
+  rewritten together, one the GPU clips, the cut class and As 129 kept, counted as native draws';
+  not forced: held until the native draw's check, a failed arm off for the run with the reference
+  path's state kept; the bench's candidate takes nothing), the fast pixel build taking a one-pass
+  key and the dynamic blend state folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
   leaves `=full` on with its words unchanged, a background fault kept off for the run), the 10 s clause's and the stats line's words.
 - `rd_onepass_ab.cmake` (`rd_onepass_ab`; `rd_onepass.cmake`): every fixture of
   `port/render/test/fixtures/lists/onepass.txt` (the Mali-G52's two frames with every VU texture
@@ -969,6 +979,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run without it; a third run with the in-play judge at its off arm on every replay
   (`ICO_RD_AB=off`): on, no pair in one pass, nothing unfused, every pair the second run took kept
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
+  The same script with `-DMODE=native` (`rd_onepass_native_ab`): the native draw on
+  (`ICO_RD_NATIVE_DRAW=1` under the Arm fakes) at the Mali's static keys alone, `=plain` in place of
+  `=full`, lists 7 to 12 left out in every run (`--nop`: list 7's `cleanUpFB` rewrites SCENE's alpha
+  over the whole frame before any target is read, and a pair in one pass differs from its two
+  passes in the stored alpha alone, so with it a wrong one pass compares equal): every target byte
+  for byte, and over the list at least one native draw's pair in one
+  pass (the stats line's "N of the pairs native draws'"); with `-DMODE=native_mutation`
+  (`rd_onepass_native_mutation_ab`) the same under `ICO_RD_ONEPASS_SABOTAGE=native`: at least one
+  target must differ (the test catches a wrong one pass on the native draws).
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
@@ -1135,6 +1154,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   FAILS): every variant ran (the path ran: each fixture's declared `bench_variants`), a baseline's presented picture after the bench byte for byte the one
   before it (unless two baselines before it already differ: a feedback effect, said so), and each
   variant line the list names. No device: SKIP.
+- `rd_bench_lamp_undo_ab.cmake` (`rd_bench_lamp_undo_ab`; `rd_bench.cmake`): `rd_replay_tool
+  --bench 1 --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/bench_lamp_undo.txt` (the Pixel's opening lamps frame; a listed
+  fixture that is absent FAILS) at the phone's setting with the lamps' 4-sample pass on
+  (`ICO_RD_LAMPS=pad+owed+wholepad+lowresms`) and the tests' held bytes (`ICO_RD_BENCH_HELD_MB=8`):
+  the lamp frames' five undoings offered (the pipelines made again without and with the driver's
+  cache, the lamps' 4-sample ones at first use, the old arena's places, the held bytes once more;
+  `rd_bench_pipes.h`), each the baseline's picture in the picture check, each one's line saying it
+  did what it says (pipelines made, none failed, the cache's use as asked, binds turned; the lamps'
+  keys counted; every mesh placed and put back; the bytes written), the frame reproducing its own
+  picture, and the picture after the bench byte for byte the one before it. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of

@@ -28,6 +28,10 @@ ico_add_shader(blit_scene_ps blit.hlsl blit_scene_ps fragment)
 ico_add_shader(box_reduce_ps blit.hlsl box_reduce_ps fragment)
 # supersampling: DISPLAY box-averaged to the present box (rd_present.c)
 ico_add_shader(aa_reduce_ps blit.hlsl aa_reduce_ps fragment)
+# a release candidate's flicker watch: DISPLAY through a fixed grid of taps,
+# one texel a tile (port/render/rd_live_flick.c; made by the rc program and the
+# replay tool's watch alone)
+ico_add_shader(flick_tiles_ps blit.hlsl flick_tiles_ps fragment)
 # MSAA: the multisampled scene depth resolved (smallest sample), the
 # single-sampled one spread over the samples, and the colour and depth
 # resolved together under the covered-majority rule (rd_replay.c, the MSAA

@@ -21,6 +21,8 @@
 #include "rd_mesh.h"
 #include "rd_native.h"       /* the native draw's switch */
 #include "rd_native_share.h" /* its skinned and later-marked shared vertices */
+#include "rd_onepass.h"      /* the one-pass blend's candidate */
+#include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
@@ -333,6 +335,14 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_ONEPASS]) {
+        rd__op_bench_off(0);
+    }
+    for (int sw = RD_BENCH_S_PIPES_FRESH; sw <= RD_BENCH_S_HELD_TWICE; sw++) {
+        if (s_sw.set[sw]) {
+            rd__bench_undo_unset(sw); /* the lamp frames' undoings (rd_bench_undo.c) */
+        }
+    }
 #if ICO_DIAG179
     if (s_sw.set[RD_BENCH_S_CUT_CARRY]) {
         rd__pass_cut_force(RD_CUT_CARRY, -1);
@@ -440,6 +450,16 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_ONEPASS:
+        rd__op_bench_off(1); /* every pair in two passes */
+        break;
+    case RD_BENCH_S_PIPES_FRESH:
+    case RD_BENCH_S_PIPES_CACHED:
+    case RD_BENCH_S_PIPES_LAMPS4:
+    case RD_BENCH_S_ARENA_OLD:
+    case RD_BENCH_S_HELD_TWICE:
+        rd__bench_undo_set(sw);
         break;
 #if ICO_DIAG179
     case RD_BENCH_S_CUT_CARRY:
@@ -689,6 +709,8 @@ static void destroyMade(RdBenchFrame *b)
 void rd_bench_frame_free(RdBenchFrame *b)
 {
     rd_bench_settle();
+    rd__bench_undo_forget(); /* the undoings' pipelines, places and bytes (the frame's run put
+                                each back) */
     releaseCopies(b);
     if (b->owned) {
         if (g_rd.hasDevice && !rhi_device_lost()) {
@@ -956,6 +978,40 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (rd_native_draw_on() && !rd__native_held() && rd__native_share_on()) {
         cand(out, max, &n, "the native draw's skinned and later-marked shared vertices off",
              RD_BENCH_S_NATIVE_SHARE, 1);
+    }
+    /* the one-pass blend off where it draws pairs in one pass (exact: the
+       same bytes in two passes, rd_onepass.h), so its saving is priced on
+       the frame */
+    if (rd__op_triable()) {
+        cand(out, max, &n, "the one-pass blend off (every pair in two passes)", RD_BENCH_S_ONEPASS,
+             1);
+    }
+    /* the lamp scene's rise between two release candidates (rc21 to rc22 on
+       the PowerVR phone), each suspect undone on a lamps frame, exact
+       (rd_bench_pipes.h, rd_bench_undo.c): the pipelines the frame binds
+       made again without and with the driver's cache, the lamps' 4-sample
+       pipelines made at first use as before they were in the start-up set,
+       the meshes where the arena placed them before its retired spans, the
+       live check's held bytes held once more */
+    if (HAS(RD_BENCH_C_LAMPS) && rhi_backend() == RHI_BACKEND_VULKAN) {
+        cand(out, max, &n, "the frame's pipelines made again without the driver's cache",
+             RD_BENCH_S_PIPES_FRESH, 1);
+        cand(out, max, &n, "the frame's pipelines made again through the driver's cache",
+             RD_BENCH_S_PIPES_CACHED, 1);
+        if (rd__lamps_lowres_ms()) {
+            cand(out, max, &n,
+                 "the lamps' 4-sample pipelines made at first use (not at start-up, "
+                 "without the driver's cache)",
+                 RD_BENCH_S_PIPES_LAMPS4, 1);
+        }
+    }
+    if (HAS(RD_BENCH_C_LAMPS)) {
+        cand(out, max, &n, "the frame's meshes where the old arena placed them (written in place)",
+             RD_BENCH_S_ARENA_OLD, 1);
+        if (rd__bench_held_bytes_now() > 0) {
+            cand(out, max, &n, "the live check's held bytes held once more", RD_BENCH_S_HELD_TWICE,
+                 1);
+        }
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
@@ -1334,6 +1390,7 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
         }
     }
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
+    rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
     return n;
 }

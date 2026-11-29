@@ -13,6 +13,9 @@
 static RdArenaCounts s_c;
 static int s_inPlace = -1; /* ICO_RD_ARENA_IN_PLACE, read once */
 static bool s_late;
+/* the rc bench's (rd__arena_bench_in_place, rd__arena_bench_once): its old
+   write, its next upload's re-placement and the upload that writes it */
+static bool s_benchForce, s_benchOnce, s_benchUpload;
 
 static struct {
     bool on;
@@ -35,7 +38,19 @@ bool rd__arena_in_place(void)
                     "way)");
         }
     }
-    return s_inPlace != 0;
+    s_benchUpload = s_benchOnce;
+    s_benchOnce = false;
+    return s_inPlace != 0 || s_benchForce || s_benchUpload;
+}
+
+void rd__arena_bench_in_place(int on)
+{
+    s_benchForce = on > 0;
+}
+
+void rd__arena_bench_once(void)
+{
+    s_benchOnce = true;
 }
 
 static void traceAdd(uint8_t chunk, uint8_t write, uint64_t off, uint64_t size)
@@ -73,6 +88,10 @@ static RdArenaRewrites *keptNow(void)
 
 void rd__arena_rewrite(const RdMeshRec *m, bool inPlace, bool lists, uint64_t bytes)
 {
+    if (s_benchUpload) {
+        s_c.benchPlaced++; /* the bench's re-placement, the GPU idle: no rewrite of play's */
+        return;
+    }
     s_c.rewrites++;
     s_c.bytes += bytes;
     bool over = false;

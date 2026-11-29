@@ -150,6 +150,7 @@ static const char *const kReason[RD_OP_REASONS] = {
     [RD_OP_CLASS] = "class not in use",
     [RD_OP_UNMADE] = "not made yet",
     [RD_OP_TRIAL] = "timed without it",
+    [RD_OP_NATIVE] = "a native draw not checked",
 };
 
 const char *rd_op_reason_name(int why)
