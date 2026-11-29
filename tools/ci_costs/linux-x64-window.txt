@@ -338,7 +338,7 @@ rd_aura_paste 0.01
 rd_aura_paste_ab 840.11  # estimate: 600.08 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 613.83  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.96
-rd_bench_pic_ab 294.64  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.96
+rd_bench_pic_ab 338.84  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.96; x 1.15 for the draw joins' exact candidate (one more of about seven, DRAWJOIN, not run here)
 rd_bisect_plan 0.01
 rd_blend_selftest 1.18
 rd_blend_selftest_adreno 0.58
@@ -469,6 +469,8 @@ rd_draw_pattern_adreno 70.76  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 71.15  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_mali 25.87  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_powervr 92.12  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
+rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin_ab 152.00  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
 rd_dst_usage 1.83
 rd_dst_usage_gl 0.76
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only

@@ -48,7 +48,8 @@
 #include "rd_shot_late.h"
 #include "rd_live_pic.h"
 #include "rd_stencil_selftest.h"
-#include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
+#include "rd_occ_pay.h"  /* the occlusion test kept where it pays (issue 230) */
+#include "rd_drawjoin.h" /* the draw joins' sums and clause */
 #include "rd_vis.h"
 #include "rd_vu_skin_check.h"
 #include "rd_vu_record.h" /* rd__vu_record_compute: the pre-pass by compute */
@@ -327,6 +328,7 @@ bool rd_perf_pop(RdPerfRecord *out)
     s_fusePairs += s_queue[s_head].vuFusePairs;
     rd_perf_cull_add(&s_cull, &s_queue[s_head]);
     rd__occ_pay_add(&s_queue[s_head]); /* the occlusion test's window (rd_occ_pay.h) */
+    rd__dj_add(&s_queue[s_head]);      /* the draw joins' sums (rd_drawjoin.h) */
     for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
         s_besideNoFacing[k] += s_queue[s_head].vuBesideNoFacing[k];
     }
@@ -581,7 +583,7 @@ static void holdText(char *out, size_t n, size_t *at)
 
 const char *rd_perf_backend_text(void)
 {
-    static char s_text[3072];
+    static char s_text[4096];
     size_t at = 0;
     s_text[0] = '\0';
     if (s_backendBytes && s_backendReplays) {
@@ -634,6 +636,10 @@ const char *rd_perf_backend_text(void)
     /* the block is the occlusion test's window: its decision and state
        ("; occlusion test: on in stage 22 (...)"; rd_occ_pay.h) */
     rd__occ_pay_block(s_text, sizeof(s_text), &at);
+    /* the draw joins (rd_drawjoin.h): the two-pass runs drawn pass by pass,
+       the sets bound together, and what dynamic depth state and bind groups
+       kept across pictures would reach ("; draw joins: ...") */
+    rd__dj_block(s_text, sizeof(s_text), &at, s_backendReplays);
     uint64_t noFacing = 0;
     for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
         noFacing += s_besideNoFacing[k];
@@ -1814,6 +1820,8 @@ void rd__perf_end(void)
         r->blendEqOffSets = D(blendEqOffSets);
         r->dualLeftovers = D(dualLeftovers);
         r->bindGroupBinds = D(bindGroupBinds);
+        r->bindGroupCalls = D(bindGroupCalls);
+        r->bindGroupOffsetBinds = D(bindGroupOffsetBinds);
         r->pipelineBindsSkipped = D(pipelineBindsSkipped);
         r->bindGroupBindsSkipped = D(bindGroupBindsSkipped);
         r->stateSetsSkipped = D(stateSetsSkipped);

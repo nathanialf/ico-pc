@@ -3574,6 +3574,7 @@ include(rd_vis_cost.cmake) # the visibility test's early verdict and its render 
 include(rd_nodiscard.cmake) # the discard-free twins (issue 179)
 include(rd_fastps.cmake) # the fast pixel build (issue 179)
 include(rd_onepass.cmake) # the one-pass blend (issue 179)
+include(rd_drawjoin.cmake) # the two-pass runs drawn pass by pass, the draw joins' counts
 include(rd_vu_audit.cmake) # the VU record path's bounds audit (issue 179, tests)
 include(rd_subpass_probe.cmake) # the subpass read's first-start probe
 include(rd_ratecard.cmake) # the rate card: the device's unit costs at start-up (issue 179)

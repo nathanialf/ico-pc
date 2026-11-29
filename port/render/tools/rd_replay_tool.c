@@ -614,6 +614,7 @@
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
+#include "rd_drawjoin.h"         /* --stats: the draw joins */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
@@ -3787,6 +3788,10 @@ int main(int argc, char **argv)
             char share[384];
             (void)rd__vu_share_stats_text(share, sizeof(share));
             printf("%s: stats: %s\n", dump, share);
+            /* the draw joins (rd_drawjoin.h): this replay's */
+            char joins[512];
+            (void)rd__dj_stats_text(pr, joins, sizeof(joins));
+            printf("%s: stats: %s\n", dump, joins);
             /* the zero-area cull (rd_vu_zero.h): the run's draws and checks
                so far, every check read first */
             char zero[640];

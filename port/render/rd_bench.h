@@ -142,6 +142,10 @@ enum {
                                (every command held: the reference path), on where it is off
                                (rd__native_bench_on); timed, its picture held to the native
                                draw's gate against the baseline's (RdBenchVariant.gated) */
+    RD_BENCH_S_RUN_PASSES, /* the two-pass runs each drawn whole, not pass by pass after the
+                               run before (rd_drawjoin.h rd__dj_bench_force), exact */
+    RD_BENCH_S_SETS_APART, /* the descriptor sets bound one a call, not together
+                               (rhi_bind_cache.h rhi_bind_join_force), exact */
     RD_BENCH_S_FAKE,       /* the tests' fake (ICO_RD_BENCH_FAKE=1): marked exact, the
                                first list with actions knocked out at every second
                                application, so the picture check must catch it */
@@ -214,7 +218,10 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass
-   stamps the other way, the occlusion test the other way (exact, each);
+   stamps the other way, the occlusion test the other way, the two-pass
+   runs each drawn whole (where they are drawn pass by pass, rd_drawjoin.h),
+   the descriptor sets bound one a call (Vulkan, where they are bound
+   together) (exact, each);
    the shadow levels at the PS2's sizes (where the frame has levels), the
    crack fill off (where it has the fog), the present from SCENE (where it
    has the reduction and it is off) (priced, each); and the tests' fake

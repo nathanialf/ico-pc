@@ -89,6 +89,7 @@
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
 #include "rd_native.h" /* rd__native_made_in_play */
+#include "rd_drawjoin.h"
 #include "rd_internal.h"
 #include "rd_vu_zero.h"   /* rd__pipeline_drop_vs */
 #include "rd_fastps.h"    /* the fast pixel build's modules and pipelines */
@@ -1945,6 +1946,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     p = rd__comp_spec_turn(p, k);
+    rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
     if (g_rhiFoldOn && k != NULL) {
         /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
