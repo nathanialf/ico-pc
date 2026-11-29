@@ -33,7 +33,7 @@ static size_t s_cap;
 static struct {
     int verdict, native;
     IcoBenchPicDiff d;
-    char cmd[256];
+    char cmd[336]; /* words[256] + ", drawn natively through " + vs[40] */
 } s_res;
 
 /* the watch's events seen in play and kept (rd_bench_live_flick), -1 off */
