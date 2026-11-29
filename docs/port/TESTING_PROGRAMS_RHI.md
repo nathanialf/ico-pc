@@ -387,7 +387,11 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   variable, PhysicalStorageBuffer, the buffer device address capability, BufferBlock as a member
   decoration, a Fragment entry among two, a uniform block not a storage buffer); a module without
   the magic, a short header, an instruction of length 0 or past the end, NULL: refused with
-  nothing found (`rhi_vk_spirv_scan`).
+  nothing found; `vkr_spirv_opaque` (the stores of an image or sampler): six of the tests' modules
+  with none (`ps_tex` with its three image and sampler types, `ps_rov` with one), a store through a
+  Function variable of an image and one through an access chain into a Private array of samplers
+  each found with its variable, a float store beside an image only read not counted, an id past
+  the header's bound, a truncated module and NULL refused (`rhi_vk_spirv_scan`).
 - `rhi_vk_pass_crumb_test.c`: the render pass breadcrumb the crash report prints
   (`port/rhi/rhi_pass_crumb.c`), pure: none before a pass; a pass stored is inside the driver's
   begin until marked begun, then ended; the `VkRenderPass` path's two phases before the begin

@@ -1763,6 +1763,10 @@ The graphics layer's test programs have a page of their own:
   embedded Direct3D 11 sources) and
   the cluster entries' ring builds (`vu_skin_ring_plain_vs` and its two kin in `expectedPlain`)
   (`shaders_table`).
+- `shaders_opaque_store_test.c`: every embedded entry's SPIR-V scanned by
+  `port/rhi/vk/vk_spirv_scan.c` `vkr_spirv_opaque`: no store of an image, sampler or sampled
+  image and no Function or Private variable of one ([SHADERS.md](SHADERS.md#tests)); the image
+  and sampler types met counted, none in the whole table a failure (`shaders_opaque_store`).
 - `gs_math_test.c`: `gs_math.hlsli` compiled as C against the [GS](ARCHITECTURE.md#terms) formulas,
   and its integer forms against the operators they replace ([SHADERS.md](SHADERS.md#integer-forms))
   (`gs_math`); `hlsl_shim.h` makes it compile.
