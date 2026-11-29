@@ -145,10 +145,7 @@ static void testTurn(void)
             CHECK(0, "no keep made");
             return;
         }
-        double poseC[4];
-        const bool poseOk = rd__turn_pose(mc, poseC);
-        CHECK(poseOk == (k->poseCOk != 0) && (!poseOk || memcmp(poseC, k->poseC, 32) == 0),
-              "pair %d: the kept pose of the tick's bone is not its own", n);
+        CHECK(!k->posePDone && !k->poseCDone, "pair %d: a pose made before it was asked for", n);
         for (int i = 0; i < 7; i++) {
             double a[16], b[16], da = -1.0, db = -1.0, va[3] = {9, 9, 9}, vb[3] = {9, 9, 9};
             int wa = -1, wb = -1;

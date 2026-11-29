@@ -550,7 +550,7 @@ static bool turnPose(const double *m, double q[4])
 /* the bone blendTurn blends from a kept preparation (rd__turn_prep; NULL:
  * none, the rigid model's turns and ICO_RD_PAIR_EVERY), whose poses
  * turnRecallGap and turnKeep take instead of making them again */
-static const RdTurnPrep *s_turnPrep;
+static RdTurnPrep *s_turnPrep;
 
 /* the pose `now` is where the turn r, carried on `ticks` ticks from the
  * pose it ended at, puts it, within RD_INTERP_TURN_KEEP */
@@ -601,6 +601,10 @@ static const TurnRec *turnRecallGap(const TurnMem *e, const double *p)
             return NULL;
         }
         double now[4];
+        if (s_turnPrep && !s_turnPrep->posePDone) {
+            s_turnPrep->posePOk = turnPose(p, s_turnPrep->poseP); /* kept for the pair */
+            s_turnPrep->posePDone = 1;
+        }
         const bool posed =
             s_turnPrep ? (memcpy(now, s_turnPrep->poseP, sizeof(now)), s_turnPrep->posePOk != 0)
                        : turnPose(p, now);
@@ -640,6 +644,10 @@ static void turnKeep(uint32_t bone)
         }
     }
     double q[4];
+    if (s_turnPrep && !s_turnPrep->poseCDone) {
+        s_turnPrep->poseCOk = turnPose(s_turnEnd, s_turnPrep->poseC); /* kept for the pair */
+        s_turnPrep->poseCDone = 1;
+    }
     if (s_turnPrep ? (memcpy(q, s_turnPrep->poseC, sizeof(q)), !s_turnPrep->poseCOk)
                    : !turnPose(s_turnEnd, q)) {
         return;

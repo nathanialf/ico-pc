@@ -699,7 +699,8 @@ const RdCmd *rd__pair_match(const RdFrame *prev, const RdCmd *c, int l, uint32_t
         int32_t node;
         pc = matchOf(prev, c, l, i, &node);
         if (s_rec.recording) {
-            if (growTo((void **)&s_rec.ans, &s_rec.cap, s_rec.n + 1, sizeof(PairAns))) {
+            if (growTo((void **)&s_rec.ans, &s_rec.cap,
+                       s_rec.n < s_rec.cap ? s_rec.n + 1 : s_rec.cap * 2u + 64u, sizeof(PairAns))) {
                 PairAns *r = &s_rec.ans[s_rec.n++];
                 r->list = (uint32_t)l;
                 r->index = i;
@@ -802,9 +803,7 @@ static void turnMake(const double *p, const double *c, const double *pivot, RdTu
     double dp, dc, sign;
     int i, j, l;
 
-    memset(k, 0, sizeof(*k));
-    k->posePOk = rd__turn_pose(p, k->poseP);
-    k->poseCOk = rd__turn_pose(c, k->poseC);
+    memset(k, 0, sizeof(*k)); /* the poses not made yet (rd_interp.c makes them) */
     if (!rdcb_is_affine(p) || !rdcb_is_affine(c)) {
         return;
     }
@@ -965,7 +964,7 @@ int rd__turn_apply(const RdTurnPrep *k, double t, const double *prefer, double k
     return 1;
 }
 
-const RdTurnPrep *rd__turn_prep(const float (*p)[4], const float (*c)[4], const double *pivot)
+RdTurnPrep *rd__turn_prep(const float (*p)[4], const float (*c)[4], const double *pivot)
 {
     if (rd__pair_every()) {
         return NULL;

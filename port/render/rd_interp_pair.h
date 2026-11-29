@@ -17,8 +17,8 @@
  * The skinned bones' turns.  A moving bone blends as a rotation
  * (rd_interp.c rotateBone, rd_camera_blend.h rdcb_blend_affine_turn): two
  * polar decompositions, both quaternions, both stretches, the pivot's two
- * images, the short and long turn vectors, and the pose the rotation memory
- * keeps (turnPose) are functions of the two ticks' recorded bones and the
+ * images, the short and long turn vectors, and the poses the rotation memory
+ * reads (turnPose, made when it first asks) are functions of the two ticks' recorded bones and the
  * mesh's pivot alone.  rd__turn_prep keeps them per bone, a hit only when
  * the bone's 32 floats and its pivot are those it was made from (byte for
  * byte), and rd__turn_apply does the rest at t: the way (short, kept or
@@ -109,9 +109,11 @@ bool rd__interp_world_origin(const float (*m)[4], float out[3]);
 /* --------------------------------------------------- the bones' turns */
 
 typedef struct RdTurnPrep {
-    int ok;      /* both affine, both decompositions converged, no mirror between */
-    int posePOk; /* the poses (turnPose) of prev's and cur's bones */
-    int poseCOk;
+    int ok; /* both affine, both decompositions converged, no mirror between */
+    /* the poses (turnPose) of prev's and cur's bones, made by rd_interp.c
+     * when its rotation memory first asks for one (Done), then kept */
+    int posePDone, posePOk;
+    int poseCDone, poseCOk;
     double qp[4], qc[4];       /* the rotations, sign folded in */
     double sp[3][3], sc[3][3]; /* the stretches */
     double yp[3], yc[3];       /* the pivot's images */
@@ -128,7 +130,7 @@ void rd__turn_present(void);
  * the origin), kept from an earlier picture when the same bytes made it;
  * valid to the next call.  NULL with ICO_RD_PAIR_EVERY (turn at every
  * picture) or out of memory */
-const RdTurnPrep *rd__turn_prep(const float (*p)[4], const float (*c)[4], const double *pivot);
+RdTurnPrep *rd__turn_prep(const float (*p)[4], const float (*c)[4], const double *pivot);
 /* rdcb_blend_affine_turn(p, c, t, pivot, prefer, keepDeg, mostDeg, o,
  * turnDeg, turnVec, way) from k, bit for bit */
 int rd__turn_apply(const RdTurnPrep *k, double t, const double *prefer, double keepDeg,

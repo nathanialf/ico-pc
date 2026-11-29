@@ -2228,8 +2228,9 @@ same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h
   history, a new scene size, the eye through a wall) pairs nothing.
 - **The bones' turns.** A moving bone of a skinned draw blends as a rotation
   (`rdcb_blend_affine_turn`): two polar decompositions, both quaternions, both stretches, the
-  pivot's two images, the short and long turn vectors and the pose the rotation memory keeps are
-  functions of the two ticks' recorded bone and the mesh's pivot. `rd__turn_prep` keeps them per
+  pivot's two images, the short and long turn vectors and the two poses the rotation memory reads
+  (each made the first time the memory asks for it) are functions of the two ticks' recorded bone
+  and the mesh's pivot. `rd__turn_prep` keeps them per
   bone in the picture's draw order, a hit only when the bone's 32 floats and the pivot are the bytes
   they were made from; `rd__turn_apply` does the rest at t (the way the memory chooses, the slerp,
   the stretch's lerp, the pivot's line) in `rdcb_blend_affine_turn`'s own order of operations. The
