@@ -1,0 +1,43 @@
+# rd_native_ab (port/render/test/rd_native_ab.cmake): the native draw against
+# the reference path, every target held to the gate (rd_native.h
+# RD_NATIVE_GATE_*); native_draws the draws drawn from the meshes' own streams
+# (rd_fixture_helpers.cmake).  Issue 179's Mali-G52 frames, then the plain
+# path's drop-sheet frames, whose prelit sheets have every triangle with a
+# corner outside the region (kept on the reference: the gate over the
+# rest); native_tris, native_kept and native_prepass the floors and
+# ceilings of a fixture's coverage (the native run's triangles submitted,
+# the draws kept on the reference path, the pre-pass's vertices left), from
+# the coordinator's run before review M6's first fix (logs native-ab-10:
+# triangles less 5 %, kept draws plus 20, the pre-pass's vertices a quarter
+# more and 1000), so a change that takes much of the path away fails; a word
+# after the name that is an aspect replays the frame at it (a dump drawn at
+# one aspect shows only that one); native_le_ref (the Mali-G52 frames): the
+# native run's GPU draws and SPIR-V words x vertex invocations at most the
+# reference run's; draws<= the native run's GPU draws at most native-ab-10's (every code 36
+# command drawn once then) plus 10 for the commands whose pair does not fuse
+# (the two-draw form's extra draws: expected none on these frames); nodual
+# the pair under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1: no dual-source
+# blending, the reporter's phone), dualtoo under dual-source blending too
+# (the Pixel's); under nodual a blending draw is two GPU draws (its colour
+# pass and its alpha pass), so the nodual lines' draws<= are the coordinator's
+# measured no-dual counts plus 10 (run of b3193e008: 346, 302, 501, 230, 230,
+# 354), draws_dual<= a dualtoo line's dual-source run's (fx-mali-17008: 434
+# plus 10); keys (second review H1, M5): both runs' --keys, the native run
+# asking for no key the start-up set lacks that the reference run has;
+# twice (second review M4): replayed again under ICO_RD_NATIVE_TWICE=1 in both
+# blend modes (the one fused draw refused: the two-draw form drawn)
+# splitexact (second review M2): replayed again under ICO_RD_NATIVE_SPLIT_EXACT=1
+# in both blend modes (a split plan's code 36 drawn a batch at a time)
+fx-mali-frame native_draws>=1 native_tris>=8600 native_kept<=25 native_prepass<=4800 native_le_ref draws<=356 nodual keys twice splitexact
+fx-mali-slow541 native_draws>=1 native_tris>=17500 native_kept<=35 native_prepass<=13400 native_le_ref draws<=312 nodual keys
+fx-mali-17008 native_draws>=1 native_tris>=24100 native_kept<=25 native_prepass<=4800 native_le_ref draws<=511 draws_dual<=444 nodual dualtoo keys
+fx-mali-loss native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
+fx-mali-loss-before native_draws>=1 native_tris>=22700 native_kept<=20 native_prepass<=1000 native_le_ref draws<=240 nodual
+fx-drops-mali native_draws>=1 native_tris>=8600 native_kept<=29 native_prepass<=7400 draws<=364 nodual
+fx-drops-maingate 48:9 native_draws>=1 native_tris>=13200 native_kept<=37 native_prepass<=16200 draws<=286
+fx-cards-189 16:10 native_draws>=1 native_tris>=10200 native_kept<=27 native_prepass<=6200 draws<=237
+# the PowerVR phone's 4:3 frame replayed at 4:3 under the Original preset at
+# 1x (no extended state: every exact corner at its GS position, a saturated
+# Z near the eye included), and its GS 848x448 frame at 2.189
+fx-drops-6818 4:3 native_draws>=1
+fx-drops-4657 2.189 native_draws>=1

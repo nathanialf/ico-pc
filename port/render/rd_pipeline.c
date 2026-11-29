@@ -83,9 +83,12 @@
 #include "rd_made_outside.h"
 #include "rd_hash.h"
 #include "rd_cpu_phase.h"
+#include "rd_cmd_skip.h"    /* rd__alpha_merge_on, a VU plan's input word */
+#include "rhi_fold.h"       /* the tests' command fold */
 #include "attempt_ledger.h" /* ICO_ATT_SET_SIZE */
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
+#include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_internal.h"
 #include "rd_vu_zero.h"   /* rd__pipeline_drop_vs */
 #include "rd_fastps.h"    /* the fast pixel build's modules and pipelines */
@@ -237,6 +240,12 @@ static bool s_alphaMerge = true;
 void rd__set_alpha_merge(bool on)
 {
     s_alphaMerge = on;
+}
+
+/* a VU plan's input word (rd_cmd_skip.h) */
+bool rd__alpha_merge_on(void)
+{
+    return s_alphaMerge;
 }
 
 int rd__plan_screen_draw(const RdStateBlock *s, uint8_t prim, uint8_t space, RhiFormat colorFmt,
@@ -1335,7 +1344,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                                                       : RD_FPS_MODULE_NAME); /* rd_fastps.h */
     } else if ((k->gs.nodual & RD_NODUAL_NODISCARD) && rd_nd_module_name(k->fs)) {
         snprintf(out, size, "%s", rd_nd_module_name(k->fs)); /* rd_nodiscard.h */
-    } else if (k->gs.nodual && k->fs < RD_FS_COUNT && g_rd.fsNoDual[k->fs].id) {
+    } else if (k->gs.nodual && k->fs < RD_FS_SLOTS && g_rd.fsNoDual[k->fs].id) {
+        /* sprite_comp_ps_nodual among them (rd_comp_spec.c: fsNoDual holds the
+           slots past the name table's count) */
         snprintf(out, size, "%s_nodual", f);
     } else {
         snprintf(out, size, "%s", f);
@@ -1935,6 +1946,12 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     p = rd__comp_spec_turn(p, k);
     rhi_cmd_set_pipeline(cl, p);
+    if (g_rhiFoldOn && k != NULL) {
+        /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
+        uint32_t w[(sizeof(*k) + 3u) / 4u] = {0};
+        memcpy(w, k, sizeof(*k));
+        rhi_fold_words(w, (uint32_t)(sizeof(w) / sizeof(w[0])));
+    }
     rd__op_bind(cl, k); /* the blend constant of a one-pass key (rd_onepass.h) */
     if (k == NULL || !p.id || (!g_rd.dynDepth && !g_rd.dynBlend)) {
         return;
@@ -2042,6 +2059,10 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         lazyCount(k, ms);
     } else if (p.id && s_startupSet) {
         firstUseLine(k, ms);
+    }
+    if (p.id && (s_lazy.on || s_startupSet)) {
+        rd__native_made_in_play(k->vs, k->fs, k->gs.msaa, k->gs.blend,
+                                k->gs.zwrite); /* the native path's line (second review H1) */
     }
     activityDone();
     char when[64] = "", why[224] = "";
@@ -3745,6 +3766,19 @@ uint32_t rd_precreate_pipelines(void)
         char sh[160];
         rd__sheet_set_words(sh, sizeof(sh));
         rd__log("pipelines: the start-up set by family: %s; %s", w, sh);
+        /* the native draw's keys among them (rd_mesh.c enumerateVuDraws), the
+           whole set against the cache it must fit (second review M5: a set
+           past it leaves its last families to first use) */
+        uint32_t nat = 0;
+        for (uint32_t i = 0; i < m; i++) {
+            nat += rd__vs_is_native(keys[i].vs) ? 1u : 0u;
+        }
+        if (rd_native_draw_on()) {
+            rd__log("native draw: %u of the start-up set's %u keys are the native draw's (the "
+                    "cache holds %d%s)",
+                    nat, n, (int)RD_PIPELINE_CACHE_MAX,
+                    n > m ? "; the set is past it: its last keys are made on first use" : "");
+        }
     }
     rd__uber_set_line(n); /* GS state as shader data: the set it replaces */
     if (n > m) {

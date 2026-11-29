@@ -35,8 +35,13 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region: which disc's VU programs */
 #include "rd_internal.h"
+#include "rd_arena_guard.h" /* the retired spans' counts and the tests' in-place word */
 #include "rd_hold.h"
+#include "rd_lamps.h"       /* rd__lamps_lowres_ms: the lamps' 4-sample pass */
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
+#include "rd_fastps.h"      /* RD_NODUAL_FAST: the native keys clear it */
+#include "rd_native.h"      /* the native draw's keys in the start-up set */
+#include "rd_nodiscard.h"   /* RD_NODUAL_NODISCARD */
 #include "rd_mesh.h"
 #include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
 #include "rd_vu_rec_early.h"
@@ -145,27 +150,95 @@ static void chunkFree(ArenaChunk *c, uint64_t off, uint64_t size)
     }
 }
 
+/* ------------------------------------------------ the retired spans
+ *
+ * A span a mesh lets go is retired with the newest replay begun
+ * (g_rd.replayCounter: the newest that may have drawn from it) and freed by
+ * rd__mesh_gpu_reclaim once RHI_FRAMES_IN_FLIGHT more replays have begun:
+ * each replay's rd__wait_frame (rd_replay.c) waited for its frame slot, so
+ * when replay R + RHI_FRAMES_IN_FLIGHT records, replay R is finished on the
+ * GPU, and a write recorded then cannot meet any of its reads
+ * (rd_arena_guard.h). */
+typedef struct ArenaRetired {
+    uint64_t off, size;
+    uint32_t replay;
+    uint8_t chunk;
+} ArenaRetired;
+
+static ArenaRetired *s_retired;
+static uint32_t s_retiredN, s_retiredCap;
+static uint64_t s_retiredBytes;
+
+static void spanRetire(uint8_t chunk, uint64_t off, uint64_t size)
+{
+    if (chunk == 0 || chunk > RD_MESH_CHUNKS || size == 0 || !s_arena[chunk - 1].buf.id) {
+        return;
+    }
+    if (s_retiredN == s_retiredCap) {
+        /* those whose readers are past their fence first (a stage's meshes
+           freed at once), then more room */
+        rd__mesh_gpu_reclaim();
+    }
+    if (s_retiredN == s_retiredCap) {
+        const uint32_t cap = s_retiredCap ? s_retiredCap * 2u : 1024u;
+        ArenaRetired *p = realloc(s_retired, (size_t)cap * sizeof(*p));
+        if (!p) {
+            rd__arena_lost(size); /* never freed: arena space lost, never a range reused early */
+            return;
+        }
+        s_retired = p;
+        s_retiredCap = cap;
+    }
+    s_retired[s_retiredN].off = off;
+    s_retired[s_retiredN].size = size;
+    s_retired[s_retiredN].replay = g_rd.replayCounter;
+    s_retired[s_retiredN].chunk = chunk;
+    s_retiredN++;
+    s_retiredBytes += size;
+    rd__arena_retired(s_retiredBytes);
+}
+
+void rd__mesh_gpu_reclaim(void)
+{
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < s_retiredN; i++) {
+        const uint8_t c = s_retired[i].chunk;
+        if (s_retired[i].replay + RHI_FRAMES_IN_FLIGHT <= g_rd.replayCounter) {
+            if (s_arena[c - 1].buf.id) {
+                chunkFree(&s_arena[c - 1], s_retired[i].off, s_retired[i].size);
+            }
+            s_retiredBytes -= s_retired[i].size;
+        } else {
+            s_retired[k++] = s_retired[i];
+        }
+    }
+    s_retiredN = k;
+    rd__arena_retired(s_retiredBytes);
+}
+
+/* the stream's span and the lists' span retired (one span where they still
+   lie as made, the lists right after the stream) */
 static void meshGpuRelease(RdMeshRec *m)
 {
     if (m->gpuChunk && m->gpuChunk <= RD_MESH_CHUNKS && s_arena[m->gpuChunk - 1].buf.id) {
-        chunkFree(&s_arena[m->gpuChunk - 1], m->gpuOff, m->gpuSize);
+        if (m->gpuIndexOff == m->gpuOff + m->gpuStreamSpan) {
+            spanRetire(m->gpuChunk, m->gpuOff, m->gpuStreamSpan + m->gpuIndexSpan);
+        } else {
+            spanRetire(m->gpuChunk, m->gpuOff, m->gpuStreamSpan);
+            spanRetire(m->gpuChunk, m->gpuIndexOff, m->gpuIndexSpan);
+        }
     }
     m->gpuChunk = 0;
-    m->gpuOff = m->gpuIndexOff = m->gpuSize = 0;
+    m->gpuOff = m->gpuIndexOff = m->gpuStreamSpan = m->gpuIndexSpan = m->gpuIndexBytes = 0;
+    m->gpuIndexDirty = 0;
 }
 
-bool rd__mesh_gpu_reserve(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align)
+/* a fresh block of sNeed + iNeed bytes at align in any chunk (existing
+   chunks first, then a new one): its chunk (1 based) and offset; false
+   when the arena has no room */
+static bool takeBlock(uint64_t sNeed, uint64_t iNeed, uint64_t align, uint8_t *chunk, uint64_t *at)
 {
-    if (!g_rd.hasDevice) {
-        return false;
-    }
-    const uint64_t indexAt = (streamBytes + 15) / 16 * 16;
-    const uint64_t need = indexAt + (indexBytes ? indexBytes : 4);
-    if (m->gpuChunk && m->gpuSize >= need) {
-        m->gpuIndexOff = m->gpuOff + indexAt;
-        return true;
-    }
-    meshGpuRelease(m);
+    const uint64_t need = sNeed + iNeed;
     for (int pass = 0; pass < 2; pass++) {
         for (uint32_t i = 0; i < RD_MESH_CHUNKS; i++) {
             ArenaChunk *c = &s_arena[i];
@@ -188,19 +261,84 @@ bool rd__mesh_gpu_reserve(RdMeshRec *m, uint64_t streamBytes, uint64_t indexByte
             }
             uint64_t off;
             if (chunkAlloc(c, need, align, &off)) {
-                m->gpuChunk = (uint8_t)(i + 1);
-                m->gpuOff = off;
-                m->gpuSize = need;
-                m->gpuIndexOff = off + indexAt;
+                *chunk = (uint8_t)(i + 1);
+                *at = off;
                 return true;
             }
         }
     }
+    return false;
+}
+
+static void arenaFull(void)
+{
     rd__log_once(RD_ONCE_MESH_ARENA,
                  "mesh arena full (%u chunks): meshes past it are drawn from "
                  "the upload ring",
                  RD_MESH_CHUNKS);
-    return false;
+}
+
+bool rd__mesh_gpu_reserve(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align)
+{
+    if (!g_rd.hasDevice) {
+        return false;
+    }
+    const uint64_t indexAt = (streamBytes + 15) / 16 * 16;
+    const uint64_t iNeed = indexBytes ? indexBytes : 4;
+    if (m->gpuChunk && m->gpuStreamSpan >= streamBytes && m->gpuIndexSpan >= iNeed) {
+        return true; /* the spans it has (the tests' in-place write) */
+    }
+    meshGpuRelease(m);
+    uint8_t chunk = 0;
+    uint64_t off = 0;
+    if (!takeBlock(indexAt, iNeed, align, &chunk, &off)) {
+        arenaFull();
+        return false;
+    }
+    m->gpuChunk = chunk;
+    m->gpuOff = off;
+    m->gpuStreamSpan = indexAt;
+    m->gpuIndexOff = off + indexAt;
+    m->gpuIndexSpan = iNeed;
+    return true;
+}
+
+bool rd__mesh_gpu_restream(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align,
+                           bool indexChanged, bool *indexMoved)
+{
+    *indexMoved = false;
+    if (!g_rd.hasDevice || m->gpuChunk == 0 || m->gpuChunk > RD_MESH_CHUNKS ||
+        !s_arena[m->gpuChunk - 1].buf.id) {
+        return false;
+    }
+    const uint64_t sNeed = streamBytes ? (streamBytes + 15) / 16 * 16 : 16;
+    const uint64_t iNeed = indexBytes ? indexBytes : 4;
+    const uint8_t chunk0 = m->gpuChunk;
+    const uint64_t off0 = m->gpuOff, span0 = m->gpuStreamSpan;
+    uint64_t off = 0;
+    if (!indexChanged && m->gpuIndexSpan >= iNeed &&
+        chunkAlloc(&s_arena[chunk0 - 1], sNeed, align, &off)) {
+        /* the stream alone: the lists stay (the same buffer: the keep
+           stage reads them through the stream's group, rd_replay_vu.c
+           cmpSource) */
+        spanRetire(chunk0, off0, span0); /* (of a block as made: its head, the lists kept) */
+        m->gpuOff = off;
+        m->gpuStreamSpan = sNeed;
+        return true;
+    }
+    uint8_t chunk = 0;
+    if (!takeBlock(sNeed, iNeed, align, &chunk, &off)) {
+        arenaFull();
+        return false;
+    }
+    meshGpuRelease(m); /* both old spans retired */
+    m->gpuChunk = chunk;
+    m->gpuOff = off;
+    m->gpuStreamSpan = sNeed;
+    m->gpuIndexOff = off + sNeed;
+    m->gpuIndexSpan = iNeed;
+    *indexMoved = true;
+    return true;
 }
 
 RhiBuffer rd__mesh_gpu_buffer(uint32_t chunk)
@@ -261,11 +399,17 @@ void rd__mesh_gpu_shutdown(void)
         free(s_arena[i].free);
     }
     memset(s_arena, 0, sizeof(s_arena));
+    free(s_retired); /* the buffers are gone: nothing left to free */
+    s_retired = NULL;
+    s_retiredN = s_retiredCap = 0;
+    s_retiredBytes = 0;
     if (g_rd.meshes) {
         for (uint32_t i = 0; i < RD_MAX_MESHES; i++) {
             RdMeshRec *m = &g_rd.meshes[i];
             m->gpuChunk = 0;
-            m->gpuOff = m->gpuIndexOff = m->gpuSize = 0;
+            m->gpuOff = m->gpuIndexOff = m->gpuStreamSpan = m->gpuIndexSpan = 0;
+            m->gpuIndexBytes = 0;
+            m->gpuIndexDirty = 0;
         }
     }
 }
@@ -3166,6 +3310,7 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             progList[nv++] = prog;
         }
     }
+    const uint32_t vuFirst = n; /* the VU keys from here (the native draw's derive) */
     /* Z ALWAYS (the last test) for the record path's two shaders only */
     const size_t nt = sizeof(kTests) / sizeof(kTests[0]) - (g_rd.vuPrepass ? 0u : 1u);
     for (uint32_t v = 0; v < nv; v++) {
@@ -3182,6 +3327,93 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         for (size_t b = 0; b < sizeof(kRgbOnlyBlends) / sizeof(kRgbOnlyBlends[0]); b++) {
             n = addVuPlan(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, kRgbOnlyBlends[b], progList[v],
                           vsList[v]);
+        }
+    }
+    /* the native draw's keys (rd_native.h; review M2): derived from the
+       reference's VU keys this set holds (the same states, the vertex
+       shader swapped, the pixel shader its no-planes build, the bits the
+       native draw takes off cleared), not from the state matrix; the
+       skinned, grid and marks forms without the Z ALWAYS and DATE keys
+       (the record path's and the shadows' states) */
+    if (rd_native_draw_on()) {
+        const uint32_t end = n < max ? n : max;
+        uint32_t ref = 0, perVs[RD_VS_COUNT];
+        memset(perVs, 0, sizeof(perVs));
+        const uint32_t n0 = n;
+        for (uint32_t i = vuFirst; i < end; i++) {
+            const RdPipeKeyInt r = out[i];
+            const uint8_t fs = rd__native_fs(r.fs);
+            if ((r.vs != RD_VS_VU_MAIN &&
+                 !(r.vs >= RD_VS_VU_PRELIT && r.vs <= RD_VS_VU_GRID_SPEC)) ||
+                fs == RD_NATIVE_FS_NONE || r.dst == RHI_DST_READ_STORAGE) {
+                continue;
+            }
+            ref++;
+            for (uint8_t vs = RD_VS_VU_NATIVE; vs < RD_VS_COUNT; vs++) {
+                if (!rd__vs_is_native(vs) || !g_rd.vs[vs].id) {
+                    continue;
+                }
+                const bool narrow = vs != RD_VS_VU_NATIVE && vs != RD_VS_VU_NATIVE_LIT;
+                if (narrow && (r.gs.ztst == RD_ZTST_ALWAYS || r.gs.date != RD_DATE_OFF)) {
+                    continue;
+                }
+                RdPipeKeyInt k = r;
+                k.vs = vs;
+                k.fs = fs;
+                k.gs.program = RD_PROG_PRELIT;
+                k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+                const uint32_t before = n;
+                n = rd__add_pipe_key(out, max, n, &k);
+                perVs[vs] += n != before ? 1u : 0u;
+            }
+        }
+        static bool said; /* once a run */
+        if (!said) {
+            said = true;
+            rd__log("native draw: %u keys in the start-up set from its %u reference VU keys "
+                    "(vu_native_prelit_vs %u, its marks form %u, vu_native_lit_vs %u, its marks "
+                    "form %u, vu_native_skin_vs %u, vu_native_grid_vs %u), the set %u keys of "
+                    "%u at most",
+                    n - n0, ref, perVs[RD_VS_VU_NATIVE], perVs[RD_VS_VU_NATIVE_MARKS],
+                    perVs[RD_VS_VU_NATIVE_LIT], perVs[RD_VS_VU_NATIVE_LIT_MARKS],
+                    perVs[RD_VS_VU_NATIVE_SKIN], perVs[RD_VS_VU_NATIVE_GRID], n, max);
+        }
+    }
+    /* the lamps' meshes in their 4-sample pass (rd_lamps.h LOWRESMS, list 7
+       on WORK2; a key there is the same key at 4 samples, rd_pipeline.c
+       drawKeyTurned): opaque under Z GEQUAL, Z write off and on, through the
+       vertex shader the mesh draws take and vu_ps (WORK2 is at the GS
+       size: the planes kept), and with the native draw on its two prelit
+       forms with vu_np_ps.  The PowerVR phone made these six in play
+       (rc21's log, list 7: vu_merge_main_vs + vu_ps and the native prelit
+       and marks merge builds + vu_np_ps, blend 12, zwrite 0 and 1) */
+    if (rd__lamps_lowres_ms()) {
+        for (int zw = 0; zw < 2; zw++) {
+            RdStateBlock s;
+            rd__reset_state_block(&s);
+            s.ds.test = rd_test_from_gs(RD_TEST_Z_GEQUAL);
+            s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
+            RdDrawPass dp[2];
+            const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD,
+                                                RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, dp);
+            for (int i = 0; i < np; i++) {
+                RdPipeKeyInt k = dp[i].key;
+                k.gs.program = RD_PROG_PRELIT;
+                k.vs = g_rd.vuPrepass ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
+                k.fs = RD_FS_VU;
+                k.gs.msaa = 4;
+                n = rd__add_pipe_key(out, max, n, &k);
+                if (rd_native_draw_on()) {
+                    k.fs = RD_FS_VU_NP;
+                    k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+                    for (uint8_t vs = RD_VS_VU_NATIVE; vs <= RD_VS_VU_NATIVE_MARKS; vs++) {
+                        if (g_rd.vs[vs].id) {
+                            k.vs = vs;
+                            n = rd__add_pipe_key(out, max, n, &k);
+                        }
+                    }
+                }
+            }
         }
     }
     return n;

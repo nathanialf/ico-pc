@@ -29,6 +29,16 @@
  *     stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge
  *     takes)
  *
+ * - the VU draws' plans (rd_cmd_skip.h): those asked a picture and those
+ *   taken from the memo, kept under every input word the same; and the
+ *   code 36 cut rule's bound looked up a picture (rd_native.h
+ *   rd__native_lerp_worst) with the loop steps its loop form took for
+ *   those look-ups, now left out:
+ *
+ *     ; the VU plans 1240 a picture, 1105 of them kept from an equal key;
+ *     the cut rule's bound 60 looked up a picture (1.20 M loop steps left
+ *     out)
+ *
  * - the pipeline look-ups a picture and those the calling thread's last
  *   hit answered: its cache entry, which never moves, compared with the key
  *   before any hash (rd_pipeline.c rd__get_pipeline; the same entry the
@@ -72,6 +82,9 @@ typedef struct RdWalkCost {
      * replays counted, their sources, VuBoneCBs built and merge takes, and
      * the bytes those wrote outside the ring against the stack form's */
     uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
+    /* the VU draws' plans (rd_cmd_skip.h): the replays counted, the plans
+     * asked and kept; the cut rule's look-ups and the loop form's steps */
+    uint64_t planPictures, planAsked, planKept, cutAsks, cutSteps;
     /* the pipeline look-ups (rd_pipeline.c rd__get_pipeline, every thread's,
      * folded a picture by rd_cpu_picture): the pictures, the look-ups, and
      * those the thread's last hit's entry answered without the hash */
@@ -83,6 +96,13 @@ void rd_walk_cost_prepass(const double ms[RD_WALK_PRE_PARTS], uint32_t looked, u
 /* one replay's VU blocks (render thread) */
 void rd_walk_cost_vu(uint32_t sources, uint32_t boneBlocks, uint32_t takes, uint64_t bytes,
                      uint64_t bytesStack);
+/* one replay's VU plans and cut rule look-ups (render thread; pictures 0:
+   look-ups outside a replay's plans) */
+void rd_walk_cost_plans(uint32_t pictures, uint64_t asked, uint64_t kept, uint64_t cutAsks,
+                        uint64_t cutSteps);
+/* the VU blocks' replays and bytes outside the ring since the start (never
+   zeroed: rd_replay_tool --stats; any thread) */
+void rd_walk_cost_vu_totals(uint64_t *pictures, uint64_t *bytes, uint64_t *bytesStack);
 /* one picture's pipeline look-ups and those answered by the last hit */
 void rd_walk_cost_pipes(uint32_t lookups, uint32_t last);
 /* the sums since the last take, then zeroed (any thread) */

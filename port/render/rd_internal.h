@@ -370,6 +370,10 @@ typedef struct RdFrame {
     /* not dumped: the game paused when the frame closed (rd_end_frame,
      * rd_set_paused_source; the paused scene's hold, rd_hold.h) */
     uint32_t paused;
+    /* not dumped: a number no other close in the process had (rd_end_frame;
+     * 0: never closed there, a dump's or a test's own), by which the
+     * interpolation keeps a tick pair's pairing (rd_interp_pair.h) */
+    uint32_t serial;
 } RdFrame;
 
 void rd__frame_reset(RdFrame *f);
@@ -886,6 +890,10 @@ typedef struct RdMeshRec {
      * a replay that draws it as a candidate, once */
     uint32_t *indexShared, *shareUnique;
     uint8_t shareTried;
+    /* the native draw (rd_native.h) refused a draw of a command of this mesh
+     * that it had left out of the vertex pre-pass (a late refusal): its
+     * commands stay in the pre-pass from the next replay on */
+    uint8_t nativeLate;
     /* The triangles' marks, a byte a kick (shader_consts.h ICO_VU_MARK_*;
      * markCount bytes, NULL when no triangle has one): ICO_VU_MARK_LATER
      * on each triangle that overlaps an earlier triangle of the mesh in
@@ -912,12 +920,22 @@ typedef struct RdMeshRec {
     uint32_t replaySeen; /* g_rd.replayCounter of the replay that uploaded it */
     uint64_t ringStream, ringIndex;
     /* the device copy (rd_mesh.c's arena, rd_upload.c
-     * rd__upload_meshes): stream at gpuOff, indices at gpuIndexOff of chunk
-     * gpuChunk - 1 (0: none), gpuSize bytes reserved; uploaded again when
-     * gpuDirty (rd_update_vu_mesh).  transient: rewritten every present (the
-     * interpolation's scratch meshes), drawn from the ring instead */
-    uint64_t gpuOff, gpuIndexOff, gpuSize;
-    uint8_t gpuChunk, gpuDirty, transient;
+     * rd__upload_meshes): the stream and its marks in the span gpuOff ..
+     * + gpuStreamSpan, the lists (gpuIndexBytes written) in gpuIndexOff ..
+     * + gpuIndexSpan, both of chunk gpuChunk - 1 (0: none), made as one
+     * block and retired apart; uploaded again when gpuDirty
+     * (rd_update_vu_mesh), into a fresh stream span (rd_arena_guard.h: the
+     * lists again only when gpuIndexDirty or their size changed).
+     * transient: rewritten every present (the interpolation's scratch
+     * meshes), drawn from the ring instead */
+    uint64_t gpuOff, gpuIndexOff, gpuStreamSpan, gpuIndexSpan, gpuIndexBytes;
+    uint8_t gpuChunk, gpuDirty, transient, gpuIndexDirty;
+    /* rd_arena_guard.h: the replay (g_rd.replayCounter) that last drew
+       from the device copy and the one whose upload last wrote it again;
+       the spans before that rewrite (the tests' late read) */
+    uint32_t gpuReadReplay, gpuRewriteReplay;
+    uint64_t gpuPrevOff, gpuPrevIndexOff, gpuPrevStreamBytes;
+    uint8_t gpuPrevChunk;
     char name[24];
     /* The stream's versions for the presenter (rd_update_vu_mesh).
      * verFrame is the frame that was recording when the stream was last
@@ -1007,13 +1025,25 @@ RdMeshRec *rd__mesh_rec(uint32_t id);
 /* The device arena of the meshes' copies (rd_mesh.c): device
  * buffers of RD_MESH_CHUNK bytes (a larger mesh gets one of its own), first
  * fit with coalescing.  rd__mesh_gpu_reserve gives m a range for its stream
- * and indices (false: the arena is full, the mesh is drawn from the ring);
- * meshFree returns it.  A range freed while the GPU may still read it is
- * safe to reuse: every later write to it is a buffer copy recorded after,
- * which waits for earlier reads (rhi.h rhi_cmd_copy_buffer). */
+ * and indices (false: the arena is full, the mesh is drawn from the ring).
+ * A span a mesh lets go (meshFree, a regrown block, a rewrite's old stream:
+ * rd__mesh_gpu_restream) is retired, not freed: free again only at the
+ * reclaim of a replay RHI_FRAMES_IN_FLIGHT replays later
+ * (rd__mesh_gpu_reclaim, at rd__upload_meshes: that replay's rd__wait_frame
+ * waited for the frame slot of every replay that could read it), so no
+ * write ever lands in a range an unfinished picture may read, whatever
+ * order the driver runs a barrier's two sides in (rd_arena_guard.h). */
 #define RD_MESH_CHUNK (32u << 20)
 #define RD_MESH_CHUNKS 32
 bool rd__mesh_gpu_reserve(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align);
+/* a rewrite: m's stream (and marks, streamBytes) into a fresh span of its
+   chunk, the old one retired; with indexChanged, or no room in its chunk,
+   a fresh block for both (*indexMoved true: write the lists too).  False:
+   no room anywhere, nothing changed (drawn from the ring this replay) */
+bool rd__mesh_gpu_restream(RdMeshRec *m, uint64_t streamBytes, uint64_t indexBytes, uint64_t align,
+                           bool indexChanged, bool *indexMoved);
+/* the retired spans whose readers are past their frame slot's fence freed */
+void rd__mesh_gpu_reclaim(void);
 RhiBuffer rd__mesh_gpu_buffer(uint32_t chunk);
 /* Its size in bytes (the VU stream binds it whole). */
 uint64_t rd__mesh_gpu_buffer_size(uint32_t chunk);
@@ -1265,6 +1295,18 @@ typedef struct RdProfile {
      * (Adreno, Mali, PowerVR, Apple, another tiler), off on the
      * immediate-mode ones; [dev] aura_box over it, read there */
     bool auraBox;
+    /* the aura's paste split without the local read (rd_aura_paste.c,
+     * rd_fx_plan.c fxAuraSplitSnap): the band's rows copied into SCENE's
+     * snapshot, the band drawn through it, the proven rows as the alpha
+     * alone, one pass; on on the tile-based classes (the same bytes; no
+     * key: ICO_RD_AURA_PASTE=0 turns the whole split off, the tests') */
+    bool auraBand;
+    /* the shadow composites and levels by their own entry through the
+     * two-pass blend (rd_comp_spec.c: sprite_comp_ps_nodual against
+     * sprite_ps_nodual, behind its start-up self-test) on a device without
+     * dual-source blending; set by the device table's class row alone (no
+     * key: ICO_RD_COMP_SPEC is the tests' switch) */
+    bool compTwoPass;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,
      * loads and stores only the tiles they touch; on by default on the
@@ -1444,6 +1486,30 @@ typedef enum RdVsId {
      * (rd_vu_zero.h): never made at the start (rd__gpu_init, the record's
      * and the batches' sets leave it out), only once the cull is tried */
     RD_VS_VU_TRI_RULE_ZERO,
+    /* plain_corner_vs: the plain path's draw of a prelit command from the
+     * CPU's corners (rd_plain_draw.h): made only under the tests'
+     * ICO_RD_PLAIN_DRAW=1 */
+    RD_VS_VU_PLAIN,
+    /* vu_native_prelit_vs: the native draw of a prelit mesh command from
+     * its own stream, the GPU's interpolation (rd_native.h): made only under
+     * the tests' ICO_RD_NATIVE_DRAW=1 */
+    RD_VS_VU_NATIVE,
+    /* vu_native_prelit_marks_vs: the same draw of a command whose triangles
+     * carry the hide or later mark, through the mesh's own list (the
+     * triangle's marks, the later triangle's depth bias): made with
+     * RD_VS_VU_NATIVE */
+    RD_VS_VU_NATIVE_MARKS,
+    /* vu_native_lit_vs, vu_native_lit_marks_vs: the same two forms for a
+     * lit mesh command (normal_l: codes 32, 34, 36 and 38, the variant in
+     * the native draw's vu_rec.w) */
+    RD_VS_VU_NATIVE_LIT,
+    RD_VS_VU_NATIVE_LIT_MARKS,
+    /* vu_native_skin_vs: the same draw of a skinned command (cluster: codes
+     * 20, 22 and 24, the variant in vu_rec.w; no marks it reads) */
+    RD_VS_VU_NATIVE_SKIN,
+    /* vu_native_grid_vs: the same draw of a grid command (mesh: codes 20,
+     * 22 and 24, the payload's stream, the variant in vu_rec.w) */
+    RD_VS_VU_NATIVE_GRID,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1486,12 +1552,23 @@ static inline bool rd__vs_is_vu_zero(uint8_t vs)
     return vs == RD_VS_VU_TRI_RULE_ZERO;
 }
 
-/* the record path's two drawing vertex shaders (vu_main_vs,
- * vu_particle_main_vs): group 1 = layoutVu, no vertex input, as the
+/* the native draw's vertex shaders (rd_native.h): made only where the path
+ * is on */
+static inline bool rd__vs_is_native(uint8_t vs)
+{
+    return vs == RD_VS_VU_NATIVE || vs == RD_VS_VU_NATIVE_MARKS || vs == RD_VS_VU_NATIVE_LIT ||
+           vs == RD_VS_VU_NATIVE_LIT_MARKS || vs == RD_VS_VU_NATIVE_SKIN ||
+           vs == RD_VS_VU_NATIVE_GRID;
+}
+
+/* the record path's drawing vertex shaders (vu_main_vs,
+ * vu_particle_main_vs, the plain path's plain_corner_vs and the native
+ * draw's vu_native_prelit_vs): group 1 = layoutVu, no vertex input, as the
  * program entries */
 static inline bool rd__vs_is_vu_main(uint8_t vs)
 {
-    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
+    return vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN || vs == RD_VS_VU_PLAIN ||
+           rd__vs_is_native(vs);
 }
 
 typedef enum RdFsId {
@@ -4117,6 +4194,11 @@ bool rd__read_texture(RdTex t, void *dst, size_t dstSize, uint32_t *w, uint32_t 
 #define RD_DUMP_VERSION 17u
 #define RD_DUMP_REGION_BYTES 8
 bool rd__dump_frame(const RdFrame *f, const char *path);
+/* the same dump of f in memory (malloc'd: the caller frees *buf), in the
+   reads-only mode (no drain: the replaying thread's own call inside its
+   picture's reads): the live check's picture between ticks, its blended
+   frame (rd_live_pic.c) */
+bool rd__dump_frame_mem_of(const RdFrame *f, void **buf, size_t *len);
 bool rd__load_frame(const char *path, RdFrame *out);
 
 /* A dump's header, read without loading it (rd_replay_tool sizes the

@@ -258,6 +258,11 @@ enum {
        the verdicts with it, those without it (second), the trials run
        (third) */
     ICO_ATT_AB_ONEPASS,
+    /* rd_native.c: the native draw of the world meshes (their own streams,
+       one small vertex shader, the GPU's clipping and interpolation, held to
+       its gate by its start-up check); count the draws drawn natively,
+       second count the prelit draws kept on the reference path */
+    ICO_ATT_NATIVE_DRAW,
     ICO_ATT_COUNT
 };
 
@@ -485,14 +490,23 @@ int ico_attempt_decide_paste_spec(int module, int env, int defaultOn, int selfte
    the volumes may take it (each draw still passes its gate), else 0 */
 int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftest);
 /* the shadow composites' and levels' own entry (rd_comp_spec.c, at start-up
-   and after its self-test): module sprite_comp_ps was made (Vulkan; 0 on the
-   other backends), device the dual-source fixed-function blend (0: the
-   two-pass blend or the exact blend keep sprite_ps), env the tests' switch
+   and after its self-test): module sprite_comp_ps (or its two-pass build) was
+   made (Vulkan; 0 on the other backends), device 1 the dual-source
+   fixed-function blend, 2 the two-pass blend on a class whose device-table
+   row takes its entry (sprite_comp_ps_nodual), 0 neither (the two-pass blend
+   on another class, or the exact blend, keeps sprite_ps), env the tests' switch
    (ICO_RD_COMP_SPEC: -1 unset, 0, 1; its sabotage counts as 1), defaultOn
    RD_COMP_SPEC_DEFAULT, selftest its start-up self-test (-1 not run, 0
    failed, 1 passed).  1 when the draws may take it (each still passes its
    gate), else 0 */
-int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest);
+int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest,
+                                 int lost);
+/* the native draw (rd_native.c at its mode's first read and at its start-up
+   check's verdict): on the path asked for (the tests' ICO_RD_NATIVE_DRAW,
+   or the device table's NATIVE_DRAW row), forced by the tests' =1, check its
+   start-up check (-1 not run yet, 0 failed, 1 passed), lost the loss
+   ladder's count (ICO_LOSS_ROW).  1 when its draws may take it */
+int ico_attempt_decide_native(int on, int forced, int check, int lost, const char *checkWhy);
 /* the old robust-access line (window_robust.c window_robust_start, the
    window's first start): found config.toml held [dev] gpu_robust = true
    without the game's mark, removed it was taken off (0: the file could not

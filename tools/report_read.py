@@ -255,7 +255,10 @@ R_GAP = re.compile(r"^window: the gap in numbers \((\d+) pictures; .*?blocked un
                    r"in place (\d+) of (\d+) \((\d+) of (\d+) KB\), the VU record (\d+) of (\d+); "
                    r"from such a write's submission to that picture's end: (?:shortest ([\d.]+) "
                    r"ms, median ([\d.]+) ms \((\d+) writes, (\d+) of them against an end seen by "
-                   r"a blocked wait\)|no such write)")
+                   r"a blocked wait\)|no such write)"
+                   r"(?:[^;]*; mesh ranges written again in place while an earlier picture that "
+                   r"may read them through the vertex stage was unfinished (\d+) of (\d+) "
+                   r"pictures \((\d+) of (\d+) KB\))?")
 R_GAP_UNKNOWN = re.compile(r"^window: the gap in numbers: not known \((\d+) pictures")
 R_CRASH = re.compile(r"^ico_pc: CRASH: (\S+) \((0x[0-9a-fA-F]+)\) at (\S+)")
 R_WHILE = re.compile(r"^ico_pc: while: (.*)$")
@@ -1550,6 +1553,11 @@ def section_gap(logs):
         out.append("  over an unfinished reader: mesh ranges again %d of %d pictures (%d of %d "
                    "KB), textures in place %d of %d (%d of %d KB), the VU record %d of %d" % tuple(
                        tot(i) for i in range(9, 19)))
+        if any(g[23] is not None for g in gs):
+            out.append("  mesh ranges written again in place over a range a picture not yet past "
+                       "its frame slot's fence drew: %d of %d pictures with an unfinished reader "
+                       "(%d of %d KB; 0 of 0 but under the tests' ICO_RD_ARENA_IN_PLACE=1)" % tuple(
+                           tot(i) for i in range(23, 27)))
         samp = [g for g in gs if g[19] is not None]
         if samp:
             n = sum(int(g[21]) for g in samp)
@@ -1585,13 +1593,16 @@ R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) 
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
 R_BENCH_STEP = re.compile(r"(?:frame (\d+) \| (.+?)|live (\d+)) \| (where|inputs of that draw)\b(.*)$")
 R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
-                         r"(-?\d+), replay (\d+)\), (\d+)x(\d+), .*?; in flight: (.*)$")
+                         r"(-?\d+)(?:, a cutscene)?, replay (\d+)(?:, between ticks at alpha "
+                         r"[0-9.]+ \(its blended frame copied on the render thread in [0-9.]+ "
+                         r"ms\))?\), (\d+)x(\d+), .*?; in flight: (.*)$")
 R_LIVE = re.compile(r"live (\d+) of (\d+): frame (\d+) \((?:stage (-?\d+), )?replay (\d+), "
                     r"(\d+)x(\d+)\): (.*?); in flight: (.*)$")
 R_LIVE_WHY = re.compile(r"live (\d+) \| why \(which condition gives the live picture, (\d+) "
                         r"rounds each\): (.*)$")
 R_LIVE_END = re.compile(r"live check: (.+?): (\d+) of (\d+) compared \((\d+) the same, (\d+) "
-                        r"differing\), (\d+) not compared, (\d+) differences saved")
+                        r"differing\), (\d+) not compared, (\d+) differences saved"
+                        r"(; stages with a picture checked: .*)?$")
 
 
 def section_bench(logs):
@@ -1665,7 +1676,8 @@ def section_bench(logs):
             m = R_LIVE_END.match(t)
             if m:
                 out.append("  live check (%s): %s of %s compared, %s the same, %s differing, %s "
-                           "not compared, %s differences saved" % m.groups())
+                           "not compared, %s differences saved%s" % (
+                               m.groups()[:7] + (m.group(8) or "",)))
                 continue
             m = R_BENCH_WHY.match(t)
             if m:

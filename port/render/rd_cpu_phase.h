@@ -53,6 +53,9 @@ void rd_cpu_start(void);
 void rd_cpu_mark(int phase);
 /* RD_CPU_I_HASH's mark, and whether the still picture's hash was taken */
 void rd_cpu_mark_hash(bool hashed);
+/* a blended picture's pairing (rd_interp_pair.c rd__pair_begin): made, or
+ * kept from the tick pair's first picture */
+void rd_cpu_pairing(bool made);
 /* the walk's end: RD_CPU_W_LISTS's mark, and the picture folded into the
  * 10 s sums (frame: the frame replayed, the ticks' count) */
 void rd_cpu_picture(uint32_t frame);
@@ -62,6 +65,7 @@ typedef struct RdCpuWindow {
     uint64_t ns[RD_CPU_PHASES];
     uint64_t pictures, ticks, hashed, reads;
     uint64_t pipeLookups, pipeHits, uniformLookups, uniformHits;
+    uint64_t pairings, paired; /* pairings made, blended pictures (rd_cpu_pairing) */
 } RdCpuWindow;
 
 void rd_cpu_phase_take(RdCpuWindow *w);

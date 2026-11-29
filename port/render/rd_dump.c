@@ -681,6 +681,15 @@ static bool dumpFrameMem(const RdFrame *f, void **outBuf, size_t *outLen)
     return dumpFrameMemMax(f, outBuf, outLen, 0, NULL, false, NULL);
 }
 
+bool rd__dump_frame_mem_of(const RdFrame *f, void **buf, size_t *len)
+{
+    *buf = NULL;
+    *len = 0;
+    /* the reads-only mode: called inside the picture's own reads on the
+       render thread (rd_live_pic.c), where a drain would wait for itself */
+    return f != NULL && dumpFrameMemMax(f, buf, len, 0, NULL, true, NULL);
+}
+
 bool rd__dump_frame(const RdFrame *f, const char *path)
 {
     if (!f || !path) {

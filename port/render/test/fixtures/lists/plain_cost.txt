@@ -1,0 +1,6 @@
+# rd_plain_cost (port/render/test/rd_plain_cost.cmake): the fixtures whose
+# prelit commands the plain draw's CPU cost is timed over (issue 179's
+# Mali-G52 frames), each captured by one replay at 21:9
+fx-mali-frame
+fx-mali-17008
+fx-mali-loss

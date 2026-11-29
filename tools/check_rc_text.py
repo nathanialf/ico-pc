@@ -34,7 +34,9 @@ or, for the absent check, in UTF-16 (either byte order) too. The absent
 check also looks for the rc bench's line marks (BENCH_MARKS: the window's
 "window: bench: " lines, port/platform/window_bench.c, and the tables'
 "bench: frame ", port/platform/bench_plan.c), which only an rc build's
-Android program holds, so they are not asked for by the present check, and
+Android program holds, so they are not asked for by the present check, the
+native draw's release candidate default's start line (NATIVE_MARKS,
+port/render/rd_native.c), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
 which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
@@ -51,6 +53,9 @@ BENCH_MARKS = ["window: bench: ", "bench: frame "]
 DIAG_MARKS = ["window: diag179: "]
 # the owner's dry-run variant's loss steps (ICO_DIAG179_DRYLOSS)
 DRY_MARKS = ["window: diag179: dry run: "]
+# the native draw's release candidate default (port/render/rd_native.c
+# RD_NATIVE_DRAW_RC_DEFAULT): its start line, which only an rc build holds
+NATIVE_MARKS = ["native draw: on: release candidate default"]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -65,7 +70,7 @@ def needles(utf16):
     out = [TEXT.encode("utf-8")]
     if utf16:
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
-        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS]
+        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS]
     return out
 
 
@@ -100,7 +105,7 @@ def check(expect, files):
             for where in h:
                 print("check_rc_text: FAIL: %s holds \"%s\" or a bench line's mark (%s): the "
                       "rc-only tooling is in a build that is not a release candidate's"
-                      % (where, TEXT, ", ".join('"%s"' % m for m in BENCH_MARKS)))
+                      % (where, TEXT, ", ".join('"%s"' % m for m in BENCH_MARKS + NATIVE_MARKS)))
             bad += 1
         elif expect == "present" and not h:
             print("check_rc_text: FAIL: %s lacks \"%s\": an rc package without its rc "
@@ -235,6 +240,8 @@ def selftest():
         marked = put("marked.bin", b"\x7fELF" + b"\0" * 64 + TEXT.encode() + b"\0")
         bench = put("bench.bin", b"\x7fELF" + b"\0" * 64 + b"window: bench: on (a release\0")
         tables = put("tables.bin", b"\x7fELF" + b"\0" * 64 + b"bench: frame %d of %d\0")
+        native = put("native.bin", b"\x7fELF" + b"\0" * 64 +
+                     b"native draw: on: release candidate default (no test word\0")
         wide = put("wide.bin", b"\0" * 16 + TEXT.encode("utf-16-le") + b"\0\0")
         zin = os.path.join(d, "marked.apk")
         with zipfile.ZipFile(zin, "w", zipfile.ZIP_DEFLATED) as z:
@@ -254,6 +261,9 @@ def selftest():
            "the present check asks for the row's text alone")
         ok(check("absent", [bench]) == 1 and check("absent", [tables]) == 1,
            "absent fails on the bench's marks")
+        ok(hits(native, True) == [native] and hits(native, False) == [] and
+           check("absent", [native]) == 1,
+           "absent fails on the native draw's release candidate default")
         ok(hits(marked, False) == [marked], "a file with the text")
         ok(hits(wide, True) == [wide] and hits(wide, False) == [],
            "UTF-16 is looked for in the absent check alone")

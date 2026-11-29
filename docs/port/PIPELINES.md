@@ -2466,3 +2466,190 @@ from 36 floats to 8 and a flat word. The replay's record counts the pre-passes
 them, so a log shows the pre-passes' own GPU time next to the lists' ([Performance
 records](RENDER.md#performance-records)).
 
+
+### The plain path
+
+The plain path is the way a VU command can be drawn without the vertex pre-pass: the CPU
+evaluates the command's vertices (clip-space position, colour, texture coordinates and the flags
+the record carries), a small vertex shader fetches them and hands them to the existing pixel
+shaders, and nothing is computed per corner from a record. It is built for the tile-based phone
+GPUs on which the main scene pass's cost is work a triangle (issue 179's Mali-G52), in steps; the
+first is the evaluator and its check against the GPU's record, which change nothing the GPU draws.
+
+**The evaluator** (`port/render/rd_plain_eval.c`, `rd_plain_eval.h`) mirrors the shaders, not the
+PS2: for a prelit command (codes 32, 34 and 36, `vu_prelit.hlsl` `vu_prelit_vertex` with
+`vu_common.hlsli` `vu_divide`) it computes each vertex's twelve record words as `vu_pre_out`
+writes them, statement for statement:
+
+- the matrix in the VU's accumulator order, every product and sum rounded on its own (`vu_mat`,
+  `precise` in the shader; the file is built with `-ffp-contract=off`);
+- the divide as IEEE single precision `1 / w` with the shader's rule for a zero or denormal `w`
+  (`vu_rcp`: +-Fmax by `w`'s sign), not `vu1_ref`'s `ps2_div`; `vu1_ref` stays the PS2's oracle;
+- `vu_ftoi`'s conversions (truncation; 2^31 and above to `0x7FFFFFFF`; below -2^31 and NaN to
+  `0x80000000`), the region test on `p` and `w` against 0 and (4094, 4094, -, 16777214), code 36's
+  clip flags of `mem[20..23]` times the position, `vu_gs_ok`;
+- `st.z + 0.0` kept as written (it turns -0 into +0), the colour's `ftoi0` bytes;
+- round to nearest: `rd_plain_prelit_records` sets it for its range and puts the caller's mode back
+  (the simulation thread runs toward zero).
+
+On a GPU whose arithmetic is IEEE the two agree bit for bit. Elsewhere they can differ only by the
+driver's `1 / w` (Vulkan allows 2.5 ULP; a driver may compute a reciprocal) and its flushing of
+denormals, which moves GS X or Y by a sixteenth of a pixel where `p * 16` lands on a whole number,
+and Z and STQ by a few ULP. `rd_plain_compare` classes each vertex's words: the same; within the
+bound (GS X and Y at most 1/16 px apart, a colour channel at most one level, Z at most one unit or
+2^-20 of it, the other floats within 2^-20 of each other or both zero or denormal); or past it (a
+flag differs, or anything more). `RD_PLAIN_EXACT` (`rd_plain_eval.h`) is the gate: 1 takes only
+identical words, 0 the bound.
+
+**The triangle side** (`port/render/rd_plain_tri.c`, `rd_plain_tri.h`) mirrors the pre-pass's rule
+and planes stages (`vu_tri.hlsl` `vu_tri_rule_pre_vs`, `vu_tri_planes_pre_vs`) for a prelit
+triangle from its three evaluated vertices, the command's VuCB and FrameCB, its card bits
+(VuBoneCB) and its marks (the mark bytes after the stream): slot A's flags word (`VU_TF_*`: every
+corner's GS position, the content table's mark, the clip mode's verdict, the card bit, the
+zero-area test through `rd_vu_zero_test`, the anchor, the chain plane's `PAST`, the later mark's
+`LATER`), the anchor's colour and place and the STQ planes, and slot B's STQ at the anchor and
+colour planes (`vu_plane_tri`, `vu_attr_planes`, `vu_plane_out`).
+
+**The region rule's cut path** (`port/render/rd_plain_rule.c`, `rd_plain_rule.h`) decides a
+region-mode triangle with a corner outside the region, as the rule stage does: the corners'
+clip-space positions (`vu_cut_position`: the GS position through `gs_px_to_ndc` and
+`gs_z_to_depth`, or the homogeneous form for a corner without one), the triangle cut to
+0 <= z <= w (`vu_cut_z`) and to the picture's rows with its x extent met with the picture's columns
+(`vu_cut_rows`, Sutherland-Hodgman with the shader's caps on the corners each plane keeps), then
+`vu_region_rule_cut` (clipped when it lies wholly beside the picture, the card test's `STRIP` in a
+state other than out of the box, else a drop) and, for a drop, `vu_front_facing` and
+`vu_drop_fate` (`VU_TF_CAMERA` under the camera rule, `VU_TF_BESIDE` for the side bands). Under the
+tick cameras it writes slot C's two lanes as `vu_tri_tick_pre_vs` does (`vu_tick_vertex`,
+`vu_tick_shown`: 0 not shown at that tick, 1 through the card test, 2 drawn), and
+`rd_plain_verdict` gives the position code, `exact`, `beside` and `culled` from the words as
+`vu_tri_verdict` does. Three operations are the driver's in the shader and C's here: `lerp`, taken
+as `a + t (b - a)` (the form Mesa's NIR lowers it to where no fused multiply-add is used), and
+`min` and `max` as `fminf` and `fmaxf`. The anchor's distance takes `sqrtf` where the shader's
+`length()` is the driver's (only when the first corner has no GS position), and the scissor's and
+the card test's least `w` `fminf` where the shader's `min` leaves a NaN undefined. Its bound for the planes: within 2^-16 of
+each other or both under 2^-20, the anchor's colour within a level, the flags the same.
+
+**The corner** (`port/render/rd_plain_corner.c`, `rd_plain_corner.h`) is what the main vertex
+shader (`vu_tri.hlsl` `vu_main_vs`, its shipped build: the verdict first, the flat planes at corner
+0 alone) outputs for a prelit corner, from the corner's vertex and the triangle's slots A, B and C
+as the CPU computed them: `vu_out_init` for a culled triangle; else the corner's colour and STQ, its
+position by the verdict's code (`vu_corner_position`: the GS position, `vu_corner_cut_position`
+with the `VU_F_EXTENDED` snap of a saturated Z, clip mode none's wrapped GS position), `plane.y` on
+a side band's triangle, the chain plane's distance in `plane.x` and the later bias in `pos.z`
+(`vu_later_bias`), the flat planes from slots A and B where they hold (`vu_rec_planes`), and in the
+merge builds the fused scissor pair's `r.w` and `plane.x` (`vu_fused_out`). Its output is
+VuVSOut's lanes in order (`RdPlainOut`: 41 floats, 164 bytes), what the plain path's vertex shader
+fetches.
+
+**The draw** (`port/render/rd_plain_draw.c`, `rd_plain_draw.h`; `port/shaders/plain_corner.hlsl`),
+behind the tests' env word `ICO_RD_PLAIN_DRAW=1` (no device draws through it yet): a draw of a
+prelit mesh command the pre-pass recorded that would go through `vu_main_vs` from the mesh's CPU
+index list (not the index compaction's list, not a fused scissor pair, not the skin check's or the
+loss bisect's) is drawn from corners the CPU evaluated. The command's vertices and triangles are
+evaluated once a replay from the bytes its record stages read. The draw's verdicts come first
+(`rd_plain_verdict` under the draw's own flags): a triangle every corner of which is `VU_CULLED`
+is left out and none of its corners evaluated (it draws nothing either way; a draw left with none
+keeps its first). Each index value of a kept triangle becomes its corner (`rd_plain_corner`) but for the flat
+planes, as a record in the upload ring in one of `plain_corner_vs`'s forms: the vertex's dense GS
+record (GS X, Y, Z, STQ and the colour a byte a channel: two qwords, three under a chain plane for
+the plane distance) where the corner is the vertex at its GS position with the plane (1, 0) or its
+distance; else a GS record of its own (the 16-bit wrap, the side band, a plane x) or a raw one (the
+position as computed: a corner the GPU clips, a culled one, one with the later bias). A corner
+whose lanes depend on its vertex, its position code and the side band alone (all but one with the
+later bias) is written once a draw and shared through the list. A triangle whose planes hold
+writes no plane words: the vertex shader at its provoking corner makes them from its three
+vertices' dense records with the record stages' own statements (`vu_attr_planes`; the anchor the
+CPU's, carried in the first record's flags; under a chain plane `vu_plane_out`'s), and a provoking
+corner that is not its vertex's dense record takes one qword (its record and the dense one's place).
+The list is CPU-written: each record's first qword in t5 times four plus its form, in the draw's
+order. The work is the workers': after pass T every command the plain draws can take is added (its
+VuCB, FrameCB and card bits copied; the mesh's own stream, marks and index list by pointer, fixed
+within a replay), with its draws as `doVuDraw` makes them (the batches' range; a code 36 command's
+cut and kick draws), each draw's ring room reserved on the render thread by an upper bound (the
+dense records of its vertices, three qwords a value, a qword a triangle; the list). The workers
+then take a command a job in two phases. Phase A: its vertices into structure of arrays (each
+field its own array: h, p, GS X, Y and Z, STQ, the colour's bytes, a flags word with the region
+test, the GS position, the clip flags, the 16-bit wrap and the snap, and under a chain plane the
+distance; `rd_plain_prelit_soa`), four lanes a step (`rd_plain_lane.h`: SSE2 on x86-64, NEON on
+arm64, plain C elsewhere; each vertex's three qwords loaded as rows and turned to columns, each
+lane's operations the scalar evaluator's in its order with no fused multiply-add and IEEE division,
+the conversions and tests as lane masks; the same words bit for bit), then its triangles' flags
+words alone, four triangles a step from the arrays (`rd_plain_tri_words_soa`: the verdict needs no
+planes, the vertex shader makes them; a triangle with a corner outside the region, a first corner
+without its GS position, the scissor's corner code past its two trivial cases, and each command's
+last one to three triangles go through `rd_plain_tri_word`, the same words), then each draw's
+verdicts a value (one a triangle whose three values are of one kick; region mode's exact rule and
+clip mode none decided inline), the vertices its kept
+triangles' dense corners and planes use (marked, and ranked by a prefix count) and its list's
+length. When the last worker ends phase A it places every draw's list in the replay's one list
+block in the ring, one after the other in command order. Phase B: each draw's dense records (the
+marked vertices' alone, in rank order, made from the arrays with the anchor of the triangle the
+vertex begins), its other records (`rd_plain_corner_record`: a wrapped or
+side-band corner a GS record of its own, a clipped one the homogeneous form, a culled or
+later-biased one `rd_plain_corner`'s lanes) and its list, written straight into the ring; a dense
+corner's value is its rank's place, with no corner evaluated and no table. The first plain draw joins
+them; a draw finds its build by its range and flags (`rd__plain_draw_find`), and one no worker
+built (other flags: a destination-read pass's `VU_F_NO_BESIDE`) is built on the render thread,
+counted. A command is handed to the workers only when its draws can take the plain path, decided
+at the replay's start after the index compaction's plan (`vuPlainStart`): every one in a start-up
+self-test's replays (the VU pre-pass's own and each attempt's: each tests its attempt against the
+record path, and the plain path's corners are not the record's on every device), one whose draws
+read the compaction's lists, every one while the start-up set's pipelines are being gathered, one
+in the loss bisect's window, and past the tests' `ICO_RD_PLAIN_DRAW_MAX` is not evaluated, and
+counted by its reason; a draw the plain path does not take is counted by its reason too (a
+self-test's replay, the compaction's list, the gathering, the window, the skin check, the programs' own vertex shaders, no CPU list, a fused scissor
+pair, a pipeline not had, its command not evaluated, its build failed), and a command evaluated
+none of whose draws took the plain path is counted with its vertices at the next replay's start.
+The workers are
+every hardware thread but the two the game and the render thread hold, 1 to 4, chosen without a
+setting (`rd_plain_workers_for`; on one core the render thread evaluates; the tests' word
+`ICO_RD_PLAIN_WORKERS=N` fixes the count, 0 the render thread). Off the GS grid (`ICO_RD_VU_OFFGRID`) the draw keeps the record path. The passes, DrawCBs, bind groups and pixel shaders are the record path's; the pipeline differs in
+its vertex shader alone (`RD_VS_VU_PLAIN`). Consecutive plain draws of one pass with the same
+pipelines, DrawCBs (one ring offset), textures, FrameCB, scissor and timing effect, nothing drawn
+between, and whose lists touch in the list block, are one indexed draw over their lists (their
+values are places in t5: no table, no raise, no copy); a draw under DATE, a destination read or
+passes the merge does not join is drawn at once. One whose pipeline cannot be had yet, whose index values fall outside its command or whose
+ring room is missing keeps the record path, counted. `ICO_RD_PLAIN_DRAW=count` draws through the
+record and counts the same draws; `ICO_RD_PLAIN_DRAW_MAX=N` takes only the process's first N such
+draws and logs the Nth's place. The replay tool's `--stats` prints `plain draw: on: D draws of the
+record's prelit meshes over R replays from the CPU's corners: T triangles submitted of S (L left
+out, every corner culled, their corners not evaluated), V index values (vertex invocations at
+most), C corners written and H shared through the list, Q triangle qwords (B bytes with the lists,
+U in the unshared form), 148 varying bytes a vertex; K draws kept on the record path (by reason:
+...)[ (the first build or pipeline refusal: ...)]; commands not handed to the workers N with M draws
+(by reason: ...); the evaluation: E vertices of C commands over R replays that evaluated on W
+workers, X ms wall (the start to the last worker's end) and Y ms CPU a replay that evaluated;
+commands evaluated none of whose draws took the plain path U (V vertices); records: ... dense, ...
+GS of their own, ... clipped, ... culled, ... later; ... draws built on the render thread; the
+render thread's parts: adding the commands ... ms and waiting for the workers ... a replay that
+evaluated (R), finding the draws ..., its own builds ... and the runs ... a replay that drew (D);
+the threads: worker i: core c at F MHz (seen on ...), ... ms CPU a replay that evaluated, ...
+vertices of ... commands; ...` (each figure a replay by its own count: the replays that evaluated
+or the replays that drew; a worker's core is the one it last ran on, its clock that core's
+`scaling_cur_freq` when the line is made, its time its own thread CPU time where the host gives one,
+else its wall time, said on the line; the render thread's own evaluations last) (or `plain draw:
+counted: ...`). `rd_plain_draw_ab` holds the two paths' pictures equal pixel for pixel.
+
+**The check against the GPU's record** (`port/render/rd_plain_ab.c`, `rd_plain_ab.h`), under the
+tests' `ICO_RD_PLAIN_AB=1`: after pass T (`rd_replay_vu.c` `vuPlainAb`) each prelit mesh command
+the pre-pass recorded has its vertices and triangles evaluated on the CPU from the VuCB of its
+pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the mesh's stream with its mark
+bytes (the bytes the ring or the arena holds), and the record's three planes of those vertices and
+of its kicks' slots A and B, and under the tick cameras slot C's first plane, copied for a readback;
+when the frame slot comes round, and at the replay tool's `--stats` after a full wait, every
+vertex's twelve words and every triangle's twenty-four (and slot C's two lanes) are compared. The replay tool prints the
+run's line: `plain path A/B: V prelit vertices of E entries over P pictures compared with the
+GPU's record: D of W words differ (h a, p b, Z c, RGBA d, STQ e, flags f); N vertices within the
+bound (GS X and Y at most x/16 px apart, colours at most c levels), Q past it; T triangles (K by
+the region rule's cut path, C under the tick cameras) compared with slots A, B and C: TD of TW
+words differ (flags .., anchor RGBA .., r .., x1 .., y1 .., a1 .., x0 .., y0 .., slot C ..); TN triangles within the bound, TQ past it; X entries not
+compared; the gate (RD_PLAIN_EXACT 1: every word the same): pass` (and the first differing
+vertex's words when one differs). `rd_plain_eval_ab` runs it on issue 179's Mali-G52 frames under
+the Arm fakes with the record by compute dispatches, and `rd_plain_eval` holds the evaluator to
+hand vectors, to `vu1_ref`'s card test (the same IEEE arithmetic, bit for bit) and to `vu1_ref`'s
+`normal_c` program (the PS2's divider: the same words wherever `ps2_div` gives the IEEE quotient,
+within the bound elsewhere) ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+### The native draw
+
+The native draw of the world meshes from their own streams, its forms, its gate and its start-up check: [NATIVE_DRAW.md](NATIVE_DRAW.md).

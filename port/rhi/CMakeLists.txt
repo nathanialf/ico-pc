@@ -520,7 +520,7 @@ if(_ico_have_gl)
 endif()
 
 # --- ico_rhi: the dispatcher ----------------------------------------------------
-add_library(ico_rhi STATIC rhi_backend.c rhi_traffic.c)
+add_library(ico_rhi STATIC rhi_backend.c rhi_traffic.c rhi_fold.c)
 target_include_directories(ico_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ico_rhi PUBLIC ico_device_table) # the renderer's reads
 target_compile_options(ico_rhi PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -558,7 +558,7 @@ if(_ico_have_vk)
     # Every rhi.h enumeration maps to a Vulkan value (static asserts plus a
     # run over the tables). Needs only the headers.
     # With rhi_backend.c's layer classifiers (no backend linked).
-    add_executable(rhi_vk_enum_test test/rhi_vk_enum_test.c rhi_backend.c rhi_traffic.c)
+    add_executable(rhi_vk_enum_test test/rhi_vk_enum_test.c rhi_backend.c rhi_traffic.c rhi_fold.c)
     target_include_directories(rhi_vk_enum_test PRIVATE "${ICO_VULKAN_INCLUDE_DIR}")
     target_compile_options(rhi_vk_enum_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 

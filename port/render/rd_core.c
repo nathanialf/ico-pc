@@ -547,6 +547,7 @@ void rd__frame_reset(RdFrame *f)
     f->closed = 0;
     f->keep = 0;
     f->number = 0;
+    f->serial = 0;
     rd__frame_sent_clear(f);
 }
 
@@ -2792,6 +2793,10 @@ int rd_original_busy_by(void)
 /* rd_set_paused_source's: the game's pause, read as each frame closes */
 static int (*s_pausedFn)(void);
 
+/* RdFrame.serial's source: every close a new one, never reset (g_rd's
+ * frame numbers start again after a shutdown) */
+static uint32_t s_closeSerial;
+
 void rd_set_paused_source(int (*fn)(void))
 {
     s_pausedFn = fn;
@@ -2818,6 +2823,7 @@ void rd_end_frame(int keep)
     f->camera.freeCamera = f->freeCamera ? 1 : 0;
     rd__frame_head_resolve(f, f->keep); /* the flip's head in the first replayed list */
     f->closed = 1;
+    f->serial = ++s_closeSerial ? s_closeSerial : ++s_closeSerial; /* never 0 */
     RdStateBlock s = f->startState;
     rd__walk(f, f->keep, &s, NULL, NULL);
     f->endState = s;

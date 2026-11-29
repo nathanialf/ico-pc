@@ -67,6 +67,12 @@ void rd__overlap_write(int kind, uint64_t bytes)
     }
 }
 
+void rd__overlap_in_place(uint64_t bytes)
+{
+    s_note.inPlace++;
+    s_note.inPlaceBytes += bytes;
+}
+
 void rd__overlap_take(RdOverlapNote *out)
 {
     s_note.replay = g_rdPerf.replay;
@@ -137,6 +143,8 @@ bool rd_overlap_now(uint32_t replay, RdOverlapNow *out)
                 out->gapMs[k] = r->endMs - p->submitMs;
             }
         }
+        out->inPlace = p->n.inPlace;
+        out->inPlaceOver = p->reader[RD_OV_MESH] != 0 ? p->n.inPlace : 0u;
     }
     ulk();
     return found;

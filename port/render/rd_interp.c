@@ -162,6 +162,7 @@
 #include "rd_camera_blend.h"
 #include "rd_inames.h"
 #include "rd_internal.h"
+#include "rd_interp_pair.h"
 #include "rd_layer.h"
 #include "rd_mesh.h"
 #include "rd_upscale.h"
@@ -249,6 +250,7 @@ void rd__interp_shutdown(void)
     outFree();
     presentReset();
     scratchReset();
+    rd__pair_shutdown(); /* the kept pairing and turns (rd_interp_pair.c) */
 }
 
 /* ---------------------------------------------------------------- blends */
@@ -537,33 +539,18 @@ static const TurnRec *turnRecall(const TurnMem *e)
     return NULL;
 }
 
-/* the rotation of an affine 4 x 4 as rdcb_blend_affine_turn takes it (the
- * polar decomposition's rotation, a mirror's sign folded in), a quaternion
- * with w last; false when not affine or singular */
+/* the rotation of an affine 4 x 4 as rdcb_blend_affine_turn takes it, a
+ * quaternion with w last; false when not affine or singular
+ * (rd__turn_pose) */
 static bool turnPose(const double *m, double q[4])
 {
-    double a[3][3], r[3][3];
-    if (!rdcb_is_affine(m)) {
-        return false;
-    }
-    for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-            a[i][j] = m[j * 4 + i];
-        }
-    }
-    if (!rdcb_polar_rotation((const double (*)[3])a, r)) {
-        return false;
-    }
-    if (rdcb_det3((const double (*)[3])r) < 0.0) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 3; j++) {
-                r[i][j] = -r[i][j];
-            }
-        }
-    }
-    rdcb_quat_from_rot((const double (*)[3])r, q);
-    return isfinite(q[0]) && isfinite(q[1]) && isfinite(q[2]) && isfinite(q[3]);
+    return rd__turn_pose(m, q);
 }
+
+/* the bone blendTurn blends from a kept preparation (rd__turn_prep; NULL:
+ * none, the rigid model's turns and ICO_RD_PAIR_EVERY), whose poses
+ * turnRecallGap and turnKeep take instead of making them again */
+static RdTurnPrep *s_turnPrep;
 
 /* the pose `now` is where the turn r, carried on `ticks` ticks from the
  * pose it ended at, puts it, within RD_INTERP_TURN_KEEP */
@@ -614,7 +601,14 @@ static const TurnRec *turnRecallGap(const TurnMem *e, const double *p)
             return NULL;
         }
         double now[4];
-        if (!turnPose(p, now) || !turnCarries(r, ago, now)) {
+        if (s_turnPrep && !s_turnPrep->posePDone) {
+            s_turnPrep->posePOk = turnPose(p, s_turnPrep->poseP); /* kept for the pair */
+            s_turnPrep->posePDone = 1;
+        }
+        const bool posed =
+            s_turnPrep ? (memcpy(now, s_turnPrep->poseP, sizeof(now)), s_turnPrep->posePOk != 0)
+                       : turnPose(p, now);
+        if (!posed || !turnCarries(r, ago, now)) {
             s_turnWhy = RD_TURN_WHY_POSE;
             return NULL;
         }
@@ -650,7 +644,12 @@ static void turnKeep(uint32_t bone)
         }
     }
     double q[4];
-    if (!turnPose(s_turnEnd, q)) {
+    if (s_turnPrep && !s_turnPrep->poseCDone) {
+        s_turnPrep->poseCOk = turnPose(s_turnEnd, s_turnPrep->poseC); /* kept for the pair */
+        s_turnPrep->poseCDone = 1;
+    }
+    if (s_turnPrep ? (memcpy(q, s_turnPrep->poseC, sizeof(q)), !s_turnPrep->poseCOk)
+                   : !turnPose(s_turnEnd, q)) {
         return;
     }
     TurnMem *e = own ? own : free_;
@@ -723,18 +722,23 @@ static bool blendTurn(const double *p, const double *c, double t, const double *
     }
     s_turnEnd = c;
     s_turnWhy = RD_TURN_WHY_NONE;
-    bool ok =
-        rdcb_blend_affine_turn(p, c, t, pivot, r ? prefer : NULL, RD_INTERP_TURN_KEEP,
-                               RD_INTERP_TURN_LONG, o, &s_turnDeg, s_turnVec, &s_turnWay) != 0;
+    const RdTurnPrep *k = s_turnPrep;
+    bool ok = (k ? rd__turn_apply(k, t, r ? prefer : NULL, RD_INTERP_TURN_KEEP, RD_INTERP_TURN_LONG,
+                                  o, &s_turnDeg, s_turnVec, &s_turnWay)
+                 : rdcb_blend_affine_turn(p, c, t, pivot, r ? prefer : NULL, RD_INTERP_TURN_KEEP,
+                                          RD_INTERP_TURN_LONG, o, &s_turnDeg, s_turnVec,
+                                          &s_turnWay)) != 0;
     if (ok && !r && s_turnDeg > RD_INTERP_TURN_SNAP) {
         r = turnRecallGap(e, p);
         if (r) {
-            for (int k = 0; k < 3; k++) {
-                prefer[k] = r->turn[k];
+            for (int j = 0; j < 3; j++) {
+                prefer[j] = r->turn[j];
             }
-            ok = rdcb_blend_affine_turn(p, c, t, pivot, prefer, RD_INTERP_TURN_KEEP,
-                                        RD_INTERP_TURN_LONG, o, &s_turnDeg, s_turnVec,
-                                        &s_turnWay) != 0;
+            ok = (k ? rd__turn_apply(k, t, prefer, RD_INTERP_TURN_KEEP, RD_INTERP_TURN_LONG, o,
+                                     &s_turnDeg, s_turnVec, &s_turnWay)
+                    : rdcb_blend_affine_turn(p, c, t, pivot, prefer, RD_INTERP_TURN_KEEP,
+                                             RD_INTERP_TURN_LONG, o, &s_turnDeg, s_turnVec,
+                                             &s_turnWay)) != 0;
         }
     }
     if (ok && r && s_turnWay == RDCB_WAY_SHORT && s_turnDeg > RD_INTERP_TURN_SNAP) {
@@ -863,10 +867,14 @@ static bool rotateBone(float (*o)[4], const float (*p)[4], const float (*c)[4], 
     double mp[16], mc[16], mo[16];
     loadQw4(p, 0, mp);
     loadQw4(c, 0, mc);
-    if (!blendTurn(mp, mc, t, pivot, bone, mo)) {
+    s_turnPrep = rd__turn_prep(p, c, pivot); /* what t does not change, kept */
+    const bool ok = blendTurn(mp, mc, t, pivot, bone, mo);
+    const bool snaps = ok && turnSnaps(bone);
+    s_turnPrep = NULL;
+    if (!ok) {
         return false;
     }
-    if (turnSnaps(bone)) {
+    if (snaps) {
         memcpy(o, c, 4 * sizeof(o[0])); /* a flip, not a motion: the tick's */
         return true;
     }
@@ -2156,485 +2164,34 @@ static bool vtxJump(const RdScreenVtx *p, const RdScreenVtx *c, uint32_t n)
     return false;
 }
 
-/* ------------------------------------------------------------- matching */
+/* ------------------------------------------------------------- matching
+ *
+ * The pairing is rd_interp_pair.c's (rd_interp_pair.h): made once a tick
+ * pair, its answers kept for the pair's later pictures. */
+typedef RdPairNode Node;
 
-typedef struct Slot {
-    uint32_t lo, hi;
-    uint8_t type, list, used;
-    uint8_t placed;                      /* cur's occurrences are paired (placeSlot) */
-    int32_t head, tail, cursor;          /* prev's occurrences, in order (Node.next) */
-    uint32_t count;                      /* of them */
-    int32_t curHead, curTail, curCursor; /* cur's, when prev has two or more (CurNode) */
-    uint32_t spare;                      /* placeSlot: prev's occurrences no draw of cur picked */
-    uint32_t curSeen;                    /* cur's occurrences matchOf has been asked for */
-} Slot;
-
-typedef struct Node {
-    uint32_t list, index;
-    int32_t next;
-    int32_t out;  /* the index of its match in s_out's list, -1: unmatched */
-    int32_t org;  /* placeSlot: 1 the draw's origin is in at, -1 it has none, 0 not known */
-    float at[3];  /* its model origin in the world (vuWorldOrigin) */
-    uint32_t ord; /* its ordinal among prev's draws of its slot */
-} Node;
-
-/* cur's occurrence of a key prev drew two or more times (placeSlot) */
-typedef struct CurNode {
-    uint32_t index; /* in s_out's list */
-    int32_t next;
-    int32_t pick;  /* the prev Node it is paired with, -1 none */
-    int32_t org;   /* placeSlot: 1 the draw's origin is in at, -1 it has none */
-    int32_t apart; /* paired with a draw of another place: drawn as the tick's */
-    float at[3];
-} CurNode;
-
-static CurNode *s_curNodes;
-
-static uint32_t s_curCap, s_curCount;
+/* prev's keyed draws with their marks (rd__pair_nodes), this picture's */
+static const Node *s_nodes;
+static uint32_t s_nodeCount;
 
 static int s_placed; /* draws paired by their place in the world, not by their ordinal */
 
-static Slot *s_slots;
-
-static uint32_t s_slotCap;
-
-static Node *s_nodes;
-
-static uint32_t s_nodeCap, s_nodeCount;
-
-static bool isKeyedDraw(const RdCmd *c)
+static inline bool isKeyedDraw(const RdCmd *c)
 {
-    if (c->keyLo == 0 && c->keyHi == 0) {
-        return false;
-    }
-    switch (c->type) {
-    case RDC_SCREEN:
-    case RDC_MESH:
-    case RDC_SKINNED:
-    case RDC_GRID:
-    case RDC_PARTICLES:
-    case RDC_SHADOW_STRIP:
-    case RDC_OVERLAY_TEXT: /* deferred text */
-        return true;
-    default:
-        return false;
-    }
+    return rd__pair_keyed(c);
 }
 
-static uint32_t slotHash(uint32_t lo, uint32_t hi, uint8_t type, uint8_t list)
+static inline uint32_t slotHash(uint32_t lo, uint32_t hi, uint8_t type, uint8_t list)
 {
-    uint32_t h = lo * 0x9E3779B1u;
-    h ^= hi * 0x85EBCA77u + 0x165667B1u;
-    h ^= ((uint32_t)type << 8 | list) * 0xC2B2AE3Du;
-    h ^= h >> 15;
-    h *= 0x27D4EB2Fu;
-    h ^= h >> 13;
-    return h;
+    return rd__pair_slot_hash(lo, hi, type, list);
 }
 
-static Slot *slotFind(const RdCmd *c, int list, bool insert)
+bool rd__interp_world_origin(const float (*m)[4], float out[3])
 {
-    uint32_t i = slotHash(c->keyLo, c->keyHi, c->type, (uint8_t)list) & (s_slotCap - 1);
-    for (;;) {
-        Slot *s = &s_slots[i];
-        if (!s->used) {
-            if (!insert) {
-                return NULL;
-            }
-            s->used = 1;
-            s->lo = c->keyLo;
-            s->hi = c->keyHi;
-            s->type = c->type;
-            s->list = (uint8_t)list;
-            s->head = s->tail = s->cursor = -1;
-            s->curHead = s->curTail = s->curCursor = -1;
-            return s;
-        }
-        if (s->lo == c->keyLo && s->hi == c->keyHi && s->type == c->type && s->list == list) {
-            return s;
-        }
-        i = (i + 1) & (s_slotCap - 1);
-    }
+    return vuWorldOrigin(m, out);
 }
 
-/* the table of prev's keyed draws; false on out of memory */
-static bool buildIndex(const RdFrame *prev)
-{
-    uint32_t n = 0;
-    for (int l = 0; l < RD_LIST_COUNT; l++) {
-        for (uint32_t i = 0; i < prev->lists[l].count; i++) {
-            n += isKeyedDraw(&prev->lists[l].cmds[i]);
-        }
-    }
-    uint32_t cap = 64;
-    while (cap < n * 2 + 16) {
-        cap *= 2;
-    }
-    if (cap > s_slotCap) {
-        Slot *p = realloc(s_slots, (size_t)cap * sizeof(Slot));
-        if (!p) {
-            return false;
-        }
-        s_slots = p;
-        s_slotCap = cap;
-    }
-    memset(s_slots, 0, (size_t)s_slotCap * sizeof(Slot));
-    if (n > s_nodeCap) {
-        Node *p = realloc(s_nodes, (size_t)n * sizeof(Node));
-        if (!p) {
-            return false;
-        }
-        s_nodes = p;
-        s_nodeCap = n;
-    }
-    s_nodeCount = 0;
-    for (int l = 0; l < RD_LIST_COUNT; l++) {
-        for (uint32_t i = 0; i < prev->lists[l].count; i++) {
-            const RdCmd *c = &prev->lists[l].cmds[i];
-            if (!isKeyedDraw(c)) {
-                continue;
-            }
-            Slot *s = slotFind(c, l, true);
-            const int32_t k = (int32_t)s_nodeCount++;
-            s_nodes[k].list = (uint32_t)l;
-            s_nodes[k].index = i;
-            s_nodes[k].next = -1;
-            s_nodes[k].out = -1;
-            s_nodes[k].org = 0;
-            s_nodes[k].ord = s->count;
-            s->count++;
-            if (s->tail >= 0) {
-                s_nodes[s->tail].next = k;
-            } else {
-                s->head = s->cursor = k;
-            }
-            s->tail = k;
-        }
-    }
-    return true;
-}
-
-/* Same-key instances.  The game keys a packet by its object and part
- * (RegistPacket.c), not by the instance, so objects drawn many times share
- * one key: the ripples of swimming and wading (hamon, wfrip1, splash_mini:
- * a ring of up to 30 stage animations entered by the boy's steps and
- * strokes, each fixed in the world where it was entered), the fog
- * billboards (fog1).  Paired by ordinal, when the oldest instance goes
- * every later one would blend from the place and size of the one before
- * it, a jump back and forth once per spawn.  So the VU meshes and grids
- * of a key prev drew two or more times are paired by their model
- * origin in the world (vuWorldOrigin; the camera's motion cancels) first:
- * each draw of cur with the first unpaired draw of prev at the same origin
- * (sameOrigin).  When some are, the slot's instances stand
- * still, and the draws of the two ticks left over are paired with each
- * other, the nearest first, then in order (pairLeftovers), so that no draw
- * of cur stays unmatched while a draw of prev with its key is free: two
- * that are each other's nearest among all the slot's draws of the other
- * tick are one instance that moved and blend; any other pair is a new
- * instance and one that went, and the new one is drawn as the tick's
- * (CurNode.apart), not blended from the other's place.  When none is (the
- * instances move: the wading splash's spray, splash_shibuki, rises and falls
- * with its age) and their number holds, the pairing is the ordinal one;
- * when one went or came the ordinal would cross instances, so they are
- * paired in order, the draws of the longer side left out being those that
- * keep the pairs nearest (alignSlot). */
-static bool canPlace(const RdCmd *c)
-{
-    /* not particles: MicroCode.c keys their batches by emitter */
-    return c->type == RDC_MESH || c->type == RDC_GRID;
-}
-
-static bool sameOrigin(const float a[3], const float b[3])
-{
-    /* the origins of a still object, inverted from two ticks' matrices
-     * through different cameras, agree to about 1e-6 of their distance from
-     * the world's origin (the pool's ripples, 1000 units out, six ticks
-     * apart: within 1e-3); instances of one key stand apart by many units
-     * (the ripples by 11 or more) */
-    const float m = fmaxf(fmaxf(fabsf(a[0]), fabsf(a[1])), fmaxf(fabsf(a[2]), 1.0f));
-    return dist3(a, b) <= 0.01f + 2e-5f * m;
-}
-
-static bool growTo(void **p, uint32_t *cap, uint32_t n, size_t size);
-
-static const void *payloadAt(const RdFrame *f, uint32_t off, uint32_t size);
-
-/* the model origin of draw c of frame f (prev's or s_out), false without one */
-static bool drawOrigin(const RdFrame *f, const RdCmd *c, float out[3])
-{
-    if (c->u[2] < sizeof(RdVuPayload) + sizeof(RdVuBlock)) {
-        return false;
-    }
-    const uint8_t *p = payloadAt(f, c->u[1], c->u[2]);
-    if (!p) {
-        return false;
-    }
-    float m[36][4];
-    memcpy(m, p + sizeof(RdVuPayload), sizeof(m));
-    return vuWorldOrigin((const float (*)[4])m, out);
-}
-
-/* cur's (s_out's) occurrences of the keys prev drew two or more times, in
- * order; false on out of memory (the pairing is then the ordinal one) */
-static bool indexCur(void)
-{
-    s_curCount = 0;
-    for (int l = 0; l < RD_LIST_COUNT; l++) {
-        for (uint32_t i = 0; i < s_out.lists[l].count; i++) {
-            const RdCmd *c = &s_out.lists[l].cmds[i];
-            if (!isKeyedDraw(c) || !canPlace(c)) {
-                continue;
-            }
-            Slot *s = slotFind(c, l, false);
-            if (!s || s->count < 2) {
-                continue;
-            }
-            if (!growTo((void **)&s_curNodes, &s_curCap, s_curCount + 1, sizeof(CurNode))) {
-                for (uint32_t k = 0; k < s_slotCap; k++) {
-                    s_slots[k].curHead = s_slots[k].curTail = s_slots[k].curCursor = -1;
-                }
-                return false;
-            }
-            const int32_t k = (int32_t)s_curCount++;
-            s_curNodes[k].index = i;
-            s_curNodes[k].next = -1;
-            s_curNodes[k].pick = -1;
-            s_curNodes[k].org = 0;
-            s_curNodes[k].apart = 0;
-            if (s->curTail >= 0) {
-                s_curNodes[s->curTail].next = k;
-            } else {
-                s->curHead = s->curCursor = k;
-            }
-            s->curTail = k;
-        }
-    }
-    return true;
-}
-
-/* the most occurrences of a key alignSlot pairs; beyond, the ordinal */
-#define ALIGN_MAX 64
-
-/* Pairs the moving occurrences of slot s, prev's s->count and cur's m of
- * them, every one with its origin, when the counts differ: in their order
- * (the game draws a ring of instances in slot order, so the ones that stay
- * keep theirs), leaving out of the longer side the draws that make the
- * pairs' summed distance the least.  The pairs' count, 0 when it cannot. */
-static uint32_t alignSlot(Slot *s, uint32_t m)
-{
-    static int32_t pn[ALIGN_MAX], cn[ALIGN_MAX];
-    static double cost[(ALIGN_MAX + 1) * (ALIGN_MAX + 1)];
-    static uint8_t take[(ALIGN_MAX + 1) * (ALIGN_MAX + 1)];
-    const uint32_t n = s->count;
-    if (n > ALIGN_MAX || m > ALIGN_MAX || n == m) {
-        return 0;
-    }
-    uint32_t i = 0;
-    for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-        if (s_nodes[k].org <= 0) {
-            return 0;
-        }
-        pn[i++] = k;
-    }
-    i = 0;
-    for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-        if (s_curNodes[j].org <= 0) {
-            return 0;
-        }
-        cn[i++] = j;
-    }
-    /* short side a (each of its draws paired) in the long side b */
-    const bool curShort = m < n;
-    const uint32_t na = curShort ? m : n, nb = curShort ? n : m, w = nb + 1;
-    for (uint32_t b = 0; b <= nb; b++) {
-        cost[b] = 0.0;
-    }
-    for (uint32_t a = 1; a <= na; a++) {
-        for (uint32_t b = a; b <= nb; b++) {
-            const float *pa = curShort ? s_curNodes[cn[a - 1]].at : s_nodes[pn[a - 1]].at;
-            const float *pb = curShort ? s_nodes[pn[b - 1]].at : s_curNodes[cn[b - 1]].at;
-            const double pair = cost[(a - 1) * w + b - 1] + (double)dist3(pa, pb);
-            /* b > a: b's draw may be left out */
-            if (b > a && cost[a * w + b - 1] < pair) {
-                cost[a * w + b] = cost[a * w + b - 1];
-                take[a * w + b] = 0;
-            } else {
-                cost[a * w + b] = pair;
-                take[a * w + b] = 1;
-            }
-        }
-    }
-    for (uint32_t a = na, b = nb; a > 0; b--) {
-        if (take[a * w + b]) {
-            if (curShort) {
-                s_curNodes[cn[a - 1]].pick = pn[b - 1];
-            } else {
-                s_curNodes[cn[b - 1]].pick = pn[a - 1];
-            }
-            a--;
-        }
-    }
-    return na;
-}
-
-/* the slot's draw of the other tick nearest to at (every one with its
- * origin, paired or not): a prev Node with prevSide, else a CurNode; -1
- * when none has an origin */
-static int32_t nearestOf(const Slot *s, const float at[3], bool prevSide)
-{
-    int32_t best = -1;
-    float bd = 0.0f;
-    if (prevSide) {
-        for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-            const float d = s_nodes[k].org > 0 ? dist3(s_nodes[k].at, at) : -1.0f;
-            if (d >= 0.0f && (best < 0 || d < bd)) {
-                best = k;
-                bd = d;
-            }
-        }
-    } else {
-        for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-            const float d = s_curNodes[j].org > 0 ? dist3(s_curNodes[j].at, at) : -1.0f;
-            if (d >= 0.0f && (best < 0 || d < bd)) {
-                best = j;
-                bd = d;
-            }
-        }
-    }
-    return best;
-}
-
-/* cur's draw j paired with prev's k: apart unless both have origins and
- * each is the other's nearest (the same instance, moved) */
-static void pairLeft(const Slot *s, int32_t j, int32_t k)
-{
-    CurNode *cn = &s_curNodes[j];
-    const Node *nd = &s_nodes[k];
-    cn->pick = k;
-    cn->apart = cn->org > 0 && nd->org > 0 &&
-                (nearestOf(s, cn->at, true) != k || nearestOf(s, nd->at, false) != j);
-}
-
-/* The draws of slot s left without a pair once some are paired by their
- * place (the still instances): cur's with prev's, by the nearest origins
- * first, then in order (draws without an origin, or more than ALIGN_MAX
- * on a side).  Node.out marks the prev draws taken while it runs and is
- * reset after. */
-static void pairLeftovers(Slot *s)
-{
-    uint32_t nc = 0, np = 0;
-    for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-        if (s_curNodes[j].pick >= 0) {
-            s_nodes[s_curNodes[j].pick].out = 0;
-        } else {
-            nc++;
-        }
-    }
-    for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-        np += s_nodes[k].out < 0;
-    }
-    if (nc > 0 && np > 0 && nc <= ALIGN_MAX && np <= ALIGN_MAX) {
-        for (;;) {
-            int32_t bj = -1, bk = -1;
-            float bd = 0.0f;
-            for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-                const CurNode *cn = &s_curNodes[j];
-                if (cn->pick >= 0 || cn->org <= 0) {
-                    continue;
-                }
-                for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-                    if (s_nodes[k].out >= 0 || s_nodes[k].org <= 0) {
-                        continue;
-                    }
-                    const float d = dist3(cn->at, s_nodes[k].at);
-                    if (bj < 0 || d < bd) {
-                        bj = j;
-                        bk = k;
-                        bd = d;
-                    }
-                }
-            }
-            if (bj < 0) {
-                break;
-            }
-            pairLeft(s, bj, bk);
-            s_nodes[bk].out = 0;
-        }
-    }
-    /* the rest in order */
-    int32_t k = s->head;
-    for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-        if (s_curNodes[j].pick >= 0) {
-            continue;
-        }
-        while (k >= 0 && s_nodes[k].out >= 0) {
-            k = s_nodes[k].next;
-        }
-        if (k < 0) {
-            break;
-        }
-        pairLeft(s, j, k);
-        s_nodes[k].out = 0;
-    }
-    for (int32_t q = s->head; q >= 0; q = s_nodes[q].next) {
-        s_nodes[q].out = -1;
-    }
-}
-
-/* pairs the occurrences of slot s (see above) into CurNode.pick */
-static void placeSlot(const RdFrame *prev, Slot *s)
-{
-    s->placed = 1;
-    const RdCmdList *cl = &s_out.lists[s->list];
-    for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-        Node *nd = &s_nodes[k];
-        nd->org = drawOrigin(prev, &prev->lists[nd->list].cmds[nd->index], nd->at) ? 1 : -1;
-    }
-    /* the draws at the same origin; out marks the prev draws taken (reset
-     * below: matchOf sets it) */
-    uint32_t same = 0, m = 0;
-    for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-        CurNode *cn = &s_curNodes[j];
-        m++;
-        cn->org = drawOrigin(&s_out, &cl->cmds[cn->index], cn->at) ? 1 : -1;
-        if (cn->org < 0) {
-            continue;
-        }
-        for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-            if (s_nodes[k].out < 0 && s_nodes[k].org > 0 && sameOrigin(s_nodes[k].at, cn->at)) {
-                cn->pick = k;
-                s_nodes[k].out = 0;
-                same++;
-                break;
-            }
-        }
-    }
-    for (int32_t k = s->head; k >= 0; k = s_nodes[k].next) {
-        s_nodes[k].out = -1;
-    }
-    if (same == 0) {
-        same = alignSlot(s, m);
-    } else {
-        pairLeftovers(s); /* the still instances' leftovers */
-    }
-    /* o: the ordinal's pick */
-    for (int32_t j = s->curHead, o = s->head; j >= 0; j = s_curNodes[j].next) {
-        if (same == 0) { /* none still or aligned: the ordinal pairing */
-            s_curNodes[j].pick = o;
-        } else {
-            s_placed += s_curNodes[j].pick != o;
-        }
-        o = o >= 0 ? s_nodes[o].next : -1;
-    }
-    /* prev's draws no draw of cur picked (matchOf's reason for a draw of
-     * cur left unpaired) */
-    s->spare = s->count;
-    for (int32_t j = s->curHead; j >= 0; j = s_curNodes[j].next) {
-        s->spare -= s_curNodes[j].pick >= 0 && s->spare > 0;
-    }
-}
-
-/* matchOf's last answer: why it found no match (RD_UNMATCHED_*), and
+/* rd__pair_match's last answer: why it found no match (RD_UNMATCHED_*), and
  * whether its match is a draw of another place (CurNode.apart) */
 static int s_unWhy;
 
@@ -2648,39 +2205,13 @@ static uint32_t s_matchCurOrd, s_matchOrd;
 /* the next unmatched occurrence in prev of cur's draw c, index i in list l */
 static const RdCmd *matchOf(const RdFrame *prev, const RdCmd *c, int l, uint32_t i)
 {
-    s_matchApart = false;
-    s_unWhy = RD_UNMATCHED_ABSENT;
-    Slot *s = slotFind(c, l, false);
-    if (!s) {
-        return NULL;
-    }
-    s_matchCurOrd = s->curSeen++;
-    if (s->curCursor >= 0 && s_curNodes[s->curCursor].index == i) {
-        if (!s->placed) {
-            placeSlot(prev, s);
-        }
-        const int32_t k = s_curNodes[s->curCursor].pick;
-        s_matchApart = s_curNodes[s->curCursor].apart != 0;
-        s->curCursor = s_curNodes[s->curCursor].next;
-        if (k < 0) {
-            /* pairLeftovers leaves none while a draw of prev is free */
-            s_unWhy = s->spare ? RD_UNMATCHED_UNPLACED : RD_UNMATCHED_FEWER;
-            s_matchApart = false;
-            return NULL;
-        }
-        s_nodes[k].out = (int32_t)i;
-        s_matchOrd = s_nodes[k].ord;
-        return &prev->lists[s_nodes[k].list].cmds[s_nodes[k].index];
-    }
-    if (s->cursor < 0) {
-        s_unWhy = RD_UNMATCHED_FEWER;
-        return NULL;
-    }
-    Node *nd = &s_nodes[s->cursor];
-    s->cursor = nd->next;
-    nd->out = (int32_t)i;
-    s_matchOrd = nd->ord;
-    return &prev->lists[nd->list].cmds[nd->index];
+    RdPairAnswer a;
+    const RdCmd *pc = rd__pair_match(prev, c, l, i, &a);
+    s_unWhy = a.unWhy;
+    s_matchApart = a.apart;
+    s_matchCurOrd = a.curOrd;
+    s_matchOrd = a.ord;
+    return pc;
 }
 
 /* ------------------------------------------------------------ per draw */
@@ -5888,10 +5419,12 @@ const RdFrame *rd__interp_frame(const RdFrame *prev, const RdFrame *cur, float a
     if (s_track) {
         memset(s_ord, 0, sizeof(s_ord));
     }
-    const bool blend = st.snap == RD_SNAP_NONE && t < 1.0f && buildIndex(prev);
-    if (blend) {
-        (void)indexCur(); /* false: the ordinal pairing for every key */
-    }
+    rd__turn_present(); /* the bones' turns kept in draw order (rd_interp_pair.h) */
+    /* the pairing: kept from the pair's first blended picture, or made */
+    const bool blend =
+        st.snap == RD_SNAP_NONE && t < 1.0f && rd__pair_begin(prev, cur, &s_out, st.keyed);
+    s_nodes = blend ? rd__pair_nodes(&s_nodeCount) : NULL;
+    s_nodeCount = blend ? s_nodeCount : 0u;
     rd_cpu_mark(RD_CPU_I_INDEX);
     s_cam.on = 0;
     s_camOff = t < 1.0f ? RD_CAM_OFF_NONE : RD_CAM_OFF_ALPHA1;
@@ -6049,6 +5582,10 @@ const RdFrame *rd__interp_frame(const RdFrame *prev, const RdFrame *cur, float a
                 }
             }
         }
+    }
+    if (blend) {
+        rd__pair_end(); /* every keyed draw answered: kept for the pair */
+        s_placed = (int)rd__pair_placed();
     }
     rd_cpu_mark(RD_CPU_I_BLEND);
     /* the other mesh draws (unkeyed, unmatched, snapped) take cur's

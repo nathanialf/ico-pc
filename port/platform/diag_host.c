@@ -58,6 +58,7 @@
 #include "fastps_mark.h"    /* the fast pixel build's */
 #include "compact_mark.h"   /* the index compaction's */
 #include "onepass_mark.h"   /* the one-pass blend's */
+#include "comp_mark.h"      /* the shadow composites' two-pass entry's */
 #include "ratecard_env.h"
 
 #ifdef _WIN32
@@ -2861,6 +2862,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     (void)nodiscard_mark_begin(act_path, act_version, last_run_log); /* the twins' */
     (void)fastps_mark_begin(act_path, act_version, last_run_log);    /* the fast build's */
     (void)onepass_mark_begin(act_path, act_version, last_run_log);   /* the one-pass blend's */
+    (void)comp_mark_begin(act_path, act_version, last_run_log);      /* the composites' entry */
     ratecard_env_begin(act_path, act_version); /* the rate card's file (ratecard_env.h) */
     act_sibling(act_ends_path, sizeof act_ends_path, "-ends.txt");
     act_sibling(act_bg_path, sizeof act_bg_path, "-background.txt");

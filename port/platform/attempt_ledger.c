@@ -97,6 +97,8 @@ static const AttRow k_rows[ICO_ATT_COUNT] = {
                               "verdicts with them so far", "without them"},
     [ICO_ATT_AB_ONEPASS] = {"the one-pass blend timed in play", "verdicts with it so far",
                             "without it"},
+    [ICO_ATT_NATIVE_DRAW] = {"the native draw of the world meshes", "draws",
+                             "kept on the reference path"},
 };
 
 static const AttMore k_more[ICO_ATT_COUNT] = {
@@ -838,32 +840,86 @@ int ico_attempt_decide_volume_fs(int module, int env, int defaultOn, int selftes
     return on;
 }
 
-int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest)
+int ico_attempt_decide_native(int on, int forced, int check, int lost, const char *checkWhy)
+{
+    IcoAttemptState st;
+    const char *why;
+    static char lostWhy[128]; /* the row keeps the pointer (ico_attempt_state) */
+    static char failWhy[224];
+    int take = 0;
+    if (lost > 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        snprintf(lostWhy, sizeof lostWhy,
+                 "off for this start: the loss ladder (%d start%s in a row before it lost the "
+                 "graphics device)",
+                 lost, lost == 1 ? "" : "s");
+        why = lostWhy;
+    } else if (!on) {
+        st = ICO_ATT_OFF_DEFAULT;
+        why = "off by default: no device-table row turns it on for this GPU (the row mali does)";
+    } else if (forced) {
+        st = ICO_ATT_ON;
+        take = 1;
+        why = "ICO_RD_NATIVE_DRAW=1: the tests' word, whatever its start-up check says";
+    } else if (check == 0) {
+        st = ICO_ATT_REFUSED;
+        /* the check's own reason (rd_native_selftest.c): the gate, a case
+           not drawn natively and why, the device, not run */
+        snprintf(failWhy, sizeof failWhy, "its start-up check failed on this device: %s",
+                 checkWhy != NULL && checkWhy[0] ? checkWhy : "no reason given");
+        why = failWhy;
+    } else if (check < 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        why = "held until its start-up check passes";
+    } else {
+        st = ICO_ATT_ON;
+        take = 1;
+        why = "start-up check passed: the pictures within the gate";
+    }
+    ico_attempt_state(ICO_ATT_NATIVE_DRAW, st, why);
+    return take;
+}
+
+int ico_attempt_decide_comp_spec(int module, int device, int env, int defaultOn, int selftest,
+                                 int lost)
 {
     IcoAttemptState st = ICO_ATT_NA;
     const char *why;
     int on = 0;
+    static char lostWhy[128]; /* the row keeps the pointer (ico_attempt_state) */
     if (env == 0) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "ICO_RD_COMP_SPEC=0: the tests' switch";
+    } else if (lost > 0) {
+        st = ICO_ATT_OFF_DEFAULT;
+        snprintf(lostWhy, sizeof lostWhy,
+                 "off for this start: the loss ladder (%d start%s in a row before it lost the "
+                 "graphics device)",
+                 lost, lost == 1 ? "" : "s");
+        why = lostWhy;
     } else if (!module) {
         why = "sprite_comp_ps is made under Vulkan alone";
     } else if (!device) {
-        why = "no dual-source fixed-function blend (sprite_ps's two-pass or exact blend)";
+        why = "no dual-source fixed-function blend, and the two-pass blend's entry not taken by "
+              "this class's device-table row (or the exact blend)";
     } else if (env != 1 && !defaultOn) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "off by default (RD_COMP_SPEC_DEFAULT 0)";
     } else if (selftest == 0) {
         st = ICO_ATT_REFUSED;
-        why = "sprite_comp_ps's draws differ from sprite_ps's bytes on this device";
+        why = device == 2 ? "sprite_comp_ps_nodual's passes differ from sprite_ps_nodual's bytes "
+                            "on this device"
+                          : "sprite_comp_ps's draws differ from sprite_ps's bytes on this device";
     } else if (selftest < 0) {
         st = ICO_ATT_OFF_DEFAULT;
         why = "its self-test not run yet";
     } else {
         st = ICO_ATT_ON;
         on = 1;
-        why = env == 1 ? "ICO_RD_COMP_SPEC=1, self-test passed"
-                       : "self-test passed: the same bytes as sprite_ps";
+        why = env == 1      ? "ICO_RD_COMP_SPEC=1, self-test passed"
+              : device == 2 ? "self-test passed through the two-pass blend: the same bytes as "
+                              "sprite_ps_nodual"
+                            : "self-test passed: the same bytes as sprite_ps";
     }
     ico_attempt_state(ICO_ATT_COMP_SPEC, st, why);
     return on;

@@ -63,10 +63,12 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * fx_sprite_ps's frame-size and local-read forms (ICO_FX_FRAME,
  * ICO_FX_DST_LOCAL), fx_frame_ps for the glow's paste alone (ICO_FX_PASTE;
  * port/render/rd_paste_spec.c) and sprite_ps for the shadow composites and
- * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c) */
+ * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c), with its
+ * two-pass twin (ICO_NO_DUAL) */
 static const char *const expectedDiet[] = {
-    "vu_np_ps",    "vu_np_ps_nodual", "vu_texa_np_ps", "vu_texa_np_ps_nodual", "fx_frame_ps",
-    "fx_local_ps", "vu_np_ps_dstatt", "fx_paste_ps",   "sprite_comp_ps"};
+    "vu_np_ps",       "vu_np_ps_nodual",       "vu_texa_np_ps",       "vu_texa_np_ps_nodual",
+    "fx_frame_ps",    "fx_local_ps",           "vu_np_ps_dstatt",     "fx_paste_ps",
+    "sprite_comp_ps", "sprite_comp_ps_nodual", "vu_texa_np_ps_dstatt"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
@@ -242,6 +244,20 @@ static const char *const expectedZeroCompute[] = {
 };
 static const char *const expectedVelocity[] = {"vu_velocity_main_vs", "velocity_ps"};
 
+/* the plain path's vertex shader (plain_corner.hlsl; port/render/rd_plain_draw.c
+   makes it only under the tests' ICO_RD_PLAIN_DRAW=1) */
+static const char *const expectedPlainDraw[] = {"plain_corner_vs"};
+
+/* the native draw's vertex shader (vu_native.hlsl; port/render/rd_native.c
+   makes it only under the tests' ICO_RD_NATIVE_DRAW=1) */
+static const char *const expectedNativeDraw[] = {
+    "vu_native_prelit_vs",       "vu_native_prelit_merge_vs",
+    "vu_native_prelit_marks_vs", "vu_native_prelit_marks_merge_vs",
+    "vu_native_lit_vs",          "vu_native_lit_merge_vs",
+    "vu_native_lit_marks_vs",    "vu_native_lit_marks_merge_vs",
+    "vu_native_skin_vs",         "vu_native_skin_merge_vs",
+    "vu_native_grid_vs",         "vu_native_grid_merge_vs"};
+
 /* the anti-aliasing's (rd_present.c, rd_replay.c's MSAA epoch) */
 static const char *const expectedAa[] = {"aa_reduce_ps", "depth_resolve_ps", "depth_upsample_ps",
                                          "msaa_resolve_ps"};
@@ -319,6 +335,7 @@ static const char *const expectedNoGlsl[] = {
     "vu_ps_dstatt",
     "vu_texa_ps_dstatt",
     "vu_np_ps_dstatt",
+    "vu_texa_np_ps_dstatt",
 };
 
 int main(void)
@@ -609,6 +626,21 @@ int main(void)
             failures++;
         }
     }
+    const size_t nPlainDraw = sizeof(expectedPlainDraw) / sizeof(expectedPlainDraw[0]);
+    for (size_t i = 0; i < nPlainDraw; i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedPlainDraw[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_VERTEX) {
+            printf("FAIL %s: not in the table as a vertex shader\n", expectedPlainDraw[i]);
+            failures++;
+        }
+    }
+    for (size_t i = 0; i < sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]); i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedNativeDraw[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_VERTEX) {
+            printf("FAIL %s: not in the table as a vertex shader\n", expectedNativeDraw[i]);
+            failures++;
+        }
+    }
     for (size_t i = 0; i < sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]); i++) {
         const IcoShaderBlob *b = ico_find_shader(expectedShadowFine[i]);
         if (!b || b->stage != ICO_SHADER_STAGE_FRAGMENT) {
@@ -750,9 +782,10 @@ int main(void)
     const size_t nAll = sizeof(expected) / sizeof(expected[0]) + nAa + nNoDual + nNoDiscard +
                         nFast + nVariants + nDst + nUint + nTiler + nDiet + nPlanes + nPlain +
                         nPrepass + nBatch + nMerge + nSmooth + nCrack + nShadowLoad + nAuraBox +
-                        nBaked + nTone + nFsr1 + nVelocity + nStore + nCompute + nZero +
-                        nPresentScene + nShadowTile +
-                        sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]);
+                        nBaked + nTone + nFsr1 + nVelocity + nPlainDraw + nStore + nCompute +
+                        nZero + nPresentScene + nShadowTile +
+                        sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]) +
+                        sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]);
     if (g_icoShaderCount != nAll) {
         printf("FAIL table has %u entries, expected %zu\n", g_icoShaderCount, nAll);
         failures++;

@@ -25,6 +25,12 @@
 # The quantities (each the first match of its regex in the --stats lines,
 # rd_replay_tool's words; add a row for a new property):
 set(_rdfx_q_draws "stats: ([0-9]+) draws, [0-9]+ passes")
+# (rd_native_ab: a nodual dualtoo line's dual-source run's draws)
+set(_rdfx_q_draws_dual "stats: ([0-9]+) draws, [0-9]+ passes")
+# the native draw's coverage (rd_native_ab: its run's line)
+set(_rdfx_q_native_tris "native draw: on: [0-9]+ draws of mesh commands over [0-9]+ replays from the meshes' own streams: ([0-9]+) triangles submitted")
+set(_rdfx_q_native_kept "native draw: on: [^\n]*\\| ([0-9]+) draws kept on the reference path \\(")
+set(_rdfx_q_native_prepass "native draw: on: [^\n]*\\| the pre-pass [0-9]+ entries, ([0-9]+) vertices")
 set(_rdfx_q_passes "stats: [0-9]+ draws, ([0-9]+) passes")
 set(_rdfx_q_shadow_box_counts "shadow box on: ([0-9]+) counts and")
 set(_rdfx_q_shadow_box_composites "shadow box on: [0-9]+ counts and ([0-9]+) composites")
@@ -88,6 +94,8 @@ set(_rdfx_q_pass_objects "render passes: [0-9]+ begun, ([0-9]+) as VkRenderPass 
 set(_rdfx_q_vu_compact_left_out "VU index compaction on: ([0-9]+) of [0-9]+ list 0 triangles left out")
 # the shared vertices: the triangles drawn with them (rd_vu_share.h)
 set(_rdfx_q_vu_shared_triangles "VU shared vertices on: ([0-9]+) triangles")
+# the VU plans kept by their every input word: those taken from the memo (rd_cmd_skip.h)
+set(_rdfx_q_vu_plans_kept "VU plans: [0-9]+ asked, ([0-9]+) kept from an equal key")
 # the zero-area cull: the triangle slots its checks found culled (rd_vu_zero.h)
 set(_rdfx_q_vu_zero_culled "VU zero-area cull on \\(ICO_RD_VU_ZERO=1\\): ([0-9]+) of [0-9]+ triangle slots culled")
 # the VU family: the pre-pass's draws, the merge's joined draws, the store plan,
@@ -114,6 +122,15 @@ set(_rdfx_q_vu_audit_entries "rd: VU audit: ([0-9]+) entries")
 set(_rdfx_q_vu_audit_lists "rd: VU audit: [0-9]+ entries \\([0-9]+ index values\\), ([0-9]+) compacted lists")
 set(_rdfx_q_vu_audit_plane_draws "rd: VU audit: [^\n]*draws: ([0-9]+) of the fourth plane")
 set(_rdfx_q_vu_audit_violations "rd: VU audit: [0-9]+ entries[^\n]*, ([0-9]+) violations")
+# the plain path's CPU evaluation against the record (rd_plain_ab.h): the vertices compared
+set(_rdfx_q_plain_ab_vertices "plain path A/B: ([0-9]+) prelit vertices")
+set(_rdfx_q_plain_ab_triangles "plain path A/B: [^\n]*past it[;,] ([0-9]+) triangles[ (]")
+# the plain path's draws (rd_plain_draw.h): the draws drawn from the CPU's corners
+set(_rdfx_q_plain_draws "plain draw: on: ([0-9]+) draws")
+# the native draw's draws (rd_native.h): the prelit mesh draws from the meshes' own streams
+set(_rdfx_q_native_draws "native draw: on: ([0-9]+) draws")
+# of them, the triangles the region rule's cut path decided
+set(_rdfx_q_plain_ab_cut "plain path A/B: [^\n]*past it[;,] [0-9]+ triangles \\(([0-9]+) by the region rule's cut path")
 # the wide frames: the side bands' mode
 set(_rdfx_q_side_band_card_draws "side bands: ([0-9]+) draws with cards")
 # the fog's depth read, the aura's paste after it, the blended frame between two ticks

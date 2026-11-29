@@ -304,6 +304,43 @@ foreach(_v prelit:prelit lit:lit lit_spec:lit reflect:lit grid:grid grid_lit:gri
                    DEFINES ICO_VU_MERGE=1 ICO_VU_PLAIN=1)
 endforeach()
 ico_add_shader(vu_merge_main_vs vu_tri.hlsl vu_main_vs vertex DEFINES ICO_VU_MERGE=1)
+# The plain path's vertex shader (port/render/rd_plain_draw.c): a prelit
+# draw's corners as the CPU evaluated them (rd_plain_corner.c), fetched from
+# the ring at t5 and passed on; made only under the tests' ICO_RD_PLAIN_DRAW=1
+ico_add_shader(plain_corner_vs plain_corner.hlsl plain_corner_vs vertex DEFINES ICO_VU_MERGE=1)
+# The native draw's vertex shader (port/render/rd_native.c): a prelit
+# command's vertices from the mesh's own stream through its index list, the
+# reference's corner position (the GS position, else the homogeneous form
+# the GPU clips), the GPU's interpolation into the pixel shaders' no-planes
+# builds; made only under the tests' ICO_RD_NATIVE_DRAW=1
+ico_add_shader(vu_native_prelit_vs vu_native.hlsl vu_native_prelit_vs vertex)
+# its draw merge's build (the run's table of VuCBs, as vu_X_merge_vs)
+ico_add_shader(vu_native_prelit_merge_vs vu_native.hlsl vu_native_prelit_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+# the same draw of a command with the hide or later mark, through the mesh's
+# own list: the triangle's marks, the later triangle's depth as the
+# reference's (vu_later_bias); and its merge build
+ico_add_shader(vu_native_prelit_marks_vs vu_native.hlsl vu_native_prelit_marks_vs vertex)
+ico_add_shader(vu_native_prelit_marks_merge_vs vu_native.hlsl vu_native_prelit_marks_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+# the same two forms for the lit meshes (normal_l, codes 32 to 38: the
+# variant in the native draw's vu_rec.w), and their merge builds
+ico_add_shader(vu_native_lit_vs vu_native_lit.hlsl vu_native_lit_vs vertex)
+ico_add_shader(vu_native_lit_merge_vs vu_native_lit.hlsl vu_native_lit_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+ico_add_shader(vu_native_lit_marks_vs vu_native_lit.hlsl vu_native_lit_marks_vs vertex)
+ico_add_shader(vu_native_lit_marks_merge_vs vu_native_lit.hlsl vu_native_lit_marks_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+# the same draw for the skinned meshes (cluster, codes 20 to 24: the
+# variant in vu_rec.w, the bones from VuBoneCB), and its merge build
+ico_add_shader(vu_native_skin_vs vu_native_skin.hlsl vu_native_skin_vs vertex)
+ico_add_shader(vu_native_skin_merge_vs vu_native_skin.hlsl vu_native_skin_vs vertex
+               DEFINES ICO_VU_MERGE=1)
+# the same draw for the grids (mesh, codes 20 to 24: the payload's stream,
+# the variant in vu_rec.w), and its merge build
+ico_add_shader(vu_native_grid_vs vu_native_grid.hlsl vu_native_grid_vs vertex)
+ico_add_shader(vu_native_grid_merge_vs vu_native_grid.hlsl vu_native_grid_vs vertex
+               DEFINES ICO_VU_MERGE=1)
 # The main shader's twins before its flat outputs moved to the provoking
 # corner and before its drop verdict came first (vu_all_main_vs,
 # vu_merge_all_main_vs)
@@ -414,9 +451,10 @@ ico_add_shader(fx_aura_sum_ps fx_sprite.hlsl fx_aura_sum_ps fragment DEFINES ICO
 # rd__vu_pixel_fs), with their two-pass twins; fx_sprite_ps's frame-size
 # forms (ICO_FX_FRAME: the alpha-only and premultiplied outputs) and its
 # destination read by local read (ICO_FX_DST_LOCAL; port/render/rd_fx_plan.c
-# rd__fx_plan_draw). vu_np_ps also has the attachment read's twin
-# (vu_np_ps_dstatt: GS state as shader data at a fractional scale,
-# port/render/rd_uber.c; the storage read has none); no other exact-blend twins
+# rd__fx_plan_draw). vu_np_ps and vu_texa_np_ps also have the attachment
+# read's twin (vu_np_ps_dstatt, vu_texa_np_ps_dstatt: GS state as shader
+# data at a fractional scale, port/render/rd_uber.c, and the native draw;
+# the storage read has none); no other exact-blend twins
 ico_add_shader(vu_np_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1)
 ico_add_shader(vu_np_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_NO_DUAL=1
                SUFFIX _nodual)
@@ -425,6 +463,10 @@ ico_add_shader(vu_np_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1
 ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_NO_PLANES=1)
 ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_NO_PLANES=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# and its attachment read's twin, as vu_np_ps's (the native draw's textured
+# passes under GS state as shader data: a 24- or 16-bit texture under AEM)
+ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_NO_PLANES=1
+               ICO_DST_READ=2 SUFFIX _dstatt)
 ico_add_shader(fx_frame_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1)
 # fx_frame_ps for the glow's paste alone (ICO_FX_PASTE: the words the paste never changes held as
 # constants, the branches it never takes left out; port/render/rd_paste_spec.c, behind its
@@ -438,6 +480,11 @@ ico_add_shader(fx_local_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_D
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
 # alone), its DXIL and GLSL plain builds, never used
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1)
+# and its two-pass twin (ICO_NO_DUAL: c0 alone, the DrawCB's pass bits; rd_comp_spec.c makes it
+# in place of sprite_comp_ps on a device without dual-source blending, behind the same self-test
+# drawn through the two-pass blend against sprite_ps_nodual)
+ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

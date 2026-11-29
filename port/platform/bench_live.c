@@ -8,16 +8,343 @@
 #include <stdio.h>
 #include <string.h>
 
-int ico_live_due(double sinceStageMs, double sinceArmMs, int held, int stageHeld)
+int ico_live_due(double sinceStageMs, double sinceArmMs, int stageTaken)
 {
-    if (held >= ICO_LIVE_HELD || stageHeld >= ICO_LIVE_PER_STAGE ||
-        sinceStageMs < ICO_LIVE_FIRST_MS) {
+    if (stageTaken >= ICO_LIVE_PER_STAGE || sinceStageMs < ICO_LIVE_FIRST_MS) {
         return 0;
     }
     const double every =
         sinceStageMs < ICO_LIVE_EARLY_MS ? ICO_LIVE_EARLY_EVERY_MS : ICO_LIVE_EVERY_MS;
     return sinceArmMs < 0.0 || sinceArmMs >= every;
 }
+
+int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int sceneTaken)
+{
+    if (sceneTaken >= ICO_LIVE_PER_SCENE || sinceSceneMs < ICO_LIVE_FIRST_MS) {
+        return 0;
+    }
+    return sinceArmMs < 0.0 || sinceArmMs >= ICO_LIVE_SCENE_EVERY_MS;
+}
+
+/* ------------------------------------------------------- the kept set */
+
+int ico_live_rank(const IcoLiveSlot *s)
+{
+    return (s->againOver > 0u ? 4 : 0) + (s->again > 0u ? 2 : 0) + (s->scene ? 1 : 0);
+}
+
+int ico_live_count(const IcoLiveSlot *slots, int cap, int stage)
+{
+    int n = 0;
+    for (int i = 0; i < cap; i++) {
+        n += slots[i].used && slots[i].stage == stage;
+    }
+    return n;
+}
+
+/* the used slot of stage (any stage: anyStage) that gives way first: the
+   lowest rank, then the oldest; -1 none */
+static int lowestOf(const IcoLiveSlot *slots, int cap, int stage, int anyStage)
+{
+    int at = -1;
+    for (int i = 0; i < cap; i++) {
+        if (!slots[i].used || (!anyStage && slots[i].stage != stage)) {
+            continue;
+        }
+        if (at < 0) {
+            at = i;
+            continue;
+        }
+        const int r = ico_live_rank(&slots[i]), ra = ico_live_rank(&slots[at]);
+        if (r < ra || (r == ra && slots[i].seq < slots[at].seq)) {
+            at = i;
+        }
+    }
+    return at;
+}
+
+/* the stage other than skip holding the most pictures (ties: the one taken
+   longest ago, by its newest picture); *count its count (0 none) */
+static int mostOf(const IcoLiveSlot *slots, int cap, int skip, int *count)
+{
+    int best = 0, bestStage = 0;
+    uint32_t bestSeq = 0;
+    *count = 0;
+    for (int i = 0; i < cap; i++) {
+        if (!slots[i].used || slots[i].stage == skip) {
+            continue;
+        }
+        const int st = slots[i].stage;
+        int k = 0;
+        uint32_t newest = 0;
+        for (int j = 0; j < cap; j++) {
+            if (slots[j].used && slots[j].stage == st) {
+                k++;
+                newest = slots[j].seq > newest ? slots[j].seq : newest;
+            }
+        }
+        if (k > best || (k == best && newest < bestSeq)) {
+            best = k;
+            bestStage = st;
+            bestSeq = newest;
+        }
+    }
+    *count = best;
+    return bestStage;
+}
+
+int ico_live_place(const IcoLiveSlot *slots, int cap, int room, const IcoLiveSlot *cand, int *how)
+{
+    *how = ICO_LIVE_PLACE_NONE;
+    if (room) {
+        for (int i = 0; i < cap; i++) {
+            if (!slots[i].used) {
+                *how = ICO_LIVE_PLACE_FREE;
+                return i;
+            }
+        }
+    }
+    const int c = ico_live_count(slots, cap, cand->stage);
+    int most = 0;
+    const int mostStage = mostOf(slots, cap, cand->stage, &most);
+    if (c == 0) {
+        if (most == 0) {
+            return -1; /* nothing held to give way (the bytes' bound alone) */
+        }
+        int at;
+        if (most >= 2) {
+            at = lowestOf(slots, cap, mostStage, 0);
+        } else {
+            /* each stage holds one: the stage kept longest ago gives way */
+            at = -1;
+            for (int i = 0; i < cap; i++) {
+                if (slots[i].used && (at < 0 || slots[i].seq < slots[at].seq)) {
+                    at = i;
+                }
+            }
+        }
+        *how = ICO_LIVE_PLACE_STAGE;
+        return at;
+    }
+    if (most >= c + 2) {
+        *how = ICO_LIVE_PLACE_SHARE;
+        return lowestOf(slots, cap, mostStage, 0);
+    }
+    const int low = lowestOf(slots, cap, cand->stage, 0);
+    if (low >= 0 && ico_live_rank(cand) > ico_live_rank(&slots[low])) {
+        *how = ICO_LIVE_PLACE_BETTER;
+        return low;
+    }
+    return -1;
+}
+
+const char *ico_live_place_words(int how)
+{
+    switch (how) {
+    case ICO_LIVE_PLACE_STAGE:
+        return "its stage held none, so a picture of the stage holding the most gave way (when "
+               "each holds one, the stage kept longest ago)";
+    case ICO_LIVE_PLACE_SHARE:
+        return "a stage holding two more pictures than its stage gave one up";
+    case ICO_LIVE_PLACE_BETTER:
+        return "it ranks above its stage's lowest-ranked picture";
+    default:
+        return "";
+    }
+}
+
+int ico_live_order(const IcoLiveSlot *slots, int n, int *order)
+{
+    unsigned char done[ICO_LIVE_HELD > 64 ? ICO_LIVE_HELD : 64];
+    int k = 0;
+    if (n > (int)sizeof(done)) {
+        n = (int)sizeof(done);
+    }
+    memset(done, 0, sizeof(done));
+    /* each stage's best, the stage taken most recently first */
+    for (;;) {
+        int pick = -1;
+        uint32_t pickNewest = 0;
+        for (int i = 0; i < n; i++) {
+            if (done[i] || !slots[i].used) {
+                continue;
+            }
+            int covered = 0;
+            for (int j = 0; j < k && !covered; j++) {
+                covered = slots[order[j]].stage == slots[i].stage;
+            }
+            if (covered) {
+                continue;
+            }
+            uint32_t newest = 0;
+            for (int j = 0; j < n; j++) {
+                if (slots[j].used && slots[j].stage == slots[i].stage && slots[j].seq > newest) {
+                    newest = slots[j].seq;
+                }
+            }
+            const int better = pick < 0 || newest > pickNewest ||
+                               (newest == pickNewest &&
+                                (ico_live_rank(&slots[i]) > ico_live_rank(&slots[pick]) ||
+                                 (ico_live_rank(&slots[i]) == ico_live_rank(&slots[pick]) &&
+                                  slots[i].seq > slots[pick].seq)));
+            if (better) {
+                pick = i;
+                pickNewest = newest;
+            }
+        }
+        if (pick < 0) {
+            break;
+        }
+        done[pick] = 1;
+        order[k++] = pick;
+    }
+    /* the rest: by rank, then newest */
+    for (;;) {
+        int pick = -1;
+        for (int i = 0; i < n; i++) {
+            if (done[i] || !slots[i].used) {
+                continue;
+            }
+            if (pick < 0 || ico_live_rank(&slots[i]) > ico_live_rank(&slots[pick]) ||
+                (ico_live_rank(&slots[i]) == ico_live_rank(&slots[pick]) &&
+                 slots[i].seq > slots[pick].seq)) {
+                pick = i;
+            }
+        }
+        if (pick < 0) {
+            break;
+        }
+        done[pick] = 1;
+        order[k++] = pick;
+    }
+    return k;
+}
+
+/* --------------------------------------------------- the stages seen */
+
+void ico_live_cover_reset(IcoLiveCover *c)
+{
+    memset(c, 0, sizeof(*c));
+}
+
+int ico_live_cover_seen(IcoLiveCover *c, int stage)
+{
+    for (int i = 0; i < c->n; i++) {
+        if (c->stage[i] == stage) {
+            return i;
+        }
+    }
+    if (c->n >= ICO_LIVE_STAGES) {
+        c->past++;
+        return -1;
+    }
+    c->stage[c->n] = stage;
+    c->lost[c->n] = ICO_LIVE_LOST_NONE;
+    return c->n++;
+}
+
+void ico_live_cover_lost(IcoLiveCover *c, int stage, int lost)
+{
+    const int i = ico_live_cover_seen(c, stage);
+    if (i >= 0) {
+        c->lost[i] = (unsigned char)lost;
+    }
+}
+
+static const char *lostWords(int lost)
+{
+    switch (lost) {
+    case ICO_LIVE_LOST_PASSED:
+        return "its armed picture was passed over";
+    case ICO_LIVE_LOST_FRAME:
+        return "its picture was taken but the renderer had let its frame go";
+    case ICO_LIVE_LOST_BYTES:
+        return "its picture was over the held bytes' bound";
+    case ICO_LIVE_LOST_GAVE_WAY:
+        return "its picture gave way to a later stage's";
+    default:
+        return "no picture taken there: under 1 s of play in it, or none could be armed";
+    }
+}
+
+/* text at at, as snprintf, held under size */
+#define PUT(...)                                                                                   \
+    do {                                                                                           \
+        if (at < size) {                                                                           \
+            const int w_ = snprintf(out + at, size - at, __VA_ARGS__);                             \
+            if (w_ > 0) {                                                                          \
+                at += (size_t)w_;                                                                  \
+            }                                                                                      \
+        }                                                                                          \
+    } while (0)
+
+int ico_live_cover_text(char *out, size_t size, const IcoLiveCover *c, const int *stage, int n,
+                        int checked, int cap, const char *stopWords)
+{
+    size_t at = 0;
+    int k = 0, none = 0;
+    if (size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    /* the stages checked, in the run's order, each once */
+    for (int i = 0; i < n && i < checked; i++) {
+        int before = 0;
+        for (int j = 0; j < i && !before; j++) {
+            before = stage[j] == stage[i];
+        }
+        if (!before) {
+            if (k) {
+                PUT(", %d", stage[i]);
+            } else {
+                PUT("; stages with a picture checked: %d", stage[i]);
+            }
+            k++;
+        }
+    }
+    if (k == 0) {
+        PUT("; stages with a picture checked: none");
+    }
+    /* the stages seen (and those held but not reached) with none checked */
+    for (int s = 0; s < c->n; s++) {
+        int done = 0, held = 0;
+        for (int i = 0; i < n; i++) {
+            if (stage[i] == c->stage[s]) {
+                held = 1;
+                done |= i < checked;
+            }
+        }
+        if (done) {
+            continue;
+        }
+        char why[160];
+        if (held) {
+            snprintf(why, sizeof(why), "its pictures not reached before the check's end: %s",
+                     stopWords ? stopWords : "stopped");
+        } else if (c->lost[s] == ICO_LIVE_LOST_GAVE_WAY) {
+            snprintf(why, sizeof(why), "%s: more stages than the %d places", lostWords(c->lost[s]),
+                     cap);
+        } else {
+            snprintf(why, sizeof(why), "%s", lostWords(c->lost[s]));
+        }
+        if (none) {
+            PUT(", %d (%s)", c->stage[s], why);
+        } else {
+            PUT("; seen with none: %d (%s)", c->stage[s], why);
+        }
+        none++;
+    }
+    if (none == 0) {
+        PUT("; seen with none: none");
+    }
+    if (c->past > 0) {
+        PUT("; %d stage%s seen past the table's %d not followed", c->past, c->past == 1 ? "" : "s",
+            ICO_LIVE_STAGES);
+    }
+    return (int)at;
+}
+
+#undef PUT
 
 static const char *beforeWords(int b)
 {

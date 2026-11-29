@@ -67,7 +67,8 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_vis.c`, `rd_vis.h` | the scene draws' visibility test: a mesh, skinned or grid command wholly off its target or behind the eye replayed as an `RDC_NOP` of a shadow frame ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_vis_hiz.c` | its occlusion test (`[dev] cull = full`): a record of list 0's depth from the opaque draws' exact triangles, and a mesh or grid draw of list 0 wholly behind it replayed as an `RDC_NOP` ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_vis_cost.c`, `rd_vis_cost.h` | what the visibility test costs the render thread: its walks' time and the corners its early verdict left out, in the 10 s `window: render CPU:` line with the render thread's clock and the performance hints in force ([Culling](RENDER_PERF.md#culling)) |
-| `port/render/rd_walk_cost.c`, `rd_walk_cost.h` | the walk's CPU work counted where a cut leaves the GPU's commands the same, in clauses of the same `window: render CPU:` line: the VU pre-pass's recording by part and its record stages' pipelines looked up once a pre-pass entry, rule stage and tick class (the memo); the VU blocks' bytes written outside the ring; the pipeline look-ups the last hit's entry answered ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
+| `port/render/rd_walk_cost.c`, `rd_walk_cost.h` | the walk's CPU work counted where a cut leaves the GPU's commands the same, in clauses of the same `window: render CPU:` line: the VU pre-pass's recording by part and its record stages' pipelines looked up once a pre-pass entry, rule stage and tick class (the memo); the VU blocks' bytes written outside the ring; the VU plans asked and kept, the cut rule's look-ups; the pipeline look-ups the last hit's entry answered ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
+| `port/render/rd_cmd_skip.c`, `rd_cmd_skip.h`, `rd_cmd_skip.cmake` | a VU draw's plan (`rd_replay_vu.c` `vuPlan`'s body) and the memo that keeps it by its every input word, the tests' modes and key mutation, its counts and totals ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
 | `port/render/rd_vis_hiz_fast.c` | what the occlusion test's collect keeps: the occluder triangles of a draw read as before (the collect cache) and a pending texture's alpha scan once a picture ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_occ_pay.c`, `rd_occ_pay_run.c`, `rd_occ_pay.h` | the occlusion test measured in play under the default `full`: its render-thread time against the GPU and walk time of the draws it hid, per 10 s block; left out in a stage where it costs over 10 times what it saves two blocks in a row, each stage's verdict kept for the run (forgotten when the resolution, preset, anti-aliasing, renderer or device changes or a save state is loaded) and measured again every 18 blocks of play in that stage ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_occlusion.c` | every GPU draw of a replay (`rd__replay_draw`, `rd__replay_draw_indexed`: the pass window's take) and the hidden-draw measurement around them ([Culling](RENDER_PERF.md#culling)) |
@@ -83,6 +84,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_icon_hold.c`, `rd_icon_hold.h` | the title's last picture held on screen while the icon capture's frames are presented ([APP_ICON.md](APP_ICON.md#the-capture-on-the-title)) |
 | `port/render/rd_present_clock.c` | the present clock the timer path takes alpha from (`rd_present_clock_alpha`), the values it notes for `rd_present` (the alpha before its clamp, the time since the present before, the tick) and Motion blur: Smooth's presents a tick (`rd__present_clock_k`) ([DISPLAY.md](DISPLAY.md#interpolation-between-ticks)) |
 | `port/render/rd_interp_mesh.c` | the interpolation's reads of a mesh's stream kept while its serial holds: a skinned mesh's bone pivots, a rigid mesh's centroid, the same-shape answer of two streams ([Performance notes](RENDER_PERF.md#performance-notes)) |
+| `port/render/rd_interp_pair.c`, `rd_interp_pair.h`, `rd_interp_pair.cmake` | what an in-between picture keeps from its tick pair: the pairing of the two ticks' keyed draws, made once a pair, and the skinned bones' turns' part the blend weight does not change ([What a tick pair keeps](#what-a-tick-pair-keeps)) |
 | `port/render/rd_inames.c`, `rd_inames.h`, `rd_inames_live.c`, `rd_inames.cmake` | the draws left at their tick's position by name, counted at each frame's first present, and the stair-steppers (matched, drawn still this tick by the interpolation's own still bound after moving the tick before) with each name's cadence: `rd: interp names: ...` every 250 frames ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-draws-left-at-their-ticks-position-by-name)) |
 | `port/render/texpack*.c`, `modelpack.c`, `gltf.c`, `xxh3.c` | texture and model packs ([PACKS.md](PACKS.md)) |
 
@@ -1729,7 +1731,7 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 | `alphaPlan` (`[dev] alpha_plan`), `fxPlan` (`[dev] fx_plan`), `vuPlanesFrac` (`[dev] vu_planes`), `crackFill` (`[dev] crack_fill`) | on, every device |
 | `shadowOne` (`[dev] shadow_one`) | a capability (the stencil view of a sampled depth): on under Vulkan, off on Direct3D 12 |
 | `shadowBspline` (`[dev] shadow_bspline`) | off, every device |
-| `auraBox` (`[dev] aura_box`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-auras-feedback-read)), `passArea` (`[dev] pass_area`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-pass-area)), `passCut` (`[dev] clear_carry`, `clear_skip`, `last_store`; [WORK_BUFFERS.md](WORK_BUFFERS.md#passes-cut)), `shadowMerge` (the shadow volumes in the scene's pass, `ICO_RD_SHADOW_MERGE` for the tests; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-volumes-in-the-scenes-pass)), `sheetBake2x` (menu text baked at scale 2) | on with `TILE_COLUMNS`; off elsewhere (desktop Vulkan: not measured there) |
+| `auraBox` (`[dev] aura_box`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-auras-feedback-read)), `auraBand` (the aura's paste split without the local read, `ICO_RD_AURA_PASTE` for the tests; [RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-its-constant-part)), `passArea` (`[dev] pass_area`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-pass-area)), `passCut` (`[dev] clear_carry`, `clear_skip`, `last_store`; [WORK_BUFFERS.md](WORK_BUFFERS.md#passes-cut)), `shadowMerge` (the shadow volumes in the scene's pass, `ICO_RD_SHADOW_MERGE` for the tests; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-volumes-in-the-scenes-pass)), `sheetBake2x` (menu text baked at scale 2) | on with `TILE_COLUMNS`; off elsewhere (desktop Vulkan: not measured there) |
 | the one DATE set-up for the shadow composites (`ICO_RD_DATE_ONE`, tests only; [RENDER_POST.md](RENDER_POST.md#one-date-set-up-for-the-shadow-composites)) | on, every device |
 | the empty composites skipped (`ICO_RD_EMPTY_SKIP`, tests only; needs the shadow box, which needs the one-draw count) | on; off on Direct3D 12 (no box: the seven-draw count) |
 | the culler's default (`rd_vis.c` `rd__vis_profile_default`, `RdProfile.tiler`: the table's `TILER`) | frustum alone with `TILER`, else frustum and occlusion (Apple silicon is a tile-based vendor's; an Intel or AMD Mac is not) |
@@ -1740,7 +1742,7 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 | the index compaction (`rd_vu_compact.c`; [PIPELINES.md](PIPELINES.md#the-index-compaction)) | `COMPACTION_CLASS` and `COMPACTION_DEFAULT`, with the compute record: off by default on the Mali-G52 (the row `mali-g52`, by its device name; `RD_VU_COMPACT_ARM_DEFAULT` 0: the first form blacked out the picture there and its own form, the lists written by the CPU first and only the fillers by the GPU, lost the graphics device in the start-up self-tests, issue 179, [PIPELINES.md](PIPELINES.md#why-the-mali-g52-is-off-by-default), [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-picture-health-report-issue-179)); on the PowerVR D-Series DXT-48-1536 (the row `powervr-dxt-48-1536`) with the PowerVR rule's compute record where the start-up self-test passes (`RD_VU_COMPACT_DEFAULT` 1); off by default on every other device (measured on the Mali-G52 only); not applicable where the vertex stores write the record or there is no compute record (Direct3D 12) |
 | the glow's paste by its own entry, `fx_paste_ps` (`rd_paste_spec.c`; [RENDER_POST.md](RENDER_POST.md#the-glows-paste-by-its-own-entry)) | on where the start-up self-test passes; off on Direct3D 12 (the module is made under Vulkan alone) |
 | the shadow volumes' stencil-only entry, `date_clear_ps` in place of `sprite_ps` (`rd_volume_fs.c`; [RENDER_POST.md](RENDER_POST.md#the-shadow-volumes-stencil-only-entry)) | on where the start-up self-test passes (single-sampled passes); off on Direct3D 12 (Vulkan alone) |
-| the shadow composites and levels by their own entry, `sprite_comp_ps` in place of `sprite_ps` (`rd_comp_spec.c`; [RENDER_POST.md](RENDER_POST.md#the-shadow-composites-by-their-own-entry)) | on where the start-up self-test passes (dual-source blend, single-sampled passes); off without dual-source blending (the Mali reporter's class: the two-pass blend keeps `sprite_ps`); off on Direct3D 12 (Vulkan alone) |
+| the shadow composites and levels by their own entry, `sprite_comp_ps` in place of `sprite_ps` (`rd_comp_spec.c`; [RENDER_POST.md](RENDER_POST.md#the-shadow-composites-by-their-own-entry)) | on where the start-up self-test passes (dual-source blend, single-sampled passes); without dual-source blending on the Mali class (the device table's `COMP_TWO_PASS`, row `mali`: `sprite_comp_ps_nodual` for the two-pass blend's passes), `sprite_ps_nodual` on the other classes; off on Direct3D 12 (Vulkan alone) |
 
 Two meanings of "tile-based" meet in this list. The flags from `auraBox` to `sheetBake2x` follow
 the profile's class (the table's `TILE_COLUMNS`: every class but desktop Vulkan, D3D12, OpenGL and
@@ -2205,6 +2207,46 @@ by mesh name and key with their largest turn and the last reason (`RD_TURN_WHY_*
 prints the pair's long ways and turns kept at the tick's pose (`port/render/rd_interp.c` (rotation
 continuity: `turnFind`, `turnRecall`, `turnRecallGap`, `turnKeep`, `blendTurn`, `turnSnaps`),
 `port/render/rd_camera_blend.h`, `port/render/rd_internal.h`).
+
+### What a tick pair keeps
+
+Every picture between two ticks builds its frame again from the two ticks' frames
+(`rd__interp_frame`), and most of that work does not depend on where between the ticks the picture
+is (alpha). Three parts of it are made once and kept for the pair's later pictures, each giving the
+same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h`,
+`rd_interp_mesh.c`):
+
+- **The pairing.** The table of the tick before's keyed draws, the tick's occurrences of the keys
+  drawn more than once, and each keyed draw's match (by ordinal, or by place: `placeSlot`) read the
+  keys, the lists' order and the recorded blocks' model origins, never alpha. A pair's first blended
+  picture makes them and records every answer in the order the draws ask (`rd__pair_begin`,
+  `rd__pair_match`, `rd__pair_end`); a later picture of the same pair replays the answers and marks
+  the tick before's draws as the pairing would (`RdPairNode.out`, which the unmatched pass reads). A
+  pair is named by both frames' `RdFrame.serial` (a new number at every close, `rd_end_frame`) with
+  their numbers, list counts and payload sizes: a new tick, a reopened frame, a shutdown (a device
+  restore's, `rd__interp_shutdown`) and a frame no close stamped (a dump's) pair again. A frame that
+  snaps (no previous frame, a gap, a keep frame, a cut, a camera jump, a fade edge, a dropped
+  history, a new scene size, the eye through a wall) pairs nothing.
+- **The bones' turns.** A moving bone of a skinned draw blends as a rotation
+  (`rdcb_blend_affine_turn`): two polar decompositions, both quaternions, both stretches, the
+  pivot's two images, the short and long turn vectors and the two poses the rotation memory reads
+  (each made the first time the memory asks for it) are functions of the two ticks' recorded bone
+  and the mesh's pivot. `rd__turn_prep` keeps them per
+  bone in the picture's draw order, a hit only when the bone's 32 floats and the pivot are the bytes
+  they were made from; `rd__turn_apply` does the rest at t (the way the memory chooses, the slerp,
+  the stretch's lerp, the pivot's line) in `rdcb_blend_affine_turn`'s own order of operations. The
+  memory's look-ups and writes (`turnFind`, `turnRecall`, `turnRecallGap`, `turnKeep`) run at every
+  picture as before, so a later picture decides its way from the table as the first left it.
+- **The rigid pivot.** A rigid mesh's centroid, the pivot its turn is about, kept per mesh while its
+  stream serial holds (`rd__interp_mesh_centroid`), as the skinned pivots are.
+
+What depends on alpha in its bits stays per picture: the blended camera, the re-based blocks, the
+still test, the lights' re-pairing (on the re-based blocks), the element-wise blends, a rigid
+model's turn (its inverses are of the re-based blocks), the screen prims' and shadows' blends and
+fades. `ICO_RD_PAIR_EVERY=1` (a test word, not a setting) makes all three at every picture;
+`rd_interp_pair_test` builds a scene's pictures both ways and compares the frames byte for byte.
+The CPU phases' line counts the pairings made against the blended pictures
+([RENDER_PERF.md](RENDER_PERF.md#the-cpu-phases)).
 
 ## The paused scene's hold
 

@@ -26,6 +26,26 @@
  * Bounded by ICO_LIVE_CAP_MS from its start and the bench's cap; a tap
  * (RdBenchRunCb.poll) stops it.
  *
+ * The native draw against the reference (docs/port/NATIVE_DRAW.md, "The live
+ * check against the reference"): where the native draw is on, each kept
+ * picture's frame is drawn once more quietly with the native draw held for
+ * every command (rd_native.h rd__native_hold_only: the reference path, the
+ * commands kept in the pre-pass), and the live picture is held to the
+ * native draw's gate against it (rd_native_gate: RD_NATIVE_GATE_LEVELS
+ * levels, no 2 x 2 block beyond them, the shares), with the box of the
+ * pixels that differ; the native quiet redraw is held to it too.  A picture
+ * outside the gate whose native quiet redraw is outside it as well is
+ * bisected quietly: the frame drawn with only half the remaining commands
+ * native, at most ICO_LIVE_NATIVE_BISECT redraws (each after the threads
+ * idle and the GPU drained, inside the bench's held screen), then the one
+ * command left drawn alone native to confirm it: its words
+ * (rd__native_cmd_words), the vertex shader, kind and code 36 form its
+ * native draws took (RdNativeSeen) and its own gate numbers.  Such a
+ * picture is saved (RdBenchRunCb.picture: the frame's dump, the reference
+ * picture as the baseline and the live one, ICO_LIVE_NATIVE_SAVES a run at
+ * most, key ICO_LIVE_NATIVE_SAVE_KEY + i).  The tests' fault
+ * (ICO_RD_NATIVE_FAULT, rd_native.h) makes a native draw wrong on purpose.
+ *
  * Not in ico_render: compiled with rd_bench_run.c (rd_replay_tool, and the
  * program with ICO_RC_TOOLS on Android alone).
  */
@@ -39,6 +59,7 @@
 #include "rd_bench_run.h"
 
 struct RdFrame;
+struct RdArenaRewrites;
 
 typedef struct RdBenchLiveSample {
     const void *frameBytes; /* the kept frame's dump bytes (NULL: the tool's own frame) */
@@ -48,19 +69,34 @@ typedef struct RdBenchLiveSample {
     const uint8_t *px; /* the live picture, w x h RGBA8 (DISPLAY's bytes) */
     uint32_t w, h;
     const char *flight; /* what was in flight (bench_live.h ico_live_flight_text) */
+    int between;        /* a picture between ticks (its frame the blended one) */
+    float alpha;        /* its alpha */
+    /* the meshes the next replay wrote into the arena again while this
+       picture may have been unfinished (RdLivePic.next); NULL not known */
+    const struct RdArenaRewrites *next;
 } RdBenchLiveSample;
 
 typedef struct RdBenchLiveOut {
     int compared, same, differing, notCompared, saved;
+    /* the native draw against the reference (below): pictures held to the
+       gate, outside it, outside it in the quiet redraw too (bisected), the
+       command found, saved */
+    int nativeCompared, nativeOutside, nativeQuietOutside, nativeFound, nativeSaved;
+    int checked; /* the samples begun before a stop (the first ones, in order) */
     int stopped; /* RD_BENCH_* */
 } RdBenchLiveOut;
 
+struct IcoLiveCover;
+
 /* the samples in order; toolFrame non-NULL: every sample is that frame
    (rd_replay_tool's, adopted), else each one's bytes loaded through
-   tmpPath.  Returns out->stopped */
+   tmpPath.  cover (NULL: none, the tool's) the stages seen in play since the
+   last run (bench_live.h): the end line names the stages with a picture
+   checked and those with none, and why (ico_live_cover_text).  Returns
+   out->stopped */
 int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
-                      const struct RdFrame *toolFrame, const RdBenchRunCfg *cfg,
-                      const RdBenchRunCb *cb, RdBenchLiveOut *out);
+                      const struct RdFrame *toolFrame, const struct IcoLiveCover *cover,
+                      const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, RdBenchLiveOut *out);
 
 /* rd_replay_tool --live-check DIR: the tool's loaded frame posted six times
    back to back as play posts them (the render and submit threads on: the

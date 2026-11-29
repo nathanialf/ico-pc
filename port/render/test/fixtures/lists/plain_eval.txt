@@ -1,0 +1,23 @@
+# rd_plain_eval_ab (port/render/test/rd_plain_eval_ab.cmake): issue 179's
+# Mali-G52 frames, the plain path's CPU evaluation of every prelit vertex
+# and triangle against the GPU's record; the vertices and triangles
+# compared on each line (the
+# quantity's row: rd_fixture_helpers.cmake).  fx-mali-slow541 holds prelit
+# code 34 draws (lists/vu_share.txt); the others' prelit share is what the
+# run prints.  The @scene drops and @scene cards frames (lists/wide.txt,
+# lists/sideband_cards.txt) hold region-mode drop sheets whose every
+# triangle has a corner outside the region: plain_ab_cut counts the
+# triangles the region rule's cut path decided (their program is prelit or
+# lit by the placement rule; only the prelit ones are compared: fx-drops-mali's
+# four sheets are prelit draws of list 0, 4088 triangles by the cut path in a
+# run; fx-drops-maingate's four and fx-cards-189's facing-away card are prelit
+# too).  A word after the name that is an aspect replays the frame at it (a
+# dump drawn at one aspect shows only that one: lists/wide.txt's)
+fx-mali-frame plain_ab_vertices>=0 plain_ab_triangles>=0 plain_ab_cut>=0
+fx-mali-slow541 plain_ab_vertices>=1 plain_ab_triangles>=1 plain_ab_cut>=0
+fx-mali-17008 plain_ab_vertices>=0 plain_ab_triangles>=0 plain_ab_cut>=0
+fx-mali-loss plain_ab_vertices>=0 plain_ab_triangles>=0 plain_ab_cut>=0
+fx-mali-loss-before plain_ab_vertices>=0 plain_ab_triangles>=0 plain_ab_cut>=0
+fx-drops-mali plain_ab_vertices>=1 plain_ab_triangles>=1 plain_ab_cut>=1
+fx-drops-maingate 48:9 plain_ab_vertices>=1 plain_ab_triangles>=1 plain_ab_cut>=0
+fx-cards-189 16:10 plain_ab_vertices>=1 plain_ab_triangles>=1 plain_ab_cut>=0

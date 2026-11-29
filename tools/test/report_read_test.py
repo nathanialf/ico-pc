@@ -223,6 +223,35 @@ def check_gap():
     return 0
 
 
+def check_gap_in_place():
+    """the gap line's in-place part (rd_arena_guard.h) read and summed; a block without it
+    leaves the section as it was"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    head = ("window: 100 presents, 0 movie presents and 100 game frames (100 frame numbers) in "
+            "10.0 s: 10.0 presented fps, 10.0 game fps; 600 vsyncs (60.0 Hz simulated)\n")
+    line = ("window: the gap in numbers (60 pictures; the CPU's monotonic clock: each picture's "
+            "first submit call against the end of the picture before as the CPU saw it, by the "
+            "frame slot's wait that blocked until it in 59, by the first counter read that found "
+            "it done in 1 (a bound: at most that read late), not seen in 0): recorded while the "
+            "picture before was unfinished 58 (of them 1 not yet handed to the GPU), submitted "
+            "while it was unfinished 50; written while an earlier picture that reads the same "
+            "buffer was unfinished: mesh ranges again 20 of 30 pictures (600 of 900 KB), "
+            "textures in place 0 of 0 (0 of 0 KB), the VU record 0 of 60; from such a write's "
+            "submission to that picture's end: no such write with its reader's end seen; mesh "
+            "ranges written again in place while an earlier picture that may read them through "
+            "the vertex stage was unfinished %d of %d pictures (%d of %d KB)\n")
+    text = head + line % (0, 0, 0, 0) + head + line % (3, 5, 60, 100)
+    out = report_read.section_gap([report_read.Log("inplace.log", text)])
+    want = ("  mesh ranges written again in place over a range a picture not yet past its frame "
+            "slot's fence drew: 3 of 5 pictures with an unfinished reader (60 of 100 KB; 0 of 0 "
+            "but under the tests' ICO_RD_ARENA_IN_PLACE=1)")
+    if want not in out:
+        print("report_read_test: section_gap's in-place part: got %r" % out)
+        return 1
+    return 0
+
+
 def check_live():
     """section 10's live picture check: a kept picture, its verdict (differing), its why and the
     check's end"""
@@ -351,6 +380,43 @@ def check_bench():
     return 0
 
 
+def check_live_stages():
+    """section 10's live picture check: a kept picture between ticks in a cutscene (its alpha and
+    copy in the line's parentheses) and the end line's stages"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: bench: live check: kept picture 2 of at most 16: frame 1554 (stage 43, a "
+        "cutscene, replay 4815, between ticks at alpha 0.5000 (its blended frame copied on the "
+        "render thread in 5.7 ms)), 2364x1080, read 2 pictures later (16.6 ms after its record); "
+        "5.35 ms on the render thread copying it out, 0.0 ms on the game thread for the frame's "
+        "10041052 bytes; rank 7; held 40 MB of at most 512 MB (the phone's free memory 2853 MB); "
+        "in flight: the barrier scopes narrow\n"
+        "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
+        "most 150 s (a tap skips the rest)\n"
+        "window: bench: live check: done: 1 of 1 compared (1 the same, 0 differing), 0 not "
+        "compared, 0 differences saved; stages with a picture checked: 43; seen with none: 44 "
+        "(no picture taken there: under 1 s of play in it, or none could be armed)\n")
+    out = report_read.section_bench([report_read.Log("live2.log", text)])
+    want = [
+        "live2.log:",
+        "  live check: kept picture 2 of 16: frame 1554 (stage 43, replay 4815), 2364x1080; in "
+        "flight: the barrier scopes narrow",
+        "  run 1 at the pause (line 2): 0 frames",
+        "  live check (done): 1 of 1 compared, 1 the same, 0 differing, 0 not compared, 0 "
+        "differences saved; stages with a picture checked: 43; seen with none: 44 (no picture "
+        "taken there: under 1 s of play in it, or none could be armed)"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (live stages) got  %r\n"
+                      "                 want %r" % (a, b))
+        print("report_read_test: section_bench (live stages) %d lines, want %d" % (
+            len(out) - 1, len(want)))
+        return 1
+    return 0
+
+
 def check_diag():
     """section 12 over a test build's log: its start line, two steps (one lost the device with
     its breadcrumbs), a live configuration and its results lines; and over a report whose
@@ -433,8 +499,8 @@ def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = (check_hands() + check_split() + check_bench() + check_gap() + check_live() +
-           check_diag() + check_bench_not_window())
+    bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
+           check_live() + check_live_stages() + check_diag() + check_bench_not_window())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

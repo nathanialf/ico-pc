@@ -19,7 +19,25 @@ static struct {
     uint64_t uploadBytes;
     uint32_t meshUploads, textureUploads;
     int wide;
+    /* a picture between ticks: its blended frame's dump, copied at its
+       record (rd_live_pic.h), its alpha and the copy's time */
+    void *frameBytes;
+    size_t frameLen;
+    float alpha;
+    bool between;
+    double dumpMs;
 } s_c;
+
+/* the frame the replaying thread draws now and its alpha (rd_perf.c
+   rd__perf_begin and rd__perf_end: the replay's own thread) */
+static const RdFrame *s_frame;
+static float s_frameAlpha;
+
+void rd__live_pic_frame(const RdFrame *f, float alpha)
+{
+    s_frame = f;
+    s_frameAlpha = alpha;
+}
 
 /* the picture read, until taken */
 static RdLivePic s_ready;
@@ -41,12 +59,15 @@ void rd_live_pic_cancel(void)
     __atomic_store_n(&s_armed, 0, __ATOMIC_RELEASE);
     (void)rd_thread_drain(); /* no replay reads the copy's state now */
     s_c.pending = 0;         /* its buffer goes with its slot's read: let go here */
+    free(s_c.frameBytes);
+    s_c.frameBytes = NULL;
     if (s_c.buf.id) {
         rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
         s_c.buf = (RhiBuffer){0};
     }
     if (__atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE)) {
         free(s_ready.px);
+        free(s_ready.frameBytes);
         memset(&s_ready, 0, sizeof(s_ready));
         __atomic_store_n(&s_readyFlag, 0, __ATOMIC_RELEASE);
     }
@@ -92,9 +113,12 @@ void rd__live_pic_record(RhiCommandList cl)
     if (g_rdPerf.frame >= RD_LIVE_PIC_BENCH_BASE) {
         return; /* a bench replay: not play's */
     }
-    if (g_rdPerf.interpolated || g_rdPerf.keep) {
-        pass("a picture between ticks or a keep frame (the bench's load takes no interpolation "
-             "inputs: a tick's own picture is kept)");
+    if (g_rdPerf.keep) {
+        pass("a keep frame (its picture is the tick's before it, drawn over)");
+        return;
+    }
+    if (g_rdPerf.interpolated && s_frame == NULL) {
+        pass("a picture between ticks whose blended frame is not known here");
         return;
     }
     if (g_rdPerf.presentSceneShown) {
@@ -115,13 +139,36 @@ void rd__live_pic_record(RhiCommandList cl)
         pass("DISPLAY not drawn");
         return;
     }
+    /* a picture between ticks: the frame it drew is the blended copy, which
+       the next picture replaces, so its dump is copied now (the same writer
+       as F12's blended dump: it loads again as an ordinary frame and draws
+       as drawn), on this thread inside the picture's walk: timed */
+    void *bytes = NULL;
+    size_t len = 0;
+    double d0 = 0.0;
+    if (g_rdPerf.interpolated) {
+        d0 = rd__now_ms();
+        if (!rd__dump_frame_mem_of(s_frame, &bytes, &len) || bytes == NULL) {
+            free(bytes);
+            pass("its blended frame could not be copied");
+            return;
+        }
+        d0 = rd__now_ms() - d0;
+    }
     const uint64_t need = (uint64_t)t->tw * t->th * 4u;
     s_c.buf = rhi_create_buffer(&(RhiBufferDesc){need, RHI_BUF_COPY_DST | RHI_BUF_READBACK,
                                                  RHI_MEM_READBACK, "rd live picture"});
     if (!s_c.buf.id) {
+        free(bytes);
         pass("no memory for its readback");
         return;
     }
+    free(s_c.frameBytes);
+    s_c.frameBytes = bytes;
+    s_c.frameLen = len;
+    s_c.between = g_rdPerf.interpolated != 0;
+    s_c.alpha = s_c.between ? s_frameAlpha : 1.0f;
+    s_c.dumpMs = d0;
     const RhiState was = t->colorState;
     rd__transition(cl, t->color, &t->colorState, RHI_STATE_COPY_SRC);
     rhi_cmd_copy_texture_to_buffer(cl, t->color, RHI_ASPECT_COLOR, (RhiRect){0, 0, t->tw, t->th},
@@ -169,6 +216,8 @@ void rd__live_pic_collect(uint32_t slot)
     rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
     s_c.buf = (RhiBuffer){0};
     if (!px) {
+        free(s_c.frameBytes);
+        s_c.frameBytes = NULL;
         pass("its readback could not be read");
         return;
     }
@@ -196,12 +245,22 @@ void rd__live_pic_collect(uint32_t slot)
     p.afterMs = c0 - s_c.t0;
     p.copyMs = rd__now_ms() - c0;
     p.overlapKnown = rd_overlap_now(s_c.replay, &p.ov);
+    /* read at the recycle of its slot: the next replay's uploads made, the
+       one after it not begun (it waited for this picture's slot) */
+    p.nextKnown = rd__arena_rewrites_of(s_c.replay + 1u, &p.next);
     p.uploadBytes = s_c.uploadBytes;
     p.meshUploads = s_c.meshUploads;
     p.textureUploads = s_c.textureUploads;
     p.wideScopes = s_c.wide;
+    p.frameBytes = s_c.frameBytes;
+    p.frameLen = s_c.frameLen;
+    p.between = s_c.between;
+    p.alpha = s_c.alpha;
+    p.dumpMs = s_c.dumpMs;
+    s_c.frameBytes = NULL;
     if (__atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE)) {
         free(px); /* one not taken yet: this one is dropped (the taker owns s_ready) */
+        free(p.frameBytes);
         pass("the picture before it not taken yet");
         return;
     }

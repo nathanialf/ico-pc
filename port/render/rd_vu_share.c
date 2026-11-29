@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_native.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
 
@@ -60,8 +61,12 @@ uint64_t rd__vu_share_mark_scans(void)
 void rd__vu_share_build(RdMeshRec *m)
 {
     rd__vu_share_free(m);
-    if (m == NULL || !m->vu || m->qwPerVertex != RD_VU_QW_PRELIT || m->index == NULL ||
-        m->batches == NULL || m->batchCount == 0 || m->indexCount < 3u ||
+    /* the native draw (rd_native.h) draws every mesh it takes from this
+       list: made where it saves nothing too, and for the lit meshes */
+    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
+    if (m == NULL || !m->vu ||
+        (m->qwPerVertex != RD_VU_QW_PRELIT && !(native && m->qwPerVertex == RD_VU_QW_LIT)) ||
+        m->index == NULL || m->batches == NULL || m->batchCount == 0 || m->indexCount < 3u ||
         m->indexCount % 3u != 0u || m->tiledFrom != 0u || m->vertexCount < 3u ||
         m->vertexCount >= ICO_VU_INDEX_KICK_LIMIT || !batchesInOrder(m)) {
         return;
@@ -106,20 +111,27 @@ void rd__vu_share_build(RdMeshRec *m)
             }
         }
         /* the hide and later marks of the batch's kicks, once (a triangle
-           the verdict may cull or whose depth the later bias moves) */
-        bool marked = false;
+           the verdict may cull or whose depth the later bias moves); under
+           the native draw a hidden triangle's three values made one (zero
+           area: drawn nowhere, as the hide mark's cull) */
+        bool marked = false, later = false;
         for (uint32_t i = i0; ok && m->kickMark && i < i1; i += 3u) {
             const uint32_t k = m->index[i] >> 2;
-            marked = marked || (k < m->markCount &&
-                                (m->kickMark[k] & (ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER)) != 0u);
+            const uint8_t mk = k < m->markCount ? m->kickMark[k] : 0u;
+            marked = marked || (mk & (ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER)) != 0u;
+            later = later || (mk & ICO_VU_MARK_LATER) != 0u;
+            if ((mk & ICO_VU_MARK_HIDE) != 0u && native) {
+                shared[i + 1u] = shared[i];
+                shared[i + 2u] = shared[i];
+            }
         }
-        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u);
+        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u) | (later ? RD_VU_SHARE_LATER : 0u);
         distinct += n;
     }
     s_markScans++;
     free(canon);
     free(kicked);
-    if (!ok || distinct >= m->indexCount) {
+    if (!ok || (distinct >= m->indexCount && !native)) {
         free(shared);
         free(unique);
         return;
@@ -130,8 +142,17 @@ void rd__vu_share_build(RdMeshRec *m)
 
 bool rd__vu_share_candidate(const RdCmd *c, const RdVuPayload *p)
 {
-    return c != NULL && p != NULL && c->type == RDC_MESH && p->prog == RD_PROG_PRELIT &&
-           p->clip == RD_VU_CLIP_NONE && c->b[5] == 0;
+    /* codes 32 and 36 too under the native draw (rd_native.h: its draws
+       take the shared list; the record path keeps the list for them,
+       rd__vu_share_draw's RD_VU_SHARE_CLIP), and the lit meshes' commands
+       (normal_l: every code a clip mode, so the same) */
+    const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
+    const bool lit = p != NULL && (p->prog == RD_PROG_LIT || p->prog == RD_PROG_LIT_SPEC ||
+                                   p->prog == RD_PROG_REFLECT);
+    return c != NULL && p != NULL && c->type == RDC_MESH &&
+           ((p->prog == RD_PROG_PRELIT && (p->clip == RD_VU_CLIP_NONE || native)) ||
+            (lit && native)) &&
+           c->b[5] == 0;
 }
 
 /* whether rd__vu_share_consider makes m's list for c now */
@@ -147,8 +168,12 @@ void rd__vu_share_consider(RdMeshRec *m, const RdCmd *c, const RdVuPayload *p)
     }
     m->shareTried = 1;
     rd__vu_share_build(m);
+    if (m->indexShared && (p->clip != RD_VU_CLIP_NONE || p->prog != RD_PROG_PRELIT)) {
+        rd__native_list_made((uint64_t)m->indexCount * 4u); /* for the native draw alone */
+    }
     if (m->indexShared && m->gpuChunk) {
-        m->gpuDirty = 1; /* the device copy again, with the list (rd_upload.c) */
+        m->gpuDirty = 1;      /* the device copy again, with the list (rd_upload.c) */
+        m->gpuIndexDirty = 1; /* its lists into a fresh block (rd_arena_guard.h) */
     }
 }
 

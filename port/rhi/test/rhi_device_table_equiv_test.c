@@ -573,6 +573,19 @@ static void compare(const RefIn *in, bool withRun)
         SAME(in, "NARROW_SCOPES",
              vulkan && (faked ? fv == 0x1010u : in->os == RHI_DT_ANDROID && in->vendor == 0x1010u),
              v[RHI_DC_NARROW_SCOPES]);
+        /* no rule before the table: v0.11.17's setting of the row mali
+           (rd_profile.c compTwoPass, read by rd_comp_spec.c), the Mali
+           profile class; ICO_VK_FAKE_VENDOR gives the faked vendor's value
+           on the device's own backend */
+        SAME(in, "COMP_TWO_PASS",
+             faked ? vulkan && !in->moltenvk && fv == 0x13B5u
+                   : ref_classOf(in) == RHI_DT_CLASS_MALI,
+             v[RHI_DC_COMP_TWO_PASS]);
+        /* no rule before the table: v0.11.17's setting of the row mali
+           (rd_native.c rd_native_draw_mode, the owner's ruling), Arm's GPUs
+           under Vulkan but MoltenVK; no vendor fake read (the real GPU's) */
+        SAME(in, "NATIVE_DRAW", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
+             v[RHI_DC_NATIVE_DRAW]);
     }
     rendererReads(in, &c, true, NULL);
 

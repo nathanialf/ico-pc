@@ -161,6 +161,12 @@ typedef enum RhiDeviceChoice {
     RHI_DC_ONE_AT_A_TIME,      /* bool: one picture on the GPU at a time (the submit thread) */
     RHI_DC_NARROW_SCOPES,      /* bool: v0.11.3's narrow barrier scopes on a tile-based phone GPU
                                   (rhi_tile_rule.h; the loss rung takes them back) */
+    RHI_DC_COMP_TWO_PASS,      /* bool: the shadow composites' own entry through the two-pass
+                                  blend (rd_comp_spec.c sprite_comp_ps_nodual, behind its
+                                  start-up self-test) */
+    RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
+                                  behind its start-up check (rd_native.c; the row mali, Arm's
+                                  GPUs under Vulkan; off on every other device in a release) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
@@ -270,8 +276,10 @@ typedef struct RhiDeviceRow {
  *   vendorSet/vendor  ICO_VK_FAKE_VENDOR=<id>: TILE_PHONE where the id is a
  *                     tile-based vendor's, SUBPASS_CLASS's Arm and
  *                     Qualcomm parts from that id (not over the Intel row),
- *                     and NARROW_SCOPES as that vendor's GPU on Android
- *                     under Vulkan has it (the fake is that vendor's phone)
+ *                     NARROW_SCOPES as that vendor's GPU on Android
+ *                     under Vulkan has it (the fake is that vendor's phone),
+ *                     and COMP_TWO_PASS as that vendor's GPU has it on the
+ *                     device's own backend
  *   passRowQualcomm   ICO_VK_FAKE_PASS_ROW=qualcomm: PASS_OBJECTS Qualcomm's
  *                     unless the Intel row holds
  *   adreno            ICO_VK_FAKE_ADRENO=1: ATTACHMENT_READ_OFF

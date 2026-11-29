@@ -218,9 +218,12 @@ bool rd__fs_has_dstatt(uint8_t fs)
     if (rd__fs_has_dst(fs)) {
         return true;
     }
-    /* vu_np_ps's own twin (GS state as shader data alone); without a
-     * device (the CPU tests' plans) assumed */
-    return fs == RD_FS_VU_NP && (!g_rd.hasDevice || g_rd.fsDstAtt[RD_FS_VU_NP].id != 0);
+    /* vu_np_ps's and vu_texa_np_ps's own twins (GS state as shader data
+     * alone; vu_texa_np_ps is the native draw's alone, rd_native.h, whose
+     * keys keep the reference pass's attachment read); without a device (the
+     * CPU tests' plans) assumed */
+    return (fs == RD_FS_VU_NP || fs == RD_FS_VU_TEXA_NP) &&
+           (!g_rd.hasDevice || g_rd.fsDstAtt[fs].id != 0);
 }
 
 bool rd__uber_np(void)
@@ -244,8 +247,11 @@ void rd__make_dst_twins(uint8_t fs, const char *name, bool storage, bool attach)
     }
     /* vu_np_ps's attachment twin, for GS state as shader data only (a
      * table without it leaves the VU draws their planes under it,
-     * rd_pixel_plan.c rd__vu_pixel_fs) */
-    if (attach && fs == RD_FS_VU_NP && rd__uber_wanted(NULL)) {
+     * rd_pixel_plan.c rd__vu_pixel_fs); vu_texa_np_ps's for the native draw's
+     * textured TEXA passes under it (rd_pipeline.c gives a key of fs
+     * RD_FS_VU_TEXA_NP with the attachment read no description without it:
+     * second review M1) */
+    if (attach && (fs == RD_FS_VU_NP || fs == RD_FS_VU_TEXA_NP) && rd__uber_wanted(NULL)) {
         snprintf(twin, sizeof(twin), "%s_dstatt", name);
         if (ico_find_shader(twin)) {
             g_rd.fsDstAtt[fs] = rd__make_shader(twin);

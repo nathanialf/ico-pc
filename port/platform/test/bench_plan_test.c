@@ -14,7 +14,9 @@
  * rounds from a round's time, a variant's tally of an intermittent
  * difference, the check and verdict lines word for word); the live
  * picture check's (bench_live.h: the spacing, the in-flight words, the
- * verdict lines).
+ * verdict lines, the kept set over made-up runs of more pictures and stages
+ * than places, with two mutations of its rule that must fail, the run's
+ * order and the end line's stages).
  */
 #include <math.h>
 #include <stdio.h>
@@ -470,14 +472,19 @@ static void testLive(void)
 {
     /* not in a stage's first second; every 3 s in its first 10; every 30 s
        after; the bounds */
-    CHECK(!ico_live_due(500.0, -1.0, 0, 0), "in the stage's first second");
-    CHECK(ico_live_due(1500.0, -1.0, 0, 0), "the stage's first arm");
-    CHECK(!ico_live_due(4000.0, 2500.0, 1, 1), "2.5 s after an arm, early");
-    CHECK(ico_live_due(4500.0, 3000.0, 1, 1), "3 s after an arm, early");
-    CHECK(!ico_live_due(20000.0, 3000.0, 1, 1), "3 s after an arm, late");
-    CHECK(ico_live_due(40000.0, 30000.0, 1, 1), "30 s after an arm, late");
-    CHECK(!ico_live_due(40000.0, 30000.0, 1, ICO_LIVE_PER_STAGE), "the stage's bound");
-    CHECK(!ico_live_due(40000.0, 30000.0, ICO_LIVE_HELD, 0), "the held bound");
+    CHECK(!ico_live_due(500.0, -1.0, 0), "in the stage's first second");
+    CHECK(ico_live_due(1500.0, -1.0, 0), "the stage's first arm");
+    CHECK(!ico_live_due(4000.0, 2500.0, 1), "2.5 s after an arm, early");
+    CHECK(ico_live_due(4500.0, 3000.0, 1), "3 s after an arm, early");
+    CHECK(!ico_live_due(20000.0, 3000.0, 1), "3 s after an arm, late");
+    CHECK(ico_live_due(40000.0, 30000.0, 1), "30 s after an arm, late");
+    CHECK(!ico_live_due(40000.0, 30000.0, ICO_LIVE_PER_STAGE), "the stage's bound");
+    /* a cutscene: not in its first second, then every 2 s, its own bound */
+    CHECK(!ico_live_due_scene(500.0, -1.0, 0), "in the cutscene's first second");
+    CHECK(ico_live_due_scene(1500.0, -1.0, 0), "the cutscene's first arm");
+    CHECK(!ico_live_due_scene(20000.0, 1900.0, 1), "1.9 s after an arm in a cutscene");
+    CHECK(ico_live_due_scene(20000.0, 2000.0, 1), "2 s after an arm in a cutscene");
+    CHECK(!ico_live_due_scene(20000.0, 2000.0, ICO_LIVE_PER_SCENE), "the cutscene's bound");
     char line[1024];
     IcoLiveFlight f;
     memset(&f, 0, sizeof(f));
@@ -524,9 +531,238 @@ static void testLive(void)
           "the verdict, carried: %s", line);
 }
 
+/* ------------------------------------------------ the live check's kept set */
+
+/* a picture of a made-up run: its stage, cutscene, mesh ranges written
+   again and of them over a running reader */
+typedef struct LivePicIn {
+    int stage, scene;
+    unsigned again, over;
+} LivePicIn;
+
+typedef int (*LivePlaceFn)(const IcoLiveSlot *slots, int cap, int room, const IcoLiveSlot *cand,
+                           int *how);
+
+/* a mutation: the rule the PowerVR phone's log showed (a free place, else
+   none: the first pictures fill the set and later stages get nothing) */
+static int placeFirstOnly(const IcoLiveSlot *slots, int cap, int room, const IcoLiveSlot *cand,
+                          int *how)
+{
+    (void)cand;
+    *how = ICO_LIVE_PLACE_NONE;
+    for (int i = 0; room && i < cap; i++) {
+        if (!slots[i].used) {
+            *how = ICO_LIVE_PLACE_FREE;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* a mutation: the rule, but when each stage holds one, the newest stage's
+   gives way (the newest stages starved by the earlier ones) */
+static int placeNewestOut(const IcoLiveSlot *slots, int cap, int room, const IcoLiveSlot *cand,
+                          int *how)
+{
+    int at = ico_live_place(slots, cap, room, cand, how);
+    if (at >= 0 && *how == ICO_LIVE_PLACE_STAGE &&
+        ico_live_count(slots, cap, slots[at].stage) == 1) {
+        for (int i = 0; i < cap; i++) {
+            if (slots[i].used && slots[i].seq > slots[at].seq) {
+                at = i;
+            }
+        }
+    }
+    return at;
+}
+
+/* the made-up run through place into cap slots (cap at most ICO_LIVE_HELD) */
+static void livePlay(LivePlaceFn place, const LivePicIn *in, int n, int cap, IcoLiveSlot *slots)
+{
+    int used = 0;
+    memset(slots, 0, sizeof(IcoLiveSlot) * (size_t)cap);
+    for (int i = 0; i < n; i++) {
+        IcoLiveSlot c;
+        memset(&c, 0, sizeof(c));
+        c.used = 1;
+        c.stage = in[i].stage;
+        c.scene = in[i].scene;
+        c.again = in[i].again;
+        c.againOver = in[i].over;
+        c.seq = (uint32_t)i + 1u;
+        int how = 0;
+        const int at = place(slots, cap, used < cap, &c, &how);
+        if (at < 0) {
+            continue;
+        }
+        used += !slots[at].used;
+        slots[at] = c;
+    }
+}
+
+/* whether the kept set covers the run: the newest cap stages seen (every
+   stage when there are no more than cap) each hold a picture, the newest
+   stage among them; *missing the first stage that does not (-1 none) */
+static int liveCovers(const LivePicIn *in, int n, int cap, const IcoLiveSlot *slots, int *missing)
+{
+    int order[64], k = 0; /* the stages by their last picture, newest first */
+    *missing = -1;
+    for (int i = n - 1; i >= 0 && k < 64; i--) {
+        int seen = 0;
+        for (int j = 0; j < k && !seen; j++) {
+            seen = order[j] == in[i].stage;
+        }
+        if (!seen) {
+            order[k++] = in[i].stage;
+        }
+    }
+    for (int j = 0; j < k && j < cap; j++) {
+        if (ico_live_count(slots, cap, order[j]) == 0) {
+            *missing = order[j];
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* the kept slot of stage with the highest rank (-1 none) */
+static int liveBestRank(const IcoLiveSlot *slots, int cap, int stage)
+{
+    int best = -1;
+    for (int i = 0; i < cap; i++) {
+        if (slots[i].used && slots[i].stage == stage && ico_live_rank(&slots[i]) > best) {
+            best = ico_live_rank(&slots[i]);
+        }
+    }
+    return best;
+}
+
+/* The kept set over made-up runs of more pictures and stages than places
+   (bench_live.h's head comment): every stage, or the newest when there are
+   more stages than places, holds a picture, the newest stage always; within
+   a stage the pictures with a mesh range written again and the cutscene's
+   kept; the two mutations above fail the same checks. */
+static void testLiveSpread(void)
+{
+    IcoLiveSlot slots[ICO_LIVE_HELD];
+    int missing = -1;
+    /* the PowerVR phone's run (stages 1, 41, 42, 43, 40, 3; 43 the
+       cutscene where triangles vanished) into its 6 places */
+    static const LivePicIn owner[] = {
+        {1, 0, 0, 0},  {1, 1, 0, 0},  {1, 1, 0, 0},  {41, 0, 0, 0}, {41, 1, 0, 0},
+        {41, 1, 0, 0}, {41, 1, 0, 0}, {42, 0, 0, 0}, {43, 1, 0, 0}, {43, 1, 6, 6},
+        {43, 1, 0, 0}, {40, 0, 0, 0}, {40, 0, 2, 0}, {3, 0, 0, 0},
+    };
+    const int nOwner = (int)(sizeof(owner) / sizeof(owner[0]));
+    livePlay(ico_live_place, owner, nOwner, 6, slots);
+    CHECK(liveCovers(owner, nOwner, 6, slots, &missing), "the owner's run: stage %d holds none",
+          missing);
+    CHECK(liveBestRank(slots, 6, 43) == 7,
+          "the cutscene 43's picture with mesh ranges written again over a running reader kept "
+          "(rank %d)",
+          liveBestRank(slots, 6, 43));
+    CHECK(liveBestRank(slots, 6, 40) == 2, "stage 40's picture with a mesh range again kept");
+    livePlay(placeFirstOnly, owner, nOwner, 6, slots);
+    CHECK(!liveCovers(owner, nOwner, 6, slots, &missing) && missing == 3,
+          "the first-only mutation must leave the newest stage 3 out (missing %d)", missing);
+    /* the same run into the real bound: every picture's stage held */
+    livePlay(ico_live_place, owner, nOwner, ICO_LIVE_HELD, slots);
+    CHECK(liveCovers(owner, nOwner, ICO_LIVE_HELD, slots, &missing),
+          "the owner's run in %d places: stage %d holds none", ICO_LIVE_HELD, missing);
+
+    /* more stages than places: ICO_LIVE_HELD + 4 stages, two pictures each */
+    LivePicIn many[2 * (ICO_LIVE_HELD + 4)];
+    const int nMany = (int)(sizeof(many) / sizeof(many[0]));
+    for (int i = 0; i < nMany; i++) {
+        many[i].stage = 100 + i / 2;
+        many[i].scene = i % 2;
+        many[i].again = 0;
+        many[i].over = 0;
+    }
+    livePlay(ico_live_place, many, nMany, ICO_LIVE_HELD, slots);
+    CHECK(liveCovers(many, nMany, ICO_LIVE_HELD, slots, &missing),
+          "more stages than places: stage %d of the newest holds none", missing);
+    CHECK(ico_live_count(slots, ICO_LIVE_HELD, 100 + ICO_LIVE_HELD + 3) == 1,
+          "the newest stage holds a picture");
+    CHECK(ico_live_count(slots, ICO_LIVE_HELD, 100) == 0, "the oldest stage gave way");
+    livePlay(placeFirstOnly, many, nMany, ICO_LIVE_HELD, slots);
+    CHECK(!liveCovers(many, nMany, ICO_LIVE_HELD, slots, &missing),
+          "the first-only mutation must fail more stages than places");
+    livePlay(placeNewestOut, many, nMany, ICO_LIVE_HELD, slots);
+    CHECK(!liveCovers(many, nMany, ICO_LIVE_HELD, slots, &missing),
+          "the newest-out mutation must fail more stages than places");
+
+    /* a stage's share: 4 places, stage 1 four pictures, then stage 2 three */
+    static const LivePicIn share[] = {{1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0},
+                                      {2, 0, 0, 0}, {2, 0, 0, 0}, {2, 0, 0, 0}};
+    livePlay(ico_live_place, share, 7, 4, slots);
+    CHECK(ico_live_count(slots, 4, 1) == 2 && ico_live_count(slots, 4, 2) == 2,
+          "the share: stage 1 %d, stage 2 %d", ico_live_count(slots, 4, 1),
+          ico_live_count(slots, 4, 2));
+    /* within a stage: 2 places, two plain, a cutscene's, one with a mesh
+       range written again, one plain after them */
+    static const LivePicIn rank[] = {
+        {5, 0, 0, 0}, {5, 0, 0, 0}, {5, 1, 0, 0}, {5, 0, 3, 0}, {5, 0, 0, 0}};
+    livePlay(ico_live_place, rank, 5, 2, slots);
+    CHECK(ico_live_rank(&slots[0]) + ico_live_rank(&slots[1]) == 3,
+          "within a stage the cutscene's (1) and the one written again (2) kept: ranks %d, %d",
+          ico_live_rank(&slots[0]), ico_live_rank(&slots[1]));
+
+    /* the run's order: each stage's best first, the newest stage first */
+    IcoLiveSlot o[5];
+    memset(o, 0, sizeof(o));
+    const int st[5] = {1, 1, 2, 3, 2}, sc[5] = {0, 1, 0, 0, 0};
+    const unsigned ag[5] = {0, 0, 0, 1, 1}, ov[5] = {0, 0, 0, 0, 1};
+    for (int i = 0; i < 5; i++) {
+        o[i].used = 1;
+        o[i].stage = st[i];
+        o[i].scene = sc[i];
+        o[i].again = ag[i];
+        o[i].againOver = ov[i];
+        o[i].seq = (uint32_t)i + 1u;
+    }
+    int ord[5];
+    const int no = ico_live_order(o, 5, ord);
+    CHECK(no == 5 && ord[0] == 4 && ord[1] == 3 && ord[2] == 1 && ord[3] == 2 && ord[4] == 0,
+          "the order: %d %d %d %d %d", ord[0], ord[1], ord[2], ord[3], ord[4]);
+
+    /* the end line's part, word for word */
+    IcoLiveCover cv;
+    ico_live_cover_reset(&cv);
+    const int seen[6] = {1, 2, 41, 42, 43, 44};
+    for (int i = 0; i < 6; i++) {
+        (void)ico_live_cover_seen(&cv, seen[i]);
+    }
+    CHECK(ico_live_cover_seen(&cv, 41) == 2 && cv.n == 6, "a stage seen again is seen once");
+    ico_live_cover_lost(&cv, 2, ICO_LIVE_LOST_GAVE_WAY);
+    const int ran[4] = {43, 41, 1, 42};
+    char line[1024];
+    (void)ico_live_cover_text(line, sizeof(line), &cv, ran, 4, 3, 16,
+                              "stopped at the bench's time cap");
+    CHECK(strcmp(line, "; stages with a picture checked: 43, 41, 1; seen with none: 2 (its "
+                       "picture gave way to a later stage's: more stages than the 16 places), 42 "
+                       "(its pictures not reached before the check's end: stopped at the bench's "
+                       "time cap), 44 (no picture taken there: under 1 s of play in it, or none "
+                       "could be armed)") == 0,
+          "the cover text: %s", line);
+    (void)ico_live_cover_text(line, sizeof(line), &cv, ran, 4, 4, 16, "done");
+    CHECK(strcmp(line, "; stages with a picture checked: 43, 41, 1, 42; seen with none: 2 (its "
+                       "picture gave way to a later stage's: more stages than the 16 places), 44 "
+                       "(no picture taken there: under 1 s of play in it, or none could be "
+                       "armed)") == 0,
+          "the cover text, every picture checked: %s", line);
+    ico_live_cover_reset(&cv);
+    (void)ico_live_cover_seen(&cv, 7);
+    const int one[1] = {7};
+    (void)ico_live_cover_text(line, sizeof(line), &cv, one, 1, 1, ICO_LIVE_HELD, "done");
+    CHECK(strcmp(line, "; stages with a picture checked: 7; seen with none: none") == 0,
+          "the cover text, all covered: %s", line);
+}
+
 int main(void)
 {
     testLive();
+    testLiveSpread();
     testStagePick();
     testPic();
     testSkip();

@@ -46,7 +46,13 @@
  * every present) never get one.
  *
  * The tests' switch ICO_RD_VU_SHARE=0 (docs/port/TESTING.md; no setting):
- * every draw keeps the original list. */
+ * every draw keeps the original list.
+ *
+ * Under the tests' native draw (rd_native.h, ICO_RD_NATIVE_DRAW) a prelit
+ * mesh of code 32 or 36 is a candidate too (rd__vu_share_candidate): the native
+ * draw's vertex shader reads each value's vertex alone, so it takes the
+ * shared list for its draws; the record path keeps the list for them
+ * (RD_VU_SHARE_CLIP). */
 #ifndef RD_VU_SHARE_H
 #define RD_VU_SHARE_H
 
@@ -62,6 +68,12 @@
  * the mesh's creation, before it, and never change after), the rest the
  * batch's distinct values */
 #define RD_VU_SHARE_MARKED 0x80000000u
+/* with RD_VU_SHARE_MARKED: a kick of the batch has ICO_VU_MARK_LATER (the
+ * native draw keeps such a batch on the reference, rd_native.h; one with the
+ * hide mark alone it draws, its hidden triangles made zero-area in the
+ * shared list, which the record path never draws for a marked batch) */
+#define RD_VU_SHARE_LATER 0x40000000u
+#define RD_VU_SHARE_COUNT 0x3FFFFFFFu
 
 /* why a candidate draw (a mesh command through the record under rule mode
  * none) kept the original list; RD_VU_SHARE_YES: it took the shared one */

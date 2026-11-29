@@ -1,0 +1,26 @@
+# rd_cmd_skip_ab (test/rd_cmd_skip_ab.cmake): the VU plans kept by their
+# every input word (rd_cmd_skip.h) on issue 179's Mali-G52 fixtures under a
+# phone's limits without dual-source blending (every lerp draw two passes),
+# each replayed twice a run (--repeat 2: the second picture's plans kept
+# from the first's), the memo on, off and checked; then every fixture of
+# fixtures.txt at the tool's defaults, on and off.  A fixture, then the
+# property its on run must show (rd_fixture_list_props.cmake):
+#   vu_plans_kept   the plans taken from the memo over the run's two
+#                   pictures (the floor: a sixth or less of the plans the
+#                   fixture's walk repeats, counted from its commands: the
+#                   batches of its code 36 commands drawn twice each and the
+#                   fuse verdicts' two plans, of so few distinct states)
+# `mutation`: the run that leaves key word 2 (ABE and the blend) out of the
+# key under the check mode, which must find differing plans (the cut and
+# kick plans of every code 36 command with ABE off meet in one slot).
+#
+# the F12 frame of v0.11.5 (stage 3): 245 VU commands, about 1270 plans a
+# picture of 78 distinct states, programs and clip planes
+fx-mali-frame vu_plans_kept>=400 mutation
+# the v0.11.4 F12 frame: 223 commands, about 1770 plans of 77
+fx-mali-17008 vu_plans_kept>=400
+# the stage 42 capture: 104 commands, about 1190 plans of 72
+fx-mali-slow541 vu_plans_kept>=300
+# the frames before and at the v0.11.10 loss: 324 commands, about 820 plans of 87
+fx-mali-loss-before vu_plans_kept>=200
+fx-mali-loss vu_plans_kept>=200

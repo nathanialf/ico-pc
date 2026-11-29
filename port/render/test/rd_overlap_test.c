@@ -106,6 +106,10 @@ static void twoInFlight(void)
     n2.bytes[RD_OV_MESH] = 2048;
     n2.writes[RD_OV_TEX] = 1;
     n2.bytes[RD_OV_TEX] = 4096;
+    /* both mesh writes in place over a range picture 1 drew (the tests'
+       ICO_RD_ARENA_IN_PLACE=1): picture 1 runs, so over an unfinished reader */
+    n2.inPlace = 2;
+    n2.inPlaceBytes = 2048;
     handAt(&o, &n2, 20.0, 2, 50.0);
     const RdOverlapPic *p2 = rd_overlap_newest(&o);
     CHECK(p2 != NULL && p2->beforeAtSubmit == RD_OV_BEFORE_RUNNING);
@@ -131,6 +135,8 @@ static void twoInFlight(void)
     RdOverlapNote n4 = note(RD_OV_BEFORE_DONE, 1, 1, 0);
     n4.writes[RD_OV_MESH] = 1;
     n4.bytes[RD_OV_MESH] = 1024;
+    n4.inPlace = 1; /* in place, its reader ended (not over; not yet in the block) */
+    n4.inPlaceBytes = 1024;
     handAt(&o, &n4, 70.0, 4, 80.0);
     const RdOverlapPic *p4 = rd_overlap_newest(&o);
     CHECK(p4 != NULL && p4->beforeAtSubmit == RD_OV_BEFORE_DONE && p4->reader[RD_OV_MESH] == 0);
@@ -149,7 +155,8 @@ static void twoInFlight(void)
            "unfinished: mesh ranges again 1 of 1 pictures (2 of 2 KB), textures in place 1 of 1 "
            "(4 of 4 KB), the VU record 0 of 3; from such a write's submission to that picture's "
            "end: shortest 11.00 ms, median 11.00 ms (2 writes, 2 of them against an end seen by "
-           "a blocked wait)",
+           "a blocked wait); mesh ranges written again in place while an earlier picture that "
+           "may read them through the vertex stage was unfinished 1 of 1 pictures (2 of 2 KB)",
            __LINE__);
     rd_overlap_block_reset(&o);
     char empty[64] = "x";

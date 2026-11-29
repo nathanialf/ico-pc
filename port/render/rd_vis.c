@@ -947,6 +947,20 @@ bool rd__vis_mesh_gs_proof(uint32_t id, const RdMeshRec *m, const float (*mem)[4
     return e != NULL && e->boxOk && rd__vis_gs_proof(&mem[16], &e->box, scissor);
 }
 
+bool rd__vis_mesh_box(uint32_t id, const RdMeshRec *m, RdVisBox *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return false;
+    }
+    VisEntry *e = entryOf(id, m);
+    if (e == NULL || !e->boxOk) {
+        return false;
+    }
+    *out = e->box;
+    return true;
+}
+
 /* the per-batch boxes on a kept entry (made once a stream version); false
  * when the entry has none (no memory, a batch outside the stream) */
 static bool batchBoxes(VisEntry *e, const RdMeshRec *m)
@@ -1012,6 +1026,17 @@ static bool rangeBox(VisEntry *e, const RdMeshRec *m, uint32_t first, uint32_t l
     return out->n != 0;
 }
 
+bool rd__vis_mesh_batches_box(uint32_t id, const RdMeshRec *m, uint32_t first, uint32_t last,
+                              RdVisBox *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return false;
+    }
+    VisEntry *e = entryOf(id, m);
+    return e != NULL && rangeBox(e, m, first, last, out);
+}
+
 /* whether a triangle of m carries the later mark (kept per entry while
  * the marks are the same bytes) */
 static bool laterOf(VisEntry *e, const RdMeshRec *m)
@@ -1042,6 +1067,16 @@ static const RdVisSkin *skinOf(VisEntry *e, const RdMeshRec *m)
         e->skinTried = e != &s_vis.scratch;
     }
     return s;
+}
+
+const RdVisSkin *rd__vis_mesh_skin(uint32_t id, const RdMeshRec *m)
+{
+    if (!m || !m->stream || m->vertexCount == 0) {
+        return NULL;
+    }
+    VisEntry *e = entryOf(id, m);
+    const RdVisSkin *s = e != NULL ? skinOf(e, m) : NULL;
+    return s != NULL && s->ok ? s : NULL;
 }
 
 /* the walk's counts and the command's verdict */

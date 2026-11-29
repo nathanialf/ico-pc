@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_arena_guard.h" /* a rewrite into a fresh range */
+#include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
 #include "rd_velocity.h"
@@ -159,6 +161,8 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
                        (rd_vu_share.h: the same count the writes take) */
                     total += rd__mesh_ring_bytes(m, c, &p, align);
                     total += (uint64_t)m->indexCount * 4 + 16; /* its run's copy */
+                    /* the tests' plain draw's corners and lists (rd_plain_draw.h) */
+                    total += rd__plain_ring_bytes(m->indexCount);
                 }
             }
         }
@@ -770,15 +774,64 @@ void rd__upload_late(const RdFrame *f, int keep, uint64_t win)
     (void)rd__ring_window(0, 0);
 }
 
+/* m's bytes laid in the ring as they lie in the arena and copied there:
+ * the stream and its marks from gpuOff (stream), the lists at gpuIndexOff
+ * (lists), or both in one copy where they lie as made (the lists right
+ * after the stream's span); vb the stream's bytes, ib the lists'.  False:
+ * the ring is full (nothing copied of that part) */
+static bool meshCopy(RdMeshRec *m, uint32_t id, bool stream, bool lists, uint64_t vb, uint64_t ib)
+{
+    const uint64_t sb = vb + (uint64_t)rd__mesh_mark_qw(m) * 16;
+    const bool one = stream && lists && m->gpuIndexOff == m->gpuOff + m->gpuStreamSpan;
+    if (stream && lists && !one) {
+        return meshCopy(m, id, true, false, vb, ib) && meshCopy(m, id, false, true, vb, ib);
+    }
+    const uint64_t from = stream ? m->gpuOff : m->gpuIndexOff;
+    const uint64_t span = one      ? m->gpuIndexOff - m->gpuOff + (ib ? ib : 4)
+                          : stream ? (sb ? sb : 16)
+                                   : (ib ? ib : 4);
+    const uint64_t off = rd__ring_alloc(span, 16);
+    if (off == ~0ull) {
+        return false;
+    }
+    uint8_t *at = g_rd.ringMap[rd__ring_slot()] + off;
+    if (stream) {
+        if (vb) {
+            memcpy(at, m->stream, vb);
+            rd__why_fake_corrupt(m, at, vb);
+        }
+        rd__mesh_write_marks(m, at + vb);
+    }
+    if (lists && ib) {
+        rd__mesh_write_indices(m, at + (m->gpuIndexOff - from));
+    }
+    rhi_cmd_copy_buffer(rd__replay_cl(), g_rd.ring[rd__ring_slot()], off,
+                        rd__mesh_gpu_buffer(m->gpuChunk), from, span);
+    rd__arena_write(m->gpuChunk, from, span);
+    if (stream && g_rdWin.first) {
+        /* the why steps' replays: the range's bytes in the ring (rd_why_fake.h) */
+        rd__why_note_upload(id, rd__ring_slot(), off, span);
+    }
+    return true;
+}
+
 /* The static meshes a frame draws live in the device arena
  * (rd_mesh.c): uploaded the first time a replay draws them and again only
  * after rd_update_vu_mesh rewrote them (gpuDirty, the morphs), through the
- * ring and one buffer copy each, all before the first pass.  The
- * interpolation's scratch meshes (transient) and a mesh the arena has no
- * room for stay on the ring path in rd_replay_vu.c doVuDraw. */
+ * ring and one buffer copy each, all before the first pass.  A mesh written
+ * again goes to a fresh range, the old one retired until every picture
+ * that could draw from it is finished (rd_arena_guard.h); its lists stay
+ * unless they changed.  The interpolation's scratch meshes (transient) and
+ * a mesh the arena has no room for stay on the ring path in rd_replay_vu.c
+ * doVuDraw. */
 void rd__upload_meshes(const RdFrame *f, int keep)
 {
     const uint64_t ua = rhi_limits()->uniformAlign;
+    /* the spans retired RHI_FRAMES_IN_FLIGHT replays ago free again: this
+       replay's rd__wait_frame waited for their readers' frame slots */
+    rd__mesh_gpu_reclaim();
+    rd__arena_replay();
+    const bool inPlace = rd__arena_in_place();
     /* the shared vertices' lists first, every command before any upload
        (rd_vu_share.h: a list made marks its device copy for the upload
        below; rd__estimate_ring counted it) */
@@ -811,8 +864,7 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 continue;
             }
             m->replaySeen = g_rd.replayCounter;
-            /* a range the arena held before (rewritten: earlier pictures can
-               still draw it; the gap in numbers, rd_overlap.h) */
+            /* a mesh the arena held before (the gap in numbers, rd_overlap.h) */
             const bool again = m->gpuChunk != 0;
             /* the stream, then its mark bytes (vu_common.hlsli
              * vu_kick_marks), then the indices */
@@ -820,40 +872,52 @@ void rd__upload_meshes(const RdFrame *f, int keep)
             const uint64_t sb = vb + (uint64_t)rd__mesh_mark_qw(m) * 16;
             /* the list, and its shared vertices' list after it (rd_vu_share.h) */
             const uint64_t ib = rd__mesh_index_bytes(m);
-            if (!rd__mesh_gpu_reserve(m, sb, ib, ua)) {
+            const bool stream = true;
+            bool lists = true;
+            if (again) {
+                /* the spans the pictures before drew from (the tests' late read) */
+                m->gpuPrevChunk = m->gpuChunk;
+                m->gpuPrevOff = m->gpuOff;
+                m->gpuPrevIndexOff = m->gpuIndexOff;
+                m->gpuPrevStreamBytes = sb;
+                m->gpuRewriteReplay = g_rd.replayCounter;
+            }
+            if (again && !inPlace) {
+                const bool changed = m->gpuIndexDirty || ib != m->gpuIndexBytes;
+                if (!rd__mesh_gpu_restream(m, sb, ib, ua, changed, &lists)) {
+                    /* no room for a fresh range: drawn from this replay's
+                     * ring (doVuDraw: gpuDirty), never from a range being
+                     * written; the next replay tries again */
+                    m->replaySeen = 0;
+                    rd__arena_ring();
+                    continue;
+                }
+            } else if (!rd__mesh_gpu_reserve(m, sb, ib, ua)) {
                 m->replaySeen = 0; /* doVuDraw's ring path */
                 continue;
             }
-            /* stream and indices in the ring as they lie in the arena */
-            const uint64_t span = m->gpuIndexOff - m->gpuOff + (ib ? ib : 4);
-            const uint64_t off = rd__ring_alloc(span, 16);
-            if (off == ~0ull) {
+            if (!meshCopy(m, c->u[0], stream, lists, vb, ib)) {
                 /* the range is reserved but not written: doVuDraw must not draw
                  * from it, and the next replay uploads it */
                 m->replaySeen = 0;
                 m->gpuDirty = 1;
+                m->gpuIndexDirty = lists ? 1 : m->gpuIndexDirty;
                 continue;
             }
-            if (vb) {
-                memcpy(g_rd.ringMap[rd__ring_slot()] + off, m->stream, vb);
-                rd__why_fake_corrupt(m, g_rd.ringMap[rd__ring_slot()] + off, vb);
-            }
-            rd__mesh_write_marks(m, g_rd.ringMap[rd__ring_slot()] + off + vb);
-            if (ib) {
-                rd__mesh_write_indices(m, g_rd.ringMap[rd__ring_slot()] + off +
-                                              (m->gpuIndexOff - m->gpuOff));
-            }
-            rhi_cmd_copy_buffer(rd__replay_cl(), g_rd.ring[rd__ring_slot()], off,
-                                rd__mesh_gpu_buffer(m->gpuChunk), m->gpuOff, span);
             m->gpuDirty = 0;
-            g_rdPerf.meshUploads++;
-            g_rdPerf.meshUploadBytes += sb + ib;
-            if (again) {
-                rd__overlap_write(RD_OV_MESH, span);
+            if (lists) {
+                m->gpuIndexBytes = ib;
+                m->gpuIndexDirty = 0;
             }
-            if (g_rdWin.first) {
-                /* the why steps' replays: the range's bytes in the ring (rd_why_fake.h) */
-                rd__why_note_upload(c->u[0], rd__ring_slot(), off, span);
+            const uint64_t bytes = sb + (lists ? ib : 0u);
+            g_rdPerf.meshUploads++;
+            g_rdPerf.meshUploadBytes += bytes;
+            if (again) {
+                rd__overlap_write(RD_OV_MESH, bytes);
+                /* in place: the spans it had (the tests' word; a block that
+                   grew went to a fresh one either way) */
+                const bool same = m->gpuChunk == m->gpuPrevChunk && m->gpuOff == m->gpuPrevOff;
+                rd__arena_rewrite(m, inPlace && same, lists, bytes);
             }
         }
     }

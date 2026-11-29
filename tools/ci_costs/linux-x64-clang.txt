@@ -63,6 +63,7 @@ collision_carrier_disc_kor 0.00
 collision_carrier_disc_ntsc 0.01
 collision_carrier_jun26 0.01
 collision_carrier_ntsc 0.01
+comp_mark 0.02  # estimate: a CPU unit test with a few files, like onepass_mark (not run here)
 compact_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
 config 0.01
 content_table_chains 0.04
@@ -322,10 +323,12 @@ rd_ab 0.01  # estimate: a CPU unit test of the judge over made-up streams, like 
 rd_ab_zero_ab 125.40  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
 rd_ab_zero_stop 14.82  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
 rd_alpha_plan 5.53
+rd_arena_guard 9.72  # estimate: 6 s local (NATIVE, never run: two rd_init runs on lavapipe, 48 presents with the render thread and 4 replays of a 512x448 frame of three quads) x 1.62
+rd_arena_guard_inplace 9.72  # estimate: as rd_arena_guard (the same run under ICO_RD_ARENA_IN_PLACE=1)
 rd_as_made_timer 0.01
 rd_aura_box_ab 661.16  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
 rd_aura_paste 0.00
-rd_aura_paste_ab 493.61  # estimate: 305.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_aura_paste_ab 691.05  # estimate: 493.61 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 504.92  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.62
 rd_bench_pic_ab 242.36  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.62
@@ -358,10 +361,15 @@ rd_blur_glow_fold_tile_on 117.89
 rd_boot_present 0.00
 rd_boot_present_gl 0.00
 rd_cache_name 0.00
+rd_cmd_skip 0.20  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
+rd_cmd_skip_ab 367.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.00
 rd_comp_spec_ab 475.12  # estimate: 294.0 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
-rd_comp_spec_sabotage 85.87  # estimate: 53.1 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.62
+rd_comp_spec_sabotage 171.74  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
 rd_comp_spec_selftest 4.07
+rd_comp_spec_selftest_mali 4.07  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_sabotage 3.73  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
+rd_comp_spec_selftest_mali_lossrow 3.73  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
 rd_comp_spec_selftest_sabotage 3.73
 rd_constant_reads_ab 532.31  # estimate: 329.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_cpu_phase 0.00
@@ -559,6 +567,7 @@ rd_interp_mali 6.88
 rd_interp_minlimits 5.37
 rd_interp_nodual 6.79
 rd_interp_nodual_gl 11.08
+rd_interp_pair 0.30  # estimate: record only, no device, 4200 turn comparisons and 21 pictures of a synthetic scene twice (PAIRTICK, not run here)
 rd_interp_vk10 6.33
 rd_interp_vk10_nod32f 6.30
 rd_interp_vk11 6.88
@@ -579,6 +588,7 @@ rd_layout_mali 0.62
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.62
 rd_live_pic_ab 97.20  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 1.62
+rd_native_live_ab 388.80  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 1.62
 rd_local_probe_kept 6.02
 rd_local_probe_off 7.52
 rd_local_probe_rule 0.00
@@ -712,6 +722,14 @@ rd_pixel_vk11ext 190.55
 rd_pixel_vk11s 255.06
 rd_plain_camera 0.00  # estimate: 0.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_plain_camera_ab 227.02  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
+rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
+rd_plain_eval_ab 43.71  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (27.32; the merge check measured 6.74 s for five on lavapipe)
+rd_plain_draw_ab 43.71  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
+rd_native_ab 332.22  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
+rd_native_modes 289.75  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
+rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
+rd_native_selftest 73.34  # estimate: eleven runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here)
+rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
 rd_png_mem 0.01
 rd_present 134.18
 rd_present_attachment 151.13

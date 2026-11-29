@@ -304,7 +304,7 @@ One line of the 10 s block says how far the pictures overlap on the GPU, from th
 renderer's own; printed by `port/platform/window_perf_rank.c` after the split lines; the report
 reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
 
-    window: the gap in numbers (600 pictures; the CPU's monotonic clock: each picture's first submit call against the end of the picture before as the CPU saw it, by the frame slot's wait that blocked until it in 590, by the first counter read that found it done in 8 (a bound: at most that read late), not seen in 2): recorded while the picture before was unfinished 598 (of them 10 not yet handed to the GPU), submitted while it was unfinished 560; written while an earlier picture that reads the same buffer was unfinished: mesh ranges again 12 of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600; from such a write's submission to that picture's end: shortest 0.42 ms, median 3.10 ms (15 writes, 14 of them against an end seen by a blocked wait)
+    window: the gap in numbers (600 pictures; the CPU's monotonic clock: each picture's first submit call against the end of the picture before as the CPU saw it, by the frame slot's wait that blocked until it in 590, by the first counter read that found it done in 8 (a bound: at most that read late), not seen in 2): recorded while the picture before was unfinished 598 (of them 10 not yet handed to the GPU), submitted while it was unfinished 560; written while an earlier picture that reads the same buffer was unfinished: mesh ranges again 12 of 30 pictures (480 of 1200 KB), textures in place 3 of 4 (64 of 96 KB), the VU record 0 of 600; from such a write's submission to that picture's end: shortest 0.42 ms, median 3.10 ms (15 writes, 14 of them against an end seen by a blocked wait); mesh ranges written again in place while an earlier picture that may read them through the vertex stage was unfinished 0 of 0 pictures (0 of 0 KB)
 
 - **Why not the stamps.** Every GPU stamp is written at the bottom of the pipe, so a picture's
   first stamp waits for all the work before it: the `GPU between replays` line's `0 begun before
@@ -322,9 +322,10 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
 - **Recorded while the picture before was unfinished**: at the replay's start (after its frame
   slot's wait) the picture before was not yet handed to the GPU (queued on the submit thread) or
   was read running. **Submitted while it was unfinished**: the hand-over's read found it running.
-- **The writes.** A mesh range the arena already held, written again (`rd_upload.c`
-  `rd__upload_meshes`: a morph's new vertices; the arena is one buffer every picture's VU draws
-  read); a texture written in place (an image that already existed: earlier pictures sample it);
+- **The writes.** A mesh the arena already held, written again (`rd_upload.c`
+  `rd__upload_meshes`: a morph's new vertices, into a fresh range of the same buffer since
+  [NATIVE_DRAW.md](NATIVE_DRAW.md#the-arenas-rewrites); the arena is one buffer every picture's VU
+  draws read); a texture written in place (an image that already existed: earlier pictures sample it);
   the VU record (one buffer a frame slot). A picture's writes of a kind are over an unfinished
   reader when, at its hand-over, the newest earlier picture that reads that buffer (the arena:
   one with VU draws; a texture: any; the record: the last one of the same frame slot that wrote
@@ -335,6 +336,10 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
   between reads). The VU record's count is 0 where the frame slot's wait orders it (the wait for
   the slot's last picture comes before its record); a count over 0 there is a third picture in
   flight.
+- **In place.** The last part counts the mesh writes into a range a picture not yet past its
+  frame slot's fence drew from (the arena's in-place writes): the pictures with such writes, of
+  them those whose reader was read running at the hand-over, and their bytes. A rewrite goes to a
+  fresh range, so this is `0 of 0` but under the tests' `ICO_RD_ARENA_IN_PLACE=1`.
 - **Not known.** Where the backend cannot read a submission's end without a wait (the fence ring
   of a Vulkan 1.1 driver, OpenGL, Direct3D: `rhi_submitted_finished` -1): `window: the gap in
   numbers: not known (N pictures; the backend cannot read a submission's end without waiting for
@@ -419,11 +424,14 @@ CPU cuts to choose among (the design's C.3), in one line after the late passes' 
 paste's (`rd_cpu_phase_line`, `port/platform/window_host.c` `perf_log`):
 
 ```
-window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index I, blend B, morph M, unmatched U, hash H (K of the pictures hashed), the rest F; upload cull X, ring G, acquire and begin A, join J, meshes E, scans: layer L, fades D, the store plan's walk S, present plan P, clears K; walk pre-pass V, late uploads T, lists W; per picture P pipeline look-ups (H hits), B uniform blocks looked up (Z hits); 22.0 clock reads a picture
+window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index I (Q pairings made for Y blended pictures), blend B, morph M, unmatched U, hash H (K of the pictures hashed), the rest F; upload cull X, ring G, acquire and begin A, join J, meshes E, scans: layer L, fades D, the store plan's walk S, present plan P, clears K; walk pre-pass V, late uploads T, lists W; per picture P pipeline look-ups (H hits), B uniform blocks looked up (Z hits); 22.0 clock reads a picture
 ```
 
 - interp (`rd_interp.c` `rd__interp_frame`): copy is `copyFrame`, the snap test and the keyed draws'
-  count; index `buildIndex` and `indexCur` (the pairing's tables); blend the cameras' set-up and
+  count; index `rd__pair_begin` (`rd_interp_pair.c`: the pairing's tables, `buildIndex` and
+  `indexCur`, made at a tick pair's first blended picture, the kept answers taken up at its later
+  ones; Q the pairings made, Y the pictures that blended, so Y less Q replayed a kept pairing:
+  [What a tick pair keeps](RENDER.md#what-a-tick-pair-keeps)); blend the cameras' set-up and
   every draw's `matchOf` and blend (the pairing's per-draw half is inside blend: splitting it would
   take a clock read a draw); morph the other mesh draws' streams; unmatched `unmatchedPass`; hash
   `outHash` on a still picture (K: how many took it); the rest `feedback`, the held glow and the
@@ -464,7 +472,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash)
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash)
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -495,6 +503,36 @@ culler's:
   ring a picture against what the form through the stack wrote (a VuCB zeroed and copied a source,
   a VuBoneCB zeroed, filled and copied, a held draw built and copied a take), counted a replay and
   handed over at the next one's pre-pass.
+- *A VU draw's plan kept by its inputs* (`port/render/rd_cmd_skip.h`). Every VU draw plans its
+  passes (`rd_replay_vu.c` `vuPlan`: the screen planner, the alpha plan under the command's As
+  range, the VU keys and the pixel side at a fractional scale, the exact blend's and the two-pass
+  blend's expansion), a code 36 batch twice (its cut draw and its kick draw), and each code 36
+  command with ABE off plans its cut and kick twice more in the fuse verdicts: about five plans a
+  VU command in the Mali fixtures, of 72 to 102 distinct states, programs and clip planes a
+  picture. The plan is a pure function of the words it reads, every one of them in its key
+  (`RdPlanKey`): the draw state and, under TME, the texture's record (kind, format, source format,
+  pack replacement, GS levels); the program, the vertex shader, the clip plane, the As range; the
+  colour target's format and scale and the depth format; the renderer's (the profile's alpha plan
+  and fractional-scale planes, the preset, the exact blend's mode, GS state as shader data and its
+  premultiplied and DATE words, the device, the no-planes and attachment-read twins made, no
+  dual-source blending, the storage pass merge, the pass's samples, dynamic blend, the alpha test's
+  merge) and the replay's (the pass open, readable, a storage pass, DATE by the stencil bit, the
+  shadow tiles' test, the open pass's colour target's format and usage). A call whose key equals a
+  kept plan's takes its passes and the counts its planner adds (the alpha plan's one-pass and
+  opaque draws); any other plans and is kept, 256 plans in slots picked by the key's words. The key
+  is the words themselves, compared whole: no counter, epoch or serial stands for any of them, so a
+  write it did not see cannot make it answer for other words. An R8 or sheet texture, whose pixel
+  shader reads more of its record, is planned every time. The same passes reach every caller, so
+  the commands and bytes are the same. The clause gives the plans asked and kept a picture.
+- *The cut rule's bound in closed form.* A code 36 command the native draw takes is held to its
+  gate by the lerp's worst difference over the command's As range (`rd_native.c`
+  `rd__native_lerp_worst`: at one As the maximum over every Cs - Cd of the GS's rounding, which is
+  255 at As 0 and 2 |As - 128| at every other As). The loop over every As and every difference
+  took up to 130,816 steps a call, once or twice for each code 36 command the scissor proof does
+  not take, every picture; the closed form takes the range's two ends (the worst falls to As 128
+  and rises after it), the same integer for every range (`rd_native_proof` compares the two at
+  every As and every range). The clause gives the look-ups a picture and the loop steps they
+  leave out.
 - *The last hit before the hash.* `rd__get_pipeline` keeps the calling thread's last hit: its
   cache entry, compared with the key (after the draw's own normalisation) before the hash and the
   probe. Entries never move until the cache is emptied or cut (`s_used` falls with them, so an

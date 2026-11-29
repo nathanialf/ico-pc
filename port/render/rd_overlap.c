@@ -68,6 +68,10 @@ static void count(RdOverlap *o, RdOverlapPic *p)
     b->recUnknown += p->n.beforeAtRecord == RD_OV_BEFORE_UNKNOWN;
     b->subRunning += p->beforeAtSubmit == RD_OV_BEFORE_RUNNING;
     b->subUnknown += p->beforeAtSubmit == RD_OV_BEFORE_UNKNOWN;
+    if (p->n.inPlace) {
+        b->inPlacePics++;
+        b->inPlaceBytes += p->n.inPlaceBytes;
+    }
     for (int k = 0; k < RD_OV_KINDS; k++) {
         if (p->n.writes[k] == 0) {
             continue;
@@ -79,6 +83,10 @@ static void count(RdOverlap *o, RdOverlapPic *p)
         }
         b->over[k]++;
         b->overBytes[k] += p->n.bytes[k];
+        if (k == RD_OV_MESH && p->n.inPlace) {
+            b->inPlaceOver++;
+            b->inPlaceOverBytes += p->n.inPlaceBytes;
+        }
         const RdOverlapPic *r = at(o, p->reader[k]);
         if (r && r->endMs > 0.0) {
             sample(b, r->endMs - p->submitMs, r->endHow);
@@ -310,6 +318,15 @@ int rd_overlap_text(const RdOverlapBlock *b, char *out, size_t size)
                           "; from such a write's submission to that picture's end: no such "
                           "write with its reader's end seen");
         }
+    }
+    if (n >= 0 && (size_t)n < size) {
+        n += snprintf(out + n, size - (size_t)n,
+                      "; mesh ranges written again in place while an earlier picture that may "
+                      "read them through the vertex stage was unfinished %u of %u pictures "
+                      "(%llu of %llu KB)",
+                      b->inPlaceOver, b->inPlacePics,
+                      (unsigned long long)(b->inPlaceOverBytes / 1024u),
+                      (unsigned long long)(b->inPlaceBytes / 1024u));
     }
     return n;
 }

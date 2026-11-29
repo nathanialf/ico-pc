@@ -95,11 +95,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `port/render/test/fixtures/lists/aura_paste.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   listed fixture that is absent FAILS) with `ICO_RD_AURA_PASTE=0` and `1`,
   `--pass-dump --stats`, `ICO_RD_VU_PREPASS=0`, at the phone's Resolution Auto and Enhanced 2x 4:3
-  (both `ICO_VK_FAKE_LIMITS=moltenvk`) and a desktop 16:9 window: every PNG byte for byte, the same
-  passes and attachment MB, the off run splitting nothing; at the phone's setting each fixture's
-  declared `aura_paste_split` (the path ran: 1 on the PowerVR phone's, the Pixel's, issue 164's and
-  issue 163's frames, 0 on a 4:3 capture whose paste is drawn whole) and every split with at most
-  32 band rows; at least one split over the list. No device: SKIP.
+  (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and issue 179's Mali-G52 at 1x into
+  1612x720 (the `mali` profile of [TESTING.md](TESTING.md): no local read, so the split by the
+  band's snapshot): every PNG byte for byte, the same passes and attachment MB (at the Mali's
+  setting the MB loaded and stored; the MB copied may grow by the band's copy), the off run
+  splitting nothing; at the phone's setting each fixture's declared `aura_paste_split` (the path
+  ran: 1 on the PowerVR phone's, the Pixel's, issue 164's, issue 179's and issue 163's frames, 0 on
+  a 4:3 capture whose paste is drawn whole) and every split with at most 32 band rows; at least one
+  split over the list; at the Mali's setting at least one split, each by the band's snapshot (its
+  once line in the run's log) and shading at most a quarter of SCENE's rows (the rows the paste
+  shades with the split and without, printed). No device: SKIP.
 - `rd_late_pass_test.c` (`rd_late_pass`, CPU, record-only): the late passes' predicate
   (`rd_late_pass.c` `rd__late_pass_class`) on made-up commands: state, NOPs, overlay text, a clear
   or copy of another target, a sprite into another target (untextured, from another target, the
@@ -279,8 +284,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   phone's setting on OpenGL: off (the module is Vulkan's alone), the same bytes, the declared
   `paste_spec_seen` shown.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
-- `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the TEXA word); the twin; no device: seen, kept, none taken, no twin; the words; the ledger.
-- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class (off) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'.
+- `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
+- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.
 - `rd_volume_fs_ab.cmake` (`rd_volume_fs_ab`, `rd_volume_fs_sabotage`; `rd_volume_fs.cmake`): the fixtures of `test/fixtures/lists/volume_fs.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): a character's shadow at 21:9, the opening's lamps view with no volume, the opening's sun, the Mali-G52's frame, the main gate at 32:9; an absent one FAILS), `ICO_RD_VOLUME_FS=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class at 1x and MSAA 4x at 2x: every PNG, the draws, passes and traffic the same, arm 1's self-test passed, every single-sampled volume draw by `date_clear_ps`. The path ran: at the three single-sampled settings arm 1 shows each fixture's declared `shadow_volume_draws` (none on the lamps view) and `volume_fs_taken`; a fixture no setting checked fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` shown. `rd_volume_fs_selftest` and `_selftest_sabotage` (`test/rd_shadow_selftest.cmake` through `rd_fog_selftest_test`): the device self-test's passed line and the entry on; sabotaged, the Z ALWAYS frame differs and it stays off.
 - `rd_vu_compact_test.c` (`rd_vu_compact`; `rd_vu_compact.cmake`, CPU): the index compaction's pure
   parts (`rd_vu_compact.c`): the plan's places (two calls one after the other in the plane, their
@@ -339,6 +344,26 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   widths of 16:9, 32:9 and 48:9; a number that is no row of `config/regions.txt` takes the European
   disc's box.
 - `rd_inames_test.c` (`rd_inames`; `rd_inames.cmake`, CPU): the draws left at their tick's position by name (`rd_inames.h`): the tally by name and reason, the top five of each reason and `interp names: ...` word for word, a NULL or empty name `a draw`, a name cut to the record's 23 bytes, the table of 128 names full and the rest counted, a short buffer; the line counted at each frame's first present; the stair test's verdict bits (moved every other tick over ten ticks: 9 judged, 5 moved, a step at each of the four still ticks after a move, alternating at the six ticks from the fourth judged one; two keys of a name summed and the window zeroing the counts, not the keys; moved every tick or never: no step, no alternation; stopped once: one; a key twice in a tick judged once; a skipped tick not judged and the run broken; the table emptied at three quarters); the line's cadence `[moved 5 of 9, alternating 6]`; the name hash (NULL and empty `a draw`, a long name cut); the tick before's rows carried to this tick's view (`rd_inames_carry`, `rd_inames_moved`: the camera's motion cancels, a model moved 2 units moves, the bound at 2^-17 of the row's larger lane: 1 apart at 131072 still and 2 apart moved, the GS Z lane left out, an axis turned moved, the kept carry the same, a singular view none). An unmatched name's texture scroll beside its count (`cage 5 [scroll 3]`; a name not in the table nothing).
+- `rd_interp_pair_test.c` (`rd_interp_pair`; `rd_interp_pair.cmake`, CPU, record only): what an
+  in-between picture keeps from its tick pair ([RENDER.md](RENDER.md#what-a-tick-pair-keeps)). The
+  kept turn (`rd__turn_prep`, `rd__turn_apply`) against `rdcb_blend_affine_turn` bit for bit on 600
+  random bone pairs (turns of 0 to 250 degrees either way, stretches, a mirror, singular and
+  non-affine matrices, with and without a pivot, no memory, the short way's, the long way's and a
+  stray turn) at seven t from 0 to 1, failures included; the kept pose the tick's own; the keep a
+  hit only for the same bytes, none under `ICO_RD_PAIR_EVERY`. One recorded scene of four ticks
+  (keyed sprites, one twice by its ordinal, an unkeyed one, a key in one tick only; a rigid mesh
+  turning 25 degrees a tick; two instances of one key, one still and one moving, swapped in the list
+  at the last tick so the pairing by place crosses them; a skinned draw whose four bones turn 10, 40,
+  100 and 135 degrees a tick), each pair built at alphas 0.3 (its first picture), 0, 0.5, 0.75,
+  0.999, 0.3 and 1 with the full path (`rd__pair_set_every(1)`) and kept: the 21 frames the same
+  bytes (lists, payload, camera, blocks, ticks' cameras, start state) and the same stats, the scene
+  covering turns, the pairing by place and a turn over the snap; 18 pairings for 18 blended pictures
+  the full way, 3 for 18 kept (`rd__pair_counts` and the CPU phases' window), bones' turns and rigid
+  centroids kept. No pairing made or kept across a camera cut, a keep frame or a dropped history; a
+  new tick, a shutdown between two pictures, frames with no serial and a paused game's repeated tick
+  each pair again. The mutation (`rd__pair_test_stale`: a kept pairing replayed for another pair of
+  as many keyed draws) gives other bytes than the full path. A rigid centroid kept on the second ask
+  and made again after `rd_update_vu_mesh`.
 - `rd_list_draws_test.c` (`rd_list_draws`; `rd_list_draws.cmake`, CPU): a list's draws by fragment entry and DATE mode (`rd_list_draws.h`, issue 179's list 3 in the deja scene): the stencil modes' DATE words (the tests of DATE 0 and DATE 1 with their pairs and tile twins, the set-ups and clears, none), the table with the out-of-range look-ups counted apart, the list picked (the most expensive, not list 0, none above 0, list 0 first among equals), the line word for word (four replays: `vu_ps no DATE in the key 62.0, sprite_ps DATE 0 by the stencil 21.0, ...`, an entry without a name `entry 9`), the rest summed past eight kinds, a list with nothing counted, a short buffer.
 - `rd_glow_offset_test.c` (`rd_glow_offset`; `rd_glow_offset.cmake`, CPU): how far the held glow's camera is from the present's (`rd_glow_offset.h`, issue 123's right wall): a screen-view of focal 512 against itself 0, a yaw of tan 0.75 384 GS pixels, its eye moved alone 0, a pitch of tan 0.25 128, the centre direction behind the other's eye and a view with none refused; the median and largest over the held presents with the refused counted, the line word for word, past the window's 512 every one counted.
 - `rd_vu_compact_play.cmake` (`rd_vu_compact_play`; `rd_vu_compact.cmake`): the Mali-G52 form's
@@ -383,6 +408,168 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixture: every run's declared `vu_audit_entries` and `vu_audit_violations`, the on arms'
   `vu_audit_lists` and `vu_audit_plane_draws`. The slow captures 195621 and 195651 are not
   carried (`fx-mali-slow541` is the heaviest of the three). No device: SKIP.
+- `rd_plain_eval_test.c` (`rd_plain_eval`; `rd_plain_path.cmake`, CPU): the plain path's CPU
+  evaluation of the prelit vertices (`port/render/rd_plain_eval.h`,
+  [PIPELINES.md](PIPELINES.md#the-plain-path)): `vu1_test`'s normal_c trace vertices in codes 32
+  and 34 (h, p, GS X, Y and Z, STQ, RGBA, the region verdict and the twelve record words, every
+  division by a power of two); code 36's `pos.w` and the six clip flags of `mem[20..23]`; the
+  shader's edges (`vu_ftoi` at +-2^31 and NaN, `vu_rcp` of 0, -0 and denormals, no GS position
+  behind the eye or with Z saturated, a vertex past the stream read as zeros, the batch
+  addressing); h and the region verdict bit for bit against `vu1_ref`'s card test on 2,000 random
+  vertices; against `vu1_ref`'s normal_c program in codes 32, 34 and 36 (the PS2's divider): every
+  word the same where `ps2_div(1, w)` is the IEEE quotient, within the bound elsewhere (the two
+  counts printed); `rd_plain_prelit_records` from the entry's first vertex in round to nearest,
+  the caller's mode put back; the comparison's classes, counts by field, first difference and the
+  gate under `RD_PLAIN_EXACT`; the triangle's slots A and B (`rd_plain_tri.c`) on hand triangles
+  under a 640 x 448 FrameCB (the flags in each clip mode, the anchor's colour and place, the colour
+  and STQ planes worked out exactly, the photo camera's CLIP, the content and later marks, the card bit, the chain plane's planes and
+  PAST, no planes without the exact viewport, the bound, a rule bit apart past it); the region
+  rule's cut path (`rd_plain_rule.c`) on hand triangles with a corner outside, every value worked
+  out exactly (the picture and the frame in clip space, `gs_depth`, a drop reaching into the
+  picture kept, by the side band and by the camera rule, a clip wholly beside the picture, the card
+  test's STRIP, a corner behind the eye through the z cut and its homogeneous form, the tick
+  cameras' slot C, the verdict from the words, slot C in the compare); the corner the main vertex
+  shader outputs (`rd_plain_corner.c`): positions, depth, colour, STQ, the flat planes at corner 0
+  alone, a culled corner, a corner behind the eye, the `VU_F_EXTENDED` snap, clip mode none's wrap,
+  the later bias, the chain plane's distance, the fused pair in the merge builds alone; the plain draw's worker count (`rd_plain_workers_for`); the structure-of-arrays evaluator (`rd_plain_prelit_soa`, four lanes a step: SSE2, NEON or C) against the scalar one, every record word, GS X and Y, the clip flags, the wrap and snap bits and the chain plane's distance bit for bit, on hand, edge (zero, denormal and NaN w) and 4000 random vertices in clip modes 32, 34 and 36 with and without batches, over whole groups, an odd start and tails of one to three vertices; the arrays' and the marks' reads kept in their buffers (a stream and mark bytes ending exactly at a page made unreadable with `mprotect`, a range whose last group runs past the stream's end: an over-read faults; POSIX hosts); the triangles' flags four at a time (`rd_plain_tri_words_soa`) against `rd_plain_tri_word` on random strips of small triangles with jumps outside the region, behind the eye and to a saturated GS X, every flags word and slot C's lanes bit for bit in clip modes 32, 34 and 36 under the chain plane, the hide and later marks (in the stream, apart, the draw's alone, the last mark qword's clamp), the card bits, the zero-area test, the tick cameras and the photo camera, with every one of the card, zero-area, past, later and hidden flags seen; the plain draw's ring forms (`rd_plain_corner_record` read back by `rd_plain_record_decode`: `rd_plain_corner`'s lanes bit for bit for every corner of the hand triangles, every form taken; a dense record the vertex's; `rd_plain_tri_flags` the flags of `rd_plain_tri`).
+- `rd_plain_eval_ab.cmake` (`rd_plain_eval_ab`; `rd_plain_path.cmake`): the plain path's CPU
+  evaluation against the GPU's record (`ICO_RD_PLAIN_AB=1`, `port/render/rd_plain_ab.h`) on the
+  fixtures of `test/fixtures/lists/plain_eval.txt` (issue 179's five Mali-G52 frames) under the Arm
+  fakes at the reporter's settings (21:9, presented at 1612x720, the record by compute made at
+  start-up), and three frames made with `@scene drops` and `@scene cards` whose drop sheets every
+  triangle has a corner outside the region (`fx-drops-mali` at the reporter's settings,
+  `fx-drops-maingate` and `fx-cards-189` at the aspect named after them on the line); two replays each: every prelit vertex the pre-pass
+  recorded compared word for word, and every prelit triangle's slots A and B and, under the tick
+  cameras, slot C's lanes.
+  Each fixture's line is printed (the differing words by field, the vertices past the bound); the
+  gate (`RD_PLAIN_EXACT`) must pass on every fixture. The path ran: each fixture's declared
+  `plain_ab_vertices`, `plain_ab_triangles` and `plain_ab_cut` (the triangles the region rule's cut
+  path decided, at least 1 on `fx-drops-mali`; the list's total printed), and more than 0 vertices over the list. No device:
+  SKIP.
+- `rd_plain_cost.cmake`, `rd_plain_cost_test.c` (`rd_plain_cost`; `rd_plain_path.cmake`): the plain
+  draw's CPU cost on one thread, lavapipe idle: each fixture of `test/fixtures/lists/plain_cost.txt`
+  replayed once under the Arm fakes with `ICO_RD_PLAIN_DRAW=1 ICO_RD_PLAIN_WORKERS=0
+  ICO_RD_PLAIN_CAPTURE=...` (its first replay's prelit commands written out), then the workers'
+  job over each capture 50 times (`rd_plain_cost_file`): the cost a picture, a vertex, a kept
+  triangle, and a vertex by stage (the vertices, the triangles' flags, the verdicts, the records
+  and lists); the render thread's own parts measured the same way (adding the commands with their
+  draws' reserves and the list block, a command; finding every draw's build, a draw, every one
+  found; placing the lists between the phases); the lanes' implementation, the vertices four at a
+  time and the lanes past the commands' ends, the triangles' flags four at a time and by the scalar
+  rule; fails over 50 ns a vertex or on a draw that fails to build. No device for the
+  capture: SKIP.
+- `rd_plain_draw_ab.cmake` (`rd_plain_draw_ab`; `rd_plain_path.cmake`): the plain path's draw
+  (`ICO_RD_PLAIN_DRAW=1`, `port/render/rd_plain_draw.h`: the recorded prelit mesh draws from the
+  CPU's corners through `plain_corner_vs`) against the record path's (`ICO_RD_PLAIN_DRAW=count`)
+  on the fixtures of `test/fixtures/lists/plain_draw.txt` under the Arm fakes, one
+  `--pass-dump --stats` replay each: every target the same pixel for pixel
+  (`tools/png_dirs_diff.py`: a differing image's count of differing pixels, the first one's place
+  and values); printed for both paths the GPU's draws and passes, the prelit draws, triangles
+  submitted, index values and varying bytes a vertex, and the plain path's triangles left out,
+  corners written and shared, ring bytes a picture against the unshared form's and draws kept on
+  the record path, the evaluation's workers, wall and CPU ms, the commands evaluated none of whose
+  draws took the plain path, the records by form and cause; the path ran: each fixture's
+  `plain_draws`; where no draw was kept on the record path, no command was evaluated for nothing.
+  A difference is bisected over `ICO_RD_PLAIN_DRAW_MAX` to the first plain draw that makes it,
+  whose place (replay, pass, list, mesh, vertices) is printed. No device: SKIP.
+- `rd_native_ab.cmake` (`rd_native_ab`; `rd_native.cmake`): the native draw
+  (`ICO_RD_NATIVE_DRAW=1`, `port/render/rd_native.h`: the prelit mesh draws from the meshes' own
+  streams through `vu_native_prelit_vs` and the pixel shaders' no-planes builds, codes 34 and 36
+  and code 32 proved inside the region window, code 36's batch once) against the reference path's
+  (`ICO_RD_NATIVE_DRAW=count`) on the fixtures of `test/fixtures/lists/native_draw.txt` under the
+  Arm fakes, one `--pass-dump --stats` replay each (a line with `nodual` under
+  `ICO_VK_FAKE_NO_DUAL=1` too, both runs of the pair: the Mali-G52's blend without dual-source
+  blending; `dualtoo` also with it: the Mali frames and fx-drops-mali so, fx-mali-17008 both
+  ways): every target within the native draw's gate
+  (`RD_NATIVE_GATE_*`, read from the header: the shown targets DISPLAY and SCENE with no wide pixel,
+  the work targets with the wide allowance, each class's numbers apart; `tools/png_dirs_diff.py --gate`: a line every image, the pixels
+  that differ, the largest channel difference, the wide pixels and whether a 2 x 2 block of them is
+  wide); printed for both paths the GPU's draws and passes, the draws the native path takes, their
+  triangles, index values, vertex invocations at most and varying bytes a vertex, and for the
+  native run the code 36 batches drawn once, the exact cut form's commands and draws and code 36
+  by form (batches, triangles and invocations proved uncut, once within the gate, twice; the line
+  must have that part), the draws in the marks form (the hide and later
+  marks read per triangle) with their triangles, invocations and shader words (the SPIR-V words
+  times invocations weigh each form by its own shader), its uniform bytes a picture, the shared lists made
+  for it, the vertex shader's SPIR-V words against the reference's, the
+  draws kept by why, the render thread's time in its decisions a replay and a draw, and its
+  pipeline lookups' time apart; the native path takes the draws the reference counted (less a pipeline it could not
+  make); by kind (prelit, lit, skinned, grid) for both runs the draws, triangles and invocations
+  and the commands the frame has of each kind, and over the list which fixtures have each kind
+  and how many native draws it made, and both runs' coverage (what the pre-pass still records a
+  replay by kind and why, in entries and vertices, and the draws kept on the reference path by
+  kind and why, in draws and triangles); a kind the path takes that the list has drew a native draw,
+  and the list has every kind the path takes; the path ran: each fixture's `native_draws`, more
+  than 0 over the list; the coverage floors and ceilings a line states (`native_tris`,
+  `native_kept`, `native_prepass`) and, on the lines with `native_le_ref` (the Mali-G52 frames),
+  the native run's GPU draws and SPIR-V words times invocations at most the reference run's, and
+  the GPU draws' ceiling a line states (`draws<=`, `draws_dual<=` for a `dualtoo` line's
+  dual-source run); on the lines with `keys` both runs' `rd_replay_tool --keys` (the native run
+  asks for no key the start-up set lacks that the reference run has, and its set carries the
+  native keys under the cache's bound); on the lines with `twice` the pair again under
+  `ICO_RD_NATIVE_TWICE=1` in both blend modes, within the gate, the two-draw form drawn (code 36
+  commands twice, cut draws and kick draws above 0); on the lines with `splitexact` the pair again
+  under `ICO_RD_NATIVE_SPLIT_EXACT=1` in both blend modes, within the gate, split commands drawn a
+  batch at a time above 0. A failure is
+  bisected over `ICO_RD_NATIVE_DRAW_MAX` to the first native draw that makes it, whose place
+  (replay, pass, list, mesh, triangles, the vertex shader that names its form) is printed; so is
+  a wide pixel inside the gate (the first draw that brings one, against a strict gate of the same
+  levels and no wide pixel, with the pixel's place and both values). No device: SKIP.
+- `rd_native_modes.cmake` (`rd_native_modes`; `rd_native.cmake`): the native draw
+  (`ICO_RD_NATIVE_DRAW=1`) against the reference path (`=count`) in the modes `rd_native_ab` does
+  not draw, under the Arm fakes: the in-between pictures of the two-tick pairs fx-gate-prev/fx-gate
+  and fx-adreno-prev/fx-adreno at alpha 0.25, 0.5 and 0.75 (`--interp T PREV`), the motion blur
+  after the tick before (`--prev PREV`, Original and `--motion-blur smooth`), the velocity pass
+  (`ICO_RD_VELOCITY=1`, as the upscaler turns it on), and fx-mali-17008 under the Enhanced preset at
+  2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
+  draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
+  fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
+  and at Enhanced 2x; under `ICO_RD_UBER=on` (GS state as shader data) fx-mali-17008, fx-gate and
+  fx-adreno (each at its dump's own aspect), the attachment read on, no late refusal, the
+  textured TEXA native passes through it printed. No device: SKIP.
+- `rd_native_selftest.cmake` (`rd_native_selftest`; `rd_native.cmake`): the native draw's own
+  start-up check through `rd_replay_tool --game-selftests --stats` on `fx-mali-frame` under the Arm
+  fakes, six runs: `ICO_RD_NATIVE_DRAW=1` (its line "native draw: on (start-up check: N draws
+  native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: ..., 0 where the later triangles' order differs)"
+  with N at least its fourteen cases, X at least two or U at least one (the cut case: a code 36
+  sliver of texel alpha 0x20 across the clip window beside a triangle inside it, opaque, drawn by
+  its cut and kick draws or the one fused draw) (and the mixed cases' two), L, S and G at least one (the lit case, a normal_l mesh, the
+  skinned case, a cluster mesh of two bones, and the grid case, two strips of a payload grid) and
+  K at least
+  one: the later case, a quad's second
+  triangulation over its first in a far colour, drawn in the marks form, and no pixel where one
+  replay shows the later pair on top and the other the earlier), `=held` (the same line, and the
+  frame drawn natively after the check passed), `=1` with `ICO_VK_FAKE_NO_DUAL=1` (the check
+  passes without dual-source blending, at least its cases) and `=held` with
+  `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
+  `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a
+  window: the check passes, its skinned case not held as the skin check's draw), `=held` with
+  `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
+  loss ladder ..."); the held run also logs the 10 s line (`rd: native draw: on: ...`, the
+  game's own log line) with the parts by kind, the commands seen by kind, the pre-pass left and the
+  draws kept by kind and why; `=1` with `ICO_RD_NATIVE_TWICE=1`, with and without dual-source
+  blending (the check passes with its cut case in the exact cut form's two draws: X at least 2, U
+  0); and `rd_replay_tool --keys` with `=1`, with and without dual-source blending (the start-up
+  set's native keys line, the set under the cache's bound with them). No device: SKIP.
+- `rd_native_proof_test.c` (`rd_native_proof`; `rd_native.cmake`, CPU): the native draw's region
+  proof on hand boxes under a hand matrix (inside; a corner behind the eye; X just past 0 and just
+  inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and
+  an inverted box), its soundness on 20,000 random cameras and boxes (every corner and 56 random
+  points of each proved box pass the region test as the shader computes it in float; at least 200
+  proved), code 36's cut rule (the lerp's worst difference; its closed form against the loop over
+  every difference at every As, and every range As by As, past 255 and empty, against the loop's
+  maximum, the look-ups and the loop form's steps counted; the arms, an order-free blend with Z
+  write on refused), the exact cut form (each corner's two neighbours; every combination of three
+  6-bit clip flags in the cut draw, the kick draw, the fused kick draw and the one fused draw given the reference's fate
+  from each corner's view; a cut triangle of texel alpha 0x20 beside a kicked one beyond the gate
+  drawn opaque and exact in the form; the one fused draw's residual over an earlier kick (128 - As)
+  / 128 of the kick's difference from the background, to a level), the uncut proof (`rd__native_scissor_proof`) on hand boxes (inside; past the left plane at the
+  box's near end, the right plane, the near plane, behind the eye; empty)
+  and its soundness on 20,000 random clip matrices and boxes (no point of a proved box with a clip
+  flag; at least 200 proved), the pixel shaders' no-planes builds, the gate (`rd_native_gate`) on hand pictures
+  (identical, nine pixels a level apart, four single wide pixels, a fifth, a 2 x 2 block, 550 a
+  million a level apart) and the refusals' names.
 - `rd_vu_flat0_test.c` (`rd_vu_flat0`; `rd_vu_flat0.cmake`, CPU): the main vertex shader's flat
   outputs at the provoking corner, its pure parts (`rd_vu_flat0.c`): `ICO_RD_VU_FLAT0` unset, empty
   and 1 the shipped build, 0 the twins, any other word the shipped build and named; the start line
@@ -528,9 +715,40 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     loop's and those made under a quarter of them; fixed asks: a tuple's second ask makes no
     look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
     asks again;
-  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the
-    pipeline look-ups) to the byte, and their sums through `rd_walk_cost_prepass`,
-    `rd_walk_cost_vu`, `rd_walk_cost_pipes` and `rd_vis_cost_take` (taken, then zeroed).
+  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the VU
+    plans and the cut rule's look-ups, the pipeline look-ups) to the byte, and their sums through
+    `rd_walk_cost_prepass`, `rd_walk_cost_vu`, `rd_walk_cost_plans`, `rd_walk_cost_pipes` and
+    `rd_vis_cost_take` (taken, then zeroed).
+- `rd_cmd_skip_test.c` (`rd_cmd_skip`; `rd_cmd_skip.cmake`, CPU): a VU draw's plan kept by its
+  every input word ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)), the planners' own answers
+  without a device:
+  - the memo against the planner: 40,000 calls drawn from a pool of 100 random calls (the state,
+    the program and vertex shader, the clip plane, the As range, the targets' formats and scales, a
+    texture's record, the renderer's and the replay's words), each through `rd__cmdskip_plan` and
+    `rd__cmdskip_plan_compute`: the same pass count, every field of every pass, the planner's
+    counts added the same; a third at least kept; none differing under the check mode; none kept
+    with the memo off;
+  - the words the key leaves out (the UV offset, the targets' ids, the GS size, the offset, the
+    scissor, IIP, AA1, TEX1's mipmap fields, FBMSK, the texture's id without TME) changed at random
+    under 3,000 calls: the same plans;
+  - each key word the plan reads (the draw state's six words, the vertex shader, the As range, the
+    colour and depth formats, the scale's x and y, the texture's source format and GS levels, no
+    dual-source blending, the exact blend's mode, the preset, the open pass's target's format and
+    usage): a hand pair of calls whose keys differ in that word alone and whose plans differ, and
+    with that word left out of the key (`rd__cmdskip_set_drop`, the mutation) the check mode finds
+    the kept plan differing; kept, nothing differs.
+- `rd_cmd_skip_ab.cmake` (`rd_cmd_skip_ab`; label `mali`): every fixture of `fixtures.txt` at the
+  replay tool's defaults with the plans' memo on and off (`ICO_RD_CMDSKIP=0`), and the Mali-G52
+  fixtures of `lists/cmdskip.txt` under a phone's limits without dual-source blending
+  (`ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DUAL=1`), two pictures a run, on, off and checked
+  (`ICO_RD_CMDSKIP=check`), all with the cull off and the tests' command fold
+  ([RHI.md](RHI.md#the-tests-command-fold)): every target byte for byte, the command fold and the
+  bytes fold the same (an off run made again where they differ: the same again fails, another fold
+  is a host whose stream is not steady and is named; one fixture at least must compare steady),
+  the plans asked the same and none kept off, the VU blocks' copies the same, the check's 0
+  differ, each Mali fixture's kept plans at least its line's `vu_plans_kept`, and `fx-mali-frame`
+  with key word 2 (ABE and the blend) left out of the key (`ICO_RD_CMDSKIP_DROP=2`) found
+  differing by the check. No device: SKIP.
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the
@@ -1292,8 +1510,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   hold, no aim, no desired time, no clause, its row never on.
 - `rd_cpu_phase_test.c` (`rd_cpu_phase`, CPU): the render thread's CPU phases (`rd_cpu_phase.c`):
   two pictures of one frame folded (2 pictures, 1 tick, 1 hashed, 6 clock reads, the look-ups
-  folded once and `g_rdCpu` emptied), taken twice (empty), no line without a picture, and the
-  line's words from a made-up window, character by character.
+  folded once and `g_rdCpu` emptied, a pairing made and one kept: 1 for 2 blended pictures), taken
+  twice (empty), no line without a picture, and the line's words from a made-up window, character
+  by character.
 - `rd_hash_test.c` (`rd_hash`, CPU): the per-draw lookups' hash (`rd_hash.c` `rd__hash_words`,
   the uniform blocks' cache and the pipeline index): seven values on a little-endian host worked
   from its steps (no bytes under two seeds, 3, 8, 15 with a seed, a DrawCB's 144 under two seeds;

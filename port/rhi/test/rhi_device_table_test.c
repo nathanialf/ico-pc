@@ -855,6 +855,96 @@ static void testNarrowScopes(void)
     }
 }
 
+/* The shadow composites' own entry through the two-pass blend
+   (rd_comp_spec.c, rd_profile.c compTwoPass): the Mali class (row mali:
+   Vulkan, vendor 0x13B5, not MoltenVK) on every OS, nothing else; the
+   tests' ICO_VK_FAKE_VENDOR gives the faked vendor's value on the device's
+   own backend (lavapipe as Arm's: yes; a real Mali faked as another's: no) */
+static void testCompTwoPass(void)
+{
+    static const struct {
+        const char *tag;
+        uint8_t backend, os;
+        uint32_t vendor;
+        uint8_t moltenvk;
+        const char *name;
+        int want;
+    } k[] = {
+        {"Mali-G52 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G52 MC2", 1},
+        {"Mali-G710 on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G710", 1},
+        {"a Mali on Linux", RHI_DT_VULKAN, RHI_DT_LINUX, 0x13B5u, 0, "Mali-G610", 1},
+        {"a Mali on Android under OpenGL", RHI_DT_OPENGL, RHI_DT_ANDROID, 0x13B5u, 0, "Mali-G52",
+         0},
+        {"the owner's PowerVR", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x1010u, 0,
+         "PowerVR D-Series DXT-48-1536 MC1", 0},
+        {"an Adreno on Android", RHI_DT_VULKAN, RHI_DT_ANDROID, 0x5143u, 0, "Adreno (TM) 740", 0},
+        {"an iPhone", RHI_DT_VULKAN, RHI_DT_IOS, 0x106Bu, 1, "Apple A17 Pro GPU", 0},
+        {"an RTX 3090", RHI_DT_VULKAN, RHI_DT_WINDOWS, 0x10DEu, 0, "NVIDIA GeForce RTX 3090", 0},
+        {"lavapipe", RHI_DT_VULKAN, RHI_DT_LINUX, 0x10005u, 0, "llvmpipe", 0},
+    };
+
+    const int row = rhi_device_table_find("mali");
+    CHECK(row >= 0, "the row mali");
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        RhiDeviceId id;
+        RhiDeviceChoices c;
+        memset(&id, 0, sizeof id);
+        id.backend = k[i].backend;
+        id.os = k[i].os;
+        id.vendorId = k[i].vendor;
+        id.moltenvk = k[i].moltenvk;
+        id.deviceName = k[i].name;
+        rhi_device_table_eval(&id, NULL, &c);
+        CHECK(c.value[RHI_DC_COMP_TWO_PASS] == k[i].want, "%s: COMP_TWO_PASS %d, want %d", k[i].tag,
+              (int)c.value[RHI_DC_COMP_TWO_PASS], k[i].want);
+        CHECK(!k[i].want || c.row[RHI_DC_COMP_TWO_PASS] == row, "%s: set by the mali row",
+              k[i].tag);
+        CHECK(c.value[RHI_DC_COMP_TWO_PASS] == (c.value[RHI_DC_PROFILE_CLASS] == RHI_DT_CLASS_MALI),
+              "%s: the Mali profile class's", k[i].tag);
+        /* the native draw's device default (the owner's ruling): the same
+           row, the same identities */
+        CHECK(c.value[RHI_DC_NATIVE_DRAW] == k[i].want, "%s: NATIVE_DRAW %d, want %d", k[i].tag,
+              (int)c.value[RHI_DC_NATIVE_DRAW], k[i].want);
+        CHECK(!k[i].want || c.row[RHI_DC_NATIVE_DRAW] == row, "%s: NATIVE_DRAW set by the mali row",
+              k[i].tag);
+    }
+
+    static const struct {
+        const char *tag;
+        uint32_t real, faked;
+        int want;
+    } f[] = {
+        {"lavapipe with the Arm vendor fake", 0x10005u, 0x13B5u, 1},
+        {"lavapipe with the PowerVR vendor fake", 0x10005u, 0x1010u, 0},
+        {"a Mali with the Qualcomm vendor fake", 0x13B5u, 0x5143u, 0},
+    };
+
+    for (size_t i = 0; i < sizeof f / sizeof f[0]; i++) {
+        RhiDeviceFakes fk;
+        RhiDeviceId id;
+        RhiDeviceChoices c;
+        memset(&fk, 0, sizeof fk);
+        memset(&id, 0, sizeof id);
+        fk.vendorSet = 1;
+        fk.vendor = f[i].faked;
+        id.backend = RHI_DT_VULKAN;
+        id.os = RHI_DT_LINUX;
+        id.vendorId = f[i].real;
+        id.deviceName = f[i].real == 0x13B5u ? "Mali-G610" : "llvmpipe";
+        rhi_device_table_eval(&id, &fk, &c);
+        CHECK(c.value[RHI_DC_COMP_TWO_PASS] == f[i].want, "%s: COMP_TWO_PASS %d, want %d", f[i].tag,
+              (int)c.value[RHI_DC_COMP_TWO_PASS], f[i].want);
+        CHECK(!f[i].want || (c.row[RHI_DC_COMP_TWO_PASS] == row &&
+                             c.faked[RHI_DC_COMP_TWO_PASS] == RHI_DT_FAKE_VENDOR),
+              "%s: the row's value, faked", f[i].tag);
+        /* NATIVE_DRAW reads no vendor fake: the real GPU's (the host's Arm
+           fakes keep the native draw off, so their byte tests stand) */
+        CHECK(c.value[RHI_DC_NATIVE_DRAW] == (f[i].real == 0x13B5u ? 1 : 0),
+              "%s: NATIVE_DRAW %d, want the real GPU's", f[i].tag,
+              (int)c.value[RHI_DC_NATIVE_DRAW]);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "--docs") == 0) {
@@ -873,6 +963,7 @@ int main(int argc, char **argv)
     testSummaryRoom();
     testOneAtATime();
     testNarrowScopes();
+    testCompTwoPass();
     if (s_fail) {
         printf("rhi_device_table: %d failures\n", s_fail);
         return 1;

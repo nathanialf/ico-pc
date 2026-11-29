@@ -15,8 +15,12 @@ static struct {
     uint64_t preNs[RD_WALK_PRE_PARTS];
     uint64_t preLooked, preMemo;
     uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
+    uint64_t planPictures, planAsked, planKept, cutAsks, cutSteps;
     uint64_t pipePictures, pipeLookups, pipeLast;
 } s_sum;
+
+/* the VU blocks' since the start (rd_walk_cost_vu_totals) */
+static uint64_t s_vuAllPictures, s_vuAllBytes, s_vuAllBytesStack;
 
 static void add(uint64_t *at, uint64_t v)
 {
@@ -49,6 +53,26 @@ void rd_walk_cost_vu(uint32_t sources, uint32_t boneBlocks, uint32_t takes, uint
     add(&s_sum.vuTakes, takes);
     add(&s_sum.vuBytes, bytes);
     add(&s_sum.vuBytesStack, bytesStack);
+    add(&s_vuAllPictures, 1u);
+    add(&s_vuAllBytes, bytes);
+    add(&s_vuAllBytesStack, bytesStack);
+}
+
+void rd_walk_cost_vu_totals(uint64_t *pictures, uint64_t *bytes, uint64_t *bytesStack)
+{
+    *pictures = __atomic_load_n(&s_vuAllPictures, __ATOMIC_RELAXED);
+    *bytes = __atomic_load_n(&s_vuAllBytes, __ATOMIC_RELAXED);
+    *bytesStack = __atomic_load_n(&s_vuAllBytesStack, __ATOMIC_RELAXED);
+}
+
+void rd_walk_cost_plans(uint32_t pictures, uint64_t asked, uint64_t kept, uint64_t cutAsks,
+                        uint64_t cutSteps)
+{
+    add(&s_sum.planPictures, pictures);
+    add(&s_sum.planAsked, asked);
+    add(&s_sum.planKept, kept);
+    add(&s_sum.cutAsks, cutAsks);
+    add(&s_sum.cutSteps, cutSteps);
 }
 
 void rd_walk_cost_pipes(uint32_t lookups, uint32_t last)
@@ -73,6 +97,11 @@ void rd_walk_cost_take(RdWalkCost *out)
     out->vuTakes = take(&s_sum.vuTakes);
     out->vuBytes = take(&s_sum.vuBytes);
     out->vuBytesStack = take(&s_sum.vuBytesStack);
+    out->planPictures = take(&s_sum.planPictures);
+    out->planAsked = take(&s_sum.planAsked);
+    out->planKept = take(&s_sum.planKept);
+    out->cutAsks = take(&s_sum.cutAsks);
+    out->cutSteps = take(&s_sum.cutSteps);
     out->pipePictures = take(&s_sum.pipePictures);
     out->pipeLookups = take(&s_sum.pipeLookups);
     out->pipeLast = take(&s_sum.pipeLast);
@@ -117,6 +146,15 @@ size_t rd_walk_cost_text(const RdWalkCost *c, char *out, size_t cap, size_t at)
                           (double)c->vuBytes / 1024.0 / n, (double)c->vuBytesStack / 1024.0 / n,
                           (double)c->vuSources / n, (double)c->vuBoneBlocks / n,
                           (double)c->vuTakes / n));
+    }
+    if (c->planPictures) {
+        const double n = (double)c->planPictures;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the VU plans %.0f a picture, %.0f of them kept from an equal key; the "
+                          "cut rule's bound %.0f looked up a picture (%.2f M loop steps left out)",
+                          (double)c->planAsked / n, (double)c->planKept / n, (double)c->cutAsks / n,
+                          (double)c->cutSteps / n / 1.0e6));
     }
     if (c->pipePictures && c->pipeLookups) {
         const double n = (double)c->pipePictures;

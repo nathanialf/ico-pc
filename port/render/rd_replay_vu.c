@@ -10,12 +10,17 @@
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
 #include "rd_internal.h"
+#include "rd_arena_guard.h"
 #include "rd_why_fake.h"
 #include "rd_shape.h" /* the optional paths' draw shapes */
 #include "rd_mesh.h"
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
 #include "rd_passring.h"
 #include "rd_perf_hooks.h"
+#include "rd_plain_ab.h" /* the tests' plain path A/B */
+#include "rd_native.h"   /* the tests' native draw */
+#include "rd_vu_native_arm.h"
+#include "rd_plain_draw.h" /* the tests' plain draw */
 #include "rd_plain_camera.h"
 #include "rd_replay.h"
 #include "rd_velocity.h"
@@ -33,6 +38,7 @@
 #include "rd_nodiscard.h"
 #include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
+#include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -83,7 +89,6 @@ static uint64_t cbCopy(const void *data, uint64_t size, uint64_t align)
 /* the velocity pass (below, "The velocity pass"): the draw note vuDraw
  * makes for the command doVuDraw arms, and the pass, drawn once a replay
  * when the walk has left list 0 */
-typedef struct VuIdx VuIdx;
 static void vuVelNote(Replay *r, uint8_t vs, RhiBuffer streamBuf, uint64_t streamBufSize,
                       uint64_t streamOff, uint64_t streamSize, const IcoVuCB *vcb,
                       uint64_t bonesOff, const VuIdx *ix, uint32_t first, uint32_t count);
@@ -719,28 +724,6 @@ static void vuMergeNote(const Replay *r, bool eligible, uint32_t pipe, uint32_t 
  * dual-source blending"). */
 #define RD_VU_MERGE_MAX 16u /* vu_common.hlsli VU_MERGE_MAX */
 
-/* A VU draw's index list: the bound list (buf at off; id 0: not indexed),
- * the same values on the CPU (a mesh's RdMeshRec.index) or, cpu NULL, a
- * grid's shape (ICO_VU_INDEX(b * vpb + v, c) for v 2 .. vpb - 1 of each
- * batch b, doVuDraw) */
-struct VuIdx {
-    RhiBuffer buf;
-    uint64_t off;
-    const uint32_t *cpu;
-    uint32_t gridBatches, gridVpb;
-    /* the index compaction's list (rd_vu_compact.h): buf the slot's record
-       buffer, off its fourth plane's lists, the draw's first index the
-       call's at; its values raised by the call's raise (NULL: the list as
-       above) */
-    const RdVuCmpCall *cmp;
-    /* the shared vertices' list (rd_vu_share.h): plain the same draw's
-       original list, which vuDraw takes where the shared one may not be
-       drawn (NULL: this is no shared list); saved the vertex invocations
-       its values save */
-    const VuIdx *plain;
-    uint32_t saved;
-};
-
 typedef struct VuRunDraw {
     IcoVuCB vcb;
     uint64_t bonesOff;
@@ -881,8 +864,11 @@ static void vuRunLost(uint32_t n, const char *why)
     }
 }
 
+static void plainFlush(Replay *r);
+
 void rd__replay_vu_flush(Replay *r)
 {
+    plainFlush(r); /* the plain draws' run (rd_plain_draw.h), drawn in its place */
     vuVelMaybe(r); /* the walk past list 0: the velocity pass first */
     const uint32_t n = s_run.n;
     if (n == 0) {
@@ -1179,36 +1165,14 @@ static bool vuNoDualJoin(const RdDrawPass *cut, int nc, RdDrawPass *one)
     return true;
 }
 
-/* The passes of a VU draw under state s (vuDraw): the screen planner's,
- * the alpha plan's under the command's As range (s_vuAlpha, doVuDraw), as
- * VU keys (vs, the program, vu_ps or vu_texa_ps, the clip plane, the twin
- * without the planes at a fractional scale), the exact blend's and the
- * two-pass blend's expansion; their count */
+/* The passes of a VU draw under state s (vuDraw): the planner's under the
+ * command's As range (s_vuAlpha, doVuDraw) as VU keys, expanded; their
+ * count.  rd_cmd_skip.c plans them, or takes a plan made under every input
+ * word the same */
 static int vuPlan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds, uint8_t prog,
                   uint8_t vs, const IcoVuCB *vcb, RdDrawPass dp[8])
 {
-    RdDrawPass pl[2];
-    int npl = rd__plan_screen_draw(s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, ds->tc->format,
-                                   ds->depthFmt, pl);
-    rd__plan_screen_draw_alpha(s, s_vuAlpha, pl, &npl); /* the command's As range (doVuDraw) */
-    for (int i = 0; i < npl; i++) {
-        /* the meshes' main shader serves every program (RD_PROG_PRELIT);
-         * the sprites' keeps the particles' program */
-        pl[i].key.gs.program = vs == RD_VS_VU_MAIN ? RD_PROG_PRELIT : prog;
-        pl[i].key.vs = vs;
-        /* the planner's sprite_texa_ps becomes vu_texa_ps */
-        pl[i].key.fs = pl[i].key.fs == RD_FS_SPRITE_TEXA ? RD_FS_VU_TEXA : RD_FS_VU;
-        if (vcb->batch[2] != 0u) {
-            /* a clip plane (rd_chain.h): the pixels past it are discarded,
-             * which the exact blend's storage path must know (rd_dst_read.c
-             * passDiscards) */
-            pl[i].flags |= ICO_DF_PLANE;
-        }
-        /* the pixel side at a fractional scale (rd_pixel_plan.c) */
-        pl[i].key.fs = (uint8_t)rd__vu_pixel_fs((RdFsId)pl[i].key.fs, s, ds->tc, &pl[i]);
-    }
-    /* the exact blend's passes, two passes without dual-source blend */
-    return rd__replay_expand_passes(r, pl, npl, dp);
+    return rd__cmdskip_plan(r, s, ds, prog, vs, vcb->batch[2] != 0u, s_vuAlpha, dp);
 }
 
 /* ------------------------------------------------ the fused scissor pair
@@ -1342,6 +1306,65 @@ static int vuFuseVerdict(const Replay *r, const RdStateBlock *fan, const DrawSet
     return VU_FUSE_YES;
 }
 
+/* a plan of several passes the draw merge may not join (vuMergePasses 0:
+   an alpha-test split, an exact blend's passes) under state s */
+static bool vuSplitPlan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds, uint8_t prog,
+                        uint8_t vs, const IcoVuCB *vcb)
+{
+    const uint32_t onePass = g_rdPerf.alphaOnePass, opaque = g_rdPerf.alphaOpaque;
+    const uint32_t noPlanes = g_rdPerf.vuNoPlanes;
+    RdDrawPass dp[8];
+    const int n = vuPlan(r, s, ds, prog, vs, vcb, dp);
+    g_rdPerf.alphaOnePass = onePass;
+    g_rdPerf.alphaOpaque = opaque;
+    g_rdPerf.vuNoPlanes = noPlanes;
+    return n > 1 && vuMergePasses(dp, n) == 0u;
+}
+
+/* the one fused draw's verdict (rd_native.h rd__native_fuse_passes):
+   VU_FUSE_SAME under one plan already (*order: its order can show,
+   rd_native.h rd__native_one_plan_free, RD_NATIVE_ORDER_*: joined), else
+   the passes' verdict; refused where a plan is split under the tests'
+   ICO_RD_NATIVE_SPLIT_EXACT=1 (VU_FUSE_SPLIT, second review M2), and every
+   command under ICO_RD_NATIVE_TWICE=1 (VU_FUSE_FORCED, M4); *extra: the
+   cut's passes more than the kick's (M6: no dual-source blending) */
+enum { VU_FUSE_SPLIT = -3, VU_FUSE_FORCED = -5 };
+
+static int vuNativeFuseVerdict(const Replay *r, const RdStateBlock *fan, const DrawSetup *ds,
+                               uint8_t prog, uint8_t vs, const IcoVuCB *vcb, bool *extra,
+                               bool *split, bool *order)
+{
+    *extra = false;
+    *split = false;
+    *order = false;
+    if (rd__vun_twice_forced()) {
+        return VU_FUSE_FORCED;
+    }
+    const uint32_t onePass = g_rdPerf.alphaOnePass, opaque = g_rdPerf.alphaOpaque;
+    const uint32_t noPlanes = g_rdPerf.vuNoPlanes;
+    RdDrawPass cut[8], kick[8];
+    const int nc = vuPlan(r, fan, ds, prog, vs, vcb, cut);
+    const int nk = vuPlan(r, &r->st, ds, prog, vs, vcb, kick);
+    g_rdPerf.alphaOnePass = onePass;
+    g_rdPerf.alphaOpaque = opaque;
+    g_rdPerf.vuNoPlanes = noPlanes;
+    *split = (nc > 1 && vuMergePasses(cut, nc) == 0u) || (nk > 1 && vuMergePasses(kick, nk) == 0u);
+    if (*split && rd__vun_split_exact()) {
+        return VU_FUSE_SPLIT; /* (else joined: rd_native.h RD_NATIVE_SPLIT_*) */
+    }
+    bool same = nc == nk;
+    for (int i = 0; same && i < nc; i++) {
+        same = vuPassEqual(&cut[i], &kick[i]);
+    }
+    if (same || r->st.ds.abe) {
+        *order = !rd__native_one_plan_free(r->st.ds.abe != 0, r->st.ds.blend,
+                                           r->st.ds.zwrite == RD_ZWRITE_ON);
+        return VU_FUSE_SAME;
+    }
+    *extra = nc > nk;
+    return rd__native_fuse_passes(cut, nc, kick, nk, r->dateStNow != 0, r->st.ds.blendFix);
+}
+
 /* One VU draw call under the planned passes of state s.  vs: the vertex
  * shader, RD_VS_VU_MAIN or RD_VS_VU_PARTICLE_MAIN for a command the
  * pre-passes recorded (vu_main_vs's pipelines carry RD_PROG_PRELIT whatever
@@ -1371,68 +1394,321 @@ static uint64_t cmpIndexOffset(void)
     return 3u * cmpPlaneBytes();
 }
 
-static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
-                   uint8_t prog, uint8_t vs, uint8_t progVs, RhiBuffer streamBuf,
-                   uint64_t streamBufSize, uint64_t streamOff, uint64_t streamSize,
-                   const IcoVuCB *vcb0, uint64_t bonesOff, const VuIdx *ix, uint32_t first,
-                   uint32_t count, const RdVuCmpCall *cd)
+/* ------------------------------------------------------ the plain draws' run
+ * (rd_plain_draw.h): consecutive plain draws of one pass with the same
+ * pipelines, DrawCBs, textures, FrameCB, scissor and timing effect, nothing
+ * drawn between, are one indexed draw of their lists one after the other
+ * (their values are places in t5, the same in every draw: no table, no
+ * raise).  Each pass over the whole list, as the merge's run.  Its first
+ * draw's VuCB and VuBoneCB are bound (plain_corner_vs reads neither).  Drawn
+ * by rd__replay_vu_flush (the walk before any other command, a pass's end)
+ * and before any other VU draw */
+#define RD_PLAIN_RUN_PASSES 8
+
+static struct {
+    uint32_t n; /* the draws held; 0: none */
+    uint32_t replay, pass, expect;
+    int post, np;
+    bool joins; /* its passes let a next draw join (vuMergePasses) */
+    RdPipeKeyInt key[RD_PLAIN_RUN_PASSES];
+    RhiPipeline p[RD_PLAIN_RUN_PASSES];
+    uint64_t dOff[RD_PLAIN_RUN_PASSES];
+    bool second[RD_PLAIN_RUN_PASSES]; /* a no-dual pair's second pass (not a draw of its own) */
+    RdUniform frame;
+    RhiBindGroup g1, g2;
+    uint64_t vOff, bonesOff;
+    RhiRect sc;
+    uint64_t lOff; /* its list in the ring (the draws' lists one after the other) */
+    uint32_t used;
+} s_plainRun;
+
+static void plainFlush(Replay *r)
 {
-    if (count == 0) {
+    const uint32_t n = s_plainRun.n;
+    if (n == 0u) {
         return;
     }
-    g_rdPerf.vuDraws++;
-    g_rdPerf.vuTris += count / 3u;
-    vuVelNote(r, vs, streamBuf, streamBufSize, streamOff, streamSize, vcb0, bonesOff, ix, first,
-              count); /* its velocity draw, when doVuDraw armed it */
-    const bool indexed = ix->buf.id != 0;
-    const bool recorded = vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
-    if (g_rd.vuPrepass && !recorded && (rd__vu_pre_vs(progVs) || progVs == RD_VS_VU_PARTICLE)) {
-        g_rdPerf.vuPreFallbacks++; /* a VU draw the pre-passes did not record */
-    }
-    /* one group per stream buffer; the stream's place in it
-     * goes into vu_draw.x */
-    IcoVuCB vcbAt = *vcb0;
-    const IcoVuCB *vcb = &vcbAt;
-    if (g_rdWin.first && g_rdWin.filter == 1) {
-        /* the loss bisect's MASK_MARKS: every triangle drawn unmarked */
-        memset(vcbAt.mark, 0, sizeof(vcbAt.mark));
-    }
-    const RhiBindGroup g1 =
-        vuGroup(streamBuf, streamBufSize, streamOff, streamSize, &vcbAt.draw[0]);
-    if (!g1.id) {
+    s_plainRun.n = 0;
+    if (s_plainRun.replay != g_rd.replayCounter || !r->passOpen ||
+        s_plainRun.pass != r->passSerial || s_plainRun.used == 0u) {
+        vuRunLost(n, "the plain draws' pass ended first");
         return;
     }
-    const uint64_t ua = rhi_limits()->uniformAlign;
-    RdDrawPass dp[8];
-    int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
-    if (!g_rdSkinArm && !g_rdSkinTwin) {
-        /* the one-pass blend (rd_onepass.h): a proven pair whose class is in
-           use and whose pipeline is made drawn in one pass; not the skin
-           check's draws (their twins read keys[0]) */
-        rd__op_take(dp, &np, s_vuAlpha.hi, vcb->draw[2], count, prog == RD_PROG_PARTICLE,
-                    s_opFront);
+    const double tm0 = rd__now_ms();
+    const uint64_t iOff = s_plainRun.lOff;
+    const RhiCommandList cl = rd__replay_cl();
+    const RhiRect now = r->sc;
+    const bool scMoved = memcmp(&now, &s_plainRun.sc, sizeof(now)) != 0;
+    if (scMoved) {
+        rhi_cmd_set_scissor(cl, &s_plainRun.sc);
     }
-    rd__perf_vu_draw(np == 2 && rd__no_dual_second(dp, 1),
-                     np == 1 && (dp[0].flags & ICO_DF_NODUAL_FACTOR) != 0, count / 3u, np);
-    for (int i = 0; i < np; i++) {
-        if (dp[i].key.dst == RHI_DST_READ_STORAGE) {
-            /* the _dstrov build writes depth before its shader runs, so a
-             * pixel the side bands discard would leave its depth: the
-             * PS2's drop (vu_common.hlsli VU_RULE_CLIP_BESIDE; the camera
-             * rule discards nothing and stays) */
-            vcbAt.draw[2] |= ICO_VU_NO_BESIDE;
+    rhi_cmd_set_index_buffer(cl, g_rd.ring[rd__ring_slot()], iOff, true);
+    rd__span_idx(NULL);
+    for (int i = 0; i < s_plainRun.np; i++) {
+        if (!s_plainRun.p[i].id) {
+            continue;
+        }
+        const uint32_t offs[3] = {(uint32_t)s_plainRun.dOff[i], (uint32_t)s_plainRun.vOff,
+                                  (uint32_t)s_plainRun.bonesOff};
+        rd__set_pipeline(cl, s_plainRun.p[i], &s_plainRun.key[i]);
+        rd__bind_uniform(cl, 0, s_plainRun.frame);
+        rhi_cmd_set_bind_group_offsets(cl, 1, s_plainRun.g1, offs, 3);
+        rhi_cmd_set_bind_group(cl, 2, s_plainRun.g2);
+        rd__replay_dst_bind(r, &s_plainRun.key[i]);
+        rd__span_draw(0, i ? 0 : s_plainRun.used);
+        rd__replay_draw_indexed(cl, s_plainRun.used, 0, 0, 1);
+        if (!s_plainRun.second[i]) {
+            ownDraw();
         }
     }
-    /* each pass's pipeline: the main shader's, or (it could not be made)
-     * the program's own entry, which ignores the record (logged once) */
-    RdPipeKeyInt keys[8];
-    RhiPipeline pipes[8];
+    if (n > 1u) {
+        g_rdPerf.vuMergeIn += n;
+        g_rdPerf.vuMergeGpu++;
+    }
+    if (scMoved) {
+        rhi_cmd_set_scissor(cl, &now);
+    }
+    s_plainRun.used = 0;
+    rd__plain_note_ms(rd__now_ms() - tm0);
+}
+
+/* a plain draw of np passes (its DrawCBs from dp, its pipelines with
+   plain_corner_vs, its list values[0 .. count)) joined to the open run, or
+   the run drawn and one opened with it; a draw whose passes join nothing
+   (vuMergePasses 0, a destination read, under DATE) is drawn at once */
+static void plainHold(Replay *r, const RdDrawPass *dp, int np, RdPipeKeyInt *keys,
+                      RhiPipeline *pipes, const DrawSetup *ds, RhiBindGroup g1, RhiBindGroup g2,
+                      const IcoVuCB *vcb, uint64_t bonesOff, uint64_t lOff, uint32_t count,
+                      uint32_t trisAsked, bool noteable)
+{
+    if (np > RD_PLAIN_RUN_PASSES || count == 0u) {
+        return;
+    }
+    const double tm0 = rd__now_ms();
+    RdPipeKeyInt key[RD_PLAIN_RUN_PASSES];
+    RhiPipeline p[RD_PLAIN_RUN_PASSES];
+    uint64_t dOff[RD_PLAIN_RUN_PASSES];
+    IcoDrawCB cb0;
+    bool joins = vuMergePasses(dp, np) == (uint32_t)np && !r->dateStNow && !g_rd.passSplit;
+    for (int i = 0; i < np; i++) {
+        key[i] = keys[i];
+        p[i] = pipes[i];
+        IcoDrawCB cb;
+        rd__replay_fill_draw_cb(r, &dp[i], ds, &cb);
+        rd__fps_pass(&key[i], &p[i], &cb, trisAsked);
+        rd__replay_dst_pass_mode(r, &dp[i].key); /* a storage pass for a storage read */
+        dOff[i] = rd__draw_cb_offset(&cb);       /* equal DrawCBs share one offset */
+        if (i == 0) {
+            cb0 = cb;
+        }
+        joins = joins && vuMergeDst(&key[i]) && dOff[i] != ~0ull;
+        if (dp[i].key.gs.colorMask & 8) {
+            r->writeSerial++;
+        }
+    }
+    bool same = joins && s_plainRun.n != 0u && s_plainRun.joins &&
+                s_plainRun.replay == g_rd.replayCounter && r->passOpen &&
+                s_plainRun.pass == r->passSerial && s_plainRun.post == r->perfPost &&
+                s_plainRun.np == np && s_plainRun.g2.id == g2.id &&
+                s_plainRun.frame.group.id == r->frameBG.group.id &&
+                s_plainRun.frame.offset == r->frameBG.offset &&
+                memcmp(&s_plainRun.sc, &r->sc, sizeof(r->sc)) == 0 &&
+                rd__stats_here()->draws == s_plainRun.expect &&
+                lOff == s_plainRun.lOff + (uint64_t)s_plainRun.used * 4u; /* its list touches */
+    for (int i = 0; same && i < np; i++) {
+        same = s_plainRun.p[i].id == p[i].id &&
+               memcmp(&s_plainRun.key[i], &key[i], sizeof(key[i])) == 0 &&
+               s_plainRun.dOff[i] == dOff[i];
+    }
+    if (!same) {
+        plainFlush(r);
+        const uint64_t vOff = cbCopy(vcb, sizeof(*vcb), rhi_limits()->uniformAlign);
+        if (vOff == ~0ull) {
+            return;
+        }
+        s_plainRun.replay = g_rd.replayCounter;
+        s_plainRun.pass = r->passSerial;
+        s_plainRun.post = r->perfPost;
+        s_plainRun.np = np;
+        s_plainRun.joins = joins;
+        for (int i = 0; i < np; i++) {
+            s_plainRun.key[i] = key[i];
+            s_plainRun.p[i] = p[i];
+            s_plainRun.dOff[i] = dOff[i];
+            s_plainRun.second[i] = rd__no_dual_second(dp, i);
+        }
+        s_plainRun.frame = r->frameBG;
+        s_plainRun.g1 = g1;
+        s_plainRun.g2 = g2;
+        s_plainRun.vOff = vOff;
+        s_plainRun.bonesOff = bonesOff;
+        s_plainRun.sc = r->sc;
+        s_plainRun.lOff = lOff;
+        s_plainRun.used = 0;
+    }
+    s_plainRun.used += count;
+    s_plainRun.n++;
+    vuMergeNote(r, noteable, p[0].id, g1.id, g2.id, &cb0);
+    s_plainRun.expect = rd__stats_here()->draws;
+    rd__plain_note_ms(rd__now_ms() - tm0);
+    if (!joins) {
+        plainFlush(r);
+    }
+}
+
+/* the plain draw's command (rd_plain_draw.h): the entry doVuDraw armed
+   (NULL: none), and its evaluation (vuPlainCmd, after vuPrepassRun) */
+typedef struct VuPre VuPre;
+static const VuPre *s_plainArm;
+static bool vuPlainCmd(const VuPre *e);
+
+/* the plain draw held off: every start-up self-test's replays (the VU
+   pre-pass's own and each attempt's: each tests its attempt against the
+   record path, and the plain draw's corners are not the record's on every
+   device; the plain path has its own check) */
+static bool vuPlainHeld(void)
+{
+    return rd__vu_prepass_selftest_running() || rd__attempt_selftest_name() != NULL;
+}
+
+/* the refusals that hold for every draw of the replay's moment (a code 36
+   batch is drawn once only where none does) */
+static int vuNativeHeld(void)
+{
+    /* the path's own start-up check (rd_native_selftest.c): its reference
+       replay holds every native draw, its native replay draws them though
+       a self-test runs; else held until that check passes, and held in
+       every other self-test */
+    const int self = rd__native_self();
+    if (self == 1) {
+        return RD_NATIVE_NO_SELFTEST;
+    }
+    if (self != 2 && rd__native_held()) {
+        return RD_NATIVE_NO_HELD;
+    }
+    /* (the pipelines' gathering does not hold it: its draws gather the
+       native keys, second review H1) */
+    return self != 2 && vuPlainHeld()    ? RD_NATIVE_NO_SELFTEST
+           : g_rdWin.first               ? RD_NATIVE_NO_WINDOW
+           : g_rdSkinArm || g_rdSkinTwin ? RD_NATIVE_NO_SKIN
+                                         : -1;
+}
+
+/* a draw of the armed command through the native path: each planned pass's
+   key with vu_native_prelit_vs and its pixel shader's no-planes build (the
+   discard-free twin's and the fast build's bits off: they read the planes)
+   and its pipeline, into keys and pipes; false (counted by why, nothing
+   changed) where the path keeps the reference, and under =count, which
+   counts the draws it would take with the reference's own invocations
+   (refInv).  The pipeline lookups are timed apart from the decisions (a
+   first use makes the pipeline) */
+static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pipes,
+                         uint32_t drawFlags, uint32_t count, uint32_t refInv)
+{
+    const double t0 = rd__now_ms();
+    double pipeMs = 0.0;
+    int why = g_rdVun.why;
+    if (why < 0) {
+        why = vuNativeHeld();
+    }
+    if (why < 0) {
+        /* a fused kick only where the vertex shader marks it */
+        const bool fusedOk = g_rdVun.cut || g_rdVun.uncut || g_rdVun.fusedOk;
+        why = (drawFlags & ICO_VU_FUSED) != 0u && !fusedOk ? RD_NATIVE_NO_FUSED
+              : (drawFlags & ICO_VU_PROBE) != 0u           ? RD_NATIVE_NO_PROBE
+                                                           : -1;
+    }
+    RdPipeKeyInt nk[8];
+    RhiPipeline npp[8];
+    const bool on = rd_native_draw_mode() == RD_NATIVE_DRAW_ON;
+    for (int i = 0; why < 0 && i < np; i++) {
+        nk[i] = keys[i];
+        const uint8_t fs = rd__native_fs(nk[i].fs);
+        if (fs == RD_NATIVE_FS_NONE || nk[i].dst == RHI_DST_READ_STORAGE) {
+            why = RD_NATIVE_NO_PASS;
+            break;
+        }
+        nk[i].vs = g_rdVun.vs;
+        /* one key for every mesh program (the native pipeline's description
+           reads the vertex shader, not the program): the start-up set's */
+        nk[i].gs.program = RD_PROG_PRELIT;
+        nk[i].fs = fs;
+        nk[i].gs.nodual = (uint8_t)(nk[i].gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+        if (on) {
+            const double p0 = rd__now_ms();
+            npp[i] = rd__get_pipeline(&nk[i]);
+            pipeMs += rd__now_ms() - p0;
+            if (!npp[i].id && !rd__pipeline_gathering()) {
+                why = RD_NATIVE_NO_PIPE; /* (a gathered key: nothing drawn either way) */
+            }
+        }
+    }
+    rd__native_pipe_ms(pipeMs);
+    const uint32_t tris = count / 3u;
+    const uint32_t inv = count > g_rdVun.saved ? count - g_rdVun.saved : count;
+    if (why < 0 && !on) {
+        rd__native_counted(g_rdVun.joined, tris, count, refInv);
+        if (g_rdVun.vs == RD_VS_VU_NATIVE_MARKS || g_rdVun.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
+            rd__native_marks(g_rdVun.kind == RD_NATIVE_KIND_LIT, tris, count);
+        }
+        if (g_rdVun.cut) {
+            rd__native_cut_draw((drawFlags & ICO_VU_CUT_ONLY) != 0u, tris, count);
+        }
+        rd__native_c36_draw(g_rdVun.c36, tris, count);
+        rd__native_kind(g_rdVun.kind, tris, refInv);
+        rd__native_cpu(rd__now_ms() - t0 - pipeMs);
+        return false;
+    }
+    if (why < 0 && !rd__native_take(r->passSerial, rd__replay_list(), g_rdVun.mesh, tris,
+                                    rd__vs_name(g_rdVun.vs))) {
+        why = RD_NATIVE_NO_MAX; /* counted by the take */
+    } else if (why >= 0) {
+        rd__native_refuse(why, g_rdVun.kind, tris);
+    }
+    if (why >= 0 && on && g_rdVun.left) {
+        /* refused after its command left the pre-pass: drawn through the
+           program's own entry now (counted); its mesh's commands stay in
+           the pre-pass from the next replay */
+        rd__native_late(why);
+        if (g_rdVun.rec != NULL) {
+            g_rdVun.rec->nativeLate = 1;
+        } else {
+            g_rdVunGridLate = true;
+        }
+    }
+    if (why >= 0) {
+        rd__native_cpu(rd__now_ms() - t0 - pipeMs);
+        return false;
+    }
+    for (int i = 0; i < np; i++) {
+        keys[i] = nk[i];
+        pipes[i] = npp[i];
+        if (nk[i].dst == RHI_DST_READ_ATTACHMENT) {
+            rd__native_att_pass(nk[i].fs == RD_FS_VU_TEXA_NP); /* second review M1 */
+        }
+    }
+    rd__native_drawn(g_rdVun.joined, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
+    if (g_rdVun.vs == RD_VS_VU_NATIVE_MARKS || g_rdVun.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
+        rd__native_marks(g_rdVun.kind == RD_NATIVE_KIND_LIT, tris, inv);
+    }
+    if (g_rdVun.cut) {
+        rd__native_cut_draw((drawFlags & ICO_VU_CUT_ONLY) != 0u, tris, inv);
+    }
+    rd__native_c36_draw(g_rdVun.c36, tris, inv);
+    rd__native_kind(g_rdVun.kind, tris, inv);
+    rd__native_cpu(rd__now_ms() - t0 - pipeMs);
+    return true;
+}
+
+/* each pass's pipeline (vuDraw): the main shader's, or (it could not be
+ * made) the program's own entry, which ignores the record (logged once);
+ * true where a pass took the program's own entry */
+static bool vuRefPipes(const Replay *r, int np, RdDrawPass *dp, RdPipeKeyInt *keys,
+                       RhiPipeline *pipes, bool recorded, uint8_t vs, uint8_t progVs, uint8_t prog,
+                       const IcoVuCB *vcb)
+{
     bool own = false;
     for (int i = 0; i < np; i++) {
-        keys[i] = dp[i].key;
-        if (rd__why_fake_key(&keys[i], streamBuf, streamOff)) {
-            dp[i].key = keys[i]; /* the why's planted state fault (rd_why_fake.h) */
-        }
         pipes[i] = rd__get_pipeline(&keys[i]);
         if (!pipes[i].id && recorded && !rd__pipeline_gathering()) {
             static bool logged; /* once a run */
@@ -1458,12 +1734,133 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                         s_ndFront);
         }
     }
+    return own;
+}
+
+static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
+                   uint8_t prog, uint8_t vs, uint8_t progVs, RhiBuffer streamBuf,
+                   uint64_t streamBufSize, uint64_t streamOff, uint64_t streamSize,
+                   const IcoVuCB *vcb0, uint64_t bonesOff, const VuIdx *ix, uint32_t first,
+                   uint32_t count, const RdVuCmpCall *cd)
+{
+    if (count == 0) {
+        return;
+    }
+    g_rdPerf.vuDraws++;
+    g_rdPerf.vuTris += count / 3u;
+    vuVelNote(r, vs, streamBuf, streamBufSize, streamOff, streamSize, vcb0, bonesOff, ix, first,
+              count); /* its velocity draw, when doVuDraw armed it */
+    const bool indexed = ix->buf.id != 0;
+    const bool recorded = vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
+    if (g_rd.vuPrepass && !recorded && (rd__vu_pre_vs(progVs) || progVs == RD_VS_VU_PARTICLE) &&
+        !(g_rdVun.on && g_rdVun.why < 0)) {
+        g_rdPerf.vuPreFallbacks++; /* a VU draw the pre-passes did not record */
+    }
+    /* one group per stream buffer; the stream's place in it
+     * goes into vu_draw.x */
+    IcoVuCB vcbAt = *vcb0;
+    const IcoVuCB *vcb = &vcbAt;
+    if (g_rdWin.first && g_rdWin.filter == 1) {
+        /* the loss bisect's MASK_MARKS: every triangle drawn unmarked */
+        memset(vcbAt.mark, 0, sizeof(vcbAt.mark));
+    }
+    const RhiBindGroup g1 =
+        vuGroup(streamBuf, streamBufSize, streamOff, streamSize, &vcbAt.draw[0]);
+    if (!g1.id) {
+        return;
+    }
+    const uint64_t ua = rhi_limits()->uniformAlign;
+    RdDrawPass dp[8];
+    int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
+    /* a draw the native path will take keeps the two-pass plan (the
+       one-pass blend's pairs were proven for the reference's pixel shaders,
+       not the no-planes builds: review M3) */
+    const bool nativeLikely = g_rdVun.on && g_rdVun.why < 0 &&
+                              rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0;
+    if (!g_rdSkinArm && !g_rdSkinTwin && !nativeLikely) {
+        /* the one-pass blend (rd_onepass.h): a proven pair whose class is in
+           use and whose pipeline is made drawn in one pass; not the skin
+           check's draws (their twins read keys[0]) */
+        rd__op_take(dp, &np, s_vuAlpha.hi, vcb->draw[2], count, prog == RD_PROG_PARTICLE,
+                    s_opFront);
+    }
+    rd__perf_vu_draw(np == 2 && rd__no_dual_second(dp, 1),
+                     np == 1 && (dp[0].flags & ICO_DF_NODUAL_FACTOR) != 0, count / 3u, np);
+    for (int i = 0; i < np; i++) {
+        if (dp[i].key.dst == RHI_DST_READ_STORAGE) {
+            /* the _dstrov build writes depth before its shader runs, so a
+             * pixel the side bands discard would leave its depth: the
+             * PS2's drop (vu_common.hlsli VU_RULE_CLIP_BESIDE; the camera
+             * rule discards nothing and stays) */
+            vcbAt.draw[2] |= ICO_VU_NO_BESIDE;
+        }
+    }
+    RdPipeKeyInt keys[8];
+    RhiPipeline pipes[8];
+    for (int i = 0; i < np; i++) {
+        keys[i] = dp[i].key;
+        if (rd__why_fake_key(&keys[i], streamBuf, streamOff)) {
+            dp[i].key = keys[i]; /* the why's planted state fault (rd_why_fake.h) */
+        }
+        pipes[i] = (RhiPipeline){0};
+    }
+    /* a draw the native path takes never asks for the reference's pipelines
+       (its command has no record: the program's own entry, made on first
+       use; second review H1): asked only once the native take refuses */
+    const bool refLate = nativeLikely && ix->buf.id != 0;
+    bool own = !refLate && vuRefPipes(r, np, dp, keys, pipes, recorded, vs, progVs, prog, vcb);
+    /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW): a draw
+     * of a prelit mesh command doVuDraw proved for it, from the mesh's own
+     * stream and list through vu_native_prelit_vs, alone; under =count
+     * counted and drawn as it is */
+    const bool nativeDrawn =
+        g_rdVun.on && indexed &&
+        vuNativeTake(r, np, keys, pipes, vcbAt.draw[2], count,
+                     ix->plain && recorded && !own ? count - ix->saved : count);
+    if (g_rdVun.on && g_rdVun.only) {
+        /* the one fused draw: nothing drawn where the native path did not
+           take it (doVuDraw then draws the command by its two-draw form) */
+        g_rdVun.taken = nativeDrawn;
+        if (!nativeDrawn) {
+            g_rdPerf.vuDraws--;
+            g_rdPerf.vuTris -= count / 3u;
+            return;
+        }
+    }
+    if (refLate && !nativeDrawn) {
+        own = vuRefPipes(r, np, dp, keys, pipes, recorded, vs, progVs, prog, vcb);
+    }
+    if (nativeDrawn && rd__native_fault(count / 3u)) {
+        return; /* the tests' fault: drawn as nothing (rd_native.h) */
+    }
+    if (nativeDrawn) {
+        ix = &g_rdVun.ix;
+        /* vu_rec.w, read by nothing else in a native draw (no record):
+           the lit, skinned and grid forms' variant by the program's own
+           entry, and whether every triangle of the command is exact
+           (vu_native_common.hlsli VU_NATIVE_EXACT: clip mode none or a
+           proved region test, not code 36, not a grid taken unproved under
+           the camera rule) */
+        const bool v1 = progVs == RD_VS_VU_LIT_SPEC || progVs == RD_VS_VU_SKIN_SPEC ||
+                        progVs == RD_VS_VU_GRID_LIT;
+        const bool v2 = progVs == RD_VS_VU_REFLECT || progVs == RD_VS_VU_SKIN_DEBUG ||
+                        progVs == RD_VS_VU_GRID_SPEC;
+        const uint32_t clipMode = vcbAt.draw[2] & ICO_VU_CLIP_MASK;
+        /* (code 36 proved uncut: every triangle kicked, so exact) */
+        const bool scissor = clipMode == ICO_VU_CLIP_SCISSOR &&
+                             (prog == RD_PROG_PRELIT || prog == RD_PROG_LIT) && !g_rdVun.uncut;
+        const bool gridUnproved = g_rdVun.kind == RD_NATIVE_KIND_GRID &&
+                                  (vcbAt.draw[2] & ICO_VU_CAMERA) != 0u &&
+                                  (vcbAt.draw[2] & ICO_VU_TWO_SIDED) != 0u;
+        vcbAt.rec[3] = (v1 ? 1u : v2 ? 2u : 0u) | (!scissor && !gridUnproved ? 4u : 0u);
+    }
     /* the index compaction's list (rd_vu_compact.h): every pass through
      * the main shader, a merge build wherever its values are raised (the
      * table's raise); not for the skin check's draws (their twins read the
      * mesh's own list) nor the loss bisect's window.  Its triangles the
      * draw's own, in their order, those that draw nothing a clipped filler */
-    bool cmpOk = cd != NULL && indexed && !own && !g_rdSkinArm && !g_rdSkinTwin && !g_rdWin.first;
+    bool cmpOk = !nativeDrawn && cd != NULL && indexed && !own && !g_rdSkinArm && !g_rdSkinTwin &&
+                 !g_rdWin.first;
     for (int i = 0; cmpOk && i < np; i++) {
         cmpOk = !pipes[i].id || cd->raise == 0u || (g_rd.vuMerge && g_rd.vsMerge[keys[i].vs].id);
     }
@@ -1490,14 +1887,14 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         ix = ix->plain;
     }
     /* the record's draws counted for the share, the shared list's own */
-    if (recorded && !own && vs == RD_VS_VU_MAIN) {
+    if (recorded && !own && vs == RD_VS_VU_MAIN && !nativeDrawn) {
         rd__vu_share_note(count / 3u, ix->plain != NULL, ix->plain ? ix->saved : 0u);
         g_rdPerf.vuShareSaved += ix->plain ? ix->saved : 0u; /* the perf lines' invocations */
     }
     /* the zero-area cull (rd_vu_zero.h): an entry's triangles are marked
      * in its slot A for every draw of it; a draw of a marked entry in a
      * multisampled pass (not foreseen at the pre-pass) turns it off */
-    if (s_zeroArmed && recorded && vs == RD_VS_VU_MAIN) {
+    if (s_zeroArmed && recorded && vs == RD_VS_VU_MAIN && !nativeDrawn) {
         if (s_zeroWord != 0u && g_rd.passSamples > 1u) {
             rd__vu_zero_fault_msaa();
         }
@@ -1509,12 +1906,77 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         sel.plain = NULL;
         ix = &sel;
     }
+    /* the plain draw (rd_plain_draw.h, the tests' ICO_RD_PLAIN_DRAW): a
+     * recorded prelit mesh draw through the main shader from its CPU list,
+     * drawn from the CPU's corners through plain_corner_vs, alone; under
+     * =count counted and drawn as it is */
+    uint64_t plainLOff = 0;
+    bool plainDrawn = false;
+    const uint32_t trisAsked = count / 3u; /* the fast pixel build's count: the draw's own */
+    /* a draw of an armed command the plain path cannot take, counted by why
+       (a self-test's gathering replay sets the pass window to draw nothing:
+       counted as the self-test's, not the loss bisect's) */
+    const int plainNo = !s_plainArm                   ? -1
+                        : vuPlainHeld()               ? RD_PLAIN_NO_SELFTEST
+                        : rd__pipeline_gathering()    ? RD_PLAIN_NO_GATHER
+                        : g_rdWin.first               ? RD_PLAIN_NO_WINDOW
+                        : g_rdSkinArm || g_rdSkinTwin ? RD_PLAIN_NO_SKIN
+                        : vs != RD_VS_VU_MAIN || own  ? RD_PLAIN_NO_OWN
+                        : ix->cmp                     ? RD_PLAIN_NO_COMPACT
+                        : !indexed || ix->cpu == NULL ? RD_PLAIN_NO_LIST
+                                                      : -1;
+    if (plainNo >= 0 && rd_plain_draw_mode() == RD_PLAIN_DRAW_ON) {
+        rd__plain_draw_refuse(plainNo);
+    }
+    if (s_plainArm && plainNo < 0 && !nativeDrawn) {
+        if ((vcbAt.draw[2] & ICO_VU_FUSED) != 0u) {
+            rd__plain_draw_fallback(RD_PLAIN_NO_FUSED,
+                                    "a fused scissor pair (drawn by the merge's run)");
+        } else if (rd_plain_draw_mode() == RD_PLAIN_DRAW_COUNT) {
+            rd__plain_draw_count(count);
+        } else if (rd__plain_draw_take(r->passSerial, rd__replay_list())) {
+            RdPipeKeyInt pk[8];
+            RhiPipeline pp[8];
+            bool ok = true;
+            for (int i = 0; i < np; i++) {
+                pk[i] = keys[i];
+                pk[i].vs = RD_VS_VU_PLAIN;
+                pp[i] = pipes[i].id ? rd__get_pipeline(&pk[i]) : (RhiPipeline){0};
+                ok = ok && (!pipes[i].id || pp[i].id);
+            }
+            uint64_t plOff = 0;
+            uint32_t n = 0;
+            const bool merge = g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0;
+            /* the workers' build of this draw, else the render thread's */
+            bool built = false;
+            if (!ok) {
+                rd__plain_draw_fallback(RD_PLAIN_NO_PIPE, NULL);
+            } else if (rd__plain_draw_find(s_plainArm, first, count, vcbAt.draw[2], &plOff, &n)) {
+                built = true;
+            } else if (vuPlainCmd(s_plainArm)) {
+                built =
+                    rd__plain_draw_build(ix->cpu + first, count, vcbAt.draw[2], merge, &plOff, &n);
+            } else {
+                rd__plain_draw_fallback(RD_PLAIN_NO_EVAL, NULL);
+            }
+            if (built) {
+                for (int i = 0; i < np; i++) {
+                    keys[i] = pk[i];
+                    pipes[i] = pp[i];
+                }
+                plainLOff = plOff;
+                first = 0;
+                count = n;
+                plainDrawn = true;
+            }
+        }
+    }
     /* the passes a merged draw takes: one, or the no-dual pair; a
      * destination read only under GS state as shader data (rd_uber.c: the
      * attachment read in rasterization order, so a merged draw's triangles
      * read what the earlier ones wrote, as the draws one by one would) */
     const uint32_t mp = vuMergePasses(dp, np);
-    bool mergeable = mp != 0u;
+    bool mergeable = mp != 0u && !plainDrawn;
     for (uint32_t i = 0; mergeable && i < mp; i++) {
         mergeable = pipes[i].id && g_rd.vsMerge[keys[i].vs].id && vuMergeDst(&keys[i]);
     }
@@ -1524,6 +1986,17 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                           s_zeroBonesFor == g_rd.replayCounter && bonesOff == s_zeroBones;
     const RdStateBlock saved = r->st;
     r->st = *s; /* fillDrawCB reads the state the passes were planned from */
+    if (plainDrawn) {
+        /* the plain draws' run (above), the merge's run drawn first */
+        if (s_run.n) {
+            rd__replay_vu_flush(r);
+        }
+        plainHold(r, dp, np, keys, pipes, ds, g1, g2, vcb, bonesOff, plainLOff, count, trisAsked,
+                  noteable);
+        r->st = saved;
+        return;
+    }
+    plainFlush(r); /* any other VU draw: the plain run drawn in its place first */
     /* the skin check's draw (g_rdSkinArm) and a twinned one (g_rdSkinTwin)
      * are drawn on their own, not held in the run: the note needs the
      * blocks and the pass now (the merge is the same bytes either way);
@@ -1537,8 +2010,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             rd__replay_fill_draw_cb(r, &dp[i], ds, &cb[i]);
             /* the fast pixel build (rd_fastps.h): a pass whose DrawCB is in
                its set takes its pipeline once made (never waited for); not
-               the skin check's draws (none are held in the run) */
-            rd__fps_pass(&keys[i], &pipes[i], &cb[i], count / 3u);
+               the skin check's draws (none are held in the run) nor a
+               native draw (the fast build reads the planes) */
+            if (!nativeDrawn) {
+                rd__fps_pass(&keys[i], &pipes[i], &cb[i], count / 3u);
+            }
             rd__replay_dst_pass_mode(r, &keys[i]); /* a storage pass ends first (its run drawn) */
         }
         if (vuRunTake(r, mp, keys, pipes, g1, g2, cb, vcb, bonesOff, ix, first, count)) {
@@ -1616,9 +2092,10 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         IcoDrawCB cb;
         rd__replay_fill_draw_cb(r, &dp[i], ds, &cb);
         /* the fast pixel build (rd_fastps.h), as in the run above; not the
-           skin check's draws (their twins and box check read keys[0]) */
-        if (!g_rdSkinArm && !g_rdSkinTwin) {
-            rd__fps_pass(&key, &p, &cb, count / 3u);
+           skin check's draws (their twins and box check read keys[0]) nor a
+           native draw (the fast build reads the planes) */
+        if (!g_rdSkinArm && !g_rdSkinTwin && !nativeDrawn) {
+            rd__fps_pass(&key, &p, &cb, trisAsked);
         }
         /* PC port: through the 2D draws' content cache, so equal DrawCBs
          * (across draws and passes) share one ring copy and one b1 offset */
@@ -1694,6 +2171,15 @@ typedef struct VuSource {
     uint64_t bonesOff, streamBufSize, streamOff, streamSize, indexOff;
     RhiBuffer streamBuf, indexBuf;
     uint8_t vs;
+    /* a skinned command's bones in the frame's payload (VuBoneCB from
+       qword 0) and their qwords; NULL, 0 for the others (the native draw's
+       proof, rd_native.h rd__native_skin_proof) */
+    const float (*bones)[4];
+    uint32_t boneQw;
+    /* a grid command's stream in the payload and its qwords (the grid
+       proof, rd__vis_grid_box); NULL, 0 for the others */
+    const float (*grid)[4];
+    uint32_t gridQw;
     /* the side bands or the camera rule off because the mesh has no
      * facing data: RD_VU_NOFACE_* + 1 (0: on, or off for another reason;
      * vuDropMode) */
@@ -1813,8 +2299,12 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
     memcpy(vcb->mem, at, sizeof(RdVuBlock));
     at += sizeof(RdVuBlock);
     const uint8_t *bones = p.boneQw ? at : NULL;
+    s->bones = c->type == RDC_SKINNED ? (const float (*)[4])(const void *)bones : NULL;
+    s->boneQw = c->type == RDC_SKINNED && bones ? p.boneQw : 0u;
     at += (size_t)p.boneQw * 16;
     const uint8_t *stream = p.streamQw ? at : NULL;
+    s->grid = c->type == RDC_GRID ? (const float (*)[4])(const void *)stream : NULL;
+    s->gridQw = c->type == RDC_GRID && stream ? p.streamQw : 0u;
 
     RdMeshRec *m = NULL;
     if (c->type == RDC_MESH || c->type == RDC_SKINNED) {
@@ -1910,6 +2400,9 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         streamOff = m->gpuOff;
         streamSize = ((uint64_t)m->vertexCount * m->qwPerVertex + rd__mesh_mark_qw(m)) * 16;
         indexOff = m->gpuIndexOff;
+        /* drawn from it in this replay (rd_arena_guard.h; the tests' late read) */
+        rd__arena_read(m, &streamBuf, &streamBufSize, &streamOff, &indexOff, &streamSize);
+        indexBuf = streamBuf;
         vcb->draw[1] = m->qwPerVertex;
     } else if (m) {
         /* the stream and its mark bytes after it, as in the arena */
@@ -2131,6 +2624,15 @@ typedef struct VuPre {
      * vu_tri.w of its rule stage's draw), 0 none, and why none */
     uint32_t zeroWord;
     int8_t zeroWhy;
+    /* left out of the pre-pass for the native draw (rd_native.h): a draw of
+       it the native path refuses is a late refusal */
+    uint8_t nativeLeft;
+    /* the native draw's verdict as the exclusion computed it (nativeHave:
+       computed), its list form and the shared list's saving, reused by the
+       command's draw (review L7) */
+    uint8_t nativeHave, nativeForm;
+    int8_t nativeWhy;
+    uint32_t nativeSaved;
 } VuPre;
 
 static VuPre *s_pre;
@@ -3437,6 +3939,223 @@ static void vuAuditEntries(void)
     }
 }
 
+/* The tests' plain path A/B (rd_plain_ab.h): every prelit mesh command
+ * recorded this replay, its vertices' record and its kicks' slots A, B
+ * and (under the tick cameras) C copied for the readback and evaluated on the CPU from the VuCB of its
+ * pre-pass draws, its FrameCB's and VuBoneCB's bytes in the ring and the
+ * mesh's stream with its mark bytes after it (the bytes the ring or the
+ * arena holds; draw.x counted from the stream's start), after pass T (the
+ * bracket's end orders the passes' writes before the copies, as for the
+ * zero-area cull's) */
+static bool vuPlainAbEntry(const VuPre *e)
+{
+    return e->rec && !e->particle && e->cmd->type == RDC_MESH && e->src.vs == RD_VS_VU_PRELIT &&
+           e->src.m != NULL && e->src.m->stream != NULL && e->count >= 3u;
+}
+
+/* the mesh's stream and its mark bytes after it, as a draw binds them, in
+   one buffer of this file's (the check's and the plain draw's); NULL when
+   it cannot be had */
+static uint32_t (*s_abStream)[4];
+static uint64_t s_abStreamCap;
+
+static const uint32_t (*vuPlainStream(const RdMeshRec *m, uint32_t *qwOut))[4]
+{
+    const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
+    const uint64_t qw = vq + rd__mesh_mark_qw(m);
+    if (qw > UINT32_MAX) {
+        return NULL;
+    }
+    if (qw > s_abStreamCap) {
+        uint32_t (*g)[4] = realloc(s_abStream, (size_t)qw * 16u);
+        if (g == NULL) {
+            return NULL;
+        }
+        s_abStream = g;
+        s_abStreamCap = qw;
+    }
+    memcpy(s_abStream, m->stream, (size_t)vq * 16u);
+    rd__mesh_write_marks(m, (uint8_t *)(s_abStream + vq));
+    *qwOut = (uint32_t)qw;
+    return (const uint32_t (*)[4])s_abStream;
+}
+
+static void vuPlainAb(void)
+{
+    if (!rd_plain_ab_on()) {
+        return;
+    }
+    const uint32_t slot = rd__ring_slot();
+    uint64_t vertices = 0;
+    for (uint32_t i = 0; i < s_preN; i++) {
+        vertices += vuPlainAbEntry(&s_pre[i]) ? s_pre[i].count : 0u;
+    }
+    rd__plain_ab_slot_begin(slot, vertices > UINT32_MAX ? UINT32_MAX : (uint32_t)vertices);
+    const uint64_t plane = (uint64_t)s_recBufRows[slot] * ICO_VU_REC_W;
+    const uint8_t *ring = g_rd.ringMap[slot];
+    for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
+        const VuPre *e = &s_pre[i];
+        if (!vuPlainAbEntry(e)) {
+            continue;
+        }
+        const RdMeshRec *m = e->src.m;
+        uint32_t qw = 0;
+        const uint32_t (*stream)[4] = vuPlainStream(m, &qw);
+        if (stream == NULL) {
+            continue;
+        }
+        IcoVuCB vcb = e->src.vcb;
+        vuPreRecord(e, &vcb);
+        vcb.draw[0] = 0; /* the stream from its first qword */
+        const RdPlainAbEntry ae = {
+            e->base,
+            e->count,
+            e->slotA,
+            e->slotB,
+            e->ticks ? e->slotC : ~0u,
+            &vcb,
+            (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+            (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+            stream,
+            qw,
+            e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+            m->name,
+        };
+        rd__plain_ab_copy(rd__replay_cl(), slot, s_recBuf[slot], plane, &ae);
+    }
+}
+
+/* The plain draw's commands of this replay (rd_plain_draw.h): every entry
+ * the draws can take added with the bytes its record stages read (as
+ * vuPlainAb takes them) and handed to the workers, after pass T; the first
+ * draw that needs one joins them */
+/* entry e as the plain draw's command: its inputs as its record stages read
+   them (the mesh's own stream and marks), and its draws as doVuDraw makes
+   them (the batches' range, a code 36 command's cut and kick draws), at
+   most RD_PLAIN_VARS_MAX of them in vars */
+static bool vuPlainCmdOf(const VuPre *e, const uint8_t *ring, IcoVuCB *vcb, RdPlainVarSpec *vars,
+                         RdPlainCmd *c)
+{
+    const RdMeshRec *m = e->src.m;
+    const uint64_t vq = (uint64_t)m->vertexCount * m->qwPerVertex;
+    if (vq > UINT32_MAX || m->index == NULL) {
+        return false;
+    }
+    *vcb = e->src.vcb;
+    vuPreRecord(e, vcb);
+    vcb->draw[0] = 0;
+    uint32_t nVar = 0;
+    const RdVuPayload *p = &e->src.p;
+    uint32_t last = p->firstBatch + p->batchCount;
+    if (last > m->batchCount || p->batchCount == 0) {
+        last = m->batchCount;
+    }
+    const bool extended = rd__vu_extended();
+    const uint32_t z = e->src.vcb.draw[2];
+    if (p->firstBatch < last && p->clip != RD_VU_CLIP_SCISSOR) {
+        const RdVuBatchRec *b0 = &m->batches[p->firstBatch], *b1 = &m->batches[last - 1];
+        const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
+        if (end > b0->firstIndex) {
+            vars[nVar++] = (RdPlainVarSpec){b0->firstIndex, end - b0->firstIndex, z};
+        }
+    }
+    for (uint32_t b = p->firstBatch; p->clip == RD_VU_CLIP_SCISSOR && b < last; b++) {
+        const RdVuBatchRec *br = &m->batches[b];
+        const uint32_t end = rd__vu_sheet_end(m, br->firstIndex + br->indexCount, extended);
+        if (end <= br->firstIndex || nVar + 2u > RD_PLAIN_VARS_MAX) {
+            continue;
+        }
+        vars[nVar++] = (RdPlainVarSpec){br->firstIndex, end - br->firstIndex, z | ICO_VU_CUT_ONLY};
+        vars[nVar++] = (RdPlainVarSpec){br->firstIndex, end - br->firstIndex, z | ICO_VU_KICK_ONLY};
+    }
+    *c = (RdPlainCmd){
+        e,
+        vcb,
+        (const IcoFrameCB *)(const void *)(ring + e->frame.offset),
+        (const uint32_t (*)[4])(const void *)(ring + e->src.bonesOff),
+        (const uint32_t (*)[4])(const void *)m->stream,
+        (uint32_t)vq,
+        m->kickMark,
+        m->markCount,
+        rd__mesh_mark_qw(m),
+        e->zeroWord != 0u ? rd__vu_zero_gpu_word(e->zeroWord) : 0u,
+        e->first,
+        e->count,
+        m->name,
+        m->index,
+        g_rd.vuMerge && g_rd.vsMerge[RD_VS_VU_MAIN].id != 0,
+        vars,
+        nVar,
+    };
+    return true;
+}
+
+/* The plain draw's commands of this replay (rd_plain_draw.h): every entry
+ * the draws can take added with its draws and handed to the workers, after
+ * pass K (the index compaction's plan known); the first draw that needs
+ * one joins them.  An entry whose draws would not take the plain path is
+ * decided here, before any evaluation, and counted by why: its draws read
+ * a start-up self-test's replay (vuPlainHeld), the index compaction's lists
+ * (the compaction plans them and vuDraw takes its list first), the
+ * start-up set's pipelines still gathered, the loss bisect's window, the
+ * tests' ICO_RD_PLAIN_DRAW_MAX reached */
+static void vuPlainStart(void)
+{
+    if (!rd_plain_draw_on()) {
+        return;
+    }
+    rd__plain_replay_begin();
+    const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
+    const bool compact = rd__vu_compact_active();
+    for (uint32_t i = 0; i < s_preN && ring != NULL; i++) {
+        const VuPre *e = &s_pre[i];
+        if (!vuPlainAbEntry(e)) {
+            continue;
+        }
+        IcoVuCB vcb;
+        RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+        RdPlainCmd c;
+        if (!vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
+            continue;
+        }
+        const int no = vuPlainHeld()              ? RD_PLAIN_NO_SELFTEST
+                       : compact && e->cmpN != 0u ? RD_PLAIN_NO_COMPACT
+                       : rd__pipeline_gathering() ? RD_PLAIN_NO_GATHER
+                       : g_rdWin.first            ? RD_PLAIN_NO_WINDOW
+                       : !rd__plain_cmd_takes()   ? RD_PLAIN_NO_MAX
+                                                  : -1;
+        if (no >= 0) {
+            rd__plain_cmd_refuse(no, c.nVar);
+            continue;
+        }
+        (void)rd__plain_cmd_add(&c);
+    }
+    rd__plain_eval_start();
+}
+
+/* The plain draw's command (rd_plain_draw.h): entry e evaluated on the CPU
+ * once a replay from the bytes its record stages read (as vuPlainAb takes
+ * them); false when it cannot be */
+static bool vuPlainCmd(const VuPre *e)
+{
+    if (rd__plain_cmd_ready(e)) {
+        return true;
+    }
+    const uint8_t *ring = g_rd.ringMap[rd__ring_slot()];
+    IcoVuCB vcb;
+    RdPlainVarSpec vars[RD_PLAIN_VARS_MAX];
+    RdPlainCmd c;
+    if (ring == NULL || !vuPlainCmdOf(e, ring, &vcb, vars, &c)) {
+        return false;
+    }
+    c.nVar = 0; /* drawn by the render thread's own build */
+    return rd__plain_cmd_set(&c);
+}
+
+static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved);
+static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateBlock *st,
+                             const RdFrame *f, int *form, uint32_t *saved);
+
 static void vuPrepassRun(const RdFrame *f, int keep)
 {
     /* 1. every mesh, grid and particle command: its source, its vertices
@@ -3498,6 +4217,10 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 e->zeroWord = 0; /* the sprites' own slots */
                 e->particle = 1;
                 e->count = e->src.p.vertsPerBatch;
+                if (e->count && e->frame.group.id && rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) {
+                    /* the pre-pass's entries left (rd_native.h): no native form */
+                    rd__native_left(RD_NATIVE_LEFT_PARTICLES, RD_NATIVE_LEFT_PROGRAM, e->count);
+                }
             } else {
                 e->preVs = rd__vu_pre_vs(e->src.vs);
                 e->ticks = (e->src.vcb.draw[2] & ICO_VU_TICKS) != 0u;
@@ -3530,6 +4253,66 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                     rd__vu_zero_entry_keep(e->zeroWord, c->type == RDC_SKINNED, e->vel != 0u,
                                            (e->src.vcb.draw[2] & ICO_VU_PROBE) != 0u, &keepWhy);
                 e->zeroWhy = (int8_t)keepWhy;
+                /* a command the native draw takes (rd_native.h) needs no
+                   record: left out of the pre-pass (not one whose velocity
+                   the record gives, nor in a moment that holds the native
+                   draw back; a draw the native path then refuses takes the
+                   program's own entry) */
+                const bool natCmd = rd__vun_cmd(c->type, e->src.p.prog);
+                /* what a draw could refuse that the command cannot know
+                   here keeps it in the pre-pass: the skin check's picks
+                   (made at the draw), a mesh or grid refused late before */
+                const int natEarly =
+                    !natCmd                                            ? -1
+                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() ? RD_NATIVE_NO_SKIN
+                    : (e->src.m != NULL && e->src.m->nativeLate) ||
+                            (c->type == RDC_GRID && g_rdVunGridLate)
+                        ? RD_NATIVE_NO_LATE
+                    /* known here, so never late (second review H1) */
+                    : (e->src.vcb.draw[2] & ICO_VU_PROBE) != 0u           ? RD_NATIVE_NO_PROBE
+                    : g_rd.dstMode == RD_BLEND_EXACT_STORAGE && st.ds.abe ? RD_NATIVE_NO_PASS
+                                                                          : -1;
+                const int natHeld = natCmd && rd_native_draw_on() ? vuNativeHeld() : -1;
+                int natForm = RD_NATIVE_FORM_OWN;
+                uint32_t natSaved = 0;
+                const bool natAsk = natEarly < 0 && e->count && !e->vel && natCmd &&
+                                    rd_native_draw_on() && natHeld < 0;
+                const int natWhy = natEarly >= 0 ? natEarly
+                                   : natAsk
+                                       ? vuNativeVerdictSt(c, &e->src, &st, f, &natForm, &natSaved)
+                                       : -1;
+                if (natAsk) {
+                    /* kept for the command's draw (review L7) */
+                    e->nativeHave = 1;
+                    e->nativeForm = (uint8_t)natForm;
+                    e->nativeWhy = (int8_t)natWhy;
+                    e->nativeSaved = natSaved;
+                    rd__native_verdict_note(true);
+                }
+                if (e->count && !e->vel && natCmd && rd_native_draw_on() && natHeld < 0 &&
+                    natWhy < 0) {
+                    rd__native_prepass_left(e->count);
+                    e->count = 0;
+                    e->nativeLeft = 1;
+                }
+                if (e->count && e->frame.group.id && rd_native_draw_mode() != RD_NATIVE_DRAW_OFF) {
+                    /* what the pre-pass still records, by kind and why
+                       (rd_native.h rd__native_left) */
+                    const int why = !natCmd                ? RD_NATIVE_LEFT_PROGRAM
+                                    : !rd_native_draw_on() ? RD_NATIVE_LEFT_COUNTED
+                                    : e->vel               ? RD_NATIVE_LEFT_VELOCITY
+                                    : natHeld >= 0         ? RD_NATIVE_LEFT_HELD
+                                    : natWhy >= 0          ? RD_NATIVE_LEFT_NO + natWhy
+                                                           : RD_NATIVE_LEFT_PROGRAM;
+                    rd__native_left(natCmd                   ? (int)rd__vun_kind(e->src.p.prog)
+                                    : c->type == RDC_GRID    ? RD_NATIVE_KIND_GRID
+                                    : c->type == RDC_SKINNED ? RD_NATIVE_KIND_SKIN
+                                    : c->type == RDC_MESH
+                                        ? (e->src.p.prog == RD_PROG_PRELIT ? RD_NATIVE_KIND_PRELIT
+                                                                           : RD_NATIVE_KIND_LIT)
+                                        : RD_NATIVE_LEFT_PARTICLES,
+                                    why, e->count);
+                }
             }
             if (!e->frame.group.id) {
                 e->count = 0; /* no FrameCB for its target: the old way */
@@ -3673,6 +4456,20 @@ static void vuPrepassRun(const RdFrame *f, int keep)
         tEnd = e->particle ? tEnd : tAt;
     }
     s_preT.pipes1 = rd__now_ms();
+    {
+        /* the pre-pass's work this replay (rd_native.h's line, both runs) */
+        uint64_t vs = 0, ts = 0, verts = 0;
+        uint32_t ents = 0;
+        for (uint32_t i = 0; i < taken; i++) {
+            if (s_pre[i].rec) {
+                ents++;
+                verts += s_pre[i].particle ? 0u : s_pre[i].count;
+                vs += vuPreVSlots(&s_pre[i]);
+                ts += vuPreTSlots(&s_pre[i]);
+            }
+        }
+        rd__native_prepass(ents, verts, (vs + ts) * ICO_VU_REC_PLANES * 16u);
+    }
     const uint32_t usedV = vuRows(vEnd), usedT = vuRows((uint64_t)tEnd - t0);
     /* the draws' DrawCB (b1 of group 1; no record stage reads it) */
     const uint64_t ua = rhi_limits()->uniformAlign;
@@ -3941,9 +4738,17 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                                  e->slotA, rv.rec[3] & ICO_VU_CLIP_MASK, e->zeroWord);
             }
         }
+        if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
+            vuPlainAb(); /* the tests' plain path A/B (rd_plain_ab.h) */
+        }
         /* 6. pass K: the index compaction (rd_vu_compact.h), its own
          * bracket after pass T's (the stage reads slots A and C) */
         vuCompactPass();
+        if (!muted && s_preSabotage != RD_VU_SABOTAGE_STALE) {
+            /* the plain draw's evaluation (rd_plain_draw.h): after the
+               compaction's plan, which decides the draws it takes */
+            vuPlainStart();
+        }
         vuAuditEntries(); /* the tests' bounds audit (rd_vu_audit.h) */
     }
     g_rd.passSamples = samples;
@@ -3973,8 +4778,11 @@ void rd__vu_prepass_shutdown(void)
     rd__vu_compact_shutdown(); /* its pipeline before the store layout (rd_vu_compact.h) */
     rd__vu_record_shutdown();  /* the store builds and their layout */
     rd__vu_zero_shutdown();    /* the zero-area cull's read back buffers (rd_vu_zero.h) */
-    rd__nd_shutdown();         /* the discard-free twins' modules (rd_nodiscard.h) */
-    rd__fps_shutdown();        /* the fast pixel build's modules (rd_fastps.h) */
+    rd__plain_ab_shutdown();   /* the tests' plain path A/B's (rd_plain_ab.h) */
+    rd__plain_draw_shutdown(); /* the tests' plain draw's (rd_plain_draw.h) */
+    memset(&s_plainRun, 0, sizeof(s_plainRun)); /* the plain draws' run */
+    rd__nd_shutdown();  /* the discard-free twins' modules (rd_nodiscard.h) */
+    rd__fps_shutdown(); /* the fast pixel build's modules (rd_fastps.h) */
     for (int v = 0; v < RD_VS_COUNT; v++) {
         if (g_rd.vsBatch[v].id) {
             rhi_destroy_shader(g_rd.vsBatch[v]);
@@ -4235,6 +5043,19 @@ static void vuMergeInit(void)
             vuMergeFree();
         }
     }
+    for (uint8_t v = RD_VS_VU_NATIVE; g_rd.vuMerge && rd_native_draw_on() && v < RD_VS_COUNT; v++) {
+        /* the native draw's merge builds (rd_native.h): its draws joined in
+           the run as the programs' are; without one each is drawn alone */
+        if (!rd__vs_is_native(v)) {
+            continue;
+        }
+        char name[64];
+        rd__vu_merge_name(v, false, name, sizeof(name));
+        g_rd.vsMerge[v] = rd__make_shader(name);
+        rd__log("native draw: %s %s", name,
+                g_rd.vsMerge[v].id ? "made: its draws joined in the merge's run"
+                                   : "could not be made: each native draw alone");
+    }
     /* the fused scissor pair (vuFuseVerdict): with the merge alone */
     const char *fenv = getenv("ICO_RD_VU_FUSE");
     const bool fuseOff = fenv && strcmp(fenv, "0") == 0;
@@ -4372,6 +5193,7 @@ void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     vuVelMaybe(r); /* the walk past list 0: the velocity pass first */
     doVuDraw(r, f, c);
     s_velArm = NULL;
+    g_rdVun.on = false;
     r->picture = 0;
 }
 
@@ -4386,9 +5208,147 @@ static const RdVuCmpCall *cmpCall(const VuPre *e, uint8_t pass, uint32_t first, 
     return rd__vu_compact_find(e->cmpFirst, e->cmpN, pass, first, count);
 }
 
+/* the native draw's verdict on a prelit mesh command c of source src
+   (rd_native.h rd__native_command over the command's batch range and its
+   sheet's end, as doVuDraw draws it): -1 taken, else why not; *form and
+   *saved its list's choice (either may be NULL) */
+/* the verdict under state st (review M6); code 36's forms: rd_native.h
+   RD_NATIVE_FORM_UNCUT, rd__native_cut_verdict, RD_NATIVE_FORM_CUT */
+static int vuNativeVerdictSt(const RdCmd *c, const VuSource *src, const RdStateBlock *st,
+                             const RdFrame *f, int *form, uint32_t *saved)
+{
+    const int why = vuNativeVerdict(c, src, form, saved);
+    const RdVuPayload *p = &src->p;
+    if (why >= 0 || p->clip != RD_VU_CLIP_SCISSOR ||
+        (p->prog != RD_PROG_PRELIT && p->prog != RD_PROG_LIT)) {
+        return why;
+    }
+    RdVisBox box;
+    if (src->m != NULL && rd__vis_mesh_box(c->u[0], src->m, &box) &&
+        rd__native_scissor_proof((const float (*)[4]) & src->vcb.mem[20], &box)) {
+        if (form) {
+            *form |= (int)RD_NATIVE_FORM_UNCUT;
+        }
+        return -1;
+    }
+    RdAlphaRange as = {0, 255}, av = {0, 255};
+    RdAlphaSrc asrc = {.kind = RD_ALPHA_SRC_VU,
+                       .prog = p->prog,
+                       .cmdType = c->type,
+                       .f = f,
+                       .c = c,
+                       .mesh = src->m,
+                       .vcb = &src->vcb};
+    if (!st->ds.abe) {
+        rd__alpha_range_of_draw(st, &asrc, &as);
+        /* the vertices' alone: the same state untextured */
+        RdStateBlock sv = *st;
+        sv.ds.texEnabled = 0;
+        rd__alpha_range_of_draw(&sv, &asrc, &av);
+    }
+    const int cut = rd__native_cut_verdict(
+        st->ds.abe != 0, st->ds.blend, as.lo, as.hi, av.lo, av.hi, st->ds.test.ate != 0,
+        st->ds.test.atst, st->ds.test.aref, st->ds.test.afail, st->ds.zwrite == RD_ZWRITE_ON);
+    const bool keys = st->ds.test.date == RD_DATE_OFF && st->ds.test.zte != 0 &&
+                      st->ds.test.ztst != RD_ZTST_ALWAYS;
+    if (cut < 0) {
+        return keys ? why : RD_NATIVE_NO_CUT; /* once: the marks form's keys (L3) */
+    }
+    if (keys && g_rd.dstMode != RD_BLEND_EXACT_STORAGE) {
+        if (form) {
+            *form = RD_NATIVE_FORM_CUT;
+        }
+        if (saved) {
+            *saved = 0;
+        }
+        return -1;
+    }
+    return cut;
+}
+
+static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint32_t *saved)
+{
+    const RdMeshRec *m = src->m;
+    const RdVuPayload *p = &src->p;
+    if (rd__native_cmd_held(c->u[1])) {
+        return RD_NATIVE_NO_HELD; /* the live check's hold (rd_native.h) */
+    }
+    if (c->type == RDC_GRID) {
+        if (form) {
+            *form = RD_NATIVE_FORM_OWN;
+        }
+        if (saved) {
+            *saved = 0;
+        }
+        return rd__native_grid_command(src->vcb.draw[2], (const float (*)[4])src->vcb.mem,
+                                       src->grid, src->gridQw, p->batchCount, p->vertsPerBatch,
+                                       p->qwPerVertex);
+    }
+    if (m == NULL || m->batches == NULL || p->firstBatch >= m->batchCount) {
+        return RD_NATIVE_NO_MARKS;
+    }
+    if (c->type == RDC_SKINNED) {
+        /* cluster: always the region test (memory 0 and 1), the bones'
+           proof; the mesh's own list, no marks it reads */
+        if (form) {
+            *form = RD_NATIVE_FORM_OWN;
+        }
+        if (saved) {
+            *saved = 0;
+        }
+        const RdVisSkin *sk = rd__vis_mesh_skin(c->u[0], m);
+        return rd__native_skin_proof((const float (*)[4])src->vcb.mem, src->bones, src->boneQw, sk)
+                   ? -1
+                   : RD_NATIVE_NO_REGION;
+    }
+    uint32_t last = p->firstBatch + p->batchCount;
+    if (last > m->batchCount || p->batchCount == 0) {
+        last = m->batchCount;
+    }
+    const RdVuBatchRec *b0 = &m->batches[p->firstBatch], *b1 = &m->batches[last - 1];
+    const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, rd__vu_extended());
+    int fm = RD_NATIVE_FORM_OWN;
+    uint32_t sv = 0;
+    /* the program's clip mode (vu_lit.hlsl vu_lit_mode: normal_l's codes
+       32, 34 and 38 the region test, 36 the scissor) */
+    const uint32_t clip = p->prog == RD_PROG_PRELIT ? p->clip
+                          : p->prog == RD_PROG_LIT && p->clip == RD_VU_CLIP_SCISSOR
+                              ? RD_VU_CLIP_SCISSOR
+                              : RD_VU_CLIP_REGION;
+    const int why =
+        rd__native_command(c->u[0], m, (const float (*)[4])src->vcb.mem, src->vcb.draw[2], clip,
+                           c->b[5], p->firstBatch, last, b0->firstIndex, end, &fm, &sv);
+    if (form) {
+        *form = fm;
+    }
+    if (saved) {
+        *saved = sv;
+    }
+    return why;
+}
+
+/* a split plan's code 36 command (rd_native.h RD_NATIVE_SPLIT_*): a batch
+   at a time under the tests' word, else joined, exact by proof where it has
+   one batch or pass B draws nothing (the draw's As range, s_vuAlpha) */
+static void vuSplitNote(const Replay *r, uint32_t batches)
+{
+    const RdTestState *t = &r->st.ds.test;
+    rd__native_split(rd__vun_split_exact() ? RD_NATIVE_SPLIT_BATCH
+                     : batches <= 1u ||
+                             rd__native_split_b_empty(t->atst, t->aref, s_vuAlpha.lo, s_vuAlpha.hi)
+                         ? RD_NATIVE_SPLIT_PROOF
+                         : RD_NATIVE_SPLIT_JOINED);
+}
+
 static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     rd__span_idx(NULL);
+    g_rdVun.on = false; /* armed below for a prelit mesh command's draws */
+    g_rdVun.cut = false;
+    g_rdVun.uncut = false;
+    g_rdVun.fusedOk = false;
+    g_rdVun.only = false;
+    g_rdVun.c36 = RD_NATIVE_C36_NONE;
     if (r->st.ds.test.date != RD_DATE_OFF) {
         /* DATE: its snapshot or its stencil bit is recorded as the draw is
            bound (rd__replay_prepare_draw, rd__replay_bind_draw_keep), after
@@ -4402,6 +5362,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!pre && !vuSource(f, c, &local)) {
         return;
     }
+    /* the native draw's late refusals (rd_native.h): this command left the
+       pre-pass for it */
+    g_rdVun.left = pre != NULL && pre->nativeLeft != 0u;
+    g_rdVun.rec = src->m;
+    g_rdVun.cmdOff = c->u[1];
     /* a draw under the ticks' cameras (vuSource), once a draw */
     g_rdPerf.vuTickDraws += (src->vcb.draw[2] & ICO_VU_TICKS) != 0u;
     if (src->noFacing) {
@@ -4415,6 +5380,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
            holds, the skinned draws that keep the PS2's drops (vuDropMode) */
         rd__plain_camera_note(src->camera != 0u, c->type == RDC_SKINNED, &g_rdPerf.vuPlainCamera,
                               &g_rdPerf.vuPlainKept);
+    }
+    if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF && c->type != RDC_PARTICLES) {
+        /* the geometry kinds the frame has (rd_native.h), taken or not */
+        rd__native_seen(c->type == RDC_SKINNED          ? RD_NATIVE_KIND_SKIN
+                        : c->type == RDC_GRID           ? RD_NATIVE_KIND_GRID
+                        : src->p.prog == RD_PROG_PRELIT ? RD_NATIVE_KIND_PRELIT
+                                                        : RD_NATIVE_KIND_LIT);
     }
     DrawSetup ds;
     if (!rd__replay_prepare_draw(r, &ds, NULL)) {
@@ -4481,6 +5453,9 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     /* the zero-area cull's word for vuDraw (rd_vu_zero.h) */
     s_zeroArmed = pre && pre->rec && !pre->particle;
+    /* the plain draw's command (rd_plain_draw.h) */
+    s_plainArm =
+        rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF && pre && vuPlainAbEntry(pre) ? pre : NULL;
     s_zeroWord = s_zeroArmed ? pre->zeroWord : 0u;
     s_zeroWhy = s_zeroArmed ? pre->zeroWhy : RD_VU_ZERO_ENTRY;
     if (!s_velArm && s_vel.on && !s_vel.done && rd__passring_list_now() == 0 &&
@@ -4523,6 +5498,20 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
          * from the shape too (vuRunWrite) */
         const VuIdx gix = {
             g_rd.ring[rd__ring_slot()], iOff, NULL, p.batchCount, vpb, NULL, NULL, 0};
+        if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF && rd__vun_cmd(c->type, p.prog)) {
+            /* the native draw (rd_native.h): the same list and stream */
+            const double t0 = rd__now_ms();
+            g_rdVun.why = vuNativeVerdict(c, src, NULL, NULL);
+            g_rdVun.ix = gix;
+            g_rdVun.saved = 0;
+            g_rdVun.joined = false;
+            g_rdVun.lit = true;
+            g_rdVun.kind = RD_NATIVE_KIND_GRID;
+            g_rdVun.vs = RD_VS_VU_NATIVE_GRID;
+            g_rdVun.mesh = "grid";
+            g_rdVun.on = true;
+            rd__native_cpu(rd__now_ms() - t0);
+        }
         for (uint32_t b = 0, k = 0; b < p.batchCount; b++) {
             for (uint32_t v = 2; v < vpb; v++) {
                 for (uint32_t cc = 0; cc < 3; cc++) {
@@ -4561,13 +5550,116 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     /* a sheet of the content table out of the box: its own triangles
      * only, never the appended tiles (rd__vu_sheet_end) */
     const bool extended = rd__vu_extended();
-    if (p.clip != RD_VU_CLIP_SCISSOR) {
+    /* the native draw's verdict on the command (rd_native.h), once for its
+       draws */
+    const bool nativeAsks =
+        rd_native_draw_mode() != RD_NATIVE_DRAW_OFF && rd__vun_cmd(c->type, p.prog);
+    /* code 36 under the native draw: the command once, as the other codes
+       (the reference's cut and kick draws of every batch joined, the GPU
+       clipping what the VU cut), where it takes the command and nothing
+       holds every draw back */
+    /* the command's verdict once (review L7): the pre-pass's where it made
+       it, else computed here */
+    int cmdForm = RD_NATIVE_FORM_OWN;
+    uint32_t cmdSaved = 0;
+    int cmdWhy = -1;
+    if (nativeAsks) {
+        if (pre != NULL && pre->nativeHave) {
+            cmdWhy = pre->nativeWhy;
+            cmdForm = pre->nativeForm;
+            cmdSaved = pre->nativeSaved;
+            rd__native_verdict_note(false);
+        } else {
+            cmdWhy = vuNativeVerdictSt(c, src, &r->st, f, &cmdForm, &cmdSaved);
+            rd__native_verdict_note(true);
+        }
+    }
+    /* code 36's form this picture (rd_native.h RD_NATIVE_FORM_*): no key added */
+    const int cmdBase = cmdForm & (int)RD_NATIVE_FORM_MASK;
+    const bool cmdUncut = (cmdForm & (int)RD_NATIVE_FORM_UNCUT) != 0;
+    const bool exactCut =
+        nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && cmdBase == RD_NATIVE_FORM_CUT;
+    /* a split plan over several batches (rd_native.h, second review M2):
+       a code 36 command drawn a batch at a time */
+    const bool onAll = nativeAsks && p.clip == RD_VU_CLIP_SCISSOR &&
+                       rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
+                       cmdWhy < 0 && !exactCut;
+    const double tSplit = rd__now_ms();
+    const bool split = onAll && vuSplitPlan(r, &r->st, &ds, p.prog, vs, &vcb);
+    if (onAll) {
+        rd__native_cpu(rd__now_ms() - tSplit); /* (review L5: the decisions timed) */
+    }
+    if (split) {
+        vuSplitNote(r, last - p.firstBatch);
+    }
+    /* a batch at a time only under the tests' ICO_RD_NATIVE_SPLIT_EXACT=1 */
+    const bool splitOnce = split && rd__vun_split_exact();
+    const bool scissorOnce = onAll && !splitOnce;
+    if (nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && (exactCut || cmdUncut) &&
+        vuNativeHeld() < 0) {
+        rd__native_cut_command(cmdUncut); /* the line's commands of each form */
+    }
+    /* code 36 drawn once within the gate (not proved uncut): the marks form
+       with both the cut and kick flags, every triangle by its own verdict,
+       a kicked one at its GS position (second review L3), drawn only where
+       the native path takes it */
+    IcoVuCB both = vcb;
+    both.draw[2] |= ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
+    const bool onceMarks = (scissorOnce || splitOnce) && !cmdUncut && s_velArm == NULL;
+    bool refOnly = false; /* the once draw refused: the reference's draws */
+    if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];
         const uint32_t end = rd__vu_sheet_end(m, b1->firstIndex + b1->indexCount, extended);
+        if (nativeAsks) {
+            const double t0 = rd__now_ms();
+            const int form = cmdBase;
+            const uint32_t nSaved = cmdSaved;
+            g_rdVun.why = cmdWhy;
+            g_rdVun.uncut = cmdUncut && p.clip == RD_VU_CLIP_SCISSOR;
+            g_rdVun.c36 = p.clip != RD_VU_CLIP_SCISSOR ? RD_NATIVE_C36_NONE
+                          : cmdUncut                   ? RD_NATIVE_C36_PROVED
+                                                       : RD_NATIVE_C36_ONCE;
+            if (p.clip == RD_VU_CLIP_SCISSOR) {
+                rd__native_c36_command(g_rdVun.c36);
+                rd__native_c36_batches(g_rdVun.c36, last - p.firstBatch);
+            }
+            /* its list: the shared one where it has one; the marks form's
+               vertex shader on the mesh's own list */
+            const bool sh = form == RD_NATIVE_FORM_SHARED && g_rdVun.why < 0 && !onceMarks;
+            g_rdVun.vs = rd__vun_vs(p.prog, form == RD_NATIVE_FORM_MARKS || onceMarks);
+            g_rdVun.lit = p.prog != RD_PROG_PRELIT;
+            g_rdVun.kind = rd__vun_kind(p.prog);
+            g_rdVun.ix = (VuIdx){indexBuf,
+                                 indexOff + (sh ? (uint64_t)m->indexCount * 4u : 0u),
+                                 sh ? m->indexShared : m->index,
+                                 0,
+                                 0,
+                                 NULL,
+                                 NULL,
+                                 0};
+            g_rdVun.saved = sh ? nSaved : 0u;
+            g_rdVun.joined = scissorOnce;
+            g_rdVun.mesh = m->name;
+            g_rdVun.only = onceMarks;
+            g_rdVun.taken = false;
+            g_rdVun.on = true;
+            rd__native_cpu(rd__now_ms() - t0);
+        }
         if (c->type == RDC_SKINNED) {
             rd__vu_skin_pick(f, c, m); /* the skin check's round robin (rd_vu_skin_check.h) */
         }
-        if (end > b0->firstIndex) {
+        if (onceMarks) {
+            if (end > b0->firstIndex) {
+                vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
+                       streamSize, &both, bonesOff, &mix, b0->firstIndex, end - b0->firstIndex,
+                       NULL);
+            }
+            g_rdVun.only = false;
+            if (g_rdVun.taken || end <= b0->firstIndex) {
+                return;
+            }
+            refOnly = true; /* refused (counted): the reference's cut and kick draws below */
+        } else if (end > b0->firstIndex) {
             /* a clip-mode-none mesh draw through the record: its shared
                vertices' list, right after the list (rd_vu_share.h) */
             uint32_t saved = 0;
@@ -4584,8 +5676,24 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                    streamSize, &vcb, bonesOff, why == RD_VU_SHARE_YES ? &six : &mix, b0->firstIndex,
                    end - b0->firstIndex,
                    cmpCall(pre, RD_VU_CMP_WHOLE, b0->firstIndex, end - b0->firstIndex));
+            return;
+        } else {
+            return;
         }
-        return;
+    }
+    /* code 36 on the reference's draws: the exact cut form's two draws a
+       batch (rd_native.h), else the reference's, counted (=count) or each
+       kick draw refused by why */
+    int nativeWhy = -1;
+    if (nativeAsks) {
+        const double t0 = rd__now_ms();
+        g_rdVun.mesh = m->name;
+        g_rdVun.joined = true;
+        g_rdVun.saved = 0;
+        g_rdVun.lit = p.prog != RD_PROG_PRELIT;
+        g_rdVun.kind = rd__vun_kind(p.prog);
+        nativeWhy = cmdWhy;
+        rd__native_cpu(rd__now_ms() - t0);
     }
     IcoVuCB cut = vcb, kick = vcb;
     cut.draw[2] |= ICO_VU_CUT_ONLY;
@@ -4594,12 +5702,83 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     fan.ds.abe = 1; /* the fans' PRIM is the common block's 0x5D: ABE on */
     /* the fused pair: the kicks under the cut's state, their pixels
      * unblended (vuFuseVerdict) */
-    const int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, &vcb);
+    int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, &vcb);
+    if (exactCut && fuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
+        /* the mark is the plane distance's sign: no chain plane */
+        fuse = RD_VU_FUSE_PLANES;
+    }
     rd__op_cut_fused(fuse == VU_FUSE_YES); /* its cut draws' class (rd_onepass.h) */
     if (fuse == VU_FUSE_YES) {
         kick.draw[2] |= ICO_VU_FUSED;
     }
     const RdStateBlock *kickSt = fuse == VU_FUSE_YES ? &fan : &r->st;
+    /* the one fused draw (rd_native.h RD_NATIVE_C36_FUSED; its residual
+       there); not with a velocity draw (vuVelNote would note it twice) */
+    const bool held = vuNativeHeld() >= 0;
+    /* its own verdict, pass by pass (vuNativeFuseVerdict); with a chain
+       plane the mark cannot ride the plane distance (planes); extra: more
+       cut passes than kick passes (no dual-source blending) */
+    bool extra = false, splitCut = false, orderCut = false;
+    const double tFuse = rd__now_ms();
+    int nfuse =
+        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra, &splitCut, &orderCut)
+                 : fuse;
+    if (exactCut) {
+        rd__native_cpu(rd__now_ms() - tFuse);
+    }
+    if (splitCut && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0) {
+        vuSplitNote(r, last - p.firstBatch);
+    }
+    if (orderCut && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0) {
+        /* one plan whose order can show, joined (rd_native.h
+           RD_NATIVE_ORDER_*): exact where no batch has a cut triangle */
+        bool all = true;
+        for (uint32_t b = p.firstBatch; all && b < last; b++) {
+            all = rd__vun_batch_uncut(c->u[0], m, b, &vcb);
+        }
+        rd__native_order(all ? RD_NATIVE_SPLIT_PROOF : RD_NATIVE_SPLIT_JOINED);
+    }
+    if (exactCut && nfuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
+        nfuse = RD_VU_FUSE_PLANES;
+    }
+    const bool oneFused =
+        exactCut && (nfuse == VU_FUSE_YES || nfuse == VU_FUSE_SAME) && s_velArm == NULL;
+    if (exactCut && !held) {
+        /* the line's verdicts on the exact cut form's commands */
+        rd__native_fuse_why(nfuse == VU_FUSE_SPLIT    ? RD_NATIVE_FUSE_SPLIT
+                            : nfuse == VU_FUSE_FORCED ? RD_NATIVE_FUSE_FORCED
+                            : nfuse >= 0              ? RD_NATIVE_FUSE_REASON + nfuse
+                            : !oneFused               ? RD_NATIVE_FUSE_VELOCITY
+                            : nfuse == VU_FUSE_YES    ? RD_NATIVE_FUSE_MARKED
+                                                      : RD_NATIVE_FUSE_SAME);
+    }
+    if (nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy >= 0 && !held) {
+        rd__native_c36_command(RD_NATIVE_C36_KEPT);
+    }
+    const bool on = rd_native_draw_mode() == RD_NATIVE_DRAW_ON && !held;
+    /* under =count the one fused draw's command counted by its kick draws */
+    const bool fusedCount = oneFused && rd_native_draw_mode() == RD_NATIVE_DRAW_COUNT && !held;
+    if (fusedCount || (oneFused && on)) {
+        rd__native_c36_command(RD_NATIVE_C36_FUSED);
+    } else if (exactCut && !held) {
+        rd__native_c36_command(RD_NATIVE_C36_TWICE);
+    } else if (nativeAsks && p.clip == RD_VU_CLIP_SCISSOR && cmdWhy < 0 && !held && !refOnly) {
+        /* (=count, or split: a command the native run draws once a batch) */
+        rd__native_c36_command(cmdUncut ? RD_NATIVE_C36_PROVED : RD_NATIVE_C36_ONCE);
+    }
+    /* each batch's form (rd_native.h): in the one fused draw's runs (where
+       the cut has more passes than the kick, its batches proved uncut drawn
+       apart under the kick's own passes: second review M6), proved uncut
+       (vuBatchUncut: a run of them one native draw; one batch a run where
+       the plan is split, M2), a command of a split plan drawn once a batch
+       (splitOnce), or the cut and kick draws (the reference's, or the exact
+       cut form's natively) */
+    const bool runs = exactCut && !fusedCount && on;
+    const bool counting = exactCut && !fusedCount && !held;
+    bool fusedRefused = false; /* a fused run not taken: its batches two draws */
+    const bool oneBatch = splitOnce || nfuse == VU_FUSE_SPLIT; /* runs of one batch (M2) */
+    uint32_t extraUncut = 0, extraTris = 0, uncutAt = ~0u;
+    bool uncutNext = false;
     for (uint32_t b = p.firstBatch; b < last; b++) {
         const RdVuBatchRec *br = &m->batches[b];
         const uint32_t end = rd__vu_sheet_end(m, br->firstIndex + br->indexCount, extended);
@@ -4609,6 +5788,95 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         if (g_rdWin.first && g_rdWin.drawLast) {
             g_rdVuCur.batch = b;
         }
+        /* the per-batch proof, once a batch (second review L5) */
+        const bool uncutB = uncutAt == b
+                                ? uncutNext
+                                : exactCut && !fusedCount && (!oneFused || extra || fusedRefused) &&
+                                      rd__vun_batch_uncut(c->u[0], m, b, &vcb);
+        bool refB = refOnly;
+        if (splitOnce && !refOnly) {
+            /* a batch at a time: proved uncut at its GS positions, or the
+               marks form with both flags (L3) */
+            rd__native_c36_batches(cmdUncut ? RD_NATIVE_C36_PROVED : RD_NATIVE_C36_ONCE, 1u);
+            if (cmdUncut) {
+                rd__vun_uncut_arm(m, b, b + 1u, br->firstIndex, end, indexOff, &mix, p.prog);
+            } else if (onceMarks) {
+                rd__vun_once_arm(&mix, p.prog);
+            } else {
+                rd__vun_batch(m, b, br->firstIndex, end, indexOff, &mix); /* (velocity) */
+            }
+            vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
+                   streamSize, onceMarks ? &both : &vcb, bonesOff, &mix, br->firstIndex,
+                   end - br->firstIndex, NULL);
+            refB = g_rdVun.only && !g_rdVun.taken; /* refused (counted): the reference's */
+            g_rdVun.only = false;
+            if (!refB) {
+                continue;
+            }
+        }
+        const bool inFused = !refB && oneFused && on && !fusedRefused && !(extra && uncutB);
+        if ((!refB && uncutB && runs) || inFused) {
+            /* a run: the following batches of the same form, their lists
+               one after the other */
+            uint32_t e = b + 1u, runEnd = end;
+            while (e < last && (inFused || !oneBatch)) {
+                const RdVuBatchRec *bn = &m->batches[e];
+                const uint32_t en = rd__vu_sheet_end(m, bn->firstIndex + bn->indexCount, extended);
+                if (en <= bn->firstIndex || bn->firstIndex != runEnd) {
+                    break;
+                }
+                if (!inFused || extra) {
+                    uncutAt = e;
+                    uncutNext = rd__vun_batch_uncut(c->u[0], m, e, &vcb);
+                    if (uncutNext != uncutB) {
+                        break;
+                    }
+                }
+                runEnd = en;
+                e++;
+            }
+            if (inFused) {
+                /* marked: ICO_VU_FUSED; one plan: the cut and kick flags both */
+                IcoVuCB one = vcb;
+                one.draw[2] |= nfuse == VU_FUSE_YES
+                                   ? (uint32_t)ICO_VU_FUSED
+                                   : (uint32_t)(ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY);
+                rd__vun_fused_arm(&mix, p.prog, true);
+                vuDraw(r, nfuse == VU_FUSE_YES ? &fan : &r->st, &ds, g2, p.prog, vs, progVs,
+                       streamBuf, streamBufSize, streamOff, streamSize, &one, bonesOff, &mix,
+                       br->firstIndex, runEnd - br->firstIndex, NULL);
+                g_rdVun.only = false;
+                if (!g_rdVun.taken) {
+                    /* refused (pipe, max, late): this run and the rest two
+                       draws a batch */
+                    fusedRefused = true;
+                    uncutAt = ~0u;
+                    b--;
+                    continue;
+                }
+                rd__native_c36_batches(RD_NATIVE_C36_FUSED, e - b);
+                extraTris += extra ? (runEnd - br->firstIndex) / 3u : 0u;
+            } else {
+                rd__native_c36_batches(RD_NATIVE_C36_PROVED, e - b);
+                extraUncut += oneFused ? e - b : 0u;
+                rd__vun_uncut_arm(m, b, e, br->firstIndex, runEnd, indexOff, &mix, p.prog);
+                vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
+                       streamSize, &vcb, bonesOff, &mix, br->firstIndex, runEnd - br->firstIndex,
+                       NULL);
+            }
+            b = e - 1u;
+            continue;
+        }
+        if (refB) {
+            /* (counted at the refused draw) */
+        } else if (fusedCount) {
+            rd__native_c36_batches(RD_NATIVE_C36_FUSED, 1u);
+        } else if (counting) {
+            rd__native_c36_batches(uncutB ? RD_NATIVE_C36_PROVED : RD_NATIVE_C36_TWICE, 1u);
+        } else if (nativeAsks && cmdWhy < 0 && !held) {
+            /* (=count: a once command's) */
+            rd__native_c36_batches(cmdUncut ? RD_NATIVE_C36_PROVED : RD_NATIVE_C36_ONCE, 1u);
+        }
         if (fuse == VU_FUSE_YES) {
             g_rdPerf.vuFusePairs++;
         } else if (fuse == VU_FUSE_SAME) {
@@ -4616,11 +5884,35 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         } else {
             g_rdPerf.vuFuseKept[fuse]++;
         }
+        /* (a refused fused run's batches: the exact cut form's two draws) */
+        const bool twice = !refB && exactCut && !fusedCount && (!oneFused || fusedRefused);
+        if (twice && !uncutB) {
+            rd__vun_cut_arm(&mix, p.prog);
+        } else {
+            g_rdVun.on = false; /* (=count: the cut draw is not one the native path draws) */
+        }
         vuDraw(r, &fan, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
                streamSize, &cut, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
                cmpCall(pre, RD_VU_CMP_CUT, br->firstIndex, end - br->firstIndex));
+        if (refB) {
+            g_rdVun.on = false;
+        } else if (fusedCount) {
+            rd__vun_fused_arm(&mix, p.prog, false); /* counted, the reference drawing */
+        } else if (twice && uncutB) {
+            rd__vun_uncut_arm(m, b, b + 1u, br->firstIndex, end, indexOff, &mix, p.prog);
+        } else if (twice) {
+            rd__vun_cut_arm(&mix, p.prog);
+        } else if (nativeAsks) {
+            rd__vun_batch(m, b, br->firstIndex, end, indexOff, &mix);
+            if (nativeWhy >= 0) {
+                g_rdVun.why = nativeWhy;
+            }
+        }
         vuDraw(r, kickSt, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
                streamSize, &kick, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
                cmpCall(pre, RD_VU_CMP_KICK, br->firstIndex, end - br->firstIndex));
+    }
+    if (oneFused && on && extra && !fusedRefused) {
+        rd__native_extra(extraUncut, extraTris); /* the line's (second review M6) */
     }
 }
