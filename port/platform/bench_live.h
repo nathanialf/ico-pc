@@ -21,9 +21,28 @@
  * the copy's hitch: in a stage's first ICO_LIVE_EARLY_MS, one picture every
  * ICO_LIVE_EARLY_EVERY_MS (not before ICO_LIVE_FIRST_MS: the stage's first
  * pictures make their pipelines), after it one every ICO_LIVE_EVERY_MS; at
- * most ICO_LIVE_PER_STAGE a stage visit and ICO_LIVE_HELD held until the
- * next run, ICO_LIVE_HELD_BYTES in all (frames and pictures).  Worst case
- * between two runs: ICO_LIVE_HELD hitches of about 45 ms.
+ * most ICO_LIVE_PER_STAGE taken a stage visit (kept or not: the hitch is
+ * paid at the take) and ICO_LIVE_PER_SCENE a cutscene.  Worst case between
+ * two runs: those bounds' hitches of about 45 ms a stage visit and
+ * cutscene; a full set does not stop the takes (below).
+ *
+ * The kept set (ico_live_place).  ICO_LIVE_HELD pictures held until the
+ * next run, their bytes (a picture's w x h x 4 and its frame's dump,
+ * window_live.c keep) at most ICO_LIVE_HELD_BYTES and at most
+ * ICO_LIVE_MEM_SHARE of the phone's free memory read at the keep.  The set
+ * covers the run: a picture of a stage with none held always takes a place
+ * (one of the stage holding the most gives way; when each stage holds one,
+ * the stage kept longest ago gives way, so the newest stages are never
+ * starved by earlier ones); a picture of a stage that holds some takes one
+ * from a stage holding two more than it, or else the place of its own
+ * stage's lowest-ranked picture when it ranks above it (ico_live_rank: a
+ * mesh range written again over a running reader, a mesh range written
+ * again at all, a cutscene).  The run checks the pictures in
+ * ico_live_order's order (each stage's best first, the newest stage
+ * first), so the check's time bound (ICO_LIVE_CAP_MS, fixed) cuts the
+ * stages' second pictures before any stage's first.  The stages seen in
+ * play since the last run are followed (IcoLiveCover) and the run's end
+ * line names those with no picture checked and why.
  */
 #ifndef ICO_PLATFORM_BENCH_LIVE_H
 #define ICO_PLATFORM_BENCH_LIVE_H
@@ -33,9 +52,16 @@
 
 #include "bench_pic.h"
 
-#define ICO_LIVE_HELD 6
+/* the pictures held: a picture costs its w x h x 4 bytes (10.2 MB at the
+   Pixel's 2364x1080) and its frame's dump (15 KB to 15.3 MB in the PowerVR
+   phone's kept lines), so 16 are at most about 410 MB there, under the
+   bytes' bound; the stages seen followed between two runs */
+#define ICO_LIVE_HELD 16
 #define ICO_LIVE_PER_STAGE 2
-#define ICO_LIVE_HELD_BYTES (128u << 20)
+#define ICO_LIVE_HELD_BYTES (512u << 20)
+#define ICO_LIVE_MEM_SHARE 0.25
+#define ICO_LIVE_HELD_BYTES_UNREAD (128u << 20) /* the free memory not read */
+#define ICO_LIVE_STAGES 32
 /* in a cutscene (the game's cutscene layout: the owner watches those for
    the native draw's faults): one every ICO_LIVE_SCENE_EVERY_MS from
    ICO_LIVE_FIRST_MS into it, at most ICO_LIVE_PER_SCENE a cutscene, the
@@ -56,8 +82,10 @@
 #define ICO_LIVE_WHY_ROUNDS 3
 #define ICO_LIVE_SAVES 2
 #define ICO_LIVE_CAP_MS 40000.0
-/* the picture check's save key of the live picture i (bench_pic.h: one save
-   a key a run; the bench's own keys are its switches, under 32) */
+/* the picture check's save key of the live check's save s (s under
+   ICO_LIVE_SAVES; bench_pic.h: one save a key a run; the bench's own keys
+   are its switches, under 32; not the picture's index: 16 pictures would
+   reach the native draw's keys below) */
 #define ICO_LIVE_SAVE_KEY 40
 /* the native draw against the reference (rd_bench_live.h): the pictures
    outside the gate saved a run at most, their save key (48 + i: bits the
@@ -69,11 +97,76 @@
 
 /* 1 when a picture is to be armed now: sinceStageMs the stage's time in
    play, sinceArmMs the time since the last arm (< 0: none this stage),
-   held the pictures held, stageHeld those taken this stage visit */
-int ico_live_due(double sinceStageMs, double sinceArmMs, int held, int stageHeld);
-/* the same in a cutscene: sinceSceneMs its time, sceneHeld the pictures
+   stageTaken the pictures taken this stage visit (kept or not) */
+int ico_live_due(double sinceStageMs, double sinceArmMs, int stageTaken);
+/* the same in a cutscene: sinceSceneMs its time, sceneTaken the pictures
    taken in it */
-int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int held, int sceneHeld);
+int ico_live_due_scene(double sinceSceneMs, double sinceArmMs, int sceneTaken);
+
+/* a picture's place in the kept set */
+typedef struct IcoLiveSlot {
+    int used;
+    int stage;
+    int scene;          /* taken in a cutscene */
+    unsigned again;     /* mesh ranges written again in its replay (IcoLiveFlight.writes[0]) */
+    unsigned againOver; /* of them over a running reader (IcoLiveFlight.over[0]) */
+    uint32_t seq;       /* the order taken, from 1 */
+} IcoLiveSlot;
+
+/* 4 a mesh range written again over a running reader, + 2 a mesh range
+   written again, + 1 a cutscene */
+int ico_live_rank(const IcoLiveSlot *s);
+/* the used slots of stage among cap */
+int ico_live_count(const IcoLiveSlot *slots, int cap, int stage);
+
+enum {
+    ICO_LIVE_PLACE_NONE = 0, /* not kept: its stage holds pictures that rank as high */
+    ICO_LIVE_PLACE_FREE,     /* a free place */
+    ICO_LIVE_PLACE_STAGE,    /* its stage held none: one of another stage gave way */
+    ICO_LIVE_PLACE_SHARE,    /* a stage holding two more than its stage gave one up */
+    ICO_LIVE_PLACE_BETTER    /* in place of its own stage's lowest-ranked */
+};
+
+/* where cand goes among cap slots (used ones first, contiguous): room 1
+   when a free place may be taken (the held count and bytes allow it);
+   returns the slot (a free one, or the one it replaces), -1 none; *how
+   ICO_LIVE_PLACE_* */
+int ico_live_place(const IcoLiveSlot *slots, int cap, int room, const IcoLiveSlot *cand, int *how);
+/* the words of a place ("" for FREE and NONE) */
+const char *ico_live_place_words(int how);
+/* the run's order of the n used slots into order[n]: each stage's best
+   (highest rank, then newest) first, the stage taken most recently first;
+   then the rest by rank, then newest.  Returns n */
+int ico_live_order(const IcoLiveSlot *slots, int n, int *order);
+
+/* the stages seen in play since the last run, and why one has no picture
+   held */
+enum {
+    ICO_LIVE_LOST_NONE = 0, /* none taken: under 1 s of play there, or none armed */
+    ICO_LIVE_LOST_PASSED,   /* its armed picture was passed over */
+    ICO_LIVE_LOST_FRAME,    /* taken, its frame no longer held or not copied */
+    ICO_LIVE_LOST_BYTES,    /* taken, over the held bytes' bound */
+    ICO_LIVE_LOST_GAVE_WAY  /* kept, then gave way to a later stage's */
+};
+
+typedef struct IcoLiveCover {
+    int n;
+    int stage[ICO_LIVE_STAGES];
+    unsigned char lost[ICO_LIVE_STAGES]; /* ICO_LIVE_LOST_*: the last loss */
+    int past;                            /* stages seen past the table */
+} IcoLiveCover;
+
+void ico_live_cover_reset(IcoLiveCover *c);
+/* stage seen in play (once each); its index, -1 past the table */
+int ico_live_cover_seen(IcoLiveCover *c, int stage);
+void ico_live_cover_lost(IcoLiveCover *c, int stage, int lost);
+/* the end line's part: "; stages with a picture checked: 3, 40; seen with
+   none: 44 (<why>), ..." for the samples' stages stage[n] in the run's
+   order, the first checked of them checked, cap the held bound (its
+   words), stopWords the run's stop (rd_bench_stop_words) for those not
+   reached; the length written, as snprintf */
+int ico_live_cover_text(char *out, size_t size, const IcoLiveCover *c, const int *stage, int n,
+                        int checked, int cap, const char *stopWords);
 
 /* what was in flight at the picture (the gap in numbers' figures of its
    replay, port/render/rd_overlap.h, as plain numbers) */
