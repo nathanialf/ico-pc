@@ -169,8 +169,8 @@ RhiPipeline rd__reduce_spec_pipe(const IcoDrawCB *cb, uint8_t post, const RdPipe
                                  RhiPipeline general, RdPipeKeyInt *spec, const RdPipeKeyInt **use)
 {
     *use = key;
-    if (post != RD_POST_REDUCTION) {
-        return general; /* not the reduction: fx_sprite_ps, not counted */
+    if (post != RD_POST_REDUCTION || (cb->mode[0] & RD_FXF_TEXTURED) == 0u) {
+        return general; /* not the reduction's textured sprite: fx_sprite_ps, not counted */
     }
     if (s_rs.replay != g_rd.replayCounter) {
         s_rs.replay = g_rd.replayCounter;

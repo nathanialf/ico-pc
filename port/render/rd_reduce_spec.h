@@ -116,7 +116,9 @@ RdPipeKeyInt rd__reduce_spec_key(void);
 uint32_t rd__reduce_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 
 /* rd_replay.c doBlurSpriteDraw, after the fades fold's words: for the
- * reduction (post RD_POST_REDUCTION) the pipeline and key to draw with
+ * reduction's textured sprite (post RD_POST_REDUCTION, TEXTURED: its black
+ * sprite, where drawn, is neither taken nor counted) the pipeline and key
+ * to draw with
  * (fx_reduce_ps's where taken, else general and key), counted; any other
  * sprite: general and key, uncounted */
 RhiPipeline rd__reduce_spec_pipe(const struct IcoDrawCB *cb, uint8_t post, const RdPipeKeyInt *key,

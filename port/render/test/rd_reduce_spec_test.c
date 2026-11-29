@@ -217,6 +217,12 @@ static void testPipe(void)
     RhiPipeline p = rd__reduce_spec_pipe(&cb, RD_POST_AURA, &kg, general, &spec, &use);
     rd__reduce_spec_counts(&t1, &s1, &w);
     CHECK(p.id == general.id && use == &kg && s1 == s0 && t1 == t0);
+    /* the reduction's black sprite (untextured): not counted */
+    IcoDrawCB black = cb;
+    black.mode[0] &= ~(uint32_t)RD_FXF_TEXTURED;
+    p = rd__reduce_spec_pipe(&black, RD_POST_REDUCTION, &kg, general, &spec, &use);
+    rd__reduce_spec_counts(&t1, &s1, &w);
+    CHECK(p.id == general.id && use == &kg && s1 == s0 && t1 == t0);
     /* the reduction without the module: counted, kept */
     const RhiShader keepReduce = g_rd.fs[RD_FS_FX_REDUCE];
     g_rd.fs[RD_FS_FX_REDUCE].id = 0;
