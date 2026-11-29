@@ -258,8 +258,28 @@ void rd__live_pic_record(RhiCommandList cl)
     s_c.wide = rhi_limits()->wideBarriers ? 1 : 0;
 }
 
+/* the flicker watch's hooks (rd_live_pic.h), NULL off */
+static const RdLivePicWatch *s_watch;
+
+void rd__live_pic_watch(const RdLivePicWatch *w)
+{
+    __atomic_store_n(&s_watch, w, __ATOMIC_RELEASE);
+}
+
+void rd__live_pic_scene_end(RhiCommandList cl)
+{
+    const RdLivePicWatch *w = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
+    if (w != NULL && w->record != NULL) {
+        w->record(cl);
+    }
+}
+
 void rd__live_pic_collect(uint32_t slot)
 {
+    const RdLivePicWatch *watch = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
+    if (watch != NULL && watch->collect != NULL) {
+        watch->collect(slot); /* the watch's reduce of this slot's picture (rd_live_flick.h) */
+    }
     if (!s_c.pending) {
         return;
     }

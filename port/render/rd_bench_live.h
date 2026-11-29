@@ -100,6 +100,9 @@ typedef struct RdBenchLiveSample {
        RD_BENCH_LIVE_HELD_FAKE_SKIP compares it as written back and writes
        nothing back; 0 in play */
     int heldFake;
+    /* a flicker event's picture (rd_live_flick.h: armed by its jump): the
+       event's words for its verdict line, NULL none */
+    const char *flick;
 } RdBenchLiveSample;
 
 #define RD_BENCH_LIVE_HELD_FAKE_SKIP 1
@@ -148,7 +151,26 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
      ...-skip  the bytes kept, none written back (the rc23 phone's case:
                the redraws read P2): the picture differs;
      ...-wrong another sample's bytes (P2 in the kept layout) written back:
-               it differs. */
+               it differs.
+   The tests' flicker sequence (ICO_RD_LIVE_FLICK=fault or clean, no dump):
+   the flicker watch on (rd_live_flick.h), the frame posted
+   RD_BENCH_LIVE_FLICK_POSTS times back to back, numbered from its own
+   number + 1; with fault, the native draw's fault (rd_native.h
+   rd__native_fault_frames, RD_BENCH_LIVE_FLICK_TRIS triangles) in pictures
+   RD_BENCH_LIVE_FLICK_FIRST to RD_BENCH_LIVE_FLICK_FIRST +
+   RD_BENCH_LIVE_FLICK_COUNT - 1 alone, and in the quiet redraws of a
+   picture of those (its frame carries the fault); the watch's lines, its
+   counts ("bench: live check: flicker watch in ..."), and the kept
+   picture of an event checked as a live sample with its verdict line.
+   0 when the sequence ran (the tests read the lines), 1 when it could not. */
+#define RD_BENCH_LIVE_FLICK_POSTS 21
+#define RD_BENCH_LIVE_FLICK_FIRST 7
+#define RD_BENCH_LIVE_FLICK_COUNT 3
+#define RD_BENCH_LIVE_FLICK_TRIS 64
 int rd_bench_live_tool(struct RdFrame *f, const char *dir, const char *dump);
+/* the flicker watch's events seen in play since the last run and those
+   with a picture kept (the window's counts), for the run's end line; -1
+   (after each run): the watch off, nothing said */
+void rd_bench_live_flick(int seen, int kept);
 
 #endif /* ICO_RD_BENCH_LIVE_H */

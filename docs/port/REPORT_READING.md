@@ -123,7 +123,16 @@ read from this input (...)` while the others still run.
    differing of compared); and the live picture check's lines
    ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check)): each picture kept in
    play with what was in flight, each one's verdict against its quiet redraw, a difference's why,
-   and the check's end with the stages it checked and those seen with none. A log without `window: bench:` lines says so.
+   and the check's end with the stages it checked and those seen with none; and the flicker
+   watch's lines ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)): its start,
+   each event (its frame and stage, the tiles' box, the jump's size and length, where the jump and
+   the return fall against the ticks, what became of its picture), the 10 s counts summed over
+   the log (pictures watched and not, jumps armed and past the bounds, events, pictures kept in
+   the jump and let go, jumps that did not return, whole-picture changes, things that moved, the
+   bytes read back a picture and the render thread's worst time a picture), each event's verdict
+   at the check (its picture against its quiet redraw, the native draw against the reference,
+   the command), and the end line's events seen, kept and with a verdict. A log without
+   `window: bench:` or `window: flicker watch` lines says so.
 
 11. **The gap in numbers** ([RENDER_PERF.md](RENDER_PERF.md#the-gap-in-numbers)), per log over
    its blocks: the pictures and how their ends were seen (a blocked frame slot's wait, a counter

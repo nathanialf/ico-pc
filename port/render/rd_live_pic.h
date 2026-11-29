@@ -3,7 +3,9 @@
  * play drew it, read back without a wait of its own.
  *
  * Armed (rd_live_pic_arm, the rc build's window: window_live.c, or
- * rd_replay_tool --live-check), the next presented picture (a tick's own,
+ * rd_replay_tool --live-check; or on the render thread by the flicker
+ * watch's jump, rd_live_flick.h, which those two alone turn on), the next
+ * presented picture (a tick's own,
  * or one between ticks with its blended frame's dump copied at its record:
  * RdLivePic.frameBytes; not a keep frame, not a bench replay, its DISPLAY
  * drawn: not presented from SCENE; no pipeline made in its replay and no VU
@@ -106,5 +108,19 @@ void rd__live_pic_record(RhiCommandList cl);
 struct RdFrame;
 void rd__live_pic_frame(const struct RdFrame *f, float alpha);
 void rd__live_pic_collect(uint32_t slot);
+
+/* the flicker watch's hooks (rd_live_flick.h): set by rd_live_flick_on
+   alone (the rc program's window, rd_replay_tool), NULL otherwise, so a
+   release's pictures meet two tests of an unset pointer and nothing else.
+   record: at the end of a presented picture's scene list (rd_submit.c,
+   before the present's own list); collect: at a frame slot's recycle, before
+   the live picture's own read */
+typedef struct RdLivePicWatch {
+    void (*record)(RhiCommandList cl);
+    void (*collect)(uint32_t slot);
+} RdLivePicWatch;
+
+void rd__live_pic_watch(const RdLivePicWatch *w);
+void rd__live_pic_scene_end(RhiCommandList cl);
 
 #endif /* RD_LIVE_PIC_H */

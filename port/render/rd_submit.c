@@ -110,6 +110,11 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
                     s_shared);
         }
     }
+    if (present) {
+        /* the flicker watch's reduce of DISPLAY, in the scene's list (not held
+           by the window's image); unset outside an rc's play (rd_live_pic.h) */
+        rd__live_pic_scene_end(cl);
+    }
     if (split) {
         /* A presenting picture is two lists: the scene's, which ends here,
          * and the present's pass alone, so that only the second's submit

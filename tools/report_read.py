@@ -38,7 +38,9 @@ folder or one bare log.  The tool prints, in this order:
                   its frames, each candidate's time against the baseline's
                   (outside or inside its quartiles) and the picture check's
                   pictures compared and differing, the differences saved,
-                  and the candidates summed over the frames
+                  and the candidates summed over the frames; the live
+                  check's pictures and verdicts; the flicker watch's
+                  events, its 10 s counts summed and each event's verdict
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -427,6 +429,10 @@ class Log:
             c0 = line[0]
             if c0 == "w" and line.startswith("window: bench: "):
                 self.bench.append((n, line[len("window: bench: "):]))
+                continue
+            if c0 == "w" and line.startswith("window: flicker watch"):
+                # the flicker watch's lines (window_live.c): read with the bench's
+                self.bench.append((n, line[len("window: "):]))
                 continue
             if c0 == "w" and line.startswith("window: diag179: "):
                 self.diag.append((n, line[len("window: diag179: "):]))
@@ -1602,7 +1608,41 @@ R_LIVE_WHY = re.compile(r"live (\d+) \| why \(which condition gives the live pic
                         r"rounds each\): (.*)$")
 R_LIVE_END = re.compile(r"live check: (.+?): (\d+) of (\d+) compared \((\d+) the same, (\d+) "
                         r"differing\), (\d+) not compared, (\d+) differences saved"
-                        r"(; stages with a picture checked: .*)?$")
+                        r"(; stages with a picture checked: .*?)?"
+                        r"(?:; flicker events: (\d+) seen in play, (\d+) with a picture kept, "
+                        r"(\d+) with a verdict)?$")
+# the flicker watch (port/render/rd_live_flick.c, port/platform/window_live.c, flick_watch.c)
+R_FLICK_ON = re.compile(r"flicker watch: on \(a release candidate\)")
+R_FLICK_EVENT = re.compile(r"flicker watch: event (\d+): frame (\d+) \(replay (\d+)(?:, stage "
+                           r"(-?\d+))?(, a cutscene)?\), tiles (\S+) of (\d+x\d+) \(pixels (\S+) "
+                           r"of \d+x\d+\), (\d+) tiles?, a jump of (\d+) levels \(their own motion "
+                           r"at most (\d+) levels a picture\), back after (\d+) pictures? "
+                           r"\(replay \d+\); its jump (.*?), its return (.*?); its picture: "
+                           r"(.*?)(?: \(\d+ events said so far\))?$")
+R_FLICK_TEN = re.compile(r"flicker watch in ([0-9.]+) s: (\d+) pictures watched \((\d+)x(\d+) "
+                         r"tiles, (\d+) bytes read back a picture, ([0-9.]+) ms of the render "
+                         r"thread a picture\), (\d+) not watched; (\d+) jumps \((\d+) armed, "
+                         r"(\d+) past the bounds\), (\d+) events, (\d+) pictures kept in the "
+                         r"jump, (\d+) let go, (\d+) jumps that did not return, (\d+) "
+                         r"whole-picture changes, (\d+) things that moved across the tiles")
+R_FLICK_VERDICT = re.compile(r"live (\d+) \| flicker event: event (\d+): .*?; its picture "
+                             r"against its quiet redraw: (.*?); the native draw against the "
+                             r"reference path: (.*)$")
+
+
+def flick_summary(tens):
+    """the flicker watch's 10 s counts summed: one line"""
+    if not tens:
+        return None
+    k = [sum(int(m.group(i)) for m in tens) for i in range(7, 17)]
+    pics = sum(int(m.group(2)) for m in tens)
+    worst = max(float(m.group(6)) for m in tens)
+    return ("  flicker watch: %d blocks, %d pictures watched (%sx%s tiles, %s bytes read back a "
+            "picture, at most %.3f ms of the render thread a picture), %d not watched; %d jumps "
+            "(%d armed, %d past the bounds), %d events, %d pictures kept in the jump, %d let go, "
+            "%d jumps that did not return, %d whole-picture changes, %d things that moved" % (
+                len(tens), pics, tens[-1].group(3), tens[-1].group(4), tens[-1].group(5), worst,
+                k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8], k[9]))
 
 
 def section_bench(logs):
@@ -1620,7 +1660,31 @@ def section_bench(logs):
         cur = None
         tot = {}  # name -> [frames, outside, compared, differing]
         order = []
+        tens = []  # the flicker watch's 10 s counts
         for n, t in lg.bench:
+            if R_FLICK_ON.match(t):
+                out.append("  flicker watch: on (line %d)" % n)
+                continue
+            m = R_FLICK_EVENT.match(t)
+            if m:
+                out.append("  flicker watch: event %s (line %d): frame %s%s, tiles %s of %s "
+                           "(pixels %s), %s tiles, a jump of %s levels (motion %s), back after %s "
+                           "pictures; its jump %s, its return %s; its picture: %s" % (
+                               m.group(1), n, m.group(2),
+                               " (stage %s%s)" % (m.group(4), ", a cutscene" if m.group(5) else "")
+                               if m.group(4) is not None else "",
+                               m.group(6), m.group(7), m.group(8), m.group(9), m.group(10),
+                               m.group(11), m.group(12), m.group(13), m.group(14), m.group(15)))
+                continue
+            m = R_FLICK_TEN.match(t)
+            if m:
+                tens.append(m)
+                continue
+            m = R_FLICK_VERDICT.match(t)
+            if m:
+                out.append("      live %s: flicker event %s: its picture against its quiet redraw: "
+                           "%s; the native draw against the reference: %s" % m.groups())
+                continue
             m = R_BENCH_START.match(t)
             if m:
                 runs += 1
@@ -1676,8 +1740,11 @@ def section_bench(logs):
             m = R_LIVE_END.match(t)
             if m:
                 out.append("  live check (%s): %s of %s compared, %s the same, %s differing, %s "
-                           "not compared, %s differences saved%s" % (
-                               m.groups()[:7] + (m.group(8) or "",)))
+                           "not compared, %s differences saved%s%s" % (
+                               m.groups()[:7] + (m.group(8) or "",
+                                                 "; flicker events: %s seen, %s kept, %s with a "
+                                                 "verdict" % m.groups()[8:11]
+                                                 if m.group(9) is not None else "")))
                 continue
             m = R_BENCH_WHY.match(t)
             if m:
@@ -1716,6 +1783,9 @@ def section_bench(logs):
             if xm:
                 tot[name][2] += int(xm.group(1))
                 tot[name][3] += int(xm.group(2))
+        line = flick_summary(tens)
+        if line:
+            out.append(line)
         if order:
             out.append("  the candidates over the frames:")
             for name in order:

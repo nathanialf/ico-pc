@@ -36,7 +36,10 @@ check also looks for the rc bench's line marks (BENCH_MARKS: the window's
 "bench: frame ", port/platform/bench_plan.c), which only an rc build's
 Android program holds, so they are not asked for by the present check, the
 native draw's release candidate default's start line (NATIVE_MARKS,
-port/render/rd_native.c), and
+port/render/rd_native.c), the flicker watch's line mark (FLICK_MARKS:
+port/render/rd_live_flick.c, port/platform/window_live.c; a release program
+links neither: ico_render is a static library and only the rc window and
+rd_replay_tool turn the watch on), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
 which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
@@ -56,6 +59,9 @@ DRY_MARKS = ["window: diag179: dry run: "]
 # the native draw's release candidate default (port/render/rd_native.c
 # RD_NATIVE_DRAW_RC_DEFAULT): its start line, which only an rc build holds
 NATIVE_MARKS = ["native draw: on: release candidate default"]
+# the flicker watch's lines (port/render/rd_live_flick.c, port/platform/
+# window_live.c, port/render/rd_bench_live.c), which only an rc build holds
+FLICK_MARKS = ["flicker watch: "]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -70,7 +76,7 @@ def needles(utf16):
     out = [TEXT.encode("utf-8")]
     if utf16:
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
-        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS]
+        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS]
     return out
 
 
@@ -105,7 +111,8 @@ def check(expect, files):
             for where in h:
                 print("check_rc_text: FAIL: %s holds \"%s\" or a bench line's mark (%s): the "
                       "rc-only tooling is in a build that is not a release candidate's"
-                      % (where, TEXT, ", ".join('"%s"' % m for m in BENCH_MARKS + NATIVE_MARKS)))
+                      % (where, TEXT,
+                         ", ".join('"%s"' % m for m in BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS)))
             bad += 1
         elif expect == "present" and not h:
             print("check_rc_text: FAIL: %s lacks \"%s\": an rc package without its rc "
