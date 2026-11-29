@@ -586,6 +586,11 @@ static void compare(const RefIn *in, bool withRun)
            under Vulkan but MoltenVK; no vendor fake read (the real GPU's) */
         SAME(in, "NATIVE_DRAW", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
              v[RHI_DC_NATIVE_DRAW]);
+        /* no rule before the table: v0.11.17's setting of the row mali
+           (rd_native_share.c rd__native_share_asked), the same identities
+           as NATIVE_DRAW; no vendor fake read */
+        SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
+             v[RHI_DC_NATIVE_SHARE]);
     }
     rendererReads(in, &c, true, NULL);
 

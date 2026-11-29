@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "rd_native.h"
+#include "rd_native_share.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
 
@@ -60,12 +61,84 @@ uint64_t rd__vu_share_mark_scans(void)
 
 void rd__vu_share_build(RdMeshRec *m)
 {
-    rd__vu_share_free(m);
     /* the native draw (rd_native.h) draws every mesh it takes from this
-       list: made where it saves nothing too, and for the lit meshes */
+       list: made where it saves nothing too, and for the lit meshes; the
+       skinned meshes' and the later batches' forms where they are asked
+       for (rd_native_share.h) */
     const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
+    rd__vu_share_build_forms(m, native ? RD_VU_SHARE_FORM_NATIVE |
+                                             (rd__native_share_asked() ? RD_VU_SHARE_FORM_NEW : 0u)
+                                       : 0u);
+}
+
+static uint8_t markOf(const RdMeshRec *m, uint32_t k)
+{
+    return m->kickMark != NULL && k < m->markCount ? m->kickMark[k] : 0u;
+}
+
+/* a batch with a later mark, the marks form's values (rd_vu_share.h): a
+   plain triangle's corner (no hide, no later mark) the value of a plain
+   triangle that has its vertex (its own provoking value v + 2 where that
+   triangle is plain, else the first plain triangle's in the list), a later
+   triangle its own three, a hidden one its corner 0's three times; canon
+   and kicked as the build's (kicked: the batch's kicks); the batch's
+   distinct values */
+static uint32_t laterForm(const RdMeshRec *m, uint32_t i0, uint32_t i1, uint32_t v0, uint32_t v1,
+                          uint32_t *canon, const uint8_t *kicked, uint32_t *shared)
+{
+    const uint8_t odd = ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER;
+    for (uint32_t v = v0; v < v1; v++) {
+        canon[v] = UINT32_MAX;
+    }
+    uint32_t n = 0;
+    for (uint32_t i = i0; i < i1; i += 3u) {
+        const uint32_t k = m->index[i] >> 2;
+        const uint8_t mk = markOf(m, k);
+        if ((mk & odd) != 0u) {
+            const bool hidden = (mk & ICO_VU_MARK_HIDE) != 0u;
+            for (uint32_t c = 0; c < 3u; c++) {
+                shared[i + c] = ICO_VU_INDEX(k, hidden ? 0u : c);
+            }
+            n += hidden ? 1u : 3u;
+            continue;
+        }
+        for (uint32_t c = 0; c < 3u; c++) {
+            const uint32_t v = k - 2u + c;
+            if (canon[v] == UINT32_MAX) {
+                const bool own = v + 2u < v1 && kicked[v + 2u] && (markOf(m, v + 2u) & odd) == 0u;
+                canon[v] = own ? ICO_VU_INDEX(v + 2u, 0u) : ICO_VU_INDEX(k, c);
+                n++;
+            }
+            shared[i + c] = canon[v];
+        }
+    }
+    return n;
+}
+
+bool rd__vu_share_fillers_only(const RdMeshRec *m, uint32_t first, uint32_t last)
+{
+    if (m == NULL || m->shareUnique == NULL || first >= last || last > m->batchCount) {
+        return false;
+    }
+    for (uint32_t b = first; b < last; b++) {
+        if ((m->shareUnique[b] & RD_VU_SHARE_EMPTY) == 0u) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void rd__vu_share_build_forms(RdMeshRec *m, unsigned forms)
+{
+    rd__vu_share_free(m);
+    const bool native = (forms & RD_VU_SHARE_FORM_NATIVE) != 0u;
+    const bool fresh = native && (forms & RD_VU_SHARE_FORM_NEW) != 0u;
+    /* a skinned mesh: the cluster program reads no hide or later mark, so
+       no filler and no marks flag (its native draw reads every triangle) */
+    const bool skin = m != NULL && m->qwPerVertex == RD_VU_QW_SKIN;
     if (m == NULL || !m->vu ||
-        (m->qwPerVertex != RD_VU_QW_PRELIT && !(native && m->qwPerVertex == RD_VU_QW_LIT)) ||
+        (m->qwPerVertex != RD_VU_QW_PRELIT && !(native && m->qwPerVertex == RD_VU_QW_LIT) &&
+         !(fresh && skin)) ||
         m->index == NULL || m->batches == NULL || m->batchCount == 0 || m->indexCount < 3u ||
         m->indexCount % 3u != 0u || m->tiledFrom != 0u || m->vertexCount < 3u ||
         m->vertexCount >= ICO_VU_INDEX_KICK_LIMIT || !batchesInOrder(m)) {
@@ -115,7 +188,8 @@ void rd__vu_share_build(RdMeshRec *m)
            the native draw a hidden triangle's three values made one (zero
            area: drawn nowhere, as the hide mark's cull) */
         bool marked = false, later = false;
-        for (uint32_t i = i0; ok && m->kickMark && i < i1; i += 3u) {
+        uint32_t hiddenTris = 0;
+        for (uint32_t i = i0; ok && !skin && m->kickMark && i < i1; i += 3u) {
             const uint32_t k = m->index[i] >> 2;
             const uint8_t mk = k < m->markCount ? m->kickMark[k] : 0u;
             marked = marked || (mk & (ICO_VU_MARK_HIDE | ICO_VU_MARK_LATER)) != 0u;
@@ -123,9 +197,18 @@ void rd__vu_share_build(RdMeshRec *m)
             if ((mk & ICO_VU_MARK_HIDE) != 0u && native) {
                 shared[i + 1u] = shared[i];
                 shared[i + 2u] = shared[i];
+                hiddenTris++;
             }
         }
-        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u) | (later ? RD_VU_SHARE_LATER : 0u);
+        /* a later batch's marks form values (made where the native draw's
+           new forms are asked for: else no draw reads this batch's values) */
+        if (ok && later && fresh) {
+            n = laterForm(m, i0, i1, v0, v1, canon, kicked, shared);
+        }
+        /* hidden whole: every value a filler (never drawn from this list) */
+        const bool empty = native && hiddenTris > 0u && hiddenTris * 3u == i1 - i0;
+        unique[b] = n | (marked ? RD_VU_SHARE_MARKED : 0u) | (later ? RD_VU_SHARE_LATER : 0u) |
+                    (empty ? RD_VU_SHARE_EMPTY : 0u);
         distinct += n;
     }
     s_markScans++;
@@ -149,6 +232,12 @@ bool rd__vu_share_candidate(const RdCmd *c, const RdVuPayload *p)
     const bool native = rd_native_draw_mode() != RD_NATIVE_DRAW_OFF;
     const bool lit = p != NULL && (p->prog == RD_PROG_LIT || p->prog == RD_PROG_LIT_SPEC ||
                                    p->prog == RD_PROG_REFLECT);
+    /* and a skinned command's mesh where the native draw's new forms are
+       asked for (rd_native_share.h: the cluster program, no chain plane) */
+    const bool skin = p != NULL && (p->prog == RD_PROG_SKIN || p->prog == RD_PROG_SKIN_SPEC);
+    if (c != NULL && c->type == RDC_SKINNED) {
+        return skin && native && rd__native_share_asked();
+    }
     return c != NULL && p != NULL && c->type == RDC_MESH &&
            ((p->prog == RD_PROG_PRELIT && (p->clip == RD_VU_CLIP_NONE || native)) ||
             (lit && native)) &&
@@ -244,7 +333,7 @@ int rd__vu_share_draw(const RdMeshRec *m, uint8_t type, uint32_t rule, uint32_t 
         if ((m->shareUnique[b] & RD_VU_SHARE_MARKED) != 0u) {
             return RD_VU_SHARE_MARKS;
         }
-        distinct += m->shareUnique[b];
+        distinct += m->shareUnique[b] & RD_VU_SHARE_COUNT; /* (no flag on an unmarked batch) */
     }
     const uint32_t count = end - firstIndex;
     *saved = count > distinct ? count - distinct : 0u;

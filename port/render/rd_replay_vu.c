@@ -1688,6 +1688,9 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
         }
     }
     rd__native_drawn(g_rdVun.joined, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
+    if (g_rdVun.shareNew) {
+        rd__native_share_drawn(g_rdVun.kind == RD_NATIVE_KIND_SKIN, tris, count, inv);
+    }
     if (g_rdVun.vs == RD_VS_VU_NATIVE_MARKS || g_rdVun.vs == RD_VS_VU_NATIVE_LIT_MARKS) {
         rd__native_marks(g_rdVun.kind == RD_NATIVE_KIND_LIT, tris, inv);
     }
@@ -5289,12 +5292,21 @@ static int vuNativeVerdict(const RdCmd *c, const VuSource *src, int *form, uint3
     }
     if (c->type == RDC_SKINNED) {
         /* cluster: always the region test (memory 0 and 1), the bones'
-           proof; the mesh's own list, no marks it reads */
+           proof; no marks it reads: the shared list's skinned form where
+           it is on (rd_native_share.h), else the mesh's own list */
+        const uint32_t sl = p->batchCount && p->firstBatch + p->batchCount <= m->batchCount
+                                ? p->firstBatch + p->batchCount
+                                : m->batchCount;
+        const RdVuBatchRec *sb = &m->batches[sl - 1u];
+        uint32_t ss = 0;
+        const bool sh =
+            rd__native_share_skin(m, p->firstBatch, sl, m->batches[p->firstBatch].firstIndex,
+                                  sb->firstIndex + sb->indexCount, &ss);
         if (form) {
-            *form = RD_NATIVE_FORM_OWN;
+            *form = sh ? RD_NATIVE_FORM_SHARED | (int)RD_NATIVE_FORM_SHARE_NEW : RD_NATIVE_FORM_OWN;
         }
         if (saved) {
-            *saved = 0;
+            *saved = ss;
         }
         const RdVisSkin *sk = rd__vis_mesh_skin(c->u[0], m);
         return rd__native_skin_proof((const float (*)[4])src->vcb.mem, src->bones, src->boneQw, sk)
@@ -5344,6 +5356,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     rd__span_idx(NULL);
     g_rdVun.on = false; /* armed below for a prelit mesh command's draws */
+    g_rdVun.shareNew = false;
     g_rdVun.cut = false;
     g_rdVun.uncut = false;
     g_rdVun.fusedOk = false;
@@ -5625,7 +5638,10 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             }
             /* its list: the shared one where it has one; the marks form's
                vertex shader on the mesh's own list */
-            const bool sh = form == RD_NATIVE_FORM_SHARED && g_rdVun.why < 0 && !onceMarks;
+            /* (or its skinned or later form: rd_native_share.h, the VuCB's own) */
+            const bool nf = (cmdForm & (int)RD_NATIVE_FORM_SHARE_NEW) != 0;
+            const bool sh = (form == RD_NATIVE_FORM_SHARED || nf) && g_rdVun.why < 0 && !onceMarks;
+            g_rdVun.shareNew = sh && nf;
             g_rdVun.vs = rd__vun_vs(p.prog, form == RD_NATIVE_FORM_MARKS || onceMarks);
             g_rdVun.lit = p.prog != RD_PROG_PRELIT;
             g_rdVun.kind = rd__vun_kind(p.prog);
@@ -5644,6 +5660,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             g_rdVun.taken = false;
             g_rdVun.on = true;
             rd__native_cpu(rd__now_ms() - t0);
+            if (sh && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
+                rd__native_share_on() && rd__vu_share_fillers_only(m, p.firstBatch, last)) {
+                /* hidden whole: nothing drawn (never a draw of fillers alone) */
+                rd__native_share_skipped((end - b0->firstIndex) / 3u);
+                g_rdVun.on = false;
+                return;
+            }
         }
         if (c->type == RDC_SKINNED) {
             rd__vu_skin_pick(f, c, m); /* the skin check's round robin (rd_vu_skin_check.h) */

@@ -19,7 +19,8 @@
 #include "rd_lamps.h"
 #include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
-#include "rd_native.h" /* the native draw's switch */
+#include "rd_native.h"       /* the native draw's switch */
+#include "rd_native_share.h" /* its skinned and later-marked shared vertices */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
@@ -329,6 +330,9 @@ void rd_bench_switches_restore(void)
         (void)rd__native_hold_only(NULL, -1);
         (void)rd__native_bench_on(-1);
     }
+    if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
+        (void)rd__native_share_force(-1);
+    }
 #if ICO_DIAG179
     if (s_sw.set[RD_BENCH_S_CUT_CARRY]) {
         rd__pass_cut_force(RD_CUT_CARRY, -1);
@@ -433,6 +437,9 @@ static void switchSet(int sw)
         } else {
             (void)rd__native_bench_on(1);
         }
+        break;
+    case RD_BENCH_S_NATIVE_SHARE:
+        (void)rd__native_share_force(0); /* each corner its own value again */
         break;
 #if ICO_DIAG179
     case RD_BENCH_S_CUT_CARRY:
@@ -942,6 +949,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the native draw on (not the reference path; held to the native gate)",
              RD_BENCH_S_NATIVE, 0);
         out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_NATIVE;
+    }
+    /* exact: the native draw's skinned and later-marked meshes' shared
+       vertices off (each corner its own value: the same pixels, more vertex
+       invocations), where the path draws with them */
+    if (rd_native_draw_on() && !rd__native_held() && rd__native_share_on()) {
+        cand(out, max, &n, "the native draw's skinned and later-marked shared vertices off",
+             RD_BENCH_S_NATIVE_SHARE, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
