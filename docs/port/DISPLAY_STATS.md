@@ -251,7 +251,12 @@ the ring's written end ([RHI.md](RHI.md#direct3d-11), **The written mark**). On 
 the GPU reads the ring itself and the part is left out. Every backend's line ends with the store
 plan's means per replay, `; stores: N depth and M colour stores dropped a replay of P passes
 (planned; [dev] store_plan)` (`every store kept` with the plan off;
-[WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)).
+[WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)). On Vulkan it also says how much of the render
+thread's time a picture is spent inside the driver's own recording calls, by kind, timed on one
+picture in 8 (`; the driver's recording on the render thread 6.10 ms a picture (timed on 21 of 172
+pictures; ...): draws 2.95 (722 calls), pipeline binds 1.20 (674), ...`): the part a thread of
+its own for the driver's recording would take off the render thread
+([RHI.md](RHI.md#the-drivers-recording-time)).
 
 **Reading the lines for a speed report.** Four lines carry the evidence, with the start's
 `ico_pc: summary:` and `rhi_vk:` device lines (`port/platform/window_host.c` (`perf_log`,

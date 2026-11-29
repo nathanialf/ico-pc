@@ -1670,6 +1670,22 @@ bool rhi_readback_texture(RhiTexture t, RhiViewAspect aspect, void *dst, size_t 
  * swapchain acquire, presentNs in the present call, createNs in
  * rhi_create_buffer and rhi_create_texture (the memory allocation and the
  * object's creation). */
+/* The kinds of the driver's recording calls RhiStats.driverNs and
+ * driverCalls are kept by (Vulkan: port/rhi/vk/vk_drv_time.h names the
+ * vkCmd* calls of each) */
+enum {
+    RHI_DRV_DRAW,     /* the draws */
+    RHI_DRV_PIPELINE, /* the pipeline binds */
+    RHI_DRV_SETS,     /* the descriptor set binds */
+    RHI_DRV_STATE,    /* viewport, scissor, stencil reference, blend constant,
+                         dynamic depth and blend, vertex and index buffers */
+    RHI_DRV_PASS,     /* the render passes' begins and ends */
+    RHI_DRV_BARRIER,  /* the pipeline barriers */
+    RHI_DRV_COPY,     /* copies, clears, fills, resolves, dispatches */
+    RHI_DRV_OTHER,    /* queries, timestamps, labels, checkpoints */
+    RHI_DRV_KINDS
+};
+
 typedef struct RhiStats {
     uint64_t buffersCreated, buffersDestroyed;
     uint64_t texturesCreated, texturesDestroyed;
@@ -1827,6 +1843,20 @@ typedef struct RhiStats {
      * does not set them back) */
     uint64_t passColorLoadBytes, passColorStoreBytes, passDepthLoadBytes, passDepthStoreBytes;
     uint64_t passClearBytes, passPixels, copyTextureBytes, passUntracked;
+    /* Vulkan (port/rhi/vk/vk_drv_time.h; docs/port/RHI.md "The driver's
+     * recording time"): the time the recording thread spent inside the
+     * driver's vkCmd* calls (driverNs, CLOCK_MONOTONIC ns) and their number
+     * (driverCalls), by RHI_DRV_* kind, in the timed frame slots alone: one
+     * slot in VKR_DRV_EVERY, the first after each rhi_init among them
+     * (driverFrames of driverFramesSeen, the rhi_wait_frame calls).  Each
+     * timed slot also times driverTimerSpans empty spans (two clock reads
+     * back to back, driverTimerNs in all): the timer's own cost a call,
+     * which a reader takes off.  A list's end on the submit thread and every
+     * call of another thread than the one that began the timed slot are
+     * never timed.  Counting only: every call is made as when untimed.  0 on
+     * the other backends */
+    uint64_t driverNs[RHI_DRV_KINDS], driverCalls[RHI_DRV_KINDS];
+    uint64_t driverFrames, driverFramesSeen, driverTimerNs, driverTimerSpans;
 } RhiStats;
 
 #define RHI_HOLD_KIND_VERTEX 0

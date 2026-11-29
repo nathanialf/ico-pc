@@ -469,6 +469,7 @@ rd_draw_pattern_adreno 70.76  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 71.15  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_mali 25.87  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_powervr 92.12  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
+rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
 rd_dst_usage 1.83
 rd_dst_usage_gl 0.76
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
@@ -1092,6 +1093,8 @@ rhi_vk_compute_global 0.07
 rhi_vk_compute_novs 0.09
 rhi_vk_compute_vk11 0.10
 rhi_vk_d24s8 2.08
+rhi_vk_driver_time 0.09  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
+rhi_vk_driver_time_mali_vk11 0.09  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
 rhi_vk_enum 0.00
 rhi_vk_mali 2.29
 rhi_vk_memory 0.00

@@ -672,6 +672,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     `rd: VU zero-area cull: off for the run: the GPU's answer differs from the CPU's` logged and
     the stats line off.
   - No device: SKIP.
+- `rd_drv_share_test.c` (`rd_drv_share`; `rd_drv_share.cmake`, CPU): the driver's recording time's
+  words and block (`rd_drv_share.c`; [RHI.md](RHI.md#the-drivers-recording-time)) from made-up
+  sums: nothing with no picture seen, `none of the N pictures timed` with none timed; two timed
+  pictures of 16 word for word (each kind's milliseconds a picture with the timer's own cost a call
+  taken off each call, a kind faster than the timer at 0.00, a kind without calls left out, the
+  calls a picture and the time a call); the text cut to fit and ended; the change of two reads and
+  a new device's counts taken whole; two replays' notes summed into the block's words and the block
+  cleared after them.
 - `rd_occ_pay_run_test.c` (`rd_occ_pay_run`; `rd_occ_pay.cmake`, CPU): the renderer's half of the
   occlusion test's rule (`rd_occ_pay_run.c`, with `rd_occ_pay.c`): records summed into the 10 s
   window by `rd__occ_pay_add` and decided at `rd__occ_pay_block`. The bridge's costly records left

@@ -617,6 +617,7 @@
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
+#include "rd_drv_share.h"        /* --stats: the driver's recording time */
 #include "rhi_fold.h"            /* --stats: the tests' command fold */
 #include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
 #include "rd_native.h"           /* --stats: the native draw (ICO_RD_NATIVE_DRAW) */
@@ -3246,6 +3247,19 @@ int main(int argc, char **argv)
         printf("%s: stats: pipelines: %u made this run\n", dump, rd_pipeline_count());
         printf("%s: stats: bind cache: %u pipeline, %u bind group and %u state repeats skipped\n",
                dump, pr->pipelineBindsSkipped, pr->bindGroupBindsSkipped, pr->stateSetsSkipped);
+        {
+            /* the driver's recording time on the recording thread
+               (rd_drv_share.h): the run's timed pictures so far (Vulkan) */
+            RhiStats now, none;
+            rhi_get_stats(&now);
+            memset(&none, 0, sizeof(none));
+            RdDrvSums drv;
+            rd_drv_sums_of(&drv, &now, &none);
+            char words[768];
+            if (rd_drv_words(words, sizeof(words), &drv)) {
+                printf("%s: stats: %s\n", dump, words);
+            }
+        }
         /* the attachment bytes the passes asked for (rhi_traffic.c, the
          * 10 s perf scene line's figures for one picture): a dump A/B's MB */
         printf("%s: stats: traffic: colour %.2f MB loaded %.2f MB stored, depth and stencil "
