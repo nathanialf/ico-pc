@@ -61,8 +61,10 @@ for the attachment read), and a mesh (or the grids) refused late once keeps its 
 pre-pass from the next replay on (`late`); `rd_native_ab` holds the count to 0. Its very last part counts the
 commands' verdicts a replay, computed and reused: the pre-pass's exclusion computes a command's
 verdict once and its draw reuses it (`verdicts: C computed, R reused a replay`). A draw the native
-path will take keeps the two-pass blend plan: the one-pass blend's pairs were proven for the
-reference's pixel shaders.
+path takes keeps the reference's plan until it is taken; then its colour and alpha pairs go to one
+pass on its own keys where the one-pass blend's plain class is in use and the native draw's own
+start-up check drew them byte for byte ([PIPELINES.md](PIPELINES.md#the-one-pass-blend), "The
+native draws' pairs"; every corner at its GS position: `VU_NATIVE_EXACT`).
 
 **The skinned meshes** (cluster: `RD_PROG_SKIN` code 20, `RD_PROG_SKIN_SPEC` codes 22 and 24) take
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
