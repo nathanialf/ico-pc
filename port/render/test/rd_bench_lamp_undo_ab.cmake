@@ -46,7 +46,7 @@ endif()
 
 set(fresh "the frame's pipelines made again without the driver's cache")
 set(cached "the frame's pipelines made again through the driver's cache")
-set(lamps4 "the lamps' 4-sample pipelines made at first use (not in the start-up set, without the driver's cache)")
+set(lamps4 "the lamps' 4-sample pipelines made at first use (not at start-up, without the driver's cache)")
 set(arena "the frame's meshes where the old arena placed them (written in place)")
 set(held "the live check's held bytes held once more")
 set(undos fresh cached lamps4 arena held)

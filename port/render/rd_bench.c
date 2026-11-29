@@ -972,7 +972,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_PIPES_CACHED, 1);
         if (rd__lamps_lowres_ms()) {
             cand(out, max, &n,
-                 "the lamps' 4-sample pipelines made at first use (not in the start-up set, "
+                 "the lamps' 4-sample pipelines made at first use (not at start-up, "
                  "without the driver's cache)",
                  RD_BENCH_S_PIPES_LAMPS4, 1);
         }
