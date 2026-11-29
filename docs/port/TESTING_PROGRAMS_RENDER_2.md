@@ -743,8 +743,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DUAL=1`), two pictures a run, on, off and checked
   (`ICO_RD_CMDSKIP=check`), all with the cull off and the tests' command fold
   ([RHI.md](RHI.md#the-tests-command-fold)): every target byte for byte, the command fold and the
-  bytes fold the same (an off run made again where they differ: the same again fails, another fold
-  is a host whose stream is not steady and is named; one fixture at least must compare steady),
+  bytes fold the same (every run timing each replay pass by pass, its note required; both runs made
+  again where they differ: each side the same again fails, a side whose fold moved is a host whose
+  stream is not steady and is named with that side; one fixture at least must compare steady),
   the plans asked the same and none kept off, the VU blocks' copies the same, the check's 0
   differ, each Mali fixture's kept plans at least its line's `vu_plans_kept`, and `fx-mali-frame`
   with key word 2 (ABE and the blend) left out of the key (`ICO_RD_CMDSKIP_DROP=2`) found
