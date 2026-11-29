@@ -41,8 +41,12 @@ int main(void)
     rd_cpu_picture(10);
     CHECK(g_rdCpu.pipeLookups == 0 && g_rdCpu.uniformLookups == 0, "the counts not emptied");
     rd_cpu_start();
+    rd_cpu_pairing(true); /* a pairing made, then one kept */
+    rd_cpu_pairing(false);
     rd_cpu_picture(10);
     rd_cpu_phase_take(&w);
+    CHECK(w.pairings == 1 && w.paired == 2, "%llu pairings made for %llu blended pictures",
+          (unsigned long long)w.pairings, (unsigned long long)w.paired);
     CHECK(w.pictures == 2 && w.ticks == 1 && w.hashed == 1,
           "%llu pictures, %llu ticks, %llu hashed", (unsigned long long)w.pictures,
           (unsigned long long)w.ticks, (unsigned long long)w.hashed);
@@ -70,11 +74,14 @@ int main(void)
     w.pipeHits = 900;
     w.uniformLookups = 1200;
     w.uniformHits = 300;
+    w.pairings = 3;
+    w.paired = 7;
     const bool ok = rd_cpu_phase_format(&w, out, sizeof out);
     const char *want =
-        "CPU phases ms a picture over 2 pictures (2.0 a tick): interp copy 1.00, index 2.00, "
-        "blend 3.00, morph 4.00, unmatched 5.00, hash 6.00 (1 of the pictures hashed), the rest "
-        "7.00; upload cull 8.00, ring 9.00, acquire and begin 10.00, join 11.00, meshes 12.00, "
+        "CPU phases ms a picture over 2 pictures (2.0 a tick): interp copy 1.00, index 2.00 (3 "
+        "pairings made for 7 blended pictures), blend 3.00, morph 4.00, unmatched 5.00, hash "
+        "6.00 (1 of the pictures hashed), the rest 7.00; upload cull 8.00, ring 9.00, acquire "
+        "and begin 10.00, join 11.00, meshes 12.00, "
         "scans: layer 13.00, fades 14.00, the store plan's walk 15.00, present plan 16.00, clears "
         "17.00; walk pre-pass 18.00, late uploads 19.00, lists 20.00; per picture 500 pipeline "
         "look-ups (450 hits), 600 uniform blocks looked up (150 hits); 22.0 clock reads a "

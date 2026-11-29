@@ -18,8 +18,9 @@
  * The line (window_host.c perf_log, after the late passes' and the aura
  * paste's lines):
  *   window: CPU phases ms a picture over N pictures (R a tick): interp copy
- *     C, index I, blend B, morph M, unmatched U, hash H (K of the pictures
- *     hashed), the rest F; upload cull X, ring G, acquire and begin A, join
+ *     C, index I (Q pairings made for Y blended pictures: the rest kept from
+ *     their tick pair's first), blend B, morph M, unmatched U, hash H (K of
+ *     the pictures hashed), the rest F; upload cull X, ring G, acquire and begin A, join
  *     J, meshes E, scans: layer L, fades D, the store plan's walk S, present
  *     plan P, clears K;
  *     walk pre-pass V, late uploads T, lists W; per picture P pipeline
@@ -46,6 +47,7 @@ static struct {
     uint64_t ns[RD_CPU_PHASES];
     uint64_t pictures, ticks, hashed, reads;
     uint64_t pipeLookups, pipeHits, uniformLookups, uniformHits;
+    uint64_t pairings, paired;
 } s_sum;
 
 void rd_cpu_start(void)
@@ -98,6 +100,12 @@ void rd_cpu_picture(uint32_t frame)
     memset(&g_rdCpu, 0, sizeof(g_rdCpu));
 }
 
+void rd_cpu_pairing(bool made)
+{
+    add(&s_sum.paired, 1u);
+    add(&s_sum.pairings, made ? 1u : 0u);
+}
+
 static uint64_t take(uint64_t *at)
 {
     return __atomic_exchange_n(at, 0, __ATOMIC_RELAXED);
@@ -116,6 +124,8 @@ void rd_cpu_phase_take(RdCpuWindow *w)
     w->pipeHits = take(&s_sum.pipeHits);
     w->uniformLookups = take(&s_sum.uniformLookups);
     w->uniformHits = take(&s_sum.uniformHits);
+    w->pairings = take(&s_sum.pairings);
+    w->paired = take(&s_sum.paired);
 }
 
 bool rd_cpu_phase_format(const RdCpuWindow *w, char *out, size_t size)
@@ -135,21 +145,22 @@ bool rd_cpu_phase_format(const RdCpuWindow *w, char *out, size_t size)
     snprintf(
         out, size,
         "CPU phases ms a picture over %llu pictures (%.1f a tick): interp copy %.2f, index "
-        "%.2f, blend %.2f, morph %.2f, unmatched %.2f, hash %.2f (%llu of the pictures "
-        "hashed), the rest %.2f; upload cull %.2f, ring %.2f, acquire and begin %.2f, join "
-        "%.2f, meshes %.2f, scans: layer %.2f, fades %.2f, the store plan's walk %.2f, present "
+        "%.2f (%llu pairings made for %llu blended pictures), blend %.2f, morph %.2f, unmatched "
+        "%.2f, hash %.2f (%llu of the pictures hashed), the rest %.2f; upload cull %.2f, ring "
+        "%.2f, acquire and begin %.2f, join %.2f, meshes %.2f, scans: layer %.2f, fades %.2f, the store plan's walk %.2f, present "
         "plan %.2f, clears "
         "%.2f; walk pre-pass %.2f, late uploads %.2f, lists %.2f; per picture %.0f pipeline "
         "look-ups (%.0f hits), %.0f uniform blocks looked up (%.0f hits); %.1f clock reads a "
         "picture",
         (unsigned long long)w->pictures, w->ticks ? n / (double)w->ticks : 0.0, ms[RD_CPU_I_COPY],
-        ms[RD_CPU_I_INDEX], ms[RD_CPU_I_BLEND], ms[RD_CPU_I_MORPH], ms[RD_CPU_I_UNMATCHED],
-        ms[RD_CPU_I_HASH], (unsigned long long)w->hashed, ms[RD_CPU_I_REST], ms[RD_CPU_U_CULL],
-        ms[RD_CPU_U_RING], ms[RD_CPU_U_BEGIN], ms[RD_CPU_U_JOIN], ms[RD_CPU_U_MESHES],
-        ms[RD_CPU_U_LAYER], ms[RD_CPU_U_FADES], ms[RD_CPU_U_SCANS], ms[RD_CPU_U_PRESENT],
-        ms[RD_CPU_U_CLEARS], ms[RD_CPU_W_PREPASS], ms[RD_CPU_W_LATE], ms[RD_CPU_W_LISTS],
-        (double)w->pipeLookups / n, (double)w->pipeHits / n, (double)w->uniformLookups / n,
-        (double)w->uniformHits / n, (double)w->reads / n);
+        ms[RD_CPU_I_INDEX], (unsigned long long)w->pairings, (unsigned long long)w->paired,
+        ms[RD_CPU_I_BLEND], ms[RD_CPU_I_MORPH], ms[RD_CPU_I_UNMATCHED], ms[RD_CPU_I_HASH],
+        (unsigned long long)w->hashed, ms[RD_CPU_I_REST], ms[RD_CPU_U_CULL], ms[RD_CPU_U_RING],
+        ms[RD_CPU_U_BEGIN], ms[RD_CPU_U_JOIN], ms[RD_CPU_U_MESHES], ms[RD_CPU_U_LAYER],
+        ms[RD_CPU_U_FADES], ms[RD_CPU_U_SCANS], ms[RD_CPU_U_PRESENT], ms[RD_CPU_U_CLEARS],
+        ms[RD_CPU_W_PREPASS], ms[RD_CPU_W_LATE], ms[RD_CPU_W_LISTS], (double)w->pipeLookups / n,
+        (double)w->pipeHits / n, (double)w->uniformLookups / n, (double)w->uniformHits / n,
+        (double)w->reads / n);
     return true;
 }
 
