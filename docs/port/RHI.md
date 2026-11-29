@@ -2122,8 +2122,9 @@ whether the device runs on WARP, and the feature level.
 
 ## OpenGL
 
-OpenGL 4.3 core with `ARB_clip_control` and `ARB_buffer_storage` (both core in 4.5), on Windows and
-Linux. The backend links no GL library: SDL3 makes the context and `SDL_GL_GetProcAddress` gives
+OpenGL 4.3 core with `ARB_clip_control` and `ARB_buffer_storage` (both core in 4.5), or a 4.2
+core context with every 4.3 feature the backend uses as an extension and the shaders' version line
+rewritten ([BACKENDS.md](BACKENDS.md#opengl-42) lists them), on Windows and Linux. The backend links no GL library: SDL3 makes the context and `SDL_GL_GetProcAddress` gives
 every entry point (`port/rhi/gl/gl_loader.h` `GL_FUNCS`: 141, the 4.3 core ones required, clip
 control, buffer storage, texture barrier, multi bind and `glMaxShaderCompilerThreadsKHR` optional), called as `glf.Name` (not `gl`, the
 backend's `RHI_BACKEND_PREFIX`).
@@ -2136,10 +2137,17 @@ hint, so `SDL_VIDEO_DRIVER` still picks another; it makes its contexts through E
 display) and makes a hidden 1x1 `SDL_WINDOW_OPENGL` window of its own: double-buffered, no depth or
 stencil, no sRGB. Either way the context asks for 4.3 core (a driver gives its newest compatible
 version) with the debug flag under `debugLayers`. A failure logs `rhi_gl: no OpenGL 4.3 core
-context (<SDL's error>)`. The checks then refuse a driver below 4.3, or without clip control or
-buffer storage, with `rhi_gl: OpenGL 4.3 with ARB_clip_control is needed; this driver offers
-<GL_VERSION> (<GL_RENDERER>)` (or `... with ARB_buffer_storage ...`), and an entry point missing
-from a 4.3 driver with `rhi_gl: the driver has no glName (OpenGL 4.3 core)`. The device line is
+context (<SDL's error>); asking for an OpenGL 4.2 core context`, and the 4.2 core request follows;
+when it fails too, a context of the driver's own choosing is made only to log its version, vendor
+and renderer. `rhi_gl: driver: OpenGL version "<GL_VERSION>", vendor "...", renderer "...", GLSL
+"..."; context made: OpenGL M.m core (asked for 4.3 core[, refused, then 4.2 core])` follows every
+context made. The checks then refuse a driver below 4.2, a 4.2 context without one of its
+extensions (`rhi_gl: OpenGL 4.2 context: refused: the driver lacks N of the extensions ...`, each
+named), or one without clip control or buffer storage, with `rhi_gl: OpenGL 4.3 with
+ARB_clip_control is needed; this driver offers <GL_VERSION> (<GL_RENDERER>)` (or `... with
+ARB_buffer_storage ...`), and name every entry point missing (`rhi_gl: the driver has no glName
+(OpenGL 4.3 core; on a 4.2 context its extension)`). Each refusal also notes the box's line
+(`rhi_start_note.h`, [BACKENDS.md](BACKENDS.md#when-no-backend-starts)). The device line is
 `rhi_gl: <renderer> (OpenGL M.m core|compatibility, <GL_VERSION>; GLSL <version>)[, headless];
 index values up to N`, followed by `rhi_gl: limits: uniform align N, dual-source yes|no, MSAA
 1|2|4|8, interlock yes|no (image units N), texture barrier yes|no, BC yes|no, anisotropy N, max
@@ -2458,6 +2466,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_NO_TIMESTAMPS` | 1 turns GPU timestamps off |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
+| `ICO_GL_EXPECT_CONTEXT` | tests: `4.2` ends the process with exit code 3 unless the context made is OpenGL 4.2 after the 4.3 request was refused (`4.3`: 4.3 at the first request) ([BACKENDS.md](BACKENDS.md#opengl-42)) |
 
 The debug output counts the driver's errors and undefined-behaviour messages
 (`rhi_gl_debug_error_count`) and prints `rhi_gl: debug: <type> #N (id 0x...): <message>` for the

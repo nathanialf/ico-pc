@@ -209,6 +209,14 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   while the OpenGL backend reports no vertex stores, having checked that its bracket refuses;
   `rhi_gl_compute` (the argument `compute`) is `rhi_vk_compute`'s: 77 while it reports no compute
   stores, having checked that its compute bracket refuses and a dispatch counts nothing.
+  `rhi_gl_gl42` runs the cells on llvmpipe held to OpenGL 4.2 and GLSL 4.20
+  (`MESA_GL_VERSION_OVERRIDE=4.2`, `MESA_GLSL_VERSION_OVERRIDE=420`) with
+  `ICO_GL_EXPECT_CONTEXT=4.2` (exit 3 unless the 4.2 context was made after the 4.3 request was
+  refused) and no skip code; `rhi_gl_gl42_refused` (`test/rhi_gl42_refused.cmake`) the same driver
+  without `GL_ARB_shader_storage_buffer_object` (`MESA_EXTENSION_OVERRIDE`): exit 77 and the lines
+  of the 4.3 refusal, the 4.2 context made and the refusal naming the extension, or it fails.
+  `rhi_gl` fails on any line of the 4.2 context (`FAIL_REGULAR_EXPRESSION`): on the driver's own
+  version that path never runs ([BACKENDS.md](BACKENDS.md#opengl-42)).
 - `rhi_gl_sync_wait_test.c`: the OpenGL backend's fence wait with a limit on the CPU
   (`port/rhi/gl/gl_sync_wait.c`, `gl_device.c` `gl_wait_sync`) over a stub fence and a fake clock: one
   that never signals ends at the 15 s limit in 300 slices of 50 ms, the pump between them, the 2 s
@@ -216,7 +224,14 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   no limit waits out a 100 s fence in 1 s slices (`rhi_gl_sync_wait`).
 - `rhi_gl_glsl_test.c`: the OpenGL backend's GLSL inflate on the CPU (`port/rhi/gl/gl_glsl.c`, miniz):
   a deflated text round-trips NUL-terminated; a wrong text length, a corrupt or truncated stream and
-  no stream give none (`rhi_gl_glsl`).
+  no stream give none; then the version line for a 4.2 context (`rhi_gl_glsl_for_version`): each
+  construct's extension found (a storage block, an array of arrays as a declarator, as a type and
+  as a block's instance, `imageSize`, `textureQueryLevels`, `textureSamples`) and none for the look-alikes (a vector
+  of an array or a matrix indexed twice, after `return`, `else` or a closing brace, a word in a
+  comment or a preprocessor line, a name that starts like a type or a keyword); the rewritten text
+  word for word, a `#version 450` text too; on 4.3 to 4.6 (and 5.0, 3.3) the same pointer and
+  bytes; another first line kept
+  (`rhi_gl_glsl`).
 - `rhi_driver_version_test.c`: the driver version text of the adapter line
   (`port/rhi/rhi_driver_version.c`) for each vendor's packing, the Qualcomm and MoltenVK rules and
   the colour bytes a pixel of each Apple GPU family (`rhi_metal_color_bytes`), and the Mesa version out of

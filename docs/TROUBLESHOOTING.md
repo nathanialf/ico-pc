@@ -649,19 +649,24 @@ message names and start the game again: it copies the files out of the
 disc image once more.
 
 **"Could not open the game window."** (on a computer) or **"Could not start the
-game's graphics."** (on a phone) Your graphics driver or graphics chip does
-not support Vulkan 1.0 or later, the way the game talks to the graphics. Updating
-the graphics driver usually fixes it. On a phone, install the latest
-system update. The lines in the log that mention Vulkan say what is
-missing. If you added `backend=d3d12` to `ico-pc.ini` on Windows, delete
-that line and try again.
+game's graphics."** (on a phone) None of the ways the game can draw with
+started on your graphics driver or graphics chip. The message has a line for
+each one it tried and why it did not start: for Vulkan the game needs Vulkan
+1.1, or Vulkan 1.0 with one addition; for OpenGL it needs
+OpenGL 4.3, or OpenGL 4.2 with some additions, and the line says which
+version your driver offers. Updating the graphics driver usually fixes it.
+On a phone, install the latest system update. The lines in the log that
+mention Vulkan or OpenGL say what is missing. If you added `backend=d3d12`
+to `ico-pc.ini` on Windows, delete that line and try again.
 
 **The game does not start: no Vulkan.** On a computer whose graphics card or driver has no
 Vulkan, Automatic goes on with Direct3D 12 (Windows) and then OpenGL by itself. If it still
 does not start, choose OpenGL yourself: on Windows add the line `backend=opengl` to `ico-pc.ini`
 in the `x64` folder, beside the program's `.exe`; on any computer, if the game opens, set
 Options > Graphics > Graphics API to OpenGL and start it again, or write `backend = "opengl"`
-under `[video]` in `config.toml` ([more](OPTIONS.md#choosing-the-renderer)). OpenGL has only been checked on a software
+under `[video]` in `config.toml` ([more](OPTIONS.md#choosing-the-renderer)). OpenGL needs a graphics driver with OpenGL 4.3,
+or OpenGL 4.2 with the additions the game needs; the log says which version your driver offers
+and names anything missing. OpenGL has only been checked on a software
 renderer, so if it fails or looks wrong, send `logs/ico-pc.log` (the lines starting `window:`
 and `rhi_gl:`) with your graphics card and driver.
 

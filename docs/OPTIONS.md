@@ -1418,7 +1418,7 @@ settings file does the same. The names are:
 | Name | What it is | Downloads that have it |
 | --- | --- | --- |
 | `vulkan` | Vulkan, the normal choice | All |
-| `opengl` | OpenGL 4.3 or later, for a graphics card or driver with no Vulkan. Only checked on a software renderer so far: please tell us how it goes. | Windows and Linux |
+| `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Only checked on a software renderer so far: please tell us how it goes. | Windows and Linux |
 | `d3d12` | Direct3D 12 | Windows |
 | `d3d11` | Direct3D 11. Not tried on any computer yet: it may not start, or may draw wrongly. Please tell us how it goes. | Windows |
 

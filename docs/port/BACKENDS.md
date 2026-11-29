@@ -55,12 +55,14 @@ in the renderer assumes BGRA.
 | `sampleRateShading` | where offered | true | true | true | the per-sample fog (`fog_lut_ms_ps`) |
 | `robustDefaultOff` | where robust access is off by default | false | false | false | the loss order's `robust` step |
 
-`depth_resolve_ps` is GLSL 4.50 (`textureSamples`); an OpenGL 4.3 or 4.4 driver refuses it. The
-start then goes on (`rd__gpu_init` does not count it as required), logs `rd: msaa:
-depth_resolve_ps was not made on this device (the line above says why): no MSAA value is offered,
-the supersampling ones are`, and `rd_aa_supported_mask` leaves out every MSAA value
-(`port/render/rd_core.c`), so the MSAA epoch never opens and a saved MSAA setting draws as Off
-(`rd__aa_requested`). The settings menu shows only the values in the mask.
+`depth_resolve_ps` is GLSL 4.30 like every other module: it takes the sample count from
+`g_param.x` instead of asking the texture (`port/shaders/blit.hlsl`; no module of the table uses
+`textureSamples`). Should a driver refuse it all the same, the start goes on (`rd__gpu_init`
+does not count it as required), logs `rd: msaa: depth_resolve_ps was not made on this device (the
+line above says why): no MSAA value is offered, the supersampling ones are`, and
+`rd_aa_supported_mask` leaves out every MSAA value (`port/render/rd_core.c`), so the MSAA epoch
+never opens and a saved MSAA setting draws as Off (`rd__aa_requested`). The settings menu shows
+only the values in the mask.
 
 On OpenGL the table has no GLSL for the input-attachment builds (`fog_lut_local_ps`,
 `date_stencil_ps`, `fx_local_ps` and the `_dstatt` twins, [SHADERS.md](SHADERS.md)); the first
@@ -217,13 +219,98 @@ says which.
 The OpenGL window gets a double-buffered pixel format without depth, stencil or sRGB and the
 4.3 core context attributes before `SDL_CreateWindow` (`window_gl_attributes`), since WGL and GLX
 pick the pixel format with the window; `gl_device.c` sets the context attributes again (with its
-debug flag) and refuses a window made without `SDL_WINDOW_OPENGL`. Android and iOS link Vulkan only.
+debug flag, and 4.2 core when 4.3 is refused: [OpenGL 4.2](#opengl-42)) and refuses a window made
+without `SDL_WINDOW_OPENGL`. Android and iOS link Vulkan only.
 
 4. During the run, Options > Graphics > Apply switches to the row's backend in the process: the
    renderer is suspended, the window made again with the new backend's flags (`window_create`,
    `window_attach`, the start's own) and the renderer resumed; a backend that does not start
    brings back the one that ran. A switch is not a fallback: nothing else is tried. The steps,
    refusals and log lines are in [PLATFORM.md](PLATFORM.md#the-renderer-switched-from-the-menu).
+
+## OpenGL 4.2
+
+A driver that refuses the 4.3 core context (Mesa's crocus on Ivy Bridge offers 4.2 core) gets a
+4.2 core request next (`gl_create_context`), and the 4.2 context is taken only when every feature
+OpenGL 4.3 gave the backend is there as an extension (`s_gl42Needs`, `gl_device.c`
+`gl_check_version`):
+
+| extension | where the backend uses it |
+| --- | --- |
+| `GL_ARB_shader_storage_buffer_object` | the VU vertex shaders' stream, record and ring (bindings 16 + t, `gl_cmd.c`), the GLSL's `buffer` / `std430` blocks |
+| `GL_ARB_vertex_attrib_binding` | the vertex formats apart from the buffers (`gl_pipeline.c`, `gl_cmd.c`) |
+| `GL_ARB_texture_view` | the UINT view and the stencil view (`gl_resource.c`) |
+| `GL_ARB_copy_image` | texture copies (`gl_cmd.c`) |
+| `GL_ARB_invalidate_subdata` | framebuffer invalidation (`gl_cmd.c`) |
+| `GL_ARB_framebuffer_no_attachments` | a pass without attachments (`gl_cmd.c`) |
+| `GL_ARB_program_interface_query` | the vertex inputs' locations (`gl_pipeline.c`) |
+| `GL_ARB_texture_storage_multisample` | multisampled textures (`gl_resource.c`) |
+| `GL_ARB_ES3_compatibility` | `GL_MAX_ELEMENT_INDEX`, fixed-index restart off (`gl_device.c`) |
+| `GL_KHR_debug` | labels and the debug output; its entry points are required by the loader |
+| `GL_ARB_arrays_of_arrays` | the one array of arrays in the GLSL (`fx_blur4_ps`) |
+| `GL_ARB_clip_control` | the clip origin and depth range (needed below 4.5 on any context) |
+| `GL_ARB_buffer_storage` | persistent buffers (needed below 4.4 on any context) |
+
+Optional on 4.2: `GL_ARB_stencil_texturing` (core in 4.3; crocus lacks it): without it
+`RhiLimits.stencilView` is false and the shadow count takes the seven draws. Compute shaders are
+not listed: the backend dispatches none (`computeStores` false). The loader's entry points keep
+their names on 4.2 (these extensions name their functions without a suffix).
+
+The shaders' text stays the table's `#version 430`; on a 4.2 context `rhi_create_shader` passes it
+through `rhi_gl_glsl_for_version` (`gl_glsl.c`), which writes the first line as `#version 420`
+followed by `#extension <name> : require` for each construct the text uses that GLSL 4.20 has only
+from an extension: a storage block (`buffer`, `std430`), an array declared with two sizes
+(`uint _182[6][6]` in `fx_blur4_ps`), `imageSize`, `textureQueryLevels` (the last two in no module
+today). A `#version 450` text, which `tools/spirv_to_glsl.py` writes only for a module that asks a
+texture for its sample count (none in the table; the RHI tests' `ps_depth_resolve` is one), is
+written the same way with `GL_ARB_shader_texture_image_samples` for its `textureSamples`; a 4.2
+driver without that extension refuses it as a 4.3 or 4.4 driver refuses the `#version 450` text.
+The rest of the text is kept byte for byte. Every other construct of the translated
+modules (`layout(binding)` on blocks and samplers, `std140`, images, `early_fragment_tests`,
+`precise`, `gl_SampleID`, `textureGather`, `sampler2DMS`, the dual-source output's `index`) is
+GLSL 4.20 or older. On 4.3 and later the function returns the text untouched (the same pointer,
+the same bytes): nothing changes there, the same 4.3 core request first and the same shaders.
+
+The lines (any build; the form llvmpipe held to 4.2 gives, the values in angle brackets the
+driver's):
+
+```
+rhi_gl: no OpenGL 4.3 core context (<SDL's error>); asking for an OpenGL 4.2 core context
+rhi_gl: driver: OpenGL version "4.2 (Core Profile) Mesa <version>", vendor "Mesa", renderer "llvmpipe (LLVM <version>, 256 bits)", GLSL "4.20"; context made: OpenGL 4.2 core (asked for 4.3 core, refused, then 4.2 core)
+rhi_gl: OpenGL 4.2 context: taken from extensions: GL_ARB_shader_storage_buffer_object (storage buffers ...), ...; stencil texturing (GL_ARB_stencil_texturing, optional: without it the shadow count takes the seven draws) yes; the shaders' #version 430 is written as #version 420 with the extensions each one uses
+rhi_gl: GLSL on the OpenGL 4.2 context: each shader's #version 430 written as #version 420 with an #extension line for each extension its text uses (the first, <name>: <its extensions, or none>)
+```
+
+On a 4.3 or later driver the `driver:` line ends `context made: OpenGL 4.6 core (asked for 4.3
+core)`. A 4.2 driver without one of the extensions is refused, naming each:
+`rhi_gl: OpenGL 4.2 context: refused: the driver lacks N of the extensions the game takes there in
+place of OpenGL 4.3: GL_ARB_... (...); it offers <GL_VERSION> (<GL_RENDERER>)`. Below 4.2, or with
+no core context at all, the backend makes a context of the driver's own choosing only to log
+`rhi_gl: the driver's OpenGL (a context of its own choosing, made only to read this): version
+"4.0.0 - Build ...", vendor "...", renderer "..."; the game needs OpenGL 4.3 core, or 4.2 core with
+the extensions docs/port/BACKENDS.md lists`, then destroys it. An entry point the driver does not
+give is named by the loader (`rhi_gl: the driver has no glName (OpenGL 4.3 core; on a 4.2 context
+its extension)`, each one, the first 8), and the version check still runs to name the extension.
+
+`ICO_GL_EXPECT_CONTEXT=4.2` (tests only, [TESTING.md](TESTING.md)) ends the process with exit
+code 3 unless the context made is OpenGL 4.2 reached after the 4.3 request was refused (`=4.3`:
+a 4.3 context at the first request), so a test held to a 4.2 driver fails instead of skipping.
+
+## When no backend starts
+
+Each backend that gives up notes why in the player's words (`port/rhi/rhi_start_note.h`): OpenGL
+the version its driver offers against what the game needs (`the graphics driver offers OpenGL 4.0;
+the game needs OpenGL 4.3, or OpenGL 4.2 with some additions the log names`, or the count of
+missing extensions on 4.2), Vulkan no loader (`no Vulkan driver was found`, also when SDL refuses
+the `SDL_WINDOW_VULKAN` window), no device or no suitable device (`no graphics device has what the
+game needs (Vulkan 1.1, or Vulkan 1.0 with its maintenance1 extension, and a few picture formats;
+the log names what each device lacks)`: `vkr_rate_device`), and the dispatcher `it did not start`
+for a backend that gave none. The first note of a backend is kept. The box (`main_host.c`,
+`port/platform/start_box.c`) lists them, one line a backend in the order tried, between `Could not
+open the game window.` (a phone: `Could not start the game's graphics.`) and the advice; with no
+note it claims no version on a computer (`The game's graphics could not start.`) and says what
+Vulkan needs on a phone. The box is English, as the start's other boxes before the game's
+language is read.
 
 ## Tests
 
@@ -235,7 +322,17 @@ debug flag) and refuses a window made without `SDL_WINDOW_OPENGL`. Android and i
 | `rd_msaa` | the mask with and without `depth_resolve_ps` | the same | not run (Windows) |
 | `rd_vuprepass_selftest*` | the profile names `Vulkan` | names `OpenGL`, the desktop class's values | not run (Windows) |
 
-The OpenGL runs of the renderer's suite are the `_gl` tests ([TESTING.md](TESTING.md)).
+The OpenGL runs of the renderer's suite are the `_gl` tests ([TESTING.md](TESTING.md)). The 4.2
+context runs on llvmpipe held to OpenGL 4.2 and GLSL 4.20 by Mesa's `MESA_GL_VERSION_OVERRIDE=4.2`
+and `MESA_GLSL_VERSION_OVERRIDE=420`, each with `ICO_GL_EXPECT_CONTEXT=4.2` and no skip code:
+`rhi_gl_gl42` (the RHI cells), `shaders_glsl_gl42` (every module compiled at GLSL 4.20, where
+`#version 430` is refused), `rd_interp_gl42` and `rd_layout_gl42`, and `rd_gl42_ab` (the fixtures
+of `lists/gl42.txt` replayed at the driver's version and at 4.2, every target byte for byte, each
+run's context line checked). `rhi_gl_gl42_refused` masks `GL_ARB_shader_storage_buffer_object`
+(`MESA_EXTENSION_OVERRIDE`) and expects the refusal naming it; `shaders_glsl_rewrite` runs the
+version line's rewrite over the whole table on the CPU; `rhi_gl_glsl` its cells; `rhi_gl` and
+`shaders_glsl` fail on any 4.2 line (on the driver's own version the path never runs);
+`start_box` the box's text from the notes.
 
 ## Not verified
 
@@ -248,7 +345,10 @@ The OpenGL runs of the renderer's suite are the `_gl` tests ([TESTING.md](TESTIN
   and the common RHI cells' fill-rule cell is the check to run on another driver.
 - The OpenGL fallback in the window: not started in the container (the game is not run there).
 - The switch from the menu (Apply): no switch between any two backends has run.
-- An OpenGL driver below 4.5 (no MSAA values) has not been met.
+- An OpenGL 4.2 driver: only llvmpipe held to 4.2 by Mesa's overrides has run the 4.2 context
+  (it keeps every extension, `GL_ARB_stencil_texturing` included, so the seven-draw shadow count
+  of a driver without it is not run there). Mesa's crocus on Ivy Bridge, the driver the path is
+  for, has not run it, nor has any driver below 4.2, which the start refuses.
 - The equation fix on a Radeon RX 7000 card with Mesa 25 RADV: the cause is read from Mesa's
   source; lavapipe, NVIDIA and Intel have not shown the fault, so only the counters and
   the colours at an even and an odd column are checked here.
