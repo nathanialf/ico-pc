@@ -140,6 +140,7 @@
 #define rhi_cmd_external_end     RHI__NAME(cmd_external_end)
 #define rhi_device_compute_caps  RHI__NAME(device_compute_caps)
 #define rhi_bench_scopes         RHI__NAME(bench_scopes)
+#define rhi_bench_pipeline       RHI__NAME(bench_pipeline)
 /* clang-format on */
 
 #endif /* RHI_BACKEND_PREFIX */

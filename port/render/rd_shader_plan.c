@@ -56,6 +56,11 @@ uint32_t rd__shader_plan(const RhiLimits *lim, bool dstStorage, bool dstAttach)
         if (i >= RD_FS_OPTIONAL_FIRST && !planMade(name)) {
             continue;
         }
+#if !(defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
+        if (i == RD_FS_FLICK_TILES) {
+            continue; /* made at the start by the rc program alone (rd__gpu_init) */
+        }
+#endif
         /* rd__make_dst_twins (rd_uber.c) */
         if (rd__fs_has_dst((uint8_t)i)) {
             if (dstStorage) {

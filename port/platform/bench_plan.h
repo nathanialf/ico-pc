@@ -293,6 +293,37 @@ int ico_bench_rank(const IcoBenchRun *run, const IcoBenchResult *res, int *order
 int ico_bench_rank_line(char *out, size_t size, const IcoBenchRun *run, const IcoBenchResult *res,
                         const int *order, int n, int from, int count);
 int ico_bench_sum_line(char *out, size_t size, const IcoBenchRun *run, const IcoBenchResult *res);
+
+/* What a lamp frame's undoing did on the frame (port/render/rd_bench.h
+ * rd_bench_undo_of; rd_bench_pipes.h): the pipelines made again (PIPES:
+ * through the driver's cache asked or not, made through it and without
+ * it, failed, past the bound; the creations' time on the drawing thread;
+ * the binds seen, those turned to a pipeline made again, those left as they
+ * were for not being the cache's pipeline or outside the lamps' keys); the
+ * meshes placed by the old arena's rule (ARENA: the frame's meshes, every
+ * retired span freed at once first and its bytes, those the old rule placed
+ * in another place and chunk than the fix had them, those put back where
+ * they were after it and those that could not be, the meshes written again
+ * in its blocks and those in place); the bytes held once more (HELD: asked
+ * and written). */
+enum { ICO_BENCH_UNDO_NONE = 0, ICO_BENCH_UNDO_PIPES, ICO_BENCH_UNDO_ARENA, ICO_BENCH_UNDO_HELD };
+
+typedef struct IcoBenchUndo {
+    int kind;
+    int cacheAsked; /* PIPES: 1 through the driver's cache, 0 without it */
+    uint32_t made, viaCache, noCache, failed, overBound, lampsKeys;
+    uint64_t binds, turned, notCached, outside;
+    double ms, longestMs;
+    uint32_t meshes, retiredFreed, moved, chunkMoved, back, notBack, placedKnown;
+    uint64_t retiredBytes, rewrites, inPlace;
+    uint64_t heldAsked, heldWritten;
+} IcoBenchUndo;
+
+/* "bench: frame F | NAME | made again: ..." (PIPES), "| placed by the old
+   arena's rule: ..." (ARENA), "| held once more: ..." (HELD); 0 and "" for
+   NONE */
+int ico_bench_undo_line(char *out, size_t size, int frame, const char *name, const IcoBenchUndo *u);
+
 /* the CSV's header and one row a variant (the variant's name quoted) */
 int ico_bench_csv_header(char *out, size_t size);
 int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
