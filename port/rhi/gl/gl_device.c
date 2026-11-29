@@ -7,6 +7,7 @@
 #include "../rhi_backend.h"
 #include "../rhi_bind_cache.h"
 #include "../rhi_device_table.h"
+#include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
 #include <stdlib.h>
 #include <string.h>
@@ -172,15 +173,15 @@ static void gl_debug_setup(void)
 }
 
 /* ------------------------------------------------------------- context
- * The context's attributes before SDL_GL_CreateContext: core 4.3 (a driver
- * gives its newest compatible version), the debug flag with debugLayers.
- * Where the backend owns the window (headless) also its pixel format,
- * before the window is made: double-buffered, no depth or stencil (the
- * backend draws into textures), no sRGB. */
-static void gl_context_attributes(bool debug)
+ * The context's attributes before SDL_GL_CreateContext: core 4.<minor>
+ * (4.3 first; a driver gives its newest compatible version), the debug flag
+ * with debugLayers.  Where the backend owns the window (headless) also its
+ * pixel format, before the window is made: double-buffered, no depth or
+ * stencil (the backend draws into textures), no sRGB. */
+static void gl_context_attributes(bool debug, int minor)
 {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, debug ? SDL_GL_CONTEXT_DEBUG_FLAG : 0);
 }
@@ -211,6 +212,77 @@ static bool gl_make_own_window(void)
     return true;
 }
 
+/* "4.0" of a GL_VERSION string ("4.0.0 - Build 10.18.10.5161", "4.2
+ * (Core Profile) Mesa 25.0.7"): its leading major.minor, "?" when it has
+ * none */
+static void gl_short_version(const char *version, char *out, size_t cap)
+{
+    const char *p = version ? version : "";
+    size_t n = 0;
+    while (p[n] >= '0' && p[n] <= '9') {
+        n++;
+    }
+    if (n > 0 && p[n] == '.' && p[n + 1] >= '0' && p[n + 1] <= '9') {
+        n += 2;
+        while (p[n] >= '0' && p[n] <= '9') {
+            n++;
+        }
+        snprintf(out, cap, "%.*s", (int)n, p);
+    } else {
+        snprintf(out, cap, "?");
+    }
+}
+
+/* the failed-start box's line for OpenGL (rhi_start_note.h): the version
+ * the driver offers against the game's need */
+static void gl_note_offer(const char *version)
+{
+    if (!version) {
+        rhi_start_note("opengl", "the graphics driver gave no OpenGL; the game needs OpenGL 4.3, "
+                                 "or OpenGL 4.2 with some additions the log names");
+        return;
+    }
+    char v[32];
+    gl_short_version(version, v, sizeof v);
+    rhi_start_note("opengl",
+                   "the graphics driver offers OpenGL %s; the game needs OpenGL 4.3, or OpenGL 4.2 "
+                   "with some additions the log names",
+                   v);
+}
+
+/* Neither core context: a context of the driver's own choosing (SDL's
+ * default attributes: 2.1, no profile asked for, which a driver answers
+ * with its newest compatible version), made only to read and log what the
+ * driver offers, then destroyed; the start still fails */
+static void gl_probe_driver(SDL_Window *target)
+{
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+    SDL_GLContext c = SDL_GL_CreateContext(target);
+    if (!c) {
+        GL_LOG_DIRECT("no OpenGL context of any version on this driver (%s)", SDL_GetError());
+        gl_note_offer(NULL);
+        return;
+    }
+    PFNGLGETSTRINGPROC getString = NULL;
+    if (SDL_GL_MakeCurrent(target, c)) {
+        SDL_FunctionPointer fp = SDL_GL_GetProcAddress("glGetString");
+        memcpy(&getString, &fp, sizeof getString);
+    }
+    const char *version = getString ? (const char *)getString(GL_VERSION) : NULL;
+    const char *vendor = getString ? (const char *)getString(GL_VENDOR) : NULL;
+    const char *renderer = getString ? (const char *)getString(GL_RENDERER) : NULL;
+    GL_LOG_DIRECT("the driver's OpenGL (a context of its own choosing, made only to read this): "
+                  "version \"%s\", vendor \"%s\", renderer \"%s\"; the game needs OpenGL 4.3 "
+                  "core, or 4.2 core with the extensions docs/port/BACKENDS.md lists",
+                  version ? version : "?", vendor ? vendor : "?", renderer ? renderer : "?");
+    gl_note_offer(version);
+    SDL_GL_MakeCurrent(target, NULL);
+    SDL_GL_DestroyContext(c);
+}
+
 static bool gl_create_context(const RhiDeviceDesc *desc, bool debug)
 {
     SDL_Window *w = desc ? (SDL_Window *)desc->sdlWindow : NULL;
@@ -224,15 +296,26 @@ static bool gl_create_context(const RhiDeviceDesc *desc, bool debug)
         return false;
     }
     SDL_Window *target = w ? w : g_gl.ownWindow;
-    gl_context_attributes(debug);
+    gl_context_attributes(debug, 3);
     if (w) {
         /* the driver's context start: a hang here leaves the line */
         GL_LOG_DIRECT("creating the OpenGL 4.3 core context on the window");
     }
     g_gl.context = SDL_GL_CreateContext(target);
     if (!g_gl.context) {
-        GL_LOG_DIRECT("no OpenGL 4.3 core context (%s)", SDL_GetError());
-        return false;
+        /* a 4.2 driver (Mesa's crocus on Ivy Bridge): its core context,
+         * taken when every 4.3 feature the backend uses is an extension
+         * there (gl_check_version) */
+        GL_LOG_DIRECT("no OpenGL 4.3 core context (%s); asking for an OpenGL 4.2 core context",
+                      SDL_GetError());
+        g_gl.refused43 = true;
+        gl_context_attributes(debug, 2);
+        g_gl.context = SDL_GL_CreateContext(target);
+        if (!g_gl.context) {
+            GL_LOG_DIRECT("no OpenGL 4.2 core context either (%s)", SDL_GetError());
+            gl_probe_driver(target);
+            return false;
+        }
     }
     if (!SDL_GL_MakeCurrent(target, g_gl.context)) {
         GL_LOG_DIRECT("the OpenGL context is not current (%s)", SDL_GetError());
@@ -413,11 +496,12 @@ static void gl_fill_limits(void)
     /* depth and blend state are plain GL state, set at any draw */
     o->dynamicDepth = true;
     o->dynamicBlend = true;
-    o->uintView = true; /* glTextureView, core in 4.3 */
+    o->uintView = true; /* glTextureView, core in 4.3 (ARB_texture_view on 4.2) */
     /* the stencil read: a texture view in the stencil-index mode
-     * (GL_DEPTH_STENCIL_TEXTURE_MODE, core in 4.3; gl_resource.c), the value
-     * in red */
-    o->stencilView = true;
+     * (GL_DEPTH_STENCIL_TEXTURE_MODE, core in 4.3, ARB_stencil_texturing on
+     * a 4.2 context, which Mesa's crocus lacks: the seven draws there;
+     * gl_resource.c), the value in red */
+    o->stencilView = gl_version_at_least(4, 3) || gl_has_extension("GL_ARB_stencil_texturing");
     o->stencilViewChannel = 0;
     o->stencilGather = true; /* textureGather on the usampler2D view */
     o->vuFallbackPlain = NULL;
@@ -880,29 +964,147 @@ bool rhi_gpu_progress(RhiGpuProgress *out)
 }
 
 /* ------------------------------------------------------------ lifecycle */
+/* What OpenGL 4.3 core gives that a 4.2 core context takes from an
+ * extension, and where the backend uses it: a 4.2 context is accepted only
+ * with all of them (gl_check_version), ARB_clip_control and
+ * ARB_buffer_storage included (needed below 4.5 and 4.4 on any context).
+ * docs/port/BACKENDS.md, "OpenGL 4.2", lists them for the players' log. */
+typedef struct GlExtNeed {
+    const char *name;
+    const char *what;
+} GlExtNeed;
+
+static const GlExtNeed s_gl42Needs[] = {
+    {"GL_ARB_shader_storage_buffer_object",
+     "storage buffers (the VU vertex shaders' stream, record and ring, gl_cmd.c; their GLSL's "
+     "std430 blocks)"},
+    {"GL_ARB_vertex_attrib_binding", "vertex formats apart from buffers (gl_pipeline.c, gl_cmd.c)"},
+    {"GL_ARB_texture_view", "the UINT and stencil views (gl_resource.c)"},
+    {"GL_ARB_copy_image", "texture copies (gl_cmd.c)"},
+    {"GL_ARB_invalidate_subdata", "framebuffer invalidation (gl_cmd.c)"},
+    {"GL_ARB_framebuffer_no_attachments", "a pass without attachments (gl_cmd.c)"},
+    {"GL_ARB_program_interface_query", "the vertex inputs' locations (gl_pipeline.c)"},
+    {"GL_ARB_texture_storage_multisample", "multisampled textures (gl_resource.c)"},
+    {"GL_ARB_ES3_compatibility", "the index limit and fixed-index restart (gl_device.c)"},
+    {"GL_KHR_debug", "labels and the debug output (gl_device.c, gl_resource.c)"},
+    {"GL_ARB_arrays_of_arrays", "an array of arrays in a blur shader's GLSL"},
+    {"GL_ARB_clip_control", "the clip origin and depth range (gl_device.c)"},
+    {"GL_ARB_buffer_storage", "persistent buffers (gl_resource.c)"},
+};
+
+/* ICO_GL_EXPECT_CONTEXT=4.2 (the tests' check, no setting): the context
+ * this rhi_init made must be OpenGL 4.2, reached after the 4.3 request was
+ * refused (=4.3: a 4.3 context at the first request); anything else, a
+ * failed start included, ends the process with exit code 3 so that a test
+ * held to a 4.2 driver fails loudly instead of skipping or passing on
+ * another version */
+static void gl_expect_context(bool made)
+{
+    const char *want = getenv("ICO_GL_EXPECT_CONTEXT");
+    if (!want || !want[0]) {
+        return;
+    }
+    char got[16];
+    snprintf(got, sizeof got, "%d.%d", made ? g_gl.major : 0, made ? g_gl.minor : 0);
+    const bool refusedOk = strcmp(want, "4.2") == 0 ? g_gl.refused43 : !g_gl.refused43;
+    if (made && strcmp(want, got) == 0 && refusedOk) {
+        GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT=%s: the context is OpenGL %s as expected (tests)",
+                      want, got);
+        return;
+    }
+    GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT=%s: %s (tests): ending the process with exit code 3", want,
+                  !made ? "no context was made"
+                        : (strcmp(want, got) != 0
+                               ? "the context is another version"
+                               : (g_gl.refused43 ? "the 4.3 request was refused"
+                                                 : "the 4.3 request was not refused")));
+    if (made) {
+        GL_LOG_DIRECT("ICO_GL_EXPECT_CONTEXT: the context made is OpenGL %s", got);
+    }
+    fflush(stdout);
+    exit(3);
+}
+
 static bool gl_check_version(void)
 {
+    if (!glf.GetString || !glf.GetIntegerv || !glf.GetStringi) {
+        GL_LOG_DIRECT("the driver gives no glGetString, glGetIntegerv or glGetStringi");
+        gl_note_offer(NULL);
+        return false;
+    }
     const char *version = gl_str(GL_VERSION);
     g_gl.major = gl_int(GL_MAJOR_VERSION);
     g_gl.minor = gl_int(GL_MINOR_VERSION);
-    if (!gl_version_at_least(4, 3)) {
-        GL_LOG("OpenGL 4.3 with ARB_clip_control is needed; this driver offers %s (%s)", version,
-               gl_str(GL_RENDERER));
+    g_gl.core = (gl_int(GL_CONTEXT_PROFILE_MASK) & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
+    /* the driver's own words and the context this start made (any build,
+     * any driver: the line a report of a refused OpenGL needs) */
+    GL_LOG_DIRECT("driver: OpenGL version \"%s\", vendor \"%s\", renderer \"%s\", GLSL \"%s\"; "
+                  "context made: OpenGL %d.%d %s (asked for %s)",
+                  version, gl_str(GL_VENDOR), gl_str(GL_RENDERER),
+                  gl_str(GL_SHADING_LANGUAGE_VERSION), g_gl.major, g_gl.minor,
+                  g_gl.core ? "core" : "compatibility",
+                  g_gl.refused43 ? "4.3 core, refused, then 4.2 core" : "4.3 core");
+    if (!gl_version_at_least(4, 2)) {
+        GL_LOG("OpenGL 4.3, or 4.2 with the extensions docs/port/BACKENDS.md lists, is needed; "
+               "this driver offers %s (%s)",
+               version, gl_str(GL_RENDERER));
+        gl_note_offer(version);
         return false;
+    }
+    if (!gl_version_at_least(4, 3)) {
+        /* a 4.2 context: every 4.3 feature the backend uses from its
+         * extension, or the start is refused naming the missing ones */
+        char missing[640] = "", taken[1536] = "";
+        size_t ml = 0, tl = 0;
+        unsigned nMissing = 0;
+        for (size_t i = 0; i < sizeof s_gl42Needs / sizeof s_gl42Needs[0]; i++) {
+            const GlExtNeed *e = &s_gl42Needs[i];
+            const bool has = gl_has_extension(e->name);
+            char *buf = has ? taken : missing;
+            size_t *len = has ? &tl : &ml;
+            const size_t cap = has ? sizeof taken : sizeof missing;
+            if (*len < cap) {
+                const int k = snprintf(buf + *len, cap - *len, "%s%s (%s)", *len ? ", " : "",
+                                       e->name, e->what);
+                if (k > 0) {
+                    *len += (size_t)k;
+                }
+            }
+            nMissing += has ? 0u : 1u;
+        }
+        if (nMissing) {
+            GL_LOG_DIRECT("OpenGL 4.2 context: refused: the driver lacks %u of the extensions the "
+                          "game takes there in place of OpenGL 4.3: %s; it offers %s (%s)",
+                          nMissing, missing, version, gl_str(GL_RENDERER));
+            char v[32];
+            gl_short_version(version, v, sizeof v);
+            rhi_start_note("opengl",
+                           "the graphics driver offers OpenGL %s without %u of the additions the "
+                           "game needs there (the log names them); the game needs OpenGL 4.3, or "
+                           "OpenGL 4.2 with those additions",
+                           v, nMissing);
+            return false;
+        }
+        GL_LOG_DIRECT("OpenGL 4.2 context: taken from extensions: %s; stencil texturing "
+                      "(GL_ARB_stencil_texturing, optional: without it the shadow count takes "
+                      "the seven draws) %s; the shaders' #version 430 is written as #version 420 "
+                      "with the extensions each one uses",
+                      taken, gl_has_extension("GL_ARB_stencil_texturing") ? "yes" : "no");
     }
     if (!(gl_version_at_least(4, 5) || gl_has_extension("GL_ARB_clip_control")) ||
         !glf.ClipControl) {
         GL_LOG("OpenGL 4.3 with ARB_clip_control is needed; this driver offers %s (%s)", version,
                gl_str(GL_RENDERER));
+        gl_note_offer(version);
         return false;
     }
     if (!(gl_version_at_least(4, 4) || gl_has_extension("GL_ARB_buffer_storage")) ||
         !glf.BufferStorage) {
         GL_LOG("OpenGL 4.3 with ARB_buffer_storage is needed; this driver offers %s (%s)", version,
                gl_str(GL_RENDERER));
+        gl_note_offer(version);
         return false;
     }
-    g_gl.core = (gl_int(GL_CONTEXT_PROFILE_MASK) & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
     g_gl.hasTextureBarrier =
         (gl_version_at_least(4, 5) || gl_has_extension("GL_ARB_texture_barrier")) &&
         glf.TextureBarrier;
@@ -977,6 +1179,15 @@ static void gl_pools_free(void)
     d3dp_pool_free(&g_gl.pipelines);
 }
 
+/* a failed rhi_init: the device's parts released (and the tests' check of
+ * the context, which ends the process when it expected one) */
+static bool gl_init_failed(void)
+{
+    rhi_shutdown();
+    gl_expect_context(false);
+    return false;
+}
+
 bool rhi_init(const RhiDeviceDesc *desc)
 {
     if (g_gl.initialised) {
@@ -991,13 +1202,20 @@ bool rhi_init(const RhiDeviceDesc *desc)
     }
     const bool debug = gl_debug_wanted(desc);
     if (!gl_create_context(desc, debug)) {
-        rhi_shutdown();
-        return false;
+        return gl_init_failed();
     }
     unsigned optionalMissing = 0;
-    if (!gl_loader_load(&optionalMissing) || !gl_check_version()) {
-        rhi_shutdown();
-        return false;
+    /* the version and extensions are checked even when an entry point is
+     * missing, so a 4.2 driver without an extension is refused by its name */
+    const bool loaded = gl_loader_load(&optionalMissing);
+    const bool versionOk = gl_check_version();
+    if (!loaded || !versionOk) {
+        if (!loaded && versionOk) {
+            rhi_start_note("opengl", "the graphics driver lacks a part of OpenGL the game needs "
+                                     "(the log names it)");
+        }
+        gl_loader_clear(); /* nothing of a partial load is called at the shutdown */
+        return gl_init_failed();
     }
     if (debug) {
         gl_debug_setup();
@@ -1006,8 +1224,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
     gl_fill_limits();
     if (!gl_pools_init()) {
         GL_LOG("out of memory for the object pools");
-        rhi_shutdown();
-        return false;
+        return gl_init_failed();
     }
     glf.GenFramebuffers(1, &g_gl.scratchRead);
     glf.GenFramebuffers(1, &g_gl.scratchDraw);
@@ -1022,8 +1239,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
         if (!gl_swapchain_create(pw > 0 ? (uint32_t)pw : 0u, ph > 0 ? (uint32_t)ph : 0u,
                                  desc->vsync)) {
             GL_LOG("no backbuffer for the window (%dx%d)", pw, ph);
-            rhi_shutdown();
-            return false;
+            return gl_init_failed();
         }
     }
     s_debugActive = g_gl.debug;
@@ -1064,6 +1280,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
     }
     gl_compile_init(); /* the shaders' compile thread (gl_compile.c) */
     gl_check("rhi_init");
+    gl_expect_context(true);
     return true;
 }
 

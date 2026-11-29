@@ -1,0 +1,106 @@
+/* start_box_test.c: the failed-start box's text (port/platform/start_box.c)
+ * from the backends' reasons (port/rhi/rhi_start_note.c), CPU only.
+ *
+ * Exit 0 on success, 1 on a failure. */
+#include "rhi_start_note.h"
+#include "start_box.h"
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);                                    \
+            failures++;                                                                            \
+        }                                                                                          \
+    } while (0)
+
+#define CHECK_TEXT(got, want)                                                                      \
+    do {                                                                                           \
+        if (strcmp((got), (want)) != 0) {                                                          \
+            printf("FAIL %s:%d:\n  got  \"%s\"\n  want \"%s\"\n", __FILE__, __LINE__, (got),       \
+                   (want));                                                                        \
+            failures++;                                                                            \
+        }                                                                                          \
+    } while (0)
+
+static const char kMore[] = "\n\nTo report it, attach the newest file in logs that starts with "
+                            "report- (this time: report-x.zip).";
+
+int main(void)
+{
+    char notes[1024], box[1600];
+
+    /* no note: an empty text, and the boxes that claim no version on a
+     * computer and say what Vulkan needs on a phone */
+    rhi_start_note_reset();
+    CHECK(rhi_start_note_text(notes, sizeof notes) == 0);
+    CHECK_TEXT(notes, "");
+    ico_start_box_text(box, sizeof box, false, notes, kMore);
+    CHECK_TEXT(box, "Could not open the game window.\nThe game's graphics could not start.\n"
+                    "Update your graphics driver and try again; the log says why.\n\nTo report "
+                    "it, attach the newest file in logs that starts with report- (this time: "
+                    "report-x.zip).");
+    CHECK(strstr(box, "Vulkan 1.1") == NULL);
+    ico_start_box_text(box, sizeof box, true, NULL, NULL);
+    CHECK_TEXT(box, "Could not start the game's graphics.\nICO needs a device whose graphics "
+                    "support Vulkan 1.1, or Vulkan 1.0 with its maintenance1 extension (nearly "
+                    "every phone and tablet of the last years).\nInstall the latest system update "
+                    "and try again; the log says why.");
+
+    /* a computer whose Vulkan has no driver, then OpenGL refused at 4.0 (the
+     * texts vk_device.c, window_host.c and gl_device.c note); the
+     * dispatcher's own "it did not start" comes after the backend's and is
+     * dropped, a name outside the four is ignored */
+    rhi_start_note_no_window("vulkan");
+    rhi_start_note("vulkan", "it did not start");
+    rhi_start_note("opengl",
+                   "the graphics driver offers OpenGL %s; the game needs OpenGL 4.3, or OpenGL 4.2 "
+                   "with some additions the log names",
+                   "4.0");
+    rhi_start_note("opengl", "it did not start");
+    rhi_start_note("metal", "it did not start");
+    CHECK(rhi_start_note_has("vulkan"));
+    CHECK(rhi_start_note_has("opengl"));
+    CHECK(!rhi_start_note_has("d3d12"));
+    CHECK(!rhi_start_note_has("metal"));
+    CHECK(!rhi_start_note_has(NULL));
+    const size_t n = rhi_start_note_text(notes, sizeof notes);
+    CHECK_TEXT(notes, "Vulkan: no Vulkan driver was found.\nOpenGL: the graphics driver offers "
+                      "OpenGL 4.0; the game needs OpenGL 4.3, or OpenGL 4.2 with some additions "
+                      "the log names.\n");
+    CHECK(n == strlen(notes));
+    ico_start_box_text(box, sizeof box, false, notes, kMore);
+    CHECK_TEXT(box, "Could not open the game window.\nVulkan: no Vulkan driver was found.\n"
+                    "OpenGL: the graphics driver offers OpenGL 4.0; the game needs OpenGL 4.3, "
+                    "or OpenGL 4.2 with some additions the log names.\nUpdate your graphics "
+                    "driver and try again; the log says why.\n\nTo report it, attach the newest "
+                    "file in logs that starts with report- (this time: report-x.zip).");
+
+    /* the player's names of Direct3D, and another backend's window note */
+    rhi_start_note_reset();
+    rhi_start_note("d3d12", "it did not start");
+    rhi_start_note_no_window("d3d11");
+    rhi_start_note_text(notes, sizeof notes);
+    CHECK_TEXT(notes,
+               "Direct3D 12: it did not start.\nDirect3D 11: the system gave it no window.\n");
+
+    /* cut at the buffer's end, NUL-terminated */
+    char small[24];
+    const size_t k = rhi_start_note_text(small, sizeof small);
+    CHECK(k == sizeof small - 1);
+    CHECK(strlen(small) == sizeof small - 1);
+    CHECK(strncmp(small, "Direct3D 12: it did not", 23) == 0);
+    char tiny[8];
+    CHECK(ico_start_box_text(tiny, sizeof tiny, false, notes, NULL) == sizeof tiny - 1);
+    CHECK_TEXT(tiny, "Could n");
+
+    if (failures) {
+        printf("start_box_test: %d failures\n", failures);
+        return 1;
+    }
+    printf("start_box_test: ok\n");
+    return 0;
+}

@@ -1415,6 +1415,13 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   their median), the others' median at 1.5x still one piece and at 2.0x `the GPU slow as a whole`,
   every piece at 3.0-3.5x with one without a median left out (its work begun before the picture
   before ended), one piece alone no class, the median peeked without adding.
+- `start_box_test.c` (ctest `start_box`; `port/platform/start_box.cmake`): the failed-start box
+  from the backends' reasons (`port/rhi/rhi_start_note.c`, `port/platform/start_box.c`): the first
+  note of a backend kept, the player's names (Vulkan, Direct3D 12, Direct3D 11, OpenGL), the
+  window's note for Vulkan and for another backend, a name outside the four ignored, the order, a
+  cut at the buffer's end; the box word for word on a computer and on a phone, with the notes and
+  without (no version claimed on a computer; Vulkan 1.1 or 1.0 with its maintenance1 extension on
+  a phone), the report file's sentence after it (CPU only).
 - `slow_judge_test.c` (ctest `slow_judge`; `port/platform/slow_judge.cmake`): what slow pictures
   and steps are judged against (`port/platform/slow_judge.h`, issue 179): a table of pacing states
   (the PAL disc at Frame rate Original on 60 Hz: 40 ms, the step bound 8 x 40 / 16.666667; 60 a
@@ -1764,7 +1771,14 @@ The graphics layer's test programs have a page of their own:
   failure, whose driver log is the backend's line, or a debug output error fails; the `_dstrov`
   builds count as skipped on a device without fragment shader interlock (llvmpipe); `--list`
   prints each entry's deflated and text sizes (`shaders_glsl`, on llvmpipe as `rhi_gl`; 77 without
-  an OpenGL context or a table built without GLSL).
+  an OpenGL context or a table built without GLSL). `shaders_glsl_gl42`: the same on llvmpipe held
+  to OpenGL 4.2 and GLSL 4.20 with `ICO_GL_EXPECT_CONTEXT=4.2` and no skip code, where each module
+  compiles only through its rewritten version line ([BACKENDS.md](BACKENDS.md#opengl-42));
+  `shaders_glsl` fails on a 4.2 line. `--rewrite` (`shaders_glsl_rewrite`, CPU only): every entry's
+  text starts `#version 430`; on 4.2 the result is `#version 420`, one `#extension ... : require`
+  line per construct found in order, then the rest byte for byte; the storage-block extension
+  exactly where the text has a `std430` block; no extension beyond the storage block and arrays of
+  arrays; `fx_blur4_ps`'s array of arrays found; on 4.3, 4.5 and 4.6 the text untouched.
 - `shaders_pixel_test.c`: sprite, blit and blend shaders through the Vulkan RHI
   (`shaders_pixel`, `_nodual`, `_mali`); first, on the CPU, `common.hlsli`'s above-1x kernels
   compiled as C against `above1x_ref.c`: the Bayer matrix, the B-spline's weights, the box, the

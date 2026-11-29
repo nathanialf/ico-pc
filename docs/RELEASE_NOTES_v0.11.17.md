@@ -9,6 +9,7 @@
 - When the graphics stop or the game closes by itself, its files for a problem report now say more about what was being drawn, also during the checks the game makes as it starts.
 - On Android those files also hold the phone's log lines of the game itself from those moments, and the game's message says how to add the phone's own bug report.
 - Voice volume in Options > Audio, beside Music volume and Effects volume: it sets how loud Ico's calls to Yorda are, the breathing, cries and effort sounds of Ico and Yorda, and Yorda's voice when she points the way (the North American disc and the 2001 previews have no such voice). These sounds followed Effects volume until now, so if you played an earlier version Voice volume follows your Effects volume until you change it; otherwise it starts at 100 %. The speech in cutscenes is part of the scene's music on the disc and changes with Music volume, and the pre-made movies change only with the main Volume.
+- The game now starts with OpenGL on graphics drivers that offer OpenGL 4.2, when the driver has the few additions the game needs (the log names any that are missing). This has not been tried on such a driver yet. When the graphics cannot start at all, the message now says for each way of drawing the game tried why it did not start and which OpenGL version your driver offers, instead of always asking for Vulkan 1.1.
 
 ## Fixed
 

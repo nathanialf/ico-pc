@@ -462,9 +462,16 @@ On an iPhone with iOS 15 or newer, it runs inside LiveContainer.
 Only if its graphics driver offers Vulkan 1.1 or later and the system is
 fairly new (Debian 13, Ubuntu 24.04 or newer). The game does not draw with
 OpenGL ES, which is all that many handhelds offer (for example the ones built
-on the RK3326 chip with Mali-G31 graphics), so on those it stops with the
-message that it needs a graphics driver with Vulkan 1.1 or later. On an older
-system it does not start at all; the libraries it needs are too new.
+on the RK3326 chip with Mali-G31 graphics), so on those it stops with a
+message that says, for each way of drawing it tried, why it did not start. On
+an older system it does not start at all; the libraries it needs are too new.
+
+## Which graphics drivers does it need on a computer?
+
+Vulkan 1.1 (or Vulkan 1.0 with one addition the log names if it is missing),
+Direct3D 12 on Windows, or OpenGL 4.3. A driver with OpenGL 4.2 can also start
+the game with OpenGL when it has the additions the game needs; the log names
+any that are missing. No such driver has been tried with the game yet.
 
 ## Can I use ReShade?
 

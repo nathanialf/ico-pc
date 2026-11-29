@@ -150,6 +150,8 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 
 #include <SDL3/SDL.h>
 #include "rhi.h"
+#include "rhi_start_note.h" /* the backends' reasons in the failed-start box */
+#include "start_box.h"      /* that box's text */
 #include "modelpack.h"      /* model packs */
 #include "settings.h"       /* port/ui: Display > Model pack's "None installed" */
 #include "texpack.h"        /* PCSX2 texture packs */
@@ -1870,21 +1872,17 @@ static int open_window(void)
                      "(this time: %s).",
                      rep);
         }
+        /* each backend tried and its reason (rhi_start_note.h), then the
+           advice (start_box.c) */
+        char notes[1024];
+        char box[1600];
+        rhi_start_note_text(notes, sizeof(notes));
 #ifdef ICO_ANDROID_UI
-        ico_host_fatal(log_file(),
-                       "Could not start the game's graphics.\n"
-                       "ICO needs a device whose graphics support Vulkan 1.1 or later (nearly "
-                       "every phone and tablet of the last years). Install the latest system "
-                       "update and try again; the log says why.%s",
-                       more);
+        ico_start_box_text(box, sizeof(box), true, notes, more);
 #else
-        ico_host_fatal(log_file(),
-                       "Could not open the game window.\n"
-                       "The game needs a graphics driver with Vulkan 1.1 or later. "
-                       "Update your graphics driver and try again; the log says "
-                       "why.%s",
-                       more);
+        ico_start_box_text(box, sizeof(box), false, notes, more);
 #endif
+        ico_host_fatal(log_file(), "%s", box);
     }
 #ifdef _WIN32
     /* the exe's icon (app_icon_exe.h): its stamp now; the helper that

@@ -3,8 +3,11 @@
 # included from port/rhi/CMakeLists.txt beside the pass breadcrumb's library.
 # A library of its own, pure C (no Vulkan, SDL, I/O or environment): every
 # backend, the renderer and the platform may read it.  ico_rhi and every
-# backend library link it PUBLIC (port/rhi/CMakeLists.txt).
-add_library(ico_device_table STATIC rhi_device_table.c)
+# backend library link it PUBLIC (port/rhi/CMakeLists.txt).  It also holds
+# rhi_start_note.c (rhi_start_note.h): why a backend did not start, which the
+# backends and the dispatcher note and the platform's failed-start box reads,
+# here because every one of them links this library.
+add_library(ico_device_table STATIC rhi_device_table.c rhi_start_note.c)
 target_include_directories(ico_device_table PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(ico_device_table PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 

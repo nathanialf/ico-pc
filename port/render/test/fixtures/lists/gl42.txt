@@ -1,0 +1,10 @@
+# rd_gl42_ab (test/rd_gl42_ab.cmake): each fixture replayed on OpenGL
+# (llvmpipe) twice, at the driver's own version (4.3 or later: the shaders'
+# text as it is) and held to OpenGL 4.2 with GLSL 4.20 (the 4.2 context, the
+# shaders' #version line rewritten); every target byte for byte.
+#
+# the corpus plain scene at frame 300: the VU vertex shaders' storage
+# buffers (the stream, the record, the ring) and the pre-pass
+fx-vu-plain-0300
+# the Pixel's opening frame at 21:9: shadow volumes, DATE, the stencil read
+fx-shadow-wide

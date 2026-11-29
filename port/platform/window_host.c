@@ -46,6 +46,7 @@
 #include "rd_tex.h"
 #include "../fmv/rd_video.h"
 #include "rhi.h"
+#include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
 #include "settings.h"
 #include "startup_retry.h"
@@ -1010,8 +1011,8 @@ static SDL_WindowFlags window_flags(int mode)
    SDL_CreateWindow (WGL and GLX choose it with the window) without depth,
    stencil or sRGB (the renderer draws into its own textures and blits one
    to the window, gl_swapchain.c), double-buffered, and the 4.3 core
-   context gl_device.c asks for (it sets the context's attributes again,
-   with its debug flag) */
+   context gl_device.c asks for first (it sets the context's attributes
+   again, with its debug flag, and asks for 4.2 core when 4.3 is refused) */
 static void window_gl_attributes(void)
 {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
@@ -2194,6 +2195,7 @@ open_window:
     if (s_window == NULL) {
         fprintf(stderr, "window: SDL_CreateWindow: %s\n", SDL_GetError());
         /* no Vulkan loader: SDL refuses an SDL_WINDOW_VULKAN window */
+        rhi_start_note_no_window(backend); /* the failed-start box's line */
         if (window_fallback_backend(backendExplicit, retry, blendExplicit, &backend)) {
             goto open_window;
         }

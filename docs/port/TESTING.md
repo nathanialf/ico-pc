@@ -307,6 +307,15 @@ and `ico_rhi_opengl` is linked (the configure line `render tests registered agai
 gives the count). They are skipped (77) where the sources say a test is Vulkan-only or a
 context is missing.
 
+The 4.2 twins (`port/render/rd_gl42.cmake`): `rd_interp_gl42` and `rd_layout_gl42` take their
+`_gl` twin's command and environment with `MESA_GL_VERSION_OVERRIDE=4.2`,
+`MESA_GLSL_VERSION_OVERRIDE=420` and `ICO_GL_EXPECT_CONTEXT=4.2` (the backend ends the process
+with exit code 3 unless it made a 4.2 context after the 4.3 request was refused), a folder
+`<build>/port/render/gl42/` and no skip switch, labels `gl` and `gl42`; `rd_gl42_ab` replays the
+fixtures of `lists/gl42.txt` at the driver's version and held to 4.2, every target byte for byte
+([BACKENDS.md](BACKENDS.md#opengl-42)). `ctest -L gl42` runs them with `rhi_gl_gl42`,
+`rhi_gl_gl42_refused` and `shaders_glsl_gl42`.
+
 Not twinned: any test whose environment holds `ICO_VK_FAKE_*` or `ICO_VK_ATTACHMENT_READ`
 (OpenGL ignores them: `*_mali`, `*_minlimits`, `*_d24s8`, `*_static`, `rd_crack_d24s8`,
 `rd_crack_tiler`, `rd_crack_tiler_on`, `rd_crack_glow`, `rd_crack_aura`, `rd_blend_selftest*`, `rd_date_selftest_sabotage`,
