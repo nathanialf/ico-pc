@@ -15,7 +15,11 @@
  * (rd_perf.c rd__perf_collect_gpu, as the state picture: rd_shot_late.h).
  * No new wait of any kind; the copy is one texture-to-buffer copy on the
  * GPU and one memory copy on the replaying thread, both timed in the
- * picture's figures.  The buffer is made for the picture and let go after
+ * picture's figures.  Beside it, in the same list and buffer, the held
+ * targets the frame reads before writing them, or whose bytes are the start
+ * of a target its head copies into them (rd_live_held.h rd_live_held_plan:
+ * FEED_HELD, the aura's feedback, 106 KB at 848 GS columns), so the quiet
+ * redraws can start from the bytes play's picture read.  The buffer is made for the picture and let go after
  * it.  What was in flight is taken with it: the gap in numbers' figures of
  * its replay (rd_overlap.h rd_overlap_now), its uploads and the barrier
  * scopes in force.  Vulkan only (the copy without a wait is the Vulkan
@@ -37,6 +41,7 @@
 #include <stdint.h>
 
 #include "rd_arena_guard.h"
+#include "rd_live_held.h"
 #include "rd_overlap.h"
 #include "rhi.h"
 
@@ -74,6 +79,9 @@ typedef struct RdLivePic {
        false: that replay's figures not kept any more */
     bool nextKnown;
     RdArenaRewrites next;
+    /* the held targets' bytes the picture read (rd_live_held.h): copied
+       beside DISPLAY in its present's list, held.bytes the caller's */
+    RdLiveHeld held;
 } RdLivePic;
 
 /* the next tick's picture copied (the caller's thread; any); false without

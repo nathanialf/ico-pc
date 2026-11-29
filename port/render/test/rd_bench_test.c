@@ -20,13 +20,20 @@
  *     present's head copies from FEED_HELD and DISPLAY_HELD and the held
  *     glow's copy back from WORK3_HELD found at their place; the first
  *     present's copies into them, a held target written before its read, a
- *     keep frame's skipped lists, no held target and no frame give none.
+ *     keep frame's skipped lists, no held target and no frame give none;
+ *   - rd_live_held_plan (the held targets kept with a live picture and
+ *     written back): a later present's FEED_HELD alone, a first present's
+ *     FEED_HELD with FEED128 to write back into, none where FEED128 was
+ *     drawn before the head copy or FEED_HELD written after it, refused
+ *     where FEED_HELD is written after its read; rd_live_held_unkept: the
+ *     targets read before written less the kept ones.
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "rd_bench.h"
+#include "rd_live_held.h"
 
 static int s_fail;
 
@@ -159,6 +166,83 @@ static void heldReads(void)
     int l = 5;
     uint32_t i = 5;
     CHECK(rd_bench_held_read(NULL, &l, &i) == 0 && l == -1 && i == 0, "no frame: none");
+}
+
+/* one frame (HeldCmd as above) for the plan */
+static RdFrame *planFrame(const HeldCmd *cmds, int n)
+{
+    static RdCmd store[RD_LIST_COUNT][4];
+    static RdFrame f;
+    memset(&f, 0, sizeof(f));
+    memset(store, 0, sizeof(store));
+    for (int k = 0; k < n; k++) {
+        RdCmdList *cl = &f.lists[cmds[k].l];
+        cl->cmds = store[cmds[k].l];
+        RdCmd *c = &cl->cmds[cl->count++];
+        c->type = cmds[k].type;
+        c->u[0] = cmds[k].u0;
+        c->u[1] = cmds[k].u1;
+    }
+    return &f;
+}
+
+/* rd_live_held_plan: what the live check keeps with a picture and writes
+   back (rd_live_held.h) */
+static void heldPlans(void)
+{
+    const uint32_t feed = T(RD_TARGET_FEED128), feedHeld = T(RD_TARGET_FEED_HELD),
+                   work0 = T(RD_TARGET_WORK0), scene = T(RD_TARGET_SCENE);
+    RdLiveHeldPlan p[RD_LIVE_HELD_MAX];
+    const char *why = "x";
+    {
+        const HeldCmd c[] = {
+            {0, RDC_COPY, feedHeld, feed}, {8, RDC_TARGET, feed, 0}, {8, RDC_CLEAR, feed, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 3), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 1 && p[0].held == feedHeld && p[0].also == 0 && p[0].list == 0 &&
+                  p[0].cmd == 0 && why == NULL,
+              "a later present: FEED_HELD kept, written back alone (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feed, feedHeld}, {8, RDC_CLEAR, feed, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 1 && p[0].held == feedHeld && p[0].also == feed,
+              "the tick's first present: FEED_HELD kept, written back into FEED128 too (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_CLEAR, feed, 0}, {0, RDC_COPY, feed, feedHeld}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0, "FEED128 drawn before the head copy: its start is not FEED_HELD's (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feed, feedHeld}, {9, RDC_CLEAR, feedHeld, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0, "FEED_HELD written again after the first present's copy: none (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed}, {9, RDC_CLEAR, feedHeld, 0}};
+        why = NULL;
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == -1 && why != NULL, "FEED_HELD written after its read: not kept (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, scene, feed}};
+        const int n = rd_live_held_plan(planFrame(c, 1), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0 && why == NULL, "no held target: none (%d)", n);
+    }
+    {
+        /* what a carried picture reads before writing it, not kept */
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed}, {0, RDC_COPY, work0, scene}};
+        char names[128];
+        RdLiveHeld kept;
+        memset(&kept, 0, sizeof(kept));
+        kept.n = 1;
+        kept.e[0].slot = RD_TARGET_FEED_HELD;
+        kept.e[0].alsoSlot = RD_LIVE_HELD_NONE;
+        const int all = rd_live_held_unkept(planFrame(c, 2), NULL, names, sizeof(names));
+        const int left = rd_live_held_unkept(planFrame(c, 2), &kept, names, sizeof(names));
+        CHECK(all == 2 && left == 1 && names[0] != '\0',
+              "unkept: FEED_HELD and WORK0, WORK0 alone with FEED_HELD kept (%d, %d)", all, left);
+    }
 }
 
 int main(void)
@@ -380,6 +464,7 @@ int main(void)
     }
 
     heldReads();
+    heldPlans();
 
     if (s_fail) {
         printf("rd_bench_test: %d failures\n", s_fail);

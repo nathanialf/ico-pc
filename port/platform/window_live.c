@@ -118,7 +118,8 @@ static void keep(RdLivePic *p, int stage, int scene)
     size_t len = 0;
     uint32_t dumped = 0;
     const Uint64 t0 = SDL_GetTicksNS();
-    const size_t pic = (size_t)p->w * p->h * 4u;
+    /* the picture and the held targets' bytes it read (rd_live_held.h) */
+    const size_t pic = (size_t)p->w * p->h * 4u + p->held.len;
 
     if (p->frameBytes != NULL) {
         /* a picture between ticks: its blended frame, copied at its record */
@@ -133,6 +134,7 @@ static void keep(RdLivePic *p, int stage, int scene)
             ico_live_cover_lost(&s_cover, stage, ICO_LIVE_LOST_FRAME);
         }
         free(p->px);
+        free(p->held.bytes);
         return;
     }
     IcoLiveSlot cand;
@@ -150,7 +152,8 @@ static void keep(RdLivePic *p, int stage, int scene)
     const int at = ico_live_place(s_slot, ICO_LIVE_HELD, room, &cand, &how);
     size_t give = 0; /* the bytes of the picture it replaces */
     if (at >= 0 && at < s_n) {
-        give = s_kept[at].frameLen + (size_t)s_kept[at].pic.w * s_kept[at].pic.h * 4u;
+        give = s_kept[at].frameLen + (size_t)s_kept[at].pic.w * s_kept[at].pic.h * 4u +
+               s_kept[at].pic.held.len;
     }
     if (at < 0 || s_bytes - give + len + pic > bound) {
         const int none = ico_live_count(s_slot, ICO_LIVE_HELD, stage) == 0;
@@ -162,6 +165,7 @@ static void keep(RdLivePic *p, int stage, int scene)
         }
         free(buf);
         free(p->px);
+        free(p->held.bytes);
         return;
     }
     char instead[320] = "";
@@ -171,6 +175,7 @@ static void keep(RdLivePic *p, int stage, int scene)
                  s_kept[at].pic.frame, old.stage, ico_live_rank(&old), ico_live_place_words(how));
         free(s_kept[at].frame);
         free(s_kept[at].pic.px);
+        free(s_kept[at].pic.held.bytes);
         s_bytes -= give;
         s_slot[at].used = 0;
         if (ico_live_count(s_slot, ICO_LIVE_HELD, old.stage) == 0) {
@@ -208,6 +213,19 @@ static void keep(RdLivePic *p, int stage, int scene)
                  "%.1f ms)",
                  (double)p->alpha, p->dumpMs);
     }
+    char heldWords[192];
+    if (p->held.why != NULL) {
+        snprintf(heldWords, sizeof(heldWords), "; its held targets' bytes not kept: %s",
+                 p->held.why);
+    } else if (p->held.n > 0) {
+        snprintf(heldWords, sizeof(heldWords),
+                 "; %d held target%s bytes kept with it (%s first, %zu KB, %.2f ms copying them "
+                 "out)",
+                 p->held.n, p->held.n == 1 ? "'s" : "s'", rd_live_held_name(p->held.e[0].slot),
+                 p->held.len >> 10, p->held.copyMs);
+    } else {
+        heldWords[0] = '\0';
+    }
     char freeWords[64];
     if (availMb >= 0) {
         snprintf(freeWords, sizeof(freeWords), "the phone's free memory %ld MB", availMb);
@@ -218,10 +236,11 @@ static void keep(RdLivePic *p, int stage, int scene)
             "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d%s, "
             "replay %u%s), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms on "
             "the render thread copying it out, %.1f ms on the game thread for the frame's %zu "
-            "bytes; rank %d%s; held %zu MB of at most %zu MB (%s); in flight: %s\n",
+            "bytes%s; rank %d%s; held %zu MB of at most %zu MB (%s); in flight: %s\n",
             s_n, ICO_LIVE_HELD, dumped, stage, scene ? ", a cutscene" : "", p->replay, between,
             p->w, p->h, p->recycles, p->afterMs, p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6,
-            len, ico_live_rank(&cand), instead, s_bytes >> 20, bound >> 20, freeWords, k->flight);
+            len, heldWords, ico_live_rank(&cand), instead, s_bytes >> 20, bound >> 20, freeWords,
+            k->flight);
 }
 
 void window_live_pump(int stage, int inMenu, int scene)
@@ -307,6 +326,7 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
         smp[j].between = k->pic.between;
         smp[j].alpha = k->pic.alpha;
         smp[j].next = k->pic.nextKnown ? &k->pic.next : NULL;
+        smp[j].held = &k->pic.held;
     }
     if (cfg != NULL) {
         (void)rd_bench_live_run(smp, n, tmpPath, NULL, &s_cover, cfg, cb, &out);
@@ -319,6 +339,7 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
     for (int i = 0; i < s_n; i++) {
         free(s_kept[i].frame);
         free(s_kept[i].pic.px);
+        free(s_kept[i].pic.held.bytes);
         memset(&s_kept[i], 0, sizeof(s_kept[i]));
         memset(&s_slot[i], 0, sizeof(s_slot[i]));
     }

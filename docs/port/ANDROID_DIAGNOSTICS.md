@@ -1538,19 +1538,33 @@ renderer, armed only by them); a release has none of it.
   the stage taken most recently first, then the rest by rank), so the bound cuts the stages'
   second pictures before any stage's first. Each picture's frame is loaded again and drawn
   three times, each time with the render and submit threads idle and the GPU drained first, posted
-  alone, its DISPLAY read back. The first follows another frame, the next two the frame itself:
-  the first against the second differing means the frame's picture depends on the picture before
-  (a feedback effect, a target carried from it): not compared; the second against the third
-  differing means the frame does not reproduce its own picture: not compared; a frame that reads a
-  held target before any of its commands writes it (`rd_bench_held_read`: a picture between ticks
-  after its tick's first starts from `FEED_HELD`, the aura's `FEED128` as that first picture found
-  it, or from `DISPLAY_HELD`, `WORK3_HELD`, `PRE_HELD`) is not compared either, with the line
-  `bench: live N | the held target it reads: FEED_HELD, at list 0 command 0, before any command of
-  the frame writes it`: a frame's dump carries no target's bytes and none of its commands writes
-  the held target, so every quiet redraw reads the same stale bytes there, agrees with the others
-  and never with the live picture (a release candidate's phone: the aura's bottom 8 rows of 1080,
-  the rows whose paste reaches `FEED128`'s rows 112-127, `rd_aura_paste.c`); else the second
-  against the live picture, byte for byte, with the box and count of the pixels that differ.
+  alone, its DISPLAY read back. The first follows another frame, the next two the frame itself.
+  Before each of them (and before every other redraw of that picture: the why's, the native
+  draw's, the reference's, the bisect's) the **held targets' bytes** its picture read are written
+  back (`rd_live_held.c`): a picture between ticks after its tick's first starts from `FEED_HELD`
+  (the aura's `FEED128` as that first picture found it; also `DISPLAY_HELD`, `WORK3_HELD`,
+  `PRE_HELD`), and a tick's first picture copies `FEED128` into `FEED_HELD` at its head and reads
+  `FEED128` as the picture before left it. A frame's dump carries no target's bytes, so without
+  them every quiet redraw reads whatever those targets hold at the check (a release candidate's
+  phone: the aura's bottom 8 rows of 1080, the rows whose paste reaches `FEED128`'s rows
+  112-127, `rd_aura_paste.c`, differed in 6 of 11 pictures). They are copied in the picture's
+  present's list beside DISPLAY, after every scene list of the picture: no command of the frame
+  after its head writes them, so the copy holds the bytes play's picture read (`FEED_HELD`: W / 4
+  x 128 texels, 106 KB at 848 GS columns, one GPU copy and one memory copy out at the slot's
+  recycle, counted in the held bytes' bound and named in the `kept picture` line: `; 1 held
+  target's bytes kept with it (FEED_HELD first, 106 KB, 0.03 ms copying them out)`). At the
+  check they are written into the held target (and, for a tick's first picture, into the target
+  its head copy reads) at the head of every replay while the picture is checked: `bench: live N
+  | written back before each quiet redraw: 1 held target's bytes its picture read (FEED_HELD
+  212x128, 106 KB in all)`. Then the first against the second differing means the picture
+  depends on the picture before through a target that was not kept, named (`bench: live N |
+  carried from the picture before, not kept: WORK0`): not compared; the second against the third
+  differing means the frame does not reproduce its own picture: not compared; a picture whose
+  held bytes could not be kept or written back (a held target written after the frame reads it,
+  a target made again, the memory) is not compared, with `bench: live N | the held target it
+  reads: FEED_HELD, at list 0 command 0, before any command of the frame writes it; its bytes not
+  written back: <why>`; else the second against the live picture, byte for byte, with the box
+  and count of the pixels that differ.
 - **A difference** is saved as a `bench-pictures-*.zip` (the frame, the quiet redraw as
   `baseline.png`, the live picture as `variant.png`, a note; at most 2 a run, within the bench's 4,
   sent by **Share a bug report**) and its why is run: the condition, each exact candidate's switch
@@ -1561,9 +1575,10 @@ renderer, armed only by them); a release has none of it.
 - **The native draw against the reference** ([NATIVE_DRAW.md](NATIVE_DRAW.md#the-live-check-against-the-reference)).
   Where the native draw is on, each picture's frame is drawn once more quietly with the native draw
   held for every command (the reference path), and the live picture and the native quiet redraw
-  are held to the native draw's gate against it (the native quiet redraw alone for a frame that
-  starts from a held target, both redraws reading the same held bytes; neither for a picture that
-  depends on the picture before, whose every redraw starts from what the one before it left). A
+  are held to the native draw's gate against it, both redraws from the held bytes written back
+  (the native quiet redraw alone where they could not be, both redraws reading the same stale
+  bytes; neither for a picture that depends on the picture before through a target not kept,
+  whose every redraw starts from what the one before it left). A
   picture outside it is saved as above
   (`baseline.png` the reference, `variant.png` the live picture; at most 2 a run) and, where the
   native quiet redraw is outside it too, bisected quietly down to one command (at most 12 redraws,
@@ -1607,7 +1622,11 @@ renderer, armed only by them); a release has none of it.
   `DIR/live-f1-quiet.png` and `-live.png`. `rd_live_pic_ab`: on lavapipe the live picture is the
   quiet redraw's bytes, and the tests' fake (`ICO_RD_LIVE_FAKE=1`: a 16x16 block of the live
   picture inverted at a third of its width and height) is caught with exactly that box, saved,
-  and its why names no condition.
+  and its why names no condition. `rd_live_held_ab`: the tests' held sequence (`ICO_RD_LIVE_HELD`=`held`,
+  `carried`, with `-skip` or `-wrong`): the frame given a tick's head copy, its held input written
+  with a pattern before the posts and the inverted pattern after the picture; with the bytes kept
+  and written back the quiet redraw is the live picture byte for byte, with none written back
+  or another sample's it differs.
 
 ## Why: the pass, the draw and its inputs
 
