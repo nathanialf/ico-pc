@@ -1098,7 +1098,7 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
            "as frames %u to %u%s\n",
            n0, RD_BENCH_LIVE_FLICK_POSTS, n0 + 1u, n0 + (uint32_t)RD_BENCH_LIVE_FLICK_POSTS,
            fault ? "; the native draw's fault (a native draw of 64 triangles or more draws "
-                   "nothing) in frames"
+                   "nothing) in some of them"
                  : "; no fault");
     if (fault) {
         printf("bench: live check: the tests' flicker sequence: the fault in frames %u to %u "

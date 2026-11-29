@@ -417,6 +417,74 @@ def check_live_stages():
     return 0
 
 
+def check_flick():
+    """section 10's flicker watch: its start, an event with its picture kept in the jump, two
+    10 s blocks summed, the event's verdict at the check and the end line's events"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    text = (
+        "window: flicker watch: on (a release candidate): every presented picture in play "
+        "box-averaged on the GPU to tile means\n"
+        "window: flicker watch: event 1: frame 4567 (replay 8910, stage 43, a cutscene), tiles "
+        "16,6-20,11 of 35x16 (pixels 1080,405-1350,742 of 2364x1080), 20 tiles, a jump of 17 "
+        "levels (their own motion at most 0 levels a picture), back after 3 pictures (replay "
+        "8913); its jump inside one tick pair (no change of the game's begins there), its return "
+        "at a tick's first picture; its picture: kept (replay 8912, in the jump: the picture "
+        "shows it) (1 events said so far)\n"
+        "window: flicker watch in 10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read "
+        "back a picture, 0.020 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
+        "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
+        "that did not return, 0 whole-picture changes, 0 things that moved across the tiles\n"
+        "window: flicker watch in 10.0 s: 790 pictures watched (35x16 tiles, 2240 bytes read "
+        "back a picture, 0.031 ms of the render thread a picture), 0 not watched; 0 jumps (0 "
+        "armed, 0 past the bounds), 0 events, 0 pictures kept in the jump, 0 let go, 0 jumps "
+        "that did not return, 1 whole-picture changes, 2 things that moved across the tiles\n"
+        "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
+        "most 150 s (a tap skips the rest)\n"
+        "window: bench: live 1 | flicker event: event 1: frame 4567 (replay 8910, stage 43, a "
+        "cutscene), tiles 16,6-20,11 of 35x16 (pixels 1080,405-1350,742 of 2364x1080), 20 "
+        "tiles, a jump of 17 levels (their own motion at most 0 levels a picture), back after 3 "
+        "pictures (replay 8913); its jump inside one tick pair (no change of the game's begins "
+        "there), its return at a tick's first picture; its picture: kept (replay 8912, in the "
+        "jump: the picture shows it); its picture against its quiet redraw: differs: box "
+        "10,20-30,40, 99 pixels (play's timing drew it); the native draw against the reference "
+        "path: OUTSIDE the gate in the live picture alone (its quiet redraw holds it: the "
+        "difference needs play's timing)\n"
+        "window: bench: live check: done: 1 of 1 compared (0 the same, 1 differing), 0 not "
+        "compared, 1 differences saved; stages with a picture checked: 43; seen with none: "
+        "none; flicker events: 2 seen in play, 1 with a picture kept, 1 with a verdict\n")
+    out = report_read.section_bench([report_read.Log("flick.log", text)])
+    want = [
+        "flick.log:",
+        "  flicker watch: on (line 1)",
+        "  flicker watch: event 1 (line 2): frame 4567 (stage 43, a cutscene), tiles 16,6-20,11 "
+        "of 35x16 (pixels 1080,405-1350,742), 20 tiles, a jump of 17 levels (motion 0), back "
+        "after 3 pictures; its jump inside one tick pair (no change of the game's begins there), "
+        "its return at a tick's first picture; its picture: kept (replay 8912, in the jump: the "
+        "picture shows it)",
+        "  run 1 at the pause (line 5): 0 frames",
+        "      live 1: flicker event 1: its picture against its quiet redraw: differs: box "
+        "10,20-30,40, 99 pixels (play's timing drew it); the native draw against the reference: "
+        "OUTSIDE the gate in the live picture alone (its quiet redraw holds it: the difference "
+        "needs play's timing)",
+        "  live check (done): 1 of 1 compared, 0 the same, 1 differing, 0 not compared, 1 "
+        "differences saved; stages with a picture checked: 43; seen with none: none; flicker "
+        "events: 2 seen, 1 kept, 1 with a verdict",
+        "  flicker watch: 2 blocks, 1602 pictures watched (35x16 tiles, 2240 bytes read back a "
+        "picture, at most 0.031 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
+        "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
+        "that did not return, 1 whole-picture changes, 2 things that moved"]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (flicker) got  %r\n"
+                      "                 want %r" % (a, b))
+        print("report_read_test: section_bench (flicker) %d lines, want %d" % (
+            len(out) - 1, len(want)))
+        return 1
+    return 0
+
+
 def check_diag():
     """section 12 over a test build's log: its start line, two steps (one lost the device with
     its breadcrumbs), a live configuration and its results lines; and over a report whose
@@ -500,7 +568,8 @@ def main():
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
     bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
-           check_live() + check_live_stages() + check_diag() + check_bench_not_window())
+           check_live() + check_live_stages() + check_flick() + check_diag() +
+           check_bench_not_window())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)
