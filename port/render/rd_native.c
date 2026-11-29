@@ -665,19 +665,55 @@ int rd__native_command(uint32_t id, const RdMeshRec *m, const float (*mem)[4], u
     return -1;
 }
 
-uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi)
+/* The lerp's worst difference at one As (rd_native.h), max over d = Cs - Cd
+   in -255..255 of |floor(d As / 128) - d|, in closed form: 255 at As 0, and
+   2 |As - 128| at every other As (d = +-255 the worst), falling to 0 at 128
+   and rising after it.  rd__native_lerp_worst_one is the loop over every d;
+   the tests compare the two at every As (rd_native_proof_test.c "c"). */
+static uint32_t lerpWorstAt(uint32_t as)
+{
+    return as == 0u ? 255u : as > 128u ? 2u * (as - 128u) : 2u * (128u - as);
+}
+
+/* the cut rule's look-ups and the steps the loop form took for them
+   (rd__native_lerp_take; the render thread's) */
+static uint64_t s_lerpAsks, s_lerpSteps;
+
+uint32_t rd__native_lerp_worst_one(uint32_t as)
 {
     uint32_t worst = 0;
-    for (uint32_t as = asLo; as <= asHi && as <= 255u; as++) {
-        for (int d = -255; d <= 255; d++) {
-            const int prod = d * (int)as;
-            /* floor(prod / 128): the GS's arithmetic shift */
-            const int q = prod >= 0 ? prod / 128 : -((-prod + 127) / 128);
-            const uint32_t e = (uint32_t)(q > d ? q - d : d - q);
-            worst = e > worst ? e : worst;
-        }
+    for (int d = -255; d <= 255; d++) {
+        const int prod = d * (int)as;
+        /* floor(prod / 128): the GS's arithmetic shift */
+        const int q = prod >= 0 ? prod / 128 : -((-prod + 127) / 128);
+        const uint32_t e = (uint32_t)(q > d ? q - d : d - q);
+        worst = e > worst ? e : worst;
     }
     return worst;
+}
+
+uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi)
+{
+    /* the loop form's value, the maximum of rd__native_lerp_worst_one over
+       As in asLo .. min(asHi, 255), 0 for none: lerpWorstAt falls to As 128
+       and rises after it, so a range's maximum is at one of its ends (the
+       tests compare every range with the loop's maximum taken As by As) */
+    const uint32_t hi = asHi < 255u ? asHi : 255u;
+    s_lerpAsks++;
+    if (asLo > hi) {
+        return 0u;
+    }
+    s_lerpSteps += (uint64_t)(hi - asLo + 1u) * 511u; /* the loop form's (rd__native_lerp_take) */
+    const uint32_t a = lerpWorstAt(asLo), b = lerpWorstAt(hi);
+    return a > b ? a : b;
+}
+
+void rd__native_lerp_take(uint64_t *asks, uint64_t *steps)
+{
+    *asks = s_lerpAsks;
+    *steps = s_lerpSteps;
+    s_lerpAsks = 0;
+    s_lerpSteps = 0;
 }
 
 int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,

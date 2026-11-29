@@ -15,7 +15,10 @@
  *      memory 0 and 1; a slot's box reaching past X 4094; a bone missing
  *      from the block; a NaN in a used bone; the weights' sum far off 1;
  *   c  code 36's cut rule (rd__native_lerp_worst, rd__native_cut_verdict):
- *      the lerp's worst difference at As 126 to 130 (4, 2, 0, 2, 4); vertex
+ *      the lerp's worst difference at As 126 to 130 (4, 2, 0, 2, 4); the
+ *      closed form at every As against the loop over every d, every range
+ *      As by As (to past 255, and empty) against the loop's maximum, the
+ *      look-ups and the loop form's steps counted; vertex
  *      alpha 127 native; 126 refused by the vertices; texels down to 0x40
  *      refused by the texels, and native once ATE GREATER 0x7E discards
  *      them; an order-free blend native, the lerp blended refused; an
@@ -153,6 +156,41 @@ int main(void)
         for (uint32_t a = 126; a <= 130; a++) {
             CHECK(rd__native_lerp_worst(a, a) == want[a - 126u], "c: the lerp's worst at As %u", a);
         }
+        /* the closed form against the loop: every As alone through the loop
+           over every d, then every range As by As (the maximum the loop
+           form took), and ranges past 255 and empty ones */
+        uint32_t one[256];
+        bool tableOk = true;
+        for (uint32_t a = 0; a < 256u; a++) {
+            one[a] = rd__native_lerp_worst_one(a);
+            tableOk = tableOk && rd__native_lerp_worst(a, a) == one[a];
+        }
+        CHECK(tableOk, "c: the closed form differs from the loop at some As");
+        CHECK(one[0] == 255u && one[128] == 0u && one[255] == 254u,
+              "c: the loop's worst at As 0, 128, 255: %u %u %u", one[0], one[128], one[255]);
+        uint32_t rangesBad = 0, ranges = 0;
+        for (uint32_t lo = 0; lo < 260u; lo++) {
+            uint32_t worst = 0;
+            for (uint32_t hi = lo; hi < 300u; hi++) {
+                if (hi < 256u) {
+                    worst = one[hi] > worst ? one[hi] : worst;
+                }
+                ranges++;
+                rangesBad += rd__native_lerp_worst(lo, hi) != (lo < 256u ? worst : 0u);
+            }
+            rangesBad += rd__native_lerp_worst(lo + 1u, lo) != 0u; /* empty */
+        }
+        CHECK(rangesBad == 0u, "c: %u of %u ranges differ from the loop's maximum", rangesBad,
+              ranges);
+        uint64_t asks = 0, steps = 0;
+        rd__native_lerp_take(&asks, &steps);
+        CHECK(asks > 0u && steps > 0u, "c: the look-ups not counted (%llu, %llu)",
+              (unsigned long long)asks, (unsigned long long)steps);
+        (void)rd__native_lerp_worst(0, 255);
+        rd__native_lerp_take(&asks, &steps);
+        CHECK(asks == 1u && steps == 256u * 511u,
+              "c: the whole range counted %llu look-ups, %llu steps (1, 130816 wanted)",
+              (unsigned long long)asks, (unsigned long long)steps);
         const bool f = false;
         CHECK(rd__native_cut_verdict(f, RD_BLEND_LERP_AS, 127, 127, 127, 127, f, 0, 0, 0, f) < 0,
               "c: vertex alpha 127 refused");
