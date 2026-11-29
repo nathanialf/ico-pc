@@ -28,9 +28,11 @@
 # -DMODE=native (rd_onepass_native_ab): the native draw on (the tests'
 # ICO_RD_NATIVE_DRAW=1 under the Arm fakes, rd_native_ab's), at mali only,
 # arm 1 ICO_RD_ONEPASS=plain (the plain class without the checks, the
-# native draws' pairs included: rd_onepass.h rd__op_take_native): the same
-# assertions, and over the list at least one native draw's pair in one pass
-# (the path ran) in place of code 36's.  -DMODE=native_mutation
+# native draws' pairs included: rd_onepass.h rd__op_take_native), lists 7
+# to 12 left out in every arm (--nop: list 7's cleanUpFB rewrites SCENE's
+# alpha over the whole frame, and the stored alpha is all a one-pass pair
+# changes): the same assertions, and over the list at least one native
+# draw's pair in one pass (the path ran) in place of code 36's.  -DMODE=native_mutation
 # (rd_onepass_native_mutation_ab): the same with
 # ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255 in the native draws'
 # one-pass keys): the test of the test, at least one target must differ
@@ -67,6 +69,19 @@ if(MODE STREQUAL "native" OR MODE STREQUAL "native_mutation")
        ICO_RD_NATIVE_DRAW=1)
   set(arm1 ICO_RD_ONEPASS=plain)
   set(arm2 ICO_RD_ONEPASS=plain ICO_RD_AB=off)
+  # lists 7 to 12 left out (rd_replay_tool --nop: their draws NOPs, in every
+  # arm): a native draw's pair in one pass differs from its two passes in
+  # the stored alpha alone (the colour pass is the same), and list 7's
+  # cleanUpFB (ico2/sugipon/src/staticBlur.c makeFullScreenFlareBefore)
+  # rewrites SCENE's alpha over the whole frame (0, then 192 under Z GEQUAL)
+  # before anything is dumped, so with it no stored As of lists 0 to 6
+  # reaches a target and a wrong alpha would compare equal
+  set(lateLists "")
+  foreach(l 7 8 9 10 11 12)
+    list(APPEND lateLists "${l}:0-1000000")
+  endforeach()
+  string(REPLACE ";" "," lateLists "${lateLists}")
+  list(APPEND args_mali --nop "${lateLists}")
   if(MODE STREQUAL "native_mutation")
     set(mutation TRUE)
     list(APPEND arm1 ICO_RD_ONEPASS_SABOTAGE=native)

@@ -954,7 +954,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
   The same script with `-DMODE=native` (`rd_onepass_native_ab`): the native draw on
   (`ICO_RD_NATIVE_DRAW=1` under the Arm fakes) at the Mali's static keys alone, `=plain` in place of
-  `=full`: every target byte for byte, and over the list at least one native draw's pair in one
+  `=full`, lists 7 to 12 left out in every run (`--nop`: list 7's `cleanUpFB` rewrites SCENE's alpha
+  over the whole frame before any target is read, and a pair in one pass differs from its two
+  passes in the stored alpha alone, so with it a wrong one pass compares equal): every target byte
+  for byte, and over the list at least one native draw's pair in one
   pass (the stats line's "N of the pairs native draws'"); with `-DMODE=native_mutation`
   (`rd_onepass_native_mutation_ab`) the same under `ICO_RD_ONEPASS_SABOTAGE=native`: at least one
   target must differ (the test catches a wrong one pass on the native draws).
