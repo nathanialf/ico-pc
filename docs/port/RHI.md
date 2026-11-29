@@ -22,6 +22,7 @@ window paces and presents is [DISPLAY.md](DISPLAY.md).
 | `port/rhi/rhi_tile_rule.h`, `rhi_tile_rule.c` | the barrier scopes, the submission wait and the phones' pre-pass rung a Vulkan start runs (a tile-based phone GPU, `rhi_tile_phone`; the loss ladder; the tests' `ICO_VK_FAKE_SCOPES`) and their lines' words, pure ([Barrier scopes and the submission wait](#barrier-scopes-and-the-submission-wait)) |
 | `port/rhi/rhi_device_table.h`, `rhi_device_table.c`, `vk/vk_device_table.c` | the device table: the hardware rows that set renderer-internal choices, pure, and the Vulkan backend's one evaluation of the picked device (with the tests' fakes) and its start-up lines ([DEVICE_TABLE.md](DEVICE_TABLE.md)) |
 | `port/rhi/rhi_traffic.h`, `rhi_traffic.c` | the attachment bytes each render pass asks to load, store and clear and the texture copies' bytes, counted on the CPU in `rhi_backend.c`'s forwarders (a table of the textures' formats by handle), summed into `RhiStats.pass*Bytes`, pure ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-performance-lines-issues-179-211-and-123)) |
+| `port/rhi/rhi_fold.h`, `rhi_fold.c` | the tests' fold of the recorded commands and of the bytes written into the upload buffers, under `ICO_RHI_FOLD=1` alone ([The tests' command fold](#the-tests-command-fold)) |
 | `port/rhi/rhi_pass_crumb.h`, `rhi_pass_crumb.c` | the render pass the backend last began, stored before the driver's begin call and printed by the crash report (library `ico_pass_crumb`; [Device loss](#device-loss), **The crash report's pass**) |
 | `port/rhi/rhi_adapter.h`, `rhi_adapter.c` | the `[video] adapter` name match and the device-list line's text, linked by the Vulkan and Direct3D backends |
 | `port/rhi/CMakeLists.txt` | the libraries, SDL3's prefix per target, the tests |
@@ -2638,5 +2639,22 @@ bound), so the renderer leaves the VU vertex pre-pass (48 bytes a pixel) off on 
 
 The Vulkan tests exit 77 (skipped) without a device; under the fetched validation layer `rhi_vk`
 fails on any validation error (`port/rhi/CMakeLists.txt`; `port/rhi/test/*`, header comments).
+
+### The tests' command fold
+
+Under `ICO_RHI_FOLD=1` (read once at the first `rhi_init`; a test word, nothing in the settings)
+the forwarders of `rhi_backend.c` fold every recorded command into a 64-bit FNV-1a with its
+arguments by value: a handle by its id, a description field by field (so no padding byte is
+read), a float by its bits. A pipeline is folded only by whether it exists, since the pipelines
+are made by worker threads in no fixed order and their ids differ from run to run; the renderer
+folds what names it (`rd__set_pipeline`: its key, through `rhi_fold_words`). Each list's end folds
+the bytes of every upload buffer the frame said it wrote (`rhi_buffer_note_written`: the
+renderer's ring, which holds the uniform blocks, the VU blocks, the streams and the lists) up to
+the highest byte said; an upload buffer made under the word starts zeroed, so its unwritten bytes
+fold alike in every run. `rd_replay_tool --stats` prints `stats: command fold H over N calls,
+bytes fold B over M bytes`: two runs of a frame that record the same commands over the same bytes
+print the same line (`rd_cmd_skip_ab`). With the word unset each forwarder reads one bool and
+nothing is folded; nothing changes what is recorded either way. Single-threaded use only (the
+replay tool): the fold has no lock.
 `ctest --test-dir <build> -R '^rhi_'` runs them;
 [TESTING_PROGRAMS_RHI.md](TESTING_PROGRAMS_RHI.md) lists every test of the tree.

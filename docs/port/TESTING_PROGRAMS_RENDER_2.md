@@ -537,7 +537,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   inside it; X and Y within the quarter-pixel margin of 4094; w past the bound; a NaN; an empty and
   an inverted box), its soundness on 20,000 random cameras and boxes (every corner and 56 random
   points of each proved box pass the region test as the shader computes it in float; at least 200
-  proved), code 36's cut rule (the lerp's worst difference, the arms, an order-free blend with Z
+  proved), code 36's cut rule (the lerp's worst difference; its closed form against the loop over
+  every difference at every As, and every range As by As, past 255 and empty, against the loop's
+  maximum, the look-ups and the loop form's steps counted; the arms, an order-free blend with Z
   write on refused), the exact cut form (each corner's two neighbours; every combination of three
   6-bit clip flags in the cut draw, the kick draw, the fused kick draw and the one fused draw given the reference's fate
   from each corner's view; a cut triangle of texel alpha 0x20 beside a kicked one beyond the gate
@@ -693,9 +695,40 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     loop's and those made under a quarter of them; fixed asks: a tuple's second ask makes no
     look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
     asks again;
-  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies) to the
-    byte, and their sums through `rd_walk_cost_prepass`, `rd_walk_cost_vu` and `rd_vis_cost_take`
+  - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the VU
+    plans and the cut rule's look-ups) to the byte, and their sums through
+    `rd_walk_cost_prepass`, `rd_walk_cost_vu`, `rd_walk_cost_plans` and `rd_vis_cost_take`
     (taken, then zeroed).
+- `rd_cmd_skip_test.c` (`rd_cmd_skip`; `rd_cmd_skip.cmake`, CPU): a VU draw's plan kept by its
+  every input word ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)), the planners' own answers
+  without a device:
+  - the memo against the planner: 40,000 calls drawn from a pool of 100 random calls (the state,
+    the program and vertex shader, the clip plane, the As range, the targets' formats and scales, a
+    texture's record, the renderer's and the replay's words), each through `rd__cmdskip_plan` and
+    `rd__cmdskip_plan_compute`: the same pass count, every field of every pass, the planner's
+    counts added the same; a third at least kept; none differing under the check mode; none kept
+    with the memo off;
+  - the words the key leaves out (the UV offset, the targets' ids, the GS size, the offset, the
+    scissor, IIP, AA1, TEX1's mipmap fields, FBMSK, the texture's id without TME) changed at random
+    under 3,000 calls: the same plans;
+  - each key word the plan reads (the draw state's six words, the vertex shader, the As range, the
+    colour and depth formats, the scale's x and y, the texture's source format and GS levels, no
+    dual-source blending, the exact blend's mode, the preset, the open pass's target's format and
+    usage): a hand pair of calls whose keys differ in that word alone and whose plans differ, and
+    with that word left out of the key (`rd__cmdskip_set_drop`, the mutation) the check mode finds
+    the kept plan differing; kept, nothing differs.
+- `rd_cmd_skip_ab.cmake` (`rd_cmd_skip_ab`; label `mali`): every fixture of `fixtures.txt` at the
+  replay tool's defaults with the plans' memo on and off (`ICO_RD_CMDSKIP=0`), and the Mali-G52
+  fixtures of `lists/cmdskip.txt` under a phone's limits without dual-source blending
+  (`ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DUAL=1`), two pictures a run, on, off and checked
+  (`ICO_RD_CMDSKIP=check`), all with the cull off and the tests' command fold
+  ([RHI.md](RHI.md#the-tests-command-fold)): every target byte for byte, the command fold and the
+  bytes fold the same (an off run made again where they differ: the same again fails, another fold
+  is a host whose stream is not steady and is named; one fixture at least must compare steady),
+  the plans asked the same and none kept off, the VU blocks' copies the same, the check's 0
+  differ, each Mali fixture's kept plans at least its line's `vu_plans_kept`, and `fx-mali-frame`
+  with key word 2 (ABE and the blend) left out of the key (`ICO_RD_CMDSKIP_DROP=2`) found
+  differing by the check. No device: SKIP.
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

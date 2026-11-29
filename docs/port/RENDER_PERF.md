@@ -469,7 +469,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes)
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out)
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -500,6 +500,36 @@ culler's:
   ring a picture against what the form through the stack wrote (a VuCB zeroed and copied a source,
   a VuBoneCB zeroed, filled and copied, a held draw built and copied a take), counted a replay and
   handed over at the next one's pre-pass.
+- *A VU draw's plan kept by its inputs* (`port/render/rd_cmd_skip.h`). Every VU draw plans its
+  passes (`rd_replay_vu.c` `vuPlan`: the screen planner, the alpha plan under the command's As
+  range, the VU keys and the pixel side at a fractional scale, the exact blend's and the two-pass
+  blend's expansion), a code 36 batch twice (its cut draw and its kick draw), and each code 36
+  command with ABE off plans its cut and kick twice more in the fuse verdicts: about five plans a
+  VU command in the Mali fixtures, of 72 to 102 distinct states, programs and clip planes a
+  picture. The plan is a pure function of the words it reads, every one of them in its key
+  (`RdPlanKey`): the draw state and, under TME, the texture's record (kind, format, source format,
+  pack replacement, GS levels); the program, the vertex shader, the clip plane, the As range; the
+  colour target's format and scale and the depth format; the renderer's (the profile's alpha plan
+  and fractional-scale planes, the preset, the exact blend's mode, GS state as shader data and its
+  premultiplied and DATE words, the device, the no-planes and attachment-read twins made, no
+  dual-source blending, the storage pass merge, the pass's samples, dynamic blend, the alpha test's
+  merge) and the replay's (the pass open, readable, a storage pass, DATE by the stencil bit, the
+  shadow tiles' test, the open pass's colour target's format and usage). A call whose key equals a
+  kept plan's takes its passes and the counts its planner adds (the alpha plan's one-pass and
+  opaque draws); any other plans and is kept, 256 plans in slots picked by the key's words. The key
+  is the words themselves, compared whole: no counter, epoch or serial stands for any of them, so a
+  write it did not see cannot make it answer for other words. An R8 or sheet texture, whose pixel
+  shader reads more of its record, is planned every time. The same passes reach every caller, so
+  the commands and bytes are the same. The clause gives the plans asked and kept a picture.
+- *The cut rule's bound in closed form.* A code 36 command the native draw takes is held to its
+  gate by the lerp's worst difference over the command's As range (`rd_native.c`
+  `rd__native_lerp_worst`: at one As the maximum over every Cs - Cd of the GS's rounding, which is
+  255 at As 0 and 2 |As - 128| at every other As). The loop over every As and every difference
+  took up to 130,816 steps a call, once or twice for each code 36 command the scissor proof does
+  not take, every picture; the closed form takes the range's two ends (the worst falls to As 128
+  and rises after it), the same integer for every range (`rd_native_proof` compares the two at
+  every As and every range). The clause gives the look-ups a picture and the loop steps they
+  leave out.
 
 ### Performance notes
 
