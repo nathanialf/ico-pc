@@ -2662,7 +2662,10 @@ renderer's ring, which holds the uniform blocks, the VU blocks, the streams and 
 the highest byte said; an upload buffer made under the word starts zeroed, so its unwritten bytes
 fold alike in every run. `rd_replay_tool --stats` prints `stats: command fold H over N calls,
 bytes fold B over M bytes`: two runs of a frame that record the same commands over the same bytes
-print the same line (`rd_cmd_skip_ab`). With the word unset each forwarder reads one bool and
+print the same line (`rd_cmd_skip_ab`). Under the word the replay tool times every replay pass by
+pass (`ICO_RD_PERF_PASSES=1`, said in a `note:` line): otherwise a replay is timed once 250 ms of
+the clock have passed since the last timed one, and its pass stamps would land in whichever
+picture the clock picked, a fold that follows the clock. With the word unset each forwarder reads one bool and
 nothing is folded; nothing changes what is recorded either way. Single-threaded use only (the
 replay tool): the fold has no lock.
 `ctest --test-dir <build> -R '^rhi_'` runs them;

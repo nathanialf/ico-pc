@@ -14,6 +14,7 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_internal.h"
+#include "rd_live_flick.h"
 #include "rd_live_held.h"
 #include "rd_live_pic.h"
 #include "rd_native.h"
@@ -25,6 +26,24 @@ static uint8_t *s_buf[ICO_LIVE_REDRAWS + 1];
 /* the native draw's check: the reference redraw and the bisect's */
 static uint8_t *s_ref, *s_bis;
 static size_t s_cap;
+
+/* a sample's outcome for its flicker event's line (rd_bench_live_run):
+   the verdict and box of its quiet redraw, the native draw's outcome
+   (bench_live.h ICO_LIVE_NATIVE_*) and the command found */
+static struct {
+    int verdict, native;
+    IcoBenchPicDiff d;
+    char cmd[336]; /* words[256] + ", drawn natively through " + vs[40] */
+} s_res;
+
+/* the watch's events seen in play and kept (rd_bench_live_flick), -1 off */
+static int s_flickSeen = -1, s_flickKept;
+
+void rd_bench_live_flick(int seen, int kept)
+{
+    s_flickSeen = seen;
+    s_flickKept = kept;
+}
 
 /* the condition whose quiet redraw is the live picture, by the why (the
    steps after it compare the two runs): its variant, -2 the frame posted
@@ -387,6 +406,7 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
     }
     const uint32_t w = s->w, h = s->h;
     if (!quietHeld(b, NULL, 0, s_ref, w, h)) {
+        s_res.native = ICO_LIVE_NATIVE_NOT_READ;
         snprintf(line, sizeof(line),
                  "%sthe native draw against the reference path: not compared (its quiet redraw "
                  "with the native draw held could not be read at %ux%u)",
@@ -419,6 +439,9 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
              "(frame %u, stage %d, %s) %s; the native draw's quiet redraw %s; %s",
              head, s->number, s->stage, when, lw, qw, rw);
     say(cb, line);
+    s_res.native = liveOk && quietOk ? ICO_LIVE_NATIVE_INSIDE
+                   : quietOk         ? ICO_LIVE_NATIVE_LIVE_ONLY
+                                     : ICO_LIVE_NATIVE_QUIET;
     if (liveOk && quietOk) {
         return 0;
     }
@@ -502,6 +525,8 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
         redraws++;
     }
     if (stopped || broken) {
+        snprintf(s_res.cmd, sizeof(s_res.cmd), "the bisect %s after %d redraws",
+                 stopped ? "stopped" : "could not read a redraw", redraws);
         snprintf(line, sizeof(line), "%sthe native draw's bisect: %s after %d redraws", head,
                  stopped ? "stopped" : "a redraw could not be read", redraws);
         say(cb, line);
@@ -540,6 +565,13 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
              redraws, nc, againWords);
     say(cb, line);
     out->nativeFound += !one && hi - lo == 1 ? 1 : 0;
+    if (!one && hi - lo == 1) {
+        s_res.native = ICO_LIVE_NATIVE_FOUND;
+        snprintf(s_res.cmd, sizeof(s_res.cmd), "%s, drawn natively through %s", words,
+                 seen.takes ? seen.vs : "nothing");
+    } else {
+        snprintf(s_res.cmd, sizeof(s_res.cmd), "%s", words);
+    }
     free(offs);
     return 0;
 }
@@ -603,6 +635,8 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     (void)ico_live_verdict_line(line, sizeof(line), i + 1, n, s->number, s->stage, s->replay, s->w,
                                 s->h, verdict, &d, qw[1], qh[1], s->flight);
     say(cb, line);
+    s_res.verdict = verdict;
+    s_res.d = d;
     if (s_restored && s->held != NULL && s->held->n > 0) {
         const RdLiveHeldEntry *e = &s->held->e[0];
         snprintf(line, sizeof(line),
@@ -757,7 +791,7 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
              "target the present scales); at most %.0f s",
              n, n == 1 ? "" : "s", ICO_LIVE_CAP_MS / 1000.0);
     say(cb, text);
-    int stopped = 0;
+    int stopped = 0, flickVerdicts = 0;
     for (int i = 0; i < n && !stopped; i++) {
         if (cb && cb->status) {
             snprintf(text, sizeof(text), "Checking the pictures of play: %d of %d", i + 1, n);
@@ -778,9 +812,20 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
         b.f.number = RD_BENCH_NUMBER_BASE + s[i].number;
         s_cond = -1;
         const int before = out->compared + out->notCompared;
+        memset(&s_res, 0, sizeof(s_res));
+        s_res.verdict = ICO_LIVE_NOT_READ;
         heldOn(&b, &s[i]);
         stopped = liveOne(&b, i, n, &s[i], cfg, cb, t0, out);
         heldOff();
+        if (s[i].flick != NULL && out->compared + out->notCompared > before) {
+            /* the flicker event's verdict: its picture's quiet redraw, the
+               native draw against the reference, the command */
+            (void)ico_live_flick_verdict_line(text, sizeof(text), i + 1, s[i].flick, s_res.verdict,
+                                              &s_res.d, s_res.native, s_res.cmd);
+            say(cb, text);
+            flickVerdicts += s_res.verdict == ICO_LIVE_SAME || s_res.verdict == ICO_LIVE_DIFFERS ||
+                             s_res.native != ICO_LIVE_NATIVE_OFF;
+        }
         rd_bench_switches_restore();
         (void)rd_bench_mask(&b.f, b.orig, b.cls, 0, 0);
         rd_bench_frame_free(&b);
@@ -802,9 +847,15 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
         for (int i = 0; i < m; i++) {
             stage[i] = s[i].stage;
         }
-        (void)ico_live_cover_text(text + at, sizeof(text) - (size_t)at, cover, stage, m,
+        at += ico_live_cover_text(text + at, sizeof(text) - (size_t)at, cover, stage, m,
                                   out->checked, ICO_LIVE_HELD, rd_bench_stop_words(stopped));
     }
+    if (s_flickSeen >= 0 && at > 0 && (size_t)at < sizeof(text)) {
+        /* the flicker watch's events against those with a verdict */
+        (void)ico_live_flick_done_text(text + at, sizeof(text) - (size_t)at, s_flickSeen,
+                                       s_flickKept, flickVerdicts);
+    }
+    s_flickSeen = -1;
     say(cb, text);
     if (out->nativeCompared > 0) {
         snprintf(text, sizeof(text),
@@ -994,12 +1045,144 @@ static void toolWriteOff(RhiBuffer up)
     }
 }
 
+/* the live picture taken (if any) claimed for the watch's jump, and the
+   watch's resolved records said; *have the claimed picture */
+static void toolFlickPoll(RdLivePic *kept, RdFlickRec *rec, bool *have)
+{
+    static char words[1024];
+    RdLivePic q;
+    if (rd_live_pic_take(&q)) {
+        RdFlickRec r;
+        if (!*have && rd_live_flick_claim(q.replay, &r)) {
+            *kept = q;
+            *rec = r;
+            *have = true;
+        } else {
+            free(q.px);
+            free(q.frameBytes);
+            free(q.held.bytes);
+        }
+    }
+    RdFlickRec r;
+    while (rd_live_flick_poll(&r)) {
+        if (r.evNo != 0) {
+            (void)rd_live_flick_words(words, sizeof(words), &r);
+            printf("bench: live check: flicker watch: %s\n", words);
+        }
+    }
+}
+
+/* the tests' flicker sequence (rd_bench_live.h rd_bench_live_tool) */
+static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
+{
+    static RdBenchFrame b;
+    static char words[1024], text[1024];
+    if (!rd_bench_frame_adopt(&b, f)) {
+        printf("bench: live check: the frame could not be prepared (no memory)\n");
+        return 1;
+    }
+    if (!rd_live_flick_on()) {
+        printf("bench: live check: the tests' flicker sequence: the watch is not offered here\n");
+        rd_bench_frame_free(&b);
+        return 1;
+    }
+    rd_live_flick_play(-1, 0, true);
+    rd_live_flick_room(ICO_FLICK_HELD);
+    const uint32_t n0 = b.f.number;
+    const uint32_t first = n0 + RD_BENCH_LIVE_FLICK_FIRST,
+                   last = first + RD_BENCH_LIVE_FLICK_COUNT - 1u;
+    if (fault) {
+        rd__native_fault_frames(RD_BENCH_LIVE_FLICK_TRIS, first, last);
+    }
+    printf("bench: live check: the tests' flicker sequence: frame %u posted %d times back to back "
+           "as frames %u to %u%s\n",
+           n0, RD_BENCH_LIVE_FLICK_POSTS, n0 + 1u, n0 + (uint32_t)RD_BENCH_LIVE_FLICK_POSTS,
+           fault ? "; the native draw's fault (a native draw of 64 triangles or more draws "
+                   "nothing) in some of them"
+                 : "; no fault");
+    if (fault) {
+        printf("bench: live check: the tests' flicker sequence: the fault in frames %u to %u "
+               "(pictures %d to %d), and in the quiet redraws of a picture of them\n",
+               first, last, RD_BENCH_LIVE_FLICK_FIRST,
+               RD_BENCH_LIVE_FLICK_FIRST + RD_BENCH_LIVE_FLICK_COUNT - 1);
+    }
+    const double t0 = rd__now_ms();
+    RdLivePic p;
+    memset(&p, 0, sizeof(p));
+    RdFlickRec rec;
+    memset(&rec, 0, sizeof(rec));
+    bool have = false, ok = true;
+    for (int j = 1; j <= RD_BENCH_LIVE_FLICK_POSTS && ok; j++) {
+        b.f.number = n0 + (uint32_t)j;
+        ok = rd_bench_post(&b);
+        rd_bench_settle(); /* each picture recorded before the next is posted */
+        toolFlickPoll(&p, &rec, &have);
+    }
+    rd_bench_settle();
+    toolFlickPoll(&p, &rec, &have);
+    b.f.number = n0;
+    rd_bench_frame_free(&b);
+    IcoFlickCounts c;
+    rd_live_flick_counts(&c);
+    (void)ico_flick_ten_text(text, sizeof(text), &c, (rd__now_ms() - t0) / 1000.0);
+    printf("bench: live check: %s\n", text);
+    rd_live_pic_cancel();
+    int rc = ok && c.pictures > 0 ? 0 : 1;
+    RdFlickRec now;
+    if (have && rd_live_flick_find(rec.id, &now)) {
+        rec = now;
+    }
+    if (have && rec.evNo != 0 && rd_live_flick_in_jump(&rec)) {
+        (void)rd_live_flick_words(words, sizeof(words), &rec);
+        RdBenchLiveSample smp;
+        memset(&smp, 0, sizeof(smp));
+        smp.number = p.frame;
+        smp.replay = p.replay;
+        smp.stage = -1;
+        smp.px = p.px;
+        smp.w = p.w;
+        smp.h = p.h;
+        smp.flight = "not followed (the tests' flicker sequence)";
+        smp.next = p.nextKnown ? &p.next : NULL;
+        smp.held = &p.held;
+        smp.flick = words;
+        printf("bench: live check: the picture of frame %u kept for flicker event %u: replay %u, "
+               "%ux%u\n",
+               p.frame, rec.evNo, p.replay, p.w, p.h);
+        RdBenchRunCfg cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.startMs = rd__now_ms();
+        ToolLive t = {dir, dump, 0};
+        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
+        RdBenchLiveOut out;
+        rd_bench_live_flick((int)c.events, 1);
+        (void)rd_bench_live_run(&smp, 1, NULL, f, NULL, &cfg, &cb, &out);
+        rc = out.stopped == RD_BENCH_DONE ? rc : 1;
+    } else if (have) {
+        printf("bench: live check: the picture of frame %u taken for a flicker jump was let go "
+               "(not in an event's jump)\n",
+               p.frame);
+    }
+    if (fault) {
+        rd__native_fault_frames(0u, 0u, 0u);
+    }
+    rd_live_flick_off();
+    free(p.px);
+    free(p.frameBytes);
+    free(p.held.bytes);
+    return rc;
+}
+
 int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
 {
     static RdBenchFrame b;
     char flight[512];
     if (!f || !dir) {
         return 1;
+    }
+    const char *flick = getenv("ICO_RD_LIVE_FLICK");
+    if (flick != NULL && flick[0] != '\0') {
+        return toolFlick(f, dir, dump, strcmp(flick, "fault") == 0);
     }
     int fake = TOOL_FAKE_NONE;
     const int mode = toolHeldMode(&fake);

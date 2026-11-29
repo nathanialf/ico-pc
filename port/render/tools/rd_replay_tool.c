@@ -2776,6 +2776,22 @@ int main(int argc, char **argv)
         printf("note: --occlusion: the replays run under ICO_RD_VU_MERGE=0, ICO_RD_BLEND=fixed, "
                "ICO_RD_CULL=0 and the screen-prim runs off (one GPU draw a command)\n");
     }
+    {
+        /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1): every replay
+           timed pass by pass (ICO_RD_PERF_PASSES=1, read at the device's
+           start: rd_perf.c rd__perf_passes_init), so the pass stamps are in
+           every picture of the run.  Otherwise a replay is timed when 250 ms
+           of the clock have passed since the last timed one (rd_perf.c
+           RD_PERF_PASS_EVERY_MS), and its stamps (one a pass and one after
+           the last) land in the second picture of one run and the third of
+           the next: the same work, a fold that follows the clock */
+        const char *fold = getenv("ICO_RHI_FOLD");
+        if (fold != NULL && strcmp(fold, "1") == 0) {
+            setEnv("ICO_RD_PERF_PASSES", "1");
+            printf("note: ICO_RHI_FOLD=1: every replay timed pass by pass (ICO_RD_PERF_PASSES=1), "
+                   "so the fold does not follow the clock\n");
+        }
+    }
     uint32_t gw = 0, gh = 0;
     if (!unzipDump(&dump, 0) || (interpPrev && !unzipDump(&interpPrev, 1))) {
         return 1;

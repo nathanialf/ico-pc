@@ -12,7 +12,7 @@
  * every run.  A pipeline is folded by whether it exists, not by its id (the
  * pipelines are made by worker threads in no fixed order): its caller folds
  * what names it (port/render rd__set_pipeline: its key), through
- * rhi_fold_words.  rhi_replay_tool --stats prints the two folds and their
+ * rhi_fold_words.  rd_replay_tool --stats prints the two folds and their
  * counts; two runs of the same frame that record the same commands over
  * the same bytes print the same line.  Off (the default) each forwarder
  * reads one bool.  Counting only: nothing changes what is recorded.
