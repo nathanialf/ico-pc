@@ -147,6 +147,14 @@ enum {
                                application, so the picture check must catch it */
     RD_BENCH_S_WHY_FAKE,   /* the why steps' planted fault (the tests' ICO_RD_WHY_FAKE,
                                rd_why_fake.h): marked exact, on in its run alone */
+    /* the lamp scene's rise between two release candidates, each suspect
+       undone on a lamps frame (rd_bench_pipes.h; exact, each) */
+    RD_BENCH_S_PIPES_FRESH,  /* the frame's pipelines made again without the driver's cache */
+    RD_BENCH_S_PIPES_CACHED, /* the frame's pipelines made again through it */
+    RD_BENCH_S_PIPES_LAMPS4, /* the lamps' 4-sample pipelines made at first use, without it */
+    RD_BENCH_S_ARENA_OLD,    /* the frame's meshes where the old arena placed them, written
+                                in place (the arena before its retired spans) */
+    RD_BENCH_S_HELD_TWICE,   /* the bytes the live check holds held once more */
 #if ICO_DIAG179
     /* issue 179's test build's (rd_bench_run.h rd_bench_one_set) */
     RD_BENCH_S_CUT_CARRY,     /* the clear carry the other way (rd__pass_cut_force) */
@@ -188,8 +196,16 @@ bool rd_bench_frame_load(RdBenchFrame *b, const void *bytes, size_t len, const c
 /* rd_replay_tool's loaded frame used as it is (shallow: its lists are the
    tool's, restored at the free; nothing destroyed) */
 bool rd_bench_frame_adopt(RdBenchFrame *b, const RdFrame *f);
-/* the GPU idle, the frame's lists restored, what the load made destroyed */
+/* the GPU idle, the frame's lists restored, what the load made destroyed
+   (and what the lamp frames' undoings made for it: their pipelines, their
+   places, their held bytes) */
 void rd_bench_frame_free(RdBenchFrame *b);
+
+/* The lamp frames' undoings (RD_BENCH_S_PIPES_*, ARENA_OLD, HELD_TWICE):
+ * what each did on the frame so far (bench_plan.h IcoBenchUndo, kind NONE
+ * for any other switch), read after the frame's run (rd_bench_run.h
+ * rd_bench_held_bytes sets HELD_TWICE's bytes) */
+void rd_bench_undo_of(int sw, IcoBenchUndo *out);
 
 /* a variant */
 typedef struct RdBenchVariant {

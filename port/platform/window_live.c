@@ -150,6 +150,11 @@ int window_live_held(void)
     return s_n;
 }
 
+size_t window_live_held_bytes(void)
+{
+    return s_bytes;
+}
+
 void window_live_cancel(void)
 {
     rd_live_pic_cancel();

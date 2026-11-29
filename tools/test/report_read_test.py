@@ -582,13 +582,60 @@ def check_bench_not_window():
     return bad
 
 
+def check_bench_undo():
+    """section 10 over the lamp frames' undoings: each one's line of what it did (the pipelines
+    made again, the old arena's places, the held bytes) under its frame"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    fresh = "the frame's pipelines made again without the driver's cache"
+    arena = "the frame's meshes where the old arena placed them (written in place)"
+    held = "the live check's held bytes held once more"
+    text = (
+        "window: bench: frame 1 of 1: a lamps picture without a shadow volume (frame 608, 1710 "
+        "commands, 5595 KB): 13 variants, 2 rounds of 3 warm-up and 10 timed replays each, a "
+        "baseline after every 4; present mode mailbox; GPU stamps yes\n"
+        "window: bench: frame 1 | %s | made again: 23 pipelines (without the driver's cache "
+        "asked: 0 made through it, 23 without it; 0 failed, 0 keys past the bound) in 812.4 ms "
+        "on the drawing thread (the longest 120.3 ms); binds 410: 398 to a pipeline made again, "
+        "12 as they were (12 not the cache's pipeline for their key)\n"
+        "window: bench: frame 1 | %s | placed by the old arena's rule: 120 meshes (every retired "
+        "span free at once first: 4 spans, 8 KB), 3 in another place than the fix had them (1 in "
+        "another chunk); put back where they were after it 120, not 0; written again in its "
+        "blocks 0 meshes, 0 in place\n"
+        "window: bench: frame 1 | %s | held once more: 80384 KB written of 80384 KB asked (the "
+        "bytes the live check holds)\n" % (fresh, arena, held))
+    out = report_read.section_bench([report_read.Log("undo.log", text)])
+    want = [
+        "undo.log:",
+        "    frame 1 of 1: a lamps picture without a shadow volume (frame 608)",
+        "      %s: made again: 23 pipelines (without the driver's cache asked: 0 made through it, "
+        "23 without it; 0 failed, 0 keys past the bound) in 812.4 ms on the drawing thread (the "
+        "longest 120.3 ms); binds 410: 398 to a pipeline made again, 12 as they were (12 not the "
+        "cache's pipeline for their key)" % fresh,
+        "      %s: placed by the old arena's rule: 120 meshes (every retired span free at once "
+        "first: 4 spans, 8 KB), 3 in another place than the fix had them (1 in another chunk); "
+        "put back where they were after it 120, not 0; written again in its blocks 0 meshes, 0 in "
+        "place" % arena,
+        "      %s: held once more: 80384 KB written of 80384 KB asked (the bytes the live check "
+        "holds)" % held]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (undo) got  %r\n"
+                      "                 want %r" % (a, b))
+        print("report_read_test: section_bench (undo) %d lines, want %d" % (len(out) - 1,
+                                                                             len(want)))
+        return 1
+    return 0
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
     bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
            check_live() + check_live_stages() + check_flick() + check_diag() +
-           check_bench_not_window())
+           check_bench_not_window() + check_bench_undo())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

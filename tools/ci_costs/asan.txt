@@ -333,6 +333,7 @@ rd_aura_paste 0.05
 rd_aura_paste_ab 852.96  # estimate: 609.26 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.06
 rd_bench_ab 299.18
+rd_bench_lamp_undo_ab 115.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 0.96
 rd_bench_pic_ab 143.61  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.96
 rd_bisect_plan 0.02
 rd_blend_selftest 0.85

@@ -1,0 +1,8 @@
+# Fixtures for rd_bench_lamp_undo_ab (port/render/test/rd_bench_lamp_undo_ab.cmake:
+# the lamp frames' undoings among the phone's candidates, rd_bench_pipes.h,
+# through rd_replay_tool --bench 1 --bench-candidates): fixture names of this
+# repository (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# the PowerVR phone's opening (v0.11.5 rc): v746 lamps without a volume, its
+# lamps' meshes on WORK2 (list 7), the bench's own lamps frame
+fx-lamps-novolume

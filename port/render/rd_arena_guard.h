@@ -77,12 +77,22 @@ typedef struct RdArenaCounts {
     uint64_t inPlaceBytes;            /* their bytes */
     uint64_t ring;                    /* meshes drawn from the ring for want of a fresh span */
     uint64_t retiredNow, retiredPeak; /* bytes retired and not yet free */
-    uint64_t lost;      /* bytes of spans with no memory for their retirement (never reused) */
-    uint64_t lateReads; /* the tests' late read: draws it moved */
+    uint64_t lost;        /* bytes of spans with no memory for their retirement (never reused) */
+    uint64_t lateReads;   /* the tests' late read: draws it moved */
+    uint64_t benchPlaced; /* the rc bench's re-placements written (not rewrites) */
 } RdArenaCounts;
 
-/* the tests' ICO_RD_ARENA_IN_PLACE=1 (read once) */
+/* the tests' ICO_RD_ARENA_IN_PLACE=1 (read once), or the rc bench's: true
+   where rd__upload_meshes writes a mesh again in place (called once at its
+   start) */
 bool rd__arena_in_place(void);
+/* The rc bench (rd_bench_pipes.h, RD_BENCH_S_ARENA_OLD): in place on (1)
+ * for its blocks, the old write, or off again (0); and once: the next
+ * upload writes the meshes the bench placed again (rd__mesh_gpu_place_at,
+ * the GPU idle) where they now lie, counted as benchPlaced, not as
+ * rewrites (no picture reads them: none in flight) */
+void rd__arena_bench_in_place(int on);
+void rd__arena_bench_once(void);
 /* rd_upload.c: m written again into the arena (inPlace, or into a fresh
    span; lists: its lists too), bytes copied; counts it, its in-place
    verdict against the replays not past their fence, the gap in numbers'
