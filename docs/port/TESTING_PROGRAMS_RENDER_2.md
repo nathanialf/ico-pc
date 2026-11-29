@@ -542,7 +542,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame drawn natively after the check passed), `=1` with `ICO_VK_FAKE_NO_DUAL=1` (the check
   passes without dual-source blending, at least its cases) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
-  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off"), `=1`
+  with `ICO_VK_FAKE_NO_DUAL=1` again (`onepass`: the one-pass blend's check puts the plain class in
+  use, then the native check's one-pass arm passes with at least one pair: "one-pass blend: native
+  draws: on (start-up check: N pairs of native draws in one pass, the same bytes as their two
+  passes, ...)") and with `ICO_RD_ONEPASS_SABOTAGE=native` (`opsabotage`: the arm differs, "one-pass
+  blend: native draws: off for the run (start-up check: ... pixels differ", the native draw itself
+  on) and
   `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a
   window: the check passes, its skinned case not held as the skin check's draw), `=held` with
   `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
@@ -930,8 +936,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   a camera rule draw only when proven in front of the eye, never particles or a cut), the run's choice under `ICO_RD_ONEPASS=full` and
   `=plain` and under the check's arms (the alpha pass dropped, the passes after it moved down; REF
   and B take nothing; the unfuse under each arm; without a device the check's pipelines not made,
-  counted for its retry), the fast pixel build taking a one-pass key and the dynamic blend state
-  folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
+  counted for its retry), the native draws' pairs (`rd__op_take_native` under `=plain`: taken on
+  their native keys where every corner is at its GS position, the plan, keys and pipelines
+  rewritten together, one the GPU clips, the cut class and As 129 kept, counted as native draws';
+  not forced: held until the native draw's check, a failed arm off for the run with the reference
+  path's state kept; the bench's candidate takes nothing), the fast pixel build taking a one-pass
+  key and the dynamic blend state folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
   leaves `=full` on with its words unchanged, a background fault kept off for the run), the 10 s clause's and the stats line's words.
 - `rd_onepass_ab.cmake` (`rd_onepass_ab`; `rd_onepass.cmake`): every fixture of
   `port/render/test/fixtures/lists/onepass.txt` (the Mali-G52's two frames with every VU texture
@@ -942,6 +952,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run without it; a third run with the in-play judge at its off arm on every replay
   (`ICO_RD_AB=off`): on, no pair in one pass, nothing unfused, every pair the second run took kept
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
+  The same script with `-DMODE=native` (`rd_onepass_native_ab`): the native draw on
+  (`ICO_RD_NATIVE_DRAW=1` under the Arm fakes) at the Mali's static keys alone, `=plain` in place of
+  `=full`: every target byte for byte, and over the list at least one native draw's pair in one
+  pass (the stats line's "N of the pairs native draws'"); with `-DMODE=native_mutation`
+  (`rd_onepass_native_mutation_ab`) the same under `ICO_RD_ONEPASS_SABOTAGE=native`: at least one
+  target must differ (the test catches a wrong one pass on the native draws).
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without

@@ -25,9 +25,19 @@
 # and over the list, at each setting, at least one pair in one pass and at
 # least one of them code 36's (the path ran, the cut class included).  Each
 # fixture's counts are printed.  No device: SKIP (77).
+# -DMODE=native (rd_onepass_native_ab): the native draw on (the tests'
+# ICO_RD_NATIVE_DRAW=1 under the Arm fakes, rd_native_ab's), at mali only,
+# arm 1 ICO_RD_ONEPASS=plain (the plain class without the checks, the
+# native draws' pairs included: rd_onepass.h rd__op_take_native): the same
+# assertions, and over the list at least one native draw's pair in one pass
+# (the path ran) in place of code 36's.  -DMODE=native_mutation
+# (rd_onepass_native_mutation_ab): the same with
+# ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255 in the native draws'
+# one-pass keys): the test of the test, at least one target must differ
+# between arms 0 and 1, the native draws' pairs in one pass.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
-# fixture list> -DOUT=<a folder>
+# fixture list> -DOUT=<a folder> [-DMODE=native|native_mutation]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
@@ -48,15 +58,33 @@ set(settings mali malidyn)
 set(arm0 ICO_RD_ONEPASS=0)
 set(arm1 ICO_RD_ONEPASS=full)
 set(arm2 ICO_RD_ONEPASS=full ICO_RD_AB=off)
+set(native FALSE)
+set(mutation FALSE)
+if(MODE STREQUAL "native" OR MODE STREQUAL "native_mutation")
+  set(native TRUE)
+  set(settings mali)
+  list(APPEND env_mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute ICO_RD_VOLUME_FS=1
+       ICO_RD_NATIVE_DRAW=1)
+  set(arm1 ICO_RD_ONEPASS=plain)
+  set(arm2 ICO_RD_ONEPASS=plain ICO_RD_AB=off)
+  if(MODE STREQUAL "native_mutation")
+    set(mutation TRUE)
+    list(APPEND arm1 ICO_RD_ONEPASS_SABOTAGE=native)
+    list(APPEND arm2 ICO_RD_ONEPASS_SABOTAGE=native)
+  endif()
+endif()
+set(differed 0)
 
 # (the output's semicolons read as commas: the list separator replaced)
 set(opRe "stats: one-pass blend (on|off) \\(([^)]*)\\): ([0-9]+) pairs in one pass of ([0-9]+) \\(([0-9]+) of code 36\\), ([0-9]+) triangles, ([0-9]+) code 36 commands unfused")
 set(trialRe "stats: one-pass blend [^\n]*, timed without it ([0-9]+)")
+set(nativeRe "stats: one-pass blend [^\n]* code 36 commands unfused, ([0-9]+) of the pairs native draws' \\(([0-9]+) triangles")
 set(trafficRe "stats: traffic: (colour [0-9.]+ MB loaded [0-9.]+ MB stored, depth and stencil [0-9.]+/[0-9.]+ MB loaded/stored, [0-9.]+ MB cleared)")
 foreach(s IN LISTS settings)
   set(pairs_${s} 0)
   set(one_${s} 0)
   set(cut_${s} 0)
+  set(nat_${s} 0)
 endforeach()
 set(compared 0)
 
@@ -99,6 +127,13 @@ foreach(dump IN LISTS dumps)
       if(flat MATCHES "${trialRe}")
         set(trial_${arm} "${CMAKE_MATCH_1}")
       endif()
+      set(nat_${arm} 0)
+      if(flat MATCHES "${nativeRe}")
+        set(nat_${arm} "${CMAKE_MATCH_1}")
+      elseif(native)
+        message(SEND_ERROR "${dump} ${s} arm ${arm}: no native draws' count in the one-pass line")
+        math(EXPR failures "${failures} + 1")
+      endif()
       set(traffic_${arm} "")
       if(flat MATCHES "${trafficRe}")
         set(traffic_${arm} "${CMAKE_MATCH_1}")
@@ -127,6 +162,7 @@ foreach(dump IN LISTS dumps)
     math(EXPR pairs_${s} "${pairs_${s}} + ${pairs_1}")
     math(EXPR one_${s} "${one_${s}} + ${one_1}")
     math(EXPR cut_${s} "${cut_${s}} + ${cut_1}")
+    math(EXPR nat_${s} "${nat_${s}} + ${nat_1}")
     # every target byte for byte
     set(d0 "${OUT}/${index}-${s}-0")
     set(d1 "${OUT}/${index}-${s}-1")
@@ -146,7 +182,9 @@ foreach(dump IN LISTS dumps)
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${d0}/${png}" "${d1}/${png}"
                       RESULT_VARIABLE same)
-      if(NOT same EQUAL 0)
+      if(NOT same EQUAL 0 AND mutation)
+        math(EXPR differed "${differed} + 1") # the sabotage seen: what the test must catch
+      elseif(NOT same EQUAL 0)
         message(SEND_ERROR "${tag}: ${png} differs (${arm0} against ${arm1})")
         math(EXPR failures "${failures} + 1")
       else()
@@ -154,7 +192,7 @@ foreach(dump IN LISTS dumps)
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${d0}/${png}" "${d2}/${png}"
                       RESULT_VARIABLE same2)
-      if(NOT same2 EQUAL 0)
+      if(NOT same2 EQUAL 0 AND NOT (mutation AND nat_2 GREATER 0))
         message(SEND_ERROR "${tag}: ${png} differs (${arm0} against ${arm2})")
         math(EXPR failures "${failures} + 1")
       endif()
@@ -162,16 +200,25 @@ foreach(dump IN LISTS dumps)
     if(failures EQUAL 0)
       file(REMOVE_RECURSE "${d0}" "${d1}" "${d2}")
     endif()
-    message(STATUS "${tag}: ${np} targets, ${one_1} of ${pairs_1} pairs in one pass (${cut_1} of code 36), ${unfused_1} code 36 commands unfused")
+    message(STATUS "${tag}: ${np} targets, ${one_1} of ${pairs_1} pairs in one pass (${cut_1} of code 36, ${nat_1} of native draws), ${unfused_1} code 36 commands unfused")
   endforeach()
 endforeach()
 foreach(s IN LISTS settings)
-  message(STATUS "rd_onepass_ab ${s}: ${one_${s}} of ${pairs_${s}} pairs in one pass (${cut_${s}} of code 36) over ${ndumps} fixtures")
-  if(one_${s} EQUAL 0 OR cut_${s} EQUAL 0)
+  message(STATUS "rd_onepass_ab ${s}: ${one_${s}} of ${pairs_${s}} pairs in one pass (${cut_${s}} of code 36, ${nat_${s}} of native draws) over ${ndumps} fixtures")
+  if(native AND (one_${s} EQUAL 0 OR nat_${s} EQUAL 0))
+    message(SEND_ERROR "${s}: ${one_${s}} pairs in one pass, ${nat_${s}} of native draws, over the list (the native draws' path never ran)")
+    math(EXPR failures "${failures} + 1")
+  elseif(NOT native AND (one_${s} EQUAL 0 OR cut_${s} EQUAL 0))
     message(SEND_ERROR "${s}: ${one_${s}} pairs in one pass, ${cut_${s}} of code 36, over the list (the path never ran for a class)")
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()
+if(mutation AND differed EQUAL 0)
+  message(SEND_ERROR "rd_onepass_ab ${MODE}: the sabotage (the constant 64/255 in the native draws' one-pass keys) changed no target: the test would not catch a wrong native one pass")
+  math(EXPR failures "${failures} + 1")
+elseif(mutation)
+  message(STATUS "rd_onepass_ab ${MODE}: the sabotage seen in ${differed} targets (caught)")
+endif()
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(compared EQUAL 0)
   message(SEND_ERROR "rd_onepass_ab: no target compared over ${ndumps} fixtures")

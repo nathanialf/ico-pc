@@ -1772,9 +1772,9 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     const uint64_t ua = rhi_limits()->uniformAlign;
     RdDrawPass dp[8];
     int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
-    /* a draw the native path will take keeps the two-pass plan (the
-       one-pass blend's pairs were proven for the reference's pixel shaders,
-       not the no-planes builds: review M3) */
+    /* a draw the native path will take keeps its plan here: its pairs go to
+       one pass on its own keys once it took the draw (rd__op_take_native,
+       checked by the native draw's own start-up check: review M3) */
     const bool nativeLikely = g_rdVun.on && g_rdVun.why < 0 &&
                               rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0;
     if (!g_rdSkinArm && !g_rdSkinTwin && !nativeLikely) {
@@ -1784,8 +1784,10 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         rd__op_take(dp, &np, s_vuAlpha.hi, vcb->draw[2], count, prog == RD_PROG_PARTICLE,
                     s_opFront);
     }
-    rd__perf_vu_draw(np == 2 && rd__no_dual_second(dp, 1),
-                     np == 1 && (dp[0].flags & ICO_DF_NODUAL_FACTOR) != 0, count / 3u, np);
+    if (!nativeLikely) {
+        rd__perf_vu_draw(np == 2 && rd__no_dual_second(dp, 1),
+                         np == 1 && (dp[0].flags & ICO_DF_NODUAL_FACTOR) != 0, count / 3u, np);
+    }
     for (int i = 0; i < np; i++) {
         if (dp[i].key.dst == RHI_DST_READ_STORAGE) {
             /* the _dstrov build writes depth before its shader runs, so a
@@ -1853,6 +1855,14 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                                   (vcbAt.draw[2] & ICO_VU_CAMERA) != 0u &&
                                   (vcbAt.draw[2] & ICO_VU_TWO_SIDED) != 0u;
         vcbAt.rec[3] = (v1 ? 1u : v2 ? 2u : 0u) | (!scissor && !gridUnproved ? 4u : 0u);
+        if (!g_rdSkinArm && !g_rdSkinTwin) {
+            rd__op_take_native(dp, &np, keys, pipes, s_vuAlpha.hi, vcbAt.draw[2], count,
+                               !scissor && !gridUnproved); /* rd_onepass.h */
+        }
+    }
+    if (nativeLikely) { /* (counted after the native draw's one-pass take) */
+        rd__perf_vu_draw(np == 2 && rd__no_dual_second(dp, 1),
+                         np == 1 && (dp[0].flags & ICO_DF_NODUAL_FACTOR) != 0, count / 3u, np);
     }
     /* the index compaction's list (rd_vu_compact.h): every pass through
      * the main shader, a merge build wherever its values are raised (the
@@ -5443,7 +5453,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
            and clip mode: worked out once where both ask (rd_vis_cost.h) */
         const bool asks =
             c->type == RDC_MESH && p.prog == RD_PROG_PRELIT && clip != ICO_VU_CLIP_NONE;
-        const bool nd = asks && rd__nd_on(), op = asks && rd__op_on();
+        /* the one-pass blend's too for the lit programs' region test (their
+           corners take the same positions from the same matrix: every one
+           its GS position where each vertex has one) */
+        const bool litAsks =
+            c->type == RDC_MESH && clip == ICO_VU_CLIP_REGION &&
+            (p.prog == RD_PROG_LIT || p.prog == RD_PROG_LIT_SPEC || p.prog == RD_PROG_REFLECT);
+        const bool nd = asks && rd__nd_on(), op = (asks || litAsks) && rd__op_on();
         const bool front =
             (nd || op) && rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb.mem,
                                                 clip == ICO_VU_CLIP_SCISSOR);

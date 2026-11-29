@@ -2177,7 +2177,10 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   where the case covers no texel by design (an edge on a view ray) and "not tested" where it should
   have drawn. In use: the plain class where A passed, and there only for a draw whose every corner
   reaches the rasteriser at w = 1 (`rd_op_safe_draw`: clip mode none, a code 36 kick drawn apart,
-  a prelit mesh the CPU proved wholly in front of the eye; never particles; refused as "not proven
+  a prelit mesh, or a lit mesh (normal_l: codes 32, 34 and 38 under the region test) the CPU
+  proved wholly in front of the eye (`rd_vis.c` `rd__vis_mesh_gs_proof`: the lit programs take
+  their positions from the same matrix, VU memory 16..19, so every vertex keeps its GS position
+  and every corner, plain or cut, is that GS position); never particles; refused as "not proven
   in front of the eye"). The cut class is never used, and B and C are logged measurements only: a
   corner at w <= 0 goes to the GPU's clipper, whose new vertices take their noperspective colour in
   window coordinates, where a corner behind the eye projects through it, so As extrapolates past
@@ -2193,6 +2196,29 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   own are made. With the device's dynamic blend
   state the bit folds into the colour pass's own pipeline (`rd__key_dynamic_normalise`), its blend
   state and constant set at each bind.
+- **The native draws' pairs** (`rd_onepass.h`, "the native draw's pairs"; `rd__op_take_native`,
+  called by `vuDraw` once [the native draw](NATIVE_DRAW.md) took the draw): its passes are the
+  reference's plan through the native vertex shader and the pixel shaders' no-planes builds, whose
+  c0 is the same `vu_dual_out_f` (the colour pass's c0.a As/128, the alpha pass's As/255, As the
+  integer of the interpolated colour in both), so a native draw's pair goes to one pass on the same
+  proof, the plain class alone and the same eye rule, "every corner at its GS position" being the
+  native draw's own `VU_NATIVE_EXACT` (clip mode none, or a region test the CPU proved inside the
+  window). Its pipelines are other modules than arm A drew, so the native draw's own start-up check
+  (`rd_native_selftest.c`, after this check) replays its frame natively a second time with the
+  pairs in one pass (their pipelines made in the draw), which must give the native replay's bytes
+  with at least one pair taken (its lerp case), and a third time with the constant's alpha
+  127/255, which must differ. Only then are native draws' pairs taken in play (refused before as
+  "a native draw not checked"); in play their pipelines go through the same background queue.
+  Ways back: every one of the one-pass blend's above, and that arm's verdict, off for the run
+  (`rd: one-pass blend: native draws: off for the run (start-up check: ...)`); the reference
+  path's pairs keep their own verdict. Lines: `rd: one-pass blend: native draws: on (start-up
+  check: N pairs of native draws in one pass, the same bytes as their two passes, its control (the
+  constant's alpha 127/255) differed)`; the 10 s clause's `N of the pairs native draws' (M
+  triangles)` and its reason `a native draw not checked`; the stats line's `N of the pairs native
+  draws' (M triangles; native draws on|held (...)|off (...))`. The tests' `ICO_RD_ONEPASS_SABOTAGE=native`
+  sets the constant to 64/255 in every native draw's one-pass key (`rd_onepass_native_mutation_ab`,
+  `rd_native_selftest`'s `opsabotage`). The rc-only bench offers "the one-pass blend off (every
+  pair in two passes)" as an exact candidate (`RD_BENCH_S_ONEPASS`), so a phone's bench prices it.
 - **The ways back** (each logged, none in the settings): the check (per arm, above); the loss ladder; a pipeline
   of it the background could not make (off for the run); the in-play judge's fifth subject,
   "one-pass blend" (`RD_AB_ONEPASS`): at its off arm every pair is drawn in two passes and code 36
@@ -2205,8 +2231,9 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   `rd: one-pass blend: on (check: in use: ...; arms A the same bytes, B the same bytes, C the same
   bytes, D none) on SCENE ...`, the start line `rd: one-pass blend: on (...), P of its pipelines
   alive`, the 10 s VU line's clause `; one-pass blend (outside code 36): P pairs a picture in one pass
-  (Q of code 36), T triangles, U code 36 commands unfused (R pairs kept two-pass a picture: alpha
-  above 128 a, ..., not made yet u, timed without it t)`, the judge's `A/B: one-pass blend, stage
+  (Q of code 36), T triangles, U code 36 commands unfused, N of the pairs native draws' (M
+  triangles) (R pairs kept two-pass a picture: alpha above 128 a, ..., not made yet u, timed
+  without it t, a native draw not checked n)`, the judge's `A/B: one-pass blend, stage
   N: ...` and the attempt ledger's row `the one-pass blend timed in play`; `rd_replay_tool
   --stats`: `stats: one-pass blend on (...): N pairs in one pass of M (K of code 36), ...`.
 

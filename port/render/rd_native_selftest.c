@@ -91,6 +91,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
+#include "rd_onepass.h"       /* the native draws' pairs in one pass: its arm here */
 #include "rd_vu_native_arm.h" /* the tests' words for the side frames */
 #include "shader_consts.h"
 
@@ -740,6 +741,67 @@ static uint64_t orderDiffers(const uint8_t *a, const uint8_t *b, size_t size)
     return n;
 }
 
+/* The one-pass blend's arm on the native draws (rd_onepass.h, "the native
+ * draw's pairs"), after the native replay ref of frame fr: the frame drawn
+ * natively again with the native draws' pairs in one pass (their pipelines
+ * made in the draw, as the native draw's own), which must give ref's bytes
+ * with at least one pair taken, then again with the constant's alpha
+ * 127/255, which must differ (the arm is known to draw the one-pass form).
+ * Its words into why; true where it passed */
+static bool nativeOnePass(const RdFrame *fr, RdTargetRec *t, const uint8_t *ref, size_t size,
+                          char *why, size_t cap)
+{
+    uint8_t *c = malloc(size);
+    if (c == NULL) {
+        snprintf(why, cap, "no memory for its readback");
+        return false;
+    }
+    uint64_t unmade = 0, unmadeS = 0, differ = 0;
+    (void)rd__op_native_taken(NULL);
+    rd__op_native_arm(0);
+    const bool ok = replayRead(fr, t, c, size);
+    const uint64_t one = rd__op_native_taken(&unmade);
+    for (size_t i = 0; ok && i + 3u < size; i += 4u) {
+        differ += memcmp(ref + i, c + i, 4u) != 0 ? 1u : 0u;
+    }
+    rd__op_native_arm(1);
+    const bool okS = ok && replayRead(fr, t, c, size);
+    const uint64_t oneS = rd__op_native_taken(&unmadeS);
+    const bool seen = okS && memcmp(ref, c, size) != 0;
+    rd__op_native_arm(-1);
+    free(c);
+    if (!ok || !okS) {
+        snprintf(why, cap, "the device failed in its one-pass replay");
+        return false;
+    }
+    if (one == 0u || oneS == 0u) {
+        snprintf(why, cap,
+                 "no pair of a native draw in one pass (%llu and %llu; %llu without a pipeline)",
+                 (unsigned long long)one, (unsigned long long)oneS,
+                 (unsigned long long)(unmade + unmadeS));
+        return false;
+    }
+    if (differ != 0u) {
+        snprintf(why, cap,
+                 "%llu pairs of native draws in one pass, %llu pixels differ from their two "
+                 "passes'",
+                 (unsigned long long)one, (unsigned long long)differ);
+        return false;
+    }
+    if (!seen) {
+        snprintf(why, cap,
+                 "%llu pairs of native draws in one pass, the same bytes, but its control (the "
+                 "constant's alpha 127/255) did not differ",
+                 (unsigned long long)one);
+        return false;
+    }
+    snprintf(why, cap,
+             "%llu pairs of native draws in one pass, the same bytes as their two passes, its "
+             "control (the constant's alpha 127/255) differed",
+             (unsigned long long)one);
+    return true;
+}
+
 static bool s_skipped; /* the check ran or was skipped this run */
 
 void rd__native_selftest_skip(const char *why)
@@ -836,6 +898,8 @@ void rd__native_selftest(RdTargetRec *t)
     const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
+    bool opRan = false, opPass = false;
+    char opWhy[256] = "";
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -865,6 +929,11 @@ void rd__native_selftest(RdTargetRec *t)
            take the readbacks */
         const bool compared = okB && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate);
         order = okB ? orderDiffers(a, b, size) : 0u;
+        /* the one-pass blend on the native draws, against this replay */
+        if (okB && rd__op_native_checkable()) {
+            opRan = true;
+            opPass = nativeOnePass(missing ? &g : &f, t, b, size, opWhy, sizeof(opWhy));
+        }
         /* the order frame: the reference, then the native draw */
         bool okO = okB;
         if (okO) {
@@ -1021,5 +1090,10 @@ void rd__native_selftest(RdTargetRec *t)
                        : "off for the run",
                 why, nums, (unsigned long long)natDraws, t->w, t->h, t->tw, t->th,
                 rd__now_ms() - t0);
+    }
+    /* the native draws' pairs: on only where both this check and its
+       one-pass arm passed (logged by the verdict) */
+    if (opRan) {
+        rd__op_native_verdict(pass && opPass, pass ? opWhy : "the native draw's check failed");
     }
 }
