@@ -31,8 +31,12 @@
  *   - local: the tiles that pass are 1 to n / ICO_FLICK_LOCAL of the n, and
  *     the median tile's step at s and at a is at most ICO_FLICK_Q levels
  *     (the rest of the picture stayed put: a cut, a fade, a lightning flash
- *     over the whole picture move the median; they count as whole-picture
- *     changes, never events);
+ *     over the whole picture move the median; they are never events, and
+ *     one that moved the median tile at s and at a and brought it back to
+ *     within ICO_FLICK_Q, or a jump and return over more than the local
+ *     share of the tiles, counts as a whole-picture change.  At a picture
+ *     whose median tile moved no tile is looked at, so the rule's time a
+ *     picture stays small through pans and fades);
  *   - in place: no tile beside the jump's (within one tile of their box)
  *     jumps sharply (the jump's own test, below) at s or at a and not at
  *     both: a spark or a particle crossing a tile a picture makes its
@@ -143,6 +147,7 @@ typedef struct IcoFlick {
     IcoFlickJump pending[ICO_FLICK_PENDING];
     int npending;
     uint32_t nextId;
+    int16_t mot[ICO_FLICK_TILES_MAX][3]; /* the newest push's motions, -1 not yet */
 } IcoFlick;
 
 enum {
