@@ -31,6 +31,7 @@
 #include "host_fs.h"  /* ico_fopen: the mark's path, UTF-8 on Windows */
 #include "rd_bench.h" /* the bench's DATE set-up switch, defined here */
 #include "rd_comp_spec.h"
+#include "rd_onepass.h" /* RD_NODUAL_ONEPASS: the one-pass blend's colour pass */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -165,10 +166,13 @@ static bool generalMade(void)
 int rd_comp_spec_key_form(const RdPipeKeyInt *k)
 {
     const RdPipelineKey *g = &k->gs;
-    /* gs.nodual 0 (dual-source) or exactly 1 (the two-pass blend's plain
-     * pass: every other bit picks another module or blend) */
-    if (k->fs != RD_FS_SPRITE || k->dst != RHI_DST_READ_NONE || g->nodual > 1u || g->aa1 ||
-        g->msaa || g->program != RD_PROG_SCREEN ||
+    /* gs.nodual 0 (dual-source), exactly 1 (the two-pass blend's plain
+     * pass) or 1 with RD_NODUAL_ONEPASS (the one-pass blend's colour pass:
+     * the same module, only the alpha's blend factor differs, rd_pipeline.c
+     * blendState; rd_onepass_comp.c): every other bit picks another module */
+    const bool onepass = g->nodual == (1u | RD_NODUAL_ONEPASS);
+    if (k->fs != RD_FS_SPRITE || k->dst != RHI_DST_READ_NONE || (g->nodual > 1u && !onepass) ||
+        g->aa1 || g->msaa || g->program != RD_PROG_SCREEN ||
         (k->vs != RD_VS_SPRITE_UI && k->vs != RD_VS_SPRITE_WORLD) || g->prim != RD_PRIM_TRIANGLES ||
         k->colorFmt != RHI_FMT_RGBA8_UNORM || g->afailSplit != 0) {
         return RD_COMP_SPEC_FORM_NONE;
@@ -185,9 +189,13 @@ int rd_comp_spec_key_form(const RdPipeKeyInt *k)
                     (g->stencil == RD_STENCIL_OFF || g->stencil == RD_STENCIL_DATE_TEST0 ||
                      g->stencil == RD_STENCIL_DATE_TEST1);
     /* the composite: mask RGBA, or under the two-pass blend its colour pass
-     * (rd__expand_no_dual: mask RGB, DF_NODUAL_FACTOR in the DrawCB) */
-    if (g->blend == RD_BLEND_LERP_AS && zs && g->colorMask == (g->nodual ? 0x7u : 0xFu)) {
+     * (rd__expand_no_dual: mask RGB, DF_NODUAL_FACTOR in the DrawCB), or the
+     * one-pass blend's colour pass (mask RGBA, the factor in c0.a) */
+    if (g->blend == RD_BLEND_LERP_AS && zs && g->colorMask == (g->nodual == 1u ? 0x7u : 0xFu)) {
         return RD_COMP_SPEC_FORM_COMPOSITE;
+    }
+    if (onepass) {
+        return RD_COMP_SPEC_FORM_NONE; /* no other form has a one-pass key */
     }
     /* its alpha pass (blending off, mask A, no Z write, the same Z and
      * stencil test; DF_NODUAL_ALPHA_PASS in the DrawCB) */
@@ -249,6 +257,11 @@ uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
         }
     }
     return n;
+}
+
+bool rd__comp_spec_testing(void)
+{
+    return s_cs.testing;
 }
 
 bool rd__comp_spec_on(void)

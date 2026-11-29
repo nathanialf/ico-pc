@@ -297,6 +297,10 @@ static struct {
     RdSbBox qBox;
     bool said, saidEmpty;
     uint32_t refusals;
+    /* the composite at compOrd - 1 of replay compReplay: its largest As
+     * (rd__shadow_box_comp_alpha); brightReplay - 1: a replay in which a
+     * level or composite was replayed brighter than the scan read */
+    uint32_t compReplay, compOrd, compHi, brightReplay;
 } s_rep;
 
 static void candDrop(uint32_t target)
@@ -800,11 +804,12 @@ bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScree
         return false;
     }
     uint32_t prod = 0;
-    uint16_t scanned = 255;
+    uint16_t scanned = 255, level = 255;
     for (unsigned i = 0; i < s_scan.nRole; i++) {
         if (s_scan.role[i].ord == g_rdStoreOrd) {
             prod = s_scan.role[i].prod;
             scanned = s_scan.role[i].vertex;
+            level = s_scan.role[i].level;
         }
     }
     /* the vertices replayed (a keep frame's held ones, rd_layer.c) brighter
@@ -812,8 +817,21 @@ bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScree
     for (uint32_t i = 0; i < n; i++) {
         if (v[i].rgba[3] > scanned) {
             rd__date_one_replay_bad();
+            s_rep.brightReplay = g_rd.replayCounter + 1u;
             break;
         }
+    }
+    /* a composite's largest As, the bound rd_date_one.h states (its level's
+     * largest alpha times its vertices' largest, >> 7 rounded up, or the
+     * level's under DECAL), for the one-pass blend (rd_onepass_comp.c); 255
+     * once a level or composite of this replay came brighter than the scan
+     * read (the level's bound no longer holds) */
+    if (role == ROLE_COMPOSITE) {
+        s_rep.compReplay = g_rd.replayCounter;
+        s_rep.compOrd = g_rdStoreOrd + 1u;
+        s_rep.compHi = s_rep.brightReplay == g_rd.replayCounter + 1u
+                           ? 255u
+                           : rd_date_one_alpha(level, scanned, st->ds.texFn == RD_TEXFN_DECAL);
     }
     RdSbBox sb = {0, 0, 0, 0, 1};
     uint8_t why = !s_scan.env ? RD_SB_WHY_OFF : madeFind(src, prod, &sb);
@@ -856,6 +874,15 @@ bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScree
                 g_rdStoreOrd, s_rep.qBox.x0, s_rep.qBox.x1, s_rep.qBox.y0, s_rep.qBox.y1, tc->w,
                 tc->h);
     }
+    return true;
+}
+
+bool rd__shadow_box_comp_alpha(uint32_t *hi)
+{
+    if (s_rep.compReplay != g_rd.replayCounter || s_rep.compOrd != g_rdStoreOrd + 1u) {
+        return false;
+    }
+    *hi = s_rep.compHi;
     return true;
 }
 

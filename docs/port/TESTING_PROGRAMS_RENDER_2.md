@@ -942,6 +942,24 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run without it; a third run with the in-play judge at its off arm on every replay
   (`ICO_RD_AB=off`): on, no pair in one pass, nothing unfused, every pair the second run took kept
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
+- `rd_onepass_comp_test.c` (`rd_onepass_comp`; `rd_onepass_comp.cmake`, CPU): the shadow
+  composites in one pass, its pure part: shadow.c's composite (with and without DATE and SCENE's
+  depth) as the planner and the two-pass blend make it is a pair taken at every As bound 0 to 128;
+  each refusal alone (As above 128, FBA, PABE, FIX, Z GREATER with Z write, two samples, the blend
+  not in use, its pipelines not made, the judge's off arm); one pass or the passes the other way
+  round is no pair; the one-pass key (mask RGBA, `RD_NODUAL_ONEPASS`) of the composites' own
+  entry's form with its twin, the sabotage's key of none; the words; without a device the take
+  leaves the pair, the clause and the stats line count nothing.
+- `rd_onepass_comp_ab.cmake` (`rd_onepass_comp_ab`, `rd_onepass_comp_sabotage`;
+  `rd_onepass_comp.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` under the Mali
+  fakes at 1x presented at 1612x720, the one-pass blend on without its check in both arms
+  (`ICO_RD_ONEPASS=plain`), the composites' pairs left in two passes (`ICO_RD_ONEPASS_COMP=0`)
+  against taken, the composites by their own entry (`ICO_RD_COMP_SPEC=1`) and by `sprite_ps`
+  (`=0`): every PNG byte for byte, the same passes and traffic, the draws fewer exactly where a
+  composite was taken (by at most the run's count), arm 0 taking none, and over the list a
+  composite in one pass at each setting. `_sabotage` (`ICO_RD_ONEPASS_SABOTAGE=comp` in arm 1):
+  some PNG differs on every fixture where a composite was taken, and on one at least. No device:
+  SKIP.
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without

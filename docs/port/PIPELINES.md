@@ -2209,6 +2209,31 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   above 128 a, ..., not made yet u, timed without it t)`, the judge's `A/B: one-pass blend, stage
   N: ...` and the attempt ledger's row `the one-pass blend timed in play`; `rd_replay_tool
   --stats`: `stats: one-pass blend on (...): N pairs in one pass of M (K of code 36), ...`.
+- **The shadow composites' pairs** (`port/render/rd_onepass_comp.c`, `rd_onepass_comp.h`): shadow.c's
+  three composites, each a sprite over SCENE under the LERP As (ATST GREATER 0, AFAIL KEEP, DATE),
+  are two passes on such a device too, each shading the composite's whole box: six whole-picture
+  draws a picture at 1x on the Mali-G52. Where the one-pass blend is in use (`rd__op_triable`) and
+  not at the judge's off arm, `doScreen` gives such a pair to the same form: the colour pass takes
+  the one-pass key (mask RGBA, `RD_NODUAL_ONEPASS`) and the alpha pass is not drawn. The proof is
+  `rd_op_why`'s, with the alpha bound the shadow box's scan already reads for the one DATE set-up
+  (`rd_shadow_box.c` `rd__shadow_box_comp_alpha`: the level's largest alpha times the composite's
+  vertices' largest, >> 7 rounded up, or the level's under DECAL; 255 once a level or composite of
+  the replay came brighter than the scan read); on every retail disc it is at most 56. The device's
+  check is arm A's: the blender sees only c0.a and the constant, and sprite_ps's and
+  sprite_comp_ps's `gs_dual_out` (`common.hlsli`, `ICO_NO_DUAL`) give the VU programs' values, f/128
+  and a/255 of the same integer. RGB is the colour pass's as before; DATE and the alpha test
+  discard the same fragments in both forms (DATE reads its snapshot or the stencil bit). Passes,
+  loads and stores are the same; one draw fewer a composite. Where the composites go to their own
+  entry (`rd_comp_spec.c`) the one-pass key is of its composite form (`rd_comp_spec_key_form`:
+  `gs.nodual` 1 with the bit under mask RGBA), so sprite_comp_ps_nodual draws it; its pipelines
+  (the one-pass key's and that twin's) come from the background queue, a pair whose pipelines are
+  not made yet stays two-pass. Not inside the composites' own self-test (its counts are of pairs).
+  Lines: `rd: one-pass blend: a shadow composite drawn in one pass, frame F (command C, its As at
+  most A; reported once)`; the 10 s clause above ends `; shadow composites in one pass: T a picture
+  of S (kept two-pass: ...)`; `rd_replay_tool --stats`: `stats: one-pass composites: T of S shadow
+  composites' pairs in one pass (kept two-pass: ...)`. Tests: `rd_onepass_comp`,
+  `rd_onepass_comp_ab`, `rd_onepass_comp_sabotage` (`ICO_RD_ONEPASS_COMP=0`,
+  `ICO_RD_ONEPASS_SABOTAGE=comp`, [TESTING.md](TESTING.md)).
 
 #### The index compaction
 

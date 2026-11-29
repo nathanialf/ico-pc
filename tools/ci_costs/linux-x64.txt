@@ -670,6 +670,9 @@ rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-
 rd_occlusion_tool 7.81
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 36.63  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
+rd_onepass_comp 0.01  # estimate: a CPU unit test of 129 cases a form (not run here)
+rd_onepass_comp_ab 127.47  # estimate: rd_comp_spec_ab x 0.5 (the same five fixtures at one setting of its four, two settings here; not run here)
+rd_onepass_comp_sabotage 127.47  # estimate: rd_onepass_comp_ab x 1 (not run here)
 rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)
 rd_pace_gpu 0.02
 rd_pace_screen 0.34
