@@ -873,6 +873,25 @@ if(ICO_RUN_TESTS)
     add_test(NAME bench_plan COMMAND bench_plan_test)
 endif()
 
+# The flicker watch's rule (flick_watch.c: compiled into the program only with
+# ICO_RC_TOOLS on Android, into rd_replay_tool and the renderer's watch,
+# port/render/rd_live_flick.c), over made-up sequences of tile means
+# (flick_watch); and the same checks over the rule built without its return
+# (ICO_FLICK_MUTANT_NO_RETURN), which passes only when the checks the return
+# decides fail (flick_watch_mutant)
+foreach(_flick flick_watch flick_watch_mutant)
+    add_executable(${_flick}_test test/flick_watch_test.c flick_watch.c)
+    target_compile_options(${_flick}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(${_flick}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    if(UNIX)
+        target_link_libraries(${_flick}_test PRIVATE m)
+    endif()
+    if(ICO_RUN_TESTS)
+        add_test(NAME ${_flick} COMMAND ${_flick}_test)
+    endif()
+endforeach()
+target_compile_definitions(flick_watch_mutant_test PRIVATE ICO_FLICK_MUTANT_NO_RETURN=1)
+
 # Issue 179's test build's pure parts (diag179_plan.c, compiled into the
 # program only with ICO_DIAG179 on Android): the steps, the progress file and
 # its resume after a start that ended inside a step, the reopen cap, the time
