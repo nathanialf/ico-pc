@@ -1656,8 +1656,9 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   that slot's recycle, the live check's own place: no wait. Cost a picture: on the GPU two small
   passes that read DISPLAY once (10.2 MB) and write 143 KB and 2.2 KB, and a 2.2 KB copy (not
   measured; the reduction of SCENE into DISPLAY, which reads and writes as much and more,
-  reads 0.29 to 1.32 ms a picture in stage 43 on the PowerVR phone's `window: per second`
-  lines, so this is estimated at about half the cheapest of those, 0.15 ms; it is a piece of its
+  reads 0.29 to 1.32 ms a picture in stage 43's seconds on the PowerVR phone's `window: per
+  second` lines (3.18 in its first), so this is estimated at about half the cheapest of those,
+  0.15 ms; it is a piece of its
   own in the per-pass timing, a render pass of DISPLAY after the scene's last, so an rc log
   measures it); on the render thread the rule (measured and logged a picture) and the 2.2 KB
   read. Vulkan only.
