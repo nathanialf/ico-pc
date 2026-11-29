@@ -2648,6 +2648,18 @@ commands after the aura's paste), `rd_late_pass_ab` and `rd_late_pass_gl` (dumps
 `rd_crack_tiler_fold_mali`), `rd_replay_tool_crack` and `rd_crack_late_ab` check it
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
+Where the cracks come from is measured with the replay tool (`--crack-model SPEC`,
+`port/render/tools/rd_replay_crack.c`, [RENDER.md](RENDER.md); ctest `rd_crack_model`): SCENE's
+depth after lists 0-6 drawn on the CPU with the VU's X and Y on the GS grid and off it, the
+filler's own test over each, every crack classed by the two draws at its ends (two triangles of
+one draw, two draws of one matrix, two parts under their own node matrices, a VU draw against a
+screen prim, a clipped triangle at an end). Taking the VU's X and Y off the grid does not by
+itself close a crack between two parts: their shared vertex differs before the snap (the two
+float products), and truncating two values that differ by e to a grid of step s splits them with
+a chance of e / s by a gap of s, the same gap e on average as drawing them unsnapped; against a
+screen prim, whose positions are the game's own integers on the grid, an unsnapped VU vertex opens
+a gap the snap closed (issue 26, `ICO_RD_VU_OFFGRID`).
+
 ### The crack fill in list 11's pass
 
 `port/render/rd_fill11.c` (`rd_fill11.h`; the held draw in `rd_crack_fill.c`): on the title's

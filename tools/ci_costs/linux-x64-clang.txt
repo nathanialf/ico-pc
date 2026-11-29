@@ -405,6 +405,7 @@ rd_crack_held 5.04
 rd_crack_heldglow 3.14
 rd_crack_join 3.15
 rd_crack_late_ab 183.86  # estimate: 113.8 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_crack_model 8.00  # estimate: unmeasured, assumed (NOSNAP could not build or run it): rd_crack_resolved_msaa4's one fixture replay at 2x and the CPU model at 2x
 rd_crack_msaa 2.00
 rd_crack_msaa_gl 2.75
 rd_crack_nodual 2.37

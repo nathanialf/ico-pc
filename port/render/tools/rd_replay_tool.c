@@ -268,6 +268,15 @@
  *                         blue a sprite the PS2 drops out of the box;
  *                         tools/region_camera_report.py holds every pixel
  *                         the two rules' pictures differ in to it
+ *   --crack-model SPEC    (a developer's measure, rd_replay_crack.c) SCENE's
+ *                         depth after lists 0-6 drawn on the CPU at each
+ *                         scale of SPEC (Nx, N.Nx or SCENE's texels WxH;
+ *                         up to four, comma separated), the VU's X and Y on
+ *                         the GS grid and off it, the crack filler's test
+ *                         over each, every crack classed by the draws at
+ *                         its ends ("<dump>: crack model: ..." lines; with
+ *                         --no-device too); --crack-model-sub N the GPU's
+ *                         sub-pixel bits (4..12, default 8)
  *   --dump-textures DIR   writes every image texture of the dump to
  *                         DIR/tex-<id>-<w>x<h>.png as decoded (RGBA8, the
  *                         alpha byte as stored: GS 0x80 = 1.0; an R8
@@ -650,6 +659,7 @@
 #include "../../shaders/shader_consts.h" /* ICO_VU_MARK_*: the marks --mesh shows */
 #include "font.h"                        /* port/ui: the overlay test's text */
 #include "rd_replay_region.h"            /* --region-stats */
+#include "rd_replay_crack.h"             /* --crack-model */
 
 static const char *const kNames[] = {
     "SCENE",    "DISPLAY",   "SHADOW0",   "SHADOW1",      "SHADOW2",   "WORK0", "WORK1",
@@ -2279,6 +2289,7 @@ int main(int argc, char **argv)
                 "[--occlusion-csv FILE]] [--skin-check] [--cull off|frustum|full] "
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
+                "[--crack-model SPEC [--crack-model-sub N]] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
                 "[--time N] [--bench K] [--bench-candidates DIR] [--live-check DIR] [--keys] "
                 "[--game-selftests] "
@@ -2323,6 +2334,9 @@ int main(int argc, char **argv)
     bool fsr3Failed = false;         /* --fsr3-dump: no dispatch or a picture not written */
     bool regionStats = false;        /* --region-stats (rd_replay_region.c) */
     RdRegionOpts regionOpts = {NULL, NULL, NULL, NULL};
+    RdCrackModelOpts crackModel; /* --crack-model (rd_replay_crack.c) */
+    memset(&crackModel, 0, sizeof(crackModel));
+    crackModel.subBits = 8;
     bool regionFailed = false; /* its picture or spec could not be written */
     bool noDevice = false, aspectGiven = false;
     bool keysCheck = false;
@@ -2701,6 +2715,24 @@ int main(int argc, char **argv)
             occlusionOut = argv[++i];
         } else if (strcmp(argv[i], "--occlusion-csv") == 0 && i + 1 < argc) {
             occlusionCsv = argv[++i];
+        } else if (strcmp(argv[i], "--crack-model") == 0 && i + 1 < argc) {
+            const int sub = crackModel.subBits;
+            if (!rd_crack_model_parse(argv[++i], &crackModel)) {
+                fprintf(stderr,
+                        "bad --crack-model (Nx, N.Nx or WxH, up to %d, comma "
+                        "separated)\n",
+                        RD_CRACK_MODEL_MAX);
+                return 1;
+            }
+            crackModel.subBits = sub;
+        } else if (strcmp(argv[i], "--crack-model-sub") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            const long n = strtol(argv[++i], &end, 10);
+            if (!end || *end != '\0' || n < 4 || n > 12) {
+                fprintf(stderr, "bad --crack-model-sub (the GPU's sub-pixel bits, 4..12)\n");
+                return 1;
+            }
+            crackModel.subBits = (int)n;
         } else if (strcmp(argv[i], "--region-stats") == 0) {
             regionStats = true;
         } else if (strcmp(argv[i], "--region-png") == 0 && i + 1 < argc) {
@@ -2865,9 +2897,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "--keys needs a device\n");
         return 77;
     }
-    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats) {
-        fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures or "
-                        "--region-stats\n");
+    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats && !crackModel.n) {
+        fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures, "
+                        "--region-stats or --crack-model\n");
         return 1;
     }
     if (noDevice || !rd_init(gw, gh, &s, NULL)) {
@@ -3039,6 +3071,9 @@ int main(int argc, char **argv)
     if (regionStats) {
         regionOpts.mesh = meshName;
         regionFailed = !rd_replay_region(dump, rf, &regionOpts);
+    }
+    if (crackModel.n) {
+        regionFailed = !rd_replay_crack_model(dump, rf, &crackModel) || regionFailed;
     }
     int rc = 1;
     if (noDevice) {
