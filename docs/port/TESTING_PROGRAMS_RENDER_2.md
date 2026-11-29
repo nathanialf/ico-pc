@@ -716,9 +716,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
     asks again;
   - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the VU
-    plans and the cut rule's look-ups) to the byte, and their sums through
-    `rd_walk_cost_prepass`, `rd_walk_cost_vu`, `rd_walk_cost_plans` and `rd_vis_cost_take`
-    (taken, then zeroed).
+    plans and the cut rule's look-ups, the pipeline look-ups) to the byte, and their sums through
+    `rd_walk_cost_prepass`, `rd_walk_cost_vu`, `rd_walk_cost_plans`, `rd_walk_cost_pipes` and
+    `rd_vis_cost_take` (taken, then zeroed).
 - `rd_cmd_skip_test.c` (`rd_cmd_skip`; `rd_cmd_skip.cmake`, CPU): a VU draw's plan kept by its
   every input word ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)), the planners' own answers
   without a device:

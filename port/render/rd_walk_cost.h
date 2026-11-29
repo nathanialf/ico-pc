@@ -39,6 +39,14 @@
  *     the cut rule's bound 60 looked up a picture (1.20 M loop steps left
  *     out)
  *
+ * - the pipeline look-ups a picture and those the calling thread's last
+ *   hit answered: its cache entry, which never moves, compared with the key
+ *   before any hash (rd_pipeline.c rd__get_pipeline; the same entry the
+ *   probe finds, keys being unique in the cache):
+ *
+ *     ; the pipeline look-ups 2416 a picture, 1300 of them answered by the
+ *     last hit's entry (no hash)
+ *
  * The pre-pass's memo.  An entry's record stages' pipeline keys are a pure
  * function of its pre-pass entry, its rule stage and whether it has ticks
  * (rd_replay_vu.c vuPreKeys: every other field of the keys is the
@@ -77,6 +85,10 @@ typedef struct RdWalkCost {
     /* the VU draws' plans (rd_cmd_skip.h): the replays counted, the plans
      * asked and kept; the cut rule's look-ups and the loop form's steps */
     uint64_t planPictures, planAsked, planKept, cutAsks, cutSteps;
+    /* the pipeline look-ups (rd_pipeline.c rd__get_pipeline, every thread's,
+     * folded a picture by rd_cpu_picture): the pictures, the look-ups, and
+     * those the thread's last hit's entry answered without the hash */
+    uint64_t pipePictures, pipeLookups, pipeLast;
 } RdWalkCost;
 
 /* one pre-pass's parts (ms) and its stages' look-ups (render thread) */
@@ -91,6 +103,8 @@ void rd_walk_cost_plans(uint32_t pictures, uint64_t asked, uint64_t kept, uint64
 /* the VU blocks' replays and bytes outside the ring since the start (never
    zeroed: rd_replay_tool --stats; any thread) */
 void rd_walk_cost_vu_totals(uint64_t *pictures, uint64_t *bytes, uint64_t *bytesStack);
+/* one picture's pipeline look-ups and those answered by the last hit */
+void rd_walk_cost_pipes(uint32_t lookups, uint32_t last);
 /* the sums since the last take, then zeroed (any thread) */
 void rd_walk_cost_take(RdWalkCost *out);
 /* the clauses after the render CPU line's own ("; the pre-pass ..."),

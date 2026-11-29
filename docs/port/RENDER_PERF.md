@@ -472,7 +472,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out)
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash)
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -533,6 +533,14 @@ culler's:
   and rises after it), the same integer for every range (`rd_native_proof` compares the two at
   every As and every range). The clause gives the look-ups a picture and the loop steps they
   leave out.
+- *The last hit before the hash.* `rd__get_pipeline` keeps the calling thread's last hit: its
+  cache entry, compared with the key (after the draw's own normalisation) before the hash and the
+  probe. Entries never move until the cache is emptied or cut (`s_used` falls with them, so an
+  entry past it is never read), and a key goes in only where the probe found none, so an entry
+  holding the key is the one the probe finds; a draw that asks for the key the one before it asked
+  for is answered without the hash. The hit does all else a hit does (its count, the pass ring,
+  the list draws' note), so the pipelines bound are the same. The clause gives the look-ups a
+  picture (the CPU phases' figure) and those the last hit answered.
 
 ### Performance notes
 

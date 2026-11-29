@@ -16,6 +16,7 @@ static struct {
     uint64_t preLooked, preMemo;
     uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
     uint64_t planPictures, planAsked, planKept, cutAsks, cutSteps;
+    uint64_t pipePictures, pipeLookups, pipeLast;
 } s_sum;
 
 /* the VU blocks' since the start (rd_walk_cost_vu_totals) */
@@ -74,6 +75,13 @@ void rd_walk_cost_plans(uint32_t pictures, uint64_t asked, uint64_t kept, uint64
     add(&s_sum.cutSteps, cutSteps);
 }
 
+void rd_walk_cost_pipes(uint32_t lookups, uint32_t last)
+{
+    add(&s_sum.pipePictures, 1u);
+    add(&s_sum.pipeLookups, lookups);
+    add(&s_sum.pipeLast, last);
+}
+
 void rd_walk_cost_take(RdWalkCost *out)
 {
     memset(out, 0, sizeof(*out));
@@ -94,6 +102,9 @@ void rd_walk_cost_take(RdWalkCost *out)
     out->planKept = take(&s_sum.planKept);
     out->cutAsks = take(&s_sum.cutAsks);
     out->cutSteps = take(&s_sum.cutSteps);
+    out->pipePictures = take(&s_sum.pipePictures);
+    out->pipeLookups = take(&s_sum.pipeLookups);
+    out->pipeLast = take(&s_sum.pipeLast);
 }
 
 static size_t put(char *out, size_t cap, size_t at, int n)
@@ -144,6 +155,14 @@ size_t rd_walk_cost_text(const RdWalkCost *c, char *out, size_t cap, size_t at)
                           "cut rule's bound %.0f looked up a picture (%.2f M loop steps left out)",
                           (double)c->planAsked / n, (double)c->planKept / n, (double)c->cutAsks / n,
                           (double)c->cutSteps / n / 1.0e6));
+    }
+    if (c->pipePictures && c->pipeLookups) {
+        const double n = (double)c->pipePictures;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the pipeline look-ups %.0f a picture, %.0f of them answered by the "
+                          "last hit's entry (no hash)",
+                          (double)c->pipeLookups / n, (double)c->pipeLast / n));
     }
     return at;
 }
