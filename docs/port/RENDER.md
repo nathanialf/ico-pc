@@ -84,6 +84,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_icon_hold.c`, `rd_icon_hold.h` | the title's last picture held on screen while the icon capture's frames are presented ([APP_ICON.md](APP_ICON.md#the-capture-on-the-title)) |
 | `port/render/rd_present_clock.c` | the present clock the timer path takes alpha from (`rd_present_clock_alpha`), the values it notes for `rd_present` (the alpha before its clamp, the time since the present before, the tick) and Motion blur: Smooth's presents a tick (`rd__present_clock_k`) ([DISPLAY.md](DISPLAY.md#interpolation-between-ticks)) |
 | `port/render/rd_interp_mesh.c` | the interpolation's reads of a mesh's stream kept while its serial holds: a skinned mesh's bone pivots, a rigid mesh's centroid, the same-shape answer of two streams ([Performance notes](RENDER_PERF.md#performance-notes)) |
+| `port/render/rd_interp_pair.c`, `rd_interp_pair.h`, `rd_interp_pair.cmake` | what an in-between picture keeps from its tick pair: the pairing of the two ticks' keyed draws, made once a pair, and the skinned bones' turns' part the blend weight does not change ([What a tick pair keeps](#what-a-tick-pair-keeps)) |
 | `port/render/rd_inames.c`, `rd_inames.h`, `rd_inames_live.c`, `rd_inames.cmake` | the draws left at their tick's position by name, counted at each frame's first present, and the stair-steppers (matched, drawn still this tick by the interpolation's own still bound after moving the tick before) with each name's cadence: `rd: interp names: ...` every 250 frames ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-draws-left-at-their-ticks-position-by-name)) |
 | `port/render/texpack*.c`, `modelpack.c`, `gltf.c`, `xxh3.c` | texture and model packs ([PACKS.md](PACKS.md)) |
 
@@ -2206,6 +2207,46 @@ by mesh name and key with their largest turn and the last reason (`RD_TURN_WHY_*
 prints the pair's long ways and turns kept at the tick's pose (`port/render/rd_interp.c` (rotation
 continuity: `turnFind`, `turnRecall`, `turnRecallGap`, `turnKeep`, `blendTurn`, `turnSnaps`),
 `port/render/rd_camera_blend.h`, `port/render/rd_internal.h`).
+
+### What a tick pair keeps
+
+Every picture between two ticks builds its frame again from the two ticks' frames
+(`rd__interp_frame`), and most of that work does not depend on where between the ticks the picture
+is (alpha). Three parts of it are made once and kept for the pair's later pictures, each giving the
+same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h`,
+`rd_interp_mesh.c`):
+
+- **The pairing.** The table of the tick before's keyed draws, the tick's occurrences of the keys
+  drawn more than once, and each keyed draw's match (by ordinal, or by place: `placeSlot`) read the
+  keys, the lists' order and the recorded blocks' model origins, never alpha. A pair's first blended
+  picture makes them and records every answer in the order the draws ask (`rd__pair_begin`,
+  `rd__pair_match`, `rd__pair_end`); a later picture of the same pair replays the answers and marks
+  the tick before's draws as the pairing would (`RdPairNode.out`, which the unmatched pass reads). A
+  pair is named by both frames' `RdFrame.serial` (a new number at every close, `rd_end_frame`) with
+  their numbers, list counts and payload sizes: a new tick, a reopened frame, a shutdown (a device
+  restore's, `rd__interp_shutdown`) and a frame no close stamped (a dump's) pair again. A frame that
+  snaps (no previous frame, a gap, a keep frame, a cut, a camera jump, a fade edge, a dropped
+  history, a new scene size, the eye through a wall) pairs nothing.
+- **The bones' turns.** A moving bone of a skinned draw blends as a rotation
+  (`rdcb_blend_affine_turn`): two polar decompositions, both quaternions, both stretches, the
+  pivot's two images, the short and long turn vectors and the two poses the rotation memory reads
+  (each made the first time the memory asks for it) are functions of the two ticks' recorded bone
+  and the mesh's pivot. `rd__turn_prep` keeps them per
+  bone in the picture's draw order, a hit only when the bone's 32 floats and the pivot are the bytes
+  they were made from; `rd__turn_apply` does the rest at t (the way the memory chooses, the slerp,
+  the stretch's lerp, the pivot's line) in `rdcb_blend_affine_turn`'s own order of operations. The
+  memory's look-ups and writes (`turnFind`, `turnRecall`, `turnRecallGap`, `turnKeep`) run at every
+  picture as before, so a later picture decides its way from the table as the first left it.
+- **The rigid pivot.** A rigid mesh's centroid, the pivot its turn is about, kept per mesh while its
+  stream serial holds (`rd__interp_mesh_centroid`), as the skinned pivots are.
+
+What depends on alpha in its bits stays per picture: the blended camera, the re-based blocks, the
+still test, the lights' re-pairing (on the re-based blocks), the element-wise blends, a rigid
+model's turn (its inverses are of the re-based blocks), the screen prims' and shadows' blends and
+fades. `ICO_RD_PAIR_EVERY=1` (a test word, not a setting) makes all three at every picture;
+`rd_interp_pair_test` builds a scene's pictures both ways and compares the frames byte for byte.
+The CPU phases' line counts the pairings made against the blended pictures
+([RENDER_PERF.md](RENDER_PERF.md#the-cpu-phases)).
 
 ## The paused scene's hold
 

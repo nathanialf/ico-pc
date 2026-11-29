@@ -381,7 +381,11 @@ the reference path.
 
 A release candidate's live picture check ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check);
 `port/render/rd_bench_live.c`) holds the native draw to its gate on the player's own pictures of
-play, a tick's own or one between ticks (its blended frame kept with it):
+play, a tick's own or one between ticks (its blended frame kept with it). The pictures held cover
+the run: every stage seen since the last check holds one where the places allow, the newest stages
+first, and within a stage those with mesh ranges written again while the picture before may have
+been unfinished, and a cutscene's, are kept over others; the check's end line names the stages
+checked and any seen with none, and why:
 
 - **The reference redraw.** At the next title or pause, inside the bench's held screen, the
   picture's frame is drawn quietly with the native draw held for every command

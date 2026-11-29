@@ -82,15 +82,21 @@ typedef struct RdBenchLiveOut {
        gate, outside it, outside it in the quiet redraw too (bisected), the
        command found, saved */
     int nativeCompared, nativeOutside, nativeQuietOutside, nativeFound, nativeSaved;
+    int checked; /* the samples begun before a stop (the first ones, in order) */
     int stopped; /* RD_BENCH_* */
 } RdBenchLiveOut;
 
+struct IcoLiveCover;
+
 /* the samples in order; toolFrame non-NULL: every sample is that frame
    (rd_replay_tool's, adopted), else each one's bytes loaded through
-   tmpPath.  Returns out->stopped */
+   tmpPath.  cover (NULL: none, the tool's) the stages seen in play since the
+   last run (bench_live.h): the end line names the stages with a picture
+   checked and those with none, and why (ico_live_cover_text).  Returns
+   out->stopped */
 int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
-                      const struct RdFrame *toolFrame, const RdBenchRunCfg *cfg,
-                      const RdBenchRunCb *cb, RdBenchLiveOut *out);
+                      const struct RdFrame *toolFrame, const struct IcoLiveCover *cover,
+                      const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, RdBenchLiveOut *out);
 
 /* rd_replay_tool --live-check DIR: the tool's loaded frame posted six times
    back to back as play posts them (the render and submit threads on: the

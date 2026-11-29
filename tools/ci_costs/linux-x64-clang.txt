@@ -567,6 +567,7 @@ rd_interp_mali 6.88
 rd_interp_minlimits 5.37
 rd_interp_nodual 6.79
 rd_interp_nodual_gl 11.08
+rd_interp_pair 0.30  # estimate: record only, no device, 4200 turn comparisons and 21 pictures of a synthetic scene twice (PAIRTICK, not run here)
 rd_interp_vk10 6.33
 rd_interp_vk10_nod32f 6.30
 rd_interp_vk11 6.88

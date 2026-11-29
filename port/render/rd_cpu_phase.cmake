@@ -18,3 +18,7 @@ endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_cpu_phase COMMAND rd_cpu_phase_test)
 endif()
+
+# what an in-between picture keeps from its tick pair (rd_interp_pair.c,
+# rd_interp_pair.h: the pairing, the bones' turns) and its test
+include(rd_interp_pair.cmake)

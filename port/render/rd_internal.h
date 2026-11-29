@@ -370,6 +370,10 @@ typedef struct RdFrame {
     /* not dumped: the game paused when the frame closed (rd_end_frame,
      * rd_set_paused_source; the paused scene's hold, rd_hold.h) */
     uint32_t paused;
+    /* not dumped: a number no other close in the process had (rd_end_frame;
+     * 0: never closed there, a dump's or a test's own), by which the
+     * interpolation keeps a tick pair's pairing (rd_interp_pair.h) */
+    uint32_t serial;
 } RdFrame;
 
 void rd__frame_reset(RdFrame *f);
