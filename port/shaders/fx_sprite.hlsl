@@ -190,11 +190,41 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
 #if defined(ICO_FX_PASTE) && !defined(ICO_FX_FRAME)
 #error "fx_paste_ps is fx_frame_ps's build (ICO_FX_FRAME=1) for the glow's paste"
 #endif
+// fx_reduce_ps (ICO_FX_REDUCE=1): fx_sprite_ps for the reduction alone
+// (list 12's textured sprite, SCENE into DISPLAY, at scale 1: the Original
+// preset at 1x; port/render/rd_reduce_spec.c), the same functions called in
+// the same order with the words the reduction can never change held as
+// constants, so the above-1x kernel's loops, the destination read, DATE,
+// the blend and the alpha test are not in the module:
+//   FX_FLAGS        TEXTURED set; ABOVE1X, ABE, PABE, DATE, DATM, DST clear;
+//                   the reduction's own bits (TFX, TCC, LINEAR, CLAMP_S,
+//                   CLAMP_T, FBA, FOLD: the fades fold's steps on the
+//                   bilinear's taps) read from g_mode.x as fx_sprite_ps
+//                   reads them
+//   FX_TEXA_WORD    TEXFMT RGBA32 (SCENE's colour: TEXA leaves it as it is)
+//   FX_ATEST_WORD   no alpha test
+//   fx_src_scale    1 on both axes, fx_src_crop16 0 (SCENE at scale 1, no
+//                   Full pixel crop)
+// The CPU draws through it only a reduction whose DrawCB holds exactly those
+// values (rd_reduce_spec.c rd__reduce_spec_why); a start-up self-test
+// compares the two draws byte for byte on the device
+// (rd__reduce_spec_selftest).  The other builds read the words as before.
+#if defined(ICO_FX_REDUCE) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                \
+                               defined(ICO_FX_DST_LOCAL))
+#error "fx_reduce_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
+#endif
 #ifdef ICO_FX_PASTE
 #define FX_PASTE_FIXED (FXF_TEXTURED | FXF_OUT_PREMUL)
 #define FX_PASTE_FREE                                                                              \
     ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_FBA)
 #define FX_FLAGS ((g_mode.x & FX_PASTE_FREE) | FX_PASTE_FIXED)
+#define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
+#define FX_ATEST_WORD 0u
+#elif defined(ICO_FX_REDUCE)
+#define FX_REDUCE_FREE                                                                             \
+    ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_FBA |        \
+     FXF_FOLD)
+#define FX_FLAGS ((g_mode.x & FX_REDUCE_FREE) | FXF_TEXTURED)
 #define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
 #define FX_ATEST_WORD 0u
 #else
@@ -217,8 +247,8 @@ uint4 fx_dest(int2 px)
 // t1 texels per GS texel, 1 when unset.
 float2 fx_src_scale()
 {
-#ifdef ICO_FX_PASTE
-    return float2(1.0, 1.0); // a work buffer (the CPU's condition)
+#if defined(ICO_FX_PASTE) || defined(ICO_FX_REDUCE)
+    return float2(1.0, 1.0); // a work buffer, SCENE at 1x (the CPU's condition)
 #else
     return float2(g_scale.x > 0.0 ? g_scale.x : 1.0, g_scale.y > 0.0 ? g_scale.y : 1.0);
 #endif
@@ -228,8 +258,8 @@ float2 fx_src_scale()
 // at its left (g_scale.z times its width), 0 on every other texture
 int fx_src_crop16()
 {
-#ifdef ICO_FX_PASTE
-    return 0; // no crop on a work buffer (the CPU's condition)
+#if defined(ICO_FX_PASTE) || defined(ICO_FX_REDUCE)
+    return 0; // no crop on a work buffer or SCENE at 1x (the CPU's condition)
 #else
     return g_scale.z != 0.0 ? int(round(g_scale.z * g_tex.z * 16.0)) : 0;
 #endif

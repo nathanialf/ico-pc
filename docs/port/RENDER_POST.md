@@ -842,6 +842,11 @@ drawn by it and those kept on `fx_frame_ps` in each 10 s block
 `rd_paste_spec_ab`, `rd_paste_spec_sabotage`, `rd_paste_spec_gl`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The reduction by its own entry
+
+At scale 1 the reduction is drawn by `fx_reduce_ps`, `fx_sprite_ps`'s reduction path alone, where
+its start-up self-test passes: [RENDER_PERF.md](RENDER_PERF.md#the-reduction-by-its-own-entry).
+
 ### The glow chain in three passes (measured, not built)
 
 After the glow's blur in two passes, a lamps picture's chain on the PowerVR phone is five small
