@@ -3590,7 +3590,7 @@ if(ICO_SANITIZE MATCHES "address")
     foreach(_t rd_replay_tool_jitter rd_replay_tool_fsr3_dump rd_replay_tool_pass_dump
                rd_replay_tool_velocity rd_replay_tool_loss_bisect rd_replay_tool_pass_split
                rd_replay_tool_prerotate rd_replay_tool_pass_merge rd_replay_tool_snap_swap
-               rd_replay_tool_crack rd_vu_flat0_ab_pixel rd_vu_compact_ab_pixel)
+               rd_replay_tool_crack rd_vu_flat0_ab_pixel rd_vu_compact_ab_pixel rd_cmd_skip_ab)
         if(TEST ${_t})
             set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
         endif()

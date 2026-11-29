@@ -615,6 +615,9 @@
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
+#include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
+#include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
+#include "rhi_fold.h"            /* --stats: the tests' command fold */
 #include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
 #include "rd_native.h"           /* --stats: the native draw (ICO_RD_NATIVE_DRAW) */
 #include "rd_plain_draw.h"       /* --stats: the plain path's draw (ICO_RD_PLAIN_DRAW) */
@@ -3735,6 +3738,35 @@ int main(int argc, char **argv)
                    "merge %s)\n",
                    dump, pr->vuMergeIn + pr->vuMergeAlone, pr->vuMergeGpu + pr->vuMergeAlone,
                    pr->vuMergeIn, pr->vuMergeGpu, pr->vuMergeAlone, g_rd.vuMerge ? "on" : "off");
+            /* the VU plans kept by their every input word (rd_cmd_skip.h), the
+               cut rule's bound, the VU blocks' copies: the run's so far */
+            {
+                RdCmdSkipTotals ck;
+                rd_cmd_skip_totals(&ck);
+                uint64_t vuReplays = 0, vuBytes = 0, vuStack = 0;
+                rd_walk_cost_vu_totals(&vuReplays, &vuBytes, &vuStack);
+                const int mode = rd__cmdskip_mode();
+                printf("%s: stats: VU plans: %llu asked, %llu kept from an equal key, %llu "
+                       "checked, %llu differ (%s); the cut rule's bound %llu looked up (%llu loop "
+                       "steps left out); the VU blocks' copies outside the ring %llu bytes over "
+                       "%llu replays\n",
+                       dump, (unsigned long long)ck.asked, (unsigned long long)ck.kept,
+                       (unsigned long long)ck.checked, (unsigned long long)ck.differ,
+                       mode == RD_CMDSKIP_CHECK ? "check"
+                       : mode == RD_CMDSKIP_OFF ? "off"
+                                                : "on",
+                       (unsigned long long)ck.cutAsks, (unsigned long long)ck.cutSteps,
+                       (unsigned long long)vuBytes, (unsigned long long)vuReplays);
+                if (g_rhiFoldOn) {
+                    /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1) */
+                    RhiFoldSums fo;
+                    rhi_fold_take(&fo);
+                    printf("%s: stats: command fold %016llx over %llu calls, bytes fold %016llx "
+                           "over %llu bytes\n",
+                           dump, (unsigned long long)fo.cmdFold, (unsigned long long)fo.cmdCalls,
+                           (unsigned long long)fo.byteFold, (unsigned long long)fo.bytes);
+                }
+            }
             /* the shared vertices (rd_vu_share.h): the run's draws so far */
             char share[384];
             (void)rd__vu_share_stats_text(share, sizeof(share));

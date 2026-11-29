@@ -7,9 +7,28 @@
  * backend or ICO_RHI_BACKEND picks another. */
 #include "rhi_backend.h"
 #include "rhi_traffic.h"
+#include "rhi_fold.h" /* the tests' command fold (ICO_RHI_FOLD) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* the tests' command fold (rhi_fold.h): a command's words, when asked */
+#define FOLD(op, ...)                                                                              \
+    do {                                                                                           \
+        if (g_rhiFoldOn) {                                                                         \
+            const uint32_t w_[] = {__VA_ARGS__};                                                   \
+            rhi_fold_call((op), w_, (uint32_t)(sizeof(w_) / sizeof(w_[0])));                       \
+        }                                                                                          \
+    } while (0)
+#define LO(v) ((uint32_t)(uint64_t)(v))
+#define HI(v) ((uint32_t)((uint64_t)(v) >> 32))
+
+static uint32_t fbits(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, sizeof(u));
+    return u;
+}
 
 static const RhiBackendTable *const s_backends[] = {
 #ifdef ICO_RHI_HAVE_VK
@@ -246,6 +265,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
     if (s_up) {
         return true;
     }
+    rhi_fold_setup(); /* the tests' command fold (ICO_RHI_FOLD, read once) */
     be()->set_adapter_wanted(s_adapterWanted);
     /* the renderer plans the new device's set */
     s_planTotal = s_planMade = 0;
@@ -423,6 +443,13 @@ RhiBuffer rhi_create_buffer(const RhiBufferDesc *desc)
 {
     RHI_GUARD();
     const RhiBuffer b = be()->create_buffer(desc);
+    if (g_rhiFoldOn && b.id && desc != NULL && desc->memory == RHI_MEM_UPLOAD) {
+        /* the tests' fold: an upload buffer's unwritten bytes alike in every run */
+        void *m = be()->map_buffer(b);
+        if (m != NULL) {
+            memset(m, 0, (size_t)desc->size);
+        }
+    }
     const RhiCreateHook hook = s_createHook;
     if (hook != NULL && b.id && desc != NULL) {
         hook(RHI_CREATE_BUFFER, desc->debugName, desc->size);
@@ -450,7 +477,16 @@ void rhi_unmap_buffer(RhiBuffer b)
 
 void rhi_buffer_note_written(RhiBuffer b, uint64_t hi)
 {
+    if (g_rhiFoldOn) {
+        rhi_fold_written(b, hi);
+    }
     be()->buffer_note_written(b, hi);
+}
+
+/* the tests' fold of a list's written bytes (rhi_fold_list_end) */
+static void *foldMap(RhiBuffer b)
+{
+    return be()->map_buffer(b);
 }
 
 RhiTexture rhi_create_texture(const RhiTextureDesc *desc)
@@ -577,6 +613,9 @@ void rhi_end_commands(RhiCommandList cl)
      * beside the submit thread's work of the other slot; an end touches
      * only its own list (vk_cmd.c "Frame slots") */
     RHI_GUARD_SLOT(RHI_SLOT_NOW());
+    if (g_rhiFoldOn) {
+        rhi_fold_list_end(foldMap);
+    }
     be()->end_commands(cl);
 }
 
@@ -617,102 +656,144 @@ void rhi_collect_garbage_now(void)
 
 void rhi_cmd_barrier(RhiCommandList cl, const RhiTextureBarrier *barriers, uint32_t count)
 {
+    for (uint32_t i = 0; g_rhiFoldOn && i < count; i++) {
+        FOLD(1, barriers[i].texture.id, (uint32_t)barriers[i].before, (uint32_t)barriers[i].after);
+    }
     be()->cmd_barrier(cl, barriers, count);
 }
 
 void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
 {
     rhi_traffic_pass(pass); /* the bytes it asks to load and store (CPU only) */
+    if (g_rhiFoldOn && pass != NULL) {
+        FOLD(2, pass->colorCount, pass->width, pass->height, (uint32_t)pass->area.x,
+             (uint32_t)pass->area.y, pass->area.w, pass->area.h);
+        for (uint32_t i = 0; i < pass->colorCount && i < RHI_MAX_COLOR_TARGETS; i++) {
+            const RhiColorAttachment *c = &pass->color[i];
+            FOLD(3, c->texture.id, (uint32_t)c->load, fbits(c->clear[0]), fbits(c->clear[1]),
+                 fbits(c->clear[2]), fbits(c->clear[3]), (uint32_t)c->store, c->readable ? 1u : 0u,
+                 c->resolve.id);
+        }
+        const RhiDepthAttachment *d = &pass->depth;
+        FOLD(4, d->texture.id, (uint32_t)d->depthLoad, (uint32_t)d->stencilLoad,
+             fbits(d->clearDepth), d->clearStencil, d->readOnlyDepth ? 1u : 0u, (uint32_t)d->store,
+             (uint32_t)d->stencilStore, d->readable ? 1u : 0u);
+    }
     be()->cmd_begin_render_pass(cl, pass);
 }
 
 void rhi_cmd_end_render_pass(RhiCommandList cl)
 {
+    FOLD(5, 0u);
     be()->cmd_end_render_pass(cl);
 }
 
 void rhi_cmd_set_viewport(RhiCommandList cl, const RhiViewport *vp)
 {
+    FOLD(6, fbits(vp->x), fbits(vp->y), fbits(vp->w), fbits(vp->h), fbits(vp->minDepth),
+         fbits(vp->maxDepth));
     be()->cmd_set_viewport(cl, vp);
 }
 
 void rhi_cmd_set_scissor(RhiCommandList cl, const RhiRect *rect)
 {
+    FOLD(7, (uint32_t)rect->x, (uint32_t)rect->y, rect->w, rect->h);
     be()->cmd_set_scissor(cl, rect);
 }
 
 void rhi_cmd_set_pipeline(RhiCommandList cl, RhiPipeline p)
 {
+    FOLD(8, p.id != 0u ? 1u : 0u); /* (its caller folds what names it: rhi_fold.h) */
     be()->cmd_set_pipeline(cl, p);
 }
 
 void rhi_cmd_set_bind_group(RhiCommandList cl, uint32_t group, RhiBindGroup bg)
 {
+    FOLD(9, group, bg.id);
     be()->cmd_set_bind_group(cl, group, bg);
 }
 
 void rhi_cmd_set_bind_group_offsets(RhiCommandList cl, uint32_t group, RhiBindGroup bg,
                                     const uint32_t *offsets, uint32_t count)
 {
+    FOLD(10, group, bg.id, count);
+    for (uint32_t i = 0; g_rhiFoldOn && i < count; i++) {
+        rhi_fold_words(&offsets[i], 1);
+    }
     be()->cmd_set_bind_group_offsets(cl, group, bg, offsets, count);
 }
 
 void rhi_cmd_set_vertex_buffer(RhiCommandList cl, uint32_t binding, RhiBuffer b, uint64_t offset)
 {
+    FOLD(11, binding, b.id, LO(offset), HI(offset));
     be()->cmd_set_vertex_buffer(cl, binding, b, offset);
 }
 
 void rhi_cmd_set_index_buffer(RhiCommandList cl, RhiBuffer b, uint64_t offset, bool u32)
 {
+    FOLD(12, b.id, LO(offset), HI(offset), u32 ? 1u : 0u);
     be()->cmd_set_index_buffer(cl, b, offset, u32);
 }
 
 void rhi_cmd_set_stencil_ref(RhiCommandList cl, uint8_t ref)
 {
+    FOLD(13, ref);
     be()->cmd_set_stencil_ref(cl, ref);
 }
 
 void rhi_cmd_set_blend_constant(RhiCommandList cl, const float rgba[4])
 {
+    FOLD(14, fbits(rgba[0]), fbits(rgba[1]), fbits(rgba[2]), fbits(rgba[3]));
     be()->cmd_set_blend_constant(cl, rgba);
 }
 
 void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompare cmp)
 {
+    FOLD(15, test ? 1u : 0u, write ? 1u : 0u, (uint32_t)cmp);
     be()->cmd_set_depth_state(cl, test, write, cmp);
 }
 
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
 {
+    FOLD(16, blend->enable ? 1u : 0u, (uint32_t)blend->srcColor, (uint32_t)blend->dstColor,
+         (uint32_t)blend->colorOp, (uint32_t)blend->srcAlpha, (uint32_t)blend->dstAlpha,
+         (uint32_t)blend->alphaOp, blend->writeMask);
     be()->cmd_set_blend_state(cl, blend);
 }
 
 void rhi_cmd_local_read_barrier(RhiCommandList cl, uint32_t mask)
 {
+    FOLD(17, mask);
     be()->cmd_local_read_barrier(cl, mask);
 }
 
 void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
                   uint32_t instanceCount)
 {
+    FOLD(18, vertexCount, firstVertex, instanceCount);
     be()->cmd_draw(cl, vertexCount, firstVertex, instanceCount);
 }
 
 void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t firstIndex,
                           int32_t vertexOffset, uint32_t instanceCount)
 {
+    FOLD(19, indexCount, firstIndex, (uint32_t)vertexOffset, instanceCount);
     be()->cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
 }
 
 void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,
                          uint64_t dstOffset, uint64_t size)
 {
+    FOLD(20, src.id, LO(srcOffset), HI(srcOffset), dst.id, LO(dstOffset), HI(dstOffset), LO(size),
+         HI(size));
     be()->cmd_copy_buffer(cl, src, srcOffset, dst, dstOffset, size);
 }
 
 void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
                                     uint32_t rowPitch, RhiTexture dst, uint32_t mip, RhiRect region)
 {
+    FOLD(21, src.id, LO(srcOffset), HI(srcOffset), rowPitch, dst.id, mip, (uint32_t)region.x,
+         (uint32_t)region.y, region.w, region.h);
     be()->cmd_copy_buffer_to_texture(cl, src, srcOffset, rowPitch, dst, mip, region);
 }
 
@@ -720,6 +801,8 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
                           int32_t dstX, int32_t dstY)
 {
     rhi_traffic_copy(src, RHI_ASPECT_COLOR, srcRegion);
+    FOLD(22, src.id, (uint32_t)srcRegion.x, (uint32_t)srcRegion.y, srcRegion.w, srcRegion.h, dst.id,
+         (uint32_t)dstX, (uint32_t)dstY);
     be()->cmd_copy_texture(cl, src, srcRegion, dst, dstX, dstY);
 }
 
@@ -728,36 +811,44 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
                                     uint32_t rowPitch)
 {
     rhi_traffic_copy(src, aspect, region);
+    FOLD(23, src.id, (uint32_t)aspect, (uint32_t)region.x, (uint32_t)region.y, region.w, region.h,
+         dst.id, LO(dstOffset), HI(dstOffset), rowPitch);
     be()->cmd_copy_texture_to_buffer(cl, src, aspect, region, dst, dstOffset, rowPitch);
 }
 
 bool rhi_cmd_buffer_store_begin(RhiCommandList cl, RhiBuffer buf)
 {
+    FOLD(24, buf.id);
     return be()->cmd_buffer_store_begin(cl, buf);
 }
 
 bool rhi_cmd_buffer_store_end(RhiCommandList cl, RhiBuffer buf)
 {
+    FOLD(25, buf.id);
     return be()->cmd_buffer_store_end(cl, buf);
 }
 
 bool rhi_cmd_buffer_compute_begin(RhiCommandList cl, RhiBuffer buf)
 {
+    FOLD(26, buf.id);
     return be()->cmd_buffer_compute_begin(cl, buf);
 }
 
 bool rhi_cmd_buffer_compute_end(RhiCommandList cl, RhiBuffer buf)
 {
+    FOLD(27, buf.id);
     return be()->cmd_buffer_compute_end(cl, buf);
 }
 
 void rhi_cmd_dispatch(RhiCommandList cl, uint32_t gx, uint32_t gy, uint32_t gz)
 {
+    FOLD(28, gx, gy, gz);
     be()->cmd_dispatch(cl, gx, gy, gz);
 }
 
 void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
 {
+    FOLD(29, src.id, dst.id);
     be()->cmd_resolve_color(cl, src, dst);
 }
 
@@ -820,6 +911,7 @@ bool rhi_timestamps_supported(void)
 
 void rhi_cmd_write_timestamp(RhiCommandList cl, uint32_t index)
 {
+    FOLD(30, index);
     be()->cmd_write_timestamp(cl, index);
 }
 
@@ -853,11 +945,13 @@ bool rhi_occlusion_prepare(uint32_t count)
 
 void rhi_cmd_begin_occlusion(RhiCommandList cl, uint32_t index)
 {
+    FOLD(31, index);
     be()->cmd_begin_occlusion(cl, index);
 }
 
 void rhi_cmd_end_occlusion(RhiCommandList cl, uint32_t index)
 {
+    FOLD(32, index);
     be()->cmd_end_occlusion(cl, index);
 }
 
