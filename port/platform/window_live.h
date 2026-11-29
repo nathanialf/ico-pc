@@ -11,9 +11,13 @@
  * the bench (WINDOW_BENCH_DEFAULT).  window_bench.c calls
  *   window_live_start  with the bench's start line
  *   window_live_pump   at each pump in play (not in a menu): arms a
- *                      picture at the spacing, keeps one read
+ *                      picture at the spacing, keeps one read at the place
+ *                      the kept set's rule gives it (bench_live.h
+ *                      ico_live_place), follows the stages seen
  *   window_live_run    inside the bench's run (the title or a pause): the
- *                      quiet redraws of the pictures held, then frees them
+ *                      quiet redraws of the pictures held in the check's
+ *                      order (ico_live_order), the end line's stages
+ *                      (IcoLiveCover), then frees them
  *   window_live_held   the pictures held
  *   window_live_cancel before the bench's own replays
  * All on the window's thread.

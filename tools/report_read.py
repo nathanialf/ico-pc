@@ -1593,13 +1593,16 @@ R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) 
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
 R_BENCH_STEP = re.compile(r"(?:frame (\d+) \| (.+?)|live (\d+)) \| (where|inputs of that draw)\b(.*)$")
 R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
-                         r"(-?\d+), replay (\d+)\), (\d+)x(\d+), .*?; in flight: (.*)$")
+                         r"(-?\d+)(?:, a cutscene)?, replay (\d+)(?:, between ticks at alpha "
+                         r"[0-9.]+ \(its blended frame copied on the render thread in [0-9.]+ "
+                         r"ms\))?\), (\d+)x(\d+), .*?; in flight: (.*)$")
 R_LIVE = re.compile(r"live (\d+) of (\d+): frame (\d+) \((?:stage (-?\d+), )?replay (\d+), "
                     r"(\d+)x(\d+)\): (.*?); in flight: (.*)$")
 R_LIVE_WHY = re.compile(r"live (\d+) \| why \(which condition gives the live picture, (\d+) "
                         r"rounds each\): (.*)$")
 R_LIVE_END = re.compile(r"live check: (.+?): (\d+) of (\d+) compared \((\d+) the same, (\d+) "
-                        r"differing\), (\d+) not compared, (\d+) differences saved")
+                        r"differing\), (\d+) not compared, (\d+) differences saved"
+                        r"(; stages with a picture checked: .*)?$")
 
 
 def section_bench(logs):
@@ -1673,7 +1676,8 @@ def section_bench(logs):
             m = R_LIVE_END.match(t)
             if m:
                 out.append("  live check (%s): %s of %s compared, %s the same, %s differing, %s "
-                           "not compared, %s differences saved" % m.groups())
+                           "not compared, %s differences saved%s" % (
+                               m.groups()[:7] + (m.group(8) or "",)))
                 continue
             m = R_BENCH_WHY.match(t)
             if m:
