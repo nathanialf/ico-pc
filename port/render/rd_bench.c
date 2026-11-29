@@ -20,6 +20,7 @@
 #include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
 #include "rd_native.h"      /* the native draw's switch */
+#include "rd_onepass.h"     /* the one-pass blend's candidate */
 #include "rd_bench_pipes.h" /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
@@ -334,6 +335,9 @@ void rd_bench_switches_restore(void)
         (void)rd__native_hold_only(NULL, -1);
         (void)rd__native_bench_on(-1);
     }
+    if (s_sw.set[RD_BENCH_S_ONEPASS]) {
+        rd__op_bench_off(0);
+    }
     for (int sw = RD_BENCH_S_PIPES_FRESH; sw <= RD_BENCH_S_HELD_TWICE; sw++) {
         if (s_sw.set[sw]) {
             rd__bench_undo_unset(sw); /* the lamp frames' undoings (rd_bench_undo.c) */
@@ -446,6 +450,9 @@ static void switchSet(int sw)
         } else {
             (void)rd__native_bench_on(1);
         }
+        break;
+    case RD_BENCH_S_ONEPASS:
+        rd__op_bench_off(1); /* every pair in two passes */
         break;
     case RD_BENCH_S_PIPES_FRESH:
     case RD_BENCH_S_PIPES_CACHED:
@@ -975,6 +982,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the native draw on (not the reference path; held to the native gate)",
              RD_BENCH_S_NATIVE, 0);
         out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_NATIVE;
+    }
+    /* the one-pass blend off where it draws pairs in one pass (exact: the
+       same bytes in two passes, rd_onepass.h), so its saving is priced on
+       the frame */
+    if (rd__op_triable()) {
+        cand(out, max, &n, "the one-pass blend off (every pair in two passes)", RD_BENCH_S_ONEPASS,
+             1);
     }
     /* the lamp scene's rise between two release candidates (rc21 to rc22 on
        the PowerVR phone), each suspect undone on a lamps frame, exact

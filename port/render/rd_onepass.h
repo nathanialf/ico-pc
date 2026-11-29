@@ -117,7 +117,9 @@
  * "not checked"), =sliver (arm C's picture given a texel on a code 36 frame
  * where today's two passes drew nothing: C must differ), =read (the first
  * frame's reference read taken as failed without a device loss: not
- * checked, no verdict). */
+ * checked, no verdict), =native (the constant 64/255 in every native
+ * draw's one-pass key, in play and in the native draw's check: its arm
+ * differs, and a forced run's picture differs from two passes'). */
 #ifndef PORT_RENDER_RD_ONEPASS_H
 #define PORT_RENDER_RD_ONEPASS_H
 
@@ -171,6 +173,7 @@ enum {
     RD_OP_CLASS,  /* its class not in use on this device */
     RD_OP_UNMADE, /* its pipeline not made yet (asked for in the background) */
     RD_OP_TRIAL,  /* the in-play judge's off arm */
+    RD_OP_NATIVE, /* a native draw's pair, its one pass not checked on this device (yet) */
     RD_OP_REASONS
 };
 
@@ -301,6 +304,54 @@ bool rd__op_forced(void);
    the backend is not Vulkan (NULL where it applies) */
 const char *rd__op_not_applicable_text(void);
 
+/* ------------------------------------------- the native draw's pairs
+ * A draw the native path takes (rd_native.h) draws the reference's planned
+ * passes through its own vertex shader and the pixel shaders' no-planes
+ * builds, whose c0 is vu_dual_out_f's as in the reference's builds: the
+ * colour pass's c0.a the factor As/128, the alpha pass's As/255, As the
+ * integer of the interpolated colour (vu_col_int) in both.  So a pair of a
+ * native draw goes to one pass on the same proof (rd_op_why), the same
+ * class (the plain class alone) and the same eye rule, where "every corner
+ * at its GS position" is the native draw's own VU_NATIVE_EXACT (clip mode
+ * none, or a region test the CPU proved inside the window: the native VS
+ * then writes every corner's GS position, vu_native_common.hlsli).  Its
+ * pipelines are other modules than the device check's arm A drew, so the
+ * native draw's own start-up check (rd_native_selftest.c, after the
+ * one-pass check) replays its frame natively a second time with the pairs
+ * in one pass, byte for byte against its native replay, and a third time
+ * with the constant's alpha 127/255, which must differ: only then are the
+ * native draws' pairs taken in play.  Ways back: the one-pass blend's own
+ * (the loss ladder, its check, a background fault, the in-play judge, the
+ * tests' =0), and this arm's verdict off for the run.
+ *
+ * rd_replay_vu.c vuDraw, after vuNativeTake took the draw: dp the planned
+ * passes, keys and pipes their native keys and pipelines (np of each), hi
+ * the alpha plan's largest As, vuBits the VuCB's draw[2], count the index
+ * count, exact VU_NATIVE_EXACT; a pair taken: dp[i].key and keys[i] the
+ * one-pass forms, pipes[i] its pipeline (made in the background: asked for
+ * where not), the alpha pass dropped from the three arrays, *np lowered */
+void rd__op_take_native(struct RdDrawPass *dp, int *np, struct RdPipeKeyInt *keys,
+                        RhiPipeline *pipes, uint8_t hi, uint32_t vuBits, uint32_t count,
+                        bool exact);
+/* the native draw's check: whether its one-pass arm runs (the plain class
+   in use by the one-pass check's verdict, not the tests' forced state) */
+bool rd__op_native_checkable(void);
+/* its arm: 0 the native draws' pairs in one pass (their pipelines made in
+   the draw), 1 the same with the constant's alpha 127/255 (the control),
+   -1 none */
+void rd__op_native_arm(int arm);
+/* the arm's pairs in one pass since the call before (*unmade: pairs whose
+   pipeline could not be made) */
+uint64_t rd__op_native_taken(uint64_t *unmade);
+/* its verdict (logged): the native draws' pairs taken in play, or off for
+   the run with why */
+void rd__op_native_verdict(bool pass, const char *why);
+/* "on", "held" (until the native draw's check) or "off (why)" */
+const char *rd__op_native_state_text(void);
+/* the rc-only bench's candidate (rd_bench.c RD_BENCH_S_ONEPASS): 1 every
+   pair in two passes, 0 as the run decided */
+void rd__op_bench_off(int off);
+
 /* rd_pipeline.c: the made pipelines of one-pass keys (none under the
    device's dynamic blend state: folded into the colour pass's own) */
 uint32_t rd__pipeline_count_onepass(void);
@@ -316,9 +367,10 @@ uint64_t rd__nd_clip_case_expected(int k, const struct RdTargetRec *t, bool code
 
 /* The 10 s VU line's clause (port/platform/window_host.c, after the fast
    pixel build's), the block's n replays: "; one-pass blend: P pairs a
-   picture in one pass (Q of code 36), T triangles (R refused a picture:
-   ...)", "" while held or off from the start; the block's counts back to
-   zero */
+   picture in one pass (Q of code 36), T triangles, U code 36 commands
+   unfused, N of the pairs native draws' (M triangles) (R pairs kept
+   two-pass a picture: ...)", "" while held or off from the start; the
+   block's counts back to zero */
 size_t rd_op_text(char *out, size_t cap, unsigned n);
 /* rd_replay_tool --stats ("one-pass blend ..."): the run's counts */
 int rd__op_stats_text(char *out, size_t cap);

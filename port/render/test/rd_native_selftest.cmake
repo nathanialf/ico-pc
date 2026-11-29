@@ -27,6 +27,17 @@
 # And twice-dual, twice-nodual: =1 with ICO_RD_NATIVE_TWICE=1 (the one fused
 # draw refused): the check passes, its cut case in the exact cut form's two
 # draws (X >= 2, U 0).
+# And onepass, opsabotage: =1 with ICO_VK_FAKE_NO_DUAL=1 (the one-pass
+# blend's check puts the plain class in use: "one-pass blend: on (check: in
+# use: the pairs outside code 36"), then the native draw's check's one-pass
+# arm (rd_onepass.h, "the native draw's pairs"): "one-pass blend: native
+# draws: on (start-up check: N pairs of native draws in one pass, the same
+# bytes as their two passes, its control ... differed)" with N at least 1
+# (its lerp case: corner alpha 40 to 120, so a colour and an alpha pass
+# without dual-source blending); with ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255
+# in the native draws' one-pass keys) the arm differs: "one-pass blend:
+# native draws: off for the run (start-up check: N pairs of native draws in
+# one pass, P pixels differ", the native draw itself still on.
 # And keys: rd_replay_tool --keys with =1, with and without dual-source
 # blending: the native keys line and the set under the cache's bound with
 # them (second review M5).
@@ -150,6 +161,39 @@ else()
     message(SEND_ERROR "rd_native_selftest: nodual: fewer native draws than its 14 cases")
     math(EXPR failures "${failures} + 1")
   endif()
+endif()
+
+# the one-pass blend on the native draws: the native draw's check's arm
+# (the plain class in use by the one-pass check first), and its sabotage
+set(opInUse "one-pass blend: on \\(check: in use: the pairs outside code 36")
+set(opNatOn "one-pass blend: native draws: on \\(start-up check: ([0-9]+) pairs of native draws in one pass, the same bytes as their two passes, its control \\(the constant's alpha 127/255\\) differed\\)")
+native_run(onepass "ICO_RD_NATIVE_DRAW=1;ICO_VK_FAKE_NO_DUAL=1")
+if(NOT all MATCHES "${opInUse}")
+  string(REGEX MATCH "one-pass blend: [^\n]*check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the one-pass check did not put the plain class in use, so the native draws' arm did not run: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${opNatOn}" OR CMAKE_MATCH_1 LESS 1)
+  string(REGEX MATCH "one-pass blend: native draws: [^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the native draws' one-pass arm did not pass with a pair: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${onRe}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the native draw's check did not pass beside its one-pass arm")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "one-pass blend: native draws: on [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: onepass: ${line}")
+endif()
+native_run(opsabotage "ICO_RD_NATIVE_DRAW=1;ICO_VK_FAKE_NO_DUAL=1;ICO_RD_ONEPASS_SABOTAGE=native")
+if(NOT all MATCHES "one-pass blend: native draws: off for the run \\(start-up check: [1-9][0-9]* pairs of native draws in one pass, [1-9][0-9]* pixels differ from their two passes'")
+  string(REGEX MATCH "one-pass blend: native draws: [^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: opsabotage: the sabotaged arm did not turn the native draws' pairs off: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${onRe}")
+  message(SEND_ERROR "rd_native_selftest: opsabotage: the native draw itself did not stay on")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "one-pass blend: native draws: off [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: opsabotage (caught): ${line}")
 endif()
 
 # the check with the one fused draw refused (the tests' ICO_RD_NATIVE_TWICE=1,
