@@ -296,9 +296,12 @@ static const char *cmdMesh(const RdFrame *f, uint32_t payloadOff)
     return "";
 }
 
+/* liveNot: NULL, or why the live picture is not held to the gate (a frame
+   that starts from a held target: rd_bench_held_read), its quiet redraw
+   alone then (which reads the held target as the reference's does) */
 static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const uint8_t *quietPx,
-                       const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0,
-                       RdBenchLiveOut *out)
+                       const char *liveNot, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb,
+                       double t0, RdBenchLiveOut *out)
 {
     static char line[3072], lw[512], qw[512], cw[512], words[256], forms[192], rw[640];
     char head[64];
@@ -321,7 +324,11 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
     }
     out->nativeCompared++;
     bool liveOk = true, quietOk = true;
-    gateWords(lw, sizeof(lw), s->px, s_ref, w, h, &liveOk);
+    if (liveNot != NULL) {
+        snprintf(lw, sizeof(lw), "not held to it (%s)", liveNot);
+    } else {
+        gateWords(lw, sizeof(lw), s->px, s_ref, w, h, &liveOk);
+    }
     if (quietPx != NULL) {
         gateWords(qw, sizeof(qw), quietPx, s_ref, w, h, &quietOk);
     } else {
@@ -352,16 +359,21 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
         sv.kind = -1;
         sv.number = s->number;
         sv.key = ICO_LIVE_NATIVE_SAVE_KEY + out->nativeSaved;
-        sv.name = "the live picture (the native draw) against the reference path's quiet redraw "
-                  "(baseline.png the reference, variant.png the live picture)";
+        /* the live picture not held to the gate: the native quiet redraw's */
+        const uint8_t *pic = liveNot != NULL ? quietPx : s->px;
+        sv.name = liveNot != NULL
+                      ? "the native draw's quiet redraw against the reference path's quiet "
+                        "redraw (baseline.png the reference, variant.png the native draw's)"
+                      : "the live picture (the native draw) against the reference path's quiet "
+                        "redraw (baseline.png the reference, variant.png the live picture)";
         sv.repeat = 1;
         sv.ref = s_ref;
-        sv.pic = s->px;
+        sv.pic = pic;
         sv.w = w;
         sv.h = h;
-        ico_bench_pic_diff(s_ref, s->px, w, h, &sv.diff);
+        ico_bench_pic_diff(s_ref, pic, w, h, &sv.diff);
         sv.refHash = ico_bench_pic_hash(s_ref, (size_t)w * h * 4u);
-        sv.picHash = ico_bench_pic_hash(s->px, (size_t)w * h * 4u);
+        sv.picHash = ico_bench_pic_hash(pic, (size_t)w * h * 4u);
         sv.frameBytes = s->frameBytes;
         sv.frameLen = s->frameLen;
         cb->picture(cb->user, &sv);
@@ -485,6 +497,13 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
         }
     }
     const size_t bytes = (size_t)qw[1] * qh[1] * 4u;
+    /* a held target read before the frame writes it: the quiet redraws all
+       read the same bytes of it (none of them writes it), never the ones
+       the live picture read, so they agree with each other and not with it
+       (rd_bench.h rd_bench_held_read) */
+    int heldList = -1;
+    uint32_t heldCmd = 0;
+    const uint32_t held = rd_bench_held_read(&b->f, &heldList, &heldCmd);
     if (verdict == ICO_LIVE_SAME) {
         if (qw[0] != qw[1] || qh[0] != qh[1] || memcmp(s_buf[0], s_buf[1], bytes) != 0) {
             verdict = ICO_LIVE_CARRIED;
@@ -492,6 +511,8 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
             verdict = ICO_LIVE_UNSTEADY;
         } else if (qw[1] != s->w || qh[1] != s->h) {
             verdict = ICO_LIVE_SIZE;
+        } else if (held != 0) {
+            verdict = ICO_LIVE_FROM_HELD;
         } else if (memcmp(s_buf[1], s->px, bytes) != 0) {
             verdict = ICO_LIVE_DIFFERS;
             ico_bench_pic_diff(s_buf[1], s->px, s->w, s->h, &d);
@@ -503,13 +524,37 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     if (verdict == ICO_LIVE_SAME) {
         out->compared++;
         out->same++;
-        return nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
+        return nativeCheck(b, i, s, s_buf[1], NULL, cfg, cb, t0, out);
+    }
+    if (verdict == ICO_LIVE_FROM_HELD) {
+        out->notCompared++;
+        snprintf(line, sizeof(line),
+                 "bench: live %d | the held target it reads: %s, at list %d command %u, before "
+                 "any command of the frame writes it",
+                 i + 1, rd__target_name(held), heldList, heldCmd);
+        say(cb, line);
+        /* its quiet redraws and the reference's read the same held bytes:
+           the native draw is held to the gate on its quiet redraw alone */
+        return nativeCheck(b, i, s, s_buf[1],
+                           "it starts from a held target its dump does not carry", cfg, cb, t0,
+                           out);
     }
     if (verdict != ICO_LIVE_DIFFERS) {
         out->notCompared++;
-        /* a picture carried from the one before: its later quiet redraws
-           follow the frame itself, as the reference's does */
-        return verdict == ICO_LIVE_CARRIED ? nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out) : 0;
+        if (verdict == ICO_LIVE_CARRIED && rd_native_draw_on() && !rd__native_held()) {
+            /* each redraw starts from what the one before it left (the
+               aura's FEED128 holds the picture it drew, its bottom rows
+               included): the reference's redraw and the native draw's
+               start from different carried bytes, so no gate holds them */
+            snprintf(line, sizeof(line),
+                     "bench: live %d | the native draw against the reference path: not compared "
+                     "(its picture depends on the picture before: each quiet redraw starts from "
+                     "what the one before it left, so the reference's and the native draw's do "
+                     "not start alike)",
+                     i + 1);
+            say(cb, line);
+        }
+        return 0;
     }
     out->compared++;
     out->differing++;
@@ -539,7 +584,7 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     if (stopped2) {
         return stopped2;
     }
-    const int stopped3 = nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
+    const int stopped3 = nativeCheck(b, i, s, s_buf[1], NULL, cfg, cb, t0, out);
     if (stopped3) {
         return stopped3;
     }

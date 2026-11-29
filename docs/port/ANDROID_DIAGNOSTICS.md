@@ -1541,7 +1541,15 @@ renderer, armed only by them); a release has none of it.
   alone, its DISPLAY read back. The first follows another frame, the next two the frame itself:
   the first against the second differing means the frame's picture depends on the picture before
   (a feedback effect, a target carried from it): not compared; the second against the third
-  differing means the frame does not reproduce its own picture: not compared; else the second
+  differing means the frame does not reproduce its own picture: not compared; a frame that reads a
+  held target before any of its commands writes it (`rd_bench_held_read`: a picture between ticks
+  after its tick's first starts from `FEED_HELD`, the aura's `FEED128` as that first picture found
+  it, or from `DISPLAY_HELD`, `WORK3_HELD`, `PRE_HELD`) is not compared either, with the line
+  `bench: live N | the held target it reads: FEED_HELD, at list 0 command 0, before any command of
+  the frame writes it`: a frame's dump carries no target's bytes and none of its commands writes
+  the held target, so every quiet redraw reads the same stale bytes there, agrees with the others
+  and never with the live picture (a release candidate's phone: the aura's bottom 8 rows of 1080,
+  the rows whose paste reaches `FEED128`'s rows 112-127, `rd_aura_paste.c`); else the second
   against the live picture, byte for byte, with the box and count of the pixels that differ.
 - **A difference** is saved as a `bench-pictures-*.zip` (the frame, the quiet redraw as
   `baseline.png`, the live picture as `variant.png`, a note; at most 2 a run, within the bench's 4,
@@ -1553,7 +1561,10 @@ renderer, armed only by them); a release has none of it.
 - **The native draw against the reference** ([NATIVE_DRAW.md](NATIVE_DRAW.md#the-live-check-against-the-reference)).
   Where the native draw is on, each picture's frame is drawn once more quietly with the native draw
   held for every command (the reference path), and the live picture and the native quiet redraw
-  are held to the native draw's gate against it. A picture outside it is saved as above
+  are held to the native draw's gate against it (the native quiet redraw alone for a frame that
+  starts from a held target, both redraws reading the same held bytes; neither for a picture that
+  depends on the picture before, whose every redraw starts from what the one before it left). A
+  picture outside it is saved as above
   (`baseline.png` the reference, `variant.png` the live picture; at most 2 a run) and, where the
   native quiet redraw is outside it too, bisected quietly down to one command (at most 12 redraws,
   each with the threads idle and the GPU drained, never in play), whose mesh, kind, code, form and

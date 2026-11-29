@@ -397,7 +397,14 @@ checked and any seen with none, and why:
   box of the differing pixels: `bench: live N | the native draw against the reference path (...),
   the gate's numbers: the live picture (frame F, stage S, between ticks at alpha A) D of P pixels
   differ, the largest by L levels, W beyond 2, box x0,y0-x1,y1: inside the gate; the native draw's
-  quiet redraw ...`.
+  quiet redraw ...`. A frame that starts from a held target (a picture between ticks after its
+  tick's first: `FEED_HELD` and the others, which its dump does not carry) holds the native quiet
+  redraw alone (`the live picture ... not held to it (it starts from a held target its dump does
+  not carry)`): both redraws read the same held bytes. A picture that depends on the picture
+  before is not held to it at all (`the native draw against the reference path: not compared
+  (its picture depends on the picture before: ...)`): each quiet redraw starts from what the one
+  before it left (the aura's `FEED128` holds the picture it drew, its bottom rows included), so
+  the two redraws do not start alike.
 - **The bisect.** Where the native quiet redraw is outside the gate too, the frame is drawn with
   only the first half of the remaining commands the path asks for native (`rd__native_frame_cmds`,
   in the lists' order): outside the gate, the command is in that half, else in the other; at most

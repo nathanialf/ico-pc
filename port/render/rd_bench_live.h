@@ -15,6 +15,16 @@
  *     not compared, said so;
  *   - the second against the third differing: the frame does not reproduce
  *     its own picture: not compared, said so;
+ *   - the frame reading a held target before any of its commands writes it
+ *     (rd_bench.h rd_bench_held_read: a picture between ticks after its
+ *     tick's first starts from FEED_HELD, the aura's FEED128 as that first
+ *     picture found it, or DISPLAY_HELD, WORK3_HELD, PRE_HELD): not
+ *     compared, said so with the target and its place.  Its dump carries no
+ *     target's bytes and none of its commands writes the held target, so
+ *     every quiet redraw reads the same stale bytes there and they agree
+ *     with each other, never with the live picture (the rc23 phone: the
+ *     aura's bottom band, the 8 rows whose paste reaches FEED128's rows
+ *     112-127, rd_aura_paste.c);
  *   - else the second against the live picture: the same bytes, or the box
  *     and count of the pixels that differ.
  * A difference is saved (the window's RdBenchRunCb.picture: both pictures
@@ -33,7 +43,10 @@
  * commands kept in the pre-pass), and the live picture is held to the
  * native draw's gate against it (rd_native_gate: RD_NATIVE_GATE_LEVELS
  * levels, no 2 x 2 block beyond them, the shares), with the box of the
- * pixels that differ; the native quiet redraw is held to it too.  A picture
+ * pixels that differ; the native quiet redraw is held to it too (alone for a
+ * frame that starts from a held target: both redraws read the same held
+ * bytes; neither for a picture that depends on the picture before: each
+ * redraw starts from what the one before it left).  A picture
  * outside the gate whose native quiet redraw is outside it as well is
  * bisected quietly: the frame drawn with only half the remaining commands
  * native, at most ICO_LIVE_NATIVE_BISECT redraws (each after the threads

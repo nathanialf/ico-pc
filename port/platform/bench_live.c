@@ -467,6 +467,13 @@ int ico_live_verdict_line(char *out, size_t size, int i, int n, uint32_t number,
     case ICO_LIVE_NOT_LOADED:
         snprintf(what, sizeof(what), "not compared: its frame could not be loaded again");
         break;
+    case ICO_LIVE_FROM_HELD:
+        snprintf(what, sizeof(what),
+                 "not compared: it starts from a target its tick's first picture held for it "
+                 "(the aura's feedback, the motion blur's old frame or the held glow), whose "
+                 "bytes its dump does not carry: its quiet redraws read whatever that target "
+                 "holds now");
+        break;
     default:
         snprintf(what, sizeof(what), "not compared: DISPLAY could not be read back");
         break;

@@ -196,7 +196,11 @@ enum {
     ICO_LIVE_UNSTEADY, /* its quiet redraws differ from each other */
     ICO_LIVE_SIZE,     /* the quiet redraw is another size */
     ICO_LIVE_NOT_LOADED,
-    ICO_LIVE_NOT_READ /* DISPLAY could not be read back */
+    ICO_LIVE_NOT_READ, /* DISPLAY could not be read back */
+    /* it starts from a held target (rd_bench.h rd_bench_held_read): a
+       picture between ticks after its tick's first, whose dump does not
+       carry what that first picture held for it */
+    ICO_LIVE_FROM_HELD
 };
 
 /* "bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080): <the
@@ -211,6 +215,10 @@ enum {
      not compared: the quiet redraw is WxH (size), the live picture is not
      not compared: its frame could not be loaded again
      not compared: DISPLAY could not be read back
+     not compared: it starts from a target its tick's first picture held for
+       it (the aura's feedback, the motion blur's old frame or the held
+       glow), whose bytes its dump does not carry: its quiet redraws read
+       whatever that target holds now
    stage < 0 is left out; the length written, as snprintf */
 int ico_live_verdict_line(char *out, size_t size, int i, int n, uint32_t number, int stage,
                           uint32_t replay, uint32_t w, uint32_t h, int verdict,

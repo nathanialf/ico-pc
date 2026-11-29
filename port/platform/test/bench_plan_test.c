@@ -529,6 +529,14 @@ static void testLive(void)
                        "another frame differs from the next: a feedback effect or a target "
                        "carried from the picture before); in flight: not known") == 0,
           "the verdict, carried: %s", line);
+    (void)ico_live_verdict_line(line, sizeof(line), 2, 16, 5036, 40, 14058, 2364, 1080,
+                                ICO_LIVE_FROM_HELD, NULL, 2364, 1080, "z");
+    CHECK(strcmp(line, "bench: live 2 of 16: frame 5036 (stage 40, replay 14058, 2364x1080): not "
+                       "compared: it starts from a target its tick's first picture held for it "
+                       "(the aura's feedback, the motion blur's old frame or the held glow), whose "
+                       "bytes its dump does not carry: its quiet redraws read whatever that "
+                       "target holds now; in flight: z") == 0,
+          "the verdict, from a held target: %s", line);
 }
 
 /* ------------------------------------------------ the live check's kept set */
