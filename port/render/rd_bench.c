@@ -391,7 +391,7 @@ static void switchSet(int sw)
                                                                    : RD_FILTER_UPGRADE_ANISOTROPIC);
         break;
     case RD_BENCH_S_SCENE:
-        rd__present_scene_force(1);
+        rd__present_scene_force(rd__present_scene_on() ? 0 : 1); /* the other way */
         break;
     case RD_BENCH_S_NO_CRACK:
         rd__crack_fill_set_enabled(false);
@@ -851,9 +851,11 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                 : "the texture filter anisotropic (not trilinear)",
             0, 0, RD_BENCH_S_FILTER, 0, 0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        put(out, max, &n, "the present from SCENE (no reduction where it may)", 0, 0,
-            RD_BENCH_S_SCENE, 0, 0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        put(out, max, &n,
+            rd__present_scene_on() ? "the present from DISPLAY (the reduction drawn)"
+                                   : "the present from SCENE (no reduction where it may)",
+            0, 0, RD_BENCH_S_SCENE, 0, 0);
     }
     /* the volumes' stencil-only entry (rd_volume_fs.c) and the glow's paste
        by its own entry (rd_paste_spec.c), each the other way, where its
@@ -968,9 +970,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        cand(out, max, &n, "the present from SCENE (priced: the picture changes)", RD_BENCH_S_SCENE,
-             0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        cand(out, max, &n,
+             rd__present_scene_on()
+                 ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
+                 : "the present from SCENE (priced: the picture changes)",
+             RD_BENCH_S_SCENE, 0);
     }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
@@ -1091,7 +1096,7 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_SCENE:
-        return HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on();
+        return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:
         return rhi_backend() == RHI_BACKEND_VULKAN && rhi_limits()->wideBarriers;
     case RD_BENCH_S_AB_ZERO:
