@@ -9,12 +9,14 @@
 #      rd_replay_tool --pass-dump --stats, on and off.  Every target's PNG
 #      equal byte for byte; the two folds ("stats: command fold H over N
 #      calls, bytes fold B over M bytes") equal; the plans asked the same
-#      ("stats: VU plans: A asked, K kept ..."), none kept when off.  Where
-#      the folds differ the off run is made again: the same again (the fold
-#      is steady on this host) is a failure, another fold is a host whose
-#      command stream is not steady from run to run (the pipelines' workers,
-#      a twin made in the background) and is counted and named, not failed;
-#      at least one fixture must compare steady.
+#      ("stats: VU plans: A asked, K kept ..."), none kept when off.  Every
+#      run says the tool timed every replay pass by pass (its note under
+#      ICO_RHI_FOLD=1: the pass stamps in every picture, not in the one the
+#      clock picks, rd_perf.c RD_PERF_PASS_EVERY_MS).  Where the folds
+#      differ both runs are made again: each side the same again (both
+#      steady on this host) is a failure; a side whose fold moved is a host
+#      whose command stream is not steady from run to run and is named, the
+#      side with it, not failed; at least one fixture must compare steady.
 #   2. Every fixture of LIST (lists/cmdskip.txt: issue 179's Mali-G52
 #      frames) under a Mali-G68's limits without dual-source blending
 #      (ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DUAL=1: the two-pass blend of
@@ -40,6 +42,7 @@ set(compared 0)
 set(planRe "stats: VU plans: ([0-9]+) asked, ([0-9]+) kept from an equal key, ([0-9]+) checked, ([0-9]+) differ \\(([a-z]+)\\)")
 set(copyRe "the VU blocks' copies outside the ring ([0-9]+) bytes over ([0-9]+) replays")
 set(foldRe "stats: command fold ([0-9a-f]+) over ([0-9]+) calls, bytes fold ([0-9a-f]+) over ([0-9]+) bytes")
+set(foldNote "note: ICO_RHI_FOLD=1: every replay timed pass by pass")
 
 # one run: its output (flattened), the folds, the plan counts
 function(skipRun dump dir mode extraEnv args outVar)
@@ -143,19 +146,38 @@ function(skipPair name dump tag extraEnv args withCheck failVar steadyVar unstea
   endif()
   set(s ${${steadyVar}})
   set(u "${${unsteadyVar}}")
+  foreach(side IN ITEMS on off)
+    if(NOT "${${side}}" MATCHES "${foldNote}")
+      message(SEND_ERROR "${name} (${tag}): the ${side} run did not say every replay is timed "
+                         "pass by pass under the fold ('${foldNote}')")
+      math(EXPR f "${f} + 1")
+    endif()
+  endforeach()
   if(a_fold STREQUAL b_fold)
     math(EXPR s "${s} + 1")
   else()
+    # both sides made again: a difference with each side steady fails; a
+    # side whose fold moved is named (the PNGs and plans compared alone)
+    skipRun("${dump}" "${dOn}2" 1 "${extraEnv}" "${args}" on2)
     skipRun("${dump}" "${dOff}2" 0 "${extraEnv}" "${args}" off2)
+    skipFigures(d "${on2}")
     skipFigures(c "${off2}")
-    if(c_fold STREQUAL b_fold)
+    set(moved "")
+    if(NOT d_fold STREQUAL a_fold)
+      list(APPEND moved "on (${a_fold}, again ${d_fold})")
+    endif()
+    if(NOT c_fold STREQUAL b_fold)
+      list(APPEND moved "off (${b_fold}, again ${c_fold})")
+    endif()
+    if(moved STREQUAL "")
       message(SEND_ERROR "${name} (${tag}): the command or bytes fold differs, on ${a_fold}, "
-                         "off ${b_fold} (the off run steady)")
+                         "off ${b_fold} (each side steady)")
       math(EXPR f "${f} + 1")
     else()
       list(APPEND u "${name} (${tag})")
-      message(STATUS "${name} (${tag}): the fold is not steady from run to run here "
-                     "(off ${b_fold}, again ${c_fold}): the PNGs and plans compared alone")
+      string(REPLACE ";" " and " movedText "${moved}")
+      message(STATUS "${name} (${tag}): the fold is not steady from run to run here: "
+                     "${movedText}: the PNGs and plans compared alone")
     endif()
   endif()
   if(withCheck)
