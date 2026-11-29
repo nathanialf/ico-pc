@@ -22,7 +22,7 @@
  * window reads (claim, poll, counts).
  *
  * Cost a picture (the hand-back has the figures): on the GPU two small
- * passes reading DISPLAY once (10.2 MB at 2364x1080) and writing 36 KB and
+ * passes reading DISPLAY once (10.2 MB at 2364x1080) and writing 143 KB and
  * 2.2 KB, and one 2.2 KB copy; on the render thread the rule over 560 tiles
  * (the few tiles whose newest step is 6 levels or more in full) and the
  * readback's 2.2 KB.  Vulkan only (the copy read without a wait is the

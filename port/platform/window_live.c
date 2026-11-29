@@ -292,7 +292,12 @@ static void flickResolved(const RdFlickRec *r)
         }
     }
     if (r->evNo != 0) {
-        (void)rd_live_flick_words(words, sizeof(words), r);
+        const int len = rd_live_flick_words(words, sizeof(words), r);
+        if (r->claimed && at < 0 && len > 0 && (size_t)len < sizeof(words)) {
+            /* taken but not held: its keep line said why */
+            snprintf(words + len, sizeof(words) - (size_t)len,
+                     ", not held by the live check (its keep line says why)");
+        }
         if (s_flickSaid++ < 8u || s_flickSaid % 100u == 0) {
             fprintf(stderr, "window: flicker watch: %s (%u events said so far)\n", words,
                     s_flickSaid);
