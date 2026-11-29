@@ -5457,6 +5457,13 @@ uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
      * scaled scene with more texels than the box has pixels, Downsampling) */
     const RdPipeKeyInt reduce = rd__post_key(RD_VS_BLIT, RD_FS_AA_REDUCE, RHI_FMT_RGBA8_UNORM);
     n = rd__add_pipe_key(out, max, n, &reduce);
+    /* a release candidate's flicker watch (rd_live_flick.c), where its module
+     * is made: at the start in the rc program (rd__gpu_init), so its
+     * pipeline compiles with the set and not in play */
+    if (g_rd.fs[RD_FS_FLICK_TILES].id) {
+        const RdPipeKeyInt flick = rd__post_key(RD_VS_BLIT, RD_FS_FLICK_TILES, RHI_FMT_RGBA8_UNORM);
+        n = rd__add_pipe_key(out, max, n, &flick);
+    }
     /* FSR 1.0 (Options > Picture > Upscaling, rd_fsr1.c): EASU and RCAS into
      * RGBA8 textures of the box's size, only while Upscaling is FSR 1.0 (a
      * change of the row reruns this set, rd_core.c displayPipelines, before

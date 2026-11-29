@@ -419,7 +419,8 @@ def check_live_stages():
 
 def check_flick():
     """section 10's flicker watch: its start, an event with its picture kept in the jump, two
-    10 s blocks summed, the event's verdict at the check and the end line's events"""
+    10 s blocks summed (with what the rule left out and the pass's counters and GPU time), a
+    stage visit's events, the event's verdict at the check and the end line's events"""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import report_read  # noqa: E402
     text = (
@@ -434,11 +435,23 @@ def check_flick():
         "window: flicker watch in 10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read "
         "back a picture, 0.020 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
         "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
-        "that did not return, 0 whole-picture changes, 0 things that moved across the tiles\n"
+        "that did not return, 0 whole-picture changes, 0 things that moved across the tiles; "
+        "left out: 4 pictures with a jump on a moving tile, 1 returns not exact; 0 events "
+        "shorter than 3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes "
+        "stored, 0 loaded, 35840 texels read; on the GPU 0.031 ms measured (the device's "
+        "per-pass timing over 40 timed pictures; the piece before it, reduction 2366x1080, "
+        "1.210 ms)\n"
         "window: flicker watch in 10.0 s: 790 pictures watched (35x16 tiles, 2240 bytes read "
         "back a picture, 0.031 ms of the render thread a picture), 0 not watched; 0 jumps (0 "
         "armed, 0 past the bounds), 0 events, 0 pictures kept in the jump, 0 let go, 0 jumps "
-        "that did not return, 1 whole-picture changes, 2 things that moved across the tiles\n"
+        "that did not return, 1 whole-picture changes, 2 things that moved across the tiles; "
+        "left out: 2 pictures with a jump on a moving tile, 0 returns not exact; 1 events "
+        "shorter than 3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes "
+        "stored, 0 loaded, 35840 texels read; on the GPU 0.051 ms measured (the device's "
+        "per-pass timing over 10 timed pictures; the piece before it, crack fill 2366x1080, "
+        "1.000 ms)\n"
+        "window: flicker watch: stage 43's visit: 3 events: jumps of 8 to 17 levels, 20 tiles at "
+        "most, back after 1 to 3 pictures, their own motion at most 0 levels a picture\n"
         "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
         "most 150 s (a tap skips the rest)\n"
         "window: bench: live 1 | flicker event: event 1: frame 4567 (replay 8910, stage 43, a "
@@ -462,7 +475,9 @@ def check_flick():
         "after 3 pictures; its jump inside one tick pair (no change of the game's begins there), "
         "its return at a tick's first picture; its picture: kept (replay 8912, in the jump: the "
         "picture shows it)",
-        "  run 1 at the pause (line 5): 0 frames",
+        "  flicker watch: stage 43's visit (line 5): 3 events: jumps of 8 to 17 levels, 20 tiles "
+        "at most, back after 1 to 3 pictures, their own motion at most 0 levels a picture",
+        "  run 1 at the pause (line 6): 0 frames",
         "      live 1: flicker event 1: its picture against its quiet redraw: differs: box "
         "10,20-30,40, 99 pixels (play's timing drew it); the native draw against the reference: "
         "OUTSIDE the gate in the live picture alone (its quiet redraw holds it: the difference "
@@ -473,7 +488,11 @@ def check_flick():
         "  flicker watch: 2 blocks, 1602 pictures watched (35x16 tiles, 2240 bytes read back a "
         "picture, at most 0.031 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
         "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
-        "that did not return, 1 whole-picture changes, 2 things that moved"]
+        "that did not return, 1 whole-picture changes, 2 things that moved; left out: 6 pictures "
+        "with a jump on a moving tile, 1 returns not exact; 1 events shorter than the watch's "
+        "reach; its pass at most 2240 bytes stored and 35840 texels read a picture; on the GPU "
+        "0.035 ms measured a picture over 50 timed pictures (at most 0.051 in a block; the piece "
+        "before it 1.168 ms, crack fill 2366x1080)"]
     if out[1:] != want:
         for a, b in zip(out[1:], want):
             if a != b:

@@ -143,8 +143,8 @@ fastps_mark 0.02  # estimate: a CPU unit test with a few files, like nodiscard_m
 ffx_link_test 2.04
 fiber 0.03
 fiber_guard 0.25
-flick_watch 0.01  # estimate: 0.02 s local (FLICKER, never run: the pure rule over about 2500 made-up pictures of 560 tiles) x 0.46
-flick_watch_mutant 0.01  # estimate: 0.02 s local (FLICKER, never run: the same checks over the rule without its return) x 0.46
+flick_watch 0.09  # estimate: 0.2 s local (FLICKER2, never run: the pure rule over about 2500 made-up pictures of 560 tiles, the taps' sweep over 2 x 19600 patch offsets and 40 pictures read through the taps) x 0.46
+flick_watch_mutant 0.09  # estimate: 0.2 s local (FLICKER2, never run: the same checks over the rule without its return) x 0.46
 fmv 0.03
 fmv_fields 0.00
 fog_lut 0.15

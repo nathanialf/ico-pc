@@ -17,6 +17,8 @@ typedef struct FlickSlot {
     float alpha;
     int between, gx, gy, stage, scene;
     uint32_t w, h;
+    /* its pass's counters (the RHI's traffic counters around it) */
+    uint64_t store, load, clear, passes, draws, texels;
 } FlickSlot;
 
 typedef struct FlickTex {
@@ -27,13 +29,14 @@ typedef struct FlickTex {
 
 /* the render thread's (the hooks), set up with the render thread idle */
 static struct {
-    FlickTex l1, l2;
+    FlickTex tiles;
     RhiBuffer buf[RHI_FRAMES_IN_FLIGHT];
     FlickSlot slot[RHI_FRAMES_IN_FLIGHT];
     uint64_t seq, fed;
     double lastArmMs;
+    uint32_t lastArmReplay;
     int stageArms, armStage;
-    bool said;
+    bool said, noModule;
 } s_g;
 
 static IcoFlick s_w;
@@ -57,19 +60,9 @@ static void ulk(void)
     __atomic_store_n(&s_lock, 0, __ATOMIC_RELEASE);
 }
 
-/* ------------------------------------------------------------ the reduce */
+/* ------------------------------------------------------------ the pass */
 
-/* the footprint of one of b pixels over s16 sixteenths of texels from c16
-   (aa_reduce_ps; rd_present.c reduceAxis) */
-static void axis(uint32_t s16, uint32_t b, uint32_t c16, uint32_t out[4])
-{
-    out[0] = s16 / b;
-    out[1] = s16 % b;
-    out[2] = b;
-    out[3] = c16;
-}
-
-static bool texReady(FlickTex *t, uint32_t w, uint32_t h, uint32_t usage, const char *name)
+static bool texReady(FlickTex *t, uint32_t w, uint32_t h, const char *name)
 {
     if (t->tex.id && t->w == w && t->h == h) {
         return true;
@@ -78,27 +71,52 @@ static bool texReady(FlickTex *t, uint32_t w, uint32_t h, uint32_t usage, const 
         rhi_destroy_texture(t->tex); /* deferred past the frames in flight (rhi.h) */
     }
     t->tex = rhi_create_texture(&(RhiTextureDesc){
-        w, h, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | usage, name, 0});
+        w, h, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC, name, 0});
     t->state = RHI_STATE_UNDEFINED;
     t->w = w;
     t->h = h;
     return t->tex.id != 0;
 }
 
-/* src (sw x sh, crop texels left out at each side across) box-averaged into
-   dst at its size: the present's reduce, the same pipeline (rd_present.c
-   reduceInto) */
-static void reduce(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k, RhiTexture src,
-                   uint32_t sw, uint32_t sh, uint32_t crop, FlickTex *dst)
+/* the module, made on the watch's first record (never by rd__gpu_init: a
+   release program never makes it); false once it could not be */
+static bool moduleReady(void)
+{
+    if (g_rd.fs[RD_FS_FLICK_TILES].id) {
+        return true;
+    }
+    if (s_g.noModule) {
+        return false;
+    }
+    g_rd.fs[RD_FS_FLICK_TILES] = rd__make_shader("flick_tiles_ps");
+    if (!g_rd.fs[RD_FS_FLICK_TILES].id) {
+        s_g.noModule = true;
+        rd__log("flicker watch: its shader flick_tiles_ps could not be made: no picture watched");
+        return false;
+    }
+    return true;
+}
+
+/* DISPLAY (t, w x h from its crop column) read through the taps straight
+   into the tile target (blit.hlsl flick_tiles_ps; flick_watch.h) */
+static void tilesPass(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k,
+                      const RdTargetRec *t, uint32_t crop, uint32_t w, uint32_t h, FlickTex *dst)
 {
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));
-    axis((sw - 2u * crop) * 16u, dst->w, crop * 16u, cb.col);
-    axis(sh * 16u, dst->h, 0u, cb.blend);
-    cb.mode[0] = sw;
-    cb.mode[1] = sh;
+    float sx = 0.0f, sy = 0.0f;
+    ico_flick_spacing(w, h, (int)dst->w, (int)dst->h, &sx, &sy);
+    cb.param[0] = sx;
+    cb.param[1] = sy;
+    cb.param[2] = (float)crop;
+    cb.scale[0] = (float)(crop + w) - 2.0f; /* the picture's last pair */
+    cb.scale[1] = (float)h - 2.0f;
+    cb.aux1[0] = ICO_FLICK_TAPS;
     cb.uvRect[2] = cb.uvRect[3] = 1.0f;
-    cb.tex[0] = cb.tex[1] = cb.tex[2] = cb.tex[3] = 1.0f;
+    cb.tex[0] = (float)t->tw;
+    cb.tex[1] = (float)t->th;
+    cb.tex[2] = 1.0f / (float)t->tw;
+    cb.tex[3] = 1.0f / (float)t->th;
     rd__transition(cl, dst->tex, &dst->state, RHI_STATE_RENDER_TARGET);
     RhiRenderPassDesc p;
     memset(&p, 0, sizeof(p));
@@ -116,11 +134,10 @@ static void reduce(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k, R
     rd__bind_uniform(cl, 0, rd__frame_group(dst->w, dst->h, 0.0f, 0.0f));
     rd__bind_uniform(cl, 1, rd__draw_group(&cb));
     rhi_cmd_set_bind_group(cl, 2,
-                           rd__tex_group(src, rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST,
-                                                          RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
+                           rd__tex_group(t->color, rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR,
+                                                               RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
     rhi_cmd_draw(cl, 3, 0, 1);
     rhi_cmd_end_render_pass(cl);
-    rd__transition(cl, dst->tex, &dst->state, RHI_STATE_SHADER_READ);
 }
 
 /* the end of a presented picture's scene list (rd_live_pic.h's record) */
@@ -144,7 +161,7 @@ static void flickRecord(RhiCommandList cl)
     const uint32_t w = t->tw - 2u * guard, h = t->th;
     int gx = 0, gy = 0;
     ico_flick_grid(w, h, &gx, &gy);
-    if (w < (uint32_t)gx * ICO_FLICK_L1 || h < (uint32_t)gy * ICO_FLICK_L1) {
+    if (w < (uint32_t)gx * ICO_FLICK_TAPS * 2u || h < (uint32_t)gy * ICO_FLICK_TAPS * 2u) {
         return;
     }
     if (!s_g.buf[k].id) {
@@ -152,26 +169,38 @@ static void flickRecord(RhiCommandList cl)
                                                         RHI_BUF_COPY_DST | RHI_BUF_READBACK,
                                                         RHI_MEM_READBACK, "rd flicker watch"});
     }
-    const RdPipeKeyInt key = rd__post_key(RD_VS_BLIT, RD_FS_AA_REDUCE, RHI_FMT_RGBA8_UNORM);
-    const RhiPipeline pipe = rd__get_pipeline(&key);
-    if (!s_g.buf[k].id || !pipe.id ||
-        !texReady(&s_g.l1, (uint32_t)gx * ICO_FLICK_L1, (uint32_t)gy * ICO_FLICK_L1, 0u,
-                  "rd flicker watch tiles 8x8") ||
-        !texReady(&s_g.l2, (uint32_t)gx, (uint32_t)gy, RHI_TEX_COPY_SRC, "rd flicker watch")) {
+    if (!s_g.buf[k].id || !moduleReady() ||
+        !texReady(&s_g.tiles, (uint32_t)gx, (uint32_t)gy, "rd flicker watch")) {
         return;
     }
-    /* its own piece of the per-pass timing (a render pass of DISPLAY), so
-       its GPU time is measured, not added to the scene's last piece */
-    rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_TARGET_DISPLAY + 1u, s_g.l1.w, s_g.l1.h, -1);
-    const RhiState was = t->colorState;
+    const RdPipeKeyInt key = rd__post_key(RD_VS_BLIT, RD_FS_FLICK_TILES, RHI_FMT_RGBA8_UNORM);
+    const RhiPipeline pipe = rd__get_pipeline(&key);
+    if (!pipe.id) {
+        return;
+    }
+    /* its own piece of the per-pass timing (a render pass of DISPLAY, its
+       sub RD_PERF_SUB_FLICK), whose GPU time the pieces hook reads */
+    rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_TARGET_DISPLAY + 1u, (uint32_t)gx, (uint32_t)gy, -1);
+    rd__perf_pass_sub(RD_PERF_SUB_FLICK);
+    RhiStats st0, st1;
+    rhi_get_stats(&st0);
+    /* DISPLAY left in the shader-read state the present's blit wants (no
+       round trip through the attachment state) */
     rd__transition(cl, t->color, &t->colorState, RHI_STATE_SHADER_READ);
-    reduce(cl, pipe, &key, t->color, t->tw, t->th, guard, &s_g.l1);
-    rd__transition(cl, t->color, &t->colorState, was); /* the present finds it as it was */
-    reduce(cl, pipe, &key, s_g.l1.tex, s_g.l1.w, s_g.l1.h, 0u, &s_g.l2);
-    rd__transition(cl, s_g.l2.tex, &s_g.l2.state, RHI_STATE_COPY_SRC);
-    rhi_cmd_copy_texture_to_buffer(cl, s_g.l2.tex, RHI_ASPECT_COLOR,
+    tilesPass(cl, pipe, &key, t, guard, w, h, &s_g.tiles);
+    rd__transition(cl, s_g.tiles.tex, &s_g.tiles.state, RHI_STATE_COPY_SRC);
+    rhi_cmd_copy_texture_to_buffer(cl, s_g.tiles.tex, RHI_ASPECT_COLOR,
                                    (RhiRect){0, 0, (uint32_t)gx, (uint32_t)gy}, s_g.buf[k], 0,
                                    (uint32_t)gx * 4u);
+    rhi_get_stats(&st1);
+    fs->store = st1.passColorStoreBytes - st0.passColorStoreBytes + st1.passDepthStoreBytes -
+                st0.passDepthStoreBytes;
+    fs->load = st1.passColorLoadBytes - st0.passColorLoadBytes + st1.passDepthLoadBytes -
+               st0.passDepthLoadBytes;
+    fs->clear = st1.passClearBytes - st0.passClearBytes;
+    fs->passes = st1.renderPasses - st0.renderPasses;
+    fs->draws = st1.draws - st0.draws;
+    fs->texels = ico_flick_texels(gx, gy);
     fs->valid = true;
     fs->seq = seq;
     fs->replay = g_rdPerf.replay;
@@ -184,6 +213,31 @@ static void flickRecord(RhiCommandList cl)
     fs->h = h;
     fs->stage = __atomic_load_n(&s_stage, __ATOMIC_ACQUIRE);
     fs->scene = __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE);
+}
+
+/* a timed replay's pieces (rd_live_pic.h's pieces): the watch's own pass's
+   GPU time and the piece's before it */
+static void flickPieces(const RdPerfPass *p, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        if (p[i].sub != RD_PERF_SUB_FLICK || p[i].kind != RD_PERF_PASS_RENDER ||
+            p[i].gpuUs < 0.0f) {
+            continue;
+        }
+        char label[40] = "none";
+        double before = 0.0;
+        if (i > 0 && p[i - 1].gpuUs >= 0.0f) {
+            (void)rd_perf_pass_label(&p[i - 1], label, sizeof(label));
+            before = (double)p[i - 1].gpuUs / 1000.0;
+        }
+        lk();
+        s_counts.gpuMs += (double)p[i].gpuUs / 1000.0;
+        s_counts.beforeMs += before;
+        s_counts.gpuN++;
+        snprintf(s_counts.before, sizeof(s_counts.before), "%s", label);
+        ulk();
+        return;
+    }
 }
 
 /* ------------------------------------------------------------ the records */
@@ -238,6 +292,7 @@ static void onJump(const IcoFlickJump *j, const FlickSlot *fs)
     r->gy = fs->gy;
     r->w = fs->w;
     r->h = fs->h;
+    r->stage = fs->stage;
     s_counts.jumps++;
     const double now = rd__now_ms();
     if (fs->stage != s_g.armStage) {
@@ -251,6 +306,7 @@ static void onJump(const IcoFlickJump *j, const FlickSlot *fs)
         r->notArmed = "its stage visit's arms spent";
     } else if (s_g.lastArmMs > 0.0 && now - s_g.lastArmMs < ICO_FLICK_ARM_EVERY_MS) {
         r->notArmed = "too soon after the last arm";
+        r->blockReplay = s_g.lastArmReplay;
     } else if (rd_live_pic_busy()) {
         r->notArmed = "the live check's copy busy with another picture";
     } else if (!rd_live_pic_arm()) {
@@ -263,6 +319,7 @@ static void onJump(const IcoFlickJump *j, const FlickSlot *fs)
     r->armed = true;
     r->armReplay = g_rdPerf.replay; /* this replay's present takes it (rd_live_pic.h) */
     s_g.lastArmMs = now;
+    s_g.lastArmReplay = r->armReplay;
     s_g.stageArms++;
     s_counts.armed++;
 }
@@ -286,13 +343,19 @@ static void onEvent(const IcoFlickEvent *e, const FlickSlot *fs)
     r->ev = *e;
     r->evNo = ++s_evNo;
     s_counts.events++;
+    s_counts.shortEv += e->pictures < ICO_FLICK_REACH;
 }
 
+/* a jump with no return: its arm (if any) given back to its stage visit
+   (the picture's hitch was paid; the spacing between arms stays) */
 static void onExpired(uint32_t id)
 {
     RdFlickRec *r = recFind(id);
     if (r != NULL && r->state == RD_FLICK_PENDING) {
         r->state = RD_FLICK_NO_RETURN;
+        if (r->armed && r->stage == s_g.armStage && s_g.stageArms > 0) {
+            s_g.stageArms--;
+        }
     }
     s_counts.expired++;
 }
@@ -361,12 +424,20 @@ static void flickCollect(uint32_t slot)
     }
     s_counts.whole += (bits & ICO_FLICK_OUT_WHOLE) != 0;
     s_counts.moved += (bits & ICO_FLICK_OUT_MOVED) != 0;
+    s_counts.moving += (bits & ICO_FLICK_OUT_MOVING) != 0;
+    s_counts.inexact += (bits & ICO_FLICK_OUT_INEXACT) != 0;
     s_counts.pictures++;
+    s_counts.passStore += fs->store; /* its pass's counters, a picture watched */
+    s_counts.passLoad += fs->load;
+    s_counts.passClear += fs->clear;
+    s_counts.passes += fs->passes;
+    s_counts.draws += fs->draws;
+    s_counts.texels += fs->texels;
     s_counts.cpuMs += rd__now_ms() - t0;
     ulk();
 }
 
-static const RdLivePicWatch s_hooks = {flickRecord, flickCollect};
+static const RdLivePicWatch s_hooks = {flickRecord, flickCollect, flickPieces};
 
 /* ------------------------------------------------------------ the window's */
 
@@ -394,8 +465,10 @@ bool rd_live_flick_on(void)
     }
     s_g.seq = s_g.fed = 0;
     s_g.lastArmMs = 0.0;
+    s_g.lastArmReplay = 0;
     s_g.stageArms = 0;
     s_g.armStage = -1;
+    s_g.noModule = false;
     s_on = true;
     rd__live_pic_watch(&s_hooks);
     return true;
@@ -416,14 +489,10 @@ void rd_live_flick_off(void)
         }
         s_g.slot[i].valid = false;
     }
-    if (s_g.l1.tex.id) {
-        rhi_destroy_texture(s_g.l1.tex);
+    if (s_g.tiles.tex.id) {
+        rhi_destroy_texture(s_g.tiles.tex);
     }
-    if (s_g.l2.tex.id) {
-        rhi_destroy_texture(s_g.l2.tex);
-    }
-    memset(&s_g.l1, 0, sizeof(s_g.l1));
-    memset(&s_g.l2, 0, sizeof(s_g.l2));
+    memset(&s_g.tiles, 0, sizeof(s_g.tiles));
 }
 
 bool rd_live_flick_is_on(void)
@@ -522,18 +591,31 @@ int rd_live_flick_words(char *out, size_t size, const RdFlickRec *r)
     if (n < 0 || (size_t)n >= size) {
         return n;
     }
-    char pic[192];
+    char pic[256], blocked[64] = "";
+    const bool shortEv = r->evNo != 0 && r->ev.pictures < ICO_FLICK_REACH;
+    char why[128] = "";
+    if (shortEv) {
+        snprintf(why, sizeof(why),
+                 " (it lasted %d picture%s: its picture is drawn %d pictures after its first, "
+                 "when the readback shows the jump)",
+                 r->ev.pictures, r->ev.pictures == 1 ? "" : "s", ICO_FLICK_REACH - 1);
+    }
+    if (r->blockReplay != 0u) {
+        snprintf(blocked, sizeof(blocked), " (replay %u's, %.0f s apart)", r->blockReplay,
+                 ICO_FLICK_ARM_EVERY_MS / 1000.0);
+    }
     if (r->claimed && rd_live_flick_in_jump(r)) {
         snprintf(pic, sizeof(pic), "kept (replay %u, in the jump: the picture shows it)",
                  r->keptReplay);
     } else if (r->claimed) {
-        snprintf(pic, sizeof(pic), "taken at replay %u, after the jump's last picture (let go)",
-                 r->keptReplay);
+        snprintf(pic, sizeof(pic), "taken at replay %u, after the jump's last picture (let go)%s",
+                 r->keptReplay, why);
     } else if (r->armed) {
         snprintf(pic, sizeof(pic), "armed at replay %u, not taken within %d pictures (%s)",
                  r->armReplay, ICO_FLICK_CLAIM, rd_live_pic_passed(NULL));
     } else {
-        snprintf(pic, sizeof(pic), "not armed: %s", r->notArmed ? r->notArmed : "none asked");
+        snprintf(pic, sizeof(pic), "not armed: %s%s", r->notArmed ? r->notArmed : "none asked",
+                 blocked);
     }
     return n + snprintf(out + n, size - (size_t)n, "; its picture: %s", pic);
 }

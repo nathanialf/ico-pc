@@ -10,57 +10,74 @@
  * CMakeLists.txt's rc block), into rd_replay_tool and the tests.
  *
  * The picture.  DISPLAY (the picture the present scales; Full pixel's guard
- * columns left out) box-averaged twice with the present's own reduce
- * (aa_reduce_ps): to ICO_FLICK_L1 x ICO_FLICK_L1 texels a tile, then to one
- * texel a tile, each rounded to 8 bits.  The grid is ICO_FLICK_GY rows and
- * as many columns as keep the tiles square (ico_flick_grid: 35 x 16 at
- * 2364x1080, tiles of 67.5 x 67.5 pixels), at most ICO_FLICK_GX_MAX.
+ * columns left out) read in one pass straight into one texel a tile
+ * (port/shaders/blit.hlsl flick_tiles_ps): each tile the mean of
+ * ICO_FLICK_TAPS x ICO_FLICK_TAPS bilinear taps on a fixed grid, each tap
+ * the mean of the 2 x 2 texels from an even texel (ico_flick_tap places
+ * them: a tap every 16.9 texels at 2364x1080), rounded to 8 bits.  So a
+ * picture costs ico_flick_texels texels read (35840 at 35 x 16, of 2.55
+ * million) and the tile target's bytes stored, whatever its size.  The grid
+ * is ICO_FLICK_GY rows and as many columns as keep the tiles square
+ * (ico_flick_grid: 35 x 16 at 2364x1080, tiles of 67.5 x 67.5 pixels), at
+ * most ICO_FLICK_GX_MAX.  The smallest fault every placement shows: a patch
+ * that covers one tap's four texels whole wherever it lies, ICO_FLICK_SIDE
+ * pixels square at 2364x1080 (the taps' largest gap and the footprint),
+ * moves its tile by its contrast over ICO_FLICK_TAPS^2, so 96 levels in one
+ * channel give the 6 of ICO_FLICK_T (flick_watch_test sweeps it over every
+ * offset); a larger or brighter one more, a smaller one only where it
+ * covers a tap.
  *
  * The rule, per tile and channel, over the last pictures (a ring of
  * ICO_FLICK_RING, the steps between consecutive pictures watched; a picture
- * not watched clears it):
- *   - the return: the newest step d_a and the step into an earlier picture
- *     s, d_s (s = a - k, k = 1 .. ICO_FLICK_K), have opposite signs, the
- *     smaller of the two J and |d_s + d_a| <= J / 2 (it came back to within
- *     half the jump of where it was);
- *   - a plateau: every step between them at most J / 2 (not a ramp, which a
- *     fade or a draw faded in by the in-between pictures makes);
- *   - sharp against the tile's own motion: J >= ICO_FLICK_T + 2 m, m the
- *     median size of the tile's steps before the jump (up to
- *     ICO_FLICK_MOTION) and inside it (steady motion makes steady steps);
- *   - local: the tiles that pass are 1 to n / ICO_FLICK_LOCAL of the n, and
- *     the median tile's step at s and at a is at most ICO_FLICK_Q levels
- *     (the rest of the picture stayed put: a cut, a fade, a lightning flash
- *     over the whole picture move the median; they are never events, and
- *     one that moved the median tile at s and at a and brought it back to
- *     within ICO_FLICK_Q, or a jump and return over more than the local
- *     share of the tiles, counts as a whole-picture change.  At a picture
- *     whose median tile moved no tile is looked at, so the rule's time a
- *     picture stays small through pans and fades);
+ * not watched clears it).  Every step is taken beside the picture's own:
+ * less the median tile's step in that channel (a fade or a slow drift of
+ * the whole picture moves every tile alike):
+ *   - the jump, at its first picture s: |d_s| >= ICO_FLICK_T + 2 m, m the
+ *     largest motion (the median size of the steps before s, up to
+ *     ICO_FLICK_MOTION of them) of the tile and its eight neighbours, and m
+ *     at most ICO_FLICK_STILL: the tile and its surroundings were still (a
+ *     moving thing, an edge entering a tile, a swaying part of the picture
+ *     never jumps); 1 to n / ICO_FLICK_LOCAL tiles, and the median tile's
+ *     step at most ICO_FLICK_Q levels (the rest of the picture stayed put:
+ *     a cut, a fade, a lightning flash over the whole picture move the
+ *     median; one that moved the median tile at s and at a and brought it
+ *     back to within ICO_FLICK_Q, or a jump and return over more than the
+ *     local share of the tiles, counts as a whole-picture change; at a
+ *     picture whose median tile moved no tile is looked at, so the rule's
+ *     time a picture stays small through pans and fades).  Each jump is
+ *     kept pending until its return or ICO_FLICK_K pictures (it expired: a
+ *     lasting change, an object appearing).
+ *   - the event, at a = s + k (k = 1 .. ICO_FLICK_K): a pending jump at s
+ *     (an event's first picture is always a jump, so its picture was asked
+ *     for there), and its tiles' newest step d_a the other way, the smaller
+ *     of the two J, J >= ICO_FLICK_T + 2 m, back to within ICO_FLICK_EXACT
+ *     levels of the value before s (exactly what it was, but for the two
+ *     roundings) and every step between them at most ICO_FLICK_EXACT (the
+ *     patch stayed as it was while missing: not a ramp, which a fade or a
+ *     draw faded in by the in-between pictures makes);
  *   - in place: no tile beside the jump's (within one tile of their box)
- *     jumps sharply (the jump's own test, below) at s or at a and not at
- *     both: a spark or a particle crossing a tile a picture makes its
- *     neighbour jump as it enters it; vanished triangles come back where
- *     they were.
+ *     steps by ICO_FLICK_T or more at s or at a and not at both: a spark or
+ *     a particle crossing a tile a picture makes its neighbour jump as it
+ *     enters it; vanished triangles come back where they were.
  * The shortest k that passes is the event; no later event begins before its
- * return.  The jump alone (before the return is known): the newest step's
- * tiles with |d_a| >= ICO_FLICK_T + 2 m, m the largest of the tile's and
- * its eight neighbours' motions before it (the edge of a moving thing
- * entering a still tile has a moving tile behind it), local as above, not
- * the return of an event found at the same picture; it is
- * kept pending until an event begins at its picture (the event names it)
- * or ICO_FLICK_K pictures pass (it expired: a lasting change, an object
- * appearing, a step of the game's own).
+ * return.  What the rule leaves out is counted (the 10 s line): jumps on a
+ * moving tile (the stillness), returns not exact (the jump came back the
+ * other way but not to where it was, or moved in between).
  *
  * Where the thresholds come from (the hand-back and the doc have the
  * numbers): ICO_FLICK_T, the native draw's fault on fx-drops-4657 at the
  * phone's setting (the rd_native_live_ab run: 37475 pixels, the largest tile
- * jump 17 levels, 9 tiles at 6 or more, 4 at 8 or more) against the
- * per-picture steps of the game's opening (PCSX2's pictures of it, 0.2 s
- * apart: the median tile's step 4 levels, the 90th percentile tile's 19, so
- * about 0.3 and 1.3 a picture at the phone's 2.2 to 2.6 pictures a tick);
- * ICO_FLICK_Q the same median with a margin of six; ICO_FLICK_K a jump of up
- * to about three ticks at the phone's rates ("a few frames").
+ * jump 17 levels, 9 tiles at 6 or more, 4 at 8 or more; through the taps 22
+ * levels, 10 tiles at 6 or more) against the per-picture steps of the
+ * game's opening (PCSX2's pictures of it, 0.2 s apart: the median tile's
+ * step 4 levels, the 90th percentile tile's 19, so about 0.3 and 1.3 a
+ * picture at the phone's 2.2 to 2.6 pictures a tick); ICO_FLICK_Q the same
+ * median with a margin of six; ICO_FLICK_K a jump of up to about three
+ * ticks at the phone's rates ("a few frames"); ICO_FLICK_STILL and
+ * ICO_FLICK_EXACT the release candidate's 94 events in the phone's opening
+ * (tiles whose own motion was 1 to 4 levels a picture, things that came
+ * back near but not to where they were), against a dropped triangle, which
+ * comes back to exactly what it was while its surroundings do not move.
  */
 #ifndef ICO_PLATFORM_FLICK_WATCH_H
 #define ICO_PLATFORM_FLICK_WATCH_H
@@ -72,7 +89,15 @@
 #define ICO_FLICK_GX_MIN 8
 #define ICO_FLICK_GX_MAX 40
 #define ICO_FLICK_TILES_MAX (ICO_FLICK_GX_MAX * ICO_FLICK_GY)
-#define ICO_FLICK_L1 8 /* the first level's texels a tile, each axis */
+/* the taps a tile on each axis (flick_tiles_ps reads at most
+   ICO_FLICK_TAPS_MAX, its loop's bound), each four texels */
+#define ICO_FLICK_TAPS 4
+#define ICO_FLICK_TAPS_MAX 8
+/* the texels the pass reads a picture at most (ico_flick_texels) */
+#define ICO_FLICK_TEXELS_MAX (ICO_FLICK_TILES_MAX * ICO_FLICK_TAPS * ICO_FLICK_TAPS * 4)
+/* the smallest square patch that covers a tap whole wherever it lies at
+   2364x1080: the taps' largest gap (18 texels) and the footprint, less one */
+#define ICO_FLICK_SIDE 19
 #define ICO_FLICK_RING 16
 #define ICO_FLICK_K 8
 #define ICO_FLICK_MOTION 8
@@ -80,6 +105,12 @@
 #define ICO_FLICK_Q 2
 #define ICO_FLICK_LOCAL 8
 #define ICO_FLICK_PENDING 4
+#define ICO_FLICK_STILL 1
+#define ICO_FLICK_EXACT 2
+/* a jump's picture is asked for when its first picture is read, two
+   pictures later (the readback at its frame slot's recycle): a jump shorter
+   than ICO_FLICK_REACH pictures is over before its picture is drawn */
+#define ICO_FLICK_REACH 3
 /* the bytes read back a picture at most: one RGBA8 texel a tile */
 #define ICO_FLICK_BYTES_MAX (ICO_FLICK_TILES_MAX * 4)
 
@@ -114,7 +145,8 @@ typedef struct IcoFlickMeta {
     uint32_t replay, frame;
     float alpha;
     int between, stage, scene;
-    int gmed; /* the median tile's step from the picture before (its largest channel) */
+    int gmed;     /* the median tile's step from the picture before (its largest channel) */
+    int gstep[3]; /* the median tile's signed step in each channel */
 } IcoFlickMeta;
 
 typedef struct IcoFlickEvent {
@@ -151,11 +183,15 @@ typedef struct IcoFlick {
 } IcoFlick;
 
 enum {
-    ICO_FLICK_OUT_JUMP = 1,  /* out->jump: a new pending jump */
-    ICO_FLICK_OUT_EVENT = 2, /* out->event */
-    ICO_FLICK_OUT_WHOLE = 4, /* a jump and return over the whole picture (not an event) */
-    ICO_FLICK_OUT_MOVED = 8  /* a jump and return whose neighbour jumped at its edges: a
+    ICO_FLICK_OUT_JUMP = 1,    /* out->jump: a new pending jump */
+    ICO_FLICK_OUT_EVENT = 2,   /* out->event */
+    ICO_FLICK_OUT_WHOLE = 4,   /* a jump and return over the whole picture (not an event) */
+    ICO_FLICK_OUT_MOVED = 8,   /* a jump and return whose neighbour jumped at its edges: a
                                 small thing that moved across the tiles (not an event) */
+    ICO_FLICK_OUT_MOVING = 16, /* a tile stepped by ICO_FLICK_T or more where it or a
+                                  neighbour was moving: no jump (the stillness) */
+    ICO_FLICK_OUT_INEXACT = 32 /* a pending jump's tiles came back the other way but not to
+                                  within ICO_FLICK_EXACT, or moved in between: no event */
 };
 
 typedef struct IcoFlickOut {
@@ -167,8 +203,20 @@ typedef struct IcoFlickOut {
 
 /* the grid for a w x h picture */
 void ico_flick_grid(uint32_t w, uint32_t h, int *gx, int *gy);
-/* the bytes read back a picture for the grid */
+/* the bytes read back a picture for the grid (the tile target's, stored
+   once a picture) */
 size_t ico_flick_bytes(int gx, int gy);
+/* the texels flick_tiles_ps reads a picture for the grid: ICO_FLICK_TAPS^2
+   taps a tile, four texels each */
+size_t ico_flick_texels(int gx, int gy);
+/* the taps' spacing in texels for a w x h picture (flick_tiles_ps's
+   DrawCB.param.xy) */
+void ico_flick_spacing(uint32_t w, uint32_t h, int gx, int gy, float *sx, float *sy);
+/* tile (tx, ty)'s tap (i, j) of a w x h picture whose first crop columns
+   are left out: the top-left texel (*x, *y) of the 2 x 2 it averages, as
+   flick_tiles_ps places it (the same float arithmetic) */
+void ico_flick_tap(uint32_t w, uint32_t h, uint32_t crop, int gx, int gy, int tx, int ty, int i,
+                   int j, uint32_t *x, uint32_t *y);
 /* a watch for the grid of a w x h picture (nothing pending) */
 void ico_flick_reset(IcoFlick *f, uint32_t w, uint32_t h);
 /* a picture not watched: the steps start again (pending jumps stay, and
@@ -195,7 +243,19 @@ typedef struct IcoFlickCounts {
     uint64_t armed, overBound;     /* jumps armed, jumps not armed (a bound) */
     uint64_t kept, letGo;          /* pictures kept in the jump; taken after its return or
                                       for a jump that did not return (let go) */
+    uint64_t moving, inexact;      /* pictures with ICO_FLICK_OUT_MOVING, _INEXACT */
+    uint64_t shortEv;              /* events shorter than ICO_FLICK_REACH pictures */
     double cpuMs;                  /* the render thread's time in the rule and the copy */
+    /* the watch's pass by the device's own per-pass timing (the timed
+       replays' pieces, rd.h RdPerfPass): its GPU time summed over gpuN
+       timed pictures, and the piece's before it (a tile-based GPU may book
+       work of one to the other: the two read together) */
+    double gpuMs, beforeMs;
+    uint64_t gpuN;
+    /* the pass's counters (the RHI's traffic counters, rhi_traffic.h),
+       summed: bytes stored, loaded and cleared, render passes and draws */
+    uint64_t passStore, passLoad, passClear, passes, draws, texels;
+    char before[40]; /* the piece before's label, the newest */
     int gx, gy;
 } IcoFlickCounts;
 
@@ -203,9 +263,14 @@ typedef struct IcoFlickCounts {
    read back a picture, 0.020 ms of the render thread a picture), 3 not
    watched; 2 jumps (1 armed, 1 past the bounds), 1 events, 1 pictures kept
    in the jump, 0 let go, 1 jumps that did not return, 0 whole-picture
-   changes, 0 things that moved across the tiles" (every count in the
-   plural, for the log readers) from the difference d of two counts; the
-   length written, as snprintf */
+   changes, 0 things that moved across the tiles; left out: 4 pictures
+   with a jump on a moving tile, 1 returns not exact; 0 events shorter than
+   3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240
+   bytes stored, 0 loaded, 35840 texels read; on the GPU 0.031 ms measured
+   (the device's per-pass timing over 40 timed pictures; the piece before
+   it, reduction 2366x1080, 1.210 ms)" (every count in the plural, for the
+   log readers; "not measured" without a timed picture) from the
+   difference d of two counts; the length written, as snprintf */
 int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double seconds);
 
 #endif /* ICO_PLATFORM_FLICK_WATCH_H */

@@ -1696,6 +1696,12 @@ typedef enum RdFsId {
     RD_FS_DEPTH_DOWN, /* depth_down_ps: SCENE's depth at the GS size (rd_lamps.h RD_LAMPS_LOWRES) */
     RD_FS_DEPTH_DOWN_MS, /* depth_down_ms_ps: the same per sample (RD_LAMPS_LOWRESMS) */
     RD_FS_FX_GLOWBLUR,   /* fx_glowblur_ps: the glow blur in two passes (rd_glow_blur.h) */
+    /* flick_tiles_ps: a release candidate's flicker watch, DISPLAY through a
+     * fixed grid of taps into one texel a tile (rd_live_flick.c), behind
+     * blit_vs; made by rd__gpu_init in the rc program alone (its key then in
+     * the start-up set, rd_pipeline.c), elsewhere (rd_replay_tool) when the
+     * watch first records; a release program never makes it */
+    RD_FS_FLICK_TILES,
     RD_FS_COUNT,
     /* past the count: entries rd__gpu_init's loop and its name table leave
      * alone, made, named and destroyed by their own file (g_rd.fs and its
