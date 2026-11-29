@@ -1132,6 +1132,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   FAILS): every variant ran (the path ran: each fixture's declared `bench_variants`), a baseline's presented picture after the bench byte for byte the one
   before it (unless two baselines before it already differ: a feedback effect, said so), and each
   variant line the list names. No device: SKIP.
+- `rd_bench_lamp_undo_ab.cmake` (`rd_bench_lamp_undo_ab`; `rd_bench.cmake`): `rd_replay_tool
+  --bench 1 --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/bench_lamp_undo.txt` (the Pixel's opening lamps frame; a listed
+  fixture that is absent FAILS) at the phone's setting with the lamps' 4-sample pass on
+  (`ICO_RD_LAMPS=pad+owed+wholepad+lowresms`) and the tests' held bytes (`ICO_RD_BENCH_HELD_MB=8`):
+  the lamp frames' five undoings offered (the pipelines made again without and with the driver's
+  cache, the lamps' 4-sample ones at first use, the old arena's places, the held bytes once more;
+  `rd_bench_pipes.h`), each the baseline's picture in the picture check, each one's line saying it
+  did what it says (pipelines made, none failed, the cache's use as asked, binds turned; the lamps'
+  keys counted; every mesh placed and put back; the bytes written), the frame reproducing its own
+  picture, and the picture after the bench byte for byte the one before it. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of

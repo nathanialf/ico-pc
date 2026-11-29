@@ -16,13 +16,17 @@
 #                   record (rd_live_pic.c) and written back at the head of
 #                   its quiet redraws (rd_upload.c; every build, off unless
 #                   the live check turns it on: rd_live_held.h)
+#   rd_bench_pipes.c, rd_bench_undo.c  the lamp frames' undoings (the
+#                   pipelines made again, the old arena's places, the held
+#                   bytes once more: rd_bench_pipes.h), in ico_render beside
+#                   rd_bench.c, which alone references them
 #   rd_live_flick.c the flicker watch's reduce of every presented picture and
 #                   its rule (../platform/flick_watch.c): in ico_render, set
 #                   through rd_live_pic.c's hooks by the rc program's window
 #                   and rd_replay_tool alone, so a release program links
 #                   neither (rd_live_flick.h)
-target_sources(ico_render PRIVATE rd_bench.c rd_live_held.c rd_live_flick.c
-                                  ../platform/flick_watch.c)
+target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
+                                  rd_live_flick.c ../platform/flick_watch.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -99,6 +103,29 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                     FIXTURES_REQUIRED rd_dump TIMEOUT 7200)
     if(_env)
         set_tests_properties(rd_bench_pic_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_bench_lamp_undo_ab (test/rd_bench_lamp_undo_ab.cmake): rd_replay_tool
+# --bench 1 --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/bench_lamp_undo.txt (the PowerVR phone's lamps frame,
+# the lamps' 4-sample pass on, the tests' held bytes): the lamp frames'
+# undoings (rd_bench_pipes.h) offered, each the baseline's picture, each
+# line saying it did what it says, the picture after the bench the one
+# before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bench_lamp_undo_ab")
+    add_test(NAME rd_bench_lamp_undo_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_lamp_undo.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_lamp_undo_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_lamp_undo_ab.cmake")
+    set_tests_properties(rd_bench_lamp_undo_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                          TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_bench_lamp_undo_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

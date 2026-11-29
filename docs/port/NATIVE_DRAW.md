@@ -437,9 +437,9 @@ checked and any seen with none, and why:
   sequence drawn wrong, so the flicker watch's event, its kept picture and its verdict run on
   the host (`rd_flick_ab`).
 - **The flicker watch's pictures.** A fault that lasts a few pictures is rarely among the
-  pictures the spacing keeps, so every presented picture of play is reduced to tile means on
-  the GPU and a tile that jumps and comes back within 8 pictures while the rest of the picture
-  stays put is an event, logged at once; its jump arms the live check's picture, kept at the
+  pictures the spacing keeps, so every presented picture of play is read into tile means on
+  the GPU (16 taps a tile) and a still tile that jumps and comes back to where it was within 8
+  pictures while its surroundings stay put is an event, logged at once; its jump arms the live check's picture, kept at the
   highest rank ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)). At the
   check its verdict line joins the two answers: `bench: live N | flicker event: event E: ...;
   its picture against its quiet redraw: the same bytes (the frame draws it so); the native draw

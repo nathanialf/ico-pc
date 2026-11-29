@@ -149,6 +149,17 @@ bool rhi_device_compute_caps(RhiComputeCaps *out);
  * device). */
 int rhi_bench_scopes(int wide);
 
+/* The rc bench's pipeline made again (port/render/rd_bench_pipes.c): d
+ * created as rhi_create_pipeline creates it, with driverCache 1 through the
+ * driver's pipeline cache the device loaded at its start (Vulkan's
+ * VkPipelineCache), 0 without it (a compile that neither reads nor adds to
+ * it: what a start with no cache file compiles).  *viaCache (may be NULL):
+ * 1 made through the cache, 0 made without one (asked, or the device has
+ * none), -1 a backend without such a cache (every backend but Vulkan: d
+ * made as rhi_create_pipeline makes it).  The create hook
+ * (rhi_set_create_hook) is not called.  {0} where it failed. */
+RhiPipeline rhi_bench_pipeline(const RhiPipelineDesc *d, int driverCache, int *viaCache);
+
 #if ICO_DIAG179
 /* Issue 179's test build's breadcrumbs (port/rhi/vk/vk_crumb.c; Vulkan
  * alone): armed, every render pass writes the renderer's pass ring marker

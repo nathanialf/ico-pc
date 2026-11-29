@@ -419,7 +419,8 @@ def check_live_stages():
 
 def check_flick():
     """section 10's flicker watch: its start, an event with its picture kept in the jump, two
-    10 s blocks summed, the event's verdict at the check and the end line's events"""
+    10 s blocks summed (with what the rule left out and the pass's counters and GPU time), a
+    stage visit's events, the event's verdict at the check and the end line's events"""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import report_read  # noqa: E402
     text = (
@@ -434,11 +435,23 @@ def check_flick():
         "window: flicker watch in 10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read "
         "back a picture, 0.020 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
         "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
-        "that did not return, 0 whole-picture changes, 0 things that moved across the tiles\n"
+        "that did not return, 0 whole-picture changes, 0 things that moved across the tiles; "
+        "left out: 4 pictures with a jump on a moving tile, 1 returns not exact; 0 events "
+        "shorter than 3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes "
+        "stored, 0 loaded, 35840 texels read; on the GPU 0.031 ms measured (the device's "
+        "per-pass timing over 40 timed pictures; the piece before it, reduction 2366x1080, "
+        "1.210 ms)\n"
         "window: flicker watch in 10.0 s: 790 pictures watched (35x16 tiles, 2240 bytes read "
         "back a picture, 0.031 ms of the render thread a picture), 0 not watched; 0 jumps (0 "
         "armed, 0 past the bounds), 0 events, 0 pictures kept in the jump, 0 let go, 0 jumps "
-        "that did not return, 1 whole-picture changes, 2 things that moved across the tiles\n"
+        "that did not return, 1 whole-picture changes, 2 things that moved across the tiles; "
+        "left out: 2 pictures with a jump on a moving tile, 0 returns not exact; 1 events "
+        "shorter than 3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes "
+        "stored, 0 loaded, 35840 texels read; on the GPU 0.051 ms measured (the device's "
+        "per-pass timing over 10 timed pictures; the piece before it, crack fill 2366x1080, "
+        "1.000 ms)\n"
+        "window: flicker watch: stage 43's visit: 3 events: jumps of 8 to 17 levels, 20 tiles at "
+        "most, back after 1 to 3 pictures, their own motion at most 0 levels a picture\n"
         "window: bench: starts at the pause: 0 frames, present mode mailbox; the screen held at "
         "most 150 s (a tap skips the rest)\n"
         "window: bench: live 1 | flicker event: event 1: frame 4567 (replay 8910, stage 43, a "
@@ -462,7 +475,9 @@ def check_flick():
         "after 3 pictures; its jump inside one tick pair (no change of the game's begins there), "
         "its return at a tick's first picture; its picture: kept (replay 8912, in the jump: the "
         "picture shows it)",
-        "  run 1 at the pause (line 5): 0 frames",
+        "  flicker watch: stage 43's visit (line 5): 3 events: jumps of 8 to 17 levels, 20 tiles "
+        "at most, back after 1 to 3 pictures, their own motion at most 0 levels a picture",
+        "  run 1 at the pause (line 6): 0 frames",
         "      live 1: flicker event 1: its picture against its quiet redraw: differs: box "
         "10,20-30,40, 99 pixels (play's timing drew it); the native draw against the reference: "
         "OUTSIDE the gate in the live picture alone (its quiet redraw holds it: the difference "
@@ -473,7 +488,11 @@ def check_flick():
         "  flicker watch: 2 blocks, 1602 pictures watched (35x16 tiles, 2240 bytes read back a "
         "picture, at most 0.031 ms of the render thread a picture), 3 not watched; 2 jumps (1 "
         "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
-        "that did not return, 1 whole-picture changes, 2 things that moved"]
+        "that did not return, 1 whole-picture changes, 2 things that moved; left out: 6 pictures "
+        "with a jump on a moving tile, 1 returns not exact; 1 events shorter than the watch's "
+        "reach; its pass at most 2240 bytes stored and 35840 texels read a picture; on the GPU "
+        "0.035 ms measured a picture over 50 timed pictures (at most 0.051 in a block; the piece "
+        "before it 1.168 ms, crack fill 2366x1080)"]
     if out[1:] != want:
         for a, b in zip(out[1:], want):
             if a != b:
@@ -563,13 +582,60 @@ def check_bench_not_window():
     return bad
 
 
+def check_bench_undo():
+    """section 10 over the lamp frames' undoings: each one's line of what it did (the pipelines
+    made again, the old arena's places, the held bytes) under its frame"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import report_read  # noqa: E402
+    fresh = "the frame's pipelines made again without the driver's cache"
+    arena = "the frame's meshes where the old arena placed them (written in place)"
+    held = "the live check's held bytes held once more"
+    text = (
+        "window: bench: frame 1 of 1: a lamps picture without a shadow volume (frame 608, 1710 "
+        "commands, 5595 KB): 13 variants, 2 rounds of 3 warm-up and 10 timed replays each, a "
+        "baseline after every 4; present mode mailbox; GPU stamps yes\n"
+        "window: bench: frame 1 | %s | made again: 23 pipelines (without the driver's cache "
+        "asked: 0 made through it, 23 without it; 0 failed, 0 keys past the bound) in 812.4 ms "
+        "on the drawing thread (the longest 120.3 ms); binds 410: 398 to a pipeline made again, "
+        "12 as they were (12 not the cache's pipeline for their key)\n"
+        "window: bench: frame 1 | %s | placed by the old arena's rule: 120 meshes (every retired "
+        "span free at once first: 4 spans, 8 KB), 3 in another place than the fix had them (1 in "
+        "another chunk); put back where they were after it 120, not 0; written again in its "
+        "blocks 0 meshes, 0 in place\n"
+        "window: bench: frame 1 | %s | held once more: 80384 KB written of 80384 KB asked (the "
+        "bytes the live check holds)\n" % (fresh, arena, held))
+    out = report_read.section_bench([report_read.Log("undo.log", text)])
+    want = [
+        "undo.log:",
+        "    frame 1 of 1: a lamps picture without a shadow volume (frame 608)",
+        "      %s: made again: 23 pipelines (without the driver's cache asked: 0 made through it, "
+        "23 without it; 0 failed, 0 keys past the bound) in 812.4 ms on the drawing thread (the "
+        "longest 120.3 ms); binds 410: 398 to a pipeline made again, 12 as they were (12 not the "
+        "cache's pipeline for their key)" % fresh,
+        "      %s: placed by the old arena's rule: 120 meshes (every retired span free at once "
+        "first: 4 spans, 8 KB), 3 in another place than the fix had them (1 in another chunk); "
+        "put back where they were after it 120, not 0; written again in its blocks 0 meshes, 0 in "
+        "place" % arena,
+        "      %s: held once more: 80384 KB written of 80384 KB asked (the bytes the live check "
+        "holds)" % held]
+    if out[1:] != want:
+        for a, b in zip(out[1:], want):
+            if a != b:
+                print("report_read_test: section_bench (undo) got  %r\n"
+                      "                 want %r" % (a, b))
+        print("report_read_test: section_bench (undo) %d lines, want %d" % (len(out) - 1,
+                                                                             len(want)))
+        return 1
+    return 0
+
+
 def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
     bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
            check_live() + check_live_stages() + check_flick() + check_diag() +
-           check_bench_not_window())
+           check_bench_not_window() + check_bench_undo())
     try:
         for name, args, facts in CASES:
             rc, out, err = run_case(name, args, work)

@@ -122,7 +122,7 @@ static const char *const s_fsNames[RD_FS_COUNT] = {
     "crack_fill_ps", "crack_count_ps", "shadow_count_ps", "crack_fill1_ps", "fx_aura_rows_ps",
     "fx_aura_sum_ps", "shadow_count_load_ps", "fsr1_easu_ps", "fsr1_rcas_ps", "vu_pre_cs",
     "blit_scene_ps", "shadow_tile_mask_ps", "shadow_tile_mark_ps", "fx_blur4_ps", "depth_down_ps",
-    "depth_down_ms_ps", "fx_glowblur_ps"};
+    "depth_down_ms_ps", "fx_glowblur_ps", "flick_tiles_ps"};
 
 const char *rd__fs_name(uint8_t fs)
 {
@@ -362,6 +362,11 @@ bool rd__gpu_init(void *sdlWindow)
         if (i >= RD_FS_OPTIONAL_FIRST && !optionalBuilt(s_fsNames[i])) {
             continue;
         }
+#if !(defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
+        if (i == RD_FS_FLICK_TILES) {
+            continue; /* the rc program's flicker watch's; elsewhere made on its first use */
+        }
+#endif
         /* Vulkan's alone: the shadow tiles (DATE's stencil bit), two blur pairs a pass */
         if ((i == RD_FS_SHADOW_TILE_MASK || i == RD_FS_SHADOW_TILE_MARK || i == RD_FS_FX_BLUR4) &&
             rhi_backend() != RHI_BACKEND_VULKAN) {

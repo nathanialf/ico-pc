@@ -1598,6 +1598,9 @@ R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) 
                          r"(\d+) as it ran\): (.*)$")
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
 R_BENCH_STEP = re.compile(r"(?:frame (\d+) \| (.+?)|live (\d+)) \| (where|inputs of that draw)\b(.*)$")
+# the lamp frames' undoings (port/render/rd_bench_pipes.h; bench_plan.c ico_bench_undo_line)
+R_BENCH_UNDO = re.compile(r"frame (\d+) \| (.+?) \| (made again|placed by the old arena's rule|"
+                          r"held once more): (.*)$")
 R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
                          r"(-?\d+)(?:, a cutscene)?, replay (\d+)(?:, between ticks at alpha "
                          r"[0-9.]+ \(its blended frame copied on the render thread in [0-9.]+ "
@@ -1625,6 +1628,15 @@ R_FLICK_TEN = re.compile(r"flicker watch in ([0-9.]+) s: (\d+) pictures watched 
                          r"(\d+) past the bounds\), (\d+) events, (\d+) pictures kept in the "
                          r"jump, (\d+) let go, (\d+) jumps that did not return, (\d+) "
                          r"whole-picture changes, (\d+) things that moved across the tiles")
+# the 10 s line's tail (from v0.11.17's second watch on): what the rule left out, the pass's
+# counters a picture and its GPU time by the device's per-pass timing
+R_FLICK_LEFT = re.compile(r"; left out: (\d+) pictures with a jump on a moving tile, (\d+) returns "
+                          r"not exact; (\d+) events shorter than \d+ pictures; its pass a picture: "
+                          r"([0-9.]+) render passes, ([0-9.]+) draws, (\d+) bytes stored, (\d+) "
+                          r"loaded, (\d+) texels read; on the GPU (?:([0-9.]+) ms measured \(the "
+                          r"device's per-pass timing over (\d+) timed pictures; the piece before "
+                          r"it, (.*?), ([0-9.]+) ms\)|not measured)")
+R_FLICK_STAGE = re.compile(r"flicker watch: stage (-?\d+)'s visit: (\d+) events?: (.*)$")
 R_FLICK_VERDICT = re.compile(r"live (\d+) \| flicker event: event (\d+): .*?; its picture "
                              r"against its quiet redraw: (.*?); the native draw against the "
                              r"reference path: (.*)$")
@@ -1637,12 +1649,35 @@ def flick_summary(tens):
     k = [sum(int(m.group(i)) for m in tens) for i in range(7, 17)]
     pics = sum(int(m.group(2)) for m in tens)
     worst = max(float(m.group(6)) for m in tens)
-    return ("  flicker watch: %d blocks, %d pictures watched (%sx%s tiles, %s bytes read back a "
+    line = ("  flicker watch: %d blocks, %d pictures watched (%sx%s tiles, %s bytes read back a "
             "picture, at most %.3f ms of the render thread a picture), %d not watched; %d jumps "
             "(%d armed, %d past the bounds), %d events, %d pictures kept in the jump, %d let go, "
             "%d jumps that did not return, %d whole-picture changes, %d things that moved" % (
                 len(tens), pics, tens[-1].group(3), tens[-1].group(4), tens[-1].group(5), worst,
                 k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8], k[9]))
+    lefts = [R_FLICK_LEFT.search(m.string) for m in tens]
+    lefts = [(m, x) for m, x in zip(tens, lefts) if x]
+    if not lefts:
+        return line
+    moving = sum(int(x.group(1)) for _, x in lefts)
+    inexact = sum(int(x.group(2)) for _, x in lefts)
+    short = sum(int(x.group(3)) for _, x in lefts)
+    stored = max(int(x.group(6)) for _, x in lefts)
+    texels = max(int(x.group(8)) for _, x in lefts)
+    timed = [(float(x.group(9)), int(x.group(10)), x.group(11), float(x.group(12)))
+             for _, x in lefts if x.group(9) is not None]
+    gpu = "not measured"
+    if timed:
+        n = sum(t[1] for t in timed)
+        ms = sum(t[0] * t[1] for t in timed) / n
+        worst_gpu = max(t[0] for t in timed)
+        before = sum(t[3] * t[1] for t in timed) / n
+        gpu = ("%.3f ms measured a picture over %d timed pictures (at most %.3f in a block; the "
+               "piece before it %.3f ms, %s)" % (ms, n, worst_gpu, before, timed[-1][2]))
+    return line + ("; left out: %d pictures with a jump on a moving tile, %d returns not exact; "
+                   "%d events shorter than the watch's reach; its pass at most %d bytes stored and "
+                   "%d texels read a picture; on the GPU %s" % (moving, inexact, short, stored,
+                                                               texels, gpu))
 
 
 def section_bench(logs):
@@ -1680,6 +1715,11 @@ def section_bench(logs):
             if m:
                 tens.append(m)
                 continue
+            m = R_FLICK_STAGE.match(t)
+            if m:
+                out.append("  flicker watch: stage %s's visit (line %d): %s event%s: %s" % (
+                    m.group(1), n, m.group(2), "" if m.group(2) == "1" else "s", m.group(3)))
+                continue
             m = R_FLICK_VERDICT.match(t)
             if m:
                 out.append("      live %s: flicker event %s: its picture against its quiet redraw: "
@@ -1715,6 +1755,10 @@ def section_bench(logs):
             m = R_BENCH_SAVED.match(t)
             if m:
                 out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_BENCH_UNDO.match(t)
+            if m:
+                out.append("      %s: %s: %s" % (m.group(2), m.group(3), m.group(4)))
                 continue
             m = R_BENCH_STEP.match(t)
             if m:
