@@ -424,11 +424,14 @@ CPU cuts to choose among (the design's C.3), in one line after the late passes' 
 paste's (`rd_cpu_phase_line`, `port/platform/window_host.c` `perf_log`):
 
 ```
-window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index I, blend B, morph M, unmatched U, hash H (K of the pictures hashed), the rest F; upload cull X, ring G, acquire and begin A, join J, meshes E, scans: layer L, fades D, the store plan's walk S, present plan P, clears K; walk pre-pass V, late uploads T, lists W; per picture P pipeline look-ups (H hits), B uniform blocks looked up (Z hits); 22.0 clock reads a picture
+window: CPU phases ms a picture over N pictures (R a tick): interp copy C, index I (Q pairings made for Y blended pictures), blend B, morph M, unmatched U, hash H (K of the pictures hashed), the rest F; upload cull X, ring G, acquire and begin A, join J, meshes E, scans: layer L, fades D, the store plan's walk S, present plan P, clears K; walk pre-pass V, late uploads T, lists W; per picture P pipeline look-ups (H hits), B uniform blocks looked up (Z hits); 22.0 clock reads a picture
 ```
 
 - interp (`rd_interp.c` `rd__interp_frame`): copy is `copyFrame`, the snap test and the keyed draws'
-  count; index `buildIndex` and `indexCur` (the pairing's tables); blend the cameras' set-up and
+  count; index `rd__pair_begin` (`rd_interp_pair.c`: the pairing's tables, `buildIndex` and
+  `indexCur`, made at a tick pair's first blended picture, the kept answers taken up at its later
+  ones; Q the pairings made, Y the pictures that blended, so Y less Q replayed a kept pairing:
+  [What a tick pair keeps](RENDER.md#what-a-tick-pair-keeps)); blend the cameras' set-up and
   every draw's `matchOf` and blend (the pairing's per-draw half is inside blend: splitting it would
   take a clock read a draw); morph the other mesh draws' streams; unmatched `unmatchedPass`; hash
   `outHash` on a still picture (K: how many took it); the rest `feedback`, the held glow and the

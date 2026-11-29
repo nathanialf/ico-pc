@@ -871,13 +871,16 @@ log shows:
 ### The CPU phases
 
 Every 10 s block has, after the late passes' and the aura paste's lines, `window: CPU phases ms a
-picture over N pictures (R a tick): interp copy ..., index ..., blend ..., ...; upload cull ...,
+picture over N pictures (R a tick): interp copy ..., index ... (Q pairings made for Y blended
+pictures), blend ..., ...; upload cull ...,
 ...; walk pre-pass ..., late uploads ..., lists ...; per picture P pipeline look-ups (H hits), B
 uniform blocks looked up (Z hits); 22.0 clock reads a picture`
 ([RENDER_PERF.md](RENDER_PERF.md#the-cpu-phases)). It says where the CPU line's interp, upload and
 walk go on the device: on the owner's phone the cage's 4.4 ms of interp and 5.3 ms of walk were
 not split before. The look-ups say how many DrawCB blocks and pipeline keys a picture hashes (the
-hash is 8 bytes a step since this release).
+hash is 8 bytes a step since this release). Q against Y says the pairing ran once a tick pair: Q is
+about the ticks blended in the block, Y every picture that blended, and Y less Q the pictures that
+took a kept pairing ([RENDER.md](RENDER.md#what-a-tick-pair-keeps)).
 
 ### A shadow window with no volume
 
