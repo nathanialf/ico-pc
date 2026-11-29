@@ -6,9 +6,17 @@
  * form, rd_fastps_selftest.c): SCENE cleared, Z GEQUAL with Z write, Gouraud;
  * prelit meshes of two triangles each in a cell of their own at model depth
  * 2 (GS X = 2048 + 8 x), a 4x4 RGBA32 texture (alpha 0x80, a linear filter,
- * MODULATE with TCC), the corners' alpha 0x80 (the game's prelit colours):
+ * MODULATE with TCC), the corners' alpha 0x80 (the game's prelit colours)
+ * but the lerp case's:
  *   opaque   code 34, textured, ABE off
- *   lerp     code 34, textured, (Cs - Cd) As + Cd
+ *   lerp     code 34, textured, (Cs - Cd) As + Cd, its corners' alpha 40 to
+ *            120 (NS_LERP_ALPHA), so As spans 39..121 in the alpha plan
+ *            (rd_alpha_plan.c, widened by one each way): at most 128, and
+ *            not the one value 0x80 the plan draws with blending off, so
+ *            without dual-source blending it is a colour and an alpha pass,
+ *            a pair of the one-pass blend's plain class (the native draws'
+ *            one-pass arm below takes it; As 64 and up store apart under
+ *            its control's 127/255)
  *   add      code 34, textured, Cs As + Cd
  *   gouraud  code 34, untextured
  *   region   code 32, textured, every vertex inside the region window (the
@@ -102,6 +110,8 @@
    by more than this is one where the two replays drew different triangles
    on top */
 #define RD_NATIVE_SELF_ORDER 100
+/* the lerp case's corner v's alpha: 40 to 120 (the header) */
+#define NS_LERP_ALPHA(v) (40.0f + 16.0f * (float)(v))
 
 enum {
     NS_OPAQUE,
@@ -208,7 +218,8 @@ static RdMesh makeMesh(int c)
             qw(q[at++], later ? 250.0f : 10.0f, later ? 10.0f : 250.0f, 60.0f, 128.0f);
         } else {
             qw(q[at++], c == NS_PROBE ? 30.0f : (float)(50 + 17 * c + 9 * v), (float)(210 - 15 * v),
-               c == NS_PROBE ? 240.0f : (float)(100 + 11 * c), 128.0f);
+               c == NS_PROBE ? 240.0f : (float)(100 + 11 * c),
+               c == NS_LERP ? NS_LERP_ALPHA(v) : 128.0f);
         }
     }
     const RdVuBatchDesc batch = {0, 0, 0};

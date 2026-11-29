@@ -33,7 +33,8 @@
 # arm (rd_onepass.h, "the native draw's pairs"): "one-pass blend: native
 # draws: on (start-up check: N pairs of native draws in one pass, the same
 # bytes as their two passes, its control ... differed)" with N at least 1
-# (its lerp case); with ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255
+# (its lerp case: corner alpha 40 to 120, so a colour and an alpha pass
+# without dual-source blending); with ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255
 # in the native draws' one-pass keys) the arm differs: "one-pass blend:
 # native draws: off for the run (start-up check: N pairs of native draws in
 # one pass, P pixels differ", the native draw itself still on.

@@ -2206,7 +2206,10 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   window). Its pipelines are other modules than arm A drew, so the native draw's own start-up check
   (`rd_native_selftest.c`, after this check) replays its frame natively a second time with the
   pairs in one pass (their pipelines made in the draw), which must give the native replay's bytes
-  with at least one pair taken (its lerp case), and a third time with the constant's alpha
+  with at least one pair taken (its lerp case, whose corners' alpha runs from 40 to 120: a corner
+  alpha of 0x80 throughout is the alpha plan's one value that draws with blending off, one pass
+  with no pair, and the case's other blended form, Cs As + Cd, is one pass without dual-source
+  blending already), and a third time with the constant's alpha
   127/255, which must differ. Only then are native draws' pairs taken in play (refused before as
   "a native draw not checked"); in play their pipelines go through the same background queue.
   Ways back: every one of the one-pass blend's above, and that arm's verdict, off for the run
