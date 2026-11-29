@@ -160,6 +160,9 @@ static void flickRecord(RhiCommandList cl)
         !texReady(&s_g.l2, (uint32_t)gx, (uint32_t)gy, RHI_TEX_COPY_SRC, "rd flicker watch")) {
         return;
     }
+    /* its own piece of the per-pass timing (a render pass of DISPLAY), so
+       its GPU time is measured, not added to the scene's last piece */
+    rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_TARGET_DISPLAY + 1u, s_g.l1.w, s_g.l1.h, -1);
     const RhiState was = t->colorState;
     rd__transition(cl, t->color, &t->colorState, RHI_STATE_SHADER_READ);
     reduce(cl, pipe, &key, t->color, t->tw, t->th, guard, &s_g.l1);

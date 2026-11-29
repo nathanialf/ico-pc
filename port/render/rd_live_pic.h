@@ -3,7 +3,9 @@
  * play drew it, read back without a wait of its own.
  *
  * Armed (rd_live_pic_arm, the rc build's window: window_live.c, or
- * rd_replay_tool --live-check), the next presented picture (a tick's own,
+ * rd_replay_tool --live-check; or on the render thread by the flicker
+ * watch's jump, rd_live_flick.h, which those two alone turn on), the next
+ * presented picture (a tick's own,
  * or one between ticks with its blended frame's dump copied at its record:
  * RdLivePic.frameBytes; not a keep frame, not a bench replay, its DISPLAY
  * drawn: not presented from SCENE; no pipeline made in its replay and no VU

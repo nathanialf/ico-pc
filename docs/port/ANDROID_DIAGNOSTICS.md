@@ -1657,8 +1657,10 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   passes that read DISPLAY once (10.2 MB) and write 143 KB and 2.2 KB, and a 2.2 KB copy (not
   measured; the reduction of SCENE into DISPLAY, which reads and writes as much and more,
   reads 0.29 to 1.32 ms a picture in stage 43 on the PowerVR phone's `window: per second`
-  lines, so this is estimated at about half the cheapest of those, 0.15 ms); on the render thread
-  the rule (measured and logged a picture) and the 2.2 KB read. Vulkan only.
+  lines, so this is estimated at about half the cheapest of those, 0.15 ms; it is a piece of its
+  own in the per-pass timing, a render pass of DISPLAY after the scene's last, so an rc log
+  measures it); on the render thread the rule (measured and logged a picture) and the 2.2 KB
+  read. Vulkan only.
 - **The rule** (`flick_watch.h`), per tile and colour channel over the last 16 pictures, from
   first principles: a few triangles that vanish and come back are a tile mean that steps one
   way and, a few pictures later, steps back by as much, while the rest of the picture does not
