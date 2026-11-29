@@ -8,8 +8,8 @@
 fx-mali-frame reduce_spec_seen=1 reduce_spec_taken=1
 fx-mali-slow541 reduce_spec_seen=1 reduce_spec_taken=1
 # the opening's sun (the glow's chain before it), a dark plan
-fx-opening-sun
-fx-opening-dark
+fx-opening-sun reduce_spec_seen=1 reduce_spec_taken=1
+fx-opening-dark reduce_spec_seen=1 reduce_spec_taken=1
 # a character's shadow at 21:9, the main gate
-fx-shadow-wide
-fx-gate-102
+fx-shadow-wide reduce_spec_seen=1 reduce_spec_taken=1
+fx-gate-102 reduce_spec_seen=1 reduce_spec_taken=1
