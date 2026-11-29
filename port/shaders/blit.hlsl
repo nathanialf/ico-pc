@@ -12,6 +12,8 @@
 //                was not drawn, and DISPLAY drawn from SCENE on demand
 //                (port/render/rd_present_scene.c)
 //   aa_reduce_ps the supersampled DISPLAY box-averaged to the present box
+//   flick_tiles_ps a release candidate's flicker watch: DISPLAY through a
+//                fixed grid of bilinear taps, one texel a tile
 //   msaa_resolve_ps, depth_resolve_ps, depth_upsample_ps the MSAA epoch
 //   crack_fill_ps, crack_count_ps the crack filler above 1x (rd_crack_fill.c)
 //   crack_fill1_ps crack_fill_ps for a reach of at most 1 (CRACK_REACH_1)
@@ -245,6 +247,40 @@ float4 aa_reduce_ps(BlitVSOut i) : SV_Target0
     }
     uint area = max((hi.x - lo.x) * (hi.y - lo.y), 1u);
     return float4((sum + area / 2u) / area) * (1.0 / 255.0);
+}
+
+// flick_tiles_ps (port/render/rd_live_flick.c: a release candidate's flicker
+// watch, port/platform/flick_watch.h): DISPLAY (t1, a linear sampler) read
+// straight into one texel a tile, drawn with blit_vs into the tile target,
+// the viewport the target. The output pixel (tx, ty) is the mean of n x n
+// bilinear taps, n = DrawCB.g_aux1.x (at most FLICK_TAPS_MAX on each axis),
+// tap (i, j) at the corner shared by the 2 x 2 texels from
+//   x = 2 floor((g_param.z + (tx n + i + 0.5) g_param.x) / 2),
+//   y = 2 floor((ty n + j + 0.5) g_param.y / 2),
+// clamped to [g_param.z, g_scale.x] and [0, g_scale.y] (the picture's last
+// pair), so each tap is those four texels' mean; g_param.xy the taps'
+// spacing in texels, g_param.z the left-out columns (Full pixel's guard);
+// written rounded to 8 bits. ico_flick_tap (flick_watch.c) places the same
+// taps on the CPU (the same float arithmetic).
+#define FLICK_TAPS_MAX 8u
+
+float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    const float2 size = float2(max(w, 1u), max(h, 1u));
+    const uint n = min(g_aux1.x, FLICK_TAPS_MAX);
+    const float2 tile = floor(i.pos.xy) * float(n);
+    const float2 lo = float2(g_param.z, 0.0);
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint y = 0u; y < n; y++) {
+        for (uint x = 0u; x < n; x++) {
+            const float2 p = lo + ((tile + float2(float(x), float(y))) + 0.5) * g_param.xy;
+            const float2 t = clamp(floor(p * 0.5) * 2.0, lo, g_scale.xy);
+            sum += g_texture.SampleLevel(g_sampler, (t + 1.0) / size, 0.0);
+        }
+    }
+    return floor(sum * (255.0 / float(max(n * n, 1u))) + 0.5) * (1.0 / 255.0);
 }
 
 // MSAA (rd_replay.c, the MSAA epoch; docs/port/MSAA.md). The epoch's close

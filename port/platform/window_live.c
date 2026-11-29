@@ -54,6 +54,66 @@ static Uint64 s_flickSince;
 static IcoFlickCounts s_flickLast;
 static uint64_t s_flickRunEvents;
 static unsigned s_flickSaid;
+/* the event lines said a run in full (then every 100th); the rest are in
+   their stage visit's summary line */
+#define FLICK_SAY 32
+
+/* a stage visit's events, summed for its line (flickStageSay) */
+typedef struct FlickStage {
+    int stage, n, kept, letGo, shortEv, notArmed, lapsed;
+    int jMin, jMax, lMin, lMax, tMax, mMax;
+    int at[3]; /* ICO_FLICK_AT_* of their jumps */
+} FlickStage;
+
+static FlickStage s_fst = {.stage = -1};
+
+/* the stage visit's events in one line, then a new visit */
+static void flickStageSay(int next)
+{
+    const FlickStage *t = &s_fst;
+    if (t->n > 0) {
+        fprintf(stderr,
+                "window: flicker watch: stage %d's visit: %d event%s: jumps of %d to %d levels, "
+                "%d tile%s at most, back after %d to %d pictures, their own motion at most %d "
+                "levels a picture; their jumps at a tick's first picture %d, half way between "
+                "ticks %d, inside one tick pair %d; their pictures: %d kept in the jump, %d let "
+                "go (%d of the events shorter than %d pictures), %d not armed, %d armed and not "
+                "taken\n",
+                t->stage, t->n, t->n == 1 ? "" : "s", t->jMin, t->jMax, t->tMax,
+                t->tMax == 1 ? "" : "s", t->lMin, t->lMax, t->mMax, t->at[ICO_FLICK_AT_TICK],
+                t->at[ICO_FLICK_AT_HALF], t->at[ICO_FLICK_AT_PAIR], t->kept, t->letGo, t->shortEv,
+                ICO_FLICK_REACH, t->notArmed, t->lapsed);
+    }
+    memset(&s_fst, 0, sizeof(s_fst));
+    s_fst.stage = next;
+}
+
+static void flickStageAdd(const RdFlickRec *r)
+{
+    if (r->ev.stage != s_fst.stage) {
+        flickStageSay(r->ev.stage);
+    }
+    FlickStage *t = &s_fst;
+    const IcoFlickEvent *e = &r->ev;
+    t->jMin = t->n == 0 || e->jump < t->jMin ? e->jump : t->jMin;
+    t->jMax = e->jump > t->jMax ? e->jump : t->jMax;
+    t->lMin = t->n == 0 || e->pictures < t->lMin ? e->pictures : t->lMin;
+    t->lMax = e->pictures > t->lMax ? e->pictures : t->lMax;
+    t->tMax = e->tiles > t->tMax ? e->tiles : t->tMax;
+    t->mMax = e->motion > t->mMax ? e->motion : t->mMax;
+    t->at[e->at >= 0 && e->at < 3 ? e->at : 0]++;
+    t->n++;
+    t->shortEv += e->pictures < ICO_FLICK_REACH;
+    if (r->claimed && rd_live_flick_in_jump(r)) {
+        t->kept++;
+    } else if (r->claimed) {
+        t->letGo++;
+    } else if (r->armed) {
+        t->lapsed++;
+    } else {
+        t->notArmed++;
+    }
+}
 
 void window_live_start(void)
 {
@@ -298,7 +358,8 @@ static void flickResolved(const RdFlickRec *r)
             snprintf(words + len, sizeof(words) - (size_t)len,
                      ", not held by the live check (its keep line says why)");
         }
-        if (s_flickSaid++ < 8u || s_flickSaid % 100u == 0) {
+        flickStageAdd(r);
+        if (s_flickSaid++ < FLICK_SAY || s_flickSaid % 100u == 0) {
             fprintf(stderr, "window: flicker watch: %s (%u events said so far)\n", words,
                     s_flickSaid);
         }
@@ -332,23 +393,30 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
             ico_flick_grid(2364u, 1080u, &gx, &gy);
             fprintf(stderr,
                     "window: flicker watch: on (a release candidate): every presented picture in "
-                    "play box-averaged on the GPU to tile means (%d rows of square tiles, %dx%d "
-                    "at 2364x1080; at most %zu bytes read back a picture, at its frame slot's "
-                    "recycle, no wait); a tile's jump of %d levels or more over twice its own "
-                    "motion that comes back within %d pictures while the rest of the picture "
-                    "stays within %d levels is an event; a jump arms the live check's picture "
-                    "(rank 8, at most %d held, %d a stage visit, %.0f s apart), let go when it "
-                    "does not return or is taken after it; each event a line, the counts every "
-                    "10 s\n",
-                    ICO_FLICK_GY, gx, gy, (size_t)ICO_FLICK_BYTES_MAX, ICO_FLICK_T, ICO_FLICK_K,
-                    ICO_FLICK_Q, ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
-                    ICO_FLICK_ARM_EVERY_MS / 1000.0);
+                    "play read on the GPU into tile means in one pass (%d rows of square tiles, "
+                    "%dx%d at 2364x1080, %d taps a tile: %zu texels read, %zu bytes stored and "
+                    "read back a picture, at its frame slot's recycle, no wait); a tile's jump of "
+                    "%d levels or more (twice its motion more, none where it or a neighbour "
+                    "moves more than %d level a picture) that comes back to within %d levels of "
+                    "where it was within %d pictures, steady between, while the rest of the "
+                    "picture stays within %d levels, is an event; a jump arms the live check's "
+                    "picture (rank 8, at most %d held, %d a stage visit, %.0f s apart; drawn %d "
+                    "pictures after the jump's first), let go when it does not return or is "
+                    "taken after it; the first %d events a line each, every stage visit's "
+                    "events a line, the counts and the watch's own GPU time every 10 s\n",
+                    ICO_FLICK_GY, gx, gy, ICO_FLICK_TAPS * ICO_FLICK_TAPS, ico_flick_texels(gx, gy),
+                    ico_flick_bytes(gx, gy), ICO_FLICK_T, ICO_FLICK_STILL, ICO_FLICK_EXACT,
+                    ICO_FLICK_K, ICO_FLICK_Q, ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
+                    ICO_FLICK_ARM_EVERY_MS / 1000.0, ICO_FLICK_REACH - 1, FLICK_SAY);
         }
     }
     if (!s_flickOn) {
         return;
     }
     rd_live_flick_play(stage, scene, !inMenu);
+    if (stage != s_fst.stage && s_fst.n > 0) {
+        flickStageSay(stage); /* a stage visit ended: its events' line */
+    }
     int held = 0;
     for (int i = 0; i < s_n; i++) {
         held += s_slot[i].flick != 0u;
@@ -374,8 +442,20 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
         d.kept -= s_flickLast.kept;
         d.letGo -= s_flickLast.letGo;
         d.cpuMs -= s_flickLast.cpuMs;
+        d.moving -= s_flickLast.moving;
+        d.inexact -= s_flickLast.inexact;
+        d.shortEv -= s_flickLast.shortEv;
+        d.gpuMs -= s_flickLast.gpuMs;
+        d.beforeMs -= s_flickLast.beforeMs;
+        d.gpuN -= s_flickLast.gpuN;
+        d.passStore -= s_flickLast.passStore;
+        d.passLoad -= s_flickLast.passLoad;
+        d.passClear -= s_flickLast.passClear;
+        d.passes -= s_flickLast.passes;
+        d.draws -= s_flickLast.draws;
+        d.texels -= s_flickLast.texels;
         if (d.pictures > 0 || d.jumps > 0) {
-            static char line[768];
+            static char line[1280];
             (void)ico_flick_ten_text(line, sizeof(line), &d, (double)(now - s_flickSince) / 1e9);
             fprintf(stderr, "window: %s\n", line);
         }
@@ -449,6 +529,9 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
 
     rd_live_pic_cancel();
     s_armed = 0;
+    if (s_flickOn && s_fst.n > 0) {
+        flickStageSay(s_fst.stage); /* the visit's events so far, before the check */
+    }
     if (s_n == 0) {
         return;
     }

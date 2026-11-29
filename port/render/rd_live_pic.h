@@ -42,6 +42,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd.h"
 #include "rd_arena_guard.h"
 #include "rd_live_held.h"
 #include "rd_overlap.h"
@@ -111,16 +112,21 @@ void rd__live_pic_collect(uint32_t slot);
 
 /* the flicker watch's hooks (rd_live_flick.h): set by rd_live_flick_on
    alone (the rc program's window, rd_replay_tool), NULL otherwise, so a
-   release's pictures meet two tests of an unset pointer and nothing else.
+   release's pictures meet three tests of an unset pointer and nothing else.
    record: at the end of a presented picture's scene list (rd_submit.c,
    before the present's own list); collect: at a frame slot's recycle, before
    the live picture's own read */
 typedef struct RdLivePicWatch {
     void (*record)(RhiCommandList cl);
     void (*collect)(uint32_t slot);
+    /* pieces: a timed replay's pieces with their GPU times (rd_perf.c
+       passFinish, at the slot's recycle on the render thread), so the watch
+       reads its own pass's time as the perf lines measure it */
+    void (*pieces)(const RdPerfPass *p, uint32_t n);
 } RdLivePicWatch;
 
 void rd__live_pic_watch(const RdLivePicWatch *w);
 void rd__live_pic_scene_end(RhiCommandList cl);
+void rd__live_pic_pieces(const RdPerfPass *p, uint32_t n);
 
 #endif /* RD_LIVE_PIC_H */

@@ -728,13 +728,18 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
 - `flick_watch_test.c`: the flicker watch's rule (`flick_watch.h`;
   [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)) over made-up sequences of
   tile means at 35 x 16: a jump and return in 20 tiles found at its return with its box, size,
-  length and the pending jump it resolves, and again over steady motion; a swinging part of the
-  picture, a moving edge, a cut, a flash cut, a fade, lightning over the picture or its sky and a
-  spark crossing the tiles not events; a bolt, a muzzle flash and a picture inside one tick pair
-  placed against the ticks; each threshold's edge (the jump 5 and 6, the motion, back by half or
-  to within 3, two steps up, 70 and 71 tiles, the median tile 2 and 3, 8 and 9 pictures); 1000
-  pictures through the ring; a picture not watched; the grid and bytes a picture for eleven
-  sizes; the event and 10 s words (`flick_watch`). Built again with
+  length and the pending jump it resolves, and again in a drift of the whole picture; a swinging
+  part of the picture, a moving edge, a cut, a flash cut, a fade, lightning over the picture or
+  its sky and a spark crossing the tiles not events; a bolt, a muzzle flash and a picture inside
+  one tick pair placed against the ticks; each threshold's edge (the jump 5 and 6, 7 and 8 over
+  a motion of 1, none over a motion of 2, a moving ring about the box leaving its inner tiles,
+  back by half, to within 3 and to within 2, two steps up, a step of 2 and of 3 inside the jump,
+  70 and 71 tiles, the median tile 2 and 3, 8 and 9 pictures); 1000 pictures through the ring; a
+  picture not watched; the grid and bytes a picture for eleven sizes; the taps inside their
+  tiles and the picture for eleven sizes with and without the guard column, the texels a
+  picture; the smallest patch (19 pixels at 96 levels moves a tile by 6 at every offset of two
+  tiles each way, 18 at full contrast not); a 60-pixel and the 19-pixel patch drawn into
+  pictures and read through the taps firing; the event and 10 s words (`flick_watch`). Built again with
   `ICO_FLICK_MUTANT_NO_RETURN` (the rule without its return), it passes only when the checks the
   return decides fail (`flick_watch_mutant`).
 - `backup_test.c`: Options > Extras' backup and restore (`backup.h`) on a user folder of its own
