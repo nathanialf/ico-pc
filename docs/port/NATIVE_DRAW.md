@@ -432,7 +432,23 @@ checked and any seen with none, and why:
   draw's gate: ...: inside the gate`.
 - **The tests' fault.** `ICO_RD_NATIVE_FAULT=N` (tests alone): a native draw of N triangles or
   more draws nothing (`rd_replay_vu.c` vuDraw), so the check's detection, bisect and file run on the
-  host (`rd_native_live_ab`).
+  host (`rd_native_live_ab`). The same fault in some frames alone (`rd__native_fault_frames`,
+  set by `rd_replay_tool`'s flicker sequence, `ICO_RD_LIVE_FLICK=fault`): three pictures of a
+  sequence drawn wrong, so the flicker watch's event, its kept picture and its verdict run on
+  the host (`rd_flick_ab`).
+- **The flicker watch's pictures.** A fault that lasts a few pictures is rarely among the
+  pictures the spacing keeps, so every presented picture of play is reduced to tile means on
+  the GPU and a tile that jumps and comes back within 8 pictures while the rest of the picture
+  stays put is an event, logged at once; its jump arms the live check's picture, kept at the
+  highest rank ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)). At the
+  check its verdict line joins the two answers: `bench: live N | flicker event: event E: ...;
+  its picture against its quiet redraw: the same bytes (the frame draws it so); the native draw
+  against the reference path: OUTSIDE the gate in its quiet redraw too: the command: list L
+  command C, ...` (the frame draws the fault: the command found), or `differs: ... (play's
+  timing drew it)` with `OUTSIDE the gate in the live picture alone (its quiet redraw holds it:
+  the difference needs play's timing)` (a fault that needs the pictures in flight, as the
+  in-place rewrite of [The arena's rewrites](#the-arenas-rewrites) would be), or `inside the
+  gate` (not the native draw's).
 
 The 10 s line names the first 8 pipelines made in play with the path on by their shaders (`8
 pipelines made in play with the path on (2 of the reference's VU entries; vu_main_vs +

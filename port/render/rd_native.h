@@ -742,6 +742,12 @@ size_t rd_native_draw_stats_text(char *out, size_t cap);
  *   rd__native_fault      the tests' fault (ICO_RD_NATIVE_FAULT=N): a
  *                         native draw of N triangles or more draws nothing
  *                         (rd_replay_vu.c vuDraw), outside the start-up check
+ *   rd__native_fault_frames  the flicker watch's test (rd_bench_live.h,
+ *                         ICO_RD_LIVE_FLICK=fault): the same fault at tris
+ *                         triangles in the replays of frames first..last
+ *                         alone (a bench replay's number less its base, so
+ *                         a quiet redraw of such a frame draws it wrong too:
+ *                         the frame carries the fault); tris 0 off
  *   rd__native_seen_*     the native draws taken since the reset: their
  *                         count and triangles, the first's mesh and vertex
  *                         shader, the last kind, code 36's forms (bits)
@@ -762,6 +768,7 @@ bool rd__native_cmd_held(uint32_t payloadOff);
 int rd__native_bench_on(int on);
 bool rd__native_bench_can_on(void);
 bool rd__native_fault(uint32_t tris);
+void rd__native_fault_frames(uint32_t tris, uint32_t first, uint32_t last);
 void rd__native_seen_reset(void);
 void rd__native_seen_get(RdNativeSeen *out);
 const char *rd__native_c36_name(int form);

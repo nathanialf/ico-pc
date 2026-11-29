@@ -16,7 +16,8 @@
  * picture check's (bench_live.h: the spacing, the in-flight words, the
  * verdict lines, the kept set over made-up runs of more pictures and stages
  * than places, with two mutations of its rule that must fail, the run's
- * order and the end line's stages).
+ * order and the end line's stages; the flicker watch's pictures in it, its
+ * verdict line, the end line's part and the let-go reason).
  */
 #include <math.h>
 #include <stdio.h>
@@ -767,10 +768,88 @@ static void testLiveSpread(void)
           "the cover text, all covered: %s", line);
 }
 
+/* the flicker watch's pictures in the kept set (rank 8), its verdict line,
+   the end line's part and the let-go reason */
+static void testLiveFlick(void)
+{
+    IcoLiveSlot s;
+    memset(&s, 0, sizeof(s));
+    s.used = 1;
+    s.flick = 5;
+    CHECK(ico_live_rank(&s) == 8, "a flicker jump's picture ranks 8 (%d)", ico_live_rank(&s));
+    s.againOver = 1;
+    s.again = 1;
+    s.scene = 1;
+    CHECK(ico_live_rank(&s) == 15, "with every other mark 15 (%d)", ico_live_rank(&s));
+    /* a full set, every stage holding two of the highest rank without the
+       watch (7): a jump's picture of a stage takes its lowest's place */
+    IcoLiveSlot slots[ICO_LIVE_HELD];
+    memset(slots, 0, sizeof(slots));
+    for (int i = 0; i < ICO_LIVE_HELD; i++) {
+        slots[i].used = 1;
+        slots[i].stage = 1 + i / 2;
+        slots[i].again = slots[i].againOver = 1;
+        slots[i].scene = 1;
+        slots[i].seq = (uint32_t)i + 1u;
+    }
+    IcoLiveSlot cand;
+    memset(&cand, 0, sizeof(cand));
+    cand.used = 1;
+    cand.stage = 3;
+    cand.again = cand.againOver = 1;
+    cand.scene = 1;
+    cand.seq = 99;
+    int how = -1;
+    int at = ico_live_place(slots, ICO_LIVE_HELD, 0, &cand, &how);
+    CHECK(at < 0 && how == ICO_LIVE_PLACE_NONE, "rank 7 against rank 7: not kept (%d, %d)", at,
+          how);
+    cand.flick = 9;
+    at = ico_live_place(slots, ICO_LIVE_HELD, 0, &cand, &how);
+    CHECK(at >= 0 && slots[at].stage == 3 && how == ICO_LIVE_PLACE_BETTER,
+          "a jump's picture takes its stage's lowest place (%d, %d)", at, how);
+    char line[1024];
+    ico_live_flick_verdict_line(line, sizeof(line), 1, "event 1: E", ICO_LIVE_SAME, NULL,
+                                ICO_LIVE_NATIVE_FOUND, "list 0 command 636");
+    CHECK(strcmp(line, "bench: live 1 | flicker event: event 1: E; its picture against its quiet "
+                       "redraw: the same bytes (the frame draws it so); the native draw against "
+                       "the reference path: OUTSIDE the gate in its quiet redraw too: the "
+                       "command: list 0 command 636") == 0,
+          "the verdict line, a command: %s", line);
+    const IcoBenchPicDiff d = {10, 20, 30, 40, 99};
+    ico_live_flick_verdict_line(line, sizeof(line), 2, "event 2: E", ICO_LIVE_DIFFERS, &d,
+                                ICO_LIVE_NATIVE_LIVE_ONLY, "");
+    CHECK(strcmp(line, "bench: live 2 | flicker event: event 2: E; its picture against its quiet "
+                       "redraw: differs: box 10,20-30,40, 99 pixels (play's timing drew it); the "
+                       "native draw against the reference path: OUTSIDE the gate in the live "
+                       "picture alone (its quiet redraw holds it: the difference needs play's "
+                       "timing)") == 0,
+          "the verdict line, play's timing: %s", line);
+    ico_live_flick_verdict_line(line, sizeof(line), 3, "event 3: E", ICO_LIVE_CARRIED, NULL,
+                                ICO_LIVE_NATIVE_QUIET, "2 commands");
+    CHECK(strcmp(line, "bench: live 3 | flicker event: event 3: E; its picture against its quiet "
+                       "redraw: not compared (it depends on the picture before); the native draw "
+                       "against the reference path: OUTSIDE the gate in its quiet redraw too, no "
+                       "single command found (2 commands)") == 0,
+          "the verdict line, no single command: %s", line);
+    ico_live_flick_done_text(line, sizeof(line), 3, 2, 2);
+    CHECK(strcmp(line, "; flicker events: 3 seen in play, 2 with a picture kept, 2 with a "
+                       "verdict") == 0,
+          "the end line's part: %s", line);
+    IcoLiveCover cv;
+    ico_live_cover_reset(&cv);
+    ico_live_cover_lost(&cv, 9, ICO_LIVE_LOST_LET_GO);
+    (void)ico_live_cover_text(line, sizeof(line), &cv, NULL, 0, 0, ICO_LIVE_HELD, "done");
+    CHECK(strcmp(line, "; stages with a picture checked: none; seen with none: 9 (its picture, "
+                       "taken for a flicker jump, was let go (the jump did not return, or the "
+                       "picture came after its return))") == 0,
+          "the let-go reason: %s", line);
+}
+
 int main(void)
 {
     testLive();
     testLiveSpread();
+    testLiveFlick();
     testStagePick();
     testPic();
     testSkip();

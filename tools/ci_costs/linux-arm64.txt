@@ -147,6 +147,8 @@ fastps_mark 0.02  # estimate: a CPU unit test with a few files, like nodiscard_m
 ffx_link_test 1.45  # estimate: 0.8 s local (merge-wt_LINES-20261109T234326Z.lvp.log) x 1.75
 fiber 0.02
 fiber_guard 0.27
+flick_watch 0.02  # estimate: 0.02 s local (FLICKER, never run: the pure rule over about 2500 made-up pictures of 560 tiles) x 0.91
+flick_watch_mutant 0.02  # estimate: 0.02 s local (FLICKER, never run: the same checks over the rule without its return) x 0.91
 fmv 0.02
 fmv_fields 0.00
 fog_lut 0.07
@@ -486,6 +488,7 @@ rd_filter 0.00
 rd_fixture_format 0.01
 rd_fixtures_check 4.70
 rd_fixtures_selfcheck 0.00
+rd_flick_ab 54.60  # estimate: 60 s local (FLICKER, never run: two tool runs of 21 posts at 2364x1080, the fault run's check with its reference redraw and up to 13 bisect redraws, as rd_native_live_ab's live half) x 0.91
 rd_fog 2.79
 rd_fog_attachment 2.73
 rd_fog_attachment_gl 3.64
