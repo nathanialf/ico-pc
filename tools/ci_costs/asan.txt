@@ -774,6 +774,9 @@ rd_raw_nodual_gl 12.83
 rd_raw_vk10 5.67
 rd_raw_vk11 1.21
 rd_raw_vk11s 2.42
+rd_reduce_spec 0.05  # estimate: a CPU unit test, like rd_paste_spec (not run here)
+rd_reduce_spec_ab 211.63  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
+rd_reduce_spec_sabotage 138.41  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
 rd_region_camera_ab 346.00
 rd_region_stats 84.86
 rd_replay_tool 2.10

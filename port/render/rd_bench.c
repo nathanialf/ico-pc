@@ -25,6 +25,7 @@
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_reduce_spec.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -300,6 +301,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_PASTE_SPEC]) {
         rd__paste_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_REDUCE_SPEC]) {
+        rd__reduce_spec_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -397,7 +401,7 @@ static void switchSet(int sw)
                                                                    : RD_FILTER_UPGRADE_ANISOTROPIC);
         break;
     case RD_BENCH_S_SCENE:
-        rd__present_scene_force(1);
+        rd__present_scene_force(rd__present_scene_on() ? 0 : 1); /* the other way */
         break;
     case RD_BENCH_S_NO_CRACK:
         rd__crack_fill_set_enabled(false);
@@ -407,6 +411,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_PASTE_SPEC:
         rd__paste_spec_force(rd__paste_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_REDUCE_SPEC:
+        rd__reduce_spec_force(rd__reduce_spec_on() ? 0 : 1);
         break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
@@ -866,9 +873,11 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                 : "the texture filter anisotropic (not trilinear)",
             0, 0, RD_BENCH_S_FILTER, 0, 0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        put(out, max, &n, "the present from SCENE (no reduction where it may)", 0, 0,
-            RD_BENCH_S_SCENE, 0, 0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        put(out, max, &n,
+            rd__present_scene_on() ? "the present from DISPLAY (the reduction drawn)"
+                                   : "the present from SCENE (no reduction where it may)",
+            0, 0, RD_BENCH_S_SCENE, 0, 0);
     }
     /* the volumes' stencil-only entry (rd_volume_fs.c) and the glow's paste
        by its own entry (rd_paste_spec.c), each the other way, where its
@@ -884,6 +893,15 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
             rd__paste_spec_on() ? "the glow paste by fx_frame_ps (not its own entry)"
                                 : "the glow paste by its own entry (fx_paste_ps)",
             0, 0, RD_BENCH_S_PASTE_SPEC, 0, 0);
+    }
+    /* the reduction by its own entry at scale 1 (rd_reduce_spec.c), the
+     * other way, where its self-test passed: exact, so its picture must be
+     * the baseline's */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1) {
+        put(out, max, &n,
+            rd__reduce_spec_on() ? "the reduction by fx_sprite_ps (not its own entry)"
+                                 : "the reduction by its own entry (fx_reduce_ps)",
+            0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
     }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
@@ -1008,9 +1026,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        cand(out, max, &n, "the present from SCENE (priced: the picture changes)", RD_BENCH_S_SCENE,
-             0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        cand(out, max, &n,
+             rd__present_scene_on()
+                 ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
+                 : "the present from SCENE (priced: the picture changes)",
+             RD_BENCH_S_SCENE, 0);
     }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
@@ -1121,6 +1142,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_VOLUMES);
     case RD_BENCH_S_PASTE_SPEC:
         return HAS(RD_BENCH_C_PASTE);
+    case RD_BENCH_S_REDUCE_SPEC:
+        return HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1;
     case RD_BENCH_S_LAMPS_1X:
     case RD_BENCH_S_LAMPS_FULL:
         return HAS(RD_BENCH_C_LAMPS);
@@ -1129,7 +1152,7 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_SCENE:
-        return HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on();
+        return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:
         return rhi_backend() == RHI_BACKEND_VULKAN && rhi_limits()->wideBarriers;
     case RD_BENCH_S_AB_ZERO:

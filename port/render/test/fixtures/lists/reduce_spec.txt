@@ -1,0 +1,15 @@
+# rd_reduce_spec_ab and rd_reduce_spec_sabotage
+# (port/render/test/rd_reduce_spec_ab.cmake): the reduction at scale 1 by
+# fx_reduce_ps against fx_sprite_ps.  A name a line; a QUANTITY OP VALUE word
+# declares what the fixture shows at the Mali-G52's setting
+# (rd_fixture_list_props.cmake).  Every frame at 1x draws list 12's reduction once.
+#
+# issue 179's frames (the Mali-G52 MC2 at Original 1x, half height)
+fx-mali-frame reduce_spec_seen=1 reduce_spec_taken=1
+fx-mali-slow541 reduce_spec_seen=1 reduce_spec_taken=1
+# the opening's sun (the glow's chain before it), a dark plan
+fx-opening-sun reduce_spec_seen=1 reduce_spec_taken=1
+fx-opening-dark reduce_spec_seen=1 reduce_spec_taken=1
+# a character's shadow at 21:9, the main gate
+fx-shadow-wide reduce_spec_seen=1 reduce_spec_taken=1
+fx-gate-102 reduce_spec_seen=1 reduce_spec_taken=1

@@ -774,6 +774,9 @@ rd_raw_nodual_gl 7.99
 rd_raw_vk10 3.57
 rd_raw_vk11 2.21
 rd_raw_vk11s 1.50
+rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
+rd_reduce_spec_ab 254.96  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
+rd_reduce_spec_sabotage 202.97  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
 rd_region_camera_ab 136.56  # estimate: 84.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_region_stats 56.56  # estimate: 35.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_replay_tool 0.41

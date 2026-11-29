@@ -127,6 +127,8 @@ enum {
                                  rd_replay_tiler.c): each DATE draw tests the bit as it was */
     RD_BENCH_S_NO_BOX,        /* the shadow box off (rd_shadow_box.c's force): the count and
                                  the composites drawn whole, no empty composite skipped */
+    RD_BENCH_S_REDUCE_SPEC,   /* the reduction by its own entry at scale 1 (rd_reduce_spec.c),
+                                 the other way */
     /* the candidates (rd_bench_candidates) */
     RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
                                narrow to wide only (wide to narrow is the scopes that lost the
