@@ -83,6 +83,8 @@
 #include "rd_made_outside.h"
 #include "rd_hash.h"
 #include "rd_cpu_phase.h"
+#include "rd_cmd_skip.h"    /* rd__alpha_merge_on, a VU plan's input word */
+#include "rhi_fold.h"       /* the tests' command fold */
 #include "attempt_ledger.h" /* ICO_ATT_SET_SIZE */
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
@@ -238,6 +240,12 @@ static bool s_alphaMerge = true;
 void rd__set_alpha_merge(bool on)
 {
     s_alphaMerge = on;
+}
+
+/* a VU plan's input word (rd_cmd_skip.h) */
+bool rd__alpha_merge_on(void)
+{
+    return s_alphaMerge;
 }
 
 int rd__plan_screen_draw(const RdStateBlock *s, uint8_t prim, uint8_t space, RhiFormat colorFmt,
@@ -1938,6 +1946,12 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     p = rd__comp_spec_turn(p, k);
     rhi_cmd_set_pipeline(cl, p);
+    if (g_rhiFoldOn && k != NULL) {
+        /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
+        uint32_t w[(sizeof(*k) + 3u) / 4u] = {0};
+        memcpy(w, k, sizeof(*k));
+        rhi_fold_words(w, (uint32_t)(sizeof(w) / sizeof(w[0])));
+    }
     rd__op_bind(cl, k); /* the blend constant of a one-pass key (rd_onepass.h) */
     if (k == NULL || !p.id || (!g_rd.dynDepth && !g_rd.dynBlend)) {
         return;

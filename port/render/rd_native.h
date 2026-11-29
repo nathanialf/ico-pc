@@ -394,8 +394,19 @@ int rd__native_grid_command(uint32_t drawFlags, const float (*mem)[4], const flo
  *     texture whose alpha is not known): "cut-texel-alpha"; another
  *     formula (Cs*As + Cd on an opaque material: Cd added): "cut-formula".
  * -1 where the native draw holds the gate on the command's cut triangles,
- * else the refusal. */
+ * else the refusal.
+ * rd__native_lerp_worst is the maximum of rd__native_lerp_worst_one (the
+ * loop over every d at one As) over As in asLo .. min(asHi, 255), 0 for an
+ * empty range, from its closed form (rd_native.c lerpWorstAt: 255 at As 0,
+ * else 2 |As - 128|, at the range's two ends, where the loop form took up
+ * to 130,816 steps a call, once or
+ * twice for each code 36 command the scissor proof does not take, every
+ * picture); rd__native_lerp_take hands over the look-ups and the steps the
+ * loop form would have taken since the last take, then zeroes them (render
+ * thread: the walk's CPU counts, rd_cmd_skip.h). */
 uint32_t rd__native_lerp_worst(uint32_t asLo, uint32_t asHi);
+uint32_t rd__native_lerp_worst_one(uint32_t as);
+void rd__native_lerp_take(uint64_t *asks, uint64_t *steps);
 int rd__native_cut_verdict(bool abe, uint8_t blend, uint8_t asLo, uint8_t asHi, uint8_t vLo,
                            uint8_t vHi, bool ate, uint8_t atst, uint8_t aref, uint8_t afail,
                            bool zwrite);

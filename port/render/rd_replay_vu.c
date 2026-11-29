@@ -38,6 +38,7 @@
 #include "rd_nodiscard.h"
 #include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
+#include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -1164,36 +1165,14 @@ static bool vuNoDualJoin(const RdDrawPass *cut, int nc, RdDrawPass *one)
     return true;
 }
 
-/* The passes of a VU draw under state s (vuDraw): the screen planner's,
- * the alpha plan's under the command's As range (s_vuAlpha, doVuDraw), as
- * VU keys (vs, the program, vu_ps or vu_texa_ps, the clip plane, the twin
- * without the planes at a fractional scale), the exact blend's and the
- * two-pass blend's expansion; their count */
+/* The passes of a VU draw under state s (vuDraw): the planner's under the
+ * command's As range (s_vuAlpha, doVuDraw) as VU keys, expanded; their
+ * count.  rd_cmd_skip.c plans them, or takes a plan made under every input
+ * word the same */
 static int vuPlan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds, uint8_t prog,
                   uint8_t vs, const IcoVuCB *vcb, RdDrawPass dp[8])
 {
-    RdDrawPass pl[2];
-    int npl = rd__plan_screen_draw(s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, ds->tc->format,
-                                   ds->depthFmt, pl);
-    rd__plan_screen_draw_alpha(s, s_vuAlpha, pl, &npl); /* the command's As range (doVuDraw) */
-    for (int i = 0; i < npl; i++) {
-        /* the meshes' main shader serves every program (RD_PROG_PRELIT);
-         * the sprites' keeps the particles' program */
-        pl[i].key.gs.program = vs == RD_VS_VU_MAIN ? RD_PROG_PRELIT : prog;
-        pl[i].key.vs = vs;
-        /* the planner's sprite_texa_ps becomes vu_texa_ps */
-        pl[i].key.fs = pl[i].key.fs == RD_FS_SPRITE_TEXA ? RD_FS_VU_TEXA : RD_FS_VU;
-        if (vcb->batch[2] != 0u) {
-            /* a clip plane (rd_chain.h): the pixels past it are discarded,
-             * which the exact blend's storage path must know (rd_dst_read.c
-             * passDiscards) */
-            pl[i].flags |= ICO_DF_PLANE;
-        }
-        /* the pixel side at a fractional scale (rd_pixel_plan.c) */
-        pl[i].key.fs = (uint8_t)rd__vu_pixel_fs((RdFsId)pl[i].key.fs, s, ds->tc, &pl[i]);
-    }
-    /* the exact blend's passes, two passes without dual-source blend */
-    return rd__replay_expand_passes(r, pl, npl, dp);
+    return rd__cmdskip_plan(r, s, ds, prog, vs, vcb->batch[2] != 0u, s_vuAlpha, dp);
 }
 
 /* ------------------------------------------------ the fused scissor pair

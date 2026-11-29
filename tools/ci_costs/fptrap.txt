@@ -362,6 +362,8 @@ rd_blur_glow_fold_tile_on 128.74
 rd_boot_present 0.00
 rd_boot_present_gl 0.01
 rd_cache_name 0.01
+rd_cmd_skip 0.30  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
+rd_cmd_skip_ab 456.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.01
 rd_comp_spec_ab 590.47  # estimate: 294.0 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_comp_spec_sabotage 213.44  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)

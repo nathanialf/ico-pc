@@ -32,3 +32,4 @@
 - On the North American disc and the 2001 previews, the short moment after each of Ico's sword swings in which the PS2 game keeps one kind of interruption from cutting in was missing; it is back. On the North American disc and the August 2001 preview that moment had gone to Yorda instead, as she got up, landed or climbed up; she no longer has it.
 - On the North American disc and the August 2001 preview, the check that ends Ico's climb down a chain when he reaches the floor never ran. It works as on the PS2 again.
 - On the June 2001 demo, things Ico throws flew more than twice as fast as in the demo itself. They fly at the demo's own speed again.
+- An attempted speed-up on every device: the game works out how to draw each shape once for each look it has in a picture instead of again for every part of it, and on phones and tablets with an Arm Mali graphics chip it no longer repeats a long check on many shapes every picture. The pictures are the same.

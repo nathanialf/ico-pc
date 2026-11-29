@@ -7,6 +7,8 @@ target_sources(ico_render PRIVATE rd_vis_cost.c)
 # rd_walk_cost.h: the walk's CPU counts (the pre-pass's parts and its
 # pipelines' memo) and their clauses of the same line; pure
 target_sources(ico_render PRIVATE rd_walk_cost.c)
+# rd_cmd_skip.h: a VU draw's plan kept by its every input word, and its tests
+include(rd_cmd_skip.cmake)
 
 # rd_vis_cost_test (test/rd_vis_cost_test.c, CPU only): the plane tests'
 # early verdict (rd_vis.c rd__vis_test, rd__vis_test_skin) against every

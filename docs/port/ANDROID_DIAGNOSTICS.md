@@ -1886,6 +1886,12 @@ read together, from the same 10 s block:
   saving ([RENDER_PERF.md](RENDER_PERF.md#culling)); C over F is the work it kept. A clock well
   under the cluster's allowed most (the `thermal in the block` line) with the render thread busy a
   small part of the picture is the governor reading a thread that mostly waits for the GPU.
+  The walk's clauses follow ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)); among them `the VU
+  plans P a picture, K of them kept from an equal key; the cut rule's bound A looked up a picture
+  (S M loop steps left out)`: P the VU draws' plans a picture and K those taken from the memo
+  (its share of the walk's per-command work saved), A the code 36 cut rule's look-ups (none where
+  the native draw is off) and S the loop steps the closed form left out, in millions. `the VU
+  blocks' copies outside the ring` gives the uniform blocks' bytes copied a picture.
 
 Where the render thread runs matters for the clock line. On the Pixel 10 Pro Fold the render
 thread asks for core 7 alone, and in six of the owner's seven runs on it
