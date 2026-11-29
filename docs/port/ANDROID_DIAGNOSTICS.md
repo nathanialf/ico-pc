@@ -1511,13 +1511,32 @@ renderer, armed only by them); a release has none of it.
   readback: two pictures at least), so it is never made there: it is made at the next title or
   pause, inside the bench's held screen. So the copy's hitch sets the spacing: one picture every 3
   s in a stage's first 10 s (none in its first second, while its pipelines are made), every 30 s
-  after, at most 2 a stage visit; in a cutscene (the game's cutscene layout) one every 2 s from its
-  first second, at most 3 a cutscene; 6 held, 128 MB in all. The PowerVR phone's log reads
-  16 to 27 ms for the bench's keeps of 3.9 to 13.6 MB frames, so a cutscene has at most one such
-  hitch every 2 s. Each kept picture's line says what it cost (a picture between ticks: its alpha
-  and its blended frame's copy on the render thread).
+  after, at most 2 taken a stage visit; in a cutscene (the game's cutscene layout) one every 2 s
+  from its first second, at most 3 a cutscene. A picture taken counts against those bounds whether
+  it is kept or not (the hitch is paid at the take), and a full set does not stop the takes. The
+  PowerVR phone's log reads 16 to 27 ms for the bench's keeps of 3.9 to 13.6 MB frames, so a
+  cutscene has at most one such hitch every 2 s. Each kept picture's line says what it cost (a
+  picture between ticks: its alpha and its blended frame's copy on the render thread).
+- **The kept set covers the run** (`bench_live.c` `ico_live_place`). 16 pictures are held until the
+  next check. A picture costs its DISPLAY copy (width x height x 4 bytes: 10.2 MB at 2364x1080)
+  and its frame's dump (15 KB to 15.3 MB in the PowerVR phone's kept lines), about 26 MB at most
+  there, so 16 are about 410 MB at most; the held bytes are bound by 512 MB and by a quarter of the
+  phone's free memory read at each keep (128 MB where it cannot be read), both in the kept line.
+  When the set is full: a picture of a stage that holds none always takes a place (a picture of
+  the stage holding the most gives way; when each stage holds one, the stage kept longest ago
+  gives way, so the newest stages are never starved by earlier ones); a picture of a stage that
+  holds some takes one from a stage holding two more than it, or else the place of its own
+  stage's lowest-ranked picture when it ranks above it. The rank: 4 for mesh ranges written again
+  over a running reader (the picture before unfinished), 2 for mesh ranges written again at all
+  (the in-flight words' `mesh ranges again N`), 1 for a cutscene, summed; a tie gives way oldest
+  first. The stages seen in play since the last check are followed, and why one holds no picture
+  (none taken there: under 1 s of play in it; its armed picture passed over until play left it;
+  its frame let go by the renderer before its copy; over the held bytes' bound; given way to a later stage's).
 - **The quiet redraw** (`rd_bench_live.c`). At the title or pause, after the bench's frames and
-  inside its cap (and at most 40 s of its own), each picture's frame is loaded again and drawn
+  inside its cap (and at most 40 s of its own: a fixed bound, not one that grows with the pictures
+  held), the pictures are taken in the check's order (`ico_live_order`: each stage's best first,
+  the stage taken most recently first, then the rest by rank), so the bound cuts the stages'
+  second pictures before any stage's first. Each picture's frame is loaded again and drawn
   three times, each time with the render and submit threads idle and the GPU drained first, posted
   alone, its DISPLAY read back. The first follows another frame, the next two the frame itself:
   the first against the second differing means the frame's picture depends on the picture before
@@ -1540,14 +1559,21 @@ renderer, armed only by them); a release has none of it.
   each with the threads idle and the GPU drained, never in play), whose mesh, kind, code, form and
   gate numbers are logged.
 - **The lines.** At the start: `window: bench: live check: on (a release candidate): ...` (the
-  rule above in the line). A kept picture: `window: bench: live check: kept picture 1 of at most 4:
-  frame 1234 (stage 43, replay 5678), 2364x1080, read 2 pictures later (35.1 ms after its record);
-  3.20 ms on the render thread copying it out, 41.0 ms on the game thread for the frame's 8123456
-  bytes; in flight: the picture before running on the GPU at its record and running on the GPU at
+  rule above in the line). A kept picture: `window: bench: live check: kept picture 7 of at most
+  16: frame 1234 (stage 43, a cutscene, replay 5678), 2364x1080, read 2 pictures later (35.1 ms
+  after its record); 3.20 ms on the render thread copying it out, 41.0 ms on the game thread for
+  the frame's 8123456 bytes; rank 7, in place of frame 1100's (stage 43, rank 1): it ranks above
+  its stage's lowest-ranked picture; held 118 MB of at most 512 MB (the phone's free memory 2853
+  MB); in flight: the picture before running on the GPU at its record and running on the GPU at
   its hand-over; uploads 1200 KB (mesh ranges again 3, 48 KB, over a running reader, its end 2.10
   ms after the write's submission; textures in place 0; the VU record written); the barrier scopes
-  narrow`; one not kept: `window: bench: live check: the picture of frame N not kept: <why> (N so
-  far)`. At the run: `window: bench: live check: 3 pictures kept in play, each drawn again quietly
+  narrow` (the `in place of` part only where it took a place; its reason one of `its stage held
+  none, so a picture of the stage holding the most gave way (when each holds one, the stage kept
+  longest ago)`, `a stage holding two more pictures than its stage gave one up`, `it ranks above
+  its stage's lowest-ranked picture`); one not kept: `window: bench: live check: the picture of
+  frame N not kept: <why> (N so far)`, the why one of `the renderer has let its frame go or
+  could not copy it`, `over the held bytes' bound`, `its stage's pictures held rank as high and
+  the places are full`. At the run: `window: bench: live check: 3 pictures kept in play, each drawn again quietly
   ...`, per picture `window: bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080):
   the same bytes as its quiet redraw; in flight: ...` (or `differs from its quiet redraw: box
   x0,y0-x1,y1, P pixels`, or one of the `not compared: ...` reasons), a difference's `window:
@@ -1555,8 +1581,15 @@ renderer, armed only by them); a release has none of it.
   scopes wide (not the narrow ones): 0 of 3 the live picture; ...; posted right behind a picture
   still on the GPU: 0 of 3 the live picture; none of them gives the live picture: ...` and its
   save line, and the end, `window: bench: live check: done: 3 of 3 compared (2 the same, 1
-  differing), 0 not compared, 1 differences saved`. [REPORT_READING.md](REPORT_READING.md)'s
-  section 10 reads them.
+  differing), 0 not compared, 1 differences saved; stages with a picture checked: 43, 41, 1; seen
+  with none: 2 (its picture gave way to a later stage's: more stages than the 16 places), 42 (its
+  pictures not reached before the check's end: stopped at the bench's time cap), 44 (no picture
+  taken there: under 1 s of play in it, or none could be armed)` (the stages in the check's order;
+  `seen with none: none` when every stage seen holds a picture checked; the other reasons `its
+  armed picture was passed over`, `its picture was taken but the renderer had let its frame go`, `its
+  picture was over the held bytes' bound`). A check with no picture held is not run, and its
+  stages stay followed until the next one. [REPORT_READING.md](REPORT_READING.md)'s section 10
+  reads them.
 - **The tool's twin.** `rd_replay_tool <dump> - <setting> --present WxH --render-thread on
   --live-check DIR` posts the frame six times back to back with the threads on, takes the live
   picture of one and compares it with the quiet redraws, a difference written as

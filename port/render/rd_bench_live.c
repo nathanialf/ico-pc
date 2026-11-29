@@ -520,7 +520,7 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
         sv.frames = n;
         sv.kind = -1; /* "a picture" */
         sv.number = s->number;
-        sv.key = ICO_LIVE_SAVE_KEY + i;
+        sv.key = ICO_LIVE_SAVE_KEY + out->saved; /* under ICO_LIVE_NATIVE_SAVE_KEY's */
         sv.name = "the live picture (as play drew it) against its quiet redraw";
         sv.repeat = 1;
         sv.ref = s_buf[1];
@@ -575,11 +575,11 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
 }
 
 int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
-                      const RdFrame *toolFrame, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb,
-                      RdBenchLiveOut *out)
+                      const RdFrame *toolFrame, const struct IcoLiveCover *cover,
+                      const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, RdBenchLiveOut *out)
 {
     static RdBenchFrame b;
-    char text[256];
+    static char text[2048];
     memset(out, 0, sizeof(*out));
     if (n <= 0) {
         return 0;
@@ -620,16 +620,32 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
         }
         b.f.number = RD_BENCH_NUMBER_BASE + s[i].number;
         s_cond = -1;
+        const int before = out->compared + out->notCompared;
         stopped = liveOne(&b, i, n, &s[i], cfg, cb, t0, out);
         rd_bench_switches_restore();
         (void)rd_bench_mask(&b.f, b.orig, b.cls, 0, 0);
         rd_bench_frame_free(&b);
+        /* one stopped before its verdict is not checked */
+        out->checked = i + (!stopped || out->compared + out->notCompared > before ? 1 : 0);
     }
-    snprintf(text, sizeof(text),
-             "bench: live check: %s: %d of %d compared (%d the same, %d differing), %d not "
-             "compared, %d differences saved",
-             rd_bench_stop_words(stopped), out->compared, n, out->same, out->differing,
-             out->notCompared, out->saved);
+    if (!stopped) {
+        out->checked = n;
+    }
+    int at = snprintf(text, sizeof(text),
+                      "bench: live check: %s: %d of %d compared (%d the same, %d differing), %d "
+                      "not compared, %d differences saved",
+                      rd_bench_stop_words(stopped), out->compared, n, out->same, out->differing,
+                      out->notCompared, out->saved);
+    if (cover != NULL && at > 0 && (size_t)at < sizeof(text)) {
+        /* the stages (bench_live.h ico_live_cover_text), the run's order */
+        int stage[ICO_LIVE_HELD];
+        const int m = n < ICO_LIVE_HELD ? n : ICO_LIVE_HELD;
+        for (int i = 0; i < m; i++) {
+            stage[i] = s[i].stage;
+        }
+        (void)ico_live_cover_text(text + at, sizeof(text) - (size_t)at, cover, stage, m,
+                                  out->checked, ICO_LIVE_HELD, rd_bench_stop_words(stopped));
+    }
     say(cb, text);
     if (out->nativeCompared > 0) {
         snprintf(text, sizeof(text),
@@ -742,7 +758,7 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
     ToolLive t = {dir, dump, 0};
     RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
     RdBenchLiveOut out;
-    (void)rd_bench_live_run(&smp, 1, NULL, f, &cfg, &cb, &out);
+    (void)rd_bench_live_run(&smp, 1, NULL, f, NULL, &cfg, &cb, &out);
     free(p.px);
     free(p.frameBytes);
     return out.compared + out.notCompared > 0 && out.stopped == RD_BENCH_DONE ? 0 : 1;
