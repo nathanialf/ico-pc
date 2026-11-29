@@ -875,9 +875,10 @@ static int toolHeldMode(int *fake)
     return mode;
 }
 
-/* RDC_COPY of all of from into to (FEED128's size) at the head of list 0,
-   as rd_interp.c feedback inserts it */
-static bool toolHeadCopy(RdFrame *f, uint32_t from, uint32_t to)
+/* RDC_COPY of all of from (FEED128's size) into to at GS (dx, dy), at the
+   head of list l (as rd_interp.c feedback inserts it) or at its end */
+static bool toolCopyAt(RdFrame *f, int l, bool atEnd, uint32_t from, uint32_t to, int32_t dx,
+                       int32_t dy)
 {
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_FEED128).id);
     if (!t || !t->live) {
@@ -885,24 +886,49 @@ static bool toolHeadCopy(RdFrame *f, uint32_t from, uint32_t to)
     }
     RdCopyRec r;
     memset(&r, 0, sizeof(r));
+    r.dstX = dx;
+    r.dstY = dy;
     r.w = t->w;
     r.h = t->h;
     const uint32_t off = rd__frame_payload(f, &r, sizeof(r));
-    RdCmdList *cl = &f->lists[0];
+    RdCmdList *cl = &f->lists[l];
     RdCmd *c = realloc(cl->cmds, (size_t)(cl->count + 1u) * sizeof(RdCmd));
     if (!c) {
         return false;
     }
-    memmove(c + 1, c, (size_t)cl->count * sizeof(RdCmd));
-    memset(c, 0, sizeof(*c));
-    c->type = RDC_COPY;
-    c->u[0] = from;
-    c->u[1] = to;
-    c->u[2] = off;
+    const uint32_t at = atEnd ? cl->count : 0u;
+    memmove(c + at + 1, c + at, (size_t)(cl->count - at) * sizeof(RdCmd));
+    memset(&c[at], 0, sizeof(c[at]));
+    c[at].type = RDC_COPY;
+    c[at].u[0] = from;
+    c[at].u[1] = to;
+    c[at].u[2] = off;
     cl->cmds = c;
     cl->count++;
     cl->cap = cl->count;
     return true;
+}
+
+/* the live picture of the next post (and three after it, so its slot is
+   recycled and read): its pixels, NULL none */
+static uint8_t *toolPicture2(RdBenchFrame *b, uint32_t *w, uint32_t *h)
+{
+    RdLivePic q;
+    (void)rd_live_pic_arm();
+    bool ok = true;
+    for (int j = 0; j < 4 && ok; j++) {
+        ok = rd_bench_post(b);
+    }
+    rd_bench_settle();
+    if (!ok || !rd_live_pic_take(&q)) {
+        rd_live_pic_cancel();
+        return NULL;
+    }
+    free(q.frameBytes);
+    free(q.held.bytes);
+    *w = q.w;
+    *h = q.h;
+    return q.px;
 }
 
 /* pattern P1 (inv false) or P2 (P1's RGB inverted), GS alpha 1.0 */
@@ -985,16 +1011,22 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     if (mode != TOOL_HELD_NONE) {
         /* the pattern's target: what the frame reads at its head */
         const uint32_t into = mode == TOOL_HELD_HELD ? RD_TARGET_FEED_HELD : RD_TARGET_FEED128;
-        const bool copied = mode == TOOL_HELD_HELD ? toolHeadCopy(f, feedHeld, feed)
-                                                   : toolHeadCopy(f, feed, feedHeld);
+        /* the tick's head copy, and FEED_HELD shown: copied into DISPLAY at
+           GS (100, 100) after the reduction (list 12's end), unresampled
+           (rd_replay.c doCopy), so the presented picture holds its texels */
+        const bool copied =
+            (mode == TOOL_HELD_HELD ? toolCopyAt(f, 0, false, feedHeld, feed, 0, 0)
+                                    : toolCopyAt(f, 0, false, feed, feedHeld, 0, 0)) &&
+            toolCopyAt(f, 12, true, feedHeld, rd_target(RD_TARGET_DISPLAY).id, 100, 100);
         if (!copied || !toolPattern(&p1, into, false) || !toolPattern(&p2, into, true)) {
             printf("bench: live check: the tests' held sequence could not be set up\n");
             free(p1.bytes);
             free(p2.bytes);
             return 1;
         }
-        printf("bench: live check: the tests' held sequence: list 0 begins %s; P1 written into "
-               "%s (%ux%u) before the posts, P2 (P1 inverted) after the picture%s\n",
+        printf("bench: live check: the tests' held sequence: list 0 begins %s, list 12 ends with "
+               "FEED_HELD copied into DISPLAY at GS 100,100; P1 written into %s (%ux%u) before "
+               "the posts, P2 (P1 inverted) after the picture%s\n",
                mode == TOOL_HELD_HELD ? "FEED_HELD -> FEED128 (a later present)"
                                       : "FEED128 -> FEED_HELD (the tick's first present)",
                rd_live_held_name(into), p1.e[0].w, p1.e[0].h,
@@ -1023,10 +1055,27 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     RdLivePic p;
     const bool took = ok && rd_live_pic_take(&p);
     if (took && mode != TOOL_HELD_NONE) {
-        /* play's next tick: the target holds other bytes at the check */
+        /* play's next tick: the target holds other bytes at the check.  The
+           dependence first: the picture drawn with P2 there against the
+           live one (P1), so the sequence can never pass without reaching
+           the picture */
         const RhiBuffer w2 = toolWriteOn(&p2);
-        (void)rd_bench_post(&b);
+        uint32_t w2w = 0, w2h = 0;
+        uint8_t *px2 = toolPicture2(&b, &w2w, &w2h);
         toolWriteOff(w2);
+        unsigned long long differ = 0;
+        if (px2 && w2w == p.w && w2h == p.h) {
+            for (size_t k = 0; k < (size_t)p.w * p.h; k++) {
+                differ += memcmp(px2 + k * 4u, p.px + k * 4u, 4) != 0;
+            }
+            printf("bench: live check: the tests' held sequence: the picture with P2 in the held "
+                   "input against the live one with P1: %llu pixels differ\n",
+                   differ);
+        } else {
+            printf("bench: live check: the tests' held sequence: the picture with P2 could not "
+                   "be taken\n");
+        }
+        free(px2);
     }
     rd_bench_frame_free(&b);
     if (!took) {

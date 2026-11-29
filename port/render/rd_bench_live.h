@@ -134,7 +134,10 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
    -live.png.  0 when the picture was taken and compared (the same or
    differing: the tests read the lines), 1 when it could not be.
    The tests' held sequence (ICO_RD_LIVE_HELD, no dump: the frame given a
-   tick's head copy as rd_interp.c feedback inserts it, f edited in place):
+   tick's head copy as rd_interp.c feedback inserts it, and FEED_HELD copied
+   into DISPLAY at GS 100,100 at list 12's end so the picture shows it; f
+   edited in place; the picture drawn with P2 is compared with the live one
+   first, its count of differing pixels said, the dependence):
      held      list 0 begins FEED_HELD -> FEED128 (a later present), FEED_HELD
                written with a pattern P1 before the posts, so the live
                picture reads P1; then P2 (P1 inverted) written into it, as

@@ -1623,10 +1623,13 @@ renderer, armed only by them); a release has none of it.
   quiet redraw's bytes, and the tests' fake (`ICO_RD_LIVE_FAKE=1`: a 16x16 block of the live
   picture inverted at a third of its width and height) is caught with exactly that box, saved,
   and its why names no condition. `rd_live_held_ab`: the tests' held sequence (`ICO_RD_LIVE_HELD`=`held`,
-  `carried`, with `-skip` or `-wrong`): the frame given a tick's head copy, its held input written
-  with a pattern before the posts and the inverted pattern after the picture; with the bytes kept
-  and written back the quiet redraw is the live picture byte for byte, with none written back
-  or another sample's it differs.
+  `carried`, with `-skip` or `-wrong`): the frame given a tick's head copy and, at list 12's end,
+  `FEED_HELD` copied into DISPLAY (so the picture shows the held bytes whatever the scene draws),
+  its held input written with a pattern before the posts and the inverted pattern after the
+  picture. The test first holds the dependence itself (the picture with the inverted pattern
+  differs from the live one in at least half the copied pixels), then: with the bytes kept and
+  written back the quiet redraw is the live picture byte for byte, with none written back or
+  another sample's it differs.
 
 ## Why: the pass, the draw and its inputs
 

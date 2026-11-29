@@ -123,8 +123,10 @@ endif()
 # rd_live_held_ab (test/rd_live_held_ab.cmake): rd_replay_tool --render-thread
 # on --live-check with ICO_RD_LIVE_HELD on lavapipe over the first fixture of
 # test/fixtures/lists/bench_pic.txt at the PowerVR phone's setting: a frame
-# given a tick's head copy reads a held target another pattern was written
-# into after its picture; with the bytes kept at the record and written back
+# given a tick's head copy, and the held target copied into DISPLAY, reads a
+# held target another pattern was written into after its picture (the
+# dependence held first: that pattern changes the picture); with the bytes
+# kept at the record and written back
 # (rd_live_held.h) the quiet redraw is the live picture byte for byte, with
 # none written back or another sample's it differs.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)

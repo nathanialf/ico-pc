@@ -4,12 +4,19 @@
 # quiet redraw) over a synthetic sequence on lavapipe, no dump: the first
 # fixture of LIST at the PowerVR phone's setting through rd_replay_tool
 # --render-thread on --live-check DIR with ICO_RD_LIVE_HELD (rd_bench_live.h
-# rd_bench_live_tool): the frame given a tick's head copy, its held input
-# written with a pattern P1 before the posts (the live picture reads P1) and
-# with P2 (P1 inverted) after the picture, as play's next tick leaves it.
-# Each mode's run exits 0, says the sequence was set up ("the tests' held
-# sequence: list 0 begins") and that the bytes were kept ("held targets'
-# bytes kept with the picture: 1 (FEED_HELD"), and gives its verdict:
+# rd_bench_live_tool): the frame given a tick's head copy and, at list 12's
+# end, FEED_HELD copied into DISPLAY at GS 100,100 (rd_replay.c doCopy: the
+# texels unresampled), so the presented picture holds the held target's
+# bytes whatever the scene draws (the fixture's own aura band does not reach
+# the picture on lavapipe: its paste's alpha is 0 on every row there); its
+# held input written with a pattern P1 before the posts (the live picture
+# reads P1) and with P2 (P1 inverted) after the picture, as play's next tick
+# leaves it.  Each mode's run exits 0, says the sequence was set up ("the
+# tests' held sequence: list 0 begins") and FIRST that the dependence holds:
+# the picture drawn with P2 in the held input differs from the live one in
+# at least half of the 212 x 128 pixels copied (a pass cannot be vacuous);
+# then that the bytes were kept ("held targets' bytes kept with the picture:
+# 1 (FEED_HELD"), and its verdict:
 #   held          FEED_HELD -> FEED128 at the head (a later present): "the
 #                 same bytes as its quiet redraw", with "written back before
 #                 each quiet redraw"
@@ -60,6 +67,14 @@ foreach(mode held held-skip held-wrong carried carried-skip)
   endif()
   if(NOT out MATCHES "bench: live check: the tests' held sequence: list 0 begins")
     message(FATAL_ERROR "${mode}: the held sequence was not set up (${log})")
+  endif()
+  if(NOT out MATCHES "the picture with P2 in the held input against the live one with P1: ([0-9]+) pixels differ")
+    message(FATAL_ERROR "${mode}: the dependence on the held bytes was not measured (${log})")
+  endif()
+  if(CMAKE_MATCH_1 LESS 13568)
+    message(FATAL_ERROR "${mode}: the picture does not depend on the held bytes: ${CMAKE_MATCH_1} "
+                        "pixels differ with P2, want 13568 (half of the 212 x 128 copied) or "
+                        "more (${log})")
   endif()
   if(NOT out MATCHES "bench: live check: held targets' bytes kept with the picture: 1 \\(FEED_HELD")
     message(FATAL_ERROR "${mode}: FEED_HELD's bytes were not kept with the picture (${log})")
