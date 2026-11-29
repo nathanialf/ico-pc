@@ -26,6 +26,11 @@ static struct {
     float alpha;
     bool between;
     double dumpMs;
+    /* the held targets' copies after DISPLAY's in the buffer (bytes not
+       yet read: their offsets into the buffer, the entries' own offsets
+       given at the read), or why none */
+    RdLiveHeld held;
+    uint32_t heldAt[RD_LIVE_HELD_MAX];
 } s_c;
 
 /* the frame the replaying thread draws now and its alpha (rd_perf.c
@@ -61,6 +66,8 @@ void rd_live_pic_cancel(void)
     s_c.pending = 0;         /* its buffer goes with its slot's read: let go here */
     free(s_c.frameBytes);
     s_c.frameBytes = NULL;
+    free(s_c.held.bytes);
+    memset(&s_c.held, 0, sizeof(s_c.held));
     if (s_c.buf.id) {
         rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
         s_c.buf = (RhiBuffer){0};
@@ -68,6 +75,7 @@ void rd_live_pic_cancel(void)
     if (__atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE)) {
         free(s_ready.px);
         free(s_ready.frameBytes);
+        free(s_ready.held.bytes);
         memset(&s_ready, 0, sizeof(s_ready));
         __atomic_store_n(&s_readyFlag, 0, __ATOMIC_RELEASE);
     }
@@ -103,6 +111,64 @@ static void pass(const char *why)
 {
     s_passedWhy = why;
     s_passed++;
+}
+
+/* the held targets the picture's frame reads (rd_live_held.h): their
+   places after DISPLAY's pic bytes in the readback; the buffer's size */
+static uint64_t heldLayout(uint64_t pic)
+{
+    memset(&s_c.held, 0, sizeof(s_c.held));
+    RdLiveHeldPlan plan[RD_LIVE_HELD_MAX];
+    const char *why = NULL;
+    const int n = s_frame ? rd_live_held_plan(s_frame, plan, RD_LIVE_HELD_MAX, &why) : -1;
+    if (n < 0) {
+        s_c.held.why = s_frame ? why : "its frame not known at its record";
+        return pic;
+    }
+    uint64_t at = (pic + 255u) & ~(uint64_t)255u, len = 0;
+    for (int k = 0; k < n; k++) {
+        const RdTargetRec *h = rd__target_rec(plan[k].held);
+        if (!h || !h->live || !h->color.id || h->colorState == RHI_STATE_UNDEFINED ||
+            (h->format != RHI_FMT_RGBA8_UNORM && h->format != RHI_FMT_RGBA8_UINT)) {
+            memset(&s_c.held, 0, sizeof(s_c.held));
+            s_c.held.why = "a held target not drawn or not of a four-byte format at its record";
+            return pic;
+        }
+        RdLiveHeldEntry *e = &s_c.held.e[k];
+        e->slot = rd_live_held_slot(plan[k].held);
+        e->alsoSlot = plan[k].also ? rd_live_held_slot(plan[k].also) : RD_LIVE_HELD_NONE;
+        e->w = h->tw;
+        e->h = h->th;
+        e->offset = (uint32_t)len; /* into the kept bytes, packed in 256-byte steps */
+        s_c.heldAt[k] = (uint32_t)at;
+        const uint64_t sz = ((uint64_t)h->tw * h->th * 4u + 255u) & ~(uint64_t)255u;
+        at += sz;
+        len += sz;
+    }
+    s_c.held.n = n;
+    s_c.held.len = (size_t)len;
+    return n > 0 ? at : pic;
+}
+
+/* their copies into the readback, in the present's list after the scene's
+   lists: no command of the frame after its head writes them (the plan) */
+static void heldCopies(RhiCommandList cl)
+{
+    for (int k = 0; k < s_c.held.n; k++) {
+        const RdLiveHeldEntry *e = &s_c.held.e[k];
+        RdTargetRec *h = rd__target_rec(rd_live_held_id(e->slot));
+        if (!h || !h->live || h->tw != e->w || h->th != e->h) {
+            /* made again since the layout: none kept */
+            memset(&s_c.held, 0, sizeof(s_c.held));
+            s_c.held.why = "a held target made again before its copy";
+            return;
+        }
+        const RhiState was = h->colorState;
+        rd__transition(cl, h->color, &h->colorState, RHI_STATE_COPY_SRC);
+        rhi_cmd_copy_texture_to_buffer(cl, h->color, RHI_ASPECT_COLOR, (RhiRect){0, 0, e->w, e->h},
+                                       s_c.buf, s_c.heldAt[k], e->w * 4u);
+        rd__transition(cl, h->color, &h->colorState, was);
+    }
 }
 
 void rd__live_pic_record(RhiCommandList cl)
@@ -155,7 +221,8 @@ void rd__live_pic_record(RhiCommandList cl)
         }
         d0 = rd__now_ms() - d0;
     }
-    const uint64_t need = (uint64_t)t->tw * t->th * 4u;
+    const uint64_t pic = (uint64_t)t->tw * t->th * 4u;
+    const uint64_t need = heldLayout(pic);
     s_c.buf = rhi_create_buffer(&(RhiBufferDesc){need, RHI_BUF_COPY_DST | RHI_BUF_READBACK,
                                                  RHI_MEM_READBACK, "rd live picture"});
     if (!s_c.buf.id) {
@@ -174,6 +241,7 @@ void rd__live_pic_record(RhiCommandList cl)
     rhi_cmd_copy_texture_to_buffer(cl, t->color, RHI_ASPECT_COLOR, (RhiRect){0, 0, t->tw, t->th},
                                    s_c.buf, 0, t->tw * 4u);
     rd__transition(cl, t->color, &t->colorState, was); /* the present finds it as it was */
+    heldCopies(cl);
     __atomic_store_n(&s_armed, 0, __ATOMIC_RELEASE);
     s_c.pending = 1;
     s_c.slot = rhi_frame_slot();
@@ -212,12 +280,28 @@ void rd__live_pic_collect(uint32_t slot)
             memcpy(px + (size_t)y * w * 4u, src + ((size_t)y * s_c.w + g) * 4u, (size_t)w * 4u);
         }
     }
+    /* the held targets' bytes (rd_live_held.h), packed as the entries say */
+    const double h0 = rd__now_ms();
+    if (px && src && s_c.held.n > 0) {
+        s_c.held.bytes = malloc(s_c.held.len);
+        if (!s_c.held.bytes) {
+            memset(&s_c.held, 0, sizeof(s_c.held));
+            s_c.held.why = "no memory for the held targets' bytes";
+        }
+        for (int k = 0; s_c.held.bytes && k < s_c.held.n; k++) {
+            const RdLiveHeldEntry *e = &s_c.held.e[k];
+            memcpy(s_c.held.bytes + e->offset, src + s_c.heldAt[k], (size_t)e->w * e->h * 4u);
+        }
+    }
+    s_c.held.copyMs = rd__now_ms() - h0;
     s_c.w = w;
     rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
     s_c.buf = (RhiBuffer){0};
     if (!px) {
         free(s_c.frameBytes);
         s_c.frameBytes = NULL;
+        free(s_c.held.bytes);
+        memset(&s_c.held, 0, sizeof(s_c.held));
         pass("its readback could not be read");
         return;
     }
@@ -257,10 +341,13 @@ void rd__live_pic_collect(uint32_t slot)
     p.between = s_c.between;
     p.alpha = s_c.alpha;
     p.dumpMs = s_c.dumpMs;
+    p.held = s_c.held;
+    memset(&s_c.held, 0, sizeof(s_c.held));
     s_c.frameBytes = NULL;
     if (__atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE)) {
         free(px); /* one not taken yet: this one is dropped (the taker owns s_ready) */
         free(p.frameBytes);
+        free(p.held.bytes);
         pass("the picture before it not taken yet");
         return;
     }

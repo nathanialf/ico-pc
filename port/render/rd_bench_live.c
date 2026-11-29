@@ -14,6 +14,7 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_internal.h"
+#include "rd_live_held.h"
 #include "rd_live_pic.h"
 #include "rd_native.h"
 #include "rd_png.h"
@@ -29,6 +30,77 @@ static size_t s_cap;
    steps after it compare the two runs): its variant, -2 the frame posted
    behind a picture still on the GPU, -1 none */
 static int s_cond;
+
+/* the sample's held targets written back before each of its quiet redraws
+   (rd_live_held.h): the upload buffer, whether they are, else why not */
+static RhiBuffer s_up;
+static bool s_restored;
+static const char *s_restoreWhy;
+static char s_restoreText[192];
+
+static void heldOff(void)
+{
+    rd_bench_settle();
+    rd_live_held_restore_off();
+    if (s_up.id) {
+        rhi_destroy_buffer(s_up); /* waits for the frames in flight (rhi.h) */
+        s_up = (RhiBuffer){0};
+    }
+    s_restored = false;
+}
+
+/* the held targets the loaded frame reads, against the bytes kept with its
+   picture: on when they match (the same targets, the same head copies) */
+static void heldOn(const RdBenchFrame *b, const RdBenchLiveSample *s)
+{
+    heldOff();
+    s_restoreWhy = NULL;
+    RdLiveHeldPlan plan[RD_LIVE_HELD_MAX];
+    const char *why = NULL;
+    const int n = rd_live_held_plan(&b->f, plan, RD_LIVE_HELD_MAX, &why);
+    const RdLiveHeld *h = s->held;
+    if (n == 0) {
+        return; /* none to write back */
+    }
+    if (n < 0) {
+        s_restoreWhy = why;
+        return;
+    }
+    if (h == NULL) {
+        s_restoreWhy = "its picture was kept without its held targets' bytes";
+        return;
+    }
+    if (h->why != NULL) {
+        snprintf(s_restoreText, sizeof(s_restoreText), "not kept at its record: %s", h->why);
+        s_restoreWhy = s_restoreText;
+        return;
+    }
+    bool same = h->n == n && h->bytes != NULL;
+    for (int k = 0; same && k < n; k++) {
+        const uint32_t also = plan[k].also ? rd_live_held_slot(plan[k].also) : RD_LIVE_HELD_NONE;
+        same = h->e[k].slot == rd_live_held_slot(plan[k].held) && h->e[k].alsoSlot == also;
+    }
+    if (!same) {
+        s_restoreWhy = "the frame loaded again reads other held targets than the ones kept";
+        return;
+    }
+    if (s->heldFake == RD_BENCH_LIVE_HELD_FAKE_SKIP) {
+        s_restored = true; /* the tests' fake: compared as written back, none written */
+        return;
+    }
+    s_up = rhi_create_buffer(
+        &(RhiBufferDesc){h->len, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd live held"});
+    uint8_t *m = s_up.id ? rhi_map_buffer(s_up) : NULL;
+    if (m == NULL) {
+        s_restoreWhy = "no memory for the write back's buffer";
+        heldOff();
+        return;
+    }
+    memcpy(m, h->bytes, h->len);
+    rhi_unmap_buffer(s_up);
+    rd_live_held_restore_on(s_up, h);
+    s_restored = true;
+}
 
 static bool grow(size_t need)
 {
@@ -296,9 +368,12 @@ static const char *cmdMesh(const RdFrame *f, uint32_t payloadOff)
     return "";
 }
 
+/* liveNot: NULL, or why the live picture is not held to the gate (a frame
+   that starts from a held target: rd_bench_held_read), its quiet redraw
+   alone then (which reads the held target as the reference's does) */
 static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const uint8_t *quietPx,
-                       const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0,
-                       RdBenchLiveOut *out)
+                       const char *liveNot, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb,
+                       double t0, RdBenchLiveOut *out)
 {
     static char line[3072], lw[512], qw[512], cw[512], words[256], forms[192], rw[640];
     char head[64];
@@ -321,7 +396,11 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
     }
     out->nativeCompared++;
     bool liveOk = true, quietOk = true;
-    gateWords(lw, sizeof(lw), s->px, s_ref, w, h, &liveOk);
+    if (liveNot != NULL) {
+        snprintf(lw, sizeof(lw), "not held to it (%s)", liveNot);
+    } else {
+        gateWords(lw, sizeof(lw), s->px, s_ref, w, h, &liveOk);
+    }
     if (quietPx != NULL) {
         gateWords(qw, sizeof(qw), quietPx, s_ref, w, h, &quietOk);
     } else {
@@ -352,16 +431,21 @@ static int nativeCheck(RdBenchFrame *b, int i, const RdBenchLiveSample *s, const
         sv.kind = -1;
         sv.number = s->number;
         sv.key = ICO_LIVE_NATIVE_SAVE_KEY + out->nativeSaved;
-        sv.name = "the live picture (the native draw) against the reference path's quiet redraw "
-                  "(baseline.png the reference, variant.png the live picture)";
+        /* the live picture not held to the gate: the native quiet redraw's */
+        const uint8_t *pic = liveNot != NULL ? quietPx : s->px;
+        sv.name = liveNot != NULL
+                      ? "the native draw's quiet redraw against the reference path's quiet "
+                        "redraw (baseline.png the reference, variant.png the native draw's)"
+                      : "the live picture (the native draw) against the reference path's quiet "
+                        "redraw (baseline.png the reference, variant.png the live picture)";
         sv.repeat = 1;
         sv.ref = s_ref;
-        sv.pic = s->px;
+        sv.pic = pic;
         sv.w = w;
         sv.h = h;
-        ico_bench_pic_diff(s_ref, s->px, w, h, &sv.diff);
+        ico_bench_pic_diff(s_ref, pic, w, h, &sv.diff);
         sv.refHash = ico_bench_pic_hash(s_ref, (size_t)w * h * 4u);
-        sv.picHash = ico_bench_pic_hash(s->px, (size_t)w * h * 4u);
+        sv.picHash = ico_bench_pic_hash(pic, (size_t)w * h * 4u);
         sv.frameBytes = s->frameBytes;
         sv.frameLen = s->frameLen;
         cb->picture(cb->user, &sv);
@@ -485,6 +569,23 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
         }
     }
     const size_t bytes = (size_t)qw[1] * qh[1] * 4u;
+    /* a held target read before the frame writes it: the quiet redraws all
+       read the same bytes of it (none of them writes it), never the ones
+       the live picture read, so they agree with each other and not with it
+       (rd_bench.h rd_bench_held_read) */
+    int heldList = -1;
+    uint32_t heldCmd = 0;
+    const uint32_t held = rd_bench_held_read(&b->f, &heldList, &heldCmd);
+    if (s_restored && s_up.id) {
+        const char *rw = NULL;
+        const uint32_t done = rd_live_held_restore_status(&rw);
+        if (rw != NULL || done < ICO_LIVE_REDRAWS) {
+            snprintf(s_restoreText, sizeof(s_restoreText), "not written back: %s",
+                     rw ? rw : "at fewer replays than its redraws");
+            s_restoreWhy = s_restoreText;
+            heldOff();
+        }
+    }
     if (verdict == ICO_LIVE_SAME) {
         if (qw[0] != qw[1] || qh[0] != qh[1] || memcmp(s_buf[0], s_buf[1], bytes) != 0) {
             verdict = ICO_LIVE_CARRIED;
@@ -492,6 +593,8 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
             verdict = ICO_LIVE_UNSTEADY;
         } else if (qw[1] != s->w || qh[1] != s->h) {
             verdict = ICO_LIVE_SIZE;
+        } else if (held != 0 && !s_restored) {
+            verdict = ICO_LIVE_FROM_HELD;
         } else if (memcmp(s_buf[1], s->px, bytes) != 0) {
             verdict = ICO_LIVE_DIFFERS;
             ico_bench_pic_diff(s_buf[1], s->px, s->w, s->h, &d);
@@ -500,16 +603,70 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     (void)ico_live_verdict_line(line, sizeof(line), i + 1, n, s->number, s->stage, s->replay, s->w,
                                 s->h, verdict, &d, qw[1], qh[1], s->flight);
     say(cb, line);
+    if (s_restored && s->held != NULL && s->held->n > 0) {
+        const RdLiveHeldEntry *e = &s->held->e[0];
+        snprintf(line, sizeof(line),
+                 "bench: live %d | written back before each quiet redraw: %d held target%s bytes "
+                 "its picture read (%s %ux%u%s%s, %zu KB in all)%s",
+                 i + 1, s->held->n, s->held->n == 1 ? "'s" : "s'", rd_live_held_name(e->slot), e->w,
+                 e->h, e->alsoSlot != RD_LIVE_HELD_NONE ? ", and into " : "",
+                 e->alsoSlot != RD_LIVE_HELD_NONE ? rd_live_held_name(e->alsoSlot) : "",
+                 s->held->len >> 10,
+                 s->heldFake == RD_BENCH_LIVE_HELD_FAKE_SKIP
+                     ? " (the tests' fake: none written back)"
+                     : "");
+        say(cb, line);
+    }
     if (verdict == ICO_LIVE_SAME) {
         out->compared++;
         out->same++;
-        return nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
+        return nativeCheck(b, i, s, s_buf[1], NULL, cfg, cb, t0, out);
+    }
+    if (verdict == ICO_LIVE_FROM_HELD) {
+        out->notCompared++;
+        snprintf(line, sizeof(line),
+                 "bench: live %d | the held target it reads: %s, at list %d command %u, before "
+                 "any command of the frame writes it; its bytes not written back: %s",
+                 i + 1, rd__target_name(held), heldList, heldCmd,
+                 s_restoreWhy ? s_restoreWhy : "none kept");
+        say(cb, line);
+        /* its quiet redraws and the reference's read the same held bytes:
+           the native draw is held to the gate on its quiet redraw alone */
+        return nativeCheck(b, i, s, s_buf[1],
+                           "it starts from a held target its dump does not carry", cfg, cb, t0,
+                           out);
     }
     if (verdict != ICO_LIVE_DIFFERS) {
         out->notCompared++;
-        /* a picture carried from the one before: its later quiet redraws
-           follow the frame itself, as the reference's does */
-        return verdict == ICO_LIVE_CARRIED ? nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out) : 0;
+        if (verdict == ICO_LIVE_CARRIED) {
+            /* the inputs it reads before writing them that were not
+               written back: one of them is what the picture before left */
+            char names[256];
+            const int u =
+                rd_live_held_unkept(&b->f, s_restored ? s->held : NULL, names, sizeof(names));
+            snprintf(line, sizeof(line),
+                     "bench: live %d | carried from the picture before, not kept: %s%s%s", i + 1,
+                     u > 0 ? names
+                           : "no target it reads before writing it (an input that is no "
+                             "target's bytes)",
+                     s_restoreWhy ? "; the held targets not written back: " : "",
+                     s_restoreWhy ? s_restoreWhy : "");
+            say(cb, line);
+        }
+        if (verdict == ICO_LIVE_CARRIED && rd_native_draw_on() && !rd__native_held()) {
+            /* each redraw starts from what the one before it left (the
+               aura's FEED128 holds the picture it drew, its bottom rows
+               included): the reference's redraw and the native draw's
+               start from different carried bytes, so no gate holds them */
+            snprintf(line, sizeof(line),
+                     "bench: live %d | the native draw against the reference path: not compared "
+                     "(its picture depends on the picture before: each quiet redraw starts from "
+                     "what the one before it left, so the reference's and the native draw's do "
+                     "not start alike)",
+                     i + 1);
+            say(cb, line);
+        }
+        return 0;
     }
     out->compared++;
     out->differing++;
@@ -539,7 +696,7 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     if (stopped2) {
         return stopped2;
     }
-    const int stopped3 = nativeCheck(b, i, s, s_buf[1], cfg, cb, t0, out);
+    const int stopped3 = nativeCheck(b, i, s, s_buf[1], NULL, cfg, cb, t0, out);
     if (stopped3) {
         return stopped3;
     }
@@ -621,7 +778,9 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
         b.f.number = RD_BENCH_NUMBER_BASE + s[i].number;
         s_cond = -1;
         const int before = out->compared + out->notCompared;
+        heldOn(&b, &s[i]);
         stopped = liveOne(&b, i, n, &s[i], cfg, cb, t0, out);
+        heldOff();
         rd_bench_switches_restore();
         (void)rd_bench_mask(&b.f, b.orig, b.cls, 0, 0);
         rd_bench_frame_free(&b);
@@ -694,17 +853,194 @@ static void toolPicture(void *user, const RdBenchPicSave *s)
            (unsigned long long)s->diff.pixels);
 }
 
-int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
+/* the tests' held sequence (rd_bench_live.h rd_bench_live_tool) */
+enum { TOOL_HELD_NONE, TOOL_HELD_HELD, TOOL_HELD_CARRIED };
+
+enum { TOOL_FAKE_NONE, TOOL_FAKE_SKIP, TOOL_FAKE_WRONG };
+
+static int toolHeldMode(int *fake)
+{
+    const char *e = getenv("ICO_RD_LIVE_HELD");
+    *fake = TOOL_FAKE_NONE;
+    if (!e || !e[0]) {
+        return TOOL_HELD_NONE;
+    }
+    const int mode = strncmp(e, "held", 4) == 0      ? TOOL_HELD_HELD
+                     : strncmp(e, "carried", 7) == 0 ? TOOL_HELD_CARRIED
+                                                     : TOOL_HELD_NONE;
+    const char *dash = strchr(e, '-');
+    *fake = dash && strcmp(dash, "-skip") == 0    ? TOOL_FAKE_SKIP
+            : dash && strcmp(dash, "-wrong") == 0 ? TOOL_FAKE_WRONG
+                                                  : TOOL_FAKE_NONE;
+    return mode;
+}
+
+/* RDC_COPY of all of from (FEED128's size) into to at GS (dx, dy), at the
+   head of list l (as rd_interp.c feedback inserts it) or at its end */
+static bool toolCopyAt(RdFrame *f, int l, bool atEnd, uint32_t from, uint32_t to, int32_t dx,
+                       int32_t dy)
+{
+    const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_FEED128).id);
+    if (!t || !t->live) {
+        return false;
+    }
+    RdCopyRec r;
+    memset(&r, 0, sizeof(r));
+    r.dstX = dx;
+    r.dstY = dy;
+    r.w = t->w;
+    r.h = t->h;
+    const uint32_t off = rd__frame_payload(f, &r, sizeof(r));
+    RdCmdList *cl = &f->lists[l];
+    RdCmd *c = realloc(cl->cmds, (size_t)(cl->count + 1u) * sizeof(RdCmd));
+    if (!c) {
+        return false;
+    }
+    const uint32_t at = atEnd ? cl->count : 0u;
+    memmove(c + at + 1, c + at, (size_t)(cl->count - at) * sizeof(RdCmd));
+    memset(&c[at], 0, sizeof(c[at]));
+    c[at].type = RDC_COPY;
+    c[at].u[0] = from;
+    c[at].u[1] = to;
+    c[at].u[2] = off;
+    cl->cmds = c;
+    cl->count++;
+    cl->cap = cl->count;
+    return true;
+}
+
+/* the live picture of the next post (and three after it, so its slot is
+   recycled and read): its pixels, NULL none */
+static uint8_t *toolPicture2(RdBenchFrame *b, uint32_t *w, uint32_t *h)
+{
+    RdLivePic q;
+    (void)rd_live_pic_arm();
+    bool ok = true;
+    for (int j = 0; j < 4 && ok; j++) {
+        ok = rd_bench_post(b);
+    }
+    rd_bench_settle();
+    if (!ok || !rd_live_pic_take(&q)) {
+        rd_live_pic_cancel();
+        return NULL;
+    }
+    free(q.frameBytes);
+    free(q.held.bytes);
+    *w = q.w;
+    *h = q.h;
+    return q.px;
+}
+
+/* pattern P1 (inv false) or P2 (P1's RGB inverted), GS alpha 1.0 */
+static void toolFill(uint8_t *dst, uint32_t w, uint32_t h, bool inv)
+{
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            uint8_t *q = dst + ((size_t)y * w + x) * 4u;
+            for (uint32_t k = 0; k < 3; k++) {
+                const uint8_t v = (uint8_t)((x * 5u + y * 11u + k * 85u) & 0xFFu);
+                q[k] = inv ? (uint8_t)(255u - v) : v;
+            }
+            q[3] = 0x80;
+        }
+    }
+}
+
+/* one entry of slot's size filled with P1 or P2; false without memory or
+   the target */
+static bool toolPattern(RdLiveHeld *h, uint32_t slot, bool inv)
+{
+    const RdTargetRec *t = rd__target_rec(rd_live_held_id(slot));
+    if (!t || !t->live) {
+        return false;
+    }
+    memset(h, 0, sizeof(*h));
+    h->n = 1;
+    h->e[0].slot = slot;
+    h->e[0].alsoSlot = RD_LIVE_HELD_NONE;
+    h->e[0].w = t->tw;
+    h->e[0].h = t->th;
+    h->len = ((size_t)t->tw * t->th * 4u + 255u) & ~(size_t)255u;
+    h->bytes = malloc(h->len);
+    if (!h->bytes) {
+        return false;
+    }
+    memset(h->bytes, 0, h->len);
+    toolFill(h->bytes, t->tw, t->th, inv);
+    return true;
+}
+
+/* the pattern written into its target at the head of each post while on */
+static RhiBuffer toolWriteOn(const RdLiveHeld *h)
+{
+    rd_bench_settle();
+    RhiBuffer up = rhi_create_buffer(
+        &(RhiBufferDesc){h->len, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd live held test"});
+    uint8_t *m = up.id ? rhi_map_buffer(up) : NULL;
+    if (m) {
+        memcpy(m, h->bytes, h->len);
+        rhi_unmap_buffer(up);
+        rd_live_held_restore_on(up, h);
+    }
+    return up;
+}
+
+static void toolWriteOff(RhiBuffer up)
+{
+    rd_bench_settle();
+    rd_live_held_restore_off();
+    if (up.id) {
+        rhi_destroy_buffer(up);
+    }
+}
+
+int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
 {
     static RdBenchFrame b;
     char flight[512];
     if (!f || !dir) {
         return 1;
     }
+    int fake = TOOL_FAKE_NONE;
+    const int mode = toolHeldMode(&fake);
+    const uint32_t feed = rd_target(RD_TARGET_FEED128).id,
+                   feedHeld = rd_target(RD_TARGET_FEED_HELD).id;
+    RdLiveHeld p1, p2;
+    memset(&p1, 0, sizeof(p1));
+    memset(&p2, 0, sizeof(p2));
+    if (mode != TOOL_HELD_NONE) {
+        /* the pattern's target: what the frame reads at its head */
+        const uint32_t into = mode == TOOL_HELD_HELD ? RD_TARGET_FEED_HELD : RD_TARGET_FEED128;
+        /* the tick's head copy, and FEED_HELD shown: copied into DISPLAY at
+           GS (100, 100) after the reduction (list 12's end), unresampled
+           (rd_replay.c doCopy), so the presented picture holds its texels */
+        const bool copied =
+            (mode == TOOL_HELD_HELD ? toolCopyAt(f, 0, false, feedHeld, feed, 0, 0)
+                                    : toolCopyAt(f, 0, false, feed, feedHeld, 0, 0)) &&
+            toolCopyAt(f, 12, true, feedHeld, rd_target(RD_TARGET_DISPLAY).id, 100, 100);
+        if (!copied || !toolPattern(&p1, into, false) || !toolPattern(&p2, into, true)) {
+            printf("bench: live check: the tests' held sequence could not be set up\n");
+            free(p1.bytes);
+            free(p2.bytes);
+            return 1;
+        }
+        printf("bench: live check: the tests' held sequence: list 0 begins %s, list 12 ends with "
+               "FEED_HELD copied into DISPLAY at GS 100,100; P1 written into %s (%ux%u) before "
+               "the posts, P2 (P1 inverted) after the picture%s\n",
+               mode == TOOL_HELD_HELD ? "FEED_HELD -> FEED128 (a later present)"
+                                      : "FEED128 -> FEED_HELD (the tick's first present)",
+               rd_live_held_name(into), p1.e[0].w, p1.e[0].h,
+               fake == TOOL_FAKE_SKIP    ? "; the fake: none written back at the check"
+               : fake == TOOL_FAKE_WRONG ? "; the fake: P2 (another sample's) written back"
+                                         : "");
+    }
     if (!rd_bench_frame_adopt(&b, f)) {
         printf("bench: live check: the frame could not be prepared (no memory)\n");
+        free(p1.bytes);
+        free(p2.bytes);
         return 1;
     }
+    const RhiBuffer w1 = mode != TOOL_HELD_NONE ? toolWriteOn(&p1) : (RhiBuffer){0};
     /* as play posts its pictures: back to back, the threads on; the frame's
        own number (not a bench replay's) */
     (void)rd_live_pic_arm();
@@ -713,14 +1049,43 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
         ok = rd_bench_post(&b);
     }
     rd_bench_settle();
-    rd_bench_frame_free(&b);
+    if (mode != TOOL_HELD_NONE) {
+        toolWriteOff(w1);
+    }
     RdLivePic p;
-    if (!ok || !rd_live_pic_take(&p)) {
+    const bool took = ok && rd_live_pic_take(&p);
+    if (took && mode != TOOL_HELD_NONE) {
+        /* play's next tick: the target holds other bytes at the check.  The
+           dependence first: the picture drawn with P2 there against the
+           live one (P1), so the sequence can never pass without reaching
+           the picture */
+        const RhiBuffer w2 = toolWriteOn(&p2);
+        uint32_t w2w = 0, w2h = 0;
+        uint8_t *px2 = toolPicture2(&b, &w2w, &w2h);
+        toolWriteOff(w2);
+        unsigned long long differ = 0;
+        if (px2 && w2w == p.w && w2h == p.h) {
+            for (size_t k = 0; k < (size_t)p.w * p.h; k++) {
+                differ += memcmp(px2 + k * 4u, p.px + k * 4u, 4) != 0;
+            }
+            printf("bench: live check: the tests' held sequence: the picture with P2 in the held "
+                   "input against the live one with P1: %llu pixels differ\n",
+                   differ);
+        } else {
+            printf("bench: live check: the tests' held sequence: the picture with P2 could not "
+                   "be taken\n");
+        }
+        free(px2);
+    }
+    rd_bench_frame_free(&b);
+    if (!took) {
         unsigned passed = 0;
         const char *why = rd_live_pic_passed(&passed);
         printf("bench: live check: no live picture was taken (%u passed over%s%s)\n", passed,
                passed ? "; the last: " : "", passed ? why : "");
         rd_live_pic_cancel();
+        free(p1.bytes);
+        free(p2.bytes);
         return 1;
     }
     IcoLiveFlight fl;
@@ -752,6 +1117,31 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
     smp.h = p.h;
     smp.flight = flight;
     smp.next = p.nextKnown ? &p.next : NULL;
+    smp.held = &p.held;
+    if (p.held.why != NULL) {
+        printf("bench: live check: its held targets' bytes not kept: %s\n", p.held.why);
+    } else if (p.held.n > 0) {
+        printf("bench: live check: held targets' bytes kept with the picture: %d (%s %ux%u, %zu "
+               "KB), copied out in %.3f ms\n",
+               p.held.n, rd_live_held_name(p.held.e[0].slot), p.held.e[0].w, p.held.e[0].h,
+               p.held.len >> 10, p.held.copyMs);
+    }
+    RdLiveHeld wrong;
+    memset(&wrong, 0, sizeof(wrong));
+    if (fake == TOOL_FAKE_SKIP) {
+        smp.heldFake = RD_BENCH_LIVE_HELD_FAKE_SKIP;
+    } else if (fake == TOOL_FAKE_WRONG && p.held.why == NULL && p.held.n > 0) {
+        /* another sample's bytes: P2 in this picture's kept layout */
+        wrong = p.held;
+        wrong.bytes = malloc(wrong.len);
+        if (wrong.bytes) {
+            memset(wrong.bytes, 0, wrong.len);
+            for (int k = 0; k < wrong.n; k++) {
+                toolFill(wrong.bytes + wrong.e[k].offset, wrong.e[k].w, wrong.e[k].h, true);
+            }
+            smp.held = &wrong;
+        }
+    }
     RdBenchRunCfg cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.startMs = rd__now_ms();
@@ -761,5 +1151,9 @@ int rd_bench_live_tool(const RdFrame *f, const char *dir, const char *dump)
     (void)rd_bench_live_run(&smp, 1, NULL, f, NULL, &cfg, &cb, &out);
     free(p.px);
     free(p.frameBytes);
+    free(p.held.bytes);
+    free(wrong.bytes);
+    free(p1.bytes);
+    free(p2.bytes);
     return out.compared + out.notCompared > 0 && out.stopped == RD_BENCH_DONE ? 0 : 1;
 }

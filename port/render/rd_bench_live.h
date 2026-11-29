@@ -9,12 +9,28 @@
  * rd_bench_frame_load) and drawn ICO_LIVE_REDRAWS times quietly: the render
  * and submit threads idle and the GPU drained before each (rd_bench_settle,
  * rhi_wait_idle), posted alone, its DISPLAY read back.  The first redraw
- * follows another frame; the next two follow the frame itself:
+ * follows another frame; the next two follow the frame itself.  Every
+ * redraw of a sample (these, the why's, the native draw's and the
+ * reference's, the bisect's) starts from the held targets' bytes its
+ * picture read, kept at its record and written back at the replay's head
+ * (rd_live_held.h; RdBenchLiveSample.held):
  *   - the first against the second differing: the frame's picture depends
- *     on the picture before (a feedback effect, a target carried from it):
- *     not compared, said so;
+ *     on the picture before through a target not kept (a feedback effect,
+ *     a target carried from it): not compared, said so with the targets it
+ *     reads before writing them that were not kept;
  *   - the second against the third differing: the frame does not reproduce
  *     its own picture: not compared, said so;
+ *   - the frame reading a held target before any of its commands writes it
+ *     (rd_bench.h rd_bench_held_read: a picture between ticks after its
+ *     tick's first starts from FEED_HELD, the aura's FEED128 as that first
+ *     picture found it, or DISPLAY_HELD, WORK3_HELD, PRE_HELD) whose bytes
+ *     could not be kept or written back: not compared, said so with the
+ *     target, its place and why.  Its dump carries no target's bytes and
+ *     none of its commands writes the held target, so without them every
+ *     quiet redraw reads the same stale bytes there and they agree with
+ *     each other, never with the live picture (the rc23 phone: the aura's
+ *     bottom band, the 8 rows whose paste reaches FEED128's rows 112-127,
+ *     rd_aura_paste.c);
  *   - else the second against the live picture: the same bytes, or the box
  *     and count of the pixels that differ.
  * A difference is saved (the window's RdBenchRunCb.picture: both pictures
@@ -33,7 +49,10 @@
  * commands kept in the pre-pass), and the live picture is held to the
  * native draw's gate against it (rd_native_gate: RD_NATIVE_GATE_LEVELS
  * levels, no 2 x 2 block beyond them, the shares), with the box of the
- * pixels that differ; the native quiet redraw is held to it too.  A picture
+ * pixels that differ; the native quiet redraw is held to it too (alone for a
+ * frame that starts from a held target: both redraws read the same held
+ * bytes; neither for a picture that depends on the picture before: each
+ * redraw starts from what the one before it left).  A picture
  * outside the gate whose native quiet redraw is outside it as well is
  * bisected quietly: the frame drawn with only half the remaining commands
  * native, at most ICO_LIVE_NATIVE_BISECT redraws (each after the threads
@@ -74,7 +93,16 @@ typedef struct RdBenchLiveSample {
     /* the meshes the next replay wrote into the arena again while this
        picture may have been unfinished (RdLivePic.next); NULL not known */
     const struct RdArenaRewrites *next;
+    /* the held targets' bytes its picture read (rd_live_held.h), written
+       back before each of its quiet redraws; NULL none kept */
+    const struct RdLiveHeld *held;
+    /* the tests' fake (rd_bench_live_tool, ICO_RD_LIVE_HELD=...-skip):
+       RD_BENCH_LIVE_HELD_FAKE_SKIP compares it as written back and writes
+       nothing back; 0 in play */
+    int heldFake;
 } RdBenchLiveSample;
+
+#define RD_BENCH_LIVE_HELD_FAKE_SKIP 1
 
 typedef struct RdBenchLiveOut {
     int compared, same, differing, notCompared, saved;
@@ -104,7 +132,23 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
    (rd_live_pic.h) and taken after them; then rd_bench_live_run over it, a
    difference's two pictures written as DIR/live-f1-quiet.png and
    -live.png.  0 when the picture was taken and compared (the same or
-   differing: the tests read the lines), 1 when it could not be */
-int rd_bench_live_tool(const struct RdFrame *f, const char *dir, const char *dump);
+   differing: the tests read the lines), 1 when it could not be.
+   The tests' held sequence (ICO_RD_LIVE_HELD, no dump: the frame given a
+   tick's head copy as rd_interp.c feedback inserts it, and FEED_HELD copied
+   into DISPLAY at GS 100,100 at list 12's end so the picture shows it; f
+   edited in place; the picture drawn with P2 is compared with the live one
+   first, its count of differing pixels said, the dependence):
+     held      list 0 begins FEED_HELD -> FEED128 (a later present), FEED_HELD
+               written with a pattern P1 before the posts, so the live
+               picture reads P1; then P2 (P1 inverted) written into it, as
+               play's next tick would leave it, before the check: the check
+               writes P1 back (kept at the record) and compares;
+     carried   list 0 begins FEED128 -> FEED_HELD (the tick's first
+               present), the patterns written into FEED128;
+     ...-skip  the bytes kept, none written back (the rc23 phone's case:
+               the redraws read P2): the picture differs;
+     ...-wrong another sample's bytes (P2 in the kept layout) written back:
+               it differs. */
+int rd_bench_live_tool(struct RdFrame *f, const char *dir, const char *dump);
 
 #endif /* ICO_RD_BENCH_LIVE_H */

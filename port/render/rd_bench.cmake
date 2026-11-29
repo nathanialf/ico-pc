@@ -12,7 +12,11 @@
 #                   ../platform/bench_plan.c in rd_replay_tool (--bench K)
 #                   here, and in the program with ICO_RC_TOOLS on Android
 #                   alone (the root CMakeLists.txt)
-target_sources(ico_render PRIVATE rd_bench.c)
+#   rd_live_held.c  the held targets' bytes a live picture read, kept at its
+#                   record (rd_live_pic.c) and written back at the head of
+#                   its quiet redraws (rd_upload.c; every build, off unless
+#                   the live check turns it on: rd_live_held.h)
+target_sources(ico_render PRIVATE rd_bench.c rd_live_held.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -113,6 +117,31 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                    FIXTURES_REQUIRED rd_dump TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_live_pic_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_live_held_ab (test/rd_live_held_ab.cmake): rd_replay_tool --render-thread
+# on --live-check with ICO_RD_LIVE_HELD on lavapipe over the first fixture of
+# test/fixtures/lists/bench_pic.txt at the PowerVR phone's setting: a frame
+# given a tick's head copy, and the held target copied into DISPLAY, reads a
+# held target another pattern was written into after its picture (the
+# dependence held first: that pattern changes the picture); with the bytes
+# kept at the record and written back
+# (rd_live_held.h) the quiet redraw is the live picture byte for byte, with
+# none written back or another sample's it differs.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/live_held_ab")
+    add_test(NAME rd_live_held_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/live_held_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_live_held_ab.cmake")
+    set_tests_properties(rd_live_held_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                    TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_live_held_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

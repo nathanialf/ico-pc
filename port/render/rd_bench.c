@@ -17,6 +17,7 @@
 #include "host_fs.h"
 #include "rd_date_one.h"
 #include "rd_lamps.h"
+#include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
 #include "rd_native.h" /* the native draw's switch */
 #include "rd_why_fake.h"
@@ -503,6 +504,57 @@ static bool prepare(RdBenchFrame *b)
     }
     rd_bench_named_draws(&b->f, &b->statueDraws, &b->guardDraws);
     return true;
+}
+
+/* ------------------------------------------------- the held targets' read */
+
+uint32_t rd_bench_held_read(const RdFrame *f, int *list, uint32_t *cmd)
+{
+    /* a tick's first present writes these for the later ones (rd_interp.c
+       feedback, rd_glow_hold.c, rd_layer.h); a frame's dump never holds
+       their bytes (rd_dump.c) */
+    const uint32_t held[] = {
+        rd_target(RD_TARGET_FEED_HELD).id, rd_target(RD_TARGET_DISPLAY_HELD).id,
+        rd_target(RD_TARGET_WORK3_HELD).id, rd__layer_id(RD_LAYER_SLOT_PRE_HELD)};
+
+    enum { N = (int)(sizeof(held) / sizeof(held[0])) };
+
+    bool written[N] = {false};
+    if (list) {
+        *list = -1;
+    }
+    if (cmd) {
+        *cmd = 0;
+    }
+    if (!f) {
+        return 0;
+    }
+    RdStateBlock st = f->startState;
+    for (int l = rd__first_list((int)f->keep); l < RD_LIST_COUNT; l++) {
+        const RdCmdList *cl = &f->lists[l];
+        for (uint32_t i = 0; i < cl->count; i++) {
+            const RdCmd *c = &cl->cmds[i];
+            if (rd__apply_state(&st, c)) {
+                continue;
+            }
+            for (int k = 0; k < N; k++) {
+                if (held[k] == 0 || written[k]) {
+                    continue;
+                }
+                if (rd__interp_reads(c, &st, held[k])) {
+                    if (list) {
+                        *list = l;
+                    }
+                    if (cmd) {
+                        *cmd = i;
+                    }
+                    return held[k];
+                }
+                written[k] = rd__interp_writes(c, &st, held[k]) != 0;
+            }
+        }
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------- the hall's models */

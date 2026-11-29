@@ -20,6 +20,7 @@
 #include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
+#include "rd_live_held.h" /* the live check's held bytes written back */
 #include "rd_velocity.h"
 #include "rd_vu_skin_check.h"
 #include "rd_vu_share.h"
@@ -997,6 +998,9 @@ void rd__clear_new_targets(void)
                 named, (unsigned)g_rd.gsW);
     }
     workClear();
+    /* the live check's quiet redraws: the held targets' bytes its picture
+       read, while the bench has them on (rd_live_held.h) */
+    rd__live_held_restore_head();
 }
 
 /* ------------------------------------------------------- the work clear */

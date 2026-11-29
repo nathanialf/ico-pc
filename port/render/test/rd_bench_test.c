@@ -15,13 +15,25 @@
  *     action, each class with a command, in the table's order, no switch
  *     (the shadow chain's draw-at-a-time rows after the levels': the count's
  *     draw, the level the frame has, SHADOW0, and its composite's source,
- *     SHADOW2).
+ *     SHADOW2);
+ *   - rd_bench_held_read (the live check's held verdict): a tick's later
+ *     present's head copies from FEED_HELD and DISPLAY_HELD and the held
+ *     glow's copy back from WORK3_HELD found at their place; the first
+ *     present's copies into them, a held target written before its read, a
+ *     keep frame's skipped lists, no held target and no frame give none;
+ *   - rd_live_held_plan (the held targets kept with a live picture and
+ *     written back): a later present's FEED_HELD alone, a first present's
+ *     FEED_HELD with FEED128 to write back into, none where FEED128 was
+ *     drawn before the head copy or FEED_HELD written after it, refused
+ *     where FEED_HELD is written after its read; rd_live_held_unkept: the
+ *     targets read before written less the kept ones.
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "rd_bench.h"
+#include "rd_live_held.h"
 
 static int s_fail;
 
@@ -77,6 +89,160 @@ static double areaOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, v
     (void)st;
     (void)user;
     return c->u[0] == 7 ? 0.5 : 0.1;
+}
+
+/* a frame of up to four commands a list, each {list, type, u0, u1}, and its
+   held read: want the target (0 none) at list wl command wc */
+typedef struct HeldCmd {
+    int l;
+    uint8_t type;
+    uint32_t u0, u1;
+} HeldCmd;
+
+static void heldCase(const char *name, const HeldCmd *cmds, int n, uint32_t keep, uint32_t want,
+                     int wl, uint32_t wc)
+{
+    static RdCmd store[RD_LIST_COUNT][4];
+    RdFrame f;
+    memset(&f, 0, sizeof(f));
+    memset(store, 0, sizeof(store));
+    f.keep = keep;
+    for (int k = 0; k < n; k++) {
+        RdCmdList *cl = &f.lists[cmds[k].l];
+        cl->cmds = store[cmds[k].l];
+        RdCmd *c = &cl->cmds[cl->count++];
+        c->type = cmds[k].type;
+        c->u[0] = cmds[k].u0;
+        c->u[1] = cmds[k].u1;
+    }
+    int l = 99;
+    uint32_t i = 99;
+    const uint32_t got = rd_bench_held_read(&f, &l, &i);
+    CHECK(got == want, "%s: the held read %u, want %u", name, got, want);
+    CHECK(l == wl && i == wc, "%s: at list %d command %u, want list %d command %u", name, l, i, wl,
+          wc);
+}
+
+/* rd_bench_held_read over frames built by hand */
+static void heldReads(void)
+{
+    const uint32_t feed = T(RD_TARGET_FEED128), feedHeld = T(RD_TARGET_FEED_HELD),
+                   disp = T(RD_TARGET_DISPLAY), dispHeld = T(RD_TARGET_DISPLAY_HELD),
+                   work3 = T(RD_TARGET_WORK3), work3Held = T(RD_TARGET_WORK3_HELD),
+                   scene = T(RD_TARGET_SCENE);
+    {
+        /* the rc23 phone's frames 5036 and 4919 begin so (list 0 command 0) */
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed},
+                             {0, RDC_TEST, 0, 0},
+                             {0, RDC_TARGET, scene, scene},
+                             {8, RDC_TARGET, feed, 0}};
+        heldCase("a later present's aura feedback", c, 4, 0, feedHeld, 0, 0);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feed, feedHeld}, {8, RDC_TARGET, feed, 0}};
+        heldCase("the tick's first present (FEED128 into FEED_HELD)", c, 2, 0, 0, -1, 0);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, dispHeld, disp}, {0, RDC_COPY, feedHeld, feed}};
+        heldCase("the motion blur's old frame first", c, 2, 0, dispHeld, 0, 0);
+    }
+    {
+        const HeldCmd c[] = {
+            {7, RDC_TARGET, scene, scene}, {7, RDC_NOP, 0, 0}, {7, RDC_COPY, work3Held, work3}};
+        heldCase("the held glow's copy back", c, 3, 0, work3Held, 7, 2);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_CLEAR, feedHeld, 0}, {0, RDC_COPY, feedHeld, feed}};
+        heldCase("written before it is read", c, 2, 0, 0, -1, 0);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed}, {11, RDC_TARGET, scene, scene}};
+        heldCase("a keep frame (lists 11-12 alone)", c, 2, 1, 0, -1, 0);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, scene, feed}, {8, RDC_COPY, feed, scene}};
+        heldCase("no held target", c, 2, 0, 0, -1, 0);
+    }
+    int l = 5;
+    uint32_t i = 5;
+    CHECK(rd_bench_held_read(NULL, &l, &i) == 0 && l == -1 && i == 0, "no frame: none");
+}
+
+/* one frame (HeldCmd as above) for the plan */
+static RdFrame *planFrame(const HeldCmd *cmds, int n)
+{
+    static RdCmd store[RD_LIST_COUNT][4];
+    static RdFrame f;
+    memset(&f, 0, sizeof(f));
+    memset(store, 0, sizeof(store));
+    for (int k = 0; k < n; k++) {
+        RdCmdList *cl = &f.lists[cmds[k].l];
+        cl->cmds = store[cmds[k].l];
+        RdCmd *c = &cl->cmds[cl->count++];
+        c->type = cmds[k].type;
+        c->u[0] = cmds[k].u0;
+        c->u[1] = cmds[k].u1;
+    }
+    return &f;
+}
+
+/* rd_live_held_plan: what the live check keeps with a picture and writes
+   back (rd_live_held.h) */
+static void heldPlans(void)
+{
+    const uint32_t feed = T(RD_TARGET_FEED128), feedHeld = T(RD_TARGET_FEED_HELD),
+                   work0 = T(RD_TARGET_WORK0), scene = T(RD_TARGET_SCENE);
+    RdLiveHeldPlan p[RD_LIVE_HELD_MAX];
+    const char *why = "x";
+    {
+        const HeldCmd c[] = {
+            {0, RDC_COPY, feedHeld, feed}, {8, RDC_TARGET, feed, 0}, {8, RDC_CLEAR, feed, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 3), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 1 && p[0].held == feedHeld && p[0].also == 0 && p[0].list == 0 &&
+                  p[0].cmd == 0 && why == NULL,
+              "a later present: FEED_HELD kept, written back alone (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feed, feedHeld}, {8, RDC_CLEAR, feed, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 1 && p[0].held == feedHeld && p[0].also == feed,
+              "the tick's first present: FEED_HELD kept, written back into FEED128 too (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_CLEAR, feed, 0}, {0, RDC_COPY, feed, feedHeld}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0, "FEED128 drawn before the head copy: its start is not FEED_HELD's (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feed, feedHeld}, {9, RDC_CLEAR, feedHeld, 0}};
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0, "FEED_HELD written again after the first present's copy: none (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed}, {9, RDC_CLEAR, feedHeld, 0}};
+        why = NULL;
+        const int n = rd_live_held_plan(planFrame(c, 2), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == -1 && why != NULL, "FEED_HELD written after its read: not kept (%d)", n);
+    }
+    {
+        const HeldCmd c[] = {{0, RDC_COPY, scene, feed}};
+        const int n = rd_live_held_plan(planFrame(c, 1), p, RD_LIVE_HELD_MAX, &why);
+        CHECK(n == 0 && why == NULL, "no held target: none (%d)", n);
+    }
+    {
+        /* what a carried picture reads before writing it, not kept */
+        const HeldCmd c[] = {{0, RDC_COPY, feedHeld, feed}, {0, RDC_COPY, work0, scene}};
+        char names[128];
+        RdLiveHeld kept;
+        memset(&kept, 0, sizeof(kept));
+        kept.n = 1;
+        kept.e[0].slot = RD_TARGET_FEED_HELD;
+        kept.e[0].alsoSlot = RD_LIVE_HELD_NONE;
+        const int all = rd_live_held_unkept(planFrame(c, 2), NULL, names, sizeof(names));
+        const int left = rd_live_held_unkept(planFrame(c, 2), &kept, names, sizeof(names));
+        CHECK(all == 2 && left == 1 && names[0] != '\0',
+              "unkept: FEED_HELD and WORK0, WORK0 alone with FEED_HELD kept (%d, %d)", all, left);
+    }
 }
 
 int main(void)
@@ -296,6 +462,9 @@ int main(void)
         /* the list counts the variants took: one action each in a list */
         CHECK(b.listActions[11] == 1 && b.listActions[12] == 1, "lists 11 and 12: one action");
     }
+
+    heldReads();
+    heldPlans();
 
     if (s_fail) {
         printf("rd_bench_test: %d failures\n", s_fail);

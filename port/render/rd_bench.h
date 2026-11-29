@@ -268,6 +268,21 @@ void rd__clear_due_bench_force(int on);
  * again (-1) */
 void rd__shadow_fine_bench_force(int off);
 
+/* ------------------------------------------------- the held targets' read */
+/* The held target frame f reads before any of its commands writes it, 0
+ * none: FEED_HELD, DISPLAY_HELD, WORK3_HELD or the display layer's PRE_HELD,
+ * which only a tick's first present writes (rd_interp.c feedback: FEED128
+ * and DISPLAY as that present found them; rd_glow_hold.c: its glow) and the
+ * later presents of the tick copy back at their head.  Such a frame (a
+ * picture between ticks after its tick's first) draws from bytes its dump
+ * does not carry (rd_dump.c: no target's contents), and a quiet redraw of it
+ * reads whatever the held target holds then, the same at every redraw (none
+ * of the frame's commands writes it), so the live check cannot compare it
+ * (rd_bench_live.h).  *list and *cmd (each may be NULL) the reading
+ * command's place, -1 and 0 with none.  Pure: the frame's commands and the
+ * targets' fixed ids (PRE_HELD's id 0 while the layer's slot is not made). */
+uint32_t rd_bench_held_read(const RdFrame *f, int *list, uint32_t *cmd);
+
 /* ------------------------------------------- the hall's models (the picks) */
 /* The model names the hall cutscenes' fault was seen on (the PowerVR phone,
  * stages 43 and 45: the statue sekizo01, the guards sinkan_a_model,
