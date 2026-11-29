@@ -344,6 +344,26 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   widths of 16:9, 32:9 and 48:9; a number that is no row of `config/regions.txt` takes the European
   disc's box.
 - `rd_inames_test.c` (`rd_inames`; `rd_inames.cmake`, CPU): the draws left at their tick's position by name (`rd_inames.h`): the tally by name and reason, the top five of each reason and `interp names: ...` word for word, a NULL or empty name `a draw`, a name cut to the record's 23 bytes, the table of 128 names full and the rest counted, a short buffer; the line counted at each frame's first present; the stair test's verdict bits (moved every other tick over ten ticks: 9 judged, 5 moved, a step at each of the four still ticks after a move, alternating at the six ticks from the fourth judged one; two keys of a name summed and the window zeroing the counts, not the keys; moved every tick or never: no step, no alternation; stopped once: one; a key twice in a tick judged once; a skipped tick not judged and the run broken; the table emptied at three quarters); the line's cadence `[moved 5 of 9, alternating 6]`; the name hash (NULL and empty `a draw`, a long name cut); the tick before's rows carried to this tick's view (`rd_inames_carry`, `rd_inames_moved`: the camera's motion cancels, a model moved 2 units moves, the bound at 2^-17 of the row's larger lane: 1 apart at 131072 still and 2 apart moved, the GS Z lane left out, an axis turned moved, the kept carry the same, a singular view none). An unmatched name's texture scroll beside its count (`cage 5 [scroll 3]`; a name not in the table nothing).
+- `rd_interp_pair_test.c` (`rd_interp_pair`; `rd_interp_pair.cmake`, CPU, record only): what an
+  in-between picture keeps from its tick pair ([RENDER.md](RENDER.md#what-a-tick-pair-keeps)). The
+  kept turn (`rd__turn_prep`, `rd__turn_apply`) against `rdcb_blend_affine_turn` bit for bit on 600
+  random bone pairs (turns of 0 to 250 degrees either way, stretches, a mirror, singular and
+  non-affine matrices, with and without a pivot, no memory, the short way's, the long way's and a
+  stray turn) at seven t from 0 to 1, failures included; the kept pose the tick's own; the keep a
+  hit only for the same bytes, none under `ICO_RD_PAIR_EVERY`. One recorded scene of four ticks
+  (keyed sprites, one twice by its ordinal, an unkeyed one, a key in one tick only; a rigid mesh
+  turning 25 degrees a tick; two instances of one key, one still and one moving, swapped in the list
+  at the last tick so the pairing by place crosses them; a skinned draw whose four bones turn 10, 40,
+  100 and 135 degrees a tick), each pair built at alphas 0.3 (its first picture), 0, 0.5, 0.75,
+  0.999, 0.3 and 1 with the full path (`rd__pair_set_every(1)`) and kept: the 21 frames the same
+  bytes (lists, payload, camera, blocks, ticks' cameras, start state) and the same stats, the scene
+  covering turns, the pairing by place and a turn over the snap; 18 pairings for 18 blended pictures
+  the full way, 3 for 18 kept (`rd__pair_counts` and the CPU phases' window), bones' turns and rigid
+  centroids kept. No pairing made or kept across a camera cut, a keep frame or a dropped history; a
+  new tick, a shutdown between two pictures, frames with no serial and a paused game's repeated tick
+  each pair again. The mutation (`rd__pair_test_stale`: a kept pairing replayed for another pair of
+  as many keyed draws) gives other bytes than the full path. A rigid centroid kept on the second ask
+  and made again after `rd_update_vu_mesh`.
 - `rd_list_draws_test.c` (`rd_list_draws`; `rd_list_draws.cmake`, CPU): a list's draws by fragment entry and DATE mode (`rd_list_draws.h`, issue 179's list 3 in the deja scene): the stencil modes' DATE words (the tests of DATE 0 and DATE 1 with their pairs and tile twins, the set-ups and clears, none), the table with the out-of-range look-ups counted apart, the list picked (the most expensive, not list 0, none above 0, list 0 first among equals), the line word for word (four replays: `vu_ps no DATE in the key 62.0, sprite_ps DATE 0 by the stencil 21.0, ...`, an entry without a name `entry 9`), the rest summed past eight kinds, a list with nothing counted, a short buffer.
 - `rd_glow_offset_test.c` (`rd_glow_offset`; `rd_glow_offset.cmake`, CPU): how far the held glow's camera is from the present's (`rd_glow_offset.h`, issue 123's right wall): a screen-view of focal 512 against itself 0, a yaw of tan 0.75 384 GS pixels, its eye moved alone 0, a pitch of tan 0.25 128, the centre direction behind the other's eye and a view with none refused; the median and largest over the held presents with the refused counted, the line word for word, past the window's 512 every one counted.
 - `rd_vu_compact_play.cmake` (`rd_vu_compact_play`; `rd_vu_compact.cmake`): the Mali-G52 form's
@@ -1457,8 +1477,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   hold, no aim, no desired time, no clause, its row never on.
 - `rd_cpu_phase_test.c` (`rd_cpu_phase`, CPU): the render thread's CPU phases (`rd_cpu_phase.c`):
   two pictures of one frame folded (2 pictures, 1 tick, 1 hashed, 6 clock reads, the look-ups
-  folded once and `g_rdCpu` emptied), taken twice (empty), no line without a picture, and the
-  line's words from a made-up window, character by character.
+  folded once and `g_rdCpu` emptied, a pairing made and one kept: 1 for 2 blended pictures), taken
+  twice (empty), no line without a picture, and the line's words from a made-up window, character
+  by character.
 - `rd_hash_test.c` (`rd_hash`, CPU): the per-draw lookups' hash (`rd_hash.c` `rd__hash_words`,
   the uniform blocks' cache and the pipeline index): seven values on a little-endian host worked
   from its steps (no bytes under two seeds, 3, 8, 15 with a seed, a DrawCB's 144 under two seeds;

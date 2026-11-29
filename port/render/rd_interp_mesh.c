@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_interp_pair.h"
 #include "rd_mesh.h"
 
 /* ------------------------------------------------------------- the line
@@ -142,12 +143,67 @@ const double (*rd__interp_skin_pivots(uint32_t meshId))[4]
     return (const double (*)[4])pivot;
 }
 
+/* A rigid mesh's centroid, kept as the pivots are: per (mesh, serial,
+ * stream, vertex count, layout), every vertex read again only when the
+ * stream was written; a record with no serial, and ICO_RD_PAIR_EVERY
+ * (rd_interp_pair.h), at every ask */
+#define CENTROID_MEMO 256
+
+typedef struct CentroidMemo {
+    uint64_t serial;
+    const void *stream;
+    uint32_t mesh, vertices, qpv;
+    bool ok;
+    double c[3];
+} CentroidMemo;
+
+static CentroidMemo s_centroid[CENTROID_MEMO];
+
+static uint64_t s_centroidMade, s_centroidKept; /* the tests' counts */
+
+void rd__interp_centroid_counts(uint64_t *made, uint64_t *kept)
+{
+    if (made) {
+        *made = s_centroidMade;
+    }
+    if (kept) {
+        *kept = s_centroidKept;
+    }
+}
+
+static bool centroidOf(const RdMeshRec *m, double out[3]);
+
 bool rd__interp_mesh_centroid(uint32_t meshId, double out[3])
 {
     const RdMeshRec *m = rd__mesh_rec(meshId);
     if (!m || !m->vu || !m->stream || m->vertexCount == 0 || m->qwPerVertex == 0) {
         return false;
     }
+    if (!m->streamSerial || rd__pair_every()) {
+        s_centroidMade++;
+        return centroidOf(m, out);
+    }
+    const uint32_t at = (meshId * 2654435761u) >> 24 & (CENTROID_MEMO - 1u);
+    CentroidMemo *e = &s_centroid[at];
+    if (e->mesh == meshId && e->serial == m->streamSerial && e->stream == (const void *)m->stream &&
+        e->vertices == m->vertexCount && e->qpv == m->qwPerVertex) {
+        s_centroidKept++;
+        memcpy(out, e->c, sizeof(e->c));
+        return e->ok;
+    }
+    s_centroidMade++;
+    e->ok = centroidOf(m, e->c);
+    e->mesh = meshId;
+    e->serial = m->streamSerial;
+    e->stream = m->stream;
+    e->vertices = m->vertexCount;
+    e->qpv = m->qwPerVertex;
+    memcpy(out, e->c, sizeof(e->c));
+    return e->ok;
+}
+
+static bool centroidOf(const RdMeshRec *m, double out[3])
+{
     double s[3] = {0.0, 0.0, 0.0};
     uint32_t n = 0;
     for (uint32_t v = 0; v < m->vertexCount; v++) {
