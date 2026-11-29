@@ -38,6 +38,7 @@
 #include "rd_internal.h"
 #include "rd_interp_pair.h"
 #include "rd_mesh.h"
+#include "rd_velocity.h"
 
 static int failures;
 
@@ -462,6 +463,7 @@ static void runScene(int every, Snap *out, RdInterpStats *stats)
 {
     rd__pair_set_every(every);
     rd__interp_shutdown(); /* both runs from the same history */
+    rd__velocity_forget(); /* the motion vectors' picture before too */
     int k = 0;
     for (int tick = 1; tick <= 4; tick++) {
         recordScene(tick);
