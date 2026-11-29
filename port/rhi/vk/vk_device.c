@@ -10,6 +10,7 @@
 #include "../rhi_tile_rule.h"
 #include "../rhi_bind_cache.h"
 #include "../rhi_subpass_verdict.h"
+#include "../rhi_start_note.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -1343,6 +1344,7 @@ static bool vkr_pick_device(void)
     s_adapterCount = 0;
     if (n == 0) {
         VKR_LOG("no Vulkan devices");
+        rhi_start_note("vulkan", "no graphics device offers Vulkan");
         return false;
     }
     VkPhysicalDevice *pds = calloc(n, sizeof(*pds));
@@ -1434,6 +1436,10 @@ static bool vkr_pick_device(void)
     free(queues);
     if (pick < 0) {
         VKR_LOG("no suitable Vulkan device");
+        /* the failed-start box's line: what vkr_rate_device requires */
+        rhi_start_note("vulkan", "no graphics device has what the game needs (Vulkan 1.1, or "
+                                 "Vulkan 1.0 with its maintenance1 extension, and a few "
+                                 "picture formats; the log names what each device lacks)");
         return false;
     }
     g_vkr.queueFamily = bestQueue;
@@ -3435,6 +3441,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
 #endif
     if (vr != VK_SUCCESS) {
         VKR_LOG("no Vulkan loader (libvulkan / vulkan-1.dll) found");
+        rhi_start_note("vulkan", "no Vulkan driver was found");
         return false;
     }
     vkr_scan_injectors(); /* rhi_injector_name */

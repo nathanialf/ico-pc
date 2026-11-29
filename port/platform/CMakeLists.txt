@@ -1123,3 +1123,6 @@ include(crash_log.cmake)
 # the save states' carry-over guard: state_carry_probe and its tests
 # (state_carry_check, state_carry_image, state_carry_xbuild; issue 217)
 include(state_carry.cmake)
+
+# the failed-start box's text from the backends' reasons (start_box.c)
+include(start_box.cmake)

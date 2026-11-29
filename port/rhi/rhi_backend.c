@@ -8,6 +8,7 @@
 #include "rhi_backend.h"
 #include "rhi_traffic.h"
 #include "rhi_fold.h" /* the tests' command fold (ICO_RHI_FOLD) */
+#include "rhi_start_note.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -276,6 +277,11 @@ bool rhi_init(const RhiDeviceDesc *desc)
         s_up = be()->init(&d);
     } else {
         s_up = be()->init(desc);
+    }
+    if (!s_up) {
+        /* the failed-start box's line when the backend gave no reason of
+         * its own (rhi_start_note.h) */
+        rhi_start_note(be()->name, "it did not start");
     }
     return s_up;
 }
