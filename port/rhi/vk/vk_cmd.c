@@ -2157,6 +2157,11 @@ void rhi_cmd_set_bind_group_offsets(RhiCommandList cl, uint32_t group, RhiBindGr
      * again */
     if (!rhi_bind_cache_enabled() || c->groups[group] != s || c->dynCount[group] != dyn ||
         memcmp(c->offsets[group], off, dyn * sizeof(off[0])) != 0) {
+        /* the set the slot holds again, with other offsets alone (the 10 s
+           line's count: RhiStats.bindGroupOffsetBinds) */
+        if (s && c->groups[group] == s && c->dynCount[group] == dyn && dyn > 0) {
+            g_vkr.stats.bindGroupOffsetBinds++;
+        }
         c->groups[group] = s;
         c->dynCount[group] = dyn;
         memcpy(c->offsets[group], off, sizeof(off));
@@ -2171,18 +2176,54 @@ void rhi_cmd_set_bind_group(RhiCommandList cl, uint32_t group, RhiBindGroup bg)
     rhi_cmd_set_bind_group_offsets(cl, group, bg, NULL, 0);
 }
 
-/* Binds the dirty groups against the current pipeline's layout. */
+/* Binds the dirty groups against the current pipeline's layout: each run
+ * of consecutive dirty slots by one vkCmdBindDescriptorSets where the sets
+ * are bound together (rhi_bind_cache.h rhi_bind_join_enabled: firstSet the
+ * run's first slot, the sets in slot order, the dynamic offsets one set's
+ * after the other's, which Vulkan defines as the calls one a set), else one
+ * call a slot */
 static void vkr_flush_bind_groups(VkrCmdList *c)
 {
     if (!c->pipeline || !c->groupDirty) {
         return;
     }
-    for (uint32_t g = 0; g < c->pipeline->layoutCount; g++) {
-        if ((c->groupDirty & (1u << g)) && c->groups[g]) {
+    const bool join = rhi_bind_join_enabled();
+    const uint32_t n = c->pipeline->layoutCount < RHI_MAX_BIND_SLOTS ? c->pipeline->layoutCount
+                                                                     : RHI_MAX_BIND_SLOTS;
+    for (uint32_t g = 0; g < n;) {
+        if (!(c->groupDirty & (1u << g)) || !c->groups[g]) {
+            g++;
+            continue;
+        }
+        uint32_t k = 1;
+        while (join && g + k < n && (c->groupDirty & (1u << (g + k))) && c->groups[g + k]) {
+            k++;
+        }
+        if (k == 1) {
             vkCmdBindDescriptorSets(c->cb, c->pipeline->bindPoint, c->pipeline->layout, g, 1,
                                     &c->groups[g], c->dynCount[g], c->offsets[g]);
-            g_vkr.stats.bindGroupBinds++;
+        } else {
+            VkDescriptorSet sets[RHI_MAX_BIND_SLOTS];
+            uint32_t offs[RHI_MAX_BIND_SLOTS * RHI_MAX_DYNAMIC_OFFSETS];
+            uint32_t no = 0;
+            /* the tests' mutation (ICO_RHI_BIND_JOIN=sabotage): a draw's
+               call from slot 0 gives slot 0's offsets as 0 (the renderer's
+               FrameCB: in the ring and aligned, read wrong; never a slot whose
+               words index another buffer) */
+            const bool sab = g == 0u && c->pipeline->bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS &&
+                             rhi_bind_join_sabotage();
+            for (uint32_t i = 0; i < k; i++) {
+                sets[i] = c->groups[g + i];
+                for (uint32_t j = 0; j < c->dynCount[g + i] && j < RHI_MAX_DYNAMIC_OFFSETS; j++) {
+                    offs[no++] = sab && i == 0 ? 0u : c->offsets[g + i][j];
+                }
+            }
+            vkCmdBindDescriptorSets(c->cb, c->pipeline->bindPoint, c->pipeline->layout, g, k, sets,
+                                    no, offs);
         }
+        g_vkr.stats.bindGroupBinds += k;
+        g_vkr.stats.bindGroupCalls++;
+        g += k;
     }
     c->groupDirty = 0;
 }
