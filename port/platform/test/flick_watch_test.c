@@ -4,14 +4,20 @@
  * The flicker watch's rule (port/platform/flick_watch.h) over made-up
  * sequences of tile means at the PowerVR phone's 2364x1080 (35 x 16 tiles):
  * a jump and return in a few tiles fires, with its box, size, length and the
- * pending jump it resolves; steady motion of a part of the picture, an edge
- * moving across it, a cut, a flash cut, a fade, a lightning flash over the
- * whole picture or its sky, and a spark crossing the tiles do not; a bolt or
- * a muzzle flash of the game's own fires and is classified by where it falls
- * against the ticks; each threshold's edge (the jump's size, the motion, the
- * return, the locality, the median tile, the jump's length); the ring's wrap
- * over 1000 pictures; a picture not watched; the bytes read back a picture
- * for every grid; the lines' words.
+ * pending jump it resolves, also while the whole picture drifts; steady
+ * motion of a part of the picture, an edge moving across it, a cut, a flash
+ * cut, a fade, a lightning flash over the whole picture or its sky, and a
+ * spark crossing the tiles do not; a bolt or a muzzle flash of the game's
+ * own fires and is classified by where it falls against the ticks; each
+ * threshold's edge (the jump's size, the stillness of the tile and of its
+ * neighbours, the exact return, the plateau, the locality, the median
+ * tile, the jump's length); the ring's wrap over 1000 pictures; a picture
+ * not watched; the taps (flick_tiles_ps's places, ico_flick_tap): inside
+ * their tiles and the picture for every grid, the texels and bytes a
+ * picture, the smallest patch every placement shows (ICO_FLICK_SIDE pixels
+ * at 96 levels: the threshold at every offset, and one pixel less not), and
+ * a fault drawn into pictures and read through the taps fires; the lines'
+ * words.
  *
  * Built twice: flick_watch_test, which must pass every check, and
  * flick_watch_mutant_test with ICO_FLICK_MUTANT_NO_RETURN (the rule with
@@ -91,7 +97,7 @@ static void ticks(int i, uint32_t *frame, float *alpha, int *between)
 }
 
 typedef struct Run {
-    int events, jumps, whole, moved, expired;
+    int events, jumps, whole, moved, expired, moving, inexact;
     IcoFlickEvent ev[32];
     int evAt[32];
     IcoFlickJump jp[32];
@@ -145,6 +151,8 @@ static const Run *run(Gen gen, const void *u, int n, int between, int brk)
         }
         r->whole += (bits & ICO_FLICK_OUT_WHOLE) != 0;
         r->moved += (bits & ICO_FLICK_OUT_MOVED) != 0;
+        r->moving += (bits & ICO_FLICK_OUT_MOVING) != 0;
+        r->inexact += (bits & ICO_FLICK_OUT_INEXACT) != 0;
         r->expired += out.nexpired;
     }
     return r;
@@ -272,6 +280,38 @@ static int genTiles(int i, int j, int c, const void *u)
     return base(j, c) + (i >= 10 && i < 12 && c == 0 && j < *(const int *)u ? 20 : 0);
 }
 
+/* the box's tiles (or the ring of tiles about it) +amp in channel 0 on odd
+   pictures (their own motion amp levels a picture), and the fault +delta
+   in the box at pictures 20 and 21 */
+typedef struct Jitter {
+    int amp, delta, ring;
+} Jitter;
+
+static int genJitter(int i, int j, int c, const void *u)
+{
+    const Jitter *q = u;
+    int v = base(j, c);
+    const int in = inBox(j, BOX);
+    const int ring = !in && inBox(j, 15, 5, 21, 12);
+    if (c == 0 && (q->ring ? ring : in) && i % 2 == 1) {
+        v += q->amp;
+    }
+    if (c == 0 && in && i >= 20 && i < 22) {
+        v += q->delta;
+    }
+    return v;
+}
+
+/* +17 for three pictures, the middle one *u more (a step inside the jump) */
+static int genPlateau(int i, int j, int c, const void *u)
+{
+    int v = base(j, c);
+    if (c == 0 && inBox(j, BOX) && i >= 10 && i < 13) {
+        v += 17 + (i == 11 ? *(const int *)u : 0);
+    }
+    return v;
+}
+
 /* the fault every 50 pictures from 25, three pictures long */
 static int genEvery50(int i, int j, int c, const void *u)
 {
@@ -319,11 +359,12 @@ static void testFires(void)
             "at a tick's first picture, its return at a tick's first picture";
         CHECK(strcmp(line, want) == 0, "the event's words:\n  %s\nnot\n  %s", line, want);
     }
-    /* steady motion of the whole picture, one level a picture */
+    /* the whole picture drifting one level a picture: the steps are taken
+       beside the median tile's, so the jump is 12 and the tiles still */
     r = runFault(BOX, 20, 2, 12, 1, 40);
-    CHECK(r->events == 1 && r->ev[0].pictures == 2 && r->ev[0].jump == 11 && r->ev[0].motion == 1 &&
+    CHECK(r->events == 1 && r->ev[0].pictures == 2 && r->ev[0].jump == 12 && r->ev[0].motion == 0 &&
               r->ev[0].tiles == 20 && r->ev[0].jumpId == 1u,
-          "fault in motion: %d events (%d pictures, jump %d, motion %d)", r->events,
+          "fault in a drift: %d events (%d pictures, jump %d, motion %d)", r->events,
           r->ev[0].pictures, r->ev[0].jump, r->ev[0].motion);
 }
 
@@ -335,10 +376,12 @@ static void testSilent(void)
     double period = 20.0;
     r = run(genSwing, &period, 60, 0, -1);
     CHECK_RETURN(r->events == 0, "a swing over 20 pictures: %d events", r->events);
-    CHECK(r->jumps == r->expired, "a swing: %d jumps, %d expired", r->jumps, r->expired);
+    CHECK(r->jumps == r->expired && r->jumps <= 1 && r->moving > 0,
+          "a swing: %d jumps (its first step alone), %d expired, %d on a moving tile", r->jumps,
+          r->expired, r->moving);
     period = 9.0;
     r = run(genSwing, &period, 60, 0, -1);
-    CHECK(r->events == 0, "a swing over 9 pictures: %d events", r->events);
+    CHECK_RETURN(r->events == 0, "a swing over 9 pictures: %d events", r->events);
     r = run(genEdge, NULL, 60, 0, -1);
     CHECK_RETURN(r->events == 0, "a moving edge: %d events", r->events);
     CHECK(r->jumps <= 1, "a moving edge: %d jumps (its first step alone)", r->jumps);
@@ -392,14 +435,30 @@ static void testEdges(void)
     CHECK(r->events == 0 && r->jumps == 0, "a jump of T - 1: %d events", r->events);
     r = runFault(BOX, 10, 3, ICO_FLICK_T, 0, 30);
     CHECK(r->events == 1 && r->ev[0].jump == ICO_FLICK_T, "a jump of T: %d events", r->events);
-    /* the motion: every tile two levels a picture, so a jump needs T + 4 */
-    r = runFault(BOX, 20, 2, 11, 2, 40);
-    CHECK(r->events == 0, "11 over a motion of 2: %d events", r->events);
-    r = runFault(BOX, 20, 2, 12, 2, 40);
-    CHECK(r->events == 1 && r->ev[0].jump == 10 && r->ev[0].motion == 2,
-          "12 over a motion of 2: %d events (jump %d, motion %d)", r->events, r->ev[0].jump,
+    /* the stillness: the box's own motion one level a picture, so a jump
+       needs T + 2 (its steps 1 less than the fault's: 8 of a fault of 9);
+       two levels a picture: no jump at all */
+    Jitter q = {1, 8, 0};
+    r = run(genJitter, &q, 40, 0, -1);
+    CHECK(r->events == 0, "7 over a motion of 1: %d events", r->events);
+    q.delta = 9;
+    r = run(genJitter, &q, 40, 0, -1);
+    CHECK(r->events == 1 && r->ev[0].jump == ICO_FLICK_T + 2 && r->ev[0].motion == 1,
+          "8 over a motion of 1: %d events (jump %d, motion %d)", r->events, r->ev[0].jump,
           r->ev[0].motion);
-    /* the return: back by half the jump is no return */
+    q = (Jitter){2, 20, 0};
+    r = run(genJitter, &q, 40, 0, -1);
+    CHECK(r->events == 0 && r->jumps == 0 && r->moving > 0,
+          "20 over a motion of 2: %d events %d jumps, %d on a moving tile", r->events, r->jumps,
+          r->moving);
+    /* the neighbours: the ring about the box moving two levels a picture
+       leaves the box's inner 2 x 3 tiles alone, whose neighbours are still */
+    q = (Jitter){2, 20, 1};
+    r = run(genJitter, &q, 40, 0, -1);
+    CHECK(r->events == 1 && r->ev[0].tiles == 6 && sameBox(&r->ev[0], 17, 7, 19, 10),
+          "the ring moving: %d events (%d tiles, box %d,%d-%d,%d)", r->events, r->ev[0].tiles,
+          r->ev[0].tx0, r->ev[0].ty0, r->ev[0].tx1, r->ev[0].ty1);
+    /* the return: back by half the jump, or to within 3, is no return */
     int back = 6;
     r = run(genHalfBack, &back, 30, 0, -1);
     CHECK_RETURN(r->events == 0, "back by half: %d events", r->events);
@@ -407,10 +466,22 @@ static void testEdges(void)
           r->expired);
     back = 3;
     r = run(genHalfBack, &back, 30, 0, -1);
-    CHECK(r->events == 1 && r->ev[0].jump == 9, "back to within 3: %d events", r->events);
+    CHECK_RETURN(r->events == 0, "back to within 3: %d events", r->events);
+    CHECK_RETURN(r->inexact == 1, "back to within 3: %d returns not exact", r->inexact);
+    back = ICO_FLICK_EXACT;
+    r = run(genHalfBack, &back, 30, 0, -1);
+    CHECK(r->events == 1 && r->ev[0].jump == 10, "back to within 2: %d events", r->events);
     r = run(genStairs, NULL, 30, 0, -1);
     CHECK_RETURN(r->events == 0, "two steps up: %d events", r->events);
     CHECK(r->expired == 2, "two steps up: %d expired, not 2", r->expired);
+    /* the plateau: a step of 2 inside the jump, and of 3 */
+    int inner = ICO_FLICK_EXACT;
+    r = run(genPlateau, &inner, 30, 0, -1);
+    CHECK(r->events == 1 && r->ev[0].jump == 17, "a step of 2 inside: %d events", r->events);
+    inner = ICO_FLICK_EXACT + 1;
+    r = run(genPlateau, &inner, 30, 0, -1);
+    CHECK(r->events == 0 && r->expired == 2, "a step of 3 inside: %d events, %d expired", r->events,
+          r->expired);
     /* the locality: an eighth of the tiles, and one more */
     int nt = s_n / ICO_FLICK_LOCAL;
     r = run(genTiles, &nt, 30, 0, -1);
@@ -475,6 +546,189 @@ static void testBytes(void)
     CHECK(gx == ICO_FLICK_GX_MIN, "400x1080: %d columns", gx);
 }
 
+/* the taps (flick_tiles_ps's places, ico_flick_tap): each tap's four texels
+   inside its tile's span and the picture, for every grid, without and with
+   the Full pixel guard's left-out column; the texels and bytes a picture */
+static void testTaps(void)
+{
+    static const uint32_t sizes[][2] = {{640, 448},   {848, 448},   {1280, 720},  {1920, 1080},
+                                        {2364, 1080}, {2400, 1080}, {3840, 1600}, {3840, 1080},
+                                        {400, 1080},  {7680, 1080}, {1080, 2364}};
+    for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        const uint32_t w = sizes[k][0], h = sizes[k][1];
+        int gx = 0, gy = 0;
+        ico_flick_grid(w, h, &gx, &gy);
+        CHECK(ico_flick_texels(gx, gy) <= ICO_FLICK_TEXELS_MAX &&
+                  ico_flick_texels(gx, gy) ==
+                      (size_t)gx * gy * ICO_FLICK_TAPS * ICO_FLICK_TAPS * 4u,
+              "%ux%u: %zu texels a picture", w, h, ico_flick_texels(gx, gy));
+        int bad = 0;
+        for (uint32_t crop = 0; crop <= 1u; crop++) {
+            for (int ty = 0; ty < gy; ty++) {
+                for (int tx = 0; tx < gx; tx++) {
+                    uint32_t py = 0;
+                    const uint32_t lx = crop + (uint32_t)((uint64_t)tx * w / (uint32_t)gx),
+                                   hx = crop +
+                                        (uint32_t)(((uint64_t)(tx + 1) * w + (uint32_t)gx - 1u) /
+                                                   (uint32_t)gx),
+                                   ly = (uint32_t)((uint64_t)ty * h / (uint32_t)gy),
+                                   hy = (uint32_t)(((uint64_t)(ty + 1) * h + (uint32_t)gy - 1u) /
+                                                   (uint32_t)gy);
+                    for (int j = 0; j < ICO_FLICK_TAPS; j++) {
+                        uint32_t px = 0;
+                        for (int i = 0; i < ICO_FLICK_TAPS; i++) {
+                            uint32_t x = 0, y = 0;
+                            ico_flick_tap(w, h, crop, gx, gy, tx, ty, i, j, &x, &y);
+                            bad += x < lx || x + 1u >= hx || y < ly || y + 1u >= hy ||
+                                   x + 1u >= crop + w || y + 1u >= h || (i > 0 && x <= px + 1u) ||
+                                   (j > 0 && y <= py + 1u && i == 0);
+                            px = x;
+                            if (i == 0) {
+                                py = y;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        CHECK(bad == 0, "%ux%u: %d taps outside their tile, the picture or apart", w, h, bad);
+    }
+    int gx = 0, gy = 0;
+    ico_flick_grid(W, H, &gx, &gy);
+    CHECK(ico_flick_texels(gx, gy) == 35840u && ico_flick_bytes(gx, gy) == 2240u,
+          "the phone: %zu texels, %zu bytes a picture", ico_flick_texels(gx, gy),
+          ico_flick_bytes(gx, gy));
+}
+
+/* the least change of any tile, through the taps, that a side x side patch
+   of contrast levels in one channel makes over every offset in a region of
+   two tiles each way about the picture's middle (flick_watch.h
+   ICO_FLICK_SIDE; tools' sweep: build-host analysis, the same arithmetic) */
+static int leastChange(int side, int contrast)
+{
+    int lo = 1 << 30;
+    const int bx = 16 * (int)W / s_gx, by = 7 * (int)H / s_gy;
+    for (int oy = by; oy < by + 140; oy++) {
+        for (int ox = bx; ox < bx + 140; ox++) {
+            int best = 0;
+            const int tx0 = ox * s_gx / (int)W - 1, tx1 = (ox + side) * s_gx / (int)W + 2;
+            const int ty0 = oy * s_gy / (int)H - 1, ty1 = (oy + side) * s_gy / (int)H + 2;
+            for (int ty = ty0 < 0 ? 0 : ty0; ty < (ty1 > s_gy ? s_gy : ty1); ty++) {
+                for (int tx = tx0 < 0 ? 0 : tx0; tx < (tx1 > s_gx ? s_gx : tx1); tx++) {
+                    double tot = 0.0;
+                    for (int j = 0; j < ICO_FLICK_TAPS; j++) {
+                        for (int i = 0; i < ICO_FLICK_TAPS; i++) {
+                            uint32_t x = 0, y = 0;
+                            ico_flick_tap(W, H, 0u, s_gx, s_gy, tx, ty, i, j, &x, &y);
+                            const int cx = ((int)x >= ox && (int)x < ox + side) +
+                                           ((int)x + 1 >= ox && (int)x + 1 < ox + side);
+                            const int cy = ((int)y >= oy && (int)y < oy + side) +
+                                           ((int)y + 1 >= oy && (int)y + 1 < oy + side);
+                            tot += contrast * cx * cy / 4.0;
+                        }
+                    }
+                    const int v = (int)floor(tot / (ICO_FLICK_TAPS * ICO_FLICK_TAPS) + 0.5);
+                    best = v > best ? v : best;
+                }
+            }
+            lo = best < lo ? best : lo;
+        }
+    }
+    return lo;
+}
+
+static void testSmallest(void)
+{
+    int m = leastChange(ICO_FLICK_SIDE, 96);
+    CHECK(m >= ICO_FLICK_T, "a %d-pixel patch at 96 levels: a tile moves %d at the least, not %d",
+          ICO_FLICK_SIDE, m, ICO_FLICK_T);
+    m = leastChange(ICO_FLICK_SIDE - 1, 255);
+    CHECK(m < ICO_FLICK_T,
+          "a %d-pixel patch at full contrast moves a tile %d at the least: ICO_FLICK_SIDE is "
+          "not the smallest every placement shows",
+          ICO_FLICK_SIDE - 1, m);
+}
+
+/* a picture's pixel: a still texture (at most 149, so a patch of 96 is not
+   clipped) and the patch in channel 0 at pictures f0 .. f1 - 1 */
+typedef struct Patch {
+    int x, y, side, delta, f0, f1;
+} Patch;
+
+static int pixel(int x, int y, int c, int i, const Patch *q)
+{
+    int v = 40 + ((x / 8) * 7 + (y / 8) * 13 + c * 31) % 110;
+    if (c == 0 && i >= q->f0 && i < q->f1 && x >= q->x && x < q->x + q->side && y >= q->y &&
+        y < q->y + q->side) {
+        v += q->delta;
+    }
+    return v > 255 ? 255 : v;
+}
+
+/* pictures drawn with the patch, read through the taps as flick_tiles_ps
+   reads them (the mean of each tap's four texels, the tile the mean of its
+   taps rounded), given to the rule */
+static int throughTaps(const Patch *q, IcoFlickEvent *ev)
+{
+    static uint8_t px[ICO_FLICK_TILES_MAX * 4];
+    static IcoFlick f;
+    ico_flick_reset(&f, W, H);
+    int events = 0;
+    for (int i = 0; i < 20; i++) {
+        for (int ty = 0; ty < s_gy; ty++) {
+            for (int tx = 0; tx < s_gx; tx++) {
+                const int t = ty * s_gx + tx;
+                for (int c = 0; c < 3; c++) {
+                    double tot = 0.0;
+                    for (int j = 0; j < ICO_FLICK_TAPS; j++) {
+                        for (int k = 0; k < ICO_FLICK_TAPS; k++) {
+                            uint32_t x = 0, y = 0;
+                            ico_flick_tap(W, H, 0u, s_gx, s_gy, tx, ty, k, j, &x, &y);
+                            tot += (pixel((int)x, (int)y, c, i, q) +
+                                    pixel((int)x + 1, (int)y, c, i, q) +
+                                    pixel((int)x, (int)y + 1, c, i, q) +
+                                    pixel((int)x + 1, (int)y + 1, c, i, q)) /
+                                   4.0;
+                        }
+                    }
+                    px[t * 4 + c] = (uint8_t)floor(tot / (ICO_FLICK_TAPS * ICO_FLICK_TAPS) + 0.5);
+                }
+                px[t * 4 + 3] = 255;
+            }
+        }
+        IcoFlickPic p;
+        memset(&p, 0, sizeof(p));
+        p.replay = 1000u + (uint32_t)i;
+        p.frame = (uint32_t)i;
+        p.alpha = -1.0f;
+        p.stage = 43;
+        p.rgba = px;
+        IcoFlickOut out;
+        if (ico_flick_push(&f, &p, &out) & ICO_FLICK_OUT_EVENT) {
+            *ev = out.event;
+            events++;
+        }
+    }
+    return events;
+}
+
+static void testThroughTaps(void)
+{
+    IcoFlickEvent e;
+    memset(&e, 0, sizeof(e));
+    Patch q = {1100, 480, 60, 64, 10, 13};
+    int n = throughTaps(&q, &e);
+    CHECK(n == 1 && e.pictures == 3 && e.tiles == 2 && e.jump == 48 && sameBox(&e, 16, 7, 18, 8),
+          "a 60-pixel patch through the taps: %d events (%d tiles, jump %d)", n, e.tiles, e.jump);
+    /* the smallest: ICO_FLICK_SIDE pixels at 96 levels where it moves its
+       tile by the threshold alone */
+    q = (Patch){1109, 489, ICO_FLICK_SIDE, 96, 10, 13};
+    memset(&e, 0, sizeof(e));
+    n = throughTaps(&q, &e);
+    CHECK(n == 1 && e.tiles == 1 && e.jump == ICO_FLICK_T && sameBox(&e, 16, 7, 17, 8),
+          "the smallest patch through the taps: %d events (%d tiles, jump %d)", n, e.tiles, e.jump);
+}
+
 static void testTen(void)
 {
     IcoFlickCounts d;
@@ -487,17 +741,41 @@ static void testTen(void)
     d.events = 1;
     d.kept = 1;
     d.expired = 1;
+    d.moving = 4;
+    d.inexact = 1;
     d.cpuMs = 16.24;
+    d.passes = 812;
+    d.draws = 812;
+    d.passStore = 812u * 2240u;
+    d.texels = 812u * 35840u;
     d.gx = 35;
     d.gy = 16;
-    char line[512];
+    char line[1024];
     ico_flick_ten_text(line, sizeof(line), &d, 10.0);
-    const char *want =
+    const char *head =
         "flicker watch in 10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read back a "
         "picture, 0.020 ms of the render thread a picture), 3 not watched; 2 jumps (1 armed, 1 "
         "past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps that did not "
-        "return, 0 whole-picture changes, 0 things that moved across the tiles";
+        "return, 0 whole-picture changes, 0 things that moved across the tiles; left out: 4 "
+        "pictures with a jump on a moving tile, 1 returns not exact; 0 events shorter than 3 "
+        "pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes stored, 0 "
+        "loaded, 35840 texels read; on the GPU ";
+    char want[1024];
+    snprintf(want, sizeof(want),
+             "%snot measured (no timed picture: the device's per-pass timing "
+             "off or none in this block)",
+             head);
     CHECK(strcmp(line, want) == 0, "the 10 s words:\n  %s\nnot\n  %s", line, want);
+    d.gpuN = 40;
+    d.gpuMs = 1.24;
+    d.beforeMs = 48.4;
+    snprintf(d.before, sizeof(d.before), "reduction 2366x1080");
+    ico_flick_ten_text(line, sizeof(line), &d, 10.0);
+    snprintf(want, sizeof(want),
+             "%s0.031 ms measured (the device's per-pass timing over 40 timed pictures; the "
+             "piece before it, reduction 2366x1080, 1.210 ms)",
+             head);
+    CHECK(strcmp(line, want) == 0, "the 10 s words, measured:\n  %s\nnot\n  %s", line, want);
 }
 
 int main(void)
@@ -510,6 +788,9 @@ int main(void)
     testEdges();
     testRing();
     testBytes();
+    testTaps();
+    testSmallest();
+    testThroughTaps();
     testTen();
 #ifdef ICO_FLICK_MUTANT_NO_RETURN
     /* the mutant: the checks the return decides must fail */

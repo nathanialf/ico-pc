@@ -24,6 +24,7 @@ static const char *const expected[] = {
     "depth_down_ps",    /* the lamps' WORK2 depth at the GS frame's size (rd_lamps.c) */
     "depth_down_ms_ps", /* the same per sample (rd_lamps.c RD_LAMPS_LOWRESMS) */
     "fx_glowblur_ps",   /* the glow's blur chain in two passes (rd_glow_blur.c) */
+    "flick_tiles_ps",   /* a release candidate's flicker watch (rd_live_flick.c) */
 };
 
 /* the screen-prim triangles with their colour and STQ planes

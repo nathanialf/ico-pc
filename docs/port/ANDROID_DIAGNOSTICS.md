@@ -1645,74 +1645,102 @@ change the moment it is known, and arms the live check's picture for it, so the 
 next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c`, the rule
 `port/platform/flick_watch.c`, the window's side in `port/platform/window_live.c`).
 
-- **The picture, reduced on the GPU.** At the end of each presented picture's scene list
+- **The picture, read on the GPU.** At the end of each presented picture's scene list
   (`rd_submit.c`, before the present's own list, so it never waits for the window's image),
-  DISPLAY (Full pixel's guard columns left out, as the live picture) is box-averaged twice with
-  the present's own reduce (`aa_reduce_ps`, in every device's start-up pipeline set: no
-  pipeline is made for it, no shader is new): to 8 x 8 texels a tile, then one texel a tile. The
-  grid has 16 rows of square tiles (35 x 16 at 2364x1080, tiles of 67.5 pixels; 8 to 40
-  columns), so a tile is the same share of the screen at every resolution. The tile means
-  (2240 bytes at 2364x1080, at most 2560) are copied into the frame slot's readback and read at
-  that slot's recycle, the live check's own place: no wait. Cost a picture: on the GPU two small
-  passes that read DISPLAY once (10.2 MB) and write 143 KB and 2.2 KB, and a 2.2 KB copy (not
-  measured; the reduction of SCENE into DISPLAY, which reads and writes as much and more,
-  reads 0.29 to 1.32 ms a picture in stage 43's seconds on the PowerVR phone's `window: per
-  second` lines (3.18 in its first), so this is estimated at about half the cheapest of those,
-  0.15 ms; it is a piece of its
-  own in the per-pass timing, a render pass of DISPLAY after the scene's last, so an rc log
-  measures it); on the render thread the rule (measured and logged a picture) and the 2.2 KB
-  read. Vulkan only.
+  DISPLAY (Full pixel's guard columns left out, as the live picture) is read in one render pass
+  straight into the tile target, one texel a tile (`flick_tiles_ps` in `blit.hlsl`, behind
+  `blit_vs`; in the rc program its module and pipeline are made with the start-up set, so
+  nothing compiles in play; in `rd_replay_tool` on the watch's first picture; never in a
+  release program): each
+  tile is the mean of 4 x 4 bilinear taps on a fixed grid, each tap the mean of the 2 x 2
+  texels from an even texel (`ico_flick_tap` places the same taps on the CPU). The grid has
+  16 rows of square tiles (35 x 16 at 2364x1080, tiles of 67.5 pixels; 8 to 40 columns), so a
+  tile is the same share of the screen at every resolution. A picture costs, by construction,
+  one pass that stores the tile target's bytes (2240 at 2364x1080, at most 2560), reads 35840
+  texels of DISPLAY's 2.55 million (at most 40960 at any size), one fragment a tile, and a
+  copy of the 2240 bytes into the frame slot's readback, read at that slot's recycle, the live
+  check's own place: no wait. DISPLAY is left in the shader-read state the present's blit
+  wants. The 10 s line carries the pass's own counters (the RHI's traffic counters around it,
+  a picture: passes, draws, bytes stored and loaded, texels read) and its GPU time by the
+  device's per-pass timing (its own piece, with the piece before it beside it, since a
+  tile-based GPU can book one's work to the other). The first form of the watch, two box
+  passes (DISPLAY read whole into 280 x 128 texels, then 35 x 16), cost the PowerVR phone 4 to
+  7 ms of GPU a picture: its per-pass timing booked it to the reduction just before (1.1 to 1.3
+  ms a picture before the watch, 5.6 to 7.8 with it, at the same 1 pass and 9.7 MB stored,
+  DISPLAY's own 2366 x 1080 store), and the watch's own piece read 0.1 to 1.4 ms. On the render
+  thread the rule (measured and logged a picture) and the 2.2 KB read. Vulkan only.
 - **The rule** (`flick_watch.h`), per tile and colour channel over the last 16 pictures, from
   first principles: a few triangles that vanish and come back are a tile mean that steps one
-  way and, a few pictures later, steps back by as much, while the rest of the picture does not
-  share it; camera motion moves every tile, a cut does not come back, a fade ramps. So an
-  event is a step into picture s and the newest step (k = s's distance, 1 to 8 pictures) that
-  go opposite ways and cancel to within half the smaller (J); every step between them at most
-  J / 2 (a plateau, not a ramp); J at least 6 levels plus twice the tile's own motion (the
-  median size of its steps before the jump and inside it); passing in 1 to an eighth of the
-  tiles while the median tile stepped at most 2 levels at both edges; no tile beside them
-  stepping sharply at one edge alone (a spark crossing a tile a picture makes its neighbour
-  jump as it enters it). The shortest k is the event. Where the median tile moved more than
-  2 levels no tile is looked at (no event can end there), and a change over the whole picture
-  that comes back (a lightning flash, a flash cut, a fade out and in) is counted as a
-  whole-picture change, never an event. The jump alone (its first picture, before the return
-  is known): the newest step at 6 levels plus twice the largest motion of the tile and its eight
-  neighbours (a moving thing's edge has a moving tile behind it), local as above; it waits up
-  to 8 pictures for its return.
+  way and, a few pictures later, steps back to exactly where it was, while its surroundings do
+  not move; camera motion moves every tile, a cut does not come back, a fade ramps, a moving
+  thing moves its neighbours. Every step is taken beside the picture's own (less the median
+  tile's step in that channel: a fade or a drift of the whole picture moves every tile alike).
+  A jump, at its first picture s: a step of at least 6 levels plus twice the motion (the median
+  size of the last 8 steps) of the tile and its eight neighbours, and that motion at most 1
+  level a picture: the tile and its surroundings were still; in 1 to an eighth of the tiles
+  while the median tile stepped at most 2 levels. An event, k pictures later (1 to 8): a
+  pending jump at s, its tiles' newest step the other way, the smaller of the two still the
+  jump's size, back to within 2 levels of the value before s, and every step between at most 2
+  levels (the patch stayed as it was while missing); no tile beside them stepping by 6 or more
+  at one edge alone (a spark crossing a tile a picture makes its neighbour jump as it enters
+  it). So an event's first picture is always a jump, whose picture was asked for there. The
+  shortest k is the event. Where the median tile moved more than 2 levels no tile is looked at
+  (no event can end there), and a change over the whole picture that comes back (a lightning
+  flash, a flash cut, a fade out and in) is counted as a whole-picture change, never an event.
+  What the rule leaves out is counted on the 10 s line: pictures with a jump-sized step on a
+  moving tile, and returns that came back the other way but not to where they were.
+- **The smallest fault every placement shows.** A patch of 19 x 19 pixels at 2364x1080 covers
+  one tap's four texels whole wherever it lies (the taps' largest gap is 18 texels), which
+  moves its tile by its contrast over 16: 96 levels in one channel give the 6 of the rule on a
+  still tile (8 on a tile moving 1 level a picture). `flick_watch_test` sweeps it over every
+  offset of two tiles each way, and shows that 18 pixels at full contrast can move no tile by
+  6. A larger or brighter patch moves more; a smaller one only where it covers a tap.
 - **Where the numbers come from.** The jump of 6 levels: the native draw's planted fault on
   the PowerVR phone's frame (fx-drops-4657 at 2364x1080, 37475 pixels wrong) moves its largest
-  tile by 17 levels, 9 tiles by 6 or more and 4 by 8 or more, so 6 sees it with room and 12
-  would see one tile; against that, the game's opening (PCSX2's pictures of it, 6 ticks apart)
-  moves the median tile 4 levels a step and the 90th percentile tile 19, about 0.3 and 1.3 a
-  picture at the phone's 2.2 to 2.6 pictures a tick (stage 43: 65 to 79 pictures a second
-  against the game's 30); the reduce's two roundings are a level. The median tile's 2 levels:
-  that 0.3 a picture with a margin of six. The 8 pictures: "a few frames" at those rates is up
-  to about three ticks.
+  tile by 17 levels as a full box mean, 9 tiles by 6 or more, and through the taps by 22, 10
+  tiles by 6 or more, so 6 sees it with room; against that, the game's opening (PCSX2's
+  pictures of it, 6 ticks apart) moves the median tile 4 levels a step and the 90th percentile
+  tile 19, about 0.3 and 1.3 a picture at the phone's 2.2 to 2.6 pictures a tick (stage 43: 65
+  to 79 pictures a second against the game's 30). The median tile's 2 levels: that 0.3 a
+  picture with a margin of six. The 8 pictures: "a few frames" at those rates is up to about
+  three ticks. The stillness (1 level) and the exact return (2 levels, the two roundings):
+  the 94 events of a release candidate's run through the opening on the PowerVR phone, which
+  showed nothing wrong to its owner: 1 or 2 tiles of cutscenes and the title, jumps of 8 to 50
+  levels on tiles whose own motion was up to 4 levels a picture, back after 1 to 4 pictures,
+  every jump of the eight printed at a tick's first picture; under the first rule's return
+  (to within half the jump) and its motion allowance a moving or changing patch passed.
 - **The keep.** A jump arms the live check's picture (`rd_live_pic.h`) when the watch's
-  pictures held and armed are under 4, its stage visit has armed fewer than 2, the last arm was
-  5 s or more ago and the live check's copy is free; the copy is a hitch, so these bound it to
-  one every 5 s at most. Read two pictures late, the jump's first picture is past; the picture
-  taken is the jump's third, which a fault of three pictures or more still shows. The window
-  keeps it at rank 8 (above every other mark), and lets it go when the jump does not return
-  within 8 pictures or the picture came after the jump's last picture. At the check (the pause
-  or the title) the event's picture is drawn again quietly as every kept picture is, with the
-  native draw against the reference and its bisect where it applies.
+  pictures held and armed are under 4, its stage visit has armed fewer than 2 (a jump that does
+  not return gives its arm back), the last arm was 5 s or more ago and the live check's copy
+  is free; the copy is a hitch, so these bound it to one every 5 s at most. The jump's first
+  picture is read two pictures late, so the picture taken is the jump's third: a fault of three
+  pictures or more shows in it, a shorter one is over first (its event line says it lasted N
+  pictures). The window keeps it at rank 8 (above every other mark), and lets it go when the
+  jump does not return within 8 pictures or the picture came after the jump's last picture. At
+  the check (the pause or the title) the event's picture is drawn again quietly as every kept
+  picture is, with the native draw against the reference and its bisect where it applies. An
+  event therefore ends with its picture kept and a verdict at the check, or its line says why
+  not: shorter than three pictures, the bound that held its arm back (the arm that did, by its
+  replay), its picture not taken in time, or not held by the live check (its keep line says
+  why). Under the first rule a run through the opening had 94 events and none kept: the arms
+  went to jumps that never came back (32 of 41 jumps in one stage 43 block), the events found
+  their arm spent or 5 s from the last, and most events' first pictures had not passed the
+  jump's stricter test.
 - **What it cannot see.** A fault that does not come back within 8 pictures, or lasts until a
   change that is not a return (a triangle missing from a tick's first picture until the next
-  tick, whose own change hides the return); a fault under a tile's sensitivity (6 levels of a
-  4556-pixel tile: about 27000 level-pixels, a 16 x 16-pixel patch at full contrast, more on a
-  moving tile); a fault while most of the picture moves (a pan, a fade) or beside fast motion;
-  a fault over more than an eighth of the tiles (it is counted as a whole-picture change); one
-  or two pictures long (the event is logged, its picture comes after it and is let go); and
-  the pictures not watched (the title, a pause, a menu, the bench's replays, DISPLAY not
-  drawn, the first picture after any of them).
-- **What it may flag wrongly.** The game's own short changes in place: a lightning bolt, a
-  muzzle flash, a spark or a light that lives a tick or two where it is, the vision's noise in
-  stage 40. The event line says where the jump and the return fall against the ticks: at a
-  tick's first picture, half way between two ticks (where a 2D draw of one tick switches), or
-  inside one tick pair (an in-between picture is a continuous function of its alpha there, so
-  no change of the game's begins there). The pause's verdict is the judge: the same bytes as
-  its quiet redraw and inside the native gate means the frame drew it so.
+  tick, whose own change hides the return); a fault under a tile's sensitivity (above); a fault
+  on a moving tile or beside one (more than 1 level a picture: an animated character, a pan
+  the median tile does not show), while most of the picture moves (a pan, a fade), or over
+  more than an eighth of the tiles (a whole-picture change); one or two pictures long (the
+  event is logged, its picture comes after it); and the pictures not watched (the title, a
+  pause, a menu, the bench's replays, DISPLAY not drawn, the first picture after any of them).
+- **What it may flag wrongly.** The game's own short changes in place on a still picture: a
+  lightning bolt, a muzzle flash, a light that blinks a tick or two where it is, the vision's
+  noise in stage 40. The event line says where the jump and the return fall against the
+  ticks: at a tick's first picture, half way between two ticks (where a 2D draw of one tick
+  switches), or inside one tick pair (an in-between picture is a continuous function of its
+  alpha there, so no change of the game's begins there). The pause's verdict is the judge: the
+  same bytes as its quiet redraw and inside the native gate means the frame drew it so.
 - **An exact count instead: not built.** A per-draw count that the two paths share (Vulkan's
   pipeline statistics of primitives leaving the clipper or fragments) would need no picture
   analysis, but the start lines `rhi_vk: pipeline statistics: ...` read `not offered` on the PowerVR
@@ -1723,49 +1751,69 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
 - **A release has none of it.** `rd_live_flick.c` and `flick_watch.c` are in the renderer's
   static library, reached only through the hooks `rd_live_pic.c` holds (a pointer that
   `rd_live_flick_on` alone sets: the rc program's window and `rd_replay_tool`), so a release
-  program links neither and its pictures meet two tests of an unset pointer; the frame-window
-  fault of `rd_native.c` is the tests' and off unless the tool sets it. `tools/check_rc_text.py`'s
+  program links neither and its pictures meet three tests of an unset pointer; its shader's
+  blob is in the embedded table but never made (`rd__gpu_init` leaves `RD_FS_FLICK_TILES`
+  alone outside the rc program); the frame-window fault of `rd_native.c` is the tests' and off unless the tool sets
+  it. `tools/check_rc_text.py`'s
   absent check looks for the watch's line mark (`flicker watch: `) in every release program
   (`rc_tools_binary`).
 - **The lines.** At the first picture of play: `window: flicker watch: on (a release
-  candidate): ...` (the rule and bounds in the line). Each event (the first 8, then every
-  100th): `window: flicker watch: event 2: frame 4567 (replay 8910, stage 43, a cutscene),
-  tiles 16,6-20,11 of 35x16 (pixels 1080,405-1350,742 of 2364x1080), 20 tiles, a jump of 17
-  levels (their own motion at most 0 levels a picture), back after 3 pictures (replay 8913);
-  its jump inside one tick pair (no change of the game's begins there), its return at a tick's
-  first picture; its picture: kept (replay 8912, in the jump: the picture shows it) (2 events
-  said so far)`, the picture part one of `kept (...)`, `taken at replay N, after the jump's
-  last picture (let go)`, `armed at replay N, not taken within 12 pictures (<the live check's
-  last pass reason>)`, `not armed: <the bound>`. Every 10 s in play: `window: flicker watch in
-  10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read back a picture, 0.020 ms of the
-  render thread a picture), 3 not watched; 2 jumps (1 armed, 1 past the bounds), 1 events, 1
-  pictures kept in the jump, 0 let go, 1 jumps that did not return, 0 whole-picture changes, 0
-  things that moved across the tiles`. The kept line reads `(stage 43, a cutscene, a flicker
-  jump's, replay 8912)`; a let-go picture `the picture of frame N not kept: taken for a flicker
-  jump that did not return: let go`. At the check, after the picture's own lines: `bench: live
-  1 | flicker event: event 2: ...; its picture against its quiet redraw: the same bytes (the
-  frame draws it so) | differs: box x0,y0-x1,y1, P pixels (play's timing drew it) | not
-  compared (<why>); the native draw against the reference path: inside the gate | OUTSIDE the
-  gate in the live picture alone (its quiet redraw holds it: the difference needs play's
-  timing) | OUTSIDE the gate in its quiet redraw too: the command: list 0 command 636, ...`,
-  and the end line gains `; flicker events: 3 seen in play, 2 with a picture kept, 2 with a
-  verdict`. The differing pairs are saved into the Share zip as every live check's are.
+  candidate): ...` (the pass, the rule and the bounds in the line). Each event (the first 32 a
+  run, then every 100th): `window: flicker watch: event 2: frame 4567 (replay 8910, stage 43, a
+  cutscene), tiles 16,6-20,11 of 35x16 (pixels 1080,405-1350,742 of 2364x1080), 20 tiles, a
+  jump of 17 levels (their own motion at most 0 levels a picture), back after 3 pictures
+  (replay 8913); its jump inside one tick pair (no change of the game's begins there), its
+  return at a tick's first picture; its picture: kept (replay 8912, in the jump: the picture
+  shows it) (2 events said so far)`, the picture part one of `kept (...)`, `taken at replay N,
+  after the jump's last picture (let go)` with ` (it lasted 2 pictures: its picture is drawn 2
+  pictures after its first, when the readback shows the jump)` for a short one, `armed at
+  replay N, not taken within 12 pictures (<the live check's last pass reason>)`, `not armed:
+  <the bound>` with ` (replay N's, 5 s apart)` for the spacing. Every stage visit's events, at
+  the visit's end and before a check: `window: flicker watch: stage 43's visit: 61 events:
+  jumps of 8 to 50 levels, 2 tiles at most, back after 1 to 4 pictures, their own motion at
+  most 4 levels a picture; their jumps at a tick's first picture 61, half way between ticks 0,
+  inside one tick pair 0; their pictures: 0 kept in the jump, 12 let go (5 of the events
+  shorter than 3 pictures), 49 not armed, 0 armed and not taken`. Every 10 s in play:
+  `window: flicker watch in 10.0 s: 812 pictures watched (35x16 tiles, 2240 bytes read back a
+  picture, 0.020 ms of the render thread a picture), 3 not watched; 2 jumps (1 armed, 1 past
+  the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps that did not return, 0
+  whole-picture changes, 0 things that moved across the tiles; left out: 4 pictures with a
+  jump on a moving tile, 1 returns not exact; 0 events shorter than 3 pictures; its pass a
+  picture: 1.0 render passes, 1.0 draws, 2240 bytes stored, 0 loaded, 35840 texels read; on
+  the GPU 0.031 ms measured (the device's per-pass timing over 40 timed pictures; the piece
+  before it, reduction 2366x1080, 1.210 ms)` (or `not measured (...)` without a timed
+  picture). The kept line reads `(stage 43, a cutscene, a flicker jump's, replay 8912)`; a
+  let-go picture `the picture of frame N not kept: taken for a flicker jump that did not
+  return: let go`. At the check, after the picture's own lines: `bench: live 1 | flicker
+  event: event 2: ...; its picture against its quiet redraw: the same bytes (the frame draws
+  it so) | differs: box x0,y0-x1,y1, P pixels (play's timing drew it) | not compared (<why>);
+  the native draw against the reference path: inside the gate | OUTSIDE the gate in the live
+  picture alone (its quiet redraw holds it: the difference needs play's timing) | OUTSIDE the
+  gate in its quiet redraw too: the command: list 0 command 636, ...`, and the end line gains
+  `; flicker events: 3 seen in play, 2 with a picture kept, 2 with a verdict`. The differing
+  pairs are saved into the Share zip as every live check's are.
   [REPORT_READING.md](REPORT_READING.md)'s section 10 reads them.
 - **Tests.** `flick_watch` (`port/platform/test/flick_watch_test.c`): made-up sequences of
-  tile means at 35 x 16: a jump and return fires with its box, size, length and jump; steady
-  motion of a part of the picture, a moving edge, a cut, a flash cut, a fade, lightning over the
-  picture or its sky and a spark crossing the tiles do not; a bolt and a muzzle flash fire and
-  are placed against the ticks; every threshold's edge; 1000 pictures through the ring; a
-  picture not watched; the bytes a picture; the words. `flick_watch_mutant`: the same checks
-  over the rule built without its return (`ICO_FLICK_MUTANT_NO_RETURN`) pass only when the
-  checks the return decides fail. `rd_flick_ab` (`port/render/test/rd_flick_ab.cmake`):
-  `rd_replay_tool --render-thread on --live-check DIR` with `ICO_RD_LIVE_FLICK=fault` or
-  `clean` posts fx-drops-4657 21 times at the phone's setting with the native draw on; with
-  the native draw's fault (a native draw of 64 triangles or more draws nothing) in pictures 7
-  to 9 alone, by frame number so the kept picture's quiet redraws carry it, one event at the
-  fault's first frame, back after 3, its picture kept inside the jump, the verdict naming the
-  command, the pair saved and the end line's counts; without it no jump; both at 35 x 16 tiles
-  and 2240 bytes a picture.
+  tile means at 35 x 16: a jump and return fires with its box, size, length and jump, also in
+  a drift of the whole picture; steady motion of a part of the picture, a moving edge, a cut, a
+  flash cut, a fade, lightning over the picture or its sky and a spark crossing the tiles do
+  not; a bolt and a muzzle flash fire and are placed against the ticks; every threshold's edge
+  (the jump, the stillness of the tile and of its neighbours, the exact return, the plateau,
+  the locality, the median tile, the length); 1000 pictures through the ring; a picture not
+  watched; the taps inside their tiles for 11 sizes with and without the guard column, the
+  texels and bytes a picture, the smallest patch's sweep, and a fault drawn into pictures and
+  read through the taps (a 60-pixel patch and the 19-pixel one at 96 levels) firing; the words.
+  `flick_watch_mutant`: the same checks over the rule built without its return
+  (`ICO_FLICK_MUTANT_NO_RETURN`) pass only when the checks the return decides fail.
+  `rd_flick_ab` (`port/render/test/rd_flick_ab.cmake`): `rd_replay_tool --render-thread on
+  --live-check DIR` with `ICO_RD_LIVE_FLICK=fault` or `clean` posts fx-drops-4657 21 times at
+  the phone's setting with the native draw on; with the native draw's fault (a native draw of
+  64 triangles or more draws nothing) in pictures 7 to 9 alone, by frame number so the kept
+  picture's quiet redraws carry it, one event at the fault's first frame, back after 3, its
+  picture kept inside the jump, the verdict naming the command, the pair saved and the end
+  line's counts; without it no jump; both at 35 x 16 tiles and 2240 bytes a picture, the pass
+  one render pass and one draw a picture storing 2240 bytes, loading none and reading 35840
+  texels.
 
 ## Why: the pass, the draw and its inputs
 

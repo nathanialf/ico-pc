@@ -2723,8 +2723,9 @@ typedef struct RdPerfPass {
 /* RdPerfPass.sub: the shadow levels' passes (rd_shadowres.c): a level's step
  * (its first pass of the chain, from the count or the level before) and its
  * tent (the blur across and down, or the cuts' one pass, or the clear of an
- * empty count) */
-enum { RD_PERF_SUB_NONE = 0, RD_PERF_SUB_SR_STEP, RD_PERF_SUB_SR_TENT };
+ * empty count); a release candidate's flicker watch's pass (rd_live_flick.c,
+ * which reads its own pieces' times) */
+enum { RD_PERF_SUB_NONE = 0, RD_PERF_SUB_SR_STEP, RD_PERF_SUB_SR_TENT, RD_PERF_SUB_FLICK };
 
 /* A piece's label as the window's summary writes it: the effect for a
  * render pass of one, "shadow" for the shadow count's (its target "count":
