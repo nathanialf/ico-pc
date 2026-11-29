@@ -1598,6 +1598,9 @@ R_BENCH_WHY = re.compile(r"frame (\d+) \| (.+?) \| why \(which condition, (\d+) 
                          r"(\d+) as it ran\): (.*)$")
 R_BENCH_SAVED = re.compile(r"frame (\d+) \| (.+?) \| the first difference saved in (\S+)")
 R_BENCH_STEP = re.compile(r"(?:frame (\d+) \| (.+?)|live (\d+)) \| (where|inputs of that draw)\b(.*)$")
+# the lamp frames' undoings (port/render/rd_bench_pipes.h; bench_plan.c ico_bench_undo_line)
+R_BENCH_UNDO = re.compile(r"frame (\d+) \| (.+?) \| (made again|placed by the old arena's rule|"
+                          r"held once more): (.*)$")
 R_LIVE_KEPT = re.compile(r"live check: kept picture (\d+) of at most (\d+): frame (\d+) \(stage "
                          r"(-?\d+)(?:, a cutscene)?, replay (\d+)(?:, between ticks at alpha "
                          r"[0-9.]+ \(its blended frame copied on the render thread in [0-9.]+ "
@@ -1715,6 +1718,10 @@ def section_bench(logs):
             m = R_BENCH_SAVED.match(t)
             if m:
                 out.append("      saved: %s: %s" % (m.group(2), m.group(3)))
+                continue
+            m = R_BENCH_UNDO.match(t)
+            if m:
+                out.append("      %s: %s: %s" % (m.group(2), m.group(3), m.group(4)))
                 continue
             m = R_BENCH_STEP.match(t)
             if m:

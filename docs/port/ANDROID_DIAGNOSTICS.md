@@ -1381,6 +1381,36 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not
   all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
+- **The lamp frames' undoings** (`rd_bench_pipes.h`, `rd_bench_undo.c`; exact, each, on a frame
+  with the lamps' meshes on WORK2): what changed under the lamp scene between two release
+  candidates on the PowerVR phone, each undone on the frame so one bench run times each against
+  the baseline. The frame's pipelines made again without the driver's pipeline cache (every bind
+  whose pipeline is the renderer's cached one for its key binds a pipeline made at the key's first
+  bind in the variant, on the drawing thread, from the same description, by `rhi_bench_pipeline`
+  with no `VkPipelineCache`: the binaries a start with no cache file compiles), and through the
+  cache (a new object of the binary the cache holds: the control), Vulkan alone; the lamps'
+  4-sample pipelines alone (`rd__lamps_ms_keys`, in the start-up set since the native draw's live
+  check; before it a lamps draw made them at first use on a cache that did not hold them), made at
+  first use without the cache, where the 4-sample pass runs; the frame's meshes where the arena
+  placed them before its retired spans (every retired span freed at once and the frame's meshes
+  let go with the GPU idle, so the next upload places them by first fit in the frame's order; a
+  rewrite in its blocks is written in place, the old write; put back, the meshes return to the
+  exact places they had and are written there again: the same bytes either way); and the bytes
+  the live check holds through the bench held once more and written (the window's count,
+  `rd_bench_held_bytes`; the tests' `ICO_RD_BENCH_HELD_MB`), where it holds any. Each variant's
+  pipelines are kept for the frame's run (no timed replay makes one) and destroyed with the frame;
+  the why's conditions leave them out. After the frame's tables, one line each: `bench: frame 1 |
+  the frame's pipelines made again without the driver's cache | made again: 23 pipelines (without
+  the driver's cache asked: 0 made through it, 23 without it; 0 failed, 0 keys past the bound) in
+  812.4 ms on the drawing thread (the longest 120.3 ms); binds 410: 398 to a pipeline made again,
+  12 as they were (12 not the cache's pipeline for their key)` (the lamps' variant adds `, N
+  outside the lamps' K keys`); `bench: frame 1 | the frame's meshes where the old arena placed them
+  (written in place) | placed by the old arena's rule: 120 meshes (every retired span free at once
+  first: 4 spans, 8 KB), 3 in another place than the fix had them (1 in another chunk); put back
+  where they were after it 120, not 0; written again in its blocks 0 meshes, 0 in place` (0 in
+  another place: the frame's meshes lay where the old arena would have put them, so that variant
+  times only the old write); `bench: frame 1 | the live check's held bytes held once more | held
+  once more: 80384 KB written of 80384 KB asked (the bytes the live check holds)`.
 - **The parts** (`rd_bench_variants`, `rd_replay_tool --bench` alone now). The baseline. Knock-outs, each commands made NOPs in the bench's copy of the
   lists (as `rd_replay_tool --nop`): each list with an action; the shadow volumes' draws; the shadow
   window (its reset, volumes, count and levels); the shadow levels; the shadow composites; the fog
