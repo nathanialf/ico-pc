@@ -51,6 +51,7 @@
 #include "rd_occ_pay.h"  /* the occlusion test kept where it pays (issue 230) */
 #include "rd_drawjoin.h" /* the draw joins' sums and clause */
 #include "rd_vis.h"
+#include "rd_drv_share.h" /* the driver's recording time on the render thread */
 #include "rd_vu_skin_check.h"
 #include "rd_vu_record.h" /* rd__vu_record_compute: the pre-pass by compute */
 
@@ -583,7 +584,7 @@ static void holdText(char *out, size_t n, size_t *at)
 
 const char *rd_perf_backend_text(void)
 {
-    static char s_text[4096];
+    static char s_text[4608];
     size_t at = 0;
     s_text[0] = '\0';
     if (s_backendBytes && s_backendReplays) {
@@ -792,6 +793,9 @@ const char *rd_perf_backend_text(void)
         at += k > 0 && (size_t)k < sizeof(s_text) - at ? (size_t)k : 0;
     }
     holdText(s_text, sizeof(s_text), &at); /* before the families' tail, which ends the text */
+    /* the driver's recording time on the render thread, its timed pictures'
+       (rd_drv_share.h: "; the driver's recording on the render thread ...") */
+    rd__drv_block(s_text, sizeof(s_text), &at);
     if (s_backendReplays) {
         /* the pipelines made so far by family (rd_uber.c rd__uber_perf_note:
            where GS state as shader data shrinks the set, which part) */
@@ -1859,6 +1863,7 @@ void rd__perf_end(void)
         if (r->walkMs > WALK_SLOW_MS) {
             walkBreakdown(r);
         }
+        rd__drv_note(&s, &s_last); /* the driver's recording time (rd_drv_share.h) */
         s_last = s;
     }
     s_inLists = false;

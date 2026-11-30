@@ -21,6 +21,7 @@
 
 #include "../rhi_native.h"
 #include "vk_internal.h"
+#include "vk_drv_time.h" /* every vkCmd* call timed in a timed slot */
 
 static VkBuffer s_buf;
 static VkDeviceMemory s_mem;

@@ -45,6 +45,10 @@
  * thread is idle (rhi_backend.c), and rhi_cmd_begin_occlusion's first use,
  * which submits the pools' reset, asks the guard first. */
 #include "vk_internal.h"
+/* the driver's recording time (vk_drv_time.h): every vkCmd* call below
+   wrapped; vkCmdPipelineBarrier by the barrier trace's macro below */
+#define VKR_DRV_OWN_BARRIER
+#include "vk_drv_time.h"
 #include "rhi_vk.h"
 #include "../rhi_bind_cache.h"
 #include <assert.h>
@@ -96,8 +100,8 @@ static void vkr_bar_note(VkPipelineStageFlags src, VkPipelineStageFlags dst, uin
         if (s_barTrace) {                                                                          \
             vkr_bar_note((src), (dst), (nMem), (mb), (nBuf), (nImg));                              \
         }                                                                                          \
-        vkCmdPipelineBarrier((cb), (src), (dst), (dep), (nMem), (mb), (nBuf), (bufs), (nImg),      \
-                             (imgs));                                                              \
+        VKR_DRV(RHI_DRV_BARRIER, vkCmdPipelineBarrier((cb), (src), (dst), (dep), (nMem), (mb),     \
+                                                      (nBuf), (bufs), (nImg), (imgs)));            \
     } while (0)
 
 /* ------------------------------------------------------------------ frames */
@@ -162,11 +166,13 @@ bool vkr_frames_init(void)
         f->gen = i & VKR_GEN_MASK; /* the frame index the slot would hold first */
     }
     g_vkr.frameIndex = 0;
+    vkr_drv_reset(); /* nothing timed before the first slot (vk_drv_time.h) */
     return true;
 }
 
 void vkr_frames_shutdown(void)
 {
+    vkr_drv_reset();
     for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         VkrFrame *f = &g_vkr.frames[i];
         vkr_destroy_garbage(f);
@@ -621,6 +627,8 @@ void rhi_wait_frame(void)
     /* the tag in force goes on until the next rhi_set_submit_tag */
     f->tagReplay = prev->tagReplay;
     f->tagFrame = prev->tagFrame;
+    /* the driver's recording time: this slot timed or not (vk_drv_time.h) */
+    vkr_drv_frame(g_vkr.frameIndex);
 }
 
 uint32_t rhi_frame_slot(void)
@@ -2382,15 +2390,15 @@ static void vkr_flush_dynamic(VkrCmdList *c)
         const VkrDepthDyn *w = &c->depthWant, *h = &c->depthHave;
         uint32_t sent = 0;
         if (all || w->test != h->test) {
-            g_vkr.cmdSetDepthTestEnable(c->cb, w->test);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthTestEnable(c->cb, w->test));
             sent++;
         }
         if (all || w->write != h->write) {
-            g_vkr.cmdSetDepthWriteEnable(c->cb, w->write);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthWriteEnable(c->cb, w->write));
             sent++;
         }
         if (all || w->compare != h->compare) {
-            g_vkr.cmdSetDepthCompareOp(c->cb, w->compare);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthCompareOp(c->cb, w->compare));
             sent++;
         }
         g_vkr.stats.dynamicSets += sent;
@@ -2406,7 +2414,7 @@ static void vkr_flush_dynamic(VkrCmdList *c)
         VkrBlendDyn *h = &c->blendHave;
         const uint64_t before = g_vkr.stats.dynamicSets;
         if (all || w->enable != h->enable) {
-            g_vkr.cmdSetColorBlendEnable(c->cb, 0, 1, &w->enable);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorBlendEnable(c->cb, 0, 1, &w->enable));
             g_vkr.stats.dynamicSets++;
             h->enable = w->enable;
         }
@@ -2428,12 +2436,12 @@ static void vkr_flush_dynamic(VkrCmdList *c)
                     g_vkr.stats.dualLeftovers++;
                 }
             }
-            g_vkr.cmdSetColorBlendEquation(c->cb, 0, 1, &w->eq);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorBlendEquation(c->cb, 0, 1, &w->eq));
             g_vkr.stats.dynamicSets++;
             h->eq = w->eq;
         }
         if (all || w->mask != h->mask) {
-            g_vkr.cmdSetColorWriteMask(c->cb, 0, 1, &w->mask);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorWriteMask(c->cb, 0, 1, &w->mask));
             g_vkr.stats.dynamicSets++;
             h->mask = w->mask;
         }
@@ -3025,7 +3033,7 @@ void rhi_cmd_checkpoint(RhiCommandList cl, const void *marker)
     }
     /* in order with what the list recorded before it */
     vkr_flush_barriers(c);
-    g_vkr.cmdSetCheckpoint(c->cb, marker);
+    VKR_DRV(RHI_DRV_OTHER, g_vkr.cmdSetCheckpoint(c->cb, marker));
 }
 
 /* ---------------------------------------------------------------- readback */

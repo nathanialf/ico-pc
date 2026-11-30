@@ -31,7 +31,8 @@
  * (rhi_vk_scope.c; alone with the argument `scopes`), and a pass's own
  * colour read in it with a depth target bound, through dynamic rendering's
  * local read or the VkRenderPass path's subpass read (rhi_vk_subpass.c;
- * alone with the argument `subpass`).
+ * alone with the argument `subpass`), and the driver's recording time
+ * (rhi_vk_drvtime.c; alone with the argument `drivertime`).
  *
  * Exit 0 on success, 1 on a mismatch or a validation error, 77 (skipped)
  * when no Vulkan device can be created.  Set VK_ICD_FILENAMES to pick a
@@ -1818,6 +1819,8 @@ static int budgetCell(void)
 int rhi_vk_scope_cell(const RhiTestConfig *cfg);
 /* rhi_vk_subpass.c: the pass's own colour read with a depth target bound */
 int rhi_vk_subpass_cell(const RhiTestConfig *cfg);
+/* rhi_vk_drvtime.c: the driver's recording time (RhiStats.driverNs) */
+int rhi_vk_drvtime_cell(const RhiTestConfig *cfg);
 
 int main(int argc, char **argv)
 {
@@ -1847,6 +1850,11 @@ int main(int argc, char **argv)
            (rhi_vk_subpass.c), 77 without a device */
         return rhi_vk_subpass_cell(&cfg);
     }
+    if (argc > 1 && strcmp(argv[1], "drivertime") == 0) {
+        /* rhi_vk_driver_time: the driver's recording time alone
+           (rhi_vk_drvtime.c), 77 without a device */
+        return rhi_vk_drvtime_cell(&cfg);
+    }
     if (argc > 1 && strcmp(argv[1], "stores") == 0) {
         /* rhi_vk_stores: the vertex shaders' stores alone (rhi_test_stores.c),
            77 without them */
@@ -1875,7 +1883,8 @@ int main(int argc, char **argv)
             poolCell() || renderAreaCell() || occlusionCell() || syncCell() || clockCell() ||
             waitSubmittedCell() || d32fCell() || rangeCell() || adapterCell() ||
             rhi_test_vertex_stores(&cfg) == 1 || rhi_test_compute_stores(&cfg) == 1 ||
-            rhi_vk_scope_cell(&cfg) == 1 || rhi_vk_subpass_cell(&cfg) == 1)
+            rhi_vk_scope_cell(&cfg) == 1 || rhi_vk_subpass_cell(&cfg) == 1 ||
+            rhi_vk_drvtime_cell(&cfg) == 1)
                ? 1
                : 0;
 }
