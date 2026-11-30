@@ -899,8 +899,9 @@ pass)`, where either form ran; `rd_replay_tool --stats` `stats: shadow tent: 3 m
 the empty skip, 0 tents in two passes (the empty skip asked, two passes not asked)`. Counts:
 `RdPerfRecord.shadowFineMasks`, `shadowFineSkipTents`, `shadowFineTwoTents`. Tests:
 `rd_shadow_skip_ab` and `rd_shadow_skip_sabotage`
-([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `shaders_table` (the two entries
-on every backend).
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `rd_shadow_fine` (the clause and
+the words; a tent's texels touch at most two cells a side up to the cap), `shaders_table` (the two
+entries on every backend).
 
 ## The shadow count's colour
 
