@@ -62,10 +62,11 @@
  *   auraBand      on on the tile-based classes, off on the others: the
  *                 aura's paste split (rd_aura_paste.c) without the local
  *                 read, its band through a copy of the band's rows (no key)
- *   presentScene  on on Android (the device table's PRESENT_SCENE, row
- *                 android), off on the others: the present from SCENE by
- *                 default (rd_present_scene.c; within 2 levels of the
- *                 reduction's picture; no key)
+ *   presentScene  on where a row of the device table sets PRESENT_SCENE
+ *                 (none does: rhi_device_table.c says why), off on the
+ *                 others: the present from SCENE by default
+ *                 (rd_present_scene.c; within 2 levels of the reduction's
+ *                 picture; no key)
  *   compTwoPass   on on the Mali class (the device table's COMP_TWO_PASS,
  *                 row mali), off on the others: the shadow composites and
  *                 levels by their own entry through the two-pass blend
@@ -473,9 +474,10 @@ void rd__profile_init(void)
      * its start-up self-test; issue 179: list 3's composites through
      * sprite_ps_nodual were 7.15 ms of the Mali-G52's 42.4 a picture) */
     p->compTwoPass = rd__device_value(RHI_DC_COMP_TWO_PASS) != 0;
-    /* the present from SCENE where the table's android row takes it (the
-     * owner's ruling for the reference ports' one copy to the screen; the
-     * PowerVR phone's bench: about 0.9 ms a picture where it applies) */
+    /* the present from SCENE where a row of the table takes it (none
+     * does: the right side flashed on the owner's Pixel with it on in
+     * release candidate 25; the PowerVR phone's bench: about 0.9 ms a
+     * picture where it applies) */
     p->presentScene = rd__device_value(RHI_DC_PRESENT_SCENE) != 0;
     /* the pass area on the tile-based classes, where a pass loads and
      * stores its target's tiles (rd_pass_area.c reads ICO_RD_PASS_AREA

@@ -97,9 +97,10 @@
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
-/* The build's default: off; the device table's PRESENT_SCENE (row android,
- * RdProfile.presentScene) turns it on for the device.  The one place to flip
- * for every device. */
+/* The build's default: off; the device table's PRESENT_SCENE
+ * (RdProfile.presentScene) would turn it on for a device a row names, and no
+ * row does (rhi_device_table.c: the right side flashed on the owner's Pixel
+ * with it on).  The one place to flip for every device. */
 #define RD_PRESENT_SCENE_DEFAULT 0
 
 static const char *const kWhy[RD_PS_WHY_COUNT] = {
@@ -159,8 +160,7 @@ bool rd__present_scene_on(void)
                           : s_lossRow > 0             ? " (for this start: the loss ladder, a "
                                                         "start before this one lost the graphics "
                                                         "device or hung its driver)"
-                          : g_rd.profile.presentScene ? " (the device table's PRESENT_SCENE, row "
-                                                        "android)"
+                          : g_rd.profile.presentScene ? " (the device table's PRESENT_SCENE)"
                                                       : " (the default off this device)";
         if (on) {
             rd__log("present from SCENE: on%s: where only the present reads DISPLAY the "
@@ -740,16 +740,16 @@ static void countDrawn(int why)
     }
 }
 
-void rd__present_scene_draw(RhiCommandList cl, int why)
+bool rd__present_scene_draw(RhiCommandList cl, int why)
 {
     if (!s_ps.owed) {
-        return;
+        return false;
     }
     s_ps.owed = false;
     s_ps.armed = false;
     const RdTargetRec *dc, *scc;
     if (!debtTargets(&dc, &scc)) {
-        return; /* DISPLAY made again: it holds nothing of that frame either way */
+        return false; /* DISPLAY made again: it holds nothing of that frame either way */
     }
     RdTargetRec *d = rd__target_rec(s_ps.debt.disp);
     RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
@@ -760,7 +760,7 @@ void rd__present_scene_draw(RhiCommandList cl, int why)
         rd__log("present from SCENE: DISPLAY could not be drawn from SCENE (%s; frame %u): it "
                 "holds an older picture; the present from SCENE is off from now on",
                 pipe.id ? "SCENE made again" : "no blit_scene_ps pipeline", s_ps.debt.frame);
-        return;
+        return false;
     }
     /* a plain pass, as the present's own (its pipeline is the box blit's
      * kind: rd__post_key), on whatever DISPLAY's passes are begun as */
@@ -797,6 +797,7 @@ void rd__present_scene_draw(RhiCommandList cl, int why)
     rhi_cmd_draw(cl, 3, 0, 1);
     rhi_cmd_end_render_pass(cl);
     countDrawn(why >= 0 && why < RD_PS_WHY_COUNT ? why : RD_PS_WHY_READBACK);
+    return true;
 }
 
 void rd__present_scene_begin(const RdFrame *f, int keep)
@@ -845,7 +846,7 @@ void rd__present_scene_begin(const RdFrame *f, int keep)
      * mapping (the exact viewport is the lists' own: rd_replay.c
      * setViewport) */
     rd__replay_vp_exact(false);
-    rd__present_scene_draw(rd__replay_cl(), why);
+    (void)rd__present_scene_draw(rd__replay_cl(), why);
     rd__replay_vp_exact(true);
 }
 
@@ -863,7 +864,7 @@ void rd__present_scene_readback(uint32_t id)
     if (!cl.id) {
         return;
     }
-    rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
+    (void)rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
     rhi_end_commands(cl);
     rhi_submit(cl);
 }
@@ -889,6 +890,21 @@ RhiTexture rd__present_scene_texture(RhiCommandList cl)
 void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone)
 {
     fillCb(cb, false, tone);
+}
+
+bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb)
+{
+    if (!rd__present_scene_owed() || s_ps.debt.disp != disp) {
+        return false;
+    }
+    memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
+    cb->mode[0] = s_ps.debt.mode; /* ICO_DF_TEXTURED always: the shader's switch to g */
+    memcpy(cb->aux0, s_ps.debt.steps, sizeof(cb->aux0));
+    cb->aux1[1] = s_ps.debt.meta;
+    cb->aux1[2] = s_ps.debt.alphas;
+    cb->scale[2] = (float)s_ps.debt.dx;
+    cb->scale[3] = (float)s_ps.debt.dy;
+    return true;
 }
 
 void rd__present_scene_shown(void)

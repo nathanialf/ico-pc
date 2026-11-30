@@ -353,7 +353,7 @@ static void checkSettle(void)
 }
 
 /* default: the switch's default follows the device table's row
- * (RdProfile.presentScene, the android row's PRESENT_SCENE), and a start
+ * (RdProfile.presentScene, a row's PRESENT_SCENE; no row sets it), and a start
  * after a lost one (ICO_LOSS_ROW at the context's start) keeps it off: the
  * way back taken; the bench's force over both */
 static void checkDefault(void)

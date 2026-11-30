@@ -965,7 +965,7 @@ instead of the clip-space position, which only `vu_clipw` read.
 its depth writes on and carrying a VuPrevCB takes twice its vertices' texels in pass V: its own
 record at `base` and a second one at `prevBase = base + count`, drawn by the same pre-pass entry
 and pipeline (one more item of the same batch, or one more draw) with the VuPrevCB's VU memory,
-bones and grid stream (`rd_replay_vu.c` (`vuVelClone`, `vuVelSource`)). Only the second record's
+bones and grid stream (`rd_replay_vu_passes.inc` (`vuVelClone`, `vuVelSource`)). Only the second record's
 plane 0, the previous homogeneous position, is read (by `vu_velocity_main_vs`, at `vu_rec.x + v +
 vu_mark.w`, the velocity draw's VuCB carrying `prevBase - base` in `mark.w`); planes 1 and 2 of it
 are written and never read. So the record keeps its three planes (`ICO_VU_REC_PLANES` 3), the ten

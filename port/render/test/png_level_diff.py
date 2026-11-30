@@ -15,6 +15,13 @@ and the alpha only where the plan may change it.  An RGB file has no A.
 --count-alpha V FILE prints
     png_level_diff: W x H, N pixels with alpha V
 (0 for an RGB file): whether a frame's WORK2 holds the fill the mask kept.
+
+--columns B A.png B.png compares column by column (every channel, alpha
+included) and prints
+    png_level_diff: W x H, columns: N over B levels (the first at column X), the largest D at column Y; the first 4 columns' largest a b c d, the last 4 e f g h
+(X - where none is over): whether two presents differ at the picture's
+edges, where a column read past a texture's edge or from its border shows
+(rd_present_scene_edges.cmake).
 """
 import struct
 import sys
@@ -73,8 +80,45 @@ def load(path):
     return w, h, bpp, rows
 
 
+def columns(bound, path_a, path_b):
+    """the --columns line for two PNGs (2 when they cannot be compared)"""
+    try:
+        wa, ha, ca, ra = load(path_a)
+        wb, hb, cb, rb = load(path_b)
+    except (OSError, ValueError, zlib.error) as e:
+        print("png_level_diff: %s" % e)
+        return 2
+    if (wa, ha, ca) != (wb, hb, cb) or wa < 4:
+        print("png_level_diff: %ux%u (%u channels) against %ux%u (%u channels)" %
+              (wa, ha, ca, wb, hb, cb))
+        return 2
+    col = [0] * wa
+    for a, b in zip(ra, rb):
+        if a == b:
+            continue
+        for i in range(len(a)):
+            u, v = a[i], b[i]
+            d = u - v if u > v else v - u
+            if d > col[i // ca]:
+                col[i // ca] = d
+    over = [x for x in range(wa) if col[x] > bound]
+    worst = max(range(wa), key=lambda x: col[x])
+    print("png_level_diff: %u x %u, columns: %u over %u levels (the first at column %s), the "
+          "largest %u at column %u; the first 4 columns' largest %s, the last 4 %s" %
+          (wa, ha, len(over), bound, str(over[0]) if over else "-", col[worst], worst,
+           " ".join(str(c) for c in col[:4]), " ".join(str(c) for c in col[-4:])))
+    return 0
+
+
 def main(argv):
     argv = list(argv)
+    if len(argv) == 5 and argv[1] == "--columns":
+        try:
+            bound = int(argv[2])
+        except ValueError:
+            print("png_level_diff: --columns takes a whole number of levels")
+            return 2
+        return columns(bound, argv[3], argv[4])
     if len(argv) == 4 and argv[1] == "--count-alpha":
         try:
             v = int(argv[2])
@@ -96,7 +140,8 @@ def main(argv):
             print("png_level_diff: --channels takes letters of RGBA")
             return 2
     if len(argv) != 3:
-        print("usage: png_level_diff.py [--channels RGBA] A.png B.png | --count-alpha V A.png")
+        print("usage: png_level_diff.py [--channels RGBA] A.png B.png | --count-alpha V A.png | "
+              "--columns B A.png B.png")
         return 2
     try:
         wa, ha, ca, ra = load(argv[1])

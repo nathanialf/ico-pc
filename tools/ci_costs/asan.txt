@@ -489,7 +489,7 @@ rd_filter 0.05
 rd_fixture_format 0.07
 rd_fixtures_check 26.51
 rd_fixtures_selfcheck 0.02
-rd_flick_ab 57.60  # estimate: 60 s local (FLICKER, never run: two tool runs of 21 posts at 2364x1080, the fault run's check with its reference redraw and up to 13 bisect redraws, as rd_native_live_ab's live half) x 0.96
+rd_flick_ab 96.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 0.96
 rd_fog 5.90
 rd_fog_attachment 5.48
 rd_fog_attachment_gl 7.85
@@ -673,6 +673,7 @@ rd_noplanes_ab 39.30
 rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
 rd_occ_pay_run 0.03  # estimate: a CPU unit test of the rule's window over made-up records (run by hand here: under 0.01 s)
 rd_occlusion_tool 11.42
+rd_one_gpu 3.84  # estimate: 4 s local (PRERC, never run: two rd_init runs on lavapipe with the render and submit threads started, no picture drawn, one under ICO_VK_FAKE_API=1.1) x 0.96
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 44.92  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
 rd_onepass_comp 0.01  # estimate: a CPU unit test of 129 cases a form (not run here)
@@ -763,6 +764,7 @@ rd_present_nodual 457.51
 rd_present_nodual_gl 720.65
 rd_present_scene 0.43
 rd_present_scene_ab 481.54
+rd_present_scene_edges 24.36  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 2.03
 rd_present_storage 532.68
 rd_present_storage_gl 680.20
 rd_present_vk10 415.70

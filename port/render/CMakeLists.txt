@@ -3640,6 +3640,8 @@ include(rd_crashlog.cmake)
 include(rd_plain_path.cmake)
 # the native draw: the prelit meshes from their own streams, the GPU's interpolation (rd_native.c; issue 179)
 include(rd_native.cmake)
+# one picture on the GPU at a time on the timeline semaphore and the fence sync (rd_one_gpu_test.c)
+include(rd_one_gpu.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

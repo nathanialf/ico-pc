@@ -1335,7 +1335,8 @@ int rd_bench_live_one(int mode)
         s_aheadOffStart = __atomic_load_n(&s_st.aheadOff, __ATOMIC_ACQUIRE);
     }
     uint64_t probe = 0;
-    const bool readable = rhi_limits()->progressRead && rhi_submitted_finished(&probe) >= 0;
+    const bool readable = rhi_limits()->progressRead && rhi_limits()->slotOverlap &&
+                          rhi_submitted_finished(&probe) >= 0;
     const bool able = s_oneStart == 1 || (oneWanted() && readable);
     const bool on = mode < 0 ? s_oneStart == 1 : (mode != 0 && able);
     __atomic_store_n(&s_st.one, on, __ATOMIC_RELEASE);
@@ -1550,15 +1551,28 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
        before a present call) would not hold, so the order stays as it was.
        The backend's kind (RhiLimits.progressRead) tells the fence sync
        from a read that failed at the start (a lost device, the counter's
-       read): the same order, its own line */
+       read): the same order, its own line.  The hand-over's wait
+       (rhi_wait_value_ns) is the timeline sync's with the frame slots
+       apart alone (RhiLimits.slotOverlap; vk_cmd.c): with them one at a
+       time (ICO_VK_SLOT_OVERLAP=0) it returns RHI_WAIT_NONE at once, so
+       the rule is not in force there either.  The fence ring's wait
+       (vkWaitForFences) is not used instead: its ring is the recording
+       thread's state (rescanned and reset at every submit and frame slot
+       wait, vk_sync.c), the slots are never apart without a timeline
+       semaphore, so a wait there would hold the call guard and stop the
+       next picture's acquire and recording behind it: not the order the
+       rule is (the next picture walked, acquired and recorded meanwhile),
+       and no log of a device without timeline semaphores shows the stall
+       the rule answers */
     const bool oneWant = oneWanted();
-    bool oneNoSync = false, oneReadFailed = false;
+    bool oneNoSync = false, oneReadFailed = false, oneNotApart = false;
     if (oneWant) {
         uint64_t probe = 0;
         oneNoSync = !l->progressRead;
-        oneReadFailed = !oneNoSync && rhi_submitted_finished(&probe) < 0;
+        oneNotApart = !oneNoSync && !l->slotOverlap;
+        oneReadFailed = !oneNoSync && !oneNotApart && rhi_submitted_finished(&probe) < 0;
     }
-    s_st.one = oneWant && !oneNoSync && !oneReadFailed;
+    s_st.one = oneWant && !oneNoSync && !oneNotApart && !oneReadFailed;
     char aheadWhy[512];
     int aheadCode = RD_AHEAD_OFF_NONE;
     const char *aheadOff =
@@ -1591,18 +1605,25 @@ bool rd__submit_thread_start(void (*begin)(void *user), void *user)
     if (s_st.gpuFirst) {
         aheadStartLine(aheadOff);
     }
-    if (oneNoSync || oneReadFailed) {
-        rd__log("submit thread: one picture on the GPU at a time not in force (%s): %s, so no "
-                "hand-over could wait for the picture before's GPU end; the pictures are handed "
-                "over as before and the ahead order is not held off by it",
-                oneWhere(),
-                oneNoSync ? "the backend cannot read the GPU's progress (the fence sync, no "
-                            "timeline semaphore)"
-                          : "the GPU's progress could not be read at the start (the timeline "
-                            "semaphore's counter read failed, or the device is lost)");
+    if (oneNoSync || oneNotApart || oneReadFailed) {
+        const bool vk = rhi_backend() == RHI_BACKEND_VULKAN;
+        rd__log("submit thread: one picture on the GPU at a time: asked for by %s, not possible "
+                "%s: %s, so no hand-over could wait for the picture before's GPU end; the "
+                "pictures are handed over as before and the ahead order is not held off by it",
+                oneWhere(), oneReadFailed || oneNotApart || !vk ? "this start" : "on this driver",
+                oneNoSync && vk ? "no timeline semaphore (the fence sync: the backend can "
+                                  "neither read the GPU's progress nor wait for one picture's "
+                                  "end beside the recording thread)"
+                : oneNoSync     ? "this graphics API cannot read the GPU's progress"
+                : oneNotApart   ? "the frame slots one at a time (ICO_VK_SLOT_OVERLAP=0: the "
+                                  "backend's wait for one picture's end is the timeline "
+                                  "semaphore's with the slots apart)"
+                                : "the GPU's progress could not be read at the start (the "
+                                  "timeline semaphore's counter read failed, or the device is "
+                                  "lost)");
     }
     if (s_st.one) {
-        rd__log("submit thread: one picture on the GPU at a time (%s): each picture handed to "
+        rd__log("submit thread: one picture on the GPU at a time: on (%s): each picture handed to "
                 "the GPU only once the one before has ended its GPU work (one wait on its "
                 "submission, woken by its end), the next picture walked, acquired and recorded "
                 "meanwhile; a job alone in that wait or in a mailbox present call is not counted "

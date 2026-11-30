@@ -1817,6 +1817,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with N above 0; some run must leave it undrawn; the path ran: each fixture's declared
   `present_scene_skipped` on the `=1` run at the phone's setting
   (`rd_present_scene_ab`). SKIP without a device.
+- `rd_present_scene_edges.cmake`: the present from SCENE against the present through DISPLAY
+  column by column at the owner's Pixel's setting of release candidate 25 (the right side of the
+  picture flashed there): the fixtures of `port/render/test/fixtures/lists/present_scene_edges.txt`
+  presented by `rd_replay_tool <dump> <png> --enhanced --resolution 2364x1080 --full-height
+  --full-pixel --aspect 2.189 --present 2364x1080 --stats` under the phone's profile fakes and
+  `ICO_VK_FAKE_TRANSFORM=90` (the pre-rotated swapchain's turn pass, its twin read back), with
+  `ICO_RD_PRESENT_SCENE=0` and `=1`, no target read before the present (so the on run's present is
+  the window's: the box blit sampling SCENE); the path ran (the on run's `1 reductions not drawn,
+  1 presents from SCENE` and `SCENE 2366x1080`, the off run's none, both turned); no column more
+  than 2 levels apart (`png_level_diff.py --columns 2`, the first and last four columns' largest
+  printed) (`rd_present_scene_edges`). SKIP without a device.
 - `rd_crack_late_ab.cmake`: the crack fill after lists 4-6 on the fixtures of
   `port/render/test/fixtures/lists/crack_late.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   fixture and its settings a line: `enh2x43`, the gate's Enhanced 2x 4:3, and `phone`, the PowerVR

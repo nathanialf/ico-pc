@@ -137,7 +137,7 @@ RhiShader rd__vu_record_cs(uint8_t vs, bool batched);
 /* the record's compute dispatch of points points under the bound compute
  * pipeline: (points + 63) / 64 groups of 64 (vu_common.hlsli VU_PRE_CS),
  * left out outside the loss bisect's window as a draw is (rd__win_take;
- * no occlusion query); rd_replay_vu.c vuStageDraw, preBatchDraw */
+ * no occlusion query); rd_replay_vu.c vuStageDraw, rd_replay_vu_passes.inc preBatchDraw */
 void rd__replay_dispatch(RhiCommandList cl, uint32_t points);
 /* vuPrepassRun's step 2: true when a frame of slots record slots is
  * skipped under [dev] vu_prepass_min (counted) */

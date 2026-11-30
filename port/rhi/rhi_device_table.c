@@ -53,16 +53,15 @@ static const RhiDeviceSetting kAndroid[] = {
      "v0.11.12",
      "an Android log whose verdict line reads wrong for its driver (on with presents that "
      "return early, off where they wait for the GPU)"},
-    /* rd_profile.c presentScene, read by rd_present_scene.c */
-    {RHI_DC_PRESENT_SCENE, 1,
-     "the present from SCENE: where only the present reads DISPLAY the reduction is not drawn "
-     "and the present samples SCENE through its steps (within 2 levels a channel of its "
-     "picture; above 1x at full height only)",
-     NULL, "issue 179",
-     "the owner's Pixel (PowerVR, rc22 bench, v01117/logs/owner-rc22-bench.csv): 1.09 and 0.83 "
-     "ms less a picture in the two frames where it applied, none elsewhere; the owner's ruling "
-     "for the reference ports' one copy to the screen (v01117/briefs/PASSCUT.md)",
-     "v0.11.17", "an Android log with it on: the present's and the reduction's ms"},
+    /* PRESENT_SCENE (rd_profile.c presentScene, read by rd_present_scene.c)
+     * is set by no row.  Release candidate 25 set it here (the rc22 bench,
+     * v01117/logs/owner-rc22-bench.csv: 1.09 and 0.83 ms less a picture on
+     * the owner's Pixel), and on that Pixel the right side of the picture
+     * flashed at cutscene changes and on the ladder, where the present went
+     * between SCENE and DISPLAY from one picture to the next
+     * (v01117/logs/owner-rc25-phone.log: 154, 562, 636, 966).  Off on every
+     * device until the owner has seen a fix on his phone; the tests'
+     * ICO_RD_PRESENT_SCENE=1 and the rc bench's candidate still take it */
 };
 
 /* rhi_tile_rule.c rhi_tile_phone (iOS through MoltenVK) */

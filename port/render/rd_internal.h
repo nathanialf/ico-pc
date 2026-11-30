@@ -1307,9 +1307,9 @@ typedef struct RdProfile {
      * dual-source blending; set by the device table's class row alone (no
      * key: ICO_RD_COMP_SPEC is the tests' switch) */
     bool compTwoPass;
-    /* the present from SCENE on by default (rd_present_scene.c); set by the
-     * device table's android row alone (no key: ICO_RD_PRESENT_SCENE is the
-     * tests' switch) */
+    /* the present from SCENE on by default (rd_present_scene.c); set by a
+     * row of the device table, and no row sets it (rhi_device_table.c says
+     * why; no key: ICO_RD_PRESENT_SCENE is the tests' switch) */
     bool presentScene;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,
@@ -1584,7 +1584,7 @@ typedef enum RdFsId {
     RD_FS_VU,           /* vu_ps, the pixel side of every VU draw (VuVSOut) */
     RD_FS_FOG,          /* fog_lut_ps, RD_POST_FOG behind the sprite vertex shaders */
     RD_FS_FX_SPRITE,    /* fx_sprite_ps, staticBlur.c's sprites in GS integers */
-    /* COLCLAMP 0 screen prims (rd_replay.c doScreenWrap, raw_wrap.hlsl) */
+    /* COLCLAMP 0 screen prims (rd_replay_wrap.inc doScreenWrap, raw_wrap.hlsl) */
     RD_FS_WRAP_ACC,     /* wrap_acc_ps: the blend terms into an RGBA16F accumulator */
     RD_FS_WRAP_RESOLVE, /* wrap_resolve_ps: (Cd + acc) mod 256 into the target */
     RD_FS_FONT,         /* font_ps, screen prims sampling an R8 coverage texture */

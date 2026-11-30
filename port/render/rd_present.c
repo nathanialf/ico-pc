@@ -2692,7 +2692,7 @@ void rd__present_record(RhiCommandList cl)
         const int why = rd__present_scene_present_why();
         fromScene = why == 0 && rd__present_scene_ready(s_outFormat);
         if (!fromScene) {
-            rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
+            (void)rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
         }
     }
 
