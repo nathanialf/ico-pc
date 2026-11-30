@@ -593,7 +593,7 @@ static void cutFault(RhiCommandList cl, RdTargetRec *t, uint32_t guard)
 {
     if (s_cut.faultPics <= 0 || s_cut.cutNo == 0 || s_cut.sinceCut >= s_cut.faultPics ||
         (s_cut.faultSw >= 0 && s_cut.applied != s_cut.faultSw) ||
-        (s_cut.faultOnce && s_cut.cutNo != 1u)) {
+        (s_cut.faultOnce > 0 && s_cut.cutNo != (uint32_t)s_cut.faultOnce)) {
         return;
     }
     const uint32_t w = t->tw - 2u * guard;

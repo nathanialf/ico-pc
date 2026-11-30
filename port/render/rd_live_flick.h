@@ -184,7 +184,8 @@ int rd_live_cut_words(char *out, size_t size, const RdFlickRec *r);
 /* the tests (rd_bench_live.c's cut sequence): the next picture watched is
    a cut (ICO_CUTW_WHY_TEST); the planted side fault: in the first pictures
    pictures from a cut (the cut's own first) recorded under switch sw (-1
-   any), the first cut alone where once, DISPLAY's right quarter cleared
+   any), cut number once alone where once is above 0 (0 every cut),
+   DISPLAY's right quarter cleared
    to magenta before the watch reads it (a render pass of that area alone:
    the presented picture and the live check's copy hold it, a quiet
    redraw, a bench replay, does not); pictures 0 none */
