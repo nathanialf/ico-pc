@@ -1689,6 +1689,13 @@ typedef struct RhiStats {
      * Direct3D 11 and 12) */
     uint64_t blendEqOffSets, dualLeftovers;
     uint64_t bindGroupBinds; /* bind group changes recorded (likewise) */
+    /* Vulkan: the vkCmdBindDescriptorSets calls that bound them (fewer
+     * than bindGroupBinds where consecutive changed sets went in one call,
+     * rhi_bind_cache.h rhi_bind_join_enabled), and of bindGroupBinds those
+     * of a set the slot already held with other dynamic offsets alone (the
+     * binds per-draw words passed another way would leave out).  0 on the
+     * other backends */
+    uint64_t bindGroupCalls, bindGroupOffsetBinds;
     /* The bind cache (docs/port/RHI.md "The bind cache"): the calls that
      * found the command list already holding what they asked for and so
      * recorded nothing.  pipelineBindsSkipped: rhi_cmd_set_pipeline with

@@ -943,6 +943,31 @@ sites) and the group binds the same (a repeated set marks the slot dirty once); 
 cell wants every command of its repeats sent again and none counted, and the dual-source leftover
 cell 3 commands with no leftover (nothing is kept to be left over).
 
+**The sets bound together (Vulkan).** At a draw the descriptor sets whose slots changed since the
+last draw are bound against the pipeline's layout (`vk_cmd.c` `vkr_flush_bind_groups`). Each run of
+consecutive changed slots goes in one `vkCmdBindDescriptorSets`: `firstSet` the run's first slot,
+its sets in slot order, their dynamic offsets one set's after the other's. Vulkan defines that call
+as the calls one a set, so the sets and offsets in force at the draw are the same and the picture is
+the same byte for byte; what goes is the driver's work for the calls saved (a draw that changes its
+texture group and its per-draw offsets, the renderer's sets 1 and 2, is one call). `RhiStats` counts
+the calls in `bindGroupCalls` beside the sets in `bindGroupBinds`, and in `bindGroupOffsetBinds`
+the binds of a set the slot already held, with other dynamic offsets alone (the binds that per-draw
+words passed another way, push constants, would leave out; counted, not built). The other backends
+count neither (0). The switch (`rhi_bind_cache.c` `rhi_bind_join_enabled`, read once): on, unless
+`ICO_RHI_BIND_JOIN=0` (also `false`, `off`, `no`: the tests' A/B, one call a set) or a start after
+one that lost the graphics device (`ICO_LOSS_ROW` above 0, the loss ladder: nothing written to the
+settings); the rc bench's candidate `the descriptor sets bound one a call (not together)` turns it
+off for its replays (`rhi_bind_join_force`). `ICO_RHI_BIND_JOIN=sabotage` is the tests' mutation:
+on, and a draw's call of two sets or more from slot 0 gives slot 0's dynamic offsets as 0 (the
+renderer's FrameCB read from the ring's start, a picture that must differ). The start line after
+the bind cache's: `descriptor sets bound together: on (consecutive changed sets in one call)`, or
+`off (ICO_RHI_BIND_JOIN=0: one call a set)`, `off for this start (the loss ladder: 1 start in a
+row before this one lost the graphics device or hung its driver, ICO_LOSS_ROW 1; nothing written
+to the settings)`. The window's 10 s clause and the replay tool's line with the counts are the
+draw joins' ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)).
+`rd_drawjoin_ab` holds it to today's pictures on the Mali reporters' frames, and the bench's
+picture check holds its candidate to the baseline's on lavapipe (`rd_bench_pic_ab`).
+
 ### Local read
 
 Where `RhiLimits.localRead` is true a pass's fragment shaders can read its own attachments as

@@ -470,6 +470,8 @@ rd_draw_pattern_adreno 70.76  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 71.15  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_mali 25.87  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
 rd_draw_pattern_powervr 92.12  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.96
+rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin_ab 152.00  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
 rd_dst_usage 1.83
 rd_dst_usage_gl 0.76
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
