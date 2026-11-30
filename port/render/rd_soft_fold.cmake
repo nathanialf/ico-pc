@@ -16,7 +16,8 @@
 # start-up check sabotaged (ICO_RD_SOFT_FOLD=sabotage): refused, every target byte for byte;
 # rd_soft_fold_drift: twelve replays of each fixture with its motion blur (DISPLAY its history)
 # at the Pixel 4 XL's setting, the fold against without: DISPLAY and PRESENT within
-# RD_SOFT_FOLD_DRIFT_LEVELS.  No device: SKIP.
+# RD_SOFT_FOLD_DRIFT_LEVELS; rd_soft_fold_gl: rd_soft_fold_ab's rules at the Pixel 4 XL's resolution
+# on OpenGL (llvmpipe: the AA targets at t2 and t3 sampled through s1).  No device: SKIP.
 target_sources(ico_render PRIVATE rd_soft_fold.c)
 
 add_executable(rd_soft_fold_test test/rd_soft_fold_test.c)
@@ -49,4 +50,19 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
             set_tests_properties(rd_soft_fold_${_sf} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+    # rd_soft_fold_gl: rd_soft_fold_ab's rules at the Pixel 4 XL's resolution on OpenGL (llvmpipe)
+    if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gl/soft_fold_ab")
+        add_test(NAME rd_soft_fold_gl
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/soft_fold.txt"
+                         "-DPY=${Python3_EXECUTABLE}"
+                         "-DDIFF=${CMAKE_CURRENT_SOURCE_DIR}/test/png_level_diff.py"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gl/soft_fold_ab" -DMODE=gl
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_soft_fold_ab.cmake")
+        set_tests_properties(rd_soft_fold_gl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 7200)
+    endif()
 endif()

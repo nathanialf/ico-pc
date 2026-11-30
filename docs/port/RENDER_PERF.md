@@ -1673,7 +1673,7 @@ the last every 10 s where a picture had the softening; `rd_replay_tool --stats` 
 on|off (start-up check ...): N softenings applied in the reduction of M; the run: ...`; the rc
 bench's row `the softening applied in the reduction (priced: within two levels)` (or the other way
 where it is on). Tests: `rd_soft_fold` (the map, the lerp, the gate, the plan on recorded frames),
-`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`
+`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`, `rd_soft_fold_gl`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 ## The crack fill's early test by gathers

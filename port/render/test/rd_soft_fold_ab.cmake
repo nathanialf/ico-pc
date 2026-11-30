@@ -11,7 +11,10 @@
 #           two-pass blend, the start-up check through it);
 #   orig    Original 4:3 at 1x: the reduction's GS sprite model, nothing folded;
 #   desk2x  Enhanced 2x at 4:3, full height: a whole scale, the reduction's sample between two
-#           texels (not one SCENE texel a DISPLAY texel at a whole offset), nothing folded.
+#           texels (not one SCENE texel a DISPLAY texel at a whole offset), nothing folded;
+#   gl      (MODE gl, rd_soft_fold_gl) the Pixel 4 XL's resolution on OpenGL (llvmpipe): the
+#           AA targets at t2 and t3 sampled through s1 (gl_resource.c gl_texture_sampler: the
+#           lowest sampler slot), the GLSL translation's combined samplers.
 # MODE ab, per fixture and setting:
 #   - arm 0 "stats: soft fold off" with none applied; arm 1 "on (start-up check passed";
 #   - no "the reduction took another way" in arm 1 (a planned fold the reduction left);
@@ -25,6 +28,7 @@
 # MODE sabotage (rd_soft_fold_sabotage): p4xl and nodual, arm 1 ICO_RD_SOFT_FOLD=sabotage: the
 # start-up check's fold arm draws the second composite at a FIX 16 higher, the gate refuses it:
 # arm 1 "off" with "failed in case", none applied, every PNG byte for byte, the softenings seen.
+# MODE gl: MODE ab's rules at the gl setting alone.
 # MODE drift (rd_soft_fold_drift): p4xl, the fixtures whose line holds the word drift (a motion
 # blur: DISPLAY its history), --repeat 12: the picture after twelve replays of the frame, each
 # reading the DISPLAY the one before left, every PNG and the presented picture within
@@ -52,6 +56,8 @@ set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
 set(env_orig "")
 set(env_desk2x "")
+set(args_gl ${args_p4xl} --backend opengl)
+set(env_gl "")
 set(arm0 ICO_RD_SOFT_FOLD=0)
 set(arm1 ICO_RD_SOFT_FOLD=1)
 set(extra "")
@@ -61,10 +67,12 @@ if(MODE STREQUAL "sabotage")
 elseif(MODE STREQUAL "drift")
   set(settings p4xl)
   set(extra --repeat 12)
+elseif(MODE STREQUAL "gl")
+  set(settings gl)
 else()
   set(settings p4xl nodual orig desk2x)
 endif()
-set(needTaken p4xl nodual)
+set(needTaken p4xl nodual gl)
 
 # (the output's semicolons read as commas: the list separator replaced)
 set(foldRe "stats: soft fold (on|off) \\(start-up check ([^)]*)\\): ([0-9]+) softenings applied in the reduction of ([0-9]+)[;,]")
@@ -140,7 +148,7 @@ foreach(index IN LISTS names)
     if(at GREATER_EQUAL 0)
       if(MODE STREQUAL "sabotage")
         rd_fixture_require(${index} "${out_1}" soft_fold_seen)
-      elseif(MODE STREQUAL "ab")
+      elseif(MODE STREQUAL "ab" OR MODE STREQUAL "gl")
         rd_fixture_require(${index} "${out_1}" soft_fold_seen soft_fold_taken)
       endif()
     endif()

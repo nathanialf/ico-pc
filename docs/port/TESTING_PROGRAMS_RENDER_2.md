@@ -348,7 +348,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `rd_post` (both composites with their FIX, ordinals, maps and the offset (1, 0); AA0 alone; no
   softening; a menu sprite between; a clear of SCENE after the reduction; FIX above 0x80; scale 1;
   a keep frame); `ICO_RD_SOFT_FOLD`'s words.
-- `rd_soft_fold_ab.cmake` (`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`;
+- `rd_soft_fold_ab.cmake` (`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`,
+  `rd_soft_fold_gl`;
   `rd_soft_fold.cmake`): the fixtures of `test/fixtures/lists/soft_fold.txt`, `ICO_RD_SOFT_FOLD=0`
   against `=1`, `--pass-dump --stats`: at the Pixel 4 XL's Enhanced window (the tile class's fakes
   without the local read) and the same without dual-source blending, the softenings applied
@@ -357,7 +358,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   at Original 1x and Enhanced 2x nothing folded, every PNG the same bytes;
   `_sabotage`: the start-up check refuses (`failed in case`), arm 1 off with the same bytes;
   `_drift`: the fixtures with a motion blur at the Pixel 4 XL's setting with `--repeat 12`, every
-  PNG within 6 levels.
+  PNG within 6 levels; `_gl`: `_ab`'s rules at the Pixel 4 XL's resolution on OpenGL (llvmpipe: the
+  AA targets at t2 and t3 sampled through s1, the GLSL's combined samplers).
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a
