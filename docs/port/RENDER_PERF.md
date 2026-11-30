@@ -1516,9 +1516,10 @@ destinations, the destination read from a copy as from the snapshot, and compare
 SCENE's own size and scale with DISPLAY's, 1x with DISPLAY at half its rows, the Pixel 4 XL's
 3042 x 1440 at 3.728 x 3.214 with DISPLAY's rows at full height, and 2x, five DrawCB forms each.
 Any difference keeps `fx_sprite_ps` for the run. On every backend whose shader table holds the
-module; off for a start after a lost one (`ICO_LOSS_ROW`). Not yet taken where SCENE has the
-RGBA8_UINT view (the desktop classes draw the motion blur by `fx_sprite_u_ps`, which writes the
-same bytes through other bindings).
+module; off for a start after a lost one (`ICO_LOSS_ROW`). Where SCENE and DISPLAY have the
+RGBA8_UINT view (the desktop classes) the motion blur would take `fx_sprite_u_ps`; with the entry
+on, `doBlurSpriteDraw` keeps the UNORM views for it instead (`fx_sprite_u_ps` writes
+`fx_sprite_ps`'s bytes), so the one lean entry draws it on every device.
 
 The motion blur covers SCENE and writes every channel, so it draws into SCENE's snapshot texture,
 which becomes SCENE's colour (`rd_replay.c` `blurSwapTarget`, issue 103). The pass begun for it

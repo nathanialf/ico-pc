@@ -87,12 +87,12 @@ enum {
                                    the bench */
     RD_MBLUR_SPEC_WHY_MODULE,   /* no module in the shader table */
     RD_MBLUR_SPEC_WHY_TEST,     /* its self-test failed or has not run */
-    RD_MBLUR_SPEC_WHY_KEY,      /* not fx_sprite_ps's plain key (the UINT twin, a depth, a
+    RD_MBLUR_SPEC_WHY_KEY, /* not fx_sprite_ps's plain key (the UINT twin with the entry off, a depth, a
                                    mask, another format, a multisampled pass) */
-    RD_MBLUR_SPEC_WHY_FLAGS,    /* a flag fx_mblur_ps holds otherwise (above 1x, the fades
+    RD_MBLUR_SPEC_WHY_FLAGS, /* a flag fx_mblur_ps holds otherwise (above 1x, the fades
                                    fold, DATE, no blend or no destination read, untextured) */
-    RD_MBLUR_SPEC_WHY_ATEST,    /* an alpha test */
-    RD_MBLUR_SPEC_WHY_PIPE,     /* its pipeline not made */
+    RD_MBLUR_SPEC_WHY_ATEST, /* an alpha test */
+    RD_MBLUR_SPEC_WHY_PIPE,  /* its pipeline not made */
     RD_MBLUR_SPEC_WHY_COUNT
 };
 

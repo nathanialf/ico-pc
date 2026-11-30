@@ -10,8 +10,10 @@
 #   orig    Original 4:3 at 1x, half height;
 #   desk2x  Enhanced 2x at 4:3, full height;
 #   nodual  the Pixel 4 XL's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1).
-# Every setting with ICO_RD_UINT_VIEW=0 (lavapipe's desktop class would draw the motion blur by
-# fx_sprite_u_ps, which the entry does not replace).  With -DSABOTAGE=1 (rd_mblur_spec_sabotage)
+# orig and desk2x keep lavapipe's desktop class, whose SCENE and DISPLAY have the RGBA8_UINT
+# view: arm 0 draws the motion blur by fx_sprite_u_ps there, arm 1 by fx_mblur_ps through the
+# UNORM views (rd_replay.c doBlurSpriteDraw: the twin not taken where the entry is on), so the
+# same bytes across the two views are asserted too.  With -DSABOTAGE=1 (rd_mblur_spec_sabotage)
 # the Pixel 4 XL's setting alone.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
@@ -39,10 +41,10 @@ set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x144
 set(args_orig --aspect 4:3)
 set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
 set(args_nodual ${args_p4xl})
-set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_UINT_VIEW=0)
-set(env_orig ICO_RD_UINT_VIEW=0)
-set(env_desk2x ICO_RD_UINT_VIEW=0)
-set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1 ICO_RD_UINT_VIEW=0)
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk)
+set(env_orig "")
+set(env_desk2x "")
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
 if(SABOTAGE)
   set(settings p4xl)
 else()

@@ -5172,8 +5172,12 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
      * samples itself through, and the snapshot it reads the destination
      * from; an image never has it.  The same bytes as fx_sprite_ps */
     const int srcView = textured && src && (selfSample ? tc->uintView : src->uintView);
-    const int useUint =
-        (textured || dstRead) && (!textured || srcView) && (!dstRead || tc->uintView);
+    /* the motion blur by its own entry (rd_mblur_spec.c) reads the UNORM
+     * views on every device: fx_sprite_u_ps writes fx_sprite_ps's bytes, so
+     * where the entry is on the UINT twin is not taken for it */
+    const int useUint = (textured || dstRead) && (!textured || srcView) &&
+                        (!dstRead || tc->uintView) &&
+                        !(c->b[0] == RD_POST_MOTION_BLUR && rd__mblur_spec_on());
     const RdPipeKeyInt pkey =
         useUint
             ? rd__blur_key(&r->st, tc->format, td ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, &useDepth, 1)

@@ -320,7 +320,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the fixtures of `test/fixtures/lists/mblur_spec.txt`, `ICO_RD_MBLUR_SPEC=0 ICO_RD_SWAP_LOAD=1`
   against `ICO_RD_MBLUR_SPEC=1`, `--pass-dump --stats`, at the Pixel 4 XL's Enhanced window
   (3040x1440, full height, the tile class's fakes), Original 1x, Enhanced 2x at 4:3 and the Pixel 4
-  XL's setting without dual-source blending, each with `ICO_RD_UINT_VIEW=0`: every PNG the same
+  XL's setting without dual-source blending (Original and 2x in lavapipe's class, whose UINT
+  views arm 0 draws through): every PNG the same
   bytes (the swap's pass unloaded in arm 1), the same draws and passes, arm 0 off, arm 1 on with its
   self-test passed and every motion blur by `fx_mblur_ps`; the path ran (`mblur_spec_seen`,
   `mblur_spec_taken`); the sabotage twin refused.
