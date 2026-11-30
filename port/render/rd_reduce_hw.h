@@ -40,7 +40,7 @@
  * ICO_RD_REDUCE_HW=0|1 (the tests' switch, no config key): 0 off, 1 on
  * whatever RD_REDUCE_HW_DEFAULT (still behind the module and the
  * self-test); =sabotage (the tests): the self-test's own draw of
- * sprite_reduce_ps given another tint, so it must refuse. */
+ * sprite_reduce_ps given FBA in its first band, so it must refuse. */
 #ifndef PORT_RENDER_RD_REDUCE_HW_H
 #define PORT_RENDER_RD_REDUCE_HW_H
 

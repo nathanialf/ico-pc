@@ -100,7 +100,7 @@ set(crackRe "stats: crack fill (on|off): ([0-9]+) passes, ([0-9]+) pixels filled
 set(swapRe "stats: crack fill swap (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) snapshots by the swap \\(([0-9.]+) MB of colour not copied and as many not loaded\\), ([0-9]+) copied")
 set(tapRe "early leave (on|off): ([0-9]+) draws")
 set(reachRe "reach ([0-9])x([0-9]) texels")
-set(gatherRe "early leave (on|off): [0-9]+ draws \\(self-test (passed|failed|not run)\\); gathers (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) draws")
+set(gatherRe "early leave (on|off): [0-9]+ draws \\(self-test (passed|failed|not run)\\)[;,] gathers (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) draws")
 set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored, depth and stencil ([0-9.]+)/([0-9.]+) MB loaded/stored, [0-9.]+ MB cleared, ([0-9.]+) MB copied")
 
 # v in hundredths of a MB (the stats print two decimals)

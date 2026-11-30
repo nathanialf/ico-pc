@@ -430,7 +430,7 @@ typedef struct RhCase {
     int32_t dx, dy; /* the sample's whole-texel offset */
 } RhCase;
 
-/* band b's DrawCB (sabotage: the twin's draw given another tint) */
+/* band b's DrawCB (sabotage: the twin's band 0 given FBA) */
 static void rhCb(IcoDrawCB *cb, uint32_t b, const RhCase *c, bool sabotage)
 {
     static const struct {
@@ -464,10 +464,12 @@ static void rhCb(IcoDrawCB *cb, uint32_t b, const RhCase *c, bool sabotage)
     for (int k = 0; k < 4; k++) {
         cb->col[k] = kBand[b].rgba[k];
     }
-    if (sabotage && b == 0) {
-        cb->col[0] = 127u;
-    }
     cb->mode[0] = kBand[b].flags;
+    if (sabotage && b == 0) {
+        /* FBA on band 0: every texel's alpha with its MSB set (sprite_ps reads
+         * the vertex colour, not DrawCB.col: a tint there changes nothing) */
+        cb->mode[0] |= ICO_DF_FBA;
+    }
     cb->mode[1] = kBand[b].texa; /* TEXFMT RGBA32 (0): the TEXA word read, the texel kept */
     cb->mode[2] = kBand[b].atst; /* atst | ate << 8 */
     cb->mode[3] = kBand[b].aref;

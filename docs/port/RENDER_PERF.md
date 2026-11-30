@@ -1479,7 +1479,7 @@ steps with PABE and FBA). Any difference keeps `sprite_ps` for the run. On every
 shader table holds the module; off for a start after a lost one (`ICO_LOSS_ROW`).
 
 **Switch and lines.** `RD_REDUCE_HW_DEFAULT` 1; the tests' `ICO_RD_REDUCE_HW=0`, `1` and
-`sabotage` (the self-test's own draw of the entry given another tint). No setting. The rc bench's
+`sabotage` (the self-test's own draw of the entry given FBA in its first band). No setting. The rc bench's
 exact row `the reduction above 1x by sprite_ps (not its own entry)` prices it on the phone.
 
 ```
