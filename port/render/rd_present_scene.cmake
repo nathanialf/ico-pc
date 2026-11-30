@@ -58,4 +58,27 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     if(_ps_env)
         set_tests_properties(rd_present_scene_ab PROPERTIES ENVIRONMENT "${_ps_env}")
     endif()
+    # rd_present_scene_edges (test/rd_present_scene_edges.cmake): the fixtures
+    # of test/fixtures/lists/present_scene_edges.txt at the owner's Pixel's
+    # setting of release candidate 25 (SCENE 2366x1080 into 2364x1080 at
+    # aspect 2.189, Full pixel, the turned twin of ICO_VK_FAKE_TRANSFORM=90),
+    # presented with ICO_RD_PRESENT_SCENE=0 and =1 and no target read before
+    # the present (the window's present from SCENE ran: its stats and line):
+    # no column of the two pictures more than 2 levels apart, the edges'
+    # columns printed.  No device: SKIP (77).
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/present_scene_edges")
+    add_test(NAME rd_present_scene_edges
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/present_scene_edges.txt"
+                     "-DPY=${Python3_EXECUTABLE}"
+                     "-DDIFF=${CMAKE_CURRENT_SOURCE_DIR}/test/png_level_diff.py"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_scene_edges"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_present_scene_edges.cmake")
+    set_tests_properties(rd_present_scene_edges PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 1800)
+    if(_ps_env)
+        set_tests_properties(rd_present_scene_edges PROPERTIES ENVIRONMENT "${_ps_env}")
+    endif()
 endif()

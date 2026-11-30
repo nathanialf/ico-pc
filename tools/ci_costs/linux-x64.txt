@@ -764,6 +764,7 @@ rd_present_nodual 215.98
 rd_present_nodual_gl 448.85
 rd_present_scene 0.17
 rd_present_scene_ab 362.38
+rd_present_scene_edges 16.20  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 1.35
 rd_present_storage 190.86
 rd_present_storage_gl 426.20
 rd_present_vk10 268.40
