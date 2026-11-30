@@ -1307,6 +1307,10 @@ typedef struct RdProfile {
      * dual-source blending; set by the device table's class row alone (no
      * key: ICO_RD_COMP_SPEC is the tests' switch) */
     bool compTwoPass;
+    /* the present from SCENE on by default (rd_present_scene.c); set by the
+     * device table's android row alone (no key: ICO_RD_PRESENT_SCENE is the
+     * tests' switch) */
+    bool presentScene;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,
      * loads and stores only the tiles they touch; on by default on the
@@ -1696,12 +1700,19 @@ typedef enum RdFsId {
     RD_FS_DEPTH_DOWN, /* depth_down_ps: SCENE's depth at the GS size (rd_lamps.h RD_LAMPS_LOWRES) */
     RD_FS_DEPTH_DOWN_MS, /* depth_down_ms_ps: the same per sample (RD_LAMPS_LOWRESMS) */
     RD_FS_FX_GLOWBLUR,   /* fx_glowblur_ps: the glow blur in two passes (rd_glow_blur.h) */
+    /* flick_tiles_ps: a release candidate's flicker watch, DISPLAY through a
+     * fixed grid of taps into one texel a tile (rd_live_flick.c), behind
+     * blit_vs; made by rd__gpu_init in the rc program alone (its key then in
+     * the start-up set, rd_pipeline.c), elsewhere (rd_replay_tool) when the
+     * watch first records; a release program never makes it */
+    RD_FS_FLICK_TILES,
     RD_FS_COUNT,
     /* past the count: entries rd__gpu_init's loop and its name table leave
      * alone, made, named and destroyed by their own file (g_rd.fs and its
      * twins' arrays hold RD_FS_SLOTS) */
     RD_FS_FX_PASTE = RD_FS_COUNT, /* fx_paste_ps: the glow's paste (rd_paste_spec.h) */
     RD_FS_SPRITE_COMP, /* sprite_comp_ps: the shadow composites and levels (rd_comp_spec.h) */
+    RD_FS_FX_REDUCE,   /* fx_reduce_ps: the reduction at scale 1 (rd_reduce_spec.h) */
     RD_FS_SLOTS
 } RdFsId;
 

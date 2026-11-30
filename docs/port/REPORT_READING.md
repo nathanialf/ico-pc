@@ -126,10 +126,13 @@ read from this input (...)` while the others still run.
    and the check's end with the stages it checked and those seen with none; and the flicker
    watch's lines ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)): its start,
    each event (its frame and stage, the tiles' box, the jump's size and length, where the jump and
-   the return fall against the ticks, what became of its picture), the 10 s counts summed over
-   the log (pictures watched and not, jumps armed and past the bounds, events, pictures kept in
-   the jump and let go, jumps that did not return, whole-picture changes, things that moved, the
-   bytes read back a picture and the render thread's worst time a picture), each event's verdict
+   the return fall against the ticks, what became of its picture), each stage visit's events
+   line, the 10 s counts summed over the log (pictures watched and not, jumps armed and past the
+   bounds, events, pictures kept in the jump and let go, jumps that did not return,
+   whole-picture changes, things that moved, the bytes read back a picture and the render
+   thread's worst time a picture; where the lines carry them, what the rule left out, the
+   events shorter than its reach, the pass's bytes stored and texels read a picture and its GPU
+   time measured over the timed pictures beside the piece before it), each event's verdict
    at the check (its picture against its quiet redraw, the native draw against the reference,
    the command), and the end line's events seen, kept and with a verdict. A log without
    `window: bench:` or `window: flicker watch` lines says so.

@@ -67,9 +67,11 @@
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_passring.h"
+#include "rd_reduce_spec.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
+#include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h"
@@ -121,7 +123,7 @@ static const char *const s_fsNames[RD_FS_COUNT] = {
     "crack_fill_ps", "crack_count_ps", "shadow_count_ps", "crack_fill1_ps", "fx_aura_rows_ps",
     "fx_aura_sum_ps", "shadow_count_load_ps", "fsr1_easu_ps", "fsr1_rcas_ps", "vu_pre_cs",
     "blit_scene_ps", "shadow_tile_mask_ps", "shadow_tile_mark_ps", "fx_blur4_ps", "depth_down_ps",
-    "depth_down_ms_ps", "fx_glowblur_ps"};
+    "depth_down_ms_ps", "fx_glowblur_ps", "flick_tiles_ps"};
 
 const char *rd__fs_name(uint8_t fs)
 {
@@ -361,6 +363,11 @@ bool rd__gpu_init(void *sdlWindow)
         if (i >= RD_FS_OPTIONAL_FIRST && !optionalBuilt(s_fsNames[i])) {
             continue;
         }
+#if !(defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
+        if (i == RD_FS_FLICK_TILES) {
+            continue; /* the rc program's flicker watch's; elsewhere made on its first use */
+        }
+#endif
         /* Vulkan's alone: the shadow tiles (DATE's stencil bit), two blur pairs a pass */
         if ((i == RD_FS_SHADOW_TILE_MASK || i == RD_FS_SHADOW_TILE_MARK || i == RD_FS_FX_BLUR4) &&
             rhi_backend() != RHI_BACKEND_VULKAN) {
@@ -680,6 +687,7 @@ static RhiBindGroup bindGroup(RhiBindGroupLayout layout, const RhiBinding *b, ui
     g_rdPerf.bindMs += rd__now_ms() - t0;
     g_rdPerf.unboundSlots += unboundSlots(layout, b, n);
     if (g.id) {
+        rd__dj_group_note(layout.id, b, n); /* the groups alike (rd_drawjoin.h) */
         /* the exact blend's group (dstBind: the pass's target as a storage
          * texture or input attachment) is a texture group too */
         if (layout.id == g_rd.layoutTex.id || layout.id == g_rd.layoutInt.id ||
@@ -5649,7 +5657,10 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     g_rd.above1xDraws += steps != 0;
     rd__fades_fold_fx(&cb, c->b[0], src); /* rd_fades_fold.c (never the aura's) */
     g_rdPerf.uintDraws += useUint != 0;
-    rd__set_pipeline(s_cl, pipe, &pkey);
+    RdPipeKeyInt rk;
+    const RdPipeKeyInt *uk = &pkey;
+    pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
+    rd__set_pipeline(s_cl, pipe, uk);
     rd__bind_uniform(s_cl, 0, r->frameBG);
     rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
     rhi_cmd_set_bind_group(s_cl, 2, g2);

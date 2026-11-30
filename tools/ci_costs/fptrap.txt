@@ -143,8 +143,8 @@ fastps_mark 0.02  # estimate: a CPU unit test with a few files, like nodiscard_m
 ffx_link_test 1.70
 fiber 0.02
 fiber_guard 0.27
-flick_watch 0.04  # estimate: 0.02 s local (FLICKER, never run: the pure rule over about 2500 made-up pictures of 560 tiles) x 2.01
-flick_watch_mutant 0.04  # estimate: 0.02 s local (FLICKER, never run: the same checks over the rule without its return) x 2.01
+flick_watch 0.40  # estimate: 0.2 s local (FLICKER2, never run: the pure rule over about 2500 made-up pictures of 560 tiles, the taps' sweep over 2 x 19600 patch offsets and 40 pictures read through the taps) x 2.01
+flick_watch_mutant 0.40  # estimate: 0.2 s local (FLICKER2, never run: the same checks over the rule without its return) x 2.01
 fmv 0.03
 fmv_fields 0.00
 fog_lut 0.15
@@ -334,6 +334,7 @@ rd_aura_paste 0.01
 rd_aura_paste_ab 858.83  # estimate: 613.45 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00
 rd_bench_ab 627.51  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
+rd_bench_lamp_undo_ab 241.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 2.01
 rd_bench_pic_ab 301.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 2.01
 rd_bisect_plan 0.01
 rd_blend_selftest 0.68
@@ -466,6 +467,9 @@ rd_draw_pattern_adreno 72.56  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 72.96  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
 rd_draw_pattern_mali 26.53  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
 rd_draw_pattern_powervr 94.47  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
+rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin_ab 155.40  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
+rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
 rd_dst_usage 0.41
 rd_dst_usage_gl 1.05
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
@@ -672,6 +676,8 @@ rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-
 rd_occlusion_tool 15.60  # estimate: 7.8 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
 rd_onepass_ab 74.59  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
+rd_onepass_native_ab 37.30  # estimate: rd_onepass_ab x 0.5 (two fixtures under one setting, three runs each, the native draw on; not run here)
+rd_onepass_native_mutation_ab 37.30  # estimate: rd_onepass_ab x 0.5 (as rd_onepass_native_ab, the sabotage on; not run here)
 rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)
 rd_pace_gpu 0.02
 rd_pace_screen 0.26
@@ -737,7 +743,8 @@ rd_plain_draw_ab 54.34  # estimate: sixteen single replays of eight fixtures wit
 rd_native_ab 412.97  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
 rd_native_modes 360.18  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
 rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_selftest 73.34  # estimate: eleven runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here)
+rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
+rd_native_share_ab 206.49  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
 rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
 rd_png_mem 0.01
 rd_present 210.76
@@ -773,6 +780,9 @@ rd_raw_nodual_gl 9.98
 rd_raw_vk10 7.42
 rd_raw_vk11 3.51
 rd_raw_vk11s 1.86
+rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
+rd_reduce_spec_ab 316.86  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
+rd_reduce_spec_sabotage 252.25  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
 rd_region_camera_ab 169.72  # estimate: 84.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_region_stats 70.29  # estimate: 35.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_replay_tool 0.58
@@ -909,6 +919,8 @@ rd_vu_rec_early_ab_targets 61.11  # estimate: 30.4 s local (merge-wt_FIX-P4a-202
 rd_vu_rec_size_ab 125.06  # estimate: 62.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_rec_size_ab_mali 127.14  # estimate: 63.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_share 0.01  # estimate: a CPU unit test like rd_vu_flat0 (not run here)
+rd_vu_share_native 0.05  # estimate: a CPU unit test over 2000 random meshes, like rd_native_proof (VTXSHARE, not run here)
+rd_vu_share_native_off 0.05  # estimate: rd_vu_share_native (not run here)
 rd_vu_share_ab 85.00  # estimate: rd_vu_flat0_ab / 6 (one of its twelve fixtures, the heaviest; not run here)
 rd_vu_share_gl 54.25  # estimate: rd_vu_flat0_gl / 8 (one of its twelve fixtures, the heaviest; not run here)
 rd_vu_skin_check 1.94
@@ -1089,6 +1101,8 @@ rhi_vk_compute_global 0.08
 rhi_vk_compute_novs 0.07
 rhi_vk_compute_vk11 0.08
 rhi_vk_d24s8 1.83
+rhi_vk_driver_time 0.12  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
+rhi_vk_driver_time_mali_vk11 0.12  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
 rhi_vk_enum 0.01
 rhi_vk_mali 2.05
 rhi_vk_memory 0.01
@@ -1224,6 +1238,7 @@ settings_step_kor 0.15
 shaders_glsl 7.35
 shaders_glsl_gl42 7.35  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
 shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
+shaders_opaque_store 0.01  # estimate: the table scanned once on the CPU, as shaders_table (not run here)
 shaders_pixel 3.75
 shaders_pixel_mali 2.31
 shaders_pixel_nodual 4.31

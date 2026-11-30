@@ -840,7 +840,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
         const RdCmdList *cl = &f->lists[l];
         for (uint32_t i = 0; i < cl->count; i++) {
             const RdCmd *c = &cl->cmds[i];
-            RdMeshRec *m = c->type == RDC_MESH ? rd__mesh_rec(c->u[0]) : NULL;
+            /* (a skinned command's mesh too: the native draw's skinned form) */
+            RdMeshRec *m =
+                c->type == RDC_MESH || c->type == RDC_SKINNED ? rd__mesh_rec(c->u[0]) : NULL;
             if (m && m->vu && !m->shareTried &&
                 (uint64_t)c->u[1] + sizeof(RdVuPayload) <= f->payloadSize) {
                 RdVuPayload p;

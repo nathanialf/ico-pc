@@ -2693,6 +2693,7 @@ static bool vkr_create_device(void)
                 "write mask %s",
                 depthSay, blendSay);
         VKR_LOG("bind cache: %s", rhi_bind_cache_words());
+        VKR_LOG("descriptor sets bound together: %s", rhi_bind_join_words());
         memset(&qEds, 0, sizeof(qEds));
         qEds.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT;
         qEds.extendedDynamicState = VK_TRUE;

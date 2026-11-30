@@ -23,6 +23,28 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_vu_share COMMAND rd_vu_share_test)
 endif()
 
+# rd_vu_share_native_test: the native draw's shared lists of the skinned meshes
+# and the later batches (rd_native_share.h), pure: their values against hand-
+# worked lists and the invariants that make them the same pixels, a batch
+# hidden whole flagged, 2000 random meshes holding the two shapes the native
+# draw never draws (a run's smallest value off a multiple of 4, fillers
+# alone), the decision under the tests' words and the bench's force, the
+# counts' text.  rd_vu_share_native under ICO_RD_NATIVE_DRAW=1,
+# rd_vu_share_native_off with ICO_RD_NATIVE_SHARE=0 too (none of it asked).
+add_executable(rd_vu_share_native_test test/rd_vu_share_native_test.c)
+target_compile_options(rd_vu_share_native_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_vu_share_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                           "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                           "${CMAKE_SOURCE_DIR}/port/shaders")
+target_link_libraries(rd_vu_share_native_test PRIVATE ico_render)
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_vu_share_native COMMAND rd_vu_share_native_test)
+    set_tests_properties(rd_vu_share_native PROPERTIES ENVIRONMENT "ICO_RD_NATIVE_DRAW=1")
+    add_test(NAME rd_vu_share_native_off COMMAND rd_vu_share_native_test)
+    set_tests_properties(rd_vu_share_native_off PROPERTIES
+                         ENVIRONMENT "ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_SHARE=0")
+endif()
+
 # rd_vu_share_ab (test/rd_vu_share_ab.cmake): every fixture of
 # test/fixtures/lists/vu_share.txt (committed frames: issue 179's Mali-G52
 # stage 42 capture, whose dock meshes are prelit code 34 strips) with the

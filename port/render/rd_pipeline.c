@@ -89,14 +89,17 @@
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
 #include "rd_native.h" /* rd__native_made_in_play */
+#include "rd_drawjoin.h"
 #include "rd_internal.h"
-#include "rd_vu_zero.h"   /* rd__pipeline_drop_vs */
-#include "rd_fastps.h"    /* the fast pixel build's modules and pipelines */
-#include "rd_nodiscard.h" /* the discard-free twins' modules and pipelines */
-#include "rd_onepass.h"   /* the one-pass blend's blend state and pipelines */
+#include "rd_bench_pipes.h" /* the rc bench's pipelines made again: the bind's turn */
+#include "rd_vu_zero.h"     /* rd__pipeline_drop_vs */
+#include "rd_fastps.h"      /* the fast pixel build's modules and pipelines */
+#include "rd_nodiscard.h"   /* the discard-free twins' modules and pipelines */
+#include "rd_onepass.h"     /* the one-pass blend's blend state and pipelines */
 #include "rd_passring.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
+#include "rd_reduce_spec.h"
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
@@ -1333,6 +1336,7 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     /* the entries past the name table's count name themselves (rd_paste_spec.c) */
     const char *f = k->fs == RD_FS_FX_PASTE      ? RD_PASTE_SPEC_NAME
                     : k->fs == RD_FS_SPRITE_COMP ? RD_COMP_SPEC_NAME
+                    : k->fs == RD_FS_FX_REDUCE   ? RD_REDUCE_SPEC_NAME
                                                  : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -1934,6 +1938,20 @@ static void firstUseLine(const RdPipeKeyInt *k, float ms)
             s_firstUse == 8u ? "; from here every 100th is written" : "");
 }
 
+/* the rc bench's turn of a bind and the cached pipeline of a key
+   (rd_bench_pipes.h) */
+RdBenchPipeTurnFn g_rdBenchPipeTurn;
+
+RhiPipeline rd__pipeline_cached(const RdPipeKeyInt *k, RdPipeKeyInt *norm)
+{
+    RdPipeKeyInt tmp;
+    bool found;
+    k = drawKey(k, &tmp);
+    *norm = *k;
+    const uint32_t at = probeKey(k, &found);
+    return found ? s_cache[s_hash[at] - 1u].pipe : (RhiPipeline){0};
+}
+
 /* The bind and its dynamic state (rd_internal.h): the depth test, write
  * and compare and the blend of k as drawKeyTurned makes it (the two-pass
  * blend's factors), through the functions pipelineDesc makes the static
@@ -1945,6 +1963,12 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     p = rd__comp_spec_turn(p, k);
+    if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
+        /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
+           outside its variants, so play binds what it always binds */
+        p = g_rdBenchPipeTurn(p, k);
+    }
+    rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
     if (g_rhiFoldOn && k != NULL) {
         /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
@@ -4640,6 +4664,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_GLOWBLUR:
     case RD_FS_FX_FRAME:
     case RD_FS_FX_PASTE:
+    case RD_FS_FX_REDUCE:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_AURA_ROWS:
     case RD_FS_FX_AURA_SUM:
@@ -4742,6 +4767,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__enumerate_reachable_crt(out, max, n);
     n = rd__enumerate_reachable_date(out, max, n); /* after every family that draws DATE */
     n = rd__enumerate_reachable_blur(out, max, n);
+    n = rd__reduce_spec_keys(out, max, n); /* fx_reduce_ps's twin (rd_reduce_spec.c) */
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms */
     return rd__comp_spec_keys(out, max, n, n);
@@ -5437,6 +5463,13 @@ uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
      * scaled scene with more texels than the box has pixels, Downsampling) */
     const RdPipeKeyInt reduce = rd__post_key(RD_VS_BLIT, RD_FS_AA_REDUCE, RHI_FMT_RGBA8_UNORM);
     n = rd__add_pipe_key(out, max, n, &reduce);
+    /* a release candidate's flicker watch (rd_live_flick.c), where its module
+     * is made: at the start in the rc program (rd__gpu_init), so its
+     * pipeline compiles with the set and not in play */
+    if (g_rd.fs[RD_FS_FLICK_TILES].id) {
+        const RdPipeKeyInt flick = rd__post_key(RD_VS_BLIT, RD_FS_FLICK_TILES, RHI_FMT_RGBA8_UNORM);
+        n = rd__add_pipe_key(out, max, n, &flick);
+    }
     /* FSR 1.0 (Options > Picture > Upscaling, rd_fsr1.c): EASU and RCAS into
      * RGBA8 textures of the box's size, only while Upscaling is FSR 1.0 (a
      * change of the row reruns this set, rd_core.c displayPipelines, before
