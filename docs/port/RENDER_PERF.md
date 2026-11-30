@@ -1665,6 +1665,73 @@ SCENE's pass)`), exact.
 Tests: `rd_fog_early` (CPU), `rd_fog_early_ab` and `rd_fog_early_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The present drawn turned in one pass
+
+`port/render/rd_turn_all.c` (`rd_turn_all.h`). On a turned swapchain (every Android phone held
+sideways, [DISPLAY.md](DISPLAY.md)) the present draws its picture upright into a texture of
+the window's size and one more full-window pass turns it into the swapchain image: on the Pixel
+4 XL at 3040 x 1440, 17.5 MB written and read again a picture. The turn in the present's blit
+(`rd_turn_fold.c`, [RENDER_POST.md](RENDER_POST.md)) draws the box blit turned into the image
+itself, but only exactly: it refuses a box blit that is not one texel a pixel (every 1x present,
+every Enhanced window whose scene is not the window's size) and any present that draws the
+port's overlay or the deferred text (the touch controls are drawn in every picture of play on a
+phone), so on a phone it never takes the turn away. This takes both refusals away, held to a
+measured gate:
+
+- **the box blit scaled**: drawn turned by `blit_vs`'s own turn of its source position (the
+  turn fold's mechanism). A linear tap's weight then comes from a position the GPU interpolates
+  over other vertices, so a byte may move by one level where it lies within the interpolator's
+  rounding of a 1/256 step;
+- **the overlay and the deferred text**: each batch's vertices, expanded as before
+  (`rd_replay.c` `rd__overlay_draw`), turned in 12.4 by the picture's size (`rd__turn_xy16`:
+  the pixel (x, y) to the image's (h - 1 - y, x) for a quarter turn, the turn pass's table), the
+  viewport, the scissors and FrameCB the image's. A rotation keeps each triangle's colours and
+  texture coordinates; what can move is the interpolator's last bit (one level), and a pixel
+  centre exactly on an edge (a 12.4 coordinate at a half pixel), which the top-left fill rule
+  gives to the other side once turned: a line one pixel wide along that edge.
+
+**The gate** (`rd__turn_all_gate`; the A/B test's `tools/png_dirs_diff.py --gate` with the same
+numbers from `rd_turn_all.h`): a pixel's difference is its largest channel difference; beyond
+1 level a pixel is wide; at most 500 ppm of the picture (or 64 pixels) wide and never a 2 x 2
+block of wide pixels; at most 2000 ppm differing at all (or 128 pixels, the self-test's small
+pictures).
+
+**Refused** (the turn pass kept, counted by reason): the CRT filter, the effects depth, the box
+blit from SCENE, a capture, a shot or the icon hold, the overlay on the CRT filter's grid, an
+overlay vertex the turn would put outside 12.4's range, the image's format not the self-test's.
+Where the turn fold is on and takes a present exactly, it keeps it.
+
+**The self-test** (`rd__turn_all_selftest`, from `rd_fog_selftest`'s first run beside the turn
+fold's; in `rd_replay_tool` where `ICO_RD_TURN_ALL` is set): a 48 x 30 picture, for each
+quarter turn and two cases (an 11 x 7 pattern into a 23 x 15 box linear mirrored, into a 17 x 13
+box nearest with a scissor inset), with four overlay sprites at whole, quarter and half pixel
+corners, opaque and half alpha: the blit and sprites upright then the turn pass, against the
+blit and sprites drawn turned; each held to the gate. `ICO_RD_TURN_ALL=sabotage` turns the
+sprites the wrong way, so it must refuse.
+
+**Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device with a turned
+swapchain, behind its self-test; in a release where the device table's `TURN_ALL` says so (no
+row sets it: off until the owner rules, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start
+after a lost one. `ICO_RD_TURN_ALL=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)).
+
+**What it saves (an estimate).** One full-window pass a picture: on the Pixel 4 XL about 35 MB
+of traffic, 1 to 1.5 ms; on the Mali-G52's 1612 x 720 window about 1.5 ms of its 3.5 ms present
+(PIXPASS's measured present).
+
+Lines: `rd: present: turn all: asked, held until its start-up self-test passes (...)`; `rd:
+present: turn all: on (self-test passed: 6 cases, at most N of 1440 pixels differ, the largest
+by L, W wide: ...)` or `... off for the run (self-test failed at D degrees: ...)`; once: `rd:
+present: turn all: the 3040x1440 picture drawn turned into the image in one pass, the box blit
+scaled, with the overlay (no turn pass; reported once)`; each reason once; the 10 s line
+`window: turn all: F presents drawn turned in one pass (S with the box blit scaled, O with the
+overlay), K kept the turn pass (reasons); F full-window passes fewer (M Mpx of WxH not written
+and read again)`; `rd_replay_tool --stats`: `stats: turn all on|off (self-test <words>): F
+presents turned in one pass, K kept the turn pass[, the last: <why>]`. The rc bench: `the present
+with its turn pass (not turned in one pass)`, priced.
+
+Tests: `rd_turn_all` (CPU), `rd_turn_all_ab` and `rd_turn_all_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of

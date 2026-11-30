@@ -368,6 +368,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   after it, every PNG the bytes of `ICO_RD_SHADOW_FINE=0`'s, the same draws and passes, fewer than
   the default's, the gate held on SCENE against the default with the composites left out as the
   base; the sabotage refused (every PNG the default's) and a start after a lost one off.
+- `rd_turn_all_test.c` (`rd_turn_all`; `rd_turn_all.cmake`): the present turned in one pass's
+  pure parts: the reasons in their order (the scaled blit and the overlay none of them), a 12.4
+  point turned for each quarter turn against the turn pass's pixel table, its range, the gate's
+  counts and verdicts (one level, a wide line, a 2 x 2 wide block, too many differing), the 10 s
+  line's text.
+- `rd_turn_all_ab.cmake` (`rd_turn_all_ab`, `rd_turn_all_sabotage`; `rd_turn_all.cmake`): the
+  fixtures of `test/fixtures/lists/turn_all.txt` through the headless twin at 90, 180 and 270
+  degrees at the PowerVR phone's window, 1x at 640x480 and with `--overlay-test`,
+  `ICO_RD_TURN_ALL=1` against `=0`: the self-test passed, the present drawn turned in one pass,
+  the pictures held to the gate (`tools/png_dirs_diff.py --gate`, the numbers read from
+  `rd_turn_all.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

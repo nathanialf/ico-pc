@@ -214,6 +214,8 @@ enum {
                                 (rd_soft_hw.c), the other way, exact */
     RD_BENCH_S_FOG_EARLY,    /* the fog inside SCENE's pass from the depth's early copy
                                 (rd_fog_early.c), the other way, exact */
+    RD_BENCH_S_TURN_ALL,     /* the present turned whole in one pass (rd_turn_all.c), the
+                                other way; priced (its gate, not bytes) */
     RD_BENCH_S_LOWFX_SHADOW, /* the low effects' shadow (rd_lowfx.h: the levels at the PS2's
                                 sizes above 1x) off where it is on: the levels at the scene's
                                 scale; timed, its picture held to the low effects' gate

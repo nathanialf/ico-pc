@@ -78,6 +78,7 @@
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_fog_early.h"
+#include "rd_turn_all.h" /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
 #include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
@@ -3883,6 +3884,7 @@ void rd__overlay_draw(RhiCommandList cl, RhiFormat fmt, RdUniform frame, uint8_t
     if (nv == 0) {
         return;
     }
+    rd__turn_all_overlay_apply(out, nv); /* drawn into a turned image (rd_turn_all.h) */
     const uint64_t vOff = rd__ring_alloc((uint64_t)nv * sizeof(*out), 16);
     if (vOff == ~0ull) {
         return;

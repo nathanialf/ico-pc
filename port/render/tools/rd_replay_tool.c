@@ -621,6 +621,7 @@
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
+#include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
@@ -2955,6 +2956,9 @@ int main(int argc, char **argv)
          * rd_fog_selftest, which the tool does not run) */
         (void)rd__crack_swap_selftest();
         (void)rd__turn_fold_selftest(); /* where ICO_RD_TURN_FOLD asks (rd_turn_fold.c) */
+        if (getenv("ICO_RD_TURN_ALL") != NULL) {
+            (void)rd__turn_all_selftest(); /* the present turned whole (rd_turn_all.c) */
+        }
         /* the volumes' stencil-only entry where ICO_RD_VOLUME_FS asks
          * (rd_volume_fs.c: the game runs it with rd_fog_selftest; its replays
          * of the shadow count's frame are left out of every other test's run) */
@@ -3745,6 +3749,20 @@ int main(int argc, char **argv)
                    fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
                    (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
         }
+        /* the present turned whole (rd_turn_all.c): the run's presents on a
+         * turned image drawn in one pass and kept, the last reason */
+        {
+            uint64_t af = 0, ak = 0;
+            int aw = 0;
+            const char *atw = NULL;
+            rd__turn_all_counts(&af, &ak, &aw);
+            (void)rd__turn_all_test_state(&atw);
+            printf("%s: stats: turn all %s (self-test %s): %llu presents turned in one pass, %llu "
+                   "kept the turn pass%s%s\n",
+                   dump, rd__turn_all_on() ? "on" : "off", atw, (unsigned long long)af,
+                   (unsigned long long)ak, ak ? ", the last: " : "",
+                   ak ? rd__turn_all_words(aw) : "");
+        }
         /* the low effects' shadow (rd_lowfx.c): its state, its start-up
          * check's words, this replay's shadows drawn at the PS2's sizes */
         {
@@ -4218,6 +4236,9 @@ int main(int argc, char **argv)
             rd__set_not_implemented_fatal(false);
             (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
             (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
+            if (getenv("ICO_RD_TURN_ALL") != NULL) {
+                (void)rd__turn_all_selftest(); /* the new renderer's (rd_turn_all.c) */
+            }
             if (getenv("ICO_RD_VOLUME_FS") != NULL) {
                 (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
             }

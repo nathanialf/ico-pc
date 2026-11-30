@@ -169,6 +169,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; a release candidate's build asks for them where no row decides; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
 | `FOG_EARLY` | `rd_fog_early.c` `rd__fog_early_asked` (the fog drawn inside SCENE's open pass from a copy of the depth taken where SCENE's pass is ended anyway, or with the depth bound after its copy: the same bytes, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_FOG_EARLY` over it) |
 | `SHADOW_PS2` | `rd_lowfx.c` `readMode` (the shadow levels at the PS2's sizes above 1x by default where a row sets it, held until its own start-up picture check passes against the levels at the scene's scale and off for the run where it fails, off for a start after a lost one; no row sets it: off on every device in a release until the owner rules where it draws; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_LOWFX_SHADOW` over it) |
+| `TURN_ALL` | `rd_turn_all.c` `rd__turn_all_asked` (the present drawn turned into the swapchain's image in one pass, the scaled box blit and the overlay too, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_TURN_ALL` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -371,6 +372,7 @@ Left where they are, and why:
 | `NATIVE_SHARE` | no | - |
 | `FOG_EARLY` | no | - |
 | `SHADOW_PS2` | no | - |
+| `TURN_ALL` | no | - |
 
 ### The rows (29, in table order)
 

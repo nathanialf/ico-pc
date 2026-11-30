@@ -1,0 +1,7 @@
+# rd_turn_all_ab and rd_turn_all_sabotage (port/render/test/rd_turn_all_ab.cmake): the present
+# drawn turned in one pass (the scaled box blit and the overlay too) against the turn pass,
+# through the headless twin.  A name a line.  Any frame presents; these are the turn fold's own
+# (lists/turn_fold.txt): the PowerVR phone's opening (cropped: the box blit scaled at its window)
+# and a 4:3 capture.
+fx-opening-sun
+fx-vu-3086

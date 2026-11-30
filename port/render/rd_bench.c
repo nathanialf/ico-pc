@@ -33,6 +33,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_fog_early.h"
+#include "rd_turn_all.h"
 #include "rd_lowfx.h" /* the low effects' shadow (its candidate) */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
@@ -389,6 +390,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
+        rd__turn_all_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_LOWFX_SHADOW]) {
         rd__lowfx_shadow_bench_force(-1);
     }
@@ -555,6 +559,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_TURN_ALL:
+        rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
         break;
     case RD_BENCH_S_LOWFX_SHADOW:
         rd__lowfx_shadow_bench_force(0); /* the levels at the scene's scale */
@@ -1260,6 +1267,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__fog_early_on() ? "the fog in its own pass (not inside SCENE's pass)"
                                 : "the fog inside SCENE's pass (the depth copied early)",
              RD_BENCH_S_FOG_EARLY, 1);
+    }
+    /* the present turned whole the other way, where its self-test passed:
+     * priced (held to its gate, not to bytes) */
+    if (rd__turn_all_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__turn_all_on() ? "the present with its turn pass (not turned in one pass)"
+                               : "the present turned in one pass (priced: within its gate)",
+             RD_BENCH_S_TURN_ALL, 0);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

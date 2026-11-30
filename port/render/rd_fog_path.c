@@ -85,6 +85,7 @@
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_turn_fold.h"
 #include "rd_fog_early.h" /* the fog inside SCENE's pass: its self-test */
+#include "rd_turn_all.h"  /* the present turned whole: its self-test */
 #include "rd_replay.h"    /* rd__msaa_shadow_selftest */
 #include "rd_stencil_selftest.h"
 #include "rd_shadow_tile.h"
@@ -1542,6 +1543,7 @@ bool rd_fog_selftest(void)
         selftestName("the crack fill's swap and the present's turn");
         (void)rd__crack_swap_selftest(); /* the crack fill's swap (rd_crack_fill.c) */
         (void)rd__turn_fold_selftest();  /* the turn in the present's blit (rd_turn_fold.c) */
+        (void)rd__turn_all_selftest();   /* and the present turned whole (rd_turn_all.c) */
         selftestName("the fog's depth path");
     }
     s_st.armed = true;

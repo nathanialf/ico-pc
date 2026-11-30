@@ -595,6 +595,9 @@ static void compare(const RefIn *in, bool withRun)
            no row, so off on every identity until the owner rules; a release
            candidate's default is the build's, not the table's */
         SAME(in, "FOG_EARLY", false, v[RHI_DC_FOG_EARLY]);
+        /* no rule before the table (rd_turn_all.c rd__turn_all_asked): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "TURN_ALL", false, v[RHI_DC_TURN_ALL]);
         /* no rule before the table: v0.11.17's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */
