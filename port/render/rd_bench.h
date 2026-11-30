@@ -188,6 +188,10 @@ enum {
                                 exact: every tap of the runs read, the same verdict */
     RD_BENCH_S_CRACK_TAPS,   /* the crack fill at a reach of 0 (no texel a crack: its pass
                                 and copy alone), priced */
+    RD_BENCH_S_REDUCE_HW,    /* the reduction above 1x by its own entry (rd_reduce_hw.c), the
+                                other way, exact */
+    RD_BENCH_S_CRACK_GATHER, /* the crack fill's early test by two gathers (rd_crack_fill.c
+                                CRACKGATHER), the other way, exact */
     RD_BENCH_S_COUNT
 };
 
@@ -297,6 +301,14 @@ void rd__crack_fill_bench_restore(uint32_t saved);
 void rd__crack_bench_early_off(int off);
 bool rd__crack_bench_early_on(void);
 void rd__crack_bench_no_taps(int on);
+/* rd_crack_fill.c CRACKGATHER: the bench's variant (0 off, 1 on, -1 the
+ * environment's and the default), in force, its self-test (0 not run, 1
+ * passed, 2 failed); the early leave's own self-test */
+void rd__crack_bench_gather(int v);
+bool rd__crack_gather_on(void);
+int rd__crack_gather_test(void);
+int rd__crack_early_test(void);
+uint64_t rd__crack_gather_draws(void);
 /* rd_shadow_box.c: the box as if ICO_RD_SHADOW_BOX were 0 (1), the
  * environment's again (-1) */
 void rd__shadow_box_bench_force(int off);

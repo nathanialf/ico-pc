@@ -1444,6 +1444,80 @@ rd: reduce: a reduction kept fx_sprite_ps: <why> (frame F, flags 0x..., TEXA wor
 window: reduce: R reductions by fx_reduce_ps of S at scale 1, K kept on fx_sprite_ps (counts by why)
 ```
 
+## The reduction above 1x by its own entry
+
+`port/render/rd_reduce_hw.c` (`rd_reduce_hw.h`). Above 1x the reduction's textured sprite (list
+12, SCENE into DISPLAY) is the hardware sprite (`rd_replay.c` `doBlurSpriteDraw`,
+`rd_blur.c` `rd__blur_screen_fallback`), a screen sprite drawn by `sprite_ps`, the screen family's
+one module: DATE, the above-1x kernel's loops and B-spline and the GS's levels are in it besides the
+reduction's path, chosen at run time. On the PowerVR phone at 2366 x 1080 that one draw is 0.6 to
+1.4 ms a picture in every stage, where the present's two window passes (twice the stores, five
+times the shaded pixels with the blit shaders) take 0.37 to 0.46 ms.
+
+`sprite_reduce_ps` (and `sprite_reduce_ps_nodual` for a device without dual-source blending) is
+`sprite.hlsl` built with `ICO_SPRITE_REDUCE`: `sprite_ps` with the code of DATE, the above-1x kernel
+and the GS's levels left out, every other word read at run time as `sprite_ps` reads it (the
+nearest or the sampler's sample, TEXA's expansion, the fades fold, the texture function, the alpha
+test, the outputs). The draw takes it only for a DrawCB without `DF_DATE`, `DF_DATM`,
+`DF_DATE_DST`, `DF_ABOVE1X`, `DF_GS_LOD`, `DF_GS_BILINEAR_GRID`, the plane and AA1 flags
+(`RD_REDUCE_HW_HELD`) and a key of the reduction's form (`sprite_ps`'s plain build or its `_nodual`
+pass, no blend, the colour mask whole, no depth or stencil, RGBA8): so each value is the one
+`sprite_ps` computes, in the same statements. The hook: `doBlurSpriteDraw` opens a window around the
+hardware sprite (`rd__reduce_hw_begin`, `_end`), `rd_pixel_plan.c` `rd__fill_draw_cb_extra` notes
+the draw with its final DrawCB (`rd__reduce_hw_note`) and `rd_pipeline.c` `rd__set_pipeline` binds
+the twin (`rd__reduce_hw_turn`, after the shadow composites' own entry's turn). The twins of every
+start-up key of the form are in the start-up set (`rd__reduce_hw_keys`).
+
+A start-up self-test (`rd__reduce_hw_selftest`, from `rd__lamps_selftest`) draws the sprite both
+ways over random sources and random destinations through the screen planner's own key of the
+reduction's state (under the two-pass blend its passes), its UVs a whole texel from each texel's
+own, and compares every byte: the Pixel's 2366 x 1080 at 2.812 x 2.411 with the sample one texel
+to the right, 2x and 3x (one texel right and down), each in five bands of rows with five DrawCB
+forms (the reduction, the fades fold's two steps with its rounding bit and bars at a third and
+two thirds of the rows, nearest DECAL with FBA, an alpha test with a TEXA word, the fold's four
+steps with PABE and FBA). Any difference keeps `sprite_ps` for the run. On every backend whose
+shader table holds the module; off for a start after a lost one (`ICO_LOSS_ROW`).
+
+**Switch and lines.** `RD_REDUCE_HW_DEFAULT` 1; the tests' `ICO_RD_REDUCE_HW=0`, `1` and
+`sabotage` (the self-test's own draw of the entry given another tint). No setting. The rc bench's
+exact row `the reduction above 1x by sprite_ps (not its own entry)` prices it on the phone.
+
+```
+rd: reduce: the reduction above 1x by its own entry (sprite_reduce_ps, sprite_ps without DATE, the above-1x kernel and the GS's levels): on (the build's default; self-test passed: 6501312 texels the same at 2366x1080 2.812x2.411, 2x and 3x, five DrawCB forms each)
+rd: reduce: above 1x: self-test failed at texel N (x, y) of case pixel (2366x1080): RRGGBBAA for RRGGBBAA: sprite_ps draws the reduction
+rd: reduce: the reduction above 1x drawn by sprite_reduce_ps, frame F (SCENE into DISPLAY by the hardware sprite; reported once)
+window: reduce: R reductions above 1x by sprite_reduce_ps of S, K kept on sprite_ps (counts by why)
+```
+
+Tests: `rd_reduce_hw` (CPU), `rd_reduce_hw_ab` and `rd_reduce_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The crack fill's early test by gathers
+
+`port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of
+at most 2 on both axes the fill's early leave (`g_mode.x` bit 2) reads the texel and its four
+neighbours; with bit 3 (GATHER) the four neighbours come from two gathers of SCENE's depth (the
+2x2 quads whose corners are the texel's top left and bottom right), away from the target's edges,
+where the sampler's clamp is not `crack_depth`'s 0 outside. A gather returns the texels' own
+values, so the verdict is the same. **Off by default** (`RD_CRACK_GATHER_DEFAULT` 0): the rc
+bench's exact row `the crack fill's early test by two gathers` prices it with its picture check,
+offered where the self-test below passed. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
+
+The fill shader's own start-up self-test (`tapSelftest`, from `rd__crack_swap_selftest`): a 96 x 64
+depth of three kinds of texel (a near surface in blocks, a farther one with its own small slope,
+depth 0), a random colour snapshot, and the fill with COPY at the reaches 1x1, 2x2, 3x2 and 3x3,
+drawn by its full path, with the early leave, and at a reach of at most 2 with the gathers too,
+compared byte for byte. The depth is an RGBA16F texture read through the fill's `Texture2D<float>`
+(fp16-exact values), so the self-test holds the shader's arithmetic; a gather of a real depth
+format is held by the bench's picture check. A failed early leave is off for the run (the full
+path draws every fill); failed gathers stay off. Lines: `rd: crack fill: early leave: self-test
+passed (96x64 texels at reaches 1x1, 2x2, 3x2 and 3x3 the same bytes as the full path); the
+gathers: passed (reaches 1x1 and 2x2), off by default (the rc bench prices them)`, or `... failed
+at texel N (x, y, reach block B): the early leave off for the run ...`; the crack fill's 10 s line
+`; N with the early leave (...), G of them by two gathers`; `--stats`: `early leave on|off: T draws
+(self-test S); gathers on|off (self-test S): G draws`. Tested by `rd_crack_work_ab` (arm 1 with the
+gathers on: every target the same bytes, at least one fill by them over the list).
+
 `rd_replay_tool --stats`: `stats: reduce spec on|off (self-test <words>): R reductions by
 fx_reduce_ps of S; the run: ...`. Tests: `rd_reduce_spec`, `rd_reduce_spec_ab`,
 `rd_reduce_spec_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

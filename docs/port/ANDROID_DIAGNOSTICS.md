@@ -1381,7 +1381,9 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
   ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the crack fill's
   early leave off (every tap of its runs read, the same verdict: `rd__crack_bench_early_off`, on a
-  frame with the fog). **Priced** (they change the picture
+  frame with the fog); the crack fill's early test by two gathers the other way (where the fill
+  shader's own self-test passed: `rd__crack_bench_gather`); the reduction above 1x by `sprite_ps`
+  (not its own entry, where its self-test passed: `rd__reduce_hw_force`). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
   (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
   fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the

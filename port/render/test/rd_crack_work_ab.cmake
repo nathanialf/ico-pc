@@ -40,7 +40,10 @@
 # keeps its copy at the phone's setting and swaps at the desktop's), and a
 # fixture the phone's setting (OpenGL's) did not replay fails.  At least one snapshot swapped and one early-leave draw over the list,
 # and one early-leave draw at a reach of 3 on an axis (the frames 512 GS
-# pixels wide at the phone's setting: the early leave's second texel).
+# pixels wide at the phone's setting: the early leave's second texel), and one fill
+# whose early test took the gathers (CRACKGATHER, ICO_RD_CRACK_GATHER on in arm 1:
+# the gathers at a reach of at most 2, byte for byte with the rest; the fill
+# shader's own self-test passed).
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
@@ -97,6 +100,7 @@ set(crackRe "stats: crack fill (on|off): ([0-9]+) passes, ([0-9]+) pixels filled
 set(swapRe "stats: crack fill swap (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) snapshots by the swap \\(([0-9.]+) MB of colour not copied and as many not loaded\\), ([0-9]+) copied")
 set(tapRe "early leave (on|off): ([0-9]+) draws")
 set(reachRe "reach ([0-9])x([0-9]) texels")
+set(gatherRe "early leave (on|off): [0-9]+ draws \\(self-test (passed|failed|not run)\\); gathers (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) draws")
 set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored, depth and stencil ([0-9.]+)/([0-9.]+) MB loaded/stored, [0-9.]+ MB cleared, ([0-9.]+) MB copied")
 
 # v in hundredths of a MB (the stats print two decimals)
@@ -110,6 +114,7 @@ set(compared 0)
 set(swapTotal 0)
 set(tapTotal 0)
 set(tap3Total 0)
+set(gatherTotal 0)
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
@@ -123,7 +128,7 @@ foreach(dump IN LISTS dumps)
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_${s}}
-                              ICO_RD_CRACK_SWAP=${w} ICO_RD_CRACK_TAP2=${w}
+                              ICO_RD_CRACK_SWAP=${w} ICO_RD_CRACK_TAP2=${w} ICO_RD_CRACK_GATHER=${w}
                               "${TOOL}" "${dump}" "${dir}-out.png" --pass-dump "${dir}" --stats ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)
@@ -171,6 +176,13 @@ foreach(dump IN LISTS dumps)
       string(REGEX MATCH "${tapRe}" m "${flat}")
       set(tapWord_${w} "${CMAKE_MATCH_1}")
       set(taps_${w} "${CMAKE_MATCH_2}")
+      set(gathers_${w} -1)
+      if(flat MATCHES "${gatherRe}")
+        set(early_${w} "${CMAKE_MATCH_2}")
+        set(gWord_${w} "${CMAKE_MATCH_3}")
+        set(gTest_${w} "${CMAKE_MATCH_4}")
+        set(gathers_${w} "${CMAKE_MATCH_5}")
+      endif()
       set(reach3_${w} FALSE)
       string(REGEX MATCH "${crackRe}[^\n]*${reachRe}" m "${flat}")
       if(m AND (CMAKE_MATCH_4 EQUAL 3 OR CMAKE_MATCH_5 EQUAL 3))
@@ -268,6 +280,19 @@ foreach(dump IN LISTS dumps)
     endif()
     math(EXPR swapTotal "${swapTotal} + ${swaps_1}")
     math(EXPR tapTotal "${tapTotal} + ${taps_1}")
+    # CRACKGATHER: off and none in arm 0; the fill shader's own self-test
+    # passed in both arms where the fill drew; arm 1's gathers at most its
+    # early-leave draws
+    if(gathers_0 LESS 0 OR gathers_1 LESS 0 OR NOT gathers_0 EQUAL 0 OR
+       gathers_1 GREATER taps_1 OR (fills0 GREATER 0 AND (NOT early_1 STREQUAL "passed" OR
+                                                         NOT gTest_1 STREQUAL "passed")))
+      message(SEND_ERROR "${dump} ${s}: gathers ${gathers_0} off and ${gathers_1} on (of "
+                         "${taps_1} early-leave draws), the self-tests ${early_1} and ${gTest_1}")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(gathers_1 GREATER 0)
+      math(EXPR gatherTotal "${gatherTotal} + ${gathers_1}")
+    endif()
     if(reach3_1)
       math(EXPR tap3Total "${tap3Total} + ${taps_1}")
     endif()
@@ -308,10 +333,12 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0)
+if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0 OR
+   gatherTotal EQUAL 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${compared} targets compared, ${swapTotal} snapshots "
-                      "swapped, ${tapTotal} early-leave draws (${tap3Total} at a reach of 3) over "
-                      "${ndumps} fixtures: one of each at least expected")
+                      "swapped, ${tapTotal} early-leave draws (${tap3Total} at a reach of 3, "
+                      "${gatherTotal} by gathers) over ${ndumps} fixtures: one of each at least "
+                      "expected")
 endif()
 message(STATUS "rd_crack_work_ab: ${compared} targets the same bytes over ${ndumps} fixtures; "
                "${swapTotal} snapshots swapped, ${tapTotal} early-leave draws (${tap3Total} at "

@@ -559,7 +559,10 @@ float depth_down_at(float2 at)
 //               (R + 1) / 2 on either side along an axis of reach R (1 at a
 //               reach of 1 or 2, 2 at 3) is no crack at once (a run of at most R
 //               texels with an end at each side has its nearer end that close:
-//               the verdict is crack_at's); 0 in the count
+//               the verdict is crack_at's); bit 3 GATHER, with EARLY at a reach of
+//               at most 2: the four neighbours by two gathers (the same values;
+//               behind its start-up self-test and the bench, rd_crack_fill.c);
+//               0 in the count
 // crack_count_ps: the same test over a 16 x 16 block of SCENE's depth (t1
 // there) per output texel, the count n of cracks written as (n & 255,
 // n >> 8) / 255 in R and G of an RGBA8 target (the filled pixels, read back
@@ -674,8 +677,23 @@ bool crack_at(Texture2D<float> z, int2 p, int2 size, int2 reach, float share, ou
         // EARLY (g_mode.x bit 2): a run on an axis of reach R has ends l and r
         // away with l + r - 1 <= R, so one of them at most (R + 1) / 2 away;
         // no texel in front that close on either side, no run on the axis
-        bool nx = crack_near(z, p, int2(1, 0), (reach.x + 1) / 2, size, dp, share);
-        bool ny = crack_near(z, p, int2(0, 1), (reach.y + 1) / 2, size, dp, share);
+        bool nx, ny;
+        [branch] if ((g_mode.x & 8u) != 0u && reach.x <= 2 && reach.y <= 2 && p.x >= 1 &&
+                     p.y >= 1 && p.x <= size.x - 2 && p.y <= size.y - 2) {
+            // GATHER (bit 3, CRACKGATHER): the four neighbours by two gathers,
+            // the 2x2 quads whose corner is the texel's top left (left,
+            // centre, up) and its bottom right (down, right, centre): the
+            // texels' own values, away from the edges (where crack_depth's 0
+            // outside is not the sampler's clamp)
+            const float2 inv = 1.0 / float2(size);
+            const float4 g0 = z.Gather(g_sampler, float2(p) * inv);
+            const float4 g1 = z.Gather(g_sampler, float2(p + int2(1, 1)) * inv);
+            nx = reach.x >= 1 && (crack_front(g0.x, dp, share) || crack_front(g1.z, dp, share));
+            ny = reach.y >= 1 && (crack_front(g0.z, dp, share) || crack_front(g1.x, dp, share));
+        } else {
+            nx = crack_near(z, p, int2(1, 0), (reach.x + 1) / 2, size, dp, share);
+            ny = crack_near(z, p, int2(0, 1), (reach.y + 1) / 2, size, dp, share);
+        }
         if (!nx && !ny) {
             return false;
         }
