@@ -451,3 +451,161 @@ bool rd__cost_split_blur_skip(int down)
     taken(NULL);
     return true;
 }
+
+/* ------------------------------------------------------------ the traffic */
+
+#define TR_PIECES 64
+
+typedef struct Piece {
+    int8_t kind, list, post;
+    int16_t target;
+    uint64_t b[5]; /* colour loaded, colour stored, depth loaded, depth stored, copied */
+} Piece;
+
+static struct {
+    int armed; /* __atomic: the next replay begun is noted */
+    bool active;
+    int done; /* __atomic: a replay noted since the arm */
+    int n;
+    uint32_t over; /* pieces past the table (their bytes in rest) */
+    uint64_t rest[5];
+    uint64_t at[5];
+    Piece p[TR_PIECES];
+} s_tr;
+
+static void trCounters(uint64_t o[5])
+{
+    RhiStats st;
+    rhi_get_stats(&st);
+    o[0] = st.passColorLoadBytes;
+    o[1] = st.passColorStoreBytes;
+    o[2] = st.passDepthLoadBytes;
+    o[3] = st.passDepthStoreBytes;
+    o[4] = st.copyTextureBytes;
+}
+
+/* the bytes since the last piece began onto it (or the rest past the table) */
+static void trClose(void)
+{
+    uint64_t now[5];
+    trCounters(now);
+    uint64_t *to = s_tr.over ? s_tr.rest : s_tr.n > 0 ? s_tr.p[s_tr.n - 1].b : NULL;
+    for (int k = 0; k < 5; k++) {
+        if (to) {
+            to[k] += now[k] - s_tr.at[k];
+        }
+        s_tr.at[k] = now[k];
+    }
+}
+
+void rd__cost_traffic_arm(void)
+{
+    __atomic_store_n(&s_tr.done, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_tr.armed, 1, __ATOMIC_RELEASE);
+}
+
+void rd__cost_traffic_begin(void)
+{
+    if (!__atomic_exchange_n(&s_tr.armed, 0, __ATOMIC_ACQ_REL)) {
+        return;
+    }
+    s_tr.active = true;
+    s_tr.n = 0;
+    s_tr.over = 0;
+    memset(s_tr.rest, 0, sizeof(s_tr.rest));
+    trCounters(s_tr.at);
+}
+
+void rd__cost_traffic_pass(int kind, int target, int post)
+{
+    if (!s_tr.active) {
+        return;
+    }
+    trClose();
+    if (s_tr.n >= TR_PIECES) {
+        s_tr.over++;
+        return;
+    }
+    Piece *p = &s_tr.p[s_tr.n++];
+    memset(p, 0, sizeof(*p));
+    p->kind = (int8_t)kind;
+    p->list = (int8_t)rd__replay_list();
+    p->post = (int8_t)post;
+    p->target = (int16_t)target;
+}
+
+void rd__cost_traffic_end(void)
+{
+    if (!s_tr.active) {
+        return;
+    }
+    trClose();
+    s_tr.active = false;
+    __atomic_store_n(&s_tr.done, 1, __ATOMIC_RELEASE);
+}
+
+static double mb(uint64_t b)
+{
+    return (double)b / (1024.0 * 1024.0);
+}
+
+int rd__cost_traffic_line(char *buf, size_t n)
+{
+    if (n == 0 || !__atomic_load_n(&s_tr.done, __ATOMIC_ACQUIRE)) {
+        return 0;
+    }
+    size_t at = 0;
+    uint64_t all[5] = {0, 0, 0, 0, 0};
+    int w = snprintf(buf, n,
+                     "traffic a picture by piece (the baseline, one replay; MB loaded/stored, "
+                     "colour then depth, as the RHI counted each pass's load and store ops):");
+    for (int k = 0; k <= s_tr.n && w >= 0 && (size_t)w < n - at; k++) {
+        at += (size_t)w;
+        const Piece *p = k < s_tr.n ? &s_tr.p[k] : NULL;
+        const uint64_t *b = p ? p->b : s_tr.rest;
+        for (int j = 0; j < 5; j++) {
+            all[j] += b[j];
+        }
+        if (!p) {
+            w = s_tr.over ? snprintf(buf + at, n - at,
+                                     " %u more pieces colour %.1f/%.1f depth %.1f/%.1f;", s_tr.over,
+                                     mb(b[0]), mb(b[1]), mb(b[2]), mb(b[3]))
+                          : 0;
+            continue;
+        }
+        char what[48];
+        if (p->kind == RD_PERF_PASS_RENDER && p->post >= 0 && p->post < RD_PERF_POST_COUNT) {
+            snprintf(what, sizeof(what), "%s", rd_perf_post_name(p->post));
+        } else if (p->kind == RD_PERF_PASS_RENDER) {
+            snprintf(what, sizeof(what), "list %d", (int)p->list);
+        } else {
+            snprintf(what, sizeof(what), "%s", rd_perf_pass_kind_name(p->kind));
+        }
+        if ((b[0] | b[1] | b[2] | b[3] | b[4]) == 0) {
+            w = snprintf(buf + at, n - at, " %d %s %s 0;", k + 1, what,
+                         rd_perf_target_name(p->target));
+        } else if (b[4]) {
+            w = snprintf(buf + at, n - at,
+                         " %d %s %s colour %.1f/%.1f depth %.1f/%.1f copied %.1f;", k + 1, what,
+                         rd_perf_target_name(p->target), mb(b[0]), mb(b[1]), mb(b[2]), mb(b[3]),
+                         mb(b[4]));
+        } else {
+            w = snprintf(buf + at, n - at, " %d %s %s colour %.1f/%.1f depth %.1f/%.1f;", k + 1,
+                         what, rd_perf_target_name(p->target), mb(b[0]), mb(b[1]), mb(b[2]),
+                         mb(b[3]));
+        }
+    }
+    if (w >= 0 && (size_t)w < n - at) {
+        at += (size_t)w;
+        w = snprintf(buf + at, n - at,
+                     " all: loaded %.1f (colour %.1f, depth %.1f), stored %.1f (colour %.1f, depth "
+                     "%.1f), copied %.1f",
+                     mb(all[0] + all[2]), mb(all[0]), mb(all[2]), mb(all[1] + all[3]), mb(all[1]),
+                     mb(all[3]), mb(all[4]));
+        if (w >= 0 && (size_t)w < n - at) {
+            at += (size_t)w;
+        }
+    }
+    __atomic_store_n(&s_tr.done, 0, __ATOMIC_RELEASE); /* said once */
+    return (int)at;
+}

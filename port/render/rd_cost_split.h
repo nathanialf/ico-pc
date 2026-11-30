@@ -137,6 +137,18 @@ int rd__cost_split_gs_levels(int levels);
    (down 0 the across pass, 1 the down pass) */
 bool rd__cost_split_blur_skip(int down);
 
+/* the traffic: armed for the next replay begun (the bench), noted from
+   rd_perf_hooks.c (begin, each piece, end), the line once done */
+void rd__cost_traffic_arm(void);
+void rd__cost_traffic_begin(void);
+void rd__cost_traffic_pass(int kind, int target, int post);
+void rd__cost_traffic_end(void);
+/* "traffic a picture by piece ..." of the last noted replay into buf (n
+   bytes), said once; 0 when none was noted since the arm.  The bench puts
+   its frame's mark before it (rd_bench_run.c: the rc builds' alone hold
+   the bench's line marks, tools/check_rc_text.py BENCH_MARKS) */
+int rd__cost_traffic_line(char *buf, size_t n);
+
 #ifdef __cplusplus
 }
 #endif

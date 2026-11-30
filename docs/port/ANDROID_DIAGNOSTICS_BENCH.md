@@ -122,4 +122,17 @@ default) `the glow: its blur's across pass not drawn (priced)` and `... down pas
 (`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
 not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
 
-Test: `rd_cost_split_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+**The traffic by piece.** One baseline replay of each frame is noted piece by piece
+(`rd_perf_hooks.c`: every piece of GPU work begins there) with the attachment bytes the RHI
+counted for its load and store ops as it began (`rhi_traffic.h`) and the bytes copied, and the
+bench says it once at the frame's end (the form; the figures here are not measured):
+
+`bench: frame 1 | traffic a picture by piece (the baseline, one replay; MB loaded/stored, colour
+then depth, as the RHI counted each pass's load and store ops): 1 uploads none 0; 2 list 0 SCENE
+colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
+0.0/0.0; ... all: loaded
+54.2 (colour 34.4, depth 19.8), stored 120.3 (colour 70.0, depth 50.3), copied 0.1`
+
+With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
+line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

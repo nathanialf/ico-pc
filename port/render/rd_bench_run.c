@@ -7,7 +7,8 @@
 
 #include "rd_bench.h"
 #include "rd_bench_why.h"
-#include "rd_native.h" /* the native draw's gate (the gated candidate) */
+#include "rd_cost_split.h" /* the baseline's traffic by piece */
+#include "rd_native.h"     /* the native draw's gate (the gated candidate) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -1049,6 +1050,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     double pictureMs = 0.0;
     if (!stopped) {
         (void)rd_bench_apply(b, &s_var[0]);
+        rd__cost_traffic_arm(); /* one of these baselines' traffic by piece (rd_cost_split.h) */
         for (int j = 0; j < 3 && !stopped; j++) {
             if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
@@ -1113,6 +1115,14 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
+    {
+        /* the baseline's traffic by piece, once a frame (rd_cost_split.h) */
+        static char tl[4096], line[4160];
+        if (rd__cost_traffic_line(tl, sizeof(tl)) > 0) {
+            snprintf(line, sizeof(line), "bench: frame %d | %s", frame, tl);
+            say(cb, line);
+        }
+    }
     /* the lamp frames' undoings (rd_bench_pipes.h): what each made again,
        placed or held on this frame, every one put back above */
     for (int v = 1; v < s_run.nVariants; v++) {

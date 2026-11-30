@@ -1,4 +1,5 @@
-# rd_cost_split_ab: the rc bench's rows that split list 3, list 0 and the glow, (port/render/rd_cost_split.h; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
+# rd_cost_split_ab: the rc bench's rows that split list 3, list 0 and the glow, and the
+# baseline's traffic by piece (port/render/rd_cost_split.h; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
 # "The cost split's rows") on the fixtures of -DLIST (port/render/test/fixtures/lists/
 # cost_split.txt) at the Pixel 4 XL's setting without the local read (ICO_VK_FAKE_LIMITS=moltenvk
 # ICO_VK_FAKE_NO_DST=1; Enhanced 3040x1440 Full height), rd_replay_tool DUMP OUT.png --bench 1
@@ -13,6 +14,8 @@
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
+#   print the baseline's traffic by piece once ("bench: frame 1 | traffic a picture by piece",
+#   with its " all: loaded " total),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
 #   picture differs from one baseline replay to the next).
 # No device (77): SKIP.
@@ -61,6 +64,13 @@ foreach(name IN LISTS names)
      NOT flat MATCHES "bench: the frame's picture differs from one baseline replay to the next")
     message(SEND_ERROR "${name}: the picture after the bench is not the one before it "
                        "(${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  # the traffic by piece, once
+  string(FIND "${flat}" "bench: frame 1 | traffic a picture by piece" atTraffic)
+  string(FIND "${flat}" " all: loaded " atAll)
+  if(atTraffic LESS 0 OR atAll LESS atTraffic)
+    message(SEND_ERROR "${name}: no traffic line with its total (${OUT}/d${i}.txt)")
     math(EXPR failures "${failures} + 1")
   endif()
   # the rows: each a line "bench: frame 1 | NAME | ..." (a name holds no "|")
