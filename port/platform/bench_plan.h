@@ -50,9 +50,10 @@
 #define ICO_BENCH_TOTAL_CAP_MS 150000.0
 #define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
 /* frames kept a run at most (the four of the opening, the four of the new
-   game's scenes, the paused picture), the bytes of one at most and of all
-   held at once (a dump of the phone's frames is about 8 MB) */
-#define ICO_BENCH_FRAMES 9
+   game's scenes, the play picture with the effects, the paused picture),
+   the bytes of one at most and of all held at once (a dump of the phone's
+   frames is about 8 MB) */
+#define ICO_BENCH_FRAMES 10
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
 #define ICO_BENCH_HELD_BYTES (192u << 20)
 
@@ -93,8 +94,20 @@ enum {
     ICO_BENCH_HALL43,       /* the hall cutscene (stage 43) with the statue or a guard drawn */
     ICO_BENCH_HALL45,       /* the hall cutscene (stage 45) likewise */
     ICO_BENCH_ROOM3,        /* the first room (stage 3) */
+    ICO_BENCH_EFFECTS,      /* a play picture with the motion blur, the softening and the aura
+                               (kept in play, run at the next pause, before the paused one) */
     ICO_BENCH_KINDS
 };
+
+/* the effects a play picture holds (ico_bench_pick_effects: the window
+   reads them from the record's passes begun under each effect) */
+#define ICO_BENCH_FX_MBLUR 1u
+#define ICO_BENCH_FX_SOFTEN 2u
+#define ICO_BENCH_FX_AURA 4u
+#define ICO_BENCH_FX_ALL (ICO_BENCH_FX_MBLUR | ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA)
+/* pictures of play (outside the opening) before the effects' frame may be
+   kept: about two seconds */
+#define ICO_BENCH_EFFECTS_SETTLE 60u
 
 /* The scenes' stages, by the European disc's numbers (the window maps them
    onto the disc in play, core/region.h ico_region_stage) */
@@ -130,6 +143,10 @@ typedef struct IcoBenchPick {
     int stageKind;
     uint32_t stagePics;
     uint64_t stageMost;
+    /* the effects' pick: pictures of play seen, the effects of the armed
+       or kept one (ICO_BENCH_FX_*) */
+    uint32_t playPics;
+    unsigned fxKept;
 } IcoBenchPick;
 
 void ico_bench_pick_init(IcoBenchPick *p);
@@ -159,6 +176,18 @@ int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3)
 int ico_bench_pick_stage(IcoBenchPick *p, int kind, uint64_t tris, uint32_t frame);
 /* 1 for the scene kinds */
 int ico_bench_kind_is_scene(int kind);
+/* One replay's record: in the opening or not, the effects it holds
+   (ICO_BENCH_FX_*), its frame.  Outside the opening counts the pictures of
+   play; after ICO_BENCH_EFFECTS_SETTLE of them, the first picture holding
+   all three effects arms ICO_BENCH_EFFECTS while it is unused and no other
+   kind is armed, and while armed a later such picture moves the arm to its
+   frame (the pump keeps the frame only while the renderer still holds it).
+   A picture without all three leaves an arm where it is.  Returns the kind
+   armed or moved now, -1 none */
+int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t frame);
+/* "the motion blur, the softening, the aura" (the effects of fx present),
+   "none" for none; buf of n bytes */
+const char *ico_bench_fx_words(unsigned fx, char *buf, size_t n);
 /* the pump kept the armed frame (ok) or could not (the kind is used either
    way, so a refused frame is not tried again); the arm is dropped */
 void ico_bench_pick_done(IcoBenchPick *p, int ok);

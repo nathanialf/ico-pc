@@ -139,17 +139,19 @@ void window_bench_start(void)
             "sun picture), run at the title; four of the new game's scenes (the boat, stage %d: "
             "the first picture after %u of the stage with the most VU triangles so far; the hall "
             "cutscenes, stages %d and %d: the first held picture after %u that draws the statue or "
-            "a guard; the first room, stage %d: the first after %u) and the paused picture, run at "
-            "the next pause; at most %d frames a run, %u MB held. Each frame is drawn again and "
-            "again with each candidate and timed against the baseline, then the picture check: "
+            "a guard; the first room, stage %d: the first after %u), a play picture with the "
+            "motion blur, the softening and the aura (the first after %u of play) and the paused "
+            "picture, run at the next pause; at most %d frames a run, %u MB held. Each frame is "
+            "drawn again and again with each candidate and timed against the baseline, then the "
+            "picture check: "
             "rounds of the baseline and every exact candidate, each picture read back and "
             "compared with the baseline's (at most %d rounds, about %.0f s a frame); the title or "
             "pause held meanwhile with a line on the screen (a tap skips the rest, at most %.0f "
             "s); bench-*.csv and the first differences' bench-pictures-*.zip beside the log go "
             "with \"Share a bug report\"\n",
             s_stage[0], ICO_BENCH_BOAT_SETTLE, s_stage[1], s_stage[2], ICO_BENCH_HALL_SETTLE,
-            s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_FRAMES, ICO_BENCH_HELD_BYTES >> 20,
-            ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
+            s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES,
+            ICO_BENCH_HELD_BYTES >> 20, ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
             ICO_BENCH_TOTAL_CAP_MS / 1000.0);
     window_live_start();
 }
@@ -170,6 +172,13 @@ void window_bench_picture(const struct RdPerfRecord *r)
         const int kind =
             ico_bench_stage_kind(stage_no, s_stage[0], s_stage[1], s_stage[2], s_stage[3]);
         (void)ico_bench_pick_stage(&s_pick, kind, r->vuTris, r->frame);
+        /* the effects' play picture: passes begun under the motion blur, the
+           softening and the aura (RdPerfRecord.passEffects), so every row the
+           bench offers for them applies to a frame it is timed on */
+        const unsigned fx = (r->passEffects[RD_PERF_POST_MOTION_BLUR] ? ICO_BENCH_FX_MBLUR : 0u) |
+                            (r->passEffects[RD_PERF_POST_SOFTEN] ? ICO_BENCH_FX_SOFTEN : 0u) |
+                            (r->passEffects[RD_PERF_POST_AURA] ? ICO_BENCH_FX_AURA : 0u);
+        (void)ico_bench_pick_effects(&s_pick, opening, fx, r->frame);
     }
 }
 
@@ -752,6 +761,17 @@ void window_bench_pump(void)
                 ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
             }
         }
+    }
+    /* the armed play picture with the effects: kept while the renderer holds it */
+    if (s_pick.armed == ICO_BENCH_EFFECTS && rd_frame_retained(s_pick.armedFrame)) {
+        char fx[96];
+        fprintf(stderr,
+                "window: bench: frame %u of stage %d holds %s (passes begun under each): kept "
+                "for the bench's rows of those effects\n",
+                s_pick.armedFrame, stage_no, ico_bench_fx_words(s_pick.fxKept, fx, sizeof(fx)));
+        ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+    } else if (s_pick.armed == ICO_BENCH_EFFECTS) {
+        s_pick.armed = -1; /* let go by the renderer: the next such picture arms it again */
     }
     /* the title after the opening: the opening's frames */
     if (in_title()) {

@@ -367,6 +367,57 @@ static void testStagePick(void)
           "room name");
 }
 
+/* the effects' play picture (ico_bench_pick_effects): none in the opening,
+   none before the settle or without all three effects, the first after it
+   armed, a later one moving the arm, another kind's arm first, used once
+   kept; the words */
+static void testEffectsPick(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    uint32_t f = 1;
+    CHECK(ico_bench_pick_effects(&p, 1, ICO_BENCH_FX_ALL, f++) == -1 && p.playPics == 0,
+          "the opening's pictures not counted");
+    int got = 0;
+    for (uint32_t i = 0; i < ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.armed == -1, "60 pictures of play (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_MBLUR | ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && p.armed == -1, "the softening missing (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && p.armedFrame == f - 1 && p.fxKept == ICO_BENCH_FX_ALL,
+          "all three after the settle arm it (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_SOFTEN, f++);
+    CHECK(got == -1 && p.armed == ICO_BENCH_EFFECTS && p.armedFrame == f - 2,
+          "a picture without them leaves the arm (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && p.armedFrame == f - 1, "a later one moves it (%d)", got);
+    /* a scene's arm is not taken while the effects' waits, and the
+       effects' is not taken while a scene's waits */
+    CHECK(ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++) == -1, "one arm at a time");
+    ico_bench_pick_done(&p, 1);
+    CHECK((p.used & (1u << ICO_BENCH_EFFECTS)) != 0 && p.armed == -1, "used once kept");
+    CHECK(ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++) == -1, "not again");
+    IcoBenchPick q;
+    ico_bench_pick_init(&q);
+    q.armed = ICO_BENCH_BOAT;
+    for (uint32_t i = 0; i <= ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&q, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && q.armed == ICO_BENCH_BOAT, "a scene's arm first (%d)", got);
+    char w[96];
+    CHECK(strcmp(ico_bench_fx_words(ICO_BENCH_FX_ALL, w, sizeof(w)),
+                 "the motion blur, the softening, the aura") == 0,
+          "words (%s)", w);
+    CHECK(strcmp(ico_bench_fx_words(ICO_BENCH_FX_AURA, w, sizeof(w)), "the aura") == 0,
+          "one word (%s)", w);
+    CHECK(strcmp(ico_bench_fx_words(0u, w, sizeof(w)), "none") == 0, "none (%s)", w);
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_EFFECTS),
+                 "a play picture with the motion blur, the softening and the aura") == 0,
+          "the kind's name");
+}
+
 static void testPic(void)
 {
     /* the hash: FNV-1a 64 of "a" is af63dc4c8601ec8c */
@@ -931,6 +982,7 @@ int main(void)
     testLiveSpread();
     testLiveFlick();
     testStagePick();
+    testEffectsPick();
     testPic();
     testSkip();
     testPick();

@@ -1395,7 +1395,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * self-test passed (a release candidate runs it with the path off: it
      * priced slower than the swap on the Adreno 640): priced (held to its
      * gate, not to bytes) */
-    if (rd__mblur_pass_test_state(NULL) == 1) {
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_pass_test_state(NULL) == 1) {
         cand(out, max, &n,
              rd__mblur_pass_on()
                  ? "the motion blur by its swap (not by the constant blend in the open pass)"

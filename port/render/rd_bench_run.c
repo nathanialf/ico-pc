@@ -1193,6 +1193,40 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
                      b.guardDraws);
             say(cb, text);
         }
+        {
+            /* the effects the frame holds (its commands' classes), so a
+               reader sees which effect's rows apply to it */
+            static const struct {
+                int cls;
+                const char *name;
+            } kFx[] = {{RD_BENCH_C_MOTION_BLUR, "the motion blur"},
+                       {RD_BENCH_C_SOFTEN, "the softening"},
+                       {RD_BENCH_C_AURA, "the aura"},
+                       {RD_BENCH_C_FOG, "the fog"},
+                       {RD_BENCH_C_REDUCTION, "the reduction"},
+                       {RD_BENCH_C_DOF, "the depth of field"},
+                       {RD_BENCH_C_PASTE, "the glow's paste"}};
+
+            char fx[160] = "";
+            size_t at = 0;
+            for (size_t k = 0; k < sizeof(kFx) / sizeof(kFx[0]); k++) {
+                if (b.classCount[kFx[k].cls] == 0) {
+                    continue;
+                }
+                const int m = snprintf(fx + at, sizeof(fx) - at, "%s%s (%u)", at ? ", " : "",
+                                       kFx[k].name, b.classCount[kFx[k].cls]);
+                if (m < 0 || (size_t)m >= sizeof(fx) - at) {
+                    break;
+                }
+                at += (size_t)m;
+            }
+            char line[384];
+            snprintf(line, sizeof(line),
+                     "bench: frame %d of %d: %s holds %s (commands of each); list 11 %s", i + 1, n,
+                     ico_bench_kind_name(kept[i].kind), at ? fx : "none of the effects",
+                     b.listActions[11] ? "drawn" : "empty");
+            say(cb, line);
+        }
         s_keptNow = &kept[i];
         stopped = rd_bench_run_frame(&b, i + 1, n, kept[i].kind, &c, cb, &one);
         s_keptNow = NULL;

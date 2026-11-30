@@ -91,6 +91,53 @@ int ico_bench_pick_stage(IcoBenchPick *p, int kind, uint64_t tris, uint32_t fram
     return kind;
 }
 
+int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t frame)
+{
+    if (inOpening) {
+        return -1; /* the opening's pictures have their own kinds */
+    }
+    p->playPics++;
+    if ((fx & ICO_BENCH_FX_ALL) != ICO_BENCH_FX_ALL || (p->used & (1u << ICO_BENCH_EFFECTS)) != 0 ||
+        p->playPics <= ICO_BENCH_EFFECTS_SETTLE ||
+        (p->armed >= 0 && p->armed != ICO_BENCH_EFFECTS)) {
+        return -1;
+    }
+    p->armed = ICO_BENCH_EFFECTS;
+    p->armedFrame = frame;
+    p->fxKept = fx & ICO_BENCH_FX_ALL;
+    return ICO_BENCH_EFFECTS;
+}
+
+const char *ico_bench_fx_words(unsigned fx, char *buf, size_t n)
+{
+    static const struct {
+        unsigned bit;
+        const char *name;
+    } kFx[] = {{ICO_BENCH_FX_MBLUR, "the motion blur"},
+               {ICO_BENCH_FX_SOFTEN, "the softening"},
+               {ICO_BENCH_FX_AURA, "the aura"}};
+
+    size_t at = 0;
+    if (n == 0) {
+        return buf;
+    }
+    buf[0] = '\0';
+    for (size_t i = 0; i < sizeof(kFx) / sizeof(kFx[0]); i++) {
+        if ((fx & kFx[i].bit) == 0) {
+            continue;
+        }
+        const int m = snprintf(buf + at, n - at, "%s%s", at ? ", " : "", kFx[i].name);
+        if (m < 0 || (size_t)m >= n - at) {
+            break;
+        }
+        at += (size_t)m;
+    }
+    if (at == 0) {
+        snprintf(buf, n, "none");
+    }
+    return buf;
+}
+
 static void endRun(IcoBenchPick *p)
 {
     p->runPlan = ICO_BENCH_PLAN_NONE;
@@ -179,6 +226,8 @@ const char *ico_bench_kind_name(int kind)
         return "the hall cutscene of stage 45 (the statue or a guard drawn)";
     case ICO_BENCH_ROOM3:
         return "the first room (stage 3)";
+    case ICO_BENCH_EFFECTS:
+        return "a play picture with the motion blur, the softening and the aura";
     default:
         return "a picture";
     }
