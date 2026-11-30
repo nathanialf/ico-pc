@@ -42,13 +42,15 @@
 #   - the split line ("stats: comp spec split: D under DATE by the snapshot, J in another
 #     command's run"): arm 0 0 and 0; at p4xl and p4xlnd D at least 1 on every fixture whose
 #     run shows a DATE snapshot (its composites under DATE by the snapshot by sprite_comp_ps),
-#     and over the list D at least 1 there and J at least 1 at p4xl (fx-vu-plain-0300's list
-#     11 sprites join a run whose owner takes the entry);
+#     and over the list D at least 1 there and J at least 1 at p4xl (LIST2's fixtures:
+#     fx-vu-3112's list 11 sprites join a run whose owner takes the entry);
 #   - the path ran (rd_fixture_require on arm 1 at phone; under the sabotage too): the
 #     fixture's declared shadow_volume_draws and comp_spec_seen (draws of the two
 #     forms) and, not under the sabotage, its declared comp_spec_taken (draws by
-#     sprite_comp_ps); a fixture whose properties the phone's setting did not check
-#     FAILS;
+#     sprite_comp_ps) and comp_spec_joined (J of the split line); a list line's own
+#     words (rd_fixture_list_props.cmake) join the fixture's declarations, so
+#     LIST2's fixtures, made for other families, declare what this test measures
+#     there; a fixture whose properties the phone's setting did not check FAILS;
 # and over the list, at least one draw by sprite_comp_ps at phone, desk and mali.
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
@@ -56,6 +58,7 @@
 # [-DLIST2=<a second list, replayed after the first>] -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 set(dumps "")
 rd_fixture_list("${LIST}" names)
@@ -65,6 +68,7 @@ if(LIST2)
 endif()
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
+  rd_fixture_list_props(${name}) # a list line's own properties (lists/comp_spec_join.txt)
   list(APPEND dumps "${d}")
   set(name_${d} "${name}")
 endforeach()
@@ -92,7 +96,7 @@ if(SABOTAGE)
 else()
   set(settings phone desk mali msaa p4xl p4xlnd)
   set(needTaken phone desk mali p4xl p4xlnd)
-  set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken)
+  set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken comp_spec_joined)
   set(arm1 ICO_RD_COMP_SPEC=1)
 endif()
 set(arm0 ICO_RD_COMP_SPEC=0)
@@ -273,7 +277,7 @@ if(NOT SABOTAGE)
     endif()
   endforeach()
   if(joined_p4xl LESS 1)
-    message(SEND_ERROR "p4xl: no draw of the forms in another command's run over the list (fx-vu-plain-0300's list 11 sprites)")
+    message(SEND_ERROR "p4xl: no draw of the forms in another command's run over the list (LIST2's fixtures: fx-vu-3112's list 11 sprites)")
     math(EXPR failures "${failures} + 1")
   endif()
 endif()

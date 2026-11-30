@@ -64,6 +64,7 @@ set(_rdfx_q_date_cut_passes "DATE cut on: ([0-9]+) passes begun without the dept
 set(_rdfx_q_volume_fs_taken "volume fs on \\(self-test [^)]*\\): ([0-9]+) volume draws by date_clear_ps")
 set(_rdfx_q_comp_spec_seen "composites and levels by sprite_comp_ps of ([0-9]+)")
 set(_rdfx_q_comp_spec_taken "comp spec on \\(self-test [^)]*\\): ([0-9]+) composites and levels by sprite_comp_ps")
+set(_rdfx_q_comp_spec_joined "comp spec split: [0-9]+ under DATE by the snapshot, ([0-9]+) in another command's run")
 set(_rdfx_q_shadow_tile_composites "shadow tiles on: ([0-9]+) composites over the tile mask")
 set(_rdfx_q_shadow_merge_counts "shadow volumes in the scene's pass on: ([0-9]+) of [0-9]+ counts")
 # the glow's chain: its paste by fx_paste_ps, the lamps on WORK2's own depth, the mask folded
