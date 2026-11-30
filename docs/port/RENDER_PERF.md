@@ -2254,12 +2254,19 @@ same arithmetic over the same colour), and so is a crack whose end lists 4-6 lea
 - a start-up self-test on the device (`rd__fog_fill_selftest`, after the fog's own self-test and
   again at each new SCENE size): a frame of its own on SCENE at its real size and scale, seventeen
   columns of cells drawn as triangles apart by sixteen slits 2/16 GS pixel wide, each placed around
-  a texel centre (cracks of depth 0 between drawn texels at any scale above 1x; sprites would not
+  a texel centre (`rd__fog_fill_slit`: texel i's centre is GS (i + ox) / sx, FrameCB's half texel
+  putting GS integers on texel centres, Full pixel's ox left-out texels included; cracks of depth 0
+  between drawn texels at any scale above 1x, checked by `rd_fog_one` at the phones' start and play
+  scales and every sixteenth up to 16 with crops; sprites would not
   do: a sprite on a scaled target has its corners snapped to whole GS pixels, which closes such a
   slit), the fog after them and nothing between the fog and
   the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
   fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
-  third (cracks were there). Anything else keeps the fill's own pass for the run, said;
+  third (cracks were there). Where the fog reads SCENE's depth by the local read inside SCENE's
+  pass, or through the buffer path, the fill does not apply (it saves a pass only where the fog
+  has a pass of its own): the self-test says "not applicable" and every fog is counted under the
+  depth path's reason, not the self-test's (`rd__fog_fill_gate` takes the path before the test).
+  Anything else keeps the fill's own pass for the run, said;
 - a measured gate per fixture (`rd_fog_one_ab`, `port/render/rd_fog_one.h`
   `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`): at most 2 levels a pixel but for wide
   pixels at most 500 a million (or 16) of a work target and 2,189 of a shown one (500 a million of
@@ -2302,6 +2309,7 @@ rd: fog: depth path inplace (self-test: inplace ok 0, copy not tried, buffer not
 rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): on (a release candidate's default; self-test passed: 97344 texels the same as the fill drawn after the fog, N of them cracks the fill filled, at 3042x1440 texels)
 rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, at 3042x1440 texels)
 rd: fog fill: self-test failed at texel N (x, y of the band from row R, Wx32 texels): RRGGBBAA for RRGGBBAA: the crack fill keeps a pass of its own
+rd: fog fill: not applicable: the fog reads SCENE's depth by the local read inside SCENE's pass, where the crack fill has no pass of its own to save
 rd: crack fill: drawn as the first draw of the fog's own pass (SCENE's colour swapped with its snapshot at the fog, the pass not loaded; the fog after it through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)
 rd: fog fill: the crack fill kept out of the fog's pass: <why> (replay R; reported once for this reason)
 window: fog fill: T fogs drew the crack fill first in their own pass of S, K without (counts by why)

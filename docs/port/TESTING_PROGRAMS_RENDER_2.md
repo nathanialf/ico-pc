@@ -497,8 +497,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_fog_one_test.c` (`rd_fog_one`; `rd_fog_one.cmake`, CPU): the fog in one pass
   (`port/render/rd_fog_one.c`, the tile-based order in `rd_fog_path.c`): the order's switch (in
   place first; `ICO_RD_FOG_TILER=0` and `ICO_LOSS_ROW` the copy first, each with its words); the
-  switches' words; the fill's gate in its order (the switch, the modules, the self-test, the
-  depth path); `fog_crack_ps`'s twin of fog_DrawFog's keys (the fast and discard-free bits
+  switches' words; the fill's gate in its order (the switch, the modules, the depth path, the
+  self-test); the self-test's slits against the rasteriser (each leaves one to ceil(sx / 2) texel
+  centres uncovered, one of them sx / 32 texels from both edges) at the phones' start and play
+  scales and crops and every sixteenth from 1.0625 to 16 with crops 0 to 12 texels; `fog_crack_ps`'s twin of fog_DrawFog's keys (the fast and discard-free bits
   cleared, nothing else changed; another key kept); the start-up set's twins with the module's
   stand-in (once each), none without it, after a lost start or with the switch off; a fog kept
   out before the self-test passed, counted with its reason, no replay touched; the DrawCB words.

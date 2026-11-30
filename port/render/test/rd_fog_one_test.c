@@ -4,7 +4,12 @@
  *     or a start after a lost one (ICO_LOSS_ROW), each with its words
  *   ICO_RD_FOG_FILL's and ICO_RD_FOG_TILER's words
  *   rd__fog_fill_gate: each reason in its order (the switch, the modules,
- *     the self-test, the depth path), none when all hold
+ *     the depth path, the self-test), none when all hold
+ *   rd__fog_fill_slit: every slit of the self-test's frame leaves one to
+ *     ceil(sx / 2) texel centres uncovered, one sx / 32 texels from its
+ *     edges, at the phones' start and play scales and crops (5.9375; 3.75
+ *     with 9 texels left out; 4.617; 2.8125 with 9.5) and every sixteenth
+ *     from 1.0625 to 16 with crops 0 to 12 texels
  *   rd__fog_fill_twin: a fog key (rd__fog_plan's, fog_DrawFog's state)
  *     becomes fog_crack_ps's with the fast and discard-free bits cleared and
  *     the rest kept; any other key is kept
@@ -15,6 +20,7 @@
  *     kept out with its reason (no replay touched), the replay's counts
  *   rd__fog_fill_cb: the words copied into aux0, aux1 cleared
  *   every reason has its words */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,10 +96,14 @@ static void testGate(void)
     CHECK(rd__fog_fill_gate(true, true, 2, false) == RD_FOG_FILL_WHY_TEST);
     CHECK(rd__fog_fill_gate(true, true, 1, true) == RD_FOG_FILL_WHY_PATH);
     CHECK(rd__fog_fill_gate(true, true, 1, false) == RD_FOG_FILL_WHY_NONE);
-    /* the order: the switch before the module before the test before the path */
+    /* the order: the switch before the module before the path before the
+       test (a fog on the local read is counted under the path, not as a
+       self-test that has not passed) */
     CHECK(rd__fog_fill_gate(false, false, 0, true) == RD_FOG_FILL_WHY_OFF);
     CHECK(rd__fog_fill_gate(true, false, 0, true) == RD_FOG_FILL_WHY_MODULE);
-    CHECK(rd__fog_fill_gate(true, true, 0, true) == RD_FOG_FILL_WHY_TEST);
+    CHECK(rd__fog_fill_gate(true, true, 0, true) == RD_FOG_FILL_WHY_PATH);
+    CHECK(rd__fog_fill_gate(true, true, 3, true) == RD_FOG_FILL_WHY_PATH);
+    CHECK(rd__fog_fill_gate(true, true, 3, false) == RD_FOG_FILL_WHY_TEST);
 }
 
 static void testTwin(void)
@@ -193,8 +203,66 @@ static void testCb(void)
     CHECK(cb.col[0] == 0x5A5A5A5Au); /* the fog's own words untouched */
 }
 
+/* The self-test's slits against the rasteriser at every scale the scene
+ * takes: texel i's centre at texel coordinate i + 1/2, GS coordinate x (in
+ * the frame) at x sx - ox + 1/2 (FrameCB's half texel); the left cell's
+ * triangles cover the centres before the slit's left edge, the right
+ * cell's those from its right edge on (the top-left rule), so the slit
+ * leaves the centres c with X(g) <= c < X(g + RD_FOG_FILL_SLIT) uncovered.
+ * Each slit must leave one to ceil(sx / 2) (the fill's reach), one of
+ * them at least sx / 32 texels from both edges (past the sub-pixel snap).  The phones' scales (their
+ * logs): the Pixel 4 XL's start 512x512 at 3040x1440 (5.9375) and play
+ * 3.75 with SCENE's 9 texels left out of 816 GS pixels; the owner's
+ * Pixel's start 512x512 at 2364x1080 (4.617) and play 2.812 of 848 with
+ * 9.5 left out; then every sixteenth from 1.0625 to 16 with crops 0 to 12
+ * texels in quarters. */
+static int slitCheck(uint32_t w, float sx, float ox, const char *what)
+{
+    int bad = 0;
+    const int reach = (int)ceil((double)sx / 2.0);
+    for (uint32_t k = 1; k < RD_FOG_FILL_COLS; k++) {
+        const int32_t g = rd__fog_fill_slit(k, w, sx, ox);
+        const double xa = (double)g / 16.0 * (double)sx - (double)ox + 0.5;
+        const double xb = (double)(g + RD_FOG_FILL_SLIT) / 16.0 * (double)sx - (double)ox + 0.5;
+        int n = 0;
+        double margin = 0.0; /* the best placed centre's distance to the nearer edge */
+        for (int64_t i = (int64_t)floor(xa) - 1; i <= (int64_t)ceil(xb) + 1; i++) {
+            const double c = (double)i + 0.5;
+            if (c >= xa && c < xb) {
+                n++;
+                margin = fmax(margin, fmin(c - xa, xb - c));
+            }
+        }
+        if (n < 1 || n > reach || margin < (double)sx / 32.0 - 1e-6) {
+            if (bad == 0) {
+                printf("FAIL slit %u at %s (w %u, sx %.4f, ox %.2f): %d centres, margin %.4f "
+                       "texels\n",
+                       k, what, w, (double)sx, (double)ox, n, margin);
+            }
+            bad++;
+        }
+    }
+    return bad;
+}
+
+static void testSlits(void)
+{
+    CHECK(slitCheck(512, 3040.0f / 512.0f, 0.0f, "the Pixel 4 XL's start") == 0);
+    CHECK(slitCheck(816, 3.75f, 9.0f, "the Pixel 4 XL's play") == 0);
+    CHECK(slitCheck(512, 2364.0f / 512.0f, 0.0f, "the owner's Pixel's start") == 0);
+    CHECK(slitCheck(848, 2.8125f, 9.5f, "the owner's Pixel's play") == 0);
+    int bad = 0;
+    for (int s16 = 17; s16 <= 256; s16++) {
+        for (int q = 0; q <= 48; q++) {
+            bad += slitCheck(848, (float)s16 / 16.0f, (float)q / 4.0f, "the sweep");
+        }
+    }
+    CHECK(bad == 0);
+}
+
 int main(void)
 {
+    testSlits();
     testTiler();
     testWords();
     testGate();

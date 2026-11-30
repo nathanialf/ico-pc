@@ -142,9 +142,10 @@ int rd__fog_fill_env(const char *env);
 
 /* The fog's own gate, pure: why the fill cannot be drawn in this fog's
  * pass before the crack fill's own conditions (RD_FOG_FILL_WHY_NONE: it
- * may).  wanted the switch; module the modules made; test 1 passed;
- * otherPath the local read, the MSAA epoch, the buffer path or a depth not
- * the colour target's own */
+ * may), in the order the switch, the modules, the path, the self-test.
+ * wanted the switch; module the modules made; test 1 passed; otherPath
+ * the local read, the MSAA epoch, the buffer path or a depth not the
+ * colour target's own */
 int rd__fog_fill_gate(bool wanted, bool module, int test, bool otherPath);
 
 /* in force: the switch, the modules, the self-test passed */
@@ -179,10 +180,24 @@ void rd__fog_fill_init(void);
 void rd__fog_fill_shutdown(void);
 
 /* The start-up self-test (rd_fog_path.c rd_fog_selftest, and again at a
- * new SCENE size, rd__fog_scene_remade): true when passed or not asked */
+ * new SCENE size, rd__fog_scene_remade): true when passed, not asked or not
+ * applicable (the fog's depth by the local read or the buffer path, where
+ * the fill has no pass of its own to save) */
 bool rd__fog_fill_selftest(void);
-/* 0 not run, 1 passed, 2 failed or not run with a reason; words its line's */
+/* 0 not run, 1 passed, 2 failed or not run with a reason, 3 not applicable;
+ * words its line's */
 int rd__fog_fill_test_state(const char **words);
+
+/* The self-test's frame: RD_FOG_FILL_COLS columns of cells, a slit
+ * RD_FOG_FILL_SLIT sixteenths of a GS pixel wide after each but the last.
+ * rd__fog_fill_slit: the slit after column k (1 .. RD_FOG_FILL_COLS - 1)
+ * of a frame w GS pixels wide on a target of sx texels a GS pixel with ox
+ * texels left out (RdTargetRec), its left edge in 12.4 from the frame's
+ * left: a texel centre inside it at least sx / 32 texels from either edge
+ * at every scale and crop (rd_fog_one_test at the phones' scales) */
+#define RD_FOG_FILL_COLS 17u
+#define RD_FOG_FILL_SLIT 2
+int32_t rd__fog_fill_slit(uint32_t k, uint32_t w, float sx, float ox);
 
 /* the 10 s line (rd_lamps.c rd_lamps_line) */
 void rd__fog_fill_line(void);
