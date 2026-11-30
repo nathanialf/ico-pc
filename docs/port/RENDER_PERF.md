@@ -2234,6 +2234,22 @@ colour load (17.5 MB). The fill and the fog are one pass of 8.76 Mpx of fragment
 before in two passes. What that saves in milliseconds is not measured: the phone's next log and
 the bench rows say.
 
+**With the fog inside SCENE's pass.** Where the fog is drawn inside SCENE's open pass (the
+section above's held form) this part is refused and the fill keeps its own pass after lists 4-6.
+No exact form puts the fill inside the open pass: it reads SCENE's depth along its row and column
+(up to 3 texels each way) and the colour of the crack's nearer end as lists 4-6 left them, and a
+draw without the local read reads no other texel of its own target, so a copy of both after list
+6 is needed, which exists only where SCENE is stored after list 6. On the Pixel 4 XL's play frames
+the first such store is the glow's break in list 7 (after the motion blur and cleanUpFB) or, without
+the glow, the end pass (after lists 7 to 10): a fill drawn from either puts the end's colour after
+draws that blend over the cracks (the motion blur's history, the glow's and the aura's pastes, the
+softening), not after lists 4-6. The early depth copy is no help either: it is taken at the shadow
+break, before list 5's Z writes. Over that span the fog inside SCENE's pass with the fill's own
+pass is two passes, the fill in the fog's pass without it three (the fog's own pass cannot bind
+the depth it reads, so lists 4-6 begin another), so the fog inside SCENE's pass is the better of
+the two; the fill's pass costs about 33 MB of colour traffic a fogged picture at 3042 x 1440 (its
+store and the next pass's load; its fragments would move, not go).
+
 **Lines.**
 
 ```
