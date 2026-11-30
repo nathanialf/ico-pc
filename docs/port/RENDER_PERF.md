@@ -1381,3 +1381,69 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   the corpus under `--cull off|frustum|full` with `--occlusion`'s count of the draws that put no
   sample on the screen beside it, and writes `build-host/tmp/v0101/evidence/perf/cull.md`
   ([TESTING.md](TESTING.md)).
+
+## The reduction by its own entry
+
+On by default (`RD_REDUCE_SPEC_DEFAULT` 1 in `port/render/rd_reduce_spec.h`) on every class under
+Vulkan whose start-up self-test passes; the same bytes.
+
+At scale 1 (the Original preset at 1x) the reduction (list 12: SCENE into DISPLAY, two SCENE rows
+a DISPLAY row at half height) is one draw of `fx_sprite_ps`, the GS sprite model
+(`port/render/rd_replay.c` `doBlurSpriteDraw`; above 1x it is the hardware sprite, see [the present
+from SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)). That module holds every staticBlur sprite's path: the above-1x kernel's two
+loops, the destination read, DATE, the integer blend and the alpha test, chosen at run time from
+DrawCB words. On the Mali-G52 MC2 at half height that one draw over 0.18 Mpx is 2.27 ms a picture
+(the reporter's first room). Its sample: corners a quarter pixel before pixel 0 and U, V from half a
+texel, so the GS bilinear takes a quarter of the next column and, at half height, half of the next
+row: four taps a texel, which stay.
+
+`fx_reduce_ps` is the same source built with `ICO_FX_REDUCE` (`port/shaders/fx_sprite.hlsl`), as
+`fx_paste_ps` is for the paste:
+
+| word | in `fx_reduce_ps` |
+| --- | --- |
+| flags: TEXTURED | set |
+| flags: ABOVE1X, ABE, PABE, DATE, DATM, DST (and the frame-size forms, never in the default build) | clear (their branches and loads not in the module) |
+| flags: TFX, TCC, LINEAR, CLAMP_S, CLAMP_T, FBA, FOLD | read from `g_mode.x` (FOLD: the fades fold's steps on the bilinear's taps, [The fades fold](RENDER_POST.md#the-fades-fold)) |
+| TEXFMT | RGBA32 (SCENE's colour) |
+| the alpha test | off |
+| the source's scale and crop | 1 and none (SCENE at 1x) |
+| the colour, the fold's words, the rect, the UVs, TEX0's size, the target's scale and origin | run-time values, as in `fx_sprite_ps` |
+
+**Exact.** `port/render/rd_reduce_spec.c` draws a reduction through `fx_reduce_ps` only when its
+DrawCB holds the constants' values and its key is the start-up set's (`fx_sprite_ps` at Z ALWAYS
+without the Z write, no depth, RGBA8, the colour mask whole, single-sampled; not the UINT twin
+`fx_sprite_u_ps`, which the desktop classes draw it with and the tile-based classes do not have):
+`rd__reduce_spec_why`, pure, with a reason for each refusal. A start-up self-test
+(`rd__reduce_spec_selftest`, beside the paste's) draws reductions both ways from a random source
+over a random destination and compares every byte: at DISPLAY's own size from a source of SCENE's
+(where both are made at scale 1), at 1x full height (one source row a row), 1x half height (two),
+half height with the half-line offset and a 2x target, each in five bands of rows with five DrawCB
+forms (the reduction itself, the fades fold's two steps with its rounding bit, nearest DECAL with
+FBA and REPEAT, HIGHLIGHT with a clamp on one axis and an ignored TEXA and alpha test word,
+HIGHLIGHT2 with four fold steps). Any difference keeps `fx_sprite_ps` for the run. Made on Vulkan
+alone; off for a start after a lost one (the loss ladder's `ICO_LOSS_ROW`, said in its state line).
+Its one pipeline key is in the start-up set wherever the module is made.
+
+What it removes, in counts: nothing the GPU is handed changes but the module of that one draw a
+picture (the same pass, the same four taps a texel, the same bytes); the module loses the
+above-1x kernel's loops and the destination, blend and alpha-test paths. What that saves on the
+phone is not measured: the rc bench's row `the reduction by fx_sprite_ps (not its own entry)`
+prices it.
+
+**Switch and lines.** The tests' `ICO_RD_REDUCE_SPEC=0` (off), `1` (on whatever the build's
+default; the module and the self-test still decide) and `sabotage` (the self-test's own
+`fx_reduce_ps` draw given another tint, so it must refuse). No setting. Lines:
+
+```
+rd: reduce: the reduction by its own entry (fx_reduce_ps, fx_sprite_ps's reduction path alone at scale 1): on (the build's default; self-test passed: 213760 texels the same at 688x256, DISPLAY's own size, and at 1x full and half height, the half-line and a 2x target)
+rd: reduce: the reduction by its own entry (fx_reduce_ps; self-test: 213760 texels the same at 688x256 and four more cases, five DrawCB forms each): the same bytes
+rd: reduce: self-test failed at texel N (x, y) of case half (96x56): RRGGBBAA for RRGGBBAA: fx_sprite_ps draws the reduction
+rd: reduce: the reduction drawn by fx_reduce_ps, frame F (SCENE into DISPLAY at scale 1, flags 0x79; reported once)
+rd: reduce: a reduction kept fx_sprite_ps: <why> (frame F, flags 0x..., TEXA word 0x...; reported once for this reason)
+window: reduce: R reductions by fx_reduce_ps of S at scale 1, K kept on fx_sprite_ps (counts by why)
+```
+
+`rd_replay_tool --stats`: `stats: reduce spec on|off (self-test <words>): R reductions by
+fx_reduce_ps of S; the run: ...`. Tests: `rd_reduce_spec`, `rd_reduce_spec_ab`,
+`rd_reduce_spec_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

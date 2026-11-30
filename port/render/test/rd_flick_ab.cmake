@@ -17,7 +17,14 @@
 #   clean  the same sequence without the fault: no jump and no event
 # Both: the watch read every picture but the last two (whose frame slots
 # are not recycled) at 35 x 16 tiles and at most 2560 bytes a picture
-# (flick_watch.h ICO_FLICK_BYTES_MAX), the cost bound.  No device (77): SKIP.
+# (flick_watch.h ICO_FLICK_BYTES_MAX), the cost bound; its pass, by the
+# RHI's traffic counters around it (rhi_traffic.h, the counters the perf
+# lines' "stores" come from): one render pass and one draw a picture,
+# storing the tile target's 2240 bytes and loading none, reading 35840
+# texels (16 taps of four a tile, at most flick_watch.h
+# ICO_FLICK_TEXELS_MAX's 40960); its GPU time is said as measured or not
+# (lavapipe's timing is not the phone's: not asserted).  No device (77):
+# SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
 # -DLIST=<a fixture list> -DOUT=<a folder the test may write>
@@ -81,8 +88,27 @@ foreach(mode clean fault)
     message(FATAL_ERROR "${dump} (${mode}): ${bytes} bytes read back a picture (the bound 2560, "
                         "the grid's ${want}) (${log})")
   endif()
+  # the pass's own counters, a picture watched
+  if(NOT rest MATCHES "; its pass a picture: ([0-9.]+) render passes, ([0-9.]+) draws, ([0-9]+) bytes stored, ([0-9]+) loaded, ([0-9]+) texels read; on the GPU ([^\n]*)")
+    message(FATAL_ERROR "${dump} (${mode}): the watch's pass counters unread: ${rest} (${log})")
+  endif()
+  set(passes "${CMAKE_MATCH_1}")
+  set(draws "${CMAKE_MATCH_2}")
+  set(stored ${CMAKE_MATCH_3})
+  set(loaded ${CMAKE_MATCH_4})
+  set(texels ${CMAKE_MATCH_5})
+  set(gpu "${CMAKE_MATCH_6}")
+  math(EXPR wantTexels "${gx} * ${gy} * 16 * 4")
+  if(NOT passes STREQUAL "1.0" OR NOT draws STREQUAL "1.0" OR NOT stored EQUAL want OR
+     NOT loaded EQUAL 0 OR NOT texels EQUAL wantTexels OR texels GREATER 40960)
+    message(FATAL_ERROR "${dump} (${mode}): the watch's pass a picture: ${passes} render passes, "
+                        "${draws} draws, ${stored} bytes stored (the tile target's ${want}), "
+                        "${loaded} loaded (none), ${texels} texels read (${wantTexels}, at most "
+                        "40960) (${log})")
+  endif()
   message(STATUS "${dump} (${mode}): ${watched} pictures watched at ${gx}x${gy} tiles, ${bytes} "
-                 "bytes a picture; ${jumps} jumps, ${events} events")
+                 "bytes a picture; its pass ${stored} bytes stored, ${texels} texels read, on "
+                 "the GPU ${gpu}; ${jumps} jumps, ${events} events")
   if(mode STREQUAL "clean")
     if(NOT jumps EQUAL 0 OR NOT events EQUAL 0)
       message(FATAL_ERROR "${dump} (clean): ${jumps} jumps and ${events} events in a sequence of "

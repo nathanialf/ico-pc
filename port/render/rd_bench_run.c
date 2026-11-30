@@ -829,6 +829,9 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
                 sw == s_var[v].sw) {
                 continue;
             }
+            if (sw >= RD_BENCH_S_PIPES_FRESH && sw <= RD_BENCH_S_HELD_TWICE) {
+                continue; /* the lamp frames' undoings time a suspect: no factor of a difference */
+            }
             int diff = 0, n = 0;
             for (int r = 0; r < WHY_ROUNDS && !stopped; r++) {
                 (void)rd_bench_apply(b, &s_var[v]);
@@ -1110,6 +1113,17 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_switches_restore();
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
+    /* the lamp frames' undoings (rd_bench_pipes.h): what each made again,
+       placed or held on this frame, every one put back above */
+    for (int v = 1; v < s_run.nVariants; v++) {
+        IcoBenchUndo u;
+        rd_bench_undo_of(s_var[v].sw, &u);
+        if (u.kind != ICO_BENCH_UNDO_NONE) {
+            char line[1024];
+            (void)ico_bench_undo_line(line, sizeof(line), frame, s_var[v].name, &u);
+            say(cb, line);
+        }
+    }
     if (picSet(cfg->set)) {
         picEmit(cb, out);
     }

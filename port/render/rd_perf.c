@@ -1099,6 +1099,8 @@ static void passFinish(PassTable *t, const uint64_t *ts, uint32_t n, const uint6
             }
         }
     }
+    rd__live_pic_pieces(t->pass,
+                        t->count); /* the flicker watch's own pass's time (rd_live_pic.h) */
     qLock();
     if (s_passCount == RD_PERF_PASS_QUEUE) {
         s_passHead = (s_passHead + 1u) % RD_PERF_PASS_QUEUE;

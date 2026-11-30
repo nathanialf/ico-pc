@@ -19,10 +19,14 @@
 #include "rd_lamps.h"
 #include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
-#include "rd_native.h" /* the native draw's switch */
+#include "rd_native.h"       /* the native draw's switch */
+#include "rd_native_share.h" /* its skinned and later-marked shared vertices */
+#include "rd_onepass.h"      /* the one-pass blend's candidate */
+#include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_reduce_spec.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -300,6 +304,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_PASTE_SPEC]) {
         rd__paste_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_REDUCE_SPEC]) {
+        rd__reduce_spec_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -336,6 +343,17 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_SETS_APART]) {
         (void)rhi_bind_join_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
+        (void)rd__native_share_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_ONEPASS]) {
+        rd__op_bench_off(0);
+    }
+    for (int sw = RD_BENCH_S_PIPES_FRESH; sw <= RD_BENCH_S_HELD_TWICE; sw++) {
+        if (s_sw.set[sw]) {
+            rd__bench_undo_unset(sw); /* the lamp frames' undoings (rd_bench_undo.c) */
+        }
     }
 #if ICO_DIAG179
     if (s_sw.set[RD_BENCH_S_CUT_CARRY]) {
@@ -395,7 +413,7 @@ static void switchSet(int sw)
                                                                    : RD_FILTER_UPGRADE_ANISOTROPIC);
         break;
     case RD_BENCH_S_SCENE:
-        rd__present_scene_force(1);
+        rd__present_scene_force(rd__present_scene_on() ? 0 : 1); /* the other way */
         break;
     case RD_BENCH_S_NO_CRACK:
         rd__crack_fill_set_enabled(false);
@@ -405,6 +423,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_PASTE_SPEC:
         rd__paste_spec_force(rd__paste_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_REDUCE_SPEC:
+        rd__reduce_spec_force(rd__reduce_spec_on() ? 0 : 1);
         break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
@@ -447,6 +468,19 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SETS_APART:
         (void)rhi_bind_join_force(0); /* one call a set */
+        break;
+    case RD_BENCH_S_NATIVE_SHARE:
+        (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_ONEPASS:
+        rd__op_bench_off(1); /* every pair in two passes */
+        break;
+    case RD_BENCH_S_PIPES_FRESH:
+    case RD_BENCH_S_PIPES_CACHED:
+    case RD_BENCH_S_PIPES_LAMPS4:
+    case RD_BENCH_S_ARENA_OLD:
+    case RD_BENCH_S_HELD_TWICE:
+        rd__bench_undo_set(sw);
         break;
 #if ICO_DIAG179
     case RD_BENCH_S_CUT_CARRY:
@@ -696,6 +730,8 @@ static void destroyMade(RdBenchFrame *b)
 void rd_bench_frame_free(RdBenchFrame *b)
 {
     rd_bench_settle();
+    rd__bench_undo_forget(); /* the undoings' pipelines, places and bytes (the frame's run put
+                                each back) */
     releaseCopies(b);
     if (b->owned) {
         if (g_rd.hasDevice && !rhi_device_lost()) {
@@ -858,9 +894,11 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                 : "the texture filter anisotropic (not trilinear)",
             0, 0, RD_BENCH_S_FILTER, 0, 0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        put(out, max, &n, "the present from SCENE (no reduction where it may)", 0, 0,
-            RD_BENCH_S_SCENE, 0, 0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        put(out, max, &n,
+            rd__present_scene_on() ? "the present from DISPLAY (the reduction drawn)"
+                                   : "the present from SCENE (no reduction where it may)",
+            0, 0, RD_BENCH_S_SCENE, 0, 0);
     }
     /* the volumes' stencil-only entry (rd_volume_fs.c) and the glow's paste
        by its own entry (rd_paste_spec.c), each the other way, where its
@@ -876,6 +914,15 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
             rd__paste_spec_on() ? "the glow paste by fx_frame_ps (not its own entry)"
                                 : "the glow paste by its own entry (fx_paste_ps)",
             0, 0, RD_BENCH_S_PASTE_SPEC, 0, 0);
+    }
+    /* the reduction by its own entry at scale 1 (rd_reduce_spec.c), the
+     * other way, where its self-test passed: exact, so its picture must be
+     * the baseline's */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1) {
+        put(out, max, &n,
+            rd__reduce_spec_on() ? "the reduction by fx_sprite_ps (not its own entry)"
+                                 : "the reduction by its own entry (fx_reduce_ps)",
+            0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
     }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
@@ -966,6 +1013,47 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the descriptor sets bound one a call (not together)",
              RD_BENCH_S_SETS_APART, 1);
     }
+    /* exact: the native draw's skinned and later-marked meshes' shared
+       vertices off (each corner its own value: the same pixels, more vertex
+       invocations), where the path draws with them */
+    if (rd_native_draw_on() && !rd__native_held() && rd__native_share_on()) {
+        cand(out, max, &n, "the native draw's skinned and later-marked shared vertices off",
+             RD_BENCH_S_NATIVE_SHARE, 1);
+    }
+    /* the one-pass blend off where it draws pairs in one pass (exact: the
+       same bytes in two passes, rd_onepass.h), so its saving is priced on
+       the frame */
+    if (rd__op_triable()) {
+        cand(out, max, &n, "the one-pass blend off (every pair in two passes)", RD_BENCH_S_ONEPASS,
+             1);
+    }
+    /* the lamp scene's rise between two release candidates (rc21 to rc22 on
+       the PowerVR phone), each suspect undone on a lamps frame, exact
+       (rd_bench_pipes.h, rd_bench_undo.c): the pipelines the frame binds
+       made again without and with the driver's cache, the lamps' 4-sample
+       pipelines made at first use as before they were in the start-up set,
+       the meshes where the arena placed them before its retired spans, the
+       live check's held bytes held once more */
+    if (HAS(RD_BENCH_C_LAMPS) && rhi_backend() == RHI_BACKEND_VULKAN) {
+        cand(out, max, &n, "the frame's pipelines made again without the driver's cache",
+             RD_BENCH_S_PIPES_FRESH, 1);
+        cand(out, max, &n, "the frame's pipelines made again through the driver's cache",
+             RD_BENCH_S_PIPES_CACHED, 1);
+        if (rd__lamps_lowres_ms()) {
+            cand(out, max, &n,
+                 "the lamps' 4-sample pipelines made at first use (not at start-up, "
+                 "without the driver's cache)",
+                 RD_BENCH_S_PIPES_LAMPS4, 1);
+        }
+    }
+    if (HAS(RD_BENCH_C_LAMPS)) {
+        cand(out, max, &n, "the frame's meshes where the old arena placed them (written in place)",
+             RD_BENCH_S_ARENA_OLD, 1);
+        if (rd__bench_held_bytes_now() > 0) {
+            cand(out, max, &n, "the live check's held bytes held once more", RD_BENCH_S_HELD_TWICE,
+                 1);
+        }
+    }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
         cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
@@ -975,9 +1063,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
     }
-    if (HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on()) {
-        cand(out, max, &n, "the present from SCENE (priced: the picture changes)", RD_BENCH_S_SCENE,
-             0);
+    if (HAS(RD_BENCH_C_REDUCTION)) {
+        cand(out, max, &n,
+             rd__present_scene_on()
+                 ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
+                 : "the present from SCENE (priced: the picture changes)",
+             RD_BENCH_S_SCENE, 0);
     }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
@@ -1088,6 +1179,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_VOLUMES);
     case RD_BENCH_S_PASTE_SPEC:
         return HAS(RD_BENCH_C_PASTE);
+    case RD_BENCH_S_REDUCE_SPEC:
+        return HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1;
     case RD_BENCH_S_LAMPS_1X:
     case RD_BENCH_S_LAMPS_FULL:
         return HAS(RD_BENCH_C_LAMPS);
@@ -1096,7 +1189,7 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_SCENE:
-        return HAS(RD_BENCH_C_REDUCTION) && !rd__present_scene_on();
+        return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:
         return rhi_backend() == RHI_BACKEND_VULKAN && rhi_limits()->wideBarriers;
     case RD_BENCH_S_AB_ZERO:
@@ -1343,6 +1436,7 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
         }
     }
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
+    rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
     return n;
 }

@@ -352,6 +352,41 @@ static void checkSettle(void)
     printf("  settle: play drops, a keep frame and the held copy draw, the re-present keeps\n");
 }
 
+/* default: the switch's default follows the device table's row
+ * (RdProfile.presentScene, the android row's PRESENT_SCENE), and a start
+ * after a lost one (ICO_LOSS_ROW at the context's start) keeps it off: the
+ * way back taken; the bench's force over both */
+static void checkDefault(void)
+{
+    if (getenv("ICO_RD_PRESENT_SCENE") != NULL) {
+        printf("  default: ICO_RD_PRESENT_SCENE set, not checked\n");
+        return;
+    }
+    const bool keep = g_rd.profile.presentScene;
+    rd__present_scene_force(-1);
+    unsetenv("ICO_LOSS_ROW");
+    rd__present_scene_init();
+    g_rd.profile.presentScene = false;
+    CHECK(!rd__present_scene_on(), "default: on without the device table's row");
+    g_rd.profile.presentScene = true;
+    CHECK(rd__present_scene_on(), "default: off with the device table's row");
+    setenv("ICO_LOSS_ROW", "1", 1);
+    rd__present_scene_init();
+    CHECK(!rd__present_scene_on(), "default: on for a start after a lost one");
+    rd__present_scene_force(1);
+    CHECK(!rd__present_scene_on(), "default: the bench's force over the loss ladder");
+    rd__present_scene_force(-1);
+    unsetenv("ICO_LOSS_ROW");
+    rd__present_scene_init();
+    CHECK(rd__present_scene_on(), "default: not on again on the next start");
+    rd__present_scene_force(0);
+    CHECK(!rd__present_scene_on(), "default: the bench's force off not taken");
+    rd__present_scene_force(-1);
+    g_rd.profile.presentScene = keep;
+    rd__present_scene_init();
+    printf("  default: off without the row, on with it, off after a lost start\n");
+}
+
 int main(void)
 {
     checkAxis();
@@ -362,6 +397,7 @@ int main(void)
         return 1;
     }
     checkSettle();
+    checkDefault();
     rd_shutdown();
     return ico_check_summary("rd_present_scene_test");
 }

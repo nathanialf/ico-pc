@@ -550,6 +550,9 @@ static void run(const char *where)
     cfg.picBudgetMs = ICO_BENCH_PIC_BUDGET_MS;
     cfg.startMs = 0.0; /* the cap from the run's start (rd_bench_run_kept) */
     memset(&out, 0, sizeof(out));
+    /* the bytes the live check holds through the bench (its pictures run
+       after it): the lamp frames' held-twice candidate holds as many again */
+    rd_bench_held_bytes(window_live_held_bytes());
     if (count > 0) {
         (void)rd_bench_run_kept(&s_kept[first], count, tmp, &cfg, &cb, &out, &framesRun);
     }

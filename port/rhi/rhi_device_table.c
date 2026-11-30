@@ -53,6 +53,16 @@ static const RhiDeviceSetting kAndroid[] = {
      "v0.11.12",
      "an Android log whose verdict line reads wrong for its driver (on with presents that "
      "return early, off where they wait for the GPU)"},
+    /* rd_profile.c presentScene, read by rd_present_scene.c */
+    {RHI_DC_PRESENT_SCENE, 1,
+     "the present from SCENE: where only the present reads DISPLAY the reduction is not drawn "
+     "and the present samples SCENE through its steps (within 2 levels a channel of its "
+     "picture; above 1x at full height only)",
+     NULL, "issue 179",
+     "the owner's Pixel (PowerVR, rc22 bench, v01117/logs/owner-rc22-bench.csv): 1.09 and 0.83 "
+     "ms less a picture in the two frames where it applied, none elsewhere; the owner's ruling "
+     "for the reference ports' one copy to the screen (v01117/briefs/PASSCUT.md)",
+     "v0.11.17", "an Android log with it on: the present's and the reduction's ms"},
 };
 
 /* rhi_tile_rule.c rhi_tile_phone (iOS through MoltenVK) */
@@ -320,6 +330,19 @@ static const RhiDeviceSetting kMali[] = {
      "v0.11.17",
      "the owner's check on a Mali phone and its log: the start-up check's line and the 10 s "
      "native draw line"},
+    {RHI_DC_NATIVE_SHARE, 1,
+     "the native draw's shared vertices of the skinned and later-marked meshes (rd_native_share.c: "
+     "index lists written once by the CPU at a mesh's first upload, held to the same bytes as "
+     "each corner's own value by the native draw's start-up check and off for the run where "
+     "they differ, off for a start after a lost one)",
+     NULL, "issue 179",
+     "the same pixels by construction (a vertex's output in those forms depends on the vertex "
+     "and its triangle's marks alone); no draw of fillers alone and every draw's smallest value "
+     "a multiple of 4, asserted by rd_vu_share_native (v01117/handbacks/VTXSHARE.md); the real "
+     "GPU's, as NATIVE_DRAW",
+     "v0.11.17",
+     "a Mali log with it on: the start-up line, the 10 s native draw line's shared vertices part "
+     "and the bench's candidate with them off"},
 };
 
 /* rd_vu_compact.c rd_vu_cmp_class (no backend test: as the rule reads its
@@ -729,6 +752,8 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_NARROW_SCOPES] = "NARROW_SCOPES",
     [RHI_DC_COMP_TWO_PASS] = "COMP_TWO_PASS",
     [RHI_DC_NATIVE_DRAW] = "NATIVE_DRAW",
+    [RHI_DC_PRESENT_SCENE] = "PRESENT_SCENE",
+    [RHI_DC_NATIVE_SHARE] = "NATIVE_SHARE",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

@@ -27,13 +27,14 @@
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_ab_run.h"
 #include "rd_internal.h"
+#include "rd_native.h"    /* rd__native_self: the native draw's own check */
 #include "rd_nodiscard.h" /* rd__nd_applicable: the device's own features */
 #include "rd_onepass.h"
 
 enum { O_HELD, O_ON, O_OFF };
 
 /* ICO_RD_ONEPASS_SABOTAGE (tests) */
-enum { OS_NONE, OS_CONSTANT, OS_CUT, OS_UNMADE, OS_SLIVER, OS_READ };
+enum { OS_NONE, OS_CONSTANT, OS_CUT, OS_UNMADE, OS_SLIVER, OS_READ, OS_NATIVE };
 
 static struct {
     int state;
@@ -53,7 +54,19 @@ static struct {
     char version[64];    /* ICO_ONEPASS_VERSION */
     uint64_t chkOne[2], chkUnfused, chkUnmade; /* the check's, since rd__op_check_take */
     RdOpUse use;                               /* the replay being made, for the judge */
+    bool benchOff;                             /* the rc-only bench's candidate */
 } s_o = {.arm = -1};
+
+/* the native draws' pairs (rd_onepass.h "the native draw's pairs"): held
+   until the native draw's check, on, or off with its words */
+enum { N_HELD, N_ON, N_OFF };
+
+static struct {
+    int state;
+    int arm;                /* the native draw's check's: -1 none, 0 one pass, 1 its control */
+    uint64_t taken, unmade; /* the arm's, since rd__op_native_taken */
+    char why[320];
+} s_n = {.arm = -1};
 
 /* off for the run: kept through a renderer made again in the same process */
 static char s_runOff[384];
@@ -63,6 +76,7 @@ static char s_runOff[384];
    window's (atomics) */
 typedef struct OCounts {
     uint64_t pairs, one, oneCut, tris, unfused, refused[RD_OP_REASONS];
+    uint64_t oneNative, trisNative; /* of one and tris: the native draws' */
 } OCounts;
 
 static OCounts s_block, s_run;
@@ -140,6 +154,7 @@ void rd__op_init(void)
                    : strcmp(sb, "unmade") == 0   ? OS_UNMADE
                    : strcmp(sb, "sliver") == 0   ? OS_SLIVER
                    : strcmp(sb, "read") == 0     ? OS_READ
+                   : strcmp(sb, "native") == 0   ? OS_NATIVE
                                                  : OS_NONE;
     if (s_o.sabotage != OS_NONE) {
         rd__log("one-pass blend: ICO_RD_ONEPASS_SABOTAGE: %s",
@@ -152,6 +167,9 @@ void rd__op_init(void)
                                               "differ)"
                 : s_o.sabotage == OS_READ   ? "the first frame's reference read taken as failed "
                                               "without a device loss (not checked, no verdict)"
+                : s_o.sabotage == OS_NATIVE ? "the constant's alpha 64/255 in every native draw's "
+                                              "one-pass key, in play and in the native draw's "
+                                              "check (both must differ)"
                                             : "every one-pass pipeline taken as not made in the "
                                               "check (its arms not checked)");
     }
@@ -180,6 +198,21 @@ void rd__op_init(void)
         rd__log("one-pass blend: on without its check (ICO_RD_ONEPASS=%s: %s), its pipelines "
                 "made in the draw",
                 env, rd_op_classes_name(s_o.classes));
+    }
+    /* the native draws' pairs: as the run's state, held until the native
+       draw's check where the one-pass check decides it */
+    s_n.arm = -1;
+    s_n.taken = s_n.unmade = 0;
+    s_o.benchOff = false;
+    if (s_o.state == O_OFF) {
+        s_n.state = N_OFF;
+        snprintf(s_n.why, sizeof(s_n.why), "the one-pass blend is off");
+    } else if (s_o.forced != 0u) {
+        s_n.state = N_ON;
+        snprintf(s_n.why, sizeof(s_n.why), "%.300s", s_o.why);
+    } else {
+        s_n.state = N_HELD;
+        snprintf(s_n.why, sizeof(s_n.why), "until the native draw's start-up check");
     }
 }
 
@@ -226,7 +259,7 @@ const char *rd__op_not_applicable_text(void)
                          "drawn in two passes";
 }
 
-static void count(int why, uint32_t cls, uint32_t tris)
+static void count(int why, uint32_t cls, uint32_t tris, bool native)
 {
     if (s_o.arm >= 0) {
         /* the check's (its own counts) */
@@ -241,6 +274,10 @@ static void count(int why, uint32_t cls, uint32_t tris)
     if (why == RD_OP_ONE) {
         add(&s_block.one, &s_run.one, 1u);
         add(&s_block.tris, &s_run.tris, tris);
+        if (native) {
+            add(&s_block.oneNative, &s_run.oneNative, 1u);
+            add(&s_block.trisNative, &s_run.trisNative, tris);
+        }
         if (cls == RD_OP_CUT) {
             add(&s_block.oneCut, &s_run.oneCut, 1u);
         }
@@ -293,8 +330,8 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
                  bool particle, bool proven)
 {
     const bool check = s_o.arm >= 0;
-    if (!check && s_o.state != O_ON) {
-        return; /* held, off: nothing asked, nothing counted */
+    if ((!check && s_o.state != O_ON) || s_o.benchOff) {
+        return; /* held, off (or the bench's candidate): nothing asked, nothing counted */
     }
     const uint32_t use = useNow();
     if (check && use == 0u) {
@@ -334,7 +371,7 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
                 rd__ab_unmade();
             }
         }
-        count(why, cls, count3 / 3u);
+        count(why, cls, count3 / 3u, false);
         if (why != RD_OP_ONE) {
             continue;
         }
@@ -349,6 +386,150 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
             s_o.drewNow = true;
         }
     }
+}
+
+void rd__op_take_native(RdDrawPass *dp, int *np, RdPipeKeyInt *keys, RhiPipeline *pipes, uint8_t hi,
+                        uint32_t vuBits, uint32_t count3, bool exact)
+{
+    const bool check = s_n.arm >= 0;
+    /* in play: on (the one-pass check's verdict), not in a check's replay
+       (the native draw's own check draws its arm alone), not the bench's
+       candidate */
+    if (!check && (s_o.state != O_ON || s_o.arm >= 0 || rd__native_self() != 0)) {
+        return;
+    }
+    if (s_o.benchOff) {
+        return;
+    }
+    const uint32_t use = check ? RD_OP_PLAIN : s_o.classes;
+    for (int i = 0; i + 1 < *np; i++) {
+        if (!rd__no_dual_second(dp, i + 1)) {
+            continue;
+        }
+        /* the proof on the passes as drawn: their native keys */
+        RdDrawPass c = dp[i], a = dp[i + 1];
+        c.key = keys[i];
+        a.key = keys[i + 1];
+        int why = rd_op_why(&c, &a, hi, g_rd.passSamples);
+        const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
+        if (why == RD_OP_ONE && cls == 0u) {
+            why = RD_OP_FUSED;
+        } else if (why == RD_OP_ONE && (use & cls) == 0u) {
+            why = RD_OP_CLASS;
+        } else if (why == RD_OP_ONE && !rd_op_safe_draw(vuBits, false, exact)) {
+            why = RD_OP_EYE;
+        } else if (why == RD_OP_ONE && !check && s_n.state != N_ON) {
+            why = RD_OP_NATIVE; /* held until the native draw's check, or off */
+        }
+        const RdPipeKeyInt t = onepassKey(&keys[i]);
+        RhiPipeline p = {0};
+        if (why == RD_OP_ONE) {
+            /* the check's and the tests' forced state: made in the draw (a
+               start-up compile); play's: made in the background, asked for
+               where not (a gathering's replay gathers it) */
+            if (check) {
+                p = rd__get_pipeline(&t);
+                why = p.id || rd__pipeline_gathering() ? why : RD_OP_UNMADE;
+            } else if (s_o.forced) {
+                p = rd__get_pipeline(&t); /* as the reference's forced pairs */
+            } else {
+                p = rd__pipeline_twin(&t);
+                why = p.id || rd__pipeline_gathering() ? why : RD_OP_UNMADE;
+            }
+        }
+        if (why == RD_OP_ONE && !check && rd__ab_off(RD_AB_ONEPASS)) {
+            why = RD_OP_TRIAL; /* the in-play judge's off arm: two passes */
+        }
+        if (check) {
+            s_n.taken += why == RD_OP_ONE ? 1u : 0u;
+            s_n.unmade += why == RD_OP_UNMADE ? 1u : 0u;
+        } else {
+            rd_op_use_note(&s_o.use, why);
+            if (rd_op_use_counts(&s_o.use)) {
+                rd__ab_used(RD_AB_ONEPASS);
+            } else if (why == RD_OP_UNMADE) {
+                rd__ab_unused(RD_AB_ONEPASS);
+                rd__ab_unmade();
+            }
+            count(why, cls, count3 / 3u, true);
+        }
+        if (why != RD_OP_ONE) {
+            continue;
+        }
+        /* the colour pass carries A (the constant at bind), the alpha pass
+           dropped from the plan, the keys and the pipelines alike */
+        dp[i].key = onepassKey(&dp[i].key);
+        keys[i] = t;
+        pipes[i] = p;
+        for (int j = i + 1; j + 1 < *np; j++) {
+            dp[j] = dp[j + 1];
+            keys[j] = keys[j + 1];
+            pipes[j] = pipes[j + 1];
+        }
+        (*np)--;
+        if (!check) {
+            s_o.drewNow = true;
+        }
+    }
+}
+
+bool rd__op_native_checkable(void)
+{
+    return s_o.state == O_ON && (s_o.classes & RD_OP_PLAIN) != 0u && s_o.forced == 0u &&
+           s_n.state == N_HELD && g_rd.hasDevice;
+}
+
+void rd__op_native_arm(int arm)
+{
+    s_n.arm = arm == 0 || arm == 1 ? arm : -1;
+}
+
+uint64_t rd__op_native_taken(uint64_t *unmade)
+{
+    const uint64_t n = s_n.taken;
+    if (unmade != NULL) {
+        *unmade = s_n.unmade;
+    }
+    s_n.taken = s_n.unmade = 0;
+    return n;
+}
+
+void rd__op_native_verdict(bool pass, const char *why)
+{
+    s_n.arm = -1;
+    if (s_n.state != N_HELD) {
+        return; /* off with the run's one-pass blend, or forced on */
+    }
+    if (pass && s_o.state == O_ON) {
+        s_n.state = N_ON;
+        snprintf(s_n.why, sizeof(s_n.why), "%.300s", why != NULL ? why : "");
+        rd__log("one-pass blend: native draws: on (start-up check: %s)", s_n.why);
+    } else {
+        s_n.state = N_OFF;
+        snprintf(s_n.why, sizeof(s_n.why), "for the run (start-up check: %.260s)",
+                 why != NULL ? why : "");
+        rd__log("one-pass blend: native draws: off %s; the reference path's pairs as its check "
+                "decided",
+                s_n.why);
+    }
+}
+
+const char *rd__op_native_state_text(void)
+{
+    static char buf[352];
+    if (s_o.state == O_OFF || s_n.state == N_OFF) {
+        snprintf(buf, sizeof(buf), "off (%.300s)", s_o.state == O_OFF ? s_o.why : s_n.why);
+    } else if (s_n.state == N_ON) {
+        snprintf(buf, sizeof(buf), "on");
+    } else {
+        snprintf(buf, sizeof(buf), "held (%.300s)", s_n.why);
+    }
+    return buf;
+}
+
+void rd__op_bench_off(int off)
+{
+    s_o.benchOff = off > 0;
 }
 
 bool rd__op_unfuse(const RdDrawPass *cut, int nc, const RdDrawPass *kick, int nk, uint8_t hi)
@@ -409,7 +590,14 @@ void rd__op_bind(RhiCommandList cl, const RdPipeKeyInt *k)
     }
     /* the alpha factor's constant (RHI_BF_CONSTANT reads the constant's
        alpha for the alpha channel); the check's control one lower */
-    const float a = s_o.sabNow ? 127.0f / 255.0f : 128.0f / 255.0f;
+    /* the native draw's check's control one lower too; the tests'
+       =native sabotage far lower (64/255: every As from 2 up stored apart,
+       so a fixture's picture shows it) on every native draw's key */
+    const bool nat = rd__vs_is_native(k->vs);
+    const bool low = s_o.sabNow || (nat && s_n.arm == 1);
+    const float a = nat && s_o.sabotage == OS_NATIVE && s_o.arm < 0 ? 64.0f / 255.0f
+                    : low                                           ? 127.0f / 255.0f
+                                                                    : 128.0f / 255.0f;
     const float c[4] = {a, a, a, a};
     rhi_cmd_set_blend_constant(cl, c);
 }
@@ -549,6 +737,8 @@ size_t rd_op_text(char *out, size_t cap, unsigned n)
     c.oneCut = takeN(&s_block.oneCut);
     c.tris = takeN(&s_block.tris);
     c.unfused = takeN(&s_block.unfused);
+    c.oneNative = takeN(&s_block.oneNative);
+    c.trisNative = takeN(&s_block.trisNative);
     uint64_t refused = 0;
     for (int i = 0; i < RD_OP_REASONS; i++) {
         c.refused[i] = takeN(&s_block.refused[i]);
@@ -563,15 +753,16 @@ size_t rd_op_text(char *out, size_t cap, unsigned n)
         return k < 0 ? 0u : ((size_t)k < cap ? (size_t)k : cap - 1u);
     }
     const double d = n ? (double)n : 1.0;
-    int at = snprintf(out, cap,
-                      "; one-pass blend (%s): %.0f pairs a picture in one pass (%.0f of code 36), "
-                      "%.0f triangles, %.0f code 36 commands unfused (%.0f pairs kept two-pass a "
-                      "picture:",
-                      s_o.classes == (RD_OP_PLAIN | RD_OP_CUT) ? "both classes"
-                      : s_o.classes == RD_OP_PLAIN             ? "outside code 36"
-                                                               : "code 36",
-                      (double)c.one / d, (double)c.oneCut / d, (double)c.tris / d,
-                      (double)c.unfused / d, (double)refused / d);
+    int at =
+        snprintf(out, cap,
+                 "; one-pass blend (%s): %.0f pairs a picture in one pass (%.0f of code 36), "
+                 "%.0f triangles, %.0f code 36 commands unfused, %.0f of the pairs native "
+                 "draws' (%.0f triangles) (%.0f pairs kept two-pass a picture:",
+                 s_o.classes == (RD_OP_PLAIN | RD_OP_CUT) ? "both classes"
+                 : s_o.classes == RD_OP_PLAIN             ? "outside code 36"
+                                                          : "code 36",
+                 (double)c.one / d, (double)c.oneCut / d, (double)c.tris / d, (double)c.unfused / d,
+                 (double)c.oneNative / d, (double)c.trisNative / d, (double)refused / d);
     for (int i = 1; i < RD_OP_REASONS && at > 0 && (size_t)at < cap; i++) {
         at += snprintf(out + at, cap - (size_t)at, "%s %s %.0f", i > 1 ? "," : "",
                        rd_op_reason_name(i), (double)c.refused[i] / d);
@@ -596,10 +787,12 @@ int rd__op_stats_text(char *out, size_t cap)
     return snprintf(
         out, cap,
         "one-pass blend %s (%s): %llu pairs in one pass of %llu (%llu of code 36), "
-        "%llu triangles, %llu code 36 commands unfused; kept two-pass: %s; %u of its "
-        "pipelines alive%s%s%s",
+        "%llu triangles, %llu code 36 commands unfused, %llu of the pairs native draws' (%llu "
+        "triangles; native draws %s); kept two-pass: %s; %u of its pipelines alive%s%s%s",
         rd__op_state_text(), s_o.state == O_ON ? rd_op_classes_name(s_o.classes) : s_o.why,
         (unsigned long long)c->one, (unsigned long long)c->pairs, (unsigned long long)c->oneCut,
-        (unsigned long long)c->tris, (unsigned long long)c->unfused, refused,
-        (unsigned)rd__pipeline_count_onepass(), na ? " (" : "", na ? na : "", na ? ")" : "");
+        (unsigned long long)c->tris, (unsigned long long)c->unfused,
+        (unsigned long long)c->oneNative, (unsigned long long)c->trisNative,
+        rd__op_native_state_text(), refused, (unsigned)rd__pipeline_count_onepass(), na ? " (" : "",
+        na ? na : "", na ? ")" : "");
 }
