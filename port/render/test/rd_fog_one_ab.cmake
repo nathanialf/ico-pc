@@ -6,7 +6,9 @@
 # fakes without the local read: ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as
 # rd_mblur_spec_ab's p4xl) with ICO_RD_VU_PREPASS=0.
 # rd_fog_one_ab, three arms a fixture:
-#   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0: the tile-based order with the copy first (before)
+#   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0: the tile-based order with the copy first (before;
+#      the word gives that order on any device: lavapipe under these fakes has no tile row,
+#      RhiLimits.tiler false, and its own order is in place first)
 #   1  ICO_RD_FOG_FILL=0: the depth read in place first (the default)
 #   2  ICO_RD_FOG_FILL=1: and the crack fill in the fog's own pass
 # and asserts:
@@ -27,6 +29,8 @@
 #   2  ICO_RD_FOG_FILL=sabotage: fog_crack_ps's shift left out in its own self-test, which
 #      must refuse ("stats: fog fill off (self-test failed at texel", none drawn so) and the
 #      picture is arm 0's byte for byte (the in-place read, the fill in its own pass)
+# PRESENT is the tool's second replay in a fresh context, which runs --game-selftests again
+# (rd_replay_tool.c), so its fog takes the path and the fill the first context's self-tests took.
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>

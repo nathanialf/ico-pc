@@ -227,12 +227,19 @@ static const uint8_t *platformOrder(void)
     if ((localOff || tiler) && rd__fog_tiler_inplace()) {
         return kOrderTilerInplace;
     }
-    return localOff || tiler || depthIs24() ? kOrderTiler : kOrderDesktop;
+    /* ICO_RD_FOG_TILER=0 (the tests' A/B): the tile-based order with the
+     * copy first on any device, so a device the table gives no tile row
+     * (lavapipe under the phone fakes: RhiLimits.tiler is set only by the
+     * device table's rows, and no fake sets it) can run the order the
+     * phone ran before */
+    const bool copyFirst = rd__fog_tiler_env(NULL) == 0;
+    return localOff || tiler || copyFirst || depthIs24() ? kOrderTiler : kOrderDesktop;
 }
 
 /* ICO_RD_FOG_TILER (the tests' A/B only, docs/port/TESTING.md; no config
- * key): 0 the tile-based order with the copy first, as before; unset or 1
- * the depth read in place first.  A start after a lost one (the loss
+ * key): 0 the tile-based order with the copy first, as before, on any
+ * device without the local read (platformOrder); unset or 1 the depth read
+ * in place first.  A start after a lost one (the loss
  * ladder, ICO_LOSS_ROW) keeps the copy first.  Read once a run. */
 static int s_tilerInplace = -1;
 static long s_tilerLost;
@@ -323,6 +330,7 @@ void rd__fog_path_init(void)
     const char *why = s_override >= 0                         ? s_overrideWhy
                       : rd__fog_local_offered()               ? "the profile's local read"
                       : g_rd.hasDevice && rhi_limits()->tiler ? "tile-based GPU"
+                      : rd__fog_tiler_env(NULL) == 0          ? "ICO_RD_FOG_TILER=0"
                       : depthIs24()                           ? "D24S8"
                                                               : "desktop GPU";
     if (!rd__fog_path_supported(path)) {
@@ -338,7 +346,8 @@ void rd__fog_path_init(void)
     }
     rd__set_fog_path(path);
     rd__log("fog: depth path %s at start (%s)", rd__fog_path_name(path), why);
-    if (g_rd.hasDevice && rhi_limits()->tiler && !rd__fog_local_offered()) {
+    if (g_rd.hasDevice && (rhi_limits()->tiler || rd__fog_tiler_env(NULL) == 0) &&
+        !rd__fog_local_offered()) {
         /* the tile-based order without the local read (platformOrder) */
         rd__log("fog: the tile-based order without the local read: %s", rd__fog_tiler_words());
     }

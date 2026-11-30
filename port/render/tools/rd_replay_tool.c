@@ -19,7 +19,8 @@
  * --pass-dump DIR renders the frame once and writes every one of those
  * targets to DIR/<NAME>.png (DIR must exist; <out.png> is unused, give -),
  * and with --present WxH the presented picture to DIR/PRESENT.png (a second
- * replay in a fresh context, so it equals a run of its own); a target that
+ * replay in a fresh context, so it equals a run of its own; with
+ * --game-selftests the context runs them again first); a target that
  * cannot be read back is named on stderr and the exit is 1, the others are
  * still written.  --present renders the Original presenter into a W x H
  * output and writes that instead.  Commands the replayer does not model are
@@ -4190,13 +4191,26 @@ int main(int argc, char **argv)
                 return 1;
             }
             rd__set_not_implemented_fatal(false);
-            (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
-            (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
-            if (getenv("ICO_RD_VOLUME_FS") != NULL) {
-                (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
-            }
-            if (getenv("ICO_RD_COMP_SPEC") != NULL) {
-                (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
+            if (gameSelftests) {
+                /* the game window's start-up self-tests again, as the first
+                 * context ran them: without them the present's replay drew
+                 * with the paths no self-test had checked (the fog's first
+                 * path read in place even where ICO_RD_FOG_SABOTAGE=inplace
+                 * made the first context's self-test refuse it, and no
+                 * crack fill in the fog's pass), so PRESENT was not the
+                 * picture of the targets beside it */
+                (void)rd_blend_selftest();
+                (void)rd_vuprepass_selftest();
+                (void)rd_fog_selftest();
+            } else {
+                (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
+                (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
+                if (getenv("ICO_RD_VOLUME_FS") != NULL) {
+                    (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
+                }
+                if (getenv("ICO_RD_COMP_SPEC") != NULL) {
+                    (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
+                }
             }
             if (overlay) {
                 rd_set_present_overlay(overlayTest, NULL);
