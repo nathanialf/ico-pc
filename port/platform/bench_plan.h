@@ -100,7 +100,8 @@ enum {
 };
 
 /* the effects a play picture holds (ico_bench_pick_effects: the window
-   reads them from the record's passes begun under each effect) */
+   reads them from the record's passes begun under each effect, and checks
+   the frame it keeps by the bench's own classes of its commands) */
 #define ICO_BENCH_FX_MBLUR 1u
 #define ICO_BENCH_FX_SOFTEN 2u
 #define ICO_BENCH_FX_AURA 4u
@@ -147,6 +148,13 @@ typedef struct IcoBenchPick {
        or kept one (ICO_BENCH_FX_*) */
     uint32_t playPics;
     unsigned fxKept;
+    /* the effects the play picture must hold (ICO_BENCH_FX_*: the window
+       sets it from the effect switches, ico_bench_fx_need; ALL at the
+       init) */
+    unsigned fxNeed;
+    /* arms moved to the newest frame the renderer holds because the armed
+       one had left its ring first (ico_bench_pick_follow) */
+    uint32_t followed;
 } IcoBenchPick;
 
 void ico_bench_pick_init(IcoBenchPick *p);
@@ -179,12 +187,29 @@ int ico_bench_kind_is_scene(int kind);
 /* One replay's record: in the opening or not, the effects it holds
    (ICO_BENCH_FX_*), its frame.  Outside the opening counts the pictures of
    play; after ICO_BENCH_EFFECTS_SETTLE of them, the first picture holding
-   all three effects arms ICO_BENCH_EFFECTS while it is unused and no other
-   kind is armed, and while armed a later such picture moves the arm to its
-   frame (the pump keeps the frame only while the renderer still holds it).
-   A picture without all three leaves an arm where it is.  Returns the kind
-   armed or moved now, -1 none */
+   every effect of p->fxNeed arms ICO_BENCH_EFFECTS while it is unused and
+   no other kind is armed, and while armed a later such picture moves the
+   arm to its frame (the pump keeps the frame only while the renderer still
+   holds it).  A picture without them leaves an arm where it is.  Returns
+   the kind armed or moved now, -1 none */
 int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t frame);
+/* The effects a play picture can hold under the effect switches (1 on):
+   the aura always (no switch), the softening and the motion blur where
+   their switch is on (the game draws neither with it off) */
+unsigned ico_bench_fx_need(int motionBlurOn, int softeningOn);
+/* The armed frame had left the renderer's ring (it holds the last two
+   closed frames) before the pump looked: on a GPU-bound device a replay's
+   record reaches the window several frames after its frame was closed (the
+   Pixel 4 XL: no scene or opening frame kept in four release candidates).
+   The arm moves to newest, the newest frame the ring holds (newestHeld),
+   when it is later than the armed one; the paused picture's arm is the
+   pump's own and never moves.  1 when moved (p->followed counts them) */
+int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld);
+/* The order a run takes its held frames in (n kinds, order[] the indices):
+   the play picture with the effects first (its rows are the reason it is
+   kept, and a slow device's cap may end the run after one frame), then the
+   rest as kept */
+void ico_bench_run_order(const int *kinds, int n, int *order);
 /* "the motion blur, the softening, the aura" (the effects of fx present),
    "none" for none; buf of n bytes */
 const char *ico_bench_fx_words(unsigned fx, char *buf, size_t n);

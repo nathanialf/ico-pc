@@ -37,6 +37,9 @@
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
                                   ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)
+# rd_bench_fx.c: the classes of a frame the ring still holds (rd_bench_fx.h),
+# for the rc window's pick of a play picture with the effects
+target_sources(ico_render PRIVATE rd_bench_fx.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)

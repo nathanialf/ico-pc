@@ -24,9 +24,11 @@
 #include "host_config.h"
 #include "host_fs.h"
 #include "rd.h"
+#include "rd_bench_fx.h" /* the classes of the frame the effects' pick keeps */
 #include "rd_bench_run.h"
 #include "rhi.h"
-#include "window_live.h" /* the live picture check (run with the bench) */
+#include "video_options.h" /* the effect switches: what a play picture can hold */
+#include "window_live.h"   /* the live picture check (run with the bench) */
 #if ICO_DIAG179
 #include "diag179_plan.h"   /* ICO_D179_PIC_SAVES */
 #include "window_diag179.h" /* issue 179's test build, in place of the bench */
@@ -78,6 +80,42 @@ static int s_stage[4];
 static int s_saves;
 static unsigned long long s_savedKeys;
 static uint32_t s_hallChecked; /* the last held frame the hall's models were looked for in */
+static uint32_t s_fxChecked;   /* the last held frame the effects were looked for in */
+static unsigned s_followSaid;  /* bit per kind: its arm's follow said */
+static unsigned s_fxNeedSaid;  /* the need last said (0: not yet) */
+
+_Static_assert(RD_BENCH_FX_MBLUR == ICO_BENCH_FX_MBLUR &&
+                   RD_BENCH_FX_SOFTEN == ICO_BENCH_FX_SOFTEN &&
+                   RD_BENCH_FX_AURA == ICO_BENCH_FX_AURA,
+               "the effects' bits of rd_bench_fx.h and bench_plan.h");
+
+/* the effects the play picture must hold under the switches now, said at
+   the start and at each change: with the motion blur off the game draws
+   none, so its rows cannot run and the owner is told what to change */
+static void fx_need_update(void)
+{
+    const int mblur = ico_video_effect_motion_blur() != 0;
+    const int soften = ico_video_effect_softening() != 0;
+    const unsigned need = ico_bench_fx_need(mblur, soften);
+    char words[96];
+
+    s_pick.fxNeed = need;
+    if (need == s_fxNeedSaid) {
+        return;
+    }
+    s_fxNeedSaid = need;
+    fprintf(stderr,
+            "window: bench: the play picture with the effects: the first after %u of play "
+            "holding %s, kept and run first at the next pause%s%s\n",
+            ICO_BENCH_EFFECTS_SETTLE, ico_bench_fx_words(need, words, sizeof(words)),
+            mblur ? ""
+                  : "; the motion blur left out: Motion blur is Off in Options > Effects, so "
+                    "the game draws none and the bench's motion blur rows cannot run (set it "
+                    "to Original, play a moment and pause for them)",
+            soften ? ""
+                   : "; the softening left out: Screen softening is Off in Options > Effects "
+                     "(set it On for the softening's rows)");
+}
 
 static int in_opening(void)
 {
@@ -153,6 +191,7 @@ void window_bench_start(void)
             s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES,
             ICO_BENCH_HELD_BYTES >> 20, ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
             ICO_BENCH_TOTAL_CAP_MS / 1000.0);
+    fx_need_update();
     window_live_start();
 }
 
@@ -178,6 +217,7 @@ void window_bench_picture(const struct RdPerfRecord *r)
         const unsigned fx = (r->passEffects[RD_PERF_POST_MOTION_BLUR] ? ICO_BENCH_FX_MBLUR : 0u) |
                             (r->passEffects[RD_PERF_POST_SOFTEN] ? ICO_BENCH_FX_SOFTEN : 0u) |
                             (r->passEffects[RD_PERF_POST_AURA] ? ICO_BENCH_FX_AURA : 0u);
+        fx_need_update(); /* the switches as they are now */
         (void)ico_bench_pick_effects(&s_pick, opening, fx, r->frame);
     }
 }
@@ -515,6 +555,19 @@ static void run(const char *where)
         return;
     }
     window_live_cancel(); /* the bench's replays are not play's (rd_live_pic.h) */
+    if (count > 1) {
+        /* the effects' play picture first (bench_plan.h ico_bench_run_order) */
+        int kinds[ICO_BENCH_FRAMES], order[ICO_BENCH_FRAMES];
+        RdBenchKept was[ICO_BENCH_FRAMES];
+        for (int i = 0; i < count; i++) {
+            kinds[i] = s_kept[first + i].kind;
+            was[i] = s_kept[first + i];
+        }
+        ico_bench_run_order(kinds, count, order);
+        for (int i = 0; i < count; i++) {
+            s_kept[first + i] = was[order[i]];
+        }
+    }
     s_firstHeld = s_nKept;
     ico_host_pref_dir(pref, sizeof(pref));
     if (ico_path_join(tmp, sizeof(tmp), pref, "bench-frame.rddump") != 0) {
@@ -618,11 +671,24 @@ static void run(const char *where)
                     (double)ICO_BENCH_SKIP_GUARD_NS / 1e9);
         }
     }
-    for (int i = first; i < first + count; i++) {
+    /* the frames the cap left unbegun: held for the next pause (a slow
+       device times one frame in the cap: the Pixel 4 XL's 41 rows took
+       145 s); a skip, a loss or the app leaving lets them go */
+    const int begun = out.stopped == RD_BENCH_CAPPED && out.begun < count ? out.begun : count;
+    for (int i = first; i < first + begun; i++) {
         free((void *)s_kept[i].bytes);
         s_bytesHeld -= s_kept[i].len;
         s_kept[i].bytes = NULL;
         s_kept[i].len = 0;
+    }
+    if (begun < count) {
+        s_firstHeld = first + begun;
+        fprintf(stderr,
+                "window: bench: %d frame%s not begun before the cap (the first: %s, frame %u): "
+                "held for the next pause; to time %s, resume, play a moment and pause again\n",
+                count - begun, count - begun == 1 ? "" : "s",
+                ico_bench_kind_name(s_kept[s_firstHeld].kind), s_kept[s_firstHeld].number,
+                count - begun == 1 ? "it" : "them");
     }
     ico_host_log_flush();
 }
@@ -736,6 +802,24 @@ void window_bench_pump(void)
     /* the live picture check: a picture of play armed and kept (window_live.h) */
     window_live_pump(stage_no, in_title() || in_pause(),
                      current_layout_id == ico_region_cur()->layout_scene);
+    /* an armed frame the ring let go before its record came (a GPU-bound
+       device: the record arrives several frames after its frame closed):
+       the newest frame the ring holds in its place, said once a kind */
+    if (s_pick.armed >= 0 && s_pick.armed != ICO_BENCH_PAUSE &&
+        !rd_frame_retained(s_pick.armedFrame)) {
+        const uint32_t was = s_pick.armedFrame, newest = rd_frame_number();
+        const int kind = s_pick.armed;
+        if (ico_bench_pick_follow(&s_pick, newest, rd_frame_retained(newest)) &&
+            (s_followSaid & (1u << kind)) == 0) {
+            s_followSaid |= 1u << kind;
+            fprintf(stderr,
+                    "window: bench: %s: frame %u had left the renderer's ring (the last two "
+                    "frames) before its record reached the bench (%u frames later): frame %u, "
+                    "the newest it holds, taken in its place (said once a kind; %u moved so "
+                    "far)\n",
+                    ico_bench_kind_name(kind), was, newest - was, newest, s_pick.followed);
+        }
+    }
     /* an armed moment of the opening: kept while the renderer holds it */
     if (s_pick.armed >= 0 && s_pick.armed < ICO_BENCH_PAUSE && in_opening() &&
         rd_frame_retained(s_pick.armedFrame)) {
@@ -762,14 +846,27 @@ void window_bench_pump(void)
             }
         }
     }
-    /* the armed play picture with the effects: kept while the renderer holds it */
+    /* the armed play picture with the effects: kept while the renderer
+       holds it and its own commands hold the effects needed (the frame may
+       be the newest in place of the record's: read from the frame) */
     if (s_pick.armed == ICO_BENCH_EFFECTS && rd_frame_retained(s_pick.armedFrame)) {
-        char fx[96];
-        fprintf(stderr,
-                "window: bench: frame %u of stage %d holds %s (passes begun under each): kept "
-                "for the bench's rows of those effects\n",
-                s_pick.armedFrame, stage_no, ico_bench_fx_words(s_pick.fxKept, fx, sizeof(fx)));
-        ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+        unsigned held = 0;
+        char fx[96], need[96];
+        if (s_pick.armedFrame != s_fxChecked) {
+            s_fxChecked = s_pick.armedFrame;
+            (void)rd_frame_retained_effects(s_pick.armedFrame, &held);
+            if ((held & s_pick.fxNeed) == s_pick.fxNeed) {
+                fprintf(stderr,
+                        "window: bench: frame %u of stage %d holds %s (its commands' classes; "
+                        "needed: %s): kept for the bench's rows of those effects\n",
+                        s_pick.armedFrame, stage_no, ico_bench_fx_words(held, fx, sizeof(fx)),
+                        ico_bench_fx_words(s_pick.fxNeed, need, sizeof(need)));
+                s_pick.fxKept = held;
+                ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+            } else {
+                s_pick.armed = -1; /* not this one: the next record arms it again */
+            }
+        }
     } else if (s_pick.armed == ICO_BENCH_EFFECTS) {
         s_pick.armed = -1; /* let go by the renderer: the next such picture arms it again */
     }

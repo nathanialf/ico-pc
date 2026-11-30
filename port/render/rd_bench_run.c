@@ -1174,7 +1174,12 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     if (!(c.startMs > 0.0)) {
         c.startMs = t0; /* the cap from here */
     }
-    for (int i = 0; i < n && stopped == RD_BENCH_DONE; i++) {
+    int i = 0;
+    for (; i < n && stopped == RD_BENCH_DONE; i++) {
+        if (i > 0 && c.capMs > 0.0 && rd__now_ms() - c.startMs > c.capMs) {
+            stopped = RD_BENCH_CAPPED; /* the cap before this frame: not begun (held on) */
+            break;
+        }
         if (!rd_bench_frame_load(&b, kept[i].bytes, kept[i].len, tmpPath)) {
             snprintf(text, sizeof(text),
                      "bench: frame %d of %d: %s (frame %u, %zu bytes) could not be loaded again "
@@ -1243,6 +1248,7 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     }
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;
+    out->begun = i; /* the loop's next index: every frame before it was begun */
     return stopped;
 }
 
