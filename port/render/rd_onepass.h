@@ -351,6 +351,17 @@ const char *rd__op_native_state_text(void);
 /* the rc-only bench's candidate (rd_bench.c RD_BENCH_S_ONEPASS): 1 every
    pair in two passes, 0 as the run decided */
 void rd__op_bench_off(int off);
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h) on a
+   device that has the feature: whether this run may take them (not off for
+   the run, not ICO_RD_ONEPASS=0, not the loss ladder's start, Vulkan); 1
+   the plain class on without the check (as ICO_RD_ONEPASS=plain: the
+   native draws' pairs with it, its pipelines and the one-pass composites'
+   made in the draw, outside the in-play judge, no mark), 0 the state the
+   rows found (off for the run
+   instead where a fault came in between); forced: 1 in force */
+bool rd__op_bench_can(void);
+void rd__op_bench_nodual(int on);
+bool rd__op_bench_forced(void);
 
 /* rd_pipeline.c: the made pipelines of one-pass keys (none under the
    device's dynamic blend state: folded into the colour pass's own) */

@@ -390,6 +390,10 @@ void rd__nd_take_entries(uint64_t out[2]);
    else the "not applicable here: ..." words (NULL where they apply, or
    without a device) */
 bool rd__nd_applicable(void);
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h) in
+   force: rd__nd_applicable holds on a device that has the feature too (the
+   twins' own state is left as it is: held or off there, so none draws) */
+void rd__nd_bench_nodual(bool on);
 /* the clipper check's consequence as play's rd__nd_pass would judge it: a
    prelit code 32 camera rule pass (the checked form, every other reason
    clear) takes its twin under the run's verdict (the tests print it) */

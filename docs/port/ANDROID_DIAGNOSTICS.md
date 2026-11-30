@@ -1389,7 +1389,9 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   `rd__crack_bench_early_off`, on a frame with the fog); the crack fill's early test by two gathers
   the other way (where the fill shader's own self-test passed: `rd__crack_bench_gather`); the
   reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
-  `rd__reduce_hw_force`). **Priced** (they change the picture
+  `rd__reduce_hw_force`); the scene without dual-source blending, alone and with each of its three
+  ways (a Vulkan device that has the feature:
+  [RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
   (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the shadow levels at the
   scene's scale above the cap of 3 (where the frame's count is above it, as on the Pixel 4 XL's

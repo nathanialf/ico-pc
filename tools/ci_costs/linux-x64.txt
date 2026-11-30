@@ -338,6 +338,8 @@ rd_bench 0.00
 rd_bench_ab 144.17
 rd_bench_lamp_undo_ab 55.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 0.46
 rd_bench_pic_ab 69.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.46
+rd_nodual_bench_ab_local 690.00  # estimate: 1500 s local (NODUAL, never run: eight fixtures, each a --bench 1 --bench-candidates run of the baseline and five rows with the picture check and three --stats --repeat 2 runs, at 2364x1080 under the validation layers) x 0.46
+rd_nodual_bench_ab_plain 414.00  # estimate: 900 s local (NODUAL, never run: eight fixtures, each a --bench 1 --bench-candidates run of the baseline and five rows with the picture check and three --stats --repeat 2 runs, at 1612x720 under the validation layers) x 0.46
 rd_post_cost_ab 92.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 0.46
 rd_bisect_plan 0.00
 rd_blend_selftest 0.51

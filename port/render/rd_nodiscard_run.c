@@ -364,12 +364,22 @@ bool rd__nd_class_on(void)
     return rd_nd_eligible(&p) == RD_ND_TWIN;
 }
 
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h): the
+   two-pass blend drawn on a device that has the feature, its builds with it */
+static bool s_ndBench;
+
+void rd__nd_bench_nodual(bool on)
+{
+    s_ndBench = on;
+}
+
 bool rd__nd_applicable(void)
 {
     /* the device has no dual-source blending by its own features: one that
        has it and fell back to the two-pass blend after the blend's
-       self-test (rd_blend_selftest.c, rd_set_no_dual) stays untouched */
-    return g_rd.noDual && (!g_rd.hasDevice || !rhi_limits()->dualSourceBlend);
+       self-test (rd_blend_selftest.c, rd_set_no_dual) stays untouched; the
+       rc bench's rows draw as such a device (rd_nodual_bench.h) */
+    return g_rd.noDual && (!g_rd.hasDevice || !rhi_limits()->dualSourceBlend || s_ndBench);
 }
 
 const char *rd__nd_not_applicable_text(void)

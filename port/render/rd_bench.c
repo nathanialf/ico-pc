@@ -23,6 +23,7 @@
 #include "rd_native_share.h" /* its skinned and later-marked shared vertices */
 #include "rd_vtx_pos.h"      /* its position-only stream, the grids' shared vertices */
 #include "rd_onepass.h"      /* the one-pass blend's candidate */
+#include "rd_nodual_bench.h" /* the scene without dual-source blending */
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
@@ -451,6 +452,11 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
     }
+    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_ALL; sw++) {
+        if (s_sw.set[sw]) {
+            rd__ndb_force(RD_NDB_NONE); /* the rows without dual-source blending */
+        }
+    }
     for (int sw = RD_BENCH_S_PIPES_FRESH; sw <= RD_BENCH_S_HELD_TWICE; sw++) {
         if (s_sw.set[sw]) {
             rd__bench_undo_unset(sw); /* the lamp frames' undoings (rd_bench_undo.c) */
@@ -648,6 +654,13 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_ONEPASS:
         rd__op_bench_off(1); /* every pair in two passes */
+        break;
+    case RD_BENCH_S_NO_DUAL:
+    case RD_BENCH_S_NO_DUAL_ONEPASS:
+    case RD_BENCH_S_NO_DUAL_ADROP:
+    case RD_BENCH_S_NO_DUAL_FASTPS:
+    case RD_BENCH_S_NO_DUAL_ALL:
+        rd__ndb_force(rd__ndb_form_of(sw)); /* rd_nodual_bench.h */
         break;
     case RD_BENCH_S_PIPES_FRESH:
     case RD_BENCH_S_PIPES_CACHED:
@@ -1237,6 +1250,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the one-pass blend off (every pair in two passes)", RD_BENCH_S_ONEPASS,
              1);
     }
+    /* the scene without dual-source blending, on a device that has it, alone
+       and with each of the two-pass blend's own ways (rd_nodual_bench.h;
+       exact, each) */
+    n = rd__ndb_candidates(out, max, n);
     /* the lamp scene's rise between two release candidates (rc21 to rc22 on
        the PowerVR phone), each suspect undone on a lamps frame, exact
        (rd_bench_pipes.h, rd_bench_undo.c): the pipelines the frame binds
@@ -1492,7 +1509,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (rd__why_fake_mode() != RD_WHY_FAKE_NONE) {
         cand(out, max, &n, "a planted fault (the tests' ICO_RD_WHY_FAKE)", RD_BENCH_S_WHY_FAKE, 1);
     }
-    return n;
+    return rd__ndb_only(out, n); /* the tests' ICO_RD_BENCH_NODUAL_ONLY=1 */
 }
 
 #if ICO_DIAG179

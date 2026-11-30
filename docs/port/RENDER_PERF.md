@@ -2431,3 +2431,79 @@ draws or the pass around them cost it.
 
 Every row but the copy and the loaded pass changes the picture: priced, timed only. Test:
 `rd_post_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The scene without dual-source blending on the bench
+
+`port/render/rd_nodual_bench.c` (`rd_nodual_bench.h`). Every device should draw the same lean
+form, and that form must not depend on dual-source blending. A device with the feature (the
+Pixel 4 XL's Adreno 640, the Pixel 10 Pro Fold's PowerVR) draws the scene's blended draws and the
+shadow composites in one pass through it; a device without it (the Mali-G52) draws each LERP and
+Cd*FIX + Cs in two passes (`rd_pipeline.c` `rd__expand_no_dual`: a colour pass, then an alpha pass)
+and has three ways of its own to draw fewer of them: the one-pass blend
+([PIPELINES.md](PIPELINES.md#the-one-pass-blend)), the composites' alpha passes not drawn
+([above](#the-composites-alpha-passes-not-drawn)) and the fast pixel build
+([PIPELINES.md](PIPELINES.md#the-fast-pixel-build)). None of these was ever timed on a GPU other
+than the reporter's. The rc bench's candidates (`rd_bench.c` `rd_bench_candidates`; every rc
+build runs the bench with nothing to set) hold five rows that draw the kept frame in the two-pass
+form on a device that has the feature, each timed on the same frame against the dual-source
+baseline:
+- "the scene without dual-source blending: two passes, every alpha pass drawn": the two-pass
+  blend alone (every pair in two passes, every composite's alpha pass drawn, every VU pass through
+  `vu_ps_nodual`);
+- "... the one-pass blend on": with the one-pass blend's plain class and the shadow composites in
+  one pass (`rd_onepass_comp.h`);
+- "... the alpha passes not drawn where proven": with the alpha drop;
+- "... the fast pixel build on": with the fast pixel build;
+- "... the one-pass blend, alpha drop and fast build on": the three together, the form the Mali
+  draws where its checks pass.
+Each way is priced on and off under the two-pass blend (its row against the first), and the whole
+form against the baseline. Every row is exact: the two forms are made to give the same bytes, so
+the picture check holds each row to the baseline's picture, and a row that differs on a real GPU
+is a finding (its count, box and both pictures in the bench's folder).
+
+**What a row sets**, between replays with the render and submit threads idle as every bench
+switch: `g_rd.noDual` (the planner splits the pairs, the command memo keys on it, every key turns
+to its `*_nodual` entry), the twins' applicability (`rd__nd_bench_nodual`, so the fast build's
+pass rule runs on a device with the feature), each way on or off, and once a run the one module a
+start leaves out on such a device, `sprite_reduce_ps_nodual` (the reduction's and the softening's
+own entry), where the dual-source build was made. Every other `*_nodual` module is made at every
+start; the composites' own entry keeps `sprite_ps_nodual` on every class but the Mali's, as a
+device of that class without the feature would. The pipelines are made by the bench's untimed
+replay of each variant and its warm-ups (the one-pass blend's in the draw, the fast build's at the
+next replay's start, waited for), never in a timed replay. After the row every state is the one it
+found (a background fault in between leaves that way off for the run, as play's).
+
+**What is not as on a device without the feature.** The three ways run without their start-up
+checks (as the tests' `ICO_RD_ONEPASS=plain` and `ICO_RD_VU_FASTPS=1`): the picture check on the
+frame is their check. No mark is written, no probation counted, and the in-play judge and its
+ledger rows never see the rows. The reduction's two-pass build draws under the self-test its
+dual-source build passed. The discard-free twins stay as the run has them (off on such a device:
+their clipper check measures the device's clipper at the start, which no bench row repeats), and
+the native draw's pairs go to one pass under the one-pass rows without the native draw's own
+check's one-pass arm (as under `ICO_RD_ONEPASS=plain`).
+
+**Never drawn on hardware before the rows** (each is first drawn by the rows on the owner's
+phones): the two-pass blend on an Adreno or a PowerVR GPU; the two-pass blend with the local read
+(the PowerVR phone, "fx local read on": the fog, the motion blur and the aura read SCENE in its open
+pass while the pairs before them draw in two passes); the one-pass blend, the one-pass composites,
+the alpha drop and the fast pixel build on either; `sprite_reduce_ps_nodual` on either. The host
+test draws each of them on lavapipe.
+
+**Offered** on a Vulkan device whose features have dual-source blending, with the fixed-function
+blend and the two-pass blend not already in force (a device that fell back to it after the blend's
+self-test has nothing to compare); never on a start after a lost one (the loss ladder,
+`ICO_LOSS_ROW`, logged once: `rd: bench rows without dual-source blending: not offered for this
+start (the loss ladder: ...)`); each way's row only where that way may run in this start (not off
+for the run, not switched off by its test switch). The first row applied logs `rd: bench rows
+without dual-source blending: the two-pass blend of a device without the feature drawn on this
+one, which has it (...)`; the fast build's modules `rd: fast pixel build: trying it: ... for the rc
+bench's rows without dual-source blending (no mark)`.
+
+**Reading it.** Each row's timed line is `bench: frame F | <row> | P passes, D draws, T triangles
+| picture ... ms | GPU ... ms | ... | +X ms against the baselines (...)`, and after the picture
+check `bench: frame F | <row> | candidate: picture ... against the baseline's ... | pictures
+compared N, differing M`. The draws column says how many draws the two-pass blend added and each
+way took back; the picture and GPU columns are what the device measured. What the rows cannot say:
+the Mali's own cost (another GPU) and the twins' share. Test:
+`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
