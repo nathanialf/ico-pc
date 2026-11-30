@@ -3,10 +3,15 @@
  * CPU only):
  *   - the state's reasons (LERP FIX, FIX 1..64, no PABE, DATE or alpha test,
  *     textured);
- *   - the GS's floor against the blender's rounding under each model of the
- *     table (the constant exact, as 8-, 10- and 12-bit fixed point; the
- *     arithmetic exact, in half and in single floats): every Cs, Cd and FIX
- *     1..64 within RD_MP_GATE_LEVELS, and FIX 0 and 128 exact;
+ *   - the form (the source term (Cs FIX) >> 7 from the shader, Cd's term
+ *     from the blender) against the GS's floor under each model of the
+ *     table (the constant exact or at 10, 12, 16 bits with the arithmetic
+ *     exact, in half or in single floats; an 8-bit constant with single
+ *     floats; lavapipe's 8-bit fixed point, each product rounded, with the
+ *     constant at 8 bits and exact): every Cs, Cd and FIX 1..64 within
+ *     RD_MP_GATE_LEVELS, and FIX 0 and 128 exact;
+ *   - lavapipe's measured texel (the first form's 2 levels): Cs 250, Cd 5,
+ *     FIX 36 the GS's 73, the form's 73 or 74;
  *   - the drift bound's values and the feedback loop run 300 pictures on the
  *     CPU (a moving pattern with still stretches; DISPLAY the rounded average
  *     of two SCENE pixels, as the reduction averages): SCENE within
@@ -29,8 +34,11 @@ static int failures;
     } while (0)
 
 /* the blender models: the constant's bits (0 exact), the arithmetic's
-   significant bits (0 exact, 11 half, 24 single) */
-static const int kModels[][2] = {{0, 0}, {8, 11}, {8, 24}, {10, 11}, {16, 24}, {0, 11}, {12, 11}};
+   significant bits (0 exact, 11 half, 24 single), 8-bit fixed point with
+   each product rounded (lavapipe).  An 8-bit constant with half floats is
+   left out (2 levels at FIX 60: rd_mblur_pass.h) */
+static const int kModels[][3] = {{0, 0, 0},  {8, 24, 0},  {10, 11, 0}, {16, 24, 0},
+                                 {0, 11, 0}, {12, 11, 0}, {8, 0, 1},   {0, 0, 1}};
 #define NMODELS ((int)(sizeof(kModels) / sizeof(kModels[0])))
 
 #define NPX 64
@@ -80,7 +88,8 @@ int main(void)
             }
             for (int cs = 0; cs < 256; cs++) {
                 for (int cd = 0; cd < 256; cd++) {
-                    const int e = rd__mblur_pass_hw(cs, cd, fix, kModels[m][0], kModels[m][1]) -
+                    const int e = rd__mblur_pass_hw(cs, cd, fix, kModels[m][0], kModels[m][1],
+                                                    kModels[m][2]) -
                                   rd__mblur_pass_gs(cs, cd, fix);
                     if (fix == 0 || fix == 128) {
                         exactBad += e != 0;
@@ -92,15 +101,16 @@ int main(void)
             }
         }
         if (lo < -(int)RD_MP_GATE_LEVELS || hi > (int)RD_MP_GATE_LEVELS || exactBad) {
-            printf("model k%d m%d: hw - gs in [%d, %d], %d at FIX 0 or 128 not exact\n",
-                   kModels[m][0], kModels[m][1], lo, hi, exactBad);
+            printf("model k%d m%d p%d: hw - gs in [%d, %d], %d at FIX 0 or 128 not exact\n",
+                   kModels[m][0], kModels[m][1], kModels[m][2], lo, hi, exactBad);
         }
         CHECK(lo >= -(int)RD_MP_GATE_LEVELS && hi <= (int)RD_MP_GATE_LEVELS);
         CHECK(exactBad == 0);
-        if (m == 0) {
-            CHECK(lo == 0 && hi == 1); /* the exact blender rounds where the GS floors */
-        }
     }
+    /* lavapipe's texel (the first form gave 75): the GS's 73 */
+    CHECK(rd__mblur_pass_gs(250, 5, 36) == 73);
+    CHECK(rd__mblur_pass_hw(250, 5, 36, 8, 0, 1) == 73);
+    CHECK(rd__mblur_pass_hw(213, 11, 36, 8, 0, 1) - rd__mblur_pass_gs(213, 11, 36) <= 1);
 
     /* the drift bound */
     CHECK(rd__mblur_pass_drift_bound(0) == 0);
@@ -131,7 +141,8 @@ int main(void)
                 for (int i = 0; i < NPX; i++) {
                     const int sc = t % 50 < 25 ? base[i] : base[(i + t / 7) % (NPX + 8)];
                     g[i] = rd__mblur_pass_gs(dg[i], sc, fix);
-                    h[i] = rd__mblur_pass_hw(dh[i], sc, fix, kModels[m][0], kModels[m][1]);
+                    h[i] = rd__mblur_pass_hw(dh[i], sc, fix, kModels[m][0], kModels[m][1],
+                                             kModels[m][2]);
                     const int e = abs(g[i] - h[i]);
                     worst = e > worst ? e : worst;
                 }
@@ -142,8 +153,8 @@ int main(void)
             }
         }
         if (worst > (int)RD_MP_DRIFT_LEVELS) {
-            printf("model k%d m%d: the loop drifted %d levels\n", kModels[m][0], kModels[m][1],
-                   worst);
+            printf("model k%d m%d p%d: the loop drifted %d levels\n", kModels[m][0], kModels[m][1],
+                   kModels[m][2], worst);
         }
         CHECK(worst <= (int)RD_MP_DRIFT_LEVELS);
     }

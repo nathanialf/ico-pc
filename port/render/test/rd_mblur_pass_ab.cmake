@@ -45,7 +45,9 @@ else()
   set(settings p4xl drift)
   set(armB ICO_RD_MBLUR_PASS=1)
 endif()
-set(statRe "stats: mblur pass (on|off) \\(self-test ([^)]*)\\): ([0-9]+) of ([0-9]+) motion blurs in SCENE's open pass")
+# the self-test's words taken greedily within the line: a failure's words hold brackets of
+# their own ("(12 beyond 1 level, ...)"), which [^)]* stopped at, so no line matched
+set(statRe "stats: mblur pass (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) of ([0-9]+) motion blurs in SCENE's open pass")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(failures 0)
 set(total 0)

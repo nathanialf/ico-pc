@@ -20,7 +20,7 @@ static const char *const kWhy[RD_AM_WHY_COUNT] = {
     [RD_AM_WHY_DEPTH] = "SCENE's depth written between",
     [RD_AM_WHY_TOUCH] = "an aura target used between",
     [RD_AM_WHY_RANGE] = "more than the aura's sprites before its paste",
-    [RD_AM_WHY_PASTE] = "the paste not LERP As (or PABE, FBA, DATE, an alpha test)",
+    [RD_AM_WHY_PASTE] = "the paste not LERP As (or PABE, FBA, DATE, an alpha test, RGBAQ above 64)",
     [RD_AM_WHY_PATH] = "the local read, the exact blend, GS state as data, MSAA or a window",
     [RD_AM_WHY_PIPE] = "the paste's pipeline not made",
 };
@@ -42,6 +42,24 @@ int rd__aura_move_paste_why(const RdDrawState *d, int textured)
     return RD_AM_WHY_MOVED;
 }
 
+bool rd__aura_move_gain_ok(const uint8_t rgba[4])
+{
+    return rgba[0] <= RD_AM_RGBAQ_MAX && rgba[1] <= RD_AM_RGBAQ_MAX && rgba[2] <= RD_AM_RGBAQ_MAX;
+}
+
+/* the paste record's RGBAQ within the gain the drift bound holds for (a
+   command without its record: not the game's paste, refused) */
+static bool pasteGainOk(const RdFrame *f, const RdCmd *c)
+{
+    RdPostRec p;
+    if (f->payload == NULL || c->u[2] < (uint32_t)sizeof(p) ||
+        (uint64_t)c->u[1] + sizeof(p) > (uint64_t)f->payloadSize) {
+        return false;
+    }
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    return rd__aura_move_gain_ok(p.rgba);
+}
+
 int rd__aura_move_gs(int cs, int cd, int as)
 {
     const int p = (cs - cd) * as;
@@ -61,12 +79,24 @@ static double sig(double x, int m)
     return floor(x / u + 0.5) * u;
 }
 
-int rd__aura_move_hw(int cs, int cd, int as, int mbits)
+int rd__aura_move_hw(int cs, int cd, int as, int abits, int mbits, int perTerm)
 {
-    const double a = (double)(as < 0 ? 0 : (as > 128 ? 128 : as)) / 128.0; /* dyadic: exact */
-    const double s = sig(sig((double)cs / 255.0 * a, mbits) +
-                             sig((double)cd / 255.0 * sig(1.0 - a, mbits), mbits),
-                         mbits);
+    const int a128 = as < 0 ? 0 : (as > 128 ? 128 : as);
+    /* fx_frame_ps's premultiplied source term, the GS's floor: exact */
+    const int src = (cs * a128) >> 7;
+    double a = (double)a128 / 128.0; /* dyadic: exact */
+    if (abits > 0) {
+        const double m = (double)((1u << abits) - 1u);
+        a = floor(a * m + 0.5) / m; /* c0.a as the blender holds it */
+    }
+    if (perTerm) {
+        /* an 8-bit blender rounding each product (lavapipe) */
+        const int v = src + (int)floor((double)cd * (1.0 - a) + 0.5);
+        return v < 0 ? 0 : (v > 255 ? 255 : v);
+    }
+    const double s =
+        sig(sig((double)src / 255.0, mbits) + sig((double)cd / 255.0 * sig(1.0 - a, mbits), mbits),
+            mbits);
     const int v = (int)floor(s * 255.0 + 0.5);
     return v < 0 ? 0 : (v > 255 ? 255 : v);
 }
@@ -187,7 +217,8 @@ int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], R
             continue;
         }
         if (c->type != RDC_POST_STUB || c->b[0] != RD_POST_AURA || st.color != ids[0] ||
-            rd__aura_move_paste_why(&st.ds, st.ds.texEnabled) != RD_AM_WHY_MOVED) {
+            rd__aura_move_paste_why(&st.ds, st.ds.texEnabled) != RD_AM_WHY_MOVED ||
+            !pasteGainOk(f, c)) {
             return RD_AM_WHY_PASTE;
         }
         p.pasteIdx = i;
@@ -249,19 +280,20 @@ bool rd__aura_move_asked(void)
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
         s_am.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
-        rd__log("aura move: %s (%s): the aura's small passes drawn at the shadow break and its "
-                "paste inside SCENE's open pass by the blend Cs a + Cd (1 - a), a = As / 128, "
-                "where the pass cannot read its own colour, held to the gate (%u level a "
-                "picture, %u after 12)",
-                s_am.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0   ? "ICO_RD_AURA_MOVE=0"
-                : e == 1 ? "ICO_RD_AURA_MOVE=1"
-                : e == 2 ? "ICO_RD_AURA_MOVE=sabotage"
-                : lost   ? "the loss ladder: a start after a lost one"
-                : row    ? "the device table's AURA_MOVE"
-                : rc     ? "a release candidate's default"
-                         : "the build's default",
-                RD_AM_GATE_LEVELS, RD_AM_DRIFT_LEVELS);
+        rd__log(
+            "aura move: %s (%s): the aura's small passes drawn at the shadow break and its "
+            "paste inside SCENE's open pass by the blend (Cs As >> 7) + Cd (1 - a), a = As / 128, "
+            "where the pass cannot read its own colour, held to the gate (%u level a "
+            "picture, %u after 12)",
+            s_am.asked ? "asked, held until its start-up self-test passes" : "off",
+            e == 0   ? "ICO_RD_AURA_MOVE=0"
+            : e == 1 ? "ICO_RD_AURA_MOVE=1"
+            : e == 2 ? "ICO_RD_AURA_MOVE=sabotage"
+            : lost   ? "the loss ladder: a start after a lost one"
+            : row    ? "the device table's AURA_MOVE"
+            : rc     ? "a release candidate's default"
+                     : "the build's default",
+            RD_AM_GATE_LEVELS, RD_AM_DRIFT_LEVELS);
     }
     return s_am.asked != 0;
 }
@@ -409,10 +441,11 @@ bool rd__aura_move_paste_due(const RdFxDraw *x)
     }
     if (s_am.inSelftest) {
         return s_am.selfOn && rd__aura_move_paste_why(x->d, x->textured) == RD_AM_WHY_MOVED &&
-               x->tc->format == RHI_FMT_RGBA8_UNORM;
+               rd__aura_move_gain_ok(x->p->rgba) && x->tc->format == RHI_FMT_RGBA8_UNORM;
     }
     return s_am.pasteDue && x->c == s_am.paste && x->tc->format == RHI_FMT_RGBA8_UNORM &&
-           rd__aura_move_paste_why(x->d, x->textured) == RD_AM_WHY_MOVED;
+           rd__aura_move_paste_why(x->d, x->textured) == RD_AM_WHY_MOVED &&
+           rd__aura_move_gain_ok(x->p->rgba);
 }
 
 void rd__aura_move_key_of(RdPipeKeyInt *k)
@@ -425,7 +458,8 @@ void rd__aura_move_key_of(RdPipeKeyInt *k)
 
 uint32_t rd__aura_move_flags(void)
 {
-    /* the sabotage: no factor output, so c0.a is As / 255 (half the factor) */
+    /* the sabotage: no factor output, so Cs whole and c0.a As / 255: Cs
+       added unweighted over Cd (1 - As / 255) */
     return s_am.sabotageNow ? 0u : (uint32_t)RD_FXF_AS_FACTOR;
 }
 
@@ -512,7 +546,8 @@ void rd__aura_move_line(void)
  * A frame of its own: list 0 draws an 8 x 8 grid of bright cells into
  * DISPLAY, their alpha 0 to 128 (no depth), and an 8 x 8 grid of dark cells
  * into SCENE (cleared, its depth too); list 8 is an aura paste (LERP As,
- * RGBAQ 128, DISPLAY's RGBA view, bilinear) over SCENE.  Replayed with the
+ * RGBAQ (64, 64, 64, 128) as the game's, DISPLAY's RGBA view, bilinear)
+ * over SCENE.  Replayed with the
  * form off (the snapshot) and on, MSAA held off; SCENE read at a 16 x 16 grid
  * of texels.  It passes when the replay with the form on drew the paste by
  * it, the one with it off did not, and every channel (alpha too) is within
@@ -601,7 +636,7 @@ static bool amBuildFrame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t 
     }
     ok = ok && c && amFlat(f, 0) && amCells(f, w, h, 0);
     /* list 8: the paste's state and sprite (pasteFeedBackAreaToFB's, with
-       DISPLAY for FEED128 and RGBAQ 128) */
+       DISPLAY for FEED128) */
     const RdTex view = rd_target_texture((RdTarget){display}, RD_VIEW_RGBA);
     ok = ok && view.id && rd__st_target(f, RD_AURA_LIST, scene, w, h) && amFlat(f, RD_AURA_LIST) &&
          rd__st_push1(f, RD_AURA_LIST, RDC_PABE, 0);
@@ -629,7 +664,9 @@ static bool amBuildFrame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t 
     p.src = display;
     p.dst = scene;
     p.srcView = RD_VIEW_RGBA;
-    p.rgba[0] = p.rgba[1] = p.rgba[2] = p.rgba[3] = 0x80;
+    /* pasteFeedBackAreaToFB's RGBAQ (64, 64, 64, 128): Cs half the texel */
+    p.rgba[0] = p.rgba[1] = p.rgba[2] = (uint8_t)RD_AM_RGBAQ_MAX;
+    p.rgba[3] = 0x80;
     p.blend = RD_BLEND_LERP_AS_ALT;
     p.abe = 1;
     p.exactInt = 1;

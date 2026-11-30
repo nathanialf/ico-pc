@@ -2,14 +2,19 @@
  * (port/render/rd_aura_move.c, CPU only):
  *   - the paste's reasons (LERP As, no PABE, FBA, DATE or alpha test,
  *     textured);
- *   - the GS's floor against the blender's rounding with a = min(As, 128) /
- *     128 (the arithmetic exact, in half and in single floats): every Cs, Cd
- *     and As 0..128 within RD_AM_GATE_LEVELS, As 0 and 128 exact;
+ *   - the form (the source term (Cs a) >> 7 from the shader, Cd (1 - a) from
+ *     the blender, a = min(As, 128) / 128) against the GS's floor under each
+ *     model (a exact or at 10 or 16 bits, the arithmetic exact, in half or
+ *     single floats; lavapipe's 8-bit fixed point, a at 8 bits, each product
+ *     rounded): every Cs, Cd and As 0..128 within RD_AM_GATE_LEVELS, As 0
+ *     and 128 exact; lavapipe's measured texel (the first form's 2 levels);
+ *   - the paste's RGBAQ within RD_AM_RGBAQ_MAX (the game's 64);
  *   - the feedback loop on the CPU (SCENE pasted, FEED128 the rounded
  *     average of two pasted SCENE pixels, the next picture's paste reading
- *     it, a new scene under it each picture): after 12 pictures SCENE within
- *     RD_AM_DRIFT_LEVELS of the GS's loop for As up to 96 under every model,
- *     the same bytes at As 128; the largest for As 97..127 printed;
+ *     it through RGBAQ 64, a new scene under it each picture): after 12
+ *     pictures SCENE within RD_AM_DRIFT_LEVELS of the GS's loop for every
+ *     As 1..128 under every model (the same bytes at As 128 where the
+ *     arithmetic is exact); RGBAQ 128's largest printed (refused);
  *   - the plan's walk on hand-built frames: moved (the range and the paste
  *     found, the state at list 8 recorded); refused for a SCENE depth write
  *     between, an aura target drawn into between (the glow's WORK0), a mesh
@@ -30,7 +35,13 @@ static int failures;
         }                                                                                          \
     } while (0)
 
-static const int kModels[3] = {0, 11, 24}; /* exact, half, single */
+/* the factor's bits (0 exact), the arithmetic's significant bits (0 exact,
+   11 half, 24 single), 8-bit fixed point with each product rounded
+   (lavapipe).  An 8-bit factor with half floats is left out (2 levels at As
+   60 and 67: rd_aura_move.h) */
+static const int kModels[][3] = {{0, 0, 0},   {0, 11, 0}, {0, 24, 0}, {10, 11, 0},
+                                 {16, 24, 0}, {8, 24, 0}, {8, 0, 1},  {0, 0, 1}};
+#define NMODELS ((int)(sizeof(kModels) / sizeof(kModels[0])))
 
 /* the target ids the walk is given: SCENE, AURA_WORK, WORK0, FEED128, AURA_TAP */
 static const uint32_t kIds[5] = {1, 14, 6, 12, 15};
@@ -53,11 +64,26 @@ static void post(RdFrame *f, int l, uint8_t kind)
     }
 }
 
+/* the paste with its record: RGBAQ (rgb, rgb, rgb, 128) */
+static void paste(RdFrame *f, uint8_t rgb)
+{
+    RdPostRec p;
+    memset(&p, 0, sizeof(p));
+    p.rgba[0] = p.rgba[1] = p.rgba[2] = rgb;
+    p.rgba[3] = 128;
+    RdCmd *c = rd__st_push(f, 8, RDC_POST_STUB);
+    if (c) {
+        c->b[0] = RD_POST_AURA;
+        c->u[1] = rd__frame_payload(f, &p, (uint32_t)sizeof(p));
+        c->u[2] = (uint32_t)sizeof(p);
+    }
+}
+
 /* the committed frames' shape: list 0 a mesh on SCENE, list 3 the resolve
    and a composite, list 8 AURA_WORK (SCENE's depth), WORK0, FEED128, then
    SCENE and the paste.  what: 0 the shape, 1 a Z write between, 2 the
    glow's WORK0 drawn into in list 7, 3 a mesh in the range, 4 no resolve,
-   5 the paste with PABE, 6 no aura */
+   5 the paste with PABE, 6 no aura, 7 the paste's RGBAQ 128 */
 static void build(RdFrame *f, int what)
 {
     memset(f, 0, sizeof(*f));
@@ -102,7 +128,7 @@ static void build(RdFrame *f, int what)
         c->b[1] = RD_TCC_RGBA;
     }
     (void)rd__st_push1(f, 8, RDC_ABE, 1);
-    post(f, 8, RD_POST_AURA);
+    paste(f, what == 7 ? 128 : 64);
 }
 
 int main(void)
@@ -128,12 +154,13 @@ int main(void)
 
     /* the arithmetic: every Cs, Cd, As under every model */
     int worst = 0, worstLow = 0;
-    for (int m = 0; m < 3; m++) {
+    for (int m = 0; m < NMODELS; m++) {
         for (int as = 0; as <= 128; as++) {
             for (int cs = 0; cs < 256; cs++) {
                 for (int cd = 0; cd < 256; cd++) {
                     const int e =
-                        rd__aura_move_hw(cs, cd, as, kModels[m]) - rd__aura_move_gs(cs, cd, as);
+                        rd__aura_move_hw(cs, cd, as, kModels[m][0], kModels[m][1], kModels[m][2]) -
+                        rd__aura_move_gs(cs, cd, as);
                     const int a = e < 0 ? -e : e;
                     worst = a > worst ? a : worst;
                     worstLow = e < worstLow ? e : worstLow;
@@ -146,45 +173,58 @@ int main(void)
     }
     printf("blender models: the largest difference %d level, the lowest %d\n", worst, worstLow);
     CHECK(worst <= (int)RD_AM_GATE_LEVELS);
+    /* lavapipe's texel (Cs 250, Cd 5, As 37: the first form gave 77) */
+    CHECK(rd__aura_move_gs(250, 5, 37) == 75);
+    CHECK(rd__aura_move_hw(250, 5, 37, 8, 0, 1) == 76);
+
+    /* the paste's RGBAQ */
+    static const uint8_t kGame[4] = {64, 64, 64, 128}, kWhole[4] = {128, 128, 128, 128},
+                         kOne[4] = {64, 65, 64, 128};
+    CHECK(rd__aura_move_gain_ok(kGame));
+    CHECK(!rd__aura_move_gain_ok(kWhole));
+    CHECK(!rd__aura_move_gain_ok(kOne));
 
     /* the feedback loop, 12 pictures */
     enum { N = 64 };
 
-    int maxLow = 0, maxHigh = 0;
-    for (int m = 0; m < 3; m++) {
-        for (int as = 1; as <= 128; as++) {
-            int gsScene[N], hwScene[N], gsFeed[N / 2], hwFeed[N / 2];
-            for (int k = 0; k < N / 2; k++) {
-                gsFeed[k] = hwFeed[k] = (k * 37) % 256;
-            }
-            for (int pic = 0; pic < 12; pic++) {
-                for (int k = 0; k < N; k++) {
-                    const int scene = (k * 13 + pic * 29) % 256; /* the picture's own scene */
-                    gsScene[k] = rd__aura_move_gs(gsFeed[k / 2], scene, as);
-                    hwScene[k] = rd__aura_move_hw(hwFeed[k / 2], scene, as, kModels[m]);
-                }
+    int maxGame = 0, maxWhole = 0;
+    for (int r = 0; r < 2; r++) {
+        const int rgbaq = r ? 128 : (int)RD_AM_RGBAQ_MAX; /* the paste's MODULATE */
+        for (int m = 0; m < NMODELS; m++) {
+            for (int as = 1; as <= 128; as++) {
+                int gsScene[N], hwScene[N], gsFeed[N / 2], hwFeed[N / 2];
                 for (int k = 0; k < N / 2; k++) {
-                    gsFeed[k] = (gsScene[2 * k] + gsScene[2 * k + 1] + 1) / 2;
-                    hwFeed[k] = (hwScene[2 * k] + hwScene[2 * k + 1] + 1) / 2;
+                    gsFeed[k] = hwFeed[k] = (k * 37) % 256;
                 }
-            }
-            int e = 0;
-            for (int k = 0; k < N; k++) {
-                const int x = abs(hwScene[k] - gsScene[k]);
-                e = x > e ? x : e;
-            }
-            if (as <= 96) {
-                maxLow = e > maxLow ? e : maxLow;
-            } else if (as < 128) {
-                maxHigh = e > maxHigh ? e : maxHigh;
-            } else {
-                CHECK(e == 0);
+                for (int pic = 0; pic < 12; pic++) {
+                    for (int k = 0; k < N; k++) {
+                        const int scene = (k * 13 + pic * 29) % 256; /* the picture's own scene */
+                        gsScene[k] = rd__aura_move_gs((gsFeed[k / 2] * rgbaq) >> 7, scene, as);
+                        hwScene[k] = rd__aura_move_hw((hwFeed[k / 2] * rgbaq) >> 7, scene, as,
+                                                      kModels[m][0], kModels[m][1], kModels[m][2]);
+                    }
+                    for (int k = 0; k < N / 2; k++) {
+                        gsFeed[k] = (gsScene[2 * k] + gsScene[2 * k + 1] + 1) / 2;
+                        hwFeed[k] = (hwScene[2 * k] + hwScene[2 * k + 1] + 1) / 2;
+                    }
+                }
+                int e = 0;
+                for (int k = 0; k < N; k++) {
+                    const int x = abs(hwScene[k] - gsScene[k]);
+                    e = x > e ? x : e;
+                }
+                if (r) {
+                    maxWhole = e > maxWhole ? e : maxWhole;
+                } else {
+                    maxGame = e > maxGame ? e : maxGame;
+                }
             }
         }
     }
-    printf("feedback after 12 pictures: As 1-96 within %d, As 97-127 within %d, As 128 exact\n",
-           maxLow, maxHigh);
-    CHECK(maxLow <= (int)RD_AM_DRIFT_LEVELS);
+    printf("feedback after 12 pictures: RGBAQ %u within %d for every As 1-128; RGBAQ 128 (refused) "
+           "%d\n",
+           RD_AM_RGBAQ_MAX, maxGame, maxWhole);
+    CHECK(maxGame <= 2 && maxGame <= (int)RD_AM_DRIFT_LEVELS);
 
     /* the plan's walk */
     static RdFrame f;
@@ -202,12 +242,10 @@ int main(void)
     }
     CHECK(p.base == base);
     rd__frame_free(&f);
-    static const int kRefused[5][2] = {{1, RD_AM_WHY_DEPTH},
-                                       {2, RD_AM_WHY_TOUCH},
-                                       {3, RD_AM_WHY_RANGE},
-                                       {4, RD_AM_WHY_RESOLVE},
-                                       {5, RD_AM_WHY_PASTE}};
-    for (int k = 0; k < 5; k++) {
+    static const int kRefused[6][2] = {{1, RD_AM_WHY_DEPTH}, {2, RD_AM_WHY_TOUCH},
+                                       {3, RD_AM_WHY_RANGE}, {4, RD_AM_WHY_RESOLVE},
+                                       {5, RD_AM_WHY_PASTE}, {7, RD_AM_WHY_PASTE}};
+    for (int k = 0; k < 6; k++) {
         build(&f, kRefused[k][0]);
         const int why = rd__aura_move_scan(&f, 0, kIds, &p);
         if (why != kRefused[k][1]) {
