@@ -340,6 +340,24 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction
+  without a device: the lerp against the nearest level of the exact quotient and the GS's floor
+  for every Cs, Cd and FIX; the composite's map against `rd_post.c`'s corners worked by hand (at
+  2.5 with the snap and the sample shift, at 1 without), a sprite short of the target and a
+  degenerate one refused; the gate's levels and its mean; the plan on frames recorded through
+  `rd_post` (both composites with their FIX, ordinals, maps and the offset (1, 0); AA0 alone; no
+  softening; a menu sprite between; a clear of SCENE after the reduction; FIX above 0x80; scale 1;
+  a keep frame); `ICO_RD_SOFT_FOLD`'s words.
+- `rd_soft_fold_ab.cmake` (`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`;
+  `rd_soft_fold.cmake`): the fixtures of `test/fixtures/lists/soft_fold.txt`, `ICO_RD_SOFT_FOLD=0`
+  against `=1`, `--pass-dump --stats`: at the Pixel 4 XL's Enhanced window (the tile class's fakes
+  without the local read) and the same without dual-source blending, the softenings applied
+  (`soft_fold_seen`, `soft_fold_taken`), fewer passes and draws, every PNG and the presented
+  picture within 3 levels (2 on the softened texel, the fixtures' reduction tints up to 156 / 128);
+  at Original 1x and Enhanced 2x nothing folded, every PNG the same bytes;
+  `_sabotage`: the start-up check refuses (`failed in case`), arm 1 off with the same bytes;
+  `_drift`: the fixtures with a motion blur at the Pixel 4 XL's setting with `--repeat 12`, every
+  PNG within 6 levels.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

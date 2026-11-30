@@ -81,6 +81,9 @@ set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) moti
 # the softening's composite by the lean sprite entry
 set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
+# the softening applied in the reduction (rd_soft_fold.c)
+set(_rdfx_q_soft_fold_seen "softenings applied in the reduction of ([0-9]+)")
+set(_rdfx_q_soft_fold_taken "soft fold on \\(start-up check [^)]*\\): ([0-9]+) softenings applied")
 # the shadow composites' alpha passes not drawn (rd_alpha_drop.c)
 set(_rdfx_q_alpha_drop_dropped "alpha drop on: ([0-9]+) of [0-9]+ composites' alpha passes not drawn")
 set(_rdfx_q_alpha_drop_fog "drawn: [^)]*the fog first ([0-9]+)")

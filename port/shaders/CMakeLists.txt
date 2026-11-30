@@ -24,6 +24,9 @@ ico_add_shader(blit_depth_tone_ps blit.hlsl blit_depth_tone_ps fragment)
 # the present from SCENE: the box blit reading SCENE through the reduction's
 # steps, and DISPLAY drawn from SCENE on demand (port/render/rd_present_scene.c)
 ico_add_shader(blit_scene_ps blit.hlsl blit_scene_ps fragment)
+# the reduction with the screen softening's composite applied to each SCENE texel it reads, and a
+# SCENE owed its softening drawn again (port/render/rd_soft_fold.c, behind its start-up gate check)
+ico_add_shader(soft_fold_ps blit.hlsl soft_fold_ps fragment)
 # the shadow count box-reduced to the GS size (rd_replay.c doShadowResolve)
 ico_add_shader(box_reduce_ps blit.hlsl box_reduce_ps fragment)
 # supersampling: DISPLAY box-averaged to the present box (rd_present.c)

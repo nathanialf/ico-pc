@@ -210,6 +210,8 @@ enum {
                                 way, exact */
     RD_BENCH_S_SOFT_HW,      /* the softening's composite by the lean sprite entry
                                 (rd_soft_hw.c), the other way, exact */
+    RD_BENCH_S_SOFT_FOLD,    /* the softening applied in the reduction (rd_soft_fold.c), the
+                                other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_COUNT
 };
 

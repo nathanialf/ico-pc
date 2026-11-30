@@ -620,6 +620,7 @@
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
+#include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
@@ -3709,6 +3710,25 @@ int main(int argc, char **argv)
                    dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__soft_hw_why_text(qw) : "");
+        }
+        /* the softening applied in the reduction (rd_soft_fold.c): this
+         * replay's pictures with the softening folded of those with it; the
+         * run's, the last reason one kept its pass, SCENE's owed softenings
+         * drawn */
+        {
+            uint64_t ft = 0, fs = 0, fd = 0;
+            int fw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ftw = NULL;
+            rd__soft_fold_counts(&ft, &fs, &fw, &fd);
+            rd__soft_fold_replay(&rt, &rs);
+            (void)rd__soft_fold_test_state(&ftw);
+            printf("%s: stats: soft fold %s (start-up check %s): %u softenings applied in the "
+                   "reduction of %u; the run: %llu of %llu%s%s; %llu owed softenings of SCENE "
+                   "drawn\n",
+                   dump, rd__soft_fold_on() ? "on" : "off", ftw, rt, rs, (unsigned long long)ft,
+                   (unsigned long long)fs, ft < fs ? ", last drawn in its own pass: " : "",
+                   ft < fs ? rd__soft_fold_why_text(fw) : "", (unsigned long long)fd);
         }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those

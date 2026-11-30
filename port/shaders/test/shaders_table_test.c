@@ -108,6 +108,8 @@ static const char *const expectedTone[] = {"blit_tone_ps", "blit_depth_tone_ps"}
 
 /* the present from SCENE (blit.hlsl; port/render/rd_present_scene.c) */
 static const char *const expectedPresentScene[] = {"blit_scene_ps"};
+/* the softening in the reduction (blit.hlsl; port/render/rd_soft_fold.c) */
+static const char *const expectedSoftFold[] = {"soft_fold_ps"};
 /* the shadow tiles' mask and mark (blit.hlsl; port/render/rd_shadow_tile.c) */
 static const char *const expectedShadowTile[] = {"shadow_tile_mask_ps", "shadow_tile_mark_ps"};
 
@@ -630,6 +632,14 @@ int main(void)
             failures++;
         }
     }
+    const size_t nSoftFold = sizeof(expectedSoftFold) / sizeof(expectedSoftFold[0]);
+    for (size_t i = 0; i < nSoftFold; i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedSoftFold[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_FRAGMENT) {
+            printf("FAIL %s: not in the table as a fragment shader\n", expectedSoftFold[i]);
+            failures++;
+        }
+    }
     const size_t nShadowTile = sizeof(expectedShadowTile) / sizeof(expectedShadowTile[0]);
     for (size_t i = 0; i < nShadowTile; i++) {
         const IcoShaderBlob *b = ico_find_shader(expectedShadowTile[i]);
@@ -806,7 +816,7 @@ int main(void)
                         nFast + nVariants + nDst + nUint + nTiler + nDiet + nPlanes + nPlain +
                         nPrepass + nBatch + nMerge + nSmooth + nCrack + nShadowLoad + nAuraBox +
                         nBaked + nTone + nFsr1 + nVelocity + nPlainDraw + nStore + nCompute +
-                        nZero + nPresentScene + nShadowTile +
+                        nZero + nPresentScene + nSoftFold + nShadowTile +
                         sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]) +
                         sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]);
     if (g_icoShaderCount != nAll) {

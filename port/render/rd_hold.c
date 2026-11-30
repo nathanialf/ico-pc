@@ -492,6 +492,11 @@ void rd__hold_list(Replay *r, int l)
     }
 }
 
+bool rd__hold_active(void)
+{
+    return s_h.mode == MODE_TAKE || s_h.mode == MODE_HELD;
+}
+
 void rd__hold_collect(uint32_t slot)
 {
     Readback *rb = &s_h.rb[slot % RHI_FRAMES_IN_FLIGHT];

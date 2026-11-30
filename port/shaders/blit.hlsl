@@ -11,6 +11,9 @@
 //   blit_scene_ps the present's box blit reading SCENE where the reduction
 //                was not drawn, and DISPLAY drawn from SCENE on demand
 //                (port/render/rd_present_scene.c)
+//   soft_fold_ps the reduction's DISPLAY with the screen softening's
+//                composite applied to each SCENE texel it reads
+//                (port/render/rd_soft_fold.c)
 //   aa_reduce_ps the supersampled DISPLAY box-averaged to the present box
 //   flick_tiles_ps a release candidate's flicker watch: the presented
 //                picture (DISPLAY, or SCENE through the reduction's steps)
@@ -180,6 +183,89 @@ float4 blit_scene_ps(BlitVSOut i) : SV_Target0
         c.rgb = saturate(tone_adjust(c.rgb, g_param));
     }
     return c;
+}
+
+// soft_fold_ps (port/render/rd_soft_fold.c; docs/port/RENDER_PERF.md "The
+// softening in the reduction"): the reduction's texel of DISPLAY with the
+// screen softening's composite applied to the SCENE texel it reads, so the
+// composite's own pass on SCENE is not drawn.  t1 SCENE, read by Load: the
+// reduction's sample of DISPLAY texel x, y is the centre of SCENE texel
+// q = (x, y) + g_scale.xy (a whole offset), clamped to SCENE as the
+// reduction's CLAMP holds it.  t2 and t3 the composites' textures (AA1 and
+// AA0, the PS2's sizes), drawn first and second, sampled with s1 (the
+// composites' own sampler) where each composite's sprite puts SCENE texel
+// q: normalised (q.x A + B, q.y C + D), the first's map in g_param, the
+// second's in g_uvRect (A, B, C, D each).  g_blend.x: the first's FIX in
+// bits 0..7, the second's in 8..15, the blend's rounding in 16..23 (64: the
+// nearest level of the fixed-function blend; 0: the GS's floor), bits 24
+// and 25 which of the two are drawn.  Each composite's texel goes through
+// its texture function with its vertex colour (g_blend.y, g_blend.z: R | G
+// << 8 | B << 16 | A << 24) and flags (g_mode.z, g_mode.w: DF_DECAL,
+// DF_TCC_RGBA, DF_FBA), then its lerp onto the texel in the blender's
+// arithmetic, ((Cs - Cd) FIX + r) >> 7 + Cd (gs_fold_ch), the alpha the
+// source's (the GS does not blend it).  Then the reduction's g as
+// blit_scene_ps's: the fades fold's steps (DF_FOLD: g_aux0, g_aux1.x the
+// count, rounding and bar flags, .y their alphas, .z the bars' SCENE rows at
+// the texel's row q.y), the texture function with the tint (g_col,
+// g_mode.x).  The settle of a SCENE owed its softening draws this entry
+// into SCENE from a copy of it: offset 0, no step, the tint 0x80 under
+// MODULATE with TCC (the identity).  g_aux1.w stays 0 (blit_vs's turns).
+Texture2D<float4> g_softFirst : ICO_REG(t2, 2);
+Texture2D<float4> g_softSecond : ICO_REG(t3, 2);
+
+// a composite's texel after its texture function, FBA's MSB added
+uint4 soft_fold_texel(float4 tf, uint col, uint flags)
+{
+    const uint4 t = uint4(floor(tf * 255.0 + 0.5));
+    const uint4 c = uint4(col & 255u, (col >> 8) & 255u, (col >> 16) & 255u, col >> 24);
+    uint4 s = gs_texture_function(t, c, flags);
+    if ((flags & DF_FBA) != 0u) {
+        s.a |= 0x80u;
+    }
+    return s;
+}
+
+// the composite's lerp of source s onto the texel d at FIX k, rounding r
+uint4 soft_fold_lerp(uint4 d, uint4 s, uint k, int r)
+{
+    const uint w = s.r | (s.g << 8) | (s.b << 16) | (k << 24);
+    return uint4(gs_fold_ch(w, 0u, d.r, r), gs_fold_ch(w, 1u, d.g, r), gs_fold_ch(w, 2u, d.b, r),
+                 s.a);
+}
+
+float4 soft_fold_ps(BlitVSOut i) : SV_Target0
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    const int2 last = int2(int(max(w, 1u)), int(max(h, 1u))) - int2(1, 1);
+    const int2 q = clamp(int2(i.pos.xy) + int2(g_scale.xy), int2(0, 0), last);
+    uint4 t = uint4(floor(g_texture.Load(int3(q, 0)) * 255.0 + 0.5));
+    const float2 qf = float2(q);
+    const uint b = g_blend.x;
+    const int r = int((b >> 16) & 255u);
+    [branch] if ((b & 0x1000000u) != 0u) {
+        const float2 uv = float2(qf.x * g_param.x + g_param.y, qf.y * g_param.z + g_param.w);
+        const float4 tf = g_softFirst.SampleLevel(g_sampler, uv, 0.0);
+        t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.y, g_mode.z), b & 255u, r);
+    }
+    [branch] if ((b & 0x2000000u) != 0u) {
+        const float2 uv = float2(qf.x * g_uvRect.x + g_uvRect.y, qf.y * g_uvRect.z + g_uvRect.w);
+        const float4 tf = g_softSecond.SampleLevel(g_sampler, uv, 0.0);
+        t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.z, g_mode.w), (b >> 8) & 255u, r);
+    }
+    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+        const uint meta = g_aux1.x, alphas = g_aux1.y, bars = g_aux1.z;
+        const int fr = (meta & 8u) != 0u ? 64 : 0;
+        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
+            // step k without a dynamic index into the constant block (FXC)
+            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
+            if (gs_fold_applies(k, meta, bars, q.y)) {
+                t = uint4(gs_fold_ch(s, 0u, t.r, fr), gs_fold_ch(s, 1u, t.g, fr),
+                          gs_fold_ch(s, 2u, t.b, fr), (alphas >> (8u * k)) & 255u);
+            }
+        }
+    }
+    return float4(gs_texture_function(t, g_col, g_mode.x)) * (1.0 / 255.0);
 }
 
 // box_reduce_ps (rd_replay.c doShadowResolve): the exact box
