@@ -283,6 +283,30 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   texel, no paste by it, the same bytes, the declared `paste_spec_seen` shown. `_gl` (label gl): the
   phone's setting on OpenGL: off (the module is Vulkan's alone), the same bytes, the declared
   `paste_spec_seen` shown.
+- `rd_reduce_spec_test.c` (`rd_reduce_spec`; `rd_reduce_spec.cmake`, CPU): the reduction by its
+  own entry at scale 1 (`port/render/rd_reduce_spec.c`): the bits `fx_reduce_ps` holds and reads;
+  the gate on `fx-mali-frame`'s reduction DrawCB taken, with the fades fold's words, any TFX, FBA,
+  TEXA and AREF words without ATE and an unset source scale; each held flag, the black sprite (no
+  TEXTURED), TEXFMT not RGBA32, ATE, a scaled or cropped source refused with its reason; a key
+  with a depth, a colour mask, the UINT twin, another entry, format or sample count refused; the
+  general key the blur family's own (`rd__enumerate_reachable_blur`), its twin added by the
+  module's stand-in (one key more) and not by the bench's variant off; another post sprite neither
+  taken nor counted, the reduction counted and kept without the module; the loss ladder's rung
+  (`ICO_LOSS_ROW=1` at init: off, no key, the reduction counted as off; unset: asked again);
+  `ICO_RD_REDUCE_SPEC`'s words.
+- `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
+  `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
+  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a
+  shadow at 21:9, the main gate), `ICO_RD_REDUCE_SPEC=0` against `=1`, `--pass-dump --stats`, at
+  the Mali-G52's setting (TESTING.md's mali profile, Original 1x at half height, presented at
+  1612x720), Original 4:3 at 1x and at full height, each with `ICO_RD_UINT_VIEW=0` (lavapipe keeps
+  the desktop class, whose SCENE would draw the reduction by the UINT twin): every PNG the same
+  bytes, the same draws and passes and reductions seen, arm 0 off, arm 1 on with its self-test
+  passed and every reduction by `fx_reduce_ps`, at least one at each setting. The path ran: at the
+  Mali's setting arm 1 shows each fixture's declared `reduce_spec_seen` and `reduce_spec_taken`; a
+  fixture no setting ran fails. `_sabotage` (the mutation): the Mali's setting with `=sabotage`:
+  the self-test failed at a texel, no reduction by it, the same bytes, the declared
+  `reduce_spec_seen` shown.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
 - `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
 - `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.
@@ -542,7 +566,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame drawn natively after the check passed), `=1` with `ICO_VK_FAKE_NO_DUAL=1` (the check
   passes without dual-source blending, at least its cases) and `=held` with
   `ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing` (its native replay leaves a case out: "native draw: off
-  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off") and
+  for the run (start-up check: the gate failed: ..." and the run's line "native draw: off"), `=1`
+  with `ICO_VK_FAKE_NO_DUAL=1` again (`onepass`: the one-pass blend's check puts the plain class in
+  use, then the native check's one-pass arm passes with at least one pair: "one-pass blend: native
+  draws: on (start-up check: N pairs of native draws in one pass, the same bytes as their two
+  passes, ...)") and with `ICO_RD_ONEPASS_SABOTAGE=native` (`opsabotage`: the arm differs, "one-pass
+  blend: native draws: off for the run (start-up check: ... pixels differ", the native draw itself
+  on) and
   `=held` with `ICO_RD_VU_SKIN_CHECK=1` and `=2` (the skin check on, as on an Adreno with a
   window: the check passes, its skinned case not held as the skin check's draw), `=held` with
   `ICO_LOSS_ROW=1` (a start after a lost one: "native draw: off for this start: the
@@ -622,6 +652,33 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   device copy marked for upload. The marks are decided once: 1000 draws scan none. The ring's
   estimate of a mesh covers both upload paths' writes at their worst alignment, the same before
   the list is made (the estimate runs first) and after.
+- `rd_vu_share_native_test.c` (`rd_vu_share_native`, `rd_vu_share_native_off`; `rd_vu_share.cmake`,
+  CPU): the native draw's shared lists of the skinned meshes and of the later batches
+  ([NATIVE_DRAW.md](NATIVE_DRAW.md#shared-vertices-of-the-skinned-and-later-marked-meshes)), under
+  `ICO_RD_NATIVE_DRAW=1` (and `ICO_RD_NATIVE_SHARE=0` for the second).
+  - A skinned strip: a list only under the new forms, every place naming its own vertex, no
+    filler, 6 distinct values of 12, no flag.
+  - A prelit strip with a later and a hidden triangle: the hand-worked list (a plain triangle's
+    values name plain triangles, the later one its own three, the hidden one its corner 0's three
+    times), 12 distinct values; the old rule's values without the new forms; a plain batch the
+    same under both.
+  - A batch hidden whole: flagged, `rd__vu_share_fillers_only` true for it alone only.
+  - 2000 random meshes of the three layouts: every run of batches the native draw may take from
+    the shared list starts at a multiple of 4 and is not fillers alone; no skinned filler; every
+    later batch's plain values name plain triangles; the walk meets each shape.
+  - The decision and the bench's force, and the line's part word for word.
+- `rd_native_share_ab.cmake` (`rd_native_share_ab`; `rd_native.cmake`): the native draw's shared
+  vertices of the skinned and later-marked meshes against each corner's own value
+  (`ICO_RD_NATIVE_SHARE=0`), `--pass-dump --stats`, under the Arm fakes with the record by compute
+  and the volumes' stencil-only entry, with and without dual-source blending and the draw merge, on
+  every fixture of `port/render/test/fixtures/lists/native_share.txt`.
+  - Every target's PNG must be the same bytes.
+  - The own values' run says `shared vertices of the skinned and later-marked meshes: off (the
+    tests' ICO_RD_NATIVE_SHARE=0): 0 draws`; the other `...: on: D draws (S skinned, L in the
+    marks form), T triangles, I vertex invocations of V index values`.
+  - The native line's vertex invocations at most the own values', and below them where D is above
+    0; over the list D and S above 0 (the path ran).
+  - No device: SKIP.
 - `rd_vu_share_ab.cmake` (`rd_vu_share_ab`, `rd_vu_share_gl`; `rd_vu_share.cmake`): shared vertices
   for clip-mode-none strips ([PIPELINES.md](PIPELINES.md#shared-vertices-for-clip-mode-none)).
   Compares `ICO_RD_VU_SHARE=1` against `=0` with `--pass-dump --stats`, each with the draw merge
@@ -938,9 +995,33 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   a camera rule draw only when proven in front of the eye, never particles or a cut), the run's choice under `ICO_RD_ONEPASS=full` and
   `=plain` and under the check's arms (the alpha pass dropped, the passes after it moved down; REF
   and B take nothing; the unfuse under each arm; without a device the check's pipelines not made,
-  counted for its retry), the fast pixel build taking a one-pass key and the dynamic blend state
-  folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
+  counted for its retry), the native draws' pairs (`rd__op_take_native` under `=plain`: taken on
+  their native keys where every corner is at its GS position, the plan, keys and pipelines
+  rewritten together, one the GPU clips, the cut class and As 129 kept, counted as native draws';
+  not forced: held until the native draw's check, a failed arm off for the run with the reference
+  path's state kept; the bench's candidate takes nothing), the fast pixel build taking a one-pass
+  key and the dynamic blend state folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
   leaves `=full` on with its words unchanged, a background fault kept off for the run), the 10 s clause's and the stats line's words.
+- `rd_drawjoin_test.c` (`rd_drawjoin`; `rd_drawjoin.cmake`, CPU): the draw joins' pure parts
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)): the switch's choice
+  from `ICO_RD_PASS_JOIN`, `ICO_LOSS_ROW` (1 and 3: the loss ladder's words and plural; 0 on) and
+  the sabotage, to the byte; the Vulkan sets' switch on, the bench's force off and back; the 10 s
+  clause on fixed sums with and without the Vulkan calls, with no replay, cut short in a short
+  buffer; the pipeline changes counted once each, the depth-state-only ones apart from a mask
+  change; the bind groups made alike to one of the two replays before that made groups, another
+  texture, offset or layout not; the block's sums of two records and their clearing; the stats
+  line's words that `rd_drawjoin_ab` reads.
+- `rd_drawjoin_ab.cmake` (`rd_drawjoin_ab`; `rd_drawjoin.cmake`): every fixture of
+  `port/render/test/fixtures/lists/drawjoin.txt` (the Mali-G52 reporters' frames) under the Mali
+  fakes without dual-source blending, with every state in the pipeline keys and with lavapipe's
+  dynamic state: both joins off (`ICO_RD_PASS_JOIN=0 ICO_RHI_BIND_JOIN=0`) against both on, every
+  target byte for byte, the same draws, the runs that could join the same count, the off run's
+  pipeline binds less the on run's equal to the binds the on run says the joins left out, its sets
+  in no more calls than sets; under every state in the keys the two mutations
+  (`ICO_RD_PASS_JOIN_SABOTAGE=drop`, `ICO_RHI_BIND_JOIN=sabotage`) each with a target that differs
+  on some fixture, and on the first fixture `ICO_LOSS_ROW=1` with both off, no run joined, a call a
+  set and the loss ladder's words in both start lines; runs joined and sets bound together over the
+  list. No device: SKIP.
 - `rd_onepass_ab.cmake` (`rd_onepass_ab`; `rd_onepass.cmake`): every fixture of
   `port/render/test/fixtures/lists/onepass.txt` (the Mali-G52's two frames with every VU texture
   `date_split`) under the Mali fakes with every state in the pipeline keys and with lavapipe's
@@ -950,6 +1031,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run without it; a third run with the in-play judge at its off arm on every replay
   (`ICO_RD_AB=off`): on, no pair in one pass, nothing unfused, every pair the second run took kept
   as "timed without it" (the judge's way back taken), every target the first run's. No device: SKIP.
+  The same script with `-DMODE=native` (`rd_onepass_native_ab`): the native draw on
+  (`ICO_RD_NATIVE_DRAW=1` under the Arm fakes) at the Mali's static keys alone, `=plain` in place of
+  `=full`, lists 7 to 12 left out in every run (`--nop`: list 7's `cleanUpFB` rewrites SCENE's alpha
+  over the whole frame before any target is read, and a pair in one pass differs from its two
+  passes in the stored alpha alone, so with it a wrong one pass compares equal): every target byte
+  for byte, and over the list at least one native draw's pair in one
+  pass (the stats line's "N of the pairs native draws'"); with `-DMODE=native_mutation`
+  (`rd_onepass_native_mutation_ab`) the same under `ICO_RD_ONEPASS_SABOTAGE=native`: at least one
+  target must differ (the test catches a wrong one pass on the native draws).
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
@@ -1116,6 +1206,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   FAILS): every variant ran (the path ran: each fixture's declared `bench_variants`), a baseline's presented picture after the bench byte for byte the one
   before it (unless two baselines before it already differ: a feedback effect, said so), and each
   variant line the list names. No device: SKIP.
+- `rd_bench_lamp_undo_ab.cmake` (`rd_bench_lamp_undo_ab`; `rd_bench.cmake`): `rd_replay_tool
+  --bench 1 --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/bench_lamp_undo.txt` (the Pixel's opening lamps frame; a listed
+  fixture that is absent FAILS) at the phone's setting with the lamps' 4-sample pass on
+  (`ICO_RD_LAMPS=pad+owed+wholepad+lowresms`) and the tests' held bytes (`ICO_RD_BENCH_HELD_MB=8`):
+  the lamp frames' five undoings offered (the pipelines made again without and with the driver's
+  cache, the lamps' 4-sample ones at first use, the old arena's places, the held bytes once more;
+  `rd_bench_pipes.h`), each the baseline's picture in the picture check, each one's line saying it
+  did what it says (pipelines made, none failed, the cache's use as asked, binds turned; the lamps'
+  keys counted; every mesh placed and put back; the bytes written), the frame reproducing its own
+  picture, and the picture after the bench byte for byte the one before it. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of

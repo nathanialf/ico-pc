@@ -18,7 +18,9 @@
  *                      quiet redraws of the pictures held in the check's
  *                      order (ico_live_order), the end line's stages
  *                      (IcoLiveCover), then frees them
- *   window_live_held   the pictures held
+ *   window_live_held   the pictures held (window_live_held_bytes: their
+ *                      frames' and pictures' bytes, the bench's held-twice
+ *                      candidate, rd_bench.h rd_bench_held_bytes)
  *   window_live_cancel before the bench's own replays
  * All on the window's thread.
  */
@@ -37,6 +39,7 @@ void window_live_start(void);
    the game's cutscene layout (bench_live.h's cutscene spacing) */
 void window_live_pump(int stage, int inMenu, int scene);
 int window_live_held(void);
+size_t window_live_held_bytes(void);
 void window_live_cancel(void);
 /* the pictures held drawn again and compared (the bench's callbacks and
    cap; cfg NULL: freed, not run); tmpPath the frames' file */

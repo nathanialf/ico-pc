@@ -5,6 +5,7 @@
  */
 #include "flick_watch.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -27,6 +28,37 @@ void ico_flick_grid(uint32_t w, uint32_t h, int *gx, int *gy)
 size_t ico_flick_bytes(int gx, int gy)
 {
     return (size_t)gx * (size_t)gy * 4u;
+}
+
+size_t ico_flick_texels(int gx, int gy)
+{
+    return (size_t)gx * (size_t)gy * ICO_FLICK_TAPS * ICO_FLICK_TAPS * 4u;
+}
+
+void ico_flick_spacing(uint32_t w, uint32_t h, int gx, int gy, float *sx, float *sy)
+{
+    *sx = (float)w / (float)(gx > 0 ? gx * ICO_FLICK_TAPS : 1);
+    *sy = (float)h / (float)(gy > 0 ? gy * ICO_FLICK_TAPS : 1);
+}
+
+/* one axis of a tap (flick_tiles_ps: 2 floor(p / 2) clamped to the
+   picture's last pair, p = lo + (t n + i + 0.5) s in floats) */
+static uint32_t tapAxis(float lo, float s, int t, int i, uint32_t len)
+{
+    const float p = lo + ((float)(t * ICO_FLICK_TAPS) + (float)i + 0.5f) * s;
+    float x = floorf(p * 0.5f) * 2.0f;
+    const float hi = lo + (float)len - 2.0f;
+    x = x < lo ? lo : x > hi ? hi : x;
+    return x > 0.0f ? (uint32_t)x : 0u;
+}
+
+void ico_flick_tap(uint32_t w, uint32_t h, uint32_t crop, int gx, int gy, int tx, int ty, int i,
+                   int j, uint32_t *x, uint32_t *y)
+{
+    float sx = 0.0f, sy = 0.0f;
+    ico_flick_spacing(w, h, gx, gy, &sx, &sy);
+    *x = tapAxis((float)crop, sx, tx, i, w);
+    *y = tapAxis(0.0f, sy, ty, j, h);
 }
 
 void ico_flick_reset(IcoFlick *f, uint32_t w, uint32_t h)
@@ -57,6 +89,32 @@ static int absi(int x)
 static int stepAt(const IcoFlick *f, uint64_t s, int j, int c)
 {
     return (int)f->v[slotOf(s)][j][c] - (int)f->v[slotOf(s - 1u)][j][c];
+}
+
+/* the same beside the picture's own: less the median tile's step in that
+   channel (flick_watch.h) */
+static int relAt(const IcoFlick *f, uint64_t s, int j, int c)
+{
+    return stepAt(f, s, j, c) - f->meta[slotOf(s)].gstep[c];
+}
+
+/* the median tile's signed step into picture s in channel c */
+static int signedMedian(const IcoFlick *f, uint64_t s, int c)
+{
+    uint16_t hist[511];
+    memset(hist, 0, sizeof(hist));
+    for (int j = 0; j < f->n; j++) {
+        hist[stepAt(f, s, j, c) + 255]++;
+    }
+    const uint32_t half = (uint32_t)f->n / 2u;
+    uint32_t sum = 0;
+    for (int v = 0; v < 511; v++) {
+        sum += hist[v];
+        if (sum > half) {
+            return v - 255;
+        }
+    }
+    return 0;
 }
 
 /* the upper median of n small values (sorted in place) */
@@ -133,58 +191,94 @@ static int backMedian(const IcoFlick *f, uint64_t b, uint64_t a)
     return 255;
 }
 
-/* the tile's own motion: the median size of its steps into the pictures
-   from hi down (at most ICO_FLICK_MOTION, none before first + 1), with the
-   steps into s0 .. s1 added (the jump's inner steps; s0 > s1 none) */
-static int motionOf(const IcoFlick *f, uint64_t first, uint64_t hi, uint64_t s0, uint64_t s1, int j,
-                    int c)
+/* the tile's own motion before picture hi + 1: the median size of its
+   steps (beside the picture's) into the pictures from hi down (at most
+   ICO_FLICK_MOTION, none before first + 1) */
+static int motionOf(const IcoFlick *f, uint64_t first, uint64_t hi, int j, int c)
 {
-    uint8_t x[ICO_FLICK_MOTION + ICO_FLICK_K];
+    uint8_t x[ICO_FLICK_MOTION];
     int n = 0;
     for (uint64_t q = hi; q >= first + 1u && n < ICO_FLICK_MOTION; q--) {
-        x[n++] = (uint8_t)absi(stepAt(f, q, j, c));
+        const int d = absi(relAt(f, q, j, c));
+        x[n++] = (uint8_t)(d > 255 ? 255 : d);
         if (q == 0) {
             break;
         }
     }
-    for (uint64_t q = s0; q <= s1 && n < (int)sizeof(x); q++) {
-        x[n++] = (uint8_t)absi(stepAt(f, q, j, c));
-    }
     return medianOf(x, n);
 }
 
+/* the largest motion before picture a of tile j and its eight neighbours
+   in channel c (the newest push's kept: its neighbours ask it again) */
+static int motionAround(IcoFlick *f, uint64_t first, uint64_t a, int j, int c)
+{
+    const int x = j % f->gx, y = j / f->gx;
+    int mo = 0;
+    for (int yy = y - 1; yy <= y + 1; yy++) {
+        for (int xx = x - 1; xx <= x + 1; xx++) {
+            if (xx < 0 || yy < 0 || xx >= f->gx || yy >= f->gy) {
+                continue;
+            }
+            const int k = yy * f->gx + xx;
+            int m;
+            if (a != f->seq) {
+                m = motionOf(f, first, a - 1u, k, c);
+            } else {
+                int16_t *slot = &f->mot[k][c];
+                if (*slot < 0) {
+                    *slot = (int16_t)motionOf(f, first, a - 1u, k, c);
+                }
+                m = *slot;
+            }
+            mo = m > mo ? m : mo;
+        }
+    }
+    return mo;
+}
+
 /* tile j jumps at s and is back at a (the rule in flick_watch.h): its
-   largest passing jump, -1 none; *m its motion */
-static int tileEvent(const IcoFlick *f, uint64_t first, uint64_t s, uint64_t a, int j, int *m)
+   largest passing jump, -1 none, -2 none where a channel jumped both ways
+   but did not come back to where it was or moved in between (counted:
+   ICO_FLICK_OUT_INEXACT); *m its motion */
+static int tileEvent(IcoFlick *f, uint64_t first, uint64_t s, uint64_t a, int j, int *m)
 {
     int best = -1;
     for (int c = 0; c < 3; c++) {
-        const int da = stepAt(f, a, j, c);
+        const int da = relAt(f, a, j, c);
         if (absi(da) < ICO_FLICK_T) {
             continue;
         }
-        const int ds = stepAt(f, s, j, c);
+        const int ds = relAt(f, s, j, c);
         const int jump = absi(ds) < absi(da) ? absi(ds) : absi(da);
         if (jump < ICO_FLICK_T) {
             continue;
         }
+        int flat = 1, back = 0;
+        for (uint64_t q = s + 1u; q < a && flat; q++) {
+            flat = absi(relAt(f, q, j, c)) <= ICO_FLICK_EXACT;
+        }
+        for (uint64_t q = s; q <= a; q++) {
+            back += relAt(f, q, j, c);
+        }
 #ifndef ICO_FLICK_MUTANT_NO_RETURN
-        /* the return: back the other way, to within half the jump (the
-           tests' mutant, flick_watch_mutant, leaves this out and must fail
-           them) */
-        if ((ds > 0) == (da > 0) || 2 * absi(ds + da) > jump) {
+        /* the return: back the other way, to within ICO_FLICK_EXACT of
+           where it was (the tests' mutant, flick_watch_mutant, leaves this
+           out and must fail them) */
+        if ((ds > 0) == (da > 0)) {
             continue;
         }
-#endif
-        int flat = 1;
-        for (uint64_t q = s + 1u; q < a && flat; q++) {
-            flat = 2 * absi(stepAt(f, q, j, c)) <= jump;
+        if (absi(back) > ICO_FLICK_EXACT || !flat) {
+            best = best == -1 ? -2 : best;
+            continue;
         }
+#else
+        (void)back;
         if (!flat) {
             continue;
         }
-        const int mo = motionOf(f, first, s - 1u, s + 1u, a - 1u, j, c);
-        if (jump < ICO_FLICK_T + 2 * mo) {
+#endif
+        const int mo = motionAround(f, first, s, j, c);
+        if (mo > ICO_FLICK_STILL || jump < ICO_FLICK_T + 2 * mo) {
             continue;
         }
         if (jump > best) {
@@ -195,42 +289,23 @@ static int tileEvent(const IcoFlick *f, uint64_t first, uint64_t s, uint64_t a, 
     return best;
 }
 
-/* tile j's step into a is a jump: its size, -1 none.  The motion is the
-   largest of its own and its eight neighbours' (each the median of its
-   steps before a): an edge of a moving thing entering a still tile has a
-   moving neighbour behind it */
-/* tile j's motion before picture a in channel c (motionOf from a - 1),
-   kept for the newest picture's push (its neighbours ask it again) */
-static int motionBefore(IcoFlick *f, uint64_t first, uint64_t a, int j, int c)
-{
-    if (a != f->seq) {
-        return motionOf(f, first, a - 1u, 1u, 0u, j, c);
-    }
-    int16_t *m = &f->mot[j][c];
-    if (*m < 0) {
-        *m = (int16_t)motionOf(f, first, a - 1u, 1u, 0u, j, c);
-    }
-    return *m;
-}
-
+/* tile j's step into a is a jump: its size, -1 none, -2 a step as large
+   where the tile or a neighbour was moving (the stillness: counted,
+   ICO_FLICK_OUT_MOVING).  The motion is the largest of its own and its
+   eight neighbours' (each the median of its steps before a): an edge of a
+   moving thing entering a still tile has a moving neighbour behind it */
 static int tileJump(IcoFlick *f, uint64_t first, uint64_t a, int j)
 {
     int best = -1;
-    const int x = j % f->gx, y = j / f->gx;
     for (int c = 0; c < 3; c++) {
-        const int da = absi(stepAt(f, a, j, c));
+        const int da = absi(relAt(f, a, j, c));
         if (da < ICO_FLICK_T) {
             continue;
         }
-        int mo = 0;
-        for (int yy = y - 1; yy <= y + 1; yy++) {
-            for (int xx = x - 1; xx <= x + 1; xx++) {
-                if (xx < 0 || yy < 0 || xx >= f->gx || yy >= f->gy) {
-                    continue;
-                }
-                const int m = motionBefore(f, first, a, yy * f->gx + xx, c);
-                mo = m > mo ? m : mo;
-            }
+        const int mo = motionAround(f, first, a, j, c);
+        if (mo > ICO_FLICK_STILL) {
+            best = best == -1 ? -2 : best;
+            continue;
         }
         if (da >= ICO_FLICK_T + 2 * mo && da > best) {
             best = da;
@@ -240,12 +315,12 @@ static int tileJump(IcoFlick *f, uint64_t first, uint64_t a, int j)
 }
 
 /* a tile beside the jump's (within one tile of its box, not one of its
-   tiles) jumps sharply at s or at a, not at both: the thing moved (a spark
-   crossing the tiles leaves one as it enters the next), it did not vanish
-   and come back in place (a tile at the jump's edge that steps at both,
-   the two steps unlike, is the jump's own fringe) */
-static int movedBeside(IcoFlick *f, uint64_t first, uint64_t s, uint64_t a, const uint8_t *hit,
-                       int x0, int y0, int x1, int y1)
+   tiles) steps by ICO_FLICK_T or more (beside the picture's) at s or at a,
+   not at both: the thing moved (a spark crossing the tiles leaves one as it
+   enters the next), it did not vanish and come back in place (a tile at
+   the jump's edge that steps at both is the jump's own fringe) */
+static int movedBeside(const IcoFlick *f, uint64_t s, uint64_t a, const uint8_t *hit, int x0,
+                       int y0, int x1, int y1)
 {
     for (int y = y0 - 1; y <= y1; y++) {
         for (int x = x0 - 1; x <= x1; x++) {
@@ -253,8 +328,11 @@ static int movedBeside(IcoFlick *f, uint64_t first, uint64_t s, uint64_t a, cons
                 continue;
             }
             const int j = y * f->gx + x;
-            if ((tileJump(f, first, s, j) >= 0) != (tileJump(f, first, a, j) >= 0)) {
-                return 1;
+            for (int c = 0; c < 3; c++) {
+                if ((absi(relAt(f, s, j, c)) >= ICO_FLICK_T) !=
+                    (absi(relAt(f, a, j, c)) >= ICO_FLICK_T)) {
+                    return 1;
+                }
             }
         }
     }
@@ -296,6 +374,9 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
     int bits = 0;
     const int limit = f->n / ICO_FLICK_LOCAL > 0 ? f->n / ICO_FLICK_LOCAL : 1;
     int eventAtA = 0;
+    for (int c = 0; c < 3; c++) {
+        ma->gstep[c] = a > first ? signedMedian(f, a, c) : 0;
+    }
     if (a > first && (ma->gmed = globalMedian(f, a)) > ICO_FLICK_Q) {
         /* most of the picture moved at a: no event or jump can end or begin
            here; a whole-picture change that came back (a lightning flash, a
@@ -312,19 +393,24 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
             }
         }
     } else if (a > first) {
-        /* the events: the shortest jump that came back at a */
+        /* the events: the shortest pending jump that came back at a */
         for (int k = 1; k <= ICO_FLICK_K; k++) {
             const uint64_t s = a - (uint64_t)k;
             if (s < first + 1u || (f->lastBack != 0 && s < f->lastBack)) {
                 break;
             }
-            int hits = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0, maxJ = 0, maxM = 0;
+            int pend = -1;
+            for (int i = 0; i < f->npending; i++) {
+                pend = f->pending[i].seq == s ? i : pend;
+            }
+            int hits = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0, maxJ = 0, maxM = 0, near = 0;
             uint8_t hit[ICO_FLICK_TILES_MAX];
             memset(hit, 0, sizeof(hit));
             for (int j = 0; j < f->n && hits <= limit; j++) {
                 int m = 0;
                 const int jump = tileEvent(f, first, s, a, j, &m);
                 if (jump < 0) {
+                    near |= jump == -2;
                     continue;
                 }
                 hit[j] = 1;
@@ -334,6 +420,9 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
                 maxM = m > maxM ? m : maxM;
             }
             if (hits == 0) {
+                if (near && pend >= 0) {
+                    bits |= ICO_FLICK_OUT_INEXACT; /* back the other way, not to where it was */
+                }
                 continue;
             }
             if (hits > limit) {
@@ -343,10 +432,13 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
             if (f->meta[slotOf(s)].gmed > ICO_FLICK_Q || ma->gmed > ICO_FLICK_Q) {
                 continue; /* the rest of the picture moved too */
             }
-            if (movedBeside(f, first, s, a, hit, x0, y0, x1, y1)) {
+            if (movedBeside(f, s, a, hit, x0, y0, x1, y1)) {
                 bits |= ICO_FLICK_OUT_MOVED; /* a small thing crossing the tiles */
                 eventAtA = 1;                /* its step at a is no jump of its own */
                 break;
+            }
+            if (pend < 0) {
+                continue; /* its first picture was no jump (an event's return): none */
             }
             IcoFlickEvent *e = &out->event;
             const IcoFlickMeta *ms = &f->meta[slotOf(s)];
@@ -366,13 +458,8 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
             e->motion = maxM;
             e->at = atOf(f, s);
             e->backAt = atOf(f, a);
-            for (int i = 0; i < f->npending; i++) {
-                if (f->pending[i].seq == s) {
-                    e->jumpId = f->pending[i].id;
-                    f->pending[i] = f->pending[--f->npending];
-                    break;
-                }
-            }
+            e->jumpId = f->pending[pend].id;
+            f->pending[pend] = f->pending[--f->npending];
             f->lastBack = a;
             bits |= ICO_FLICK_OUT_EVENT;
             eventAtA = 1;
@@ -380,15 +467,19 @@ int ico_flick_push(IcoFlick *f, const IcoFlickPic *p, IcoFlickOut *out)
         }
         /* the jump alone, at its first picture (not an event's return) */
         if (!eventAtA && ma->gmed <= ICO_FLICK_Q) {
-            int hits = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0, maxJ = 0;
+            int hits = 0, x0 = f->gx, y0 = f->gy, x1 = 0, y1 = 0, maxJ = 0, moving = 0;
             for (int j = 0; j < f->n && hits <= limit; j++) {
                 const int jump = tileJump(f, first, a, j);
                 if (jump < 0) {
+                    moving |= jump == -2;
                     continue;
                 }
                 hits++;
                 boxAdd(j, f->gx, &x0, &y0, &x1, &y1);
                 maxJ = jump > maxJ ? jump : maxJ;
+            }
+            if (moving) {
+                bits |= ICO_FLICK_OUT_MOVING; /* a step as large on a moving tile */
             }
             if (hits > 0 && hits <= limit) {
                 IcoFlickJump *jp = &out->jump;
@@ -466,16 +557,36 @@ int ico_flick_event_text(char *out, size_t size, uint32_t id, const IcoFlickEven
 int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double seconds)
 {
     const double per = d->pictures > 0 ? d->cpuMs / (double)d->pictures : 0.0;
-    return snprintf(
+    const double np = d->pictures > 0 ? (double)d->pictures : 1.0;
+    int n = snprintf(
         out, size,
         "flicker watch in %.1f s: %llu pictures watched (%dx%d tiles, %zu bytes read "
         "back a picture, %.3f ms of the render thread a picture), %llu not watched; "
         "%llu jumps (%llu armed, %llu past the bounds), %llu events, %llu pictures "
         "kept in the jump, %llu let go, %llu jumps that did not return, %llu "
-        "whole-picture changes, %llu things that moved across the tiles",
+        "whole-picture changes, %llu things that moved across the tiles; left out: %llu "
+        "pictures with a jump on a moving tile, %llu returns not exact; %llu events shorter "
+        "than %d pictures; its pass a picture: %.1f render passes, %.1f draws, %.0f bytes "
+        "stored, %.0f loaded, %.0f texels read; on the GPU ",
         seconds, (unsigned long long)d->pictures, d->gx, d->gy, ico_flick_bytes(d->gx, d->gy), per,
         (unsigned long long)d->gaps, (unsigned long long)d->jumps, (unsigned long long)d->armed,
         (unsigned long long)d->overBound, (unsigned long long)d->events,
         (unsigned long long)d->kept, (unsigned long long)d->letGo, (unsigned long long)d->expired,
-        (unsigned long long)d->whole, (unsigned long long)d->moved);
+        (unsigned long long)d->whole, (unsigned long long)d->moved, (unsigned long long)d->moving,
+        (unsigned long long)d->inexact, (unsigned long long)d->shortEv, ICO_FLICK_REACH,
+        (double)d->passes / np, (double)d->draws / np, (double)d->passStore / np,
+        (double)d->passLoad / np, (double)d->texels / np);
+    if (n < 0 || (size_t)n >= size) {
+        return n;
+    }
+    if (d->gpuN == 0) {
+        return n + snprintf(out + n, size - (size_t)n,
+                            "not measured (no timed picture: the device's per-pass timing off "
+                            "or none in this block)");
+    }
+    return n + snprintf(out + n, size - (size_t)n,
+                        "%.3f ms measured (the device's per-pass timing over %llu timed "
+                        "pictures; the piece before it, %s, %.3f ms)",
+                        d->gpuMs / (double)d->gpuN, (unsigned long long)d->gpuN,
+                        d->before[0] ? d->before : "none", d->beforeMs / (double)d->gpuN);
 }

@@ -875,8 +875,9 @@ endif()
 
 # The flicker watch's rule (flick_watch.c: compiled into the program only with
 # ICO_RC_TOOLS on Android, into rd_replay_tool and the renderer's watch,
-# port/render/rd_live_flick.c), over made-up sequences of tile means
-# (flick_watch); and the same checks over the rule built without its return
+# port/render/rd_live_flick.c), over made-up sequences of tile means, the
+# taps' places and the smallest patch they show, and pictures read through
+# them (flick_watch); and the same checks over the rule built without its return
 # (ICO_FLICK_MUTANT_NO_RETURN), which passes only when the checks the return
 # decides fail (flick_watch_mutant)
 foreach(_flick flick_watch flick_watch_mutant)

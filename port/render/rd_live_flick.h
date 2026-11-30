@@ -4,36 +4,49 @@
  *
  * On (rd_live_flick_on: the rc program's window, port/platform/
  * window_live.c, and rd_replay_tool's --live-check under ICO_RD_LIVE_FLICK),
- * every presented picture in play has its DISPLAY target box-averaged on
- * the GPU at the end of its scene's list, before the present's own list
- * (rd_submit.c: so the reduce never waits for the window's image), with the
- * present's own reduce (aa_reduce_ps, in every device's start-up pipeline
- * set: no pipeline is made for it), in two steps: to ICO_FLICK_L1 texels a
- * tile, then one texel a tile, and that texel grid (2240 bytes at
- * 2364x1080) copied into a readback buffer of its frame slot.  It is read
- * at that slot's recycle (rd_perf.c rd__perf_collect_gpu, the live check's
- * own place: no wait of its own) and given to the rule on the render
- * thread.  A jump arms the live check's picture (rd_live_pic.h) within its
- * bounds (flick_watch.h ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
- * ICO_FLICK_ARM_EVERY_MS, the live check's copy not busy): read at the
- * recycle of the picture before it, the jump is armed at the record of the
- * picture two after the jump's first, which the copy takes in its own
+ * every presented picture in play has its DISPLAY target read at the end of
+ * its scene's list, before the present's own list (rd_submit.c: so the pass
+ * never waits for the window's image), in one render pass straight into
+ * the tile target, one texel a tile (port/shaders/blit.hlsl flick_tiles_ps:
+ * ICO_FLICK_TAPS x ICO_FLICK_TAPS bilinear taps a tile, flick_watch.h; in
+ * the rc program its module and pipeline made with the start-up set,
+ * elsewhere on the first record), and that
+ * texel grid (2240 bytes at 2364x1080) copied into a readback buffer of its
+ * frame slot.  DISPLAY is left in the shader-read state the present's blit
+ * wants.  It is read at that slot's recycle (rd_perf.c rd__perf_collect_gpu,
+ * the live check's own place: no wait of its own) and given to the rule on
+ * the render thread.  A jump arms the live check's picture (rd_live_pic.h)
+ * within its bounds (flick_watch.h ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
+ * ICO_FLICK_ARM_EVERY_MS, the live check's copy not busy; a jump that does
+ * not return gives its stage visit's arm back): read at the recycle of the
+ * picture before it, the jump is armed at the record of the picture two
+ * after the jump's first (ICO_FLICK_REACH), which the copy takes in its own
  * present's list.  The records of jumps and events are kept in a ring the
  * window reads (claim, poll, counts).
  *
- * Cost a picture (the hand-back has the figures): on the GPU two small
- * passes reading DISPLAY once (10.2 MB at 2364x1080) and writing 143 KB and
- * 2.2 KB, and one 2.2 KB copy; on the render thread the rule over 560 tiles
- * (the few tiles whose newest step is 6 levels or more in full) and the
- * readback's 2.2 KB.  Vulkan only (the copy read without a wait is the
- * Vulkan backend's, as the live check's); elsewhere nothing is recorded.
+ * Cost a picture, by construction: on the GPU one render pass storing the
+ * tile target's bytes (2240 at 2364x1080, at most ICO_FLICK_BYTES_MAX) and
+ * reading ico_flick_texels texels of DISPLAY (35840 at 35 x 16, at most
+ * ICO_FLICK_TEXELS_MAX), one fragment a tile, and one copy of the same
+ * bytes; on the render thread the rule over the tiles (the few tiles whose
+ * newest step is 6 levels or more in full) and the readback's bytes.  The
+ * counts carry the pass's own counters (the RHI's traffic counters around
+ * it) and its GPU time by the device's per-pass timing (its piece, sub
+ * RD_PERF_SUB_FLICK, read through rd_live_pic.h's pieces hook), so the 10 s
+ * line says what it costs.  Vulkan only (the copy read without a wait is
+ * the Vulkan backend's, as the live check's); elsewhere nothing is
+ * recorded.
  *
  * Not reached from a release: the hooks are set by rd_live_flick_on alone
  * (rd_live_pic.h rd__live_pic_watch), which only the rc program's window
  * and rd_replay_tool call; ico_render is a static library, so a release
- * program links neither this file nor flick_watch.c, and its only change is
- * two tests of an unset pointer.  tools/check_rc_text.py's absent check
- * looks for the watch's line marks (FLICK_MARKS) in a release program. */
+ * program links neither this file nor flick_watch.c; its changes are three
+ * tests of an unset pointer (a timed replay's pieces too), the shader's
+ * blob in the embedded table (never made: rd__gpu_init leaves
+ * RD_FS_FLICK_TILES alone outside the rc program) and three integer tests
+ * skipping it.
+ * tools/check_rc_text.py's absent check looks for the watch's line marks
+ * (FLICK_MARKS) in a release program. */
 #ifndef RD_LIVE_FLICK_H
 #define RD_LIVE_FLICK_H
 
@@ -61,9 +74,11 @@ typedef struct RdFlickRec {
     IcoFlickEvent ev;
     int gx, gy;
     uint32_t w, h;
+    int stage;  /* the jump's stage */
     bool armed; /* the live check's picture armed for it */
     uint32_t armReplay;
     const char *notArmed; /* why not, NULL armed */
+    uint32_t blockReplay; /* "too soon after the last arm": that arm's replay */
     bool claimed;         /* its picture taken (rd_live_flick_claim) */
     uint32_t keptReplay;
     bool lapsed; /* armed, no picture taken within ICO_FLICK_CLAIM pictures */
@@ -98,7 +113,10 @@ void rd_live_flick_counts(IcoFlickCounts *out);
    first picture to its last) */
 bool rd_live_flick_in_jump(const RdFlickRec *r);
 /* "event 2: frame ...; its picture: kept (replay 8912, in the jump: the
-   picture shows it)" and the like; the length written, as snprintf */
+   picture shows it)" and the like (a picture not kept says why: let go
+   after the jump, with the jump's length when it was shorter than
+   ICO_FLICK_REACH; not armed, with the arm that held it back); the length
+   written, as snprintf */
 int rd_live_flick_words(char *out, size_t size, const RdFlickRec *r);
 
 #endif /* RD_LIVE_FLICK_H */

@@ -27,9 +27,32 @@
 # And twice-dual, twice-nodual: =1 with ICO_RD_NATIVE_TWICE=1 (the one fused
 # draw refused): the check passes, its cut case in the exact cut form's two
 # draws (X >= 2, U 0).
+# And onepass, opsabotage: =1 with ICO_VK_FAKE_NO_DUAL=1 (the one-pass
+# blend's check puts the plain class in use: "one-pass blend: on (check: in
+# use: the pairs outside code 36"), then the native draw's check's one-pass
+# arm (rd_onepass.h, "the native draw's pairs"): "one-pass blend: native
+# draws: on (start-up check: N pairs of native draws in one pass, the same
+# bytes as their two passes, its control ... differed)" with N at least 1
+# (its lerp case: corner alpha 40 to 120, so a colour and an alpha pass
+# without dual-source blending); with ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255
+# in the native draws' one-pass keys) the arm differs: "one-pass blend:
+# native draws: off for the run (start-up check: N pairs of native draws in
+# one pass, P pixels differ", the native draw itself still on.
 # And keys: rd_replay_tool --keys with =1, with and without dual-source
 # blending: the native keys line and the set under the cache's bound with
 # them (second review M5).
+# And the skinned and later-marked meshes' shared vertices
+# (rd_native_share.h): the forced run's line "native draw: shared vertices of
+# the skinned and later-marked meshes: on (start-up check: the same bytes
+# through them as through each corner's own value: D draws through them, I
+# vertex invocations of V index values)" with D at least 2 (the skinned case,
+# a strip of four vertices, and the later case) and I below V (the skinned
+# strip's two values shared); share-off (=1 with ICO_RD_NATIVE_SHARE=0): "off
+# (the tests' ICO_RD_NATIVE_SHARE=0)" and the check passes; share-sabotage
+# (=held with ICO_RD_NATIVE_SELFTEST_SABOTAGE=share): "off for the run
+# (start-up check: the picture through them differs ..." and the native draw
+# still on (its check's line, the frame drawn natively after it); lost: "off
+# for this start: the loss ladder".
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<name> -DOUT=<dir>
@@ -93,6 +116,17 @@ if(all MATCHES "${onRe}")
     message(SEND_ERROR "rd_native_selftest: forced: no draw of the check in the marks form (its later case)")
     math(EXPR failures "${failures} + 1")
   endif()
+  # the skinned and later-marked meshes' shared vertices: the same bytes,
+  # and fewer invocations than values (the skinned strip)
+  if(NOT all MATCHES "native draw: shared vertices of the skinned and later-marked meshes: on \\(start-up check: the same bytes through them as through each corner's own value: ([0-9]+) draws through them, ([0-9]+) vertex invocations of ([0-9]+) index values\\)")
+    message(SEND_ERROR "rd_native_selftest: forced: no line of the shared vertices' check passed")
+    math(EXPR failures "${failures} + 1")
+  elseif(CMAKE_MATCH_1 LESS 2 OR NOT CMAKE_MATCH_2 LESS CMAKE_MATCH_3)
+    message(SEND_ERROR "rd_native_selftest: forced: the shared vertices' check: ${CMAKE_MATCH_1} draws (want 2 or more), ${CMAKE_MATCH_2} invocations of ${CMAKE_MATCH_3} values (want fewer)")
+    math(EXPR failures "${failures} + 1")
+  else()
+    message(STATUS "rd_native_selftest: forced: the shared vertices: ${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} invocations of ${CMAKE_MATCH_3} values")
+  endif()
 else()
   string(REGEX MATCH "native draw: [^\n]*start-up check[^\n]*" line "${all}")
   message(SEND_ERROR "rd_native_selftest: forced: the check did not pass: ${line}")
@@ -150,6 +184,39 @@ else()
     message(SEND_ERROR "rd_native_selftest: nodual: fewer native draws than its 14 cases")
     math(EXPR failures "${failures} + 1")
   endif()
+endif()
+
+# the one-pass blend on the native draws: the native draw's check's arm
+# (the plain class in use by the one-pass check first), and its sabotage
+set(opInUse "one-pass blend: on \\(check: in use: the pairs outside code 36")
+set(opNatOn "one-pass blend: native draws: on \\(start-up check: ([0-9]+) pairs of native draws in one pass, the same bytes as their two passes, its control \\(the constant's alpha 127/255\\) differed\\)")
+native_run(onepass "ICO_RD_NATIVE_DRAW=1;ICO_VK_FAKE_NO_DUAL=1")
+if(NOT all MATCHES "${opInUse}")
+  string(REGEX MATCH "one-pass blend: [^\n]*check[^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the one-pass check did not put the plain class in use, so the native draws' arm did not run: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${opNatOn}" OR CMAKE_MATCH_1 LESS 1)
+  string(REGEX MATCH "one-pass blend: native draws: [^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the native draws' one-pass arm did not pass with a pair: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${onRe}")
+  message(SEND_ERROR "rd_native_selftest: onepass: the native draw's check did not pass beside its one-pass arm")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "one-pass blend: native draws: on [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: onepass: ${line}")
+endif()
+native_run(opsabotage "ICO_RD_NATIVE_DRAW=1;ICO_VK_FAKE_NO_DUAL=1;ICO_RD_ONEPASS_SABOTAGE=native")
+if(NOT all MATCHES "one-pass blend: native draws: off for the run \\(start-up check: [1-9][0-9]* pairs of native draws in one pass, [1-9][0-9]* pixels differ from their two passes'")
+  string(REGEX MATCH "one-pass blend: native draws: [^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: opsabotage: the sabotaged arm did not turn the native draws' pairs off: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${onRe}")
+  message(SEND_ERROR "rd_native_selftest: opsabotage: the native draw itself did not stay on")
+  math(EXPR failures "${failures} + 1")
+else()
+  string(REGEX MATCH "one-pass blend: native draws: off [^\n]*" line "${all}")
+  message(STATUS "rd_native_selftest: opsabotage (caught): ${line}")
 endif()
 
 # the check with the one fused draw refused (the tests' ICO_RD_NATIVE_TWICE=1,
@@ -223,7 +290,42 @@ else()
   message(STATUS "rd_native_selftest: failed (sabotage): ${line}")
 endif()
 
+# the shared vertices off by the tests' word: the check passes without them
+native_run(share-off "ICO_RD_NATIVE_DRAW=1;ICO_RD_NATIVE_SHARE=0")
+if(NOT all MATCHES "${onRe}" OR NOT all MATCHES "native draw: shared vertices of the skinned and later-marked meshes: off \\(the tests' ICO_RD_NATIVE_SHARE=0\\)")
+  message(SEND_ERROR "rd_native_selftest: share-off: the check did not pass, or the shared vertices were not off")
+  math(EXPR failures "${failures} + 1")
+elseif(all MATCHES "shared vertices of the skinned and later-marked meshes: on \\(start-up check")
+  message(SEND_ERROR "rd_native_selftest: share-off: the shared vertices' check ran with them off")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: share-off: the check passed without the shared vertices")
+endif()
+
+# the shared vertices' way back: their picture made to differ, they are off
+# for the run and the native draw stays on
+native_run(share-sabotage "ICO_RD_NATIVE_DRAW=held;ICO_RD_NATIVE_SELFTEST_SABOTAGE=share")
+if(NOT all MATCHES "native draw: shared vertices of the skinned and later-marked meshes: off for the run \\(start-up check: the picture through them differs from the one through each corner's own value: [1-9][0-9]* of [0-9]+ pixels")
+  message(SEND_ERROR "rd_native_selftest: share-sabotage: the shared vertices were not turned off for the run")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${onRe}")
+  message(SEND_ERROR "rd_native_selftest: share-sabotage: the native draw's own check did not pass")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${drawsRe}" OR CMAKE_MATCH_1 LESS 1)
+  message(SEND_ERROR "rd_native_selftest: share-sabotage: the frame drew no native draw after the check")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "shared vertices of the skinned and later-marked meshes: off for the run \\(its start-up check\\): 0 draws")
+  message(SEND_ERROR "rd_native_selftest: share-sabotage: the run's line drew through the shared vertices after the check turned them off")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: share-sabotage: off for the run, the native draw on")
+endif()
+
 native_run(lost "ICO_RD_NATIVE_DRAW=held;ICO_LOSS_ROW=1")
+if(NOT all MATCHES "native draw: shared vertices of the skinned and later-marked meshes: off for this start: the loss ladder")
+  message(SEND_ERROR "rd_native_selftest: lost: the shared vertices' rung not said")
+  math(EXPR failures "${failures} + 1")
+endif()
 if(NOT all MATCHES "native draw: off for this start: the loss ladder \\(1 start in a row" OR
    NOT all MATCHES "stats: native draw: off")
   message(SEND_ERROR "rd_native_selftest: lost: a start after a lost one did not draw without the native path")

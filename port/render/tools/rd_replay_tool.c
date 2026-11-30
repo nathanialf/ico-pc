@@ -608,12 +608,14 @@
 #include "rd_paste_spec.h"       /* --stats: the glow's paste by its own entry */
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
+#include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
+#include "rd_drawjoin.h"         /* --stats: the draw joins */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
@@ -3587,6 +3589,23 @@ int main(int argc, char **argv)
                    (unsigned long long)ps, pt < ps ? ", last kept on fx_frame_ps: " : "",
                    pt < ps ? rd__paste_spec_why_text(pw) : "");
         }
+        /* the reduction by its own entry at scale 1 (rd_reduce_spec.c): this
+         * replay's reductions drawn by fx_reduce_ps of those seen; the run's,
+         * and the last reason one kept fx_sprite_ps */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__reduce_spec_counts(&qt, &qs, &qw);
+            rd__reduce_spec_replay(&rt, &rs);
+            (void)rd__reduce_spec_test_state(&qtw);
+            printf("%s: stats: reduce spec %s (self-test %s): %u reductions by fx_reduce_ps of %u; "
+                   "the run: %llu of %llu%s%s\n",
+                   dump, rd__reduce_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                   qt < qs ? rd__reduce_spec_why_text(qw) : "");
+        }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
          * and the last reason one kept sprite_ps */
@@ -3801,6 +3820,10 @@ int main(int argc, char **argv)
             char share[384];
             (void)rd__vu_share_stats_text(share, sizeof(share));
             printf("%s: stats: %s\n", dump, share);
+            /* the draw joins (rd_drawjoin.h): this replay's */
+            char joins[512];
+            (void)rd__dj_stats_text(pr, joins, sizeof(joins));
+            printf("%s: stats: %s\n", dump, joins);
             /* the zero-area cull (rd_vu_zero.h): the run's draws and checks
                so far, every check read first */
             char zero[640];

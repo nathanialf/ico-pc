@@ -97,8 +97,9 @@
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
-/* The default: off in v0.11.5 until the owner has seen the measurement
- * (build-host's present_scene_measure.sh).  The one place to flip. */
+/* The build's default: off; the device table's PRESENT_SCENE (row android,
+ * RdProfile.presentScene) turns it on for the device.  The one place to flip
+ * for every device. */
 #define RD_PRESENT_SCENE_DEFAULT 0
 
 static const char *const kWhy[RD_PS_WHY_COUNT] = {
@@ -136,7 +137,15 @@ const char *rd__present_scene_why_text(int why)
 /* ---------------------------------------------------------------- switch */
 
 static int s_force = -1;
-static bool s_lost; /* a debt lost (SCENE made again): off from then on */
+static bool s_lost;    /* a debt lost (SCENE made again): off from then on */
+static long s_lossRow; /* ICO_LOSS_ROW at the context's start (rd__present_scene_init) */
+
+/* the default here: the build's, or the device table's row; never on a
+ * start after a lost one (the loss ladder) */
+static bool defaultOn(void)
+{
+    return s_lossRow <= 0 && (RD_PRESENT_SCENE_DEFAULT != 0 || g_rd.profile.presentScene);
+}
 
 bool rd__present_scene_on(void)
 {
@@ -144,26 +153,34 @@ bool rd__present_scene_on(void)
     if (env == -2) {
         const char *e = getenv("ICO_RD_PRESENT_SCENE");
         env = e && (e[0] == '0' || e[0] == '1') && e[1] == '\0' ? e[0] - '0' : -1;
-        const bool on = env >= 0 ? env != 0 : RD_PRESENT_SCENE_DEFAULT != 0;
+        const bool on = env >= 0 ? env != 0 : defaultOn();
+        const char *how = env >= 0
+                              ? (on ? " (ICO_RD_PRESENT_SCENE=1)" : " (ICO_RD_PRESENT_SCENE=0)")
+                          : s_lossRow > 0             ? " (for this start: the loss ladder, a "
+                                                        "start before this one lost the graphics "
+                                                        "device or hung its driver)"
+                          : g_rd.profile.presentScene ? " (the device table's PRESENT_SCENE, row "
+                                                        "android)"
+                                                      : " (the default off this device)";
         if (on) {
             rd__log("present from SCENE: on%s: where only the present reads DISPLAY the "
                     "reduction is not drawn and the present samples SCENE through the "
-                    "reduction's steps (within a level of the reduction's picture where the "
-                    "filter weighs the taps alike; docs/port/RENDER_POST.md)",
-                    env >= 0 ? " (ICO_RD_PRESENT_SCENE=1)" : "");
+                    "reduction's steps (within 2 levels a channel of the reduction's picture; "
+                    "docs/port/RENDER_POST.md)",
+                    how);
         } else {
-            rd__log("present from SCENE: off%s (the default until it is measured): the "
-                    "reduction is drawn into DISPLAY and the present reads DISPLAY",
-                    env == 0 ? " (ICO_RD_PRESENT_SCENE=0)" : "");
+            rd__log("present from SCENE: off%s: the reduction is drawn into DISPLAY and the "
+                    "present reads DISPLAY",
+                    how);
         }
     }
-    if (s_lost) {
-        return false;
+    if (s_lost || (s_lossRow > 0 && env < 0)) {
+        return false; /* a debt lost; a start after a lost one (the bench's force too) */
     }
     if (s_force >= 0) {
         return s_force != 0;
     }
-    return env >= 0 ? env != 0 : RD_PRESENT_SCENE_DEFAULT != 0;
+    return env >= 0 ? env != 0 : defaultOn();
 }
 
 void rd__present_scene_force(int mode)
@@ -403,6 +420,8 @@ static bool sceneSame(const RdTargetRec *sc)
 
 void rd__present_scene_init(void)
 {
+    const char *row = getenv("ICO_LOSS_ROW"); /* the loss ladder (rhi_tile_rule.h) */
+    s_lossRow = row != NULL ? strtol(row, NULL, 10) : 0;
     s_ps.owed = false;
     s_ps.armed = false;
     s_ps.keptReplay = 0;

@@ -24,6 +24,7 @@ static const char *const expected[] = {
     "depth_down_ps",    /* the lamps' WORK2 depth at the GS frame's size (rd_lamps.c) */
     "depth_down_ms_ps", /* the same per sample (rd_lamps.c RD_LAMPS_LOWRESMS) */
     "fx_glowblur_ps",   /* the glow's blur chain in two passes (rd_glow_blur.c) */
+    "flick_tiles_ps",   /* a release candidate's flicker watch (rd_live_flick.c) */
 };
 
 /* the screen-prim triangles with their colour and STQ planes
@@ -64,11 +65,12 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * ICO_FX_DST_LOCAL), fx_frame_ps for the glow's paste alone (ICO_FX_PASTE;
  * port/render/rd_paste_spec.c) and sprite_ps for the shadow composites and
  * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c), with its
- * two-pass twin (ICO_NO_DUAL) */
+ * two-pass twin (ICO_NO_DUAL), and fx_sprite_ps for the reduction alone at
+ * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c) */
 static const char *const expectedDiet[] = {
-    "vu_np_ps",       "vu_np_ps_nodual",       "vu_texa_np_ps",       "vu_texa_np_ps_nodual",
-    "fx_frame_ps",    "fx_local_ps",           "vu_np_ps_dstatt",     "fx_paste_ps",
-    "sprite_comp_ps", "sprite_comp_ps_nodual", "vu_texa_np_ps_dstatt"};
+    "vu_np_ps",       "vu_np_ps_nodual",       "vu_texa_np_ps",        "vu_texa_np_ps_nodual",
+    "fx_frame_ps",    "fx_local_ps",           "vu_np_ps_dstatt",      "fx_paste_ps",
+    "sprite_comp_ps", "sprite_comp_ps_nodual", "vu_texa_np_ps_dstatt", "fx_reduce_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

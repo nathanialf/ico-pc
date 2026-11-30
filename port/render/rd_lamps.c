@@ -89,6 +89,7 @@
 #include "rd_mesh.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
+#include "rd_reduce_spec.h"
 #include "rd_replay.h"
 #include "rd_shadow_tile.h"
 #include "rd_device_rows.h" /* rd__device_value */
@@ -614,10 +615,11 @@ void rd__lamps_init(void)
     memset(&s_test, 0, sizeof(s_test));
     note();
     lowresNote();
-    rd__glow_blur_init();  /* the glow's blur in two passes (rd_glow_blur.c) */
-    rd__paste_spec_init(); /* the glow's paste by its own entry (rd_paste_spec.c) */
-    rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
-    rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__glow_blur_init();   /* the glow's blur in two passes (rd_glow_blur.c) */
+    rd__paste_spec_init();  /* the glow's paste by its own entry (rd_paste_spec.c) */
+    rd__reduce_spec_init(); /* the reduction by its own entry (rd_reduce_spec.c) */
+    rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
+    rd__comp_spec_init();   /* the shadow composites' own entry (rd_comp_spec.c) */
 }
 
 void rd__lamps_force(int bits)
@@ -815,8 +817,9 @@ static bool areaSelftest(void);
 bool rd__lamps_selftest(void)
 {
     const bool area = areaSelftest();
-    (void)rd__blur_fold4_selftest(); /* the fold of two pairs (rd_replay_tiler.c), logged there */
-    (void)rd__paste_spec_selftest(); /* the glow's paste by its own entry (rd_paste_spec.c) */
+    (void)rd__blur_fold4_selftest();  /* the fold of two pairs (rd_replay_tiler.c), logged there */
+    (void)rd__paste_spec_selftest();  /* the glow's paste by its own entry (rd_paste_spec.c) */
+    (void)rd__reduce_spec_selftest(); /* the reduction by its own entry (rd_reduce_spec.c) */
     note();
     return area;
 }
@@ -1601,10 +1604,11 @@ void rd__lamps_shutdown(void)
     }
     memset(&s_lr.copy, 0, sizeof(s_lr.copy));
     s_lr.fresh = false;
-    msFree();                  /* the 4-sample pair (LOWRESMS) */
-    rd__glow_blur_shutdown();  /* its table texture (rd_glow_blur.c) */
-    rd__paste_spec_shutdown(); /* fx_paste_ps's module (rd_paste_spec.c) */
-    rd__comp_spec_shutdown();  /* sprite_comp_ps's module (rd_comp_spec.c) */
+    msFree();                   /* the 4-sample pair (LOWRESMS) */
+    rd__glow_blur_shutdown();   /* its table texture (rd_glow_blur.c) */
+    rd__paste_spec_shutdown();  /* fx_paste_ps's module (rd_paste_spec.c) */
+    rd__reduce_spec_shutdown(); /* fx_reduce_ps's module (rd_reduce_spec.c) */
+    rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's
@@ -2338,10 +2342,11 @@ static void lowresLine(void)
 void rd_lamps_line(void)
 {
     lowresLine();
-    rd__glow_blur_line();  /* the glow's blur in two passes (rd_glow_blur.c) */
-    rd__paste_spec_line(); /* the glow's paste by its own entry (rd_paste_spec.c) */
-    rd__volume_fs_line();  /* the volumes' stencil-only entry (rd_volume_fs.c) */
-    rd__comp_spec_line();  /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__glow_blur_line();   /* the glow's blur in two passes (rd_glow_blur.c) */
+    rd__paste_spec_line();  /* the glow's paste by its own entry (rd_paste_spec.c) */
+    rd__reduce_spec_line(); /* the reduction by its own entry (rd_reduce_spec.c) */
+    rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
+    rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

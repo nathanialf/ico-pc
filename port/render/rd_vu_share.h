@@ -69,11 +69,43 @@
  * batch's distinct values */
 #define RD_VU_SHARE_MARKED 0x80000000u
 /* with RD_VU_SHARE_MARKED: a kick of the batch has ICO_VU_MARK_LATER (the
- * native draw keeps such a batch on the reference, rd_native.h; one with the
- * hide mark alone it draws, its hidden triangles made zero-area in the
- * shared list, which the record path never draws for a marked batch) */
+ * native draw takes such a batch in the marks form, rd_native.h, through
+ * the shared list's later form below where rd_native_share.h allows it;
+ * one with the hide mark alone it draws from the shared list, its hidden
+ * triangles made zero-area there, which the record path never draws for a
+ * marked batch) */
 #define RD_VU_SHARE_LATER 0x40000000u
-#define RD_VU_SHARE_COUNT 0x3FFFFFFFu
+/* with RD_VU_SHARE_MARKED, under the native draw: every triangle of the
+ * batch carries the hide mark, so its values in the shared list are all
+ * fillers (each triangle's three corners one value, zero area).  A native
+ * draw never takes the shared list for a range of such batches alone
+ * (rd__vu_share_fillers_only): it is drawn nothing, or by the marks form on
+ * the mesh's own list, so no draw of the shared list is all fillers (one
+ * of the two shapes only the index compaction drew, which lost the
+ * Mali-G52's device: rd_native_share.h) */
+#define RD_VU_SHARE_EMPTY 0x20000000u
+#define RD_VU_SHARE_COUNT 0x1FFFFFFFu
+
+/* The native draw's shared lists beyond the prelit and lit meshes' plain
+ * batches (rd_native_share.h): a skinned mesh's (the cluster program reads
+ * no mark: every corner's value its vertex's canonical one, no filler), and
+ * a batch with a later mark's (its values made for the marks form's vertex
+ * shader, which reads the marks of the triangle a value names: a value of a
+ * plain triangle (no hide, no later mark) names a plain triangle that has
+ * the vertex, a later triangle keeps its own three values, a hidden one its
+ * own corner 0's three times).  rd__vu_share_build makes them where
+ * rd__native_share_asked holds; rd__vu_share_build_forms is the same with
+ * the forms given (the tests).  Every list's smallest value over any run of
+ * its batches is 4 k for the run's first kick k (a triangle's corner 0 value
+ * is its own kick's, and no value is below its triangle's kick * 4), so no
+ * draw from it starts off a multiple of 4 (the other shape). */
+#define RD_VU_SHARE_FORM_NATIVE 1u /* the native draw's lists (lit meshes, hidden fillers) */
+#define RD_VU_SHARE_FORM_NEW 2u    /* the skinned meshes' and the later batches' */
+void rd__vu_share_build_forms(RdMeshRec *m, unsigned forms);
+/* Whether every batch of first .. last - 1 has RD_VU_SHARE_EMPTY (a native
+ * draw of that range from the shared list would be all fillers); false
+ * without a shared list or for an empty range. */
+bool rd__vu_share_fillers_only(const RdMeshRec *m, uint32_t first, uint32_t last);
 
 /* why a candidate draw (a mesh command through the record under rule mode
  * none) kept the original list; RD_VU_SHARE_YES: it took the shared one */
@@ -99,7 +131,8 @@ bool rd__vu_share_on(void);
  * flags, made from its index list and batches (any earlier ones freed);
  * none (NULL) where the list is not of the form every check below needs:
  *   - the prelit layout (RD_VU_QW_PRELIT: the program that alone draws in
- *     clip mode none; lit and skinned meshes never get one);
+ *     clip mode none; lit and skinned meshes get one for the native draw
+ *     alone, above);
  *   - the batches in index order, back to back from 0 to indexCount, each
  *     a whole number of triangles, their vertex ranges in order and apart;
  *   - every triangle k * 4 + 0, + 1, + 2 with its three corners in its

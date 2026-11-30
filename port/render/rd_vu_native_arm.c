@@ -64,7 +64,10 @@ void rd__vun_batch(const RdMeshRec *m, uint32_t b, uint32_t firstIndex, uint32_t
     g_rdVun.only = false;
     g_rdVun.c36 = RD_NATIVE_C36_ONCE;
     g_rdVun.vs = rd__vun_vs(g_rdVun.lit ? RD_PROG_LIT : RD_PROG_PRELIT, false);
-    if (known && (m->shareUnique[b] & RD_VU_SHARE_LATER) == 0u) {
+    /* (a batch hidden whole: never its fillers alone from the shared list,
+       rd_vu_share.h RD_VU_SHARE_EMPTY; the marks form culls it) */
+    if (known && (m->shareUnique[b] & RD_VU_SHARE_LATER) == 0u &&
+        !(rd__native_share_on() && rd__vu_share_fillers_only(m, b, b + 1u))) {
         g_rdVun.ix.off = indexOff + (uint64_t)m->indexCount * 4u;
         g_rdVun.ix.cpu = m->indexShared;
         const uint32_t count = end - firstIndex, distinct = m->shareUnique[b] & RD_VU_SHARE_COUNT;
@@ -72,6 +75,7 @@ void rd__vun_batch(const RdMeshRec *m, uint32_t b, uint32_t firstIndex, uint32_t
     } else if (m->kickMark != NULL) {
         g_rdVun.vs = rd__vun_vs(g_rdVun.lit ? RD_PROG_LIT : RD_PROG_PRELIT, true);
     }
+    g_rdVun.shareNew = false;
     g_rdVun.on = true;
 }
 
@@ -87,6 +91,7 @@ void rd__vun_cut_arm(const VuIdx *mix, uint8_t prog)
     g_rdVun.fusedOk = false;
     g_rdVun.only = false;
     g_rdVun.c36 = RD_NATIVE_C36_TWICE;
+    g_rdVun.shareNew = false;
     g_rdVun.on = true;
 }
 
@@ -103,6 +108,7 @@ void rd__vun_once_arm(const VuIdx *mix, uint8_t prog)
     g_rdVun.only = true;
     g_rdVun.taken = false;
     g_rdVun.c36 = RD_NATIVE_C36_ONCE;
+    g_rdVun.shareNew = false;
     g_rdVun.on = true;
 }
 
@@ -119,6 +125,7 @@ void rd__vun_fused_arm(const VuIdx *mix, uint8_t prog, bool only)
     g_rdVun.only = only;
     g_rdVun.taken = false;
     g_rdVun.c36 = RD_NATIVE_C36_FUSED;
+    g_rdVun.shareNew = false;
     g_rdVun.on = true;
 }
 
@@ -149,6 +156,9 @@ void rd__vun_uncut_arm(const RdMeshRec *m, uint32_t b0, uint32_t b1, uint32_t fi
         shared = (m->shareUnique[b] & RD_VU_SHARE_LATER) == 0u;
         distinct += m->shareUnique[b] & RD_VU_SHARE_COUNT;
     }
+    /* (batches hidden whole alone: never fillers alone from the shared
+       list, rd_vu_share.h RD_VU_SHARE_EMPTY; the marks form culls them) */
+    shared = shared && !(rd__native_share_on() && rd__vu_share_fillers_only(m, b0, b1));
     if (shared) {
         g_rdVun.ix.off = indexOff + (uint64_t)m->indexCount * 4u;
         g_rdVun.ix.cpu = m->indexShared;
@@ -157,6 +167,7 @@ void rd__vun_uncut_arm(const RdMeshRec *m, uint32_t b0, uint32_t b1, uint32_t fi
     } else if (m->kickMark != NULL) {
         g_rdVun.vs = rd__vun_vs(prog, true);
     }
+    g_rdVun.shareNew = false;
     g_rdVun.on = true;
 }
 
