@@ -901,7 +901,7 @@ target_compile_definitions(flick_watch_mutant_test PRIVATE ICO_FLICK_MUTANT_NO_R
 # picture before alone (ICO_CUTW_MUTANT_NO_AFTER), which passes only when
 # the checks the settled picture decides fail (cut_watch_mutant)
 foreach(_cutw cut_watch cut_watch_mutant)
-    add_executable(${_cutw}_test test/cut_watch_test.c cut_watch.c)
+    add_executable(${_cutw}_test test/cut_watch_test.c cut_watch.c flick_watch.c)
     target_compile_options(${_cutw}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_include_directories(${_cutw}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     if(ICO_RUN_TESTS)
