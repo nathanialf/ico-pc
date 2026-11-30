@@ -619,6 +619,7 @@
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
+#include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
@@ -638,6 +639,7 @@
 #include "rd_fastps.h"           /* --stats: the fast pixel build */
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
 #include "rd_onepass_comp.h"     /* --stats: the shadow composites in one pass */
+#include "rd_alpha_drop.h"       /* --stats: their alpha passes not drawn */
 #include "rd_nodiscard.h"        /* --stats: the discard-free twins */
 #include "rd_ratecard.h"         /* --game-selftests: the rate card */
 #include "rd_shadow_box.h"       /* --stats: the shadows over the volumes' box */
@@ -3488,6 +3490,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_fine_tent_stats(pr, sc, sizeof sc); /* the tent's forms */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_fine_step_stats(pr, sc, sizeof sc); /* the first step's form */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_count_stats(pr, sc, sizeof sc); /* rd_shadow_count.c */
             printf("%s: stats: %s\n", dump, sc);
         }
@@ -3671,6 +3675,23 @@ int main(int argc, char **argv)
                    dump, rd__reduce_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__reduce_hw_why_text(qw) : "");
+        }
+        /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
+         * this replay's alpha-alone sprites drawn by fx_const_ps of those
+         * seen; the run's, and the last reason one kept fx_sprite_ps */
+        {
+            uint64_t ct = 0, cs = 0;
+            int cw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ctw = NULL;
+            rd__const_spec_counts(&ct, &cs, &cw);
+            rd__const_spec_replay(&rt, &rs);
+            (void)rd__const_spec_test_state(&ctw);
+            printf("%s: stats: const spec %s (self-test %s): %u alpha-alone sprites by fx_const_ps "
+                   "of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
+                   (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
+                   ct < cs ? rd__const_spec_why_text(cw) : "");
         }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
@@ -3930,6 +3951,9 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, op);
             /* the shadow composites' pairs of it (rd_onepass_comp.h) */
             (void)rd__opc_stats_text(op, sizeof(op));
+            printf("%s: stats: %s\n", dump, op);
+            /* their alpha passes not drawn (rd_alpha_drop.h) */
+            (void)rd__adrop_stats_text(op, sizeof(op));
             printf("%s: stats: %s\n", dump, op);
             /* the in-play judge (rd_ab_run.h): the replays at each arm (five
                subjects) */

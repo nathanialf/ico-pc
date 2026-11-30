@@ -129,6 +129,10 @@ enum {
                                  the composites drawn whole, no empty composite skipped */
     RD_BENCH_S_REDUCE_SPEC,   /* the reduction by its own entry at scale 1 (rd_reduce_spec.c),
                                  the other way */
+    RD_BENCH_S_CONST_SPEC,    /* the constant fold's alpha alone by its own entry
+                                 (rd_const_spec.c), the other way */
+    RD_BENCH_S_ALPHA_DROP,    /* the shadow composites' alpha passes not drawn where proven
+                                 (rd_alpha_drop.c), the other way */
     /* the candidates (rd_bench_candidates) */
     RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
                                narrow to wide only (wide to narrow is the scopes that lost the
@@ -185,11 +189,15 @@ enum {
                                 later-marked meshes off (rd_native_share.h), exact: each
                                 corner its own value, the same pixels */
     RD_BENCH_S_TENT_SKIP,    /* the shadow levels' tent with its empty skip, the other way
-                                (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_SKIP=1),
-                                exact: the one pass's bytes */
-    RD_BENCH_S_TENT_TWO,     /* the shadow levels' tent in two passes, the other way
-                                (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_TENT=2),
-                                exact: the one pass's bytes */
+                                (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_SKIP=1);
+                                priced (slower on the PowerVR phone): the switch kept, not
+                                among the candidates */
+    RD_BENCH_S_TENT_TWO,     /* the shadow levels' tent in two passes (the default) the
+                                other way: the one pass (rd_shadowres.c, the tests'
+                                ICO_RD_SHADOW_FINE_TENT=1), exact */
+    RD_BENCH_S_STEP_HOIST,   /* the shadow levels' first step with its columns once, the
+                                other way (rd_shadowres.c, the tests'
+                                ICO_RD_SHADOW_FINE_STEP=hoist), exact */
     RD_BENCH_S_CRACK_EARLY,  /* the crack fill's early leave off (rd_crack_fill.c CRACKTAP),
                                 exact: every tap of the runs read, the same verdict */
     RD_BENCH_S_CRACK_TAPS,   /* the crack fill at a reach of 0 (no texel a crack: its pass
@@ -261,8 +269,9 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
    the descriptor sets bound one a call (Vulkan, where they are bound
    together), the one-pass blend off (where it is on and not in a check)
    (exact, each); the native draw the other way (held to its gate);
-   the shadow levels' tent with its empty skip and in two passes, each the
-   other way (where the frame has levels and the cuts are on; exact, each);
+   the shadow levels' tent in one pass and their first step with its
+   columns once (where the frame has levels and the cuts are on; exact,
+   each);
    the shadow levels at the PS2's sizes (where the frame has levels), the
    crack fill off (where it has the fog), the present from SCENE (where it
    has the reduction and it is off) (priced, each); and the tests' fake
@@ -334,6 +343,9 @@ void rd__shadow_fine_bench_force(int off);
  * it (0), in two passes (two 1) or in one (0); -1 each the environment's
  * again */
 void rd__shadow_fine_tent_bench_force(int skip, int two);
+/* rd_shadowres.c: the first step with its columns once (1) or at every row
+ * (0); -1 the environment's again */
+void rd__shadow_fine_step_bench_force(int on);
 
 /* ------------------------------------------------- the held targets' read */
 /* The held target frame f reads before any of its commands writes it, 0

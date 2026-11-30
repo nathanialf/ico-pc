@@ -3142,6 +3142,10 @@ typedef struct RdPerfRecord {
      * cleared, the tents drawn with the empty skip, the tents drawn in two
      * passes */
     uint16_t shadowFineMasks, shadowFineSkipTents, shadowFineTwoTents;
+    /* the first steps drawn with their columns once (rd_shadowres.c "The
+     * first step's columns once"; the tests' switch and the bench's
+     * candidate, not the default) */
+    uint16_t shadowFineHoistSteps;
     /* of shadowOne, the draws that read the stencil four texels a gather
      * (the rest a texel a load: g_rd.shadowLoad, rd_shadow_selftest.c) */
     uint32_t shadowGathered;

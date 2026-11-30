@@ -103,7 +103,10 @@ int main(int argc, char **argv)
                                        "vu-zero-mark.txt",
                                        "ahead-mark.txt",
                                        "nodiscard-mark.txt",
-                                       "fastps-mark.txt"};
+                                       "fastps-mark.txt",
+                                       "cut-watch-tiles.txt",
+                                       "cut-watch-20261130-100000.zip",
+                                       "cut-watch-20261130-110000.zip"};
     for (unsigned i = 0; i < sizeof(kOld) / sizeof(kOld[0]); i++) {
         char p[1200];
         snprintf(p, sizeof(p), "%s/%s", s_logs, kOld[i]);
@@ -415,9 +418,21 @@ int main(int argc, char **argv)
         ico_share_report_collect_run(s_logs, s_dumps, 2500, &r);
         put(states, "capsule-b.ics", 8400);
         CHECK(ico_share_report_add_capsule(&r, states) == 3, "the b set with its state");
-        CHECK(r.count == ICO_SHARE_REPORT_SLOTS &&
-                  strcmp(base(r.path[ICO_SHARE_REPORT_SLOTS - 1]), "capsule-b.ics") == 0,
+        const int capEnd = ICO_SHARE_REPORT_MAX + ICO_SHARE_REPORT_CAPSULE;
+        CHECK(r.count == capEnd && strcmp(base(r.path[capEnd - 1]), "capsule-b.ics") == 0,
               "the state last (%d)", r.count);
+        /* the cut watch's two files after them (an rc's): none there, none
+           added; then the tiles' file and the newest of its zips */
+        CHECK(ico_share_report_add_cut_watch(&r, s_logs) == 0, "no cut watch files: none");
+        put(s_logs, "cut-watch-tiles.txt", 8500);
+        put(s_logs, "cut-watch-20261130-100000.zip", 8500);
+        put(s_logs, "cut-watch-20261130-110000.zip", 8600);
+        CHECK(ico_share_report_add_cut_watch(&r, s_logs) == 2 &&
+                  r.count == ICO_SHARE_REPORT_SLOTS &&
+                  strcmp(base(r.path[capEnd]), "cut-watch-tiles.txt") == 0 &&
+                  strcmp(base(r.path[capEnd + 1]), "cut-watch-20261130-110000.zip") == 0,
+              "the cut watch's files last (%d)", r.count);
+        CHECK(ico_share_report_add_cut_watch(&r, s_logs) == 0, "no slot left: none added");
     }
 
     /* a short names buffer is cut, never overrun */

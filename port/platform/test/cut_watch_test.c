@@ -100,10 +100,13 @@ static void begin(void)
     s_closed = 0;
 }
 
+static int s_keepNext; /* the next pushes are keep frames' */
+
 static void push(const uint8_t *rgba, int why, int sw)
 {
     IcoCutPic p;
     memset(&p, 0, sizeof(p));
+    p.keep = s_keepNext;
     p.replay = ++s_replay;
     p.frame = s_replay / 2u;
     p.stage = 43;
@@ -447,6 +450,66 @@ static void testText(void)
     CHECK(strcmp(ico_cutw_why_words(ICO_CUTW_WHY_STAGE), "a stage change") == 0, "why's words");
 }
 
+/* a keep frame's run and the report's file */
+static void testKeepAndFile(void)
+{
+    static IcoCutTiles tiles;
+    memset(&tiles, 0, sizeof(tiles));
+    begin();
+    s_w.tilesOut = &tiles;
+    for (int i = 0; i < 4; i++) {
+        push(make(0, i, 0, 0, 0, 0, 0, -1, 0, 0), ICO_CUTW_WHY_NONE, 0);
+    }
+    for (int j = 0; j < ICO_CUTW_PICS - 1; j++) {
+        s_keepNext = j < 2; /* the cut's first two pictures keep frames' */
+        push(j < 2 ? make(1, j, 0, 0, 23, 0, 16, 0, 0, 0) : make(1, j, 0, 0, 0, 0, 0, -1, 0, 0),
+             j == 0 ? ICO_CUTW_WHY_STAGE : ICO_CUTW_WHY_NONE, 0);
+    }
+    s_keepNext = 0;
+    CHECK(s_closed == 1 && s_last.events == 1 && s_last.ev[0].keep == 2 &&
+              s_last.ev[0].pictures == 2 && ico_cutw_event_on_keep(&s_last.ev[0]),
+          "a side on two keep frames: %d events, keep %d", s_last.events,
+          s_last.events ? s_last.ev[0].keep : -1);
+    IcoCutCounts k;
+    memset(&k, 0, sizeof(k));
+    ico_cutw_count(&k, &s_last);
+    CHECK(k.events == 1 && k.keepEvents == 1, "counted on keep frames: %llu",
+          (unsigned long long)k.keepEvents);
+    char text[2048];
+    (void)ico_cutw_window_text(text, sizeof(text), 9, &s_last, "none", s_gx, s_gy, W, H);
+    CHECK(strstr(text, ", on keep frames alone (lists 11 and 12 drawn over the held picture") !=
+              NULL,
+          "the keep event's words: %s", text);
+    /* its tiles left for the file at the close; written and read back */
+    CHECK(tiles.valid && tiles.pictures == ICO_CUTW_PICS && tiles.before == 1 &&
+              tiles.keep[1] == 1 && tiles.keep[3] == 0 && tiles.v[1][0][0] == 0,
+          "the window's tiles kept: valid %d, %d pictures", tiles.valid, tiles.pictures);
+    FILE *fp = tmpfile();
+    CHECK(fp != NULL, "a scratch file");
+    if (fp != NULL) {
+        CHECK(ico_cutw_tiles_write(fp, 9, &s_last, &tiles) == 0, "the file written");
+        rewind(fp);
+        static char line[ICO_FLICK_TILES_MAX * 6 + 256];
+        int pics = 0, heads = 0, events = 0;
+        size_t hexLen = 0;
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            heads += strcmp(line, "ico cut watch tiles 1\n") == 0;
+            static const char ev0[] = "event 0 kind 0 columns 0 23 rows 0 16 first 0 pictures 2 ";
+            events += strncmp(line, ev0, sizeof(ev0) - 1u) == 0;
+            if (strncmp(line, "pic ", 4) == 0) {
+                pics++;
+                const char *h = strrchr(line, ' ');
+                hexLen = h != NULL ? strlen(h + 1) - 1 : 0; /* less the newline */
+            }
+        }
+        fclose(fp);
+        CHECK(heads == 1 && events == 1 && pics == ICO_CUTW_PICS &&
+                  hexLen == (size_t)s_gx * (size_t)s_gy * 6u,
+              "the file read back: %d heads, %d events, %d pictures, %zu hex digits", heads, events,
+              pics, hexLen);
+    }
+}
+
 int main(void)
 {
     testFires();
@@ -454,6 +517,7 @@ int main(void)
     testEdges();
     testWindows();
     testText();
+    testKeepAndFile();
 #ifdef ICO_CUTW_MUTANT_NO_AFTER
     /* the mutant: the checks the settled picture decides must fail */
     if (s_failA == 0) {

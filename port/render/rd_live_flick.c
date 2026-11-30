@@ -25,7 +25,7 @@ typedef struct FlickSlot {
     uint64_t store, load, clear, passes, draws, texels;
     /* the cut watch: its cut (ICO_CUTW_WHY_*) and the bisect's switch it was
        recorded under */
-    int cutWhy, sw;
+    int cutWhy, sw, keep;
 } FlickSlot;
 
 typedef struct FlickTex {
@@ -70,6 +70,19 @@ static void ulk(void)
 /* the cut watch (rd_live_flick.h): the render thread's, its counts shared
    with the window's thread under the lock */
 static IcoCutWatch s_cw;
+/* an event's window's tiles (s_cw.tilesOut), and the queue the window
+   takes them from (rd_live_cut_tiles_take) */
+static IcoCutTiles s_tileStage;
+
+typedef struct TileQ {
+    bool full;
+    uint32_t no;
+    IcoCutWindow win;
+    IcoCutTiles t;
+} TileQ;
+
+static TileQ s_tq[RD_CUT_TILES_HELD];
+static uint32_t s_tqHead, s_tqTail;
 
 static struct {
     IcoCutCounts counts;
@@ -81,6 +94,11 @@ static struct {
     int want, applied; /* the bisect's switch asked for, in force */
     int bisect;        /* the bisect on (atomic) */
     int faultPics, faultSw, faultOnce;
+    /* the bisect started (atomic): a window under none with an event not on
+       keep frames alone closed, or the tests' word; until then every cut is
+       watched under play's own settings */
+    int started;
+    uint32_t startNo; /* the cut that started it, 0 the tests' word */
     double lastArmMs;
     int stageArms, armStage;
 } s_cut = {.lastStage = -1, .armStage = -1, .faultSw = -1};
@@ -276,6 +294,7 @@ static void flickRecord(RhiCommandList cl)
     fs->scene = __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE);
     fs->cutWhy = cutWhy;
     fs->sw = s_cut.applied; /* applied at this replay's head (cutApplyDue) */
+    fs->keep = g_rdPerf.keep != 0;
 }
 
 /* a timed replay's pieces (rd_live_pic.h's pieces): the watch's own pass's
@@ -552,7 +571,7 @@ static void cutArm(void)
         r->notArmed = "too soon after the last cut's arm";
     } else if (rd_live_pic_busy()) {
         r->notArmed = "the live check's copy busy with another picture";
-    } else if (!rd_live_pic_arm()) {
+    } else if (!rd_live_pic_arm_keep()) {
         r->notArmed = "no device";
     }
     if (r->notArmed != NULL) {
@@ -574,7 +593,7 @@ static void cutFault(RhiCommandList cl, RdTargetRec *t, uint32_t guard)
 {
     if (s_cut.faultPics <= 0 || s_cut.cutNo == 0 || s_cut.sinceCut >= s_cut.faultPics ||
         (s_cut.faultSw >= 0 && s_cut.applied != s_cut.faultSw) ||
-        (s_cut.faultOnce && s_cut.cutNo != 1u)) {
+        (s_cut.faultOnce > 0 && s_cut.cutNo != (uint32_t)s_cut.faultOnce)) {
         return;
     }
     const uint32_t w = t->tw - 2u * guard;
@@ -626,7 +645,33 @@ static void onWindow(const IcoCutWindow *w)
         r->ev.replay = w->ev[0].replay;
         r->ev.lastReplay = w->ev[w->events - 1].lastReplay;
     }
-    if (__atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE) && w->closed == ICO_CUTW_FULL) {
+    if (s_tileStage.valid) {
+        /* its tiles to the window's queue (the oldest given up when full) */
+        TileQ *q = &s_tq[s_tqHead % RD_CUT_TILES_HELD];
+        q->no = r->cutNo;
+        q->win = *w;
+        q->t = s_tileStage;
+        q->full = true;
+        s_tqHead++;
+        s_tileStage.valid = 0;
+    }
+    if (__atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE) &&
+        !__atomic_load_n(&s_cut.started, __ATOMIC_ACQUIRE) && w->sw == RD_CUT_SW_NONE &&
+        !w->mixed) {
+        for (int i = 0; i < w->events; i++) {
+            if (!ico_cutw_event_on_keep(&w->ev[i])) {
+                /* an event under play's own settings: the bisect begins with
+                   the next window */
+                __atomic_store_n(&s_cut.started, 1, __ATOMIC_RELEASE);
+                s_cut.startNo = r->cutNo;
+                break;
+            }
+        }
+        if (__atomic_load_n(&s_cut.started, __ATOMIC_ACQUIRE)) {
+            s_cut.want = (s_cut.want + 1) % ICO_CUTW_SWITCHES;
+        }
+    } else if (__atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE) &&
+               __atomic_load_n(&s_cut.started, __ATOMIC_ACQUIRE) && w->closed == ICO_CUTW_FULL) {
         /* the next window's (applied at the replay after this one: a window
            opened by the next cut sooner holds both and is counted apart;
            one closed by the next cut or a gap keeps the switch, the window
@@ -644,6 +689,7 @@ static void cutPush(const FlickSlot *fs, const uint8_t *m, bool reset, bool gap)
     }
     if (reset) {
         ico_cutw_reset(&s_cw, s_w.gx, s_w.gy, fs->w, fs->h);
+        s_cw.tilesOut = &s_tileStage; /* an event's window's tiles for the report's file */
     }
     IcoCutPic p;
     memset(&p, 0, sizeof(p));
@@ -652,6 +698,7 @@ static void cutPush(const FlickSlot *fs, const uint8_t *m, bool reset, bool gap)
     p.stage = fs->stage;
     p.scene = fs->scene;
     p.sw = fs->sw;
+    p.keep = fs->keep;
     p.rgba = m;
     if (ico_cutw_push(&s_cw, &p, fs->cutWhy, &win)) {
         onWindow(&win);
@@ -786,6 +833,11 @@ bool rd_live_flick_on(void)
     s_cut.sinceCut = s_cut.stageArms = 0;
     s_cut.want = RD_CUT_SW_NONE;
     s_cut.lastArmMs = 0.0;
+    __atomic_store_n(&s_cut.started, 0, __ATOMIC_RELEASE);
+    s_cut.startNo = 0;
+    memset(&s_tileStage, 0, sizeof(s_tileStage));
+    memset(s_tq, 0, sizeof(s_tq));
+    s_tqHead = s_tqTail = 0;
     __atomic_store_n(&s_cut.mark, 0, __ATOMIC_RELEASE);
     s_on = true;
     rd__live_pic_watch(&s_hooks);
@@ -855,6 +907,50 @@ void rd_live_cut_bisect(bool on)
         s_cut.want = RD_CUT_SW_NONE;
     }
     ulk();
+}
+
+void rd_live_cut_bisect_start(void)
+{
+    lk();
+    if (!__atomic_load_n(&s_cut.started, __ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&s_cut.started, 1, __ATOMIC_RELEASE);
+        s_cut.startNo = 0;
+    }
+    ulk();
+}
+
+int rd_live_cut_bisect_state(uint32_t *startNo)
+{
+    lk();
+    const int on = __atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE);
+    const int st = __atomic_load_n(&s_cut.started, __ATOMIC_ACQUIRE);
+    if (startNo != NULL) {
+        *startNo = s_cut.startNo;
+    }
+    ulk();
+    return !on ? 0 : st ? 2 : 1;
+}
+
+int rd_live_cut_tiles_take(IcoCutTiles *out, IcoCutWindow *win, uint32_t *no)
+{
+    int found = 0;
+    lk();
+    if (s_tqHead - s_tqTail > RD_CUT_TILES_HELD) {
+        s_tqTail = s_tqHead - RD_CUT_TILES_HELD; /* the oldest given up */
+    }
+    if (s_tqTail != s_tqHead) {
+        TileQ *q = &s_tq[s_tqTail % RD_CUT_TILES_HELD];
+        s_tqTail++;
+        if (q->full) {
+            *out = q->t;
+            *win = q->win;
+            *no = q->no;
+            q->full = false;
+            found = 1;
+        }
+    }
+    ulk();
+    return found;
 }
 
 void rd_live_cut_mark(void)

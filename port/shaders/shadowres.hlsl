@@ -39,6 +39,12 @@
 //                            (2 * 0 + W) / (2 W) = 0); else the same text.
 //                            t2 the level's mask, g_aux0.xy its size, z C
 //
+// shadowres_step_hoist_ps and shadowres_step_stencil_hoist_ps are the two
+// steps built with SHADOWRES_STEP_HOIST (rd_shadowres.c "The first step's
+// columns once"; the tests' ICO_RD_SHADOW_FINE_STEP=hoist, the rc bench's
+// candidate, not the default): the first level's box sum with each
+// column's weight and index computed once a texel instead of at every row.
+//
 // shadowres_step_stencil_ps is shadowres_step_ps built with
 // SHADOWRES_FROM_STENCIL (rd_shadowres.c, "The count from the stencil"):
 // the first level's step alone, reading the count's texels where the
@@ -94,6 +100,9 @@ struct SrIn {
 // loop's end the GPU computed wrong cannot lengthen it
 #define SR_SPAN_MAX 64
 #define SR_TENT_MAX 64
+// the first step's columns held at once (SHADOWRES_STEP_HOIST): 2 S + 1 at
+// the cap's scale of 3 is 7
+#define SR_HOIST_MAX 8
 
 // the box weight of source texel i: [a, a + s) at (1 - f) / s, [a + s,
 // a + 2 s) at f / s
@@ -189,11 +198,40 @@ float4 shadowres_step_ps(SrIn i) : SV_Target0
     if (g_mode.x == 0u) {
         const int2 first = int2(floor(a));
         const int2 last = min(int2(ceil(a + 2.0 * s)), first + int2(SR_SPAN_MAX, SR_SPAN_MAX));
-        for (int y = first.y; y < last.y; y++) {
-            const float wy = sr_box_w(float(y), a.y, s.y, f.y);
-            const int yy = sr_index(y, n.y, rt);
-            for (int x = first.x; x < last.x; x++) {
-                sum += sr_load(sr_index(x, n.x, rs), yy) * (sr_box_w(float(x), a.x, s.x, f.x) * wy);
+#ifdef SHADOWRES_STEP_HOIST
+        // the columns' weights and indices once a texel, not once a row (the head
+        // comment): the same operations on the same values, the sum in the same
+        // order (rows outer, columns ascending), so the same bytes; the loops of
+        // a fixed length (whole-number registers), a column past the span adding
+        // nothing; a span wider than SR_HOIST_MAX (a count above the cap's
+        // scale) takes the loop below
+        const int nx = last.x - first.x;
+        if (nx <= SR_HOIST_MAX) {
+            float wx[SR_HOIST_MAX];
+            int ix[SR_HOIST_MAX];
+            [unroll] for (int j = 0; j < SR_HOIST_MAX; j++) {
+                wx[j] = sr_box_w(float(first.x + j), a.x, s.x, f.x);
+                ix[j] = sr_index(first.x + j, n.x, rs);
+            }
+            for (int y = first.y; y < last.y; y++) {
+                const float wy = sr_box_w(float(y), a.y, s.y, f.y);
+                const int yy = sr_index(y, n.y, rt);
+                [unroll] for (int j = 0; j < SR_HOIST_MAX; j++) {
+                    if (j < nx) {
+                        sum += sr_load(ix[j], yy) * (wx[j] * wy);
+                    }
+                }
+            }
+        } else
+#endif
+        {
+            for (int y = first.y; y < last.y; y++) {
+                const float wy = sr_box_w(float(y), a.y, s.y, f.y);
+                const int yy = sr_index(y, n.y, rt);
+                for (int x = first.x; x < last.x; x++) {
+                    sum += sr_load(sr_index(x, n.x, rs), yy) *
+                           (sr_box_w(float(x), a.x, s.x, f.x) * wy);
+                }
             }
         }
     } else {

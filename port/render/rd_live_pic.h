@@ -67,6 +67,11 @@ typedef struct RdLivePic {
     uint32_t meshUploads, textureUploads;
     int wideScopes; /* the barrier scopes then: 1 wide, 0 narrow */
     bool fake;      /* the tests' fake was applied */
+    /* a keep frame's picture (lists 11 and 12 drawn over the picture held
+       from the ticks before; taken only when armed by rd_live_pic_arm_keep):
+       its frame's dump does not carry the held picture, so no quiet redraw
+       can draw it again */
+    bool keep;
     /* a picture between ticks: the blended frame it drew, as a dump
        (rd_dump.c's writer, the caller frees it; NULL for a tick's own
        picture, whose frame the renderer still holds), its alpha and the
@@ -90,6 +95,9 @@ typedef struct RdLivePic {
 /* the next tick's picture copied (the caller's thread; any); false without
    a device */
 bool rd_live_pic_arm(void);
+/* the same, and a keep frame's picture taken too (the cut watch's arm at a
+   cut: rd_live_flick.h) */
+bool rd_live_pic_arm_keep(void);
 /* an armed or pending copy forgotten, a picture not taken freed (before a
    bench run: its replays are not play's) */
 void rd_live_pic_cancel(void);

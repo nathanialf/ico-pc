@@ -1,0 +1,19 @@
+# rd_alpha_drop_ab and rd_alpha_drop_sabotage (port/render/test/rd_alpha_drop_ab.cmake):
+# the shadow composites' alpha passes not drawn where SCENE's alpha is written
+# again before any read.  A name a line, then the line's own properties
+# (rd_fixture_list_props.cmake), checked on the whole frame at the Mali's
+# setting with the switch on: alpha_drop_dropped, the alpha passes not drawn
+# in the last replay; alpha_drop_fog, the run's refused for the fog first.
+# Predicted from the fixtures' commands (FIXEDGPU.md 11.1: list 4's fog on
+# SCENE in the four fog frames; fx-mali-frame has no fog and list 8's aura
+# paste covers every texel of SCENE), not yet measured by a run.  Every
+# fixture declares shadow_volume_draws (>=1 or =0) itself: one without a
+# volume stores nothing in its composites and is not required to differ
+# under the sabotage.
+#
+# issue 179's Mali-G52 frame: three composites, the aura's paste the overwrite
+fx-mali-frame alpha_drop_dropped>=1
+# the fog frames: every composite refused, the fog first
+fx-maingate alpha_drop_fog>=1
+fx-shadow-wide alpha_drop_fog>=1
+fx-opening-sun alpha_drop_fog>=1

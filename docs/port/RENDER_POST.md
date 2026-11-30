@@ -1602,10 +1602,8 @@ whole axis where a REPEAT tap can wrap the far side in), so outside it every tex
 holds anyway, every frame. The first level's step returns 0 at once where every GS pixel its taps
 touch holds alpha 0 in the count box-reduced to its GS size (a nonzero count texel makes its GS
 pixel at least 0x20 / (S.x S.y), below a scale product of 64; never where a tap leaves the count's
-texels). The tent is one pass (`shadowres_tent2_ps`): the two passes' bytes in integers, an odd L
-making every weight whole and no quotient a half. An empty count draws no step or tent and clears
-each final level once. So 6 passes a shadow (7 with the one draw's full-size count) instead of 9
-(10). At the main gate the volumes' box is the whole frame (the volumes sweep open space), so there
+texels). The tent: two passes over their boxes ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)).
+An empty count draws no step or tent and clears each final level once. At the main gate the volumes' box is the whole frame (the volumes sweep open space), so there
 the step's empty areas are the cut that counts: the reporter's frame has 0.83 % of its count's
 texels nonzero. The render area: each texture is 0 outside the box its last pass drew, so a pass's
 render area is the union of that box and its own (`rd_sr_area`), cleared by its CLEAR load and

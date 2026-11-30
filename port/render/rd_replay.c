@@ -69,6 +69,7 @@
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
 #include "rd_reduce_spec.h"
+#include "rd_alpha_drop.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
@@ -3675,7 +3676,8 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
          * with the colour attached) draws below, as the split passes do */
         RdDrawPass ex[8];
         int ne = expandPasses(r, &one, 1, ex);
-        rd__opc_take(ex, &ne); /* a shadow composite in one pass (rd_onepass_comp.c) */
+        rd__opc_take(ex, &ne);   /* a shadow composite in one pass (rd_onepass_comp.c) */
+        rd__adrop_take(ex, &ne); /* or its alpha pass not drawn (rd_alpha_drop.c) */
         const bool runnable = ne == 1 || (ne == 2 && (ex[0].key.dst == RHI_DST_READ_STORAGE) ==
                                                          (ex[1].key.dst == RHI_DST_READ_STORAGE));
         if (!runnable) {
