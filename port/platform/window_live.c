@@ -31,7 +31,7 @@ typedef struct LiveKept {
     /* a flicker jump's picture (IcoLiveSlot.flick): 1 inside its event's
        jump, and the event's words (rd_live_flick_words) */
     int flickIn;
-    char flick[1024];
+    char flick[2048];
 } LiveKept;
 
 /* the kept set (bench_live.h ico_live_place: the used places first) */
@@ -66,6 +66,50 @@ typedef struct FlickStage {
 } FlickStage;
 
 static FlickStage s_fst = {.stage = -1};
+
+/* the cut watch (rd_live_flick.h): its windows' lines said (every one with
+   an event, the first 32 then every 100th; the first few quiet ones), the
+   counts at the stage visit's start */
+#define CUT_SAY_QUIET 4u
+static unsigned s_cutSaid, s_cutQuiet;
+static IcoCutCounts s_cutVisit;
+static int s_cutVisitStage = -1;
+
+static void cutNames(const char *names[ICO_CUTW_SWITCHES])
+{
+    for (int i = 0; i < ICO_CUTW_SWITCHES; i++) {
+        names[i] = rd_live_cut_switch_words(i);
+    }
+}
+
+/* the cut watch's counts since `then` in a line (what: the stage visit's
+   words, or the run's) */
+static void cutCountsSay(const char *what, const IcoCutCounts *then)
+{
+    IcoCutCounts c, d;
+    rd_live_cut_counts(&c);
+    ico_cutw_counts_diff(&c, then, &d);
+    if (d.windows == 0) {
+        return;
+    }
+    const char *names[ICO_CUTW_SWITCHES];
+    cutNames(names);
+    static char line[2048];
+    (void)ico_cutw_counts_text(line, sizeof(line), &d, names);
+    fprintf(stderr, "window: cut watch: %s: %s\n", what, line);
+}
+
+/* a stage visit ended: its cuts' line */
+static void cutVisitSay(int next)
+{
+    if (s_cutVisitStage >= 0) {
+        char what[64];
+        snprintf(what, sizeof(what), "stage %d's visit", s_cutVisitStage);
+        cutCountsSay(what, &s_cutVisit);
+    }
+    rd_live_cut_counts(&s_cutVisit);
+    s_cutVisitStage = next;
+}
 
 /* the stage visit's events in one line, then a new visit */
 static void flickStageSay(int next)
@@ -289,7 +333,10 @@ static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
     k->frameLen = len;
     k->pic = *p;
     if (flick != 0u) {
-        snprintf(k->flick, sizeof(k->flick), "its jump's picture, its return not yet seen");
+        snprintf(k->flick, sizeof(k->flick), "%s",
+                 (flick & RD_FLICK_CUT_ID) && !(flick & 0x80000000u)
+                     ? "its cut's picture, its window not yet closed"
+                     : "its jump's picture, its return not yet seen");
     }
     s_slot[at] = cand;
     s_bytes += len + pic;
@@ -340,21 +387,52 @@ static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
             "the render thread copying it out, %.1f ms on the game thread for the frame's %zu "
             "bytes%s; rank %d%s; held %zu MB of at most %zu MB (%s); in flight: %s\n",
             s_n, ICO_LIVE_HELD, dumped, stage, scene ? ", a cutscene" : "",
-            flick ? ", a flicker jump's" : "", p->replay, between, p->w, p->h, p->recycles,
-            p->afterMs, p->copyMs, (double)(SDL_GetTicksNS() - t0) / 1e6, len, heldWords,
-            ico_live_rank(&cand), instead, s_bytes >> 20, bound >> 20, freeWords, k->flight);
+            !flick                                                ? ""
+            : (flick & RD_FLICK_CUT_ID) && !(flick & 0x80000000u) ? ", a cut's"
+                                                                  : ", a flicker jump's",
+            p->replay, between, p->w, p->h, p->recycles, p->afterMs, p->copyMs,
+            (double)(SDL_GetTicksNS() - t0) / 1e6, len, heldWords, ico_live_rank(&cand), instead,
+            s_bytes >> 20, bound >> 20, freeWords, k->flight);
 }
 
 /* a resolved flicker record: its kept picture confirmed or let go, an
    event's line (the first 8, then every 100th) */
 static void flickResolved(const RdFlickRec *r)
 {
-    static char words[1024];
+    static char words[2048];
     int at = -1;
     for (int i = 0; i < s_n; i++) {
         if (s_slot[i].flick == r->id) {
             at = i;
         }
+    }
+    if (r->cut) {
+        /* a cut's window (rd_live_flick.h, the cut watch) */
+        const int len = rd_live_cut_words(words, sizeof(words), r);
+        if (r->claimed && at < 0 && len > 0 && (size_t)len < sizeof(words)) {
+            snprintf(words + len, sizeof(words) - (size_t)len,
+                     ", not held by the live check (its keep line says why)");
+        }
+        const int say = r->win.events > 0 ? (s_cutSaid++ < FLICK_SAY || s_cutSaid % 100u == 0)
+                                          : s_cutQuiet++ < CUT_SAY_QUIET;
+        if (say) {
+            fprintf(stderr, "window: cut watch: %s\n", words);
+        }
+        if (at < 0) {
+            return;
+        }
+        if (rd_live_flick_in_jump(r)) {
+            s_kept[at].flickIn = 1;
+            snprintf(s_kept[at].flick, sizeof(s_kept[at].flick), "%s", words);
+        } else {
+            notKept(s_kept[at].pic.frame, r->win.events > 0
+                                              ? "taken for a cut, outside its event's pictures: "
+                                                "let go"
+                                              : "taken for a cut whose window shows no side of "
+                                                "the picture wrong: let go");
+            dropAt(at);
+        }
+        return;
     }
     if (r->evNo != 0) {
         const int len = rd_live_flick_words(words, sizeof(words), r);
@@ -413,6 +491,29 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
                     ico_flick_bytes(gx, gy), ICO_FLICK_T, ICO_FLICK_STILL, ICO_FLICK_EXACT,
                     ICO_FLICK_K, ICO_FLICK_Q, ICO_FLICK_HELD, ICO_FLICK_PER_STAGE,
                     ICO_FLICK_ARM_EVERY_MS / 1000.0, ICO_FLICK_REACH - 1, FLICK_SAY);
+            rd_live_cut_bisect(true);
+            fprintf(stderr,
+                    "window: cut watch: on (a release candidate): at each cut (the frame's cut or "
+                    "fade snap against the frame before, or a stage change) the flicker watch's "
+                    "tile means of the picture before it, its own and the next %d (%zu bytes "
+                    "each) kept; a side of the picture (%d or more neighbouring tile columns, "
+                    "under %d/%d of the width, at half the rows or more) that differs from the "
+                    "picture before the run, the one after it settles and the window's last by "
+                    "%d levels or more beyond their own motion, for 1 to %d pictures from the "
+                    "cut's own to its picture %d, or holds the picture before the cut there, is "
+                    "an event; the live check's picture armed at the cut's own (rank 8, %.0f s "
+                    "apart, %d a stage visit, in the flicker watch's %d places), kept when an "
+                    "event's pictures hold it, its quiet redraw and the native draw against the "
+                    "reference at the next check; no GPU work of its own. The bisect: one switch "
+                    "a window, in turn: %s, %s, %s, %s, %s (each a change of this release put "
+                    "back, in play alone), each window counted under its switch; every window "
+                    "with an event a line, every stage visit's counts a line\n",
+                    ICO_CUTW_PICS - 2, ico_flick_bytes(gx, gy), ICO_CUTW_COLS, ICO_CUTW_WHOLE_NUM,
+                    ICO_CUTW_WHOLE_DEN, ICO_CUTW_T, ICO_CUTW_RUN, ICO_CUTW_AFTER,
+                    ICO_CUTW_ARM_EVERY_MS / 1000.0, ICO_CUTW_PER_STAGE, ICO_FLICK_HELD,
+                    rd_live_cut_switch_words(0), rd_live_cut_switch_words(1),
+                    rd_live_cut_switch_words(2), rd_live_cut_switch_words(3),
+                    rd_live_cut_switch_words(4));
         }
     }
     if (!s_flickOn) {
@@ -421,6 +522,9 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
     rd_live_flick_play(stage, scene, !inMenu);
     if (stage != s_fst.stage && s_fst.n > 0) {
         flickStageSay(stage); /* a stage visit ended: its events' line */
+    }
+    if (stage != s_cutVisitStage) {
+        cutVisitSay(stage); /* a stage visit ended: its cuts' line */
     }
     int held = 0;
     for (int i = 0; i < s_n; i++) {
@@ -538,6 +642,12 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
     s_armed = 0;
     if (s_flickOn && s_fst.n > 0) {
         flickStageSay(s_fst.stage); /* the visit's events so far, before the check */
+    }
+    if (s_flickOn) {
+        /* the cut watch's counts since the watch went on: the bisect's
+           tally (one log names the switch under which the events came) */
+        static const IcoCutCounts none;
+        cutCountsSay("the run so far", &none);
     }
     if (s_n == 0) {
         return;

@@ -86,6 +86,8 @@ credits_jpn 0.00
 credits_jun26 0.01
 credits_kor 0.00
 credits_ntsc 0.00
+cut_watch 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 1.96
+cut_watch_mutant 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 1.96
 data_desc_fresh 16.93
 data_desc_fresh_aug6 11.33
 data_desc_fresh_cn 18.23
@@ -440,6 +442,7 @@ rd_crt_vk11 28.46
 rd_crt_vk11s 64.34
 rd_cull_ab 938.37  # estimate: 477.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 1.96
 rd_cull_ab_gl 962.75  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.96
+rd_cut_ab 294.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 1.96
 rd_date_cut 5.40
 rd_date_cut_ab 788.32  # estimate: 401.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_date_cut_ab_gl 57.21  # estimate: 29.1 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 1.96
@@ -857,6 +860,8 @@ rd_shadow_selftest_sabotage 3.62
 rd_shadow_selftest_sabotage_gl 3.31
 rd_shadow_selftest_wide 3.86
 rd_shadow_selftest_wide_gl 3.88
+rd_shadow_skip_ab 695.52  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 231.84  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
 rd_shadow_tile 3.57
 rd_shadow_tile_ab 820.66  # estimate: 417.7 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.96
 rd_shadow_tile_selftest 4.79

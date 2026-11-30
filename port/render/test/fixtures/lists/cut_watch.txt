@@ -1,0 +1,13 @@
+# Fixtures for rd_cut_ab (port/render/test/rd_cut_ab.cmake: the cut watch,
+# port/render/rd_live_flick.h and port/platform/cut_watch.h, over a cut
+# between two frames through rd_replay_tool --live-check under
+# ICO_RD_LIVE_CUT): the first is the tool's frame, the second the pair it
+# cuts to (ICO_RD_LIVE_CUT_PAIR). Fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# the PowerVR phone's F12 frame of 2026-10-28 at its own aspect (2.189), as
+# rd_flick_ab's (native_live.txt)
+fx-drops-4657
+# the same phone's frame of 2026-11-02 (native_draw.txt: its 4:3 frame),
+# drawn at the same setting: another place, so every tile changes at the cut
+fx-drops-6818

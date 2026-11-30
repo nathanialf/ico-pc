@@ -1173,12 +1173,212 @@ static int toolFlick(RdFrame *f, const char *dir, const char *dump, bool fault)
     return rc;
 }
 
+/* the live picture taken (if any) claimed for a cut, and the watches'
+   resolved records said (the cut watch's every window); *have the claimed
+   picture */
+static void toolCutPoll(RdLivePic *kept, RdFlickRec *rec, bool *have)
+{
+    static char words[2048];
+    RdLivePic q;
+    if (rd_live_pic_take(&q)) {
+        RdFlickRec r;
+        if (rd_live_flick_claim(q.replay, &r) && r.cut && !*have) {
+            *kept = q;
+            *rec = r;
+            *have = true;
+        } else {
+            free(q.px);
+            free(q.frameBytes);
+            free(q.held.bytes);
+        }
+    }
+    RdFlickRec r;
+    while (rd_live_flick_poll(&r)) {
+        if (r.cut) {
+            (void)rd_live_cut_words(words, sizeof(words), &r);
+            printf("bench: live check: cut watch: %s\n", words);
+        } else if (r.evNo != 0) {
+            (void)rd_live_flick_words(words, sizeof(words), &r);
+            printf("bench: live check: flicker watch: %s\n", words);
+        }
+    }
+}
+
+/* the pair's dump read whole (the caller frees it); NULL none */
+static void *toolReadAll(const char *path, size_t *len)
+{
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL) {
+        return NULL;
+    }
+    void *buf = NULL;
+    long n = -1;
+    if (fseek(fp, 0, SEEK_END) == 0) {
+        n = ftell(fp);
+    }
+    if (n > 0 && fseek(fp, 0, SEEK_SET) == 0) {
+        buf = malloc((size_t)n);
+        if (buf != NULL && fread(buf, 1, (size_t)n, fp) != (size_t)n) {
+            free(buf);
+            buf = NULL;
+        }
+    }
+    fclose(fp);
+    *len = buf != NULL ? (size_t)n : 0u;
+    return buf;
+}
+
+/* the tests' cut sequence (rd_bench_live.h rd_bench_live_tool) */
+static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mode)
+{
+    static RdBenchFrame a, b;
+    static char words[2048], text[2048];
+    const bool fault = strcmp(mode, "fault") == 0, bisect = strcmp(mode, "bisect") == 0;
+    const char *pair = getenv("ICO_RD_LIVE_CUT_PAIR");
+    size_t pairLen = 0;
+    void *pairBytes = pair != NULL && pair[0] != '\0' ? toolReadAll(pair, &pairLen) : NULL;
+    char tmp[1024];
+    snprintf(tmp, sizeof(tmp), "%s/cut-pair.rddump", dir);
+    if (pairBytes == NULL || !rd_bench_frame_adopt(&a, f)) {
+        printf("bench: live check: the tests' cut sequence: no pair to cut to "
+               "(ICO_RD_LIVE_CUT_PAIR %s)\n",
+               pair ? pair : "unset");
+        free(pairBytes);
+        return 1;
+    }
+    if (!rd_bench_frame_load(&b, pairBytes, pairLen, tmp)) {
+        printf("bench: live check: the tests' cut sequence: the pair %s could not be loaded\n",
+               pair);
+        rd_bench_frame_free(&a);
+        free(pairBytes);
+        return 1;
+    }
+    if (!rd_live_flick_on()) {
+        printf("bench: live check: the tests' cut sequence: the watch is not offered here\n");
+        rd_bench_frame_free(&b);
+        rd_bench_frame_free(&a);
+        free(pairBytes);
+        return 1;
+    }
+    rd_live_flick_play(-1, 1, true);
+    rd_live_flick_room(ICO_FLICK_HELD);
+    rd_live_cut_bisect(bisect);
+    if (fault || bisect) {
+        rd_live_cut_fault(RD_BENCH_LIVE_CUT_FAULT_PICS, bisect ? RD_CUT_SW_SHARE : -1,
+                          fault ? 1 : 0);
+    }
+    const int shots = bisect ? RD_BENCH_LIVE_CUT_BISECT_SHOTS : RD_BENCH_LIVE_CUT_SHOTS;
+    /* the shots that begin with a cut: every one after the first; with the
+       fault the last alone (the pair's frame back to the tool's, whose
+       quiet redraws reproduce it: rd_flick_ab's frame), its picture armed
+       with no arm before it */
+    const int markFrom = fault ? shots - 1 : 1;
+    printf("bench: live check: the tests' cut sequence: %d shots of %d posts back to back, the "
+           "tool's frame and the pair's in turn (%s), a cut at the first post of shot %d%s; %s\n",
+           shots, RD_BENCH_LIVE_CUT_POSTS, pair, markFrom + 1, markFrom + 1 < shots ? " on" : "",
+           fault    ? "the planted side fault (DISPLAY's right quarter magenta) in the cut's "
+                      "first 3 pictures"
+           : bisect ? "the bisect on, the planted side fault in the first 3 pictures of each "
+                      "cut drawn under its second switch alone"
+                    : "no fault");
+    const uint32_t n0 = a.f.number;
+    uint32_t num = n0;
+    RdLivePic p;
+    memset(&p, 0, sizeof(p));
+    RdFlickRec rec;
+    memset(&rec, 0, sizeof(rec));
+    bool have = false, ok = true;
+    for (int s = 0; s < shots && ok; s++) {
+        RdBenchFrame *fr = s % 2 ? &b : &a;
+        for (int j = 0; j < RD_BENCH_LIVE_CUT_POSTS && ok; j++) {
+            if (j == 0 && s >= markFrom) {
+                rd_live_cut_mark();
+            }
+            fr->f.number = ++num;
+            ok = rd_bench_post(fr);
+            rd_bench_settle(); /* each picture recorded before the next is posted */
+            toolCutPoll(&p, &rec, &have);
+        }
+    }
+    rd_bench_settle();
+    toolCutPoll(&p, &rec, &have);
+    a.f.number = n0;
+    rd_bench_frame_free(&b);
+    rd_bench_frame_free(&a);
+    IcoCutCounts c;
+    rd_live_cut_counts(&c);
+    const char *names[ICO_CUTW_SWITCHES];
+    for (int i = 0; i < ICO_CUTW_SWITCHES; i++) {
+        names[i] = rd_live_cut_switch_words(i);
+    }
+    (void)ico_cutw_counts_text(text, sizeof(text), &c, names);
+    printf("bench: live check: cut watch: the sequence: %s\n", text);
+    IcoFlickCounts fc;
+    rd_live_flick_counts(&fc);
+    (void)ico_flick_ten_text(text, sizeof(text), &fc, 0.0);
+    printf("bench: live check: %s\n", text);
+    rd_live_cut_bisect(false); /* every switch put back before the check */
+    rd_live_pic_cancel();
+    int rc = ok && c.windows > 0 ? 0 : 1;
+    RdFlickRec now;
+    if (have && rd_live_flick_find(rec.id, &now)) {
+        rec = now;
+    }
+    if (have && rd_live_flick_in_jump(&rec)) {
+        (void)rd_live_cut_words(words, sizeof(words), &rec);
+        RdBenchLiveSample smp;
+        memset(&smp, 0, sizeof(smp));
+        smp.frameBytes =
+            p.frame > n0 && ((p.frame - n0 - 1u) / RD_BENCH_LIVE_CUT_POSTS) % 2u ? pairBytes : NULL;
+        smp.frameLen = smp.frameBytes != NULL ? pairLen : 0u;
+        smp.number = p.frame;
+        smp.replay = p.replay;
+        smp.stage = -1;
+        smp.px = p.px;
+        smp.w = p.w;
+        smp.h = p.h;
+        smp.flight = "not followed (the tests' cut sequence)";
+        smp.next = p.nextKnown ? &p.next : NULL;
+        smp.held = &p.held;
+        smp.flick = words;
+        printf(
+            "bench: live check: the picture of frame %u kept for cut %u: replay %u, %ux%u (%s)\n",
+            p.frame, rec.cutNo, p.replay, p.w, p.h,
+            smp.frameBytes != NULL ? "the pair's frame" : "the tool's frame");
+        RdBenchRunCfg cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.startMs = rd__now_ms();
+        ToolLive t = {dir, smp.frameBytes != NULL ? pair : dump, 0};
+        RdBenchRunCb cb = {NULL, NULL, toolLine, NULL, &t, toolPicture};
+        RdBenchLiveOut out;
+        snprintf(tmp, sizeof(tmp), "%s/cut-check.rddump", dir);
+        (void)rd_bench_live_run(&smp, 1, tmp, smp.frameBytes != NULL ? NULL : f, NULL, &cfg, &cb,
+                                &out);
+        rc = out.stopped == RD_BENCH_DONE ? rc : 1;
+    } else if (have) {
+        printf("bench: live check: the picture of frame %u taken for cut %u was let go (not in "
+               "an event's pictures)\n",
+               p.frame, rec.cutNo);
+    }
+    rd_live_cut_fault(0, -1, 0);
+    rd_live_flick_off();
+    free(p.px);
+    free(p.frameBytes);
+    free(p.held.bytes);
+    free(pairBytes);
+    return rc;
+}
+
 int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
 {
     static RdBenchFrame b;
     char flight[512];
     if (!f || !dir) {
         return 1;
+    }
+    const char *cut = getenv("ICO_RD_LIVE_CUT");
+    if (cut != NULL && cut[0] != '\0') {
+        return toolCut(f, dir, dump, cut);
     }
     const char *flick = getenv("ICO_RD_LIVE_FLICK");
     if (flick != NULL && flick[0] != '\0') {

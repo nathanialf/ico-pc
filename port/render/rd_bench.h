@@ -184,6 +184,12 @@ enum {
     RD_BENCH_S_NATIVE_SHARE, /* the native draw's shared vertices of the skinned and
                                 later-marked meshes off (rd_native_share.h), exact: each
                                 corner its own value, the same pixels */
+    RD_BENCH_S_TENT_SKIP,    /* the shadow levels' tent with its empty skip, the other way
+                                (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_SKIP=1),
+                                exact: the one pass's bytes */
+    RD_BENCH_S_TENT_TWO,     /* the shadow levels' tent in two passes, the other way
+                                (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_TENT=2),
+                                exact: the one pass's bytes */
     RD_BENCH_S_CRACK_EARLY,  /* the crack fill's early leave off (rd_crack_fill.c CRACKTAP),
                                 exact: every tap of the runs read, the same verdict */
     RD_BENCH_S_CRACK_TAPS,   /* the crack fill at a reach of 0 (no texel a crack: its pass
@@ -255,6 +261,8 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
    the descriptor sets bound one a call (Vulkan, where they are bound
    together), the one-pass blend off (where it is on and not in a check)
    (exact, each); the native draw the other way (held to its gate);
+   the shadow levels' tent with its empty skip and in two passes, each the
+   other way (where the frame has levels and the cuts are on; exact, each);
    the shadow levels at the PS2's sizes (where the frame has levels), the
    crack fill off (where it has the fog), the present from SCENE (where it
    has the reduction and it is off) (priced, each); and the tests' fake
@@ -322,6 +330,10 @@ void rd__clear_due_bench_force(int on);
 /* rd_shadowres.c: the shadow levels at the PS2's sizes (1), the rule's
  * again (-1) */
 void rd__shadow_fine_bench_force(int off);
+/* rd_shadowres.c: the levels' tent with the empty skip (skip 1) or without
+ * it (0), in two passes (two 1) or in one (0); -1 each the environment's
+ * again */
+void rd__shadow_fine_tent_bench_force(int skip, int two);
 
 /* ------------------------------------------------- the held targets' read */
 /* The held target frame f reads before any of its commands writes it, 0

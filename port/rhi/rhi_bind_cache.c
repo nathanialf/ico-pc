@@ -27,6 +27,20 @@ const char *rhi_bind_cache_words(void)
     return rhi_bind_cache_enabled() ? "on" : "off ([dev] bind_cache = false, ICO_RHI_BIND_CACHE=0)";
 }
 
+/* the driver's recording time's hold (rhi_bind_cache.h): set by one thread,
+ * read at each slot's choice by the recording thread */
+static int s_drvHold;
+
+int rhi_drv_time_hold(int hold)
+{
+    return __atomic_exchange_n(&s_drvHold, hold > 0 ? 1 : 0, __ATOMIC_RELAXED);
+}
+
+bool rhi_drv_time_held(void)
+{
+    return __atomic_load_n(&s_drvHold, __ATOMIC_RELAXED) != 0;
+}
+
 /* the sets bound together: -1 unread, else the start's choice (0 or 1);
  * s_joinForce -1 none, else the bench's; s_joinWhy the start's words */
 static int s_join = -1, s_joinForce = -1;

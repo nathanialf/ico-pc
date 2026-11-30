@@ -1379,11 +1379,15 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   whole, not pass by pass (where the device has no dual-source blending and the joins are on,
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
-  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the crack fill's
-  early leave off (every tap of its runs read, the same verdict: `rd__crack_bench_early_off`, on a
-  frame with the fog); the crack fill's early test by two gathers the other way (where the fill
-  shader's own self-test passed: `rd__crack_bench_gather`); the reduction above 1x by `sprite_ps`
-  (not its own entry, where its self-test passed: `rd__reduce_hw_force`). **Priced** (they change the picture
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
+  with its empty skip and in two passes, each the other way (where the frame has levels above 1x,
+  `rd__shadow_fine_tent_bench_force`;
+  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)); the crack
+  fill's early leave off (every tap of its runs read, the same verdict:
+  `rd__crack_bench_early_off`, on a frame with the fog); the crack fill's early test by two gathers
+  the other way (where the fill shader's own self-test passed: `rd__crack_bench_gather`); the
+  reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
+  `rd__reduce_hw_force`). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
   (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
   fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
@@ -1860,6 +1864,11 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   half the pictures read from SCENE and the fault caught alike (none from SCENE in the other
   two); all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
   picture storing 2240 bytes, loading none and reading 35840 texels.
+
+## The cut watch
+
+A side of the picture wrong for a few pictures at a cut, which the flicker watch leaves out,
+and the release candidate's bisect of this release's changes: [ANDROID_DIAGNOSTICS_CUTS.md](ANDROID_DIAGNOSTICS_CUTS.md).
 
 ## Why: the pass, the draw and its inputs
 
