@@ -800,7 +800,7 @@ rd_soft_hw_ab 370.36  # estimate: rd_reduce_hw_ab x 0.7 (3 fixtures, one at 48:9
 rd_soft_hw_sabotage 276.82  # estimate: rd_reduce_hw_sabotage x 1.0 (12 replays at 3040x1440 against 14 at 2364x1080; check 1 measured 78.0 s for 5 at 1 on the int build; not run here)
 rd_lowfx 0.05  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_lowfx_gate_py 0.30  # estimate: twelve 96x64 cases in Python (run here by hand: under a second)
-rd_lowfx_shadow_ab 552.84  # estimate: rd_shadow_fine_ab x 0.3 (ten fixtures at one setting each, four runs and one Python gate on SCENE against its about 200 runs; not run here)
+rd_lowfx_shadow_ab 514.14  # estimate: the int build measured 211 s against the linux-x64 table's estimate of 363 (the check of 2026-11-30), so the old line x 0.58, x 1.6 for --repeat 2 (BATCH2FIX-A)
 rd_lowfx_shadow_sabotage 73.71  # estimate: rd_shadow_fine_ab x 0.04 (two fixtures, two whole-frame runs each; not run here)
 rd_reduce_spec 0.05  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 211.63  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)

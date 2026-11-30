@@ -33,24 +33,38 @@
  *     GS pixels on each axis (ceil(reach x scale) texels), a pixel of the
  *     other picture whose change is within that tolerance of its own, both
  *     ways: no edge moved further than the reach, no shadow missing, added or
- *     doubled.  None may fail;
+ *     doubled.  Those that fail cover at most RD_LOWFX_SHADOW_MOVED_GS2 GS
+ *     pixels of area in all (floor(area x sx x sy) texels);
  *   - darkness: the sum of the low picture's changes over the reference's
  *     within 1 +- RD_LOWFX_SHADOW_DARK_PCT % (with a base);
  *   - the largest channel difference at most RD_LOWFX_SHADOW_LEVELS and the
  *     pixels differing at all at most RD_LOWFX_SHADOW_ANY_PPM a million.
- * Why these numbers (derived from the measurements in rd_shadowres.c and
- * rd_shadow_fine_ab.cmake, not measured on this path): the PS2 chain's
- * penumbra middle wanders 1.27 GS pixels and its 10-90 width spans 3.8 to
- * 8.1 GS pixels at 3x, so the place where its ramp crosses a value lies
- * within (8.1 - 3.8) / 2 + 1.27 = 3.4 GS pixels of the fine ramp's: a reach
- * of 4; a thin shadow's darkness differs by at most 0.36 of its mean between
- * the chains (22 % of the larger): 35 %; the near tolerance is the two
- * chains' rounding through three composites (a level a composite, 2 levels
- * of SCENE each, rd_shadow_fine_ab check 5's 6); the real frames' darkness
- * ratios measured 0.944 to 1.002 (rd_shadow_fine_ab.cmake): 10 %.  The
- * levels and the share bound a fault the others would not name (a picture
- * changed outside any shadow by a wrong texture): 128 levels, a quarter of
- * the picture.
+ * Why these numbers.  Derived first (rd_shadowres.c, rd_shadow_fine_ab.cmake):
+ * the PS2 chain's penumbra middle wanders 1.27 GS pixels and its 10-90 width
+ * spans 3.8 to 8.1 GS pixels at 3x, so the place where its ramp crosses a
+ * value lies within (8.1 - 3.8) / 2 + 1.27 = 3.4 GS pixels of the fine
+ * ramp's: a reach of 4; 35 % of the larger change for a thin shadow's
+ * darkness; 6 levels for the two chains' rounding through three composites
+ * (rd_shadow_fine_ab check 5).  Then measured on the ten fixtures of
+ * rd_lowfx_shadow_ab, the PS2's sizes against the levels at the scene's
+ * scale at 3x, 2x (MSAA), 2.79 x 2.41, 2.81 x 2.41 and 1 x 2 (v01117
+ * BATCH2FIX-A, the check of 2026-11-30): of the pixels beyond their
+ * tolerance all but at most 7 a frame find their match within 3 GS pixels
+ * (the reach of 4 holds with a GS pixel to spare); the few that do not are
+ * single texels or one-texel-wide runs of up to 7 on a thin shadow where
+ * the PS2 chain's darkness peaks 14 to 25 levels above anything the fine
+ * chain has within the reach (their match lies 4 to 10 GS pixels away, one
+ * texel 27 at 1 x 2): at most 1.5 GS pixels of area a frame, so an area of
+ * 4 (2.7 times the worst; the sabotage's 32-pixel move gives 44,000).  The
+ * summed darkness measured 0.959 to 1.188 (the most on the owner's Pixel
+ * at 2.79 x 2.41: small shadows, whose PS2-chain darkness swings with the
+ * level grid's phase, 0.73 to 1.36 of its mean on a bar 2 GS rows tall
+ * against the fine chain's 0.92 to 1.06): 30 % (1.6 times the worst).  The
+ * largest difference measured 38 levels and the differing pixels 11,398 ppm;
+ * the levels and the share bound a fault the others would not name (a
+ * picture changed outside any shadow by a wrong texture): 128 levels, a
+ * quarter of the picture (the start-up check's broad volumes differ on up
+ * to a tenth).
  *
  * Where it is asked (rd__lowfx_shadow_mode): the tests' ICO_RD_LOWFX_SHADOW
  * (1 on whatever the check finds, held on until the check passes, 0 off,
@@ -84,9 +98,10 @@ extern "C" {
 #define RD_LOWFX_SHADOW_REACH_GS 4u
 #define RD_LOWFX_SHADOW_NEAR 6u
 #define RD_LOWFX_SHADOW_REL_PCT 35u
-#define RD_LOWFX_SHADOW_DARK_PCT 10u
+#define RD_LOWFX_SHADOW_DARK_PCT 30u
 #define RD_LOWFX_SHADOW_LEVELS 128u
 #define RD_LOWFX_SHADOW_ANY_PPM 250000u
+#define RD_LOWFX_SHADOW_MOVED_GS2 4u
 
 /* the start-up check's sabotage: the low arm's volumes moved by this many
  * GS pixels to the right, far past the reach and a penumbra */
@@ -99,6 +114,7 @@ typedef struct RdLowfxRule {
     uint32_t darkPct;        /* the darkness ratio within 1 +- this %, with a base */
     uint32_t levels;         /* the largest channel difference */
     uint32_t anyPpm;         /* the pixels differing at all, a million */
+    uint32_t movedMax;       /* the moved pixels allowed, texels (an area in GS pixels) */
 } RdLowfxRule;
 
 typedef struct RdLowfxGate {
@@ -121,8 +137,9 @@ RdLowfxRule rd_lowfx_shadow_rule(float sx, float sy);
 bool rd_lowfx_gate(const uint8_t *ref, const uint8_t *low, const uint8_t *base,
                    const uint8_t flat[3], uint32_t w, uint32_t h, uint32_t stride,
                    const RdLowfxRule *rule, RdLowfxGate *out);
-/* "P of M pixels differ (S ppm), the largest by D levels, K moved beyond the
- * reach (R x R texels)[, the first at (x,y)], darkness Q" */
+/* "P of M pixels differ (S ppm), the largest by D levels, K beyond their
+ * tolerance, N moved beyond the reach (RX x RY texels, at most A)[, the first
+ * at (x,y)], darkness Q (...)" */
 void rd_lowfx_gate_words(const RdLowfxGate *g, const RdLowfxRule *rule, char *out, size_t size);
 
 /* The mode's decision (pure): env the tests' word (NULL none), row the

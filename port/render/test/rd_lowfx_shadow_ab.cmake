@@ -13,7 +13,11 @@
 #   pixel   the owner's Pixel as a later build ran it: 2364x1080, Full height, Full pixel, the
 #           anisotropic filter;
 #   tall    848x896 with Full height over the 848-wide frame (1 x 2: the levels at 1 x 3).
-# -DMODE=ab (rd_lowfx_shadow_ab), per fixture at its setting:
+# -DMODE=ab (rd_lowfx_shadow_ab), per fixture at its setting, each run --repeat 2 and its stats
+# and PNGs the second replay's (the start-up check, where it runs after the tool's start because
+# the setting's SCENE size is made then, lands its two replays' draws and passes in the next
+# record: 48 passes and 240 to 250 draws more in every held run at msaa, owner, pixel and tall in
+# the check of 2026-11-30, none at adreno, whose comp spec and volume self-tests replay after it):
 #   1. the path held until its start-up check passes (ICO_RD_LOWFX_SHADOW=held) with lists 4-12
 #      left out (SCENE right after list 3): --stats' "low effects: shadow levels at the PS2's
 #      sizes on (ICO_RD_LOWFX_SHADOW=held, ...; start-up check passed: ...)", the fixture's
@@ -200,12 +204,13 @@ foreach(name IN LISTS names)
   else()
     # 1-4
     lf_run(low "${dump}" "${base}-low" "${env_${s}};ICO_RD_LOWFX_SHADOW=held" ${args_${s}}
-           --nop "${nopRest}")
+           --nop "${nopRest}" --repeat 2)
     lf_run(ps2 "${dump}" "${base}-ps2" "${env_${s}};ICO_RD_SHADOW_FINE=0" ${args_${s}}
-           --nop "${nopRest}")
-    lf_run(fine "${dump}" "${base}-fine" "${env_${s}}" ${args_${s}} --nop "${nopRest}")
+           --nop "${nopRest}" --repeat 2)
+    lf_run(fine "${dump}" "${base}-fine" "${env_${s}}" ${args_${s}} --nop "${nopRest}"
+           --repeat 2)
     lf_run(bare "${dump}" "${base}-bare" "${env_${s}};ICO_RD_SHADOW_FINE=0" ${args_${s}}
-           --nop "${nopRest},${comp}")
+           --nop "${nopRest},${comp}" --repeat 2)
     if(ok_low STREQUAL "SKIP" OR ok_ps2 STREQUAL "SKIP" OR ok_fine STREQUAL "SKIP" OR
        ok_bare STREQUAL "SKIP")
       set(skipped TRUE)
@@ -238,7 +243,8 @@ foreach(name IN LISTS names)
     endif()
     message(STATUS "${name} ${s}: the levels at the scene's scale ${passes_fine} passes, "
                    "${draws_fine} draws; at the PS2's sizes by the path ${passes_low} passes, "
-                   "${draws_low} draws (${lmpx_low} Mpx of the levels' passes not drawn)")
+                   "${draws_low} draws (${lmpx_low} Mpx of the levels' passes not drawn over "
+                   "its two replays)")
     # 4. the gate at the count's scale
     string(REGEX MATCH "${sizeRe}" m "${err_fine}")
     if(m STREQUAL "")

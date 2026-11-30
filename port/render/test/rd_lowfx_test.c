@@ -20,8 +20,14 @@
  *     plain shift 14  no base: fails
  *     spot            one black pixel outside the shadow: fails (160 levels)
  *     share           shift 4 with the share bound at 10 %: fails
- * and rd_lowfx_shadow_rule's reach at 2x, 2.8125 x 2.41 and 1x, and the
- * mode's decision for every word, row, release candidate and loss. */
+ *     speck           two texels deep in the shadow at a change of 140
+ *                     against 80: two moved, fails with none allowed
+ *     speck 1 allowed fails (two moved, one allowed)
+ *     speck 2 allowed holds
+ *     shift 14 64 allowed  fails (1216 moved)
+ * and rd_lowfx_shadow_rule's reach and moved area at 2x, 2.8125 x 2.41, 3x
+ * and 1x, and the mode's decision for every word, row, release candidate
+ * and loss. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,14 +57,23 @@ static int ramp(int x, int e, int w, int d)
     return (d * t + w) / (2 * w);
 }
 
-/* the shadow (e, w, d); bar columns b0 .. b0 + 3 at depth bd where b0 >= 0 */
-static void paint(uint8_t *px, int e, int w, int d, int b0, int bd)
+/* the speck (lowfx_gate.py SPECK_*): column 60, rows 30 and 31, change 140 */
+#define SPECK_X 60u
+#define SPECK_Y0 30u
+#define SPECK_DEPTH 140
+
+/* the shadow (e, w, d); bar columns b0 .. b0 + 3 at depth bd where b0 >= 0;
+ * the speck where asked */
+static void paint(uint8_t *px, int e, int w, int d, int b0, int bd, int speck)
 {
     for (uint32_t y = 0; y < H; y++) {
         for (uint32_t x = 0; x < W; x++) {
             int dk = d > 0 ? ramp((int)x, e, w, d) : 0;
             if (b0 >= 0 && (int)x >= b0 && (int)x < b0 + 4) {
                 dk = bd;
+            }
+            if (speck && x == SPECK_X && (y == SPECK_Y0 || y == SPECK_Y0 + 1u)) {
+                dk = SPECK_DEPTH;
             }
             const int v = BASE - dk;
             uint8_t *p = &px[((size_t)y * W + x) * 4u];
@@ -78,6 +93,7 @@ static RdLowfxRule testRule(void)
     r.darkPct = 10;
     r.levels = 128;
     r.anyPpm = 1000000;
+    r.movedMax = 0;
     return r;
 }
 
@@ -88,22 +104,28 @@ typedef struct Case {
     int spot;                /* one black pixel at (20, 30) */
     uint32_t anyPpm;         /* 0: the test rule's */
     int holds;
-    int moved; /* 1: some moved, 0: none, -1: not judged */
+    int moved;         /* 1: some moved, 0: none, -1: not judged */
+    int speck;         /* the speck in the low picture */
+    uint32_t movedMax; /* the moved texels allowed (the test rule's 0) */
 } Case;
 
 static const Case kCases[] = {
-    {"same", 40, 10, 80, -1, 0, 0, 0, 0, 1, 0},
-    {"shift 4", 44, 10, 80, -1, 0, 0, 0, 0, 1, 0},
-    {"shift 14", 54, 10, 80, -1, 0, 0, 0, 0, 0, 1},
-    {"width", 40, 16, 80, -1, 0, 0, 0, 0, 1, 0},
-    {"missing", 40, 10, 0, -1, 0, 0, 0, 0, 0, 1},
-    {"bar 30", 40, 10, 80, 70, 56, 0, 0, 0, 1, 0},
-    {"bar 75", 40, 10, 80, 70, 20, 0, 0, 0, 0, 1},
-    {"darkness 12", 40, 10, 70, -1, 0, 0, 0, 0, 0, 0},
-    {"plain shift 4", 44, 10, 80, -1, 0, 1, 0, 0, 1, 0},
-    {"plain shift 14", 54, 10, 80, -1, 0, 1, 0, 0, 0, 1},
-    {"spot", 40, 10, 80, -1, 0, 0, 1, 0, 0, 1},
-    {"share", 44, 10, 80, -1, 0, 0, 0, 100000, 0, 0},
+    {"same", 40, 10, 80, -1, 0, 0, 0, 0, 1, 0, 0, 0},
+    {"shift 4", 44, 10, 80, -1, 0, 0, 0, 0, 1, 0, 0, 0},
+    {"shift 14", 54, 10, 80, -1, 0, 0, 0, 0, 0, 1, 0, 0},
+    {"width", 40, 16, 80, -1, 0, 0, 0, 0, 1, 0, 0, 0},
+    {"missing", 40, 10, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0},
+    {"bar 30", 40, 10, 80, 70, 56, 0, 0, 0, 1, 0, 0, 0},
+    {"bar 75", 40, 10, 80, 70, 20, 0, 0, 0, 0, 1, 0, 0},
+    {"darkness 12", 40, 10, 70, -1, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"plain shift 4", 44, 10, 80, -1, 0, 1, 0, 0, 1, 0, 0, 0},
+    {"plain shift 14", 54, 10, 80, -1, 0, 1, 0, 0, 0, 1, 0, 0},
+    {"spot", 40, 10, 80, -1, 0, 0, 1, 0, 0, 1, 0, 0},
+    {"share", 44, 10, 80, -1, 0, 0, 0, 100000, 0, 0, 0, 0},
+    {"speck", 40, 10, 80, -1, 0, 0, 0, 0, 0, 1, 1, 0},
+    {"speck 1 allowed", 40, 10, 80, -1, 0, 0, 0, 0, 0, 1, 1, 1},
+    {"speck 2 allowed", 40, 10, 80, -1, 0, 0, 0, 0, 1, 1, 1, 2},
+    {"shift 14 64 allowed", 54, 10, 80, -1, 0, 0, 0, 0, 0, 1, 0, 64},
 };
 
 static void testGate(void)
@@ -115,11 +137,11 @@ static void testGate(void)
         free(low);
         return;
     }
-    paint(ref, 40, 10, 80, -1, 0);
+    paint(ref, 40, 10, 80, -1, 0, 0);
     static const uint8_t flat[3] = {BASE, BASE, BASE};
     for (size_t i = 0; i < sizeof(kCases) / sizeof(kCases[0]); i++) {
         const Case *c = &kCases[i];
-        paint(low, c->le, c->lw, c->ld, c->lb, c->lbd);
+        paint(low, c->le, c->lw, c->ld, c->lb, c->lbd, c->speck);
         if (c->spot) {
             uint8_t *p = &low[((size_t)30 * W + 20) * 4u];
             p[0] = p[1] = p[2] = 0;
@@ -128,11 +150,12 @@ static void testGate(void)
         if (c->anyPpm) {
             r.anyPpm = c->anyPpm;
         }
+        r.movedMax = c->movedMax;
         RdLowfxGate g;
         const bool ok = rd_lowfx_gate(ref, low, NULL, c->plain ? NULL : flat, W, H, W * 4u, &r, &g);
         char words[320];
         rd_lowfx_gate_words(&g, &r, words, sizeof(words));
-        printf("  %-15s %s: %s\n", c->name, g.holds ? "holds" : "fails", words);
+        printf("  %-19s %s: %s\n", c->name, g.holds ? "holds" : "fails", words);
         CHECK(ok, "%s: not compared", c->name);
         CHECK((int)g.holds == c->holds, "%s: holds %d, want %d", c->name, (int)g.holds, c->holds);
         if (c->moved >= 0) {
@@ -143,6 +166,10 @@ static void testGate(void)
         if (strcmp(c->name, "same") == 0) {
             CHECK(g.differ == 0 && g.largest == 0, "same: %llu differ",
                   (unsigned long long)g.differ);
+        }
+        if (c->speck) {
+            CHECK(g.moved == 2u, "%s: %llu moved (the speck's two)", c->name,
+                  (unsigned long long)g.moved);
         }
         if (strcmp(c->name, "spot") == 0) {
             CHECK(g.largest == 160u, "spot: largest %u", g.largest);
@@ -169,11 +196,17 @@ static void testRuleOf(void)
               a.darkPct == RD_LOWFX_SHADOW_DARK_PCT && a.levels == RD_LOWFX_SHADOW_LEVELS &&
               a.anyPpm == RD_LOWFX_SHADOW_ANY_PPM,
           "2x: the header's numbers");
+    CHECK(a.movedMax == RD_LOWFX_SHADOW_MOVED_GS2 * 4u, "2x: moved %u", a.movedMax);
     const RdLowfxRule b = rd_lowfx_shadow_rule(2.8125f, 2.41071f);
     CHECK(b.reachX == 12u && b.reachY == 10u, "the owner's Pixel: reach %u x %u", b.reachX,
           b.reachY);
+    /* floor(4 x 2.8125 x 2.41071) = floor(27.12) */
+    CHECK(b.movedMax == 27u, "the owner's Pixel: moved %u", b.movedMax);
+    const RdLowfxRule t = rd_lowfx_shadow_rule(3.0f, 3.0f);
+    CHECK(t.movedMax == RD_LOWFX_SHADOW_MOVED_GS2 * 9u, "3x: moved %u", t.movedMax);
     const RdLowfxRule c = rd_lowfx_shadow_rule(1.0f, 1.0f);
     CHECK(c.reachX == 4u && c.reachY == 4u, "1x: reach %u x %u", c.reachX, c.reachY);
+    CHECK(c.movedMax == RD_LOWFX_SHADOW_MOVED_GS2, "1x: moved %u", c.movedMax);
 }
 
 static void testMode(void)
