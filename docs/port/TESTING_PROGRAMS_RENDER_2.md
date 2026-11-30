@@ -354,6 +354,58 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
+  entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
+  the two-pass blend's colour and alpha passes) and each field that refuses it; a textured DrawCB
+  and each held flag refused, the run-time words free; the twin; the start-up set's twins (the
+  blended and the unblended key with a stand-in module, the blended key's pair and the unblended
+  key's pass without dual-source blending, none for another key); the note (a textured draw not
+  seen, an untextured one kept for want of the module, off on the loss ladder's rung, by the
+  switch's 0 and by the bench's force), the unnoted bind untouched; `ICO_RD_FLAT_HW`'s words.
+- `rd_flat_hw_ab.cmake` (`rd_flat_hw_ab`, `rd_flat_hw_sabotage`; `rd_flat_hw.cmake`): the paused
+  fixtures of `test/fixtures/lists/flat_hw.txt`, `ICO_RD_FLAT_HW=0` against `=1`, at the Pixel 4
+  XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the
+  same bytes, the same draws and passes, arm 1 on with at least one untextured draw by
+  `sprite_flat_ps` and none more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`);
+  `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
+  refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_mask_spec_test.c` (`rd_mask_spec`; `rd_mask_spec.cmake`): the glow's mask by its own
+  entry's pure parts: the mask's DrawCB taken (every free bit), each held flag refused, a DrawCB
+  without TEXTURED or ALPHA_ONLY refused, a key of another entry, format, destination read or
+  sample count refused; the twin; the start-up set's twin of the alpha-alone `fx_frame_ps` key
+  (none for its premultiplied form or another entry); the draw counted and kept for want of the
+  module, off on the loss ladder's rung, by the switch's 0 and the bench's force;
+  `ICO_RD_MASK_SPEC`'s words.
+- `rd_mask_spec_ab.cmake` (`rd_mask_spec_ab`, `rd_mask_spec_sabotage`; `rd_mask_spec.cmake`): the
+  fixtures of `test/fixtures/lists/mask_spec.txt`, `ICO_RD_MASK_SPEC=0` against `=1`, at the Pixel 4
+  XL's Enhanced window with and without dual-source blending (the tile class's fakes: the fx plan
+  on, the glow fold off): every PNG the same bytes, the same draws and passes, arm 1 on with every
+  mask by `fx_mask_ps`; the path ran (`mask_spec_seen`, `mask_spec_taken`); `_sabotage`: the
+  self-test refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_a1x_hw_test.c` (`rd_a1x_hw`; `rd_a1x_hw.cmake`): a screen draw above 1x by its own entry's
+  pure parts: the key's form and the fields that refuse it; TEXTURED and ABOVE1X wanted, each held
+  flag refused, the pairs and the clamps free; the twin; the start-up set's twins; the note (a draw
+  not above 1x not seen, one above 1x kept for want of the module, off on the loss ladder's rung,
+  by the switch's 0 and the bench's force); `ICO_RD_A1X_HW`'s words.
+- `rd_a1x_hw_ab.cmake` (`rd_a1x_hw_ab`, `rd_a1x_hw_sabotage`; `rd_a1x_hw.cmake`): the fixtures of
+  `test/fixtures/lists/a1x_hw.txt`, `ICO_RD_A1X_HW=0` against `=1`, at the Pixel 4 XL's Enhanced
+  window, the same with the box's pairs (`ICO_RD_AA0_PAIRS=1`), Enhanced 2x and without
+  dual-source blending: every PNG the same bytes, the same draws and passes, arm 1 on with at least
+  one draw by `sprite_a1x_ps` and none more than seen; the path ran (`a1x_hw_seen`,
+  `a1x_hw_taken`); `_sabotage` at the Pixel 4 XL's setting and without dual-source blending: the
+  self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_plain_test.c` (`rd_fx_plain`; `rd_fx_plain.cmake`): a blur sprite without a blend by its
+  own entry's pure parts: the free bits taken (above 1x, without the kernel, untextured), each held
+  flag refused, a key of another entry (the UINT twin, `fx_frame_ps`, the twin), format,
+  destination read or sample count refused; the twin; the start-up set's twin of the unblended
+  key alone; a draw another entry took not counted; the counts (no module, the loss ladder's rung,
+  the switch's 0, the bench's force); `ICO_RD_FX_PLAIN`'s words.
+- `rd_fx_plain_ab.cmake` (`rd_fx_plain_ab`, `rd_fx_plain_sabotage`; `rd_fx_plain.cmake`): the
+  fixtures of `test/fixtures/lists/fx_plain.txt`, `ICO_RD_FX_PLAIN=0` against `=1`, at the Pixel 4
+  XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the
+  same bytes, the same draws and passes, arm 1 on with at least one sprite by `fx_plain_ps` and
+  none more than seen; the path ran (`fx_plain_seen`, `fx_plain_taken`); `_sabotage`: the
+  self-test refuses, arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

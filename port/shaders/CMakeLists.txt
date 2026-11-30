@@ -515,6 +515,16 @@ ico_add_shader(fx_local_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES IC
 # the destination read, DATE, the blend and the alpha test left out; port/render/rd_const_spec.c,
 # behind its start-up self-test against fx_sprite_ps): made on every backend whose table holds it
 ico_add_shader(fx_const_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_CONST=1)
+# fx_frame_ps for the glow's mask alone (ICO_FX_MASK: SCENE's alpha into WORK2 at SCENE's scale, the
+# alpha alone; the kernels' paths, the texture function, the destination read, DATE and the blend
+# left out; port/render/rd_mask_spec.c, behind its start-up self-test against fx_frame_ps), on
+# every backend
+ico_add_shader(fx_mask_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1 ICO_FX_MASK=1)
+# fx_sprite_ps for a sprite that neither blends nor reads its destination (ICO_FX_PLAIN: the
+# destination read, the blend's arithmetic, DATE and the fades fold left out; the glow's WORK2 into
+# WORK0 above 1x; port/render/rd_fx_plain.c, behind its start-up self-test against fx_sprite_ps),
+# on every backend
+ico_add_shader(fx_plain_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_PLAIN=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
@@ -531,6 +541,20 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 # (ICO_NO_DUAL: made in its place on a device without dual-source blending)
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for an untextured screen draw (ICO_SPRITE_FLAT: the vertex colour, the alpha test and
+# the outputs alone, every word read at run time; the pause menu's dim over the whole picture;
+# port/render/rd_flat_hw.c, behind its start-up self-test against sprite_ps), on every backend,
+# and its two-pass twin (ICO_NO_DUAL: made in its place on a device without dual-source blending)
+ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1)
+ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for a textured screen draw above 1x (ICO_SPRITE_A1X: DATE, the GS's levels and the fades
+# fold left out, the above-1x kernels and their pairs kept, every word read at run time; the
+# softening's SCENE into AA0; port/render/rd_a1x_hw.c, behind its start-up self-test against
+# sprite_ps), on every backend, and its two-pass twin
+ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1)
+ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
 # fog_lut_ps drawn in the fog's own pass after the crack fill (FOG_CRACK: a texel the fill gave its
 # nearer end's colour takes that end's depth texel and dither cell, crack_test.hlsli's test; every

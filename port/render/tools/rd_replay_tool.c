@@ -621,6 +621,10 @@
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
+#include "rd_flat_hw.h"          /* --stats: an untextured screen draw by its own entry */
+#include "rd_mask_spec.h"        /* --stats: the glow's mask by its own entry */
+#include "rd_a1x_hw.h"           /* --stats: a screen draw above 1x by its own entry */
+#include "rd_fx_plain.h"         /* --stats: a blur sprite without a blend by its own entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3759,6 +3763,69 @@ int main(int argc, char **argv)
                    dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__soft_hw_why_text(qw) : "");
+        }
+        /* an untextured screen draw (the pause menu's dim) by its own entry
+         * (rd_flat_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__flat_hw_counts(&qt, &qs, &qw);
+            rd__flat_hw_replay(&rt, &rs);
+            (void)rd__flat_hw_test_state(&qtw);
+            printf("%s: stats: flat hw %s (self-test %s): %u untextured screen draws by "
+                   "sprite_flat_ps of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   qt < qs ? rd__flat_hw_why_text(qw) : "");
+        }
+        /* the glow's mask by its own entry (rd_mask_spec.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__mask_spec_counts(&qt, &qs, &qw);
+            rd__mask_spec_replay(&rt, &rs);
+            (void)rd__mask_spec_test_state(&qtw);
+            printf("%s: stats: mask spec %s (self-test %s): %u glow masks by fx_mask_ps of %u; "
+                   "the run: %llu of %llu%s%s\n",
+                   dump, rd__mask_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on fx_frame_ps: " : "",
+                   qt < qs ? rd__mask_spec_why_text(qw) : "");
+        }
+        /* a screen draw above 1x by its own entry (rd_a1x_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__a1x_hw_counts(&qt, &qs, &qw);
+            rd__a1x_hw_replay(&rt, &rs);
+            (void)rd__a1x_hw_test_state(&qtw);
+            printf(
+                "%s: stats: a1x hw %s (self-test %s): %u screen draws above 1x by sprite_a1x_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__a1x_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                qt < qs ? rd__a1x_hw_why_text(qw) : "");
+        }
+        /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__fx_plain_counts(&qt, &qs, &qw);
+            rd__fx_plain_replay(&rt, &rs);
+            (void)rd__fx_plain_test_state(&qtw);
+            printf(
+                "%s: stats: fx plain %s (self-test %s): %u sprites without a blend by fx_plain_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__fx_plain_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                qt < qs ? rd__fx_plain_why_text(qw) : "");
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
          * drawn held (the depth copied at an earlier pass's begin), here

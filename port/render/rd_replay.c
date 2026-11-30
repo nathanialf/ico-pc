@@ -69,6 +69,7 @@
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
+#include "rd_fx_plain.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_comp_spec.h"  /* rd__comp_spec_joined */
@@ -5345,6 +5346,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
     RdPipeKeyInt mk;
     pipe = rd__mblur_spec_pipe(&cb, c->b[0], &pkey, pipe, &mk, &uk); /* rd_mblur_spec.c */
+    RdPipeKeyInt xk;
+    pipe = rd__fx_plain_pipe(&cb, &pkey, pipe, &xk, &uk); /* rd_fx_plain.c */
     rd__set_pipeline(s_cl, pipe, uk);
     rd__bind_uniform(s_cl, 0, r->frameBG);
     rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));

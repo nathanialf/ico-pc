@@ -1724,6 +1724,10 @@ typedef enum RdFsId {
     RD_FS_SOFT_FOLD,     /* soft_fold_ps: the softening in the reduction (rd_soft_fold.h) */
     RD_FS_FX_LOCAL_MBLUR, /* fx_local_mblur_ps: the motion blur on the local read
                              (rd_mblur_local.h) */
+    RD_FS_SPRITE_FLAT,    /* sprite_flat_ps: an untextured screen draw (rd_flat_hw.h) */
+    RD_FS_FX_MASK,        /* fx_mask_ps: the glow's mask (rd_mask_spec.h) */
+    RD_FS_SPRITE_A1X,     /* sprite_a1x_ps: a screen draw above 1x (rd_a1x_hw.h) */
+    RD_FS_FX_PLAIN,       /* fx_plain_ps: a blur sprite without a blend (rd_fx_plain.h) */
     RD_FS_SLOTS
 } RdFsId;
 

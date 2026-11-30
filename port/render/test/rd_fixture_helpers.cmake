@@ -82,6 +82,18 @@ set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) moti
 # the softening's composite by the lean sprite entry
 set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
+# an untextured screen draw (the pause menu's dim) by its own entry (the self-test's words
+# greedily within the line)
+set(_rdfx_q_flat_hw_seen "untextured screen draws by sprite_flat_ps of ([0-9]+)")
+set(_rdfx_q_flat_hw_taken "flat hw on \\(self-test [^\n]*\\): ([0-9]+) untextured screen draws")
+# the glow's mask by its own entry (the self-test's words greedily within the line)
+set(_rdfx_q_mask_spec_seen "glow masks by fx_mask_ps of ([0-9]+)")
+set(_rdfx_q_mask_spec_taken "mask spec on \\(self-test [^\n]*\\): ([0-9]+) glow masks")
+# a screen draw above 1x and a blur sprite without a blend by their own entries
+set(_rdfx_q_a1x_hw_seen "screen draws above 1x by sprite_a1x_ps of ([0-9]+)")
+set(_rdfx_q_a1x_hw_taken "a1x hw on \\(self-test [^\n]*\\): ([0-9]+) screen draws above 1x")
+set(_rdfx_q_fx_plain_seen "sprites without a blend by fx_plain_ps of ([0-9]+)")
+set(_rdfx_q_fx_plain_taken "fx plain on \\(self-test [^\n]*\\): ([0-9]+) sprites without a blend")
 # the fog inside SCENE's pass (rd_fog_early.c)
 set(_rdfx_q_fog_early_seen "of ([0-9]+) fogs in SCENE's pass")
 set(_rdfx_q_fog_early_inpass "fog early on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ fogs in SCENE's pass")

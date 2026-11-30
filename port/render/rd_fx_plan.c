@@ -90,6 +90,7 @@
 #include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
 #include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
 #include "rd_aura_cost.h"  /* the rc bench's splits of the move's paste */
+#include "rd_mask_spec.h"
 #include "rd_mblur_local.h"
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
@@ -495,6 +496,10 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
          * DrawCB (rd_const_spec.c: fx_sprite_ps's coverage test and colour
          * alone, the same bytes) */
         pipe = rd__const_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+    } else if (kind == FX_ALPHA) {
+        /* the glow's mask through fx_mask_ps where its gate takes the DrawCB
+         * (rd_mask_spec.c: fx_frame_ps's alpha alone, the same bytes) */
+        pipe = rd__mask_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
     } else if (kind == FX_LOCAL) {
         /* the motion blur on the local read through fx_local_mblur_ps where
          * its gate takes the DrawCB (rd_mblur_local.c: fx_local_ps's motion

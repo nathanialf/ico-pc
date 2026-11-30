@@ -1665,6 +1665,179 @@ window: soft: C softening composites by sprite_reduce_ps of S, K kept on sprite_
 Tests: `rd_soft_hw` (CPU), `rd_soft_hw_ab` and `rd_soft_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Untextured screen draws by their own entry
+
+`port/render/rd_flat_hw.c` (`rd_flat_hw.h`). The pause menu is list 11: a sprite over the whole
+frame, untextured, black at As 76 through LERP As (the dim), the menu's words as small textured
+sprites, and the brightness step at the list's end. The fades fold
+([RENDER_POST.md](RENDER_POST.md#the-fades-fold)) takes the list's last run of full-frame lerp
+sprites into the reduction: in play that is the whole list (the dim at As 0 and the step), so list
+11 draws nothing; on the pause menu the run is the step alone (the words come after the dim), so
+the dim and the words are drawn, in a pass on SCENE of their own. A release candidate's bench on
+the Pixel 4 XL (a paused picture, 73.6 ms) priced list 11 not drawn at 29.5 ms: its draws, its
+pass on SCENE with SCENE's depth, and the softening's composites, which the softening's fold into
+the reduction cannot take while list 11 draws on SCENE after them. On the same bench one
+full-target draw through `sprite_ps` cost 11.9 ms (the reduction) and 14.0 ms (the softening's
+composite) more than through `sprite_reduce_ps`. The fog's offset (`ZFog.c` `fog_DrawFog`, where
+the stage's `fogOffsetA` is above 0) is another such draw, in every picture of a fogged room: list
+4, after the fog, one sprite over the whole frame in the stage's fog colour at As `fogOffsetA`
+through LERP As, Z ALWAYS without a write (the committed play frames `fx-phone-4657`,
+`fx-opening-sun`, `fx-cards-189`, `fx-gate`).
+
+`sprite_flat_ps` (`sprite.hlsl` `ICO_SPRITE_FLAT`, and `sprite_flat_ps_nodual`) is `sprite_ps`'s
+untextured path alone: the vertex colour rounded, the alpha test and the outputs (`gs_dual_out`),
+each on the same run-time words. For a DrawCB without `DF_TEXTURED` and without
+`RD_REDUCE_HW_HELD` (DATE, the above-1x kernel, the GS's levels, the planes, AA1) those are the
+statements `sprite_ps` runs, in its order. The gate (`rd__flat_hw_key_ok`,
+`rd__flat_hw_flags_why`) takes `sprite_ps`'s keys of the softening composite's form (any
+fixed-function blend or none, no depth or one neither tested nor written, the colour mask whole or
+the two-pass blend's pair, RGBA8, no stencil, DATE, AA1 or AFAIL split, single-sampled) and
+untextured DrawCBs; the twin changes only each pass's fragment module, so the blend stays the
+screen planner's. Every list: the dim and the fog's offset are the draws it is for, and any other
+untextured screen draw of the form is the same statements. A note waits for the bind of the command that drew it, keyed by
+its pass's key, as the softening composite's. A start-up self-test (`rd__flat_hw_selftest`) draws
+five untextured forms both ways through the planner's passes for each on the device over random
+destinations and compares every byte: the dim (black at As 76, LERP As), LERP As with PABE and the
+corners' colours apart (As across and above 0x80), LERP FIX 0x30 with FBA, the premultiplied add
+`Cs As + Cd`, and no blend with the alpha test GREATER 0x40; at 3040 x 1440, 2366 x 1080 and 2x.
+It is on where that passes. The draw draws over every column and row of SCENE as before: the
+pass, its loads and stores and the softening's composites are as they were.
+
+**Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
+(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `untextured
+sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)`, offered on a frame
+with the fog or an action in list 11, prices it.
+
+```
+rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, five untextured forms each)
+rd: flat: an untextured screen draw drawn by sprite_flat_ps, frame F (command C; reported once)
+rd: flat: an untextured screen draw kept sprite_ps: <why> (frame F, command C; reported once for this reason)
+window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: flat hw on (self-test passed: ...): 1 untextured screen draws by sprite_flat_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The glow's mask by its own entry
+
+`port/render/rd_mask_spec.c` (`rd_mask_spec.h`). The glow's first step (`makeMaskPatternToWork2`,
+list 7) draws SCENE's alpha into WORK2: MODULATE with RGBAQ's RGB 0 and no blend. WORK2 has SCENE's
+size, scale and crop, so above 1x it is a full-size target (3040 x 1440 on the Pixel 4 XL). Where
+the glow fold is off (the tile-based class, the Pixel 4 XL among it) the fx plan draws it in the
+open pass as the alpha alone (`RD_FXF_ALPHA_ONLY`) through `fx_frame_ps`, the largest module of the
+fx family (18,110 SPIR-V words on the integration build): it holds the above-1x box and B-spline
+kernels, the glow fold's `fx_glow_texel`, the texture function, the destination read, DATE and the
+blend besides the alpha's own loads. The mask is drawn in every picture whose glow's light plan
+draws the chain whole (the opening's sun and lamps).
+
+`fx_mask_ps` (`fx_sprite.hlsl` built with `ICO_FX_FRAME` and `ICO_FX_MASK`) is `fx_frame_ps` with
+TEXTURED and ALPHA_ONLY held set and ABOVE1X, ABE, DATE, DATM, DST, OUT_PREMUL, FOLD, GLOW_MASK,
+GLOW_KEPT and AS_FACTOR held clear; every other word is read at run time as `fx_frame_ps` reads it,
+so the paths the mask never takes are not in the module. For a DrawCB whose first word is exactly
+those set bits plus TFX, TCC, LINEAR, the clamps, PABE and FBA, every value is `fx_frame_ps`'s, in
+the same statements: the coverage test against the rect, U and V, `fx_alpha_only`, and
+`fx_sprite_out`'s alpha test and FBA. The gate (`rd__mask_spec_why`) takes `fx_frame_ps`'s keys
+(RGBA8, no destination read, single-sampled) and such DrawCBs; the hook is `rd_fx_plan.c` `fxDraw`'s
+alpha alone. A start-up self-test (`rd__mask_spec_selftest`) draws the mask both ways from a random
+source over a random destination at SCENE's own size and scale, 1x, 2x and 2.812 x 2.411, five
+DrawCB forms each (the mask's own; nearest with FBA and the alpha's clamp; RGBAQ's alpha alone with
+both clamps; the alpha test GREATER 0x40 with the unread TFX and PABE bits; a rect inside the frame
+by fractions of a pixel), and compares every byte.
+
+**Switch and lines.** `RD_MASK_SPEC_DEFAULT` 1, every backend where `fx_frame_ps` and the module
+are made, off on the loss ladder's rung; the tests' `ICO_RD_MASK_SPEC=0`, `1` and `sabotage` (the
+twin's arm at another alpha in its first band). No setting. The rc bench's exact row `the glow's
+mask by fx_frame_ps (not its own entry)`, offered on a frame with the glow's chain, prices it.
+
+```
+rd: mask: the glow's mask by its own entry (fx_mask_ps, fx_frame_ps's alpha alone without the kernels, the blend and DATE): on (the build's default; self-test passed: N texels the same at 3040x1440, SCENE's own size, and at 1x, a 2x target and 2.812x2.411, five DrawCB forms each)
+rd: mask: the glow's mask drawn by fx_mask_ps, frame F (flags 0x4019, alpha 128; reported once)
+window: mask: M glow masks by fx_mask_ps of S, K kept on fx_frame_ps (counts by why)
+<dump>: stats: mask spec on (self-test passed: ...): 1 glow masks by fx_mask_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_mask_spec` (CPU), `rd_mask_spec_ab` and `rd_mask_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Screen draws above 1x by their own entry
+
+`port/render/rd_a1x_hw.c` (`rd_a1x_hw.h`). The softening's first sprite (`gsb_antiAlias`,
+`rd_post.c` `postAaDownsample`, list 10) reads SCENE into AA0, a work buffer at the PS2's size, by
+`sprite_ps`'s above-1x kernel (`sprite.hlsl` `sprite_above1x`: the area box, its x axis by
+bilinear pairs under `DF_A1X_PAIRS` where `rd_aa0_pairs.c` turns them on). On the Pixel 4 XL's
+release-candidate bench that draw not drawn took 7.9 ms off a 73.6 ms paused picture. The
+reduction's and the softening composite's lean entry (`sprite_reduce_ps`) leaves the kernel out,
+so it never took this draw.
+
+`sprite_a1x_ps` (`ICO_SPRITE_A1X`, and `sprite_a1x_ps_nodual`) is `sprite_ps` with DATE, the GS's
+levels (`gs_sample`'s `DF_GS_LOD` branches) and the fades fold left out; the kernels, the pairs,
+TEXA, the texture function, the alpha test and the outputs are kept, each on the same run-time
+words, so the loads form and the pairs form alike are `sprite_ps`'s statements. The gate
+(`rd__a1x_hw_key_ok`, `rd__a1x_hw_flags_why`) takes `sprite_ps`'s keys of the softening
+composite's form and DrawCBs with `DF_TEXTURED` and `DF_ABOVE1X` and none of `RD_A1X_HW_HELD`
+(DATE, DATM, the destination's DATE, the GS's levels and grid, the fades fold, the planes, AA1);
+the note and the turn are the softening composite's. A start-up self-test (`rd__a1x_hw_selftest`)
+draws five forms both ways through the planner's passes from a random source at 3040 x 1440 into
+408 x 224 and from 1696 x 896 into 424 x 224, and compares every byte: the box by loads with PABE
+and the clamps (postAaDownsample's), the same with the pairs, nearest DECAL with FBA, the B-spline,
+and an alpha test with a TEXA word over a LERP As blend.
+
+**Switch and lines.** `RD_A1X_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung; the tests' `ICO_RD_A1X_HW=0`, `1` and `sabotage` (FBA on the twin's
+first band). No setting. The rc bench's exact row `the softening's SCENE into AA0 by sprite_ps
+(not its own entry)` prices it.
+
+```
+rd: a1x: screen draws above 1x (the softening's SCENE into AA0) by their own entry (sprite_a1x_ps, sprite_ps without DATE, the GS's levels and the fades fold): on (the build's default; self-test passed: N texels the same from 3040x1440 and 1696x896, five forms each, the box by loads and by pairs among them)
+window: a1x: T screen draws above 1x by sprite_a1x_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: a1x hw on (self-test passed: ...): 1 screen draws above 1x by sprite_a1x_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_a1x_hw` (CPU), `rd_a1x_hw_ab` and `rd_a1x_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Sprites without a blend by their own entry
+
+`port/render/rd_fx_plain.c` (`rd_fx_plain.h`). The glow's second step reads WORK2 into WORK0 at
+the PS2's size. Where the glow fold is off (the tile-based class) WORK2 has SCENE's size and scale,
+so the sprite is drawn by `fx_sprite_ps`'s above-1x area box, about 7 x 13 WORK2 texels a WORK0
+texel on the Pixel 4 XL, in every glow picture of the opening; the eye blur's first sprite and the
+aura's FEED128 copy are the same kind of draw: a staticBlur sprite that neither blends nor reads
+its destination, drawn by `rd_replay.c` `doBlurSpriteDraw`'s own path.
+
+`fx_plain_ps` (`fx_sprite.hlsl` `ICO_FX_PLAIN`) is `fx_sprite_ps` with ABE, DST, DATE, DATM and FOLD
+held clear; every other word (TEXTURED, TFX, TCC, LINEAR, the clamps, PABE, FBA, ABOVE1X, the TEXA
+and alpha test words, the source's scale and crop) is read at run time as `fx_sprite_ps` reads it,
+so the kernels stay and the destination read, the GS blend's arithmetic, DATE and the fades fold
+leave the module. The gate (`rd__fx_plain_why`) takes `fx_sprite_ps`'s UNORM keys (RGBA8, no
+destination read, single-sampled; not the UINT twin) and DrawCBs whose first word holds only those
+bits; the hook follows the reduction's and the motion blur's own entries in `doBlurSpriteDraw`. A
+start-up self-test (`rd__fx_plain_selftest`) draws five forms both ways from a random source at
+3.75 x 3.214 and at 2x into targets at scale 1 (the area box with TCC and the GS bilinear, nearest
+with FBA and the clamps, the B-spline with DECAL, the box with an alpha test and a TEXA word,
+untextured with FBA) and compares every byte.
+
+**Switch and lines.** `RD_FX_PLAIN_DEFAULT` 1, every backend where the module is made, off on the
+loss ladder's rung; the tests' `ICO_RD_FX_PLAIN=0`, `1` and `sabotage` (another RGBAQ on the twin's
+first band). No setting. The rc bench's exact row `the glow's WORK2 into WORK0 and other unblended
+sprites by fx_sprite_ps (not their own entry)` prices it, and `the glow fold on (the mask computed
+in its reduction)` prices the fold on the tile-based class, where its profile keeps it off
+([RENDER_POST.md](RENDER_POST.md#the-glows-mask-in-its-reduction): its rules and why it is off on
+a tiler): the same bytes on
+DISPLAY, WORK2's own bytes not the mask after a folded picture (the next picture's fill covers
+them).
+
+```
+rd: plain: the sprites without a blend or a destination read by their own entry (fx_plain_ps, fx_sprite_ps without the destination read, the blend, DATE and the fades fold): on (the build's default; self-test passed: N texels the same from sources at 3.75x3.214 and 2x, five forms each)
+window: plain: T sprites without a blend by fx_plain_ps of S, K kept on fx_sprite_ps (counts by why)
+<dump>: stats: fx plain on (self-test passed: ...): 3 sprites without a blend by fx_plain_ps of 3; the run: 3 of 3
+```
+
+Tests: `rd_fx_plain` (CPU), `rd_fx_plain_ab` and `rd_fx_plain_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

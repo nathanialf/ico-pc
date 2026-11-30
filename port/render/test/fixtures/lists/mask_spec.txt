@@ -1,0 +1,11 @@
+# rd_mask_spec_ab and rd_mask_spec_sabotage (port/render/test/rd_mask_spec_ab.cmake): the glow's
+# mask (makeMaskPatternToWork2: SCENE's alpha into WORK2, MODULATE with RGBAQ's RGB 0 and no
+# blend, drawn by the fx plan's alpha alone where the glow fold is off) by fx_mask_ps against
+# fx_frame_ps.  A name a line; a QUANTITY OP VALUE word declares what the fixture shows at the
+# Pixel 4 XL's setting (rd_fixture_list_props.cmake).  The fixtures whose glow's light plan at the
+# defaults draws the chain whole (glow_plan=whole in fixtures.txt), so the mask is drawn.
+#
+# the opening's sun on the Pixel 10 Pro Fold (848x448 GS): the sun's fans on the picture
+fx-opening-sun mask_spec_seen>=1 mask_spec_taken>=1
+# the title's castle with the sun's two volumes (512x512 GS)
+fx-boot-0200 mask_spec_seen>=1 mask_spec_taken>=1

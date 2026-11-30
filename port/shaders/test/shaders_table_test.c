@@ -74,7 +74,13 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * port/render/rd_const_spec.c), and fog_lut_ps after the crack fill in the
  * fog's own pass (FOG_CRACK; port/render/rd_fog_one.c) with its two-pass
  * twin, and the motion blur's alone on the local read (ICO_FX_MBLUR with
- * ICO_FX_DST_LOCAL; port/render/rd_mblur_local.c) */
+ * ICO_FX_DST_LOCAL; port/render/rd_mblur_local.c), and sprite_ps for an
+ * untextured screen draw (ICO_SPRITE_FLAT; port/render/rd_flat_hw.c) with
+ * its two-pass twin, and fx_frame_ps for the glow's mask alone (ICO_FX_FRAME
+ * with ICO_FX_MASK; port/render/rd_mask_spec.c), sprite_ps above 1x
+ * (ICO_SPRITE_A1X; port/render/rd_a1x_hw.c) with its two-pass twin, and
+ * fx_sprite_ps without the blend or the destination read (ICO_FX_PLAIN;
+ * port/render/rd_fx_plain.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -93,7 +99,13 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_const_ps",
                                            "fog_crack_ps",
                                            "fog_crack_ps_nodual",
-                                           "fx_local_mblur_ps"};
+                                           "fx_local_mblur_ps",
+                                           "sprite_flat_ps",
+                                           "sprite_flat_ps_nodual",
+                                           "fx_mask_ps",
+                                           "sprite_a1x_ps",
+                                           "sprite_a1x_ps_nodual",
+                                           "fx_plain_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
