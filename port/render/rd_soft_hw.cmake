@@ -8,8 +8,8 @@
 # the composite by sprite_reduce_ps (ICO_RD_SOFT_HW=1) against sprite_ps (ICO_RD_SOFT_HW=0) at
 # the Pixel 4 XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending:
 # every PNG byte for byte, the same draws and passes, the self-test passed, every composite draw
-# by it; rd_soft_hw_sabotage the Pixel 4 XL's setting with the self-test sabotaged
-# (ICO_RD_SOFT_HW=sabotage): refused, the same bytes.  No device: SKIP.
+# by it; rd_soft_hw_sabotage the Pixel 4 XL's setting with and without dual-source blending, the
+# self-test sabotaged (ICO_RD_SOFT_HW=sabotage): refused, the same bytes.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_soft_hw.c)
 
 add_executable(rd_soft_hw_test test/rd_soft_hw_test.c)

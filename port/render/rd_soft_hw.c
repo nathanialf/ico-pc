@@ -33,12 +33,17 @@ static const char *const kWhy[RD_SOFT_HW_WHY_COUNT] = {
     [RD_SOFT_HW_WHY_FLAGS] = "a flag whose code sprite_reduce_ps leaves out (DATE, the above-1x "
                              "kernel, the GS's levels)",
     [RD_SOFT_HW_WHY_PIPE] = "its pipeline not made",
+    [RD_SOFT_HW_WHY_DRAW] = "noted, but its bind never came (another path drew it)",
 };
 
 const char *rd__soft_hw_why_text(int why)
 {
     return why >= 0 && why < RD_SOFT_HW_WHY_COUNT ? kWhy[why] : "?";
 }
+
+/* notes waiting for their bind: a composite's two draws, each with the
+ * two-pass blend's pair, and room to spare */
+#define SH_PEND 8u
 
 static struct {
     int env;
@@ -51,8 +56,19 @@ static struct {
     int lastWhy;
     bool said[RD_SOFT_HW_WHY_COUNT], firstSaid;
     char stateSaid[448];
+    /* the self-test's own draw: noted and bound in turn */
     bool pend, testing;
     RdPipeKeyInt pendKey;
+
+    /* the replay's notes waiting for their bind (rd__soft_hw_turn): the
+     * command that drew each (g_rdStoreOrd) and its pass's key */
+    struct {
+        bool live;
+        uint32_t replay, ord;
+        RdPipeKeyInt key;
+    } q[SH_PEND];
+
+    unsigned nextQ, nQ;
 } s_sh = {.env = -1};
 
 static struct {
@@ -106,12 +122,23 @@ bool rd__soft_hw_key_ok(const RdPipeKeyInt *k)
      * TEST 0x30000 under gsb_antiAlias's gif_SetZWrite(0)) */
     const bool depthOk =
         k->depthFmt == RHI_FMT_UNKNOWN || (g->ztst == RD_ZTST_ALWAYS && g->zwrite == RD_ZWRITE_OFF);
+    /* the colour mask whole, or the two-pass blend's pair of it under the
+     * plain _nodual entry (rd_pipeline.c rd__expand_no_dual: the colour
+     * pass RGB, the alpha pass A); gs_dual_out takes the pass from the
+     * DrawCB's DF_NODUAL_FACTOR or DF_NODUAL_ALPHA_PASS in both modules */
+    const bool maskOk =
+        g->colorMask == 0xFu || (g->nodual == 1u && (g->colorMask == 0x7u || g->colorMask == 0x8u));
     return k->fs == RD_FS_SPRITE && k->dst == RHI_DST_READ_NONE && g->nodual <= 1u && !g->aa1 &&
            !g->msaa && g->program == RD_PROG_SCREEN &&
            (k->vs == RD_VS_SPRITE_UI || k->vs == RD_VS_SPRITE_WORLD) &&
            g->prim == RD_PRIM_TRIANGLES && k->colorFmt == RHI_FMT_RGBA8_UNORM &&
-           g->afailSplit == 0 && g->atst == RD_ATST_ALWAYS && g->colorMask == 0xFu && depthOk &&
+           g->afailSplit == 0 && g->atst == RD_ATST_ALWAYS && maskOk && depthOk &&
            g->stencil == RD_STENCIL_OFF && g->date == RD_DATE_OFF;
+}
+
+bool rd__soft_hw_run_holds(uint32_t ord, uint32_t owner, uint32_t cur)
+{
+    return owner != 0u ? (ord + 1u >= owner && ord < cur) : ord == cur;
 }
 
 int rd__soft_hw_flags_why(uint32_t mode0)
@@ -193,13 +220,19 @@ void rd__soft_hw_note(const Replay *r, const RdPipeKeyInt *key, const IcoDrawCB 
         s_sh.pendKey = *key;
         return;
     }
-    s_sh.pend = false;
     if (!isComposite(r)) {
         return;
     }
     if (s_sh.replay != g_rd.replayCounter) {
         s_sh.replay = g_rd.replayCounter;
         s_sh.rTaken = s_sh.rSeen = 0;
+        for (unsigned i = 0; i < SH_PEND; i++) {
+            if (s_sh.q[i].live) {
+                kept(RD_SOFT_HW_WHY_DRAW); /* an earlier replay's note never bound */
+                s_sh.q[i].live = false;
+            }
+        }
+        s_sh.nQ = 0;
     }
     s_sh.rSeen++;
     s_sh.seen++;
@@ -220,31 +253,63 @@ void rd__soft_hw_note(const Replay *r, const RdPipeKeyInt *key, const IcoDrawCB 
         kept(why);
         return;
     }
-    s_sh.pend = true;
-    s_sh.pendKey = *key;
+    /* noted: the bind of this command's pass draws it (rd__soft_hw_turn) */
+    const unsigned at = s_sh.nextQ;
+    s_sh.nextQ = (s_sh.nextQ + 1u) % SH_PEND;
+    if (s_sh.q[at].live) {
+        kept(RD_SOFT_HW_WHY_DRAW); /* an older note never bound */
+        s_sh.nQ--;
+    }
+    s_sh.q[at].live = true;
+    s_sh.q[at].replay = g_rd.replayCounter;
+    s_sh.q[at].ord = g_rdStoreOrd;
+    s_sh.q[at].key = *key;
+    s_sh.nQ++;
 }
 
 RhiPipeline rd__soft_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
 {
-    if (!s_sh.pend || !p.id || !k || k->fs != RD_FS_SPRITE ||
-        memcmp(&s_sh.pendKey, k, sizeof(*k)) != 0) {
+    if (!p.id || !k || k->fs != RD_FS_SPRITE) {
         return p;
     }
-    s_sh.pend = false;
+    if (s_sh.testing) {
+        if (!s_sh.pend || memcmp(&s_sh.pendKey, k, sizeof(*k)) != 0) {
+            return p;
+        }
+        s_sh.pend = false;
+        const RdPipeKeyInt t = rd__reduce_hw_twin(k);
+        const RhiPipeline tp = rd__get_pipeline(&t);
+        return tp.id ? tp : p;
+    }
+    if (!s_sh.nQ) {
+        return p;
+    }
+    /* every note of this bind's commands with this pass's key: a run's
+     * joined commands draw in its one draw */
+    uint32_t hits = 0;
+    for (unsigned i = 0; i < SH_PEND; i++) {
+        if (s_sh.q[i].live && s_sh.q[i].replay == g_rd.replayCounter &&
+            rd__soft_hw_run_holds(s_sh.q[i].ord, g_rdDrawOwner, g_rdStoreOrd) &&
+            memcmp(&s_sh.q[i].key, k, sizeof(*k)) == 0) {
+            s_sh.q[i].live = false;
+            s_sh.nQ--;
+            hits++;
+        }
+    }
+    if (!hits) {
+        return p;
+    }
     const RdPipeKeyInt t = rd__reduce_hw_twin(k);
     const RhiPipeline tp = rd__get_pipeline(&t);
     if (!tp.id) {
-        if (!s_sh.testing) {
+        for (uint32_t i = 0; i < hits; i++) {
             kept(RD_SOFT_HW_WHY_PIPE);
         }
         return p;
     }
-    if (s_sh.testing) {
-        return tp;
-    }
-    s_sh.rTaken++;
-    s_sh.taken++;
-    blkAdd(&s_blk.taken, 1);
+    s_sh.rTaken += hits;
+    s_sh.taken += hits;
+    blkAdd(&s_blk.taken, hits);
     if (!s_sh.firstSaid) {
         s_sh.firstSaid = true;
         rd__log("soft: the softening's composite drawn by sprite_reduce_ps, frame %u (AA0 or AA1 "

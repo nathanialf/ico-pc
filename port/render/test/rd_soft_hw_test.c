@@ -1,12 +1,15 @@
 /* rd_soft_hw_test.c: the pure parts of the softening's composite by the
  * lean sprite entry (port/render/rd_soft_hw.c, CPU only).
  *   rd__soft_hw_key_ok: the composite's form taken (a LERP blend, no depth
- *     or a depth with Z ALWAYS and no write), each field that picks another
+ *     or a depth with Z ALWAYS and no write, the two-pass blend's colour and
+ *     alpha passes under the _nodual entry), each field that picks another
  *     module or state refused
  *   rd__soft_hw_flags_why: each held flag refused, the run-time ones free
+ *   rd__soft_hw_run_holds: which command's note a bind takes
  *   the start-up set: no twin without the module; with a stand-in module one
- *     twin for the blended key, none for the reduction's own form (that is
- *     rd_reduce_hw.c's) or another key
+ *     twin for the blended key (two without dual-source blending: its
+ *     pair's), none for the reduction's own form (that is rd_reduce_hw.c's)
+ *     or another key
  *   the note: nothing for a draw outside the softening's pass; the turn
  *     leaves an unnoted bind alone
  *   ICO_RD_SOFT_HW's words */
@@ -64,6 +67,30 @@ static void testGate(void)
     CHECK(rd__soft_hw_key_ok(&k)); /* the _nodual entry's pass */
     k.gs.nodual = 1u | 8u;         /* the one-pass module */
     CHECK(!rd__soft_hw_key_ok(&k));
+    /* the two-pass blend's pair (rd__expand_no_dual) under the _nodual entry */
+    k = formKey();
+    k.gs.nodual = 1;
+    k.gs.colorMask = 0x7;
+    CHECK(rd__soft_hw_key_ok(&k)); /* the colour pass */
+    k.gs.colorMask = 0x8;
+    k.gs.blend = RD_BLEND_COUNT;
+    CHECK(rd__soft_hw_key_ok(&k)); /* the alpha pass */
+    k.gs.colorMask = 0x3;
+    CHECK(!rd__soft_hw_key_ok(&k));
+    k = formKey();
+    k.gs.colorMask = 0x8; /* A alone with dual-source blending: not the pair */
+    CHECK(!rd__soft_hw_key_ok(&k));
+    k.gs.nodual = 1u | 8u;
+    CHECK(!rd__soft_hw_key_ok(&k));
+    /* a note's bind: inside a run (owner = the opener's ordinal + 1) the
+     * opener's command up to the one being replayed, which noted the next
+     * run's draw before the flush; outside a run the command itself */
+    CHECK(rd__soft_hw_run_holds(29, 30, 36));
+    CHECK(rd__soft_hw_run_holds(31, 30, 36));
+    CHECK(!rd__soft_hw_run_holds(36, 30, 36));
+    CHECK(!rd__soft_hw_run_holds(28, 30, 36));
+    CHECK(rd__soft_hw_run_holds(35, 0, 35));
+    CHECK(!rd__soft_hw_run_holds(34, 0, 35));
 #define REFUSED(field, value)                                                                      \
     do {                                                                                           \
         RdPipeKeyInt r = formKey();                                                                \
@@ -107,6 +134,15 @@ static void testKeysAndNote(void)
     CHECK(rd__soft_hw_keys(set, 8, 3, 3) == 4);
     CHECK(set[3].fs == RD_FS_SPRITE_REDUCE && set[3].gs.blend == RD_BLEND_LERP_AS);
     g_rd.fs[RD_FS_SPRITE_REDUCE].id = 0;
+    /* without dual-source blending: the twin of each pass of the blended
+     * key's pair (the colour pass RGB, the alpha pass A), none for the
+     * reduction's own form or another key */
+    g_rd.noDual = true;
+    g_rd.fsNoDual[RD_FS_SPRITE_REDUCE].id = 78;
+    CHECK(rd__soft_hw_keys(set, 8, 3, 3) == 5);
+    CHECK(set[3].fs == RD_FS_SPRITE_REDUCE && set[3].gs.nodual == 1 && set[3].gs.colorMask == 0x7);
+    CHECK(set[4].fs == RD_FS_SPRITE_REDUCE && set[4].gs.nodual == 1 && set[4].gs.colorMask == 0x8);
+    g_rd.fsNoDual[RD_FS_SPRITE_REDUCE].id = 0;
     g_rd.noDual = nd;
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));

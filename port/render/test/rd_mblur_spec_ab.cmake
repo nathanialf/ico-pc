@@ -6,7 +6,12 @@
 # --pass-dump --stats, arm 0 ICO_RD_MBLUR_SPEC=0 ICO_RD_SWAP_LOAD=1 against arm 1
 # ICO_RD_MBLUR_SPEC=1 (ICO_RD_MBLUR_SPEC=sabotage with -DSABOTAGE=1), at:
 #   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
-#           class's fakes (ICO_VK_FAKE_LIMITS=moltenvk);
+#           class's fakes (ICO_VK_FAKE_LIMITS=moltenvk) without the local read
+#           (ICO_VK_FAKE_NO_DST=1): the Adreno 640's driver has none ("local read no", "fx local
+#           read off" in its log), so its motion blur reads SCENE's snapshot through
+#           doBlurSpriteDraw, the path fx_mblur_ps takes.  With lavapipe's local read the tile
+#           class turns the profile's fxDstLocal on and rd_fx_plan.c draws the motion blur in the
+#           open pass by fx_local_ps (its local form), which never reaches the entry;
 #   orig    Original 4:3 at 1x, half height;
 #   desk2x  Enhanced 2x at 4:3, full height;
 #   nodual  the Pixel 4 XL's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1).
@@ -41,10 +46,10 @@ set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x144
 set(args_orig --aspect 4:3)
 set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
 set(args_nodual ${args_p4xl})
-set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk)
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_orig "")
 set(env_desk2x "")
-set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
 if(SABOTAGE)
   set(settings p4xl)
 else()

@@ -1519,7 +1519,11 @@ Any difference keeps `fx_sprite_ps` for the run. On every backend whose shader t
 module; off for a start after a lost one (`ICO_LOSS_ROW`). Where SCENE and DISPLAY have the
 RGBA8_UINT view (the desktop classes) the motion blur would take `fx_sprite_u_ps`; with the entry
 on, `doBlurSpriteDraw` keeps the UNORM views for it instead (`fx_sprite_u_ps` writes
-`fx_sprite_ps`'s bytes), so the one lean entry draws it on every device.
+`fx_sprite_ps`'s bytes), so the one lean entry draws it on every device without local read.
+Where the profile reads destinations by local read (`fxDstLocal`: the PowerVR class, a tile class
+on a driver that offers it) the frame-size post sprites' plan (`rd_fx_plan.c`) draws the motion
+blur in SCENE's open pass through `fx_local_ps` before `doBlurSpriteDraw`'s snapshot path, so this
+entry is not reached there and the line counts no motion blur.
 
 The motion blur covers SCENE and writes every channel, so it draws into SCENE's snapshot texture,
 which becomes SCENE's colour (`rd_replay.c` `blurSwapTarget`, issue 103). The pass begun for it
@@ -1557,9 +1561,14 @@ that module (`rd_reduce_hw.c` makes it and its `_nodual` twin). The blend stays 
 planner puts it, the twin changing only each pass's fragment module: dual-source where the device
 has it, the two-pass blend's pair (`sprite_reduce_ps_nodual`) where it has not. The gate
 (`rd__soft_hw_key_ok`, `rd__soft_hw_flags_why`) takes `sprite_ps`'s keys of the composite's form
-(any fixed-function blend, no depth or one neither tested nor written, the colour mask whole,
-RGBA8, no stencil, DATE or AA1, single-sampled) and DrawCBs without `RD_REDUCE_HW_HELD`; the draw
-is the composite's where the replay's pass is the softening's, on SCENE, its texture AA0 or AA1.
+(any fixed-function blend, no depth or one neither tested nor written, the colour mask whole or,
+under the plain `_nodual` entry, the two-pass blend's colour pass (RGB) and alpha pass (A), RGBA8,
+no stencil, DATE or AA1, single-sampled) and DrawCBs without `RD_REDUCE_HW_HELD`; the draw is the
+composite's where the replay's pass is the softening's, on SCENE, its texture AA0 or AA1. Without
+dual-source blending each composite draw is those two passes, each counted and each drawn by the
+twin (`gs_dual_out` reads the pass from the DrawCB in both modules). A note waits for the bind of
+the command that drew it, keyed by its pass's key: a screen run binds after the next command was
+noted, and a pair binds its two keys in turn.
 A start-up self-test (`rd__soft_hw_selftest`) draws the composite both ways through the planner's
 passes for the LERP FIX state on the device from random sources at scale 1 over random scaled
 destinations, and compares every byte: 3042 x 1440 from 408 x 256, 2366 x 1080 from 421 x 256,

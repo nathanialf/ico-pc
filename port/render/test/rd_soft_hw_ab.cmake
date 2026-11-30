@@ -9,8 +9,11 @@
 #   orig    Original 4:3 at 1x, half height (the composite onto SCENE at scale 1);
 #   desk2x  Enhanced 2x at 4:3, full height, lavapipe's own class;
 #   nodual  the Pixel 4 XL's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
-#           _nodual entry through the two-pass blend's passes).
-# With -DSABOTAGE=1 (rd_soft_hw_sabotage) the Pixel 4 XL's setting alone.
+#           _nodual entry through the two-pass blend's passes, each composite draw a colour
+#           pass and an alpha pass, so two composite draws seen and taken for each).
+# With -DSABOTAGE=1 (rd_soft_hw_sabotage) the Pixel 4 XL's setting and nodual: the self-test
+# itself catches the sabotage (its twin arm's alpha differs in the readback), so arm 1 is off
+# for the run with "failed at texel" and the replay's targets are arm 0's bytes.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
 #   - the same draws and passes ("stats: N draws, M passes");
@@ -42,7 +45,7 @@ set(env_orig "")
 set(env_desk2x "")
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
 if(SABOTAGE)
-  set(settings p4xl)
+  set(settings p4xl nodual)
 else()
   set(settings p4xl orig desk2x nodual)
 endif()

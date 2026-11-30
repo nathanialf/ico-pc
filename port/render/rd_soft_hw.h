@@ -25,9 +25,17 @@
  *
  * Exact: the gate (rd__soft_hw_key_ok, rd__soft_hw_flags_why: pure) takes
  * only sprite_ps's keys of the composite's form (any fixed-function blend,
- * no depth or one with Z ALWAYS and no write, the colour mask whole,
- * RGBA8, single-sampled, no DATE or stencil) and DrawCBs without the held
- * flags (rd_reduce_hw.h RD_REDUCE_HW_HELD).  A start-up self-test
+ * no depth or one with Z ALWAYS and no write, the colour mask whole or,
+ * with gs.nodual 1, the two-pass blend's pair: the colour pass's RGB and
+ * the alpha pass's A, rd_pipeline.c rd__expand_no_dual; RGBA8,
+ * single-sampled, no DATE or stencil) and DrawCBs without the held flags
+ * (rd_reduce_hw.h RD_REDUCE_HW_HELD).  Both passes of the pair end in
+ * gs_dual_out on the same words in sprite_ps_nodual and
+ * sprite_reduce_ps_nodual, so each pass's twin writes its pass's bytes.
+ * A note waits for its bind keyed by the command that drew it
+ * (g_rdStoreOrd) and its key: a screen run binds after later commands
+ * were noted, and the pair binds its two keys in turn (rd_replay.c
+ * flushScreenRun, g_rdDrawOwner).  A start-up self-test
  * (rd__soft_hw_selftest) draws the composite both ways from random sources
  * at scale 1 over random scaled destinations, through the planner's passes
  * for the LERP FIX state on this device, and compares every byte: the
@@ -70,6 +78,7 @@ enum {
     RD_SOFT_HW_WHY_KEY,      /* not a key of the composite's form */
     RD_SOFT_HW_WHY_FLAGS,    /* a flag whose code the module leaves out */
     RD_SOFT_HW_WHY_PIPE,     /* its pipeline not made */
+    RD_SOFT_HW_WHY_DRAW,     /* noted, but its bind never came (another path drew it) */
     RD_SOFT_HW_WHY_COUNT
 };
 
@@ -79,6 +88,11 @@ int rd__soft_hw_env(const char *env);
 /* the gate, pure */
 bool rd__soft_hw_key_ok(const RdPipeKeyInt *key);
 int rd__soft_hw_flags_why(uint32_t mode0);
+/* whether a note of command ord is the bind's: inside a screen run's draw
+ * (owner = g_rdDrawOwner, the opener's ordinal + 1) a command from the
+ * opener's up to the one being replayed (cur = g_rdStoreOrd, which noted
+ * the next run's draw before the flush), outside one the command itself */
+bool rd__soft_hw_run_holds(uint32_t ord, uint32_t owner, uint32_t cur);
 
 /* the start-up set: the twin (rd_reduce_hw.h rd__reduce_hw_twin) of every
  * key in out[0, n0) of the composite's form and of the passes the two-pass
