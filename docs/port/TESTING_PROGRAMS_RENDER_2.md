@@ -310,6 +310,36 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   off, arm 1 on with its self-test passed and every reduction above 1x by `sprite_reduce_ps`, at
   least one at each setting; the path ran at the phone's setting (`reduce_hw_seen`,
   `reduce_hw_taken`); the sabotage twin refused at the phone's setting.
+- `rd_mblur_spec_test.c` (`rd_mblur_spec`; `rd_mblur_spec.cmake`): the motion blur by its own
+  entry's pure parts: the motion blur's DrawCB taken, each held flag and each missing fixed one
+  refused with its reason, the run-time ones free, an alpha test and another key (the UINT twin, a
+  depth, a mask) refused; the twin key; no start-up key without the module; the draw counted and
+  kept without the module, another post kind not counted; the loss ladder's rung;
+  `ICO_RD_MBLUR_SPEC`'s words.
+- `rd_mblur_spec_ab.cmake` (`rd_mblur_spec_ab`, `rd_mblur_spec_sabotage`; `rd_mblur_spec.cmake`):
+  the fixtures of `test/fixtures/lists/mblur_spec.txt`, `ICO_RD_MBLUR_SPEC=0 ICO_RD_SWAP_LOAD=1`
+  against `ICO_RD_MBLUR_SPEC=1`, `--pass-dump --stats`, at the Pixel 4 XL's Enhanced window
+  (3040x1440, full height, the tile class's fakes without the local read, as its driver: with it
+  the fx plan draws the motion blur by `fx_local_ps`), Original 1x, Enhanced 2x at 4:3 and the
+  Pixel 4 XL's setting without dual-source blending (Original and 2x in lavapipe's class, whose UINT
+  views arm 0 draws through): every PNG the same
+  bytes (the swap's pass unloaded in arm 1), the same draws and passes, arm 0 off, arm 1 on with its
+  self-test passed and every motion blur by `fx_mblur_ps`; the path ran (`mblur_spec_seen`,
+  `mblur_spec_taken`); the sabotage twin refused.
+- `rd_soft_hw_test.c` (`rd_soft_hw`; `rd_soft_hw.cmake`): the softening's composite by the lean
+  entry's pure parts: the composite's key taken (a LERP blend, a depth neither tested nor written,
+  the `_nodual` pass, the two-pass blend's colour and alpha passes) and each field that refuses it;
+  the held flags; which command's note a bind takes (inside a screen run and outside one); the
+  start-up set's twins (one for the blended key with a stand-in module, two without dual-source
+  blending, none for the reduction's own form or another key); no note outside the softening's
+  pass, the unnoted bind untouched; `ICO_RD_SOFT_HW`'s words.
+- `rd_soft_hw_ab.cmake` (`rd_soft_hw_ab`, `rd_soft_hw_sabotage`; `rd_soft_hw.cmake`): the fixtures
+  of `test/fixtures/lists/soft_hw.txt`, `ICO_RD_SOFT_HW=0` against `=1`, at the Pixel 4 XL's
+  Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the same
+  bytes, the same draws and passes, arm 1 on with every composite draw by `sprite_reduce_ps` (each
+  pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
+  `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
+  refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

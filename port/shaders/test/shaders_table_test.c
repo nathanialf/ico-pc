@@ -69,7 +69,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c), and sprite_ps for
  * the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE;
  * port/render/rd_reduce_hw.c) with its two-pass twin, and fx_sprite_ps for
- * the constant fold alone (ICO_FX_CONST; port/render/rd_const_spec.c) */
+ * the motion blur alone (ICO_FX_MBLUR; port/render/rd_mblur_spec.c), and
+ * fx_sprite_ps for the constant fold alone (ICO_FX_CONST;
+ * port/render/rd_const_spec.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -84,6 +86,7 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_reduce_ps",
                                            "sprite_reduce_ps",
                                            "sprite_reduce_ps_nodual",
+                                           "fx_mblur_ps",
                                            "fx_const_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */

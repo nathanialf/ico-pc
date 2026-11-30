@@ -1,0 +1,7 @@
+# rd_mblur_spec_ab and rd_mblur_spec_sabotage (port/render/test/rd_mblur_spec_ab.cmake): the
+# motion blur by fx_mblur_ps against fx_sprite_ps (and the swap's pass without its colour load).
+# A name a line; a QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's
+# setting (rd_fixture_list_props.cmake).
+#
+# the title's menu with the sun off the picture (DARK) and its motion blur (7:380 reads DISPLAY)
+fx-title-dark-0300 mblur_spec_seen>=1 mblur_spec_taken>=1

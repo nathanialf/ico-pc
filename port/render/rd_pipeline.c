@@ -100,6 +100,8 @@
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
 #include "rd_reduce_hw.h"
+#include "rd_mblur_spec.h"
+#include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
 #include "rd_pipe_finish.h"
@@ -1340,6 +1342,7 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_SPRITE_COMP   ? RD_COMP_SPEC_NAME
                     : k->fs == RD_FS_FX_REDUCE     ? RD_REDUCE_SPEC_NAME
                     : k->fs == RD_FS_SPRITE_REDUCE ? RD_REDUCE_HW_NAME
+                    : k->fs == RD_FS_FX_MBLUR      ? RD_MBLUR_SPEC_NAME
                     : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
                                                    : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
@@ -1970,7 +1973,10 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         const RhiPipeline q = rd__comp_spec_turn(p, k);
         /* else the reduction's hardware sprite above 1x noted for its own
            entry (rd_reduce_hw.c) */
-        p = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
+        const RhiPipeline h = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
+        /* else the softening's composite noted for the same lean module
+           (rd_soft_hw.c) */
+        p = h.id != p.id ? h : rd__soft_hw_turn(p, k);
     }
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
@@ -4674,6 +4680,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_FRAME:
     case RD_FS_FX_PASTE:
     case RD_FS_FX_REDUCE:
+    case RD_FS_FX_MBLUR:
     case RD_FS_FX_CONST:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_AURA_ROWS:
@@ -4778,6 +4785,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__enumerate_reachable_date(out, max, n); /* after every family that draws DATE */
     n = rd__enumerate_reachable_blur(out, max, n);
     n = rd__reduce_spec_keys(out, max, n); /* fx_reduce_ps's twin (rd_reduce_spec.c) */
+    n = rd__mblur_spec_keys(out, max, n);  /* fx_mblur_ps's twin (rd_mblur_spec.c) */
     /* the constant fold's alpha-alone twins (rd_const_spec.c), of the blur
      * family's keys of their form above */
     n = rd__const_spec_keys(out, max, n, n);
@@ -4785,7 +4793,9 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;
     n = rd__comp_spec_keys(out, max, n, n0);
-    return rd__reduce_hw_keys(out, max, n, n0);
+    n = rd__reduce_hw_keys(out, max, n, n0);
+    /* and the softening's composite's (rd_soft_hw.c), the same module */
+    return rd__soft_hw_keys(out, max, n, n0);
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual

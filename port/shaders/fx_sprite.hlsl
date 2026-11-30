@@ -213,6 +213,31 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
                                defined(ICO_FX_DST_LOCAL))
 #error "fx_reduce_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
+// fx_mblur_ps (ICO_FX_MBLUR=1): fx_sprite_ps for the motion blur alone
+// (staticBlur.c MotionBlur: DISPLAY's LERP FIX into SCENE, drawn from the
+// target's snapshot where the pass cannot read its own colour;
+// port/render/rd_mblur_spec.c), the same functions called in the same order
+// with the words the motion blur can never change held as constants, so
+// the above-1x kernel's loops, the fades fold, DATE and the alpha test are
+// not in the module:
+//   FX_FLAGS        TEXTURED, ABE and DST set; ABOVE1X, DATE, DATM, FOLD
+//                   clear; the sprite's own bits (TFX, TCC, LINEAR, CLAMP_S,
+//                   CLAMP_T, PABE, FBA) read from g_mode.x as fx_sprite_ps
+//                   reads them
+//   FX_TEXA_WORD    read from g_mode.y (DISPLAY is read as PSMCT24: TEXA
+//                   gives its alpha)
+//   FX_ATEST_WORD   no alpha test
+//   fx_src_scale, fx_src_crop16, the blend's register, FIX and COLCLAMP
+//                   read as fx_sprite_ps reads them (DISPLAY at the scene's
+//                   scale above 1x, twice its rows at full height)
+// The CPU draws through it only a motion blur whose DrawCB holds exactly
+// those values (rd_mblur_spec.c rd__mblur_spec_why); a start-up self-test
+// compares the two draws byte for byte on the device
+// (rd__mblur_spec_selftest).  The other builds read the words as before.
+#if defined(ICO_FX_MBLUR) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                 \
+                              defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE))
+#error "fx_mblur_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
+#endif
 // fx_const_ps (ICO_FX_CONST=1): fx_sprite_ps for the constant fold alone
 // (port/render/rd_fx_plan.c fxConstantDraw, fxAuraSplit, fxAuraSplitSnap:
 // an untextured sprite drawn without its blend and destination read, the
@@ -249,6 +274,14 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
      FXF_FOLD)
 #define FX_FLAGS ((g_mode.x & FX_REDUCE_FREE) | FXF_TEXTURED)
 #define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
+#define FX_ATEST_WORD 0u
+#elif defined(ICO_FX_MBLUR)
+#define FX_MBLUR_FIXED (FXF_TEXTURED | FXF_ABE | FXF_DST)
+#define FX_MBLUR_FREE                                                                              \
+    ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_PABE |         \
+     FXF_FBA)
+#define FX_FLAGS ((g_mode.x & FX_MBLUR_FREE) | FX_MBLUR_FIXED)
+#define FX_TEXA_WORD g_mode.y
 #define FX_ATEST_WORD 0u
 #elif defined(ICO_FX_CONST)
 #define FX_FLAGS (g_mode.x & FXF_FBA)

@@ -1,0 +1,15 @@
+# rd_soft_hw_ab and rd_soft_hw_sabotage (port/render/test/rd_soft_hw_ab.cmake): the screen
+# softening's composite (AA1 and AA0 over SCENE) by sprite_reduce_ps against sprite_ps.  A name a
+# line; a QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).  Each fixture here draws the softening: list 10 renders SCENE
+# into AA0 (and AA1) and then composites them over SCENE (rd_post.c postAaComposite), one
+# composite draw for each level above 0.  Every committed fixture whose commands hold that: these
+# and fx-drops-189 and fx-wide-189 (fx-cards-189's list 10, the same room).  A fixture that only
+# dumps AA0 among its targets (every --pass-dump writes it) does not draw the softening.
+#
+# the lightning: AA1 alone over SCENE (level 24), 4:3
+fx-lightning-0300 soft_hw_seen>=1 soft_hw_taken>=1
+# the deja vu frame at 48:9: AA1 (level 39) then AA0 (level 38), two composite draws
+fx-deja soft_hw_seen>=2 soft_hw_taken>=2
+# the cards at 16:10: AA0 alone (level 64)
+fx-cards-189 soft_hw_seen>=1 soft_hw_taken>=1

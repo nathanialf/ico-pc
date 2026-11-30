@@ -827,6 +827,81 @@ static bool nativeOnePass(const RdFrame *fr, RdTargetRec *t, const uint8_t *ref,
     return true;
 }
 
+/* Where the main frame's differing pixels lie (a the reference, b the
+ * native replay; the check's line names it where any differ): each counted
+ * in the cell of the case whose quad holds its texel centre's GS position
+ * (makeMesh: cellX(c) +- NS_HALF across, 2048 +- NS_HALF down; the
+ * target's origin 2048 - w / 2, RD_TARGET_OFFSET), else in "outside the
+ * cells" with the GS box they span (the scissor band, the cut and order
+ * rows, the mixed cells, the grid and the probe's ground).  Read from the
+ * two readbacks alone: no GPU work. */
+static void diffByCase(const RdTargetRec *t, const uint8_t *a, const uint8_t *b, char *out,
+                       size_t cap)
+{
+    static const char *const kName[NS_CASES] = {"opaque",  "lerp",  "add",   "gouraud", "region",
+                                                "scissor", "later", "lit",   "skin",    "grid",
+                                                "general", "cut",   "order", "probe"};
+    uint64_t in[NS_CASES], outside = 0;
+    memset(in, 0, sizeof(in));
+    int bx0 = 1 << 30, by0 = 1 << 30, bx1 = -1, by1 = -1;
+    const float sx = t->w ? (float)t->tw / (float)t->w : 1.0f;
+    const float sy = t->h ? (float)t->th / (float)t->h : 1.0f;
+    const float ox = 2048.0f - (float)(t->w / 2u), oy = 2048.0f - (float)(t->h / 2u);
+    for (uint32_t y = 0; y < t->th; y++) {
+        const size_t row = (size_t)y * t->tw * 4u;
+        if (memcmp(a + row, b + row, (size_t)t->tw * 4u) == 0) {
+            continue;
+        }
+        const float gy = oy + ((float)y + 0.5f) / sy;
+        for (uint32_t x = 0; x < t->tw; x++) {
+            const size_t i = row + (size_t)x * 4u;
+            if (memcmp(a + i, b + i, 4u) == 0) {
+                continue;
+            }
+            const float gx = ox + ((float)x + 0.5f) / sx;
+            int hit = -1;
+            for (int c = 0; c < NS_CASES && hit < 0; c++) {
+                if (c == NS_SCISSOR || c == NS_PROBE || c == NS_CUT || c == NS_ORDER ||
+                    c == NS_GRID) {
+                    continue; /* placed elsewhere (makeMesh, makeOrderMesh, the grid's payload) */
+                }
+                const float cx = cellX(c);
+                if (gx >= cx - (float)NS_HALF && gx < cx + (float)NS_HALF &&
+                    gy >= 2048.0f - (float)NS_HALF && gy < 2048.0f + (float)NS_HALF) {
+                    hit = c;
+                }
+            }
+            if (hit >= 0) {
+                in[hit]++;
+            } else {
+                outside++;
+                const int ix = (int)gx, iy = (int)gy;
+                bx0 = ix < bx0 ? ix : bx0;
+                by0 = iy < by0 ? iy : by0;
+                bx1 = ix > bx1 ? ix : bx1;
+                by1 = iy > by1 ? iy : by1;
+            }
+        }
+    }
+    size_t n = 0;
+    out[0] = '\0';
+    for (int c = 0; c < NS_CASES && n < cap; c++) {
+        if (in[c]) {
+            const int k = snprintf(out + n, cap - n, "%s%s %llu", n ? ", " : "", kName[c],
+                                   (unsigned long long)in[c]);
+            n += k > 0 ? (size_t)k : 0u;
+        }
+    }
+    if (n < cap) {
+        if (outside) {
+            snprintf(out + n, cap - n, "%soutside the cells %llu (GS X %d..%d, Y %d..%d)",
+                     n ? ", " : "", (unsigned long long)outside, bx0, bx1, by0, by1);
+        } else if (n == 0) {
+            snprintf(out, cap, "none");
+        }
+    }
+}
+
 static bool s_skipped; /* the check ran or was skipped this run */
 
 void rd__native_selftest_skip(const char *why)
@@ -931,6 +1006,7 @@ void rd__native_selftest(RdTargetRec *t)
     memset(&orderGate, 0, sizeof(orderGate));
     bool opRan = false, opPass = false;
     char opWhy[256] = "";
+    char byCase[320] = "none"; /* the differing pixels by case (diffByCase) */
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
@@ -965,6 +1041,9 @@ void rd__native_selftest(RdTargetRec *t)
         /* the main frame's comparison, before the order frame's replays
            take the readbacks */
         const bool compared = okB && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate);
+        if (compared && gate.differ != 0u) {
+            diffByCase(t, a, b, byCase, sizeof(byCase)); /* before a is drawn again */
+        }
         order = okB ? orderDiffers(a, b, size) : 0u;
         /* the shared vertices off: the same frame natively again into a */
         if (okB && rd__native_share_on()) {
@@ -1120,13 +1199,14 @@ void rd__native_selftest(RdTargetRec *t)
                                  (uint64_t)t->tw * t->th, shDraws, shValues, shInv);
     }
     rd__native_counts_reset(); /* the check's replays are not play's */
-    char nums[256];
+    char nums[640];
     snprintf(nums, sizeof(nums),
              "%llu of %llu pixels differ, the largest by %u levels, %llu wide%s, %llu where the "
-             "later triangles' order differs",
+             "later triangles' order differs%s%s",
              (unsigned long long)gate.differ, (unsigned long long)gate.pixels, gate.largest,
              (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
-             (unsigned long long)order);
+             (unsigned long long)order, gate.differ ? "; the differing pixels by case: " : "",
+             gate.differ ? byCase : "");
     if (pass) {
         rd__log(
             "native draw: on (start-up check: %llu draws native, %llu in the marks form, %llu "

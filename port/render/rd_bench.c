@@ -29,6 +29,8 @@
 #include "rd_const_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_hw.h"
+#include "rd_mblur_spec.h"
+#include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -372,6 +374,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_REDUCE_HW]) {
         rd__reduce_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_MBLUR_SPEC]) {
+        rd__mblur_spec_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_SOFT_HW]) {
+        rd__soft_hw_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
     }
@@ -523,6 +531,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_REDUCE_HW:
         rd__reduce_hw_force(rd__reduce_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MBLUR_SPEC:
+        rd__mblur_spec_force(rd__mblur_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SOFT_HW:
+        rd__soft_hw_force(rd__soft_hw_on() ? 0 : 1);
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1180,6 +1194,22 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__reduce_hw_on() ? "the reduction above 1x by sprite_ps (not its own entry)"
                                 : "the reduction above 1x by its own entry (sprite_reduce_ps)",
              RD_BENCH_S_REDUCE_HW, 1);
+    }
+    /* the motion blur by its own entry the other way, where its self-test
+     * passed: exact */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_spec_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mblur_spec_on() ? "the motion blur by fx_sprite_ps (not its own entry)"
+                                 : "the motion blur by its own entry (fx_mblur_ps)",
+             RD_BENCH_S_MBLUR_SPEC, 1);
+    }
+    /* the softening's composite by the lean sprite entry the other way,
+     * where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_SOFTEN) && rd__soft_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__soft_hw_on() ? "the softening's composite by sprite_ps (not the lean entry)"
+                              : "the softening's composite by the lean entry (sprite_reduce_ps)",
+             RD_BENCH_S_SOFT_HW, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

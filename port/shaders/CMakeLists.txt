@@ -497,6 +497,11 @@ ico_add_shader(fx_local_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_D
 # alpha test left out; port/render/rd_reduce_spec.c, behind its start-up self-test against
 # fx_sprite_ps): Vulkan only in use (made on Vulkan alone), its DXIL and GLSL plain builds, never used
 ico_add_shader(fx_reduce_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_REDUCE=1)
+# fx_sprite_ps for the motion blur alone (ICO_FX_MBLUR: TEXTURED, ABE and the destination read
+# held set, the above-1x loops, the fades fold, DATE and the alpha test left out, every other word
+# read at run time; port/render/rd_mblur_spec.c, behind its start-up self-test against
+# fx_sprite_ps), on every backend
+ico_add_shader(fx_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1)
 # fx_sprite_ps for the constant fold alone (ICO_FX_CONST: the untextured sprite of the colour mask A
 # without its blend, the aura's paste over the rows proven alpha 0 among them; the texture's path,
 # the destination read, DATE, the blend and the alpha test left out; port/render/rd_const_spec.c,
