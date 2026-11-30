@@ -599,6 +599,46 @@ int ico_bench_sum_line(char *out, size_t size, const IcoBenchRun *run, const Ico
     return (int)at;
 }
 
+int ico_bench_undo_line(char *out, size_t size, int frame, const char *name, const IcoBenchUndo *u)
+{
+    size_t at = 0;
+    if (size) {
+        out[0] = '\0';
+    }
+    if (u == NULL || u->kind == ICO_BENCH_UNDO_NONE) {
+        return 0;
+    }
+    PUTS("bench: frame %d | %s | ", frame, name ? name : "?");
+    if (u->kind == ICO_BENCH_UNDO_PIPES) {
+        PUTS(
+            "made again: %u pipelines (%s the driver's cache asked: %u made through it, %u without "
+            "it; %u failed, %u keys past the bound) in %.1f ms on the drawing thread (the longest "
+            "%.1f ms); binds %llu: %llu to a pipeline made again, %llu as they were (%llu not the "
+            "cache's pipeline for their key",
+            u->made, u->cacheAsked ? "through" : "without", u->viaCache, u->noCache, u->failed,
+            u->overBound, u->ms, u->longestMs, (unsigned long long)u->binds,
+            (unsigned long long)u->turned, (unsigned long long)(u->notCached + u->outside),
+            (unsigned long long)u->notCached);
+        if (u->lampsKeys > 0) {
+            PUTS(", %llu outside the lamps' %u keys", (unsigned long long)u->outside, u->lampsKeys);
+        }
+        PUTS(")");
+    } else if (u->kind == ICO_BENCH_UNDO_ARENA) {
+        PUTS("placed by the old arena's rule: %u meshes (every retired span free at once first: %u "
+             "spans, %llu KB), %s%u in another place than the fix had them (%u in another chunk); "
+             "put back where they were after it %u, not %u; written again in its blocks %llu "
+             "meshes, %llu in place",
+             u->meshes, u->retiredFreed, (unsigned long long)(u->retiredBytes / 1024u),
+             u->placedKnown ? "" : "not known yet: ", u->moved, u->chunkMoved, u->back, u->notBack,
+             (unsigned long long)u->rewrites, (unsigned long long)u->inPlace);
+    } else {
+        PUTS("held once more: %llu KB written of %llu KB asked (the bytes the live check holds)",
+             (unsigned long long)(u->heldWritten / 1024u),
+             (unsigned long long)(u->heldAsked / 1024u));
+    }
+    return (int)at;
+}
+
 int ico_bench_csv_header(char *out, size_t size)
 {
     return snprintf(out, size,

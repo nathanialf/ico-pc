@@ -1,5 +1,8 @@
 # port/shaders/test: the shader toolchain's tests.
 #   shaders_table  every embedded entry compiled for SPIR-V and signed DXIL
+#   shaders_opaque_store  no embedded SPIR-V module stores an image or a
+#                  sampler (port/rhi/vk/vk_spirv_scan.c vkr_spirv_opaque),
+#                  CPU only
 #   gs_math        gs_math.hlsli as C against port/test/gs_blend_test.c's formulas,
 #                  its integer forms against the operators they replace
 #   shaders_pixel  sprite, blit and blend_int drawn through the Vulkan RHI
@@ -18,6 +21,12 @@
 add_executable(shaders_table_test shaders_table_test.c)
 target_compile_options(shaders_table_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(shaders_table_test PRIVATE ico_shaders)
+
+add_executable(shaders_opaque_store_test shaders_opaque_store_test.c
+               "${CMAKE_SOURCE_DIR}/port/rhi/vk/vk_spirv_scan.c")
+target_include_directories(shaders_opaque_store_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_options(shaders_opaque_store_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(shaders_opaque_store_test PRIVATE ico_shaders)
 
 add_executable(gs_math_test gs_math_test.c)
 target_include_directories(gs_math_test PRIVATE "${ICO_SHADER_DIR}")
@@ -53,6 +62,7 @@ endif()
 
 if(ICO_RUN_TESTS)
     add_test(NAME shaders_table COMMAND shaders_table_test)
+    add_test(NAME shaders_opaque_store COMMAND shaders_opaque_store_test)
     add_test(NAME gs_math COMMAND gs_math_test)
     if(TARGET shaders_pixel_test)
         add_test(NAME shaders_pixel COMMAND shaders_pixel_test)

@@ -330,7 +330,7 @@ endif()
 # rd_replay_tool: a dump to a PNG, headless.
 # (and a F12 .zip: platform/dump_zip.c reads it)
 add_executable(rd_replay_tool tools/rd_replay_tool.c tools/rd_replay_region.c
-                              ../platform/dump_zip.c)
+                              tools/rd_replay_crack.c ../platform/dump_zip.c)
 target_compile_options(rd_replay_tool PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_replay_tool PRIVATE ../platform)
 target_link_libraries(rd_replay_tool PRIVATE ico_render ico_vu1_ref ico_miniz ico_host_fs)
@@ -1766,6 +1766,23 @@ if(ICO_RUN_TESTS)
                      -P "${_crk}")
     set_tests_properties(rd_replay_tool_crack PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                                                          FIXTURES_REQUIRED rd_dump)
+    # rd_crack_model: rd_replay_tool --crack-model (tools/rd_replay_crack.c), the CPU
+    # model of SCENE's depth after lists 0-6 that classes every crack by the draws at its
+    # ends, the VU's X and Y on the GS grid and off it, on the title's fixture
+    # fx-title-0300 (test/fixtures, no art) at Enhanced 2x with the GPU's fill counted in
+    # the same run: the model's first line with VU draws and triangles above 0 (the path
+    # ran), its unsnapped line, the fill's --stats line; the fixture's declared
+    # crack_pixels (rd_crack.cmake)
+    add_test(NAME rd_crack_model
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     "-DARGS=%FIXTURE%|${CMAKE_CURRENT_BINARY_DIR}/rd_crack_model.png|--enhanced|--resolution|2x|--stats|--crack-model|2x"
+                     -DFIXTURE=fx-title-0300 -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_model"
+                     "-DEXPECT=crack model: 2x2: SCENE [0-9]+x[0-9]+ texels, reach 1x1, sub-pixel 8 bits: [1-9][0-9]* VU draws .* [1-9][0-9]* triangles drawn"
+                     "-DEXPECT2=crack model: 2x2 unsnapped: [0-9]+ cracks .* stay of the snapped [0-9]+, [0-9]+ new"
+                     -P "${_crk}")
+    set_tests_properties(rd_crack_model PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
     # the filler after the MSAA resolve (issue 26 with MSAA on): the corpus
     # room's fixture fx-lightning-0300 (test/fixtures, no art), whose MSAA
     # epoch closes at the shadow count's pass in list 3, before the fog, at
@@ -3574,6 +3591,7 @@ include(rd_vis_cost.cmake) # the visibility test's early verdict and its render 
 include(rd_nodiscard.cmake) # the discard-free twins (issue 179)
 include(rd_fastps.cmake) # the fast pixel build (issue 179)
 include(rd_onepass.cmake) # the one-pass blend (issue 179)
+include(rd_drawjoin.cmake) # the two-pass runs drawn pass by pass, the draw joins' counts
 include(rd_vu_audit.cmake) # the VU record path's bounds audit (issue 179, tests)
 include(rd_subpass_probe.cmake) # the subpass read's first-start probe
 include(rd_ratecard.cmake) # the rate card: the device's unit costs at start-up (issue 179)
@@ -3581,6 +3599,7 @@ include(rd_bench.cmake) # the rc-only bench: kept frames measured part by part
 include(rd_shadowres.cmake) # the shadow's levels at the scene's scale above 1x
 include(rd_hold.cmake) # the paused scene held under the menu (issue 123)
 include(rd_dump_reads.cmake) # the game thread's dumps wait for the reads alone (issue 179)
+include(rd_drv_share.cmake) # the driver's recording time on the render thread
 
 # the lavapipe driver's compile thread racing the exit (the leak described at
 # rd_blend_selftest above: 240 or 480 bytes, every frame in libasan, libc or an

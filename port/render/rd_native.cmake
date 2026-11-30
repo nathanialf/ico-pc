@@ -6,7 +6,7 @@
 # own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_native.c rd_native_bench.c rd_native_selftest.c
-                                   rd_vu_native_arm.c rd_arena_guard.c)
+                                   rd_vu_native_arm.c rd_arena_guard.c rd_native_share.c)
 
 # rd_arena_guard (test/rd_arena_guard_test.c): no write into a mesh range an
 # unfinished picture may read (rd_arena_guard.h), with the native draw on:
@@ -62,6 +62,25 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_ab.cmake")
     set_tests_properties(rd_native_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+endif()
+
+# rd_native_share_ab (test/rd_native_share_ab.cmake): the native draw's shared
+# vertices of the skinned and later-marked meshes (rd_native_share.h) against
+# each corner's own value (ICO_RD_NATIVE_SHARE=0) on the fixtures of
+# test/fixtures/lists/native_share.txt under the Arm fakes, with and without
+# dual-source blending and the draw merge: every target byte for byte, the
+# vertex invocations at most and, where a draw took them, below the own
+# values', skinned draws through them over the list.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_share_ab")
+    add_test(NAME rd_native_share_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/native_share.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_share_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_share_ab.cmake")
+    set_tests_properties(rd_native_share_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
 endif()
 
 # rd_native_modes (test/rd_native_modes.cmake): the native draw against the

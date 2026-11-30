@@ -148,6 +148,11 @@ bool vkr_test_legacy_passes(void);
 bool vkr_test_subpass_read(uint32_t *passes, uint32_t *skipped, uint32_t *misfit);
 bool vkr_test_view_usage(void);
 bool vkr_test_props2(void);
+/* For rhi_vk_test's driver time cell (rhi_vk_drvtime.c): the tests'
+ * mutation of the driver's recording time (vk_drv_time.h): from now on the
+ * calls of kind (RHI_DRV_*) are made but not counted; RHI_DRV_KINDS: every
+ * kind counted again */
+void vkr_test_drv_drop(uint32_t kind);
 
 /* For rhi_vk_swapchain_test's acquire cells (vk_sync.c, vk_cmd.c
  * vkr_submit_batch): with vkr_test_submit_record(true) every vkQueueSubmit

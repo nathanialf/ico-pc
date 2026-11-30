@@ -254,6 +254,12 @@ typedef struct RdBenchKept {
 
 int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const RdBenchRunCfg *cfg,
                       const RdBenchRunCb *cb, RdBenchRunOut *out, int *framesRun);
+/* the bytes the live check holds while the bench runs (window_live.c, set
+   before rd_bench_run_kept): the lamp frames' candidate "the live check's
+   held bytes held once more" (rd_bench.h RD_BENCH_S_HELD_TWICE) is offered
+   where they are not 0; with none set, the tests' ICO_RD_BENCH_HELD_MB (in
+   MB, at most 256) */
+void rd_bench_held_bytes(size_t bytes);
 /* "done", "skipped by a tap", ... */
 const char *rd_bench_stop_words(int stopped);
 

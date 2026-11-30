@@ -2723,8 +2723,9 @@ typedef struct RdPerfPass {
 /* RdPerfPass.sub: the shadow levels' passes (rd_shadowres.c): a level's step
  * (its first pass of the chain, from the count or the level before) and its
  * tent (the blur across and down, or the cuts' one pass, or the clear of an
- * empty count) */
-enum { RD_PERF_SUB_NONE = 0, RD_PERF_SUB_SR_STEP, RD_PERF_SUB_SR_TENT };
+ * empty count); a release candidate's flicker watch's pass (rd_live_flick.c,
+ * which reads its own pieces' times) */
+enum { RD_PERF_SUB_NONE = 0, RD_PERF_SUB_SR_STEP, RD_PERF_SUB_SR_TENT, RD_PERF_SUB_FLICK };
 
 /* A piece's label as the window's summary writes it: the effect for a
  * render pass of one, "shadow" for the shadow count's (its target "count":
@@ -3653,6 +3654,23 @@ typedef struct RdPerfRecord {
      * cull off */
     uint8_t occPay;
     uint32_t occList0Kept;
+    /* The draw joins (port/render/rd_drawjoin.h): djJoinable the draw
+     * merge's two-pass runs that followed a run of the same two pipelines
+     * in the pass with nothing drawn between, djJoined of them those drawn
+     * pass by pass after it (the colour passes one after the other, then
+     * the alpha passes), djBindsFewer the pipeline binds that left out;
+     * djPipeChanges the pipelines rd__set_pipeline bound in turn,
+     * djPipeDepth of them those whose key differed from the one before in
+     * the depth test, write and compare alone (what dynamic depth state
+     * would keep in one pipeline); djGroupsMade the bind groups the replay
+     * made, djGroupsAlike of them those whose bindings one of the two
+     * replays before made too (what groups kept across pictures would not
+     * make again); bindGroupCalls and bindGroupOffsetBinds RhiStats' (the
+     * Vulkan calls that bound bindGroupBinds' sets, and the binds of a set
+     * already bound with other dynamic offsets alone) */
+    uint32_t djJoinable, djJoined, djBindsFewer, djPipeChanges, djPipeDepth, djGroupsMade,
+        djGroupsAlike;
+    uint32_t bindGroupCalls, bindGroupOffsetBinds;
 } RdPerfRecord;
 
 /* The oldest finished record not yet popped (a queue of 64; the oldest are

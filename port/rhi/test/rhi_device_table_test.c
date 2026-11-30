@@ -907,6 +907,11 @@ static void testCompTwoPass(void)
               (int)c.value[RHI_DC_NATIVE_DRAW], k[i].want);
         CHECK(!k[i].want || c.row[RHI_DC_NATIVE_DRAW] == row, "%s: NATIVE_DRAW set by the mali row",
               k[i].tag);
+        /* its skinned and later-marked meshes' shared vertices: the same */
+        CHECK(c.value[RHI_DC_NATIVE_SHARE] == k[i].want, "%s: NATIVE_SHARE %d, want %d", k[i].tag,
+              (int)c.value[RHI_DC_NATIVE_SHARE], k[i].want);
+        CHECK(!k[i].want || c.row[RHI_DC_NATIVE_SHARE] == row,
+              "%s: NATIVE_SHARE set by the mali row", k[i].tag);
     }
 
     static const struct {
@@ -942,6 +947,9 @@ static void testCompTwoPass(void)
         CHECK(c.value[RHI_DC_NATIVE_DRAW] == (f[i].real == 0x13B5u ? 1 : 0),
               "%s: NATIVE_DRAW %d, want the real GPU's", f[i].tag,
               (int)c.value[RHI_DC_NATIVE_DRAW]);
+        CHECK(c.value[RHI_DC_NATIVE_SHARE] == (f[i].real == 0x13B5u ? 1 : 0),
+              "%s: NATIVE_SHARE %d, want the real GPU's", f[i].tag,
+              (int)c.value[RHI_DC_NATIVE_SHARE]);
     }
 }
 

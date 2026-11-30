@@ -1,0 +1,10 @@
+# rd_native_share_ab (port/render/test/rd_native_share_ab.cmake): the native
+# draw's shared vertices of the skinned and later-marked meshes
+# (rd_native_share.h) against each corner's own value, every target byte for
+# byte; a fixture, then the aspect it is replayed at (21:9 where none).
+# Issue 179's Mali-G52 frames, and the plain path's drop-sheet frames, whose
+# characters are skinned commands (lists/plain_camera.txt: 16 to 50 a frame).
+fx-mali-frame
+fx-mali-17008
+fx-drops-mali
+fx-drops-maingate 48:9

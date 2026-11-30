@@ -185,4 +185,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     if(_op_ab_env)
         set_tests_properties(rd_onepass_ab PROPERTIES ENVIRONMENT "${_op_ab_env}")
     endif()
+    # rd_onepass_native_ab (the same script, -DMODE=native): the native draw
+    # on (ICO_RD_NATIVE_DRAW=1 under the Arm fakes) at the Mali's static
+    # keys, every pair in two passes against the plain class in one pass
+    # without the checks (=plain, the native draws' pairs included:
+    # rd_onepass.h rd__op_take_native): every target byte for byte, a native
+    # draw's pair in one pass over the list (the counter: "N of the pairs
+    # native draws'"); rd_onepass_native_mutation_ab (-DMODE=native_mutation)
+    # the same with the tests' sabotage in those keys (=native): a target
+    # must differ (the test catches a wrong one pass)
+    foreach(_opn native native_mutation)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/onepass_${_opn}_ab")
+        add_test(NAME rd_onepass_${_opn}_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/onepass.txt" -DMODE=${_opn}
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/onepass_${_opn}_ab"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_onepass_ab.cmake")
+        set_tests_properties(rd_onepass_${_opn}_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 1800)
+        if(_op_ab_env)
+            set_tests_properties(rd_onepass_${_opn}_ab PROPERTIES ENVIRONMENT "${_op_ab_env}")
+        endif()
+    endforeach()
 endif()

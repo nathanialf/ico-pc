@@ -842,6 +842,11 @@ drawn by it and those kept on `fx_frame_ps` in each 10 s block
 `rd_paste_spec_ab`, `rd_paste_spec_sabotage`, `rd_paste_spec_gl`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The reduction by its own entry
+
+At scale 1 the reduction is drawn by `fx_reduce_ps`, `fx_sprite_ps`'s reduction path alone, where
+its start-up self-test passes: [RENDER_PERF.md](RENDER_PERF.md#the-reduction-by-its-own-entry).
+
 ### The glow chain in three passes (measured, not built)
 
 After the glow's blur in two passes, a lamps picture's chain on the PowerVR phone is five small
@@ -1000,11 +1005,13 @@ alone (the still re-present shows a picture again only on an unchanged frame has
 
 ### The present from SCENE (off by default until measured)
 
-Not byte for byte, so committed off: `RD_PRESENT_SCENE_DEFAULT` (`port/render/rd_present_scene.c`,
-the one constant) is 0 and the owner turns it on after seeing the measurement of the corpus
-(`build-host/tmp/v0115/present_scene_measure.sh`, machine-local, its report beside it);
-`ICO_RD_PRESENT_SCENE=0|1` is the A/B's override ([TESTING.md](TESTING.md)), no config key. It
-has no [DIVERGENCES.md](DIVERGENCES.md) row while it is off.
+On by default on Android (the device table's `PRESENT_SCENE`, row `android`: the owner's ruling for
+the reference ports' one copy to the screen; [DEVICE_TABLE.md](DEVICE_TABLE.md)), off elsewhere
+(`RD_PRESENT_SCENE_DEFAULT` 0 in `port/render/rd_present_scene.c`) and on a start after a lost one
+(`ICO_LOSS_ROW`). Not byte for byte: the gate below holds PRESENT within 2 levels a channel of the
+reduction's picture and every other target the same bytes. `ICO_RD_PRESENT_SCENE=0|1` is the
+tests' override ([TESTING.md](TESTING.md)), no config key. At scale 1 (the Original preset at 1x)
+and at half height it never applies (the reduction is drawn, the picture unchanged).
 
 **What it saves.** Above 1x the reduction (list 12: DISPLAY's black clear, then SCENE's textured
 sprite, [The fades fold](#the-fades-fold)) is the hardware sprite (`port/render/rd_blur.c`
@@ -1106,7 +1113,8 @@ prints `stats: present from SCENE on|off: S reductions not drawn, P presents fro
 (why), D drawn on demand (why)`; the log says:
 
 ```
-rd: present from SCENE: off (the default until it is measured): the reduction is drawn into DISPLAY and the present reads DISPLAY
+rd: present from SCENE: on (the device table's PRESENT_SCENE, row android): where only the present reads DISPLAY the reduction is not drawn and the present samples SCENE through the reduction's steps (within 2 levels a channel of the reduction's picture; docs/port/RENDER_POST.md)
+rd: present from SCENE: off (the default off this device): the reduction is drawn into DISPLAY and the present reads DISPLAY
 rd: present from SCENE: the reduction not drawn (frame N): DISPLAY is SCENE through the reduction's steps at a whole offset (1, 0) texels (SCENE 2364x1080 at 2.788x2.411, 2 fold steps); the present samples SCENE, every other reader gets DISPLAY drawn on demand (reported once)
 rd: present from SCENE: the reduction drawn into DISPLAY: <why> (frame N; reported once for this reason)
 rd: present from SCENE: DISPLAY drawn on demand from SCENE (frame N's): <why> (the first 8, then every 100th: K so far)
@@ -2647,6 +2655,18 @@ commands after the aura's paste), `rd_late_pass_ab` and `rd_late_pass_gl` (dumps
 `rd_crack_nodual`, `rd_crack_tiler`, `rd_crack_tiler_on`, `rd_crack_tiler_fold`,
 `rd_crack_tiler_fold_mali`), `rd_replay_tool_crack` and `rd_crack_late_ab` check it
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+
+Where the cracks come from is measured with the replay tool (`--crack-model SPEC`,
+`port/render/tools/rd_replay_crack.c`, [RENDER.md](RENDER.md); ctest `rd_crack_model`): SCENE's
+depth after lists 0-6 drawn on the CPU with the VU's X and Y on the GS grid and off it, the
+filler's own test over each, every crack classed by the two draws at its ends (two triangles of
+one draw, two draws of one matrix, two parts under their own node matrices, a VU draw against a
+screen prim, a clipped triangle at an end). Taking the VU's X and Y off the grid does not by
+itself close a crack between two parts: their shared vertex differs before the snap (the two
+float products), and truncating two values that differ by e to a grid of step s splits them with
+a chance of e / s by a gap of s, the same gap e on average as drawing them unsnapped; against a
+screen prim, whose positions are the game's own integers on the grid, an unsnapped VU vertex opens
+a gap the snap closed (issue 26, `ICO_RD_VU_OFFGRID`).
 
 ### The crack fill in list 11's pass
 

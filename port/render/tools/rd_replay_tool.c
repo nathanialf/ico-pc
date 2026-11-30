@@ -268,6 +268,15 @@
  *                         blue a sprite the PS2 drops out of the box;
  *                         tools/region_camera_report.py holds every pixel
  *                         the two rules' pictures differ in to it
+ *   --crack-model SPEC    (a developer's measure, rd_replay_crack.c) SCENE's
+ *                         depth after lists 0-6 drawn on the CPU at each
+ *                         scale of SPEC (Nx, N.Nx or SCENE's texels WxH;
+ *                         up to four, comma separated), the VU's X and Y on
+ *                         the GS grid and off it, the crack filler's test
+ *                         over each, every crack classed by the draws at
+ *                         its ends ("<dump>: crack model: ..." lines; with
+ *                         --no-device too); --crack-model-sub N the GPU's
+ *                         sub-pixel bits (4..12, default 8)
  *   --dump-textures DIR   writes every image texture of the dump to
  *                         DIR/tex-<id>-<w>x<h>.png as decoded (RGBA8, the
  *                         alpha byte as stored: GS 0x80 = 1.0; an R8
@@ -608,15 +617,18 @@
 #include "rd_paste_spec.h"       /* --stats: the glow's paste by its own entry */
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
+#include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
 #include "rd_vu_share.h"         /* --stats: the shared vertices */
+#include "rd_drawjoin.h"         /* --stats: the draw joins */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
+#include "rd_drv_share.h"        /* --stats: the driver's recording time */
 #include "rhi_fold.h"            /* --stats: the tests' command fold */
 #include "rd_plain_ab.h"         /* --stats: the plain path's evaluator against the record */
 #include "rd_native.h"           /* --stats: the native draw (ICO_RD_NATIVE_DRAW) */
@@ -651,6 +663,7 @@
 #include "../../shaders/shader_consts.h" /* ICO_VU_MARK_*: the marks --mesh shows */
 #include "font.h"                        /* port/ui: the overlay test's text */
 #include "rd_replay_region.h"            /* --region-stats */
+#include "rd_replay_crack.h"             /* --crack-model */
 
 static const char *const kNames[] = {
     "SCENE",    "DISPLAY",   "SHADOW0",   "SHADOW1",      "SHADOW2",   "WORK0", "WORK1",
@@ -2280,6 +2293,7 @@ int main(int argc, char **argv)
                 "[--occlusion-csv FILE]] [--skin-check] [--cull off|frustum|full] "
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
+                "[--crack-model SPEC [--crack-model-sub N]] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
                 "[--time N] [--bench K] [--bench-candidates DIR] [--live-check DIR] [--keys] "
                 "[--game-selftests] "
@@ -2324,6 +2338,9 @@ int main(int argc, char **argv)
     bool fsr3Failed = false;         /* --fsr3-dump: no dispatch or a picture not written */
     bool regionStats = false;        /* --region-stats (rd_replay_region.c) */
     RdRegionOpts regionOpts = {NULL, NULL, NULL, NULL};
+    RdCrackModelOpts crackModel; /* --crack-model (rd_replay_crack.c) */
+    memset(&crackModel, 0, sizeof(crackModel));
+    crackModel.subBits = 8;
     bool regionFailed = false; /* its picture or spec could not be written */
     bool noDevice = false, aspectGiven = false;
     bool keysCheck = false;
@@ -2702,6 +2719,24 @@ int main(int argc, char **argv)
             occlusionOut = argv[++i];
         } else if (strcmp(argv[i], "--occlusion-csv") == 0 && i + 1 < argc) {
             occlusionCsv = argv[++i];
+        } else if (strcmp(argv[i], "--crack-model") == 0 && i + 1 < argc) {
+            const int sub = crackModel.subBits;
+            if (!rd_crack_model_parse(argv[++i], &crackModel)) {
+                fprintf(stderr,
+                        "bad --crack-model (Nx, N.Nx or WxH, up to %d, comma "
+                        "separated)\n",
+                        RD_CRACK_MODEL_MAX);
+                return 1;
+            }
+            crackModel.subBits = sub;
+        } else if (strcmp(argv[i], "--crack-model-sub") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            const long n = strtol(argv[++i], &end, 10);
+            if (!end || *end != '\0' || n < 4 || n > 12) {
+                fprintf(stderr, "bad --crack-model-sub (the GPU's sub-pixel bits, 4..12)\n");
+                return 1;
+            }
+            crackModel.subBits = (int)n;
         } else if (strcmp(argv[i], "--region-stats") == 0) {
             regionStats = true;
         } else if (strcmp(argv[i], "--region-png") == 0 && i + 1 < argc) {
@@ -2866,9 +2901,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "--keys needs a device\n");
         return 77;
     }
-    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats) {
-        fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures or "
-                        "--region-stats\n");
+    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats && !crackModel.n) {
+        fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures, "
+                        "--region-stats or --crack-model\n");
         return 1;
     }
     if (noDevice || !rd_init(gw, gh, &s, NULL)) {
@@ -3040,6 +3075,9 @@ int main(int argc, char **argv)
     if (regionStats) {
         regionOpts.mesh = meshName;
         regionFailed = !rd_replay_region(dump, rf, &regionOpts);
+    }
+    if (crackModel.n) {
+        regionFailed = !rd_replay_crack_model(dump, rf, &crackModel) || regionFailed;
     }
     int rc = 1;
     if (noDevice) {
@@ -3247,6 +3285,19 @@ int main(int argc, char **argv)
         printf("%s: stats: pipelines: %u made this run\n", dump, rd_pipeline_count());
         printf("%s: stats: bind cache: %u pipeline, %u bind group and %u state repeats skipped\n",
                dump, pr->pipelineBindsSkipped, pr->bindGroupBindsSkipped, pr->stateSetsSkipped);
+        {
+            /* the driver's recording time on the recording thread
+               (rd_drv_share.h): the run's timed pictures so far (Vulkan) */
+            RhiStats now, none;
+            rhi_get_stats(&now);
+            memset(&none, 0, sizeof(none));
+            RdDrvSums drv;
+            rd_drv_sums_of(&drv, &now, &none);
+            char words[768];
+            if (rd_drv_words(words, sizeof(words), &drv)) {
+                printf("%s: stats: %s\n", dump, words);
+            }
+        }
         /* the attachment bytes the passes asked for (rhi_traffic.c, the
          * 10 s perf scene line's figures for one picture): a dump A/B's MB */
         printf("%s: stats: traffic: colour %.2f MB loaded %.2f MB stored, depth and stencil "
@@ -3574,6 +3625,23 @@ int main(int argc, char **argv)
                    (unsigned long long)ps, pt < ps ? ", last kept on fx_frame_ps: " : "",
                    pt < ps ? rd__paste_spec_why_text(pw) : "");
         }
+        /* the reduction by its own entry at scale 1 (rd_reduce_spec.c): this
+         * replay's reductions drawn by fx_reduce_ps of those seen; the run's,
+         * and the last reason one kept fx_sprite_ps */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__reduce_spec_counts(&qt, &qs, &qw);
+            rd__reduce_spec_replay(&rt, &rs);
+            (void)rd__reduce_spec_test_state(&qtw);
+            printf("%s: stats: reduce spec %s (self-test %s): %u reductions by fx_reduce_ps of %u; "
+                   "the run: %llu of %llu%s%s\n",
+                   dump, rd__reduce_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                   qt < qs ? rd__reduce_spec_why_text(qw) : "");
+        }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
          * and the last reason one kept sprite_ps */
@@ -3788,6 +3856,10 @@ int main(int argc, char **argv)
             char share[384];
             (void)rd__vu_share_stats_text(share, sizeof(share));
             printf("%s: stats: %s\n", dump, share);
+            /* the draw joins (rd_drawjoin.h): this replay's */
+            char joins[512];
+            (void)rd__dj_stats_text(pr, joins, sizeof(joins));
+            printf("%s: stats: %s\n", dump, joins);
             /* the zero-area cull (rd_vu_zero.h): the run's draws and checks
                so far, every check read first */
             char zero[640];

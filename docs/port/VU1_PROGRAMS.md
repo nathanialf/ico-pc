@@ -944,6 +944,75 @@ on the plain device and under `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DUAL=1`, u
 plain device's, and each fixture's figure from a run of it (`1012 merged into 110` on the 164
 frame's, whose generated geometry is not the game's).
 
+## The two-pass runs drawn pass by pass
+
+Without dual-source blending a merged run of lerp or Cd*FIX + Cs draws is two GPU draws over one
+index list, its colour pass and then its alpha pass (above). The runs the merge keeps apart because
+their textures, stream group, DrawCB or scissor differ, or because a run is full or its values
+would pass the device's index limit, mostly share both pipelines: the GPU saw colour, alpha,
+colour, alpha, a pipeline bind a draw (issue 179's Mali log: 674 pipeline binds for 722 draws a
+picture, the merge's 10 s clause `kept apart by pipeline 18, texture group 82, DrawCB 7`, and 931
+of its 962 VU draws a picture drawn twice by the two-pass blend). `port/render/rd_drawjoin.c`
+draws such a stretch pass by pass: a run that follows a run of the same two pipelines and keys in
+the same pass, with nothing drawn between, has its colour pass drawn at once and its alpha pass
+held; the held alpha passes are drawn in their order, each with its own sets, dynamic offsets,
+index list and scissor, by the next flush that does not join them, and by the flush's own end when
+it is not the merge's (the walk's before any other command, a pass's end, a list's end), so the
+GPU sees colour, colour, colour, alpha, alpha, alpha: two pipeline binds for the stretch. The draws
+and their bindings are the same; nothing changes an index, a buffer's layout, a descriptor's kind,
+a barrier or a compute write.
+
+The pixels are the same by the argument the merged run's two passes already rest on, over the
+runs' draws: the colour passes keep their order among themselves and read nothing an alpha pass
+writes (no lerp or Cd*FIX + Cs reads the stored alpha; an alpha pass writes no colour, no Z and no
+stencil); the alpha passes keep their order among themselves, read the depth alone and write the
+fragment's own value (its texture and DrawCB, not the order). With Z write off the depth does not
+move over the stretch, so each alpha pass admits the fragments it admitted after its own colour
+pass; with Z write on (GEQUAL, GREATER whose alpha pass takes GEQUAL, ALWAYS) the depth only grows
+and the alpha a pixel keeps is the last fragment's at the final depth (under ALWAYS the last
+fragment's) whichever way. Every run of a stretch has the same two keys (one depth test and
+write), no destination read, no DATE, no index compaction list.
+
+The ways back, each in the log: `ICO_RD_PASS_JOIN=0` (the tests' A/B: each run's two passes
+together), a start after one that lost the graphics device (`ICO_LOSS_ROW` above 0, the loss
+ladder: nothing written to the settings) and the rc bench's candidate `the two-pass runs each
+drawn whole (not pass by pass)` (`rd__dj_bench_force`). `ICO_RD_PASS_JOIN_SABOTAGE=drop` is the
+tests' mutation: the first held alpha pass of every stretch is not drawn. The start line, at the
+first flush: `rd: two-pass runs drawn pass by pass: on (a run of the same two pipelines as the run
+before it in the pass: every colour pass, then every alpha pass)` (with `; nothing to join on this
+device (dual-source blending: one pass a draw)` where every pair is one pass), or `off
+(ICO_RD_PASS_JOIN=0: ...)`, `off for this start (the loss ladder: ...)`.
+
+The counts, on the window's CPU walk line (the player's own frames, every build) and from
+`rd_replay_tool --stats` for one replay:
+
+```
+; draw joins: 41.0 two-pass runs a replay drawn pass by pass after the run before, of 42.0 that could (82.0 pipeline binds fewer; on), descriptor sets: 890.0 bound in 730.0 calls (together on), 610.0 a set bound again with new offsets alone; pipeline changes: 674.0, 3.0 of them in the depth state alone (dynamic depth off); bind groups: 58.0 of 64.0 made as one of the two pictures before made it
+<dump>: stats: draw joins: 7 of 8 two-pass runs drawn pass by pass after the run before (14 pipeline binds fewer, on), descriptor sets 900 bound in 750 calls (together on), 600 a set bound again with new offsets alone, 660 pipeline changes (2 in the depth state alone), 0 of 64 bind groups made as one of the two replays before made it
+```
+
+(the figures are made up). The runs that could join and those joined (the pipeline binds they left
+out, two a run where its passes are two pipelines and the bind cache is on: the per replay line's
+pipeline binds fall by as many); the descriptor sets bound and the Vulkan calls that bound them
+([RHI.md](RHI.md#the-bind-cache), the sets bound together) and the binds of a set again with new
+offsets alone; and the reach of two ways not built, priced on the same frames: the pipeline changes
+whose keys differ from the one before in the depth test, write and compare alone (what dynamic depth
+state would keep in one pipeline; the Mali-G52's driver offers no blend group, the one the colour
+and alpha passes differ in, and whether it offers the depth group its log does not say: the device
+table's `tiler` row turns it off first), and the
+bind groups made whose bindings one of the two pictures before made too (what groups kept across
+pictures would not make again; the frame slots' pools are what keep a group from going stale). The
+draws themselves are never reordered by state: 931 of the Mali log's 962 VU draws are blended.
+
+`rd_drawjoin_ab` (`port/render/test/rd_drawjoin_ab.cmake`, fixtures `lists/drawjoin.txt`: the Mali
+reporters' frames) is the gate: under `ICO_VK_FAKE_LIMITS=mali` without dual-source blending, with
+every state in the pipeline keys and with lavapipe's dynamic state, both joins off against both on,
+every target byte for byte, the same draws, the off run's pipeline binds less the on run's equal to
+the binds the joins say they left out; each mutation caught on a fixture; `ICO_LOSS_ROW=1` turning
+both off; runs joined and sets bound together over the list. `rd_drawjoin`
+(`port/render/test/rd_drawjoin_test.c`) checks the choice's words, the counts and the clause to the
+byte.
+
 ## Tests
 
 `vu1` (`port/shaders/test/vu1_test.c`) has three parts. Part a: hand traces, a few vertices per

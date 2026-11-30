@@ -1584,4 +1584,15 @@ int rhi_bench_scopes(int wide)
     return -1;
 }
 
+/* the rc bench's pipeline made again (rhi_native.h): no driver cache to
+   choose here, made as any other */
+RhiPipeline rhi_bench_pipeline(const RhiPipelineDesc *d, int driverCache, int *viaCache)
+{
+    (void)driverCache;
+    if (viaCache != NULL) {
+        *viaCache = -1;
+    }
+    return rhi_create_pipeline(d);
+}
+
 RHI_BACKEND_DEFINE(rhi_backend_gl, "opengl");

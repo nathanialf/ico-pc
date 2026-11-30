@@ -15,7 +15,15 @@
  *   - modules that cannot be read whole (no magic, a header only short of
  *     its five words, an instruction of length 0, one running past the
  *     end, NULL) return false with nothing found, which the backend counts
- *     as a module that may read storage buffers (vk_resource.c).
+ *     as a module that may read storage buffers (vk_resource.c);
+ *   - vkr_spirv_opaque (the stores of an image or sampler): the RHI tests'
+ *     modules store none, and ps_tex declares its texture's types; the
+ *     hand-built mutations a store through a Function variable of an image
+ *     (glslang's form of a texture handed to a helper) and one through an
+ *     access chain into a Private array of samplers are each found, with
+ *     their variable; a store to a float variable beside an image only
+ *     read is not; an id past the header's bound and a truncated module
+ *     are refused.
  * Exit 0 on success, 1 on any mismatch. */
 #include "rhi_test_spv.h"
 #include "rhi_vk_ps_storage.h"
@@ -38,6 +46,23 @@ static void expect(const char *what, const uint32_t *w, size_t n, bool ok, bool 
 }
 
 #define REAL(a, frag, storage) expect(#a, a, sizeof(a) / sizeof(a[0]), true, frag, storage)
+
+/* vkr_spirv_opaque: types < 0 asks for at least one opaque type declared */
+static void expectOpaque(const char *what, const uint32_t *w, size_t n, bool ok, int types,
+                         uint32_t stores, uint32_t vars)
+{
+    VkrSpirvOpaque o = {7u, 7u, 7u}; /* the scan must clear what it does not find */
+    const bool got = vkr_spirv_opaque(w, n, &o);
+    const bool typesOk = types < 0 ? o.types >= 1u : o.types == (uint32_t)types;
+    if (got != ok || !typesOk || o.stores != stores || o.vars != vars) {
+        printf("FAIL %s (opaque): read %d types %u stores %u variables %u, want %d %d %u %u\n",
+               what, (int)got, (unsigned)o.types, (unsigned)o.stores, (unsigned)o.vars, (int)ok,
+               types, (unsigned)stores, (unsigned)vars);
+        s_failures++;
+    }
+}
+
+#define REAL_OPAQUE(a, types) expectOpaque(#a, a, sizeof(a) / sizeof(a[0]), true, types, 0u, 0u)
 
 /* an instruction's first word */
 #define OP(words, op) (((uint32_t)(words) << 16) | (uint32_t)(op))
@@ -98,11 +123,56 @@ int main(void)
         s_failures++;
     }
 
+    /* the stores of an image or sampler (vkr_spirv_opaque) */
+    REAL_OPAQUE(spv_vs_main, 0);
+    REAL_OPAQUE(spv_ps_color, 0);
+    REAL_OPAQUE(spv_ps_tex, 3);
+    REAL_OPAQUE(spv_ps_storage, 0);
+    REAL_OPAQUE(spv_ps_rov, 1);
+    REAL_OPAQUE(spv_cs_store, 0);
+    /* OpTypeFloat %2 32; OpTypeImage %3 %2 2D 0 0 0 1 Unknown; OpTypePointer
+       %4 UniformConstant %3; OpTypePointer %5 Function %3; OpVariable %4 %6
+       UniformConstant; OpVariable %5 %7 Function; OpLoad %3 %8 %6; OpStore
+       %7 %8 (glslang's copy of a texture parameter) */
+    const uint32_t imgStore[] = {H0,        H1,        H2, H3, H4, OP(3, 22), 2u, 32u,
+                                 OP(9, 25), 3u,        2u, 1u, 0u, 0u,        0u, 1u,
+                                 0u,        OP(4, 32), 4u, 0u, 3u, OP(4, 32), 5u, 7u,
+                                 3u,        OP(4, 59), 4u, 6u, 0u, OP(4, 59), 5u, 7u,
+                                 7u,        OP(4, 61), 3u, 8u, 6u, OP(3, 62), 7u, 8u};
+    expectOpaque("an image stored through a Function variable", imgStore, sizeof(imgStore) / 4,
+                 true, 1, 1u, 1u);
+    /* OpTypeSampler %3; OpTypeInt %9 32 0; OpConstant %9 %10 4; OpTypeArray
+       %11 %3 %10; OpTypePointer %12 Private %11; OpTypePointer %13 Private
+       %3; OpVariable %12 %14 Private; OpAccessChain %13 %15 %14 %10;
+       OpStore %15 %1 */
+    const uint32_t smpStore[] = {H0,  H1,  H2,  H3,        H4,        OP(2, 26), 3u,  OP(4, 21),
+                                 9u,  32u, 0u,  OP(4, 43), 9u,        10u,       4u,  OP(4, 28),
+                                 11u, 3u,  10u, OP(4, 32), 12u,       6u,        11u, OP(4, 32),
+                                 13u, 6u,  3u,  OP(4, 59), 12u,       14u,       6u,  OP(5, 65),
+                                 13u, 15u, 14u, 10u,       OP(3, 62), 15u,       1u};
+    expectOpaque("a sampler stored through a chain into a Private array", smpStore,
+                 sizeof(smpStore) / 4, true, 1, 1u, 1u);
+    /* the image of imgStore only declared and read; OpTypePointer %5
+       Function %2 (a float); OpVariable %5 %7 Function; OpStore %7 %1 */
+    const uint32_t fltStore[] = {
+        H0, H1,        H2, H3, H4, OP(3, 22), 2u, 32u, OP(9, 25), 3u,        2u, 1u,
+        0u, 0u,        0u, 1u, 0u, OP(4, 32), 4u, 0u,  3u,        OP(4, 32), 5u, 7u,
+        2u, OP(4, 59), 4u, 6u, 0u, OP(4, 59), 5u, 7u,  7u,        OP(3, 62), 7u, 1u};
+    expectOpaque("a float stored beside an image read", fltStore, sizeof(fltStore) / 4, true, 1, 0u,
+                 0u);
+    /* OpTypeSampler %20 with the header's bound 16 */
+    const uint32_t pastBound[] = {H0, H1, H2, H3, H4, OP(2, 26), 20u};
+    expectOpaque("an id past the bound", pastBound, sizeof(pastBound) / 4, false, 0, 0u, 0u);
+    expectOpaque("a truncated module", imgStore, sizeof(imgStore) / 4 - 1, false, 0, 0u, 0u);
+    expectOpaque("NULL", NULL, 0, false, 0, 0u, 0u);
+
     if (s_failures) {
         printf("rhi_vk_spirv_scan: %d failure(s)\n", s_failures);
         return 1;
     }
     printf("rhi_vk_spirv_scan: ok (the RHI tests' 10 modules, the storage fragment shader and "
-           "its vertex shader as expected; 7 hand-built modules; 6 unreadable ones refused)\n");
+           "its vertex shader as expected; 7 hand-built modules; 6 unreadable ones refused; "
+           "opaque stores: 6 real modules with none, 2 hand-built stores found, 1 float store "
+           "left, 3 modules refused)\n");
     return 0;
 }

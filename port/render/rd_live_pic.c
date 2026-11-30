@@ -274,6 +274,14 @@ void rd__live_pic_scene_end(RhiCommandList cl)
     }
 }
 
+void rd__live_pic_pieces(const RdPerfPass *p, uint32_t n)
+{
+    const RdLivePicWatch *w = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
+    if (w != NULL && w->pieces != NULL) {
+        w->pieces(p, n);
+    }
+}
+
 void rd__live_pic_collect(uint32_t slot)
 {
     const RdLivePicWatch *watch = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
