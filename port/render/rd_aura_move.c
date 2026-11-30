@@ -420,7 +420,12 @@ void rd__aura_move_plan(const RdFrame *f, int keep)
         return; /* no aura; the self-test's frame has no shadow and draws its paste alone */
     }
     if (!rd__aura_move_on()) {
-        note(s_am.force == 0 ? RD_AM_WHY_OFF : RD_AM_WHY_TEST, 0, 0);
+        /* not applicable (the local read: the paste reads SCENE in the
+           pass already) is the path's reason, not a self-test failure */
+        note(s_am.force == 0  ? RD_AM_WHY_OFF
+             : s_am.test == 2 ? RD_AM_WHY_PATH
+                              : RD_AM_WHY_TEST,
+             0, 0);
         return;
     }
     if (why != RD_AM_WHY_MOVED || !pathOk()) {
