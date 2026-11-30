@@ -493,6 +493,9 @@ if(Python3_FOUND)
     # (tools/test/report_read/, docs/port/REPORT_READING.md; no build, no game)
     add_test(NAME report_read COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/report_read_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # the reader of an rc's cut watch's tile means (tools/cut_watch_read.py,
+    # docs/port/ANDROID_DIAGNOSTICS_CUTS.md; no build, no game)
+    add_test(NAME cut_watch_read COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/cut_watch_read.py" --selftest)
     # no test list or test script names a path outside the repository
     # (tools/check_test_paths.py, its allow-list of the lists not converted to
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)

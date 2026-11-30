@@ -62,6 +62,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "flick_watch.h"
 
@@ -119,6 +120,7 @@ typedef struct IcoCutPic {
     uint32_t replay, frame;
     int stage, scene;
     int sw;              /* the bisect's switch in force at its record */
+    int keep;            /* a keep frame's (lists 11 and 12 drawn over the held picture) */
     const uint8_t *rgba; /* gx * gy texels, RGBA8, rows of gx */
 } IcoCutPic;
 
@@ -129,6 +131,7 @@ typedef struct IcoCutEvent {
     uint32_t replay, lastReplay, frame, lastFrame;
     int level, top; /* the run's columns' smallest and largest score (levels) */
     int motion;     /* the settled pictures' largest own step in the side's tiles */
+    int keep;       /* the run's pictures that are keep frames' (pictures: all of them) */
 } IcoCutEvent;
 
 typedef struct IcoCutWindow {
@@ -156,8 +159,21 @@ typedef struct IcoCutWatch {
     int havePrev;
     uint8_t prev[ICO_FLICK_TILES_MAX][3];
     uint32_t prevReplay, prevFrame;
-    int prevSw;
+    int prevSw, prevKeep;
+    int keep[ICO_CUTW_PICS];
+    /* where a window with an event leaves its pictures' tile means at its
+       close (NULL: nowhere; the renderer's, for the report's file) */
+    struct IcoCutTiles *tilesOut;
 } IcoCutWatch;
+
+/* a closed window's pictures' tile means (ico_cutw_tiles_write's input):
+   pictures held, before as the window's; valid once written */
+typedef struct IcoCutTiles {
+    int valid, gx, gy, pictures, before;
+    uint32_t replay[ICO_CUTW_PICS], frame[ICO_CUTW_PICS];
+    int sw[ICO_CUTW_PICS], keep[ICO_CUTW_PICS];
+    uint8_t v[ICO_CUTW_PICS][ICO_FLICK_TILES_MAX][3];
+} IcoCutTiles;
 
 /* the counts (the renderer's, read by the window): windows by their cut's
    why and their close, events by kind, whole-picture runs, and by the
@@ -168,6 +184,8 @@ typedef struct IcoCutCounts {
     uint64_t armed, overBound, kept, letGo;
     uint64_t swWindows[ICO_CUTW_SWITCHES], swEvents[ICO_CUTW_SWITCHES];
     uint64_t bytes; /* the tile means kept (the windows' pictures, summed) */
+    /* events whose run is keep frames alone (counted in events too) */
+    uint64_t keepEvents;
 } IcoCutCounts;
 
 /* a watch for a gx x gy grid of a w x h picture, nothing open */
@@ -184,6 +202,19 @@ int ico_cutw_break(IcoCutWatch *c, IcoCutWindow *closed);
 void ico_cutw_judge(const IcoCutWatch *c, IcoCutWindow *w);
 /* the counts of a closed window added */
 void ico_cutw_count(IcoCutCounts *k, const IcoCutWindow *w);
+
+/* An event whose run is keep frames alone (IcoCutEvent.keep ==
+   pictures): only lists 11 and 12 drew over the picture held from the ticks
+   before (port/render/rd_interp.c rd_present's keep branch), the game's own
+   2D at a stage change's fade and load; said and counted apart, and it does
+   not start the bisect (rd_live_flick.h) */
+int ico_cutw_event_on_keep(const IcoCutEvent *e);
+/* the window's report file (docs/port/ANDROID_DIAGNOSTICS_CUTS.md "The
+   report's file"; tools/cut_watch_read.py reads it), text: a head line
+   "ico cut watch tiles 1", the window's line, each event's line, and each
+   picture's "pic" line with its RGB tile means in hex, row by row; 0
+   written, -1 a write failed */
+int ico_cutw_tiles_write(FILE *fp, uint32_t no, const IcoCutWindow *w, const IcoCutTiles *t);
 
 /* "the frame's cut snap" ... */
 const char *ico_cutw_why_words(int why);

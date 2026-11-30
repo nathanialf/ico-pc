@@ -49,9 +49,37 @@ A release candidate only, on with the flicker watch.
   stage visit, in the flicker watch's 4 held places. When the window closes, a picture inside an
   event's pictures is kept (rank 8) for the next check's quiet redraw and the native draw against
   the reference, and saved into the Share zip where it differs, as the flicker watch's are;
-  otherwise it is let go. The window's tile means are not kept past the window: its line holds
-  the side's columns, rows, pictures, frames, replays and levels.
-- **The bisect.** One switch a window, in turn, each a change of this release put back, all
+  otherwise it is let go. A keep frame's picture is taken too (the cut's arm alone,
+  `rd_live_pic_arm_keep`: the live check's own arm passes keep frames over): it is the picture as
+  presented, lists 11 and 12 drawn over the picture held from the ticks before
+  (`port/render/rd_interp.c` `rd_present`'s keep branch). Its quiet redraw cannot compare it: its
+  frame's dump holds lists 11 and 12, not the held picture they were drawn over, so a redraw would
+  draw them over another picture. It is not drawn again (said in the check's lines) and is saved
+  instead. At each check the cuts' kept pictures go into `logs/cut-watch-<date>.zip` (a PNG each
+  and a note naming the cut, the frame and whether a keep frame's); only one picture a cut can be
+  copied (the live check holds one copy in flight), so its neighbours are in the tile means alone.
+- **The report's file.** Each window with an event leaves its 12 pictures' tile means:
+  appended to `logs/cut-watch-tiles.txt` (begun anew each run) when its record is read, a block
+  per window: `ico cut watch tiles 1`, the window's line (`cut N frame F replay R stage S ... gx
+  35 gy 16 pictures 12 before 1 events E whole W`), an `event` line each (columns, rows, first
+  picture, length, replays, frames, levels, motion, keep pictures) and a `pic I replay R frame F
+  sw S keep K HEX` line each, I from -1 (the picture before the cut), HEX the tiles' RGB in row
+  order. `tools/cut_watch_read.py FILE` prints each picture's tile columns' steps from the
+  window's first and last picture, `--cut N --grid` the grids. The share report takes the file
+  and the newest zip (`ico_share_report_add_cut_watch`). At most 4 windows' tiles wait at once
+  (the oldest given up).
+- **Keep frames.** A run whose pictures are all keep frames' is said (`on keep frames alone`)
+  and counted apart (`N of the events on keep frames alone`): at a stage change's fade and load
+  the game draws lists 11 and 12 over the held picture once a tick, so a change of part of the
+  picture for a tick's pictures is what the game's own 2D does there. Such an event keeps its
+  picture and tiles like any other, and does not start the bisect.
+- **The bisect.** It waits: every cut is watched with play's own settings (`none`) until a
+  window under `none` closes with an event not on keep frames alone; the next window begins the
+  rotation (the tests' word, `rd_live_cut_bisect_start`, starts it at once). So a run with the
+  fault seen at all sees it under play's settings first, and a run without one leaves nothing
+  switched off. The counts' lines end with its state (`the bisect not started: no event under
+  play's own settings yet`, `the bisect started after cut N's event under none`). Then one switch
+  a window, in turn, each a change of this release put back, all
   exact (the same pictures by construction), applied at a replay's head before its command list
   and only in play (put back, the render thread drained, when play stops, so the bench and the
   checks run without it):
@@ -72,7 +100,8 @@ A release candidate only, on with the flicker watch.
   start's).
 - **Cost.** No GPU work of its own. On the render thread each watched picture's 2240 bytes copied
   while a window is open and the rule once a window (at most 9 starts and 4 lengths over 560
-  tiles), inside the flicker watch's 10 s line's render thread time; 27 KB of state; one live
+  tiles), inside the flicker watch's 10 s line's render thread time; 27 KB of state and 118 KB
+  for 5 windows' tiles waiting for the file; one live
   picture copy a cut armed (the live check's take: its frame's copy, logged in its keep line).
 - **The lines.** At the start: `window: cut watch: on (a release candidate): at each cut ...`.
   Each window with an event (the first 32, then every 100th) and the first 4 without one:
@@ -102,3 +131,8 @@ A release candidate only, on with the flicker watch.
   redraw in the right quarter, the pair saved; under the bisect with the fault planted under its
   second switch alone, the tally names that switch with the one event and the other four with
   none.
+  Under `wait` (the bisect on, no word, the fault in the first cut alone) the bisect waits for
+  that window's event under `none` and rotates from the next. `cut_watch_test` also holds a keep
+  frame's run (said and counted apart) and the report's file written and read back;
+  `cut_watch_read` (`tools/cut_watch_read.py --selftest`) the reader; `share_report` the two
+  files in the share report.

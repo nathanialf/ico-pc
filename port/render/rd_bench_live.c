@@ -1234,6 +1234,9 @@ static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mo
     static RdBenchFrame a, b;
     static char words[2048], text[2048];
     const bool fault = strcmp(mode, "fault") == 0, bisect = strcmp(mode, "bisect") == 0;
+    /* wait: the bisect on without the tests' word, the fault in the first
+       cut alone: it starts after that window under none */
+    const bool wait = strcmp(mode, "wait") == 0;
     const char *pair = getenv("ICO_RD_LIVE_CUT_PAIR");
     size_t pairLen = 0;
     void *pairBytes = pair != NULL && pair[0] != '\0' ? toolReadAll(pair, &pairLen) : NULL;
@@ -1262,12 +1265,15 @@ static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mo
     }
     rd_live_flick_play(-1, 1, true);
     rd_live_flick_room(ICO_FLICK_HELD);
-    rd_live_cut_bisect(bisect);
-    if (fault || bisect) {
-        rd_live_cut_fault(RD_BENCH_LIVE_CUT_FAULT_PICS, bisect ? RD_CUT_SW_SHARE : -1,
-                          fault ? 1 : 0);
+    rd_live_cut_bisect(bisect || wait);
+    if (bisect) {
+        rd_live_cut_bisect_start(); /* the tests' word: no wait for an event under none */
     }
-    const int shots = bisect ? RD_BENCH_LIVE_CUT_BISECT_SHOTS : RD_BENCH_LIVE_CUT_SHOTS;
+    if (fault || bisect || wait) {
+        rd_live_cut_fault(RD_BENCH_LIVE_CUT_FAULT_PICS, bisect ? RD_CUT_SW_SHARE : -1,
+                          fault || wait ? 1 : 0);
+    }
+    const int shots = bisect || wait ? RD_BENCH_LIVE_CUT_BISECT_SHOTS : RD_BENCH_LIVE_CUT_SHOTS;
     /* the shots that begin with a cut: every one after the first; with the
        fault the last alone (the pair's frame back to the tool's, whose
        quiet redraws reproduce it: rd_flick_ab's frame), its picture armed
@@ -1280,6 +1286,8 @@ static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mo
                       "first 3 pictures"
            : bisect ? "the bisect on, the planted side fault in the first 3 pictures of each "
                       "cut drawn under its second switch alone"
+           : wait   ? "the bisect on and waiting for an event under none, the planted side "
+                      "fault in the first cut's first 3 pictures"
                     : "no fault");
     const uint32_t n0 = a.f.number;
     uint32_t num = n0;
@@ -1312,7 +1320,13 @@ static int toolCut(RdFrame *f, const char *dir, const char *dump, const char *mo
         names[i] = rd_live_cut_switch_words(i);
     }
     (void)ico_cutw_counts_text(text, sizeof(text), &c, names);
-    printf("bench: live check: cut watch: the sequence: %s\n", text);
+    uint32_t startNo = 0;
+    const int bs = rd_live_cut_bisect_state(&startNo);
+    printf("bench: live check: cut watch: the sequence: %s; the bisect %s %u\n", text,
+           bs == 0   ? "off, cut"
+           : bs == 1 ? "not started, cut"
+                     : "started after cut",
+           startNo);
     IcoFlickCounts fc;
     rd_live_flick_counts(&fc);
     (void)ico_flick_ten_text(text, sizeof(text), &fc, 0.0);
