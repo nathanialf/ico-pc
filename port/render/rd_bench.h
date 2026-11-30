@@ -222,6 +222,10 @@ enum {
                                 SCENE's open pass (rd_aura_move.c), the other way; priced */
     RD_BENCH_S_SOFT_FOLD,    /* the softening applied in the reduction (rd_soft_fold.c), the
                                 other way; priced (within its gate, not the same bytes) */
+    RD_BENCH_S_SHADOW_UNCAP, /* the shadow levels at the scene's scale above the cap of 3
+                                (rd_shadowres.c rd__shadow_fine_uncap_force), where the frame's
+                                count was above it; priced (the picture changes), never a
+                                default */
     RD_BENCH_S_COUNT
 };
 

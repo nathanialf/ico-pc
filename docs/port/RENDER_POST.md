@@ -1556,7 +1556,8 @@ staircase along a slanted edge). Now, up to the release's cap of 3 texels a GS p
 at 2.8125 x 2.41, and the tests' 3 x 3; the levels' cost grows about as the scale's fourth power
 and nothing above it was measured on hardware; above it the PS2's sizes, the release before's shadow, the
 reason `scale` and `rd: shadow levels: the PS2's sizes: the scene at CxC texels a GS pixel, above
-the cap of 3 ...` at each change; `rd_shadow_fine_ab` check 8):
+the cap of 3 ...` at each change; `rd_shadow_fine_ab` check 8; the rc bench's priced candidate
+`the shadow levels at the scene's scale above the cap of 3` lifts it, to price it on a phone):
 
 1. the count is also kept at its full size (after the one draw the first level's step reads it from
    the stencil, or a pass draws it again at the count target's own texels, as the device's own

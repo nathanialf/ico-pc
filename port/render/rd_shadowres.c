@@ -333,6 +333,66 @@ void rd__shadow_fine_bench_force(int off)
     s_fineBench = off < 0 ? -1 : off != 0;
 }
 
+/* The levels at the scene's scale above the cap (RD_SR_LEVEL_CAP), the rc
+ * bench's priced candidate (rd_bench.h RD_BENCH_S_SHADOW_UNCAP) and the
+ * tests' ICO_RD_SHADOW_FINE=uncap; never a default: the owner's phone prices
+ * what removing the cap costs.  Up to RD_SR_SCALE_MAX (the shader's loops);
+ * with the tent's empty skip (the tests' word, not the default) only up to
+ * a level scale of 5, whose tent of 2 L - 1 = 9 texels still touches at most
+ * two of its RD_SR_SKIP_CELL cells.  s_capAbove: the last chain's count was
+ * above the cap (the bench offers the candidate there) */
+static int s_uncapBench = -1;
+static bool s_capAbove;
+
+void rd__shadow_fine_uncap_force(int on)
+{
+    s_uncapBench = on < 0 ? -1 : on != 0;
+}
+
+bool rd__shadow_fine_uncapped(void)
+{
+    static int s_env = -1;
+    if (s_uncapBench >= 0) {
+        return s_uncapBench == 1;
+    }
+    if (s_env < 0) {
+        const char *e = getenv("ICO_RD_SHADOW_FINE");
+        s_env = e && strcmp(e, "uncap") == 0;
+    }
+    return s_env == 1;
+}
+
+bool rd__shadow_fine_above_cap(void)
+{
+    if (s_capAbove) {
+        return true;
+    }
+    /* no chain seen yet: SCENE's own scale (the count is drawn at it) */
+    const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    if (!t || !t->w || !t->h) {
+        return false;
+    }
+    const float cx = rd_sr_count_scale(t->w, t->tw, t->sx, t->ox);
+    const float cy = rd_sr_count_scale(t->h, t->th, t->sy, 0.0f);
+    return (cx > 1.0f || cy > 1.0f) && !rd_sr_within_cap(cx, cy);
+}
+
+static bool skipOn(void);
+
+/* the cap in force, or lifted (rd__shadow_fine_uncapped) */
+static bool withinCap(float cx, float cy)
+{
+    const bool capped = rd_sr_within_cap(cx, cy);
+    s_capAbove = !capped;
+    if (capped || !rd__shadow_fine_uncapped()) {
+        return capped;
+    }
+    if (cx > RD_SR_SCALE_MAX || cy > RD_SR_SCALE_MAX) {
+        return false;
+    }
+    return !skipOn() || (rd_sr_level_scale(cx) <= 5u && rd_sr_level_scale(cy) <= 5u);
+}
+
 static int fineMode(void)
 {
     static int s_mode = -1;
@@ -625,7 +685,7 @@ bool rd__shadow_fine_count_wanted(const RdTargetRec *tc)
 {
     float cx, cy;
     return fineMode() != FINE_OFF && g_rd.hasDevice && !s_sr.refused && tc &&
-           countScales(tc, &cx, &cy) && rd_sr_within_cap(cx, cy);
+           countScales(tc, &cx, &cy) && withinCap(cx, cy);
 }
 
 void rd__shadow_fine_count_full(uint32_t color)
@@ -1068,6 +1128,23 @@ static void capLine(float cx, float cy)
             (double)cx, (double)cy, RD_SR_LEVEL_CAP);
 }
 
+/* the cap lifted above it, at each change of the scene's scale (the size
+ * line follows it at its own change) */
+static void uncapLine(float cx, float cy)
+{
+    static float s_said[2];
+    if (s_said[0] == cx && s_said[1] == cy) {
+        return;
+    }
+    s_said[0] = cx;
+    s_said[1] = cy;
+    rd__log("shadow levels: at the scene's scale above the cap of %u: the scene at %.4gx%.4g "
+            "texels a GS pixel, levels at %ux%u (%s; priced, never a default; reported at each "
+            "change)",
+            RD_SR_LEVEL_CAP, (double)cx, (double)cy, rd_sr_level_scale(cx), rd_sr_level_scale(cy),
+            s_uncapBench == 1 ? "the rc bench's candidate" : "ICO_RD_SHADOW_FINE=uncap");
+}
+
 /* the tent across (level -> temporary) and down (temporary -> level) */
 static void tent(struct Replay *r, int k, uint32_t name)
 {
@@ -1391,13 +1468,17 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
     if (k == 0) {
         float cx, cy;
         if (!countScales(src, &cx, &cy)) {
+            s_capAbove = false;
             ps2Line(cx, cy);
             return; /* 1x: the game's own, no path of its own */
         }
-        if (!rd_sr_within_cap(cx, cy)) {
+        if (!withinCap(cx, cy)) {
             capLine(cx, cy);
             say(RD_SR_WHY_SCALE); /* above the cap: the PS2's sizes, v0.11.6's shadow */
             return;
+        }
+        if (s_capAbove) {
+            uncapLine(cx, cy); /* above the cap, lifted: the rc bench's candidate */
         }
         s_sr.cx = cx;
         s_sr.cy = cy;

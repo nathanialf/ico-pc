@@ -42,6 +42,15 @@ struct RdPerfRecord;
 #define RD_SR_LEVEL_CAP 3u
 /* the count's scales cx, cy within the cap (and RD_SR_SCALE_MAX) */
 bool rd_sr_within_cap(float cx, float cy);
+/* The cap lifted (rd_shadowres.c): the rc bench's priced candidate
+ * (rd_bench.h RD_BENCH_S_SHADOW_UNCAP: 1 lifted, 0 kept, -1 the
+ * environment's again) and the tests' ICO_RD_SHADOW_FINE=uncap; never a
+ * default.  Lifted, the levels are drawn at the scene's scale up to
+ * RD_SR_SCALE_MAX (with the tests' empty skip up to a level scale of 5).
+ * rd__shadow_fine_above_cap: the last chain's count was above the cap */
+void rd__shadow_fine_uncap_force(int on);
+bool rd__shadow_fine_uncapped(void);
+bool rd__shadow_fine_above_cap(void);
 /* The tent's empty skip (rd_shadowres.c): a level's mask texel stands for
  * a cell of RD_SR_SKIP_CELL x RD_SR_SKIP_CELL level texels, so a tent's
  * 2 L - 1 texels on an axis (5 at the scales up to the cap) touch at most

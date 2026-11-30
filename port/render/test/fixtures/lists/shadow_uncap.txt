@@ -1,0 +1,9 @@
+# rd_shadow_uncap_ab (port/render/test/rd_shadow_uncap_ab.cmake): the shadow levels at the
+# scene's scale above the cap of 3 (the rc bench's priced candidate, the tests'
+# ICO_RD_SHADOW_FINE=uncap) against the cap, at the PowerVR phone's setting (4.10 x 2.41) and the
+# Pixel 4 XL's (3040x1440 Full height).  A name a line.
+#
+# issue 123's main gate, the blended picture between two ticks: one shadow window with volumes
+# (count 3:6-3:29, levels 3:40/45/50, composites 3:58/63/68), the fixture rd_shadow_fine_ab runs
+# at the phone's setting above the cap (check 8)
+fx-adreno-blended

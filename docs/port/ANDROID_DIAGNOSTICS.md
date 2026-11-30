@@ -1389,7 +1389,10 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
   `rd__reduce_hw_force`). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
-  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
+  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the shadow levels at the
+  scene's scale above the cap of 3 (where the frame's count is above it, as on the Pixel 4 XL's
+  3.73 x 3.21: what drawing the shadow at the picture's scale there costs;
+  `rd__shadow_fine_uncap_force`, the tests' `ICO_RD_SHADOW_FINE=uncap`), the crack fill off, the crack
   fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
   fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not

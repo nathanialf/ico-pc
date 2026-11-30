@@ -1731,6 +1731,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   at all N texels` (N > 0); with `ICO_RD_SHADOW_COUNT_SABOTAGE=1` `differs ... at N of M texels`
   (N > 0) and `the full-size pass for this run`. No device: SKIP. The pure half (`rd_shadowres_math.c`)
   links alone.
+- `rd_shadow_uncap_ab.cmake` (`rd_shadow_uncap_ab`; `rd_shadowres.cmake`): the shadow levels at
+  the scene's scale above the cap of 3 (the rc bench's priced candidate, `ICO_RD_SHADOW_FINE=uncap`;
+  never a default) on `test/fixtures/lists/shadow_uncap.txt` at the PowerVR phone's setting (4.10 x
+  2.41) and the Pixel 4 XL's (3040x1440 Full height): the default the cap (no shadow at the scene's
+  scale, one refused for `scale`, the cap's line); lifted, one shadow at the scene's scale, none at
+  the PS2's size, the levels' scale above 3 on an axis in the lifted line and the size line alike,
+  more passes, SCENE not the default's bytes; the levels the CPU reference's (`--fine-check` with
+  the tent in one pass and the step from the stencil); the rc bench's candidates at the phone's
+  setting: every variant ran and the row `the shadow levels at the scene's scale above the cap of
+  3` among them.
 - `rd_shadow_fine_ab.cmake` (`rd_shadow_fine_ab`, `rd_shadow_fine_ab_gl`): the fixtures of
   `port/render/test/fixtures/lists/shadow_fine.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   listed fixture that is absent FAILS: issue 123's three main gate frames, the owner's three and

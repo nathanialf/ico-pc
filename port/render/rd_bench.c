@@ -352,6 +352,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_PS2]) {
         rd__shadow_fine_bench_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_SHADOW_UNCAP]) {
+        rd__shadow_fine_uncap_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
         rd__shadow_fine_tent_bench_force(-1, -1);
     }
@@ -519,6 +522,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SHADOW_PS2:
         rd__shadow_fine_bench_force(1);
+        break;
+    case RD_BENCH_S_SHADOW_UNCAP:
+        rd__shadow_fine_uncap_force(1);
         break;
     case RD_BENCH_S_TENT_SKIP:
         rd__shadow_fine_tent_bench_force(rd__shadow_fine_skip_default() ? 0 : 1, -1);
@@ -1207,6 +1213,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_LEVELS)) {
         cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
              RD_BENCH_S_SHADOW_PS2, 0);
+    }
+    /* the levels at the scene's scale above the cap (the owner: "we want the
+       shadows to scale"), where the frame's count was above it and the cap
+       is in force: what removing the cap costs, priced (the picture changes:
+       the scaled levels' shadow, not the PS2 sizes') */
+    if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_above_cap() && !rd__shadow_fine_uncapped()) {
+        cand(out, max, &n,
+             "the shadow levels at the scene's scale above the cap of 3 (priced: the picture "
+             "changes)",
+             RD_BENCH_S_SHADOW_UNCAP, 0);
     }
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
