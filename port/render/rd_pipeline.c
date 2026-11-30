@@ -668,10 +668,21 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
     b.colorOp = RHI_BO_ADD;
     b.enable = bp != RD_BP_NONE;
     if (bp == RD_BP_LERP && (nodual & RD_NODUAL_CONSTLERP)) {
-        /* the motion blur in the open pass (rd_mblur_pass.h): fx_frame_ps
-         * writes Cs, the blend constant is FIX / 128 (rd__mblur_pass_bind) */
-        b.srcColor = RHI_BF_CONSTANT;
-        b.dstColor = RHI_BF_ONE_MINUS_CONSTANT;
+        /* the LERP's source term premultiplied by fx_frame_ps ((Cs k) >> 7
+         * as the GS floors it), so the blender adds Cd's term alone (an
+         * 8-bit blender rounds each product: Cs's own at the constant's 8
+         * bits put it 2 levels off, rd_mblur_pass.h).  With
+         * RD_NODUAL_ONEPASS and A (the aura's paste, rd_aura_move.h): Cd
+         * (1 - c0.a), c0.a = min(As, 128) / 128, the alpha by the constant
+         * as rd_onepass's colour pass; else (the motion blur): Cd (1 - FIX
+         * / 128), the constant set by rd__mblur_pass_bind */
+        b.srcColor = RHI_BF_ONE;
+        if ((nodual & RD_NODUAL_ONEPASS) && (mask & 8u)) {
+            b.dstColor = RHI_BF_ONE_MINUS_SRC_ALPHA;
+            b.srcAlpha = RHI_BF_CONSTANT;
+        } else {
+            b.dstColor = RHI_BF_ONE_MINUS_CONSTANT;
+        }
         return b;
     }
     if (bp == RD_BP_LERP && (nodual & RD_NODUAL_ONEPASS) && (mask & 8u)) {

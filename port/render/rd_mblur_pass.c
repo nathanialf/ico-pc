@@ -60,15 +60,25 @@ static double sig(double x, int m)
     return floor(x / u + 0.5) * u;
 }
 
-int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits)
+int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits, int perTerm)
 {
-    double k = (double)fix / 128.0;
+    const int f = fix < 0 ? 0 : (fix > 128 ? 128 : fix);
+    /* fx_frame_ps's premultiplied source term (FXF_OUT_PREMUL), the GS's
+       own floor: an exact level, which the blender takes as it is */
+    const int src = (cs * f) >> 7;
+    double k = (double)f / 128.0;
     if (kbits > 0) {
         const double m = (double)((1u << kbits) - 1u);
         k = floor(k * m + 0.5) / m;
     }
-    const double a = (double)cs / 255.0, b = (double)cd / 255.0;
-    const double s = sig(sig(a * k, mbits) + sig(b * sig(1.0 - k, mbits), mbits), mbits);
+    if (perTerm) {
+        /* an 8-bit blender rounding each product (lavapipe) */
+        const int v = src + (int)floor((double)cd * (1.0 - k) + 0.5);
+        return v < 0 ? 0 : (v > 255 ? 255 : v);
+    }
+    const double b = (double)cd / 255.0;
+    const double s =
+        sig(sig((double)src / 255.0, mbits) + sig(b * sig(1.0 - k, mbits), mbits), mbits);
     const int v = (int)floor(s * 255.0 + 0.5);
     return v < 0 ? 0 : (v > 255 ? 255 : v);
 }
@@ -127,19 +137,20 @@ bool rd__mblur_pass_asked(void)
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
         s_mp.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
-        rd__log("mblur pass: %s (%s): the motion blur drawn inside SCENE's open pass by the "
-                "fixed-function blend Cs k + Cd (1 - k), k = FIX / 128, where the pass cannot read "
-                "its own colour, held to the gate (%u level a picture, %u levels steady, FIX up "
-                "to %u)",
-                s_mp.asked ? "asked, held until its start-up self-test passes" : "off",
-                e == 0   ? "ICO_RD_MBLUR_PASS=0"
-                : e == 1 ? "ICO_RD_MBLUR_PASS=1"
-                : e == 2 ? "ICO_RD_MBLUR_PASS=sabotage"
-                : lost   ? "the loss ladder: a start after a lost one"
-                : row    ? "the device table's MBLUR_PASS"
-                : rc     ? "a release candidate's default"
-                         : "the build's default",
-                RD_MP_GATE_LEVELS, RD_MP_DRIFT_LEVELS, RD_MP_FIX_MAX);
+        rd__log(
+            "mblur pass: %s (%s): the motion blur drawn inside SCENE's open pass by the "
+            "fixed-function blend (Cs FIX >> 7) + Cd (1 - k), k = FIX / 128, where the pass cannot read "
+            "its own colour, held to the gate (%u level a picture, %u levels steady, FIX up "
+            "to %u)",
+            s_mp.asked ? "asked, held until its start-up self-test passes" : "off",
+            e == 0   ? "ICO_RD_MBLUR_PASS=0"
+            : e == 1 ? "ICO_RD_MBLUR_PASS=1"
+            : e == 2 ? "ICO_RD_MBLUR_PASS=sabotage"
+            : lost   ? "the loss ladder: a start after a lost one"
+            : row    ? "the device table's MBLUR_PASS"
+            : rc     ? "a release candidate's default"
+                     : "the build's default",
+            RD_MP_GATE_LEVELS, RD_MP_DRIFT_LEVELS, RD_MP_FIX_MAX);
     }
     return s_mp.asked != 0;
 }
@@ -199,10 +210,15 @@ void rd__mblur_pass_key_of(RdPipeKeyInt *k)
     k->gs.nodual = (uint8_t)RD_NODUAL_CONSTLERP;
 }
 
+uint32_t rd__mblur_pass_flags(void)
+{
+    /* the sabotage: Cs not premultiplied, so added whole over Cd (1 - k) */
+    return s_mp.sabotageNow ? 0u : (uint32_t)RD_FXF_OUT_PREMUL;
+}
+
 void rd__mblur_pass_bind(RhiCommandList cl, uint32_t fix)
 {
-    const uint32_t f = fix + (s_mp.sabotageNow ? RD_MP_SABOTAGE_FIX : 0u);
-    const float k = f >= 128u ? 1.0f : (float)f / 128.0f; /* exact in a float */
+    const float k = fix >= 128u ? 1.0f : (float)fix / 128.0f; /* exact in a float */
     const float c[4] = {k, k, k, k};
     rhi_cmd_set_blend_constant(cl, c);
 }
@@ -330,8 +346,8 @@ void rd__mblur_pass_line(void)
  * at a 16 x 16 grid of texels.  It passes when the replay with the path on
  * drew the motion blur by the blend, the one with it off did not, and
  * every channel of every texel is within RD_MP_GATE_LEVELS.  The cells'
- * contrast (Cs - Cd at least 150 a channel) makes the sabotage's constant
- * (FIX + 32) / 128 at least 37 levels off. */
+ * contrast (Cs at least 200 a channel) makes the sabotage (Cs not
+ * premultiplied: Cs + Cd (1 - k)) at least 140 levels off. */
 
 #define MP_CELLS 8
 #define MP_GRID 16

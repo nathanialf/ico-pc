@@ -98,7 +98,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and issue 179's Mali-G52 at 1x into
   1612x720 (the `mali` profile of [TESTING.md](TESTING.md): no local read, so the split by the
   band's snapshot): every PNG byte for byte, the same passes and attachment MB (at the Mali's
-  setting the MB loaded and stored; the MB copied may grow by the band's copy), the off run
+  setting the MB stored and the depth's; the MB copied may grow by the band's copy, and SCENE's
+  colour loaded by one SCENE, the load the whole paste's swap skips for the pass begun after it,
+  which the band's pass keeps), the off run
   splitting nothing; at the phone's setting each fixture's declared `aura_paste_split` (the path
   ran: 1 on the PowerVR phone's, the Pixel's, issue 164's, issue 179's and issue 163's frames, 0 on
   a 4:3 capture whose paste is drawn whole) and every split with at most 32 band rows; at least one

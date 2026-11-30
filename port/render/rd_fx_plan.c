@@ -875,8 +875,9 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             return fxDraw(r, x, &k, 0, 0, NULL, 1, FX_LOCAL, NULL, NULL);
         }
         /* no local read: the aura's paste in the open pass where its small
-         * passes were drawn at the shadow break (rd_aura_move.c): Cs and the
-         * factor As / 128 by the SRC_ALPHA blend, alpha by the constant */
+         * passes were drawn at the shadow break (rd_aura_move.c): (Cs a) >>
+         * 7 premultiplied and the factor a = min(As, 128) / 128, the
+         * pipeline adding Cd (1 - a), alpha by the constant */
         if (rd__aura_move_paste_due(x)) {
             RdPipeKeyInt k = *x->key;
             rd__aura_move_key_of(&k);
@@ -889,13 +890,16 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             }
         }
         /* no local read: the motion blur by the constant blend in the open
-         * pass (rd_mblur_pass.c), not its swap */
+         * pass (rd_mblur_pass.c), not its swap: (Cs FIX) >> 7 premultiplied
+         * (FXF_OUT_PREMUL with Cd's term 0), the pipeline adding Cd (1 -
+         * FIX / 128) */
         const int mp = rd__mblur_pass_why(x);
         if (mp == RD_MP_WHY_DRAWN) {
             RdPipeKeyInt k = *x->key;
             rd__mblur_pass_key_of(&k);
-            const bool drew = fxDraw(r, x, &k, 0, RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE, NULL, 0,
-                                     FX_CLERP, NULL, NULL);
+            const bool drew =
+                fxDraw(r, x, &k, rd__mblur_pass_flags(), RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE,
+                       NULL, 0, FX_CLERP, NULL, NULL);
             rd__mblur_pass_note(drew ? RD_MP_WHY_DRAWN : RD_MP_WHY_PIPE, x->tc->tw, x->tc->th);
             if (drew) {
                 return true;

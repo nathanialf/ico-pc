@@ -1755,19 +1755,26 @@ the Pixel 4 XL that is one full-target pass and one end and begin of SCENE a pic
 "again" break, about 33 MB at 3042 x 1440).
 
 **What it does.** The blend's factor is one constant, FIX / 128, so the fixed-function blender
-does it: `fx_frame_ps` writes Cs (and As with FBA), its blend and destination read taken off
-its flags, and the pipeline blends RGB as Cs k + Cd (1 - k), k the blend constant FIX / 128
-(the key's `RD_NODUAL_CONSTLERP` bit: CONSTANT / ONE_MINUS_CONSTANT; alpha ONE / ZERO). No
-dual-source blending and no local read: the same frame structure on every device. The sprite
+does it: `fx_frame_ps` writes the source term premultiplied as the GS floors it, (Cs FIX) >> 7
+(`FXF_OUT_PREMUL`; and As with FBA), its blend and destination read taken off its flags, and
+the pipeline adds Cd (1 - k), k the blend constant FIX / 128 (the key's `RD_NODUAL_CONSTLERP`
+bit: ONE / ONE_MINUS_CONSTANT; alpha ONE / ZERO). No dual-source blending and no local read: the
+same frame structure on every device. The first form, Cs k + Cd (1 - k) by CONSTANT /
+ONE_MINUS_CONSTANT, failed its start-up check on lavapipe by 2 levels: an 8-bit blender holds k
+at 8 bits and rounds each product (Cs 250, Cd 5, FIX 36: 71 + 4 = 75 where the GS gives 73);
+the shader's source term is an exact level, so only Cd's term is rounded. The sprite
 draws in SCENE's open pass, which goes on to list 8. With the local read `fx_local_ps` already
 draws it in the open pass exactly, and that form keeps it.
 
-**Not exact, held to a gate.** The GS floors the product ((Cs - Cd) FIX >> 7); the UNORM8
-blender rounds to the nearest level. A pixel may be one level above the GS's, never more for a
-blender whose own error is under half a level; across the table of blender models of the unit
-test (the constant exact or as 8-, 10- or 12-bit fixed point, the arithmetic exact, half or
-single float) every Cs, Cd and FIX from 1 to 64 is within one level, FIX 0 and 128 exact. No
-other FIX is exact, so `rd_onepass`'s check (a product the blender rounds once) does not apply.
+**Not exact, held to a gate.** The GS floors ((Cs - Cd) FIX >> 7); the form takes Cs's term at
+the GS's floor and the blender rounds Cd's term to the nearest level, so a pixel may be one level
+either side of the GS's. Across the table of blender models of the unit test (the constant exact
+or at 10, 12 or 16 bits with exact, half or single floats, an 8-bit constant with single floats,
+and lavapipe's 8-bit fixed point with each product rounded) every Cs, Cd and FIX from 1 to 64 is
+within one level, FIX 0 and 128 exact. An 8-bit constant with half floats reaches 2 levels at
+FIX 60 and is left out of the table; a device's own blender is checked by the start-up check at
+FIX 36. No other FIX is exact, so `rd_onepass`'s check (a product the blender rounds once) does
+not apply.
 DISPLAY feeds the next picture's motion blur, so an error goes round: e' <= ceil(e FIX / 128) +
 1 through the reduction and the bilinear (averages: an integer shift of their inputs shifts
 their outputs by the same), so it stays within ceil(128 / (128 - FIX)): 2 levels for FIX up to
@@ -1779,8 +1786,8 @@ arithmetic reaches 2 levels a picture above 64). The committed frames' motion bl
 where `ICO_RD_MBLUR_PASS` is set): its own frame at SCENE's size, bright cells into DISPLAY,
 dark cells into SCENE, list 7's motion blur at FIX 36, replayed with the swap and with the
 blend; SCENE read at 256 texels: the blend must have drawn it and every channel be within the
-gate. `ICO_RD_MBLUR_PASS=sabotage` sets the constant to (FIX + 32) / 128, at least 37 levels off
-on the cells, so it must refuse.
+gate. `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplied (Cs + Cd (1 - k)), at least 140
+levels off on the cells, so it must refuse.
 
 **Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device without the
 local read, behind its self-test; in a release where the device table's `MBLUR_PASS` says so
@@ -1829,25 +1836,31 @@ same bytes in AURA_WORK, WORK0 and FEED128. A fold reading past the range takes 
 too, and the paste then draws as before (logged).
 
 **The paste.** SCENE's pass then goes on to the paste, which draws in it without reading SCENE:
-`fx_frame_ps` with `RD_FXF_AS_FACTOR` writes Cs and the factor `min(As, 128) / 128` as its
-alpha, and the pipeline (`rd_onepass.h`'s one-pass key, `RD_NODUAL_ONEPASS`) blends RGB as
-`Cs a + Cd (1 - a)` (SRC_ALPHA / ONE_MINUS_SRC_ALPHA) and stores alpha as `a` times the blend
-constant's alpha 128/255 (`rd__op_bind`): `As / 255`, the GS's stored As. One draw, no dual-source
+`fx_frame_ps` with `RD_FXF_AS_FACTOR` writes the source term premultiplied as the GS floors it,
+`(Cs a') >> 7` with `a' = min(As, 128)`, and the factor `a = a' / 128` as its alpha, and the
+pipeline (`rd_onepass.h`'s one-pass key, `RD_NODUAL_ONEPASS`, with `RD_NODUAL_CONSTLERP`) adds
+`Cd (1 - a)` (ONE / ONE_MINUS_SRC_ALPHA) and stores alpha as `a` times the blend constant's alpha
+128/255 (`rd__op_bind`): `As / 255`, the GS's stored As. (The first form, `Cs a + Cd (1 - a)` by
+SRC_ALPHA / ONE_MINUS_SRC_ALPHA, failed its start-up check on lavapipe by 2 levels, as the motion
+blur's did.) One draw, no dual-source
 blending, no local read. The destination alpha is written: SCENE into FEED128 copies it, and
 FEED128's alpha is the next picture's factor in the rows the feedback sprite leaves.
 
-**The gate.** Not exact: the GS floors `(Cs - Cd) As >> 7`, the blender rounds to the nearest
-level, so one level above at most (0 and 128 exact; `rd_aura_move_test` over every Cs, Cd and As
-and three arithmetic models). SCENE feeds FEED128, the next paste's Cs, so an error goes round:
-after 12 pictures within 2 levels for As up to 96 on the CPU loop, up to 9 for As 97 to 127,
-none at 128; the A/B holds the fixtures' twelfth picture to `RD_AM_DRIFT_LEVELS` (4). An As above
-128 (a factor above one) is drawn at one. [DIVERGENCES.md](DIVERGENCES.md) VD-38.
+**The gate.** Not exact: the GS floors `(Cs - Cd) As >> 7`, the form rounds Cd's term alone, so
+one level either side at most (0 and 128 exact; `rd_aura_move_test` over every Cs, Cd and As
+and the blender models, lavapipe's 8-bit fixed point among them). SCENE feeds FEED128, whose
+texel the next paste takes through MODULATE by its RGBAQ (the game's 64: half the texel), so an
+error goes round at a gain of at most a half: after 12 pictures within 2 levels for every As up
+to 128 on the CPU loop (with RGBAQ 128 it would reach 7 for As 97 to 127, so a paste whose
+RGBAQ's RGB is above 64 keeps its break); the A/B holds the fixtures' twelfth picture to
+`RD_AM_DRIFT_LEVELS` (4). An As above 128 (a factor above one) is drawn at one. [DIVERGENCES.md](DIVERGENCES.md) VD-38.
 
 **The self-test** (`rd__aura_move_selftest`, from `rd_fog_selftest`; in `rd_replay_tool` where
 `ICO_RD_AURA_MOVE` is set): a frame of its own (cells of alpha 0 to 128 into DISPLAY, dark cells
 into SCENE, an aura paste of DISPLAY over SCENE) replayed off and on, SCENE read at 256 texels:
 on must draw the paste by the form, off must not, every channel within 1 level.
-`ICO_RD_AURA_MOVE=sabotage` draws without the factor output (half the factor): it must refuse.
+`ICO_RD_AURA_MOVE=sabotage` draws without the factor output (Cs whole, not premultiplied): it
+must refuse.
 
 **Switch.** On in release candidates (`RD_AURA_MOVE_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device
 without the local read, held until the self-test passes; a release reads the device table's

@@ -13,21 +13,29 @@
  *
  * What.  The blend's factor is one constant, FIX / 128, so the fixed-function
  * blender can do it without reading anything in the shader: fx_frame_ps
- * writes Cs (and As, FBA) with the blend and the destination read taken
- * off its flags, and the pipeline blends RGB as Cs k + Cd (1 - k), k the
- * blend constant FIX / 128 (key.gs.nodual's RD_NODUAL_CONSTLERP: the
- * factors CONSTANT / ONE_MINUS_CONSTANT; alpha ONE / ZERO, the GS writing
- * As).  No dual-source blending, no local read: the same on every device.
- * The sprite then draws in the open pass on SCENE, which goes on to list 8.
+ * writes the source term premultiplied, (Cs FIX) >> 7 as the GS floors it
+ * (RD_FXF_OUT_PREMUL with Cd's term 0; and As, FBA), with the blend and
+ * the destination read taken off its flags, and the pipeline adds
+ * Cd (1 - k), k the blend constant FIX / 128 (key.gs.nodual's
+ * RD_NODUAL_CONSTLERP: the factors ONE / ONE_MINUS_CONSTANT; alpha ONE /
+ * ZERO, the GS writing As).  No dual-source blending, no local read: the
+ * same on every device.  The sprite then draws in the open pass on SCENE,
+ * which goes on to list 8.  (The first form, Cs k + Cd (1 - k) by
+ * CONSTANT / ONE_MINUS_CONSTANT, failed its self-test on lavapipe by 2
+ * levels: an 8-bit blender holds k at 8 bits and rounds each product, so
+ * Cs 250, Cd 5, FIX 36 gave 71 + 4 = 75 where the GS gives 73.  The source
+ * term from the shader is an exact level, so only Cd's term is rounded.)
  *
- * Not exact.  The GS floors the product ((Cs - Cd) FIX >> 7, an arithmetic
- * shift); the UNORM8 blender rounds Cs k + Cd (1 - k) to the nearest
- * level.  So a pixel may be one level above the GS's (never more, for any
- * blender whose own error is under half a level: rd__mblur_pass_hw, the
- * unit test's table of blender models).  rd_onepass's blender check (the
- * stored alpha As/128 * 128/255) does not apply: its arithmetic is a
- * product the blender rounds once, this one a floor the blender does not
- * make, so no FIX but 0 and 128 is exact.  The form is held to a gate:
+ * Not exact.  The GS floors ((Cs - Cd) FIX >> 7, an arithmetic shift):
+ * the form takes Cs's term at the GS's floor and the blender rounds Cd's
+ * term to the nearest level, so a pixel may be one level either side of
+ * the GS's (rd__mblur_pass_hw, the unit test's table of blender models:
+ * the constant exact, at 10, 12 or 16 bits with half or single floats,
+ * and the 8-bit fixed-point blender lavapipe has, matched to its measured
+ * texel above).  An 8-bit constant with half-float arithmetic reaches 2
+ * at FIX 60 and 67: that mix is left out of the table, and a device's own
+ * blender is checked by the self-test at FIX 36 alone.
+ * No FIX but 0 and 128 is exact.  The form is held to a gate:
  *   per picture  every channel within RD_MP_GATE_LEVELS (1) of the GS's;
  *   steady state DISPLAY feeds the next picture's motion blur (its Cs), so
  *                an error goes round: e' <= ceil(e FIX / 128) + 1 through
@@ -53,8 +61,8 @@
  * SCENE at its size (cells into DISPLAY, other cells into SCENE, list 7's
  * motion blur at FIX 36) replayed off and on, SCENE read at 256 texels: on
  * must draw the motion blur by the blend and every channel within the
- * gate.  ICO_RD_MBLUR_PASS=sabotage sets the constant (FIX + 32) / 128, so
- * the cells' contrast shows it and it must refuse.
+ * gate.  ICO_RD_MBLUR_PASS=sabotage draws Cs not premultiplied (Cs + Cd
+ * (1 - k)), so the cells' contrast shows it and it must refuse.
  *
  * Defaults: on in release candidates (ICO_RC_TOOLS) on every device, held
  * until the self-test passes; a release reads the device table's
@@ -97,8 +105,6 @@ extern "C" {
 #define RD_MP_GATE_LEVELS 1u  /* a picture: every channel within this of the GS's */
 #define RD_MP_DRIFT_LEVELS 2u /* the steady state at FIX <= RD_MP_FIX_MAX */
 #define RD_MP_FIX_MAX 64u
-/* the sabotage's constant: FIX + this */
-#define RD_MP_SABOTAGE_FIX 32u
 
 /* why a motion blur kept the swap (the 10 s line, --stats) */
 enum {
@@ -120,11 +126,14 @@ int rd__mblur_pass_state_why(const RdDrawState *d, int textured);
 
 /* The GS's channel: ((cs - cd) fix >> 7) + cd (the arithmetic shift) */
 int rd__mblur_pass_gs(int cs, int cd, int fix);
-/* The blender's channel under a model: the constant k = fix / 128 held as
-   an unsigned normalised fixed point of kbits (8..24; 0: exact), the
-   products and the sum in a float of mbits significant bits (11: half,
-   24: single; 0 exact), rounded to the nearest level */
-int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits);
+/* The form's channel under a blender model: the source term (cs fix) >> 7
+   from the shader (an exact level), the constant k = fix / 128 held as an
+   unsigned normalised fixed point of kbits (8..24; 0: exact); with
+   perTerm the blender's 8-bit fixed point (lavapipe: the source and
+   cd (1 - k) each rounded to a level, then added), else the sum in a float
+   of mbits significant bits (11: half, 24: single; 0 exact) rounded to the
+   nearest level */
+int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits, int perTerm);
 /* the steady state's bound in levels: ceil(128 / (128 - fix)) for a
    per-picture error of one level, 0 for fix 0 and 128 (exact both ways) */
 uint32_t rd__mblur_pass_drift_bound(int fix);
@@ -145,8 +154,10 @@ struct RdFxDraw;
 int rd__mblur_pass_why(const struct RdFxDraw *x);
 /* the key it draws with: the sprite's, fx_frame_ps, LERP, the bit */
 void rd__mblur_pass_key_of(RdPipeKeyInt *k);
-/* after its pipeline's bind: the blend constant FIX / 128 (the sabotage's
-   in the self-test) */
+/* the fx_frame_ps flags it draws with: RD_FXF_OUT_PREMUL (none in the
+   self-test's sabotaged replay) */
+uint32_t rd__mblur_pass_flags(void);
+/* after its pipeline's bind: the blend constant FIX / 128 */
 void rd__mblur_pass_bind(RhiCommandList cl, uint32_t fix);
 /* one motion blur seen: drawn by the form or kept with why; the target */
 void rd__mblur_pass_note(int why, uint32_t w, uint32_t h);

@@ -31,38 +31,48 @@
  * the aura's sprites (RD_POST_AURA) on those targets with no DATE (the VU
  * meshes of an aura object refuse: fx-vu-1985's skinned draws).
  * (b) The paste then draws in SCENE's open pass without reading SCENE: a
- * per-texel factor, so not a constant: fx_frame_ps writes Cs and the
- * factor min(As, 128) / 128 as c0.a (RD_FXF_AS_FACTOR), the pipeline blends
- * RGB as Cs a + Cd (1 - a) (SRC_ALPHA / ONE_MINUS_SRC_ALPHA, the planner's
- * no-dual colour form) and stores alpha as a times the constant's alpha
- * 128/255 (rd_onepass.h's one-pass key, RD_NODUAL_ONEPASS; rd__op_bind
- * sets the constant): As / 255, the GS's stored As for As <= 128.  One
+ * per-texel factor, so not a constant: fx_frame_ps writes the source term
+ * premultiplied, (Cs a') >> 7 with a' = min(As, 128) as the GS floors it,
+ * and the factor a = a' / 128 as c0.a (RD_FXF_AS_FACTOR), the pipeline adds
+ * Cd (1 - a) (ONE / ONE_MINUS_SRC_ALPHA: RD_NODUAL_CONSTLERP beside
+ * RD_NODUAL_ONEPASS) and stores alpha as a times the constant's alpha
+ * 128/255 (rd_onepass.h's one-pass key; rd__op_bind sets the constant):
+ * As / 255, the GS's stored As for As <= 128.  (The first form, Cs a +
+ * Cd (1 - a) by SRC_ALPHA / ONE_MINUS_SRC_ALPHA, failed its self-test on
+ * lavapipe by 2 levels: an 8-bit blender holds a at 8 bits and rounds each
+ * product, Cs 250, Cd 5, As 37 giving 73 + 4 = 77 where the GS gives 75.)  One
  * draw, no dual-source blending, no local read: the same on every device.
  * The destination alpha is written (not dropped): SCENE into FEED128 copies
  * it, and FEED128's alpha is the next picture's paste factor in the rows
  * the feedback sprite leaves (rd_aura_paste.c: FEED128's rows 112-127 at
  * 128), so a reader exists (rd_alpha_drop.c's proof would keep it).
  *
- * Not exact.  The GS floors ((Cs - Cd) As >> 7); the UNORM8 blender rounds
- * Cs a + Cd (1 - a) to the nearest level: one level above at most for any
- * blender whose own error is under half a level (rd__aura_move_hw, the unit
- * test's models), 0 and 128 exact.  An As above 128 (a factor above one
+ * Not exact.  The GS floors ((Cs - Cd) As >> 7); the form takes Cs's term
+ * at the GS's floor and the blender rounds Cd's to the nearest level: one
+ * level either side (rd__aura_move_hw, the unit test's models: a exact or
+ * at 10 or 16 bits with exact, half or single floats, lavapipe's 8-bit
+ * fixed point; an 8-bit factor with half floats reaches 2 at As 60 and 67
+ * and is left out), 0 and 128 exact.  An As above 128 (a factor above one
  * the GS extrapolates with) is drawn at one: not seen on a committed
  * fixture (the A/B holds every fixture to the gate).  The gate:
  *   per picture  every channel within RD_AM_GATE_LEVELS (1) of the GS's;
- *   steady state SCENE feeds FEED128 (the paste's Cs next picture) through
- *                averages, so e' <= ceil(e a) + 1: 2 levels while a <= 1/2,
- *                growing as a nears 1, exact at 1; the A/B replays the
- *                fixtures 12 pictures (--repeat) and holds the last to
- *                RD_AM_DRIFT_LEVELS (4).
+ *   steady state SCENE feeds FEED128, the paste's texel next picture,
+ *                which MODULATE by RGBAQ g makes Cs (the game's g is 64:
+ *                Cs half the texel), so e' <= ceil(ceil(e g / 128) a) + 1:
+ *                2 levels for every As up to 128 while g <= 64 (the CPU
+ *                loop: 2 under every model; with g 128 up to 7 for As 97
+ *                to 127).  A paste whose RGBAQ's RGB is above
+ *                RD_AM_RGBAQ_MAX (64) keeps its break (RD_AM_WHY_PASTE);
+ *                the A/B replays the fixtures 12 pictures (--repeat) and
+ *                holds the last to RD_AM_DRIFT_LEVELS (4).
  *
  * Start-up self-test (rd__aura_move_selftest): a frame of its own on SCENE
  * at its size (cells of alpha 0 to 128 into DISPLAY, dark cells into
  * SCENE, an aura paste of DISPLAY over SCENE in list 8) replayed off and on,
  * SCENE read at 256 texels: on must draw the paste by the form, off must
  * not, every channel (alpha too) within the gate.  ICO_RD_AURA_MOVE=sabotage
- * draws without RD_FXF_AS_FACTOR (the factor As / 255, half of it): the
- * cells show it and it must refuse.
+ * draws without RD_FXF_AS_FACTOR (Cs whole, not premultiplied, over
+ * Cd (1 - As / 255)): the cells show it and it must refuse.
  *
  * Defaults: on in release candidates (ICO_RC_TOOLS) on every device without
  * the local read, held until the self-test passes; a release reads the
@@ -92,6 +102,9 @@ extern "C" {
 /* the gate (the A/B reads these from this header) */
 #define RD_AM_GATE_LEVELS 1u  /* a picture: every channel within this of the GS's */
 #define RD_AM_DRIFT_LEVELS 4u /* after 12 pictures through FEED128's feedback */
+/* the paste's RGBAQ RGB at most this (the game's 64): the feedback's gain
+   at most a half, the drift bound 2 for every As up to 128 */
+#define RD_AM_RGBAQ_MAX 64u
 
 /* why a frame's aura kept its break (the 10 s line, --stats) */
 enum {
@@ -128,11 +141,15 @@ typedef struct RdAuraMovePlan {
 int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], RdAuraMovePlan *out);
 /* the paste's state against the form, pure */
 int rd__aura_move_paste_why(const RdDrawState *d, int textured);
-/* the GS's channel ((cs - cd) as >> 7) + cd, and the blender's under a model
-   (rd_mblur_pass.h rd__mblur_pass_hw's: the products and the sum in a float
-   of mbits significant bits, 0 exact), a = min(as, 128) / 128 */
+/* the paste's RGBAQ within RD_AM_RGBAQ_MAX (RGB), pure */
+bool rd__aura_move_gain_ok(const uint8_t rgba[4]);
+/* the GS's channel ((cs - cd) as >> 7) + cd, and the form's under a blender
+   model (rd_mblur_pass.h rd__mblur_pass_hw's): the source term (cs a') >> 7,
+   a' = min(as, 128), from the shader; a = a' / 128 held at abits (0 exact);
+   with perTerm 8-bit fixed point (cd (1 - a) rounded to a level and
+   added), else the sum in a float of mbits significant bits (0 exact) */
 int rd__aura_move_gs(int cs, int cd, int as);
-int rd__aura_move_hw(int cs, int cd, int as, int mbits);
+int rd__aura_move_hw(int cs, int cd, int as, int abits, int mbits, int perTerm);
 
 /* ICO_RD_AURA_MOVE: -1 unset, 0, 1, 2 sabotage */
 int rd__aura_move_env(void);

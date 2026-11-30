@@ -26,7 +26,10 @@
 //                                takes it from Cd (reverse subtract): set
 //                                only for the four forms A, B in {Cs, 0},
 //                                C in {As, FIX}, D Cd, COLCLAMP 1, no PABE
-//                                (the paste's Cs + Cd)
+//                                (the paste's Cs + Cd); and for the motion
+//                                blur's LERP FIX (B Cd read as 0: (Cs FIX)
+//                                >> 7) under a pipeline adding Cd (1 - FIX
+//                                / 128) (port/render/rd_mblur_pass.c)
 //                FXF_GLOW_MASK   the glow's reduction WORK2 -> WORK0 with
 //                                SCENE as t1: each WORK2 texel it loads
 //                                computed as the mask's sprite stored it
@@ -819,11 +822,14 @@ float4 fx_sprite_out(uint4 col, int2 px, uint flags)
     }
 #ifdef ICO_FX_FRAME
     // FXF_AS_FACTOR (rd_aura_move.c): the aura's paste in SCENE's open pass,
-    // Cs with c0.a the factor min(As, 128) / 128 for the pipeline's SRC_ALPHA
-    // blend, stored through the constant's alpha 128/255 as As / 255
-    // (rd_onepass.h); the CPU sets it with no blend, DST, FBA or alpha test
+    // the source term premultiplied as the GS floors it, (Cs a') >> 7 with
+    // a' = min(As, 128), and c0.a the factor a' / 128: the pipeline adds
+    // Cd (1 - c0.a) (ONE / ONE_MINUS_SRC_ALPHA) and stores the alpha through
+    // the constant's 128/255 as As / 255 (rd_onepass.h); the CPU sets it
+    // with no blend, DST, FBA or alpha test
     if ((flags & FXF_AS_FACTOR) != 0u) {
-        return float4(float3(col.rgb) * (1.0 / 255.0), float(min(col.a, 128u)) * (1.0 / 128.0));
+        const uint a = min(col.a, 128u);
+        return float4(float3((col.rgb * a) >> 7) * (1.0 / 255.0), float(a) * (1.0 / 128.0));
     }
 #endif
     return float4(res) * (1.0 / 255.0);
