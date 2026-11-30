@@ -148,6 +148,22 @@ static uint32_t effectBit(int post)
     }
 }
 
+/* the softening's part (the cost split's rows): the decimation into AA0,
+   the pass into AA1, a composite onto SCENE reading AA0 or AA1; 0 else */
+static uint32_t softBit(uint32_t dst, uint32_t src)
+{
+    const uint32_t aa0 = tid(RD_TARGET_AA0), aa1 = tid(RD_TARGET_AA1);
+    if (dst == aa0) {
+        return RD_BENCH_BIT(RD_BENCH_C_SOFT_AA0);
+    }
+    if (dst == aa1) {
+        return RD_BENCH_BIT(RD_BENCH_C_SOFT_AA1);
+    }
+    return dst == tid(RD_TARGET_SCENE) && src && (src == aa0 || src == aa1)
+               ? RD_BENCH_BIT(RD_BENCH_C_SOFT_COMP)
+               : 0u;
+}
+
 static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBlock *st, int post,
                         uint32_t src, RdBenchAreaFn area, void *user)
 {
@@ -167,7 +183,7 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
             k |= RD_BENCH_BIT(RD_BENCH_C_RESOLVE);
         }
     } else if (effect) {
-        k |= effectBit(post);
+        k |= effectBit(post) | (post == RD_PERF_POST_SOFTEN ? softBit(dst, src) : 0u);
     } else if (isShadowLevel(dst)) {
         k |= RD_BENCH_BIT(RD_BENCH_C_LEVELS) | levelBit(dst, RD_BENCH_C_LEVEL0);
     } else if (dst == scene && isShadowLevel(src)) {
@@ -267,7 +283,7 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 
 /* the cost split's switches (rd_post_cost.h), one mode each in its order */
 #define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
-#define PC_LAST RD_BENCH_S_PC_MB_LOAD
+#define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
 
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
@@ -624,6 +640,7 @@ static void switchSet(int sw)
     case RD_BENCH_S_PC_MB_NO_SCENE:
     case RD_BENCH_S_PC_MB_COPY:
     case RD_BENCH_S_PC_MB_LOAD:
+    case RD_BENCH_S_PC_SOFT_ONE_TAP:
         rd__post_cost_force(sw - PC_FIRST + RD_PC_MB_NO_DRAW); /* rd_post_cost.h's order */
         break;
     case RD_BENCH_S_CRACK_GATHER:
@@ -1141,6 +1158,17 @@ static void cand(RdBenchVariant *out, int max, int *n, const char *name, int sw,
     }
 }
 
+/* a priced candidate that knocks the commands of classes out (the cost
+   split's softening rows): timed only, the picture changes */
+static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes)
+{
+    const int was = *n;
+    put(out, max, n, name, classes, 0, RD_BENCH_S_NONE, 0, 0);
+    if (*n > was) {
+        out[*n - 1].priced = 1;
+    }
+}
+
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
@@ -1381,6 +1409,36 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)",
              RD_BENCH_S_PC_MB_NO_SCENE, 0);
+    }
+    /* the softening split into its parts (rd_post_cost.h): about 60 ms a
+     * picture on the Pixel 4 XL, 50 of it its composites' pass on SCENE.
+     * Each part's commands knocked out, and the decimation's area box
+     * (8 or 9 by 7 or 8 loads an AA0 texel there) for one bilinear tap */
+    if (HAS(RD_BENCH_C_SOFTEN)) {
+        candKnock(out, max, &n, "the softening not drawn (priced: the picture changes)",
+                  BIT(RD_BENCH_C_SOFTEN));
+        if (HAS(RD_BENCH_C_SOFT_AA0)) {
+            candKnock(out, max, &n,
+                      "the softening's AA0 decimation not drawn (priced: the picture changes)",
+                      BIT(RD_BENCH_C_SOFT_AA0));
+        }
+        if (HAS(RD_BENCH_C_SOFT_AA1)) {
+            candKnock(out, max, &n,
+                      "the softening's AA1 pass not drawn (priced: the picture changes)",
+                      BIT(RD_BENCH_C_SOFT_AA1));
+        }
+        if (HAS(RD_BENCH_C_SOFT_COMP)) {
+            candKnock(
+                out, max, &n,
+                "the softening's composites onto SCENE not drawn (priced: the picture changes)",
+                BIT(RD_BENCH_C_SOFT_COMP));
+        }
+        if (HAS(RD_BENCH_C_SOFT_AA0) && g_rd.hasDevice) {
+            cand(out, max, &n,
+                 "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture "
+                 "changes)",
+                 RD_BENCH_S_PC_SOFT_ONE_TAP, 0);
+        }
     }
     /* the aura at the shadow break the other way, where its self-test
      * passed: priced (held to its gate, not to bytes) */

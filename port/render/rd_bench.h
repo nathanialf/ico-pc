@@ -78,8 +78,16 @@ enum {
     RD_BENCH_C_COMP0,
     RD_BENCH_C_COMP1,
     RD_BENCH_C_COMP2,
+    /* the softening a part at a time (the cost split's rows, rd_post_cost.h;
+     * also in SOFTEN): the decimation into AA0, the pass into AA1, the
+     * composites onto SCENE reading AA0 or AA1 */
+    RD_BENCH_C_SOFT_AA0,
+    RD_BENCH_C_SOFT_AA1,
+    RD_BENCH_C_SOFT_COMP,
     RD_BENCH_C_COUNT
 };
+
+_Static_assert(RD_BENCH_C_COUNT <= 32, "a command's classes are the bits of a uint32_t");
 
 #define RD_BENCH_BIT(c) (1u << (c))
 /* list 0's large draws: the box's area over the target's GS area */
@@ -233,7 +241,7 @@ enum {
                                 each corner its own value, the same pixels */
     RD_BENCH_S_WALK_KEEP,    /* the VU passes' DrawCBs filled every time, not kept by their
                                 inputs (rd_walk_keep.h rd__walk_keep_bench_force), exact */
-    /* the motion blur's cost split (rd_post_cost.h), each a mode of
+    /* the motion blur's and the softening's cost split (rd_post_cost.h), each a mode of
        rd__post_cost_force in this order (RD_PC_MB_NO_DRAW on): COPY and
        LOAD exact, the others priced (the picture changes) */
     RD_BENCH_S_PC_MB_NO_DRAW,    /* its swap taken, its draw not drawn */
@@ -243,6 +251,7 @@ enum {
     RD_BENCH_S_PC_MB_NO_SCENE,   /* no blend: no swap, SCENE's old colour not read */
     RD_BENCH_S_PC_MB_COPY,       /* a copy of SCENE into its snapshot, not the swap */
     RD_BENCH_S_PC_MB_LOAD,       /* the pass after the swap loaded */
+    RD_BENCH_S_PC_SOFT_ONE_TAP,  /* the softening's read of SCENE into AA0 by one tap */
     RD_BENCH_S_COUNT
 };
 

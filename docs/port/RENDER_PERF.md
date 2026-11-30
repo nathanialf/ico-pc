@@ -2399,5 +2399,21 @@ With the constant blend's self-test passed (a release candidate runs it with the
 motion blur by the constant blend in the open pass (not its swap)", priced, the other form whole
 ([The motion blur inside SCENE's pass](#the-motion-blur-inside-scenes-pass)).
 
+**The softening** (list 10: SCENE into AA0, AA0 into AA1, then AA1 and AA0 over SCENE), on a
+frame with it. Its commands are classed by part (`rd_bench.c` `softBit`: a command whose target
+is AA0, one whose target is AA1, one onto SCENE reading AA0 or AA1) and knocked out by class:
+- "the softening not drawn": all of it;
+- "the softening's AA0 decimation not drawn", "the softening's AA1 pass not drawn" (where the
+  frame draws AA1), "the softening's composites onto SCENE not drawn": one part each (the parts
+  after a missing one read what an earlier replay left);
+- "the softening's AA0 read of SCENE by one bilinear tap": the decimation without the above-1x
+  area box (`rd__sprite_above1x` gives no `DF_ABOVE1X` for a draw into AA0), one hardware
+  bilinear tap a texel as at 1x where the box takes 8 or 9 by 7 or 8 loads on the Pixel 4 XL.
+The composites take one hardware bilinear sample a fragment already, so there is no shader
+kernel to trade for the hardware's filter there. Of the softening's three passes only the
+composites' loads SCENE (their LERP FIX reads Cd); that pass's figure in the log (the "GPU top
+passes" line's softening pass on SCENE) against the knock-out rows says whether the composites'
+draws or the pass around them cost it.
+
 Every row but the copy and the loaded pass changes the picture: priced, timed only. Test:
 `rd_post_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

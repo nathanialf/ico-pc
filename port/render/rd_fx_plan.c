@@ -92,6 +92,7 @@
 #include "rd_mblur_local.h"
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
+#include "rd_post_cost.h" /* the rc bench's one-tap row (rd__sprite_above1x) */
 #include "rd_replay.h"
 #include "rd_shadowres.h" /* rd__shadow_fine_tex */
 
@@ -1139,7 +1140,9 @@ int rd__sprite_above1x(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         }
         return 0;
     }
-    return 1;
+    /* the rc bench's row (rd_post_cost.h): the softening's read of SCENE
+     * into AA0 by one bilinear tap, as at 1x */
+    return rd__post_cost_soft_one_tap(ds->tc) ? 0 : 1;
 }
 
 /* -------------------------------------------- the reduction's black sprite

@@ -7,7 +7,8 @@
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
 #   hold a line for every row below (the row offered on this frame),
 #   hold the log's "post cost: WHAT" line for every row of a mode (the row changed a draw: the
-#   path ran; rd_post_cost.c kText),
+#   path ran; rd_post_cost.c kText; the softening's one-tap row among them: its decimation into
+#   AA0 is above 1x there), and a line for each of the softening's knock-out rows,
 #   where the baseline reproduces its own picture, hold "differing 0" on the exact rows (the
 #   copy for the swap, the swap's pass loaded: the same bytes),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
@@ -32,12 +33,17 @@ set(modeRows
   "the motion blur without DISPLAY's read: SCENE's copy (priced: the picture changes)@the motion blur untextured at its blend: SCENE's old colour read, DISPLAY not"
   "the motion blur off: no swap, no draw (priced: the picture changes)@the motion blur not drawn: no swap, no draw"
   "the motion blur reading DISPLAY nearest, 1 load not 4 (priced: the picture changes)@the motion blur reading DISPLAY at the nearest texel (one load, not four)"
-  "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)@the motion blur without its blend: DISPLAY over SCENE, no swap, SCENE's old colour not read")
+  "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)@the motion blur without its blend: DISPLAY over SCENE, no swap, SCENE's old colour not read"
+  "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture changes)@the softening's read of SCENE into AA0 by one bilinear tap (not the above-1x box)")
 set(exactRows
   "the motion blur by a copy of SCENE into its snapshot (not the swap)"
   "the motion blur's pass after its swap loaded (not DONT_CARE)")
-# the rows without a mode (the commands knocked out by class): their line alone
-set(knockRows "")
+# the rows without a mode (the commands knocked out by class, rd_bench.h RD_BENCH_C_SOFT_*):
+# their line alone.  The AA1 pass's row is offered where the frame draws AA1 (not required)
+set(knockRows
+  "the softening not drawn (priced: the picture changes)"
+  "the softening's AA0 decimation not drawn (priced: the picture changes)"
+  "the softening's composites onto SCENE not drawn (priced: the picture changes)")
 set(failures 0)
 set(first TRUE)
 set(i 0)
@@ -116,6 +122,10 @@ foreach(name IN LISTS names)
       endif()
     endforeach()
   endforeach()
+  string(FIND "${out}" "bench: frame 1 | the softening's AA1 pass not drawn" atAa1)
+  if(atAa1 LESS 0)
+    message(STATUS "${name}: no AA1 pass on this frame (its row not offered)")
+  endif()
   message(STATUS "${name}: every row of the cost split offered and ran")
   math(EXPR i "${i} + 1")
 endforeach()

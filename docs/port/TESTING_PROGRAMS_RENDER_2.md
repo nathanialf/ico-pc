@@ -1522,8 +1522,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `port/render/test/fixtures/lists/post_cost.txt` (a frame with the motion blur and the
   softening; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting without the local
   read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`): every variant ran (the path ran:
-  `bench_variants`), every row of the cost split offered (`rd_post_cost.h`), each mode's `post
-  cost:` line in the log (it changed a draw), the exact rows (the copy for the swap, the swap's
+  `bench_variants`), every row of the cost split offered (`rd_post_cost.h`: the motion blur's,
+  the softening's knock-out rows by part and its one-tap decimation), each mode's `post cost:`
+  line in the log (it changed a draw), the exact rows (the copy for the swap, the swap's
   pass loaded) the baseline's bytes where the baseline reproduces its own picture, and the
   picture after the bench the one before it. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
