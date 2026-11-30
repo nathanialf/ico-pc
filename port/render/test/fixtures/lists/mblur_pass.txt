@@ -1,0 +1,14 @@
+# rd_mblur_pass_ab and rd_mblur_pass_sabotage (port/render/test/rd_mblur_pass_ab.cmake): the
+# motion blur drawn inside SCENE's open pass by the constant-factor blend (rd_mblur_pass.c)
+# against its swap, held to the gate.  A name a line; a QUANTITY OP VALUE word declares what the
+# fixture shows at the Pixel 4 XL's setting (rd_fixture_list_props.cmake).  Each fixture draws
+# one motion blur (list 7's RD_POST_MOTION_BLUR, the POST_STUB kind 14) under ALPHA blend 2
+# (LERP FIX) with the FIX below, PABE 0, ZWRITE off, on SCENE, read from its commands
+# (build-host evidence mblurscan.py).
+#
+# the title's menu with the sun off the picture: 7:380, FIX 32
+fx-title-dark-0300 mblur_pass_seen>=1 mblur_pass_drawn>=1
+# the cards: 7:324, FIX 24
+fx-cards-189 mblur_pass_seen>=1 mblur_pass_drawn>=1
+# the lightning at 4:3: 7:18, FIX 36
+fx-lightning-0300 mblur_pass_seen>=1 mblur_pass_drawn>=1

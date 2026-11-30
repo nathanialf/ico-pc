@@ -379,6 +379,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_RD_TURN_ALL=1` against `=0`: the self-test passed, the present drawn turned in one pass,
   the pictures held to the gate (`tools/png_dirs_diff.py --gate`, the numbers read from
   `rd_turn_all.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
+- `rd_mblur_pass_test.c` (`rd_mblur_pass`; `rd_mblur_pass.cmake`): the motion blur inside
+  SCENE's pass's pure parts: the state's reasons, the GS's floor against the blender's rounding
+  under a table of blender models (every Cs, Cd and FIX 1 to 64 within one level, FIX 0 and 128
+  exact), the drift bound and the feedback loop run 300 pictures on the CPU within it, the 10 s
+  line's text.
+- `rd_mblur_pass_ab.cmake` (`rd_mblur_pass_ab`, `rd_mblur_pass_sabotage`;
+  `rd_mblur_pass.cmake`): the fixtures of `test/fixtures/lists/mblur_pass.txt` without the local
+  read, `ICO_RD_MBLUR_PASS=1` against `=0`: at the Pixel 4 XL's setting one picture within 1
+  level, fewer passes and every motion blur drawn by the blend; at 1x with `--repeat 300` the
+  last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
+  `rd_mblur_pass.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

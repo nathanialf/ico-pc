@@ -598,6 +598,9 @@ static void compare(const RefIn *in, bool withRun)
         /* no rule before the table (rd_turn_all.c rd__turn_all_asked): set by
            no row, off on every identity until the owner rules */
         SAME(in, "TURN_ALL", false, v[RHI_DC_TURN_ALL]);
+        /* no rule before the table (rd_mblur_pass.c rd__mblur_pass_asked):
+           set by no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_PASS", false, v[RHI_DC_MBLUR_PASS]);
         /* no rule before the table: v0.11.17's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */

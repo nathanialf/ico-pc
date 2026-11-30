@@ -1,0 +1,170 @@
+/* rd_mblur_pass_test.c: the pure parts of the motion blur drawn inside
+ * SCENE's open pass by the constant-factor blend (port/render/rd_mblur_pass.c,
+ * CPU only):
+ *   - the state's reasons (LERP FIX, FIX 1..64, no PABE, DATE or alpha test,
+ *     textured);
+ *   - the GS's floor against the blender's rounding under each model of the
+ *     table (the constant exact, as 8-, 10- and 12-bit fixed point; the
+ *     arithmetic exact, in half and in single floats): every Cs, Cd and FIX
+ *     1..64 within RD_MP_GATE_LEVELS, and FIX 0 and 128 exact;
+ *   - the drift bound's values and the feedback loop run 300 pictures on the
+ *     CPU (a moving pattern with still stretches; DISPLAY the rounded average
+ *     of two SCENE pixels, as the reduction averages): SCENE within
+ *     RD_MP_DRIFT_LEVELS of the GS's loop under every model, at the
+ *     committed frames' FIX (24, 32, 36) and up to 64;
+ *   - the 10 s line's text. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_mblur_pass.h"
+
+static int failures;
+#define CHECK(cond)                                                                                \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                 \
+            failures++;                                                                            \
+        }                                                                                          \
+    } while (0)
+
+/* the blender models: the constant's bits (0 exact), the arithmetic's
+   significant bits (0 exact, 11 half, 24 single) */
+static const int kModels[][2] = {{0, 0}, {8, 11}, {8, 24}, {10, 11}, {16, 24}, {0, 11}, {12, 11}};
+#define NMODELS ((int)(sizeof(kModels) / sizeof(kModels[0])))
+
+#define NPX 64
+
+int main(void)
+{
+    /* the state */
+    RdDrawState d;
+    memset(&d, 0, sizeof(d));
+    d.abe = 1;
+    d.blend = RD_BLEND_LERP_FIX;
+    d.blendFix = 36;
+    d.test.date = RD_DATE_OFF;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_DRAWN);
+    CHECK(rd__mblur_pass_state_why(&d, 0) == RD_MP_WHY_STATE);
+    d.blendFix = 64;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_DRAWN);
+    d.blendFix = 65;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_FIX);
+    d.blendFix = 0;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_FIX);
+    d.blendFix = 36;
+    d.pabe = 1;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_STATE);
+    d.pabe = 0;
+    d.test.ate = 1;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_STATE);
+    d.test.ate = 0;
+    d.blend = RD_BLEND_LERP_AS;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_STATE);
+    d.blend = RD_BLEND_LERP_FIX;
+    d.abe = 0;
+    CHECK(rd__mblur_pass_state_why(&d, 1) == RD_MP_WHY_STATE);
+
+    /* the GS's floor */
+    CHECK(rd__mblur_pass_gs(255, 0, 64) == 127);
+    CHECK(rd__mblur_pass_gs(0, 255, 64) == 127);
+    CHECK(rd__mblur_pass_gs(1, 0, 36) == 0);
+    CHECK(rd__mblur_pass_gs(0, 1, 36) == 0);
+
+    /* every model: within the gate for FIX 1..64; FIX 0 and 128 exact */
+    for (int m = 0; m < NMODELS; m++) {
+        int lo = 0, hi = 0, exactBad = 0;
+        for (int fix = 0; fix <= 128; fix++) {
+            if (fix > 64 && fix < 128) {
+                continue;
+            }
+            for (int cs = 0; cs < 256; cs++) {
+                for (int cd = 0; cd < 256; cd++) {
+                    const int e = rd__mblur_pass_hw(cs, cd, fix, kModels[m][0], kModels[m][1]) -
+                                  rd__mblur_pass_gs(cs, cd, fix);
+                    if (fix == 0 || fix == 128) {
+                        exactBad += e != 0;
+                        continue;
+                    }
+                    lo = e < lo ? e : lo;
+                    hi = e > hi ? e : hi;
+                }
+            }
+        }
+        if (lo < -(int)RD_MP_GATE_LEVELS || hi > (int)RD_MP_GATE_LEVELS || exactBad) {
+            printf("model k%d m%d: hw - gs in [%d, %d], %d at FIX 0 or 128 not exact\n",
+                   kModels[m][0], kModels[m][1], lo, hi, exactBad);
+        }
+        CHECK(lo >= -(int)RD_MP_GATE_LEVELS && hi <= (int)RD_MP_GATE_LEVELS);
+        CHECK(exactBad == 0);
+        if (m == 0) {
+            CHECK(lo == 0 && hi == 1); /* the exact blender rounds where the GS floors */
+        }
+    }
+
+    /* the drift bound */
+    CHECK(rd__mblur_pass_drift_bound(0) == 0);
+    CHECK(rd__mblur_pass_drift_bound(128) == 0);
+    CHECK(rd__mblur_pass_drift_bound(1) == 2);
+    CHECK(rd__mblur_pass_drift_bound(36) == 2);
+    CHECK(rd__mblur_pass_drift_bound(64) == 2);
+    CHECK(rd__mblur_pass_drift_bound(65) == 3);
+    CHECK(rd__mblur_pass_drift_bound(112) == 8);
+    CHECK(rd__mblur_pass_drift_bound((int)RD_MP_FIX_MAX) == RD_MP_DRIFT_LEVELS);
+
+    /* the loop, 300 pictures */
+    static const int kFix[] = {1, 24, 32, 36, 48, 56, 60, 64};
+    for (int m = 0; m < NMODELS; m++) {
+        int worst = 0;
+        for (size_t fi = 0; fi < sizeof(kFix) / sizeof(kFix[0]); fi++) {
+            const int fix = kFix[fi];
+            int base[NPX + 8];
+            uint32_t seed = 0x9E3779B9u * (uint32_t)(fix + 1);
+            for (int i = 0; i < NPX + 8; i++) {
+                seed = seed * 1664525u + 1013904223u;
+                base[i] = (int)(seed >> 24);
+            }
+            int dg[NPX], dh[NPX], g[NPX], h[NPX];
+            memset(dg, 0, sizeof(dg));
+            memset(dh, 0, sizeof(dh));
+            for (int t = 0; t < 300; t++) {
+                for (int i = 0; i < NPX; i++) {
+                    const int sc = t % 50 < 25 ? base[i] : base[(i + t / 7) % (NPX + 8)];
+                    g[i] = rd__mblur_pass_gs(dg[i], sc, fix);
+                    h[i] = rd__mblur_pass_hw(dh[i], sc, fix, kModels[m][0], kModels[m][1]);
+                    const int e = abs(g[i] - h[i]);
+                    worst = e > worst ? e : worst;
+                }
+                for (int i = 0; i < NPX; i++) {
+                    dg[i] = (g[i] + g[(i + 1) % NPX] + 1) >> 1;
+                    dh[i] = (h[i] + h[(i + 1) % NPX] + 1) >> 1;
+                }
+            }
+        }
+        if (worst > (int)RD_MP_DRIFT_LEVELS) {
+            printf("model k%d m%d: the loop drifted %d levels\n", kModels[m][0], kModels[m][1],
+                   worst);
+        }
+        CHECK(worst <= (int)RD_MP_DRIFT_LEVELS);
+    }
+
+    /* the 10 s line */
+    uint64_t why[RD_MP_WHY_COUNT];
+    memset(why, 0, sizeof(why));
+    why[RD_MP_WHY_FIX] = 2;
+    char line[1024];
+    (void)rd__mblur_pass_line_text(line, sizeof(line), 600, why, 3040, 1440);
+    CHECK(strstr(line,
+                 "window: mblur pass: 600 motion blurs drawn inside SCENE's open pass by "
+                 "the constant blend, 2 kept the swap (2 FIX above 64); 600 full-target "
+                 "passes fewer (5253.1 Mpx of 3040x1440 not stored and loaded again)") == line);
+    CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_DRAWN), "drawn in the open pass") == 0);
+    CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_COUNT), "?") == 0);
+
+    if (failures) {
+        printf("rd_mblur_pass_test: %d failures\n", failures);
+        return 1;
+    }
+    printf("rd_mblur_pass_test: ok\n");
+    return 0;
+}

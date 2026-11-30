@@ -1,0 +1,172 @@
+/* rd_mblur_pass.h: the motion blur drawn inside SCENE's open pass by a
+ * constant-factor fixed-function blend (port/render/rd_mblur_pass.c;
+ * docs/port/RENDER_PERF.md, "The motion blur inside SCENE's pass").
+ *
+ * Why.  staticBlur.c MotionBlur (list 7) draws DISPLAY over SCENE with one
+ * sprite, ALPHA LERP FIX: Cv = ((Cs - Cd) FIX >> 7) + Cd, Cs the DISPLAY
+ * texel, Cd SCENE.  Where the pass cannot read its own colour (no local
+ * read: every Adreno, the Mali class) the sprite reads SCENE from a swap
+ * (rd_replay.c blurSwapTarget): SCENE's pass ends, the sprite draws the
+ * whole target in a pass of its own, and lists 8 on begin SCENE again: one
+ * full-target pass and one end and begin of SCENE a picture (the Pixel 4
+ * XL's "again" break, about 33 MB at 3042 x 1440).
+ *
+ * What.  The blend's factor is one constant, FIX / 128, so the fixed-function
+ * blender can do it without reading anything in the shader: fx_frame_ps
+ * writes Cs (and As, FBA) with the blend and the destination read taken
+ * off its flags, and the pipeline blends RGB as Cs k + Cd (1 - k), k the
+ * blend constant FIX / 128 (key.gs.nodual's RD_NODUAL_CONSTLERP: the
+ * factors CONSTANT / ONE_MINUS_CONSTANT; alpha ONE / ZERO, the GS writing
+ * As).  No dual-source blending, no local read: the same on every device.
+ * The sprite then draws in the open pass on SCENE, which goes on to list 8.
+ *
+ * Not exact.  The GS floors the product ((Cs - Cd) FIX >> 7, an arithmetic
+ * shift); the UNORM8 blender rounds Cs k + Cd (1 - k) to the nearest
+ * level.  So a pixel may be one level above the GS's (never more, for any
+ * blender whose own error is under half a level: rd__mblur_pass_hw, the
+ * unit test's table of blender models).  rd_onepass's blender check (the
+ * stored alpha As/128 * 128/255) does not apply: its arithmetic is a
+ * product the blender rounds once, this one a floor the blender does not
+ * make, so no FIX but 0 and 128 is exact.  The form is held to a gate:
+ *   per picture  every channel within RD_MP_GATE_LEVELS (1) of the GS's;
+ *   steady state DISPLAY feeds the next picture's motion blur (its Cs), so
+ *                an error goes round: e' <= ceil(e FIX / 128) + 1 through
+ *                the reduction and the bilinear, which are averages (an
+ *                integer shift of their inputs shifts their outputs by
+ *                the same; no tint above 128), so e stays within
+ *                ceil(128 / (128 - FIX)): 2 levels for FIX <= 64
+ *                (rd__mblur_pass_drift_bound; the unit test runs the loop
+ *                300 pictures on the CPU, the A/B 300 pictures on the
+ *                device with the tool's --repeat).  FIX above
+ *                RD_MP_FIX_MAX (64) keeps the swap (the bound grows to 8 at
+ *                112); the committed frames' motion blurs are FIX 24, 32
+ *                and 36 (build-host evidence mblurscan.py).
+ *
+ * Where: a device without the local read (with it fx_local_ps draws the
+ * motion blur in the open pass exactly: rd_fx_plan.c's local form, first),
+ * the fixed-function blend of the colour (not GS state as shader data, not
+ * the exact blend the player opted into, no MSAA epoch), fx_frame_ps in
+ * the shader table, the motion blur's own state: LERP FIX with FIX 1 to
+ * RD_MP_FIX_MAX, no PABE, no DATE, no alpha test, RGBA8 SCENE.
+ *
+ * Start-up self-test (rd__mblur_pass_selftest): a frame of its own on
+ * SCENE at its size (cells into DISPLAY, other cells into SCENE, list 7's
+ * motion blur at FIX 36) replayed off and on, SCENE read at 256 texels: on
+ * must draw the motion blur by the blend and every channel within the
+ * gate.  ICO_RD_MBLUR_PASS=sabotage sets the constant (FIX + 32) / 128, so
+ * the cells' contrast shows it and it must refuse.
+ *
+ * Defaults: on in release candidates (ICO_RC_TOOLS) on every device, held
+ * until the self-test passes; a release reads the device table's
+ * MBLUR_PASS choice, which no row sets (off until the owner rules); off for
+ * a start after a lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_PASS=0|1|sabotage
+ * (the tests' word, no config key) over all of them.
+ *
+ * With SOFTFOLD's softening in the reduction: that fold reads SCENE after
+ * list 10 and writes DISPLAY in the end pass; this draws list 7 inside pass
+ * B from DISPLAY as the last picture left it.  In one picture: pass B
+ * (lists 3 to 8 on SCENE, this sprite among them), then the end pass
+ * (softening, reduction into DISPLAY), whose DISPLAY the next picture's
+ * sprite reads.  Neither draws the other's work. */
+#ifndef PORT_RENDER_RD_MBLUR_PASS_H
+#define PORT_RENDER_RD_MBLUR_PASS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "rd_internal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* a release candidate's default (rd_fog_early.h's pattern) */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define RD_MBLUR_PASS_RC_DEFAULT 1
+#else
+#define RD_MBLUR_PASS_RC_DEFAULT 0
+#endif
+
+/* key.gs.nodual's bit for the constant-factor blend (rd_state.h nodual:
+   bits 0-3 are the two-pass blend's; this one is used alone, on
+   fx_frame_ps, which has no *_nodual twin) */
+#define RD_NODUAL_CONSTLERP 16u
+
+/* the gate (the A/B reads these from this header) */
+#define RD_MP_GATE_LEVELS 1u  /* a picture: every channel within this of the GS's */
+#define RD_MP_DRIFT_LEVELS 2u /* the steady state at FIX <= RD_MP_FIX_MAX */
+#define RD_MP_FIX_MAX 64u
+/* the sabotage's constant: FIX + this */
+#define RD_MP_SABOTAGE_FIX 32u
+
+/* why a motion blur kept the swap (the 10 s line, --stats) */
+enum {
+    RD_MP_WHY_DRAWN = 0, /* drawn in the open pass by the constant blend */
+    RD_MP_WHY_OFF,       /* off: the word, the default, the loss ladder, the bench */
+    RD_MP_WHY_TEST,      /* its self-test has not passed */
+    RD_MP_WHY_FIX,       /* FIX above RD_MP_FIX_MAX (or 0) */
+    RD_MP_WHY_STATE,     /* not LERP FIX, PABE, DATE, an alpha test, untextured */
+    RD_MP_WHY_PATH,      /* the exact blend, GS state as shader data, the MSAA epoch, no module */
+    RD_MP_WHY_PIPE,      /* its pipeline not made */
+    RD_MP_WHY_COUNT
+};
+
+const char *rd__mblur_pass_why_text(int why);
+
+/* The sprite's state against the form, pure (no device state): the
+   motion blur's DrawState d, textured, its above-1x steps */
+int rd__mblur_pass_state_why(const RdDrawState *d, int textured);
+
+/* The GS's channel: ((cs - cd) fix >> 7) + cd (the arithmetic shift) */
+int rd__mblur_pass_gs(int cs, int cd, int fix);
+/* The blender's channel under a model: the constant k = fix / 128 held as
+   an unsigned normalised fixed point of kbits (8..24; 0: exact), the
+   products and the sum in a float of mbits significant bits (11: half,
+   24: single; 0 exact), rounded to the nearest level */
+int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits);
+/* the steady state's bound in levels: ceil(128 / (128 - fix)) for a
+   per-picture error of one level, 0 for fix 0 and 128 (exact both ways) */
+uint32_t rd__mblur_pass_drift_bound(int fix);
+
+/* ICO_RD_MBLUR_PASS: -1 unset, 0, 1, 2 sabotage */
+int rd__mblur_pass_env(void);
+bool rd__mblur_pass_asked(void);
+/* asked and the self-test passed (or the bench's variant) */
+bool rd__mblur_pass_on(void);
+/* the bench (rd_bench.c): 0 off, 1 on (still behind the self-test), -1 back */
+void rd__mblur_pass_force(int v);
+/* -1 not run, 0 failed, 1 passed, 2 not applicable; words its line's */
+int rd__mblur_pass_test_state(const char **words);
+
+/* rd_fx_plan.c fxPlanDraw, for a motion blur that would take the swap:
+   the reason it would not be drawn by the form (RD_MP_WHY_DRAWN: draw it) */
+struct RdFxDraw;
+int rd__mblur_pass_why(const struct RdFxDraw *x);
+/* the key it draws with: the sprite's, fx_frame_ps, LERP, the bit */
+void rd__mblur_pass_key_of(RdPipeKeyInt *k);
+/* after its pipeline's bind: the blend constant FIX / 128 (the sabotage's
+   in the self-test) */
+void rd__mblur_pass_bind(RhiCommandList cl, uint32_t fix);
+/* one motion blur seen: drawn by the form or kept with why; the target */
+void rd__mblur_pass_note(int why, uint32_t w, uint32_t h);
+/* the start-up set (rd_fx_plan.c rd__fx_enumerate): its key where asked */
+uint32_t rd__mblur_pass_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
+
+/* the last replay's and the run's counts (the tool's --stats) */
+void rd__mblur_pass_replay(uint32_t *drawn, uint32_t *kept, int *why);
+void rd__mblur_pass_counts(uint64_t *drawn, uint64_t *kept);
+/* the 10 s line (rd_lamps.c rd_lamps_line) and its text (the unit test) */
+int rd__mblur_pass_line_text(char *buf, size_t n, uint64_t drawn,
+                             const uint64_t why[RD_MP_WHY_COUNT], uint32_t w, uint32_t h);
+void rd__mblur_pass_line(void);
+
+/* rd_fog_path.c rd_fog_selftest, and the tool where ICO_RD_MBLUR_PASS is
+   set: true when passed or not asked here */
+bool rd__mblur_pass_selftest(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -101,6 +101,7 @@
 #include "rd_comp_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
+#include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
@@ -665,6 +666,13 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
     b.alphaOp = RHI_BO_ADD;
     b.colorOp = RHI_BO_ADD;
     b.enable = bp != RD_BP_NONE;
+    if (bp == RD_BP_LERP && (nodual & RD_NODUAL_CONSTLERP)) {
+        /* the motion blur in the open pass (rd_mblur_pass.h): fx_frame_ps
+         * writes Cs, the blend constant is FIX / 128 (rd__mblur_pass_bind) */
+        b.srcColor = RHI_BF_CONSTANT;
+        b.dstColor = RHI_BF_ONE_MINUS_CONSTANT;
+        return b;
+    }
     if (bp == RD_BP_LERP && (nodual & RD_NODUAL_ONEPASS) && (mask & 8u)) {
         /* the one-pass blend's colour pass (rd_onepass.h): c0.a is the
          * factor As/128, stored as (As/128) * the constant's alpha 128/255
@@ -1543,7 +1551,7 @@ void rd__key_dynamic_normalise(RdPipeKeyInt *k)
         k->gs.colorMask = 0xF;
         /* the one-pass blend's colour pass (rd_onepass.h) draws with the
          * colour pass's module; its blend state is the bind's: one pipeline */
-        k->gs.nodual = (uint8_t)(k->gs.nodual & ~RD_NODUAL_ONEPASS);
+        k->gs.nodual = (uint8_t)(k->gs.nodual & ~(RD_NODUAL_ONEPASS | RD_NODUAL_CONSTLERP));
     }
 }
 

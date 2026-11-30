@@ -1732,6 +1732,64 @@ with its turn pass (not turned in one pass)`, priced.
 Tests: `rd_turn_all` (CPU), `rd_turn_all_ab` and `rd_turn_all_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The motion blur inside SCENE's pass
+
+`port/render/rd_mblur_pass.c` (`rd_mblur_pass.h`). The motion blur (staticBlur.c MotionBlur,
+list 7: DISPLAY over SCENE, ALPHA LERP FIX) reads SCENE. Where the pass cannot read its own
+colour (no local read: every Adreno, the Mali class) it read SCENE from a swap: SCENE's pass
+ended, the sprite drew the whole target in a pass of its own, and list 8 began SCENE again. On
+the Pixel 4 XL that is one full-target pass and one end and begin of SCENE a picture (its
+"again" break, about 33 MB at 3042 x 1440).
+
+**What it does.** The blend's factor is one constant, FIX / 128, so the fixed-function blender
+does it: `fx_frame_ps` writes Cs (and As with FBA), its blend and destination read taken off
+its flags, and the pipeline blends RGB as Cs k + Cd (1 - k), k the blend constant FIX / 128
+(the key's `RD_NODUAL_CONSTLERP` bit: CONSTANT / ONE_MINUS_CONSTANT; alpha ONE / ZERO). No
+dual-source blending and no local read: the same frame structure on every device. The sprite
+draws in SCENE's open pass, which goes on to list 8. With the local read `fx_local_ps` already
+draws it in the open pass exactly, and that form keeps it.
+
+**Not exact, held to a gate.** The GS floors the product ((Cs - Cd) FIX >> 7); the UNORM8
+blender rounds to the nearest level. A pixel may be one level above the GS's, never more for a
+blender whose own error is under half a level; across the table of blender models of the unit
+test (the constant exact or as 8-, 10- or 12-bit fixed point, the arithmetic exact, half or
+single float) every Cs, Cd and FIX from 1 to 64 is within one level, FIX 0 and 128 exact. No
+other FIX is exact, so `rd_onepass`'s check (a product the blender rounds once) does not apply.
+DISPLAY feeds the next picture's motion blur, so an error goes round: e' <= ceil(e FIX / 128) +
+1 through the reduction and the bilinear (averages: an integer shift of their inputs shifts
+their outputs by the same), so it stays within ceil(128 / (128 - FIX)): 2 levels for FIX up to
+64. FIX above 64 keeps the swap (the bound is 8 at 112, and an 8-bit constant with half-float
+arithmetic reaches 2 levels a picture above 64). The committed frames' motion blurs are FIX 24,
+32 and 36. The gate: every channel within 1 level in a picture, within 2 in the steady state.
+
+**The self-test** (`rd__mblur_pass_selftest`, from `rd_fog_selftest`; in `rd_replay_tool`
+where `ICO_RD_MBLUR_PASS` is set): its own frame at SCENE's size, bright cells into DISPLAY,
+dark cells into SCENE, list 7's motion blur at FIX 36, replayed with the swap and with the
+blend; SCENE read at 256 texels: the blend must have drawn it and every channel be within the
+gate. `ICO_RD_MBLUR_PASS=sabotage` sets the constant to (FIX + 32) / 128, at least 37 levels off
+on the cells, so it must refuse.
+
+**Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device without the
+local read, behind its self-test; in a release where the device table's `MBLUR_PASS` says so
+(no row sets it: off until the owner rules, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start
+after a lost one. Refused (the swap kept, counted by reason): FIX above 64, not the motion
+blur's state (LERP FIX, no PABE, DATE or alpha test), the exact blend, GS state as shader data,
+the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage` is the tests' switch
+([TESTING.md](TESTING.md)). The 10 s line: `window: mblur pass: N motion blurs drawn inside
+SCENE's open pass by the constant blend, K kept the swap (reasons); N full-target passes fewer
+(M Mpx of WxH not stored and loaded again)`; `--stats`: `stats: mblur pass on (self-test
+...): 1 of 1 motion blurs in SCENE's open pass by the constant blend; the run: ...`. A rc bench
+row prices it the other way.
+
+**With the softening in the reduction.** That fold reads SCENE after list 10 and writes DISPLAY
+in the end pass; this draws list 7 inside SCENE's pass from the DISPLAY the last picture left.
+In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the end pass
+(softening and reduction into DISPLAY), whose DISPLAY the next picture's sprite reads.
+
+**What it saves (an estimate).** One full-target pass a picture with a motion blur: on the Pixel
+4 XL about 33 MB of traffic, about 3 ms, and the snapshot sprite's 4.38 Mpx of shading through
+`fx_mblur_ps` (4 to 7 ns a fragment there) replaced by a blended draw of `fx_frame_ps`.
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of

@@ -187,6 +187,10 @@ typedef enum RhiDeviceChoice {
                                   blit and the overlay too (rd_turn_all.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on in release
                                   candidates alone until the owner rules) */
+    RHI_DC_MBLUR_PASS,         /* bool: the motion blur drawn inside SCENE's open pass by a
+                                  constant-factor blend (rd_mblur_pass.c: held to a picture
+                                  gate by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

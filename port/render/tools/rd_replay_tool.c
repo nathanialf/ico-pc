@@ -622,6 +622,7 @@
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
+#include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
@@ -2978,6 +2979,12 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_FOG_EARLY") != NULL) {
             (void)rd__fog_early_selftest();
         }
+        /* the motion blur in SCENE's open pass where ICO_RD_MBLUR_PASS asks
+         * (rd_mblur_pass.c: the game runs it with rd_fog_selftest; its two
+         * replays are left out of every other test's run) */
+        if (getenv("ICO_RD_MBLUR_PASS") != NULL) {
+            (void)rd__mblur_pass_selftest();
+        }
         /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
          * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
          * swap's; its three replays on SCENE are left out of every other
@@ -3748,6 +3755,22 @@ int main(int argc, char **argv)
                    dump, rd__fog_early_on() ? "on" : "off", ftw, fh + fe, fh + fe + fk, fh, fe, fk,
                    fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
                    (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
+        }
+        /* the motion blur in SCENE's open pass (rd_mblur_pass.c): this
+         * replay's motion blurs by the constant blend and kept, the run's */
+        {
+            uint32_t md = 0, mk = 0;
+            int mw = 0;
+            uint64_t td = 0, tk = 0;
+            const char *mtw = NULL;
+            rd__mblur_pass_replay(&md, &mk, &mw);
+            rd__mblur_pass_counts(&td, &tk);
+            (void)rd__mblur_pass_test_state(&mtw);
+            printf("%s: stats: mblur pass %s (self-test %s): %u of %u motion blurs in SCENE's "
+                   "open pass by the constant blend%s%s; the run: %llu of %llu\n",
+                   dump, rd__mblur_pass_on() ? "on" : "off", mtw, md, md + mk,
+                   mk ? ", the last kept: " : "", mk ? rd__mblur_pass_why_text(mw) : "",
+                   (unsigned long long)td, (unsigned long long)(td + tk));
         }
         /* the present turned whole (rd_turn_all.c): the run's presents on a
          * turned image drawn in one pass and kept, the last reason */

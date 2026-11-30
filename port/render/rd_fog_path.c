@@ -84,9 +84,10 @@
 #include "rd_internal.h"
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_turn_fold.h"
-#include "rd_fog_early.h" /* the fog inside SCENE's pass: its self-test */
-#include "rd_turn_all.h"  /* the present turned whole: its self-test */
-#include "rd_replay.h"    /* rd__msaa_shadow_selftest */
+#include "rd_fog_early.h"  /* the fog inside SCENE's pass: its self-test */
+#include "rd_turn_all.h"   /* the present turned whole: its self-test */
+#include "rd_mblur_pass.h" /* the motion blur in SCENE's pass: its self-test */
+#include "rd_replay.h"     /* rd__msaa_shadow_selftest */
 #include "rd_stencil_selftest.h"
 #include "rd_shadow_tile.h"
 #include "rd_volume_fs.h" /* the volumes' stencil-only entry's self-test */
@@ -1572,6 +1573,9 @@ bool rd_fog_selftest(void)
            (rd_fog_early.c): its fog reads the exact entry, no probe */
         selftestName("the fog inside SCENE's pass");
         (void)rd__fog_early_selftest();
+        /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
+        selftestName("the motion blur inside SCENE's pass");
+        (void)rd__mblur_pass_selftest();
         s_st.running = false;
         /* the crack fill in the fog's pass on the path chosen, the fog as
            in a game frame (rd_fog_one.c) */

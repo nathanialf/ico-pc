@@ -87,6 +87,7 @@
 #include <string.h>
 
 #include "rd_const_spec.h"
+#include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
 #include "rd_replay.h"
@@ -166,7 +167,15 @@ static int fxPremulForm(uint8_t blend)
     }
 }
 
-enum { FX_CONSTANT = 0, FX_ADDITIVE = 1, FX_LOCAL = 2, FX_ALPHA = 3, FX_GLOW = 4, FX_SNAP = 5 };
+enum {
+    FX_CONSTANT = 0,
+    FX_ADDITIVE = 1,
+    FX_LOCAL = 2,
+    FX_ALPHA = 3,
+    FX_GLOW = 4,
+    FX_SNAP = 5,
+    FX_CLERP = 6 /* the motion blur by the constant blend (rd_mblur_pass.c) */
+};
 
 /* once a run each: what the plan drew, for a reporter's log */
 static void fxNote(int kind)
@@ -483,6 +492,9 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
         pipe = rd__const_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
     }
     rd__set_pipeline(cl, pipe, drawKey);
+    if (kind == FX_CLERP) {
+        rd__mblur_pass_bind(cl, d->blendFix); /* the blend constant FIX / 128 */
+    }
     rd__bind_uniform(cl, 0, r->frameBG);
     rd__bind_uniform(cl, 1, rd__draw_group(&cb));
     rhi_cmd_set_bind_group(cl, 2, g2);
@@ -860,6 +872,21 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             }
             return fxDraw(r, x, &k, 0, 0, NULL, 1, FX_LOCAL, NULL, NULL);
         }
+        /* no local read: the motion blur by the constant blend in the open
+         * pass (rd_mblur_pass.c), not its swap */
+        const int mp = rd__mblur_pass_why(x);
+        if (mp == RD_MP_WHY_DRAWN) {
+            RdPipeKeyInt k = *x->key;
+            rd__mblur_pass_key_of(&k);
+            const bool drew = fxDraw(r, x, &k, 0, RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE, NULL, 0,
+                                     FX_CLERP, NULL, NULL);
+            rd__mblur_pass_note(drew ? RD_MP_WHY_DRAWN : RD_MP_WHY_PIPE, x->tc->tw, x->tc->th);
+            if (drew) {
+                return true;
+            }
+        } else {
+            rd__mblur_pass_note(mp, x->tc->tw, x->tc->th);
+        }
         const int split = fxAuraSplitSnap(r, x); /* no local read: the band's snapshot */
         if (split >= 0) {
             return split != 0;
@@ -953,6 +980,8 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
     if (frame && dstForms) {
         n = rd__paste_spec_keys(out, max, n);
     }
+    /* the motion blur by the constant blend (rd_mblur_pass.c) */
+    n = rd__mblur_pass_keys(out, max, n);
     return n;
 }
 
