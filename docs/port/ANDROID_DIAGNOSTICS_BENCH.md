@@ -62,3 +62,34 @@ before each frame is loaded) are held for the next pause, not let go:
 for the next pause; to time it, resume, play a moment and pause again`
 
 A tap that skips the bench, a device loss or the app leaving still lets every held frame go.
+
+## The cost split's rows
+
+`port/render/rd_cost_split.c` (`rd_cost_split.h`). The log's per-piece GPU times mis-assign the
+work on a tile-based GPU (a stamp lands inside work already queued), so what list 3, list 0 and
+the opening's glow spend their time on is priced by bench rows instead: each times the kept frame
+with one part left out or changed against the baseline, on the phone. Every row changes the
+picture: priced, timed only. A row is offered only where the frame has what it acts on, never on a
+start after a lost one (the loss ladder, `ICO_LOSS_ROW`), and is put back after its variant. A row
+that is a mode logs once a frame when it changed something: `rd: cost split: <row> (the rc bench's
+row; replay R; reported once a frame)`; a row that leaves commands out shows them in its bench
+line (`removed N`).
+
+**List 3, the shadow** (the bench's classes, `rd_bench.h` `RD_BENCH_C_*`):
+- `list 3: the shadow count's pass not drawn (priced)`: the resolve (`RDC_SHADOW_RESOLVE`, the
+  count's pass) knocked out; the levels then read the count an earlier replay left;
+- `list 3: the shadow levels not drawn, the step and the tent (priced)`: every draw on SHADOW0 to
+  2 knocked out (above 1x the levels' step and tent passes are drawn from them,
+  `rd_shadowres.c`);
+- `list 3: the DATE snapshots not taken, the one held read (priced)`: on the snapshot path (no
+  DATE through the stencil bit), each DATE draw of list 3 reads the snapshot held
+  (`rd_date_cut.c` `rd__date_snapshot` returns it while it is readable): no R8 pass and no end
+  and begin of SCENE for it;
+- `list 3: the three shadow composites not drawn (priced)`: the composites knocked out;
+- `list 3: SCENE's pass ended and begun once more after the composites (priced)`: from the first
+  composite on, the first draw on SCENE inside SCENE's open pass that is not a DATE draw ends the
+  pass first (`rd_replay.c` `replayCmd`), so the draw begins it again with its colour and depth
+  loaded: one end and one reload more, once a replay. Its delta is what one reload of SCENE costs
+  there; the log line says where it was taken.
+
+Test: `rd_cost_split_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

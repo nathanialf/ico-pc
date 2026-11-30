@@ -40,6 +40,10 @@ target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd
 # rd_bench_fx.c: the classes of a frame the ring still holds (rd_bench_fx.h),
 # for the rc window's pick of a play picture with the effects
 target_sources(ico_render PRIVATE rd_bench_fx.c)
+# rd_cost_split.c: the rc bench's rows that split list 3, list 0 and the glow, and the
+# baseline's traffic by piece (rd_cost_split.h); its sites read it in every build (off
+# but on the bench's rows)
+target_sources(ico_render PRIVATE rd_cost_split.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)
@@ -185,6 +189,27 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set_tests_properties(rd_aura_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_aura_cost_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_cost_split_ab (test/rd_cost_split_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt at the
+# Pixel 4 XL's setting without the local read: the rows that split list 3, list 0 and the glow
+# (rd_cost_split.h) offered by family, each knock-out removing commands and each mode's "cost
+# split:" line (it changed something), the baseline's traffic by piece printed, the picture after
+# the bench the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab")
+    add_test(NAME rd_cost_split_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/cost_split.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
+    set_tests_properties(rd_cost_split_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_cost_split_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

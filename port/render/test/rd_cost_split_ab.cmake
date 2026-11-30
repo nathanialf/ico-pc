@@ -1,0 +1,142 @@
+# rd_cost_split_ab: the rc bench's rows that split list 3, list 0 and the glow, (port/render/rd_cost_split.h; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
+# "The cost split's rows") on the fixtures of -DLIST (port/render/test/fixtures/lists/
+# cost_split.txt) at the Pixel 4 XL's setting without the local read (ICO_VK_FAKE_LIMITS=moltenvk
+# ICO_VK_FAKE_NO_DST=1; Enhanced 3040x1440 Full height), rd_replay_tool DUMP OUT.png --bench 1
+# --bench-candidates DIR.  Each run must
+#   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
+#   offer a row of each family its list line names (list3, list0, glow: rows whose names begin
+#   "list 3: ", "list 0: ", "the glow: "),
+#   for each row that leaves commands out ("not drawn", but the glow blur's two passes) show
+#   them removed ("removed N", N above 0: the knock-out or the row's NOPs took commands),
+#   for each row of a mode hold its "cost split: NAME" line (the mode changed something: the
+#   path ran): the textures' rows, list 0's extra break, the DATE snapshots held; the glow
+#   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
+#   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
+#   SCENE's open pass after the composites, which a frame may not have),
+#   and give the picture after the bench the bytes of the one before it (or say that the frame's
+#   picture differs from one baseline replay to the next).
+# No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}")
+rd_fixture_list("${LIST}" names)
+set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+set(failures 0)
+set(first TRUE)
+set(i 0)
+foreach(name IN LISTS names)
+  rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+  rd_fixture_list_props(${name})
+  set(pics "${OUT}/pics${i}")
+  file(MAKE_DIRECTORY "${pics}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
+                          "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1
+                          --bench-candidates "${pics}"
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(first AND rc EQUAL 77)
+    message(STATUS "SKIP: no device: ${err}")
+    return()
+  endif()
+  set(first FALSE)
+  file(WRITE "${OUT}/d${i}.txt" "${out}\n--- stderr ---\n${err}")
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}")
+  endif()
+  # semicolons in the output would split a CMake list: the text flattened first
+  string(REPLACE ";" "," flat "${out}")
+  string(REPLACE ";" "," flatErr "${err}")
+  if(NOT flat MATCHES "bench: done, every variant ran: ([0-9]+) of ([0-9]+)")
+    message(FATAL_ERROR "${name}: no \"every variant ran\" line (${OUT}/d${i}.txt)")
+  endif()
+  if(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    message(FATAL_ERROR "${name}: ${CMAKE_MATCH_1} of ${CMAKE_MATCH_2} variants ran")
+  endif()
+  rd_fixture_require(${name} "${flat}" bench_variants)
+  if(NOT flat MATCHES "bench: the picture after the bench: the same bytes as before it" AND
+     NOT flat MATCHES "bench: the frame's picture differs from one baseline replay to the next")
+    message(SEND_ERROR "${name}: the picture after the bench is not the one before it "
+                       "(${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  # the rows: each a line "bench: frame 1 | NAME | ..." (a name holds no "|")
+  string(REGEX MATCHALL "bench: frame 1 \\| (list [03]: |the glow: )[^|\n]*\\| [^\n]*" lines
+               "${flat}")
+  set(fam3 0)
+  set(fam0 0)
+  set(famGlow 0)
+  set(blurDrawn FALSE)
+  string(FIND "${flatErr}" "glow blur: the glow's " atBlur)
+  if(atBlur GREATER_EQUAL 0)
+    set(blurDrawn TRUE)
+  endif()
+  foreach(line IN LISTS lines)
+    string(REGEX REPLACE "^bench: frame 1 \\| ([^|\n]*) \\| .*$" "\\1" row "${line}")
+    if(row MATCHES "^list 3: ")
+      math(EXPR fam3 "${fam3} + 1")
+    elseif(row MATCHES "^list 0: ")
+      math(EXPR fam0 "${fam0} + 1")
+    else()
+      math(EXPR famGlow "${famGlow} + 1")
+    endif()
+    set(mode "")
+    if(row MATCHES "blur's (across|down) pass")
+      if(blurDrawn)
+        set(mode required)
+      else()
+        set(mode said)
+      endif()
+    elseif(row MATCHES "^list 3: SCENE's pass ended")
+      set(mode said)
+    elseif(row MATCHES "^list 0: textures " OR row MATCHES "^list 0: SCENE's pass ended" OR
+           row MATCHES "DATE snapshots")
+      set(mode required)
+    endif()
+    if(mode STREQUAL "")
+      # a row that leaves commands out: some removed
+      if(NOT line MATCHES "\\| removed [1-9][0-9]* \\|")
+        message(SEND_ERROR "${name}: \"${row}\" removed nothing (${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    else()
+      string(FIND "${flatErr}" "cost split: ${row}" atSaid)
+      if(atSaid LESS 0 AND mode STREQUAL "required")
+        message(SEND_ERROR "${name}: \"${row}\" changed nothing (no \"cost split: ${row}\" "
+                           "line, ${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      elseif(atSaid LESS 0)
+        message(STATUS "${name}: \"${row}\" not taken on this frame")
+      else()
+        message(STATUS "${name}: \"${row}\" taken")
+      endif()
+    endif()
+  endforeach()
+  foreach(fam list3 list0 glow)
+    rd_fixture_list_word(${name} ${fam} want)
+    if(fam STREQUAL "list3")
+      set(have ${fam3})
+    elseif(fam STREQUAL "list0")
+      set(have ${fam0})
+    else()
+      set(have ${famGlow})
+    endif()
+    if(want AND have EQUAL 0)
+      message(SEND_ERROR "${name}: no row of the family ${fam} offered (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  endforeach()
+  message(STATUS "${name}: rows offered and ran: list 3 ${fam3}, list 0 ${fam0}, the glow "
+                 "${famGlow}")
+  math(EXPR i "${i} + 1")
+endforeach()
+if(i EQUAL 0)
+  message(FATAL_ERROR "rd_cost_split_ab: no fixture in ${LIST}")
+endif()
+if(failures GREATER 0 OR RDFX_FAILURES GREATER 0)
+  message(FATAL_ERROR "rd_cost_split_ab: ${failures} failures, ${RDFX_FAILURES} fixtures' "
+                      "declared properties did not hold")
+endif()

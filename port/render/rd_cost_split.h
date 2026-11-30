@@ -1,0 +1,133 @@
+/* rd_cost_split.h: the rc bench's rows that split list 3 (the shadow), list
+ * 0 (the scene) and the glow, and the attachment traffic by pass of a timed
+ * frame (port/render/rd_cost_split.c; docs/port/ANDROID_DIAGNOSTICS_BENCH.md,
+ * "The cost split's rows").
+ *
+ * Why.  On the Pixel 4 XL (Adreno 640, SCENE 3040 x 1440, Enhanced) the
+ * log's blocks give list 3 14 to 31 ms a picture, list 0 8.5 to 30 and the
+ * opening's glow 11 to 34, but the log's per-piece GPU times mis-assign the
+ * work on a tile-based GPU (a stamp lands inside work already queued), so
+ * which part of each costs what is not known.  A bench row times a kept
+ * frame with one part left out or changed against the baseline on the
+ * phone itself.  The rows (each where the frame has what it acts on;
+ * every one changes the picture: priced, timed only):
+ *   list 3   the shadow count's pass not drawn; the levels not drawn (the
+ *            step and the tent); the DATE snapshots not taken (each DATE
+ *            draw of list 3 reads the snapshot held, SCENE's pass not ended
+ *            for it; the snapshot path only); the three composites not
+ *            drawn; SCENE's pass ended and begun once more after the
+ *            composites (one end and one reload more: its delta is a
+ *            reload's cost)
+ *   list 0   textures trilinear (not anisotropic), bilinear (no mips),
+ *            nearest (list 0's samplers alone); its alpha-tested and
+ *            blended draws not drawn; its draws over a quarter of the
+ *            picture not drawn; SCENE's pass ended and begun once more at
+ *            the middle of list 0
+ *   the glow each of its passes not drawn, one row a pass (a run of the
+ *            glow's commands on one target from one source: the fill and
+ *            the mask of WORK2 (the bright pass), the lamps, the reduction
+ *            into WORK0, the copies, the paste onto SCENE, ...), its blur
+ *            pairs not drawn (all of them; each pair alone where the chain
+ *            is drawn as recorded), and where the blur is drawn as two
+ *            passes (rd_glow_blur.h) its across and its down pass each
+ * A row is a knock-out of the bench's classes (rd_bench.h RD_BENCH_C_*),
+ * a set of commands made NOPs before the replay (as a knock-out is:
+ * every scan before the walk sees the NOPs), or a mode one site reads: the
+ * extra break (rd_replay.c replayCmd), the DATE snapshot held
+ * (rd_date_cut.c), list 0's sampler (rd_replay.c texSampler), the glow
+ * blur's pass (rd_glow_blur.c).  No row is offered on a start after a
+ * lost one (the loss ladder, ICO_LOSS_ROW), and the row in force is put
+ * back after each variant (rd_bench.c rd_bench_switches_restore).  Each
+ * mode or knock logs once when it changes something: `rd: cost split:
+ * <row> (the rc bench's row; replay R; reported once)`.
+ *
+ * Safety: every row draws through pipelines, samplers and pass kinds the
+ * replay uses anyway (a sampler of the table, a pass ended and begun as any
+ * break does, a snapshot left in its readable state, a pass or command not
+ * drawn); none is a default, none is reachable but from the rc bench.
+ *
+ * The traffic: the bench arms one baseline replay of each frame
+ * (rd__cost_traffic_arm); every piece of GPU work begun in it
+ * (rd_perf_hooks.c: the uploads, each render pass, copy and snapshot) is
+ * noted with the attachment bytes the RHI counted for its load and store
+ * ops (rhi_traffic.h, RhiStats.pass*Bytes, copyTextureBytes), and the
+ * bench says them once at the frame's end:
+ * `bench: frame F | traffic a picture by piece (the baseline, one replay;
+ * MB loaded/stored, colour then depth): 1 uploads; 2 list 0 SCENE colour
+ * 0.0/16.7 depth 0.0/20.9; ...; all: loaded 54.2, stored 120.3, copied
+ * 0.1`, so a reload's MB times a row's ms per MB can be worked out. */
+#ifndef PORT_RENDER_RD_COST_SPLIT_H
+#define PORT_RENDER_RD_COST_SPLIT_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct RdBenchFrame;
+struct RdFrame;
+
+enum {
+    RD_CS_KNOCK = 0,   /* classes knocked out by the bench's mask (RdCostSplitRow.classes) */
+    RD_CS_CMDS,        /* the row's commands made NOPs (RdCostSplitRow.cmd) */
+    RD_CS_BREAK,       /* SCENE's pass ended once more at the first draw at or after arm */
+    RD_CS_DATE_HELD,   /* list 3's DATE snapshots not taken: the one held read */
+    RD_CS_L0_TRI,      /* list 0's upgraded samplers trilinear, not anisotropic */
+    RD_CS_L0_BI,       /* list 0's samplers bilinear on the base level */
+    RD_CS_L0_NEAREST,  /* list 0's samplers nearest on the base level */
+    RD_CS_BLUR_ACROSS, /* the glow blur's across pass not drawn */
+    RD_CS_BLUR_DOWN,   /* the glow blur's down pass not drawn */
+    RD_CS_KIND_COUNT
+};
+
+#define RD_CS_ROWS 24 /* rows a frame at most (rd_bench.h RD_BENCH_S_CS0 ..) */
+#define RD_CS_CMDS 96 /* commands a CMDS row at most (a row needing more is not offered) */
+
+typedef struct RdCsCmd {
+    uint8_t list;
+    uint32_t index;
+} RdCsCmd;
+
+typedef struct RdCostSplitRow {
+    char name[96];    /* the bench's row name */
+    int kind;         /* RD_CS_* */
+    uint32_t classes; /* RD_CS_KNOCK: RD_BENCH_BIT mask */
+    int nCmds;        /* RD_CS_CMDS: the actions made NOPs */
+    RdCsCmd cmd[RD_CS_CMDS];
+    int armList; /* RD_CS_BREAK: the command the break is armed from */
+    uint32_t armIndex;
+} RdCostSplitRow;
+
+/* The rows for frame b (classified: b->cls, b->classCount), planned anew;
+   their count (0 on a start after a lost one, without a device, or for no
+   row that applies) */
+int rd__cost_split_plan(const struct RdBenchFrame *b);
+/* row k of the last plan, NULL past it */
+const RdCostSplitRow *rd__cost_split_row(int k);
+/* the row in force for the next replays (the bench: its variant), -1 none */
+void rd__cost_split_force(int row);
+/* the CMDS row in force: its commands of f made NOPs (f's lists are the
+   bench's copy, made whole again by the next variant's mask); the count */
+uint32_t rd__cost_split_knock(struct RdFrame *f);
+/* a start after a lost one (ICO_LOSS_ROW): no row */
+bool rd__cost_split_lost(void);
+
+/* rd_replay.c replayCmd, at an action (not a state command) of list l,
+   command i: true when the BREAK row in force ends the open pass here (the
+   first draw on SCENE inside SCENE's open pass at or after its arm, not a
+   DATE draw; once a replay): the caller ends the pass, and the draw begins
+   it again, loaded */
+bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t passColor,
+                          uint32_t color, bool date);
+/* rd_date_cut.c rd__date_snapshot before it takes a snapshot of list 3:
+   true when DATE_HELD is in force and the snapshot held is readable
+   (held): the caller returns it, no snapshot and no break */
+bool rd__cost_split_date_held(bool held);
+#ifdef __cplusplus
+}
+#endif
+
+#endif

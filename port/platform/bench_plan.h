@@ -35,7 +35,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ICO_BENCH_VARIANTS 48 /* the baseline included */
+#define ICO_BENCH_VARIANTS 64 /* the baseline included */
 #define ICO_BENCH_ROUNDS 3
 #define ICO_BENCH_K_MAX 16
 /* the run's numbers in the window (rd_replay_tool takes its own) */

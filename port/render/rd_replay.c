@@ -86,8 +86,9 @@
 #include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
-#include "rd_soft_fold.h" /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h" /* the rc bench's splits of the motion blur and the softening */
+#include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
+#include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
+#include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -5504,6 +5505,10 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
             r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
         }
         return 0;
+    }
+    if (rd__cost_split_break(l, i, c->type, r->passOpen != 0, r->passColor, r->st.color,
+                             r->st.ds.test.date != RD_DATE_OFF)) {
+        endPass(r); /* the rc bench's extra break: this draw begins SCENE again (rd_cost_split.h) */
     }
     if (c->type != RDC_SCREEN && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
         flushScreenRun(r); /* the run's draw before this action's */
