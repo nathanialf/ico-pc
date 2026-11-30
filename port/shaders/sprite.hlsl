@@ -420,6 +420,39 @@ GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 }
 #endif
 
+#ifdef ICO_SPRITE_REDUCE
+// sprite_reduce_ps (built with ICO_SPRITE_REDUCE=1, and with ICO_NO_DUAL=1
+// as sprite_reduce_ps_nodual): sprite_ps for the reduction's hardware sprite
+// above 1x (port/render/rd_reduce_hw.c, behind its start-up self-test
+// against sprite_ps).  The CPU takes this entry only for a DrawCB without
+// DF_DATE, DF_DATM, DF_DATE_DST, DF_ABOVE1X, DF_GS_LOD and
+// DF_GS_BILINEAR_GRID (RD_REDUCE_HW_HELD), so DATE, the above-1x kernel and
+// the GS's levels are left out here; every other statement is sprite_ps's
+// in its order: the vertex colour rounded, gs_sample's sample without
+// DF_GS_LOD (the GS's nearest texel with DF_NEAREST, else the sampler's),
+// TEXA's expansion, the fades fold, the texture function, the alpha test
+// and the outputs, each from the same run-time words.
+GS_PS_ATTR GS_PS_OUT sprite_reduce_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    if ((g_mode.x & DF_TEXTURED) != 0u) {
+        const float4 tf = (g_mode.x & DF_NEAREST) != 0u
+                              ? g_texture.SampleLevel(g_sampler, gs_nearest_uv(g_texture, i.uv), 0.0)
+                              : g_texture.Sample(g_sampler, i.uv);
+        uint4 t = uint4(floor(tf * 255.0 + 0.5));
+        t = gs_texa_expand(t, g_mode.y & 0xFFu, g_mode.y >> 8);
+        [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+            t = sprite_fold(i.uv, t);
+        }
+        col = gs_texture_function(t, col, g_mode.x);
+    }
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
 // sprite_texa_ps: sprite_ps for a PSMCT24 or PSMCT16 texture
 // (or a 24- or 16-bit CLUT) under a TEXA with AEM and a linear filter, which
 // the planner (rd_pipeline.c rd__texa_per_texel) gives this entry: TEXA per

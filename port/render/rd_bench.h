@@ -190,6 +190,14 @@ enum {
     RD_BENCH_S_TENT_TWO,     /* the shadow levels' tent in two passes, the other way
                                 (rd_shadowres.c, the tests' ICO_RD_SHADOW_FINE_TENT=2),
                                 exact: the one pass's bytes */
+    RD_BENCH_S_CRACK_EARLY,  /* the crack fill's early leave off (rd_crack_fill.c CRACKTAP),
+                                exact: every tap of the runs read, the same verdict */
+    RD_BENCH_S_CRACK_TAPS,   /* the crack fill at a reach of 0 (no texel a crack: its pass
+                                and copy alone), priced */
+    RD_BENCH_S_REDUCE_HW,    /* the reduction above 1x by its own entry (rd_reduce_hw.c), the
+                                other way, exact */
+    RD_BENCH_S_CRACK_GATHER, /* the crack fill's early test by two gathers (rd_crack_fill.c
+                                CRACKGATHER), the other way, exact */
     RD_BENCH_S_COUNT
 };
 
@@ -294,6 +302,21 @@ int rd__no_volume_bench_mode(void);
 /* rd_crack_fill.c: the fill's switch as it stands, and back to it */
 uint32_t rd__crack_fill_bench_save(void);
 void rd__crack_fill_bench_restore(uint32_t saved);
+/* rd_crack_fill.c: the general fill shader's early leave off (1) or as the
+ * environment has it (0), whether it is on; every fill drawn at a reach of 0
+ * (1: each texel its own snapshot texel, the fill's pass and copy alone) or
+ * at its own (0) */
+void rd__crack_bench_early_off(int off);
+bool rd__crack_bench_early_on(void);
+void rd__crack_bench_no_taps(int on);
+/* rd_crack_fill.c CRACKGATHER: the bench's variant (0 off, 1 on, -1 the
+ * environment's and the default), in force, its self-test (0 not run, 1
+ * passed, 2 failed); the early leave's own self-test */
+void rd__crack_bench_gather(int v);
+bool rd__crack_gather_on(void);
+int rd__crack_gather_test(void);
+int rd__crack_early_test(void);
+uint64_t rd__crack_gather_draws(void);
 /* rd_shadow_box.c: the box as if ICO_RD_SHADOW_BOX were 0 (1), the
  * environment's again (-1) */
 void rd__shadow_box_bench_force(int off);

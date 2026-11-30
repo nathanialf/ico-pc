@@ -617,6 +617,7 @@
 #include "rd_paste_spec.h"       /* --stats: the glow's paste by its own entry */
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
+#include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
@@ -2276,6 +2277,18 @@ int rd__crack_swap_test(void);
 bool rd__crack_swap_on(void);
 const char *rd__crack_swap_why_text(uint32_t why);
 bool rd__crack_tap2_on(void);
+/* CRACKTAP's and CRACKGATHER's own self-test (rd_crack_fill.c tapSelftest,
+   declared in rd_bench.h): 0 not run, 1 passed, 2 failed; the gathers in
+   force and the fills drawn with them */
+int rd__crack_early_test(void);
+int rd__crack_gather_test(void);
+bool rd__crack_gather_on(void);
+uint64_t rd__crack_gather_draws(void);
+
+static const char *tpWord(int t)
+{
+    return t == 1 ? "passed" : (t == 2 ? "failed" : "not run");
+}
 
 int main(int argc, char **argv)
 {
@@ -3644,6 +3657,21 @@ int main(int argc, char **argv)
                    (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
                    qt < qs ? rd__reduce_spec_why_text(qw) : "");
         }
+        /* the reduction above 1x by its own entry (rd_reduce_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__reduce_hw_counts(&qt, &qs, &qw);
+            rd__reduce_hw_replay(&rt, &rs);
+            (void)rd__reduce_hw_test_state(&qtw);
+            printf("%s: stats: reduce hw %s (self-test %s): %u reductions above 1x by "
+                   "sprite_reduce_ps of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__reduce_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   qt < qs ? rd__reduce_hw_why_text(qw) : "");
+        }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
          * and the last reason one kept sprite_ps */
@@ -3943,7 +3971,7 @@ int main(int argc, char **argv)
             printf(
                 "%s: stats: crack fill swap %s (self-test %s): %u snapshots by the swap (%.2f MB "
                 "of colour not copied and as many not loaded), %u copied%s%s%s; early leave "
-                "%s: %u draws\n",
+                "%s: %u draws (self-test %s); gathers %s (self-test %s): %llu draws\n",
                 dump, rd__crack_swap_on() && t == 1 ? "on" : "off",
                 t == 1   ? "passed"
                 : t == 2 ? "failed"
@@ -3951,7 +3979,9 @@ int main(int argc, char **argv)
                 pr->crackSwaps, (double)pr->crackSwapTexels * 4.0 / 1048576.0, pr->crackSwapCopied,
                 pr->crackSwapCopied ? " (last: " : "",
                 pr->crackSwapCopied ? rd__crack_swap_why_text(pr->crackSwapWhy) : "",
-                pr->crackSwapCopied ? ")" : "", rd__crack_tap2_on() ? "on" : "off", pr->crackTap2);
+                pr->crackSwapCopied ? ")" : "", rd__crack_tap2_on() ? "on" : "off", pr->crackTap2,
+                tpWord(rd__crack_early_test()), rd__crack_gather_on() ? "on" : "off",
+                tpWord(rd__crack_gather_test()), (unsigned long long)rd__crack_gather_draws());
         }
         /* FILL11: the fill drawn in list 11's pass (rd_fill11.c) */
         {

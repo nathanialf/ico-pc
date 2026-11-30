@@ -191,7 +191,7 @@ static struct {
     float sx, sy;
     uint32_t rx, ry;
     /* the 10 s block's (rd__crack_fill_block) */
-    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bSkip[SKIP_COUNT];
+    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bTap, bGather, bSkip[SKIP_COUNT];
     uint32_t bMax;
     bool skipSaid[SKIP_COUNT];
     char noted[448]; /* the last state line */
@@ -240,12 +240,13 @@ static int s_forced = -1;
  * around fullscreenAt: COPY a texel that is no crack takes its own
  * snapshot texel (the swap: the attachment holds nothing yet), KEEP_A with
  * it every texel's alpha its own snapshot texel's (the fill writes RGB alone
- * after the glow's alpha), EARLY a texel with neither immediate neighbour in
- * front on an axis left at once (the general shader at a reach of at most 2:
- * CRACKTAP) */
+ * after the glow's alpha), EARLY a texel with no texel in front of it within
+ * (R + 1) / 2 on either side along each axis of reach R left at once (the
+ * general shader at every reach: CRACKTAP) */
 #define CRACK_MODE_COPY 1u
 #define CRACK_MODE_KEEP_A 2u
 #define CRACK_MODE_EARLY 4u
+#define CRACK_MODE_GATHER 8u /* CRACKGATHER: EARLY's neighbours by two gathers */
 static uint32_t s_mode;
 
 /* FILLSWAP: SCENE's colour swapped with its snapshot texture where the fill
@@ -283,8 +284,41 @@ static struct {
     uint64_t bSwapped, bWhy[SWAP_WHY_COUNT];
 } s_swap = {0, -1, -1, false, 0, {0}};
 
-/* CRACKTAP: ICO_RD_CRACK_TAP2=0 the general shader's early leave off */
+/* CRACKTAP: ICO_RD_CRACK_TAP2=0 the general shader's early leave off; the
+ * rc bench's rows: the early leave off, every fill at a reach of 0 */
 static int s_tap2 = -1, s_tap2Force = -1;
+static int s_benchEarlyOff, s_benchNoTaps;
+
+/* the fill shader's own start-up self-test (tapSelftest, rd__crack_swap_selftest):
+ * the early leave at every reach and the gathers against the full path,
+ * byte for byte; a failed early leave is off for the run (earlyBad), the
+ * gathers usable only where they passed.  CRACKGATHER is off by default
+ * (RD_CRACK_GATHER_DEFAULT 0: the rc bench prices it with its picture
+ * check), ICO_RD_CRACK_GATHER=0|1 the tests' switch */
+#ifndef RD_CRACK_GATHER_DEFAULT
+#define RD_CRACK_GATHER_DEFAULT 0
+#endif
+static struct {
+    int earlyTest, gatherTest; /* 0 not run, 1 passed, 2 failed or not run */
+    bool earlyBad;
+    int env, force;   /* ICO_RD_CRACK_GATHER (-1 unset, -2 not read), the bench's (-1 none) */
+    uint64_t gathers; /* fills drawn with GATHER since the start (the tool's --stats) */
+} s_tap = {0, 0, false, -2, -1, 0};
+
+static bool gatherOn(void)
+{
+    if (s_tap.gatherTest != 1) {
+        return false;
+    }
+    if (s_tap.force >= 0) {
+        return s_tap.force == 1;
+    }
+    if (s_tap.env == -2) {
+        const char *e = getenv("ICO_RD_CRACK_GATHER");
+        s_tap.env = e && e[0] ? (e[0] == '0' ? 0 : 1) : -1;
+    }
+    return s_tap.env >= 0 ? s_tap.env == 1 : RD_CRACK_GATHER_DEFAULT != 0;
+}
 
 /* FILL11 (rd_fill11.c): a fill drawn where it is due (fillAt's place)
  * whose snapshot is taken there and whose draw is held to list 11's first
@@ -546,6 +580,18 @@ void rd__crack_fill_block(void)
     }
     s_swap.bSwapped = 0;
     memset(s_swap.bWhy, 0, sizeof(s_swap.bWhy));
+    /* CRACKTAP: the fills the general shader drew with its early leave */
+    if (s_cf.bTap && at >= 0 && (size_t)at < sizeof(fold)) {
+        at += snprintf(fold + at, sizeof(fold) - (size_t)at,
+                       "; %llu with the early leave (a texel with nothing in front of it %s "
+                       "away left at once)",
+                       (unsigned long long)s_cf.bTap,
+                       s_cf.rx > 2u || s_cf.ry > 2u ? "up to 2 texels" : "1 texel");
+        if (s_cf.bGather && at >= 0 && (size_t)at < sizeof(fold)) {
+            at += snprintf(fold + at, sizeof(fold) - (size_t)at, ", %llu of them by two gathers",
+                           (unsigned long long)s_cf.bGather);
+        }
+    }
     if (s_cf.bFilled && !s_cf.bCounted) {
         rd__log("crack fill: %llu replays filled (scale %.4gx%.4g; reach %ux%u texels; not counted "
                 "in the game%s)",
@@ -568,7 +614,8 @@ void rd__crack_fill_block(void)
                 (unsigned long long)k[SKIP_MSAA], (unsigned long long)k[SKIP_DEPTH],
                 (unsigned long long)k[SKIP_PIPES], (unsigned long long)k[SKIP_MEMORY]);
     }
-    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = 0;
+    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = s_cf.bTap =
+        s_cf.bGather = 0;
     s_place.bPasted = s_place.bAlpha = s_place.bBorder = 0;
     s_cf.bMax = 0;
     memset(s_cf.bSkip, 0, sizeof(s_cf.bSkip));
@@ -622,8 +669,10 @@ static void fullscreenAt(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline p
     rhi_cmd_set_scissor(cl, &sc);
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));
-    cb.param[0] = (float)s_cf.rx;
-    cb.param[1] = (float)s_cf.ry;
+    /* the bench's priced row: a reach of 0, no texel a crack (every texel
+     * its own snapshot texel with the swap, else discarded) */
+    cb.param[0] = s_benchNoTaps ? 0.0f : (float)s_cf.rx;
+    cb.param[1] = s_benchNoTaps ? 0.0f : (float)s_cf.ry;
     cb.param[2] = 1.0f / (float)RD_CRACK_BEHIND;
     cb.param[3] = (float)off; /* a whole number under 2^24: exact */
     cb.mode[0] = s_mode;
@@ -1042,15 +1091,23 @@ static bool swapPipe(const RdPipeKeyInt *kFill, RdPipeKeyInt *k, RhiPipeline *p)
     return p->id != 0;
 }
 
-/* CRACKTAP: the general shader at a reach of at most 2 on both axes leaves a
- * texel with neither immediate neighbour in front on an axis (blit.hlsl:
- * a run's end lies at distance 1 there) */
+/* CRACKTAP: the general shader leaves a texel with no texel in front of it
+ * within (R + 1) / 2 on either side along each axis of reach R (blit.hlsl
+ * crack_near: a run of at most R texels with an end at each side has its
+ * nearer end that close), at every reach (1 texel at a reach of 1 or 2, 2 at
+ * 3); the bench's switch can take it off (rd__crack_bench_early_off) */
 static uint32_t tapMode(const RdPipeKeyInt *kFill)
 {
-    if (kFill->fs != RD_FS_CRACK_FILL || s_cf.rx > 2u || s_cf.ry > 2u || !tap2On()) {
+    if (kFill->fs != RD_FS_CRACK_FILL || !tap2On() || s_benchEarlyOff || s_tap.earlyBad) {
         return 0u;
     }
     g_rdPerf.crackTap2++;
+    s_cf.bTap++;
+    if (gatherOn() && s_cf.rx <= 2u && s_cf.ry <= 2u) {
+        s_cf.bGather++;
+        s_tap.gathers++;
+        return CRACK_MODE_EARLY | CRACK_MODE_GATHER;
+    }
     return CRACK_MODE_EARLY;
 }
 
@@ -1951,10 +2008,12 @@ static bool swapDraw(RhiCommandList cl, RhiTexture src, RhiTexture dst, RhiState
 }
 
 static bool swapSelftest(void);
+static void tapSelftest(void);
 
 bool rd__crack_swap_selftest(void)
 {
     const bool ok = swapSelftest();
+    tapSelftest(); /* the fill shader's early leave and gathers (CRACKTAP, CRACKGATHER) */
     (void)rd__fill11_selftest(); /* the fill's depth twins (rd_fill11.c), logged there */
     (void)rd__lamps_selftest();  /* the lamps' pass area (rd_lamps.c), logged there */
     return ok;
@@ -2089,4 +2148,275 @@ void rd__crack_fill_bench_restore(uint32_t saved)
     s_cf.enabled = (saved & 4u) != 0;
     s_cf.why = (int)(saved >> 3);
     note();
+}
+
+/* rc builds' bench: the general shader's early leave off (exact: the same
+ * verdict at every texel, rd_bench.h), and every fill at a reach of 0 (no
+ * texel a crack: the fill's pass and its copy alone, priced) */
+void rd__crack_bench_early_off(int off)
+{
+    s_benchEarlyOff = off != 0;
+}
+
+void rd__crack_bench_no_taps(int on)
+{
+    s_benchNoTaps = on != 0;
+}
+
+bool rd__crack_bench_early_on(void)
+{
+    return tap2On() && !s_benchEarlyOff && !s_tap.earlyBad;
+}
+
+void rd__crack_bench_gather(int v)
+{
+    s_tap.force = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+bool rd__crack_gather_on(void)
+{
+    return gatherOn();
+}
+
+int rd__crack_gather_test(void)
+{
+    return s_tap.gatherTest;
+}
+
+int rd__crack_early_test(void)
+{
+    return s_tap.earlyTest;
+}
+
+uint64_t rd__crack_gather_draws(void)
+{
+    return s_tap.gathers;
+}
+
+/* ------------------------------------------------------- CRACKTAP's own test
+ * The general fill shader's early leave (EARLY) and its gathers (GATHER)
+ * against its full path, byte for byte, on this device: a TP_W x TP_H depth
+ * of three kinds of texel (a near surface in blocks, a farther one behind it
+ * with its own small slope, and texels no draw covered, depth 0; each
+ * texel's kind from a hash, so runs of every length up to the reach and past
+ * it fall at the edges and inside), a random colour snapshot, and the fill
+ * with COPY (every texel written: the crack's colour or its own) drawn at
+ * each reach (1x1, 2x2, 3x2, 3x3) with the mode the walk would give it: the
+ * full path, EARLY, and at a reach of at most 2 EARLY with GATHER.  Each
+ * reach is a block of TP_W columns of one target (DrawCB.param.w moves the
+ * test back to the depth's columns).  The depth is an RGBA16F texture read
+ * through the fill's Texture2D<float> (its R): the values are fp16-exact.
+ * A difference in EARLY turns the early leave off for the run (the full
+ * path draws every fill); in GATHER keeps the gathers off. */
+#define TP_W 96u
+#define TP_H 64u
+#define TP_REACHES 4u
+
+static uint16_t tpHalf(uint32_t m)
+{
+    /* 0.5 * (1 + m / 1024) in fp16: exponent 14 (2^-1), mantissa m < 1024 */
+    return (uint16_t)((14u << 10) | (m & 1023u));
+}
+
+static uint16_t tpDepth(uint32_t x, uint32_t y)
+{
+    uint32_t h = x * 2654435761u ^ (y * 0x9E3779B9u + 0x7F4A7C15u);
+    h ^= h >> 15;
+    h *= 2246822519u;
+    h = (h >> 24) & 255u;
+    const uint32_t behind = 200u + (x * 3u + y * 2u) % 16u; /* one surface: steps under 1/64 */
+    const bool nearBlock = ((x / 12u + y / 9u) & 1u) == 0u;
+    if (nearBlock) {
+        return h < 30u ? tpHalf(behind) : (h < 45u ? 0u : tpHalf(behind + 500u));
+    }
+    return h < 12u ? 0u : tpHalf(behind);
+}
+
+static void tapSelftest(void)
+{
+    s_tap.earlyTest = s_tap.gatherTest = 0;
+    s_tap.earlyBad = false;
+    if (!g_rd.inited || !g_rd.hasDevice || !s_cf.enabled || !g_rd.fs[RD_FS_CRACK_FILL].id) {
+        return; /* no fill here: nothing to check */
+    }
+    const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
+    const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
+                           RHI_TEX_COPY_DST | rd__dst_target_usage(fmt, NULL);
+    const uint32_t a = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
+    const uint32_t cPitch = (TP_W * 4u + a - 1u) / a * a, zPitch = (TP_W * 8u + a - 1u) / a * a;
+    const uint64_t cBytes = (uint64_t)cPitch * TP_H;
+    const uint32_t tw = TP_W * TP_REACHES;
+    RhiTexture col = rhi_create_texture(
+        &(RhiTextureDesc){TP_W, TP_H, 1, fmt, usage, "rd crack tap test colour", 0});
+    RhiTexture dep = rhi_create_texture(&(RhiTextureDesc){TP_W, TP_H, 1, RHI_FMT_RGBA16F,
+                                                          RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
+                                                          "rd crack tap test depth", 0});
+    RhiTexture dst[3];
+    for (int k = 0; k < 3; k++) {
+        dst[k] =
+            rhi_create_texture(&(RhiTextureDesc){tw, TP_H, 1, fmt, usage, "rd crack tap test", 0});
+    }
+    RhiBuffer up = rhi_create_buffer(&(RhiBufferDesc){
+        cBytes + (uint64_t)zPitch * TP_H, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd crack tap test"});
+    uint8_t *m = up.id ? (uint8_t *)rhi_map_buffer(up) : NULL;
+    const size_t backSize = (size_t)(tw * 4u + 1024u) * TP_H + 4096u;
+    uint8_t *back[3] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize),
+                        (uint8_t *)malloc(backSize)};
+    const char *why = NULL;
+    int bad[3] = {-1, -1, -1};
+    const RdPipeKeyInt k0 = rd__crack_fill_key(RD_CRACK_KEY_FILL);
+    const RhiPipeline pipe = rd__get_pipeline(&k0);
+    if (!col.id || !dep.id || !dst[0].id || !dst[1].id || !dst[2].id || !m || !back[0] ||
+        !back[1] || !back[2]) {
+        why = "no memory for its textures";
+    } else if (!pipe.id) {
+        why = "its pipeline missing";
+    } else {
+        for (uint32_t y = 0; y < TP_H; y++) {
+            for (uint32_t x = 0; x < TP_W; x++) {
+                for (uint32_t ch = 0; ch < 4u; ch++) {
+                    m[(size_t)y * cPitch + x * 4u + ch] = swapLevel(x + y * 7u, y & 1u, ch);
+                }
+                const uint16_t d = tpDepth(x, y);
+                uint8_t *z = m + cBytes + (size_t)y * zPitch + x * 8u;
+                memset(z, 0, 8);
+                z[0] = (uint8_t)(d & 255u);
+                z[1] = (uint8_t)(d >> 8);
+            }
+        }
+        rhi_unmap_buffer(up);
+        m = NULL;
+        RhiCommandList cl =
+            rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
+        if (!cl.id) {
+            why = "no command list";
+        } else {
+            rd__upload_textures(cl);
+            RhiState cs = RHI_STATE_UNDEFINED, zs = RHI_STATE_UNDEFINED;
+            RhiState ds[3] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
+            rd__transition(cl, col, &cs, RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, 0, cPitch, col, 0, (RhiRect){0, 0, TP_W, TP_H});
+            rd__transition(cl, col, &cs, RHI_STATE_SHADER_READ);
+            rd__transition(cl, dep, &zs, RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, cBytes, zPitch, dep, 0,
+                                           (RhiRect){0, 0, TP_W, TP_H});
+            rd__transition(cl, dep, &zs, RHI_STATE_SHADER_READ);
+            RhiBinding b[3];
+            memset(b, 0, sizeof(b));
+            b[0].slot = 1;
+            b[0].type = RHI_BIND_SAMPLED_TEXTURE;
+            b[0].texture = col;
+            b[0].aspect = RHI_ASPECT_COLOR;
+            b[1].slot = 1;
+            b[1].type = RHI_BIND_SAMPLER;
+            b[1].sampler =
+                rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+            b[2].slot = 2;
+            b[2].type = RHI_BIND_SAMPLED_TEXTURE;
+            b[2].texture = dep;
+            b[2].aspect = RHI_ASPECT_COLOR;
+            const RhiBindGroup g = rd__replay_bind_group(g_rd.layoutTex, b, 3);
+            if (!g.id) {
+                why = "no bind group";
+            }
+            static const uint32_t kReach[TP_REACHES][2] = {{1, 1}, {2, 2}, {3, 2}, {3, 3}};
+            for (int arm = 0; arm < 3 && !why; arm++) {
+                rd__transition(cl, dst[arm], &ds[arm], RHI_STATE_RENDER_TARGET);
+                RhiRenderPassDesc p;
+                memset(&p, 0, sizeof(p));
+                p.color[0].texture = dst[arm];
+                p.color[0].load = RHI_LOAD_CLEAR; /* every texel the fill writes (COPY) */
+                p.colorCount = 1;
+                p.width = tw;
+                p.height = TP_H;
+                rhi_cmd_begin_render_pass(cl, &p);
+                const RhiViewport vp = {0.0f, 0.0f, (float)tw, (float)TP_H, 0.0f, 1.0f};
+                rhi_cmd_set_viewport(cl, &vp);
+                rd__set_pipeline(cl, pipe, &k0);
+                rd__bind_uniform(cl, 0, rd__frame_group(tw, TP_H, 0.0f, 0.0f));
+                rhi_cmd_set_bind_group(cl, 2, g);
+                for (uint32_t r = 0; r < TP_REACHES; r++) {
+                    const RhiRect blk = {(int32_t)(r * TP_W), 0, TP_W, TP_H};
+                    rhi_cmd_set_scissor(cl, &blk);
+                    IcoDrawCB cb;
+                    memset(&cb, 0, sizeof(cb));
+                    cb.param[0] = (float)kReach[r][0];
+                    cb.param[1] = (float)kReach[r][1];
+                    cb.param[2] = 1.0f / (float)RD_CRACK_BEHIND;
+                    cb.param[3] = -(float)(r * TP_W); /* the block's columns at the depth's */
+                    const bool two = kReach[r][0] <= 2u && kReach[r][1] <= 2u;
+                    cb.mode[0] = CRACK_MODE_COPY | (arm >= 1 ? CRACK_MODE_EARLY : 0u) |
+                                 (arm == 2 && two ? CRACK_MODE_GATHER : 0u);
+                    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+                    rhi_cmd_draw(cl, 3, 0, 1);
+                }
+                rhi_cmd_end_render_pass(cl);
+                rd__transition(cl, dst[arm], &ds[arm], RHI_STATE_COPY_SRC);
+            }
+            rhi_end_commands(cl);
+            rhi_submit(cl);
+            rhi_wait_idle();
+        }
+        uint32_t rp[3] = {0, 0, 0};
+        for (int k = 0; k < 3 && !why; k++) {
+            if (!rhi_readback_texture(dst[k], RHI_ASPECT_COLOR, back[k], backSize, &rp[k]) ||
+                rp[k] < tw * 4u || (size_t)rp[k] * TP_H > backSize) {
+                why = "its readback failed";
+            }
+        }
+        for (int k = 1; k < 3 && !why; k++) {
+            for (uint32_t i = 0; i < tw * TP_H && bad[k] < 0; i++) {
+                const uint32_t x = i % tw, y = i / tw;
+                if (memcmp(back[0] + (size_t)y * rp[0] + x * 4u,
+                           back[k] + (size_t)y * rp[k] + x * 4u, 4) != 0) {
+                    bad[k] = (int)i;
+                }
+            }
+        }
+    }
+    if (m) {
+        rhi_unmap_buffer(up);
+    }
+    rhi_wait_idle();
+    for (int k = 0; k < 3; k++) {
+        if (dst[k].id) {
+            rhi_destroy_texture(dst[k]);
+        }
+        free(back[k]);
+    }
+    if (col.id) {
+        rhi_destroy_texture(col);
+    }
+    if (dep.id) {
+        rhi_destroy_texture(dep);
+    }
+    if (up.id) {
+        rhi_destroy_buffer(up);
+    }
+    if (why) {
+        s_tap.earlyTest = s_tap.gatherTest = 2;
+        rd__log("crack fill: early leave: self-test not run (%s): the early leave as before, the "
+                "gathers off",
+                why);
+        return;
+    }
+    s_tap.earlyTest = bad[1] < 0 ? 1 : 2;
+    s_tap.gatherTest = bad[2] < 0 && bad[1] < 0 ? 1 : 2;
+    s_tap.earlyBad = bad[1] >= 0;
+    if (bad[1] >= 0) {
+        rd__log("crack fill: early leave: self-test failed at texel %d (%u, %u, reach block %u): "
+                "the early leave off for the run, the full path draws every fill",
+                bad[1], (uint32_t)bad[1] % tw, (uint32_t)bad[1] / tw,
+                ((uint32_t)bad[1] % tw) / TP_W);
+    } else {
+        rd__log("crack fill: early leave: self-test passed (%ux%u texels at reaches 1x1, 2x2, "
+                "3x2 and 3x3 the same bytes as the full path); the gathers: %s%s",
+                TP_W, TP_H, bad[2] < 0 ? "passed (reaches 1x1 and 2x2), " : "failed, off",
+                bad[2] < 0 ? (gatherOn() ? "on" : "off by default (the rc bench prices them)")
+                           : "");
+    }
+    if (bad[2] >= 0 && bad[1] < 0) {
+        rd__log("crack fill: gathers: self-test failed at texel %d (%u, %u): off for the run",
+                bad[2], (uint32_t)bad[2] % tw, (uint32_t)bad[2] / tw);
+    }
 }

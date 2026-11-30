@@ -3240,7 +3240,7 @@ typedef struct RdPerfRecord {
      * swap (crackSwaps, of crackSwapTexels of SCENE's colour not copied
      * and as many not loaded) and copied (crackSwapCopied; crackSwapWhy the
      * last one's reason, the file's SWAP_WHY_*), and its draws with the
-     * general shader's early leave at a reach of at most 2 (crackTap2) */
+     * general shader's early leave, at every reach (crackTap2) */
     uint32_t crackSwaps, crackSwapTexels, crackSwapCopied, crackSwapWhy, crackTap2;
     /* The aura's read of SCENE into FEED128 in two passes (rd_aura_box.c):
      * the reads drawn so this replay (each one pass more, ROWBOX's: 0 or 1

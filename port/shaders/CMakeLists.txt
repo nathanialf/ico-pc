@@ -500,6 +500,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 # drawn through the two-pass blend against sprite_ps_nodual)
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE: DATE, the above-1x
+# kernel and the GS's levels left out, every other word read at run time; port/render/rd_reduce_hw.c,
+# behind its start-up self-test against sprite_ps), on every backend, and its two-pass twin
+# (ICO_NO_DUAL: made in its place on a device without dual-source blending)
+ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
+ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

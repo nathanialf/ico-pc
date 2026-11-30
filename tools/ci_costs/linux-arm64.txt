@@ -792,6 +792,9 @@ rd_raw_nodual_gl 6.47
 rd_raw_vk10 2.73
 rd_raw_vk11 0.92
 rd_raw_vk11s 1.80
+rd_reduce_hw 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_reduce_hw_ab 497.00  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
+rd_reduce_hw_sabotage 277.08  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
 rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 198.80  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 138.54  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)

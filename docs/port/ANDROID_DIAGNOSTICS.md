@@ -1382,10 +1382,16 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
   with its empty skip and in two passes, each the other way (where the frame has levels above 1x,
   `rd__shadow_fine_tent_bench_force`;
-  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)). **Priced** (they change the picture
+  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)); the crack
+  fill's early leave off (every tap of its runs read, the same verdict:
+  `rd__crack_bench_early_off`, on a frame with the fog); the crack fill's early test by two gathers
+  the other way (where the fill shader's own self-test passed: `rd__crack_bench_gather`); the
+  reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
+  `rd__reduce_hw_force`). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
-  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the present
-  from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
+  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
+  fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
+  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not
   all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
 - **The lamp frames' undoings** (`rd_bench_pipes.h`, `rd_bench_undo.c`; exact, each, on a frame

@@ -26,6 +26,7 @@
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_reduce_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -351,6 +352,18 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_CRACK_EARLY]) {
+        rd__crack_bench_early_off(0);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_TAPS]) {
+        rd__crack_bench_no_taps(0);
+    }
+    if (s_sw.set[RD_BENCH_S_REDUCE_HW]) {
+        rd__reduce_hw_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
+        rd__crack_bench_gather(-1);
+    }
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
     }
@@ -481,6 +494,18 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_CRACK_EARLY:
+        rd__crack_bench_early_off(1); /* every tap of the runs read */
+        break;
+    case RD_BENCH_S_CRACK_TAPS:
+        rd__crack_bench_no_taps(1); /* a reach of 0: no texel a crack */
+        break;
+    case RD_BENCH_S_REDUCE_HW:
+        rd__reduce_hw_force(rd__reduce_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_CRACK_GATHER:
+        rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
         break;
     case RD_BENCH_S_ONEPASS:
         rd__op_bench_off(1); /* every pair in two passes */
@@ -1088,6 +1113,31 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
+        /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
+           the early leave off is exact (the same verdict at every texel), a
+           reach of 0 fills no crack */
+        if (rd__crack_bench_early_on()) {
+            cand(out, max, &n, "the crack fill's early leave off (every tap of its runs read)",
+                 RD_BENCH_S_CRACK_EARLY, 1);
+        }
+        cand(out, max, &n,
+             "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
+             RD_BENCH_S_CRACK_TAPS, 0);
+        /* the early test by two gathers (exact where its self-test passed) */
+        if (rd__crack_gather_test() == 1) {
+            cand(out, max, &n,
+                 rd__crack_gather_on() ? "the crack fill's early test by its loads (not gathers)"
+                                       : "the crack fill's early test by two gathers",
+                 RD_BENCH_S_CRACK_GATHER, 1);
+        }
+    }
+    /* the reduction above 1x by its own entry the other way, where its
+     * self-test passed: exact */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__reduce_hw_on() ? "the reduction above 1x by sprite_ps (not its own entry)"
+                                : "the reduction above 1x by its own entry (sprite_reduce_ps)",
+             RD_BENCH_S_REDUCE_HW, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

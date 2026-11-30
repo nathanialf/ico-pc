@@ -51,6 +51,7 @@
 
 #include "rd_replay.h"
 #include "rd_comp_spec.h" /* the composites' own entry, noted at the DrawCB */
+#include "rd_reduce_hw.h" /* the reduction above 1x, noted there too */
 
 static bool wholeScale(float s)
 {
@@ -139,5 +140,6 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
      * the DrawCB is final here; the run's draw binds the twin */
     if (dp) {
         rd__comp_spec_note(&dp->key, cb);
+        rd__reduce_hw_note(&dp->key, cb); /* the reduction above 1x (rd_reduce_hw.c) */
     }
 }

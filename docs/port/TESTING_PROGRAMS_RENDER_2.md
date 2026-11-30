@@ -294,6 +294,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   taken nor counted, the reduction counted and kept without the module; the loss ladder's rung
   (`ICO_LOSS_ROW=1` at init: off, no key, the reduction counted as off; unset: asked again);
   `ICO_RD_REDUCE_SPEC`'s words.
+- `rd_reduce_hw_test.c` (`rd_reduce_hw`; `rd_reduce_hw.cmake`): the reduction above 1x by its
+  own entry's pure parts: a key of the reduction's form taken (both sprite vertex entries, the
+  `_nodual` pass) and each field that picks another module or state refused (the other nodual
+  bits, another fragment entry, a destination read, a UINT or depth format, a blend, a mask, a
+  stencil, AA1, MSAA, the alpha test's split, lines); each held flag refused, the run-time ones
+  free; the twin; the start-up set's twins (none without the module, one for a key of the form
+  with a stand-in); the note and the turn (nothing outside the window, counted and kept without the
+  module inside it); the loss ladder's rung; `ICO_RD_REDUCE_HW`'s words.
+- `rd_reduce_hw_ab.cmake` (`rd_reduce_hw_ab`, `rd_reduce_hw_sabotage`; `rd_reduce_hw.cmake`): the
+  fixtures of `test/fixtures/lists/reduce_hw.txt`, `ICO_RD_REDUCE_HW=0` against `=1`,
+  `--pass-dump --stats`, at the PowerVR phone's setting (Enhanced 2364x1080, full height, Full
+  pixel, the tile class's fakes), Enhanced 2x and 3x at 4:3 at full height, and the phone's
+  setting without dual-source blending: every PNG the same bytes, the same draws and passes, arm 0
+  off, arm 1 on with its self-test passed and every reduction above 1x by `sprite_reduce_ps`, at
+  least one at each setting; the path ran at the phone's setting (`reduce_hw_seen`,
+  `reduce_hw_taken`); the sabotage twin refused at the phone's setting.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a
