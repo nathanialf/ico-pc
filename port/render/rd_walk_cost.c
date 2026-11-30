@@ -17,10 +17,15 @@ static struct {
     uint64_t vuPictures, vuSources, vuBoneBlocks, vuTakes, vuBytes, vuBytesStack;
     uint64_t planPictures, planAsked, planKept, cutAsks, cutSteps;
     uint64_t pipePictures, pipeLookups, pipeLast;
+    uint64_t cbPictures, cbAsked, cbReach, cbKept;
+    uint64_t copyPictures, copies, copiesStack;
 } s_sum;
 
 /* the VU blocks' since the start (rd_walk_cost_vu_totals) */
 static uint64_t s_vuAllPictures, s_vuAllBytes, s_vuAllBytesStack;
+
+/* the VuCB copies' since the start (rd_walk_cost_vu_copy_totals) */
+static uint64_t s_copyAllPictures, s_copyAll, s_copyAllStack;
 
 static void add(uint64_t *at, uint64_t v)
 {
@@ -82,6 +87,31 @@ void rd_walk_cost_pipes(uint32_t lookups, uint32_t last)
     add(&s_sum.pipeLast, last);
 }
 
+void rd_walk_cost_vu_copies(uint32_t copies, uint32_t copiesStack)
+{
+    add(&s_sum.copyPictures, 1u);
+    add(&s_sum.copies, copies);
+    add(&s_sum.copiesStack, copiesStack);
+    add(&s_copyAllPictures, 1u);
+    add(&s_copyAll, copies);
+    add(&s_copyAllStack, copiesStack);
+}
+
+void rd_walk_cost_vu_copy_totals(uint64_t *pictures, uint64_t *copies, uint64_t *copiesStack)
+{
+    *pictures = __atomic_load_n(&s_copyAllPictures, __ATOMIC_RELAXED);
+    *copies = __atomic_load_n(&s_copyAll, __ATOMIC_RELAXED);
+    *copiesStack = __atomic_load_n(&s_copyAllStack, __ATOMIC_RELAXED);
+}
+
+void rd_walk_cost_cbs(uint32_t pictures, uint64_t asked, uint64_t reach, uint64_t kept)
+{
+    add(&s_sum.cbPictures, pictures);
+    add(&s_sum.cbAsked, asked);
+    add(&s_sum.cbReach, reach);
+    add(&s_sum.cbKept, kept);
+}
+
 void rd_walk_cost_take(RdWalkCost *out)
 {
     memset(out, 0, sizeof(*out));
@@ -105,6 +135,13 @@ void rd_walk_cost_take(RdWalkCost *out)
     out->pipePictures = take(&s_sum.pipePictures);
     out->pipeLookups = take(&s_sum.pipeLookups);
     out->pipeLast = take(&s_sum.pipeLast);
+    out->cbPictures = take(&s_sum.cbPictures);
+    out->cbAsked = take(&s_sum.cbAsked);
+    out->cbReach = take(&s_sum.cbReach);
+    out->cbKept = take(&s_sum.cbKept);
+    out->copyPictures = take(&s_sum.copyPictures);
+    out->copies = take(&s_sum.copies);
+    out->copiesStack = take(&s_sum.copiesStack);
 }
 
 static size_t put(char *out, size_t cap, size_t at, int n)
@@ -163,6 +200,21 @@ size_t rd_walk_cost_text(const RdWalkCost *c, char *out, size_t cap, size_t at)
                           "; the pipeline look-ups %.0f a picture, %.0f of them answered by the "
                           "last hit's entry (no hash)",
                           (double)c->pipeLookups / n, (double)c->pipeLast / n));
+    }
+    if (c->copyPictures) {
+        const double n = (double)c->copyPictures;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the commands' VuCB copies %.0f a picture of the copying form's %.0f",
+                          (double)c->copies / n, (double)c->copiesStack / n));
+    }
+    if (c->cbPictures) {
+        const double n = (double)c->cbPictures;
+        at = put(out, cap, at,
+                 snprintf(out + at, cap - at,
+                          "; the VU DrawCBs %.0f a picture, %.0f in the memo's reach, %.0f of them "
+                          "kept from an equal key",
+                          (double)c->cbAsked / n, (double)c->cbReach / n, (double)c->cbKept / n));
     }
     return at;
 }

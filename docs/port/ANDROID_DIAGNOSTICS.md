@@ -1379,7 +1379,9 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   whole, not pass by pass (where the device has no dual-source blending and the joins are on,
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
-  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the VU passes'
+  DrawCBs filled every time, not kept by their inputs (where the memo is on,
+  `rd__walk_keep_bench_force`: [RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)); the shadow levels' tent
   in one pass, not the default two, and their first step with its columns once (where the frame
   has levels above 1x, `rd__shadow_fine_tent_bench_force`, `rd__shadow_fine_step_bench_force`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)); the crack
@@ -2163,7 +2165,14 @@ read together, from the same 10 s block:
   (S M loop steps left out)`: P the VU draws' plans a picture and K those taken from the memo
   (its share of the walk's per-command work saved), A the code 36 cut rule's look-ups (none where
   the native draw is off) and S the loop steps the closed form left out, in millions. `the VU
-  blocks' copies outside the ring` gives the uniform blocks' bytes copied a picture.
+  blocks' copies outside the ring` gives the uniform blocks' bytes copied a picture. `the
+  commands' VuCB copies C a picture of the copying form's F` counts the VuCB copies the walk still
+  makes between a command's source and its draws' blocks against those it made before they were
+  left out. `the VU DrawCBs D a picture, R in the memo's reach, K of them kept from an equal key`:
+  D the VU passes' DrawCBs, R those the memo can keep (a VU pixel shader's pass over no texture or
+  an image) and K those taken from it; a start line `VU DrawCBs kept: off for this run (the
+  start's check: ...)` means a kept DrawCB differed from the one filled at the start, a fault to
+  report, and the pictures stayed the filled ones'.
 
 Where the render thread runs matters for the clock line. On the Pixel 10 Pro Fold the render
 thread asks for core 7 alone, and in six of the owner's seven runs on it

@@ -40,6 +40,7 @@
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
 #include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
 #include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
+#include "rd_walk_keep.h" /* a VU pass's DrawCB kept by its every input word */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -91,7 +92,7 @@ static uint64_t cbCopy(const void *data, uint64_t size, uint64_t align)
  * makes for the command doVuDraw arms, and the pass, drawn once a replay
  * when the walk has left list 0 */
 static void vuVelNote(Replay *r, uint8_t vs, RhiBuffer streamBuf, uint64_t streamBufSize,
-                      uint64_t streamOff, uint64_t streamSize, const IcoVuCB *vcb,
+                      uint64_t streamOff, uint64_t streamSize, const IcoVuCB *vcb, uint32_t or2,
                       uint64_t bonesOff, const VuIdx *ix, uint32_t first, uint32_t count);
 static void vuVelMaybe(Replay *r);
 static void vuVelBegin(void);
@@ -105,6 +106,12 @@ static void vuVelBegin(void);
 static struct {
     uint32_t sources, boneBlocks, takes;
     uint64_t bytes, bytesStack;
+    /* the VuCB copies the walk makes between a command's source and its
+     * draw's block (doVuDraw's under the pre-pass's record words, vuDraw's
+     * a draw), against the copying form's (a copy of the command's VuCB a
+     * command, and one more for each of its once, fused, cut and kick
+     * draws, before vuDraw's) */
+    uint32_t copies, copiesStack;
 } s_cpy;
 
 /* the zero-area cull (rd_vu_zero.h) of the command doVuDraw draws: armed
@@ -1491,7 +1498,7 @@ static void plainHold(Replay *r, const RdDrawPass *dp, int np, RdPipeKeyInt *key
         key[i] = keys[i];
         p[i] = pipes[i];
         IcoDrawCB cb;
-        rd__replay_fill_draw_cb(r, &dp[i], ds, &cb);
+        rd__walk_keep_draw_cb(r, &dp[i], ds, &cb);
         rd__fps_pass(&key[i], &p[i], &cb, trisAsked);
         rd__replay_dst_pass_mode(r, &dp[i].key); /* a storage pass for a storage read */
         dOff[i] = rd__draw_cb_offset(&cb);       /* equal DrawCBs share one offset */
@@ -1740,16 +1747,16 @@ static bool vuRefPipes(const Replay *r, int np, RdDrawPass *dp, RdPipeKeyInt *ke
 static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBindGroup g2,
                    uint8_t prog, uint8_t vs, uint8_t progVs, RhiBuffer streamBuf,
                    uint64_t streamBufSize, uint64_t streamOff, uint64_t streamSize,
-                   const IcoVuCB *vcb0, uint64_t bonesOff, const VuIdx *ix, uint32_t first,
-                   uint32_t count, const RdVuCmpCall *cd)
+                   const IcoVuCB *vcb0, uint32_t or2, uint64_t bonesOff, const VuIdx *ix,
+                   uint32_t first, uint32_t count, const RdVuCmpCall *cd)
 {
     if (count == 0) {
         return;
     }
     g_rdPerf.vuDraws++;
     g_rdPerf.vuTris += count / 3u;
-    vuVelNote(r, vs, streamBuf, streamBufSize, streamOff, streamSize, vcb0, bonesOff, ix, first,
-              count); /* its velocity draw, when doVuDraw armed it */
+    vuVelNote(r, vs, streamBuf, streamBufSize, streamOff, streamSize, vcb0, or2, bonesOff, ix,
+              first, count); /* its velocity draw, when doVuDraw armed it */
     const bool indexed = ix->buf.id != 0;
     const bool recorded = vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
     if (g_rd.vuPrepass && !recorded && (rd__vu_pre_vs(progVs) || progVs == RD_VS_VU_PARTICLE) &&
@@ -1758,7 +1765,13 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     }
     /* one group per stream buffer; the stream's place in it
      * goes into vu_draw.x */
+    /* or2: the draw word's flags doVuDraw gives this draw of the command
+       (a code 36 batch's cut or kick, the once and fused draws' marks),
+       added here rather than in a copy of the command's VuCB a draw */
     IcoVuCB vcbAt = *vcb0;
+    vcbAt.draw[2] |= or2;
+    s_cpy.copies++; /* rd_walk_cost.h */
+    s_cpy.copiesStack++;
     const IcoVuCB *vcb = &vcbAt;
     if (g_rdWin.first && g_rdWin.filter == 1) {
         /* the loss bisect's MASK_MARKS: every triangle drawn unmarked */
@@ -2017,7 +2030,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
         /* the draw merge: held in the run (drawn when it ends) */
         IcoDrawCB cb[2];
         for (uint32_t i = 0; i < mp; i++) {
-            rd__replay_fill_draw_cb(r, &dp[i], ds, &cb[i]);
+            rd__walk_keep_draw_cb(r, &dp[i], ds, &cb[i]);
             /* the fast pixel build (rd_fastps.h): a pass whose DrawCB is in
                its set takes its pipeline once made (never waited for); not
                the skin check's draws (none are held in the run) nor a
@@ -2100,7 +2113,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             continue;
         }
         IcoDrawCB cb;
-        rd__replay_fill_draw_cb(r, &dp[i], ds, &cb);
+        rd__walk_keep_draw_cb(r, &dp[i], ds, &cb);
         /* the fast pixel build (rd_fastps.h), as in the run above; not the
            skin check's draws (their twins and box check read keys[0]) nor a
            native draw (the fast build reads the planes) */
@@ -2888,6 +2901,9 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     if (s_cpy.sources || s_cpy.takes) {
         rd_walk_cost_vu(s_cpy.sources, s_cpy.boneBlocks, s_cpy.takes, s_cpy.bytes,
                         s_cpy.bytesStack);
+    }
+    if (s_cpy.copiesStack) {
+        rd_walk_cost_vu_copies(s_cpy.copies, s_cpy.copiesStack);
     }
     memset(&s_cpy, 0, sizeof(s_cpy));
     vuVelBegin();           /* the velocity pass's replay (rd_velocity.h) */
@@ -4923,7 +4939,12 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     const RdVuPayload p = src->p;
     RdMeshRec *m = src->m;
-    IcoVuCB vcb = src->vcb;
+    /* the command's VuCB where its source holds it, read in place; copied
+       only where the pre-pass's record words go over it (vuPreRecord), and
+       each draw's own flags added in vuDraw's copy (or2) */
+    IcoVuCB vcbRec;
+    const IcoVuCB *vcb = &src->vcb;
+    s_cpy.copiesStack++; /* the command's copy the copying form made (rd_walk_cost.h) */
     rd__alpha_range_of_draw(&r->st,
                             &(RdAlphaSrc){.kind = RD_ALPHA_SRC_VU,
                                           .prog = p.prog,
@@ -4931,7 +4952,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                                           .f = f,
                                           .c = c,
                                           .mesh = m,
-                                          .vcb = &vcb},
+                                          .vcb = vcb},
                             &s_vuAlpha);
     const uint8_t progVs = src->vs;
     uint8_t vs = progVs;
@@ -4954,7 +4975,10 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     if (pre && pre->rec) {
         /* the main shaders over the pre-passes' record */
-        vuPreRecord(pre, &vcb);
+        vcbRec = src->vcb;
+        s_cpy.copies++;
+        vuPreRecord(pre, &vcbRec);
+        vcb = &vcbRec;
         vs = pre->particle ? RD_VS_VU_PARTICLE_MAIN : RD_VS_VU_MAIN;
     }
     /* its velocity draws (vuVelNote), or a velocity left at 0 counted */
@@ -4965,7 +4989,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        box of the whole stream under the draw's own matrix); asked only
        where a twin could take it */
     {
-        const uint32_t clip = vcb.draw[2] & ICO_VU_CLIP_MASK;
+        const uint32_t clip = vcb->draw[2] & ICO_VU_CLIP_MASK;
         /* the one-pass blend's own is the same proof (every corner at its
            GS position, so its colour stays within its corners':
            rd_op_safe_draw), a pure function of the command's mesh, matrix
@@ -4980,7 +5004,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             (p.prog == RD_PROG_LIT || p.prog == RD_PROG_LIT_SPEC || p.prog == RD_PROG_REFLECT);
         const bool nd = asks && rd__nd_on(), op = (asks || litAsks) && rd__op_on();
         const bool front =
-            (nd || op) && rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb.mem,
+            (nd || op) && rd__vis_mesh_gs_proof(c->u[0], m, (const float (*)[4])vcb->mem,
                                                 clip == ICO_VU_CLIP_SCISSOR);
         s_ndFront = nd && front;
         s_opFront = op && front;
@@ -5059,7 +5083,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             return;
         }
         vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-               streamSize, &vcb, bonesOff, &gix, 0, ni, NULL);
+               streamSize, vcb, 0u, bonesOff, &gix, 0, ni, NULL);
         return;
     }
     if (c->type == RDC_PARTICLES) {
@@ -5069,7 +5093,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         const VuIdx none = {{0}, 0, NULL, 0, 0, NULL, NULL, 0}; /* not indexed */
         vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-               streamSize, &vcb, bonesOff, &none, 0, 6 * p.vertsPerBatch, NULL);
+               streamSize, vcb, 0u, bonesOff, &none, 0, 6 * p.vertsPerBatch, NULL);
         return;
     }
     /* static and skinned meshes: the device's list, the same on the CPU */
@@ -5120,7 +5144,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                        rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0 &&
                        cmdWhy < 0 && !exactCut;
     const double tSplit = rd__now_ms();
-    const bool split = onAll && vuSplitPlan(r, &r->st, &ds, p.prog, vs, &vcb);
+    const bool split = onAll && vuSplitPlan(r, &r->st, &ds, p.prog, vs, vcb);
     if (onAll) {
         rd__native_cpu(rd__now_ms() - tSplit); /* (review L5: the decisions timed) */
     }
@@ -5138,8 +5162,8 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        with both the cut and kick flags, every triangle by its own verdict,
        a kicked one at its GS position (second review L3), drawn only where
        the native path takes it */
-    IcoVuCB both = vcb;
-    both.draw[2] |= ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
+    const uint32_t bothOr = ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
+    s_cpy.copiesStack++; /* its copy the copying form made */
     const bool onceMarks = (scissorOnce || splitOnce) && !cmdUncut && s_velArm == NULL;
     bool refOnly = false; /* the once draw refused: the reference's draws */
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
@@ -5196,8 +5220,8 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         if (onceMarks) {
             if (end > b0->firstIndex) {
                 vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-                       streamSize, &both, bonesOff, &mix, b0->firstIndex, end - b0->firstIndex,
-                       NULL);
+                       streamSize, vcb, bothOr, bonesOff, &mix, b0->firstIndex,
+                       end - b0->firstIndex, NULL);
             }
             g_rdVun.only = false;
             if (g_rdVun.taken || end <= b0->firstIndex) {
@@ -5208,7 +5232,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             /* a clip-mode-none mesh draw through the record: its shared
                vertices' list, right after the list (rd_vu_share.h) */
             uint32_t saved = 0;
-            const int why = rd__vu_share_draw(m, c->type, vcb.rec[3], vcb.batch[2], vcb.draw[2],
+            const int why = rd__vu_share_draw(m, c->type, vcb->rec[3], vcb->batch[2], vcb->draw[2],
                                               pre && pre->rec && !pre->particle, p.firstBatch, last,
                                               b0->firstIndex, end, &saved);
             const VuIdx six = {
@@ -5218,8 +5242,8 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                 rd__vu_share_kept(why);
             }
             vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-                   streamSize, &vcb, bonesOff, why == RD_VU_SHARE_YES ? &six : &mix, b0->firstIndex,
-                   end - b0->firstIndex,
+                   streamSize, vcb, 0u, bonesOff, why == RD_VU_SHARE_YES ? &six : &mix,
+                   b0->firstIndex, end - b0->firstIndex,
                    cmpCall(pre, RD_VU_CMP_WHOLE, b0->firstIndex, end - b0->firstIndex));
             return;
         } else {
@@ -5240,21 +5264,21 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         nativeWhy = cmdWhy;
         rd__native_cpu(rd__now_ms() - t0);
     }
-    IcoVuCB cut = vcb, kick = vcb;
-    cut.draw[2] |= ICO_VU_CUT_ONLY;
-    kick.draw[2] |= ICO_VU_KICK_ONLY;
+    const uint32_t cutOr = ICO_VU_CUT_ONLY;
+    uint32_t kickOr = ICO_VU_KICK_ONLY;
+    s_cpy.copiesStack += 2u; /* the cut's and kick's copies the copying form made */
     RdStateBlock fan = r->st;
     fan.ds.abe = 1; /* the fans' PRIM is the common block's 0x5D: ABE on */
     /* the fused pair: the kicks under the cut's state, their pixels
      * unblended (vuFuseVerdict) */
-    int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, &vcb);
-    if (exactCut && fuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
+    int fuse = vuFuseVerdict(r, &fan, &ds, p.prog, vs, progVs, vcb);
+    if (exactCut && fuse == VU_FUSE_YES && vcb->batch[2] != 0u) {
         /* the mark is the plane distance's sign: no chain plane */
         fuse = RD_VU_FUSE_PLANES;
     }
     rd__op_cut_fused(fuse == VU_FUSE_YES); /* its cut draws' class (rd_onepass.h) */
     if (fuse == VU_FUSE_YES) {
-        kick.draw[2] |= ICO_VU_FUSED;
+        kickOr |= ICO_VU_FUSED;
     }
     const RdStateBlock *kickSt = fuse == VU_FUSE_YES ? &fan : &r->st;
     /* the one fused draw (rd_native.h RD_NATIVE_C36_FUSED; its residual
@@ -5266,7 +5290,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     bool extra = false, splitCut = false, orderCut = false;
     const double tFuse = rd__now_ms();
     int nfuse =
-        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, &vcb, &extra, &splitCut, &orderCut)
+        exactCut ? vuNativeFuseVerdict(r, &fan, &ds, p.prog, vs, vcb, &extra, &splitCut, &orderCut)
                  : fuse;
     if (exactCut) {
         rd__native_cpu(rd__now_ms() - tFuse);
@@ -5279,11 +5303,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
            RD_NATIVE_ORDER_*): exact where no batch has a cut triangle */
         bool all = true;
         for (uint32_t b = p.firstBatch; all && b < last; b++) {
-            all = rd__vun_batch_uncut(c->u[0], m, b, &vcb);
+            all = rd__vun_batch_uncut(c->u[0], m, b, vcb);
         }
         rd__native_order(all ? RD_NATIVE_SPLIT_PROOF : RD_NATIVE_SPLIT_JOINED);
     }
-    if (exactCut && nfuse == VU_FUSE_YES && vcb.batch[2] != 0u) {
+    if (exactCut && nfuse == VU_FUSE_YES && vcb->batch[2] != 0u) {
         nfuse = RD_VU_FUSE_PLANES;
     }
     const bool oneFused =
@@ -5337,7 +5361,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         const bool uncutB = uncutAt == b
                                 ? uncutNext
                                 : exactCut && !fusedCount && (!oneFused || extra || fusedRefused) &&
-                                      rd__vun_batch_uncut(c->u[0], m, b, &vcb);
+                                      rd__vun_batch_uncut(c->u[0], m, b, vcb);
         bool refB = refOnly;
         if (splitOnce && !refOnly) {
             /* a batch at a time: proved uncut at its GS positions, or the
@@ -5351,7 +5375,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                 rd__vun_batch(m, b, br->firstIndex, end, indexOff, &mix); /* (velocity) */
             }
             vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-                   streamSize, onceMarks ? &both : &vcb, bonesOff, &mix, br->firstIndex,
+                   streamSize, vcb, onceMarks ? bothOr : 0u, bonesOff, &mix, br->firstIndex,
                    end - br->firstIndex, NULL);
             refB = g_rdVun.only && !g_rdVun.taken; /* refused (counted): the reference's */
             g_rdVun.only = false;
@@ -5372,7 +5396,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                 }
                 if (!inFused || extra) {
                     uncutAt = e;
-                    uncutNext = rd__vun_batch_uncut(c->u[0], m, e, &vcb);
+                    uncutNext = rd__vun_batch_uncut(c->u[0], m, e, vcb);
                     if (uncutNext != uncutB) {
                         break;
                     }
@@ -5382,13 +5406,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             }
             if (inFused) {
                 /* marked: ICO_VU_FUSED; one plan: the cut and kick flags both */
-                IcoVuCB one = vcb;
-                one.draw[2] |= nfuse == VU_FUSE_YES
-                                   ? (uint32_t)ICO_VU_FUSED
-                                   : (uint32_t)(ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY);
+                const uint32_t oneOr = nfuse == VU_FUSE_YES
+                                           ? (uint32_t)ICO_VU_FUSED
+                                           : (uint32_t)(ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY);
+                s_cpy.copiesStack++; /* its copy the copying form made */
                 rd__vun_fused_arm(&mix, p.prog, true);
                 vuDraw(r, nfuse == VU_FUSE_YES ? &fan : &r->st, &ds, g2, p.prog, vs, progVs,
-                       streamBuf, streamBufSize, streamOff, streamSize, &one, bonesOff, &mix,
+                       streamBuf, streamBufSize, streamOff, streamSize, vcb, oneOr, bonesOff, &mix,
                        br->firstIndex, runEnd - br->firstIndex, NULL);
                 g_rdVun.only = false;
                 if (!g_rdVun.taken) {
@@ -5406,7 +5430,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                 extraUncut += oneFused ? e - b : 0u;
                 rd__vun_uncut_arm(m, b, e, br->firstIndex, runEnd, indexOff, &mix, p.prog);
                 vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-                       streamSize, &vcb, bonesOff, &mix, br->firstIndex, runEnd - br->firstIndex,
+                       streamSize, vcb, 0u, bonesOff, &mix, br->firstIndex, runEnd - br->firstIndex,
                        NULL);
             }
             b = e - 1u;
@@ -5437,7 +5461,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             g_rdVun.on = false; /* (=count: the cut draw is not one the native path draws) */
         }
         vuDraw(r, &fan, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-               streamSize, &cut, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
+               streamSize, vcb, cutOr, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
                cmpCall(pre, RD_VU_CMP_CUT, br->firstIndex, end - br->firstIndex));
         if (refB) {
             g_rdVun.on = false;
@@ -5454,7 +5478,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             }
         }
         vuDraw(r, kickSt, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
-               streamSize, &kick, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
+               streamSize, vcb, kickOr, bonesOff, &mix, br->firstIndex, end - br->firstIndex,
                cmpCall(pre, RD_VU_CMP_KICK, br->firstIndex, end - br->firstIndex));
     }
     if (oneFused && on && extra && !fusedRefused) {

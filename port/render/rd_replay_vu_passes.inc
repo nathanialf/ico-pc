@@ -379,7 +379,7 @@ static void vuVelReserve(void)
 }
 
 static void vuVelNote(Replay *r, uint8_t vs, RhiBuffer streamBuf, uint64_t streamBufSize,
-                      uint64_t streamOff, uint64_t streamSize, const IcoVuCB *vcb,
+                      uint64_t streamOff, uint64_t streamSize, const IcoVuCB *vcb, uint32_t or2,
                       uint64_t bonesOff, const VuIdx *ix, uint32_t first, uint32_t count)
 {
     const VuPre *e = s_velArm;
@@ -397,6 +397,7 @@ static void vuVelNote(Replay *r, uint8_t vs, RhiBuffer streamBuf, uint64_t strea
         s_vel.dOff = cbCopy(&zero, sizeof(zero), ua);
     }
     IcoVuCB v = *vcb;
+    v.draw[2] |= or2; /* the draw's flags (vuDraw) */
     v.mark[3] = e->prevBase - e->base; /* vu_velocity_main_vs: the second record's texels */
     const RhiBindGroup g1 = vuGroup(streamBuf, streamBufSize, streamOff, streamSize, &v.draw[0]);
     const uint64_t vOff = cbCopy(&v, sizeof(v), ua);

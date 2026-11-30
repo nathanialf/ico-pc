@@ -631,6 +631,7 @@
 #include "rd_drawjoin.h"         /* --stats: the draw joins */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
+#include "rd_walk_keep.h"        /* --stats: the VU DrawCBs kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
 #include "rd_drv_share.h"        /* --stats: the driver's recording time */
 #include "rhi_fold.h"            /* --stats: the tests' command fold */
@@ -3927,6 +3928,20 @@ int main(int argc, char **argv)
                                                 : "on",
                        (unsigned long long)ck.cutAsks, (unsigned long long)ck.cutSteps,
                        (unsigned long long)vuBytes, (unsigned long long)vuReplays);
+                /* the VU passes' DrawCBs kept by their every input word
+                   (rd_walk_keep.h) and the VU blocks' copies against the
+                   walk's form with a copy of the command's VuCB a draw */
+                RdWalkKeepTotals wk;
+                rd_walk_keep_totals(&wk);
+                uint64_t cpReplays = 0, cp = 0, cpStack = 0;
+                rd_walk_cost_vu_copy_totals(&cpReplays, &cp, &cpStack);
+                printf("%s: stats: VU DrawCBs: %llu asked, %llu in the memo's reach, %llu kept "
+                       "from an equal key, %llu checked, %llu differ (%s); the commands' VuCB "
+                       "copies %llu of the copying form's %llu over %llu replays\n",
+                       dump, (unsigned long long)wk.asked, (unsigned long long)wk.reach,
+                       (unsigned long long)wk.kept, (unsigned long long)wk.checked,
+                       (unsigned long long)wk.differ, rd__walk_keep_tag(), (unsigned long long)cp,
+                       (unsigned long long)cpStack, (unsigned long long)cpReplays);
                 if (g_rhiFoldOn) {
                     /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1) */
                     RhiFoldSums fo;

@@ -32,9 +32,9 @@
  *             fewer made; a tag that changes asks again
  *   walk      the walk's clauses (rd_walk_cost_text: the pre-pass's parts,
  *             the VU blocks' copies, the VU plans and the cut rule's
- *             look-ups, the pipeline look-ups) to the byte, and their sums
+ *             look-ups, the pipeline look-ups, the VU DrawCBs) to the byte, and their sums
  *             through rd_walk_cost_prepass, rd_walk_cost_vu,
- *             rd_walk_cost_plans, rd_walk_cost_pipes and the take
+ *             rd_walk_cost_plans, rd_walk_cost_pipes, rd_walk_cost_cbs and the take
  */
 #include <math.h>
 #include <stdio.h>
@@ -605,6 +605,24 @@ static void checkWalk(void)
                    "1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 "
                    "looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 "
                    "a picture, 1300 of them answered by the last hit's entry (no hash)");
+    /* the VU DrawCBs (rd_walk_keep.h): 1900 asked, 1850 in reach, 1700
+       kept a picture */
+    memset(&l.c.w, 0, sizeof(l.c.w));
+    l.c.w.cbPictures = 172;
+    l.c.w.cbAsked = 172u * 1900u;
+    l.c.w.cbReach = 172u * 1850u;
+    l.c.w.cbKept = 172u * 1700u;
+    l.c.w.copyPictures = 172;
+    l.c.w.copies = 172u * 1100u;
+    l.c.w.copiesStack = 172u * 3900u;
+    (void)rd_vis_cost_text(&l, buf, sizeof(buf));
+    CHECK_STR(buf, "render CPU: the culler 0.45 ms a picture over 172 pictures, its bounds 2134 "
+                   "corners worked out a picture of the full test's 11820 (9686 left out after a "
+                   "kept verdict); the render thread on core 7 at 905 MHz in the block; "
+                   "performance hints off (no session: the start's line says why); the "
+                   "commands' VuCB copies 1100 a picture of the copying form's 3900; the VU "
+                   "DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of them kept from an "
+                   "equal key");
     /* the sums' path: rd_walk_cost_prepass, rd_walk_cost_vu,
        rd_walk_cost_plans and rd_walk_cost_pipes into rd_vis_cost_take, then
        zeroed */
@@ -618,7 +636,19 @@ static void checkWalk(void)
     rd_walk_cost_plans(0u, 0u, 0u, 2u, 1022u); /* look-ups outside a replay's plans */
     rd_walk_cost_pipes(2400u, 1200u);
     rd_walk_cost_pipes(2432u, 1400u);
+    rd_walk_cost_cbs(1u, 1900u, 1850u, 1700u);
+    rd_walk_cost_cbs(1u, 1800u, 1750u, 1600u);
+    rd_walk_cost_vu_copies(1100u, 3900u);
     rd_vis_cost_take(&c);
+    CHECK(c.w.copyPictures == 1u && c.w.copies == 1100u && c.w.copiesStack == 3900u,
+          "the VuCB copies taken: %llu pictures, %llu of %llu",
+          (unsigned long long)c.w.copyPictures, (unsigned long long)c.w.copies,
+          (unsigned long long)c.w.copiesStack);
+    CHECK(c.w.cbPictures == 2u && c.w.cbAsked == 3700u && c.w.cbReach == 3600u &&
+              c.w.cbKept == 3300u,
+          "the VU DrawCBs taken: %llu pictures, %llu asked, %llu in reach, %llu kept",
+          (unsigned long long)c.w.cbPictures, (unsigned long long)c.w.cbAsked,
+          (unsigned long long)c.w.cbReach, (unsigned long long)c.w.cbKept);
     CHECK(c.w.planPictures == 1u && c.w.planAsked == 1240u && c.w.planKept == 1105u &&
               c.w.cutAsks == 62u && c.w.cutSteps == 1201022u,
           "the VU plans taken: %llu pictures, %llu asked, %llu kept, %llu look-ups",
@@ -641,7 +671,8 @@ static void checkWalk(void)
     rd_vis_cost_take(&c);
     CHECK(c.w.prePictures == 0u && c.w.preMemo == 0u && c.w.vuPictures == 0u && c.w.vuBytes == 0u &&
               c.w.planAsked == 0u && c.w.cutSteps == 0u && c.w.pipePictures == 0u &&
-              c.w.pipeLast == 0u,
+              c.w.pipeLast == 0u && c.w.cbPictures == 0u && c.w.cbKept == 0u &&
+              c.w.copyPictures == 0u,
           "the take zeroes the walk's sums");
 }
 
