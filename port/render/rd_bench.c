@@ -37,6 +37,7 @@
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
+#include "rd_a1x_hw.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -436,6 +437,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_MASK_SPEC]) {
         rd__mask_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_A1X_HW]) {
+        rd__a1x_hw_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -650,6 +654,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_MASK_SPEC:
         rd__mask_spec_force(rd__mask_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_A1X_HW:
+        rd__a1x_hw_force(rd__a1x_hw_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1553,6 +1560,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__mask_spec_on() ? "the glow's mask by fx_frame_ps (not its own entry)"
                                 : "the glow's mask by its own entry (fx_mask_ps)",
              RD_BENCH_S_MASK_SPEC, 1);
+    }
+    /* the softening's SCENE into AA0 above 1x by its own entry the other
+     * way, where its self-test passed: exact (rd_a1x_hw.c) */
+    if (HAS(RD_BENCH_C_SOFT_AA0) && rd__a1x_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__a1x_hw_on() ? "the softening's SCENE into AA0 by sprite_ps (not its own entry)"
+                             : "the softening's SCENE into AA0 by its own entry (sprite_a1x_ps)",
+             RD_BENCH_S_A1X_HW, 1);
     }
     /* list 11 (the pause menu over the paused picture): its draws joined
      * to the open pass without SCENE's depth where the fx plan does not

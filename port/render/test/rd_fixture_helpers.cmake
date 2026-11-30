@@ -89,6 +89,9 @@ set(_rdfx_q_flat_hw_taken "flat hw on \\(self-test [^\n]*\\): ([0-9]+) untexture
 # the glow's mask by its own entry (the self-test's words greedily within the line)
 set(_rdfx_q_mask_spec_seen "glow masks by fx_mask_ps of ([0-9]+)")
 set(_rdfx_q_mask_spec_taken "mask spec on \\(self-test [^\n]*\\): ([0-9]+) glow masks")
+# a screen draw above 1x by its own entry
+set(_rdfx_q_a1x_hw_seen "screen draws above 1x by sprite_a1x_ps of ([0-9]+)")
+set(_rdfx_q_a1x_hw_taken "a1x hw on \\(self-test [^\n]*\\): ([0-9]+) screen draws above 1x")
 # the fog inside SCENE's pass (rd_fog_early.c)
 set(_rdfx_q_fog_early_seen "of ([0-9]+) fogs in SCENE's pass")
 set(_rdfx_q_fog_early_inpass "fog early on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ fogs in SCENE's pass")

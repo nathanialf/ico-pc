@@ -382,6 +382,18 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   on, the glow fold off): every PNG the same bytes, the same draws and passes, arm 1 on with every
   mask by `fx_mask_ps`; the path ran (`mask_spec_seen`, `mask_spec_taken`); `_sabotage`: the
   self-test refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_a1x_hw_test.c` (`rd_a1x_hw`; `rd_a1x_hw.cmake`): a screen draw above 1x by its own entry's
+  pure parts: the key's form and the fields that refuse it; TEXTURED and ABOVE1X wanted, each held
+  flag refused, the pairs and the clamps free; the twin; the start-up set's twins; the note (a draw
+  not above 1x not seen, one above 1x kept for want of the module, off on the loss ladder's rung,
+  by the switch's 0 and the bench's force); `ICO_RD_A1X_HW`'s words.
+- `rd_a1x_hw_ab.cmake` (`rd_a1x_hw_ab`, `rd_a1x_hw_sabotage`; `rd_a1x_hw.cmake`): the fixtures of
+  `test/fixtures/lists/a1x_hw.txt`, `ICO_RD_A1X_HW=0` against `=1`, at the Pixel 4 XL's Enhanced
+  window, the same with the box's pairs (`ICO_RD_AA0_PAIRS=1`), Enhanced 2x and without
+  dual-source blending: every PNG the same bytes, the same draws and passes, arm 1 on with at least
+  one draw by `sprite_a1x_ps` and none more than seen; the path ran (`a1x_hw_seen`,
+  `a1x_hw_taken`); `_sabotage` at the Pixel 4 XL's setting and without dual-source blending: the
+  self-test refuses, arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

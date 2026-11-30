@@ -1761,6 +1761,43 @@ window: mask: M glow masks by fx_mask_ps of S, K kept on fx_frame_ps (counts by 
 Tests: `rd_mask_spec` (CPU), `rd_mask_spec_ab` and `rd_mask_spec_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Screen draws above 1x by their own entry
+
+`port/render/rd_a1x_hw.c` (`rd_a1x_hw.h`). The softening's first sprite (`gsb_antiAlias`,
+`rd_post.c` `postAaDownsample`, list 10) reads SCENE into AA0, a work buffer at the PS2's size, by
+`sprite_ps`'s above-1x kernel (`sprite.hlsl` `sprite_above1x`: the area box, its x axis by
+bilinear pairs under `DF_A1X_PAIRS` where `rd_aa0_pairs.c` turns them on). On the Pixel 4 XL's
+release-candidate bench that draw not drawn took 7.9 ms off a 73.6 ms paused picture. The
+reduction's and the softening composite's lean entry (`sprite_reduce_ps`) leaves the kernel out,
+so it never took this draw.
+
+`sprite_a1x_ps` (`ICO_SPRITE_A1X`, and `sprite_a1x_ps_nodual`) is `sprite_ps` with DATE, the GS's
+levels (`gs_sample`'s `DF_GS_LOD` branches) and the fades fold left out; the kernels, the pairs,
+TEXA, the texture function, the alpha test and the outputs are kept, each on the same run-time
+words, so the loads form and the pairs form alike are `sprite_ps`'s statements. The gate
+(`rd__a1x_hw_key_ok`, `rd__a1x_hw_flags_why`) takes `sprite_ps`'s keys of the softening
+composite's form and DrawCBs with `DF_TEXTURED` and `DF_ABOVE1X` and none of `RD_A1X_HW_HELD`
+(DATE, DATM, the destination's DATE, the GS's levels and grid, the fades fold, the planes, AA1);
+the note and the turn are the softening composite's. A start-up self-test (`rd__a1x_hw_selftest`)
+draws five forms both ways through the planner's passes from a random source at 3040 x 1440 into
+408 x 224 and from 1696 x 896 into 424 x 224, and compares every byte: the box by loads with PABE
+and the clamps (postAaDownsample's), the same with the pairs, nearest DECAL with FBA, the B-spline,
+and an alpha test with a TEXA word over a LERP As blend.
+
+**Switch and lines.** `RD_A1X_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung; the tests' `ICO_RD_A1X_HW=0`, `1` and `sabotage` (FBA on the twin's
+first band). No setting. The rc bench's exact row `the softening's SCENE into AA0 by sprite_ps
+(not its own entry)` prices it.
+
+```
+rd: a1x: screen draws above 1x (the softening's SCENE into AA0) by their own entry (sprite_a1x_ps, sprite_ps without DATE, the GS's levels and the fades fold): on (the build's default; self-test passed: N texels the same from 3040x1440 and 1696x896, five forms each, the box by loads and by pairs among them)
+window: a1x: T screen draws above 1x by sprite_a1x_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: a1x hw on (self-test passed: ...): 1 screen draws above 1x by sprite_a1x_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_a1x_hw` (CPU), `rd_a1x_hw_ab` and `rd_a1x_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

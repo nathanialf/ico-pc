@@ -544,6 +544,13 @@ ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES IC
 ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1)
 ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for a textured screen draw above 1x (ICO_SPRITE_A1X: DATE, the GS's levels and the fades
+# fold left out, the above-1x kernels and their pairs kept, every word read at run time; the
+# softening's SCENE into AA0; port/render/rd_a1x_hw.c, behind its start-up self-test against
+# sprite_ps), on every backend, and its two-pass twin
+ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1)
+ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 # fog_lut_ps drawn in the fog's own pass after the crack fill (FOG_CRACK: a texel the fill gave its
 # nearer end's colour takes that end's depth texel and dither cell, crack_test.hlsli's test; every
 # other texel fog_lut_ps's arithmetic; port/render/rd_fog_one.c, behind its start-up self-test

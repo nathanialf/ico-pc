@@ -507,6 +507,41 @@ GS_PS_ATTR GS_PS_OUT sprite_flat_ps(SpriteVSOut i)
 }
 #endif
 
+#ifdef ICO_SPRITE_A1X
+// sprite_a1x_ps (built with ICO_SPRITE_A1X=1, and with ICO_NO_DUAL=1 as
+// sprite_a1x_ps_nodual): sprite_ps for a textured screen draw above 1x
+// (DF_ABOVE1X: the softening's SCENE into AA0 by the area box, its x by
+// bilinear pairs under DF_A1X_PAIRS; port/render/rd_a1x_hw.c, behind its
+// start-up self-test against sprite_ps).  The CPU takes this entry only for
+// a DrawCB without DF_DATE, DF_DATM, DF_DATE_DST, DF_GS_LOD,
+// DF_GS_BILINEAR_GRID, DF_FOLD, the planes and AA1, so DATE, the GS's
+// levels and the fades fold are left out; every other statement is
+// sprite_ps's in its order: the vertex colour rounded, sprite_above1x (the
+// kernels, the pairs), else gs_sample's nearest-or-sampler form and TEXA's
+// expansion, the texture function, the alpha test and the outputs, each
+// from the same run-time words.
+GS_PS_ATTR GS_PS_OUT sprite_a1x_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    if ((g_mode.x & DF_TEXTURED) != 0u) {
+        uint4 t;
+        if (!sprite_above1x(i.uv, t)) {
+            const float4 tf =
+                (g_mode.x & DF_NEAREST) != 0u
+                    ? g_texture.SampleLevel(g_sampler, gs_nearest_uv(g_texture, i.uv), 0.0)
+                    : g_texture.Sample(g_sampler, i.uv);
+            t = uint4(floor(tf * 255.0 + 0.5));
+            t = gs_texa_expand(t, g_mode.y & 0xFFu, g_mode.y >> 8);
+        }
+        col = gs_texture_function(t, col, g_mode.x);
+    }
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
 // sprite_texa_ps: sprite_ps for a PSMCT24 or PSMCT16 texture
 // (or a 24- or 16-bit CLUT) under a TEXA with AEM and a linear filter, which
 // the planner (rd_pipeline.c rd__texa_per_texel) gives this entry: TEXA per

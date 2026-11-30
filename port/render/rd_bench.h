@@ -275,6 +275,8 @@ enum {
                                 (rd_flat_hw.c), the other way, exact */
     RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
                                 way, exact */
+    RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their
+                                own entry (rd_a1x_hw.c), the other way, exact */
     RD_BENCH_S_COUNT
 };
 

@@ -105,6 +105,7 @@
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
+#include "rd_a1x_hw.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
@@ -1391,6 +1392,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (k->fs == RD_FS_FX_MASK) {
         f = RD_MASK_SPEC_NAME; /* rd_mask_spec.c */
     }
+    if (k->fs == RD_FS_SPRITE_A1X) {
+        f = RD_A1X_HW_NAME; /* rd_a1x_hw.c */
+    }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -2025,7 +2029,9 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         const RhiPipeline sh = h.id != p.id ? h : rd__soft_hw_turn(p, k);
         /* else an untextured screen draw noted for its own entry
            (rd_flat_hw.c) */
-        p = sh.id != p.id ? sh : rd__flat_hw_turn(p, k);
+        const RhiPipeline fh = sh.id != p.id ? sh : rd__flat_hw_turn(p, k);
+        /* else a screen draw above 1x noted for its own entry (rd_a1x_hw.c) */
+        p = fh.id != p.id ? fh : rd__a1x_hw_turn(p, k);
     }
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
@@ -4853,6 +4859,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__soft_hw_keys(out, max, n, n0);
     /* and an untextured screen draw's (rd_flat_hw.c), sprite_flat_ps */
     n = rd__flat_hw_keys(out, max, n, n0);
+    /* and a screen draw's above 1x (rd_a1x_hw.c), sprite_a1x_ps */
+    n = rd__a1x_hw_keys(out, max, n, n0);
     return rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
 }
 
