@@ -590,6 +590,11 @@ static void compare(const RefIn *in, bool withRun)
            (rd_profile.c presentScene, read by rd_present_scene.c), every
            Android GPU under Vulkan; no fake read (the real identity's) */
         SAME(in, "PRESENT_SCENE", vulkan && in->os == RHI_DT_ANDROID, v[RHI_DC_PRESENT_SCENE]);
+        /* no rule before the table: v0.11.17's setting of the row mali
+           (rd_native_share.c rd__native_share_asked), the same identities
+           as NATIVE_DRAW; no vendor fake read */
+        SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
+             v[RHI_DC_NATIVE_SHARE]);
     }
     rendererReads(in, &c, true, NULL);
 

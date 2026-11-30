@@ -652,6 +652,33 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   device copy marked for upload. The marks are decided once: 1000 draws scan none. The ring's
   estimate of a mesh covers both upload paths' writes at their worst alignment, the same before
   the list is made (the estimate runs first) and after.
+- `rd_vu_share_native_test.c` (`rd_vu_share_native`, `rd_vu_share_native_off`; `rd_vu_share.cmake`,
+  CPU): the native draw's shared lists of the skinned meshes and of the later batches
+  ([NATIVE_DRAW.md](NATIVE_DRAW.md#shared-vertices-of-the-skinned-and-later-marked-meshes)), under
+  `ICO_RD_NATIVE_DRAW=1` (and `ICO_RD_NATIVE_SHARE=0` for the second).
+  - A skinned strip: a list only under the new forms, every place naming its own vertex, no
+    filler, 6 distinct values of 12, no flag.
+  - A prelit strip with a later and a hidden triangle: the hand-worked list (a plain triangle's
+    values name plain triangles, the later one its own three, the hidden one its corner 0's three
+    times), 12 distinct values; the old rule's values without the new forms; a plain batch the
+    same under both.
+  - A batch hidden whole: flagged, `rd__vu_share_fillers_only` true for it alone only.
+  - 2000 random meshes of the three layouts: every run of batches the native draw may take from
+    the shared list starts at a multiple of 4 and is not fillers alone; no skinned filler; every
+    later batch's plain values name plain triangles; the walk meets each shape.
+  - The decision and the bench's force, and the line's part word for word.
+- `rd_native_share_ab.cmake` (`rd_native_share_ab`; `rd_native.cmake`): the native draw's shared
+  vertices of the skinned and later-marked meshes against each corner's own value
+  (`ICO_RD_NATIVE_SHARE=0`), `--pass-dump --stats`, under the Arm fakes with the record by compute
+  and the volumes' stencil-only entry, with and without dual-source blending and the draw merge, on
+  every fixture of `port/render/test/fixtures/lists/native_share.txt`.
+  - Every target's PNG must be the same bytes.
+  - The own values' run says `shared vertices of the skinned and later-marked meshes: off (the
+    tests' ICO_RD_NATIVE_SHARE=0): 0 draws`; the other `...: on: D draws (S skinned, L in the
+    marks form), T triangles, I vertex invocations of V index values`.
+  - The native line's vertex invocations at most the own values', and below them where D is above
+    0; over the list D and S above 0 (the path ran).
+  - No device: SKIP.
 - `rd_vu_share_ab.cmake` (`rd_vu_share_ab`, `rd_vu_share_gl`; `rd_vu_share.cmake`): shared vertices
   for clip-mode-none strips ([PIPELINES.md](PIPELINES.md#shared-vertices-for-clip-mode-none)).
   Compares `ICO_RD_VU_SHARE=1` against `=0` with `--pass-dump --stats`, each with the draw merge

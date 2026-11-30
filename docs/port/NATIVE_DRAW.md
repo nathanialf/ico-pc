@@ -70,8 +70,9 @@ native draws' pairs"; every corner at its GS position: `VU_NATIVE_EXACT`).
 the same draw through `port/shaders/vu_native_skin.hlsl` `vu_native_skin_vs`
 (`RD_VS_VU_NATIVE_SKIN`): the cluster program's own vertex statements (`vu_skin.hlsl`
 `vu_skin_vertex`: two bones' points from `VuBoneCB` blended by the weights, VU memory 4..7, the
-blended normal through the lights), the variant in `vu_rec.w`, the mesh's own list (no shared list;
-the program reads no hide or later mark and has no chain plane). Its region test is against VU
+blended normal through the lights), the variant in `vu_rec.w`, the mesh's shared list's skinned
+form where it is on, else its own list (the program reads no hide or later mark and has no chain
+plane: [Shared vertices of the skinned and later-marked meshes](#shared-vertices-of-the-skinned-and-later-marked-meshes)). Its region test is against VU
 memory 0 and 1, so a command is taken only where `rd__native_skin_proof` proves every vertex inside:
 each used bone slot's box of the culler's skinned bound (`rd_vis.h` `RdVisSkin`) through its bone
 and memory 4..7, eight corners a slot (weights in [0, 1] put a vertex's blended point between its
@@ -213,8 +214,10 @@ shader:
   depth bias was not used: its slope is the clipped primitive's per pixel (the reference's is the
   sum of the GS gradients), its scale depends on the target's, its float form is relative to the
   depth where the reference adds 512 GS units, and its clamp is an optional Vulkan feature. The
-  form costs three invocations a triangle (no shared values) and two more vertex evaluations on
-  a later triangle's corners;
+  form costs three invocations a triangle on the mesh's own list and two more vertex evaluations
+  on a later triangle's corners; outside code 36's cut and kick draws it takes the shared list's
+  later form where that is on (one invocation a vertex of its plain triangles: [Shared vertices
+  of the skinned and later-marked meshes](#shared-vertices-of-the-skinned-and-later-marked-meshes));
 - a command the native draw takes is left out of the vertex pre-pass and its record (unless the
   record gives it a velocity), so its vertices are evaluated once, by the native draw.
 A draw also keeps the reference in a self-test's replay, the pipelines' gathering, the loss
@@ -256,6 +259,61 @@ index bytes (none), the shared lists made for it, the vertex shader's SPIR-V wor
 `vu_main_vs`'s, `vu_merge_main_vs`'s and `vu_prelit_vs`'s, the draws kept by why, the render
 thread's time in its decisions a replay and a draw, and apart from it the time in its pipeline
 lookups (a first use makes the pipeline).
+
+## Shared vertices of the skinned and later-marked meshes
+
+`port/render/rd_native_share.h`, `rd_native_share.c`; the lists in `rd_vu_share.c`. The native
+draw's vertex shader runs once an index value the GPU does not reuse. The plain batches of the
+prelit and lit meshes take the shared list (one value a vertex), but two forms named every corner
+by its own value: a skinned mesh (it had no shared list) and a batch with a later mark (the marks
+form reads the marks of the triangle its value names). A skinned vertex is the dearest the native
+draw shades (two bones, their normals, the lights).
+
+- **The lists.** Made once by the CPU at a mesh's first upload, beside the mesh's own list in the
+  device arena, as the prelit meshes' shared list; never written by the GPU or again a picture.
+  A skinned mesh's: each corner's value its vertex's canonical one, no filler (the cluster
+  program reads no mark). A batch with a later mark: a plain triangle's corner (no hide, no later
+  mark) takes a value of a plain triangle that has the same vertex, a later triangle keeps its
+  own three values, a hidden one its own corner 0's three times.
+- **Where they are drawn.** A skinned command's native draw (`rd_replay_vu.c` vuNativeVerdict),
+  and a code 32, 34 or 36 command with a later batch drawn through its own VuCB (not code 36's
+  cut, kick, once or fused draws, whose corners read their triangle's clip verdict): the form's
+  bit `RD_NATIVE_FORM_SHARE_NEW`.
+- **The same pixels.** The skinned shader's output at a value is its vertex's alone. The marks
+  form's is the vertex's and, through the value's triangle, that triangle's marks: a value of a
+  plain triangle gives the vertex's plain output whichever plain triangle it names, a later
+  triangle's corners are its own values, a hidden triangle draws nothing either way.
+- **The shapes the index compaction lost the Mali-G52's device on are avoided by construction.**
+  The compaction's lists were written per picture (by the GPU in one form, by the CPU in the
+  other) and had a draw's smallest value off a multiple of 4 and draws of fillers alone. These are
+  static. A run of batches' smallest value is 4 k for its first kick k: a triangle's corner 0 value
+  is its own kick's, and no value is below its triangle's kick times 4. A skinned list holds no
+  filler, and a range of batches hidden whole (`RD_VU_SHARE_EMPTY`) is never drawn from the
+  shared list: drawn as nothing where the native draw takes it (no triangle of it is drawn by the
+  reference either), else by the marks form on the mesh's own list. `rd_vu_share_native` holds
+  both over 2000 random meshes.
+- **Contained.** Asked for where the native draw is on and the device table's `NATIVE_SHARE` says
+  so (the row `mali`, as `NATIVE_DRAW`), by a release candidate's default, or by the tests'
+  `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_NATIVE_SHARE=0` and on a start after a lost one
+  (the loss ladder: the native draw is off then too). Off, the native draw is as before them:
+  every list byte it reads and every draw is the same. The native draw's start-up check draws its
+  frame natively once more with them off (its skinned case a strip of four vertices, so a value is
+  shared) and holds the two pictures to the same bytes; where they differ, or no draw took them,
+  they are off for the run and the native draw stays on.
+- **The lines.** At the start: `native draw: shared vertices of the skinned and later-marked
+  meshes: on (the tests' ICO_RD_NATIVE_DRAW=1), held to the same bytes as without them by the
+  native draw's start-up check` (or `on by the device table's row mali (NATIVE_SHARE)`, `off ...`
+  with why), then the check's `...: on (start-up check: the same bytes through them as through
+  each corner's own value: D draws through them, I vertex invocations of V index values)` or `...:
+  off for the run (start-up check: the picture through them differs from the one through each
+  corner's own value: N of M pixels; the native draw is not changed by it)`. The native draw's 10
+  s line ends with `| shared vertices of the skinned and later-marked meshes: on: D draws (S
+  skinned, L in the marks form), T triangles, I vertex invocations of V index values, F draws of
+  hidden batches alone drawn as nothing (H triangles)`: V less I is the reduction on the player's
+  own frames.
+- **The bench.** A release candidate's bench prices them: the exact candidate `the native draw's
+  skinned and later-marked shared vertices off` (`rd_bench.c`), its picture held to the
+  baseline's bytes.
 
 ## The alpha-test split over several batches
 

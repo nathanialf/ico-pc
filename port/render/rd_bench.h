@@ -177,6 +177,9 @@ enum {
     RD_BENCH_S_COMPACT,       /* the index compaction drawn under the step's filter
                                  (rd_vu_compact.c rd__vu_compact_diag_gate) */
 #endif
+    RD_BENCH_S_NATIVE_SHARE, /* the native draw's shared vertices of the skinned and
+                                later-marked meshes off (rd_native_share.h), exact: each
+                                corner its own value, the same pixels */
     RD_BENCH_S_COUNT
 };
 
