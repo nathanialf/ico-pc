@@ -1584,7 +1584,7 @@ typedef enum RdFsId {
     RD_FS_VU,           /* vu_ps, the pixel side of every VU draw (VuVSOut) */
     RD_FS_FOG,          /* fog_lut_ps, RD_POST_FOG behind the sprite vertex shaders */
     RD_FS_FX_SPRITE,    /* fx_sprite_ps, staticBlur.c's sprites in GS integers */
-    /* COLCLAMP 0 screen prims (rd_replay.c doScreenWrap, raw_wrap.hlsl) */
+    /* COLCLAMP 0 screen prims (rd_replay_wrap.inc doScreenWrap, raw_wrap.hlsl) */
     RD_FS_WRAP_ACC,     /* wrap_acc_ps: the blend terms into an RGBA16F accumulator */
     RD_FS_WRAP_RESOLVE, /* wrap_resolve_ps: (Cd + acc) mod 256 into the target */
     RD_FS_FONT,         /* font_ps, screen prims sampling an R8 coverage texture */

@@ -16,7 +16,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_frame.c` | the flip's frame head, the Z scale per target, the VU block, the camera in FrameCB |
 | `port/render/rd_tex.h`, `rd_tex.c` | the texture cache: GS formats decoded into rd textures |
 | `port/render/rd_mesh.h`, `rd_mesh.c` | the VU mesh path (VU1_PROGRAMS.md) |
-| `port/render/rd_replay.c` | a frame onto the RHI: every command's replay |
+| `port/render/rd_replay.c`, `rd_replay_aa1.inc`, `rd_replay_wrap.inc` | a frame onto the RHI: every command's replay (the two `.inc` files are its text, included where they stand for the file cap: PRIM.AA1's edges; the COLCLAMP 0 wrap, the exact blend's copy and the copies) |
 | `port/render/rd_hold.h`, `rd_hold_key.c`, `rd_hold.c` | the paused scene's hold: lists 11-12 over a copy of SCENE taken at list 11 while the game is paused and its scene unchanged ([The paused scene's hold](#the-paused-scenes-hold)) |
 | `port/render/rd_readback.c` | the readbacks: a texture, a named target's colour or depth, the presented output read back to the CPU (dumps, screenshots, tests; moved from `rd_replay.c` for the file cap) |
 | `port/render/rd_jitter.h`, `rd_jitter.c` | the scene's sub-pixel jitter after the GS's snap ([Jitter](#jitter)) and the Halton (2, 3) table |
@@ -24,7 +24,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_submit.c`, `rd_submit.h` | a replay's end: the present's pass recorded, the list ended and submitted, the picture presented and the capture it copied written out |
 | `port/render/rd_thread.c`, `rd_thread.h` | the renderer on the window's render thread: the picture and the calls posted there, the hand-over of the renderer's state (texLock), the retire list, the stats split, the renderer's own thread for the tools |
 | `port/render/rd_submit_thread.c`, `rd_submit_thread.h`, `rd_submit_queue.c`, `rd_submit_queue.h` | the submit thread: a picture handed over has its list ended and submitted and its image presented there (Vulkan, Direct3D 12), the render thread free once its walk ends; its queue (pure) |
-| `port/render/rd_replay_vu.c`, `rd_replay.h` | the replay's VU draws and the vertex and triangle pre-passes; what they share with `rd_replay.c` (the replay's state, a draw's setup, its helpers) |
+| `port/render/rd_replay_vu.c`, `rd_replay_vu_passes.inc`, `rd_replay.h` | the replay's VU draws and the vertex and triangle pre-passes (the `.inc` its text for the file cap: the pre-pass's batches and the velocity pass); what they share with `rd_replay.c` (the replay's state, a draw's setup, its helpers) |
 | `port/render/rd_vuprepass_selftest.c` | the vertex and triangle pre-passes' start-up self-test |
 | `port/render/rd_vu_skin_check.h`, `rd_vu_skin_check.c`, `rd_vu_skin_judge.c`, `rd_vu_skin_selftest.c`, `rd_vu_skin_capture.c` | the skinned draws' bone-block check: a skinned draw probed beside the picture against the CPU, the twins of every skinned draw inside its pass (Turnip), the box check, the start-up probe, the capture on failure ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md)) |
 | `port/render/rd_upload.c`, `rd_upload_late.h` | the upload ring and what a replay uploads before its first pass: the meshes before the VU pre-pass, the textures and the fog's table after it, in a ring window reserved before it |
@@ -1004,7 +1004,7 @@ after the opaque world and characters, before the semitransparent lists), rd end
 draws every draw the replay made of those commands through `vu_main_vs` again, into VELOCITY,
 cleared to 0, through `vu_velocity_main_vs` and `velocity_ps` with SCENE's depth attached
 read-only and tested EQUAL, no depth write, at the scene passes' exact viewport
-(`port/render/rd_replay_vu.c`, "the velocity pass"). The vertex shader's position is
+(`port/render/rd_replay_vu_passes.inc`, "the velocity pass"). The vertex shader's position is
 `vu_main_vs`'s, so a pixel passes where the draw's surface is the one the scene kept;
 the corner's motion is its two records' positions through `vu_homogeneous_position` with the
 draw's FrameCB, previous less current in NDC, interpolated linearly in screen space as the GS
