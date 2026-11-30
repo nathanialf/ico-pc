@@ -71,6 +71,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
+#include "rd_comp_spec.h"  /* rd__comp_spec_joined */
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
@@ -79,6 +80,7 @@
 #include "rd_fog_early.h"
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
+#include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
 #include "rd_stencil_selftest.h"
@@ -3761,6 +3763,8 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
             nr.ord = g_rdStoreOrd;
             memcpy(&nr.st, &r->st, sizeof(nr.st));
             r->run = nr;
+        } else {
+            rd__comp_spec_joined(r->run.ord); /* drawn with its owner (rd_comp_spec.c) */
         }
         ScreenRun *q = &r->run;
         const uint64_t need = ((uint64_t)q->count + nDraw) * stride;
@@ -4313,8 +4317,19 @@ static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad)
     if (!rd__fog_early_due(did, depthLoad == RHI_LOAD_LOAD)) {
         return;
     }
-    const bool ok = rd__fog_early_path_ok(d, d) &&
-                    rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;
+    bool ok = false;
+    if (rd__fog_early_path_ok(d, d)) {
+        /* the copy path: the fog's own source, as doFog would take it */
+        ok = rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;
+    } else if (rd__fog_early_held_path_ok(d, d)) {
+        /* the in-place read (rd_fog_one.h, the tile-based order): a copy all
+         * the same, so the depth stays bound in the open pass */
+        memset(&s_fogEarlySrc, 0, sizeof(s_fogEarlySrc));
+        s_fogEarlySrc.tex = rd__depth_copy_take(s_cl, d, &s_fogDepth, "rd fog depth");
+        s_fogEarlySrc.state = &s_fogDepth.state;
+        s_fogEarlySrc.aspect = RHI_ASPECT_DEPTH;
+        ok = s_fogEarlySrc.tex.id != 0;
+    }
     rd__fog_early_taken(ok);
 }
 
@@ -4554,6 +4569,12 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         }
     }
 
+    /* the crack fill drawn first in the fog's own pass, the fog after it by
+     * fog_crack_ps (rd_fog_one.c: not on the local read, MSAA, the buffer) */
+    uint32_t fillAux[4];
+    const bool fogFill = rd__fog_fill_take(
+        r, tc, tz, local || fogMs || fogEpoch || buffer || fe != RD_FE_NONE, pl, npl, fillAux);
+
     /* the pass on the colour target alone (on the local read the scene pass
      * with its depth, readable), FrameCB and the scissor */
     DrawSetup ds;
@@ -4642,12 +4663,18 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     const bool fogAbove1x =
         (tc->sx != 1.0f || tc->sy != 1.0f || tz->sx != 1.0f || tz->sy != 1.0f) && !rd__fog_exact();
     for (int i = 0; i < np; i++) {
+        if (fogFill) {
+            rd__fog_fill_key(&dp[i].key); /* fog_crack_ps after the fill */
+        }
         RhiPipeline pipe = rd__get_pipeline(&dp[i].key);
         if (!pipe.id) {
             continue;
         }
         IcoDrawCB cb;
         fillDrawCB(r, &dp[i], &ds, &cb);
+        if (dp[i].key.fs == RD_FS_FOG_CRACK) {
+            rd__fog_fill_cb(&cb, fillAux);
+        }
         cb.mode[1] = 0; /* the LUT is PSMCT32: no TEXA */
         cb.col[0] = p.z;
         cb.col[1] = r->st.ds.test.zte ? r->st.ds.test.ztst : RD_ZTST_ALWAYS;

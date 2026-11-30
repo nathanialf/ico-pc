@@ -92,9 +92,11 @@
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
+#include "rd_lowfx.h" /* the low effects (rd_lowfx.c) */
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
 #include "rd_fog_early.h"
+#include "rd_fog_one.h" /* the crack fill in the fog's pass */
 #include "rd_reduce_spec.h"
 #include "rd_replay.h"
 #include "rd_shadow_tile.h"
@@ -607,6 +609,7 @@ static void lowresNote(void);
 
 void rd__lamps_init(void)
 {
+    rd__lowfx_init(); /* the low effects' switches and start line (rd_lowfx.c) */
     /* the device table's lamps classes (the row powervr; the area's
        default on a desktop class off a tile-based phone GPU) */
     s_sw.def = rd__lamps_default_bits_of(rd__device_value(RHI_DC_LAMPS_MS) != 0,
@@ -628,6 +631,7 @@ void rd__lamps_init(void)
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();   /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -827,6 +831,7 @@ static bool areaSelftest(void);
 
 bool rd__lamps_selftest(void)
 {
+    (void)rd__lowfx_selftest(); /* the low effects' start-up check (rd_lowfx_selftest.c) */
     const bool area = areaSelftest();
     (void)rd__blur_fold4_selftest();  /* the fold of two pairs (rd_replay_tiler.c), logged there */
     (void)rd__paste_spec_selftest();  /* the glow's paste by its own entry (rd_paste_spec.c) */
@@ -1626,6 +1631,7 @@ void rd__lamps_shutdown(void)
     rd__reduce_hw_shutdown();   /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
     rd__mblur_spec_shutdown();  /* fx_mblur_ps's module (rd_mblur_spec.c) */
     rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
+    rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
 
@@ -2359,6 +2365,7 @@ static void lowresLine(void)
 
 void rd_lamps_line(void)
 {
+    rd__lowfx_line(); /* the low effects (rd_lowfx.c) */
     lowresLine();
     rd__glow_blur_line();   /* the glow's blur in two passes (rd_glow_blur.c) */
     rd__paste_spec_line();  /* the glow's paste by its own entry (rd_paste_spec.c) */
@@ -2367,6 +2374,7 @@ void rd_lamps_line(void)
     rd__soft_hw_line();     /* the softening's composite (rd_soft_hw.c) */
     rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */

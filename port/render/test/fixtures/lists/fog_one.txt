@@ -1,0 +1,14 @@
+# rd_fog_one_ab and rd_fog_one_sabotage (port/render/test/rd_fog_one_ab.cmake): the fog in
+# one pass at the Pixel 4 XL's setting (a tile-based GPU without the local read): the depth
+# read in place against its copy (the same bytes), the crack fill in the fog's own pass
+# against its own pass after lists 4-6 (within the gate, rd_fog_one.h RD_FOG_FILL_GATE_*).
+# A name a line: a frame whose list 4 fogs SCENE reading SCENE's depth (RDC_POST_STUB of
+# RD_POST_FOG with SCENE the colour target, read from the fixtures' commands: fx-phone-4657
+# list 4 command 50, fx-boot-0200 list 4 command 42), each with draws on SCENE after the fog in
+# lists 4-6 (55 and 4), where the two places of the fill may differ.  The test asserts each
+# replay fogs (its own count of fogs seen), not a declared property.
+#
+# the PowerVR phone's F12 frame of 2026-10-28 (play: the fill in a pass of its own there)
+fx-phone-4657
+# the title's castle with the sun's fans (the fill after the glow's alpha at 2x)
+fx-boot-0200

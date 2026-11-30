@@ -85,6 +85,8 @@ set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening 
 set(_rdfx_q_fog_early_seen "of ([0-9]+) fogs in SCENE's pass")
 set(_rdfx_q_fog_early_inpass "fog early on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ fogs in SCENE's pass")
 set(_rdfx_q_fog_early_held "fogs in SCENE's pass \\(([0-9]+) held")
+# the low effects' shadow (rd_lowfx_shadow_ab: the replay's shadows at the PS2's sizes by the path)
+set(_rdfx_q_lowfx_shadows "low effects: shadow levels at the PS2's sizes [a-z]+ \\([^\n]*\\): ([0-9]+) shadows above 1x drawn at the PS2's sizes this replay")
 # the shadow composites' alpha passes not drawn (rd_alpha_drop.c)
 set(_rdfx_q_alpha_drop_dropped "alpha drop on: ([0-9]+) of [0-9]+ composites' alpha passes not drawn")
 set(_rdfx_q_alpha_drop_fog "drawn: [^)]*the fog first ([0-9]+)")

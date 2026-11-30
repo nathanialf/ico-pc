@@ -27,11 +27,13 @@
 #include "rd_comp_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
+#include "rd_fog_one.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_fog_early.h"
+#include "rd_lowfx.h" /* the low effects' shadow (its candidate) */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -320,6 +322,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_ALPHA_DROP]) {
         rd__adrop_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FOG_FILL]) {
+        rd__fog_fill_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -383,6 +388,9 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_LOWFX_SHADOW]) {
+        rd__lowfx_shadow_bench_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
@@ -473,6 +481,9 @@ static void switchSet(int sw)
     case RD_BENCH_S_ALPHA_DROP:
         rd__adrop_force(rd__adrop_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_FOG_FILL:
+        rd__fog_fill_force(rd__fog_fill_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
         break;
@@ -544,6 +555,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_LOWFX_SHADOW:
+        rd__lowfx_shadow_bench_force(0); /* the levels at the scene's scale */
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1169,13 +1183,34 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_STEP_HOIST, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
-    if (HAS(RD_BENCH_C_LEVELS)) {
+    if (HAS(RD_BENCH_C_LEVELS) && !rd__lowfx_shadow_on()) {
         cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
              RD_BENCH_S_SHADOW_PS2, 0);
+    }
+    /* the low effects' shadow the other way where it is on: the levels at
+       the scene's scale, timed, the baseline's picture held to its gate
+       against them (gated 2: rd_bench_run.c, the composites knocked out
+       for the base) */
+    if (HAS(RD_BENCH_C_LEVELS) && HAS(RD_BENCH_C_COMPOSITES) && rd__lowfx_shadow_on()) {
+        cand(out, max, &n,
+             "the shadow levels at the scene's scale (the low effects' shadow off; held to its "
+             "gate)",
+             RD_BENCH_S_LOWFX_SHADOW, 0);
+        out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_LOWFX_SHADOW ? 2u : 0u;
     }
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
+        /* the crack fill in the fog's own pass the other way, where its
+           self-test passed (rd_fog_one.c: a crack's colour within the gate) */
+        if (rd__fog_fill_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__fog_fill_on() ? "the crack fill in a pass of its own after lists 4-6 (not "
+                                     "in the fog's pass; priced: the cracks' colour)"
+                                   : "the crack fill first in the fog's own pass (priced: the "
+                                     "cracks' colour)",
+                 RD_BENCH_S_FOG_FILL, 0);
+        }
         /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
            the early leave off is exact (the same verdict at every texel), a
            reach of 0 fills no crack */
@@ -1355,6 +1390,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
+    case RD_BENCH_S_FOG_FILL:
+        return HAS(RD_BENCH_C_FOG) && rd__fog_fill_test_state(NULL) == 1;
     case RD_BENCH_S_SCENE:
         return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:

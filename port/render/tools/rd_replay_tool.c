@@ -621,10 +621,12 @@
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
+#include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
+#include "rd_fog_one.h"          /* --stats: the crack fill in the fog's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
@@ -2972,6 +2974,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_FOG_EARLY") != NULL) {
             (void)rd__fog_early_selftest();
         }
+        /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
+         * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
+         * swap's; its three replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_FILL") != NULL) {
+            (void)rd__fog_fill_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3736,6 +3745,13 @@ int main(int argc, char **argv)
                    fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
                    (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
         }
+        /* the low effects' shadow (rd_lowfx.c): its state, its start-up
+         * check's words, this replay's shadows drawn at the PS2's sizes */
+        {
+            char lw[1280];
+            rd__lowfx_stats(lw, sizeof lw);
+            printf("%s: stats: %s\n", dump, lw);
+        }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those
          * seen; the run's, and the last reason one kept fx_sprite_ps */
@@ -3752,6 +3768,23 @@ int main(int argc, char **argv)
                    dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
                    (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
                    ct < cs ? rd__const_spec_why_text(cw) : "");
+        }
+        /* the crack fill in the fog's pass (rd_fog_one.c): this replay's
+         * fogs that drew it first in their pass of those seen; the run's,
+         * and the last reason one did not; the tile-based fog order */
+        {
+            uint64_t ft = 0, fs = 0;
+            int fw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ftw = NULL;
+            rd__fog_fill_counts(&ft, &fs, &fw);
+            rd__fog_fill_replay(&rt, &rs);
+            (void)rd__fog_fill_test_state(&ftw);
+            printf("%s: stats: fog fill %s (self-test %s): %u fogs with the crack fill in their "
+                   "pass of %u; the run: %llu of %llu%s%s; fog depth path %s\n",
+                   dump, rd__fog_fill_on() ? "on" : "off", ftw, rt, rs, (unsigned long long)ft,
+                   (unsigned long long)fs, ft < fs ? ", last without: " : "",
+                   ft < fs ? rd__fog_fill_why_text(fw) : "", rd__fog_path_name(g_rd.fogPath));
         }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
@@ -3787,6 +3820,17 @@ int main(int argc, char **argv)
                    dump, rd__comp_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
                    (unsigned long long)cs, ct < cs ? ", last kept on sprite_ps: " : "",
                    ct < cs ? rd__comp_spec_why_text(cw) : "");
+            /* this replay's split: the draws by it under DATE by the
+             * snapshot and in another command's run, the kept by flag */
+            uint32_t cd = 0, cj = 0, cf[RD_COMP_SPEC_FLAG_COUNT];
+            rd__comp_spec_replay_split(&cd, &cj, cf);
+            printf("%s: stats: comp spec split: %u under DATE by the snapshot, %u in another "
+                   "command's run; kept for a flag:",
+                   dump, cd, cj);
+            for (int i = 0; i < RD_COMP_SPEC_FLAG_COUNT; i++) {
+                printf(" %s %u%s", rd__comp_spec_flag_text(i), cf[i],
+                       i + 1 < RD_COMP_SPEC_FLAG_COUNT ? "," : "\n");
+            }
         }
         /* the aura's paste as the alpha alone (rd_aura_paste.c) */
         printf("%s: stats: aura paste %s: %u split (%u rows as the alpha alone, %u band rows), %u "

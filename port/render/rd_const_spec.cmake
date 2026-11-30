@@ -6,6 +6,8 @@
 target_sources(ico_render PRIVATE rd_const_spec.c)
 # the shadow composites' alpha passes not drawn (rd_alpha_drop.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_alpha_drop.cmake")
+# the fog in one pass on a GPU without the local read (rd_fog_one.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fog_one.cmake")
 
 # rd_const_spec_test: the pure parts (CPU): the flags fx_const_ps holds clear, the gate on the
 # sprite's DrawCB and key (each held word refused with its reason, the free words any value),

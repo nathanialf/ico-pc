@@ -754,6 +754,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_PRESENT_SCENE] = "PRESENT_SCENE",
     [RHI_DC_NATIVE_SHARE] = "NATIVE_SHARE",
     [RHI_DC_FOG_EARLY] = "FOG_EARLY",
+    [RHI_DC_SHADOW_PS2] = "SHADOW_PS2",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

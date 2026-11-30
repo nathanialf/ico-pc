@@ -355,6 +355,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   path ran (`fog_early_seen`, `fog_early_inpass`, `fog_early_held`); `_sabotage` at the Pixel 4
   XL's setting with and without dual-source blending: the self-test refuses (`failed at texel`),
   arm 1 off with the same bytes and passes.
+- `rd_lowfx_test.c` (`rd_lowfx`; `rd_lowfx.cmake`, pure: `rd_lowfx_gate.c` alone): the low effects'
+  gate on a shadow's edge over a flat base, moved within and beyond the reach, a wider ramp, a
+  missing shadow, a bar 30 and 75 % lighter, the darkness 12 % lighter, the pictures without a base,
+  a spot, the share; the rule's reach at 2x, 2.8125 x 2.41 and 1x; the mode's decision for every
+  word, row, release candidate and loss.
+- `lowfx_gate.py` (`rd_lowfx_gate_py`: `--selftest`, the same cases and verdicts): the gate over
+  PNGs for the fixture tests, `--shadow` reading the numbers from `rd_lowfx.h`.
+- `rd_lowfx_shadow_ab.cmake` (`rd_lowfx_shadow_ab`, `rd_lowfx_shadow_sabotage`; `rd_lowfx.cmake`):
+  the fixtures of `test/fixtures/lists/lowfx_shadow.txt`, each at one setting above 1x, with lists
+  4-12 left out: the path held until its start-up check passes (`ICO_RD_LOWFX_SHADOW=held`) on
+  after it, every PNG the bytes of `ICO_RD_SHADOW_FINE=0`'s, the same draws and passes, fewer than
+  the default's, the gate held on SCENE against the default with the composites left out as the
+  base; the sabotage refused (every PNG the default's) and a start after a lost one off.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a
@@ -413,9 +426,29 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `const_spec_taken`; a fixture its setting did not run fails. `_sabotage` (the mutation): both
   settings with `=sabotage`: the self-test failed at a texel (its alpha written through the mask,
   held by the readback), none by it, the same bytes, the declared `const_spec_seen` shown.
+- `rd_fog_one_test.c` (`rd_fog_one`; `rd_fog_one.cmake`, CPU): the fog in one pass
+  (`port/render/rd_fog_one.c`, the tile-based order in `rd_fog_path.c`): the order's switch (in
+  place first; `ICO_RD_FOG_TILER=0` and `ICO_LOSS_ROW` the copy first, each with its words); the
+  switches' words; the fill's gate in its order (the switch, the modules, the self-test, the
+  depth path); `fog_crack_ps`'s twin of fog_DrawFog's keys (the fast and discard-free bits
+  cleared, nothing else changed; another key kept); the start-up set's twins with the module's
+  stand-in (once each), none without it, after a lost start or with the switch off; a fog kept
+  out before the self-test passed, counted with its reason, no replay touched; the DrawCB words.
+- `rd_fog_one_ab.cmake` (`rd_fog_one_ab`, `rd_fog_one_sabotage`; `rd_fog_one.cmake`): the
+  fixtures of `test/fixtures/lists/fog_one.txt` (frames whose list 4 fogs SCENE, read from their
+  commands) at the Pixel 4 XL's setting (moltenvk fakes without the local read,
+  `ICO_VK_FAKE_NO_DST=1`, Enhanced at 3040x1440 full height, `--game-selftests --pass-dump
+  --stats`, `ICO_RD_VU_PREPASS=0`). `_ab`: the copy first (`ICO_RD_FOG_TILER=0`) against the
+  depth read in place, every PNG the same bytes, the same draws, at most as many passes, each
+  arm's fog self-test seen taking its path; the crack fill in the fog's pass
+  (`ICO_RD_FOG_FILL=1`) against its own pass within the gate (`rd_fog_one.h`
+  `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`), its self-test passed and every fog
+  seen drawn with the fill (the path ran). `_sabotage`: `ICO_RD_FOG_SABOTAGE=inplace` refused by
+  the fog's self-test (the copy taken), `ICO_RD_FOG_FILL=sabotage` refused by its own (none drawn
+  so), both pictures the copy's byte for byte.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
 - `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
-- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.
+- `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`), MSAA 4x and the Pixel 4 XL's Enhanced 3040x1440 without the local read (`ICO_VK_FAKE_NO_DST=1`: DATE by the snapshot), with and without dual-source blending, then `lists/comp_spec_join.txt`'s `fx-vu-plain-0300`: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop, the Mali and both Pixel 4 XL settings; the split line (`stats: comp spec split:`) 0 and 0 in arm 0, at the Pixel 4 XL settings a composite under DATE by the snapshot by the entry on each fixture whose run takes a snapshot, and at least one draw in another command's run over the list. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's, the Mali's and the Pixel 4 XL's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words, nine passes, four alpha passes and the DATE band's under DATE by the snapshot (the Mali fakes have no local read) and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off. `rd_comp_spec_selftest_date_sabotage`: the Pixel 4 XL's class without the local read, the second arm's DATE band with DATM 1 (`ICO_RD_COMP_SPEC=sabotage-date`): SCENE differs and the entry stays off.
 - `rd_volume_fs_ab.cmake` (`rd_volume_fs_ab`, `rd_volume_fs_sabotage`; `rd_volume_fs.cmake`): the fixtures of `test/fixtures/lists/volume_fs.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): a character's shadow at 21:9, the opening's lamps view with no volume, the opening's sun, the Mali-G52's frame, the main gate at 32:9; an absent one FAILS), `ICO_RD_VOLUME_FS=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class at 1x and MSAA 4x at 2x: every PNG, the draws, passes and traffic the same, arm 1's self-test passed, every single-sampled volume draw by `date_clear_ps`. The path ran: at the three single-sampled settings arm 1 shows each fixture's declared `shadow_volume_draws` (none on the lamps view) and `volume_fs_taken`; a fixture no setting checked fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` shown. `rd_volume_fs_selftest` and `_selftest_sabotage` (`test/rd_shadow_selftest.cmake` through `rd_fog_selftest_test`): the device self-test's passed line and the entry on; sabotaged, the Z ALWAYS frame differs and it stays off.
 - `rd_vu_compact_test.c` (`rd_vu_compact`; `rd_vu_compact.cmake`, CPU): the index compaction's pure
   parts (`rd_vu_compact.c`): the plan's places (two calls one after the other in the plane, their

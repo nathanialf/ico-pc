@@ -257,13 +257,19 @@ bool rd__fog_early_path_ok(const RdTargetRec *tz, const RdTargetRec *tc)
     return g_rd.fogPath == RD_FOG_INPLACE && (g_rd.depthCopy || !tz->depthSampled);
 }
 
+bool rd__fog_early_held_path_ok(const RdTargetRec *tz, const RdTargetRec *tc)
+{
+    return tz && tc && tz == tc && tz->withDepth && tz->depth.id &&
+           (g_rd.fogPath == RD_FOG_COPY || g_rd.fogPath == RD_FOG_INPLACE);
+}
+
 int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid, bool local,
                          bool ms, bool exact, int *why)
 {
     int w = RD_FE_WHY_DRAWN;
     if (!rd__fog_early_on()) {
         w = RD_FE_WHY_OFF;
-    } else if (local || !rd__fog_early_path_ok(tz, tc)) {
+    } else if (local || !rd__fog_early_held_path_ok(tz, tc)) {
         w = tz != tc ? RD_FE_WHY_TARGET : RD_FE_WHY_PATH;
     } else if (ms) {
         w = RD_FE_WHY_MSAA;
@@ -278,10 +284,16 @@ int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t 
     const bool held = s_fe.takenReplay == g_rd.replayCounter &&
                       s_fe.scanReplay == g_rd.replayCounter && s_fe.scan.ok &&
                       zid == s_fe.scan.scene && g_rdStoreOrd == s_fe.scan.fogOrd;
-    if (!held) {
-        s_fe.scan.ok = false; /* the copy at the fog: none again at its own pass's begin */
+    if (held) {
+        return RD_FE_HELD;
     }
-    return held ? RD_FE_HELD : RD_FE_HERE;
+    if (!rd__fog_early_path_ok(tz, tc)) {
+        /* in place (rd_fog_one.h): no copy at the fog, FOGONE's own pass */
+        *why = RD_FE_WHY_PATH;
+        return RD_FE_NONE;
+    }
+    s_fe.scan.ok = false; /* the copy at the fog: none again at its own pass's begin */
+    return RD_FE_HERE;
 }
 
 void rd__fog_early_keys_of(RdDrawPass *pl, int n)
@@ -646,7 +658,7 @@ bool rd__fog_early_selftest(void)
         rd__log("fog early: off for the run (self-test not run: no SCENE target to run it on)");
         return false;
     }
-    if (!rd__fog_early_path_ok(t, t)) {
+    if (!rd__fog_early_held_path_ok(t, t)) {
         s_fe.test = 2;
         snprintf(s_fe.words, sizeof(s_fe.words), "not applicable: %s",
                  g_rd.fogPath == RD_FOG_LOCAL    ? "the fog reads the depth by the local read"

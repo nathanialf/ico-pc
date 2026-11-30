@@ -6,7 +6,8 @@
 # command between the window's resolve and the fog writes SCENE's depth: list 3's composites and
 # list 4's draws before the fog run under ZWRITE off (RD_ZWRITE_OFF, 1), read from each fixture's
 # commands.  "held" needs a pass on SCENE's depth begun in a list after the last write (list 2's
-# meshes): list 4's meshes on SCENE before the fog are one.
+# meshes): list 4's meshes on SCENE before the fog are one.  Where none begins, the fog reads
+# the depth as its path does (in place on the tile-based order, rd_fog_one.h): declared seen only.
 #
 # the lightning at 4:3: 8 meshes on SCENE in list 4 before the fog (L4 #70-#78)
 fx-lightning-0300 fog_early_seen>=1 fog_early_inpass>=1 fog_early_held>=1
@@ -16,6 +17,6 @@ fx-phone-4657 fog_early_seen>=1 fog_early_inpass>=1 fog_early_held>=1
 # target 1507348, not SCENE's), then meshes and grids on SCENE under ZWRITE off before the fog
 fx-puddle-0200 fog_early_seen>=1 fog_early_inpass>=1 fog_early_held>=1
 # the boot's castle: nothing in list 4 before the fog (the composites alone after the window)
-fx-boot-0400 fog_early_seen>=1 fog_early_inpass>=1
+fx-boot-0400 fog_early_seen>=1
 # the deja vu frame at 48:9
-fx-deja fog_early_seen>=1 fog_early_inpass>=1
+fx-deja fog_early_seen>=1

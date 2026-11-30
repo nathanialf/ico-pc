@@ -46,9 +46,11 @@
  * cell centres and the probe's five points are read back and compared with
  * the GS arithmetic (index = Z >> 16, LUT, MODULATE by 0x80, the LERP with
  * As, alpha As; rd_fog_test's model) for each path in the platform's order
- * (desktop: inplace, copy, buffer; tile-based or D24S8: copy, inplace,
- * buffer; local first wherever the profile offers it, so the desktop's is
- * local, inplace, copy, buffer).  The first that passes is the path from
+ * (desktop: inplace, copy, buffer; tile-based without the local read:
+ * inplace, copy, buffer (rd_fog_one.h: the copy first, as before, under
+ * ICO_RD_FOG_TILER=0 and after a lost start); D24S8 on a desktop GPU: copy,
+ * inplace, buffer; local first wherever the profile offers it, so the
+ * desktop's is local, inplace, copy, buffer).  The first that passes is the path from
  * then on; none passing, buffer is kept (if the device has it) and the log
  * says so loudly:
  *   fog: depth path <name> (self-test: inplace ok 0, copy ok 0, buffer ok 0)
@@ -88,6 +90,7 @@
 #include "rd_shadow_tile.h"
 #include "rd_volume_fs.h" /* the volumes' stencil-only entry's self-test */
 #include "rd_comp_spec.h" /* the shadow composites' own entry's self-test */
+#include "rd_fog_one.h"   /* the tile-based order in place first, the fog fill's self-test */
 
 static const char *const s_pathNames[RD_FOG_PATH_COUNT] = {"inplace", "copy", "buffer", "local"};
 
@@ -97,6 +100,12 @@ static const uint8_t kOrderDesktop[RD_FOG_PATH_COUNT] = {RD_FOG_INPLACE, RD_FOG_
                                                          RD_FOG_LOCAL};
 static const uint8_t kOrderTiler[RD_FOG_PATH_COUNT] = {RD_FOG_COPY, RD_FOG_INPLACE, RD_FOG_BUFFER,
                                                        RD_FOG_LOCAL};
+/* the tile-based order without the local read, the depth read in place
+ * first (rd__fog_tiler_inplace): no copy of the depth and no pass of its
+ * own before the fog's; the stencil kept with the depth there
+ * (rd_stencil_selftest.c decide) */
+static const uint8_t kOrderTilerInplace[RD_FOG_PATH_COUNT] = {RD_FOG_INPLACE, RD_FOG_COPY,
+                                                              RD_FOG_BUFFER, RD_FOG_LOCAL};
 static const uint8_t kOrderLocal[RD_FOG_PATH_COUNT] = {RD_FOG_LOCAL, RD_FOG_COPY, RD_FOG_INPLACE,
                                                        RD_FOG_BUFFER};
 /* the desktop class with its local read: local, then the desktop order */
@@ -216,7 +225,54 @@ static const uint8_t *platformOrder(void)
         (g_rd.profile.selfTestOff & RD_PROFILE_FOG_LOCAL) != 0 && !g_rd.profile.desktopLocal;
     /* the device table's FOG_ORDER_TILER (the row tiler) */
     const bool tiler = g_rd.hasDevice && rd__device_value(RHI_DC_FOG_ORDER_TILER) != 0;
+    if ((localOff || tiler) && rd__fog_tiler_inplace()) {
+        return kOrderTilerInplace;
+    }
     return localOff || tiler || depthIs24() ? kOrderTiler : kOrderDesktop;
+}
+
+/* ICO_RD_FOG_TILER (the tests' A/B only, docs/port/TESTING.md; no config
+ * key): 0 the tile-based order with the copy first, as before; unset or 1
+ * the depth read in place first.  A start after a lost one (the loss
+ * ladder, ICO_LOSS_ROW) keeps the copy first.  Read once a run. */
+static int s_tilerInplace = -1;
+static long s_tilerLost;
+
+int rd__fog_tiler_env(const char *env)
+{
+    const char *e = env ? env : getenv("ICO_RD_FOG_TILER");
+    if (!e || !e[0]) {
+        return -1;
+    }
+    return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__fog_tiler_inplace(void)
+{
+    if (s_tilerInplace < 0) {
+        const int env = rd__fog_tiler_env(NULL);
+        const char *row = getenv("ICO_LOSS_ROW");
+        s_tilerLost = row != NULL ? strtol(row, NULL, 10) : 0;
+        s_tilerLost = s_tilerLost > 0 ? s_tilerLost : 0;
+        s_tilerInplace = env != 0 && s_tilerLost == 0;
+    }
+    return s_tilerInplace == 1;
+}
+
+const char *rd__fog_tiler_words(void)
+{
+    if (rd__fog_tiler_inplace()) {
+        return "the depth read in place first, the copy after it (no copy of the depth, no pass "
+               "of its own; the stencil kept with the depth)";
+    }
+    return s_tilerLost > 0 ? "the copy first: the loss ladder (a start after a lost one; nothing "
+                             "written to the settings)"
+                           : "the copy first (ICO_RD_FOG_TILER=0)";
+}
+
+void rd__fog_tiler_reset(void)
+{
+    s_tilerInplace = -1;
 }
 
 static int pathOf(const char *s, size_t n)
@@ -283,6 +339,10 @@ void rd__fog_path_init(void)
     }
     rd__set_fog_path(path);
     rd__log("fog: depth path %s at start (%s)", rd__fog_path_name(path), why);
+    if (g_rd.hasDevice && rhi_limits()->tiler && !rd__fog_local_offered()) {
+        /* the tile-based order without the local read (platformOrder) */
+        rd__log("fog: the tile-based order without the local read: %s", rd__fog_tiler_words());
+    }
     if (s_sabotage) {
         rd__log("fog: ICO_RD_FOG_SABOTAGE: the depth reads of%s%s%s%s give 0",
                 (s_sabotage & 1) ? " inplace" : "", (s_sabotage & 2) ? " copy" : "",
@@ -1511,6 +1571,10 @@ bool rd_fog_selftest(void)
         selftestName("the fog inside SCENE's pass");
         (void)rd__fog_early_selftest();
         s_st.running = false;
+        /* the crack fill in the fog's pass on the path chosen, the fog as
+           in a game frame (rd_fog_one.c) */
+        selftestName("the crack fill in the fog's pass");
+        (void)rd__fog_fill_selftest();
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
     }
@@ -1560,6 +1624,7 @@ void rd__fog_scene_remade(void)
     if (s_st.armed) {
         (void)rd__shadow_selftest(); /* the count's one draw at the new size and scale */
         (void)runSelftest();
+        (void)rd__fog_fill_selftest(); /* the fill in the fog's pass at the new scale */
         /* and in the MSAA epoch, where it is asked for (rd_msaa_shadow.c) */
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
     }

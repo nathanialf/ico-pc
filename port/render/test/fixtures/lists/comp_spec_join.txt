@@ -1,0 +1,8 @@
+# Fixtures rd_comp_spec_ab and rd_comp_spec_sabotage replay after
+# lists/comp_spec.txt (port/render/test/rd_comp_spec_ab.cmake, LIST2): frames
+# whose draws of the forms join another command's run, fixture names of this
+# repository (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# list 11's 2D sprites: two of them join a run whose owner takes the entry (the
+# split line's "in another command's run"), and a shadow chain
+fx-vu-plain-0300

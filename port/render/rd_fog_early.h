@@ -140,6 +140,10 @@ void rd__fog_early_taken(bool ok);
  * (copy, or in place with copies), the target the same for colour and
  * depth (pure but for g_rd's path) */
 bool rd__fog_early_path_ok(const RdTargetRec *tz, const RdTargetRec *tc);
+/* the held form's path: the copy or the in-place read (rd_fog_one.h's
+ * tile-based order), where the copy taken at a pass's begin replaces the
+ * read in place; not the local read or the buffer */
+bool rd__fog_early_held_path_ok(const RdTargetRec *tz, const RdTargetRec *tc);
 /* doFog: how this fog draws (RD_FE_*), the reason one is kept as before
  * into *why; local the fog's local read, ms the MSAA epoch open or asked,
  * exact the exact blend or GS state as shader data */

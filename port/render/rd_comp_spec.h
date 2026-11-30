@@ -10,14 +10,20 @@
  * kernels, the fades fold, the GS levels, DATE by the snapshot), of which
  * they take one path: the vertex colour, the sampler's texel, MODULATE with
  * TCC, the alpha test, the two outputs.  sprite_comp_ps (sprite.hlsl, built
- * with ICO_SPRITE_COMP=1: 1014 words, no loop) is that path alone, the same
+ * with ICO_SPRITE_COMP=1: 1216 words, no loop) is that path alone, the same
  * statements in the same order.
  *
  * Exact: a draw goes through sprite_comp_ps only when its key is of the
  * composite's or the level's form (rd_comp_spec_key_form) of the plain
  * build (no destination read, single-sampled), and its DrawCB holds, of the
- * flags sprite_ps reads, exactly RD_COMP_SPEC_FIXED (rd_comp_spec_flags_why)
- * and an RGBA32 texel.
+ * flags sprite_ps reads, exactly RD_COMP_SPEC_FIXED, with or without
+ * RD_COMP_SPEC_DATE (rd_comp_spec_flags_why), and an RGBA32 texel.  DATE
+ * by the snapshot (DF_DATE in the DrawCB: a device without the local read,
+ * the Adreno and Mali classes, where DATE is not the stencil bit's test) is
+ * sprite_ps's first statement, the snapshot's load at the pixel and the
+ * discard, and sprite_comp_ps's first statement under the same run-time
+ * flag (DF_DATM read inside gs_date_discard as there): the shadow
+ * composites there take the entry as the levels do.
  *
  * Without dual-source blending (g_rd.noDual) a composite is two passes
  * (rd_pipeline.c rd__expand_no_dual: the colour pass under mask RGB with
@@ -106,6 +112,9 @@ extern "C" {
      0x2000000u | 0x20000000u)
 /* sprite.hlsl SPRITE_COMP_FLAGS: TEXTURED and TCC_RGBA (MODULATE) */
 #define RD_COMP_SPEC_FIXED (0x1u | 0x4u)
+/* DF_DATE: of RD_COMP_SPEC_READ, the one flag sprite_comp_ps reads at run
+ * time as sprite_ps does (DATE by the snapshot, its first statement) */
+#define RD_COMP_SPEC_DATE 0x80u
 
 /* the key's form (rd_comp_spec_key_form) */
 enum {
@@ -125,8 +134,9 @@ enum {
     RD_COMP_SPEC_WHY_TEST,     /* its self-test failed or has not run */
     RD_COMP_SPEC_WHY_DEVICE,   /* the two-pass blend on a class without its entry, the exact
                                   blend, a multisampled pass */
-    RD_COMP_SPEC_WHY_FLAGS,    /* a flag sprite_comp_ps holds otherwise (DATE by the snapshot,
-                                  DECAL, above 1x, GS levels, nearest, FBA, PABE, ...) */
+    RD_COMP_SPEC_WHY_FLAGS,    /* a flag sprite_comp_ps holds otherwise (untextured, DECAL,
+                                  above 1x, GS levels, nearest, FIX, FBA, PABE, ...: split by
+                                  RD_COMP_SPEC_FLAG_*) */
     RD_COMP_SPEC_WHY_TEXFMT,   /* the texel not RGBA32 (a TEXA expansion) */
     RD_COMP_SPEC_WHY_DRAW,     /* noted, but drawn outside a screen run of its own (the
                                   immediate path, or joined to another command's run, which
@@ -137,6 +147,29 @@ enum {
 };
 
 const char *rd__comp_spec_why_text(int why);
+
+/* of RD_COMP_SPEC_WHY_FLAGS, the flag that refused it (the first of these
+ * in this order: rd_comp_spec_flag_of); the 10 s line and --stats count
+ * each, so a device's log says which form the kept draws are */
+enum {
+    RD_COMP_SPEC_FLAG_UNTEXTURED = 0, /* no texture (TEXTURED off: a fade, a bar) */
+    RD_COMP_SPEC_FLAG_RGB,            /* TCC RGB: the texture's alpha not taken */
+    RD_COMP_SPEC_FLAG_DECAL,
+    RD_COMP_SPEC_FLAG_ABOVE1X, /* the above-1x kernel (the softening's decimation) */
+    RD_COMP_SPEC_FLAG_GS_LOD,  /* the GS's levels */
+    RD_COMP_SPEC_FLAG_NEAREST,
+    RD_COMP_SPEC_FLAG_FOLD, /* the fades fold (the reduction's sprite) */
+    RD_COMP_SPEC_FLAG_FIX,  /* the FIX factor (LERP FIX: motion blur, softening, bars) */
+    RD_COMP_SPEC_FLAG_FBA,
+    RD_COMP_SPEC_FLAG_PABE,
+    RD_COMP_SPEC_FLAG_PREMUL, /* a premultiplied or Cd*FIX output */
+    RD_COMP_SPEC_FLAG_COUNT
+};
+
+/* the flag of a DrawCB word refused for its flags, pure (RD_COMP_SPEC_FLAG_*;
+ * RD_COMP_SPEC_FLAG_COUNT for a word rd_comp_spec_flags_why takes) */
+int rd_comp_spec_flag_of(uint32_t mode0);
+const char *rd__comp_spec_flag_text(int flag);
 
 /* ICO_RD_COMP_SPEC: -1 unset, 0, 1, 2 sabotage (the tests); env NULL reads
  * the environment */
@@ -168,8 +201,15 @@ uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
  * the forms) */
 void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb);
 /* rd_pipeline.c rd__set_pipeline: the pipeline to bind for key k, p the
- * general one; the twin's where a noted draw's screen run is drawn now */
+ * general one; the twin's where a noted draw's screen run is drawn now (and
+ * with it the commands that joined that run) */
 RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k);
+/* rd_replay.c doScreen: the command just noted joined the open run, which
+ * command ownerOrd opened (rd_replay.c joinsRun: the same key, DrawCB,
+ * texture, sampler and state); its notes go with the owner's, drawn by the
+ * owner's pipeline when the run is (counted with the owner's, never as a
+ * draw outside a run) */
+void rd__comp_spec_joined(uint32_t ownerOrd);
 
 /* in force: the module, the switch, the device, the self-test passed */
 bool rd__comp_spec_on(void);
@@ -200,6 +240,11 @@ void rd__comp_spec_line(void);
 void rd__comp_spec_counts(uint64_t *taken, uint64_t *seen, int *lastWhy);
 /* the last replay's (the A/B): draws by sprite_comp_ps, draws of the forms */
 void rd__comp_spec_replay(uint32_t *taken, uint32_t *seen);
+/* the last replay's split (--stats): of the draws by sprite_comp_ps those
+ * under DATE by the snapshot and those drawn in another command's run; of
+ * those kept for a flag, the count per RD_COMP_SPEC_FLAG_* (flag[] holds
+ * RD_COMP_SPEC_FLAG_COUNT words) */
+void rd__comp_spec_replay_split(uint32_t *date, uint32_t *joined, uint32_t *flag);
 
 #ifdef __cplusplus
 }

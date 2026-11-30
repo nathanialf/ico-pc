@@ -1803,3 +1803,143 @@ stats: alpha drop on: 3 of 3 composites' alpha passes not drawn (0 already in on
 
 Tests: `rd_alpha_drop`, `rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The shadow levels at the PS2's sizes by the low effects' path
+
+Where it is on, the shadow's levels above 1x are drawn as the PS2 drew them: the game's own level
+sprites at the PS2's sizes (SHADOW0..2), each composite magnifying its level with one bilinear tap,
+and no level drawn again at the scene's scale (the form the tests' `ICO_RD_SHADOW_FINE=0` gives,
+taken by default: `port/render/rd_lowfx.c`, `rd_lowfx_gate.c`, `rd_lowfx_selftest.c`; the header
+`rd_lowfx.h` holds the arithmetic). It changes the picture by design, so it is held to a measured
+gate against the levels at the scene's scale, and it acts only where the scene's scale is above 1
+on an axis and within the levels' cap (at 1x and above the cap the levels are the PS2's sizes
+already). What it removes on a shadowed picture: the fine levels' step and the two tent passes of
+the three levels (3 x (1 + 1/4 + 1/16) x L^2 of SHADOW0's GS area, L the levels' odd whole scale)
+and the full-size count where that is drawn. What it changes: the penumbra's width and its place
+along a slanted edge (the staircase the fine levels remove) and a thin shadow's darkness.
+
+The gate, the low picture against the reference on the same frame, each pixel's change the shadow
+made (the picture without the composites less the picture), RGB only:
+
+- a pixel whose two pictures differ by more than 6 levels plus 35 % of the larger of its two
+  changes must find, within 4 GS pixels on each axis (ceil(4 x the scale) texels), a pixel of the
+  other picture whose change is within that of its own, both ways: no edge moved further, no
+  shadow missing, added or doubled; none may fail;
+- the summed change within 10 % of the reference's;
+- the largest channel difference at most 128 levels and the differing pixels at most a quarter of
+  the picture.
+
+The numbers come from the levels' own measurements: the PS2 chain's penumbra middle wanders 1.27
+GS pixels over the level grid's phase and its width spans 3.8 to 8.1 GS pixels at 3x, so where its
+ramp crosses a value lies within 3.4 GS pixels of the fine ramp's; a thin shadow's darkness differs
+between the two chains by at most 22 % of the larger; the real frames' darkness ratios measured
+0.944 to 1.002 (`rd_shadow_fine_ab.cmake`). The same rule runs in C (`rd_lowfx_gate`, the start-up
+check and the rc bench) and in Python over the fixtures' pictures (`port/render/test/lowfx_gate.py`,
+which reads the numbers from the header).
+
+Where it is asked: the tests' `ICO_RD_LOWFX_SHADOW` (`1` on whatever the check finds, `held` on once
+the check passes, `0` off, `sabotage` held with the check's low arm drawn wrong), else the device
+table's `SHADOW_PS2` (no row sets it: off on every device in a release), else a release candidate's
+build, on by default and held; off for a start after a lost one (`ICO_LOSS_ROW`). Held until its
+start-up check passes: a shadow frame of its own (four broad volumes at sub-pixel edges counted into
+SCENE, the game's three level sprites, a flat grey base, the three composites in the game's state)
+drawn on SCENE at its real size and scale with the levels at the scene's scale and at the PS2's
+sizes, SCENE read back after each and held to the gate; off for the run where it fails; at a scale
+of 1 or above the cap not run (held), and run again at each new SCENE size.
+
+Lines: at start `rd: low effects: the shadow levels at the PS2's sizes above 1x (...): on, held until
+its start-up check passes (a release candidate's default)` (and, in a release candidate alone, `rd:
+low effects: on: release candidate default (...)`); the check's `rd: low effects: the shadow levels
+at the PS2's sizes: on (start-up check passed: the gate held against the levels at the scene's
+scale: P of M pixels differ (S ppm), the largest by D levels, K beyond their tolerance, 0 moved
+beyond the reach (12 x 12 texels), darkness 0.9981 (...)) on SCENE WxH at TWxTH texels, ...` or
+`off for the run (start-up check failed: ...)`; the 10 s line `window: low effects: N shadows above
+1x drawn with the levels at the PS2's sizes (M Mpx of the levels' passes at the scene's scale not
+drawn); the path on`; `rd_replay_tool --stats` `stats: low effects: shadow levels at the PS2's
+sizes on (...; start-up check ...): N shadows above 1x drawn at the PS2's sizes this replay; the
+run: T, M Mpx of the levels' passes not drawn`. The rc bench's candidate where it is on: the shadow
+levels at the scene's scale, timed, the baseline's picture held to the gate against the
+candidate's with the frame's composites knocked out as the base
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)); the levels at the scene's scale themselves: [RENDER_POST.md](RENDER_POST.md#the-shadows-levels-above-1x).
+
+## The fog in one pass
+
+For a tile-based GPU without the local read (the Adreno 640 of the Pixel 4 XL: its driver has no
+`VK_KHR_dynamic_rendering_local_read`; every tile-based phone whose driver lacks it). The fog of
+SCENE cost three passes over the whole picture there: the depth copied into a texture of its own
+(`port/render/rd_core.c` `rd__depth_copy_take`, the copy path the tile-based order took first),
+the fog in a pass of SCENE's colour alone, and above 1x the crack fill in a pass of its own after
+lists 4-6 ([Crack filling above 1x](RENDER_POST.md#crack-filling-above-1x)). Two parts take two of
+them away (`port/render/rd_fog_one.h` says what and why).
+
+**1. The depth read in place first.** The tile-based order without the local read is inplace,
+copy, buffer (`port/render/rd_fog_path.c` `platformOrder`), not copy, inplace, buffer: the fog
+samples SCENE's depth where it is (`RHI_STATE_DEPTH_READ` in a pass that binds no depth: Vulkan's
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL`, Direct3D 11's shader resource view of a depth no view binds,
+OpenGL's depth texture no framebuffer holds), so no copy is made. The same bytes: a copy holds the
+depth's bits, and the fog's start-up self-test still takes the first path that passes, so a device
+whose in-place read fails keeps the copy. The stencil stays loaded and stored with the depth on a
+tile-based GPU reading in place (`port/render/rd_stencil_selftest.c`): the Adreno 710 that read
+the depth as far in place did so with the stencil cut, and the crack fill's own in-place read has
+run with the stencil kept on these GPUs all along. The tests' `ICO_RD_FOG_TILER=0` and a start
+after a lost one (`ICO_LOSS_ROW`) keep the copy first. On by default, every build.
+
+**2. The crack fill in the fog's own pass.** Where the fog of SCENE reads SCENE's own depth in
+place or through its copy (not by the local read, in the MSAA epoch or through the buffer path)
+and arms the crack fill (Enhanced, above 1x), `port/render/rd_replay.c` `doFog` asks
+`rd__fog_fill_take`: SCENE's colour is swapped with its snapshot texture at the fog (the scene pass
+has ended there on this path anyway), the fog's own pass begins without a load, the fill is its
+first draw (`crack_fill_ps` over every texel from the picture before the fog,
+`port/render/rd_crack_fill.c` `rd__crack_fill_at_fog`) and the fog its second, through
+`fog_crack_ps` (`port/shaders/fog_lut.hlsl` with `FOG_CRACK`): `fog_lut_ps`'s arithmetic where the
+fill copied the texel, and at a texel the fill gave its nearer end's colour (the same test on the
+same depth, `port/shaders/crack_test.hlsli`, so the same texels) the end's depth texel and dither
+cell, so the crack is drawn what the end is drawn. The fill then has no pass of its own after
+lists 4-6, and the fog's pass loads nothing. Without dual-source blending the fog's two passes both
+draw `fog_crack_ps_nodual`; nothing here needs dual-source blending.
+
+Not byte for byte: the crack takes its end's colour before lists 4-6 rather than after them, and
+is found on the depth before lists 4-6 write theirs. A texel that is no crack is the same bytes (the
+same arithmetic over the same colour), and so is a crack whose end lists 4-6 leave alone. Held to:
+
+- a start-up self-test on the device (`rd__fog_fill_selftest`, after the fog's own self-test and
+  again at each new SCENE size): a frame of its own on SCENE at its real size and scale, sixteen
+  columns of cells apart by slits 1/16 GS pixel wide at the sixteen sixteenths of a pixel (cracks
+  of depth 0 between drawn texels at any scale), the fog after them and nothing between the fog and
+  the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
+  fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
+  third (cracks were there). Anything else keeps the fill's own pass for the run, said;
+- a measured gate per fixture (`rd_fog_one_ab`, `port/render/rd_fog_one.h`
+  `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`): at most 2 levels a pixel but for wide
+  pixels at most 500 a million (or 16) of a work target and 2,189 of a shown one (500 a million of
+  3040 x 1440), none in a 2 x 2 block, at most 500 a million differing at all.
+
+On by default in a release candidate (`RD_FOG_FILL_DEFAULT` follows `ICO_RC_TOOLS`) until the
+owner has seen it, off in a release; the tests' `ICO_RD_FOG_FILL=0|1|sabotage`; off for a start
+after a lost one. The rc bench prices it the other way (`the crack fill in a pass of its own after
+lists 4-6 (not in the fog's pass; priced: the cracks' colour)`).
+
+What the two parts remove on the Pixel 4 XL's play frame at Enhanced (SCENE 3042 x 1440, 4.38 Mpx),
+in counts: the depth copy (a transfer of SCENE's depth and stencil, D32F_S8: about 22 MB each way), the fill's
+own pass (a 4.38 Mpx pass that read the snapshot and stored SCENE, 17.5 MB) and the fog pass's
+colour load (17.5 MB). The fill and the fog are one pass of 8.76 Mpx of fragments (two draws), as
+before in two passes. What that saves in milliseconds is not measured: the phone's next log and
+the bench rows say.
+
+**Lines.**
+
+```
+rd: fog: depth path inplace at start (tile-based GPU)
+rd: fog: the tile-based order without the local read: the depth read in place first, the copy after it (no copy of the depth, no pass of its own; the stencil kept with the depth)
+rd: fog: depth path inplace (self-test: inplace ok 0, copy not tried, buffer not tried) on SCENE 816x448 at 3042x1440 texels
+rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): on (a release candidate's default; self-test passed: 97344 texels the same as the fill drawn after the fog, N of them cracks the fill filled, at 3042x1440 texels)
+rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, at 3042x1440 texels)
+rd: fog fill: self-test failed at texel N (x, y of the band from row R, Wx32 texels): RRGGBBAA for RRGGBBAA: the crack fill keeps a pass of its own
+rd: crack fill: drawn as the first draw of the fog's own pass (SCENE's colour swapped with its snapshot at the fog, the pass not loaded; the fog after it through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)
+rd: fog fill: the crack fill kept out of the fog's pass: <why> (replay R; reported once for this reason)
+window: fog fill: T fogs drew the crack fill first in their own pass of S, K without (counts by why)
+```
+
+`rd_replay_tool --stats`: `stats: fog fill on|off (self-test <words>): T fogs with the crack fill
+in their pass of S; the run: ...; fog depth path <path>`. Tests: `rd_fog_one`, `rd_fog_one_ab`,
+`rd_fog_one_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

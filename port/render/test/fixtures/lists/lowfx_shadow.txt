@@ -1,0 +1,25 @@
+# rd_lowfx_shadow_ab and rd_lowfx_shadow_sabotage (port/render/test/rd_lowfx_shadow_ab.cmake): the
+# low effects' shadow (port/render/rd_lowfx.c: the shadow levels at the PS2's sizes above 1x, held
+# to a gate against the levels at the scene's scale).  Fields: the fixture's name; the --nop spec
+# of its three shadow composites (list 3's SHADOW2, SHADOW1 and SHADOW0 sprites), which the test
+# leaves out for the gate's base; the one setting it runs at (the script's header names them:
+# each above 1x and within the levels' cap of 3, where the path changes the picture); the
+# QUANTITY OP VALUE words the path's run shows (rd_fixture_list_props.cmake).  Every fixture of
+# shadow_fine.txt that the levels at the scene's scale take, its composites' places the same as
+# there (read from the fixtures' commands: list 3's SCREEN sprites after the TARGET of SCENE with
+# its depth and the offset, 3:58/63/68 for the tablet's frames, 3:54/59/64 for the gate's).
+#
+# issue 123's Adreno 740 tablet at Custom 3x, Full height, Full pixel (levels at 3 x 3)
+fx-adreno 3:58,3:63,3:68 adreno lowfx_shadows>=1
+fx-adreno-prev 3:58,3:63,3:68 adreno lowfx_shadows>=1
+fx-123-blended 3:58,3:63,3:68 adreno lowfx_shadows>=1
+# the tablet's blended picture at 2x under MSAA 4x (the count from the epoch's resolve)
+fx-adreno-blended 3:58,3:63,3:68 msaa lowfx_shadows>=1
+# the owner's Pixel at its Resolution window (2.8125 x 2.41: levels at 3 x 3) and at 1 x 2
+fx-gate 3:54,3:59,3:64 owner lowfx_shadows>=1
+fx-gate-prev 3:54,3:59,3:64 tall lowfx_shadows>=1
+fx-gate-blended 3:54,3:59,3:64 owner lowfx_shadows>=1
+# the owner's Pixel as it ran a later build, with the anisotropic filter
+fx-gate2 3:54,3:59,3:64 pixel lowfx_shadows>=1
+fx-gate2-prev 3:54,3:59,3:64 pixel lowfx_shadows>=1
+fx-gate2-blended 3:54,3:59,3:64 pixel lowfx_shadows>=1
