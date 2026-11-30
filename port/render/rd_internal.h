@@ -1715,6 +1715,7 @@ typedef enum RdFsId {
     RD_FS_FX_REDUCE,     /* fx_reduce_ps: the reduction at scale 1 (rd_reduce_spec.h) */
     RD_FS_SPRITE_REDUCE, /* sprite_reduce_ps: the reduction above 1x (rd_reduce_hw.h) */
     RD_FS_FX_MBLUR,      /* fx_mblur_ps: the motion blur (rd_mblur_spec.h) */
+    RD_FS_FX_CONST,      /* fx_const_ps: the constant fold's alpha alone (rd_const_spec.h) */
     RD_FS_SLOTS
 } RdFsId;
 

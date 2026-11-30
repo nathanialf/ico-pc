@@ -128,9 +128,9 @@ foreach(_t rd_shadow rd_shadow_edges rd_shadow_nodual rd_shadow_vk11 rd_shadow_v
 endforeach()
 
 # rd_shadow_skip_ab, rd_shadow_skip_sabotage (test/rd_shadow_skip_ab.cmake): the
-# shadow levels' tent above 1x with its empty skip (ICO_RD_SHADOW_FINE_SKIP=1)
-# and in two passes (ICO_RD_SHADOW_FINE_TENT=2) against the one pass (the
-# default) on the fixtures of test/fixtures/lists/shadow_skip.txt (the opening's
+# shadow levels' tent above 1x in one pass (ICO_RD_SHADOW_FINE_TENT=1) and in
+# one pass with its empty skip (and ICO_RD_SHADOW_FINE_SKIP=1) against two
+# passes (the default) on the fixtures of test/fixtures/lists/shadow_skip.txt (the opening's
 # frames among them) at the owner's Pixel and at issue 123's tablet, each on the
 # whole frame and on the frame cut after list 3: every PNG byte for byte, the
 # masks and tents counted, the passes and draws more by their own, the traffic

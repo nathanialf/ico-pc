@@ -254,6 +254,29 @@ void ico_share_report_names(const IcoShareReport *r, char *out, size_t size)
     }
 }
 
+int ico_share_report_add_cut_watch(IcoShareReport *out, const char *logs_dir)
+{
+    const int before = out->count;
+    if (logs_dir == NULL || logs_dir[0] == '\0') {
+        return 0;
+    }
+    char path[ICO_SHARE_REPORT_PATH];
+    const int k = snprintf(path, sizeof(path), "%s/cut-watch-tiles.txt", logs_dir);
+    if (out->count < ICO_SHARE_REPORT_SLOTS && k > 0 && (size_t)k < sizeof(path) &&
+        ico_path_kind(path, NULL, NULL) == 0) {
+        snprintf(out->path[out->count++], ICO_SHARE_REPORT_PATH, "%s", path);
+    }
+    Newest n;
+    memset(&n, 0, sizeof(n));
+    n.prefix = "cut-watch-";
+    n.suffix = ".zip";
+    if (ico_dir_walk(logs_dir, 0, newest_visit, &n) >= 0 && n.found &&
+        out->count < ICO_SHARE_REPORT_SLOTS) {
+        snprintf(out->path[out->count++], ICO_SHARE_REPORT_PATH, "%s", n.path);
+    }
+    return out->count - before;
+}
+
 int ico_share_report_add_capsule(IcoShareReport *out, const char *states_dir)
 {
     static const char *const kParts[3] = {".txt", "-inputs.txt", ".ics"};

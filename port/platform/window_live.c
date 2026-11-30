@@ -18,6 +18,10 @@
 #include "rd_bench_live.h"
 #include "rd_live_flick.h"
 #include "rd_live_pic.h"
+#include "../render/rd_png.h" /* the cut watch's kept pictures */
+#include "dump_zip.h"         /* their zip */
+#include "host_config.h"      /* the logs folder */
+#include <time.h>
 
 #ifndef WINDOW_BENCH_DEFAULT
 #define WINDOW_BENCH_DEFAULT 1 /* window_bench.c's */
@@ -32,6 +36,9 @@ typedef struct LiveKept {
        jump, and the event's words (rd_live_flick_words) */
     int flickIn;
     char flick[2048];
+    /* a cut's picture: its number (0 none), saved into the cut watch's zip
+       at the next check */
+    uint32_t cutNo;
 } LiveKept;
 
 /* the kept set (bench_live.h ico_live_place: the used places first) */
@@ -96,7 +103,107 @@ static void cutCountsSay(const char *what, const IcoCutCounts *then)
     cutNames(names);
     static char line[2048];
     (void)ico_cutw_counts_text(line, sizeof(line), &d, names);
-    fprintf(stderr, "window: cut watch: %s: %s\n", what, line);
+    uint32_t startNo = 0;
+    const int bs = rd_live_cut_bisect_state(&startNo);
+    char state[160];
+    if (bs == 1) {
+        snprintf(state, sizeof(state),
+                 "the bisect not started: no event under play's own settings yet");
+    } else if (bs == 2 && startNo != 0u) {
+        snprintf(state, sizeof(state), "the bisect started after cut %u's event under none",
+                 startNo);
+    } else if (bs == 2) {
+        snprintf(state, sizeof(state), "the bisect started by the tests' word");
+    } else {
+        snprintf(state, sizeof(state), "the bisect off");
+    }
+    fprintf(stderr, "window: cut watch: %s: %s; %s\n", what, line, state);
+}
+
+/* the windows with an event: their tile means appended to
+   logs/cut-watch-tiles.txt (tools/cut_watch_read.py; the share report takes
+   it), the file begun anew at the run's first */
+static int s_tilesBegun;
+
+static void cutTilesSave(void)
+{
+    static IcoCutTiles t;
+    IcoCutWindow w;
+    uint32_t no = 0;
+    while (rd_live_cut_tiles_take(&t, &w, &no)) {
+        char logs[ICO_PATH_MAX], path[ICO_PATH_MAX];
+        if (ico_host_logs_dir(logs, sizeof(logs)) != 0 ||
+            ico_path_join(path, sizeof(path), logs, "cut-watch-tiles.txt") != 0) {
+            continue;
+        }
+        FILE *fp = fopen(path, s_tilesBegun ? "ab" : "wb");
+        int rc = fp != NULL ? ico_cutw_tiles_write(fp, no, &w, &t) : -1;
+        if (fp != NULL && fclose(fp) != 0) {
+            rc = -1;
+        }
+        s_tilesBegun = 1;
+        fprintf(stderr,
+                "window: cut watch: cut %u's tile means (%d pictures of %dx%d tiles) %s "
+                "cut-watch-tiles.txt\n",
+                no, t.pictures, t.gx, t.gy, rc == 0 ? "written into" : "NOT written into");
+    }
+}
+
+/* the cuts' kept pictures into logs/cut-watch-<date>.zip (PNG each, and a
+   note naming their cut, frame and whether a keep frame's), at the check
+   (the share report takes the newest); before their quiet redraws */
+static void cutPicturesSave(void)
+{
+    IcoZipMem e[ICO_LIVE_HELD + 1];
+    uint8_t *png[ICO_LIVE_HELD];
+    char names[ICO_LIVE_HELD][48];
+    static char note[4096];
+    int n = 0, at = 0;
+    note[0] = '\0';
+    for (int i = 0; i < s_n && n < ICO_LIVE_HELD; i++) {
+        const LiveKept *k = &s_kept[i];
+        size_t len = 0;
+        png[n] = NULL;
+        if (k->cutNo == 0u || k->pic.px == NULL ||
+            !rd_write_png_mem(k->pic.px, k->pic.w, k->pic.h, k->pic.w * 4u, 0, &png[n], &len)) {
+            continue;
+        }
+        snprintf(names[n], sizeof(names[n]), "cut-%u-frame-%u.png", k->cutNo, k->pic.frame);
+        e[n].name = names[n];
+        e[n].data = png[n];
+        e[n].size = len;
+        const int w = snprintf(note + at, sizeof(note) - (size_t)at,
+                               "%s: cut %u, frame %u, replay %u, %ux%u, %s; its window: %s\n",
+                               names[n], k->cutNo, k->pic.frame, k->pic.replay, k->pic.w, k->pic.h,
+                               k->pic.keep ? "a keep frame's (not drawn again: its dump does not "
+                                             "hold the picture it was drawn over)"
+                                           : "drawn again at this check",
+                               k->flick);
+        at = w > 0 && (size_t)(at + w) < sizeof(note) ? at + w : at;
+        n++;
+    }
+    if (n == 0) {
+        return;
+    }
+    e[n].name = "note.txt";
+    e[n].data = note;
+    e[n].size = strlen(note);
+    char logs[ICO_PATH_MAX], path[ICO_PATH_MAX], name[64], stamp[32], why[160] = "";
+    const time_t now = time(NULL);
+    const struct tm *tm = localtime(&now);
+    if (tm == NULL || strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm) == 0) {
+        snprintf(stamp, sizeof(stamp), "unknown");
+    }
+    snprintf(name, sizeof(name), "cut-watch-%s.zip", stamp);
+    const int rc = ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
+                           ico_path_join(path, sizeof(path), logs, name) == 0
+                       ? ico_zip_mem_files(path, e, n + 1, NULL, 0, why, sizeof(why))
+                       : -1;
+    fprintf(stderr, "window: cut watch: %d kept picture%s of cuts %s %s\n", n, n == 1 ? "" : "s",
+            rc >= 0 ? "saved in" : "NOT saved:", rc >= 0 ? name : why);
+    for (int i = 0; i < n; i++) {
+        free(png[i]);
+    }
 }
 
 /* a stage visit ended: its cuts' line */
@@ -263,7 +370,14 @@ static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
     /* the picture and the held targets' bytes it read (rd_live_held.h) */
     const size_t pic = (size_t)p->w * p->h * 4u + p->held.len;
 
-    if (p->frameBytes != NULL) {
+    if (p->keep) {
+        /* a keep frame's (a cut's arm): its picture alone; its frame's dump
+           does not hold the picture held from the ticks before, so it is
+           saved, not drawn again (window_live_run) */
+        free(p->frameBytes);
+        p->frameBytes = NULL;
+        dumped = p->frame;
+    } else if (p->frameBytes != NULL) {
         /* a picture between ticks: its blended frame, copied at its record */
         buf = p->frameBytes;
         len = p->frameLen;
@@ -332,6 +446,7 @@ static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
     k->frame = buf;
     k->frameLen = len;
     k->pic = *p;
+    k->cutNo = (flick & RD_FLICK_CUT_ID) && !(flick & 0x80000000u) ? flick & 0xFFFFFFu : 0u;
     if (flick != 0u) {
         snprintf(k->flick, sizeof(k->flick), "%s",
                  (flick & RD_FLICK_CUT_ID) && !(flick & 0x80000000u)
@@ -418,6 +533,7 @@ static void flickResolved(const RdFlickRec *r)
         if (say) {
             fprintf(stderr, "window: cut watch: %s\n", words);
         }
+        cutTilesSave(); /* an event's window's tile means into the report's file */
         if (at < 0) {
             return;
         }
@@ -648,15 +764,28 @@ void window_live_run(const char *tmpPath, const RdBenchRunCfg *cfg, const RdBenc
            tally (one log names the switch under which the events came) */
         static const IcoCutCounts none;
         cutCountsSay("the run so far", &none);
+        cutTilesSave();
+        cutPicturesSave();
     }
     if (s_n == 0) {
         return;
     }
     /* each stage's best first, the newest stage first (ico_live_order): the
        check's time bound cuts the stages' second pictures first */
-    const int n = ico_live_order(s_slot, s_n, order);
-    for (int j = 0; j < n && cfg != NULL; j++) {
-        const LiveKept *k = &s_kept[order[j]];
+    const int all = ico_live_order(s_slot, s_n, order);
+    int n = 0;
+    for (int o = 0; o < all && cfg != NULL; o++) {
+        const LiveKept *k = &s_kept[order[o]];
+        if (k->pic.keep) {
+            fprintf(stderr,
+                    "window: bench: live check: the picture of frame %u (cut %u) not drawn "
+                    "again: a keep frame's, drawn over the picture held from the ticks before, "
+                    "which its dump does not hold (saved in the cut watch's zip)\n",
+                    k->pic.frame, k->cutNo);
+            continue;
+        }
+        const int j = n++;
+        order[j] = order[o];
         memset(&smp[j], 0, sizeof(smp[j]));
         smp[j].frameBytes = k->frame;
         smp[j].frameLen = k->frameLen;

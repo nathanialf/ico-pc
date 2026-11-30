@@ -81,6 +81,12 @@ set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) moti
 # the softening's composite by the lean sprite entry
 set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
+# the shadow composites' alpha passes not drawn (rd_alpha_drop.c)
+set(_rdfx_q_alpha_drop_dropped "alpha drop on: ([0-9]+) of [0-9]+ composites' alpha passes not drawn")
+set(_rdfx_q_alpha_drop_fog "drawn: [^)]*the fog first ([0-9]+)")
+# the constant fold's alpha alone by its own entry
+set(_rdfx_q_const_spec_seen "alpha-alone sprites by fx_const_ps of ([0-9]+)")
+set(_rdfx_q_const_spec_taken "const spec on \\(self-test [^)]*\\): ([0-9]+) alpha-alone sprites by fx_const_ps")
 set(_rdfx_q_lamps_own_depth_draws "lamps lowres on: WORK2 [0-9]+x[0-9]+ under SCENE [0-9]+x[0-9]+, ([0-9]+) draws into WORK2 on its own depth")
 set(_rdfx_q_glow_fold_folded "glow: WORK2 fold on: ([0-9]+) folded")
 # the lamps' crack fill in the glow's paste pass, the present from SCENE

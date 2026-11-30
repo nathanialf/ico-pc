@@ -69,7 +69,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c), and sprite_ps for
  * the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE;
  * port/render/rd_reduce_hw.c) with its two-pass twin, and fx_sprite_ps for
- * the motion blur alone (ICO_FX_MBLUR; port/render/rd_mblur_spec.c) */
+ * the motion blur alone (ICO_FX_MBLUR; port/render/rd_mblur_spec.c), and
+ * fx_sprite_ps for the constant fold alone (ICO_FX_CONST;
+ * port/render/rd_const_spec.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -84,7 +86,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_reduce_ps",
                                            "sprite_reduce_ps",
                                            "sprite_reduce_ps_nodual",
-                                           "fx_mblur_ps"};
+                                           "fx_mblur_ps",
+                                           "fx_const_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
@@ -114,9 +117,11 @@ static const char *const expectedFsr1[] = {"fsr1_easu_ps", "fsr1_rcas_ps"};
 /* the shadow levels' step and tent above 1x (port/render/rd_shadowres.c,
  * shadowres.hlsl), the tent's empty skip's mask and tent, pixel shaders on
  * every backend */
-static const char *const expectedShadowFine[] = {"shadowres_step_ps",  "shadowres_tent_ps",
-                                                 "shadowres_tent2_ps", "shadowres_step_stencil_ps",
-                                                 "shadowres_mask_ps",  "shadowres_tent2_skip_ps"};
+static const char *const expectedShadowFine[] = {
+    "shadowres_step_ps",       "shadowres_tent_ps",
+    "shadowres_tent2_ps",      "shadowres_step_stencil_ps",
+    "shadowres_mask_ps",       "shadowres_tent2_skip_ps",
+    "shadowres_step_hoist_ps", "shadowres_step_stencil_hoist_ps"};
 
 /* the mesh programs' entries' plain variants (ICO_VU_PLAIN, vu_common.hlsli:
  * the fallback's on a device of the table) */

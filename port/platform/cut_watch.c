@@ -173,6 +173,9 @@ static void fill(const IcoCutWatch *c, const IcoCutWindow *w, int kind, int a, i
     ev->frame = c->frame[a];
     ev->lastReplay = c->replay[a + L - 1];
     ev->lastFrame = c->frame[a + L - 1];
+    for (int i = a; i < a + L; i++) {
+        ev->keep += c->keep[i] != 0;
+    }
 }
 
 void ico_cutw_judge(const IcoCutWatch *c, IcoCutWindow *w)
@@ -223,6 +226,7 @@ void ico_cutw_count(IcoCutCounts *k, const IcoCutWindow *w)
     for (int i = 0; i < w->events; i++) {
         k->side += w->ev[i].kind == ICO_CUTW_SIDE;
         k->stale += w->ev[i].kind == ICO_CUTW_STALE;
+        k->keepEvents += ico_cutw_event_on_keep(&w->ev[i]) != 0;
     }
     k->whole += (uint64_t)w->whole;
     if (w->mixed) {
@@ -239,6 +243,23 @@ static void finish(IcoCutWatch *c, int why, IcoCutWindow *closed)
     c->cur.closed = why;
     ico_cutw_judge(c, &c->cur);
     *closed = c->cur;
+    if (c->tilesOut != NULL && c->cur.events > 0) {
+        /* its pictures for the report's file, before the next window takes
+           the places */
+        IcoCutTiles *o = c->tilesOut;
+        o->gx = c->gx;
+        o->gy = c->gy;
+        o->pictures = c->count;
+        o->before = c->cur.before;
+        for (int i = 0; i < c->count; i++) {
+            memcpy(o->v[i], c->v[i], (size_t)c->n * 3u);
+            o->replay[i] = c->replay[i];
+            o->frame[i] = c->frame[i];
+            o->sw[i] = c->sw[i];
+            o->keep[i] = c->keep[i];
+        }
+        o->valid = 1;
+    }
     c->open = 0;
     c->count = 0;
 }
@@ -267,6 +288,7 @@ int ico_cutw_push(IcoCutWatch *c, const IcoCutPic *p, int why, IcoCutWindow *clo
             c->replay[0] = c->prevReplay;
             c->frame[0] = c->prevFrame;
             c->sw[0] = c->prevSw;
+            c->keep[0] = c->prevKeep;
             c->count = 1;
             c->cur.before = 1;
         }
@@ -278,6 +300,7 @@ int ico_cutw_push(IcoCutWatch *c, const IcoCutPic *p, int why, IcoCutWindow *clo
     c->prevReplay = p->replay;
     c->prevFrame = p->frame;
     c->prevSw = p->sw;
+    c->prevKeep = p->keep;
     c->havePrev = 1;
     if (!c->open) {
         return out;
@@ -286,6 +309,7 @@ int ico_cutw_push(IcoCutWatch *c, const IcoCutPic *p, int why, IcoCutWindow *clo
     c->replay[c->count] = p->replay;
     c->frame[c->count] = p->frame;
     c->sw[c->count] = p->sw;
+    c->keep[c->count] = p->keep;
     c->cur.mixed |= p->sw != c->cur.sw;
     c->count++;
     if (c->count >= ICO_CUTW_PICS) {
@@ -303,6 +327,49 @@ int ico_cutw_break(IcoCutWatch *c, IcoCutWindow *closed)
     }
     finish(c, ICO_CUTW_GAP, closed);
     return 1;
+}
+
+int ico_cutw_event_on_keep(const IcoCutEvent *e)
+{
+    return e->pictures > 0 && e->keep >= e->pictures;
+}
+
+int ico_cutw_tiles_write(FILE *fp, uint32_t no, const IcoCutWindow *w, const IcoCutTiles *t)
+{
+    static const char hex[] = "0123456789abcdef";
+    if (fp == NULL || w == NULL || t == NULL || !t->valid) {
+        return -1;
+    }
+    int bad = fprintf(fp, "ico cut watch tiles 1\n") < 0;
+    bad |= fprintf(fp,
+                   "cut %u frame %u replay %u stage %d scene %d why %d sw %d mixed %d closed %d "
+                   "gx %d gy %d pictures %d before %d events %d whole %d\n",
+                   no, w->frame, w->replay, w->stage, w->scene, w->why, w->sw, w->mixed, w->closed,
+                   t->gx, t->gy, t->pictures, t->before, w->events, w->whole) < 0;
+    for (int i = 0; i < w->events && i < ICO_CUTW_EVENTS; i++) {
+        const IcoCutEvent *e = &w->ev[i];
+        bad |= fprintf(fp,
+                       "event %d kind %d columns %d %d rows %d %d first %d pictures %d replays %u "
+                       "%u frames %u %u level %d %d motion %d keep %d\n",
+                       i, e->kind, e->tx0, e->tx1, e->ty0, e->ty1, e->first, e->pictures, e->replay,
+                       e->lastReplay, e->frame, e->lastFrame, e->level, e->top, e->motion,
+                       e->keep) < 0;
+    }
+    const int n = t->gx * t->gy;
+    char line[ICO_FLICK_TILES_MAX * 6 + 1];
+    for (int i = 0; i < t->pictures && i < ICO_CUTW_PICS; i++) {
+        int at = 0;
+        for (int k = 0; k < n; k++) {
+            for (int ch = 0; ch < 3; ch++) {
+                line[at++] = hex[t->v[i][k][ch] >> 4];
+                line[at++] = hex[t->v[i][k][ch] & 15u];
+            }
+        }
+        line[at] = '\0';
+        bad |= fprintf(fp, "pic %d replay %u frame %u sw %d keep %d %s\n", i - t->before,
+                       t->replay[i], t->frame[i], t->sw[i], t->keep[i], line) < 0;
+    }
+    return bad ? -1 : 0;
 }
 
 const char *ico_cutw_why_words(int why)
@@ -361,6 +428,11 @@ int ico_cutw_window_text(char *out, size_t size, uint32_t no, const IcoCutWindow
         if (e->first > 0 && n >= 0 && (size_t)n < size) {
             n += snprintf(out + n, size - (size_t)n, " (from the cut's picture %d)", e->first);
         }
+        if (ico_cutw_event_on_keep(e) && n >= 0 && (size_t)n < size) {
+            n += snprintf(out + n, size - (size_t)n,
+                          ", on keep frames alone (lists 11 and 12 drawn over the held "
+                          "picture: the game's 2D at a fade or load, counted apart)");
+        }
     }
     if (w->events == 0 && n >= 0 && (size_t)n < size) {
         n += snprintf(out + n, size - (size_t)n, " no side of the picture wrong");
@@ -402,14 +474,14 @@ int ico_cutw_counts_text(char *out, size_t size, const IcoCutCounts *d,
         "%llu to a picture not watched), %llu event%s (%llu side%s differing from the pictures "
         "before and after it, %llu held from the picture before the cut), %llu whole-picture "
         "run%s; pictures: %llu armed, %llu kept, %llu let go, %llu not armed; %llu KB of tile "
-        "means kept; ",
+        "means kept; %llu of the events on keep frames alone; ",
         (ull)d->windows, plural(d->windows), (ull)d->cuts[ICO_CUTW_WHY_CUT],
         (ull)d->cuts[ICO_CUTW_WHY_FADE], (ull)d->cuts[ICO_CUTW_WHY_STAGE],
         (ull)d->cuts[ICO_CUTW_WHY_TEST], (ull)d->closed[ICO_CUTW_FULL],
         (ull)d->closed[ICO_CUTW_NEXT], (ull)d->closed[ICO_CUTW_GAP], (ull)d->events,
         plural(d->events), (ull)d->side, plural(d->side), (ull)d->stale, (ull)d->whole,
         plural(d->whole), (ull)d->armed, (ull)d->kept, (ull)d->letGo, (ull)d->overBound,
-        (ull)(d->bytes / 1024u));
+        (ull)(d->bytes / 1024u), (ull)d->keepEvents);
     if (n >= 0 && (size_t)n < size) {
         n += ico_cutw_tally_text(out + n, size - (size_t)n, d, names);
     }

@@ -103,6 +103,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
+#include "rd_const_spec.h"
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
@@ -1342,6 +1343,7 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_FX_REDUCE     ? RD_REDUCE_SPEC_NAME
                     : k->fs == RD_FS_SPRITE_REDUCE ? RD_REDUCE_HW_NAME
                     : k->fs == RD_FS_FX_MBLUR      ? RD_MBLUR_SPEC_NAME
+                    : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
                                                    : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4679,6 +4681,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_PASTE:
     case RD_FS_FX_REDUCE:
     case RD_FS_FX_MBLUR:
+    case RD_FS_FX_CONST:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_AURA_ROWS:
     case RD_FS_FX_AURA_SUM:
@@ -4783,6 +4786,9 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__enumerate_reachable_blur(out, max, n);
     n = rd__reduce_spec_keys(out, max, n); /* fx_reduce_ps's twin (rd_reduce_spec.c) */
     n = rd__mblur_spec_keys(out, max, n);  /* fx_mblur_ps's twin (rd_mblur_spec.c) */
+    /* the constant fold's alpha-alone twins (rd_const_spec.c), of the blur
+     * family's keys of their form above */
+    n = rd__const_spec_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

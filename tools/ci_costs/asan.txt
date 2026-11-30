@@ -84,6 +84,7 @@ credits_kor 0.03
 credits_ntsc 0.02
 cut_watch 0.05  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 0.96
 cut_watch_mutant 0.05  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 0.96
+cut_watch_read 0.10  # estimate: python over one made-up file of 3 pictures, about 0.05 s here (CUTFLASH, never run on CI)
 data_desc_fresh 12.35
 data_desc_fresh_aug6 11.34
 data_desc_fresh_cn 11.54
@@ -799,6 +800,12 @@ rd_soft_hw_sabotage 221.46  # estimate: rd_reduce_hw_sabotage x 0.8 (5 fixtures 
 rd_reduce_spec 0.05  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 211.63  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 138.41  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
+rd_const_spec 0.05  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_const_spec_ab 94.06  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
+rd_const_spec_sabotage 184.55  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
+rd_alpha_drop 0.05  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_alpha_drop_ab 355.25  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
+rd_alpha_drop_sabotage 118.42  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
 rd_region_camera_ab 346.00
 rd_region_stats 84.86
 rd_replay_tool 2.10
@@ -861,8 +868,8 @@ rd_shadow_selftest_sabotage 5.50
 rd_shadow_selftest_sabotage_gl 3.12
 rd_shadow_selftest_wide 4.73
 rd_shadow_selftest_wide_gl 3.18
-rd_shadow_skip_ab 921.40  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
-rd_shadow_skip_sabotage 307.13  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 1228.53  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 460.70  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
 rd_shadow_tile 3.25
 rd_shadow_tile_ab 582.15
 rd_shadow_tile_selftest 5.92

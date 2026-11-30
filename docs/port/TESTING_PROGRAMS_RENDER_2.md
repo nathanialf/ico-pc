@@ -348,6 +348,51 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixture no setting ran fails. `_sabotage` (the mutation): the Mali's setting with `=sabotage`:
   the self-test failed at a texel, no reduction by it, the same bytes, the declared
   `reduce_spec_seen` shown.
+- `rd_alpha_drop_test.c` (`rd_alpha_drop`; `rd_alpha_drop.cmake`, CPU): the shadow composites'
+  alpha passes not drawn (`port/render/rd_alpha_drop.c`): `fx-mali-frame`'s aura paste an
+  overwrite of SCENE's alpha (also under ATE ALWAYS, AFAIL FB_ONLY, Z ALWAYS with a depth, no
+  blend with an Ad form); not one without the colour mask's A, with FBMSK's alpha bits, AFAIL
+  KEEP, a Z test, a short scissor or rect; DATE the top bit; an Ad blend, SCENE as a texture or a
+  post source, the fog, a resolve into SCENE and the upscaler's point readers with their reasons;
+  a draw on another target nothing; the composite's top-bit form; the proof (three composites,
+  top-bit readers, the overwrite: all dropped, the top-bit rule noted; an unsafe form refused by a
+  top-bit reader; a reader, the end, a second target refusing; an unopened ord unplanned);
+  `ICO_RD_ALPHA_DROP`'s words.
+- `rd_alpha_drop_ab.cmake` (`rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`; `rd_alpha_drop.cmake`):
+  the fixtures of `test/fixtures/lists/alpha_drop.txt` under TESTING.md's mali fakes at 1x into
+  1612x720, `ICO_RD_ALPHA_DROP=0` against `=1`, on the whole frame, the frame cut after list 3
+  (`--nop` of lists 4 to 12: the end-of-frame SCENE holds what the composites stored) and the
+  whole frame with the one-pass blend on (`ICO_RD_ONEPASS=plain`): every PNG the same bytes, the
+  same passes, the draws fewer by exactly the drops, arm 0 dropping nothing, the cut frame
+  dropping nothing with every pair refused at the replay's end, each fixture's declared
+  `alpha_drop_dropped` or `alpha_drop_fog` on the whole frame, a drop over the list. `_sabotage`
+  (the mutation): the cut frame with `=sabotage`: every pair dropped and some target apart on each
+  fixture with a volume (`shadow_volume_draws>=1`).
+- `rd_const_spec_test.c` (`rd_const_spec`; `rd_const_spec.cmake`, CPU): the constant fold's
+  alpha alone by its own entry (`port/render/rd_const_spec.c`): the flags `fx_const_ps` holds
+  clear (TEXTURED, ABE, DST, DATE; FBA not among them); the gate on `fx-mali-frame`'s aura paste
+  drawn as the alpha alone taken, with every unread flag, a TEXA, AREF and alpha test word without
+  ATE, ATE with ATST ALWAYS and an attached depth; each held flag, ATE with another test, a key of
+  the whole colour, the UINT twin, another entry, format, destination read or sample count refused
+  with its reason; the general key of the colour mask A; its twin added by the module's stand-in
+  for the general key alone of a mixed set, the seven of `rd__fx_enumerate`'s alpha-alone keys in
+  the blur family's set each twinned, none by the bench's variant off; the whole colour's constant
+  fold neither taken nor counted, the alpha alone counted and kept without the module; the loss
+  ladder's rung (`ICO_LOSS_ROW=1` at init: off, no twin, the alpha alone counted as off; unset:
+  asked again); `ICO_RD_CONST_SPEC`'s words.
+- `rd_const_spec_ab.cmake` (`rd_const_spec_ab`, `rd_const_spec_sabotage`; `rd_const_spec.cmake`):
+  the fixtures of `test/fixtures/lists/const_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md):
+  `rd_aura_paste_ab`'s frames whose paste splits), `ICO_RD_CONST_SPEC=0` against `=1`,
+  `--pass-dump --stats` with `ICO_RD_VU_PREPASS=0`, at the Mali-G52's setting (TESTING.md's mali
+  profile, Original 1x at half height, presented at 1612x720, the split by the band's snapshot:
+  `ICO_RD_AURA_PASTE=band`, `ICO_RD_UINT_VIEW=0`) and the PowerVR phone's (moltenvk fakes, the
+  split by the local read): every PNG the same bytes, the same draws and passes and alpha-alone
+  sprites seen, arm 0 off, arm 1 on with its self-test passed and every alpha alone by
+  `fx_const_ps`, at least one at each setting. The path ran: at the setting each line names (the
+  word `mali`, else the phone's) arm 1 shows the declared `const_spec_seen` and
+  `const_spec_taken`; a fixture its setting did not run fails. `_sabotage` (the mutation): both
+  settings with `=sabotage`: the self-test failed at a texel (its alpha written through the mask,
+  held by the readback), none by it, the same bytes, the declared `const_spec_seen` shown.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
 - `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
 - `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.
@@ -1624,16 +1669,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the tablet's frame, the opening's sun, dark and lamps frames, a 21:9 shadow and a window with
   no volume) at the owner's Pixel (`ICO_VK_FAKE_LIMITS=moltenvk`, 2385x1080 with Full height: the
   levels at 3 x 3) and at issue 123's tablet (Custom 3x), each on the whole frame and on the frame
-  cut after list 3 (`--nop` on lists 4 to 12), three arms: the one pass (the default), the empty
-  skip (`ICO_RD_SHADOW_FINE_SKIP=1`) and two passes (`ICO_RD_SHADOW_FINE_TENT=2`). It asserts
-  every PNG byte for byte against the one pass, the `stats: shadow tent:` counters (none in the
-  default; the masks as many as the tents with the skip, each at most 3 a shadow), the passes more
-  by 1 to the masks or to the tents in two passes and the draws at most as many more, a fixture
-  the list names with a setting drawing its shadow at the scene's scale there, and over the list
-  a tent of each form at each setting and frame (the path ran); it prints each arm's passes,
-  draws, traffic (MB loaded, stored, cleared) and the levels' texels beside the one pass's.
-  `_sabotage` (`ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1`, the cut frame alone): some PNG differs on a
-  fixture where a tent took the skip, at each setting
+  cut after list 3 (`--nop` on lists 4 to 12), three arms: two passes (the default), the one pass
+  (`ICO_RD_SHADOW_FINE_TENT=1`) and the one pass with the empty skip (and
+  `ICO_RD_SHADOW_FINE_SKIP=1`), and the first step with its columns once
+  (`ICO_RD_SHADOW_FINE_STEP=hoist`: the default's passes, draws and tents, its count at most the
+  shadows). It asserts every PNG byte for byte against the default, the
+  `stats: shadow tent:` counters (the default's tents in two passes, at most 3 a shadow and one at
+  least where there is one; the masks as many as the tents with the skip), the default's passes
+  above the one pass's by 1 to its tents in two passes, the skip's above the one pass's by 1 to
+  its masks, the draws at most as many more, a fixture the list names with a setting drawing its
+  shadow at the scene's scale there, and over the list a tent of each form at each setting and
+  frame (the path ran); it prints each arm's passes, draws, traffic (MB loaded, stored, cleared)
+  and the levels' texels.
+  `_sabotage` (`ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1` in the skip arm, the cut frame alone): the one
+  pass still the default's bytes, and some PNG of the skip arm differs on a fixture where a tent
+  took the skip, at each setting
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)).
 - `rd_even_test.c` (`rd_even`, CPU): the pictures' evenness line (`rd_even.c`): ten made-up
   presents with GPU ends at the middles of their quarter-ms bins (1, 2, 3, 5 and under half a

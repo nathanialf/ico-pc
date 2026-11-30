@@ -25,6 +25,8 @@
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
+#include "rd_alpha_drop.h"
+#include "rd_const_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
@@ -311,6 +313,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_REDUCE_SPEC]) {
         rd__reduce_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_CONST_SPEC]) {
+        rd__const_spec_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_ALPHA_DROP]) {
+        rd__adrop_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -337,6 +345,9 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
         rd__shadow_fine_tent_bench_force(-1, -1);
+    }
+    if (s_sw.set[RD_BENCH_S_STEP_HOIST]) {
+        rd__shadow_fine_step_bench_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
         rd__why_fake_on(0);
@@ -452,6 +463,12 @@ static void switchSet(int sw)
     case RD_BENCH_S_REDUCE_SPEC:
         rd__reduce_spec_force(rd__reduce_spec_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_CONST_SPEC:
+        rd__const_spec_force(rd__const_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_ALPHA_DROP:
+        rd__adrop_force(rd__adrop_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
         break;
@@ -481,6 +498,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_TENT_TWO:
         rd__shadow_fine_tent_bench_force(-1, rd__shadow_fine_two_default() ? 0 : 1);
+        break;
+    case RD_BENCH_S_STEP_HOIST:
+        rd__shadow_fine_step_bench_force(rd__shadow_fine_hoist_default() ? 0 : 1);
         break;
     case RD_BENCH_S_WHY_FAKE:
         rd__why_fake_on(1);
@@ -973,6 +993,24 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                  : "the reduction by its own entry (fx_reduce_ps)",
             0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
     }
+    /* the constant fold's alpha alone by its own entry (rd_const_spec.c: the
+     * aura's paste over the rows proven alpha 0), the other way, where its
+     * self-test passed: exact, so its picture must be the baseline's */
+    if (HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1) {
+        put(out, max, &n,
+            rd__const_spec_on() ? "the alpha alone by fx_sprite_ps (not its own entry)"
+                                : "the alpha alone by its own entry (fx_const_ps)",
+            0, 0, RD_BENCH_S_CONST_SPEC, 0, 0);
+    }
+    /* the shadow composites' alpha passes not drawn where proven
+     * (rd_alpha_drop.c), the other way, on a device without dual-source
+     * blending: exact, so its picture must be the baseline's */
+    if (HAS(RD_BENCH_C_COMPOSITES) && g_rd.noDual) {
+        put(out, max, &n,
+            rd__adrop_on() ? "the shadow composites' alpha passes all drawn"
+                           : "the shadow composites' alpha passes not drawn where proven",
+            0, 0, RD_BENCH_S_ALPHA_DROP, 0, 0);
+    }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
     if ((HAS(RD_BENCH_C_COMPOSITES) || HAS(RD_BENCH_C_LEVELS)) &&
@@ -1103,21 +1141,25 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  1);
         }
     }
-    /* the shadow levels' tent, each form the other way where the frame has
-       levels and the cuts are on (exact: the one pass's bytes; the lamp
-       scenes' SHADOW0 tent the largest single pass of list 3 on the PowerVR
-       phone) */
+    /* the shadow levels' tent the other way where the frame has levels and
+       the cuts are on (exact: the one pass's bytes; two passes the default
+       since the PowerVR phone priced them 2.2 ms faster on the frames with
+       large levels).  The empty skip is priced (slower there,
+       owner-rc27-bench.csv) and not offered */
     if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_cuts()) {
-        cand(out, max, &n,
-             rd__shadow_fine_skip_default()
-                 ? "the shadow levels' tent without its empty skip (every texel summed)"
-                 : "the shadow levels' tent with its empty skip (a mask a level first)",
-             RD_BENCH_S_TENT_SKIP, 1);
         cand(out, max, &n,
              rd__shadow_fine_two_default()
                  ? "the shadow levels' tent in one pass (not across, then down)"
                  : "the shadow levels' tent in two passes (across, then down)",
              RD_BENCH_S_TENT_TWO, 1);
+        /* the first step's columns once (exact: the same operations in the
+           same order; SHADOW0's step 2.6 ms of a shadowed picture there, and
+           the tent's price says such a pass's arithmetic is its cost) */
+        cand(out, max, &n,
+             rd__shadow_fine_hoist_default()
+                 ? "the shadow levels' first step with its columns at every row"
+                 : "the shadow levels' first step with its columns once (not at every row)",
+             RD_BENCH_S_STEP_HOIST, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
@@ -1287,6 +1329,10 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_PASTE);
     case RD_BENCH_S_REDUCE_SPEC:
         return HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1;
+    case RD_BENCH_S_CONST_SPEC:
+        return HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1;
+    case RD_BENCH_S_ALPHA_DROP:
+        return HAS(RD_BENCH_C_COMPOSITES) && g_rd.noDual;
     case RD_BENCH_S_LAMPS_1X:
     case RD_BENCH_S_LAMPS_FULL:
         return HAS(RD_BENCH_C_LAMPS);
