@@ -340,6 +340,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_lowfx_test.c` (`rd_lowfx`; `rd_lowfx.cmake`, pure: `rd_lowfx_gate.c` alone): the low effects'
+  gate on a shadow's edge over a flat base, moved within and beyond the reach, a wider ramp, a
+  missing shadow, a bar 30 and 75 % lighter, the darkness 12 % lighter, the pictures without a base,
+  a spot, the share; the rule's reach at 2x, 2.8125 x 2.41 and 1x; the mode's decision for every
+  word, row, release candidate and loss.
+- `lowfx_gate.py` (`rd_lowfx_gate_py`: `--selftest`, the same cases and verdicts): the gate over
+  PNGs for the fixture tests, `--shadow` reading the numbers from `rd_lowfx.h`.
+- `rd_lowfx_shadow_ab.cmake` (`rd_lowfx_shadow_ab`, `rd_lowfx_shadow_sabotage`; `rd_lowfx.cmake`):
+  the fixtures of `test/fixtures/lists/lowfx_shadow.txt`, each at one setting above 1x, with lists
+  4-12 left out: the path held until its start-up check passes (`ICO_RD_LOWFX_SHADOW=held`) on
+  after it, every PNG the bytes of `ICO_RD_SHADOW_FINE=0`'s, the same draws and passes, fewer than
+  the default's, the gate held on SCENE against the default with the composites left out as the
+  base; the sabotage refused (every PNG the default's) and a start after a lost one off.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

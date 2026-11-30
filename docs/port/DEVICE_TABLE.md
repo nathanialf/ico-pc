@@ -167,6 +167,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `NATIVE_DRAW` | `rd_native.c` `rd_native_draw_mode` (the native draw of the world meshes on by default where a row sets it, held until its own start-up check passes, held during the other start-up self-tests, off for a start after a lost one; row `mali` only, the real GPU's: no vendor fake is read for it, so the host's Arm fakes keep it off; every other device off in a release; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_NATIVE_DRAW` over it) |
 | `PRESENT_SCENE` | `rd_profile.c` `rd__profile_init` (`RdProfile.presentScene`, read by `rd_present_scene.c` `rd__present_scene_on`: the present from SCENE on by default where a row sets it; no row sets it: release candidate 25 set it in row `android`, and on the owner's Pixel the right side of the picture flashed at cutscene changes and on the ladder, where the present went between SCENE and DISPLAY from one picture to the next, so it is off on every device until the owner has seen a fix on his phone (the reason kept in `rhi_device_table.c` where the row's setting was); no fake is read for it; off for a start after a lost one; the tests' `ICO_RD_PRESENT_SCENE` over it) |
 | `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; a release candidate's build asks for them where no row decides; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
+| `SHADOW_PS2` | `rd_lowfx.c` `readMode` (the shadow levels at the PS2's sizes above 1x by default where a row sets it, held until its own start-up picture check passes against the levels at the scene's scale and off for the run where it fails, off for a start after a lost one; no row sets it: off on every device in a release until the owner rules where it draws; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_LOWFX_SHADOW` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -367,6 +368,7 @@ Left where they are, and why:
 | `NATIVE_DRAW` | no | - |
 | `PRESENT_SCENE` | no | - |
 | `NATIVE_SHARE` | no | - |
+| `SHADOW_PS2` | no | - |
 
 ### The rows (29, in table order)
 

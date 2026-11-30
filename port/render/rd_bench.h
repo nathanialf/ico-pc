@@ -210,6 +210,10 @@ enum {
                                 way, exact */
     RD_BENCH_S_SOFT_HW,      /* the softening's composite by the lean sprite entry
                                 (rd_soft_hw.c), the other way, exact */
+    RD_BENCH_S_LOWFX_SHADOW, /* the low effects' shadow (rd_lowfx.h: the levels at the PS2's
+                                sizes above 1x) off where it is on: the levels at the scene's
+                                scale; timed, its picture held to the low effects' gate
+                                against the baseline's (RdBenchVariant.gated 2) */
     RD_BENCH_S_COUNT
 };
 
@@ -256,7 +260,9 @@ typedef struct RdBenchVariant {
     uint8_t exact;    /* a candidate whose picture must be the baseline's (the check) */
     uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
-                         rd_native_gate) against the baseline's after the picture check */
+                         rd_native_gate) against the baseline's after the picture check;
+                         2: to the low effects' gate (rd_lowfx.h), the baseline the low
+                         picture, with the frame's shadow composites knocked out as its base */
 } RdBenchVariant;
 
 /* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */
