@@ -1334,7 +1334,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   after them runs them). Nothing else is
   asked of the player: play the opening to the title, start or load a game and pause. It holds the
   screen about 15 s a frame (the timed blocks, then the picture check's 9 s at most), so about 60 s
-  at the title and up to about 75 s at the pause, never over 150 s; a tap skips the rest. The bench holds the window's pump while it
+  at the title and up to about 75 s at the pause, never over 300 s; a tap skips the rest. The bench holds the window's pump while it
   runs (the game steps no tick, the game thread's state is not touched), pauses the sound and the
   watchdog, marks the run's phase as `the bench (a release candidate's measurement)`
   (`ico_diag_set_probe`: a device loss or GPU hang inside it is not counted on the loss ladder), and
@@ -1362,7 +1362,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   posted one a present as play posts them (`rd__replay_frame_async`, the same passes, pipelines,
   waits and present; no picture between ticks). The present mode is the run's (mailbox and
   uncapped on the Pixel); the bench never rebuilds the swapchain and says the mode. Three baseline
-  replays at the end bring the last records in. The whole bench stops at 150 s.
+  replays at the end bring the last records in. The whole bench stops at 300 s.
 - **What each replay gives** (its `RdPerfRecord`): the picture time (its replay's start less the
   start of the replay before, both of the block: present to present), the GPU span (first stamp to
   last), the render thread's wait for the GPU, the passes, draws and VU triangles executed, and the

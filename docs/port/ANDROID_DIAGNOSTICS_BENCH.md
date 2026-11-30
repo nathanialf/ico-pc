@@ -54,7 +54,7 @@ frame has the class the row acts on.
 ## The order and the cap
 
 A run takes the play picture with the effects first (`ico_bench_run_order`), then the rest as kept.
-The run is capped at 150 s; on the Pixel 4 XL one frame's 41 rows took 145 s, so a
+The run is capped at 300 s (150 s until v0.11.17-rc30); on the Pixel 4 XL one frame's 41 rows took 145 s, so a
 run times one frame. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
 before each frame is loaded) are held for the next pause, not let go:
 
