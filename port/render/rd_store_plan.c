@@ -80,6 +80,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
