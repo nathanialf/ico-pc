@@ -1583,3 +1583,50 @@ window: const: T alpha-alone sprites by fx_const_ps of S, K kept on fx_sprite_ps
 `rd_replay_tool --stats`: `stats: const spec on|off (self-test <words>): T alpha-alone sprites by
 fx_const_ps of S; the run: ...`. Tests: `rd_const_spec`, `rd_const_spec_ab`,
 `rd_const_spec_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The composites' alpha passes not drawn
+
+On by default (`RD_ALPHA_DROP_DEFAULT` 1 in `port/render/rd_alpha_drop.h`) on every device without
+dual-source blending, every backend and scale; the same bytes in every target.
+
+Without dual-source blending each shadow composite of list 3 is two passes (`rd__expand_no_dual`):
+the colour pass (mask RGB) and the alpha pass (mask A), each over the composite's box. In the
+reporter's first room the box is the whole picture, so the three composites' six draws are 2.11 Mpx
+of pass 6 at 1x. The alpha pass stores As in SCENE's alpha. Where a later command of the same
+replay writes SCENE's alpha at every texel whatever it held, and nothing between reads it, that
+stored alpha is never read, and `port/render/rd_alpha_drop.c` draws the pair as its colour pass
+alone: three draws and 1.06 Mpx fewer a picture there.
+
+**The proof**, per replay, in the store plan's scan (`port/render/rd_store_plan.c`, after the shadow
+box's, whose roles name the composites), over every command after each composite with the state the
+walk will have:
+
+| command (on SCENE unless said) | effect |
+| --- | --- |
+| a post sprite (not the fog) with the colour mask's A, FBMSK's alpha bits 0, no DATE, no alpha test that keeps the destination (off, ALWAYS or AFAIL FB_ONLY), no failing Z test, the scissor whole and its rect over every GS pixel from either half-line origin | the overwrite: the composites before it are proven (the aura's paste of list 8, as the alpha alone or whole; cleanUpFB's first sprite) |
+| a draw or post sprite with DATE | reads the top bit alone: harmless where the composite has DATE with DATM 0, no FBA and As at most 127 (its fragments are drawn where the bit is 0 and its As keeps it 0, so the bit is the same either way); else refused |
+| a blend that reads Ad (`RD_BLEND_*_AD`) | reader: refused |
+| SCENE as a texture of any command or a post sprite's source (the feedback read, the reduction, the glow's mask) | reader: refused |
+| the fog | refused (its draw paths and its crack fill are not modelled here) |
+| a shadow resolve into SCENE, the upscaler's point, an action of another type | refused |
+| the replay's end, a pass window (targets read mid-frame) | refused |
+
+The one-pass blend (`rd_onepass_comp.c`) runs first: a composite it takes has no alpha pass left,
+counted as "already in one pass". With dual-source blending a composite is one draw and nothing is
+dropped. Off for a start after a lost one (the loss ladder's `ICO_LOSS_ROW`). No start-up
+self-test: the change only leaves a draw out, and what it relies on is the CPU's proof over the
+replay's commands, the same on every device; a device self-test cannot see that proof, the host
+A/B holds it.
+
+**Switch and lines.** The tests' `ICO_RD_ALPHA_DROP=0` (every alpha pass drawn), `1`, `sabotage`
+(the alpha passes the proof refused not drawn: some target must differ). No setting. The rc bench's
+exact row `the shadow composites' alpha passes all drawn`. Lines:
+
+```
+rd: alpha drop: a shadow composite's alpha pass not drawn, frame F (command N: SCENE's alpha written again before any read; reported once)
+window: alpha drop: 750 shadow composites' alpha passes not drawn of 750 (0 already in one pass; drawn: none)
+stats: alpha drop on: 3 of 3 composites' alpha passes not drawn (0 already in one pass); the run: 3 of 3 (0 already in one pass; drawn: none)
+```
+
+Tests: `rd_alpha_drop`, `rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

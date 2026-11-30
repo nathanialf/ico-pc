@@ -75,6 +75,9 @@ set(_rdfx_q_reduce_spec_taken "reduce spec on \\(self-test [^)]*\\): ([0-9]+) re
 # the reduction above 1x by its own entry
 set(_rdfx_q_reduce_hw_seen "reductions above 1x by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_reduce_hw_taken "reduce hw on \\(self-test [^)]*\\): ([0-9]+) reductions above 1x")
+# the shadow composites' alpha passes not drawn (rd_alpha_drop.c)
+set(_rdfx_q_alpha_drop_dropped "alpha drop on: ([0-9]+) of [0-9]+ composites' alpha passes not drawn")
+set(_rdfx_q_alpha_drop_fog "drawn: [^)]*the fog first ([0-9]+)")
 # the constant fold's alpha alone by its own entry
 set(_rdfx_q_const_spec_seen "alpha-alone sprites by fx_const_ps of ([0-9]+)")
 set(_rdfx_q_const_spec_taken "const spec on \\(self-test [^)]*\\): ([0-9]+) alpha-alone sprites by fx_const_ps")

@@ -323,6 +323,26 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixture no setting ran fails. `_sabotage` (the mutation): the Mali's setting with `=sabotage`:
   the self-test failed at a texel, no reduction by it, the same bytes, the declared
   `reduce_spec_seen` shown.
+- `rd_alpha_drop_test.c` (`rd_alpha_drop`; `rd_alpha_drop.cmake`, CPU): the shadow composites'
+  alpha passes not drawn (`port/render/rd_alpha_drop.c`): `fx-mali-frame`'s aura paste an
+  overwrite of SCENE's alpha (also under ATE ALWAYS, AFAIL FB_ONLY, Z ALWAYS with a depth, no
+  blend with an Ad form); not one without the colour mask's A, with FBMSK's alpha bits, AFAIL
+  KEEP, a Z test, a short scissor or rect; DATE the top bit; an Ad blend, SCENE as a texture or a
+  post source, the fog, a resolve into SCENE and the upscaler's point readers with their reasons;
+  a draw on another target nothing; the composite's top-bit form; the proof (three composites,
+  top-bit readers, the overwrite: all dropped, the top-bit rule noted; an unsafe form refused by a
+  top-bit reader; a reader, the end, a second target refusing; an unopened ord unplanned);
+  `ICO_RD_ALPHA_DROP`'s words.
+- `rd_alpha_drop_ab.cmake` (`rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`; `rd_alpha_drop.cmake`):
+  the fixtures of `test/fixtures/lists/alpha_drop.txt` under TESTING.md's mali fakes at 1x into
+  1612x720, `ICO_RD_ALPHA_DROP=0` against `=1`, on the whole frame, the frame cut after list 3
+  (`--nop` of lists 4 to 12: the end-of-frame SCENE holds what the composites stored) and the
+  whole frame with the one-pass blend on (`ICO_RD_ONEPASS=plain`): every PNG the same bytes, the
+  same passes, the draws fewer by exactly the drops, arm 0 dropping nothing, the cut frame
+  dropping nothing with every pair refused at the replay's end, each fixture's declared
+  `alpha_drop_dropped` or `alpha_drop_fog` on the whole frame, a drop over the list. `_sabotage`
+  (the mutation): the cut frame with `=sabotage`: every pair dropped and some target apart on each
+  fixture with a volume (`shadow_volume_draws>=1`).
 - `rd_const_spec_test.c` (`rd_const_spec`; `rd_const_spec.cmake`, CPU): the constant fold's
   alpha alone by its own entry (`port/render/rd_const_spec.c`): the flags `fx_const_ps` holds
   clear (TEXTURED, ABE, DST, DATE; FBA not among them); the gate on `fx-mali-frame`'s aura paste

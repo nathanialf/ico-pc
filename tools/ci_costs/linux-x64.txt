@@ -796,6 +796,9 @@ rd_reduce_spec_sabotage 150.47  # estimate: rd_paste_spec_sabotage x 0.75 (12 re
 rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
 rd_const_spec_ab 103.63  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
 rd_const_spec_sabotage 200.63  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
+rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_alpha_drop_ab 191.20  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
+rd_alpha_drop_sabotage 63.73  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
 rd_region_camera_ab 203.33
 rd_region_stats 61.16
 rd_replay_tool 0.44

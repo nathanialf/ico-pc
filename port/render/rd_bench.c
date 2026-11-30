@@ -25,6 +25,7 @@
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
+#include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_hw.h"
@@ -313,6 +314,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_CONST_SPEC]) {
         rd__const_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_ALPHA_DROP]) {
+        rd__adrop_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -453,6 +457,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_CONST_SPEC:
         rd__const_spec_force(rd__const_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_ALPHA_DROP:
+        rd__adrop_force(rd__adrop_on() ? 0 : 1);
         break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
@@ -981,6 +988,15 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                 : "the alpha alone by its own entry (fx_const_ps)",
             0, 0, RD_BENCH_S_CONST_SPEC, 0, 0);
     }
+    /* the shadow composites' alpha passes not drawn where proven
+     * (rd_alpha_drop.c), the other way, on a device without dual-source
+     * blending: exact, so its picture must be the baseline's */
+    if (HAS(RD_BENCH_C_COMPOSITES) && g_rd.noDual) {
+        put(out, max, &n,
+            rd__adrop_on() ? "the shadow composites' alpha passes all drawn"
+                           : "the shadow composites' alpha passes not drawn where proven",
+            0, 0, RD_BENCH_S_ALPHA_DROP, 0, 0);
+    }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
     if ((HAS(RD_BENCH_C_COMPOSITES) || HAS(RD_BENCH_C_LEVELS)) &&
@@ -1285,6 +1301,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1;
     case RD_BENCH_S_CONST_SPEC:
         return HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1;
+    case RD_BENCH_S_ALPHA_DROP:
+        return HAS(RD_BENCH_C_COMPOSITES) && g_rd.noDual;
     case RD_BENCH_S_LAMPS_1X:
     case RD_BENCH_S_LAMPS_FULL:
         return HAS(RD_BENCH_C_LAMPS);

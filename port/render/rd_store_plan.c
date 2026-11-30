@@ -437,6 +437,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     const bool dateCut = rd__date_cut_scan_begin(f);
     /* and the shadows' sources and composites (rd_shadow_box.c) */
     const bool box = rd__shadow_box_scan_begin(f);
+    rd__adrop_scan_begin(f); /* the composites' alpha passes (rd_alpha_drop.c) */
     /* and a shadow window with no volume (rd_no_volume.c: after the box's
      * roles, which it reads) */
     rd__no_volume_scan_begin(f, keep);
@@ -514,6 +515,8 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
             if (box) {
                 rd__shadow_box_scan_cmd(f, c, &st, state, ord);
             }
+            /* after the box's roles, which name the composites */
+            rd__adrop_scan_cmd(f, c, &st, state, ord);
             if (dateCut) {
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }
@@ -618,6 +621,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     if (box) {
         rd__shadow_box_scan_end();
     }
+    rd__adrop_scan_end();
     rd__no_volume_scan_end();
     if (!plan) {
         return;
