@@ -150,7 +150,9 @@ void rd_sr_tent_texel(const uint8_t *src, uint32_t w, uint32_t h, int down, floa
 /* The cuts (rd_shadowres.c "The cuts"; each exact, the CPU test's):
  * the GS pixels lo..hi of a level of dstSize GS pixels that can be nonzero
  * when its source (srcSize GS pixels) is nonzero only in srcLo..srcHi, the
- * sprite's whole offset `whole`, its axis repeating or held; false when none */
+ * sprite's whole offset `whole`, its axis repeating or held (repeating: also
+ * the pixels whose taps run past the source's size and wrap back onto
+ * srcLo..srcHi); false when none */
 bool rd_sr_step_box(int srcLo, int srcHi, int srcSize, int whole, int dstSize, int repeat, int *lo,
                     int *hi);
 /* the fine texels the tent of scale L spreads lo..hi to, clipped to size */
