@@ -1983,8 +1983,10 @@ static void drawBatchesAt(RhiCommandList cl, RhiTexture out, RhiFormat fmt, uint
     const RhiRect curT = rd__turn_rect(q, ow, oh, cur);
     rhi_cmd_set_scissor(cl, dst ? &area : &curT);
     /* sprite_ui_vs: x / 16 - origin + g_origin.zw = x / 16, so 12.4 output
-     * pixels land 1:1 with integers on pixel edges (rd.h rd_overlay_prims) */
-    const RdUniform frame = rd__frame_group(iw, ih, 0.5f, 0.5f);
+     * pixels land 1:1 with integers on pixel edges (rd.h rd_overlay_prims);
+     * turned, moved by the fill rule's nudge (rd__turn_all_frame: a sprite
+     * edge's tie on the side the turn pass shows) */
+    const RdUniform frame = rd__turn_all_frame(q, iw, ih);
     rd__turn_all_overlay_set(q, ow, oh);
     for (uint32_t i = from; i < to; i++) {
         const OverlayBatch *b = &s_ov.buf.b[i];

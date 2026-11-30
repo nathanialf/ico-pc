@@ -1687,8 +1687,18 @@ measured gate:
   the pixel (x, y) to the image's (h - 1 - y, x) for a quarter turn, the turn pass's table), the
   viewport, the scissors and FrameCB the image's. A rotation keeps each triangle's colours and
   texture coordinates; what can move is the interpolator's last bit (one level), and a pixel
-  centre exactly on an edge (a 12.4 coordinate at a half pixel), which the top-left fill rule
-  gives to the other side once turned: a line one pixel wide along that edge.
+  centre exactly on an edge (a 12.4 coordinate at a half pixel). The device's fill rule gives
+  such a tie to one side of each framebuffer axis, and a turn reverses one axis (90 and 270
+  degrees) or both (180), so unmoved a turned sprite edge's tie goes to the other side: a pixel
+  line lost at one edge and one gained at the other, for every overlay sprite on half pixels (the
+  self-test's own sprites: 85 of 1440 pixels at 180 degrees, past the gate). The self-test
+  therefore first measures the rule (an opaque sprite at half-pixel corners into an 8 x 8
+  target: which column and row the ties cover), and the turned overlay's FrameCB moves the
+  drawing 1/32 pixel along each image axis whose rule would give a tie the other side, toward
+  the side the upright picture gives it (`rd__turn_all_nudge`, `rd__turn_all_frame`). 1/32 is
+  below the 12.4 grid's step, so no other edge crosses a pixel centre, and above a sub-pixel
+  snap of 5 bits (every device the port knows reports 8; a coarser one fails the self-test).
+  Every sprite edge then covers what the turn pass shows; a slanted edge's tie can still move.
 
 **The gate** (`rd__turn_all_gate`; the A/B test's `tools/png_dirs_diff.py --gate` with the same
 numbers from `rd_turn_all.h`): a pixel's difference is its largest channel difference; beyond
@@ -1702,12 +1712,12 @@ overlay vertex the turn would put outside 12.4's range, the image's format not t
 Where the turn fold is on and takes a present exactly, it keeps it.
 
 **The self-test** (`rd__turn_all_selftest`, from `rd_fog_selftest`'s first run beside the turn
-fold's; in `rd_replay_tool` where `ICO_RD_TURN_ALL` is set): a 48 x 30 picture, for each
-quarter turn and two cases (an 11 x 7 pattern into a 23 x 15 box linear mirrored, into a 17 x 13
-box nearest with a scissor inset), with four overlay sprites at whole, quarter and half pixel
-corners, opaque and half alpha: the blit and sprites upright then the turn pass, against the
-blit and sprites drawn turned; each held to the gate. `ICO_RD_TURN_ALL=sabotage` turns the
-sprites the wrong way, so it must refuse.
+fold's; in `rd_replay_tool` where `ICO_RD_TURN_ALL` is set): a 48 x 30 picture, for each quarter
+turn and two cases (an 11 x 7 pattern into a 23 x 15 box linear mirrored, into a 17 x 13 box
+nearest with a scissor inset), with four overlay sprites at whole, quarter and half pixel corners,
+opaque and half alpha, after the fill rule's measure: the blit and sprites upright then the turn
+pass, against the blit and sprites drawn turned; each held to the gate. `ICO_RD_TURN_ALL=sabotage`
+turns the sprites the wrong way, so it must refuse.
 
 **Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device with a turned
 swapchain, behind its self-test; in a release where the device table's `TURN_ALL` says so (no
@@ -1719,15 +1729,15 @@ of traffic, 1 to 1.5 ms; on the Mali-G52's 1612 x 720 window about 1.5 ms of its
 (PIXPASS's measured present).
 
 Lines: `rd: present: turn all: asked, held until its start-up self-test passes (...)`; `rd:
-present: turn all: on (self-test passed: 6 cases, at most N of 1440 pixels differ, the largest
-by L, W wide: ...)` or `... off for the run (self-test failed at D degrees: ...)`; once: `rd:
-present: turn all: the 3040x1440 picture drawn turned into the image in one pass, the box blit
-scaled, with the overlay (no turn pass; reported once)`; each reason once; the 10 s line
-`window: turn all: F presents drawn turned in one pass (S with the box blit scaled, O with the
-overlay), K kept the turn pass (reasons); F full-window passes fewer (M Mpx of WxH not written
-and read again)`; `rd_replay_tool --stats`: `stats: turn all on|off (self-test <words>): F
-presents turned in one pass, K kept the turn pass[, the last: <why>]`. The rc bench: `the present
-with its turn pass (not turned in one pass)`, priced.
+present: turn all: on (self-test passed: 6 cases, at most N of 1440 pixels differ, the largest by
+L, W wide: ...)` or `... off for the run (self-test failed at D degrees: ...)` (or `failed before
+its cases: ...`: the rule not measured); once: `rd: present: turn all: the 3040x1440 picture drawn
+turned into the image in one pass, the box blit scaled, with the overlay (no turn pass; reported
+once)`; each reason once; the 10 s line `window: turn all: F presents drawn turned in one pass (S
+with the box blit scaled, O with the overlay), K kept the turn pass (reasons); F full-window
+passes fewer (M Mpx of WxH not written and read again)`; `rd_replay_tool --stats`: `stats: turn
+all on|off (self-test <words>): F presents turned in one pass, K kept the turn pass[, the last:
+<why>]`. The rc bench: `the present with its turn pass (not turned in one pass)`, priced.
 
 Tests: `rd_turn_all` (CPU), `rd_turn_all_ab` and `rd_turn_all_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

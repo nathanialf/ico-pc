@@ -27,7 +27,9 @@
  *     texture coordinates; what can move: the interpolator's last bit (one
  *     level), and a pixel centre exactly on an edge (a 12.4 coordinate at a
  *     half pixel), which the top-left fill rule gives to the other side
- *     once turned: a line one pixel wide along that edge.
+ *     once turned: a line one pixel wide along that edge.  For a sprite's
+ *     edges (axis-aligned) that is undone by the measured rule's nudge
+ *     (rd__turn_all_frame, below); a slanted edge's tie can still move.
  *
  * The gate (rd__turn_all_gate, pure; the same numbers as the A/B test's
  * tools/png_dirs_diff.py --gate): a pixel's difference is its largest
@@ -104,6 +106,33 @@ bool rd__turn_xy16(uint32_t turns, uint32_t w, uint32_t h, int32_t x, int32_t y,
 /* every point of v[0..n) turnable (pure) */
 bool rd__turn_all_range_ok(const RdScreenVtx *v, uint32_t n, uint32_t turns, uint32_t w,
                            uint32_t h);
+
+/* The fill rule's ties.  A pixel centre exactly on a sprite's edge (a 12.4
+ * corner at a half pixel under the overlay's FrameCB) is covered on one
+ * side of each axis only: the device's rule decides which, in framebuffer
+ * axes.  A turn reverses one axis (90, 270) or both (180), so the turned
+ * sprite's tie went to the other side: one pixel line lost and one gained
+ * a tied axis, for every overlay sprite on half pixels (the self-test's
+ * sprite at four half-pixel edges: 72 pixels at 180 degrees, the one at
+ * one: 13; 85 of its 1440 pixels, past RD_TA_GATE_WIDE_MIN).  The turned
+ * overlay's FrameCB therefore moves the drawing by RD_TA_NUDGE (in pixels,
+ * under the 1/16 grid's step so no other edge crosses a centre) along an
+ * image axis whose rule would give the tie the other side, toward the side
+ * the upright picture gave it: every sprite edge then covers the pixels the
+ * turn pass shows.  lx, ly: the device covers a tie at the left (top) edge
+ * and not at the right (bottom), measured by the self-test (rd__turn_all_selftest:
+ * an opaque sprite at half-pixel corners into a small target).  Needs the
+ * device's sub-pixel snap finer than 1/16 (RD_TA_NUDGE is 1/32: 5 bits;
+ * Vulkan's limit is at least 4, every device the port knows reports 8):
+ * where it is not, the self-test fails and the path stays off. */
+#define RD_TA_NUDGE (1.0f / 32.0f)
+/* the nudge (pixels, image axes) for turns quarter turns under the rule
+ * (lx, ly) (pure): 0, +RD_TA_NUDGE or -RD_TA_NUDGE each */
+void rd__turn_all_nudge(uint32_t turns, bool lx, bool ly, float *nx, float *ny);
+/* the overlay's FrameCB for an image iw x ih drawn turns quarter turns:
+ * rd__frame_group(iw, ih, 0.5, 0.5), the origin less the measured rule's
+ * nudge where turns is not 0 */
+RdUniform rd__turn_all_frame(uint32_t turns, uint32_t iw, uint32_t ih);
 
 /* the overlay's turn for rd_replay.c rd__overlay_draw: set by the present
  * around the batches it draws into the turned image, 0 turns otherwise */

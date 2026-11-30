@@ -77,6 +77,46 @@ bool rd__turn_all_range_ok(const RdScreenVtx *v, uint32_t n, uint32_t turns, uin
     return true;
 }
 
+void rd__turn_all_nudge(uint32_t turns, bool lx, bool ly, float *nx, float *ny)
+{
+    /* each image axis: the picture's axis it comes from (0 x, 1 y) and
+       whether the turn reverses it (rd__turn_xy16: 1 X = H - y, Y = x;
+       2 X = W - x, Y = H - y; 3 X = y, Y = W - x) */
+    static const uint8_t from[4][2] = {{0, 1}, {1, 0}, {0, 1}, {1, 0}};
+    static const uint8_t rev[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const bool rule[2] = {lx, ly};
+    float n[2];
+    for (int a = 0; a < 2; a++) {
+        const uint32_t q = turns & 3u;
+        /* the picture covers a tie at its axis's low edge iff rule[from];
+           reversed, that edge is the image axis's high one */
+        const bool low = rev[q][a] ? !rule[from[q][a]] : rule[from[q][a]];
+        /* the image covers its low edge's tie iff rule[a]; otherwise moved
+           toward the low side (the low edge's tie inside, the high one's
+           out) or away from it */
+        n[a] = low == rule[a] ? 0.0f : (low ? -RD_TA_NUDGE : RD_TA_NUDGE);
+    }
+    *nx = n[0];
+    *ny = n[1];
+}
+
+/* the device's rule at a tie (rd__turn_all_nudge's lx, ly): -1 not
+   measured */
+static struct {
+    int lx, ly;
+} s_rule = {-1, -1};
+
+RdUniform rd__turn_all_frame(uint32_t turns, uint32_t iw, uint32_t ih)
+{
+    float nx = 0.0f, ny = 0.0f;
+    if ((turns & 3u) && s_rule.lx >= 0 && s_rule.ly >= 0) {
+        rd__turn_all_nudge(turns, s_rule.lx != 0, s_rule.ly != 0, &nx, &ny);
+    }
+    /* sprite_ui_vs: x / 16 - origin + 0.5, so the origin less the nudge
+       moves the drawing by it */
+    return rd__frame_group(iw, ih, 0.5f - nx, 0.5f - ny);
+}
+
 static struct {
     uint32_t turns, w, h;
 } s_ov;
@@ -352,7 +392,7 @@ static void taSprites(RhiCommandList cl, RhiTexture t, RhiFormat fmt, uint32_t t
     rhi_cmd_set_viewport(cl, &vp);
     const RhiRect all = {0, 0, tw, th};
     rhi_cmd_set_scissor(cl, &all);
-    const RdUniform frame = rd__frame_group(tw, th, 0.5f, 0.5f);
+    const RdUniform frame = rd__turn_all_frame(turns, tw, th);
     /* corners in 12.4: whole, a quarter, a half pixel */
     static const int32_t k[4][4] = {
         {3 * 16, 2 * 16, 20 * 16, 9 * 16},
@@ -379,6 +419,81 @@ static void taSprites(RhiCommandList cl, RhiTexture t, RhiFormat fmt, uint32_t t
     }
     rd__turn_all_overlay_set(0, 0, 0);
     rhi_cmd_end_render_pass(cl);
+}
+
+/* the device's rule at a tie (s_rule): an opaque sprite from (1.5, 1.5) to
+ * (3.5, 3.5) upright into an 8 x 8 target, read back: row 2 covers columns
+ * 1 and 2 (the left edge's tie in, lx 1) or 2 and 3 (the right edge's, lx
+ * 0), column 2 rows 1 and 2 or 2 and 3 (ly); anything else and the rule is
+ * unknown (NULL measured) */
+enum { TR_N = 8 };
+
+static const char *taRule(RhiFormat fmt, uint8_t *buf, size_t bufSize)
+{
+    RhiTexture t = rhi_create_texture(&(RhiTextureDesc){
+        TR_N, TR_N, 1, fmt, RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC,
+        "rd turn all rule", 0});
+    if (!t.id) {
+        return "its rule's texture not made";
+    }
+    const char *why = NULL;
+    RhiCommandList cl =
+        rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
+    if (!cl.id) {
+        why = "no command list";
+    } else {
+        RhiState s = RHI_STATE_UNDEFINED;
+        rd__transition(cl, t, &s, RHI_STATE_RENDER_TARGET);
+        RhiRenderPassDesc p;
+        memset(&p, 0, sizeof(p));
+        p.color[0].texture = t;
+        p.color[0].load = RHI_LOAD_CLEAR; /* black */
+        p.colorCount = 1;
+        p.width = TR_N;
+        p.height = TR_N;
+        rhi_cmd_begin_render_pass(cl, &p);
+        const RhiViewport vp = {0.0f, 0.0f, (float)TR_N, (float)TR_N, 0.0f, 1.0f};
+        rhi_cmd_set_viewport(cl, &vp);
+        const RhiRect all = {0, 0, TR_N, TR_N};
+        rhi_cmd_set_scissor(cl, &all);
+        RdScreenVtx v[2];
+        memset(v, 0, sizeof(v));
+        v[0].x = v[0].y = 1 * 16 + 8;
+        v[1].x = v[1].y = 3 * 16 + 8;
+        v[0].q = v[1].q = 1.0f;
+        static const uint8_t white[4] = {0xFF, 0xFF, 0xFF, 0x80};
+        memcpy(v[0].rgba, white, 4);
+        memcpy(v[1].rgba, white, 4);
+        rd__turn_all_overlay_set(0, 0, 0);
+        rd__overlay_draw(cl, fmt, rd__frame_group(TR_N, TR_N, 0.5f, 0.5f), RD_PRIM_SPRITES, v, 2, 0,
+                         RD_BLEND_LERP_AS);
+        rhi_cmd_end_render_pass(cl);
+        rd__transition(cl, t, &s, RHI_STATE_COPY_SRC);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        rhi_wait_idle();
+        uint32_t pitch = 0;
+        if (!rhi_readback_texture(t, RHI_ASPECT_COLOR, buf, bufSize, &pitch) || pitch < TR_N * 4u ||
+            (size_t)pitch * TR_N > bufSize) {
+            why = "its rule's readback failed";
+        } else {
+            /* covered: a colour channel past half (white over black) */
+            uint32_t row = 0, col = 0;
+            for (uint32_t i = 0; i < TR_N; i++) {
+                const uint8_t *r = buf + 2u * pitch + i * 4u, *c = buf + (size_t)i * pitch + 8u;
+                row |= (uint32_t)(r[0] > 0x80 || r[1] > 0x80 || r[2] > 0x80) << i;
+                col |= (uint32_t)(c[0] > 0x80 || c[1] > 0x80 || c[2] > 0x80) << i;
+            }
+            s_rule.lx = row == 0x06u ? 1 : row == 0x0Cu ? 0 : -1;
+            s_rule.ly = col == 0x06u ? 1 : col == 0x0Cu ? 0 : -1;
+            if (s_rule.lx < 0 || s_rule.ly < 0) {
+                why = "the device's edge rule at a tie not one side an axis";
+            }
+        }
+    }
+    rhi_wait_idle();
+    rhi_destroy_texture(t);
+    return why;
 }
 
 static const char *taCase(RhiTexture pat, RhiTexture pic, RhiTexture a, RhiTexture b, RhiFormat fmt,
@@ -477,6 +592,9 @@ bool rd__turn_all_selftest(void)
             rhi_submit(cl);
             rhi_wait_idle();
         }
+        if (!why) {
+            why = taRule(fmt, bufA, bufSize); /* the nudge's rule (rd__turn_all_frame) */
+        }
         for (uint32_t turns = 1u; turns <= 3u && !why; turns++) {
             const RhiTexture a = (turns & 1u) ? ta : ua, b = (turns & 1u) ? tb : ub;
             for (int k = 0; k < 2 && !why; k++) {
@@ -500,7 +618,12 @@ bool rd__turn_all_selftest(void)
     free(bufB);
     s_ta.test = why ? 0 : 1;
     s_ta.fmt = fmt;
-    if (why) {
+    if (why && !failTurns) {
+        snprintf(s_ta.words, sizeof(s_ta.words), "failed before its cases: %s", why);
+        rd__log("present: turn all: off for the run (self-test %s): every turned present keeps "
+                "the turn pass but where the turn fold takes it",
+                s_ta.words);
+    } else if (why) {
         snprintf(s_ta.words, sizeof(s_ta.words),
                  "failed at %u degrees: %s (%u of %u pixels differ, the largest by %u, %u wide%s)",
                  failTurns * 90u, why, g.differ, g.pixels, g.largest, g.wide,
@@ -514,8 +637,10 @@ bool rd__turn_all_selftest(void)
                  cases, worst.differ, worst.pixels, worst.largest, worst.wide);
         rd__log("present: turn all: on (self-test %s: 90, 180 and 270 degrees, the box blit scaled "
                 "linear mirrored and nearest with a scissor inset, overlay sprites at whole, "
-                "quarter and half pixels; format %d)",
-                s_ta.words, (int)fmt);
+                "quarter and half pixels; format %d; the device covers a tie at the %s and %s "
+                "edge, the turned overlay moved 1/32 pixel where a turn would give it the other "
+                "side)",
+                s_ta.words, (int)fmt, s_rule.lx ? "left" : "right", s_rule.ly ? "top" : "bottom");
     }
     return why == NULL;
 }
