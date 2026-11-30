@@ -82,6 +82,10 @@ set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) moti
 # the softening's composite by the lean sprite entry
 set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
+# an untextured screen draw (the pause menu's dim) by its own entry (the self-test's words
+# greedily within the line)
+set(_rdfx_q_flat_hw_seen "untextured screen draws by sprite_flat_ps of ([0-9]+)")
+set(_rdfx_q_flat_hw_taken "flat hw on \\(self-test [^\n]*\\): ([0-9]+) untextured screen draws")
 # the fog inside SCENE's pass (rd_fog_early.c)
 set(_rdfx_q_fog_early_seen "of ([0-9]+) fogs in SCENE's pass")
 set(_rdfx_q_fog_early_inpass "fog early on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ fogs in SCENE's pass")

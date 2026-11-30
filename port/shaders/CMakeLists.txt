@@ -532,6 +532,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for an untextured screen draw (ICO_SPRITE_FLAT: the vertex colour, the alpha test and
+# the outputs alone, every word read at run time; the pause menu's dim over the whole picture;
+# port/render/rd_flat_hw.c, behind its start-up self-test against sprite_ps), on every backend,
+# and its two-pass twin (ICO_NO_DUAL: made in its place on a device without dual-source blending)
+ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1)
+ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SPRITE_FLAT=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 # fog_lut_ps drawn in the fog's own pass after the crack fill (FOG_CRACK: a texel the fill gave its
 # nearer end's colour takes that end's depth texel and dither cell, crack_test.hlsli's test; every
 # other texel fog_lut_ps's arithmetic; port/render/rd_fog_one.c, behind its start-up self-test

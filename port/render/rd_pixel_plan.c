@@ -53,6 +53,7 @@
 #include "rd_comp_spec.h" /* the composites' own entry, noted at the DrawCB */
 #include "rd_reduce_hw.h"
 #include "rd_soft_hw.h" /* the reduction above 1x, noted there too */
+#include "rd_flat_hw.h" /* an untextured screen draw by its own entry */
 
 static bool wholeScale(float s)
 {
@@ -143,5 +144,6 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
         rd__comp_spec_note(&dp->key, cb);
         rd__reduce_hw_note(&dp->key, cb);  /* the reduction above 1x (rd_reduce_hw.c) */
         rd__soft_hw_note(r, &dp->key, cb); /* the softening's composite (rd_soft_hw.c) */
+        rd__flat_hw_note(&dp->key, cb);    /* an untextured screen draw (rd_flat_hw.c) */
     }
 }

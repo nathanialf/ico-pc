@@ -487,6 +487,26 @@ GS_PS_ATTR GS_PS_OUT sprite_reduce_ps(SpriteVSOut i)
 }
 #endif
 
+#ifdef ICO_SPRITE_FLAT
+// sprite_flat_ps (built with ICO_SPRITE_FLAT=1, and with ICO_NO_DUAL=1 as
+// sprite_flat_ps_nodual): sprite_ps for an untextured screen draw (the
+// pause menu's dim over the whole picture, port/render/rd_flat_hw.c, behind
+// its start-up self-test against sprite_ps).  The CPU takes this entry only
+// for a DrawCB without DF_TEXTURED and without RD_REDUCE_HW_HELD's flags
+// (DATE, the above-1x kernel, the GS's levels, the planes, AA1), so of
+// sprite_ps's statements these are the ones that run, in its order: the
+// vertex colour rounded, the alpha test and the outputs, each from the same
+// run-time words (g_mode, g_blend).
+GS_PS_ATTR GS_PS_OUT sprite_flat_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
 // sprite_texa_ps: sprite_ps for a PSMCT24 or PSMCT16 texture
 // (or a 24- or 16-bit CLUT) under a TEXA with AEM and a linear filter, which
 // the planner (rd_pipeline.c rd__texa_per_texel) gives this entry: TEXA per

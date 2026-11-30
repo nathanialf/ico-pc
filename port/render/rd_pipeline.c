@@ -103,6 +103,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
+#include "rd_flat_hw.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
@@ -1383,6 +1384,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (k->fs == RD_FS_FX_LOCAL_MBLUR) {
         f = RD_MBLUR_LOCAL_NAME; /* rd_mblur_local.c */
     }
+    if (k->fs == RD_FS_SPRITE_FLAT) {
+        f = RD_FLAT_HW_NAME; /* rd_flat_hw.c */
+    }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -2014,7 +2018,10 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         const RhiPipeline h = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
         /* else the softening's composite noted for the same lean module
            (rd_soft_hw.c) */
-        p = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        const RhiPipeline sh = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        /* else an untextured screen draw noted for its own entry
+           (rd_flat_hw.c) */
+        p = sh.id != p.id ? sh : rd__flat_hw_turn(p, k);
     }
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
@@ -4836,6 +4843,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__reduce_hw_keys(out, max, n, n0);
     /* and the softening's composite's (rd_soft_hw.c), the same module */
     n = rd__soft_hw_keys(out, max, n, n0);
+    /* and an untextured screen draw's (rd_flat_hw.c), sprite_flat_ps */
+    n = rd__flat_hw_keys(out, max, n, n0);
     return rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
 }
 

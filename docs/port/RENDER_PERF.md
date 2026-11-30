@@ -1665,6 +1665,61 @@ window: soft: C softening composites by sprite_reduce_ps of S, K kept on sprite_
 Tests: `rd_soft_hw` (CPU), `rd_soft_hw_ab` and `rd_soft_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Untextured screen draws by their own entry
+
+`port/render/rd_flat_hw.c` (`rd_flat_hw.h`). The pause menu is list 11: a sprite over the whole
+frame, untextured, black at As 76 through LERP As (the dim), the menu's words as small textured
+sprites, and the brightness step at the list's end. The fades fold
+([RENDER_POST.md](RENDER_POST.md#the-fades-fold)) takes the list's last run of full-frame lerp
+sprites into the reduction: in play that is the whole list (the dim at As 0 and the step), so list
+11 draws nothing; on the pause menu the run is the step alone (the words come after the dim), so
+the dim and the words are drawn, in a pass on SCENE of their own. A release candidate's bench on
+the Pixel 4 XL (a paused picture, 73.6 ms) priced list 11 not drawn at 29.5 ms: its draws, its
+pass on SCENE with SCENE's depth, and the softening's composites, which the softening's fold into
+the reduction cannot take while list 11 draws on SCENE after them. On the same bench one
+full-target draw through `sprite_ps` cost 11.9 ms (the reduction) and 14.0 ms (the softening's
+composite) more than through `sprite_reduce_ps`. The fog's offset (`ZFog.c` `fog_DrawFog`, where
+the stage's `fogOffsetA` is above 0) is another such draw, in every picture of a fogged room: list
+4, after the fog, one sprite over the whole frame in the stage's fog colour at As `fogOffsetA`
+through LERP As, Z ALWAYS without a write (the committed play frames `fx-phone-4657`,
+`fx-opening-sun`, `fx-cards-189`, `fx-gate`).
+
+`sprite_flat_ps` (`sprite.hlsl` `ICO_SPRITE_FLAT`, and `sprite_flat_ps_nodual`) is `sprite_ps`'s
+untextured path alone: the vertex colour rounded, the alpha test and the outputs (`gs_dual_out`),
+each on the same run-time words. For a DrawCB without `DF_TEXTURED` and without
+`RD_REDUCE_HW_HELD` (DATE, the above-1x kernel, the GS's levels, the planes, AA1) those are the
+statements `sprite_ps` runs, in its order. The gate (`rd__flat_hw_key_ok`,
+`rd__flat_hw_flags_why`) takes `sprite_ps`'s keys of the softening composite's form (any
+fixed-function blend or none, no depth or one neither tested nor written, the colour mask whole or
+the two-pass blend's pair, RGBA8, no stencil, DATE, AA1 or AFAIL split, single-sampled) and
+untextured DrawCBs; the twin changes only each pass's fragment module, so the blend stays the
+screen planner's. Every list: the dim and the fog's offset are the draws it is for, and any other
+untextured screen draw of the form is the same statements. A note waits for the bind of the command that drew it, keyed by
+its pass's key, as the softening composite's. A start-up self-test (`rd__flat_hw_selftest`) draws
+five untextured forms both ways through the planner's passes for each on the device over random
+destinations and compares every byte: the dim (black at As 76, LERP As), LERP As with PABE and the
+corners' colours apart (As across and above 0x80), LERP FIX 0x30 with FBA, the premultiplied add
+`Cs As + Cd`, and no blend with the alpha test GREATER 0x40; at 3040 x 1440, 2366 x 1080 and 2x.
+It is on where that passes. The draw draws over every column and row of SCENE as before: the
+pass, its loads and stores and the softening's composites are as they were.
+
+**Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
+(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `untextured
+sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)`, offered on a frame
+with the fog or an action in list 11, prices it.
+
+```
+rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, five untextured forms each)
+rd: flat: an untextured screen draw drawn by sprite_flat_ps, frame F (command C; reported once)
+rd: flat: an untextured screen draw kept sprite_ps: <why> (frame F, command C; reported once for this reason)
+window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: flat hw on (self-test passed: ...): 1 untextured screen draws by sprite_flat_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

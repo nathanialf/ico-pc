@@ -35,6 +35,7 @@
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
+#include "rd_flat_hw.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -428,6 +429,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SOFT_HW]) {
         rd__soft_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FLAT_HW]) {
+        rd__flat_hw_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -636,6 +640,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SOFT_HW:
         rd__soft_hw_force(rd__soft_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FLAT_HW:
+        rd__flat_hw_force(rd__flat_hw_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1519,6 +1526,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the aura at the shadow break, its paste unblended (priced: the picture changes)",
              RD_BENCH_S_AC_UNBLENDED, 0);
+    }
+    /* the untextured sprites over the whole frame (the fog's offset in list
+     * 4, the pause menu's dim in list 11) by their own entry the other way,
+     * where its self-test passed: exact (rd_flat_hw.c) */
+    if ((HAS(RD_BENCH_C_FOG) || b->listActions[11]) && rd__flat_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__flat_hw_on() ? "untextured sprites (the fog's offset, the pause dim) by "
+                                "sprite_ps (not their own entry)"
+                              : "untextured sprites (the fog's offset, the pause dim) by their "
+                                "own entry (sprite_flat_ps)",
+             RD_BENCH_S_FLAT_HW, 1);
     }
     /* list 11 (the pause menu over the paused picture): its draws joined
      * to the open pass without SCENE's depth where the fx plan does not
