@@ -2502,3 +2502,42 @@ Every row changes the picture against the baseline (the move is off there): pric
 The move's rows are offered where the frame has the aura and the move's self-test passed (a
 release candidate runs it with the path off; a start after a lost one does not). Test:
 `rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The softening's decimation by bilinear pairs
+
+`port/render/rd_aa0_pairs.c` (`rd_aa0_pairs.h`), `port/shaders/sprite.hlsl` `sprite_above1x`
+(`DF_A1X_PAIRS`). The softening's first sprite draws SCENE (W x 512 GS) into AA0 (W/2 x 256, at
+scale 1). Above 1x that draw takes the area box (`DF_ABOVE1X`): at the Pixel 4 XL's 3.75 x 3.214
+texels a GS pixel an AA0 texel covers 7.5 x 6.43 of SCENE's texels, 8 or 9 taps across by 7 or 8
+down, each loaded, its weight in 32nds of a texel and the rows rounded in integers (per row
+R' = (16 R + Dx / 2) / Dx, then (sum(wy R') + 8 Dy) / (16 Dy)). The rc bench measured the step at
+10.0 ms a picture there (not drawn) and 9.6 ms by one bilinear tap (the picture changes).
+
+**The form.** Inside a row every tap but the two ends weighs 32, so two neighbours of weight 32
+add 32 (a + b): one hardware bilinear tap at their shared edge returns their mean, and 510 times
+it is a + b. Pairs are taken along x alone: a 2 x 2 tap would add two rows before each row's own
+rounding, which the box does not, so the quarter of the fetches a 2 x 2 form would take is not
+the same sum. On the build host's model (random bytes, every fifth and third phase) a texel at the
+Pixel 4 XL's steps takes 41 fetches by pairs where the box takes 63 loads. TEXFMT RGBA32 only, a
+pair inside the texture on a row inside it; every other tap loaded as before.
+
+**Exact only where the filter is.** The sum is the box's when the filter returns the pair's mean
+to better than half an 8-bit level. Vulkan leaves the filter's arithmetic to the device; a filter
+that rounds the mean to 8 bits gives a + b - 1 or + 1 for an odd sum, and the CPU model
+(`rd_aa0_pairs`) bounds that at one level of AA0 on every channel (each row's R' moves by at most
+16 x 32 x pairs / Dx, under 8.5 of its 16ths). So it is gated: the start-up self-test draws a
+frame of its own (SCENE in stripes about a texel wide, each its own colour, then the decimation
+into AA0 at their real sizes) with the pairs off and on and reads AA0 whole: on must draw the
+pairs, off must not, every channel within 1 level (`RD_A0P_GATE_LEVELS`).
+
+**Where.** On in a release candidate (`RD_AA0_PAIRS_RC_DEFAULT`, `ICO_RC_TOOLS`), held until the
+self-test passes; a release reads the device table's `AA0_PAIRS`, which no row sets
+([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. `ICO_RD_AA0_PAIRS=0|1` is
+the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 pairs: asked, held until its start-up
+self-test passes (a release candidate's default): ...`, `rd: aa0 pairs: on (self-test passed: N of
+WxH texels of AA0 differ, the largest by 1 level; SCENE WxH at SxS, the gate 1)` or `rd: aa0
+pairs: off for the run (self-test failed at texel ...)`, once `rd: aa0 pairs: the softening's SCENE
+into AA0 (WxH) drawn with the box's whole-weight neighbours on x by bilinear pairs (reported
+once)`. The rc bench prices it the other way: "the softening's AA0 read of SCENE by loads alone
+(not bilinear pairs)". Tests: `rd_aa0_pairs`, `rd_aa0_pairs_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

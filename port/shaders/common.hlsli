@@ -376,6 +376,14 @@ float4 vu_fast_scale() { return g_scale; }
 // wrap in DF_TEXA_CLAMP_S/T. Never set when the two scales are equal, so
 // never when every target is at scale 1.
 #define DF_ABOVE1X 33554432u
+// With DF_ABOVE1X, the area box's x axis fetched by pairs (rd_aa0_pairs.c:
+// the softening's SCENE into AA0 where its gate is on): two neighbouring
+// taps of weight 32 inside the texture, on a texel row inside it, by one
+// bilinear tap at their shared edge, the pair's sum taken as 510 times the
+// filtered value (exact where the filter returns their mean; within a
+// level of the box where it rounds it to 8 bits: rd_aa0_pairs.h), TEXFMT
+// RGBA32 only (no TEXA per texel). shader_consts.h ICO_DF_A1X_PAIRS.
+#define DF_A1X_PAIRS 2147483648u
 // PRIM.AA1 under DATE (rd_replay_aa1.inc aa1DateDraw): each primitive is two
 // draws, one keeping the fragments whose written alpha (As, FBA's MSB
 // added) has its MSB set, the other those whose MSB is clear, so the

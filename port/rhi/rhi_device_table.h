@@ -199,6 +199,10 @@ typedef enum RhiDeviceChoice {
                                   shared vertices (rd_vtx_pos.c: the same bytes, held by the
                                   native draw's start-up check; no row sets it: on in release
                                   candidates alone until the owner rules) */
+    RHI_DC_AA0_PAIRS,          /* bool: the softening's SCENE into AA0 with the area box's x
+                                  axis fetched by bilinear pairs (rd_aa0_pairs.c: held to a
+                                  picture gate by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

@@ -625,6 +625,7 @@
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
+#include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -2993,6 +2994,11 @@ int main(int argc, char **argv)
          * (rd_aura_move.c: the game runs it with rd_fog_selftest) */
         if (getenv("ICO_RD_AURA_MOVE") != NULL) {
             (void)rd__aura_move_selftest();
+        }
+        /* the softening's AA0 by bilinear pairs where ICO_RD_AA0_PAIRS asks
+         * (rd_aa0_pairs.c: the game runs it with rd_fog_selftest) */
+        if (getenv("ICO_RD_AA0_PAIRS") != NULL) {
+            (void)rd__aa0_pairs_selftest();
         }
         /* the motion blur on the local read by its own entry where
          * ICO_RD_MBLUR_LOCAL asks (rd_mblur_local.c: the game runs it with

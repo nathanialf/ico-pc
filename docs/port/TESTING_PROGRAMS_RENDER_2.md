@@ -380,6 +380,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_RD_TURN_ALL=1` against `=0`: the self-test passed, the present drawn turned in one pass,
   the pictures held to the gate (`tools/png_dirs_diff.py --gate`, the numbers read from
   `rd_turn_all.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
+- `rd_aa0_pairs_test.c` (`rd_aa0_pairs`; `rd_aa0_pairs.cmake`): the softening's SCENE into AA0
+  with the area box's x axis by bilinear pairs (`rd_aa0_pairs.h`; `sprite.hlsl` `sprite_above1x`'s
+  `DF_A1X_PAIRS` path written out in C) against the box of `test/above1x_ref.c`, over images of
+  random bytes at every fifth and third phase: the box's bytes where the filter returns the pair's
+  exact mean, within `RD_A0P_GATE_LEVELS` (1) where it rounds the mean down, up or to the nearest
+  level (and apart somewhere at the Pixel 4 XL's steps, x 240 and 239, y 206), at those steps and
+  a sweep of box steps; at the Pixel 4 XL's steps under three quarters of the box's loads (the
+  counts printed). CPU only.
+- `rd_aa0_pairs_ab.cmake` (`rd_aa0_pairs_ab`; `rd_aa0_pairs.cmake`): the fixtures of
+  `port/render/test/fixtures/lists/aa0_pairs.txt` (a listed fixture that is absent FAILS) at the
+  Pixel 4 XL's setting, `ICO_RD_AA0_PAIRS=0` against `=1`: A off with no draw by the pairs, B's
+  self-test passed and the pairs drawn (the path ran), the two pictures within the gate (one
+  level, `tools/png_dirs_diff.py --gate`, the gate read from `rd_aa0_pairs.h`). No device: SKIP.
 - `rd_aura_move_test.c` (`rd_aura_move`; `rd_aura_move.cmake`): the aura at the shadow break's
   pure parts: the paste's reasons; the GS's floor against the blender with a = min(As, 128) / 128
   under three arithmetic models (every Cs, Cd and As within 1 level, 0 and 128 exact); the

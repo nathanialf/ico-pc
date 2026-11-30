@@ -39,6 +39,7 @@
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
 #include "rd_aura_cost.h" /* the aura's move's and list 11's cost split */
+#include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -449,6 +450,9 @@ void rd_bench_switches_restore(void)
             rd__post_cost_force(RD_PC_NONE); /* the cost split's mode off */
         }
     }
+    if (s_sw.set[RD_BENCH_S_AA0_PAIRS]) {
+        rd__aa0_pairs_force(-1);
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
@@ -663,6 +667,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AC_L11_JOIN:
         rd__aura_cost_force(RD_AC_L11_JOIN);
+        break;
+    case RD_BENCH_S_AA0_PAIRS:
+        rd__aa0_pairs_force(rd__aa0_pairs_on() ? 0 : 1);
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1459,6 +1466,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture "
                  "changes)",
                  RD_BENCH_S_PC_SOFT_ONE_TAP, 0);
+        }
+        /* the box's x by bilinear pairs the other way, where its self-test
+         * passed (rd_aa0_pairs.c): priced (held to its gate, not to bytes) */
+        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_pairs_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__aa0_pairs_on()
+                     ? "the softening's AA0 read of SCENE by loads alone (not bilinear pairs)"
+                     : "the softening's AA0 read of SCENE by bilinear pairs (priced: within a "
+                       "level)",
+                 RD_BENCH_S_AA0_PAIRS, 0);
         }
     }
     /* the aura at the shadow break the other way, where its self-test

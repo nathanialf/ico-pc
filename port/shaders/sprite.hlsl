@@ -285,11 +285,36 @@ bool sprite_above1x(float2 uv, out uint4 t)
     const uint divx = gs_resample_div(ax), divy = gs_resample_div(ay);
     uint4 sum = uint4(0u, 0u, 0u, 0u);
     const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    // DF_A1X_PAIRS: the box's whole-weight neighbours on x by one bilinear
+    // tap at their shared edge (its value times 510 their sum), the rest
+    // loaded; the row's rounding as before (rd_aa0_pairs.h)
+    const bool pairs = (g_mode.x & DF_A1X_PAIRS) != 0u && ax.kind == GS_RS_BOX &&
+                       (g_mode.y >> 8) == 0u;
     [loop] for (int j = 0; j < ny; j++) {
         uint4 row = uint4(0u, 0u, 0u, 0u);
-        [loop] for (int i = 0; i < nx; i++) {
-            row += gs_texa_load(g_texture, int2(ax.first + i, ay.first + j), size, g_mode.x) *
-                   gs_resample_weight(ax, i);
+        const int yj = ay.first + j;
+        [branch] if (pairs && yj >= 0 && yj < size.y) {
+            const float v = (float(yj) + 0.5) / float(size.y);
+            int i = 0;
+            [loop] while (i < nx) {
+                const int x = ax.first + i;
+                const uint wi = gs_resample_weight(ax, i);
+                if (i + 1 < nx && wi == 32u && gs_resample_weight(ax, i + 1) == 32u && x >= 0 &&
+                    x + 1 < size.x) {
+                    const float4 m = g_texture.SampleLevel(
+                        g_sampler, float2(float(x + 1) / float(size.x), v), 0.0);
+                    row += uint4(floor(saturate(m) * 510.0 + 0.5)) * 32u;
+                    i += 2;
+                } else {
+                    row += gs_texa_load(g_texture, int2(x, yj), size, g_mode.x) * wi;
+                    i += 1;
+                }
+            }
+        } else {
+            [loop] for (int i = 0; i < nx; i++) {
+                row += gs_texa_load(g_texture, int2(ax.first + i, yj), size, g_mode.x) *
+                       gs_resample_weight(ax, i);
+            }
         }
         sum += ((row * 16u + divx / 2u) / divx) * gs_resample_weight(ay, j);
     }

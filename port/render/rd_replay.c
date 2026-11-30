@@ -79,6 +79,7 @@
 #include "rd_replay.h"
 #include "rd_fog_early.h"
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
+#include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
@@ -3229,6 +3230,9 @@ static void fillDrawCB(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
             (drawWrap(r, ds, (RdWrap)r->st.ds.wrap.t) != RD_WRAP_REPEAT ? ICO_DF_TEXA_CLAMP_T : 0u);
         cb->scale[3] = (float)ds->a1xSteps; /* the steps from the CPU, 0 the footprint's */
         g_rd.above1xDraws++;
+        if (rd__aa0_pairs_due(ds->tc, ds->tfmt)) {
+            cb->mode[0] |= ICO_DF_A1X_PAIRS; /* the box's x by pairs (rd_aa0_pairs.c) */
+        }
     }
     cb->mode[2] = dp->modeZ;
     cb->mode[3] = dp->aref;

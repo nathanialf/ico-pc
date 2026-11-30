@@ -190,6 +190,13 @@ enum {
  * (sprite.hlsl sprite_above1x), the wrap in ICO_DF_TEXA_CLAMP_S/T. */
 enum { ICO_DF_ABOVE1X = 33554432 };
 
+/* DrawCB.mode[0] bit 31 (common.hlsli DF_A1X_PAIRS): with ICO_DF_ABOVE1X,
+ * the area box's x axis fetched by pairs of whole-weight taps, one bilinear
+ * tap at their shared edge (sprite.hlsl sprite_above1x; port/render/
+ * rd_aa0_pairs.c: the softening's SCENE into AA0 where its gate is on).  A
+ * define: the value does not fit an int enum constant. */
+#define ICO_DF_A1X_PAIRS 2147483648u
+
 /* DrawCB.mode[0] bit 26 (common.hlsli DF_GS_BILINEAR_GRID): a draw with
  * ICO_DF_GS_LOD in the Original preset whose texture takes no TEXA per
  * texel (rd_pipeline.c rd__gs_filter_int, rd__texa_per_texel): gs_sample

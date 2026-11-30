@@ -616,6 +616,9 @@ static void compare(const RefIn *in, bool withRun)
            no row, off on every identity until the owner rules; a release
            candidate's default is the build's, not the table's */
         SAME(in, "NATIVE_VTXPOS", false, v[RHI_DC_NATIVE_VTXPOS]);
+        /* no rule before the table (rd_aa0_pairs.c rd__aa0_pairs_asked): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "AA0_PAIRS", false, v[RHI_DC_AA0_PAIRS]);
     }
     rendererReads(in, &c, true, NULL);
 
