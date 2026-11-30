@@ -1,7 +1,7 @@
 """port/render/test/lowfx_gate.py: the low effects' gate over two PNGs (the
 rule of port/render/rd_lowfx_gate.c, rd_lowfx.h; rd_lowfx_shadow_ab.cmake).
 
-    python3 -I lowfx_gate.py --rule RX RY NEAR REL DARK LEVELS ANYPPM REF.png LOW.png [BASE.png]
+    python3 -I lowfx_gate.py --rule RX RY NEAR REL DARK LEVELS ANYPPM MOVED REF.png LOW.png [BASE.png]
     python3 -I lowfx_gate.py --shadow HEADER SX SY REF.png LOW.png BASE.png
     python3 -I lowfx_gate.py --selftest
 
@@ -12,18 +12,19 @@ pictures themselves are compared, and the darkness is not judged), RGB only.
 A pixel whose two pictures differ by more than its tolerance (NEAR levels
 plus REL % of the larger of its two changes, with a base) must find within
 RX x RY texels a pixel of the other picture whose change is within that
-tolerance of its own, both ways ("moved" counts those that do not); with a
-base the low picture's summed change is within 1 +- DARK % of the
-reference's; the largest channel difference at most LEVELS, the differing
-pixels at most ANYPPM a million.  Prints one line,
+tolerance of its own, both ways ("moved" counts those that do not, and at
+most MOVED texels may); with a base the low picture's summed change is
+within 1 +- DARK % of the reference's; the largest channel difference at
+most LEVELS, the differing pixels at most ANYPPM a million.  Prints one line,
 
-    lowfx_gate: W x H: P of M pixels differ (S ppm), the largest by D levels, K beyond their tolerance, N moved beyond the reach (RX x RY texels)[, the first at (x,y)][, darkness Q (L against R levels)]: holds|fails
+    lowfx_gate: W x H: P of M pixels differ (S ppm), the largest by D levels, K beyond their tolerance, N moved beyond the reach (RX x RY texels, at most MOVED)[, the first at (x,y)][, darkness Q (L against R levels)]: holds|fails
 
 and exits 0 when the gate holds, 1 when it fails, 2 when the files cannot be
 read or differ in size.  --shadow takes the shadow path's rule from its
 header (port/render/rd_lowfx.h: the RD_LOWFX_SHADOW_* numbers, the reach
-ceil(REACH_GS x the scale) texels on each axis as rd_lowfx_shadow_rule
-computes it) at a scene of SX x SY texels a GS pixel.  --selftest runs rd_lowfx_test's cases (the same
+ceil(REACH_GS x the scale) texels on each axis and MOVED floor(MOVED_GS2 x
+SX x SY) texels as rd_lowfx_shadow_rule computes them) at a scene of SX x SY
+texels a GS pixel.  --selftest runs rd_lowfx_test's cases (the same
 pictures, built in whole numbers) and exits 0 when every verdict is that
 test's.  Standard library only; run it with python3 -I.
 """
@@ -137,8 +138,8 @@ def found(p, rows, x, y, rx, ry, want, tol):
 
 
 def gate(p, rule):
-    """rule: (rx, ry, near, rel, dark, levels, anyPpm) -> a dict of the counts"""
-    rx, ry, nearl, rel, darkp, levels, anyppm = rule
+    """rule: (rx, ry, near, rel, dark, levels, anyPpm, moved) -> a dict of the counts"""
+    rx, ry, nearl, rel, darkp, levels, anyppm, movedmax = rule
     w, h, bpp = p.w, p.h, p.bpp
     g = dict(pixels=w * h, differ=0, searched=0, moved=0, largest=0, first=None,
              darkRef=0, darkLow=0, based=p.based())
@@ -179,7 +180,7 @@ def gate(p, rule):
     if g["based"]:
         ref1 = max(abs(g["darkRef"]), 1.0)
         dark_ok = abs(g["darkLow"] - g["darkRef"]) <= darkp / 100.0 * ref1
-    g["holds"] = (g["moved"] == 0 and g["largest"] <= levels and
+    g["holds"] = (g["moved"] <= movedmax and g["largest"] <= levels and
                   g["differ"] * 1000000 <= anyppm * g["pixels"] and dark_ok)
     return g
 
@@ -192,9 +193,9 @@ def words(g, rule):
         ratio = g["darkLow"] / g["darkRef"] if g["darkRef"] != 0 else 0.0
         dark = ", darkness %.4f (%.0f against %.0f levels)" % (ratio, g["darkLow"], g["darkRef"])
     return ("%d of %d pixels differ (%.0f ppm), the largest by %d levels, %d beyond their "
-            "tolerance, %d moved beyond the reach (%d x %d texels)%s%s"
+            "tolerance, %d moved beyond the reach (%d x %d texels, at most %d)%s%s"
             % (g["differ"], g["pixels"], ppm, g["largest"], g["searched"], g["moved"], rule[0],
-               rule[1], first, dark))
+               rule[1], rule[7], first, dark))
 
 
 # ------------------------------------------------------------ the selftest
@@ -207,7 +208,7 @@ def ramp(x, e, w, d):
     return (d * t + w) // (2 * w)
 
 
-def paint(e, w, d, b0=-1, bd=0, spot=False):
+def paint(e, w, d, b0=-1, bd=0, spot=False, speck=False):
     rows = []
     for y in range(H):
         r = bytearray(W * 4)
@@ -215,6 +216,8 @@ def paint(e, w, d, b0=-1, bd=0, spot=False):
             dk = ramp(x, e, w, d) if d > 0 else 0
             if 0 <= b0 <= x < b0 + 4:
                 dk = bd
+            if speck and x == SPECK_X and y in SPECK_Y:
+                dk = SPECK_DEPTH
             v = max(BASE - dk, 0)
             r[x * 4:x * 4 + 4] = bytes((v, v, v, 255))
         if spot and y == 30:
@@ -223,34 +226,46 @@ def paint(e, w, d, b0=-1, bd=0, spot=False):
     return rows
 
 
+# the speck: two texels deep in the shadow (its change 80) at a change of
+# 140, beyond their tolerance (60 > 6 + 35 % of 140) and matched nowhere
+# within the reach (the reference's darkest is 80): two moved texels
+SPECK_X, SPECK_Y, SPECK_DEPTH = 60, (30, 31), 140
+
 # rd_lowfx_test.c kCases: name, low (e, w, d, bar, bar depth), plain, spot,
-# anyPpm (0 the rule's), holds, moved (1 some, 0 none)
+# anyPpm (0 the rule's), holds, moved (1 some, 0 none), speck, the moved
+# texels allowed (the test rule's 0 unless given)
 CASES = [
-    ("same", (40, 10, 80, -1, 0), 0, 0, 0, 1, 0),
-    ("shift 4", (44, 10, 80, -1, 0), 0, 0, 0, 1, 0),
-    ("shift 14", (54, 10, 80, -1, 0), 0, 0, 0, 0, 1),
-    ("width", (40, 16, 80, -1, 0), 0, 0, 0, 1, 0),
-    ("missing", (40, 10, 0, -1, 0), 0, 0, 0, 0, 1),
-    ("bar 30", (40, 10, 80, 70, 56), 0, 0, 0, 1, 0),
-    ("bar 75", (40, 10, 80, 70, 20), 0, 0, 0, 0, 1),
-    ("darkness 12", (40, 10, 70, -1, 0), 0, 0, 0, 0, 0),
-    ("plain shift 4", (44, 10, 80, -1, 0), 1, 0, 0, 1, 0),
-    ("plain shift 14", (54, 10, 80, -1, 0), 1, 0, 0, 0, 1),
-    ("spot", (40, 10, 80, -1, 0), 0, 1, 0, 0, 1),
-    ("share", (44, 10, 80, -1, 0), 0, 0, 100000, 0, 0),
+    ("same", (40, 10, 80, -1, 0), 0, 0, 0, 1, 0, 0, 0),
+    ("shift 4", (44, 10, 80, -1, 0), 0, 0, 0, 1, 0, 0, 0),
+    ("shift 14", (54, 10, 80, -1, 0), 0, 0, 0, 0, 1, 0, 0),
+    ("width", (40, 16, 80, -1, 0), 0, 0, 0, 1, 0, 0, 0),
+    ("missing", (40, 10, 0, -1, 0), 0, 0, 0, 0, 1, 0, 0),
+    ("bar 30", (40, 10, 80, 70, 56), 0, 0, 0, 1, 0, 0, 0),
+    ("bar 75", (40, 10, 80, 70, 20), 0, 0, 0, 0, 1, 0, 0),
+    ("darkness 12", (40, 10, 70, -1, 0), 0, 0, 0, 0, 0, 0, 0),
+    ("plain shift 4", (44, 10, 80, -1, 0), 1, 0, 0, 1, 0, 0, 0),
+    ("plain shift 14", (54, 10, 80, -1, 0), 1, 0, 0, 0, 1, 0, 0),
+    ("spot", (40, 10, 80, -1, 0), 0, 1, 0, 0, 1, 0, 0),
+    ("share", (44, 10, 80, -1, 0), 0, 0, 100000, 0, 0, 0, 0),
+    ("speck", (40, 10, 80, -1, 0), 0, 0, 0, 0, 1, 1, 0),
+    ("speck 1 allowed", (40, 10, 80, -1, 0), 0, 0, 0, 0, 1, 1, 1),
+    ("speck 2 allowed", (40, 10, 80, -1, 0), 0, 0, 0, 1, 1, 1, 2),
+    ("shift 14 64 allowed", (54, 10, 80, -1, 0), 0, 0, 0, 0, 1, 0, 64),
 ]
 
 
 def selftest():
     ref = paint(40, 10, 80)
     bad = 0
-    for name, (e, w, d, b0, bd), plain, spot, anyppm, holds, moved in CASES:
-        low = paint(e, w, d, b0, bd, bool(spot))
-        rule = (8, 8, 6, 35, 10, 128, anyppm or 1000000)
+    for name, (e, w, d, b0, bd), plain, spot, anyppm, holds, moved, speck, movedmax in CASES:
+        low = paint(e, w, d, b0, bd, bool(spot), bool(speck))
+        rule = (8, 8, 6, 35, 10, 128, anyppm or 1000000, movedmax)
         p = Pics(W, H, 4, ref, low, None, None if plain else (BASE, BASE, BASE))
         g = gate(p, rule)
         ok = g["holds"] == bool(holds) and (g["moved"] != 0) == bool(moved)
-        print("  %-15s %s: %s%s" % (name, "holds" if g["holds"] else "fails", words(g, rule),
+        if speck and g["moved"] != 2:
+            ok = False
+        print("  %-19s %s: %s%s" % (name, "holds" if g["holds"] else "fails", words(g, rule),
                                      "" if ok else "  <- WRONG"))
         bad += 0 if ok else 1
     print("lowfx_gate: selftest %s" % ("ok" if bad == 0 else "%d cases wrong" % bad))
@@ -259,7 +274,7 @@ def selftest():
 
 def header_rule(path, sx, sy):
     """rd_lowfx_shadow_rule's numbers from the header at a scene of sx x sy"""
-    want = ("REACH_GS", "NEAR", "REL_PCT", "DARK_PCT", "LEVELS", "ANY_PPM")
+    want = ("REACH_GS", "NEAR", "REL_PCT", "DARK_PCT", "LEVELS", "ANY_PPM", "MOVED_GS2")
     got = {}
     for line in open(path, encoding="utf-8"):
         f = line.split()
@@ -277,8 +292,13 @@ def header_rule(path, sx, sy):
         t = float(got["REACH_GS"]) * (s if s > 1.0 else 1.0)
         c = math.ceil(t - 1.0e-4)
         return 1 if c < 1 else int(c)
+    def area(x, y):
+        # rd_lowfx_gate.c movedOf: floor(MOVED_GS2 x SX x SY) texels, each
+        # scale at least 1 (the same single-precision guard as the reach)
+        a = float(got["MOVED_GS2"]) * (x if x > 1.0 else 1.0) * (y if y > 1.0 else 1.0)
+        return int(math.floor(a + 1.0e-4))
     return (reach(sx), reach(sy), got["NEAR"], got["REL_PCT"], got["DARK_PCT"], got["LEVELS"],
-            got["ANY_PPM"])
+            got["ANY_PPM"], area(sx, sy))
 
 
 def main(argv):
@@ -292,16 +312,16 @@ def main(argv):
             print("lowfx_gate: %s" % e)
             return 2
         args = ["--rule"] + [str(v) for v in rule] + args[4:]
-    if len(args) not in (10, 11) or args[0] != "--rule":
+    if len(args) not in (11, 12) or args[0] != "--rule":
         print(__doc__)
         return 2
     try:
-        rule = tuple(int(v) for v in args[1:8])
+        rule = tuple(int(v) for v in args[1:9])
     except ValueError:
         print(__doc__)
         return 2
     try:
-        pics = [load(f) for f in args[8:]]
+        pics = [load(f) for f in args[9:]]
     except (OSError, ValueError, zlib.error) as e:
         print("lowfx_gate: %s" % e)
         return 2

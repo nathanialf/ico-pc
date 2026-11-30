@@ -122,9 +122,9 @@ void rd__lowfx_init(void)
     rd__log("low effects: the shadow levels at the PS2's sizes above 1x (the levels at the "
             "scene's scale left out where the scale is above 1 and within %u, held to a picture "
             "gate against them: edges within %u GS pixels, %u levels and %u %% of a pixel's "
-            "change, darkness within %u %%): %s (%s)",
+            "change, at most %u GS pixels of area unmatched, darkness within %u %%): %s (%s)",
             RD_SR_LEVEL_CAP, RD_LOWFX_SHADOW_REACH_GS, RD_LOWFX_SHADOW_NEAR,
-            RD_LOWFX_SHADOW_REL_PCT, RD_LOWFX_SHADOW_DARK_PCT,
+            RD_LOWFX_SHADOW_REL_PCT, RD_LOWFX_SHADOW_MOVED_GS2, RD_LOWFX_SHADOW_DARK_PCT,
             s_lf.mode != RD_LOWFX_ON ? "off"
             : s_lf.held              ? "on, held until its start-up check passes"
                                      : "on",

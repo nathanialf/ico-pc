@@ -370,8 +370,8 @@ rd_cache_name 0.01
 rd_cmd_skip 0.20  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
 rd_cmd_skip_ab 553.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.00
-rd_comp_spec_ab 509.86  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and fx-vu-plain-0300 added, L3LEAN)
-rd_comp_spec_sabotage 292.56  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and fx-vu-plain-0300 added, L3LEAN)
+rd_comp_spec_ab 509.86  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and the join fixture added, L3LEAN)
+rd_comp_spec_sabotage 292.56  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and the join fixture added, L3LEAN)
 rd_comp_spec_selftest 5.34
 rd_comp_spec_selftest_date_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run, the DATE band sabotaged)
 rd_comp_spec_selftest_mali 5.34  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
@@ -817,7 +817,7 @@ rd_aura_move_ab 367.23  # estimate: rd_mblur_pass_ab x 0.7 (3 fixtures: 6 runs a
 rd_aura_move_sabotage 270.84  # estimate: rd_mblur_pass_sabotage (3 fixtures at the Pixel 4 XL setting; not run here)
 rd_lowfx 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_lowfx_gate_py 0.30  # estimate: twelve 96x64 cases in Python (run here by hand: under a second)
-rd_lowfx_shadow_ab 363.00  # estimate: rd_shadow_fine_ab x 0.3 (ten fixtures at one setting each, four runs and one Python gate on SCENE against its about 200 runs; not run here)
+rd_lowfx_shadow_ab 337.59  # estimate: the int build measured 211 s against the linux-x64 table's estimate of 363 (the check of 2026-11-30), so the old line x 0.58, x 1.6 for --repeat 2 (BATCH2FIX-A)
 rd_lowfx_shadow_sabotage 48.40  # estimate: rd_shadow_fine_ab x 0.04 (two fixtures, two whole-frame runs each; not run here)
 rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 233.16  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)

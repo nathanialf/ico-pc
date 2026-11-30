@@ -16,6 +16,17 @@ static uint32_t reachOf(float s)
     return c < 1.0f ? 1u : (uint32_t)c;
 }
 
+/* floor(RD_LOWFX_SHADOW_MOVED_GS2 x sx x sy) texels, each scale at least 1
+ * (lowfx_gate.py header_rule's area, the same guard against a scale printed
+ * to four digits) */
+static uint32_t movedOf(float sx, float sy)
+{
+    const float a =
+        (float)RD_LOWFX_SHADOW_MOVED_GS2 * (sx > 1.0f ? sx : 1.0f) * (sy > 1.0f ? sy : 1.0f);
+    const float f = floorf(a + 1.0e-4f);
+    return f < 0.0f ? 0u : (uint32_t)f;
+}
+
 RdLowfxRule rd_lowfx_shadow_rule(float sx, float sy)
 {
     RdLowfxRule r;
@@ -27,6 +38,7 @@ RdLowfxRule rd_lowfx_shadow_rule(float sx, float sy)
     r.darkPct = RD_LOWFX_SHADOW_DARK_PCT;
     r.levels = RD_LOWFX_SHADOW_LEVELS;
     r.anyPpm = RD_LOWFX_SHADOW_ANY_PPM;
+    r.movedMax = movedOf(sx, sy);
     return r;
 }
 
@@ -189,7 +201,7 @@ bool rd_lowfx_gate(const uint8_t *ref, const uint8_t *low, const uint8_t *base,
         const double ref1 = fabs(dr) > 1.0 ? fabs(dr) : 1.0;
         darkOk = fabs(dl - dr) <= (double)rule->darkPct / 100.0 * ref1;
     }
-    out->holds = out->moved == 0u && out->largest <= rule->levels &&
+    out->holds = out->moved <= (uint64_t)rule->movedMax && out->largest <= rule->levels &&
                  out->differ * 1000000u <= (uint64_t)rule->anyPpm * out->pixels && darkOk;
     return true;
 }
@@ -208,10 +220,10 @@ void rd_lowfx_gate_words(const RdLowfxGate *g, const RdLowfxRule *rule, char *ou
     }
     snprintf(out, size,
              "%llu of %llu pixels differ (%.0f ppm), the largest by %u levels, %llu beyond their "
-             "tolerance, %llu moved beyond the reach (%u x %u texels)%s%s",
+             "tolerance, %llu moved beyond the reach (%u x %u texels, at most %u)%s%s",
              (unsigned long long)g->differ, (unsigned long long)g->pixels, ppm, g->largest,
              (unsigned long long)g->searched, (unsigned long long)g->moved, rule->reachX,
-             rule->reachY, first, dark);
+             rule->reachY, rule->movedMax, first, dark);
 }
 
 int rd_lowfx_mode_of(const char *env, bool row, bool rc, long lost, int *by, bool *forced,

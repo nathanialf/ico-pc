@@ -477,6 +477,33 @@ bool rd_sr_step_box(int srcLo, int srcHi, int srcSize, int whole, int dstSize, i
     }
     *lo = a < 0 ? 0 : a;
     *hi = b > dstSize - 1 ? dstSize - 1 : b;
+    if (repeat && srcSize > 0) {
+        /* the level's footprint can pass the source's size: SHADOW0's 256
+         * rows read 2 x 256 + 3 rows of a count 448 tall (the game's frame),
+         * so its rows from 224 on read the count's rows 0 .. 67 again
+         * through the wrap.  The GS pixels whose taps reach a copy of
+         * srcLo..srcHi one or two source sizes on (or back) join the box */
+        for (int m = -2; m <= 2; m++) {
+            if (m == 0) {
+                continue;
+            }
+            const int sl = srcLo + m * srcSize, sh = srcHi + m * srcSize;
+            int a1 = -floorDiv2(-(sl - whole - 3));
+            int b1 = floorDiv2(sh - whole);
+            a1 = a1 < 0 ? 0 : a1;
+            b1 = b1 > dstSize - 1 ? dstSize - 1 : b1;
+            if (a1 > b1) {
+                continue;
+            }
+            if (*lo > *hi) {
+                *lo = a1; /* the unwrapped copy reached none of the level */
+                *hi = b1;
+            } else {
+                *lo = a1 < *lo ? a1 : *lo;
+                *hi = b1 > *hi ? b1 : *hi;
+            }
+        }
+    }
     return *lo <= *hi;
 }
 

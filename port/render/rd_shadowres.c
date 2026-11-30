@@ -90,7 +90,10 @@
  *     is 0 there for the seven draws); a level's GS pixel x reads its source's
  *     pixels 2 x + whole .. 2 x + whole + 3 at most, so its box follows
  *     (rd_sr_step_box: the whole axis where a REPEAT tap can wrap the source's
- *     far side in, the edge where a held tap reads it), and the tent spreads
+ *     far side in, the edge where a held tap reads it, and under REPEAT the
+ *     pixels whose taps pass the source's size and wrap back onto the box:
+ *     SHADOW0's 256 rows read 515 rows of a count 448 tall, its rows from
+ *     about 224 on the count's rows 0 .. 67 again), and the tent spreads
  *     it by c - L + 1 .. c + L - 1 (rd_sr_tent_box).  Each pass clears its
  *     target (CLEAR: free on a tiler) and draws its box alone, so outside the
  *     box every texel is the 0 it would hold anyway, every frame, whatever
