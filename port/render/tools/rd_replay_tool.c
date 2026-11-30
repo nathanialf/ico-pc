@@ -636,6 +636,7 @@
 #include "rd_ab_run.h"           /* --stats: the in-play judge's arms */
 #include "rd_fastps.h"           /* --stats: the fast pixel build */
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
+#include "rd_onepass_comp.h"     /* --stats: the shadow composites in one pass */
 #include "rd_nodiscard.h"        /* --stats: the discard-free twins */
 #include "rd_ratecard.h"         /* --game-selftests: the rate card */
 #include "rd_shadow_box.h"       /* --stats: the shadows over the volumes' box */
@@ -3896,6 +3897,9 @@ int main(int argc, char **argv)
                and kept, the code 36 commands unfused */
             char op[768];
             (void)rd__op_stats_text(op, sizeof(op));
+            printf("%s: stats: %s\n", dump, op);
+            /* the shadow composites' pairs of it (rd_onepass_comp.h) */
+            (void)rd__opc_stats_text(op, sizeof(op));
             printf("%s: stats: %s\n", dump, op);
             /* the in-play judge (rd_ab_run.h): the replays at each arm (five
                subjects) */

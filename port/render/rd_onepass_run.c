@@ -30,6 +30,7 @@
 #include "rd_native.h"    /* rd__native_self: the native draw's own check */
 #include "rd_nodiscard.h" /* rd__nd_applicable: the device's own features */
 #include "rd_onepass.h"
+#include "rd_onepass_comp.h" /* the shadow composites' clause */
 
 enum { O_HELD, O_ON, O_OFF };
 
@@ -769,6 +770,10 @@ size_t rd_op_text(char *out, size_t cap, unsigned n)
     }
     if (at > 0 && (size_t)at < cap) {
         at += snprintf(out + at, cap - (size_t)at, ")");
+    }
+    if (at > 0 && (size_t)at < cap) {
+        /* the shadow composites' pairs (rd_onepass_comp.c) */
+        at += (int)rd__opc_text(out + at, cap - (size_t)at, n);
     }
     return at < 0 ? 0u : ((size_t)at < cap ? (size_t)at : cap - 1u);
 }

@@ -5,6 +5,8 @@
 # file of its own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_onepass.c rd_onepass_run.c rd_onepass_selftest.c)
+# the shadow composites in one pass (rd_onepass_comp.c, its tests)
+include(rd_onepass_comp.cmake)
 
 # rd_onepass_test (test/rd_onepass_test.c, CPU): the blender model (the
 # carried alpha against the alpha pass's for every As at every precision,

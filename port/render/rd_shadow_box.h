@@ -120,6 +120,13 @@ void rd__shadow_box_drawn(const RhiRect *all, const RhiRect *boxed);
  * composites at ordinals from fromOrd on read whose box their producer drew
  * this replay (at most max into out, the count returned) */
 bool rd__shadow_box_composite(uint32_t *src);
+/* the one-pass blend's shadow composites (rd_onepass_comp.c): true with
+ * *hi, the largest As the composite at the current ordinal can write
+ * (rd_date_one.h rd_date_one_alpha of its level's bound and its vertices'
+ * largest; 255 once a level or composite of this replay came brighter than
+ * the scan read), when rd__shadow_box_screen named that command a
+ * composite, boxed or not */
+bool rd__shadow_box_comp_alpha(uint32_t *hi);
 unsigned rd__shadow_box_composite_sources(uint32_t fromOrd, uint32_t *out, unsigned max);
 
 /* The empty composites (rd_no_volume.c rd__no_volume_skip, at the top of

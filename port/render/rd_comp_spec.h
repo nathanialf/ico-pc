@@ -26,10 +26,12 @@
  * it.  There the twin is sprite_comp_ps_nodual (ICO_NO_DUAL: c0 alone,
  * gs_dual_out given the DrawCB's two pass bits as sprite_ps_nodual's is):
  * each pass's key of the forms (the colour pass's, the alpha pass's, the
- * level's, each with gs.nodual exactly 1: the one-pass blend's, the
- * discard-free and the fast builds' bits select other modules or blends,
- * rd_pipeline.c pipelineDesc and blendState, and keep their builds) takes
- * it alone, each pass's pipeline the general one's with the fragment entry
+ * level's, each with gs.nodual exactly 1: the discard-free and the fast
+ * builds' bits select other modules, rd_pipeline.c pipelineDesc, and keep
+ * their builds; and the one-pass blend's colour pass of a composite, 1 with
+ * RD_NODUAL_ONEPASS under mask RGBA, the same module with the alpha's
+ * factor the blend constant, rd_pipeline.c blendState, rd_onepass_comp.c)
+ * takes it alone, each pass's pipeline the general one's with the fragment entry
  * changed.  Only on a class whose device-table row sets
  * RdProfile.compTwoPass (ICO_RD_COMP_SPEC=1 on any class, the tests'),
  * behind the same self-test drawn through the two-pass blend against
@@ -171,6 +173,9 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k);
 
 /* in force: the module, the switch, the device, the self-test passed */
 bool rd__comp_spec_on(void);
+/* inside the self-test's replays (rd_onepass_comp.c leaves their pairs in
+ * two passes, as the self-test counts them) */
+bool rd__comp_spec_testing(void);
 /* the bench's switch (rd_bench.c): 0 off, 1 on (still behind the module and
  * the self-test), -1 the switch's own */
 void rd__comp_spec_force(int v);
