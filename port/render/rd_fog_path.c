@@ -1537,7 +1537,7 @@ bool rd_fog_selftest(void)
     }
     /* DATE's self-test once a renderer (rd_init clears it), before the
        fog's first; each named before it runs (issue 215: logs/last-run.txt
-       said "the fog self-test" for all of them; twelve names, each one
+       said "the fog self-test" for all of them; seventeen names, each one
        synced write of that file) */
     const bool first = !g_rd.dateRan;
     if (first) {
