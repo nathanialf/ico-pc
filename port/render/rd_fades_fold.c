@@ -110,6 +110,7 @@
 
 #include "rd_layer.h"
 #include "rd_replay.h"
+#include "rd_soft_fold.h"
 #include "rd_upscale.h"
 
 /* off from here on: a reduction that did not take a planned fold */
@@ -682,6 +683,9 @@ static bool active(void)
 
 bool rd__fades_fold_skip(uint32_t ord)
 {
+    if (rd__soft_fold_skip(ord)) {
+        return true; /* the softening's composite, applied in the reduction (rd_soft_fold.c) */
+    }
     if (!s_fold.on || ord < s_fold.ords[0] || s_fold.replay != g_rd.replayCounter) {
         return false;
     }

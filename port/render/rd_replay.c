@@ -84,6 +84,7 @@
 #include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
+#include "rd_soft_fold.h" /* the softening in the reduction: the hooks */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -233,7 +234,7 @@ typedef struct LayoutSlots {
     const RhiBindSlot *slots;
 } LayoutSlots;
 
-static LayoutSlots s_layoutSlots[8];
+static LayoutSlots s_layoutSlots[9];
 static uint32_t s_layoutSlotCount;
 
 static RhiBindGroupLayout makeLayout(const RhiBindSlot *slots, uint32_t count, const char *name)
@@ -291,6 +292,14 @@ bool rd__gpu_init(void *sdlWindow)
     g_rd.layoutDraw = makeLayout(s1, 1, "rd draw");
     g_rd.layoutTex = makeLayout(s2, 3, "rd tex");
     g_rd.layoutInt = makeLayout(s3, 2, "rd int");
+    /* t1, s1 and two more textures (rhi.h: group 2 holds t1..t4, s1..s4 on
+     * every backend): the softening in the reduction (rd_soft_fold.c); a
+     * backend that refuses it leaves that alone off, not the renderer */
+    static const RhiBindSlot s5[4] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
+                                      {1, RHI_BIND_SAMPLER, FS},
+                                      {2, RHI_BIND_SAMPLED_TEXTURE, FS},
+                                      {3, RHI_BIND_SAMPLED_TEXTURE, FS}};
+    g_rd.layoutTex3 = makeLayout(s5, 4, "rd tex3");
     /* the VU programs' group 1 (vu_common.hlsli): the stream, DrawCB,
      * VuCB, VuBoneCB, the vertex pre-pass's record (vu_rec_buf) and the
      * upload ring as a storage buffer (vu_ring: the pre-pass's batches read
@@ -495,14 +504,15 @@ void rd__gpu_shutdown(void)
             rhi_destroy_shader(g_rd.fsDstAtt[i]);
         }
     }
-    RhiBindGroupLayout ls[8] = {g_rd.layoutFrame,     g_rd.layoutDraw, g_rd.layoutTex,
-                                g_rd.layoutInt,       g_rd.layoutVu,   g_rd.layoutDstStorage,
-                                g_rd.layoutDstAttach, g_rd.layoutLocal};
-    for (int i = 0; i < 8; i++) {
+    RhiBindGroupLayout ls[9] = {g_rd.layoutFrame,     g_rd.layoutDraw,  g_rd.layoutTex,
+                                g_rd.layoutInt,       g_rd.layoutVu,    g_rd.layoutDstStorage,
+                                g_rd.layoutDstAttach, g_rd.layoutLocal, g_rd.layoutTex3};
+    for (int i = 0; i < 9; i++) {
         if (ls[i].id) {
             rhi_destroy_bind_group_layout(ls[i]);
         }
     }
+    g_rd.layoutTex3 = (RhiBindGroupLayout){0};
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         g_rd.ring[i] = (RhiBuffer){0};
         g_rd.ringMap[i] = NULL;
@@ -699,6 +709,7 @@ static RhiBindGroup bindGroup(RhiBindGroupLayout layout, const RhiBinding *b, ui
         /* the exact blend's group (dstBind: the pass's target as a storage
          * texture or input attachment) is a texture group too */
         if (layout.id == g_rd.layoutTex.id || layout.id == g_rd.layoutInt.id ||
+            (g_rd.layoutTex3.id && layout.id == g_rd.layoutTex3.id) ||
             (g_rd.layoutDstStorage.id && layout.id == g_rd.layoutDstStorage.id) ||
             (g_rd.layoutDstAttach.id && layout.id == g_rd.layoutDstAttach.id)) {
             g_rdPerf.textureGroups++;
@@ -5099,6 +5110,9 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             return;
         }
         rd__blur_snap_verts(&r->st, snap);
+        if (rd__soft_fold_draw(r, c)) {
+            return; /* the softening and the reduction in one pass (rd_soft_fold.c) */
+        }
         RdFrame sf = *f;
         sf.payload = (uint8_t *)snap;
         /* the GS's filter on both axes at the sprite's steps (one SCENE
@@ -5502,6 +5516,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd__store_plan_scan(f, keep); /* before the new targets' clears */
     rd_cpu_mark(RD_CPU_U_SCANS);
     rd__present_scene_begin(f, keep);
+    rd__soft_fold_begin(f, keep); /* SCENE's owed softening (rd_soft_fold.c) */
     rd_cpu_mark(RD_CPU_U_PRESENT);
     rd__clear_new_targets();
     rd_cpu_mark(RD_CPU_U_CLEARS);

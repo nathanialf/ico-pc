@@ -126,6 +126,9 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present);
 /* the walk at the start of list l (rd_replay.c's list loop): the copy
  * (a full replay of a paused scene) or its copy back (a held replay) */
 void rd__hold_list(struct Replay *r, int l);
+/* this replay is a take (SCENE copied at list 11) or a held one (the copy
+ * drawn back there): rd_soft_fold.c leaves the softening in SCENE then */
+bool rd__hold_active(void);
 /* rd__replay_frame_here: the first held picture of the run is made twice
  * (rd__hold_selftest_due true once: the held one without a present, then
  * this one in full, rd__hold_selftest_end compares their pictures) */

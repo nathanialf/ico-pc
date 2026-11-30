@@ -624,6 +624,7 @@
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_lowfx.h"            /* --stats: the low effects' shadow */
+#include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
@@ -3792,6 +3793,25 @@ int main(int argc, char **argv)
             char lw[1280];
             rd__lowfx_stats(lw, sizeof lw);
             printf("%s: stats: %s\n", dump, lw);
+        }
+        /* the softening applied in the reduction (rd_soft_fold.c): this
+         * replay's pictures with the softening folded of those with it; the
+         * run's, the last reason one kept its pass, SCENE's owed softenings
+         * drawn */
+        {
+            uint64_t ft = 0, fs = 0, fd = 0;
+            int fw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ftw = NULL;
+            rd__soft_fold_counts(&ft, &fs, &fw, &fd);
+            rd__soft_fold_replay(&rt, &rs);
+            (void)rd__soft_fold_test_state(&ftw);
+            printf("%s: stats: soft fold %s (start-up check %s): %u softenings applied in the "
+                   "reduction of %u; the run: %llu of %llu%s%s; %llu owed softenings of SCENE "
+                   "drawn\n",
+                   dump, rd__soft_fold_on() ? "on" : "off", ftw, rt, rs, (unsigned long long)ft,
+                   (unsigned long long)fs, ft < fs ? ", last drawn in its own pass: " : "",
+                   ft < fs ? rd__soft_fold_why_text(fw) : "", (unsigned long long)fd);
         }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those

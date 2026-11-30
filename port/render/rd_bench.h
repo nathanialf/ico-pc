@@ -222,6 +222,8 @@ enum {
                                 sizes above 1x) off where it is on: the levels at the scene's
                                 scale; timed, its picture held to the low effects' gate
                                 against the baseline's (RdBenchVariant.gated 2) */
+    RD_BENCH_S_SOFT_FOLD,    /* the softening applied in the reduction (rd_soft_fold.c), the
+                                other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_COUNT
 };
 

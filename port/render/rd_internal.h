@@ -1717,6 +1717,7 @@ typedef enum RdFsId {
     RD_FS_FX_MBLUR,      /* fx_mblur_ps: the motion blur (rd_mblur_spec.h) */
     RD_FS_FX_CONST,      /* fx_const_ps: the constant fold's alpha alone (rd_const_spec.h) */
     RD_FS_FOG_CRACK,     /* fog_crack_ps: the fog after the crack fill in its pass (rd_fog_one.h) */
+    RD_FS_SOFT_FOLD,     /* soft_fold_ps: the softening in the reduction (rd_soft_fold.h) */
     RD_FS_SLOTS
 } RdFsId;
 
@@ -2966,6 +2967,9 @@ typedef struct RdContext {
 
     /* GPU objects (rd_replay.c / rd_pipeline.c) */
     RhiBindGroupLayout layoutFrame, layoutDraw, layoutTex, layoutInt;
+    /* group 2 of three textures and a sampler (t1, s1, t2, t3: rd_soft_fold.c's
+       soft_fold_ps); id 0 where the backend refused it (the fold off) */
+    RhiBindGroupLayout layoutTex3;
     RhiBindGroupLayout layoutVu; /* t0 stream, b1 DrawCB, b2 VuCB, b3 VuBoneCB, t4 record,
                                     t5 the ring */
     RhiShader vs[RD_VS_COUNT], fs[RD_FS_SLOTS];

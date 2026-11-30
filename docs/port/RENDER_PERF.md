@@ -1790,6 +1790,95 @@ In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the en
 4 XL about 33 MB of traffic, about 3 ms, and the snapshot sprite's 4.38 Mpx of shading through
 `fx_mblur_ps` (4 to 7 ns a fragment there) replaced by a blended draw of `fx_frame_ps`.
 
+## The softening in the reduction
+
+On by default in a release candidate's build and off in a release (`RD_SOFT_FOLD_DEFAULT`,
+`port/render/rd_soft_fold.h`: the owner checks its pictures on his phone first), on every device
+and backend where its start-up check passes, off after a lost start (`ICO_LOSS_ROW`).
+`ICO_RD_SOFT_FOLD=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)), no config key.
+Not byte for byte: [DIVERGENCES.md](DIVERGENCES.md) VD-37 holds its gate.
+
+**What it saves.** The screen softening (`gsb_antiAlias`, `rd_post.c` `postAaComposite`) ends
+list 10 with AA1 and then AA0 composited over the whole of SCENE, each a LERP FIX sprite: a pass of
+its own on SCENE, SCENE loaded and stored, two whole-target draws. On the Pixel 4 XL's Enhanced
+window (SCENE 3042 x 1440) that is 8.76 Mpx of fragments and 35 MB of traffic a picture, the
+largest part of the softening's cost in its log. Where the reduction reads SCENE texel for texel
+(above 1x at a scale that is not whole, full height: [The present from
+SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)'s map, `rd__present_scene_axis`),
+DISPLAY(x, y) is g(soften(SCENE(x + dx, y + dy))), and one pass computes it: `soft_fold_ps`
+(`port/shaders/blit.hlsl`) loads SCENE's texel, samples each composite's AA texel where its sprite
+puts that texel (the sprite's line as `rd_replay.c` draws it: `snapAxis`'s corners, its sample
+shift, FrameCB's half texel: `rd__soft_fold_axis`), applies the composite's texture function and
+lerp in the blender's arithmetic (the nearest level of ((Cs - Cd) FIX) / 128 + Cd; the alpha the
+source's), then the reduction's own steps (the fades fold's, at SCENE's rows, and the tint). The
+composites are not drawn (`rd__soft_fold_skip`, through `rd__fades_fold_skip`, so every scan and
+the walk read them as the fades fold's sprites), and the reduction's hardware sprite is drawn by
+`soft_fold_ps` instead, in DISPLAY's pass under its own scissor. No blend at all: one pass on every
+device, dual-source blending or not. Group 2 of the module holds three textures and one sampler
+(t1 SCENE, s1, t2 and t3 the AA targets: `g_rd.layoutTex3`, made by `rd__gpu_init` on every
+backend, [RHI.md](RHI.md)'s group 2 of t1..t4 and s1..s4; a backend that refuses it leaves the
+fold off).
+
+**Where it applies** (`rd__soft_fold_plan`, the frame read before the walk, after the fades fold's
+plan): one or two composites in list 10 (a full-frame sprite of UVs from AA0 or AA1 at the PS2's
+size, LERP FIX at most 0x80, PABE 0, nothing masked or tested, no Z write, bilinear, every SCENE
+texel covered); nothing between them and the reduction touches SCENE or an AA target but the fades
+fold's sprites (the menus' sprites, a copy or a clear keep the pass); the reduction's textured
+sprite of the form [The present from SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)
+reads (any flat tint) and its map; nothing after it in the frame touches SCENE. Kept, each with its
+reason counted: MSAA, the exact blend, GS state as shader data, a temporal upscaler (the display
+layer), the present from SCENE, the paused scene's hold (its take and its held replays), the open
+border's repeated columns at the exact width, a pass window, Original and 1x (the reduction's GS
+sprite model), a whole scale (2x: the reduction's sample between two texels).
+
+**SCENE's readers.** SCENE holds the picture without the softening after a folded frame. The
+reduction and the fades fold's sprites are folded; list 11's other draws, list 12's after the
+reduction, the present from SCENE, the hold and the border's strips refuse the fold. A later replay
+that reads SCENE before clearing it (a keep frame's lists 11-12) gets SCENE's softening drawn first
+in its list (`rd__soft_fold_begin`: SCENE copied, `soft_fold_ps` from the copy back into SCENE
+with no offset and the identity for g); one that clears SCENE first drops it. A read outside a
+replay (`rd_readback.c` `rd__read_target`: the F12 dump, a save state's picture, the tools' PNGs)
+gets the same in a frame of its own. The motion blur and the keep sprite read DISPLAY, which holds
+the folded picture.
+
+**The motion blur in the same pass: not built.** The motion blur (list 7) mixes DISPLAY's
+history into SCENE, and the aura (list 8) and the softening's own downsample (list 10) read that
+SCENE before the reduction: every play frame with the softening or the aura needs SCENE as the GS
+has it after the motion blur, so the mix cannot move into the reduction there, whatever the swap
+(`rd_mblur_spec.c`) arranges for reading DISPLAY as history and target.
+
+**The gate.** The fixed-function blender rounds Cs F + Cd (1 - F) to the nearest level in its own
+precision (without dual-source blending the factor itself is an 8-bit alpha), where `soft_fold_ps`
+rounds the exact quotient's half up; and the composite's AA texel is sampled at the map's
+coordinate where the sprite took the rasterizer's interpolation of the same line. A level at most a
+composite, two after two. The start-up check (`rd__soft_fold_selftest`) draws the composites and
+the reduction through the screen planner's own passes and the fold through `soft_fold_ps` from the
+same random sources at the Pixel 4 XL's and the owner's Pixel's scales, two bands each (the
+identity; a tint under 0x80 with two fold steps, one on bars), and holds DISPLAY to at most 2 levels a channel
+(`RD_SOFT_FOLD_GATE_LEVELS`) with a mean signed difference of at most half a level
+(`RD_SOFT_FOLD_GATE_BIAS256`); otherwise the softening keeps its pass for the run. DISPLAY is the
+reduction's tint scales the softened texel's difference on DISPLAY: up to 156 / 128 in the
+fixtures, 3 levels (`RD_SOFT_FOLD_TINT_LEVELS`, the A/B's bound). DISPLAY is the motion blur's
+history: an error e a picture decays by the history's weight h (FIX / 128) at each later picture,
+so the picture's distance stays under (3 + 1) / (1 - h), 6 levels at the fixtures' FIX 36
+(`RD_SOFT_FOLD_DRIFT_LEVELS`, measured by `rd_soft_fold_drift` over twelve replays).
+
+```
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at 3.728x3.214 and 2.810x2.411, two composites and two bands each)
+rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50)
+rd: soft fold: the softening applied in the reduction, frame F (2 composites, FIX 39 then 38; DISPLAY reads SCENE 3042x1440 at a whole offset (1, 0); the composites' pass on SCENE not drawn; reported once)
+rd: soft fold: a picture's softening drawn in its own pass on SCENE: <why> (frame F; reported once for this reason)
+rd: soft fold: SCENE's softening drawn on demand (<why>; frame F's; the first 8, then every 100th: N so far)
+window: soft fold: N pictures with the softening applied in the reduction of M with it, K drawn in its own pass (<n why>, ...); S owed softenings of SCENE drawn
+```
+
+the last every 10 s where a picture had the softening; `rd_replay_tool --stats` `stats: soft fold
+on|off (start-up check ...): N softenings applied in the reduction of M; the run: ...`; the rc
+bench's row `the softening applied in the reduction (priced: within two levels)` (or the other way
+where it is on). Tests: `rd_soft_fold` (the map, the lerp, the gate, the plan on recorded frames),
+`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`, `rd_soft_fold_gl`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of

@@ -1,0 +1,16 @@
+# rd_soft_fold_ab, rd_soft_fold_sabotage and rd_soft_fold_drift (port/render/test/rd_soft_fold_ab.cmake):
+# the screen softening's composites (AA1 and AA0 over SCENE, list 10) applied in the reduction
+# against their own pass.  A name a line; a QUANTITY OP VALUE word declares what the fixture shows
+# at the Pixel 4 XL's setting (rd_fixture_list_props.cmake); the word drift takes the fixture into
+# rd_soft_fold_drift (a motion blur in list 7: DISPLAY its history).  Each fixture here draws the
+# softening (list 10 renders SCENE into AA0 and AA1, then composites them over SCENE: rd_post.c
+# postAaComposite), its list 11 ends with the fade and the brightness or the letterbox's bars,
+# which the fades fold applies in the reduction (k 0, 0x80 or one step between levels), and its
+# list 12 is the reduction alone.
+#
+# the lightning at 4:3: AA1 alone (FIX 24), the fade and the bars; a motion blur (FIX 36)
+fx-lightning-0300 soft_fold_seen>=1 soft_fold_taken>=1 drift
+# the deja vu frame at 48:9: AA1 (FIX 39) then AA0 (FIX 38), the fade and the brightness; a motion blur (FIX 36)
+fx-deja soft_fold_seen>=1 soft_fold_taken>=1 drift
+# the cards at 16:10: AA0 alone (FIX 64), the fade and the brightness
+fx-cards-189 soft_fold_seen>=1 soft_fold_taken>=1

@@ -11,6 +11,7 @@
 #include <string.h>
 #include "rd_internal.h"
 #include "rd_present_scene.h"
+#include "rd_soft_fold.h"
 
 /* bpp: the format's bytes a texel (1 for the R8 coverage textures) */
 static bool readTextureBpp(RhiTexture t, RhiState *state, uint32_t w, uint32_t h, uint32_t bpp,
@@ -98,6 +99,7 @@ bool rd__read_target(RdTarget target, void *dst, size_t dstSize, uint32_t *w, ui
     rd__clear_skip_readback(target.id); /* a clear not drawn, drawn first (rd_pass_cut.c) */
     rd__glow_fold_readback(target.id);  /* WORK2 a fold left undrawn (rd_glow_fold.c) */
     rd__present_scene_readback(target.id);
+    rd__soft_fold_readback(target.id); /* SCENE's owed softening (rd_soft_fold.c) */
     return readTexture(t->color, &t->colorState, t->tw, t->th, dst, dstSize);
 }
 

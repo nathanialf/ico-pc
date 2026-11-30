@@ -103,6 +103,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
+#include "rd_soft_fold.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
 #include "rd_fog_early.h" /* the fog with SCENE's depth bound: its keys */
@@ -979,6 +980,7 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     layouts[0] = g_rd.layoutFrame;
     layouts[1] = vu ? g_rd.layoutVu : g_rd.layoutDraw;
     layouts[2] = k->fs == RD_FS_BLEND_INT   ? g_rd.layoutInt
+                 : k->fs == RD_FS_SOFT_FOLD ? g_rd.layoutTex3 /* rd_soft_fold.c: t1..t3 */
                  : rd__fs_local_read(k->fs) ? g_rd.layoutLocal
                                             : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;
@@ -1356,6 +1358,7 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_FX_MBLUR      ? RD_MBLUR_SPEC_NAME
                     : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
                     : k->fs == RD_FS_FOG_CRACK     ? RD_FOG_FILL_NAME
+                    : k->fs == RD_FS_SOFT_FOLD     ? RD_SOFT_FOLD_NAME
                                                    : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4808,7 +4811,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__comp_spec_keys(out, max, n, n0);
     n = rd__reduce_hw_keys(out, max, n, n0);
     /* and the softening's composite's (rd_soft_hw.c), the same module */
-    return rd__soft_hw_keys(out, max, n, n0);
+    n = rd__soft_hw_keys(out, max, n, n0);
+    return rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual

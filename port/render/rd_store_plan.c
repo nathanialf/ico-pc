@@ -87,6 +87,7 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h" /* rd__shadow_count_end */
+#include "rd_soft_fold.h" /* the softening's composites: its scan and end */
 #include "rd_upscale.h"
 
 /* the command the walk replays (rd_replay.c replayFrame), counted as the
@@ -415,6 +416,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     rd__layer_scan(f, keep);      /* the display layer's plan (rd_layer.c; the upscaler only) */
     rd_cpu_mark(RD_CPU_U_LAYER);  /* the upload's phases (rd_cpu_phase.c) */
     rd__fades_fold_scan(f, keep); /* the sprites the reduction draws (rd_fades_fold.c) */
+    rd__soft_fold_scan(f, keep);  /* and the softening's composites (rd_soft_fold.c) */
     rd_cpu_mark(RD_CPU_U_FADES);
     rd__shadow_merge_scan_begin(); /* the resets the volumes' merge looks for */
     /* one walk of the lists for the passes' areas (after the fold, whose
@@ -900,6 +902,7 @@ void rd__store_plan_count_color(const RdTargetRec *c, RhiColorAttachment *a)
 void rd__store_plan_end(void)
 {
     rd__fades_fold_end();        /* a fold no reduction took (rd_fades_fold.c) */
+    rd__soft_fold_end();         /* the softening's likewise (rd_soft_fold.c) */
     rd__glow_fold_end();         /* the glow's likewise (rd_glow_fold.c) */
     rd__last_store_replay_end(); /* why a last touch's pass kept its store (rd_pass_cut.c) */
     rd__date_cut_end();          /* no run outside the walk (rd_date_cut.c) */

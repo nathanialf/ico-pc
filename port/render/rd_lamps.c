@@ -93,6 +93,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_lowfx.h" /* the low effects (rd_lowfx.c) */
+#include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
 #include "rd_fog_early.h"
@@ -632,6 +633,7 @@ void rd__lamps_init(void)
     rd__reduce_hw_init();   /* and above 1x (rd_reduce_hw.c) */
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
+    rd__soft_fold_init();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
@@ -841,6 +843,7 @@ bool rd__lamps_selftest(void)
     (void)rd__reduce_hw_selftest();   /* and above 1x (rd_reduce_hw.c) */
     (void)rd__soft_hw_selftest();     /* the softening's composite (rd_soft_hw.c) */
     (void)rd__mblur_spec_selftest();  /* the motion blur (rd_mblur_spec.c) */
+    (void)rd__soft_fold_selftest();   /* the softening in the reduction (rd_soft_fold.c) */
     (void)rd__const_spec_selftest();  /* the constant fold's alpha alone (rd_const_spec.c) */
     note();
     return area;
@@ -1632,6 +1635,7 @@ void rd__lamps_shutdown(void)
     rd__reduce_spec_shutdown(); /* fx_reduce_ps's module (rd_reduce_spec.c) */
     rd__reduce_hw_shutdown();   /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
     rd__mblur_spec_shutdown();  /* fx_mblur_ps's module (rd_mblur_spec.c) */
+    rd__soft_fold_shutdown();   /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
     rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
     rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
@@ -2375,6 +2379,7 @@ void rd_lamps_line(void)
     rd__reduce_hw_line();   /* and above 1x (rd_reduce_hw.c) */
     rd__soft_hw_line();     /* the softening's composite (rd_soft_hw.c) */
     rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
+    rd__soft_fold_line();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
