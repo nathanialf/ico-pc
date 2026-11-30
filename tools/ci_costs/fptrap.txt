@@ -807,6 +807,9 @@ rd_const_spec_sabotage 336.33  # estimate: rd_reduce_spec_sabotage x 16/12 (16 r
 rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
 rd_alpha_drop_ab 442.86  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
 rd_alpha_drop_sabotage 147.62  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
+rd_fog_one 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_fog_one_ab 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
+rd_fog_one_sabotage 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
 rd_region_camera_ab 169.72  # estimate: 84.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_region_stats 70.29  # estimate: 35.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_replay_tool 0.58

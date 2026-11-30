@@ -89,7 +89,10 @@ typedef struct IcoDrawCB {
      * (no blend there), in sprite_ps (ICO_DF_FOLD) in aux1.xyz.  The
      * present's turn into a pre-rotated swapchain (port/render/
      * rd_prerotate.c): aux1.w the quarter turns clockwise blit_vs reads its
-     * source at (blit.hlsl).  Zero in every other draw. */
+     * source at (blit.hlsl).  The fog after the crack fill in its own pass
+     * (fog_crack_ps, port/render/rd_fog_one.c): aux0 the crack's reach, share
+     * and mode, aux1.x bit 0 its self-test's sabotage (fog_lut.hlsl).  Zero
+     * in every other draw. */
     uint32_t aux0[4];
     uint32_t aux1[4];
 } IcoDrawCB;

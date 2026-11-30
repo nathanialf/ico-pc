@@ -147,7 +147,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_bench.h" /* the bench's switch below */
+#include "rd_bench.h"   /* the bench's switch below */
+#include "rd_fog_one.h" /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 #include "rd_upscale.h"
@@ -1206,13 +1207,23 @@ static bool fillWork(Replay *r, RdTargetRec *tc, RhiPipeline pFill, const RdPipe
     return true;
 }
 
+/* the fog fill's self-test replays (rd_fog_one.c, rd__crack_fill_test_mode):
+ * 1 the fill armed as under Enhanced, 2 not armed, 0 the settings' */
+static int s_fogTestMode;
+
+void rd__crack_fill_test_mode(int mode)
+{
+    s_fogTestMode = mode;
+}
+
 void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 {
     harvest(false);
     /* SCENE's own fog above 1x under Enhanced; not the fog's self-test
      * (rd__fog_exact without the probe), which measures the depth read */
-    if (!s_cf.enabled || !g_rd.hasDevice || g_rd.settings.preset != RD_PRESET_ENHANCED || !tc ||
-        tz != tc || r->st.color != RD_TARGET_SCENE + 1u || !(tc->sx > 1.0f || tc->sy > 1.0f) ||
+    if (!s_cf.enabled || !g_rd.hasDevice || s_fogTestMode == 2 ||
+        (g_rd.settings.preset != RD_PRESET_ENHANCED && s_fogTestMode != 1) || !tc || tz != tc ||
+        r->st.color != RD_TARGET_SCENE + 1u || !(tc->sx > 1.0f || tc->sy > 1.0f) ||
         (rd__fog_exact() && !rd__fog_probe_wanted())) {
         return;
     }
@@ -2419,4 +2430,67 @@ static void tapSelftest(void)
         rd__log("crack fill: gathers: self-test failed at texel %d (%u, %u): off for the run",
                 bad[2], (uint32_t)bad[2] % tw, (uint32_t)bad[2] / tw);
     }
+}
+
+/* ------------------------------------------------ the fill in the fog's pass
+ * rd_fog_one.c (FOGFILL; rd_fog_one.h): the fill armed by this fog drawn as
+ * the first draw of the fog's own pass instead of in a pass of its own after
+ * lists 4-6.  Its snapshot is SCENE before the fog, taken by the swap (the
+ * scene pass has ended at the fog on this path: the depth is read in place
+ * or copied), so the pass loads nothing: the fill writes every texel (COPY),
+ * and fog_crack_ps draws each crack what its end is drawn. */
+int rd__crack_fill_fog_why(const RdTargetRec *tc)
+{
+    if (!s_late.armed || s_late.replay != g_rd.replayCounter || s_late.taken || s_late.deferred ||
+        s_late.paste || s_late.alpha || !tc || tc != sceneRec() || rd__crack_fill11_pending()) {
+        return RD_FOG_FILL_WHY_FILL;
+    }
+    if (swapWhyNot() != SWAP_WHY_NONE) {
+        return RD_FOG_FILL_WHY_SWAP;
+    }
+    return RD_FOG_FILL_WHY_NONE;
+}
+
+bool rd__crack_fill_at_fog(Replay *r, RdTargetRec *tc, uint32_t aux0[4])
+{
+    RdPipeKeyInt kFill, kCount, kS;
+    RhiPipeline pFill, pCount, pS = {0};
+    if (rd__crack_fill_fog_why(tc) != RD_FOG_FILL_WHY_NONE ||
+        !fillPipes(tc, &kFill, &pFill, &kCount, &pCount) || !swapPipe(&kFill, &kS, &pS)) {
+        return false;
+    }
+    /* the swap and the count are the fill's effect; the pass is the fog's
+     * (begun as its bindDraw would begin it, but not loaded) */
+    const int post = r->perfPost;
+    r->perfPost = RD_PERF_POST_CRACK;
+    rd__replay_perf_post(r, RD_PERF_POST_CRACK);
+    const bool taken = fillTakeSwap(r, tc, pCount, &kCount);
+    r->perfPost = post;
+    rd__replay_perf_post(r, post);
+    if (!taken) {
+        return false; /* still armed: drawn where it is due, its snapshot by a copy */
+    }
+    swapCounted(SWAP_WHY_NONE, tc);
+    rd__replay_begin_pass(r, tc, NULL, RD_TARGET_SCENE + 1u, 0, RHI_LOAD_DONT_CARE, NULL,
+                          RHI_LOAD_LOAD, 0.0f, false);
+    s_mode = tapMode(&kFill) | CRACK_MODE_COPY;
+    fillDraw(r, tc, pS, &kS);
+    s_mode = 0;
+    s_late.armed = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
+    s_late.flushWhy = 0;
+    /* fog_crack_ps's words: the same reach and share as the fill's draw
+     * (fullscreenAt), EARLY (the same verdict, crack_test.hlsli) */
+    const float share = 1.0f / (float)RD_CRACK_BEHIND;
+    aux0[0] = s_benchNoTaps ? 0u : s_cf.rx;
+    aux0[1] = s_benchNoTaps ? 0u : s_cf.ry;
+    memcpy(&aux0[2], &share, sizeof(share));
+    aux0[3] = CRACK_MODE_EARLY;
+    static bool s_said;
+    if (!s_said) {
+        s_said = true;
+        rd__log("crack fill: drawn as the first draw of the fog's own pass (SCENE's colour "
+                "swapped with its snapshot at the fog, the pass not loaded; the fog after it "
+                "through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)");
+    }
+    return true;
 }

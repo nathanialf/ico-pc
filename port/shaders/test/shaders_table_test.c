@@ -71,7 +71,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * port/render/rd_reduce_hw.c) with its two-pass twin, and fx_sprite_ps for
  * the motion blur alone (ICO_FX_MBLUR; port/render/rd_mblur_spec.c), and
  * fx_sprite_ps for the constant fold alone (ICO_FX_CONST;
- * port/render/rd_const_spec.c) */
+ * port/render/rd_const_spec.c), and fog_lut_ps after the crack fill in the
+ * fog's own pass (FOG_CRACK; port/render/rd_fog_one.c) with its two-pass
+ * twin */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -87,7 +89,9 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "sprite_reduce_ps",
                                            "sprite_reduce_ps_nodual",
                                            "fx_mblur_ps",
-                                           "fx_const_ps"};
+                                           "fx_const_ps",
+                                           "fog_crack_ps",
+                                           "fog_crack_ps_nodual"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

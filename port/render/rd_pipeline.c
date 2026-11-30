@@ -104,6 +104,7 @@
 #include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
+#include "rd_fog_one.h" /* fog_crack_ps's name and keys */
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
@@ -574,6 +575,7 @@ bool rd__fs_has_no_dual(uint8_t fs)
     case RD_FS_FOG_BUFFER:
     case RD_FS_FOG_MS:
     case RD_FS_FOG_LOCAL:
+    case RD_FS_FOG_CRACK:
     case RD_FS_VU:
     case RD_FS_VU_TEXA:
     case RD_FS_SPRITE_PLANES:
@@ -1344,6 +1346,7 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_SPRITE_REDUCE ? RD_REDUCE_HW_NAME
                     : k->fs == RD_FS_FX_MBLUR      ? RD_MBLUR_SPEC_NAME
                     : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
+                    : k->fs == RD_FS_FOG_CRACK     ? RD_FOG_FILL_NAME
                                                    : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4665,6 +4668,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_FILL:
     case RD_FS_CRACK_COUNT:
     case RD_FS_CRACK_FILL1:
+    case RD_FS_FOG_CRACK:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
     case RD_FS_CRT_BLUR:
@@ -4933,6 +4937,8 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
         }
         /* the fills' depth twins for list 11's pass (rd_fill11.c) */
         n = rd__fill11_enumerate(out, max, n);
+        /* the fog after the fill in its own pass (rd_fog_one.c) */
+        n = rd__fog_fill_keys(out, max, n, n);
     }
     /* the MSAA epoch's single-sampled resolves into SCENE (rd_replay.c
      * msaaEnd): the colour and depth together, the depth alone */

@@ -259,8 +259,8 @@ int main(int argc, char **argv)
                           "entry|the shadow composites' entry|the crack fill's swap and the "
                           "present's turn|the fog's depth path|the local read's timing (the "
                           "depth path again when it is off)|the shadow count under MSAA|the "
-                          "stencil outside the shadow window|the shadow tiles|the start after "
-                          "the self-tests|") == 0,
+                          "stencil outside the shadow window|the shadow tiles|the crack fill in "
+                          "the fog's pass|the start after the self-tests|") == 0,
           "the self-tests' names: %s", s_names);
     printf("  self-test %s, path %s\n", passed ? "passed" : "failed",
            rd__fog_path_name(g_rd.fogPath));

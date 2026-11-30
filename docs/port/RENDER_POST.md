@@ -2157,13 +2157,13 @@ so the index is bits 16..23 of the 32-bit Z and only pixels with Z <= 0xFFFFFF a
 `rd_fog_selftest` replays a frame of its own (never recorded or presented) on SCENE at its real
 size and scale: a 16 x 16 grid of cells at known GS Z and the fog with a LUT whose every entry
 differs, read back and compared with the GS arithmetic, for each path in the platform's order
-(desktop: inplace, copy, buffer; tile-based or D24S8: copy, inplace, buffer; local first wherever
+(desktop: inplace, copy, buffer; tile-based: inplace, copy, buffer, [RENDER_PERF.md](RENDER_PERF.md#the-fog-in-one-pass); desktop D24S8: copy first; local first wherever
 it is offered, and left out of the line where not). The first that passes is the path from then
 on, and one log line `fog: depth path` names it with every result (`rd: fog: depth path local
 (self-test: local ok 0, copy not tried, inplace not tried, buffer not tried) on SCENE ...`; run
 again when the desktop's probe turns local off); a
 local read that fails turns `fogLocal` off (`(self-test)`), and the order is then the local one
-without it (desktop: inplace, copy, buffer; else copy, inplace, buffer). The local trial counts only where the fog drew through the
+without it (inplace, copy, buffer). The local trial counts only where the fog drew through the
 local read (`g_rdPerf.fogLocalDraws`). Under MSAA it never does (`port/render/rd_replay.c`
 (`fogLocalFor`): the epoch), and the path draws its MSAA fallback there (the per-sample fog or the
 copy), which is what the trial measured: the line says `local not measured (MSAA: its fallback ok

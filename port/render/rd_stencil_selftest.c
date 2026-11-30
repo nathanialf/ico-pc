@@ -19,7 +19,9 @@
  * The decision (rd__stencil_cut_forced), made again at each fog path
  * (rd__stencil_cut_path from rd__set_fog_path):
  *   - ICO_RD_STENCIL_PACKED=1: forced; =0: the window only (the tests);
- *   - the in-place path (the desktop): the window only, as since v0.4.5;
+ *   - the in-place path on the desktop: the window only, as since v0.4.5;
+ *     on a tile-based GPU (RhiLimits.tiler; the tile-based order without
+ *     the local read takes it first, rd_fog_one.h): forced;
  *   - the copy and buffer paths: forced, as a54e2f896 has it;
  *   - the local path: the window only where the device profile's class is
  *     Imagination's (PowerVR; never an Adreno class, rd__profile_adreno)
@@ -119,6 +121,16 @@ static bool decide(char *why, size_t n)
     if (s_sc.env == 0) {
         snprintf(why, n, "ICO_RD_STENCIL_PACKED=0");
         return false;
+    }
+    if (s_sc.path == RD_FOG_INPLACE && g_rd.hasDevice && rhi_limits()->tiler) {
+        /* a tile-based GPU reading the depth in place (rd_fog_one.h: the
+         * tile-based order without the local read): the stencil kept with
+         * the depth, the sequence the crack fill's in-place read has always
+         * run on these GPUs */
+        snprintf(why, n,
+                 "the fog reads the depth in place on a tile-based GPU: an Adreno 710 read it "
+                 "as far without the stencil kept");
+        return true;
     }
     if (s_sc.path < 0 || s_sc.path == RD_FOG_INPLACE) {
         snprintf(why, n, "the fog reads the depth in place: the desktop's path, never forced");
