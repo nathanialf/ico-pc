@@ -74,6 +74,7 @@
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
+#include "rd_onepass_comp.h"
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
 #include "rd_stencil_selftest.h"
@@ -3672,7 +3673,8 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
          * storage path's split (a storage colour pass and a depth pass
          * with the colour attached) draws below, as the split passes do */
         RdDrawPass ex[8];
-        const int ne = expandPasses(r, &one, 1, ex);
+        int ne = expandPasses(r, &one, 1, ex);
+        rd__opc_take(ex, &ne); /* a shadow composite in one pass (rd_onepass_comp.c) */
         const bool runnable = ne == 1 || (ne == 2 && (ex[0].key.dst == RHI_DST_READ_STORAGE) ==
                                                          (ex[1].key.dst == RHI_DST_READ_STORAGE));
         if (!runnable) {
