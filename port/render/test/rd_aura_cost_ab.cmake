@@ -1,0 +1,127 @@
+# rd_aura_cost_ab: the rc bench's splits of the aura's move and of list 11
+# (port/render/rd_aura_cost.h; docs/port/RENDER_PERF.md "The aura's move and list 11 on the
+# Adreno 640") on the fixtures of -DLIST (port/render/test/fixtures/lists/aura_cost.txt) at the
+# Pixel 4 XL's setting without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1;
+# Enhanced 3040x1440 Full height), the move's self-test run (ICO_RD_AURA_MOVE=1) and the aura's
+# paste split planned by the band's snapshot (ICO_RD_AURA_PASTE=band, as on the phones),
+# rd_replay_tool DUMP OUT.png --bench 1 --bench-candidates DIR.  Each run must
+#   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
+#   where the frame has the aura: hold a line for each of the move's three rows and the log's
+#   "aura cost: WHAT" line of each (the row changed the paste: the path ran; rd_aura_cost.c
+#   kText),
+#   where the frame has list 11: hold the line of the row "list 11 not drawn" (the join's row is
+#   offered where the fx plan does not read by the local read; its "aura cost:" line only where
+#   the open pass before list 11 has no depth, reported, not required),
+#   and give the picture after the bench the bytes of the one before it (or say that the frame's
+#   picture differs from one baseline replay to the next).
+# No device (77): SKIP.
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}")
+rd_fixture_list("${LIST}" names)
+set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_AURA_MOVE=1
+         ICO_RD_AURA_PASTE=band)
+set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+# the move's rows: the name in the bench (rd_bench.c) @ the words its mode logs (rd_aura_cost.c)
+set(auraRows
+  "the aura at the shadow break, its paste split by rows (the alpha alone where FEED128 is 0)@the aura's moved paste split by rows: the alpha alone over the rows its source is proven alpha 0, the blend over the band's"
+  "the aura at the shadow break, its paste by the GS's own taps (no above-1x kernel, priced)@the aura's moved paste reading FEED128 by the GS's own taps (not the above-1x kernel)"
+  "the aura at the shadow break, its paste unblended (priced: the picture changes)@the aura's moved paste with the blend off (its term written over SCENE)")
+set(joinRow "list 11 joined to the open pass without SCENE's depth (priced: the join's bound)")
+set(joinSaid "list 11's draws that use no depth in the open pass on SCENE without its depth")
+set(failures 0)
+set(first TRUE)
+set(i 0)
+foreach(name IN LISTS names)
+  rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+  rd_fixture_list_props(${name})
+  set(pics "${OUT}/pics${i}")
+  file(MAKE_DIRECTORY "${pics}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
+                          "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1
+                          --bench-candidates "${pics}"
+                  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  if(first AND rc EQUAL 77)
+    message(STATUS "SKIP: no device: ${err}")
+    return()
+  endif()
+  set(first FALSE)
+  file(WRITE "${OUT}/d${i}.txt" "${out}\n--- stderr ---\n${err}")
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}")
+  endif()
+  if(NOT out MATCHES "bench: done; every variant ran: ([0-9]+) of ([0-9]+)")
+    message(FATAL_ERROR "${name}: no \"every variant ran\" line (${OUT}/d${i}.txt)")
+  endif()
+  if(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    message(FATAL_ERROR "${name}: ${CMAKE_MATCH_1} of ${CMAKE_MATCH_2} variants ran")
+  endif()
+  string(REPLACE ";" "," flat "${out}")
+  rd_fixture_require(${name} "${flat}" bench_variants)
+  if(NOT out MATCHES "bench: the picture after the bench: the same bytes as before it" AND
+     NOT out MATCHES "bench: the frame's picture differs from one baseline replay to the next")
+    message(SEND_ERROR "${name}: the picture after the bench is not the one before it "
+                       "(${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  set(rows 0)
+  # the move's rows, where the frame has the aura and the move's self-test passed (its first
+  # row offered)
+  string(FIND "${out}" "bench: frame 1 | the aura at the shadow break, its paste split by rows" atAura)
+  string(FIND "${out}" "bench: frame 1 | the aura with its break (not at the shadow break) | " atMove)
+  if(atMove GREATER_EQUAL 0 OR atAura GREATER_EQUAL 0)
+    foreach(pair IN LISTS auraRows)
+      string(FIND "${pair}" "@" at)
+      string(SUBSTRING "${pair}" 0 ${at} row)
+      math(EXPR from "${at} + 1")
+      string(SUBSTRING "${pair}" ${from} -1 said)
+      string(FIND "${out}" "bench: frame 1 | ${row} | " atRow)
+      if(atRow LESS 0)
+        message(SEND_ERROR "${name}: no line for \"${row}\" (${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      string(FIND "${err}" "aura cost: ${said} (the rc bench's row" atSaid)
+      if(atSaid LESS 0)
+        message(SEND_ERROR "${name}: the row \"${row}\" changed no paste (no \"aura cost: "
+                           "${said}\" line; ${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      math(EXPR rows "${rows} + 1")
+    endforeach()
+  endif()
+  # list 11's rows, where the frame has list 11
+  string(FIND "${out}" "bench: frame 1 | list 11 not drawn (the pause menu, priced: the picture changes) | " atL11)
+  if(atL11 GREATER_EQUAL 0)
+    math(EXPR rows "${rows} + 1")
+    string(FIND "${out}" "bench: frame 1 | ${joinRow} | " atJoin)
+    if(atJoin LESS 0)
+      message(SEND_ERROR "${name}: list 11's join row not offered without the local read "
+                         "(${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    string(FIND "${err}" "aura cost: ${joinSaid}" atJoinSaid)
+    if(atJoinSaid LESS 0)
+      message(STATUS "${name}: list 11's join row joined nothing (the open pass before it has "
+                     "SCENE's depth on this frame)")
+    else()
+      message(STATUS "${name}: list 11's join row joined a draw")
+    endif()
+  endif()
+  if(rows EQUAL 0)
+    message(SEND_ERROR "${name}: neither the move's rows nor list 11's offered (${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  message(STATUS "${name}: ${rows} rows of the aura's and list 11's split offered and ran")
+  math(EXPR i "${i} + 1")
+endforeach()
+if(i EQUAL 0)
+  message(FATAL_ERROR "rd_aura_cost_ab: no fixture in ${LIST}")
+endif()
+if(failures GREATER 0 OR RDFX_FAILURES GREATER 0)
+  message(FATAL_ERROR "rd_aura_cost_ab: ${failures} failures, ${RDFX_FAILURES} fixtures' declared "
+                      "properties did not hold")
+endif()

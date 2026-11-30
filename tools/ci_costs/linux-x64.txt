@@ -332,6 +332,7 @@ rd_arena_guard 2.76  # estimate: 6 s local (NATIVE, never run: two rd_init runs 
 rd_arena_guard_inplace 2.76  # estimate: as rd_arena_guard (the same run under ICO_RD_ARENA_IN_PLACE=1)
 rd_as_made_timer 0.02
 rd_aura_box_ab 343.54
+rd_aura_cost_ab 184.00  # estimate: 400 s local (PASS40, never run: two --bench 1 --bench-candidates runs as rd_post_cost_ab's, at 3040x1440 with the aura's and list 11's split rows) x 0.46
 rd_aura_paste 0.01
 rd_aura_paste_ab 411.75  # estimate: 294.11 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_bench 0.00

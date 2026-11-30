@@ -1537,6 +1537,17 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   line in the log (it changed a draw), the exact rows (the copy for the swap, the swap's
   pass loaded) the baseline's bytes where the baseline reproduces its own picture, and the
   picture after the bench the one before it. No device: SKIP.
+- `rd_aura_cost_ab.cmake` (`rd_aura_cost_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/aura_cost.txt` (a play frame with the aura moved, the title's
+  menu frame with list 11; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting
+  without the local read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`, the move's
+  self-test run by `ICO_RD_AURA_MOVE=1`, the paste's split by `ICO_RD_AURA_PASTE=band`): every
+  variant ran (the path ran: `bench_variants`), on a frame with the aura the move's three rows
+  (`rd_aura_cost.h`) each offered with its `aura cost:` line in the log (it changed the paste),
+  on a frame with list 11 its knock-out row and its join row offered (whether the join took a
+  draw reported, not required), and the picture after the bench the one before it. No device:
+  SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of

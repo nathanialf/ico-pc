@@ -17,7 +17,8 @@
 #include "host_fs.h"
 #include "rd_date_one.h"
 #include "rd_lamps.h"
-#include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
+#include "rd_late_pass.h" /* rd__late_pass_bits: the join's row */
+#include "rd_layer.h"     /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
 #include "rd_native.h"       /* the native draw's switch */
 #include "rd_native_share.h" /* its skinned and later-marked shared vertices */
@@ -37,6 +38,7 @@
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
+#include "rd_aura_cost.h" /* the aura's move's and list 11's cost split */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -284,6 +286,8 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 /* the cost split's switches (rd_post_cost.h), one mode each in its order */
 #define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
 #define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
+#define AC_FIRST RD_BENCH_S_AC_SPLIT /* rd_aura_cost.h's modes, in its order */
+#define AC_LAST RD_BENCH_S_AC_L11_JOIN
 
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
@@ -443,6 +447,14 @@ void rd_bench_switches_restore(void)
     for (int sw = PC_FIRST; sw <= PC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__post_cost_force(RD_PC_NONE); /* the cost split's mode off */
+        }
+    }
+    for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
+            if (sw != RD_BENCH_S_AC_L11_JOIN) {
+                rd__aura_move_force(-1);
+            }
         }
     }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
@@ -642,6 +654,15 @@ static void switchSet(int sw)
     case RD_BENCH_S_PC_MB_LOAD:
     case RD_BENCH_S_PC_SOFT_ONE_TAP:
         rd__post_cost_force(sw - PC_FIRST + RD_PC_MB_NO_DRAW); /* rd_post_cost.h's order */
+        break;
+    case RD_BENCH_S_AC_SPLIT:
+    case RD_BENCH_S_AC_GS_TAPS:
+    case RD_BENCH_S_AC_UNBLENDED:
+        rd__aura_move_force(1);                           /* the move, behind its self-test */
+        rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
+        break;
+    case RD_BENCH_S_AC_L11_JOIN:
+        rd__aura_cost_force(RD_AC_L11_JOIN);
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1444,13 +1465,45 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * passed (a release candidate runs it with the path off: it priced
      * slower than its break on the Adreno 640): priced (held to its gate,
      * not to bytes) */
-    if (rd__aura_move_test_state(NULL) == 1) {
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_move_test_state(NULL) == 1) {
         cand(out, max, &n,
              rd__aura_move_on()
                  ? "the aura with its break (not at the shadow break)"
                  : "the aura at the shadow break and its paste in the open pass (not with its "
                    "break)",
              RD_BENCH_S_AURA_MOVE, 0);
+        /* what the move's paste costs, a part at a time (rd_aura_cost.h),
+         * the move forced on: priced, each */
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste split by rows (the alpha alone where "
+             "FEED128 is 0)",
+             RD_BENCH_S_AC_SPLIT, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste by the GS's own taps (no above-1x kernel, "
+             "priced)",
+             RD_BENCH_S_AC_GS_TAPS, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste unblended (priced: the picture changes)",
+             RD_BENCH_S_AC_UNBLENDED, 0);
+    }
+    /* list 11 (the pause menu over the paused picture): its draws joined
+     * to the open pass without SCENE's depth where the fx plan does not
+     * read by the local read (rd_late_pass.c refuses it there), and the
+     * list not drawn: priced, each (rd_aura_cost.h) */
+    if (b->listActions[11] && g_rd.hasDevice) {
+        if (!(g_rd.profile.fxDstLocal && g_rd.profile.fxPlan) &&
+            (rd__late_pass_bits() & RD_LATE_JOIN) && !rd__aura_cost_lost()) {
+            cand(out, max, &n,
+                 "list 11 joined to the open pass without SCENE's depth (priced: the join's "
+                 "bound)",
+                 RD_BENCH_S_AC_L11_JOIN, 0);
+        }
+        const int was = n;
+        put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)", 0,
+            1u << 11, RD_BENCH_S_NONE, 0, 0);
+        if (n > was) {
+            out[n - 1].priced = 1;
+        }
     }
     /* the motion blur on the local read by its own entry the other way,
      * where its self-test passed: exact */

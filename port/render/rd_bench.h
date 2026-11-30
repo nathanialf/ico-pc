@@ -252,6 +252,13 @@ enum {
     RD_BENCH_S_PC_MB_COPY,       /* a copy of SCENE into its snapshot, not the swap */
     RD_BENCH_S_PC_MB_LOAD,       /* the pass after the swap loaded */
     RD_BENCH_S_PC_SOFT_ONE_TAP,  /* the softening's read of SCENE into AA0 by one tap */
+    /* the aura's move's and list 11's cost split (rd_aura_cost.h), each a mode of
+       rd__aura_cost_force in this order (RD_AC_SPLIT on), the first three with the move
+       forced on (rd__aura_move_force); priced, each */
+    RD_BENCH_S_AC_SPLIT,     /* the moved paste split by rows as its break's is */
+    RD_BENCH_S_AC_GS_TAPS,   /* the moved paste by the GS's own taps, not the above-1x kernel */
+    RD_BENCH_S_AC_UNBLENDED, /* the moved paste with the blend off */
+    RD_BENCH_S_AC_L11_JOIN,  /* list 11's draws joining the open pass without SCENE's depth */
     RD_BENCH_S_COUNT
 };
 

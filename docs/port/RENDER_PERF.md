@@ -2464,10 +2464,10 @@ for 3 draws in one pass loading and storing 16.7 MB; an earlier run gave the aur
   So the move turned 11 textured rows into 1440.
 - The motion blur's constant blend (slower by 42.8 ms in the release candidate before) is the
   same kind of draw: one full-target draw through `fx_frame_ps` with a blend constant, in a pass
-  of its own after the crack fill's. This run's row of that form measured nothing: the paused frame has no motion
-  blur (its lines give it the baseline's 20 passes and 241 draws, the effect's GPU time 0.00), and
-  that row was offered without asking whether the frame has one. So the two costs are not shown to
-  overlap.
+  of its own after the crack fill's. This run's row of that form measured nothing: the paused
+  frame has no motion blur (its lines give it the baseline's 20 passes and 241 draws, the
+  effect's GPU time 0.00), and that row was offered without asking whether the frame has one.
+  So the two costs are not shown to overlap.
 - List 11's three draws are screen prims that bind SCENE's depth (`rd_replay.c` `prepareDrawEx`),
   so they begin a pass of their own after the softening's; the join into the open pass without
   the depth is refused where the fx plan does not read by the local read (the log's `late pass:
@@ -2477,3 +2477,28 @@ for 3 draws in one pass loading and storing 16.7 MB; an earlier run gave the aur
 **Not settled by the code.** Which of the textured rows (FEED128 sampled at every texel), the
 above-1x kernel's arithmetic, the blend (its constant, its read of Cd) or list 11's pass of its
 own the time is spent on: the bench's rows below price each on the device.
+
+**The bench's rows** (`port/render/rd_aura_cost.c`, `rd_aura_cost.h`), one a hypothesis each (the move forced on for the first three, `rd__aura_move_force`;
+a mode of `rd__aura_cost_force` each, set by the bench alone and put back after each variant;
+the first draw a mode changes logs `rd: aura cost: <what> (the rc bench's row; replay R;
+reported once)`):
+- the time is the textured rows: "the aura at the shadow break, its paste split by rows (the
+  alpha alone where FEED128 is 0)" draws the moved paste as its break draws it, the alpha alone
+  over the proven rows and the move's blend over the band's (the same bytes as the move: a' is 0
+  there, so the blend keeps Cd and stores alpha 0). Near "the aura with its break" if so;
+- the time is the above-1x kernel's loads and arithmetic: "the aura at the shadow break, its
+  paste by the GS's own taps (no above-1x kernel, priced)", the GS's bilinear, four loads;
+- the time is the blend (its constant, its read of Cd): "the aura at the shadow break, its paste
+  unblended (priced: the picture changes)", the premultiplied term written over SCENE;
+- list 11's time is its pass: "list 11 joined to the open pass without SCENE's depth (priced:
+  the join's bound)", `rd__late_pass_join` taken where the fx plan does not read by the local read
+  (offered where no loss step is set; it joins only where the pass open before list 11 has no
+  depth, and its line says when it did), against "list 11 not drawn (the pause menu, priced:
+  the picture changes)", the list's whole cost.
+A row "the paste's source made readable before it" was not built: on this frame the crack fill's
+own pass comes between, so the paste would still begin a pass.
+
+Every row changes the picture against the baseline (the move is off there): priced, timed only.
+The move's rows are offered where the frame has the aura and the move's self-test passed (a
+release candidate runs it with the path off; a start after a lost one does not). Test:
+`rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
