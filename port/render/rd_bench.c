@@ -1089,16 +1089,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  1);
         }
     }
-    /* the shadow levels' tent, each form the other way where the frame has
-       levels and the cuts are on (exact: the one pass's bytes; the lamp
-       scenes' SHADOW0 tent the largest single pass of list 3 on the PowerVR
-       phone) */
+    /* the shadow levels' tent the other way where the frame has levels and
+       the cuts are on (exact: the one pass's bytes; two passes the default
+       since the PowerVR phone priced them 2.2 ms faster on the frames with
+       large levels).  The empty skip is priced (slower there,
+       owner-rc27-bench.csv) and not offered */
     if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_cuts()) {
-        cand(out, max, &n,
-             rd__shadow_fine_skip_default()
-                 ? "the shadow levels' tent without its empty skip (every texel summed)"
-                 : "the shadow levels' tent with its empty skip (a mask a level first)",
-             RD_BENCH_S_TENT_SKIP, 1);
         cand(out, max, &n,
              rd__shadow_fine_two_default()
                  ? "the shadow levels' tent in one pass (not across, then down)"

@@ -861,12 +861,23 @@ x 5 at L = 3). On the owner's Pixel (PowerVR D-Series, the opening's lamp scenes
 box cuts nothing (the 10 s clause: render areas of 99.9 % of the targets). The step's empty-area
 test makes a texel whose count is 0 cost 9 loads against about 77 for one that is not, so the
 step's time puts the nonzero share of level 0 near 30 % (an inference from the tent's time a
-load, not a measurement). Two forms of the tent give the one pass's bytes; neither is the
-default, and the rc bench prices each on the phone with its picture check
-([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)):
+load, not a measurement). Two other forms of the tent give the one pass's bytes, and the rc
+bench priced both on that phone with its picture check
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate); the bench of
+2026-11-30, 886 pictures compared, 0 differing): **two passes are the default** on every backend
+and device, the empty skip stays off.
 
-- **The empty skip** (the tests' `ICO_RD_SHADOW_FINE_SKIP=1`; the bench's "the shadow levels'
-  tent with its empty skip"). Before each level's tent a pass draws the level's mask
+| form | the three frames with large levels (baselines 19.50, 21.33, 15.65 ms) | the five others |
+|---|---|---|
+| two passes | -2.24, -2.29, -2.17 ms | within 0.2 ms |
+| the empty skip | +0.88, +1.13, +0.89 ms | +0.07 to +0.20 ms |
+
+So the one pass's cost was its arithmetic, 25 whole-number taps a texel, not its fetches; and on
+this tiler the empty skip's three passes cost more than the texels they skip.
+
+- **The empty skip** (off; the tests' `ICO_RD_SHADOW_FINE_SKIP=1` with
+  `ICO_RD_SHADOW_FINE_TENT=1`: it applies to the one pass alone; not among the bench's
+  candidates, priced above). Before each level's tent a pass draws the level's mask
   (`shadowres_mask_ps`): a texel a cell of 8 x 8 level texels (`RD_SR_SKIP_CELL`), 1 where any
   byte of the cell is nonzero (a byte b loads as b / 255, 0 for b = 0 alone). The tent
   (`shadowres_tent2_skip_ps`: `shadowres_tent2_ps` built with `SHADOWRES_TENT_SKIP`) first reads
@@ -879,8 +890,8 @@ default, and the rc bench prices each on the phone with its picture check
   skips where it summed 25. The mask pass is timed with the tent (the 10 s split line's `tent`).
   `ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1` clears every mask instead (every tent with the skip then
   returns 0: the shadow gone), for the A/B to see.
-- **The tent in two passes** (the tests' `ICO_RD_SHADOW_FINE_TENT=2`; the bench's "the shadow
-  levels' tent in two passes"): the across and down passes (`shadowres_tent_ps`) the chain drawn
+- **The tent in two passes** (the default; the tests' `ICO_RD_SHADOW_FINE_TENT=1` draws the
+  one pass, the bench's candidate "the shadow levels' tent in one pass"): the across and down passes (`shadowres_tent_ps`) the chain drawn
   whole takes, the one pass's bytes (the one pass is the two in integers), each over its box: across
   over the final box's columns and the step box's rows (every texel it sums is 0 outside them, the
   outer taps' weight 0), down over the final box; the final level written back into the level's

@@ -104,7 +104,9 @@
  *   - the tent in one pass (shadowres_tent2_ps): the two passes' bytes in
  *     integers (an odd L makes every weight whole and S / L^2 never a half),
  *     so 6 passes a shadow instead of 9 (7 and 10 with the one draw's
- *     full-size count), the temporaries the final levels;
+ *     full-size count), the temporaries the final levels; drawn only with
+ *     ICO_RD_SHADOW_FINE_TENT=1 since the two passes are the default ("The
+ *     tent in two passes" below: 9 passes a shadow, faster on the phone);
  *   - an empty count: no step or tent; each final level cleared once and kept
  *     while it holds 0.
  *
@@ -131,7 +133,12 @@
  *
  * The tent's empty skip (docs/port/WORK_BUFFERS.md "The shadow levels'
  * tent: the empty skip and two passes"; the tests' ICO_RD_SHADOW_FINE_SKIP=1
- * and the rc bench's candidate, not the default): after the three steps,
+ * with ICO_RD_SHADOW_FINE_TENT=1, not the default, and no longer offered to
+ * the rc bench: the owner's Pixel priced it SLOWER, +0.88, +1.13 and +0.89
+ * ms on the three frames with large levels (owner-rc27-bench.csv, game
+ * frames 628, 818, 5131), +0.07 to +0.20 on the others: the three mask
+ * passes cost the tiler more than the texels they skip; it applies to the
+ * one pass alone): after the three steps,
  * before each level's tent, a pass draws the level's mask (maskPass,
  * shadowres_mask_ps): a texel a cell of RD_SR_SKIP_CELL x RD_SR_SKIP_CELL
  * level texels, 1 where any byte of the cell is nonzero; the tent
@@ -142,11 +149,17 @@
  * outside it).  ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1 clears every mask instead
  * (the A/B's sabotage: the shadow gone).
  *
- * The tent in two passes (the tests' ICO_RD_SHADOW_FINE_TENT=2 and the
- * bench's candidate, not the default; tentTwo): under the cuts, tent()'s
- * across and down passes, the one pass's bytes (shadowres_tent2_ps is those
- * two in integers), each over its box; the final level is then lvl[k]
- * (finalInLvl), as without the cuts.
+ * The tent in two passes (the default under the cuts on every backend and
+ * device; tentTwo; the tests' ICO_RD_SHADOW_FINE_TENT=1 draws the one pass,
+ * the rc bench's candidate the other way): tent()'s across and down passes,
+ * the one pass's bytes (shadowres_tent2_ps is those two in integers), each
+ * over its box; the final level is then lvl[k] (finalInLvl), as without the
+ * cuts.  The owner's Pixel (PowerVR D-Series, owner-rc27-bench.csv, 886
+ * pictures compared by the bench's check, 0 differing) priced it 2.24, 2.29
+ * and 2.17 ms a picture faster on the three frames with large levels (game
+ * frames 628, 818, 5131: baselines 19.50, 21.33, 15.65 ms), within 0.2 ms
+ * on the five others: the one pass's 25 whole-number taps a texel cost more
+ * than two passes of 7 and a temporary stored and read.
  *
  * Tests only (docs/port/TESTING.md): ICO_RD_SHADOW_FINE=0 keeps the PS2's
  * sizes above 1x (v0.11.6's picture: the A/B's other half);
@@ -334,9 +347,10 @@ bool rd__shadow_fine_cuts(void)
     return cutsOn();
 }
 
-/* The tent's forms under the cuts (the tests' ICO_RD_SHADOW_FINE_SKIP=1 and
- * ICO_RD_SHADOW_FINE_TENT=2, the rc bench's candidates; neither the
- * default: each the same bytes as the one pass, its price the phone's):
+/* The tent's forms under the cuts, each the same bytes as the one pass:
+ * two passes the default (ICO_RD_SHADOW_FINE_TENT=1, the tests' word, the
+ * one pass; the rc bench's candidate the other way), the empty skip off
+ * (ICO_RD_SHADOW_FINE_SKIP=1 with the one pass, the tests' word):
  * the empty skip ("The tent's empty skip") and the tent in two passes ("The
  * tent in two passes"); the bench's force over the environment's (-1 the
  * environment's again) */
@@ -367,7 +381,7 @@ bool rd__shadow_fine_two_default(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        s_on = envIs("ICO_RD_SHADOW_FINE_TENT", "2");
+        s_on = !envIs("ICO_RD_SHADOW_FINE_TENT", "1"); /* the default: two passes */
     }
     return s_on == 1;
 }
@@ -432,6 +446,21 @@ void rd__shadow_fine_log(void)
             RD_SR_LEVEL_CAP,
             m == FINE_FORCE ? "; at 1x too (ICO_RD_SHADOW_FINE=force, the tests' switch)" : "");
     rd__shadow_count_log(); /* the full-size count's form (rd_shadow_count.c) */
+    if (rd__shadow_fine_two_default()) {
+        rd__log("shadow levels: the tent in two passes, across then down (the default on every "
+                "backend and device: the one pass's bytes; the owner's PowerVR D-Series phone "
+                "drew the pictures with large levels 2.17 to 2.29 ms faster than with the one "
+                "pass, owner-rc27-bench.csv; ICO_RD_SHADOW_FINE_TENT=1, the tests' word, draws "
+                "the one pass)%s",
+                rd__shadow_fine_skip_default() ? "; the empty skip asked but it needs the one "
+                                                 "pass: off"
+                                               : "");
+    } else {
+        rd__log("shadow levels: the tent in one pass (ICO_RD_SHADOW_FINE_TENT=1, the tests' "
+                "word; the default is two passes)%s",
+                rd__shadow_fine_skip_default() ? ", with the empty skip (ICO_RD_SHADOW_FINE_SKIP=1)"
+                                               : "");
+    }
 }
 
 static void destroyAll(void)

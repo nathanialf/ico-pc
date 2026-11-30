@@ -275,8 +275,8 @@ void rd__shadow_fine_stats(const struct RdPerfRecord *rec, char *out, size_t siz
 void rd__shadow_fine_drawn(const struct RdPerfRecord *rec, char *out, size_t size);
 /* The tent's forms under the cuts (rd_shadowres.c "The tent's empty skip",
  * "The tent in two passes"): the tests' switches as the environment sets
- * them (ICO_RD_SHADOW_FINE_SKIP=1, ICO_RD_SHADOW_FINE_TENT=2; neither the
- * default), --stats' line "shadow tent: M masks, S tents with the empty
+ * them (two passes unless ICO_RD_SHADOW_FINE_TENT=1, the default; the
+ * empty skip with ICO_RD_SHADOW_FINE_SKIP=1 and the one pass), --stats' line "shadow tent: M masks, S tents with the empty
  * skip, T tents in two passes" and the 10 s clause "; shadow tent: ..."
  * (nothing where neither form ran) */
 bool rd__shadow_fine_skip_default(void);

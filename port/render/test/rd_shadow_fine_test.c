@@ -882,7 +882,8 @@ static void testTentForms(void)
     printf("  10 s clause: %s\n", text + fine);
     CHECK(strcmp(text + fine, "; shadow tent: 3 masks, 3 tents with the empty skip, 0 in two "
                               "passes in 1 replays (3.0, 3.0 and 0.0 a shadow; the same bytes "
-                              "as the one pass)") == 0,
+                              "as the one pass; two passes the default: 2.2 ms a picture "
+                              "faster where the levels are large on the PowerVR phone)") == 0,
           "the tent's 10 s clause: %s", text + fine);
     const size_t was = at;
     rd__shadow_fine_tent_text(text, sizeof text, &at);

@@ -55,18 +55,20 @@
 #      default against the PS2's sizes: on every fixture exactly one shadow at the
 #      scene's scale and none drawn at the PS2's size (no reason in the stats
 #      line: a silent fallback fails here);
-#      its passes, under the cuts, 3 steps + 3 tents + 1 full-size count where
-#      the count is the one draw ("shadow count: N in one draw", N > 0), so 7 or
-#      6; the passes exactly the PS2 run's plus those (no SCENE pass more), the
-#      draws the PS2 run's plus at most 6 (a level whose box holds nothing is a
-#      clear alone; the full-size count's draw is not counted, as the
-#      one draw's is not); the levels' texels a GS pixel the size line names
+#      its passes, under the cuts, 3 steps + 3 tents of two passes each (the
+#      default; a level whose box holds nothing draws no second pass) + 1
+#      full-size count where the count is the one draw ("shadow count: N in
+#      one draw", N > 0), so more than 6 + it and at most 9 + it; the passes
+#      exactly the PS2 run's plus those (no SCENE pass more), the draws the PS2
+#      run's plus at most 9 a shadow and the full-size count's (a level whose
+#      box holds nothing is a clear alone); the levels' texels a GS pixel the size line names
 #      as the setting expects (3x3, or 1x3 at tall); the present (or SCENE)
 #      not the same bytes; and with lists 4-12 left out (SCENE right after
 #      list 3) every SCENE texel the fine levels change lies within D of a
 #      texel the PS2's levels darken (shadow_fine_check.py; the darkness ratio
 #      it prints is not judged: below);
 #   3b. above 1x the levels themselves: rd_replay_tool --fine-check with the
+#      tent in one pass (ICO_RD_SHADOW_FINE_TENT=1) and the
 #      step from the stencil (ICO_RD_SHADOW_COUNT_FORM=stencil; the tool then
 #      draws the full-size pass after it) reads back the count and each level's
 #      step and tent and compares them with the CPU reference
@@ -91,9 +93,8 @@
 #      default without it at 2x, every PNG (the B-spline does nothing to a
 #      fine level);
 #   6. above 1x the cuts (the default) against ICO_RD_SHADOW_FINE_CUTS=0 (the
-#      chain as dbedd6025 drew it): every PNG the same bytes; the cuts' own
-#      passes 6 + the full-size count, at most 6 draws + its one; without
-#      them 9 + it, 9 draws + its one;
+#      chain as dbedd6025 drew it): every PNG the same bytes; without the
+#      cuts 9 + the full-size count, 9 draws + its one;
 #   7. above 1x three replays in a row with the cuts and without: the
 #      presented pictures the same bytes (the render area's tracking);
 #   8. above the cap (phone; rd_shadowres.h RD_SR_LEVEL_CAP): the default the
@@ -127,7 +128,7 @@
 #      ICO_RD_SHADOW_COUNT_TOUCH=1 touches the depth before the step from the
 #      stencil, so the full-size pass is drawn after all: S 0 F 1 G 1, every
 #      PNG full's bytes;
-#   5. force: the fine chain at 1x, one shadow, 6 passes of its own, SCENE
+#   5. force: the fine chain at 1x, one shadow, 7 to 9 passes of its own, SCENE
 #      at most 6 levels from the default's at any channel (png_level_diff.py).
 #      At 1x the fine chain is the GS step exactly; the PS2-size chain on the
 #      GPU is the sprite's hardware bilinear, which lavapipe rounds up by 1
@@ -495,11 +496,14 @@ foreach(dump IN LISTS dumps)
       math(EXPR compared "${compared} + 1")
       rd_fixture_require(${dumpName} "${out_f}" shadow_levels shadow_level_texels)
       math(EXPR checked_${dumpName} "${checked_${dumpName}} + 1")
-      math(EXPR wantAll "${passes_d} + 6")
-      if(NOT chains_f EQUAL 1 OR NOT fpasses_f EQUAL 6 OR NOT refused_f EQUAL 0 OR
-         NOT passes_f EQUAL wantAll)
+      # 3 steps and 3 tents of two passes (the default), less a level's second
+      # pass where its box holds nothing
+      math(EXPR wantAll "${passes_d} + ${fpasses_f}")
+      if(NOT chains_f EQUAL 1 OR fpasses_f LESS 7 OR fpasses_f GREATER 9 OR
+         NOT refused_f EQUAL 0 OR NOT passes_f EQUAL wantAll)
         message(SEND_ERROR "${dumpName} force: ${chains_f} shadows (1), ${fpasses_f} passes of "
-                           "its own (6), ${refused_f} refused, ${passes_f} passes (${wantAll})")
+                           "its own (7 to 9), ${refused_f} refused, ${passes_f} passes "
+                           "(${wantAll})")
         set(sfFail TRUE)
       endif()
       execute_process(COMMAND "${PY}" -I "${DIFF}" "${base}-default/SCENE.png"
@@ -597,22 +601,25 @@ foreach(dump IN LISTS dumps)
                            "${cfull_h} full-size passes (1), ${cguard_h} guard fallbacks (0)")
         set(sfFail TRUE)
       endif()
-      # the cuts: a step and the tent in one pass a level (a level whose box
-      # holds nothing: its clear alone, no draw)
-      math(EXPR wantPasses "6 + ${full}")
+      # the cuts: a step and the tent in two passes a level (the default; a
+      # level whose box holds nothing: its clear alone, no draw, no second
+      # pass), so more than 6 and at most 9 with the full-size count's
+      math(EXPR wantLo "7 + ${full}")
+      math(EXPR wantPasses "9 + ${full}")
       math(EXPR wantAll "${passes_p} + ${fpasses_h}")
       # every draw the RHI records counts, the one draw's full-size count's too
-      math(EXPR wantDraws "${draws_p} + 6 * ${chains_h} + ${full}")
+      math(EXPR wantDraws "${draws_p} + 9 * ${chains_h} + ${full}")
       if(NOT whys_h STREQUAL "")
         message(SEND_ERROR "${dumpName} ${s}: drawn at the PS2's size for${whys_h}:\n${err_h}")
         set(sfFail TRUE)
       endif()
-      if(NOT chains_h EQUAL 1 OR NOT refused_h EQUAL 0 OR NOT fpasses_h EQUAL wantPasses OR
+      if(NOT chains_h EQUAL 1 OR NOT refused_h EQUAL 0 OR fpasses_h LESS wantLo OR
+         fpasses_h GREATER wantPasses OR
          NOT passes_h EQUAL wantAll OR draws_h GREATER wantDraws OR draws_h LESS draws_p)
         message(SEND_ERROR "${dumpName} ${s}: ${chains_h} shadows at the scene's scale (1), "
                            "${refused_h} refused (0), ${fpasses_h} passes of its own "
-                           "(${wantPasses}); ${passes_h} passes (${wantAll}), ${draws_h} draws "
-                           "(${wantDraws})")
+                           "(${wantLo} to ${wantPasses}); ${passes_h} passes (${wantAll}), "
+                           "${draws_h} draws (at most ${wantDraws})")
         set(sfFail TRUE)
       endif()
       set(shown PRESENT.png)
@@ -664,11 +671,15 @@ foreach(dump IN LISTS dumps)
           endif()
         endif()
       endif()
-      # 3b. the levels against the CPU reference on the same count
+      # 3b. the levels against the CPU reference on the same count, the tent in
+      # one pass (ICO_RD_SHADOW_FINE_TENT=1: in two passes the down pass writes
+      # over the step's texture the check reads; the two give the one's bytes,
+      # rd_shadow_skip_ab)
       # (the step from the stencil, ICO_RD_SHADOW_COUNT_FORM=stencil: --fine-check
       # draws the full-size pass after it, so the reference reads the count
       # the step stood for: the stencil-to-table equality)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ICO_RD_SHADOW_COUNT_FORM=stencil
+                              ICO_RD_SHADOW_FINE_TENT=1
                               "${TOOL}" "${dump}" "${base}-finecheck.png" --fine-check
                               ${args_${s}}
                       RESULT_VARIABLE frc OUTPUT_VARIABLE fout ERROR_VARIABLE ferr)
