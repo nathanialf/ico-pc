@@ -620,6 +620,7 @@
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
+#include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
@@ -2964,6 +2965,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_COMP_SPEC") != NULL) {
             (void)rd__comp_spec_selftest();
         }
+        /* the fog inside SCENE's pass where ICO_RD_FOG_EARLY asks
+         * (rd_fog_early.c: the game runs it with rd_fog_selftest on the depth
+         * path it chose; its two replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_EARLY") != NULL) {
+            (void)rd__fog_early_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3709,6 +3717,24 @@ int main(int argc, char **argv)
                    dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__soft_hw_why_text(qw) : "");
+        }
+        /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
+         * drawn held (the depth copied at an earlier pass's begin), here
+         * (copied at the fog, the depth bound after it) and as before */
+        {
+            uint32_t fh = 0, fe = 0, fk = 0;
+            int fw = 0;
+            uint64_t th = 0, te = 0, tk = 0;
+            const char *ftw = NULL;
+            rd__fog_early_replay(&fh, &fe, &fk, &fw);
+            rd__fog_early_counts(&th, &te, &tk);
+            (void)rd__fog_early_test_state(&ftw);
+            printf("%s: stats: fog early %s (self-test %s): %u of %u fogs in SCENE's pass (%u "
+                   "held, %u with the depth bound after its copy), %u as before%s%s; the run: "
+                   "%llu held, %llu here, %llu as before\n",
+                   dump, rd__fog_early_on() ? "on" : "off", ftw, fh + fe, fh + fe + fk, fh, fe, fk,
+                   fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
+                   (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
         }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those

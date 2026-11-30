@@ -76,6 +76,7 @@
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
+#include "rd_fog_early.h"
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
 #include "rd_shadowres.h"
@@ -1211,6 +1212,9 @@ static void msaaAttach(RdTargetRec *c, RdTargetRec *d, RhiLoadOp colorLoad, RhiL
 
 static bool depthWantsReadable(const RdTargetRec *c, const RdTargetRec *d);
 
+/* the fog's depth copied where SCENE's pass is ended anyway (rd_fog_early.h) */
+static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad);
+
 static void endPass(Replay *r)
 {
     flushScreenRun(r);      /* the run's draw goes before anything after it */
@@ -1397,6 +1401,9 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
         s_stencil.colorTex = s_stencil.depthTex = 0;
     }
     endPass(r);
+    if (d && !storage && !ms && !s_ms.active && s_ms.want <= 1u) {
+        fogEarlyTake(d, did, depthLoad); /* no pass open: the fog's copy, when due */
+    }
     if (ms && s_ms.ended) {
         /* what endPass recorded closed the epoch: single-sampled */
         ms = false;
@@ -4298,6 +4305,19 @@ static RhiState s_fogLutState;
 
 static RdDepthCopy s_fogDepth; /* the depth's copy on the RD_FOG_COPY path */
 
+/* the copy taken at a pass's begin for this replay's fog (rd_fog_early.h) */
+static RdFogSource s_fogEarlySrc;
+
+static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad)
+{
+    if (!rd__fog_early_due(did, depthLoad == RHI_LOAD_LOAD)) {
+        return;
+    }
+    const bool ok = rd__fog_early_path_ok(d, d) &&
+                    rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;
+    rd__fog_early_taken(ok);
+}
+
 void rd__scene_caches_free(void)
 {
     if (s_wrapAcc.id) {
@@ -4414,12 +4434,22 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     RdDrawPass pl[2], dp[8];
     const int buffer = g_rd.fogPath == RD_FOG_BUFFER;
     const bool local = fogLocalFor(r, zid, tz, tc);
+    /* in SCENE's pass with its depth bound, from a copy (rd_fog_early.h):
+     * held (the copy taken at an earlier pass's begin) or here */
+    int feWhy = RD_FE_WHY_DRAWN;
+    const int fe =
+        rd__fog_early_at_fog(tz, tc, zid, local, s_ms.active || s_ms.want > 1u,
+                             g_rd.dstMode != RD_BLEND_EXACT_OFF || rd__uber_on(), &feWhy);
     /* its pass kept to the end of the fog: no probe, no edge read (rd_pass_cut.c) */
-    rd__last_store_fog(local && !rd__fog_probe_wanted() && !rd__fog_edge_may_be_due());
+    rd__last_store_fog((local || fe != RD_FE_NONE) && !rd__fog_probe_wanted() &&
+                       !rd__fog_edge_may_be_due());
     const int npl = rd__fog_plan(
         &r->st, tc->format, local ? RD_FOG_LOCAL : (buffer ? RD_FOG_BUFFER : RD_FOG_INPLACE), pl);
     if (npl == 0) {
         return;
+    }
+    if (fe != RD_FE_NONE) {
+        rd__fog_early_keys_of(pl, npl); /* SCENE's depth bound: ALWAYS, no write */
     }
 
     /* the sprite as the GS gets it: corners (12.4), UVs (12.4), RGBAQ, Z */
@@ -4449,7 +4479,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     const bool lutHeld = s_fogLut.id && s_fogLutHeld.replay == g_rd.replayCounter &&
                          s_fogLutHeld.f == f && s_fogLutHeld.lutOffset == p.lutOffset;
 
-    if (!local) {
+    if (!local && fe != RD_FE_HELD) {
         endPass(r);
     }
     if (!lutHeld) {
@@ -4483,7 +4513,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     const bool fogEpoch = s_ms.active && zid == scene && r->st.color == scene;
     /* the depth read made ready (the copy path's copy, the buffer path's
      * transfers), a piece of its own; none on the local read */
-    if (!local) {
+    if (!local && fe != RD_FE_HELD) {
         rd__perf_pass(s_cl, RD_PERF_PASS_FOG_COPY, zid, tz->tw, tz->th, r->perfPost);
     }
     const bool fogMs = !local && !s_fogResolvedForced && s_ms.active && s_ms.depthLive &&
@@ -4492,6 +4522,8 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
                        (!g_rd.noDual || g_rd.fsNoDual[RD_FS_FOG_MS].id) && !rd__fog_probe_wanted();
     if (local) {
         rd__fog_source_local(tz, &src);
+    } else if (fe == RD_FE_HELD) {
+        src = s_fogEarlySrc; /* the copy taken at the pass's begin: the same depth */
     } else if (fogMs) {
         memset(&src, 0, sizeof(src));
         rd__transition(s_cl, s_ms.depth, &s_ms.depthState, RHI_STATE_SHADER_READ);
@@ -4527,8 +4559,8 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     DrawSetup ds;
     memset(&ds, 0, sizeof(ds));
     ds.tc = tc;
-    ds.tdId = local ? zid : 0;
-    ds.depthFmt = local ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN;
+    ds.tdId = local || fe != RD_FE_NONE ? zid : 0;
+    ds.depthFmt = local || fe != RD_FE_NONE ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN;
     ds.tex = g_rd.dummy;
     ds.dateTex = g_rd.dummy;
     ds.tw = tz->w;
@@ -4655,6 +4687,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     if (local) {
         rhi_cmd_local_read_barrier(s_cl, RHI_LOCAL_READ_BACK);
     }
+    rd__fog_early_drawn(fe, feWhy, tc->tw, tc->th);
     /* the first fogged replay after start or a new scene size: what the
      * fog read and what it drew, for the log (after the draw, so the read
      * itself is the frame's own) */

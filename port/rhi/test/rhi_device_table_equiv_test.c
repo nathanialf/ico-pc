@@ -591,6 +591,10 @@ static void compare(const RefIn *in, bool withRun)
            (release candidate 25's setting of the row android taken off:
            the right side flashed on the owner's Pixel, rhi_device_table.c) */
         SAME(in, "PRESENT_SCENE", false, v[RHI_DC_PRESENT_SCENE]);
+        /* no rule before the table (rd_fog_early.c rd__fog_early_asked): set by
+           no row, so off on every identity until the owner rules; a release
+           candidate's default is the build's, not the table's */
+        SAME(in, "FOG_EARLY", false, v[RHI_DC_FOG_EARLY]);
         /* no rule before the table: v0.11.17's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */

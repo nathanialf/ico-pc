@@ -174,6 +174,11 @@ typedef enum RhiDeviceChoice {
     RHI_DC_NATIVE_SHARE,       /* bool: the native draw's shared vertices of the skinned and
                                   later-marked meshes (rd_native_share.c; the row mali, as
                                   NATIVE_DRAW; held to the same bytes by its start-up check) */
+    RHI_DC_FOG_EARLY,          /* bool: the fog drawn inside SCENE's open pass from a copy of
+                                  the depth taken where SCENE's pass is ended anyway
+                                  (rd_fog_early.c; the same bytes, behind its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

@@ -94,6 +94,7 @@
 #include "rd_soft_hw.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
+#include "rd_fog_early.h"
 #include "rd_reduce_spec.h"
 #include "rd_replay.h"
 #include "rd_shadow_tile.h"
@@ -2369,6 +2370,7 @@ void rd_lamps_line(void)
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__fog_early_line();   /* the fog inside SCENE's pass (rd_fog_early.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

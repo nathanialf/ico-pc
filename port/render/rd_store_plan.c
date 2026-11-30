@@ -81,6 +81,7 @@
 #include <string.h>
 
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
+#include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -442,6 +443,8 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     /* and a shadow window with no volume (rd_no_volume.c: after the box's
      * roles, which it reads) */
     rd__no_volume_scan_begin(f, keep);
+    /* and the fog's depth: where its copy may be taken (rd_fog_early.c) */
+    rd__fog_early_scan_begin(f);
     s_plan.n = s_plan.nUndef = 0;
     s_plan.full = false;
     s_plan.anyTouch = 0;
@@ -522,6 +525,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }
             rd__no_volume_scan_cmd(f, c, &st, state, ord);
+            rd__fog_early_scan_cmd(c, &st, state, ord, l);
             if (state || !plan) {
                 continue;
             }

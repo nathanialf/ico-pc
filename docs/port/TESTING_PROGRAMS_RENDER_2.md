@@ -340,6 +340,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pass of the pair without dual-source blending); the path ran (`soft_hw_seen`, `soft_hw_taken`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
+  parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
+  its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a
+  copy, an exact blend; another target's depth, a colour clear and state commands left alone; a
+  second fog left alone; a fog reading another depth or drawing into another target refused);
+  when the copy is due (after the write, in a later list, not after the fog, SCENE's depth); the
+  10 s line's text; the keys with SCENE's depth bound; the reasons' words.
+- `rd_fog_early_ab.cmake` (`rd_fog_early_ab`, `rd_fog_early_sabotage`; `rd_fog_early.cmake`): the
+  fixtures of `test/fixtures/lists/fog_early.txt`, `ICO_RD_FOG_EARLY=0` against `=1`, at the Pixel
+  4 XL's Enhanced window and Original 1x under the tile fakes without the local read, Enhanced 2x
+  with the depth copied and without dual-source blending: every PNG the same bytes, the same
+  draws, fewer passes (one or two a fog in the pass), arm 1 on with every fog in SCENE's pass; the
+  path ran (`fog_early_seen`, `fog_early_inpass`, `fog_early_held`); `_sabotage` at the Pixel 4
+  XL's setting with and without dual-source blending: the self-test refuses (`failed at texel`),
+  arm 1 off with the same bytes and passes.
 - `rd_reduce_spec_ab.cmake` (`rd_reduce_spec_ab`, `rd_reduce_spec_sabotage`;
   `rd_reduce_spec.cmake`): the fixtures of `test/fixtures/lists/reduce_spec.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): issue 179's two frames, the sun, a dark plan, a

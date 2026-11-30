@@ -210,6 +210,8 @@ enum {
                                 way, exact */
     RD_BENCH_S_SOFT_HW,      /* the softening's composite by the lean sprite entry
                                 (rd_soft_hw.c), the other way, exact */
+    RD_BENCH_S_FOG_EARLY,    /* the fog inside SCENE's pass from the depth's early copy
+                                (rd_fog_early.c), the other way, exact */
     RD_BENCH_S_COUNT
 };
 

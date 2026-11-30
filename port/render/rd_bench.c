@@ -31,6 +31,7 @@
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
+#include "rd_fog_early.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -380,6 +381,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SOFT_HW]) {
         rd__soft_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
+        rd__fog_early_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
     }
@@ -537,6 +541,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SOFT_HW:
         rd__soft_hw_force(rd__soft_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_EARLY:
+        rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1210,6 +1217,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__soft_hw_on() ? "the softening's composite by sprite_ps (not the lean entry)"
                               : "the softening's composite by the lean entry (sprite_reduce_ps)",
              RD_BENCH_S_SOFT_HW, 1);
+    }
+    /* the fog inside SCENE's pass the other way, where its self-test
+     * passed: exact */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_early_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fog_early_on() ? "the fog in its own pass (not inside SCENE's pass)"
+                                : "the fog inside SCENE's pass (the depth copied early)",
+             RD_BENCH_S_FOG_EARLY, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

@@ -1587,6 +1587,84 @@ window: soft: C softening composites by sprite_reduce_ps of S, K kept on sprite_
 Tests: `rd_soft_hw` (CPU), `rd_soft_hw_ab` and `rd_soft_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The fog inside SCENE's pass
+
+`port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog
+(list 4, `rd_replay.c` `doFog`) reads SCENE's depth through a copy (the copy path,
+[The fog path and its self-test](RENDER_POST.md#the-fog-path-and-its-self-test)): the walk
+ended SCENE's pass to copy the depth, drew the fog in a pass of SCENE's colour alone, and the
+next draw that needs the depth (the rest of list 4, lists 5 and 6) began SCENE's pass again. On
+the Pixel 4 XL at 3042 x 1440 those are the breaks `copies` (52.8 MB a picture) and one of the
+three `again` of its 10 s cost line: two full-target passes a fogged picture.
+
+**Held.** In a fogged room with shadows SCENE's pass is ended already by the shadow count (it
+reads the stencil as a texture: without a read of the tile it cannot be inside the pass), and
+on every committed fixture with a fog and a shadow window nothing between the window's resolve
+and the fog writes SCENE's depth: the composites and list 4's draws before the fog run under
+ZWRITE off. The scan (`rd__fog_early_scan_step`, pure, from the store plan's walk) finds the
+last command before the frame's first fog that may write SCENE's depth (a draw or post sprite
+on SCENE's depth with ZWRITE on, a clear of its depth, a copy, an exact blend, an upscale point
+or a command it does not know) and its list. At the first pass on SCENE's depth begun in a
+later list and not after the fog (`rd_replay.c` `beginPass`, with no pass open, the depth
+loaded), the depth is copied into the fog's copy texture. A list's end flushes the screen run
+and the VU merge, so every draw of the write's list is recorded before that pass. The depth
+cannot change between that copy and the fog, so the fog draws in the open pass from it, with
+SCENE's depth still bound (not sampled: the copy is another texture), the depth test ALWAYS
+and no write (`fog_lut_ps` tests Z itself, as on the local read). Neither the pass before the
+fog nor the one after it ends.
+
+**Here.** Where no such pass began (the write in the fog's own list, or no break since it) the
+copy is taken at the fog as before, and the fog draws in a pass with SCENE's depth bound, so the
+draws after it stay in its pass: one pass fewer.
+
+**Exact.** The same depth bytes in the copy, the same fog draw (shader, blend, DrawCB, the
+two-pass blend's pair without dual-source blending); only the pass it lies in differs. Not
+taken: on the local read (the fog is in the scene pass already), the buffer path, the depth
+sampled in place, the MSAA epoch, the exact blend or GS state as shader data, a fog whose
+colour and depth are not SCENE's one target. Counted by reason.
+
+**Where.** Every backend and class whose fog reads a copy. On by default in a release
+candidate (`ICO_RC_TOOLS`) behind its start-up self-test; in a release where the device table's
+`FOG_EARLY` says so, which no row does: off until the owner rules
+([DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
+`ICO_RD_FOG_EARLY=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)); no setting.
+
+**The self-test** (`rd__fog_early_selftest`, from `rd_fog_selftest`'s first run after the
+depth path is chosen; in `rd_replay_tool` where `ICO_RD_FOG_EARLY` is set): a frame of its own
+on SCENE at its real size and scale: list 0 an 8 x 8 grid of cells, each with its own colour and
+GS Z, the depth written; list 3 a sprite into AA1 (SCENE's pass ends, as the shadow count ends
+it); list 4 a sprite over SCENE's top left quarter with the depth bound and not written, then
+the fog with a table whose every entry differs; list 5 a sprite over the bottom right quarter.
+Replayed with the path off and on, MSAA held off, SCENE read back at a 16 x 16 grid of texels:
+the same bytes both ways, the fog held on and drawn as before off. Anything else keeps the
+fog's own pass for the run. The targets owed their first clear are owed it again afterwards.
+`ICO_RD_FOG_EARLY=sabotage` takes the copy at list 0's pass, before the cells: the fog reads
+another depth, so it must refuse.
+
+**What it saves (an estimate).** On the Pixel 4 XL's play frame about 107 MB of attachment
+loads and stores a fogged picture (SCENE's colour and depth stored and loaded again at the
+copy, the fog's own pass's colour), about 10 ms at the log's 0.10 ms a MB; on the Mali-G52 at
+688 x 512 about 6 MB in a fogged room. The copy itself is the same 20.9 MB, moved earlier.
+
+Lines:
+
+```
+rd: fog early: asked, held until its start-up self-test passes (a release candidate's default): ...
+rd: fog early: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog drawn in the open pass from the depth copied at list 4's pass)
+rd: fog early: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's pass as before
+rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; two full-target passes fewer: the fog's own and the one begun again after it; reported once)
+window: fog early: H fogs in SCENE's open pass from the depth copied at an earlier pass's begin, E with the depth bound after its copy, K as before (reasons), of N; P full-target passes fewer (M Mpx of WxH not loaded and stored again)
+```
+
+The 10 s line is said only where a fog was drawn in the pass or kept for a reason other than
+the path being off. `rd_replay_tool --stats`: `stats: fog early on|off (self-test <words>): I of
+N fogs in SCENE's pass (H held, E with the depth bound after its copy), K as before[, the last:
+<why>]; the run: ...`. The rc bench has a variant each way (`the fog in its own pass (not inside
+SCENE's pass)`), exact.
+
+Tests: `rd_fog_early` (CPU), `rd_fog_early_ab` and `rd_fog_early_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of

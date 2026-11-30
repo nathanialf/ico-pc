@@ -81,6 +81,10 @@ set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) moti
 # the softening's composite by the lean sprite entry
 set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
+# the fog inside SCENE's pass (rd_fog_early.c)
+set(_rdfx_q_fog_early_seen "of ([0-9]+) fogs in SCENE's pass")
+set(_rdfx_q_fog_early_inpass "fog early on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ fogs in SCENE's pass")
+set(_rdfx_q_fog_early_held "fogs in SCENE's pass \\(([0-9]+) held")
 # the shadow composites' alpha passes not drawn (rd_alpha_drop.c)
 set(_rdfx_q_alpha_drop_dropped "alpha drop on: ([0-9]+) of [0-9]+ composites' alpha passes not drawn")
 set(_rdfx_q_alpha_drop_fog "drawn: [^)]*the fog first ([0-9]+)")

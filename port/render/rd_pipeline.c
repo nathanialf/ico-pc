@@ -104,6 +104,7 @@
 #include "rd_soft_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
+#include "rd_fog_early.h" /* the fog with SCENE's depth bound: its keys */
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
@@ -4917,6 +4918,8 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
             n = rd__add_pipe_key(out, max, n, &dp[i].key);
         }
     }
+    /* the fog with SCENE's depth bound (rd_fog_early.c) */
+    n = rd__fog_early_keys(out, max, n);
     /* the crack filler before the fog above 1x (rd_crack_fill.c) */
     if (g_rd.fs[RD_FS_CRACK_FILL].id && g_rd.fs[RD_FS_CRACK_COUNT].id) {
         /* the fills, the count, and each fill's RGB alone (after the
