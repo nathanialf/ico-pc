@@ -369,6 +369,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `sprite_flat_ps` and none more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
+- `rd_mask_spec_test.c` (`rd_mask_spec`; `rd_mask_spec.cmake`): the glow's mask by its own
+  entry's pure parts: the mask's DrawCB taken (every free bit), each held flag refused, a DrawCB
+  without TEXTURED or ALPHA_ONLY refused, a key of another entry, format, destination read or
+  sample count refused; the twin; the start-up set's twin of the alpha-alone `fx_frame_ps` key
+  (none for its premultiplied form or another entry); the draw counted and kept for want of the
+  module, off on the loss ladder's rung, by the switch's 0 and the bench's force;
+  `ICO_RD_MASK_SPEC`'s words.
+- `rd_mask_spec_ab.cmake` (`rd_mask_spec_ab`, `rd_mask_spec_sabotage`; `rd_mask_spec.cmake`): the
+  fixtures of `test/fixtures/lists/mask_spec.txt`, `ICO_RD_MASK_SPEC=0` against `=1`, at the Pixel 4
+  XL's Enhanced window with and without dual-source blending (the tile class's fakes: the fx plan
+  on, the glow fold off): every PNG the same bytes, the same draws and passes, arm 1 on with every
+  mask by `fx_mask_ps`; the path ran (`mask_spec_seen`, `mask_spec_taken`); `_sabotage`: the
+  self-test refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

@@ -515,6 +515,11 @@ ico_add_shader(fx_local_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES IC
 # the destination read, DATE, the blend and the alpha test left out; port/render/rd_const_spec.c,
 # behind its start-up self-test against fx_sprite_ps): made on every backend whose table holds it
 ico_add_shader(fx_const_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_CONST=1)
+# fx_frame_ps for the glow's mask alone (ICO_FX_MASK: SCENE's alpha into WORK2 at SCENE's scale, the
+# alpha alone; the kernels' paths, the texture function, the destination read, DATE and the blend
+# left out; port/render/rd_mask_spec.c, behind its start-up self-test against fx_frame_ps), on
+# every backend
+ico_add_shader(fx_mask_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1 ICO_FX_MASK=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

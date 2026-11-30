@@ -1725,6 +1725,7 @@ typedef enum RdFsId {
     RD_FS_FX_LOCAL_MBLUR, /* fx_local_mblur_ps: the motion blur on the local read
                              (rd_mblur_local.h) */
     RD_FS_SPRITE_FLAT,    /* sprite_flat_ps: an untextured screen draw (rd_flat_hw.h) */
+    RD_FS_FX_MASK,        /* fx_mask_ps: the glow's mask (rd_mask_spec.h) */
     RD_FS_SLOTS
 } RdFsId;
 

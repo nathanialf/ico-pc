@@ -273,6 +273,8 @@ enum {
                                 the other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
                                 (rd_flat_hw.c), the other way, exact */
+    RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
+                                way, exact */
     RD_BENCH_S_COUNT
 };
 

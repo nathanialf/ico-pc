@@ -1720,6 +1720,47 @@ window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite
 Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The glow's mask by its own entry
+
+`port/render/rd_mask_spec.c` (`rd_mask_spec.h`). The glow's first step (`makeMaskPatternToWork2`,
+list 7) draws SCENE's alpha into WORK2: MODULATE with RGBAQ's RGB 0 and no blend. WORK2 has SCENE's
+size, scale and crop, so above 1x it is a full-size target (3040 x 1440 on the Pixel 4 XL). Where
+the glow fold is off (the tile-based class, the Pixel 4 XL among it) the fx plan draws it in the
+open pass as the alpha alone (`RD_FXF_ALPHA_ONLY`) through `fx_frame_ps`, the largest module of the
+fx family (18,110 SPIR-V words on the integration build): it holds the above-1x box and B-spline
+kernels, the glow fold's `fx_glow_texel`, the texture function, the destination read, DATE and the
+blend besides the alpha's own loads. The mask is drawn in every picture whose glow's light plan
+draws the chain whole (the opening's sun and lamps).
+
+`fx_mask_ps` (`fx_sprite.hlsl` built with `ICO_FX_FRAME` and `ICO_FX_MASK`) is `fx_frame_ps` with
+TEXTURED and ALPHA_ONLY held set and ABOVE1X, ABE, DATE, DATM, DST, OUT_PREMUL, FOLD, GLOW_MASK,
+GLOW_KEPT and AS_FACTOR held clear; every other word is read at run time as `fx_frame_ps` reads it,
+so the paths the mask never takes are not in the module. For a DrawCB whose first word is exactly
+those set bits plus TFX, TCC, LINEAR, the clamps, PABE and FBA, every value is `fx_frame_ps`'s, in
+the same statements: the coverage test against the rect, U and V, `fx_alpha_only`, and
+`fx_sprite_out`'s alpha test and FBA. The gate (`rd__mask_spec_why`) takes `fx_frame_ps`'s keys
+(RGBA8, no destination read, single-sampled) and such DrawCBs; the hook is `rd_fx_plan.c` `fxDraw`'s
+alpha alone. A start-up self-test (`rd__mask_spec_selftest`) draws the mask both ways from a random
+source over a random destination at SCENE's own size and scale, 1x, 2x and 2.812 x 2.411, five
+DrawCB forms each (the mask's own; nearest with FBA and the alpha's clamp; RGBAQ's alpha alone with
+both clamps; the alpha test GREATER 0x40 with the unread TFX and PABE bits; a rect inside the frame
+by fractions of a pixel), and compares every byte.
+
+**Switch and lines.** `RD_MASK_SPEC_DEFAULT` 1, every backend where `fx_frame_ps` and the module
+are made, off on the loss ladder's rung; the tests' `ICO_RD_MASK_SPEC=0`, `1` and `sabotage` (the
+twin's arm at another alpha in its first band). No setting. The rc bench's exact row `the glow's
+mask by fx_frame_ps (not its own entry)`, offered on a frame with the glow's chain, prices it.
+
+```
+rd: mask: the glow's mask by its own entry (fx_mask_ps, fx_frame_ps's alpha alone without the kernels, the blend and DATE): on (the build's default; self-test passed: N texels the same at 3040x1440, SCENE's own size, and at 1x, a 2x target and 2.812x2.411, five DrawCB forms each)
+rd: mask: the glow's mask drawn by fx_mask_ps, frame F (flags 0x4019, alpha 128; reported once)
+window: mask: M glow masks by fx_mask_ps of S, K kept on fx_frame_ps (counts by why)
+<dump>: stats: mask spec on (self-test passed: ...): 1 glow masks by fx_mask_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_mask_spec` (CPU), `rd_mask_spec_ab` and `rd_mask_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

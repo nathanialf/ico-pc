@@ -272,6 +272,31 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
                               defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE))
 #error "fx_const_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
+// fx_mask_ps (ICO_FX_FRAME=1 ICO_FX_MASK=1): fx_frame_ps for the glow's
+// mask alone (makeMaskPatternToWork2: SCENE's alpha into WORK2, MODULATE
+// with RGBAQ's RGB 0 and no blend, drawn by port/render/rd_fx_plan.c's alpha
+// alone, FXF_ALPHA_ONLY, at SCENE's own scale: WORK2 has SCENE's size, scale
+// and crop; port/render/rd_mask_spec.c), the same functions called in the
+// same order with the words the mask can never change held as constants, so
+// the kernels' paths (fx_sprite_texel, the above-1x box and B-spline, the
+// glow fold's fx_glow_texel), the texture function, the destination read,
+// DATE and the blend are not in the module:
+//   FX_FLAGS        TEXTURED and ALPHA_ONLY set; ABOVE1X, ABE, DATE, DATM,
+//                   DST, OUT_PREMUL, FOLD, GLOW_MASK, GLOW_KEPT, AS_FACTOR
+//                   clear; the sprite's own bits (TFX, TCC, LINEAR,
+//                   CLAMP_S, CLAMP_T, PABE, FBA) read from g_mode.x as
+//                   fx_frame_ps reads them
+//   FX_TEXA_WORD, FX_ATEST_WORD, fx_src_scale, fx_src_crop16  read as
+//                   fx_frame_ps reads them
+// What is left: the coverage test against the rect, U and V, the alpha of
+// fx_alpha_only, fx_sprite_out's alpha test and FBA.  The CPU draws through
+// it only a sprite whose DrawCB holds exactly those flags
+// (rd_mask_spec.c rd__mask_spec_why); a start-up self-test compares the two
+// draws byte for byte on the device (rd__mask_spec_selftest).  The other
+// builds read the words as before.
+#if defined(ICO_FX_MASK) && (!defined(ICO_FX_FRAME) || defined(ICO_FX_PASTE))
+#error "fx_mask_ps is fx_frame_ps's build (ICO_FX_FRAME=1) for the glow's mask, not the paste's"
+#endif
 #ifdef ICO_FX_PASTE
 #define FX_PASTE_FIXED (FXF_TEXTURED | FXF_OUT_PREMUL)
 #define FX_PASTE_FREE                                                                              \
@@ -279,6 +304,14 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
 #define FX_FLAGS ((g_mode.x & FX_PASTE_FREE) | FX_PASTE_FIXED)
 #define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
 #define FX_ATEST_WORD 0u
+#elif defined(ICO_FX_MASK)
+#define FX_MASK_FIXED (FXF_TEXTURED | FXF_ALPHA_ONLY)
+#define FX_MASK_FREE                                                                               \
+    ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_PABE |         \
+     FXF_FBA)
+#define FX_FLAGS ((g_mode.x & FX_MASK_FREE) | FX_MASK_FIXED)
+#define FX_TEXA_WORD g_mode.y
+#define FX_ATEST_WORD g_mode.z
 #elif defined(ICO_FX_REDUCE)
 #define FX_REDUCE_FREE                                                                             \
     ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_FBA |        \

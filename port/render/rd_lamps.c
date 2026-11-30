@@ -93,6 +93,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
+#include "rd_mask_spec.h"
 #include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
@@ -638,6 +639,7 @@ void rd__lamps_init(void)
     rd__mblur_local_init(); /* and on the local read (rd_mblur_local.c) */
     rd__soft_fold_init();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__mask_spec_init();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
@@ -848,6 +850,7 @@ bool rd__lamps_selftest(void)
     (void)rd__mblur_spec_selftest();  /* the motion blur (rd_mblur_spec.c) */
     (void)rd__soft_fold_selftest();   /* the softening in the reduction (rd_soft_fold.c) */
     (void)rd__const_spec_selftest();  /* the constant fold's alpha alone (rd_const_spec.c) */
+    (void)rd__mask_spec_selftest();   /* the glow's mask (rd_mask_spec.c) */
     note();
     return area;
 }
@@ -1642,6 +1645,7 @@ void rd__lamps_shutdown(void)
     rd__mblur_local_shutdown(); /* fx_local_mblur_ps's module (rd_mblur_local.c) */
     rd__soft_fold_shutdown();   /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
     rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
+    rd__mask_spec_shutdown();   /* fx_mask_ps's module (rd_mask_spec.c) */
     rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
@@ -2386,6 +2390,7 @@ void rd_lamps_line(void)
     rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
     rd__soft_fold_line();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__mask_spec_line();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */

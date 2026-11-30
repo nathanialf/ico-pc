@@ -36,6 +36,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
+#include "rd_mask_spec.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -432,6 +433,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FLAT_HW]) {
         rd__flat_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_MASK_SPEC]) {
+        rd__mask_spec_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -643,6 +647,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FLAT_HW:
         rd__flat_hw_force(rd__flat_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MASK_SPEC:
+        rd__mask_spec_force(rd__mask_spec_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1537,6 +1544,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                               : "untextured sprites (the fog's offset, the pause dim) by their "
                                 "own entry (sprite_flat_ps)",
              RD_BENCH_S_FLAT_HW, 1);
+    }
+    /* the glow's mask by its own entry the other way, where its self-test
+     * passed: exact (rd_mask_spec.c) */
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) &&
+        rd__mask_spec_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mask_spec_on() ? "the glow's mask by fx_frame_ps (not its own entry)"
+                                : "the glow's mask by its own entry (fx_mask_ps)",
+             RD_BENCH_S_MASK_SPEC, 1);
     }
     /* list 11 (the pause menu over the paused picture): its draws joined
      * to the open pass without SCENE's depth where the fx plan does not
