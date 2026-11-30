@@ -258,6 +258,7 @@ static struct {
     int asked; /* -1 not read */
     int force; /* -1 none */
     int test;  /* -1 not run, 0 failed, 1 passed, 2 not applicable */
+    bool lost; /* a start after a lost one (ICO_LOSS_ROW), read with asked */
     char words[200];
     bool inSelftest, selfOn, sabotageNow;
     bool said[RD_AM_WHY_COUNT];
@@ -301,26 +302,35 @@ bool rd__aura_move_asked(void)
     if (s_am.asked < 0) {
         const int e = rd__aura_move_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_AURA_MOVE) != 0;
-        const bool rc = e < 0 && !row && RD_AURA_MOVE_RC_DEFAULT;
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
-        s_am.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
+        s_am.lost = lost;
+        s_am.asked = (e >= 1 || row) && !lost ? 1 : 0;
+        const bool bench = !s_am.asked && e < 0 && !lost && RD_AURA_MOVE_BENCH;
         rd__log(
             "aura move: %s (%s): the aura's small passes drawn at the shadow break and its "
             "paste inside SCENE's open pass by the blend (Cs As >> 7) + Cd (1 - a), a = As / 128, "
             "where the pass cannot read its own colour, held to the gate (%u level a "
             "picture, %u after 12)",
-            s_am.asked ? "asked, held until its start-up self-test passes" : "off",
+            s_am.asked ? "asked, held until its start-up self-test passes"
+            : bench    ? "off (its self-test still run for the bench's priced row)"
+                       : "off",
             e == 0   ? "ICO_RD_AURA_MOVE=0"
             : e == 1 ? "ICO_RD_AURA_MOVE=1"
             : e == 2 ? "ICO_RD_AURA_MOVE=sabotage"
             : lost   ? "the loss ladder: a start after a lost one"
             : row    ? "the device table's AURA_MOVE"
-            : rc     ? "a release candidate's default"
-                     : "the build's default",
+                     : "the build's default: it priced slower than its break on the Adreno 640",
             RD_AM_GATE_LEVELS, RD_AM_DRIFT_LEVELS);
     }
     return s_am.asked != 0;
+}
+
+/* the self-test runs where the path is asked, and in a release candidate
+ * where nothing turned it off, so the bench can draw it the other way */
+static bool amTestWanted(void)
+{
+    return rd__aura_move_asked() || (RD_AURA_MOVE_BENCH && rd__aura_move_env() < 0 && !s_am.lost);
 }
 
 bool rd__aura_move_on(void)
@@ -408,8 +418,8 @@ void rd__aura_move_plan(const RdFrame *f, int keep)
     s_am.planReplay = g_rd.replayCounter;
     s_am.planned = s_am.ran = s_am.pasteDue = false;
     s_am.paste = NULL;
-    if (!f || (!s_am.inSelftest && !rd__aura_move_asked())) {
-        return;
+    if (!f || (!s_am.inSelftest && !rd__aura_move_asked() && s_am.force != 1)) {
+        return; /* not asked, and not the bench's variant */
     }
     const uint32_t ids[5] = {rd_target(RD_TARGET_SCENE).id, rd_target(RD_TARGET_AURA_WORK).id,
                              rd_target(RD_TARGET_WORK0).id, rd_target(RD_TARGET_FEED128).id,
@@ -520,7 +530,7 @@ void rd__aura_move_paste_note(bool drawn, uint32_t w, uint32_t h)
 
 uint32_t rd__aura_move_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    if (!rd__aura_move_asked() || !g_rd.fs[RD_FS_FX_FRAME].id || rd__uber_on()) {
+    if (!amTestWanted() || !g_rd.fs[RD_FS_FX_FRAME].id || rd__uber_on()) {
         return n;
     }
     RdPipeKeyInt k = rd__mblur_spec_general_key();
@@ -807,8 +817,8 @@ static bool amFail(int test, const char *words)
 
 bool rd__aura_move_selftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !rd__aura_move_asked()) {
-        return true;
+    if (!g_rd.inited || !g_rd.hasDevice || !amTestWanted()) {
+        return true; /* not asked here, nor a release candidate's bench: nothing to check */
     }
     if (g_rd.profile.fxDstLocal && g_rd.fs[RD_FS_FX_LOCAL].id && g_rd.layoutLocal.id) {
         s_am.test = 2;
@@ -882,8 +892,9 @@ bool rd__aura_move_selftest(void)
         snprintf(s_am.words, sizeof(s_am.words),
                  "passed: %d of %d texels of %ux%u differ, the largest by %d", differ, AM_SAMPLES,
                  t->tw, t->th, largest);
-        rd__log("aura move: on (self-test %s level; As 0 to 128, the gate %u)", s_am.words,
-                RD_AM_GATE_LEVELS);
+        rd__log("aura move: %s (self-test %s level; As 0 to 128, the gate %u)",
+                rd__aura_move_asked() ? "on" : "off by default, the bench's priced row may draw it",
+                s_am.words, RD_AM_GATE_LEVELS);
         return true;
     }
     char words[200];

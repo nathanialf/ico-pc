@@ -89,10 +89,15 @@
  * draws without RD_FXF_AS_FACTOR (Cs whole, not premultiplied, over
  * Cd (1 - As / 255)): the cells show it and it must refuse.
  *
- * Defaults: on in release candidates (ICO_RC_TOOLS) on every device without
- * the local read, held until the self-test passes; a release reads the
- * device table's AURA_MOVE (no row); off after a lost start (ICO_LOSS_ROW).
- * ICO_RD_AURA_MOVE=0|1|sabotage (the tests' word, no config key). */
+ * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640, no local read)
+ * the rc29 bench priced its break back 40.3 ms faster a picture (one frame,
+ * 115.8 against 76.1 ms), about what the motion blur's constant blend in
+ * the open pass cost in rc28 (rd_mblur_pass.h).  A release reads the device
+ * table's AURA_MOVE, which no row sets; a release candidate (ICO_RC_TOOLS)
+ * runs the self-test where nothing turned it off, so the bench's priced row
+ * can draw it the other way (rd_bench.c); off after a lost start
+ * (ICO_LOSS_ROW).  ICO_RD_AURA_MOVE=0|1|sabotage (the tests' word, no
+ * config key) over all of them. */
 #ifndef PORT_RENDER_RD_AURA_MOVE_H
 #define PORT_RENDER_RD_AURA_MOVE_H
 
@@ -106,10 +111,13 @@
 extern "C" {
 #endif
 
+/* a release candidate's build: the self-test run where the path is not
+   asked, for the bench's priced row; the path itself off by default there
+   too (it priced slower than its break on the Adreno 640) */
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AURA_MOVE_RC_DEFAULT 1
+#define RD_AURA_MOVE_BENCH 1
 #else
-#define RD_AURA_MOVE_RC_DEFAULT 0
+#define RD_AURA_MOVE_BENCH 0
 #endif
 
 /* the list the aura is drawn in (staticBlur.c auraInspireBefore/After) */
@@ -179,7 +187,9 @@ int rd__aura_move_hw(int cs, int cd, int as, int abits, int mbits, int perTerm);
 int rd__aura_move_env(void);
 bool rd__aura_move_asked(void);
 bool rd__aura_move_on(void);
-void rd__aura_move_force(int v); /* the bench: 0 off, 1 on (behind the self-test), -1 back */
+/* the bench: 0 off, 1 on (behind the self-test, which a release candidate
+   runs where the path is not asked), -1 back */
+void rd__aura_move_force(int v);
 /* -1 not run, 0 failed, 1 passed, 2 not applicable; words its line's */
 int rd__aura_move_test_state(const char **words);
 
@@ -200,6 +210,8 @@ bool rd__aura_move_paste_due(const struct RdFxDraw *x);
 void rd__aura_move_key_of(RdPipeKeyInt *k);
 uint32_t rd__aura_move_flags(void);
 void rd__aura_move_paste_note(bool drawn, uint32_t w, uint32_t h);
+/* the start-up set: its key where asked or where a release candidate runs
+   the self-test for the bench */
 uint32_t rd__aura_move_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 
 /* the last replay's and the run's counts (the tool's --stats) */

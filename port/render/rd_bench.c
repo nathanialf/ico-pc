@@ -1441,12 +1441,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         }
     }
     /* the aura at the shadow break the other way, where its self-test
-     * passed: priced (held to its gate, not to bytes) */
+     * passed (a release candidate runs it with the path off: it priced
+     * slower than its break on the Adreno 640): priced (held to its gate,
+     * not to bytes) */
     if (rd__aura_move_test_state(NULL) == 1) {
         cand(out, max, &n,
-             rd__aura_move_on() ? "the aura with its break (not at the shadow break)"
-                                : "the aura's small passes at the shadow break, its paste in "
-                                  "SCENE's open pass (priced: within its gate)",
+             rd__aura_move_on()
+                 ? "the aura with its break (not at the shadow break)"
+                 : "the aura at the shadow break and its paste in the open pass (not with its "
+                   "break)",
              RD_BENCH_S_AURA_MOVE, 0);
     }
     /* the motion blur on the local read by its own entry the other way,

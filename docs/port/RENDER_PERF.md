@@ -1967,12 +1967,14 @@ on must draw the paste by the form, off must not, every channel within 1 level.
 `ICO_RD_AURA_MOVE=sabotage` draws without the factor output (Cs whole, not premultiplied): it
 must refuse.
 
-**Switch.** On in release candidates (`RD_AURA_MOVE_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device
-without the local read, held until the self-test passes; a release reads the device table's
-`AURA_MOVE`, which no row sets; off for a start after a lost one. Lines: `rd: aura move: asked,
-held until its start-up self-test passes (a release candidate's default): ...`, `rd: aura move:
-on (self-test passed: N of 256 texels of WxH differ, the largest by 1 level; As 0 to 128, the gate
-1)`, once `rd: aura move: the aura's small passes drawn at the shadow break and its paste inside
+**Switch.** Off by default on every device and build: a release reads the device table's
+`AURA_MOVE`, which no row sets; off for a start after a lost one. A release candidate
+(`RD_AURA_MOVE_BENCH`, `ICO_RC_TOOLS`) runs its self-test with the path off, so the bench's priced
+row "the aura at the shadow break and its paste in the open pass (not with its break)" can draw it
+the other way. Lines: `rd: aura move: off (its self-test still run for the bench's priced row)
+(the build's default: it priced slower than its break on the Adreno 640): ...`, `rd: aura move:
+off by default, the bench's priced row may draw it (self-test passed: N of 256 texels of WxH
+differ, the largest by 1 level; As 0 to 128, the gate 1)` (`on (self-test ...` where asked), once `rd: aura move: the aura's small passes drawn at the shadow break and its paste inside
 SCENE's open pass (WxH; one end and begin of SCENE fewer; reported once)`, the 10 s line `window:
 aura move: N auras with the small passes at the shadow break and the paste in SCENE's open pass,
 K kept the break (reasons); N full-target passes fewer (X Mpx of WxH not stored and loaded
@@ -1980,10 +1982,12 @@ again)`, `--stats` `stats: aura move on (self-test ...): 1 of 1 auras moved to t
 the run: ...`, the rc bench's row (priced). Tests: `rd_aura_move`, `rd_aura_move_ab`,
 `rd_aura_move_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
-**What it saves (an estimate).** One end and begin of SCENE a picture with an aura: about 32.5 MB
-of traffic at 3042 x 1440, about 3 ms on the Pixel 4 XL. On the committed fixtures 44 of the 50
-frames with an aura qualify (the glow's break above); the frames with an aura object's meshes in
-the range keep the break.
+**What the phone measured.** On the Pixel 4 XL (Adreno 640, no local read) the rc bench's row the
+other way, the aura with its break, took a kept frame from 115.8 to 76.1 ms: this form was 40.3 ms
+slower a picture there, about what the motion blur's constant blend in the open pass cost (above).
+With the aura moved, the motion blur's constant blend added 0.7 ms more: the two do not add. On
+the committed fixtures 44 of the 50 frames with an aura qualify (the glow's break above); the
+frames with an aura object's meshes in the range keep the break.
 
 ## The softening in the reduction
 
