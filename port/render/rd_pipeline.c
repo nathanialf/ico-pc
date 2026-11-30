@@ -737,6 +737,13 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
     return b;
 }
 
+/* the blend state a key's pipeline is made with (and a dynamic-blend
+ * device binds): its blend path, mask and nodual bits */
+RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k)
+{
+    return blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+}
+
 static RhiCompare depthCompare(uint8_t ztst)
 {
     switch (ztst) {

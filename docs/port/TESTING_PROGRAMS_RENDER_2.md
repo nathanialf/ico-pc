@@ -387,8 +387,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   96, the same bytes at 128); the plan's walk on hand-built frames (moved with its range, paste
   and state at the shadow break; at the glow's break, SCENE bound again after list 7's WORK0,
   with a Z write before it; a SCENE depth write between, WORK0 drawn after the last break, a mesh
-  in the range, no break, the paste with PABE refused; no aura not counted); the 10 s line's
-  text.
+  in the range, no break, the paste with PABE refused; no aura not counted); the paste's
+  pipeline: the blend state its key is made with (`rd__key_blend_state`: ONE / ONE_MINUS_SRC_ALPHA,
+  the alpha by the constant) applied to `fx_frame_ps`'s output by an 8-bit blender (the sum
+  rounded once, or each product rounded), every Cs, Cd and As within 1 level and the alpha As, and
+  the key without its constant-lerp bit (SRC_ALPHA: the premultiplied term weighted twice)
+  giving the self-test's bytes a phone refused on; the 10 s line's text.
 - `rd_aura_move_ab.cmake` (`rd_aura_move_ab`, `rd_aura_move_sabotage`; `rd_aura_move.cmake`): the
   fixtures of `test/fixtures/lists/aura_move.txt` without the local read
   (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`), `ICO_RD_AURA_MOVE=1` against `=0`: at the

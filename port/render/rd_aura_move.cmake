@@ -6,7 +6,8 @@
 # blender models (every Cs, Cd and As up to 128 within one level, 0 and 128 exact), the feedback
 # loop run on the CPU within the drift gate, the plan's walk on hand-built frames (moved; a
 # depth write, the glow's WORK0, a mesh in the range, no resolve, the paste's state refused),
-# the 10 s line's text.
+# the paste's pipeline (its key's blend state on an 8-bit blender model within one level; the
+# key without its constant-lerp bit gives the phone's refused bytes), the 10 s line's text.
 # rd_aura_move_ab (test/rd_aura_move_ab.cmake): the fixtures of
 # test/fixtures/lists/aura_move.txt at the Pixel 4 XL's setting without the local read (one
 # picture, the picture gate) and at 1x with --repeat 12 (the drift gate), ICO_RD_AURA_MOVE=1
