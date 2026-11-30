@@ -742,6 +742,22 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   pictures and read through the taps firing; the event and 10 s words (`flick_watch`). Built again with
   `ICO_FLICK_MUTANT_NO_RETURN` (the rule without its return), it passes only when the checks the
   return decides fail (`flick_watch_mutant`).
+- `cut_watch_test.c`: the cut watch's rule (`cut_watch.h`;
+  [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-cut-watch)) over made-up cuts of tile
+  means at 35 x 16, a shot panning 0 to 6 levels a picture: a side bright for the cut's first two
+  pictures, black for one picture three after it, and held from the shot before for the cut's
+  own picture, each one event with its kind, columns, rows, first picture, length and replays;
+  two faults in one window both; the cut alone, a cut of half the picture, a fade in, a thing
+  that comes into a side six pictures after the cut and stays, a small thing flashing, a side
+  wrong for 5 pictures and a flash over the whole picture no event (the flash a whole-picture
+  run); a thing coming into a side two pictures after the cut and staying taken for an event (the
+  rule's known wrong case); each bound's edge (14 and 15 levels at a still shot, 1 and 2 columns,
+  7 and 8 rows, a run of 4 pictures, the run's last start 8 pictures after the cut and 9 past it, a pan of 6 with its
+  motion said); the window's closes (full, the next cut, a picture not watched, after it no
+  picture before) and a window under two switches; the counts by switch, their difference and
+  the lines' words (`cut_watch`). Built again with `ICO_CUTW_MUTANT_NO_AFTER` (the side's
+  difference taken from the picture before alone), it passes only when the checks the settled
+  picture decides fail (`cut_watch_mutant`).
 - `backup_test.c`: Options > Extras' backup and restore (`backup.h`) on a user folder of its own
   under the build folder: the names a backup may hold (no `..`, no absolute or drive path, no `\`,
   no empty part, the places only); a backup holding the card folders, `states/`, `config.toml`,

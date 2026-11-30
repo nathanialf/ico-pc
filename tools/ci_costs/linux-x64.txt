@@ -82,6 +82,8 @@ credits_jpn 0.01
 credits_jun26 0.01
 credits_kor 0.01
 credits_ntsc 0.01
+cut_watch 0.02  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 0.46
+cut_watch_mutant 0.02  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 0.46
 data_desc_fresh 20.55
 data_desc_fresh_aug6 23.02
 data_desc_fresh_cn 14.76
@@ -435,6 +437,7 @@ rd_crt_vk11 41.42
 rd_crt_vk11s 61.66
 rd_cull_ab 421.47
 rd_cull_ab_gl 476.85
+rd_cut_ab 69.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 0.46
 rd_date_cut 3.86
 rd_date_cut_ab 386.31
 rd_date_cut_ab_gl 40.84

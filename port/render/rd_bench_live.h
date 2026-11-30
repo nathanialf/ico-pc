@@ -167,6 +167,29 @@ int rd_bench_live_run(const RdBenchLiveSample *s, int n, const char *tmpPath,
 #define RD_BENCH_LIVE_FLICK_FIRST 7
 #define RD_BENCH_LIVE_FLICK_COUNT 3
 #define RD_BENCH_LIVE_FLICK_TRIS 64
+/* The tests' cut sequence (ICO_RD_LIVE_CUT=clean, fault or bisect, with
+   ICO_RD_LIVE_CUT_PAIR the path of a second dump, the fixture pair): the
+   flicker watch and its cut watch on (rd_live_flick.h), the tool's frame
+   and the pair's posted in turn, RD_BENCH_LIVE_CUT_SHOTS shots
+   (RD_BENCH_LIVE_CUT_BISECT_SHOTS under bisect) of RD_BENCH_LIVE_CUT_POSTS
+   posts back to back, each shot's first post after the first shot marked a
+   cut (rd_live_cut_mark: a bench post has no snap of its own); with fault
+   the last shot's alone (the pair's frame back to the tool's, whose quiet
+   redraws reproduce its picture) and the planted side fault
+   (rd_live_cut_fault: DISPLAY's right quarter magenta) in its first
+   RD_BENCH_LIVE_CUT_FAULT_PICS pictures, not in a quiet redraw; with
+   bisect the bisect on and the fault in the first
+   pictures of each cut drawn under its second switch (RD_CUT_SW_SHARE)
+   alone, so the tally names that switch.  Every window's line ("bench: live
+   check: cut watch: cut N: ..."), the counts ("... cut watch: the
+   sequence: ..."), the flicker watch's counts, and a cut's picture kept in
+   its event's pictures checked as a live sample with its verdict line (its
+   frame the pair's dump where it is the pair's).  0 when the sequence ran,
+   1 when it could not. */
+#define RD_BENCH_LIVE_CUT_SHOTS 3
+#define RD_BENCH_LIVE_CUT_BISECT_SHOTS 7
+#define RD_BENCH_LIVE_CUT_POSTS 16
+#define RD_BENCH_LIVE_CUT_FAULT_PICS 3
 int rd_bench_live_tool(struct RdFrame *f, const char *dir, const char *dump);
 /* the flicker watch's events seen in play since the last run and those
    with a picture kept (the window's counts), for the run's end line; -1

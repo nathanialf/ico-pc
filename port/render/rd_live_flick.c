@@ -7,8 +7,10 @@
 #include "rd_internal.h"
 #include "shader_consts.h"
 #include "rd_live_pic.h"
+#include "rd_native_share.h" /* the bisect's switch: the shared vertices' force */
 #include "rd_present_scene.h"
 #include "rd_thread.h"
+#include "rhi_bind_cache.h" /* the bisect's switches: the sets bound apart, the driver's timing */
 
 /* one frame slot's reduced picture, recorded and not yet read */
 typedef struct FlickSlot {
@@ -21,6 +23,9 @@ typedef struct FlickSlot {
     uint32_t w, h;
     /* its pass's counters (the RHI's traffic counters around it) */
     uint64_t store, load, clear, passes, draws, texels;
+    /* the cut watch: its cut (ICO_CUTW_WHY_*) and the bisect's switch it was
+       recorded under */
+    int cutWhy, sw;
 } FlickSlot;
 
 typedef struct FlickTex {
@@ -61,6 +66,28 @@ static void ulk(void)
 {
     __atomic_store_n(&s_lock, 0, __ATOMIC_RELEASE);
 }
+
+/* the cut watch (rd_live_flick.h): the render thread's, its counts shared
+   with the window's thread under the lock */
+static IcoCutWatch s_cw;
+
+static struct {
+    IcoCutCounts counts;
+    uint32_t lastFrame, cutNo;
+    int lastStage;
+    bool seenAny;      /* a watched picture seen since the watch went on (its stage known) */
+    int mark;          /* the tests' next cut (atomic) */
+    int sinceCut;      /* pictures recorded since the last cut, its own 0 */
+    int want, applied; /* the bisect's switch asked for, in force */
+    int bisect;        /* the bisect on (atomic) */
+    int faultPics, faultSw, faultOnce;
+    double lastArmMs;
+    int stageArms, armStage;
+} s_cut = {.lastStage = -1, .armStage = -1, .faultSw = -1};
+
+static int cutOf(uint32_t frame, int stage);
+static void cutArm(void);
+static void cutFault(RhiCommandList cl, RdTargetRec *t, uint32_t guard);
 
 /* ------------------------------------------------------------ the pass */
 
@@ -191,6 +218,15 @@ static void flickRecord(RhiCommandList cl)
     if (!pipe.id) {
         return;
     }
+    /* the cut watch (rd_live_flick.h): this picture's cut, its live picture
+       armed, and the tests' planted side fault drawn before it is read */
+    const int cutWhy = cutOf(g_rdPerf.frame, __atomic_load_n(&s_stage, __ATOMIC_ACQUIRE));
+    if (cutWhy != ICO_CUTW_WHY_NONE) {
+        cutArm();
+    }
+    if (!fromScene) {
+        cutFault(cl, t, guard);
+    }
     /* its own piece of the per-pass timing (a render pass of DISPLAY, its
        sub RD_PERF_SUB_FLICK), whose GPU time the pieces hook reads */
     rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_TARGET_DISPLAY + 1u, (uint32_t)gx, (uint32_t)gy, -1);
@@ -198,14 +234,20 @@ static void flickRecord(RhiCommandList cl)
     RhiStats st0, st1;
     rhi_get_stats(&st0);
     /* the source left in the shader-read state the present's blit wants (no
-       round trip through the attachment state) */
+       round trip through the attachment state); under the bisect's
+       RD_CUT_SW_ROUNDTRIP put back as it was found, as before (the present's
+       blit then takes it to the shader-read state itself) */
     RhiTexture src = t->color;
+    const RhiState was = t->colorState;
     if (fromScene) {
         src = rd__present_scene_texture(cl);
     } else {
         rd__transition(cl, t->color, &t->colorState, RHI_STATE_SHADER_READ);
     }
     tilesPass(cl, pipe, &key, t, src, &cb, guard, w, h, &s_g.tiles);
+    if (!fromScene && s_cut.applied == RD_CUT_SW_ROUNDTRIP && was != RHI_STATE_UNDEFINED) {
+        rd__transition(cl, t->color, &t->colorState, was);
+    }
     rd__transition(cl, s_g.tiles.tex, &s_g.tiles.state, RHI_STATE_COPY_SRC);
     rhi_cmd_copy_texture_to_buffer(cl, s_g.tiles.tex, RHI_ASPECT_COLOR,
                                    (RhiRect){0, 0, (uint32_t)gx, (uint32_t)gy}, s_g.buf[k], 0,
@@ -232,6 +274,8 @@ static void flickRecord(RhiCommandList cl)
     fs->h = h;
     fs->stage = __atomic_load_n(&s_stage, __ATOMIC_ACQUIRE);
     fs->scene = __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE);
+    fs->cutWhy = cutWhy;
+    fs->sw = s_cut.applied; /* applied at this replay's head (cutApplyDue) */
 }
 
 /* a timed replay's pieces (rd_live_pic.h's pieces): the watch's own pass's
@@ -379,6 +423,241 @@ static void onExpired(uint32_t id)
     s_counts.expired++;
 }
 
+/* ------------------------------------------------------------ the cut watch */
+
+const char *rd_live_cut_switch_words(int sw)
+{
+    switch (sw) {
+    case RD_CUT_SW_NONE:
+        return "none";
+    case RD_CUT_SW_SHARE:
+        return "the native draw's skinned and later-marked shared vertices off";
+    case RD_CUT_SW_SETS:
+        return "the descriptor sets bound one a call";
+    case RD_CUT_SW_DRV:
+        return "the driver's recording not timed";
+    case RD_CUT_SW_ROUNDTRIP:
+        return "the flicker watch's pass leaving DISPLAY as it found it";
+    default:
+        return "?";
+    }
+}
+
+/* switch sw in force, the one before put back (no command list recording:
+   a replay's head, or the render thread drained); locked by the caller */
+static void cutApply(int sw)
+{
+    if (sw == s_cut.applied) {
+        return;
+    }
+    switch (s_cut.applied) { /* the one in force put back */
+    case RD_CUT_SW_SHARE:
+        (void)rd__native_share_force(-1);
+        break;
+    case RD_CUT_SW_SETS:
+        (void)rhi_bind_join_force(-1);
+        break;
+    case RD_CUT_SW_DRV:
+        (void)rhi_drv_time_hold(0);
+        break;
+    default:
+        break; /* none, or the round trip (read in flickRecord) */
+    }
+    switch (sw) {
+    case RD_CUT_SW_SHARE:
+        (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_CUT_SW_SETS:
+        (void)rhi_bind_join_force(0); /* one call a set */
+        break;
+    case RD_CUT_SW_DRV:
+        (void)rhi_drv_time_hold(1); /* no slot timed */
+        break;
+    default:
+        break;
+    }
+    s_cut.applied = sw;
+}
+
+/* at a replay's head (the slot's recycle, before its list): the switch
+   asked for, in play's replays alone (a bench replay keeps the bench's) */
+static void cutApplyDue(void)
+{
+    if (g_rdPerf.frame >= RD_LIVE_PIC_BENCH_BASE) {
+        return;
+    }
+    const int want = __atomic_load_n(&s_play, __ATOMIC_ACQUIRE) &&
+                             __atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE)
+                         ? s_cut.want
+                         : RD_CUT_SW_NONE;
+    if (want != s_cut.applied) {
+        lk();
+        cutApply(want);
+        ulk();
+    }
+}
+
+/* this picture's cut (flickRecord, the render thread): the tests' mark, the
+   frame's snap at its tick's first picture, a stage change */
+static int cutOf(uint32_t frame, int stage)
+{
+    int why = ICO_CUTW_WHY_NONE;
+    if (__atomic_exchange_n(&s_cut.mark, 0, __ATOMIC_ACQ_REL)) {
+        why = ICO_CUTW_WHY_TEST;
+    } else if (frame != s_cut.lastFrame) {
+        RdPresentInfo pi;
+        if (rd_last_present_info(&pi) && pi.frame == frame && pi.firstOfTick) {
+            if (pi.snap == RD_SNAP_CUT || pi.snap == RD_SNAP_CAMERA || pi.snap == RD_SNAP_WALL) {
+                why = ICO_CUTW_WHY_CUT;
+            } else if (pi.snap == RD_SNAP_FADE) {
+                why = ICO_CUTW_WHY_FADE;
+            }
+        }
+    }
+    if (why == ICO_CUTW_WHY_NONE && s_cut.seenAny && stage != s_cut.lastStage) {
+        why = ICO_CUTW_WHY_STAGE;
+    }
+    s_cut.lastFrame = frame;
+    s_cut.lastStage = stage;
+    s_cut.seenAny = true;
+    s_cut.sinceCut = why != ICO_CUTW_WHY_NONE ? 0 : s_cut.sinceCut + 1;
+    return why;
+}
+
+/* a cut: its record, and the live check's picture armed within the bounds
+   (rd_live_flick.h) for the cut's own picture (this replay's present takes
+   it, or the next one the copy does not pass over) */
+static void cutArm(void)
+{
+    const int stage = __atomic_load_n(&s_stage, __ATOMIC_ACQUIRE);
+    lk();
+    RdFlickRec *r = recNew();
+    r->cut = true;
+    r->cutNo = ++s_cut.cutNo;
+    r->id = RD_FLICK_CUT_ID | r->cutNo;
+    r->state = RD_FLICK_CUT_PENDING;
+    r->cutReplay = g_rdPerf.replay;
+    r->stage = stage;
+    const double now = rd__now_ms();
+    if (stage != s_cut.armStage) {
+        s_cut.armStage = stage;
+        s_cut.stageArms = 0;
+    }
+    const int room = __atomic_load_n(&s_room, __ATOMIC_ACQUIRE);
+    if (outstanding() >= room) {
+        r->notArmed = "the watches' pictures held and armed at their bound";
+    } else if (s_cut.stageArms >= ICO_CUTW_PER_STAGE) {
+        r->notArmed = "its stage visit's cut arms spent";
+    } else if (s_cut.lastArmMs > 0.0 && now - s_cut.lastArmMs < ICO_CUTW_ARM_EVERY_MS) {
+        r->notArmed = "too soon after the last cut's arm";
+    } else if (rd_live_pic_busy()) {
+        r->notArmed = "the live check's copy busy with another picture";
+    } else if (!rd_live_pic_arm()) {
+        r->notArmed = "no device";
+    }
+    if (r->notArmed != NULL) {
+        s_cut.counts.overBound++;
+    } else {
+        r->armed = true;
+        r->armReplay = g_rdPerf.replay;
+        s_cut.lastArmMs = now;
+        s_cut.stageArms++;
+        s_cut.counts.armed++;
+    }
+    ulk();
+}
+
+/* the tests' planted side fault (rd_live_cut_fault): DISPLAY's right
+   quarter (of the picture rd_read_display gives) cleared to magenta by a
+   render pass of that area alone */
+static void cutFault(RhiCommandList cl, RdTargetRec *t, uint32_t guard)
+{
+    if (s_cut.faultPics <= 0 || s_cut.cutNo == 0 || s_cut.sinceCut >= s_cut.faultPics ||
+        (s_cut.faultSw >= 0 && s_cut.applied != s_cut.faultSw) ||
+        (s_cut.faultOnce && s_cut.cutNo != 1u)) {
+        return;
+    }
+    const uint32_t w = t->tw - 2u * guard;
+    const uint32_t x0 = guard + w - w / 4u;
+    rd__transition(cl, t->color, &t->colorState, RHI_STATE_RENDER_TARGET);
+    RhiRenderPassDesc p;
+    memset(&p, 0, sizeof(p));
+    p.color[0].texture = t->color;
+    p.color[0].load = RHI_LOAD_CLEAR;
+    p.color[0].clear[0] = p.color[0].clear[2] = p.color[0].clear[3] = 1.0f;
+    p.colorCount = 1;
+    p.width = t->tw;
+    p.height = t->th;
+    p.area = (RhiRect){(int32_t)x0, 0, t->tw - x0, t->th};
+    rhi_cmd_begin_render_pass(cl, &p);
+    rhi_cmd_end_render_pass(cl);
+}
+
+/* a closed window: counted, its record resolved, the bisect's next switch;
+   locked */
+static void onWindow(const IcoCutWindow *w)
+{
+    ico_cutw_count(&s_cut.counts, w);
+    s_cut.counts.bytes += (uint64_t)w->pictures * (uint64_t)s_cw.n * 4u;
+    RdFlickRec *r = NULL;
+    for (int i = 0; i < RD_FLICK_RECS && r == NULL; i++) {
+        if (s_rec[i].used && s_rec[i].cut && s_rec[i].state == RD_FLICK_CUT_PENDING &&
+            s_rec[i].cutReplay == w->replay) {
+            r = &s_rec[i];
+        }
+    }
+    if (r == NULL) {
+        r = recNew(); /* its record let go for newer ones: a record of its own */
+        r->cut = true;
+        r->cutNo = ++s_cut.cutNo;
+        r->id = RD_FLICK_CUT_ID | r->cutNo;
+        r->cutReplay = w->replay;
+        r->stage = w->stage;
+        r->notArmed = "its record was let go before its window closed";
+    }
+    r->state = RD_FLICK_CUT_DONE;
+    r->win = *w;
+    r->gx = s_cw.gx;
+    r->gy = s_cw.gy;
+    r->w = s_cw.w;
+    r->h = s_cw.h;
+    if (w->events > 0) {
+        /* the event's pictures, for the kept picture's place in them */
+        r->ev.replay = w->ev[0].replay;
+        r->ev.lastReplay = w->ev[w->events - 1].lastReplay;
+    }
+    if (__atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE) && w->closed == ICO_CUTW_FULL) {
+        /* the next window's (applied at the replay after this one: a window
+           opened by the next cut sooner holds both and is counted apart;
+           one closed by the next cut or a gap keeps the switch, the window
+           opened then is drawn under it whole) */
+        s_cut.want = (s_cut.want + 1) % ICO_CUTW_SWITCHES;
+    }
+}
+
+/* a watched picture's tiles to the cut watch (flickCollect); locked */
+static void cutPush(const FlickSlot *fs, const uint8_t *m, bool reset, bool gap)
+{
+    IcoCutWindow win;
+    if ((reset || gap) && ico_cutw_break(&s_cw, &win)) {
+        onWindow(&win);
+    }
+    if (reset) {
+        ico_cutw_reset(&s_cw, s_w.gx, s_w.gy, fs->w, fs->h);
+    }
+    IcoCutPic p;
+    memset(&p, 0, sizeof(p));
+    p.replay = fs->replay;
+    p.frame = fs->frame;
+    p.stage = fs->stage;
+    p.scene = fs->scene;
+    p.sw = fs->sw;
+    p.rgba = m;
+    if (ico_cutw_push(&s_cw, &p, fs->cutWhy, &win)) {
+        onWindow(&win);
+    }
+}
+
 /* a frame slot's recycle (rd_live_pic.h's collect): its reduced picture
    given to the rule */
 static void flickCollect(uint32_t slot)
@@ -386,6 +665,7 @@ static void flickCollect(uint32_t slot)
     const uint32_t k = slot % RHI_FRAMES_IN_FLIGHT;
     FlickSlot *fs = &s_g.slot[k];
     const uint32_t now = g_rdPerf.replay;
+    cutApplyDue(); /* the bisect's switch, before this replay's list */
     lk();
     for (int i = 0; i < RD_FLICK_RECS; i++) {
         RdFlickRec *r = &s_rec[i];
@@ -405,6 +685,7 @@ static void flickCollect(uint32_t slot)
         return;
     }
     lk();
+    bool reset = false, gap = false;
     if (fs->gx != s_w.gx || fs->gy != s_w.gy || fs->w != s_w.w || fs->h != s_w.h) {
         /* another size: the watch starts again, its pending jumps lost */
         for (int i = 0; i < RD_FLICK_RECS; i++) {
@@ -416,11 +697,14 @@ static void flickCollect(uint32_t slot)
         ico_flick_reset(&s_w, fs->w, fs->h);
         s_counts.gx = s_w.gx;
         s_counts.gy = s_w.gy;
+        reset = true;
     } else if (fs->seq != s_g.fed + 1u) {
         ico_flick_break(&s_w); /* a picture not watched between them */
         s_counts.gaps += fs->seq > s_g.fed ? fs->seq - s_g.fed - 1u : 0u;
+        gap = true;
     }
     s_g.fed = fs->seq;
+    cutPush(fs, m, reset, gap); /* the cut watch's window, the same tiles */
     IcoFlickPic p;
     memset(&p, 0, sizeof(p));
     p.replay = fs->replay;
@@ -490,6 +774,19 @@ bool rd_live_flick_on(void)
     s_g.stageArms = 0;
     s_g.armStage = -1;
     s_g.noModule = false;
+    /* the cut watch anew (its switch put back first) */
+    lk();
+    cutApply(RD_CUT_SW_NONE);
+    ulk();
+    memset(&s_cw, 0, sizeof(s_cw));
+    memset(&s_cut.counts, 0, sizeof(s_cut.counts));
+    s_cut.lastFrame = s_cut.cutNo = 0;
+    s_cut.lastStage = s_cut.armStage = -1;
+    s_cut.seenAny = false;
+    s_cut.sinceCut = s_cut.stageArms = 0;
+    s_cut.want = RD_CUT_SW_NONE;
+    s_cut.lastArmMs = 0.0;
+    __atomic_store_n(&s_cut.mark, 0, __ATOMIC_RELEASE);
     s_on = true;
     rd__live_pic_watch(&s_hooks);
     return true;
@@ -503,6 +800,11 @@ void rd_live_flick_off(void)
     rd__live_pic_watch(NULL);
     (void)rd_thread_drain();
     s_on = false;
+    lk();
+    cutApply(RD_CUT_SW_NONE); /* the bisect's switch put back */
+    ulk();
+    __atomic_store_n(&s_cut.bisect, 0, __ATOMIC_RELEASE);
+    s_cut.faultPics = 0;
     for (int i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         if (s_g.buf[i].id) {
             rhi_destroy_buffer(s_g.buf[i]); /* waits for the frames in flight (rhi.h) */
@@ -525,7 +827,70 @@ void rd_live_flick_play(int stage, int scene, bool inPlay)
 {
     __atomic_store_n(&s_stage, stage, __ATOMIC_RELEASE);
     __atomic_store_n(&s_scene, scene != 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&s_play, inPlay ? 1 : 0, __ATOMIC_RELEASE);
+    const int was = __atomic_exchange_n(&s_play, inPlay ? 1 : 0, __ATOMIC_ACQ_REL);
+    if (was && !inPlay && __atomic_load_n(&s_cut.bisect, __ATOMIC_ACQUIRE)) {
+        /* play stopped: the bisect's switch put back before a bench or a
+           check can run (the render thread drained: no list recording) */
+        (void)rd_thread_drain();
+        lk();
+        cutApply(RD_CUT_SW_NONE);
+        ulk();
+    }
+}
+
+void rd_live_cut_counts(IcoCutCounts *out)
+{
+    lk();
+    *out = s_cut.counts;
+    ulk();
+}
+
+void rd_live_cut_bisect(bool on)
+{
+    (void)rd_thread_drain();
+    lk();
+    __atomic_store_n(&s_cut.bisect, on ? 1 : 0, __ATOMIC_RELEASE);
+    if (!on) {
+        cutApply(RD_CUT_SW_NONE);
+        s_cut.want = RD_CUT_SW_NONE;
+    }
+    ulk();
+}
+
+void rd_live_cut_mark(void)
+{
+    __atomic_store_n(&s_cut.mark, 1, __ATOMIC_RELEASE);
+}
+
+void rd_live_cut_fault(int pictures, int sw, int once)
+{
+    (void)rd_thread_drain();
+    s_cut.faultPics = pictures > 0 ? pictures : 0;
+    s_cut.faultSw = sw;
+    s_cut.faultOnce = once;
+}
+
+int rd_live_cut_words(char *out, size_t size, const RdFlickRec *r)
+{
+    const int n =
+        ico_cutw_window_text(out, size, r->cutNo, &r->win, rd_live_cut_switch_words(r->win.sw),
+                             r->gx, r->gy, r->w, r->h);
+    if (n < 0 || (size_t)n >= size) {
+        return n;
+    }
+    char pic[192];
+    if (r->claimed && rd_live_flick_in_jump(r)) {
+        snprintf(pic, sizeof(pic), "kept (replay %u, in the event's pictures)", r->keptReplay);
+    } else if (r->claimed) {
+        snprintf(pic, sizeof(pic), "taken at replay %u, %s (let go)", r->keptReplay,
+                 r->win.events > 0 ? "outside the event's pictures" : "no event in its window");
+    } else if (r->armed) {
+        snprintf(pic, sizeof(pic), "armed at replay %u, not taken within %d pictures (%s)",
+                 r->armReplay, ICO_FLICK_CLAIM, rd_live_pic_passed(NULL));
+    } else {
+        snprintf(pic, sizeof(pic), "not armed: %s", r->notArmed ? r->notArmed : "none asked");
+    }
+    return n + snprintf(out + n, size - (size_t)n, "; its picture: %s", pic);
 }
 
 void rd_live_flick_room(int room)
@@ -559,6 +924,15 @@ int rd_live_flick_claim(uint32_t replay, RdFlickRec *out)
 
 bool rd_live_flick_in_jump(const RdFlickRec *r)
 {
+    if (r->claimed && r->cut && r->state == RD_FLICK_CUT_DONE) {
+        /* a cut's: inside one of its window's events' pictures */
+        for (int i = 0; i < r->win.events && i < ICO_CUTW_EVENTS; i++) {
+            if (r->keptReplay >= r->win.ev[i].replay && r->keptReplay <= r->win.ev[i].lastReplay) {
+                return true;
+            }
+        }
+        return false;
+    }
     return r->claimed && (r->state == RD_FLICK_EVENT || r->state == RD_FLICK_EVENT_ONLY) &&
            r->keptReplay >= r->ev.replay && r->keptReplay <= r->ev.lastReplay;
 }
@@ -570,12 +944,16 @@ int rd_live_flick_poll(RdFlickRec *out)
     for (uint32_t n = 0; n < RD_FLICK_RECS && !found; n++) {
         RdFlickRec *r = &s_rec[(s_recNext + n) % RD_FLICK_RECS]; /* the oldest first */
         if (!r->used || r->polled || r->state == RD_FLICK_PENDING ||
-            (r->armed && !r->claimed && !r->lapsed)) {
+            r->state == RD_FLICK_CUT_PENDING || (r->armed && !r->claimed && !r->lapsed)) {
             continue;
         }
         r->polled = true;
         if (r->claimed) {
-            if (rd_live_flick_in_jump(r)) {
+            const bool in = rd_live_flick_in_jump(r);
+            if (r->cut) {
+                s_cut.counts.kept += in;
+                s_cut.counts.letGo += !in;
+            } else if (in) {
                 s_counts.kept++;
             } else {
                 s_counts.letGo++;

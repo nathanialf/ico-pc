@@ -893,6 +893,23 @@ foreach(_flick flick_watch flick_watch_mutant)
 endforeach()
 target_compile_definitions(flick_watch_mutant_test PRIVATE ICO_FLICK_MUTANT_NO_RETURN=1)
 
+# The cut watch's rule (cut_watch.c: compiled where flick_watch.c is), over
+# made-up cuts with a side of the picture planted wrong for a few pictures
+# and the cuts, fades, pans and things that must not fire, each bound's
+# edge, the window's closes and the bisect's counts (cut_watch); and the
+# same checks over the rule built with the side's difference from the
+# picture before alone (ICO_CUTW_MUTANT_NO_AFTER), which passes only when
+# the checks the settled picture decides fail (cut_watch_mutant)
+foreach(_cutw cut_watch cut_watch_mutant)
+    add_executable(${_cutw}_test test/cut_watch_test.c cut_watch.c flick_watch.c)
+    target_compile_options(${_cutw}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(${_cutw}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    if(ICO_RUN_TESTS)
+        add_test(NAME ${_cutw} COMMAND ${_cutw}_test)
+    endif()
+endforeach()
+target_compile_definitions(cut_watch_mutant_test PRIVATE ICO_CUTW_MUTANT_NO_AFTER=1)
+
 # Issue 179's test build's pure parts (diag179_plan.c, compiled into the
 # program only with ICO_DIAG179 on Android): the steps, the progress file and
 # its resume after a start that ended inside a step, the reopen cap, the time
