@@ -86,6 +86,7 @@
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
 #include "rd_soft_fold.h" /* the softening in the reduction: the hooks */
+#include "rd_post_cost.h" /* the rc bench's splits of the motion blur and the softening */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -5147,6 +5148,9 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
      * Normalize this draw only; later packets still inherit the GS state. */
     draw.abe =
         draw.abe && !(s_blurFix128Skip && draw.blend == RD_BLEND_LERP_FIX && draw.blendFix == 128);
+    if (c->b[0] == RD_POST_MOTION_BLUR && rd__post_cost_mblur_state(&draw)) {
+        return; /* the rc bench's row (rd_post_cost.h): the motion blur off */
+    }
     const RdDrawState *d = &draw;
     RdTargetRec *td = rd__target_rec(r->st.depth);
     if (td && (!td->withDepth || !td->depth.id || td->tw != tc->tw || td->th != tc->th)) {
@@ -5227,11 +5231,19 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
          * at its own fragments, the texture at its UVs and its kernel's
          * reach (blurSnapArea) */
         blurSnapArea(r, tc, &p, uv, dstRead, selfSample, steps, &need);
-        if (blurCoversTarget(r, tc, &p, d, &key, useDepth)) {
+        /* the rc bench's rows (rd_post_cost.h): the copy for the swap, the
+         * swap's pass loaded, the draw left out after the swap */
+        if (blurCoversTarget(r, tc, &p, d, &key, useDepth) &&
+            !rd__post_cost_mblur_is(c->b[0], RD_PC_MB_COPY)) {
             if (!blurSwapTarget(r, tc)) {
                 return;
             }
+            s_swapFresh = rd__post_cost_mblur_is(c->b[0], RD_PC_MB_LOAD) ? 0u : s_swapFresh;
         } else if (!takeSnap(r, tc, need)) {
+            return;
+        }
+        if (rd__post_cost_mblur_is(c->b[0], RD_PC_MB_NO_DRAW)) {
+            s_swapFresh = 0; /* the next pass on SCENE loads its colour */
             return;
         }
     }

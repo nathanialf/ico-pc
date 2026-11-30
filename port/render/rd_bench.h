@@ -233,6 +233,16 @@ enum {
                                 each corner its own value, the same pixels */
     RD_BENCH_S_WALK_KEEP,    /* the VU passes' DrawCBs filled every time, not kept by their
                                 inputs (rd_walk_keep.h rd__walk_keep_bench_force), exact */
+    /* the motion blur's cost split (rd_post_cost.h), each a mode of
+       rd__post_cost_force in this order (RD_PC_MB_NO_DRAW on): COPY and
+       LOAD exact, the others priced (the picture changes) */
+    RD_BENCH_S_PC_MB_NO_DRAW,    /* its swap taken, its draw not drawn */
+    RD_BENCH_S_PC_MB_OFF,        /* no swap, no draw */
+    RD_BENCH_S_PC_MB_NEAREST,    /* DISPLAY read at the nearest texel */
+    RD_BENCH_S_PC_MB_NO_DISPLAY, /* untextured at its blend: DISPLAY not read */
+    RD_BENCH_S_PC_MB_NO_SCENE,   /* no blend: no swap, SCENE's old colour not read */
+    RD_BENCH_S_PC_MB_COPY,       /* a copy of SCENE into its snapshot, not the swap */
+    RD_BENCH_S_PC_MB_LOAD,       /* the pass after the swap loaded */
     RD_BENCH_S_COUNT
 };
 

@@ -39,6 +39,7 @@
 #include "rd_aura_move.h"
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
+#include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -264,6 +265,10 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 
 /* ------------------------------------------------------------ switches */
 
+/* the cost split's switches (rd_post_cost.h), one mode each in its order */
+#define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
+#define PC_LAST RD_BENCH_S_PC_MB_LOAD
+
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
 static struct {
@@ -418,6 +423,11 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_WALK_KEEP]) {
         rd__walk_keep_bench_force(-1);
+    }
+    for (int sw = PC_FIRST; sw <= PC_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__post_cost_force(RD_PC_NONE); /* the cost split's mode off */
+        }
     }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
@@ -606,6 +616,15 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_WALK_KEEP:
         rd__walk_keep_bench_force(0); /* every DrawCB filled */
+        break;
+    case RD_BENCH_S_PC_MB_NO_DRAW:
+    case RD_BENCH_S_PC_MB_OFF:
+    case RD_BENCH_S_PC_MB_NEAREST:
+    case RD_BENCH_S_PC_MB_NO_DISPLAY:
+    case RD_BENCH_S_PC_MB_NO_SCENE:
+    case RD_BENCH_S_PC_MB_COPY:
+    case RD_BENCH_S_PC_MB_LOAD:
+        rd__post_cost_force(sw - PC_FIRST + RD_PC_MB_NO_DRAW); /* rd_post_cost.h's order */
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1333,6 +1352,35 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the motion blur by its swap (not by the constant blend in the open pass)"
                  : "the motion blur by the constant blend in the open pass (not its swap)",
              RD_BENCH_S_MBLUR_PASS, 0);
+    }
+    /* the motion blur's one full-target draw split into its parts
+     * (rd_post_cost.h): 22 to 30 ms on the Pixel 4 XL in its swap form,
+     * where the fog's draw is 0.2 ms.  The swap's parts where the motion
+     * blur takes the swap; the copy for the swap and the swap's pass
+     * loaded are the same bytes (exact), the rest priced */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && g_rd.hasDevice) {
+        if (rd__post_cost_mblur_swaps()) {
+            cand(out, max, &n,
+                 "the motion blur's draw not drawn, its swap kept (priced: the picture changes)",
+                 RD_BENCH_S_PC_MB_NO_DRAW, 0);
+            cand(out, max, &n,
+                 "the motion blur by a copy of SCENE into its snapshot (not the swap)",
+                 RD_BENCH_S_PC_MB_COPY, 1);
+            cand(out, max, &n, "the motion blur's pass after its swap loaded (not DONT_CARE)",
+                 RD_BENCH_S_PC_MB_LOAD, 1);
+            cand(out, max, &n,
+                 "the motion blur without DISPLAY's read: SCENE's copy (priced: the picture "
+                 "changes)",
+                 RD_BENCH_S_PC_MB_NO_DISPLAY, 0);
+        }
+        cand(out, max, &n, "the motion blur off: no swap, no draw (priced: the picture changes)",
+             RD_BENCH_S_PC_MB_OFF, 0);
+        cand(out, max, &n,
+             "the motion blur reading DISPLAY nearest, 1 load not 4 (priced: the picture changes)",
+             RD_BENCH_S_PC_MB_NEAREST, 0);
+        cand(out, max, &n,
+             "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)",
+             RD_BENCH_S_PC_MB_NO_SCENE, 0);
     }
     /* the aura at the shadow break the other way, where its self-test
      * passed: priced (held to its gate, not to bytes) */

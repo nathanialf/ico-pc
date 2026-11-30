@@ -1396,7 +1396,10 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   3.73 x 3.21: what drawing the shadow at the picture's scale there costs;
   `rd__shadow_fine_uncap_force`, the tests' `ICO_RD_SHADOW_FINE=uncap`), the crack fill off, the crack
   fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
-  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
+  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE,
+  and the motion blur's and the softening's cost split (`rd__post_cost_force`: each part taken
+  away in a row of its own, two of them exact;
+  [RENDER_PERF.md](RENDER_PERF.md#the-benchs-splits-of-the-motion-blur-and-the-softening)). The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not
   all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
 - **The lamp frames' undoings** (`rd_bench_pipes.h`, `rd_bench_undo.c`; exact, each, on a frame

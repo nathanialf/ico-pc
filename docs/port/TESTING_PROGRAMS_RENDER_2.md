@@ -1517,6 +1517,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   did what it says (pipelines made, none failed, the cache's use as asked, binds turned; the lamps'
   keys counted; every mesh placed and put back; the bytes written), the frame reproducing its own
   picture, and the picture after the bench byte for byte the one before it. No device: SKIP.
+- `rd_post_cost_ab.cmake` (`rd_post_cost_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/post_cost.txt` (a frame with the motion blur and the
+  softening; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting without the local
+  read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`): every variant ran (the path ran:
+  `bench_variants`), every row of the cost split offered (`rd_post_cost.h`), each mode's `post
+  cost:` line in the log (it changed a draw), the exact rows (the copy for the swap, the swap's
+  pass loaded) the baseline's bytes where the baseline reproduces its own picture, and the
+  picture after the bench the one before it. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of

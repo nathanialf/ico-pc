@@ -26,9 +26,13 @@
 #                   and rd_replay_tool alone, so a release program links
 #                   neither (rd_live_flick.h); with the cut watch's rule
 #                   (../platform/cut_watch.c) over the same tile means
+#   rd_post_cost.c  the motion blur's and the softening's cost split
+#                   (rd_post_cost.h): the modes the bench's rows set, read by
+#                   rd_replay.c and rd_fx_plan.c in every build (off but on
+#                   the bench's rows)
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
-                                  ../platform/cut_watch.c)
+                                  ../platform/cut_watch.c rd_post_cost.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -128,6 +132,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                           TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_bench_lamp_undo_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_post_cost_ab (test/rd_post_cost_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/post_cost.txt (the motion blur and the softening) at the
+# Pixel 4 XL's setting without the local read: the cost split's rows
+# (rd_post_cost.h) offered, each mode's "post cost:" line (it changed a draw),
+# the exact rows the baseline's bytes, the picture after the bench the one
+# before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/post_cost_ab")
+    add_test(NAME rd_post_cost_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/post_cost.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/post_cost_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_post_cost_ab.cmake")
+    set_tests_properties(rd_post_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_post_cost_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

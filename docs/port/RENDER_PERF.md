@@ -2318,7 +2318,8 @@ in their pass of S; the run: ...; fog depth path <path>`. Tests: `rd_fog_one`, `
 What one post draw over the whole of SCENE samples, and with which sampler, read from the code
 (the Pixel 4 XL's figures are the target sizes its log names: SCENE 3042 x 1440 for a GS frame
 of 816 x 448, DISPLAY 3040 x 1440, AA0 408 x 256, AA1 204 x 128). What each part costs on a
-device is measured by the rc bench's rows, never worked out from these counts.
+device is measured by the rc bench's rows, never worked out from these counts
+([The bench's splits of the motion blur and the softening](#the-benchs-splits-of-the-motion-blur-and-the-softening)).
 
 **The samplers.** `port/render/rd_replay.c` makes four sets of sixteen samplers at start-up.
 Set 0 is the one every post pass binds (`rd__sampler`, whatever the filter and wrap): maximum
@@ -2360,3 +2361,43 @@ estimates with, 0.34 ms a MB, against 0.03 ms a MB it measured for copies), the 
 whose first draw covers the target with blending, and the per-piece stamps on a tile-based GPU
 (written inside passes the driver bins) are each possible and none is shown. The bench's rows
 split the cost on the device.
+
+## The bench's splits of the motion blur and the softening
+
+`port/render/rd_post_cost.c` (`rd_post_cost.h`). On the Pixel 4 XL the log measured the motion
+blur's one full-target draw at 22 to 30 ms in its swap form and the softening at about 60 ms a
+picture, where the fog's draw is 0.2 ms, and a lean shader for either changed little. The code
+does not say where that time goes ([What a full-target post draw reads](#what-a-full-target-post-draw-reads)),
+so the rc bench's candidates split each effect into parts the device prices one at a time on a
+kept frame: each row takes one part away, and the differences between rows name the cost. A row
+is a mode of `rd__post_cost_force`, set by the bench alone and put back after each variant; the
+first draw a mode changes logs `rd: post cost: <what> (the rc bench's row; replay R; reported
+once)`. No setting, no config key.
+
+**The motion blur** (list 7, DISPLAY over SCENE by LERP FIX), on a frame with it. Where it takes
+the swap (no local read, the constant blend off, no exact blend: `rd__post_cost_mblur_swaps`):
+- "the motion blur's draw not drawn, its swap kept": the swap is taken (SCENE's pass ended, its
+  colour and snapshot change places), the draw and its pass are not; the next pass on SCENE loads.
+  Against the baseline: the draw's pass (its fragments, its store, its load where not cut);
+- "the motion blur by a copy of SCENE into its snapshot (not the swap)": exact, the form
+  `ICO_RD_SNAP_SWAP=0` draws (a copy of the whole of SCENE, then the draw into SCENE loaded);
+- "the motion blur's pass after its swap loaded (not DONT_CARE)": exact, the load of SCENE's
+  colour the swap's pass skips. Where the baseline's pass is loaded already (the Pixel 4 XL's
+  log counts its motion blur's colour as loaded, 16.6 MB, in the swap form) it shows nothing;
+- "the motion blur without DISPLAY's read: SCENE's copy": untextured at its blend, so the draw
+  reads SCENE's old colour from the snapshot and not DISPLAY (`fx_mblur_ps` refuses an
+  untextured draw: `fx_sprite_ps` draws it, a difference the bench priced near 0.6 ms).
+Wherever the frame has it:
+- "the motion blur off: no swap, no draw": the whole effect. Against the row without the draw:
+  the swap's break of SCENE's pass alone (a store and a load of SCENE);
+- "the motion blur reading DISPLAY nearest, 1 load not 4": the GS's nearest texel, one load a
+  fragment for the bilinear's four;
+- "the motion blur without SCENE's read: DISPLAY alone": no blend, so no swap and no read of
+  SCENE's old colour: one full-target draw reading DISPLAY, in the open pass where its depth
+  allows. Against "off": what one such draw costs on the device.
+With the constant blend's self-test passed (a release candidate runs it with the path off): "the
+motion blur by the constant blend in the open pass (not its swap)", priced, the other form whole
+([The motion blur inside SCENE's pass](#the-motion-blur-inside-scenes-pass)).
+
+Every row but the copy and the loaded pass changes the picture: priced, timed only. Test:
+`rd_post_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

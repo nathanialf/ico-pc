@@ -338,6 +338,7 @@ rd_bench 0.00
 rd_bench_ab 144.17
 rd_bench_lamp_undo_ab 55.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 0.46
 rd_bench_pic_ab 69.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.46
+rd_post_cost_ab 92.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 0.46
 rd_bisect_plan 0.00
 rd_blend_selftest 0.51
 rd_blend_selftest_adreno 0.84

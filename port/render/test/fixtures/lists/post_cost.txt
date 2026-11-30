@@ -1,0 +1,8 @@
+# rd_post_cost_ab (port/render/test/rd_post_cost_ab.cmake): the rc bench's splits of the motion
+# blur's and the softening's cost (port/render/rd_post_cost.h) at the Pixel 4 XL's setting without
+# the local read.  A name a line; a QUANTITY OP VALUE word declares what the fixture shows there
+# (rd_fixture_list_props.cmake).  Each fixture draws the motion blur (list 7, read from its
+# commands: fixtures/lists/mblur_pass.txt) and the softening (list 10: fixtures/lists/soft_hw.txt).
+#
+# the cards at 16:10: the motion blur (7:324, FIX 24) and the softening (AA0 alone, level 64)
+fx-cards-189 bench_variants>=8
