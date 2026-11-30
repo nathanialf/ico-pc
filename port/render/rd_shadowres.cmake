@@ -126,3 +126,38 @@ foreach(_t rd_shadow rd_shadow_edges rd_shadow_nodual rd_shadow_vk11 rd_shadow_v
         endif()
     endforeach()
 endforeach()
+
+# rd_shadow_skip_ab, rd_shadow_skip_sabotage (test/rd_shadow_skip_ab.cmake): the
+# shadow levels' tent above 1x with its empty skip (ICO_RD_SHADOW_FINE_SKIP=1)
+# and in two passes (ICO_RD_SHADOW_FINE_TENT=2) against the one pass (the
+# default) on the fixtures of test/fixtures/lists/shadow_skip.txt (the opening's
+# frames among them) at the owner's Pixel and at issue 123's tablet, each on the
+# whole frame and on the frame cut after list 3: every PNG byte for byte, the
+# masks and tents counted, the passes and draws more by their own, the traffic
+# printed beside the one pass's; the sabotage (every mask cleared to 0) on the
+# cut frame: some PNG differs.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    set(_ssk_env "")
+    if(ICO_SANITIZE MATCHES "address")
+        list(APPEND _ssk_env "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+    foreach(_ssk ab sabotage)
+        set(_ssk_sab "")
+        if(_ssk STREQUAL "sabotage")
+            set(_ssk_sab "-DSABOTAGE=1")
+        endif()
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shadow_skip_${_ssk}")
+        add_test(NAME rd_shadow_skip_${_ssk}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/shadow_skip.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shadow_skip_${_ssk}"
+                         ${_ssk_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_skip_ab.cmake")
+        set_tests_properties(rd_shadow_skip_${_ssk} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 7200)
+        if(_ssk_env)
+            set_tests_properties(rd_shadow_skip_${_ssk} PROPERTIES ENVIRONMENT "${_ssk_env}")
+        endif()
+    endforeach()
+endif()

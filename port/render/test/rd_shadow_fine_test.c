@@ -858,6 +858,56 @@ static void testLines(void)
           "the drawn words: %s", st);
 }
 
+/* the tent's forms (rd_shadowres.c "The tent's empty skip", "The tent in
+ * two passes"): a zero record says nothing, one with the skip its clause and
+ * --stats words; and the cells a tent's texels touch at the scales up to the
+ * cap (2 L - 1 texels, held to the edge as the shader holds them): at most
+ * two a side, inside the shader's guard of four */
+static void testTentForms(void)
+{
+    char text[512];
+    size_t at = 0;
+    text[0] = '\0';
+    rd__shadow_fine_tent_text(text, sizeof text, &at); /* what testLines popped: no form */
+    CHECK(at == 0, "no form, no clause: %s", text);
+    RdPerfRecord rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.shadowFineChains = 1;
+    rec.shadowFineMasks = 3;
+    rec.shadowFineSkipTents = 3;
+    rd__shadow_fine_pop(&rec);
+    rd__shadow_fine_text(text, sizeof text, &at);
+    const size_t fine = at;
+    rd__shadow_fine_tent_text(text, sizeof text, &at);
+    printf("  10 s clause: %s\n", text + fine);
+    CHECK(strcmp(text + fine, "; shadow tent: 3 masks, 3 tents with the empty skip, 0 in two "
+                              "passes in 1 replays (3.0, 3.0 and 0.0 a shadow; the same bytes "
+                              "as the one pass)") == 0,
+          "the tent's 10 s clause: %s", text + fine);
+    const size_t was = at;
+    rd__shadow_fine_tent_text(text, sizeof text, &at);
+    CHECK(at == was, "a second tent clause without a record");
+    char st[256];
+    rd__shadow_fine_tent_stats(&rec, st, sizeof st);
+    printf("  --stats: %s\n", st);
+    static const char kWords[] =
+        "shadow tent: 3 masks, 3 tents with the empty skip, 0 tents in two passes (the empty skip ";
+    CHECK(strncmp(st, kWords, sizeof kWords - 1u) == 0, "the tent's stats words: %s", st);
+    for (int L = 1; L <= (int)RD_SR_LEVEL_CAP; L += 2) {
+        const int c = (L - 1) / 2, lim = 1271;
+        int worst = 0;
+        for (int x = 0; x <= lim; x++) {
+            int x0 = x - (c + L - 1), x1 = x - (c - L + 1);
+            x0 = x0 < 0 ? 0 : x0 > lim ? lim : x0;
+            x1 = x1 < 0 ? 0 : x1 > lim ? lim : x1;
+            const int span = x1 / (int)RD_SR_SKIP_CELL - x0 / (int)RD_SR_SKIP_CELL;
+            worst = span > worst ? span : worst;
+        }
+        CHECK(worst <= 1, "L %d: a tent's texels touch %d cells a side (want at most 2)", L,
+              worst + 1);
+    }
+}
+
 /* the full-size count's form (rd_shadow_count.c): the trial's order, the
  * median, the choice and its ties, list 3's time from a timed replay's
  * pieces (an unstamped piece leaves the sample out), the --stats words */
@@ -1008,6 +1058,7 @@ int main(void)
     testBoxes();
     testArea();
     testLines();
+    testTentForms();
     testCountForms();
     if (failures) {
         printf("rd_shadow_fine_test: %d failures\n", failures);

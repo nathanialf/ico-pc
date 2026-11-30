@@ -42,6 +42,11 @@ struct RdPerfRecord;
 #define RD_SR_LEVEL_CAP 3u
 /* the count's scales cx, cy within the cap (and RD_SR_SCALE_MAX) */
 bool rd_sr_within_cap(float cx, float cy);
+/* The tent's empty skip (rd_shadowres.c): a level's mask texel stands for
+ * a cell of RD_SR_SKIP_CELL x RD_SR_SKIP_CELL level texels, so a tent's
+ * 2 L - 1 texels on an axis (5 at the scales up to the cap) touch at most
+ * two cells */
+#define RD_SR_SKIP_CELL 8u
 
 /* why a shadow above 1x is drawn at the PS2's size (RdPerfRecord.shadowFineWhy,
  * the 10 s clause's and --stats' words, rd__shadow_fine_why_word) */
@@ -268,5 +273,15 @@ void rd__shadow_fine_text(char *out, size_t size, size_t *at);
 void rd__shadow_fine_stats(const struct RdPerfRecord *rec, char *out, size_t size);
 /* --stats' second line: the texels the chain's passes drew of their targets' */
 void rd__shadow_fine_drawn(const struct RdPerfRecord *rec, char *out, size_t size);
+/* The tent's forms under the cuts (rd_shadowres.c "The tent's empty skip",
+ * "The tent in two passes"): the tests' switches as the environment sets
+ * them (ICO_RD_SHADOW_FINE_SKIP=1, ICO_RD_SHADOW_FINE_TENT=2; neither the
+ * default), --stats' line "shadow tent: M masks, S tents with the empty
+ * skip, T tents in two passes" and the 10 s clause "; shadow tent: ..."
+ * (nothing where neither form ran) */
+bool rd__shadow_fine_skip_default(void);
+bool rd__shadow_fine_two_default(void);
+void rd__shadow_fine_tent_stats(const struct RdPerfRecord *rec, char *out, size_t size);
+void rd__shadow_fine_tent_text(char *out, size_t size, size_t *at);
 
 #endif

@@ -129,6 +129,25 @@
  * the stencil, the full-size pass, the seven draws) its own timing decides
  * (rd_shadow_count.c).
  *
+ * The tent's empty skip (docs/port/WORK_BUFFERS.md "The shadow levels'
+ * tent: the empty skip and two passes"; the tests' ICO_RD_SHADOW_FINE_SKIP=1
+ * and the rc bench's candidate, not the default): after the three steps,
+ * before each level's tent, a pass draws the level's mask (maskPass,
+ * shadowres_mask_ps): a texel a cell of RD_SR_SKIP_CELL x RD_SR_SKIP_CELL
+ * level texels, 1 where any byte of the cell is nonzero; the tent
+ * (shadowres_tent2_skip_ps) returns 0 at once where every cell its texels
+ * lie in is 0, which is the sum's own value there (every byte it adds is
+ * 0), and is otherwise the same text: the same bytes.  Under the box the
+ * mask is drawn over the cells the step's box touches (the level is 0
+ * outside it).  ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1 clears every mask instead
+ * (the A/B's sabotage: the shadow gone).
+ *
+ * The tent in two passes (the tests' ICO_RD_SHADOW_FINE_TENT=2 and the
+ * bench's candidate, not the default; tentTwo): under the cuts, tent()'s
+ * across and down passes, the one pass's bytes (shadowres_tent2_ps is those
+ * two in integers), each over its box; the final level is then lvl[k]
+ * (finalInLvl), as without the cuts.
+ *
  * Tests only (docs/port/TESTING.md): ICO_RD_SHADOW_FINE=0 keeps the PS2's
  * sizes above 1x (v0.11.6's picture: the A/B's other half);
  * ICO_RD_SHADOW_FINE=force draws the fine chain at 1x too (S = 1 on both
@@ -210,10 +229,25 @@ static struct {
     /* each texture's texels that may be nonzero (rd_shadowres.c "The render
      * area"): known false until a pass covered the whole texture */
     RdSrTrack trLvl[RD_SR_LEVELS], trTmp[RD_SR_LEVELS];
-    bool refused;          /* the pipelines failed: the PS2's sizes for the run */
-    uint32_t whyEvents;    /* the refusals so far (logged: 8, then every 100th) */
-    uint32_t fineSince;    /* the shadows at the scene's scale since the last refusal */
-    uint32_t saidW, saidH; /* the size line's last SHADOW0 */
+    /* the tent's empty skip ("The tent's empty skip"): each level's mask of
+     * cells RD_SR_SKIP_CELL texels a side (mw x mh) and its tracking, the
+     * mask's entry and the one-pass tent that skips by it; skipRefused: they
+     * could not be made (the tent without the skip for the run) */
+    RhiTexture msk[RD_SR_LEVELS];
+    RhiState mskState[RD_SR_LEVELS];
+    uint32_t mw[RD_SR_LEVELS], mh[RD_SR_LEVELS];
+    RdSrTrack trMsk[RD_SR_LEVELS];
+    RhiShader fsMask, fsTent2Skip;
+    RhiPipeline pipeMask, pipeTent2Skip;
+    bool skipRefused;
+    /* this chain's tent under the cuts: in two passes (two: the final level
+     * lvl[k], as without the cuts) or in one with the empty skip (skip) */
+    bool two, skip;
+    bool saidSkip, saidTwo; /* their once-lines */
+    bool refused;           /* the pipelines failed: the PS2's sizes for the run */
+    uint32_t whyEvents;     /* the refusals so far (logged: 8, then every 100th) */
+    uint32_t fineSince;     /* the shadows at the scene's scale since the last refusal */
+    uint32_t saidW, saidH;  /* the size line's last SHADOW0 */
     /* level 0's size whose textures could not be made: not tried again until
      * a chain at another size (review 1 m2) */
     uint32_t failW0, failH0;
@@ -300,6 +334,73 @@ bool rd__shadow_fine_cuts(void)
     return cutsOn();
 }
 
+/* The tent's forms under the cuts (the tests' ICO_RD_SHADOW_FINE_SKIP=1 and
+ * ICO_RD_SHADOW_FINE_TENT=2, the rc bench's candidates; neither the
+ * default: each the same bytes as the one pass, its price the phone's):
+ * the empty skip ("The tent's empty skip") and the tent in two passes ("The
+ * tent in two passes"); the bench's force over the environment's (-1 the
+ * environment's again) */
+static int s_skipBench = -1, s_twoBench = -1;
+
+void rd__shadow_fine_tent_bench_force(int skip, int two)
+{
+    s_skipBench = skip < 0 ? -1 : skip != 0;
+    s_twoBench = two < 0 ? -1 : two != 0;
+}
+
+static bool envIs(const char *name, const char *want)
+{
+    const char *e = getenv(name);
+    return e && strcmp(e, want) == 0;
+}
+
+bool rd__shadow_fine_skip_default(void)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        s_on = envIs("ICO_RD_SHADOW_FINE_SKIP", "1");
+    }
+    return s_on == 1;
+}
+
+bool rd__shadow_fine_two_default(void)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        s_on = envIs("ICO_RD_SHADOW_FINE_TENT", "2");
+    }
+    return s_on == 1;
+}
+
+static bool skipOn(void)
+{
+    return s_skipBench >= 0 ? s_skipBench == 1 : rd__shadow_fine_skip_default();
+}
+
+static bool twoOn(void)
+{
+    return s_twoBench >= 0 ? s_twoBench == 1 : rd__shadow_fine_two_default();
+}
+
+/* ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1 (the A/B's sabotage): every mask
+ * cleared to 0 instead of drawn, so every tent with the skip returns 0 and
+ * the shadow is gone: the A/B must see it */
+static bool skipSabotaged(void)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        s_on = envIs("ICO_RD_SHADOW_FINE_SKIP_SABOTAGE", "1");
+    }
+    return s_on == 1;
+}
+
+/* the final level of this chain is lvl[k] (the tent's last pass writes it:
+ * without the cuts, or in two passes), else tmp[k] (the one pass) */
+static bool finalInLvl(void)
+{
+    return !s_sr.cuts || s_sr.two;
+}
+
 static const char *backendName(void)
 {
     switch (rhi_backend()) {
@@ -342,10 +443,14 @@ static void destroyAll(void)
         if (s_sr.tmp[k].id) {
             rhi_destroy_texture(s_sr.tmp[k]);
         }
-        s_sr.lvl[k] = s_sr.tmp[k] = (RhiTexture){0};
+        if (s_sr.msk[k].id) {
+            rhi_destroy_texture(s_sr.msk[k]);
+        }
+        s_sr.lvl[k] = s_sr.tmp[k] = s_sr.msk[k] = (RhiTexture){0};
         s_sr.w[k] = s_sr.h[k] = 0;
+        s_sr.mw[k] = s_sr.mh[k] = 0;
         s_sr.made[k] = 0;
-        s_sr.trLvl[k].known = s_sr.trTmp[k].known = false;
+        s_sr.trLvl[k].known = s_sr.trTmp[k].known = s_sr.trMsk[k].known = false;
     }
     s_sr.ready = false;
 }
@@ -354,7 +459,8 @@ static double heldMb(void)
 {
     double b = 0.0;
     for (int k = 0; k < RD_SR_LEVELS; k++) {
-        b += 8.0 * (double)s_sr.w[k] * (double)s_sr.h[k]; /* the level and its temporary */
+        b += 8.0 * (double)s_sr.w[k] * (double)s_sr.h[k];   /* the level and its temporary */
+        b += 4.0 * (double)s_sr.mw[k] * (double)s_sr.mh[k]; /* the empty skip's mask */
     }
     return b / (1024.0 * 1024.0);
 }
@@ -389,6 +495,18 @@ void rd__shadow_fine_shutdown(void)
         }
         if (s_sr.layoutSt.id) {
             rhi_destroy_bind_group_layout(s_sr.layoutSt);
+        }
+        if (s_sr.pipeMask.id) {
+            rhi_destroy_pipeline(s_sr.pipeMask);
+        }
+        if (s_sr.pipeTent2Skip.id) {
+            rhi_destroy_pipeline(s_sr.pipeTent2Skip);
+        }
+        if (s_sr.fsMask.id) {
+            rhi_destroy_shader(s_sr.fsMask);
+        }
+        if (s_sr.fsTent2Skip.id) {
+            rhi_destroy_shader(s_sr.fsTent2Skip);
         }
     }
     memset(&s_sr, 0, sizeof(s_sr));
@@ -558,6 +676,65 @@ static bool pipes(void)
         return false;
     }
     return true;
+}
+
+/* the tent's empty skip's mask entry and its tent, made at the first tent
+ * that asks; false (logged once, the tent without the skip from then on)
+ * when one cannot be made */
+static bool pipesSkip(void)
+{
+    if (s_sr.pipeMask.id && s_sr.pipeTent2Skip.id) {
+        return true;
+    }
+    if (s_sr.skipRefused || !g_rd.vs[RD_VS_BLIT].id) {
+        return false;
+    }
+    if (!s_sr.fsMask.id) {
+        s_sr.fsMask = rd__make_shader("shadowres_mask_ps");
+    }
+    if (!s_sr.fsTent2Skip.id) {
+        s_sr.fsTent2Skip = rd__make_shader("shadowres_tent2_skip_ps");
+    }
+    if (s_sr.fsMask.id && !s_sr.pipeMask.id) {
+        s_sr.pipeMask = makePipe(s_sr.fsMask, "rd shadow levels tent's mask");
+    }
+    if (s_sr.fsTent2Skip.id && !s_sr.pipeTent2Skip.id) {
+        s_sr.pipeTent2Skip =
+            makePipe(s_sr.fsTent2Skip, "rd shadow levels tent with the empty skip");
+    }
+    if (!s_sr.pipeMask.id || !s_sr.pipeTent2Skip.id) {
+        rd__log("shadow levels: the tent's empty skip could not be made on %s (mask %s, tent %s): "
+                "the tent without it for this run",
+                backendName(), s_sr.pipeMask.id ? "made" : "missing",
+                s_sr.pipeTent2Skip.id ? "made" : "missing");
+        s_sr.skipRefused = true;
+        return false;
+    }
+    return true;
+}
+
+/* level k's mask for the empty skip: a texel a cell of RD_SR_SKIP_CELL x
+ * RD_SR_SKIP_CELL level texels (the last cells of an axis partial) */
+static bool maskFor(int k)
+{
+    const uint32_t mw = (s_sr.w[k] + RD_SR_SKIP_CELL - 1u) / RD_SR_SKIP_CELL;
+    const uint32_t mh = (s_sr.h[k] + RD_SR_SKIP_CELL - 1u) / RD_SR_SKIP_CELL;
+    if (s_sr.msk[k].id && s_sr.mw[k] == mw && s_sr.mh[k] == mh) {
+        return true;
+    }
+    static const char *const kNames[RD_SR_LEVELS] = {"rd shadow fine level 0 mask",
+                                                     "rd shadow fine level 1 mask",
+                                                     "rd shadow fine level 2 mask"};
+    if (s_sr.msk[k].id) {
+        rhi_destroy_texture(s_sr.msk[k]);
+    }
+    s_sr.msk[k] = rhi_create_texture(&(RhiTextureDesc){
+        mw, mh, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED, kNames[k], 0});
+    s_sr.mskState[k] = RHI_STATE_UNDEFINED;
+    s_sr.mw[k] = s_sr.msk[k].id ? mw : 0u;
+    s_sr.mh[k] = s_sr.msk[k].id ? mh : 0u;
+    s_sr.trMsk[k].known = false;
+    return s_sr.msk[k].id != 0;
 }
 
 /* level k's texture and its temporary at w x h */
@@ -790,8 +967,48 @@ static void tent(struct Replay *r, int k, uint32_t name)
     }
 }
 
+/* The tent's empty skip: level k's mask (shadowres_mask_ps), a texel a
+ * cell, 1 where the cell holds a nonzero byte.  Under the box the level is
+ * 0 outside its step's box (pre[k], "The cuts"), so the mask's own box is
+ * the cells that box touches (0 outside it, the CLEAR); without one the
+ * whole.  The sabotage clears it instead (every cell 0) */
+static void maskPass(struct Replay *r, int k, uint32_t name)
+{
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    cb.tex[0] = (float)s_sr.w[k];
+    cb.tex[1] = (float)s_sr.h[k];
+    cb.tex[2] = 1.0f / (float)s_sr.w[k];
+    cb.tex[3] = 1.0f / (float)s_sr.h[k];
+    cb.aux0[2] = RD_SR_SKIP_CELL;
+    RhiRect cells = {0, 0, 0, 0};
+    const RhiRect *box = NULL;
+    if (s_sr.boxed) {
+        const RhiRect *p = &s_sr.pre[k];
+        if (p->w && p->h) {
+            const int32_t c = (int32_t)RD_SR_SKIP_CELL;
+            const int32_t x0 = p->x / c, y0 = p->y / c;
+            const int32_t x1 = (p->x + (int32_t)p->w - 1) / c;
+            const int32_t y1 = (p->y + (int32_t)p->h - 1) / c;
+            cells = (RhiRect){x0, y0, (uint32_t)(x1 - x0 + 1), (uint32_t)(y1 - y0 + 1)};
+        }
+        box = &cells;
+    }
+    const RhiRect none = {0, 0, 0, 0};
+    if (skipSabotaged()) {
+        box = &none; /* the clear alone: every cell 0 */
+    }
+    drawPass(r, s_sr.pipeMask, s_sr.msk[k], &s_sr.mskState[k], s_sr.lvl[k], &s_sr.lvlState[k],
+             s_sr.mw[k], s_sr.mh[k], name, &cb, box, (RhiTexture){0}, &s_sr.trMsk[k]);
+    if (g_rdPerf.shadowFineMasks < 0xFFFFu) {
+        g_rdPerf.shadowFineMasks++;
+    }
+}
+
 /* the cuts' tent: one pass level -> temporary over the final box
- * (shadowres_tent2_ps, the two passes' bytes) */
+ * (shadowres_tent2_ps, the two passes' bytes); with the empty skip
+ * (s_sr.skip) the level's mask first and shadowres_tent2_skip_ps, which
+ * returns at once the 0 the sum gives where every cell it reads is 0 */
 static void tent2(struct Replay *r, int k, uint32_t name)
 {
     IcoDrawCB cb;
@@ -802,9 +1019,78 @@ static void tent2(struct Replay *r, int k, uint32_t name)
     cb.tex[1] = (float)s_sr.h[k];
     cb.tex[2] = 1.0f / (float)s_sr.w[k];
     cb.tex[3] = 1.0f / (float)s_sr.h[k];
+    const RhiRect *box = s_sr.boxed ? &s_sr.fin[k] : NULL;
+    if (s_sr.skip && pipesSkip() && maskFor(k)) {
+        maskPass(r, k, name);
+        cb.aux0[0] = s_sr.mw[k];
+        cb.aux0[1] = s_sr.mh[k];
+        cb.aux0[2] = RD_SR_SKIP_CELL;
+        drawPass(r, s_sr.pipeTent2Skip, s_sr.tmp[k], &s_sr.tmpState[k], s_sr.lvl[k],
+                 &s_sr.lvlState[k], s_sr.w[k], s_sr.h[k], name, &cb, box, s_sr.msk[k],
+                 &s_sr.trTmp[k]);
+        if (g_rdPerf.shadowFineSkipTents < 0xFFFFu) {
+            g_rdPerf.shadowFineSkipTents++;
+        }
+        if (!s_sr.saidSkip) {
+            s_sr.saidSkip = true;
+            rd__log("shadow levels: the tent's empty skip: level %d's mask %ux%u (cells of %u x %u "
+                    "texels) before its tent, the tent 0 at once where every cell it reads is 0 "
+                    "(the same bytes; replay %u, reported once)",
+                    k, s_sr.mw[k], s_sr.mh[k], RD_SR_SKIP_CELL, RD_SR_SKIP_CELL,
+                    (unsigned)g_rd.replayCounter);
+        }
+        return;
+    }
     drawPass(r, s_sr.pipeTent2, s_sr.tmp[k], &s_sr.tmpState[k], s_sr.lvl[k], &s_sr.lvlState[k],
-             s_sr.w[k], s_sr.h[k], name, &cb, s_sr.boxed ? &s_sr.fin[k] : NULL, (RhiTexture){0},
-             &s_sr.trTmp[k]);
+             s_sr.w[k], s_sr.h[k], name, &cb, box, (RhiTexture){0}, &s_sr.trTmp[k]);
+}
+
+/* The tent in two passes under the cuts (s_sr.two): tent()'s across
+ * (level -> temporary) and down (temporary -> level) passes, the one pass's
+ * bytes (shadowres_tent2_ps is these two in integers), each over its box:
+ * the across pass's output is 0 outside the final box's columns and the
+ * step's rows (every texel it sums is 0 there, the outer taps' weight 0),
+ * the down pass's outside the final box.  The final level is lvl[k] */
+static void tentTwo(struct Replay *r, int k, uint32_t name)
+{
+    RhiRect across = {0, 0, 0, 0};
+    const RhiRect *ab = NULL, *db = NULL;
+    if (s_sr.boxed) {
+        if (s_sr.fin[k].w && s_sr.fin[k].h && s_sr.pre[k].w && s_sr.pre[k].h) {
+            across = (RhiRect){s_sr.fin[k].x, s_sr.pre[k].y, s_sr.fin[k].w, s_sr.pre[k].h};
+        }
+        ab = &across;
+        db = &s_sr.fin[k];
+    }
+    for (int down = 0; down < 2; down++) {
+        IcoDrawCB cb;
+        memset(&cb, 0, sizeof(cb));
+        cb.mode[0] = down ? 1u : 0u;
+        cb.param[0] = down ? s_sr.sy[k] : s_sr.sx[k];
+        cb.tex[0] = (float)s_sr.w[k];
+        cb.tex[1] = (float)s_sr.h[k];
+        cb.tex[2] = 1.0f / (float)s_sr.w[k];
+        cb.tex[3] = 1.0f / (float)s_sr.h[k];
+        if (down) {
+            drawPass(r, s_sr.pipeTent, s_sr.lvl[k], &s_sr.lvlState[k], s_sr.tmp[k],
+                     &s_sr.tmpState[k], s_sr.w[k], s_sr.h[k], name, &cb, db, (RhiTexture){0},
+                     &s_sr.trLvl[k]);
+        } else {
+            drawPass(r, s_sr.pipeTent, s_sr.tmp[k], &s_sr.tmpState[k], s_sr.lvl[k],
+                     &s_sr.lvlState[k], s_sr.w[k], s_sr.h[k], name, &cb, ab, (RhiTexture){0},
+                     &s_sr.trTmp[k]);
+        }
+    }
+    if (g_rdPerf.shadowFineTwoTents < 0xFFFFu) {
+        g_rdPerf.shadowFineTwoTents++;
+    }
+    if (!s_sr.saidTwo) {
+        s_sr.saidTwo = true;
+        rd__log("shadow levels: the tent in two passes: level %d across into its temporary, then "
+                "down into the level, each over its box (the one pass's bytes; replay %u, "
+                "reported once)",
+                k, (unsigned)g_rd.replayCounter);
+    }
 }
 
 /* level k's boxes from its source's GS box (the count's, or level k - 1's):
@@ -1038,6 +1324,8 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
     if (k == 0) {
         s_sr.chainPasses = 0;
         s_sr.cuts = cutsOn();
+        s_sr.two = s_sr.cuts && twoOn();
+        s_sr.skip = s_sr.cuts && !s_sr.two && skipOn();
         s_sr.boxed = false;
         s_sr.empty = false;
     }
@@ -1184,13 +1472,19 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
         if (!s_sr.cuts) {
             tent(r, j, name);
         } else if (!s_sr.empty) {
-            tent2(r, j, name);
+            if (s_sr.two) {
+                tentTwo(r, j, name);
+            } else {
+                tent2(r, j, name);
+            }
         } else {
             /* an empty count: every level 0; the final texture's nonzero area
              * cleared, no pass once it holds 0 */
-            drawPass(r, (RhiPipeline){0}, s_sr.tmp[j], &s_sr.tmpState[j], (RhiTexture){0}, NULL,
+            const bool inLvl = finalInLvl();
+            drawPass(r, (RhiPipeline){0}, inLvl ? s_sr.lvl[j] : s_sr.tmp[j],
+                     inLvl ? &s_sr.lvlState[j] : &s_sr.tmpState[j], (RhiTexture){0}, NULL,
                      s_sr.w[j], s_sr.h[j], name, NULL, &(RhiRect){0, 0, 0, 0}, (RhiTexture){0},
-                     &s_sr.trTmp[j]);
+                     inLvl ? &s_sr.trLvl[j] : &s_sr.trTmp[j]);
         }
     }
     s_sr.perfSub = RD_PERF_SUB_NONE;
@@ -1213,8 +1507,8 @@ RhiTexture rd__shadow_fine(uint32_t target, uint32_t drawTarget)
     if (k < 0) {
         return (RhiTexture){0};
     }
-    const RhiTexture fin = s_sr.cuts ? s_sr.tmp[k] : s_sr.lvl[k];
-    const RhiState fs = s_sr.cuts ? s_sr.tmpState[k] : s_sr.lvlState[k];
+    const RhiTexture fin = finalInLvl() ? s_sr.lvl[k] : s_sr.tmp[k];
+    const RhiState fs = finalInLvl() ? s_sr.lvlState[k] : s_sr.tmpState[k];
     if (!fin.id || fs != RHI_STATE_SHADER_READ) {
         return (RhiTexture){0};
     }
@@ -1240,9 +1534,9 @@ bool rd__shadow_fine_level(uint32_t target)
  * chain's level k as it was drawn this replay. */
 bool rd__shadow_fine_probe(int k, RdSrProbe *out)
 {
-    if (k < 0 || k >= RD_SR_LEVELS || !s_sr.stepDone || !s_sr.cuts || s_sr.empty ||
+    if (k < 0 || k >= RD_SR_LEVELS || !s_sr.stepDone || finalInLvl() || s_sr.empty ||
         !s_sr.lvl[k].id || !s_sr.tmp[k].id) {
-        return false; /* no chain this replay, or not the cuts' form (the step kept in lvl) */
+        return false; /* no chain this replay, or not the one-pass form (the step kept in lvl) */
     }
     out->step = s_sr.step[k];
     out->sw = s_sr.stepSw[k];
@@ -1284,8 +1578,10 @@ bool rd__shadow_fine_read(int k, bool final, void *dst, size_t size)
         rhi_end_commands(cl);
         rhi_submit(cl);
     }
-    /* under the cuts the step's output stays in lvl and the tent's is tmp */
-    return rd__read_rhi_texture(final ? s_sr.tmp[k] : s_sr.lvl[k],
-                                final ? &s_sr.tmpState[k] : &s_sr.lvlState[k], s_sr.w[k], s_sr.h[k],
+    /* in the one pass the step's output stays in lvl and the tent's is tmp;
+     * in two passes (and without the cuts) the tent's is lvl */
+    const bool t = final && !finalInLvl();
+    return rd__read_rhi_texture(t ? s_sr.tmp[k] : s_sr.lvl[k],
+                                t ? &s_sr.tmpState[k] : &s_sr.lvlState[k], s_sr.w[k], s_sr.h[k],
                                 dst, size);
 }
