@@ -472,7 +472,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash)
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash); the commands' VuCB copies 1100 a picture of the copying form's 3900; the VU DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of them kept from an equal key
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -541,6 +541,43 @@ culler's:
   for is answered without the hash. The hit does all else a hit does (its count, the pass ring,
   the list draws' note), so the pipelines bound are the same. The clause gives the look-ups a
   picture (the CPU phases' figure) and those the last hit answered.
+- *The commands' VuCB copies left out.* A VU command's VuCB is read where its source holds it
+  (`rd_replay_vu.c` `doVuDraw`), copied only where the pre-pass's record words go over it
+  (`vuPreRecord`); each draw of the command hands `vuDraw` the flags its own draw word takes (a
+  code 36 batch's cut or kick, the once draw's two, a fused run's), which `vuDraw` adds to the one
+  copy it makes for the draw's block (and the velocity note to its own). The command's copy and
+  the once, fused, cut and kick draws' copies the walk made before are gone; every block the draws
+  read holds the same bytes. The clause `; the commands' VuCB copies 1100 a picture of the copying
+  form's 3900` counts the copies made against those the copying form made, a replay, handed over
+  at the next one's pre-pass.
+- *A VU pass's DrawCB kept by its inputs* (`port/render/rd_walk_keep.h`). Every pass of every VU
+  draw fills a DrawCB (`fillDrawCB`), two a draw without dual-source blending: about 1900 a
+  picture in the phone's first room, of a few hundred distinct states. For a pass of the VU pixel
+  shaders (`vu_ps`, `vu_texa_ps` and their twins without the planes) over no texture or an image
+  texture (no render target, no font or sheet, no Full pixel crop) the DrawCB is a pure function
+  of the words in its key (`RdCbKey`): the draw state from the blend to TME (the TEST fields and
+  FBMSK are not read: the pass carries its own alpha test), the texture's id and TEX1's mipmap
+  fields; under TME the texture's record (kind, format, source format, pack replacement, GS levels,
+  generated levels, whether it holds the GS's own levels); the draw's setup (textured, mipmapped,
+  pack replacement, GS levels, TEXFMT, size); the pass's pixel shader, flags, modeZ, aref, FIX and
+  Cs alone; the preset and the filter's upgrade. A pass whose key equals a kept DrawCB's takes it,
+  the counts `fillDrawCB` adds (the GS grid's and the TEXA filter's draws) and the notes it makes
+  (`rd__fill_draw_cb_extra`, run again on the kept DrawCB, which they leave as it is); any other
+  fills and is kept, 1024 in slots picked by the key's words, across pictures. The start's check
+  fills the first 64 kept DrawCBs again and compares them: one differing turns the memo off for
+  the run (`VU DrawCBs kept: off for this run (the start's check: ...)`); a debug build fills every
+  16th kept DrawCB again as it goes. A start the loss ladder marks (`ICO_LOSS_ROW` above 0) runs
+  without it. The clause `; the VU DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of them
+  kept from an equal key` gives the DrawCBs asked, those in the memo's reach and those kept; the rc
+  bench prices it ("the VU passes' DrawCBs filled every time (not kept)", exact).
+- *Not kept: a command's VuCB between the pictures of one tick.* With interpolation every present
+  replays a blended frame, and between a blended picture and its tick's own every VU command's VU
+  block differs (the matrices re-based onto the blended camera: qwords 12 to 15 in every command,
+  most of 16 to 30) and every command draws through the ticks' cameras, whose two matrices in VuCB
+  are the blended camera's too; only the payload's fixed part (and so the draw, batch, mark and
+  strip words) stays (the three blended fixture pairs, `fx-gate`, `fx-gate2`, `fx-adreno`). Keeping
+  the rest would mean a VuCB split into a block a tick and a block a picture, a change of the
+  programs' uniform layout on every backend; at Frame rate Original every picture is its own tick.
 
 ### Performance notes
 

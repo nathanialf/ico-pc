@@ -1121,6 +1121,8 @@ rd_vurecord_ab_compute_class 67.21  # estimate: 34.2 s local (merge-wt_FIX-P4a-2
 rd_vurecord_ab_compute_class_opening 71.61  # estimate: 36.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_vustage_ab 114.14  # estimate: 58.1 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_vustage_ab_pixel 12.18
+rd_walk_keep 0.20  # estimate: a CPU unit test of the VU DrawCBs' memo over 40,000 random passes, its key words' pairs and the start's check (not run here)
+rd_walk_keep_ab 103.00  # estimate: rd_vumerge_mali x 6 (about 31 tool runs: the Mali list's three runs of two pictures and the mutation and sabotage runs, the seven plain fixtures on and off; not run here)
 rd_water 8.85
 rd_water_gl 14.19
 rd_water_mali 5.31

@@ -1023,8 +1023,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     look-up and names its last pipeline, a failed key named at the first ask only, a new pre-pass
     asks again;
   - the walk's clauses (`rd_walk_cost_text`: the pre-pass's parts, the VU blocks' copies, the VU
-    plans and the cut rule's look-ups, the pipeline look-ups) to the byte, and their sums through
-    `rd_walk_cost_prepass`, `rd_walk_cost_vu`, `rd_walk_cost_plans`, `rd_walk_cost_pipes` and
+    plans and the cut rule's look-ups, the pipeline look-ups, the commands' VuCB copies, the VU
+    DrawCBs) to the byte, and their sums through `rd_walk_cost_prepass`, `rd_walk_cost_vu`,
+    `rd_walk_cost_plans`, `rd_walk_cost_pipes`, `rd_walk_cost_vu_copies`, `rd_walk_cost_cbs` and
     `rd_vis_cost_take` (taken, then zeroed).
 - `rd_cmd_skip_test.c` (`rd_cmd_skip`; `rd_cmd_skip.cmake`, CPU): a VU draw's plan kept by its
   every input word ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)), the planners' own answers
@@ -1057,6 +1058,40 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   differ, each Mali fixture's kept plans at least its line's `vu_plans_kept`, and `fx-mali-frame`
   with key word 2 (ABE and the blend) left out of the key (`ICO_RD_CMDSKIP_DROP=2`) found
   differing by the check. No device: SKIP.
+- `rd_walk_keep_test.c` (`rd_walk_keep`; `rd_walk_keep.cmake`, CPU): a VU pass's DrawCB kept by
+  its every input word ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)), `fillDrawCB`'s own
+  answers without a device:
+  - the loss ladder's rung: `ICO_LOSS_ROW` 1 at the first read turns it off for the start, its tag
+    `off: the loss ladder`, every DrawCB filled;
+  - the memo against `fillDrawCB`: 40,000 passes drawn from a pool of 100 random passes (the state,
+    the texture's record, the draw's setup, the pass, the preset, the filter's upgrade; a fifth out
+    of the memo's reach: another pixel shader, a target or font texture, a Full pixel crop), each
+    through `rd__walk_keep_draw_cb` and `rd__replay_fill_draw_cb`: the same DrawCB byte for byte,
+    the counts added the same (the GS grid's, the TEXA filter's, the no-planes passes'); a third of
+    those in reach at least kept, none out of reach; none differing under the check mode;
+  - the words the key leaves out (the UV offset, the targets' ids, the GS size, the offset, the
+    scissor, IIP, AA1, the TEST fields, FBMSK, the setup's other words, the pass's key but its pixel
+    shader) changed at random under 3,000 passes: the DrawCB `fillDrawCB` fills;
+  - each key word `fillDrawCB` reads (the four state words, TEX1's mipmap fields, the texture's pack
+    flag, the setup's words, the pass's six, the preset, the filter's upgrade): a hand pair whose
+    keys differ in that word alone and whose DrawCBs differ, and with that word left out of the key
+    (`rd__walk_keep_set_drop`, the mutation) the check mode finds the kept DrawCB differing; kept,
+    nothing differs;
+  - the start's check: the sabotage arm's DrawCB (a flag bit flipped) refused at its first hit,
+    `off: the start's check`, every DrawCB the filled one; forgotten, on again;
+  - the modes' counts and the bench's force.
+- `rd_walk_keep_ab.cmake` (`rd_walk_keep_ab`; label `mali`): the Mali-G52 fixtures of
+  `lists/walkkeep.txt` under a phone's limits without dual-source blending, two pictures a run, the
+  DrawCBs' memo on, off (`ICO_RD_WALKKEEP=0`) and checked (`ICO_RD_WALKKEEP=check`), and the list's
+  `plain` fixtures (other suites', two of them blended pictures) at the replay tool's defaults on
+  and off, all with the cull off and the tests' command fold
+  ([RHI.md](RHI.md#the-tests-command-fold)): every target byte for byte, the command fold and the
+  bytes fold the same (as `rd_cmd_skip_ab` compares them), the DrawCBs asked the same and none kept
+  off, the check's 0 differ, each Mali fixture's kept DrawCBs at least its line's `vu_cbs_kept`, the
+  commands' VuCB copies the same on and off and below the copying form's; `fx-mali-frame` with key
+  word 14 (the pass's flags) left out of the key (`ICO_RD_WALKKEEP_DROP=14`) found differing by the
+  check, and with the sabotage arm (`ICO_RD_WALKKEEP_SABOTAGE=1`) refused by the start's check, its
+  targets the memo-off run's. No device: SKIP.
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
   ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the

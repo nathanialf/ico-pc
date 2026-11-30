@@ -135,6 +135,8 @@ set(_rdfx_q_vu_compact_left_out "VU index compaction on: ([0-9]+) of [0-9]+ list
 set(_rdfx_q_vu_shared_triangles "VU shared vertices on: ([0-9]+) triangles")
 # the VU plans kept by their every input word: those taken from the memo (rd_cmd_skip.h)
 set(_rdfx_q_vu_plans_kept "VU plans: [0-9]+ asked, ([0-9]+) kept from an equal key")
+# the VU passes' DrawCBs kept by their every input word: those taken from the memo (rd_walk_keep.h)
+set(_rdfx_q_vu_cbs_kept "VU DrawCBs: [0-9]+ asked, [0-9]+ in the memo's reach, ([0-9]+) kept from an equal key")
 # the zero-area cull: the triangle slots its checks found culled (rd_vu_zero.h)
 set(_rdfx_q_vu_zero_culled "VU zero-area cull on \\(ICO_RD_VU_ZERO=1\\): ([0-9]+) of [0-9]+ triangle slots culled")
 # the VU family: the pre-pass's draws, the merge's joined draws, the store plan,

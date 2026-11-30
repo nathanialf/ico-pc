@@ -1,0 +1,39 @@
+# rd_walk_keep_ab (test/rd_walk_keep_ab.cmake): the VU passes' DrawCBs kept
+# by their every input word (rd_walk_keep.h) and the VU blocks' copies left
+# out of the walk.  The Mali lines: issue 179's Mali-G52 frames under a
+# phone's limits without dual-source blending (every lerp draw two passes),
+# each replayed twice a run (--repeat 2: the second picture's DrawCBs kept
+# from the first's), the memo on, off and checked; the `plain` lines: the
+# other suites' fixtures at the tool's defaults (two of them blended
+# pictures between two ticks), on and off.  A fixture, then the property
+# its on run must show (rd_fixture_list_props.cmake):
+#   vu_cbs_kept     the DrawCBs taken from the memo over the run's two
+#                   pictures (the floor: about half of the asks that repeat
+#                   a state tuple seen before, one pass a command, less the
+#                   start's check's 64, counted from the fixture's commands:
+#                   the VU commands twice less the distinct tuples of the
+#                   state words a DrawCB reads)
+# `mutation`: the check run with key word 14 (the pass's flags) left out of
+# the key (ICO_RD_WALKKEEP_DROP=14), which must find differing DrawCBs (a
+# two-pass pair's colour and alpha passes meet in one slot).
+# `sabotage`: the run with ICO_RD_WALKKEEP_SABOTAGE=1 (every kept DrawCB
+# stored with a flag bit flipped), which the start's check must refuse:
+# "(off: the start's check)" and the pictures the memo-off run's.
+#
+# the F12 frame of v0.11.5: 245 VU commands, 60 distinct tuples (2 x 245 - 60 = 430)
+fx-mali-frame vu_cbs_kept>=180 mutation sabotage
+# the v0.11.4 F12 frame: 223 commands, 55 tuples (391)
+fx-mali-17008 vu_cbs_kept>=160
+# the stage 42 capture: 104 commands, 67 tuples (141)
+fx-mali-slow541 vu_cbs_kept>=40
+# the frames before and at the v0.11.10 loss: 324 commands, 78 tuples (570)
+fx-mali-loss-before vu_cbs_kept>=250
+fx-mali-loss vu_cbs_kept>=250
+# the other suites' fixtures at the tool's defaults
+fx-gate plain
+fx-gate-blended plain
+fx-adreno plain
+fx-adreno-blended plain
+fx-mobile-164 plain
+fx-opening-sun plain
+fx-maingate plain

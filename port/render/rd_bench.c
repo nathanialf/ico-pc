@@ -47,6 +47,7 @@
 #include "rhi_native.h"     /* rhi_bench_scopes */
 #include "rd_drawjoin.h"    /* the two-pass runs drawn pass by pass */
 #include "rhi_bind_cache.h" /* the sets bound together */
+#include "rd_walk_keep.h"   /* the VU passes' DrawCBs kept by their inputs */
 
 /* ------------------------------------------------------- classification */
 
@@ -415,6 +416,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SOFT_FOLD]) {
         rd__soft_fold_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_WALK_KEEP]) {
+        rd__walk_keep_bench_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
     }
@@ -599,6 +603,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SOFT_FOLD:
         rd__soft_fold_force(rd__soft_fold_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_WALK_KEEP:
+        rd__walk_keep_bench_force(0); /* every DrawCB filled */
         break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
@@ -1353,6 +1360,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the softening in its own pass, not in the reduction (priced: within two levels)"
                  : "the softening applied in the reduction (priced: within two levels)",
              RD_BENCH_S_SOFT_FOLD, 0);
+    }
+    /* the VU passes' DrawCBs kept by their inputs (rd_walk_keep.h): where
+     * on, off; exact (the same DrawCBs, so the picture must be the
+     * baseline's) */
+    if (rd__walk_keep_on()) {
+        cand(out, max, &n, "the VU passes' DrawCBs filled every time (not kept)",
+             RD_BENCH_S_WALK_KEEP, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

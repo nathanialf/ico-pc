@@ -231,6 +231,8 @@ enum {
     RD_BENCH_S_VTX_POS,      /* the native draw's position-only stream and its grids' shared
                                 vertices off (rd_vtx_pos.h), exact: the whole vertex read and
                                 each corner its own value, the same pixels */
+    RD_BENCH_S_WALK_KEEP,    /* the VU passes' DrawCBs filled every time, not kept by their
+                                inputs (rd_walk_keep.h rd__walk_keep_bench_force), exact */
     RD_BENCH_S_COUNT
 };
 
