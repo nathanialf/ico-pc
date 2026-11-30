@@ -347,6 +347,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_CRACK_EARLY]) {
+        rd__crack_bench_early_off(0);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_TAPS]) {
+        rd__crack_bench_no_taps(0);
+    }
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
     }
@@ -471,6 +477,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_CRACK_EARLY:
+        rd__crack_bench_early_off(1); /* every tap of the runs read */
+        break;
+    case RD_BENCH_S_CRACK_TAPS:
+        rd__crack_bench_no_taps(1); /* a reach of 0: no texel a crack */
         break;
     case RD_BENCH_S_ONEPASS:
         rd__op_bench_off(1); /* every pair in two passes */
@@ -1062,6 +1074,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
+        /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
+           the early leave off is exact (the same verdict at every texel), a
+           reach of 0 fills no crack */
+        if (rd__crack_bench_early_on()) {
+            cand(out, max, &n, "the crack fill's early leave off (every tap of its runs read)",
+                 RD_BENCH_S_CRACK_EARLY, 1);
+        }
+        cand(out, max, &n,
+             "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
+             RD_BENCH_S_CRACK_TAPS, 0);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,

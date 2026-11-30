@@ -13,8 +13,11 @@
 # held: its copy kept)
 fx-phone-4761 swap1 tap1
 fx-phone-7583 swap0 tap1
+# (the frames 512 GS pixels wide, 163's, the lightning room and the title,
+# fill at a reach of 3x2 at the phone's setting: the early leave draws there
+# too since PIXFILL; their tap1 from the code, not yet re-derived from a run)
 # issue 163's lamps room (the fill held at the phone's setting)
-fx-163-blended swap0 tap0 crack_pixels>=1
+fx-163-blended swap0 tap1 crack_pixels>=1
 # the corpus's lightning room, the title's menu (the fill in a pass of its own)
-fx-lightning-0300 swap1 tap0
-fx-title-0300 swap1 tap0
+fx-lightning-0300 swap1 tap1
+fx-title-0300 swap1 tap1

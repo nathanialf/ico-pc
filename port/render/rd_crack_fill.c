@@ -191,7 +191,7 @@ static struct {
     float sx, sy;
     uint32_t rx, ry;
     /* the 10 s block's (rd__crack_fill_block) */
-    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bSkip[SKIP_COUNT];
+    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bTap, bSkip[SKIP_COUNT];
     uint32_t bMax;
     bool skipSaid[SKIP_COUNT];
     char noted[448]; /* the last state line */
@@ -240,9 +240,9 @@ static int s_forced = -1;
  * around fullscreenAt: COPY a texel that is no crack takes its own
  * snapshot texel (the swap: the attachment holds nothing yet), KEEP_A with
  * it every texel's alpha its own snapshot texel's (the fill writes RGB alone
- * after the glow's alpha), EARLY a texel with neither immediate neighbour in
- * front on an axis left at once (the general shader at a reach of at most 2:
- * CRACKTAP) */
+ * after the glow's alpha), EARLY a texel with no texel in front of it within
+ * (R + 1) / 2 on either side along each axis of reach R left at once (the
+ * general shader at every reach: CRACKTAP) */
 #define CRACK_MODE_COPY 1u
 #define CRACK_MODE_KEEP_A 2u
 #define CRACK_MODE_EARLY 4u
@@ -283,8 +283,10 @@ static struct {
     uint64_t bSwapped, bWhy[SWAP_WHY_COUNT];
 } s_swap = {0, -1, -1, false, 0, {0}};
 
-/* CRACKTAP: ICO_RD_CRACK_TAP2=0 the general shader's early leave off */
+/* CRACKTAP: ICO_RD_CRACK_TAP2=0 the general shader's early leave off; the
+ * rc bench's rows: the early leave off, every fill at a reach of 0 */
 static int s_tap2 = -1, s_tap2Force = -1;
+static int s_benchEarlyOff, s_benchNoTaps;
 
 /* FILL11 (rd_fill11.c): a fill drawn where it is due (fillAt's place)
  * whose snapshot is taken there and whose draw is held to list 11's first
@@ -546,6 +548,14 @@ void rd__crack_fill_block(void)
     }
     s_swap.bSwapped = 0;
     memset(s_swap.bWhy, 0, sizeof(s_swap.bWhy));
+    /* CRACKTAP: the fills the general shader drew with its early leave */
+    if (s_cf.bTap && at >= 0 && (size_t)at < sizeof(fold)) {
+        at += snprintf(fold + at, sizeof(fold) - (size_t)at,
+                       "; %llu with the early leave (a texel with nothing in front of it %s "
+                       "away left at once)",
+                       (unsigned long long)s_cf.bTap,
+                       s_cf.rx > 2u || s_cf.ry > 2u ? "up to 2 texels" : "1 texel");
+    }
     if (s_cf.bFilled && !s_cf.bCounted) {
         rd__log("crack fill: %llu replays filled (scale %.4gx%.4g; reach %ux%u texels; not counted "
                 "in the game%s)",
@@ -568,7 +578,7 @@ void rd__crack_fill_block(void)
                 (unsigned long long)k[SKIP_MSAA], (unsigned long long)k[SKIP_DEPTH],
                 (unsigned long long)k[SKIP_PIPES], (unsigned long long)k[SKIP_MEMORY]);
     }
-    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = 0;
+    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = s_cf.bTap = 0;
     s_place.bPasted = s_place.bAlpha = s_place.bBorder = 0;
     s_cf.bMax = 0;
     memset(s_cf.bSkip, 0, sizeof(s_cf.bSkip));
@@ -622,8 +632,10 @@ static void fullscreenAt(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline p
     rhi_cmd_set_scissor(cl, &sc);
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));
-    cb.param[0] = (float)s_cf.rx;
-    cb.param[1] = (float)s_cf.ry;
+    /* the bench's priced row: a reach of 0, no texel a crack (every texel
+     * its own snapshot texel with the swap, else discarded) */
+    cb.param[0] = s_benchNoTaps ? 0.0f : (float)s_cf.rx;
+    cb.param[1] = s_benchNoTaps ? 0.0f : (float)s_cf.ry;
     cb.param[2] = 1.0f / (float)RD_CRACK_BEHIND;
     cb.param[3] = (float)off; /* a whole number under 2^24: exact */
     cb.mode[0] = s_mode;
@@ -1042,15 +1054,18 @@ static bool swapPipe(const RdPipeKeyInt *kFill, RdPipeKeyInt *k, RhiPipeline *p)
     return p->id != 0;
 }
 
-/* CRACKTAP: the general shader at a reach of at most 2 on both axes leaves a
- * texel with neither immediate neighbour in front on an axis (blit.hlsl:
- * a run's end lies at distance 1 there) */
+/* CRACKTAP: the general shader leaves a texel with no texel in front of it
+ * within (R + 1) / 2 on either side along each axis of reach R (blit.hlsl
+ * crack_near: a run of at most R texels with an end at each side has its
+ * nearer end that close), at every reach (1 texel at a reach of 1 or 2, 2 at
+ * 3); the bench's switch can take it off (rd__crack_bench_early_off) */
 static uint32_t tapMode(const RdPipeKeyInt *kFill)
 {
-    if (kFill->fs != RD_FS_CRACK_FILL || s_cf.rx > 2u || s_cf.ry > 2u || !tap2On()) {
+    if (kFill->fs != RD_FS_CRACK_FILL || !tap2On() || s_benchEarlyOff) {
         return 0u;
     }
     g_rdPerf.crackTap2++;
+    s_cf.bTap++;
     return CRACK_MODE_EARLY;
 }
 
@@ -2089,4 +2104,22 @@ void rd__crack_fill_bench_restore(uint32_t saved)
     s_cf.enabled = (saved & 4u) != 0;
     s_cf.why = (int)(saved >> 3);
     note();
+}
+
+/* rc builds' bench: the general shader's early leave off (exact: the same
+ * verdict at every texel, rd_bench.h), and every fill at a reach of 0 (no
+ * texel a crack: the fill's pass and its copy alone, priced) */
+void rd__crack_bench_early_off(int off)
+{
+    s_benchEarlyOff = off != 0;
+}
+
+void rd__crack_bench_no_taps(int on)
+{
+    s_benchNoTaps = on != 0;
+}
+
+bool rd__crack_bench_early_on(void)
+{
+    return tap2On() && !s_benchEarlyOff;
 }

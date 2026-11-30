@@ -1379,10 +1379,13 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   whole, not pass by pass (where the device has no dual-source blending and the joins are on,
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
-  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)). **Priced** (they change the picture
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the crack fill's
+  early leave off (every tap of its runs read, the same verdict: `rd__crack_bench_early_off`, on a
+  frame with the fog). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
-  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the present
-  from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
+  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
+  fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
+  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not
   all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
 - **The lamp frames' undoings** (`rd_bench_pipes.h`, `rd_bench_undo.c`; exact, each, on a frame

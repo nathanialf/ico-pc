@@ -184,6 +184,10 @@ enum {
     RD_BENCH_S_NATIVE_SHARE, /* the native draw's shared vertices of the skinned and
                                 later-marked meshes off (rd_native_share.h), exact: each
                                 corner its own value, the same pixels */
+    RD_BENCH_S_CRACK_EARLY,  /* the crack fill's early leave off (rd_crack_fill.c CRACKTAP),
+                                exact: every tap of the runs read, the same verdict */
+    RD_BENCH_S_CRACK_TAPS,   /* the crack fill at a reach of 0 (no texel a crack: its pass
+                                and copy alone), priced */
     RD_BENCH_S_COUNT
 };
 
@@ -286,6 +290,13 @@ int rd__no_volume_bench_mode(void);
 /* rd_crack_fill.c: the fill's switch as it stands, and back to it */
 uint32_t rd__crack_fill_bench_save(void);
 void rd__crack_fill_bench_restore(uint32_t saved);
+/* rd_crack_fill.c: the general fill shader's early leave off (1) or as the
+ * environment has it (0), whether it is on; every fill drawn at a reach of 0
+ * (1: each texel its own snapshot texel, the fill's pass and copy alone) or
+ * at its own (0) */
+void rd__crack_bench_early_off(int off);
+bool rd__crack_bench_early_on(void);
+void rd__crack_bench_no_taps(int on);
 /* rd_shadow_box.c: the box as if ICO_RD_SHADOW_BOX were 0 (1), the
  * environment's again (-1) */
 void rd__shadow_box_bench_force(int off);

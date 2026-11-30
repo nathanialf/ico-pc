@@ -38,7 +38,9 @@
 # (>=1: the fill drew at that setting) is checked (rd_fixture_require), every
 # fixture swaps or leaves early at least once over its settings (a held fill
 # keeps its copy at the phone's setting and swaps at the desktop's), and a
-# fixture the phone's setting (OpenGL's) did not replay fails.  At least one snapshot swapped and one early-leave draw over the list.
+# fixture the phone's setting (OpenGL's) did not replay fails.  At least one snapshot swapped and one early-leave draw over the list,
+# and one early-leave draw at a reach of 3 on an axis (the frames 512 GS
+# pixels wide at the phone's setting: the early leave's second texel).
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
@@ -94,6 +96,7 @@ set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(crackRe "stats: crack fill (on|off): ([0-9]+) passes, ([0-9]+) pixels filled")
 set(swapRe "stats: crack fill swap (on|off) \\(self-test (passed|failed|not run)\\): ([0-9]+) snapshots by the swap \\(([0-9.]+) MB of colour not copied and as many not loaded\\), ([0-9]+) copied")
 set(tapRe "early leave (on|off): ([0-9]+) draws")
+set(reachRe "reach ([0-9])x([0-9]) texels")
 set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored, depth and stencil ([0-9.]+)/([0-9.]+) MB loaded/stored, [0-9.]+ MB cleared, ([0-9.]+) MB copied")
 
 # v in hundredths of a MB (the stats print two decimals)
@@ -106,6 +109,7 @@ endfunction()
 set(compared 0)
 set(swapTotal 0)
 set(tapTotal 0)
+set(tap3Total 0)
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
@@ -167,6 +171,11 @@ foreach(dump IN LISTS dumps)
       string(REGEX MATCH "${tapRe}" m "${flat}")
       set(tapWord_${w} "${CMAKE_MATCH_1}")
       set(taps_${w} "${CMAKE_MATCH_2}")
+      set(reach3_${w} FALSE)
+      string(REGEX MATCH "${crackRe}[^\n]*${reachRe}" m "${flat}")
+      if(m AND (CMAKE_MATCH_4 EQUAL 3 OR CMAKE_MATCH_5 EQUAL 3))
+        set(reach3_${w} TRUE)
+      endif()
       string(REGEX MATCH "${trafficRe}" m "${flat}")
       set(cl_${w} "${CMAKE_MATCH_1}")
       set(cs_${w} "${CMAKE_MATCH_2}")
@@ -259,6 +268,9 @@ foreach(dump IN LISTS dumps)
     endif()
     math(EXPR swapTotal "${swapTotal} + ${swaps_1}")
     math(EXPR tapTotal "${tapTotal} + ${taps_1}")
+    if(reach3_1)
+      math(EXPR tap3Total "${tap3Total} + ${taps_1}")
+    endif()
     set(dirOff "${OUT}/${index}-${s}-0")
     set(dirOn "${OUT}/${index}-${s}-1")
     file(GLOB pngs RELATIVE "${dirOff}" "${dirOff}/*.png")
@@ -296,10 +308,11 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0)
+if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${compared} targets compared, ${swapTotal} snapshots "
-                      "swapped, ${tapTotal} early-leave draws over ${ndumps} fixtures: one of each "
-                      "at least expected")
+                      "swapped, ${tapTotal} early-leave draws (${tap3Total} at a reach of 3) over "
+                      "${ndumps} fixtures: one of each at least expected")
 endif()
 message(STATUS "rd_crack_work_ab: ${compared} targets the same bytes over ${ndumps} fixtures; "
-               "${swapTotal} snapshots swapped, ${tapTotal} early-leave draws")
+               "${swapTotal} snapshots swapped, ${tapTotal} early-leave draws (${tap3Total} at "
+               "a reach of 3)")

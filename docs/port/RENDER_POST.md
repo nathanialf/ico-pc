@@ -2466,18 +2466,17 @@ MSAA epoch wanted, the exact blend, the whole-mask pipeline missing, `ICO_RD_CRA
 tests only, [TESTING.md](TESTING.md); no config key). What it saves where it swaps: the colour copy
 (about 9.7 MB read and as many written at 2364 x 1080) and the fill pass's colour load.
 
-The general shader's early leave (CRACKTAP): at a reach of at most 2 on both axes `crack_fill_ps`
-is drawn with `g_mode.x` bit 2 (EARLY): a texel with neither immediate neighbour in front of it
-(`crack_front`) on an axis whose reach is at least 1 is no crack at once, without the run's other
-taps. The verdict is the same: a run of at most 2 texels with an end at each side has one end at
-distance 1 (l + r - 1 <= 2 with l, r >= 1), so a texel with no neighbour in front on an axis has no
-run on it. The reach-1 shader (`crack_fill1_ps`) reads its four neighbours first already and is not
-changed. `ICO_RD_CRACK_TAP2=0` turns it off (the tests only).
+The general shader's early leave (CRACKTAP): `crack_fill_ps` is drawn with `g_mode.x` bit 2
+(EARLY): a texel with no texel in front of it (`crack_front`) within h = (R + 1) / 2 on either side
+along each axis of reach R (h 1 at a reach of 1 or 2, 2 at 3; `crack_near`) is no crack at once.
+The verdict is the same: a run of at most R texels with an end at each side has l + r - 1 <= R,
+so its nearer end is at most h away. No tap past the reach is read (`crack_end`). The reach-1
+shader (`crack_fill1_ps`) is not changed. `ICO_RD_CRACK_TAP2=0` turns it off (the tests only).
 
 Counters: `RdPerfRecord.crackSwaps`, `crackSwapTexels` (SCENE's texels not copied and as many not
 loaded), `crackSwapCopied`, `crackSwapWhy`, `crackTap2`. The lines: once a run `rd: crack fill:
 SCENE's colour swapped with its snapshot texture where the fill takes its snapshot ...`; the 10 s
-crack fill line's `; N snapshots by the swap, M copied (K <why>)`; `--stats`: `<dump>: stats: crack
+crack fill line's `; N snapshots by the swap, M copied (K <why>); E with the early leave`; `--stats`: `<dump>: stats: crack
 fill swap on|off (self-test passed|failed|not run): N snapshots by the swap (X MB of colour not
 copied and as many not loaded), M copied (last: <why>); early leave on|off: T draws`. `rd_crack_test`
 (every `rd_crack_*` mode where the filler draws: `checkWork`), `rd_crack_work_ab` and

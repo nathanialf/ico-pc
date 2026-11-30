@@ -809,8 +809,8 @@ static void workDiff(const Picture *a, const Picture *b, size_t *dPx, size_t *dZ
  * environment has it), the same render passes, fill passes and count; the
  * snapshot taken by the swap once (where the late pass holds the fill: none,
  * copied for that reason), copied once with the swap off; the early leave
- * drawn once where the general shader draws at a reach of at most 2 (the
- * reach-1 shader below 2 on both axes: none), none with it off.  At a reach
+ * drawn once where the general shader draws, at every reach (the reach-1
+ * shader below 2 on both axes: none), none with it off.  At a reach
  * of 1 on both axes the general shader forced, with both on: the same bytes,
  * the early leave once. */
 static void checkWork(const Picture *on, uint32_t rx, uint32_t ry)
@@ -839,7 +839,7 @@ static void checkWork(const Picture *on, uint32_t rx, uint32_t ry)
         workDiff(&g, &b, &gPx, &gZ);
     }
     const uint32_t swapWant = held() ? 0u : 1u;
-    const uint32_t tapWant = one ? 0u : (rx <= 2u && ry <= 2u ? 1u : 0u);
+    const uint32_t tapWant = one ? 0u : 1u; /* the general shader leaves early at every reach */
     printf("  swap and early leave on: %u snapshots by the swap, %u copied, %u early-leave draws "
            "(off: %u, %u, %u); %zu texels' colour and %zu depths differ (against the first: %zu, "
            "%zu), render passes %u and %u, fill passes %u and %u, counted %llu and %llu pixels\n",

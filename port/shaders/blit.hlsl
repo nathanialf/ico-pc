@@ -555,10 +555,11 @@ float depth_down_at(float2 at)
 //               texture, holding nothing of this picture); bit 1 KEEP_A, with
 //               COPY every texel's alpha its own snapshot texel's (the fill
 //               writes RGB alone after the glow's alpha); bit 2 EARLY, the
-//               general shader at a reach of at most 2 on both axes: a texel
-//               with neither immediate neighbour in front on an axis whose reach
-//               is at least 1 is no crack at once (a run of at most 2 texels has
-//               an end at distance 1: the verdict is crack_at's); 0 in the count
+//               general shader: a texel with no texel in front of it within
+//               (R + 1) / 2 on either side along an axis of reach R (1 at a
+//               reach of 1 or 2, 2 at 3) is no crack at once (a run of at most R
+//               texels with an end at each side has its nearer end that close:
+//               the verdict is crack_at's); 0 in the count
 // crack_count_ps: the same test over a 16 x 16 block of SCENE's depth (t1
 // there) per output texel, the count n of cracks written as (n & 255,
 // n >> 8) / 255 in R and G of an RGBA8 target (the filled pixels, read back
@@ -592,13 +593,29 @@ int crack_end(Texture2D<float> z, int2 p, int2 step, int reach, int2 size, float
     int found = 0;
     d = 0.0;
     [unroll] for (int k = CRACK_REACH_MAX; k >= 1; k--) {
-        float dk = crack_depth(z, p + step * k, size);
-        if (k <= reach && crack_front(dk, dp, share)) {
-            found = k;
-            d = dk;
+        if (k <= reach) { // the taps past the reach not read
+            float dk = crack_depth(z, p + step * k, size);
+            if (crack_front(dk, dp, share)) {
+                found = k;
+                d = dk;
+            }
         }
     }
     return found;
+}
+
+// a texel in front of depth dp at most h (0..2) from p along step, either
+// side (crack_at's early leave)
+bool crack_near(Texture2D<float> z, int2 p, int2 step, int h, int2 size, float dp, float share)
+{
+    bool hit = false;
+    [unroll] for (int k = 1; k <= (CRACK_REACH_MAX + 1) / 2; k++) {
+        if (k <= h && !hit) {
+            hit = crack_front(crack_depth(z, p - step * k, size), dp, share) ||
+                  crack_front(crack_depth(z, p + step * k, size), dp, share);
+        }
+    }
+    return hit;
 }
 
 // a drawn texel of depth dp, the ends a texels before it (depth da) and b
@@ -654,12 +671,11 @@ bool crack_at(Texture2D<float> z, int2 p, int2 size, int2 reach, float share, ou
     from = p;
     float dp = crack_depth(z, p, size);
     if ((g_mode.x & 4u) != 0u) {
-        // EARLY (g_mode.x bit 2; the CPU sets it at a reach of at most 2): no
-        // end at distance 1 on an axis, no run on it
-        bool nx = reach.x >= 1 && (crack_front(crack_depth(z, p + int2(-1, 0), size), dp, share) ||
-                                   crack_front(crack_depth(z, p + int2(1, 0), size), dp, share));
-        bool ny = reach.y >= 1 && (crack_front(crack_depth(z, p + int2(0, -1), size), dp, share) ||
-                                   crack_front(crack_depth(z, p + int2(0, 1), size), dp, share));
+        // EARLY (g_mode.x bit 2): a run on an axis of reach R has ends l and r
+        // away with l + r - 1 <= R, so one of them at most (R + 1) / 2 away;
+        // no texel in front that close on either side, no run on the axis
+        bool nx = crack_near(z, p, int2(1, 0), (reach.x + 1) / 2, size, dp, share);
+        bool ny = crack_near(z, p, int2(0, 1), (reach.y + 1) / 2, size, dp, share);
         if (!nx && !ny) {
             return false;
         }
