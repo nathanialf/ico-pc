@@ -5851,6 +5851,11 @@ bool rd__replay_blur_swap(Replay *r, RdTargetRec *tc)
     return blurSwapTarget(r, tc);
 }
 
+void rd__replay_swap_fresh_clear(void)
+{
+    s_swapFresh = 0;
+}
+
 bool rd__replay_take_snap(Replay *r, RdTargetRec *tc, RhiRect area)
 {
     return takeSnap(r, tc, area);
