@@ -73,7 +73,8 @@ picture: priced, timed only. A row is offered only where the frame has what it a
 start after a lost one (the loss ladder, `ICO_LOSS_ROW`), and is put back after its variant. A row
 that is a mode logs once a frame when it changed something: `rd: cost split: <row> (the rc bench's
 row; replay R; reported once a frame)`; a row that leaves commands out shows them in its bench
-line (`removed N`).
+line (`removed N`), and a row of the glow's commands also logs `rd: cost split: <row>: N commands
+made NOPs`.
 
 **List 3, the shadow** (the bench's classes, `rd_bench.h` `RD_BENCH_C_*`):
 - `list 3: the shadow count's pass not drawn (priced)`: the resolve (`RDC_SHADOW_RESOLVE`, the
@@ -107,5 +108,18 @@ A row drawing list 0 into a smaller target is not built (it would price a differ
 a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
 is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
 specular term.
+
+**The glow** (the frames of the opening, run at the title): each of its passes not drawn, a pass
+being a run of the glow's commands (the bench's glow classes) on one target from one source, in
+the order the frame draws them: `the glow: the fill of WORK2 not drawn (priced)`, `the glow: the
+mask of SCENE into WORK2 (the bright pass) not drawn (priced)`, `the glow: the lamps' meshes into
+WORK2 not drawn (priced)`, `the glow: the reduction of WORK2 into WORK0 not drawn (priced)`, `the
+glow: its paste onto SCENE not drawn (priced)` and the other runs by target and source (`the glow:
+its draws into WORK3 from WORK0 not drawn (priced)`, a second run of the same words numbered
+`pass 2`). The blur's pairs (WORK0 into WORK1, WORK1 into WORK0): `the glow: its blur, N passes as
+recorded, not drawn (priced)`; where the blur is drawn as two passes (`rd_glow_blur.h`, on by
+default) `the glow: its blur's across pass not drawn (priced)` and `... down pass ...`
+(`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
+not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
 
 Test: `rd_cost_split_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

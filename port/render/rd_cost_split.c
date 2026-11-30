@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "rd_bench.h"
+#include "rd_glow_blur.h" /* rd__glow_blur_on: the blur as two passes */
 #include "rd_internal.h"
 
 static RdCostSplitRow s_rows[RD_CS_ROWS];
@@ -18,6 +19,9 @@ static uint32_t s_breakReplay;  /* the replay the break was taken in (once a rep
 static bool s_breakTaken;
 
 #define CBIT(c) RD_BENCH_BIT(c)
+#define GLOW_BITS                                                                                  \
+    (CBIT(RD_BENCH_C_LAMPS_SETUP) | CBIT(RD_BENCH_C_LAMPS) | CBIT(RD_BENCH_C_MASK) |               \
+     CBIT(RD_BENCH_C_CHAIN) | CBIT(RD_BENCH_C_PASTE) | CBIT(RD_BENCH_C_GLOW_OTHER))
 
 bool rd__cost_split_lost(void)
 {
@@ -63,6 +67,182 @@ static bool firstOf(const RdBenchFrame *b, int c, int *list, uint32_t *index)
 static uint32_t tgt(RdTargetId t)
 {
     return rd_target(t).id;
+}
+
+/* the target a texture id views (the bench's srcOfTex), 0 none */
+static uint32_t srcOf(uint32_t texId)
+{
+    const RdTexRec *t = texId ? rd__tex_rec(texId) : NULL;
+    return t && t->kind == RD_TEXKIND_TARGET ? t->target : 0u;
+}
+
+/* ------------------------------------------------------------ the glow */
+
+/* a run of the glow's actions on one target from one source (one pass of
+   it as recorded) */
+typedef struct Group {
+    int list;
+    uint32_t dst, src;
+    bool vu;
+    int nCmds;
+    RdCsCmd cmd[RD_CS_CMDS];
+} Group;
+
+#define GLOW_GROUPS 40
+
+static Group s_g[GLOW_GROUPS];
+
+static bool isWork2(uint32_t t)
+{
+    return t && (t == tgt(RD_TARGET_WORK2) || t == tgt(RD_TARGET_WORK2_PAD));
+}
+
+static const char *nameOf(uint32_t id)
+{
+    return id ? rd__target_name(id) : "nothing";
+}
+
+static void groupWords(const Group *g, char *out, size_t n)
+{
+    const uint32_t scene = tgt(RD_TARGET_SCENE);
+    if (g->vu && isWork2(g->dst)) {
+        snprintf(out, n, "the lamps' meshes into WORK2");
+    } else if (isWork2(g->dst) && g->src == scene) {
+        snprintf(out, n, "the mask of SCENE into WORK2 (the bright pass)");
+    } else if (isWork2(g->dst) && !g->src) {
+        snprintf(out, n, "the fill of WORK2");
+    } else if (g->dst == tgt(RD_TARGET_WORK0) && isWork2(g->src)) {
+        snprintf(out, n, "the reduction of WORK2 into WORK0");
+    } else if (g->dst == scene &&
+               (g->src == tgt(RD_TARGET_WORK3) || g->src == tgt(RD_TARGET_WORK3_HELD))) {
+        snprintf(out, n, "its paste onto SCENE");
+    } else {
+        snprintf(out, n, "its draws into %s from %s", nameOf(g->dst), nameOf(g->src));
+    }
+}
+
+static bool chainPass(const Group *g)
+{
+    const uint32_t w0 = tgt(RD_TARGET_WORK0), w1 = tgt(RD_TARGET_WORK1);
+    return !g->vu && ((g->dst == w1 && g->src == w0) || (g->dst == w0 && g->src == w1));
+}
+
+static void cmdsRow(const char *name, const Group *from, int nGroups)
+{
+    int total = 0;
+    for (int k = 0; k < nGroups; k++) {
+        total += from[k].nCmds;
+    }
+    if (total == 0 || total > RD_CS_CMDS) {
+        return; /* none, or more than a row holds: not offered */
+    }
+    RdCostSplitRow *r = add(RD_CS_CMDS, name);
+    if (!r) {
+        return;
+    }
+    for (int k = 0; k < nGroups; k++) {
+        memcpy(&r->cmd[r->nCmds], from[k].cmd, (size_t)from[k].nCmds * sizeof(RdCsCmd));
+        r->nCmds += from[k].nCmds;
+    }
+}
+
+static void glowRows(const RdBenchFrame *b)
+{
+    const RdFrame *f = &b->f;
+    RdStateBlock st = f->startState;
+    int ng = 0;
+    bool open = false; /* the last action was the open group's */
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        const RdCmdList *list = &f->lists[l];
+        open = false; /* a group does not cross a list */
+        for (uint32_t i = 0; b->cls[l] && i < list->count; i++) {
+            const RdCmd *c = &list->cmds[i];
+            if (rd__cmd_is_state(c->type)) {
+                (void)rd__apply_state(&st, c);
+                continue;
+            }
+            if (c->type == RDC_NOP || c->type == RDC_OVERLAY_TEXT) {
+                continue;
+            }
+            if ((b->cls[l][i] & GLOW_BITS) == 0) {
+                open = false;
+                continue;
+            }
+            uint32_t src = st.ds.texEnabled ? srcOf(st.tex) : 0u;
+            if (c->type == RDC_POST_STUB && f->payload &&
+                (uint64_t)c->u[1] + sizeof(RdPostRec) <= f->payloadSize) {
+                RdPostRec p;
+                memcpy(&p, f->payload + c->u[1], sizeof(p));
+                if (p.src) {
+                    src = p.src;
+                }
+            }
+            const bool vu = c->type >= RDC_MESH && c->type <= RDC_PARTICLES;
+            Group *g = ng > 0 ? &s_g[ng - 1] : NULL;
+            if (!(open && g && g->list == l && g->dst == st.color && g->src == src && g->vu == vu &&
+                  g->nCmds < RD_CS_CMDS)) {
+                if (ng >= GLOW_GROUPS) {
+                    open = false;
+                    continue; /* past the table: left out of the rows */
+                }
+                g = &s_g[ng++];
+                memset(g, 0, sizeof(*g));
+                g->list = l;
+                g->dst = st.color;
+                g->src = src;
+                g->vu = vu;
+            }
+            g->cmd[g->nCmds].list = (uint8_t)l;
+            g->cmd[g->nCmds].index = i;
+            g->nCmds++;
+            open = true;
+        }
+    }
+    /* each pass but the blur's, one row each; the blur's pairs together */
+    char words[64], name[160];
+    int chainFirst = -1, chainN = 0;
+    for (int k = 0; k < ng; k++) {
+        if (chainPass(&s_g[k])) {
+            if (chainFirst < 0) {
+                chainFirst = k;
+            }
+            if (chainFirst + chainN == k) {
+                chainN++; /* the chain's passes in a row */
+            }
+            continue;
+        }
+        groupWords(&s_g[k], words, sizeof(words));
+        int same = 0;
+        for (int j = 0; j < k; j++) {
+            char w2[64];
+            if (!chainPass(&s_g[j])) {
+                groupWords(&s_g[j], w2, sizeof(w2));
+                same += strcmp(w2, words) == 0;
+            }
+        }
+        if (same) {
+            snprintf(name, sizeof(name), "the glow: %s, pass %d, not drawn (priced)", words,
+                     same + 1);
+        } else {
+            snprintf(name, sizeof(name), "the glow: %s not drawn (priced)", words);
+        }
+        cmdsRow(name, &s_g[k], 1);
+    }
+    if (chainN >= 2) {
+        snprintf(name, sizeof(name),
+                 "the glow: its blur, %d passes as recorded, not drawn (priced)", chainN);
+        cmdsRow(name, &s_g[chainFirst], chainN);
+        if (rd__glow_blur_on()) {
+            add(RD_CS_BLUR_ACROSS, "the glow: its blur's across pass not drawn (priced)");
+            add(RD_CS_BLUR_DOWN, "the glow: its blur's down pass not drawn (priced)");
+        } else {
+            for (int p = 0; p + 1 < chainN; p += 2) {
+                snprintf(name, sizeof(name), "the glow: its blur pair %d of %d not drawn (priced)",
+                         p / 2 + 1, chainN / 2);
+                cmdsRow(name, &s_g[chainFirst + p], 2);
+            }
+        }
+    }
 }
 
 /* ------------------------------------------------------------ the plan */
@@ -136,6 +316,7 @@ int rd__cost_split_plan(const RdBenchFrame *b)
         }
     }
 #undef HAS
+    glowRows(b);
     return s_nRows;
 }
 
@@ -171,8 +352,23 @@ static void taken(const char *detail)
 
 uint32_t rd__cost_split_knock(RdFrame *f)
 {
-    (void)f;
-    return 0; /* no row of commands yet */
+    const RdCostSplitRow *r = inForce(RD_CS_CMDS);
+    uint32_t n = 0;
+    for (int k = 0; r && f && k < r->nCmds; k++) {
+        const int l = r->cmd[k].list;
+        const uint32_t i = r->cmd[k].index;
+        if (l < RD_LIST_COUNT && i < f->lists[l].count &&
+            !rd__cmd_is_state(f->lists[l].cmds[i].type) && f->lists[l].cmds[i].type != RDC_NOP) {
+            f->lists[l].cmds[i].type = RDC_NOP;
+            n++;
+        }
+    }
+    if (n) {
+        char d[48];
+        snprintf(d, sizeof(d), "%u commands made NOPs", n);
+        taken(d);
+    }
+    return n;
 }
 
 bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t passColor,
@@ -245,4 +441,13 @@ int rd__cost_split_gs_levels(int levels)
     }
     taken(NULL);
     return 0;
+}
+
+bool rd__cost_split_blur_skip(int down)
+{
+    if (!inForce(down ? RD_CS_BLUR_DOWN : RD_CS_BLUR_ACROSS)) {
+        return false;
+    }
+    taken(NULL);
+    return true;
 }

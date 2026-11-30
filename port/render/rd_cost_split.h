@@ -133,6 +133,10 @@ void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);
    L0_NEAREST 0 (the draw then takes texSampler's first level, as a texture
    without the game's levels does), else levels */
 int rd__cost_split_gs_levels(int levels);
+/* rd_glow_blur.c's pass: true when the row in force leaves out that pass
+   (down 0 the across pass, 1 the down pass) */
+bool rd__cost_split_blur_skip(int down);
+
 #ifdef __cplusplus
 }
 #endif

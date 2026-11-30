@@ -7,5 +7,8 @@
 # a character's shadow at 21:9 (fixtures/lists/shadow_cuts.txt: a window with volumes, the
 # three composites)
 fx-shadow-wide list3 list0 bench_variants>=4
-# the opening's sun: the shadow (fixtures/lists/shadow_cuts.txt)
-fx-opening-sun list3 list0 bench_variants>=4
+# the opening's sun: the shadow and the glow's whole chain (fixtures/lists/shadow_cuts.txt,
+# glow_light.txt)
+fx-opening-sun list3 list0 glow bench_variants>=4
+# the boot's glow drawn with its blur chain (fixtures/lists/glow_blur.txt: glow_chains>=1)
+fx-boot-0200 list0 glow bench_variants>=4
