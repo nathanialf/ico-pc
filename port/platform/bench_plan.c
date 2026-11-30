@@ -18,6 +18,7 @@ void ico_bench_pick_init(IcoBenchPick *p)
     p->runPlan = ICO_BENCH_PLAN_NONE;
     p->armed = -1;
     p->stageKind = -1;
+    p->fxNeed = ICO_BENCH_FX_ALL;
 }
 
 int ico_bench_kind_is_scene(int kind)
@@ -97,7 +98,9 @@ int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t
         return -1; /* the opening's pictures have their own kinds */
     }
     p->playPics++;
-    if ((fx & ICO_BENCH_FX_ALL) != ICO_BENCH_FX_ALL || (p->used & (1u << ICO_BENCH_EFFECTS)) != 0 ||
+    const unsigned need =
+        p->fxNeed & ICO_BENCH_FX_ALL ? p->fxNeed & ICO_BENCH_FX_ALL : ICO_BENCH_FX_ALL;
+    if ((fx & need) != need || (p->used & (1u << ICO_BENCH_EFFECTS)) != 0 ||
         p->playPics <= ICO_BENCH_EFFECTS_SETTLE ||
         (p->armed >= 0 && p->armed != ICO_BENCH_EFFECTS)) {
         return -1;
@@ -106,6 +109,34 @@ int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t
     p->armedFrame = frame;
     p->fxKept = fx & ICO_BENCH_FX_ALL;
     return ICO_BENCH_EFFECTS;
+}
+
+unsigned ico_bench_fx_need(int motionBlurOn, int softeningOn)
+{
+    return ICO_BENCH_FX_AURA | (motionBlurOn ? ICO_BENCH_FX_MBLUR : 0u) |
+           (softeningOn ? ICO_BENCH_FX_SOFTEN : 0u);
+}
+
+int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld)
+{
+    if (p->armed < 0 || p->armed == ICO_BENCH_PAUSE || !newestHeld || newest <= p->armedFrame) {
+        return 0;
+    }
+    p->armedFrame = newest;
+    p->followed++;
+    return 1;
+}
+
+void ico_bench_run_order(const int *kinds, int n, int *order)
+{
+    int at = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < n; i++) {
+            if ((kinds[i] == ICO_BENCH_EFFECTS) == (pass == 0)) {
+                order[at++] = i;
+            }
+        }
+    }
 }
 
 const char *ico_bench_fx_words(unsigned fx, char *buf, size_t n)
@@ -227,7 +258,8 @@ const char *ico_bench_kind_name(int kind)
     case ICO_BENCH_ROOM3:
         return "the first room (stage 3)";
     case ICO_BENCH_EFFECTS:
-        return "a play picture with the motion blur, the softening and the aura";
+        return "a play picture with the effects (the motion blur, the softening and the aura, "
+               "each where its switch is on)";
     default:
         return "a picture";
     }

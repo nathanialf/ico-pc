@@ -269,7 +269,11 @@ enum {
     RD_BENCH_S_AC_GS_TAPS,   /* the moved paste by the GS's own taps, not the above-1x kernel */
     RD_BENCH_S_AC_UNBLENDED, /* the moved paste with the blend off */
     RD_BENCH_S_AC_L11_JOIN,  /* list 11's draws joining the open pass without SCENE's depth */
-    RD_BENCH_S_AA0_PAIRS,    /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
+    /* the cost split's rows (rd_cost_split.h): row k of the frame's plan
+       (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
+    RD_BENCH_S_CS0,
+    RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 23,
+    RD_BENCH_S_AA0_PAIRS, /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
                                 the other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
                                 (rd_flat_hw.c), the other way, exact */

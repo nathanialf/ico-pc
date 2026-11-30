@@ -1,0 +1,138 @@
+# The bench's frames and cost rows (release candidates)
+
+Part of [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate) (its own
+file: that one is at the repository's file size cap). The bench itself, its rows and its picture
+check are described there; this file holds how its frames are chosen on a slow device and the
+rows that split list 3, list 0 and the glow.
+
+## The play picture with the effects
+
+After 60 pictures of play, the first whose record began passes under each effect the switches let
+the game draw is armed (`port/platform/bench_plan.c` `ico_bench_pick_effects`, `ico_bench_fx_need`:
+the aura always, the softening where Screen softening is on and the motion blur where Motion blur
+is on, in Options > Effects; the record's `RdPerfRecord.passEffects`). The frame kept is checked by
+the bench's own classes of its commands (`port/render/rd_bench_fx.c`
+`rd_frame_retained_effects`: `RD_BENCH_C_MOTION_BLUR`, `_SOFTEN`, `_AURA`), so the rows for those
+effects apply to the frame they are timed on. With Motion blur Off the game draws no motion blur at
+all (the switch gates the game's own pass), so no frame can hold it and the motion blur's rows
+cannot run: a Pixel 4 XL log whose `video: Enhanced preset` line says `motion blur off` has no
+motion blur pass in any block. The bench says at its start, and again
+when a switch changes, what the picture must hold and what to do:
+
+`window: bench: the play picture with the effects: the first after 60 of play holding the
+softening, the aura, kept and run first at the next pause; the motion blur left out: Motion blur is
+Off in Options > Effects, so the game draws none and the bench's motion blur rows cannot run (set
+it to Original, play a moment and pause for them)`
+
+Its keep: `window: bench: frame 4790 of stage 3 holds the softening, the aura (its commands'
+classes; needed: the softening, the aura): kept for the bench's rows of those effects`. A frame
+whose commands lack an effect needed is not kept, and the next record arms the pick again.
+
+## An arm whose frame left the ring
+
+The renderer holds the last two closed frames (`rd_frame_retained`), and a replay's record reaches
+the window only after its GPU time is read, the frames in flight later. On a GPU-bound device that
+is several frames after the frame closed: the Pixel 4 XL at Enhanced (about 11 pictures a second
+while the game steps 18) kept no frame of the opening or of the scenes in four release candidates in a
+row (`window: bench: starts at the title: 0 frames`), while the owner's faster phone kept them all with
+the same build. Every arm waited on a frame already gone, silently, and the first room's arm, never
+kept, held off the effects' arm (one arm at a time), so the paused picture was the only frame.
+
+An armed frame the ring has let go is replaced by the newest frame it holds
+(`ico_bench_pick_follow`; never the paused picture's arm, which is the pump's own), said once a
+kind:
+
+`window: bench: the first room (stage 3): frame 3954 had left the renderer's ring (the last two
+frames) before its record reached the bench (6 frames later): frame 3960, the newest it holds,
+taken in its place (said once a kind; 1 moved so far)`
+
+The hall's frame is still checked for the statue or a guard and the effects' frame for its effects.
+An opening frame taken so may differ in its glow plan from the record that armed it; its run line
+lists what it holds (`bench: frame 1 of 2: ... holds ...`), and every row is offered only where the
+frame has the class the row acts on.
+
+## The order and the cap
+
+A run takes the play picture with the effects first (`ico_bench_run_order`), then the rest as kept.
+The run is capped at 150 s; on the Pixel 4 XL one frame's 41 rows took 145 s, so a
+run times one frame. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
+before each frame is loaded) are held for the next pause, not let go:
+
+`window: bench: 1 frame not begun before the cap (the first: the paused picture, frame 4798): held
+for the next pause; to time it, resume, play a moment and pause again`
+
+A tap that skips the bench, a device loss or the app leaving still lets every held frame go.
+
+## The cost split's rows
+
+`port/render/rd_cost_split.c` (`rd_cost_split.h`). The log's per-piece GPU times mis-assign the
+work on a tile-based GPU (a stamp lands inside work already queued), so what list 3, list 0 and
+the opening's glow spend their time on is priced by bench rows instead: each times the kept frame
+with one part left out or changed against the baseline, on the phone. Every row changes the
+picture: priced, timed only. A row is offered only where the frame has what it acts on, never on a
+start after a lost one (the loss ladder, `ICO_LOSS_ROW`), and is put back after its variant. A row
+that is a mode logs once a frame when it changed something: `rd: cost split: <row> (the rc bench's
+row; replay R; reported once a frame)`; a row that leaves commands out shows them in its bench
+line (`removed N`), and a row of the glow's commands also logs `rd: cost split: <row>: N commands
+made NOPs`.
+
+**List 3, the shadow** (the bench's classes, `rd_bench.h` `RD_BENCH_C_*`):
+- `list 3: the shadow count's pass not drawn (priced)`: the resolve (`RDC_SHADOW_RESOLVE`, the
+  count's pass) knocked out; the levels then read the count an earlier replay left;
+- `list 3: the shadow levels not drawn, the step and the tent (priced)`: every draw on SHADOW0 to
+  2 knocked out (above 1x the levels' step and tent passes are drawn from them,
+  `rd_shadowres.c`);
+- `list 3: the DATE snapshots not taken, the one held read (priced)`: on the snapshot path (no
+  DATE through the stencil bit), each DATE draw of list 3 reads the snapshot held
+  (`rd_date_cut.c` `rd__date_snapshot` returns it while it is readable): no R8 pass and no end
+  and begin of SCENE for it;
+- `list 3: the three shadow composites not drawn (priced)`: the composites knocked out;
+- `list 3: SCENE's pass ended and begun once more after the composites (priced)`: from the first
+  composite on, the first draw on SCENE inside SCENE's open pass that is not a DATE draw ends the
+  pass first (`rd_replay.c` `replayCmd`), so the draw begins it again with its colour and depth
+  loaded: one end and one reload more, once a replay. Its delta is what one reload of SCENE costs
+  there; the log line says where it was taken.
+
+**List 0, the scene's per-fragment parts** (list 0's draws alone):
+- `list 0: textures trilinear, not anisotropic (priced)` where the filter is anisotropic,
+  `list 0: textures bilinear on their first level, no mips (priced)`, `list 0: textures nearest on
+  their first level (priced)`: `rd_replay.c` `texSampler` takes the sampler of the table for that
+  filter, and a texture with the game's own levels is drawn on its first level
+  (`rd__cost_split_gs_levels`: no GS level for the draw);
+- `list 0: its alpha-tested and blended draws not drawn (priced)` and `list 0: its draws over a
+  quarter of the picture not drawn (priced)`: the classes `RD_BENCH_C_L0_ALPHA` and
+  `RD_BENCH_C_L0_LARGE` knocked out;
+- `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
+  list 3's, armed from list 0's middle command.
+A row drawing list 0 into a smaller target is not built (it would price a different picture, not
+a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
+is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
+specular term.
+
+**The glow** (the frames of the opening, run at the title): each of its passes not drawn, a pass
+being a run of the glow's commands (the bench's glow classes) on one target from one source, in
+the order the frame draws them: `the glow: the fill of WORK2 not drawn (priced)`, `the glow: the
+mask of SCENE into WORK2 (the bright pass) not drawn (priced)`, `the glow: the lamps' meshes into
+WORK2 not drawn (priced)`, `the glow: the reduction of WORK2 into WORK0 not drawn (priced)`, `the
+glow: its paste onto SCENE not drawn (priced)` and the other runs by target and source (`the glow:
+its draws into WORK3 from WORK0 not drawn (priced)`, a second run of the same words numbered
+`pass 2`). The blur's pairs (WORK0 into WORK1, WORK1 into WORK0): `the glow: its blur, N passes as
+recorded, not drawn (priced)`; where the blur is drawn as two passes (`rd_glow_blur.h`, on by
+default) `the glow: its blur's across pass not drawn (priced)` and `... down pass ...`
+(`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
+not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
+
+**The traffic by piece.** One baseline replay of each frame is noted piece by piece
+(`rd_perf_hooks.c`: every piece of GPU work begins there) with the attachment bytes the RHI
+counted for its load and store ops as it began (`rhi_traffic.h`) and the bytes copied, and the
+bench says it once at the frame's end (the form; the figures here are not measured):
+
+`bench: frame 1 | traffic a picture by piece (the baseline, one replay; MB loaded/stored, colour
+then depth, as the RHI counted each pass's load and store ops): 1 uploads none 0; 2 list 0 SCENE
+colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
+0.0/0.0; ... all: loaded
+54.2 (colour 34.4, depth 19.8), stored 120.3 (colour 70.0, depth 50.3), copied 0.1`
+
+With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
+line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

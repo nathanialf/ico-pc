@@ -234,6 +234,8 @@ typedef struct RdBenchRunOut {
     int picCompared, picDiffering; /* the picture check's pictures, over the frames */
     int stopped;                   /* RD_BENCH_* */
     double ms;
+    int begun; /* rd_bench_run_kept: the kept frames begun (run, cut by the stop, or passed
+                  over unloaded); those after it were not reached */
 } RdBenchRunOut;
 
 /* one frame (frame of frames, its bench_plan.h kind): returns out->stopped */

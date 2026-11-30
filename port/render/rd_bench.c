@@ -43,8 +43,9 @@
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
-#include "rd_aura_cost.h" /* the aura's move's and list 11's cost split */
-#include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
+#include "rd_aura_cost.h"  /* the aura's move's and list 11's cost split */
+#include "rd_cost_split.h" /* list 3's, list 0's and the glow's cost split */
+#include "rd_aa0_pairs.h"  /* the softening's AA0 by bilinear pairs */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -473,6 +474,11 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_AA0_PAIRS]) {
         rd__aa0_pairs_force(-1);
     }
+    for (int sw = RD_BENCH_S_CS0; sw <= RD_BENCH_S_CS_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__cost_split_force(-1); /* the cost split's row off */
+        }
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
@@ -530,6 +536,10 @@ static void switchSet(int sw)
     }
     takeBefore();
     s_sw.set[sw] = true;
+    if (sw >= RD_BENCH_S_CS0 && sw <= RD_BENCH_S_CS_LAST) {
+        rd__cost_split_force(sw - RD_BENCH_S_CS0); /* rd_cost_split.h: the plan's row */
+        return;
+    }
     switch (sw) {
     case RD_BENCH_S_NV_BREAK:
         rd__no_volume_bench_force(0, rd__no_volume_bench_mode() == 1 ? 0 : 1);
@@ -1655,6 +1665,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
     }
+    /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
+     * a knock-out of classes, or the plan's row as a switch; priced, each */
+    const int rows = rd__cost_split_plan(b);
+    for (int k = 0; k < rows && k <= RD_BENCH_S_CS_LAST - RD_BENCH_S_CS0; k++) {
+        const RdCostSplitRow *row = rd__cost_split_row(k);
+        if (row->kind == RD_CS_KNOCK) {
+            candKnock(out, max, &n, row->name, row->classes);
+        } else {
+            cand(out, max, &n, row->name, RD_BENCH_S_CS0 + k, 0);
+        }
+    }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
     if (fake && strcmp(fake, "1") == 0) {
@@ -2029,7 +2050,7 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
-    return n;
+    return n + rd__cost_split_knock(&b->f); /* a cost split row's commands (rd_cost_split.h) */
 }
 
 bool rd_bench_post(RdBenchFrame *b)

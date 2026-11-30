@@ -121,7 +121,7 @@ static void testSchedule(void)
     CHECK(ico_bench_schedule(6, ICO_BENCH_ROUNDS + 1, 4, b, 64) == 0, "too many rounds");
     CHECK(ico_bench_schedule(6, 2, 0, b, 64) == 0, "every 0");
     CHECK(ico_bench_schedule(6, 2, 4, b, 15) == 0, "no room");
-    /* the window's: 48 variants, 3 rounds fit the block bound */
+    /* the window's: ICO_BENCH_VARIANTS variants, 3 rounds fit the block bound */
     static IcoBenchBlock big[ICO_BENCH_BLOCKS];
     CHECK(ico_bench_schedule(ICO_BENCH_VARIANTS, ICO_BENCH_ROUNDS, 4, big, ICO_BENCH_BLOCKS) > 0,
           "the largest schedule fits");
@@ -414,8 +414,64 @@ static void testEffectsPick(void)
           "one word (%s)", w);
     CHECK(strcmp(ico_bench_fx_words(0u, w, sizeof(w)), "none") == 0, "none (%s)", w);
     CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_EFFECTS),
-                 "a play picture with the motion blur, the softening and the aura") == 0,
+                 "a play picture with the effects (the motion blur, the softening and the "
+                 "aura, each where its switch is on)") == 0,
           "the kind's name");
+    /* the switches: the motion blur Off (the Pixel 4 XL's rc29 and rc30
+       logs) leaves it out of the need, and a picture with the softening and
+       the aura then arms the kind */
+    CHECK(ico_bench_fx_need(1, 1) == ICO_BENCH_FX_ALL, "both on: all three");
+    CHECK(ico_bench_fx_need(0, 1) == (ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA),
+          "the motion blur off");
+    CHECK(ico_bench_fx_need(0, 0) == ICO_BENCH_FX_AURA, "both off: the aura");
+    IcoBenchPick r;
+    ico_bench_pick_init(&r);
+    CHECK(r.fxNeed == ICO_BENCH_FX_ALL, "the init needs all three");
+    r.fxNeed = ico_bench_fx_need(0, 1);
+    for (uint32_t i = 0; i < ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA, f++);
+    }
+    CHECK(got == -1 && r.armed == -1, "the settle first (%d)", got);
+    got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && r.armed == -1, "the softening still needed (%d)", got);
+    got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && r.fxKept == (ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA),
+          "the softening and the aura arm it without the motion blur (%d)", got);
+}
+
+/* the arm's follow (ico_bench_pick_follow): an armed frame the ring let go
+   moves to the newest held frame when that is later; never with none held,
+   an older or the same newest, no arm, or the paused picture's arm; the
+   run's order puts the effects' frame first and keeps the rest as kept */
+static void testFollow(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    CHECK(ico_bench_pick_follow(&p, 50u, 1) == 0 && p.followed == 0, "no arm: nothing");
+    p.armed = ICO_BENCH_ROOM3;
+    p.armedFrame = 40u;
+    CHECK(ico_bench_pick_follow(&p, 50u, 0) == 0 && p.armedFrame == 40u, "none held");
+    CHECK(ico_bench_pick_follow(&p, 40u, 1) == 0 && p.armedFrame == 40u, "the same frame");
+    CHECK(ico_bench_pick_follow(&p, 39u, 1) == 0 && p.armedFrame == 40u, "an older one");
+    CHECK(ico_bench_pick_follow(&p, 45u, 1) == 1 && p.armedFrame == 45u && p.followed == 1,
+          "moved to the newest");
+    p.armed = ICO_BENCH_LAMPS_PLAIN;
+    CHECK(ico_bench_pick_follow(&p, 47u, 1) == 1 && p.armedFrame == 47u && p.followed == 2,
+          "an opening kind follows too");
+    p.armed = ICO_BENCH_EFFECTS;
+    CHECK(ico_bench_pick_follow(&p, 49u, 1) == 1 && p.armedFrame == 49u, "the effects' kind");
+    p.armed = ICO_BENCH_PAUSE;
+    CHECK(ico_bench_pick_follow(&p, 60u, 1) == 0 && p.armedFrame == 49u, "never the pause's");
+    const int kinds[4] = {ICO_BENCH_BOAT, ICO_BENCH_ROOM3, ICO_BENCH_EFFECTS, ICO_BENCH_PAUSE};
+    int order[4] = {-1, -1, -1, -1};
+    ico_bench_run_order(kinds, 4, order);
+    CHECK(order[0] == 2 && order[1] == 0 && order[2] == 1 && order[3] == 3,
+          "the effects first, the rest as kept (%d %d %d %d)", order[0], order[1], order[2],
+          order[3]);
+    const int none[2] = {ICO_BENCH_PAUSE, ICO_BENCH_DARK};
+    int o2[2] = {-1, -1};
+    ico_bench_run_order(none, 2, o2);
+    CHECK(o2[0] == 0 && o2[1] == 1, "no effects' frame: as kept");
 }
 
 static void testPic(void)
@@ -983,6 +1039,7 @@ int main(void)
     testLiveFlick();
     testStagePick();
     testEffectsPick();
+    testFollow();
     testPic();
     testSkip();
     testPick();

@@ -1323,18 +1323,15 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   times: kept for the bench`; **the first room** (stage 3): the first after 300 pictures. While an
   arm waits for a frame the renderer still holds, later pictures of the stage move it (the boat's
   only at nine tenths of the stage's most triangles or more); leaving the stage drops it. And **a
-  play picture with the motion blur, the softening and the aura** (`ico_bench_pick_effects`): after
-  60 pictures of play, the first whose record began passes under all three
-  (`RdPerfRecord.passEffects`), so the rows for those effects apply to a frame they are timed on;
-  one arm at a time, a later such picture moves it. Its keep says `window: bench: frame F of stage
-  S holds the motion blur, the softening, the aura (...)`; at the run each frame lists the effects
-  it holds (`bench: frame 1 of 2: ... holds the motion blur (1), the softening (4), ...`). At most
-  10 frames a run, at most 64 MiB each and 192 MiB held (a dump of the phone's frames is about 8
-  MB, so about 80 MB in practice).
+  play picture with the effects** the switches let the game draw, checked on its own commands; an
+  arm whose frame left the renderer's ring takes the newest it holds; the effects' frame runs
+  first and frames the cap leaves unbegun wait for the next pause: all in
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 10 frames a run, at most
+  64 MiB each and 192 MiB held (about 80 MB in practice).
 - **When it runs.** The title menu held for 2 s after the opening runs the opening's frames; a pause
   menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls,
   the first room and the play picture with the effects come after New Game, so the first pause
-  after them runs them, the paused picture last). Nothing else is
+  after them runs them). Nothing else is
   asked of the player: play the opening to the title, start or load a game and pause. It holds the
   screen about 15 s a frame (the timed blocks, then the picture check's 9 s at most), so about 60 s
   at the title and up to about 75 s at the pause, never over 150 s; a tap skips the rest. The bench holds the window's pump while it
