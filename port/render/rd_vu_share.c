@@ -7,6 +7,7 @@
 
 #include "rd_native.h"
 #include "rd_native_share.h"
+#include "rd_vtx_pos.h" /* the position-only stream after the lists */
 #include "rd_vu_share.h"
 #include "shader_consts.h"
 
@@ -272,23 +273,29 @@ uint64_t rd__mesh_ring_bytes(const RdMeshRec *m, const RdCmd *c, const RdVuPaylo
     const uint64_t a = align > 16u ? align : 16u;
     const uint64_t lists = m->indexShared || considerBuilds(m, c, p) ? 2u : 1u;
     return (uint64_t)m->vertexCount * m->qwPerVertex * 16u + (uint64_t)rd__mesh_mark_qw(m) * 16u +
-           (uint64_t)m->indexCount * 4u * lists + 2u * a;
+           (uint64_t)m->indexCount * 4u * lists + 2u * a + rd__vtx_pos_ring_bytes(m);
 }
 
-uint64_t rd__mesh_index_bytes(const RdMeshRec *m)
+uint64_t rd__mesh_list_bytes(const RdMeshRec *m)
 {
     return (uint64_t)m->indexCount * 4u * (m->indexShared ? 2u : 1u);
 }
 
+uint64_t rd__mesh_index_bytes(const RdMeshRec *m)
+{
+    const uint64_t lists = rd__mesh_list_bytes(m);
+    return lists + rd__vtx_pos_tail_bytes(m, lists);
+}
+
 void rd__mesh_write_indices(const RdMeshRec *m, uint8_t *dst)
 {
-    if (m->indexCount == 0u) {
-        return;
+    if (m->indexCount != 0u) {
+        memcpy(dst, m->index, (size_t)m->indexCount * 4u);
     }
-    memcpy(dst, m->index, (size_t)m->indexCount * 4u);
-    if (m->indexShared) {
+    if (m->indexCount != 0u && m->indexShared) {
         memcpy(dst + (size_t)m->indexCount * 4u, m->indexShared, (size_t)m->indexCount * 4u);
     }
+    rd__vtx_pos_write(m, rd__mesh_list_bytes(m), dst); /* its position-only stream */
 }
 
 /* the last verdict's triangles, for the rd__vu_share_kept after it (the

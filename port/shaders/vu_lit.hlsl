@@ -67,7 +67,7 @@ VuVtx vu_lit_vertex(uint v, uint mode, uint variant)
 {
     VuVtx o = vu_vtx_init();
     uint at = vu_vertex_qw(v);
-    float4 pos = vu_stream_f(at);
+    float4 pos = vu_stream_f(VU_POS_QW(v, at));
     float4 n = vu_stream_f(at + 1u);
     float4 st = vu_stream_f(at + 2u);
     float4 col = vu_stream_f(at + 3u);

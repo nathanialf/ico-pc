@@ -210,6 +210,9 @@ enum {
                                 way, exact */
     RD_BENCH_S_SOFT_HW,      /* the softening's composite by the lean sprite entry
                                 (rd_soft_hw.c), the other way, exact */
+    RD_BENCH_S_VTX_POS,      /* the native draw's position-only stream and its grids' shared
+                                vertices off (rd_vtx_pos.h), exact: the whole vertex read and
+                                each corner its own value, the same pixels */
     RD_BENCH_S_COUNT
 };
 

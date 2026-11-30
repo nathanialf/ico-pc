@@ -32,6 +32,9 @@
 // layoutVu); the merge build (ICO_VU_MERGE: vu_native_prelit_merge_vs)
 // reads each draw's VuCB through the run's table, so consecutive native
 // draws of one state are one GPU draw (rd_replay_vu.c vuDraw's run).
+// the position-only stream where the draw's VuCB names one (vu_common.hlsli
+// VU_POS_QW; port/render/rd_vtx_pos.h)
+#define ICO_VU_NATIVE_POS 1
 #include "vu_prelit.hlsl"
 #include "vu_native_common.hlsli"
 

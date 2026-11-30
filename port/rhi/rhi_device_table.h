@@ -174,6 +174,10 @@ typedef enum RhiDeviceChoice {
     RHI_DC_NATIVE_SHARE,       /* bool: the native draw's shared vertices of the skinned and
                                   later-marked meshes (rd_native_share.c; the row mali, as
                                   NATIVE_DRAW; held to the same bytes by its start-up check) */
+    RHI_DC_NATIVE_VTXPOS,      /* bool: the native draw's position-only stream and its grids'
+                                  shared vertices (rd_vtx_pos.c: the same bytes, held by the
+                                  native draw's start-up check; no row sets it: on in release
+                                  candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

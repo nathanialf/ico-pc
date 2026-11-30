@@ -32,6 +32,7 @@
 #include "rd_vu_rec_sink.h"
 #include "rd_vu_skin_check.h"
 #include "rd_vu_share.h"
+#include "rd_vtx_pos.h" /* the native draw's position-only stream, grids' shared values */
 #include "rd_ab_run.h"
 #include "rd_vu_zero.h"
 #include "rd_fastps.h"
@@ -766,8 +767,11 @@ static void vuSpanOf(const VuIdx *ix)
         rd__span_range(ix->cmp->lo + ix->cmp->raise, ix->cmp->hi + ix->cmp->raise);
     } else if (ix->cpu) {
         rd__span_idx(ix->cpu);
-    } else if (ix->gridVpb >= 3u && ix->gridBatches > 0u) {
-        rd__span_range(ICO_VU_INDEX(2u, 0u), ICO_VU_INDEX(ix->gridBatches * ix->gridVpb - 1u, 2u));
+    } else if ((ix->gridVpb & ~RD_VU_GRID_SHARED) >= 3u && ix->gridBatches > 0u) {
+        const uint32_t vpb = ix->gridVpb & ~RD_VU_GRID_SHARED;
+        rd__span_range(ICO_VU_INDEX(2u, 0u), (ix->gridVpb & RD_VU_GRID_SHARED) != 0u
+                                                 ? rd_vtx_pos_grid_hi(ix->gridBatches, vpb)
+                                                 : ICO_VU_INDEX(ix->gridBatches * vpb - 1u, 2u));
     } else {
         rd__span_idx(NULL);
     }
@@ -793,8 +797,11 @@ static void vuRunRange(VuRunDraw *d)
         d->lo = lo;
         d->hi = hi;
     } else {
+        const uint32_t vpb = d->ix.gridVpb & ~RD_VU_GRID_SHARED;
         d->lo = ICO_VU_INDEX(2u, 0u);
-        d->hi = ICO_VU_INDEX(d->ix.gridBatches * d->ix.gridVpb - 1u, 2u);
+        d->hi = (d->ix.gridVpb & RD_VU_GRID_SHARED) != 0u
+                    ? rd_vtx_pos_grid_hi(d->ix.gridBatches, vpb) /* (rd_vtx_pos.h) */
+                    : ICO_VU_INDEX(d->ix.gridBatches * vpb - 1u, 2u);
     }
     d->ranged = true;
 }
@@ -839,12 +846,16 @@ static void vuRunWrite(const VuRunDraw *d, uint32_t add, uint32_t *out)
         }
         return;
     }
-    const uint32_t vpb = d->ix.gridVpb;
+    const uint32_t vpb = d->ix.gridVpb & ~RD_VU_GRID_SHARED;
+    const bool shared = (d->ix.gridVpb & RD_VU_GRID_SHARED) != 0u; /* (rd_vtx_pos.h) */
+    const bool sab = shared && rd__vtx_pos_sabotaged();
     uint32_t k = 0;
     for (uint32_t b = 0; b < d->ix.gridBatches; b++) {
         for (uint32_t v = 2; v < vpb && k < d->count; v++) {
             for (uint32_t c = 0; c < 3u && k < d->count; c++) {
-                out[k++] = ICO_VU_INDEX(b * vpb + v, c) + add;
+                out[k++] = (shared ? rd_vtx_pos_grid_value(b, vpb, v, c, sab)
+                                   : ICO_VU_INDEX(b * vpb + v, c)) +
+                           add;
             }
         }
     }
@@ -1855,6 +1866,14 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                                   (vcbAt.draw[2] & ICO_VU_CAMERA) != 0u &&
                                   (vcbAt.draw[2] & ICO_VU_TWO_SIDED) != 0u;
         vcbAt.rec[3] = (v1 ? 1u : v2 ? 2u : 0u) | (!scissor && !gridUnproved ? 4u : 0u);
+        /* vu_rec.x..z: the position-only stream's words, and the grids'
+           shared values counted (rd_vtx_pos.h) */
+        const uint32_t inv = count > g_rdVun.saved ? count - g_rdVun.saved : count;
+        rd__vtx_pos_draw(g_rdVun.kind == RD_NATIVE_KIND_GRID ? NULL : g_rdVun.rec, streamBuf.id,
+                         streamBufSize, streamOff, streamSize, inv, &vcbAt);
+        if (g_rdVun.kind == RD_NATIVE_KIND_GRID && (g_rdVun.ix.gridVpb & RD_VU_GRID_SHARED) != 0u) {
+            rd__vtx_pos_grid_drawn(count, inv);
+        }
         if (!g_rdSkinArm && !g_rdSkinTwin) {
             rd__op_take_native(dp, &np, keys, pipes, s_vuAlpha.hi, vcbAt.draw[2], count,
                                !scissor && !gridUnproved); /* rd_onepass.h */
@@ -5039,6 +5058,20 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             g_rdVun.why = vuNativeVerdict(c, src, NULL, NULL);
             g_rdVun.ix = gix;
             g_rdVun.saved = 0;
+            if (g_rdVun.why < 0 && rd_native_draw_mode() == RD_NATIVE_DRAW_ON && rd__vtx_pos_on()) {
+                /* its shared values (rd_vtx_pos.h): a second list, the
+                   vertex's canonical value at each corner; strips of vpb
+                   vertices shade vpb of their 3 (vpb - 2) values */
+                const uint64_t sOff = rd__ring_alloc((uint64_t)ni * 4, 16);
+                if (sOff != ~0ull) {
+                    rd_vtx_pos_grid_list(p.batchCount, vpb, rd__vtx_pos_sabotaged(),
+                                         (uint32_t *)(g_rd.ringMap[rd__ring_slot()] + sOff));
+                    g_rdPerf.uploadStreamBytes += (uint64_t)ni * 4;
+                    g_rdVun.ix.off = sOff;
+                    g_rdVun.ix.gridVpb = vpb | RD_VU_GRID_SHARED;
+                    g_rdVun.saved = ni - p.batchCount * vpb;
+                }
+            }
             g_rdVun.joined = false;
             g_rdVun.lit = true;
             g_rdVun.kind = RD_NATIVE_KIND_GRID;

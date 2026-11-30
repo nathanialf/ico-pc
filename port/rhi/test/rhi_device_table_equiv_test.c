@@ -596,6 +596,10 @@ static void compare(const RefIn *in, bool withRun)
            as NATIVE_DRAW; no vendor fake read */
         SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
              v[RHI_DC_NATIVE_SHARE]);
+        /* no rule before the table (rd_vtx_pos.c rd__vtx_pos_asked): set by
+           no row, off on every identity until the owner rules; a release
+           candidate's default is the build's, not the table's */
+        SAME(in, "NATIVE_VTXPOS", false, v[RHI_DC_NATIVE_VTXPOS]);
     }
     rendererReads(in, &c, true, NULL);
 

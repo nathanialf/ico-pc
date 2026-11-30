@@ -83,7 +83,9 @@ reference (`region`). The skin check's draws keep the reference.
 grids of cloth, flags and the barrier) take the same draw through `port/shaders/vu_native_grid.hlsl`
 `vu_native_grid_vs` (`RD_VS_VU_NATIVE_GRID`): the mesh program's own vertex statements
 (`vu_grid.hlsl` `vu_grid_vertex`) from the draw's payload stream in the ring, through the list the
-CPU writes for the draw, the variant in `vu_rec.w`. A grid has no facing data and is drawn
+CPU writes for the draw (its shared values where they are on: [The position-only stream and the
+grids' shared vertices](#the-position-only-stream-and-the-grids-shared-vertices)), the variant in
+`vu_rec.w`. A grid has no facing data and is drawn
 two-sided under the camera rule (`ICO_VU_TWO_SIDED`: every triangle its region rule drops is drawn
 clipped), so there the GPU's clipping is the whole rule and no proof is asked for; elsewhere
 (`[dev] region_rule = ps2`) the draw is taken where every vertex of its strips is proved inside the
@@ -313,6 +315,75 @@ draw shades (two bones, their normals, the lights).
   own frames.
 - **The bench.** A release candidate's bench prices them: the exact candidate `the native draw's
   skinned and later-marked shared vertices off` (`rd_bench.c`), its picture held to the
+  baseline's bytes.
+
+## The position-only stream and the grids' shared vertices
+
+`port/render/rd_vtx_pos.h`, `rd_vtx_pos.c`, `rd_vtx_pos_lay.c`. On a tile-based GPU the vertex shader
+runs first for its position alone, for every vertex of every draw, to bin the triangles; the rest
+runs later for the vertices of the triangles that are seen. The native draw reads a mesh's stream
+as the VIF unpacked it, a vertex's qwords together (prelit 48 bytes, lit 64, skinned 80), so that
+first part's reads of the position touch the cache lines of every other qword between them. And a
+grid's native draw shaded each corner by its own index value, three invocations a triangle, where
+its vertex alone decides the output.
+
+- **The position-only stream.** At a mesh's first upload where it is asked for, the CPU writes a
+  copy of the mesh's position qwords (and of a skinned vertex's weight qword after each: the
+  cluster program's position reads both) after the mesh's index lists in the same arena range: 16
+  bytes a prelit or lit vertex, 32 a skinned one, the stream's own words. It is never written by
+  the GPU or again a picture: a mesh written again (a morph) takes its lists, and the copy with
+  them, into a fresh range (`rd_upload.c`). A native draw of the mesh from that range names it in
+  its VuCB (`vu_rec.y` its qwords a vertex, `vu_rec.z` its first qword in the bound storage range:
+  words nothing else reads in a native draw), and `vu_native_prelit_vs`, `vu_native_lit_vs`, their
+  marks forms and `vu_native_skin_vs` read the position, the weights and the exact cut form's
+  neighbours' positions there (`vu_common.hlsli` `VU_POS_QW`, `VU_WT_QW` under
+  `ICO_VU_NATIVE_POS`), every other qword from the stream. `vu_rec.y` 0 reads the stream's own
+  qwords: a mesh drawn from the ring, a range being written again, a copy past the bound storage
+  range (counted by why). The reference's modules are not changed (the macros' default is the
+  stream's own place), and no list, descriptor, pipeline or key is added.
+- **The grids' shared vertices.** A grid the native draw takes is drawn through a second list the
+  CPU writes into the ring for the draw, as it writes the grid's own: every value is its vertex's
+  canonical one (vertex k: (k + 2) x 4, corner 0 of the triangle it would kick), so a strip of n
+  vertices shades n of its 3 (n - 2) values where the GPU reuses them. The draw merge rewrites it
+  from the grid's shape (`rd_replay_vu.c` `vuRunWrite`, `RD_VU_GRID_SHARED`). Every value is a
+  multiple of 4, the smallest 8 as the own list's, and none is a filler: neither shape the index
+  compaction lost the Mali-G52's device on.
+- **The same pixels.** The copy holds the stream's words, so the shader computes the same floats.
+  `vu_native_grid_vs`'s output at a value is its vertex's alone (no mark, no triangle, no flat
+  output), so one invocation a vertex writes what each corner's own did; the triangles and their
+  order are the list's.
+- **What cannot share a vertex, and why.** The exact cut form's two draws, code 36 drawn once
+  within the gate and the one fused draw: each corner reads its two neighbours' clip flags and
+  gives its triangle the reference's verdict, which decides whether the triangle is drawn and
+  whether the corner takes its GS position or the corner-cut position, so a vertex of a cut
+  triangle and of a kicked one needs two outputs. A mesh's marks form without a shared list (a
+  sheet of the content table: `rd_vu_share.c` refuses a tiled mesh's list): each value reads its
+  triangle's marks. None of the fixtures here has a command with a chain plane, so a mesh only
+  ever drawn with one (no shared list made for it, `rd__vu_share_candidate`) is left as it is.
+- **Contained.** Asked for where the native draw is on and the device table's `NATIVE_VTXPOS` says
+  so (no row sets it: a release has them off until the owner rules), by a release candidate's
+  default, or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_VTX_POS=0` and on a
+  start after a lost one (the loss ladder: the native draw is off then too). The native draw's
+  start-up check draws its frames with them off but once: the main frame natively again with them
+  on, held to the native replay's bytes; where they differ, or a part of them drew nothing, they
+  are off for the run and the native draw stays on (`ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos`
+  takes that way: the copies written one vertex on, the grids' values a neighbour's).
+- **The lines.** At the start: `native draw: the position-only stream and the grids' shared
+  vertices: on (the tests' ICO_RD_NATIVE_DRAW=1), held to the same bytes as without them by the
+  native draw's start-up check` (or `on: a release candidate's default`, `off ...` with why), then
+  the check's `...: on (start-up check: the same bytes through them as through the whole vertex
+  and each corner's own value: D draws through the position stream, G grid draws through shared
+  values)` or `...: off for the run (start-up check: ...; the native draw is not changed by it)`.
+  The native draw's 10 s line and `--stats` line end with `| the position-only stream and the
+  grids' shared vertices: on: D draws through the position stream (I vertex invocations), W read
+  the whole vertex (O off, N without a stream, R past the bound range; J vertex invocations): the
+  position stage's reads P bytes a picture, Q through the whole vertex; G grid draws through
+  shared values, K vertex invocations of V index values; M meshes with a position stream (B bytes
+  once)`. P and Q are the invocations times the bytes a vertex the position stage reads (an upper
+  bound, not a measurement: a GPU that reuses a vertex reads it once), so Q less P is the read the
+  stream saves on the player's own frames, and V less K the grids' invocations saved.
+- **The bench.** A release candidate's bench prices them: the exact candidate `the native draw's
+  position-only stream and grids' shared vertices off` (`rd_bench.c`), its picture held to the
   baseline's bytes.
 
 ## The alpha-test split over several batches
