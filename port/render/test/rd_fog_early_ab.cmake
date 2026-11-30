@@ -6,7 +6,10 @@
 # -DSABOTAGE=1), at:
 #   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
 #           class's fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk
-#           ICO_VK_FAKE_NO_DST=1: the fog's copy path, as the phone's "local read no");
+#           ICO_VK_FAKE_NO_DST=1, the phone's "local read no"): the fog reads the depth in
+#           place (lavapipe has no tile row, so the desktop order; the phone's tile-based
+#           order reads it in place first too, rd_fog_path.c platformOrder), the held form
+#           copying it at the pass's begin all the same;
 #   orig    Original 4:3 at 1x, half height, the same fakes (the Mali's class at 1x);
 #   desk2x  Enhanced 2x at 4:3, full height, lavapipe's own class with the depth copied
 #           (ICO_RD_DEPTH_COPY=1: the desktop's in-place read would keep the fog's pass);
@@ -21,8 +24,9 @@
 #   - arm 0 "fog early off" with no fog in SCENE's pass;
 #   - arm 1 "fog early on (self-test passed" with every fog in SCENE's pass (none as before),
 #     and fewer passes than arm 0 by at least one and at most two a fog so drawn (the fog's own
-#     pass, and the pass begun again after it where something followed on SCENE's depth), one
-#     more where arm 0's replay took the fog's first probe;
+#     pass, and the pass begun again after it where something followed on SCENE's depth), and
+#     one more as a margin for the fog's first probe (each arm's first fogged replay takes it:
+#     the self-test's replays leave it armed, rd_fog_early.c);
 #   - sabotage: arm 1 "off" with its self-test failed at a texel, no fog in the pass, the same
 #     passes;
 #   - the path ran: at the Pixel 4 XL's setting arm 1 shows what the fixture declares
@@ -60,8 +64,9 @@ else()
   set(arm1 ICO_RD_FOG_EARLY=1)
 endif()
 
-# (the output's semicolons read as commas: the list separator replaced)
-set(specRe "stats: fog early (on|off) \\(self-test ([^)]*)\\): ([0-9]+) of ([0-9]+) fogs in SCENE's pass \\(([0-9]+) held, ([0-9]+) with the depth bound after its copy\\), ([0-9]+) as before")
+# (the output's semicolons read as commas: the list separator replaced; the self-test's words
+# taken greedily within the line, as a failure's words hold a bracket of their own: "(240 differ)")
+set(specRe "stats: fog early (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) of ([0-9]+) fogs in SCENE's pass \\(([0-9]+) held, ([0-9]+) with the depth bound after its copy\\), ([0-9]+) as before")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 foreach(s IN LISTS settings)
   set(seen_${s} 0)
@@ -157,9 +162,9 @@ foreach(index IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
       # the passes not drawn: one or two a fog in the pass (held up to two, here one), and
-      # one more where arm 0's replay took the fog's first probe (rd_fog_path.c: the first
-      # fogged replay after start ends the pass to copy five texels; arm 1's self-test
-      # replays took it there)
+      # one more as a margin for the fog's first probe (rd_fog_path.c: the first fogged
+      # replay after start ends the pass to copy its texels; the self-test's replays leave
+      # it armed, so each arm's first fixture replay takes it)
       math(EXPR most "${held_1} * 2 + ${here_1} + 1")
       math(EXPR fewer "${passes_0} - ${passes_1}")
       if(inpass_1 GREATER 0 AND (fewer LESS 1 OR fewer GREATER most))
