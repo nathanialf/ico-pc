@@ -1632,14 +1632,17 @@ candidate (`ICO_RC_TOOLS`) behind its start-up self-test; in a release where the
 **The self-test** (`rd__fog_early_selftest`, from `rd_fog_selftest`'s first run after the
 depth path is chosen; in `rd_replay_tool` where `ICO_RD_FOG_EARLY` is set): a frame of its own
 on SCENE at its real size and scale: list 0 an 8 x 8 grid of cells, each with its own colour and
-GS Z, the depth written; list 3 a sprite into AA1 (SCENE's pass ends, as the shadow count ends
+GS Z, the depth written, with a sprite into AA1 between the top four rows and the bottom four
+(SCENE's pass begun again with its depth loaded); list 3 a sprite into AA1 (SCENE's pass ends, as the shadow count ends
 it); list 4 a sprite over SCENE's top left quarter with the depth bound and not written, then
 the fog with a table whose every entry differs; list 5 a sprite over the bottom right quarter.
 Replayed with the path off and on, MSAA held off, SCENE read back at a 16 x 16 grid of texels:
-the same bytes both ways, the fog held on and drawn as before off. Anything else keeps the
-fog's own pass for the run. The targets owed their first clear are owed it again afterwards.
-`ICO_RD_FOG_EARLY=sabotage` takes the copy at list 0's pass, before the cells: the fog reads
-another depth, so it must refuse.
+the same bytes both ways, the fog held on and drawn as before off. Neither replay takes the
+fog's first probe, so both read the fog's table alike (the probe's replay reads the exact entry,
+any other replay above 1x reads between entries). Anything else keeps the fog's own pass for the
+run. The targets owed their first clear are owed it again afterwards. `ICO_RD_FOG_EARLY=sabotage` takes
+the copy at the first pass on SCENE's depth begun with it loaded, before the bottom four rows of
+cells: the fog reads the clear's depth there, so it must refuse.
 
 **What it saves (an estimate).** On the Pixel 4 XL's play frame about 107 MB of attachment
 loads and stores a fogged picture (SCENE's colour and depth stored and loaded again at the

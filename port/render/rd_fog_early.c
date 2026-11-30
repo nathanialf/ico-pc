@@ -226,9 +226,11 @@ bool rd__fog_early_due(uint32_t did, bool loaded)
         return false;
     }
     if (s_fe.sabotageNow) {
-        /* the self-test's sabotaged arm: the first pass on SCENE's depth,
-         * before its depth is drawn */
-        return s_fe.scan.done && s_fe.scan.ok && did == s_fe.scan.scene &&
+        /* the self-test's sabotaged arm: the first pass on SCENE's depth
+         * begun with it loaded, before the last write (its frame's second
+         * half of cells); not list 0's first pass, whose load op clears the
+         * depth after the copy, which would copy what the arm before left */
+        return loaded && s_fe.scan.done && s_fe.scan.ok && did == s_fe.scan.scene &&
                g_rdStoreOrd <= s_fe.scan.fogOrd;
     }
     /* a pass that clears the depth as its load op holds no copy's depth */
@@ -447,7 +449,9 @@ void rd__fog_early_line(void)
  * A frame of its own on SCENE at its real size and scale: list 0 clears
  * SCENE and draws an 8 x 8 grid of cells with their own colour and GS Z
  * (index (3 c + 1) << 16, so every cell reads another entry of the table),
- * the depth written; list 3 a sprite into AA1 (another target: SCENE's
+ * the depth written, a sprite into AA1 between the top four rows and the
+ * bottom four (SCENE's pass ended and begun again with its depth loaded);
+ * list 3 a sprite into AA1 (another target: SCENE's
  * pass ends, as the shadow count ends it); list 4 a sprite on SCENE over
  * the top left quarter with the depth bound and not written (the pass on
  * SCENE's depth begun in a later list than the last write: the copy is
@@ -457,9 +461,15 @@ void rd__fog_early_line(void)
  * off and on, MSAA held off; SCENE's colour read back at a 16 x 16 grid of
  * texels and compared byte for byte.  It passes when both replays read the
  * same, the replay with the path on drew its fog held and the one with it
- * off drew it as before.  ICO_RD_FOG_EARLY=sabotage takes the copy at the
- * first pass on SCENE's depth instead (list 0's, before the cells): the fog
- * then reads another depth, so the readbacks differ and it must refuse. */
+ * off drew it as before.  Both replays draw the fog the same way: no probe
+ * in either (rd__fog_timing; the first fogged replay after start would
+ * otherwise take the probe, and the probe's replay reads the exact table
+ * entry, rd__fog_exact, while the other reads between entries above 1x:
+ * up to 2 a channel apart, which failed it at every scale above 1x).
+ * ICO_RD_FOG_EARLY=sabotage takes the copy at the first pass on SCENE's
+ * depth begun with it loaded instead (list 0's second, before the bottom
+ * four rows of cells): the fog then reads the clear's Z there, so the
+ * readbacks differ and it must refuse. */
 
 #define FE_CELLS 8
 #define FE_GRID 16
@@ -514,8 +524,28 @@ static bool feBuildFrame(RdFrame *f, uint32_t scene, uint32_t aa1, uint32_t w, u
         c->u[1] = 0;
     }
     ok = ok && c && feFlat(f, 0, RD_ZWRITE_ON);
+    static const uint8_t kAa[4] = {0x55, 0x66, 0x77, 0x80};
     for (int cell = 0; ok && cell < FE_CELLS * FE_CELLS; cell++) {
         const int cx = cell % FE_CELLS, cy = cell / FE_CELLS;
+        if (cell == FE_CELLS * FE_CELLS / 2) {
+            /* half the rows drawn: a sprite into AA1 ends SCENE's pass, and
+             * the other half's pass begins with SCENE's depth loaded (the
+             * sabotaged copy is taken there: the bottom half still holds the
+             * clear's Z, whatever depth an earlier replay left) */
+            c = rd__st_push(f, 0, RDC_TARGET);
+            if (c) {
+                c->u[0] = aa1;
+                c->u[1] = 0;
+                c->u[2] = 128u | (128u << 16);
+                c->b[0] = RD_TARGET_OFFSET;
+            }
+            ok = c && feFlat(f, 0, RD_ZWRITE_OFF) &&
+                 feSprite(f, 0, 2048 - 64, 2048 - 64, 0, 0, 128, 128, 0, kAa) &&
+                 rd__st_target(f, 0, scene, w, h) && feFlat(f, 0, RD_ZWRITE_ON);
+            if (!ok) {
+                break;
+            }
+        }
         const uint8_t rgba[4] = {(uint8_t)(cell * 4), (uint8_t)(255 - cell * 3),
                                  (uint8_t)(64 + cell * 2), 0x40};
         ok = feSprite(f, 0, ox, oy, (int32_t)((uint32_t)cx * w / FE_CELLS),
@@ -532,7 +562,6 @@ static bool feBuildFrame(RdFrame *f, uint32_t scene, uint32_t aa1, uint32_t w, u
         c->u[2] = 128u | (128u << 16);
         c->b[0] = RD_TARGET_OFFSET;
     }
-    static const uint8_t kAa[4] = {0x55, 0x66, 0x77, 0x80};
     ok = ok && c && feFlat(f, 3, RD_ZWRITE_OFF) &&
          feSprite(f, 3, 2048 - 64, 2048 - 64, 0, 0, 128, 128, 0, kAa);
     /* list 4: a sprite on SCENE with the depth bound, not written; the fog */
@@ -688,9 +717,14 @@ bool rd__fog_early_selftest(void)
     }
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true; /* single-sampled: the path's own rule */
+    /* no probe in either replay (it is left armed for the first game frame):
+     * both fogs read the table alike.  Under rd_fog_selftest's run both read
+     * the exact entry; in rd_replay_tool, the game's form above 1x */
+    rd__fog_timing(true);
     static uint8_t px0[FE_SAMPLES * 4], px1[FE_SAMPLES * 4];
     uint32_t held0 = 0, here0 = 0, held1 = 0, here1 = 0;
     const bool ran = feRun(&f, t, 0, px0, &held0, &here0) && feRun(&f, t, 1, px1, &held1, &here1);
+    rd__fog_timing(false);
     g_rd.msaaBlocked = wasBlocked;
     rd__frame_free(&f);
     if (s_feRead.tex.id) {
