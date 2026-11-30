@@ -64,10 +64,15 @@
  * gate.  ICO_RD_MBLUR_PASS=sabotage draws Cs not premultiplied (Cs + Cd
  * (1 - k)), so the cells' contrast shows it and it must refuse.
  *
- * Defaults: on in release candidates (ICO_RC_TOOLS) on every device, held
- * until the self-test passes; a release reads the device table's
- * MBLUR_PASS choice, which no row sets (off until the owner rules); off for
- * a start after a lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_PASS=0|1|sabotage
+ * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640, no local read)
+ * the rc bench priced this form 42.8 ms slower a picture than the swap it
+ * replaces (one frame, 127.6 against 84.5 ms), and the log measured its
+ * draw in a pass of its own, SCENE loaded and stored (1.0 passes, 16.7 MB
+ * each way): it did not land in an open pass there.  A release reads the
+ * device table's MBLUR_PASS choice, which no row sets; a release candidate
+ * (ICO_RC_TOOLS) runs the self-test where nothing turned it off, so the
+ * bench's priced row can draw it the other way (rd_bench.c); off for a
+ * start after a lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_PASS=0|1|sabotage
  * (the tests' word, no config key) over all of them.
  *
  * With SOFTFOLD's softening in the reduction: that fold reads SCENE after
@@ -89,11 +94,13 @@
 extern "C" {
 #endif
 
-/* a release candidate's default (rd_fog_early.h's pattern) */
+/* a release candidate's build: the self-test run where the path is not
+   asked, for the bench's priced row; the path itself off by default there
+   too (it priced slower than the swap on the Adreno 640) */
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_MBLUR_PASS_RC_DEFAULT 1
+#define RD_MBLUR_PASS_BENCH 1
 #else
-#define RD_MBLUR_PASS_RC_DEFAULT 0
+#define RD_MBLUR_PASS_BENCH 0
 #endif
 
 /* key.gs.nodual's bit for the constant-factor blend (rd_state.h nodual:
@@ -148,7 +155,8 @@ int rd__mblur_pass_env(void);
 bool rd__mblur_pass_asked(void);
 /* asked and the self-test passed (or the bench's variant) */
 bool rd__mblur_pass_on(void);
-/* the bench (rd_bench.c): 0 off, 1 on (still behind the self-test), -1 back */
+/* the bench (rd_bench.c): 0 off, 1 on (still behind the self-test, which a
+   release candidate runs where the path is not asked), -1 back */
 void rd__mblur_pass_force(int v);
 /* -1 not run, 0 failed, 1 passed, 2 not applicable; words its line's */
 int rd__mblur_pass_test_state(const char **words);
@@ -166,7 +174,8 @@ uint32_t rd__mblur_pass_flags(void);
 void rd__mblur_pass_bind(RhiCommandList cl, uint32_t fix);
 /* one motion blur seen: drawn by the form or kept with why; the target */
 void rd__mblur_pass_note(int why, uint32_t w, uint32_t h);
-/* the start-up set (rd_fx_plan.c rd__fx_enumerate): its key where asked */
+/* the start-up set (rd_fx_plan.c rd__fx_enumerate): its key where asked or
+   where a release candidate runs the self-test for the bench */
 uint32_t rd__mblur_pass_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 
 /* the last replay's and the run's counts (the tool's --stats) */
@@ -178,7 +187,8 @@ int rd__mblur_pass_line_text(char *buf, size_t n, uint64_t drawn,
 void rd__mblur_pass_line(void);
 
 /* rd_fog_path.c rd_fog_selftest, and the tool where ICO_RD_MBLUR_PASS is
-   set: true when passed or not asked here */
+   set: true when passed or not run here (not asked, and not a release
+   candidate's bench) */
 bool rd__mblur_pass_selftest(void);
 
 #ifdef __cplusplus

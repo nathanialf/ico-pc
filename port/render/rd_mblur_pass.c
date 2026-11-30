@@ -98,6 +98,7 @@ static struct {
     int asked; /* -1 not read */
     int force; /* -1 none */
     int test;  /* -1 not run, 0 failed, 1 passed, 2 not applicable */
+    bool lost; /* a start after a lost one (ICO_LOSS_ROW), read with asked */
     char words[200];
     bool inSelftest, selfOn, sabotageNow;
     bool said[RD_MP_WHY_COUNT];
@@ -133,26 +134,36 @@ bool rd__mblur_pass_asked(void)
     if (s_mp.asked < 0) {
         const int e = rd__mblur_pass_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_MBLUR_PASS) != 0;
-        const bool rc = e < 0 && !row && RD_MBLUR_PASS_RC_DEFAULT;
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
-        s_mp.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
+        s_mp.lost = lost;
+        s_mp.asked = (e >= 1 || row) && !lost ? 1 : 0;
+        const bool bench = !s_mp.asked && e < 0 && !lost && RD_MBLUR_PASS_BENCH;
         rd__log(
             "mblur pass: %s (%s): the motion blur drawn inside SCENE's open pass by the "
             "fixed-function blend (Cs FIX >> 7) + Cd (1 - k), k = FIX / 128, where the pass cannot read "
             "its own colour, held to the gate (%u level a picture, %u levels steady, FIX up "
             "to %u)",
-            s_mp.asked ? "asked, held until its start-up self-test passes" : "off",
+            s_mp.asked ? "asked, held until its start-up self-test passes"
+            : bench    ? "off (its self-test still run for the bench's priced row)"
+                       : "off",
             e == 0   ? "ICO_RD_MBLUR_PASS=0"
             : e == 1 ? "ICO_RD_MBLUR_PASS=1"
             : e == 2 ? "ICO_RD_MBLUR_PASS=sabotage"
             : lost   ? "the loss ladder: a start after a lost one"
             : row    ? "the device table's MBLUR_PASS"
-            : rc     ? "a release candidate's default"
-                     : "the build's default",
+                     : "the build's default: it priced slower than the swap on the Adreno 640",
             RD_MP_GATE_LEVELS, RD_MP_DRIFT_LEVELS, RD_MP_FIX_MAX);
     }
     return s_mp.asked != 0;
+}
+
+/* the self-test runs where the path is asked, and in a release candidate
+ * where nothing turned it off, so the bench can draw it the other way */
+static bool mpTestWanted(void)
+{
+    return rd__mblur_pass_asked() ||
+           (RD_MBLUR_PASS_BENCH && rd__mblur_pass_env() < 0 && !s_mp.lost);
 }
 
 bool rd__mblur_pass_on(void)
@@ -186,8 +197,8 @@ int rd__mblur_pass_why(const RdFxDraw *x)
     if (x->c->b[0] != RD_POST_MOTION_BLUR) {
         return -1; /* not the motion blur: not counted */
     }
-    if (!s_mp.inSelftest && !rd__mblur_pass_asked()) {
-        return RD_MP_WHY_OFF;
+    if (!s_mp.inSelftest && !rd__mblur_pass_asked() && s_mp.force != 1) {
+        return RD_MP_WHY_OFF; /* not asked, and not the bench's variant */
     }
     if (!rd__mblur_pass_on()) {
         return s_mp.inSelftest || s_mp.force == 0 ? RD_MP_WHY_OFF : RD_MP_WHY_TEST;
@@ -225,7 +236,7 @@ void rd__mblur_pass_bind(RhiCommandList cl, uint32_t fix)
 
 uint32_t rd__mblur_pass_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    if (!rd__mblur_pass_asked() || !g_rd.fs[RD_FS_FX_FRAME].id || rd__uber_on()) {
+    if (!mpTestWanted() || !g_rd.fs[RD_FS_FX_FRAME].id || rd__uber_on()) {
         return n;
     }
     RdPipeKeyInt k = rd__mblur_spec_general_key();
@@ -554,8 +565,8 @@ static bool mpFail(int test, const char *words)
 
 bool rd__mblur_pass_selftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !rd__mblur_pass_asked()) {
-        return true; /* not asked here: nothing to check */
+    if (!g_rd.inited || !g_rd.hasDevice || !mpTestWanted()) {
+        return true; /* not asked here, nor a release candidate's bench: nothing to check */
     }
     if (g_rd.profile.fxDstLocal && g_rd.fs[RD_FS_FX_LOCAL].id && g_rd.layoutLocal.id) {
         s_mp.test = 2;
@@ -633,8 +644,10 @@ bool rd__mblur_pass_selftest(void)
         snprintf(s_mp.words, sizeof(s_mp.words),
                  "passed: %d of %d texels of %ux%u differ, the largest by %d", differ, MP_SAMPLES,
                  t->tw, t->th, largest);
-        rd__log("mblur pass: on (self-test %s level; FIX %u, the gate %u)", s_mp.words, MP_FIX,
-                RD_MP_GATE_LEVELS);
+        rd__log("mblur pass: %s (self-test %s level; FIX %u, the gate %u)",
+                rd__mblur_pass_asked() ? "on"
+                                       : "off by default, the bench's priced row may draw it",
+                s_mp.words, MP_FIX, RD_MP_GATE_LEVELS);
         return true;
     }
     char words[200];

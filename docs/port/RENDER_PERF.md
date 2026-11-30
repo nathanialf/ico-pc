@@ -1867,10 +1867,11 @@ blend; SCENE read at 256 texels: the blend must have drawn it and every channel 
 gate. `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplied (Cs + Cd (1 - k)), at least 140
 levels off on the cells, so it must refuse.
 
-**Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device without the
-local read, behind its self-test; in a release where the device table's `MBLUR_PASS` says so
-(no row sets it: off until the owner rules, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start
-after a lost one. Refused (the swap kept, counted by reason): FIX above 64, not the motion
+**Where.** Off by default on every device and build: in a release where the device table's
+`MBLUR_PASS` says so (no row sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after
+a lost one. A release candidate (`ICO_RC_TOOLS`) runs its self-test with the path off, so the
+bench's priced row "the motion blur by the constant blend in the open pass (not its swap)" can
+draw it the other way. Refused (the swap kept, counted by reason): FIX above 64, not the motion
 blur's state (LERP FIX, no PABE, DATE or alpha test), the exact blend, GS state as shader data,
 the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage` is the tests' switch
 ([TESTING.md](TESTING.md)). The 10 s line: `window: mblur pass: N motion blurs drawn inside
@@ -1884,9 +1885,16 @@ in the end pass; this draws list 7 inside SCENE's pass from the DISPLAY the last
 In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the end pass
 (softening and reduction into DISPLAY), whose DISPLAY the next picture's sprite reads.
 
-**What it saves (an estimate).** One full-target pass a picture with a motion blur: on the Pixel
-4 XL about 33 MB of traffic, about 3 ms, and the snapshot sprite's 4.38 Mpx of shading through
-`fx_mblur_ps` (4 to 7 ns a fragment there) replaced by a blended draw of `fx_frame_ps`.
+**What the phone measured.** On the Pixel 4 XL (Adreno 640, no local read) the rc bench's row
+the other way, the swap in place of this form, took a kept frame from 127.6 to 84.5 ms: this form
+was 42.8 ms slower a picture there. Its draw did not land in an open pass: the log's classes give
+the motion blur 1.0 passes of its own with SCENE's colour loaded and stored (16.7 MB each way),
+48.2 ms, where the swap's pass (not loaded) measured 22 to 30 ms. What can begin that pass in the
+code: the key has no depth (Z ALWAYS, no write), so an open pass on SCENE with its depth bound
+is ended for it (`bindDrawEx`: the pass's depth must be the draw's), and a source not in its
+sampled state ends the open pass (`endPassFor`). Which of them did it on the phone is not known.
+The 10 s line's "full-target passes fewer" counts the draws drawn this way, not passes the
+picture saved.
 
 ## The aura at the shadow break
 

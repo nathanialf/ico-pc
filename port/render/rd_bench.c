@@ -1324,13 +1324,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_TURN_ALL, 0);
     }
     /* the motion blur by the constant blend in SCENE's open pass, where its
-     * self-test passed: priced (held to its gate, not to bytes) */
+     * self-test passed (a release candidate runs it with the path off: it
+     * priced slower than the swap on the Adreno 640): priced (held to its
+     * gate, not to bytes) */
     if (rd__mblur_pass_test_state(NULL) == 1) {
         cand(out, max, &n,
              rd__mblur_pass_on()
                  ? "the motion blur by its swap (not by the constant blend in the open pass)"
-                 : "the motion blur by the constant blend in SCENE's open pass (priced: within "
-                   "its gate)",
+                 : "the motion blur by the constant blend in the open pass (not its swap)",
              RD_BENCH_S_MBLUR_PASS, 0);
     }
     /* the aura at the shadow break the other way, where its self-test
