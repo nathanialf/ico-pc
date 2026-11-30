@@ -99,7 +99,9 @@ static void checkGate(void)
 
     uint8_t a[W * H * 4], b[W * H * 4];
     for (int i = 0; i < W * H * 4; i++) {
-        a[i] = (uint8_t)(i * 7 + 3);
+        /* below 251: a level or three added never wraps past 255 (i * 7 + 3
+           is 255 at i 36, where a level more read back as 255 levels less) */
+        a[i] = (uint8_t)((i * 7 + 3) % 251);
     }
     RdSoftFoldGate g;
     memcpy(b, a, sizeof(b));

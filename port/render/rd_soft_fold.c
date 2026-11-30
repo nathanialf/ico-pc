@@ -743,14 +743,20 @@ bool rd__soft_fold_draw(Replay *r, const RdCmd *c)
     }
     rd__replay_flush_run(r); /* the run's draws go before this one */
     RhiCommandList cl = rd__replay_cl();
-    bool reads = sc->colorState != RHI_STATE_SHADER_READ;
-    for (uint32_t i = 0; i < s_plan.n; i++) {
-        reads = reads || aa[i]->colorState != RHI_STATE_SHADER_READ;
-    }
-    if (reads) {
-        rd__replay_end_pass(r); /* no barrier inside a pass */
+    /* each texture made readable as the sprite's own read makes SCENE
+       readable (rd_replay.c resolveTexture: endPassFor, no barrier inside a
+       pass): DISPLAY's pending clear (the black sprite before the reduction,
+       rd_fx_plan.c rd__fx_reduction_clears) stays pending for DISPLAY's pass
+       to take as its load. A plain end of the pass recorded that clear as a
+       pass of its own, so the fold saved no pass where the clear carries
+       (the tile class) */
+    if (sc->colorState != RHI_STATE_SHADER_READ) {
+        rd__replay_end_pass_for(r, sc->color.id);
         rd__transition(cl, sc->color, &sc->colorState, RHI_STATE_SHADER_READ);
-        for (uint32_t i = 0; i < s_plan.n; i++) {
+    }
+    for (uint32_t i = 0; i < s_plan.n; i++) {
+        if (aa[i]->colorState != RHI_STATE_SHADER_READ) {
+            rd__replay_end_pass_for(r, aa[i]->color.id);
             rd__transition(cl, aa[i]->color, &aa[i]->colorState, RHI_STATE_SHADER_READ);
         }
     }
