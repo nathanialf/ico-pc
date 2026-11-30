@@ -67,6 +67,77 @@ int main(void)
     v[1].x = 11 * 16;
     CHECK(!rd__turn_all_range_ok(v, 2, 3, 10, 6));
 
+    /* the fill rule's nudge, against brute force: for each rule (a tie at the
+       low or the high edge of each framebuffer axis), each quarter turn and
+       every sprite of a 10 x 6 picture with corners on the half and quarter
+       pixel grid, the pixels the turned sprite covers once moved by the
+       nudge are the turned pixels the upright one covers (a pixel centre
+       c, in 12.4, inside [e0, e1) under a low rule, (e0, e1] under a high) */
+    {
+        enum { PW = 10, PH = 6 };
+
+        uint32_t mismatches = 0, tiesSeen = 0;
+        for (int rule = 0; rule < 4; rule++) {
+            const bool lx = (rule & 1) != 0, ly = (rule & 2) != 0;
+            for (uint32_t q = 0; q < 4; q++) {
+                float nx, ny;
+                rd__turn_all_nudge(q, lx, ly, &nx, &ny);
+                CHECK(nx == 0.0f || nx == RD_TA_NUDGE || nx == -RD_TA_NUDGE);
+                CHECK(ny == 0.0f || ny == RD_TA_NUDGE || ny == -RD_TA_NUDGE);
+                CHECK(q != 0 || (nx == 0.0f && ny == 0.0f));
+                for (int32_t x0 = 0; x0 < PW * 16; x0 += 4) {
+                    for (int32_t x1 = x0 + 4; x1 <= PW * 16; x1 += 12) {
+                        for (int32_t y0 = 8; y0 < PH * 16; y0 += 20) {
+                            const int32_t y1 = y0 + 24 <= PH * 16 ? y0 + 24 : PH * 16;
+                            int32_t ax, ay, bx, by;
+                            (void)rd__turn_xy16(q, PW, PH, x0, y0, &ax, &ay);
+                            (void)rd__turn_xy16(q, PW, PH, x1, y1, &bx, &by);
+                            const float X0 = (float)(ax < bx ? ax : bx) + nx * 16.0f;
+                            const float X1 = (float)(ax < bx ? bx : ax) + nx * 16.0f;
+                            const float Y0 = (float)(ay < by ? ay : by) + ny * 16.0f;
+                            const float Y1 = (float)(ay < by ? by : ay) + ny * 16.0f;
+                            for (int32_t py = 0; py < PH; py++) {
+                                for (int32_t px = 0; px < PW; px++) {
+                                    const int32_t cx = px * 16 + 8, cy = py * 16 + 8;
+                                    tiesSeen += cx == x0 || cx == x1 || cy == y0 || cy == y1;
+                                    const bool up =
+                                        (lx ? (x0 <= cx && cx < x1) : (x0 < cx && cx <= x1)) &&
+                                        (ly ? (y0 <= cy && cy < y1) : (y0 < cy && cy <= y1));
+                                    const int32_t ex = q == 1   ? PH - 1 - py
+                                                       : q == 2 ? PW - 1 - px
+                                                       : q == 3 ? py
+                                                                : px;
+                                    const int32_t ey = q == 1   ? px
+                                                       : q == 2 ? PH - 1 - py
+                                                       : q == 3 ? PW - 1 - px
+                                                                : py;
+                                    const float CX = (float)(ex * 16 + 8),
+                                                CY = (float)(ey * 16 + 8);
+                                    const bool tu =
+                                        (lx ? (X0 <= CX && CX < X1) : (X0 < CX && CX <= X1)) &&
+                                        (ly ? (Y0 <= CY && CY < Y1) : (Y0 < CY && CY <= Y1));
+                                    mismatches += up != tu;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        printf("rd_turn_all: nudge: %u ties seen, %u pixels the turn moved\n", tiesSeen,
+               mismatches);
+        CHECK(tiesSeen > 0);
+        CHECK(mismatches == 0);
+        /* the measured case's numbers: without the nudge a 180-degree turn
+           moves the self-test's sprite at four half-pixel edges by a pixel
+           both ways (rd_turn_all.h) */
+        float nx, ny;
+        rd__turn_all_nudge(2, true, true, &nx, &ny);
+        CHECK(nx == RD_TA_NUDGE && ny == RD_TA_NUDGE);
+        rd__turn_all_nudge(2, false, true, &nx, &ny);
+        CHECK(nx == -RD_TA_NUDGE && ny == RD_TA_NUDGE);
+    }
+
     /* the gate: 100 x 100 */
     enum { W = 100, H = 100 };
 
