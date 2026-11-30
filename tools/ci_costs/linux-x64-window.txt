@@ -860,8 +860,8 @@ rd_shadow_selftest_sabotage 3.62
 rd_shadow_selftest_sabotage_gl 3.31
 rd_shadow_selftest_wide 3.86
 rd_shadow_selftest_wide_gl 3.88
-rd_shadow_skip_ab 695.52  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
-rd_shadow_skip_sabotage 231.84  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 927.36  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 347.76  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
 rd_shadow_tile 3.57
 rd_shadow_tile_ab 820.66  # estimate: 417.7 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.96
 rd_shadow_tile_selftest 4.79

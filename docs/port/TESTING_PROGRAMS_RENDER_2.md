@@ -1599,16 +1599,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the tablet's frame, the opening's sun, dark and lamps frames, a 21:9 shadow and a window with
   no volume) at the owner's Pixel (`ICO_VK_FAKE_LIMITS=moltenvk`, 2385x1080 with Full height: the
   levels at 3 x 3) and at issue 123's tablet (Custom 3x), each on the whole frame and on the frame
-  cut after list 3 (`--nop` on lists 4 to 12), three arms: the one pass (the default), the empty
-  skip (`ICO_RD_SHADOW_FINE_SKIP=1`) and two passes (`ICO_RD_SHADOW_FINE_TENT=2`). It asserts
-  every PNG byte for byte against the one pass, the `stats: shadow tent:` counters (none in the
-  default; the masks as many as the tents with the skip, each at most 3 a shadow), the passes more
-  by 1 to the masks or to the tents in two passes and the draws at most as many more, a fixture
-  the list names with a setting drawing its shadow at the scene's scale there, and over the list
-  a tent of each form at each setting and frame (the path ran); it prints each arm's passes,
-  draws, traffic (MB loaded, stored, cleared) and the levels' texels beside the one pass's.
-  `_sabotage` (`ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1`, the cut frame alone): some PNG differs on a
-  fixture where a tent took the skip, at each setting
+  cut after list 3 (`--nop` on lists 4 to 12), three arms: two passes (the default), the one pass
+  (`ICO_RD_SHADOW_FINE_TENT=1`) and the one pass with the empty skip (and
+  `ICO_RD_SHADOW_FINE_SKIP=1`), and the first step with its columns once
+  (`ICO_RD_SHADOW_FINE_STEP=hoist`: the default's passes, draws and tents, its count at most the
+  shadows). It asserts every PNG byte for byte against the default, the
+  `stats: shadow tent:` counters (the default's tents in two passes, at most 3 a shadow and one at
+  least where there is one; the masks as many as the tents with the skip), the default's passes
+  above the one pass's by 1 to its tents in two passes, the skip's above the one pass's by 1 to
+  its masks, the draws at most as many more, a fixture the list names with a setting drawing its
+  shadow at the scene's scale there, and over the list a tent of each form at each setting and
+  frame (the path ran); it prints each arm's passes, draws, traffic (MB loaded, stored, cleared)
+  and the levels' texels.
+  `_sabotage` (`ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1` in the skip arm, the cut frame alone): the one
+  pass still the default's bytes, and some PNG of the skip arm differs on a fixture where a tent
+  took the skip, at each setting
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)).
 - `rd_even_test.c` (`rd_even`, CPU): the pictures' evenness line (`rd_even.c`): ten made-up
   presents with GPU ends at the middles of their quarter-ms bins (1, 2, 3, 5 and under half a

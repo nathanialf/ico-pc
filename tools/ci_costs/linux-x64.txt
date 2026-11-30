@@ -855,8 +855,8 @@ rd_shadow_selftest_sabotage 4.98
 rd_shadow_selftest_sabotage_gl 3.65
 rd_shadow_selftest_wide 3.81
 rd_shadow_selftest_wide_gl 3.84
-rd_shadow_skip_ab 605.00  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
-rd_shadow_skip_sabotage 201.67  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 806.67  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 302.50  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
 rd_shadow_tile 1.65
 rd_shadow_tile_ab 498.35
 rd_shadow_tile_selftest 3.91
