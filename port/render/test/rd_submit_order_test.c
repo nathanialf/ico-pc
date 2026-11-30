@@ -518,7 +518,7 @@ static void testRates(void)
                 /* the gap in numbers: the picture before always finished at
                    the hand-over (the counter read just before each submit) */
                 CHECK(gapSubmitted(o.gap) == 0, "%s G %.0f: the gap line: %s", dev->tag, g, o.gap);
-                CHECK(lineWith("one picture on the GPU at a time (the device table's row "
+                CHECK(lineWith("one picture on the GPU at a time: on (the device table's row "
                                "arm-android: Arm's GPUs on Android",
                                NULL) != NULL,
                       "%s: the start line", dev->tag);
@@ -733,11 +733,12 @@ static void testNotKnown(void)
     printf("the fence sync on the Mali-G52: clause%s, %.1f presents a second\n", o.clause, o.fps);
     /* the rule not in force there, said so; the order as before it: queued
        at the GPU's pace */
-    CHECK(lineWith("one picture on the GPU at a time not in force (the device table's row "
+    CHECK(lineWith("one picture on the GPU at a time: asked for by the device table's row "
                    "arm-android",
-                   "cannot read the GPU's progress") != NULL &&
-              lineWith("one picture on the GPU at a time (the device table", NULL) == NULL,
-          "fence sync: the start line says the rule is not in force");
+                   ", not possible on this driver: no timeline semaphore (the fence sync") !=
+                  NULL &&
+              lineWith("one picture on the GPU at a time: on", NULL) == NULL,
+          "fence sync: the start line says the rule is not possible on this driver");
     CHECK(o.fps >= 0.99 * 1000.0 / 17.0 && o.inFlight == 2u,
           "fence sync: %.1f a second, required %.1f, %u on the GPU", o.fps, 0.99 * 1000.0 / 17.0,
           o.inFlight);
@@ -758,11 +759,12 @@ static void testReadFailed(void)
     s_readFails = true;
     const Out o = run(17.0, false);
     s_readFails = false;
-    CHECK(lineWith("one picture on the GPU at a time not in force (the device table's row "
+    CHECK(lineWith("one picture on the GPU at a time: asked for by the device table's row "
                    "arm-android",
-                   "the GPU's progress could not be read at the start") != NULL &&
-              lineWith("one picture on the GPU at a time not in force", "the fence sync") == NULL &&
-              lineWith("one picture on the GPU at a time (the device table", NULL) == NULL,
+                   "not possible this start: the GPU's progress could not be read at the start") !=
+                  NULL &&
+              lineWith("one picture on the GPU at a time: asked for", "the fence sync") == NULL &&
+              lineWith("one picture on the GPU at a time: on", NULL) == NULL,
           "a failed read: the start line names it, not the fence sync");
     CHECK(o.presents == JOBS && o.block.handWaits == 0, "presents %u, waits %u", o.presents,
           o.block.handWaits);
@@ -782,6 +784,27 @@ static void testWaitNotMade(void)
           "waits %u, calls %u, 1 in %u", o.block.handWaits, o.waitCalls, o.block.onGpu[1]);
 }
 
+/* the timeline sync with the frame slots one at a time (ICO_VK_SLOT_OVERLAP=0):
+   the backend's hand-over wait is the slots-apart one alone (vk_cmd.c
+   rhi_wait_value_ns returns RHI_WAIT_NONE there), so the rule is not put in
+   force and its line says why, not "on" */
+static void testNotApart(void)
+{
+    deviceStart(&k_devs[0]);
+    s_lim.slotOverlap = false;
+    const Out o = run(17.0, false);
+    s_lim.slotOverlap = true;
+    printf("the Mali-G52 with the slots one at a time: clause%s\n", o.clause);
+    CHECK(lineWith("one picture on the GPU at a time: asked for by the device table's row "
+                   "arm-android",
+                   "not possible this start: the frame slots one at a time") != NULL &&
+              lineWith("one picture on the GPU at a time: on", NULL) == NULL,
+          "slots one at a time: the start line says the rule is not possible this start");
+    CHECK(o.presents == JOBS && o.block.handWaits == 0 && o.waitCalls == 0,
+          "slots one at a time: presents %u, waits %u, calls %u", o.presents, o.block.handWaits,
+          o.waitCalls);
+}
+
 int main(void)
 {
     s_m = ico_mutex_create();
@@ -798,6 +821,7 @@ int main(void)
     testNotKnown();
     testReadFailed();
     testWaitNotMade();
+    testNotApart();
     testGateStep();
     if (s_fail) {
         printf("rd_submit_order_test: %d failures\n", s_fail);
