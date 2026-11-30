@@ -207,6 +207,7 @@
 #include "rd_shadow_box.h"   /* rd__shadow_box_count_area */
 #include "rd_shadow_count.h" /* the full-size count's form above 1x */
 #include "rd_shadowres.h"
+#include "rd_lowfx.h" /* the low effects' path: the PS2's sizes above 1x */
 
 /* ------------------------------------------------------------ the replay */
 
@@ -341,6 +342,11 @@ static int fineMode(void)
         s_mode = e && strcmp(e, "0") == 0       ? FINE_OFF
                  : e && strcmp(e, "force") == 0 ? FINE_FORCE
                                                 : FINE_RULE;
+    }
+    /* the low effects' path (rd_lowfx.h): the PS2's sizes above 1x where it
+       is on and its start-up check passed, or in that check's low arm */
+    if (s_mode == FINE_RULE && rd__lowfx_shadow_takes()) {
+        return FINE_OFF;
     }
     return s_mode;
 }
@@ -1361,11 +1367,40 @@ static void checkDraw(struct Replay *r, uint32_t name, uint32_t count, uint32_t 
     rd__shadow_count_check_recorded(rb, tex, w, h, pitch);
 }
 
+/* The low effects' path (rd_lowfx.h) drew this shadow at the PS2's sizes: a
+ * first level sprite from a count above 1x within the cap, counted there (the
+ * fine levels it left out, its 10 s line) */
+static void lowfxNote(const struct Replay *r, const RdStateBlock *st)
+{
+    if (!g_rd.hasDevice || !r || &r->st != st || levelOf(st->color) != 0 ||
+        !rd__lowfx_shadow_takes()) {
+        return;
+    }
+    const RdTexRec *t = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
+    if (!t || t->kind != RD_TEXKIND_TARGET || t->view != RD_VIEW_RGBA) {
+        return;
+    }
+    const RdTargetRec *src = rd__target_rec(t->target);
+    const RdTargetRec *dst = rd__target_rec(st->color);
+    if (!src || !dst) {
+        return;
+    }
+    const float cx = rd_sr_count_scale(src->w, src->tw, src->sx, src->ox);
+    const float cy = rd_sr_count_scale(src->h, src->th, src->sy, 0.0f);
+    if ((cx > 1.0f || cy > 1.0f) && rd_sr_within_cap(cx, cy)) {
+        rd__lowfx_shadow_drawn(cx, cy, dst->w, dst->h);
+    }
+}
+
 void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScreenVtx *v,
                             uint32_t n)
 {
     struct Replay *r = s_sr.r;
-    if (fineMode() == FINE_OFF || !g_rd.hasDevice || !r || &r->st != st) {
+    if (fineMode() == FINE_OFF) {
+        lowfxNote(r, st);
+        return;
+    }
+    if (!g_rd.hasDevice || !r || &r->st != st) {
         return;
     }
     const int k = levelOf(st->color);

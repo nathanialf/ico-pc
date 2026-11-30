@@ -620,6 +620,7 @@
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
+#include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
@@ -3709,6 +3710,13 @@ int main(int argc, char **argv)
                    dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__soft_hw_why_text(qw) : "");
+        }
+        /* the low effects' shadow (rd_lowfx.c): its state, its start-up
+         * check's words, this replay's shadows drawn at the PS2's sizes */
+        {
+            char lw[1280];
+            rd__lowfx_stats(lw, sizeof lw);
+            printf("%s: stats: %s\n", dump, lw);
         }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those

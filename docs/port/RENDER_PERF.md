@@ -1725,3 +1725,61 @@ stats: alpha drop on: 3 of 3 composites' alpha passes not drawn (0 already in on
 
 Tests: `rd_alpha_drop`, `rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The shadow levels at the PS2's sizes by the low effects' path
+
+Where it is on, the shadow's levels above 1x are drawn as the PS2 drew them: the game's own level
+sprites at the PS2's sizes (SHADOW0..2), each composite magnifying its level with one bilinear tap,
+and no level drawn again at the scene's scale (the form the tests' `ICO_RD_SHADOW_FINE=0` gives,
+taken by default: `port/render/rd_lowfx.c`, `rd_lowfx_gate.c`, `rd_lowfx_selftest.c`; the header
+`rd_lowfx.h` holds the arithmetic). It changes the picture by design, so it is held to a measured
+gate against the levels at the scene's scale, and it acts only where the scene's scale is above 1
+on an axis and within the levels' cap (at 1x and above the cap the levels are the PS2's sizes
+already). What it removes on a shadowed picture: the fine levels' step and the two tent passes of
+the three levels (3 x (1 + 1/4 + 1/16) x L^2 of SHADOW0's GS area, L the levels' odd whole scale)
+and the full-size count where that is drawn. What it changes: the penumbra's width and its place
+along a slanted edge (the staircase the fine levels remove) and a thin shadow's darkness.
+
+The gate, the low picture against the reference on the same frame, each pixel's change the shadow
+made (the picture without the composites less the picture), RGB only:
+
+- a pixel whose two pictures differ by more than 6 levels plus 35 % of the larger of its two
+  changes must find, within 4 GS pixels on each axis (ceil(4 x the scale) texels), a pixel of the
+  other picture whose change is within that of its own, both ways: no edge moved further, no
+  shadow missing, added or doubled; none may fail;
+- the summed change within 10 % of the reference's;
+- the largest channel difference at most 128 levels and the differing pixels at most a quarter of
+  the picture.
+
+The numbers come from the levels' own measurements: the PS2 chain's penumbra middle wanders 1.27
+GS pixels over the level grid's phase and its width spans 3.8 to 8.1 GS pixels at 3x, so where its
+ramp crosses a value lies within 3.4 GS pixels of the fine ramp's; a thin shadow's darkness differs
+between the two chains by at most 22 % of the larger; the real frames' darkness ratios measured
+0.944 to 1.002 (`rd_shadow_fine_ab.cmake`). The same rule runs in C (`rd_lowfx_gate`, the start-up
+check and the rc bench) and in Python over the fixtures' pictures (`port/render/test/lowfx_gate.py`,
+which reads the numbers from the header).
+
+Where it is asked: the tests' `ICO_RD_LOWFX_SHADOW` (`1` on whatever the check finds, `held` on once
+the check passes, `0` off, `sabotage` held with the check's low arm drawn wrong), else the device
+table's `SHADOW_PS2` (no row sets it: off on every device in a release), else a release candidate's
+build, on by default and held; off for a start after a lost one (`ICO_LOSS_ROW`). Held until its
+start-up check passes: a shadow frame of its own (four broad volumes at sub-pixel edges counted into
+SCENE, the game's three level sprites, a flat grey base, the three composites in the game's state)
+drawn on SCENE at its real size and scale with the levels at the scene's scale and at the PS2's
+sizes, SCENE read back after each and held to the gate; off for the run where it fails; at a scale
+of 1 or above the cap not run (held), and run again at each new SCENE size.
+
+Lines: at start `rd: low effects: the shadow levels at the PS2's sizes above 1x (...): on, held until
+its start-up check passes (a release candidate's default)` (and, in a release candidate alone, `rd:
+low effects: on: release candidate default (...)`); the check's `rd: low effects: the shadow levels
+at the PS2's sizes: on (start-up check passed: the gate held against the levels at the scene's
+scale: P of M pixels differ (S ppm), the largest by D levels, K beyond their tolerance, 0 moved
+beyond the reach (12 x 12 texels), darkness 0.9981 (...)) on SCENE WxH at TWxTH texels, ...` or
+`off for the run (start-up check failed: ...)`; the 10 s line `window: low effects: N shadows above
+1x drawn with the levels at the PS2's sizes (M Mpx of the levels' passes at the scene's scale not
+drawn); the path on`; `rd_replay_tool --stats` `stats: low effects: shadow levels at the PS2's
+sizes on (...; start-up check ...): N shadows above 1x drawn at the PS2's sizes this replay; the
+run: T, M Mpx of the levels' passes not drawn`. The rc bench's candidate where it is on: the shadow
+levels at the scene's scale, timed, the baseline's picture held to the gate against the
+candidate's with the frame's composites knocked out as the base
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)); the levels at the scene's scale themselves: [RENDER_POST.md](RENDER_POST.md#the-shadows-levels-above-1x).

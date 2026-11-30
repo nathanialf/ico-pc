@@ -174,6 +174,10 @@ typedef enum RhiDeviceChoice {
     RHI_DC_NATIVE_SHARE,       /* bool: the native draw's shared vertices of the skinned and
                                   later-marked meshes (rd_native_share.c; the row mali, as
                                   NATIVE_DRAW; held to the same bytes by its start-up check) */
+    RHI_DC_SHADOW_PS2,         /* bool: the shadow levels at the PS2's sizes above 1x by
+                                  default (rd_lowfx.c: held to a picture gate against the
+                                  levels at the scene's scale by its start-up check; no row:
+                                  off on every device in a release) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
