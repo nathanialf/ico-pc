@@ -161,6 +161,16 @@ enum {
     RD_BENCH_S_ONEPASS,    /* the one-pass blend off (rd_onepass.h rd__op_bench_off): every
                                pair in two passes, the reference's and the native draws';
                                exact (its picture must be the baseline's) */
+    /* the scene without dual-source blending on a device that has it
+       (rd_nodual_bench.h, a form each, in this order; exact, each): the
+       two-pass blend alone, with the one-pass blend, with the composites'
+       alpha passes not drawn where proven, with the fast pixel build, with
+       the three */
+    RD_BENCH_S_NO_DUAL,
+    RD_BENCH_S_NO_DUAL_ONEPASS,
+    RD_BENCH_S_NO_DUAL_ADROP,
+    RD_BENCH_S_NO_DUAL_FASTPS,
+    RD_BENCH_S_NO_DUAL_ALL,
     RD_BENCH_S_RUN_PASSES, /* the two-pass runs each drawn whole, not pass by pass after the
                                run before (rd_drawjoin.h rd__dj_bench_force), exact */
     RD_BENCH_S_SETS_APART, /* the descriptor sets bound one a call, not together

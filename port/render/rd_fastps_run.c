@@ -32,6 +32,7 @@
 #include "rd_internal.h"
 #include "rd_nodiscard.h"
 #include "shader_consts.h"
+#include "shaders_gen.h" /* ico_find_shader: the rc bench's rows' modules in the table */
 
 enum { F_HELD, F_ON, F_OFF };
 
@@ -212,6 +213,15 @@ RhiShader rd__fps_module(bool nd)
     return s_f.mod[nd ? 1 : 0];
 }
 
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h): the
+   state they found, given back when they end */
+static struct {
+    bool on;
+    int state;
+    bool forced;
+    char why[384];
+} s_fb;
+
 bool rd__fps_try_begin(void)
 {
     if (s_f.state == F_OFF || !g_rd.hasDevice) {
@@ -221,8 +231,9 @@ bool rd__fps_try_begin(void)
         return s_f.mod[0].id && s_f.mod[1].id;
     }
     /* the mark first: a crash or a hang inside the compile or the
-       self-test leaves it for the next start */
-    if (!writeMark("trying", true)) {
+       self-test leaves it for the next start (not for the rc bench's rows:
+       play never draws them on this device) */
+    if (!s_fb.on && !writeMark("trying", true)) {
         return false;
     }
     s_f.tried = true;
@@ -238,13 +249,55 @@ bool rd__fps_try_begin(void)
         }
     }
     if (!ok) {
-        (void)writeMark("failed", true);
+        if (!s_fb.on) {
+            (void)writeMark("failed", true);
+        }
         return false;
     }
     rd__log("fast pixel build: trying it: vu_ps_nodual_fast and vu_ps_nodual_fast_nd made (2 "
             "modules; their pipelines with the self-test's, then in the background as passes "
-            "ask for them)");
+            "ask for them)%s",
+            s_fb.on ? " for the rc bench's rows without dual-source blending (no mark)" : "");
     return true;
+}
+
+bool rd__fps_bench_can(void)
+{
+    const char *env = getenv("ICO_RD_VU_FASTPS");
+    const char *row = getenv("ICO_LOSS_ROW");
+    return s_runOff[0] == '\0' && !(env != NULL && strcmp(env, "0") == 0) &&
+           !(row != NULL && strtol(row, NULL, 10) > 0) && s_f.sabotage == FS_NONE &&
+           g_rd.hasDevice && ico_find_shader(RD_FPS_MODULE_NAME) != NULL &&
+           ico_find_shader(RD_FPS_MODULE_NAME_ND) != NULL;
+}
+
+void rd__fps_bench_nodual(int on)
+{
+    if (on > 0) {
+        if (!s_fb.on) {
+            s_fb.on = true;
+            s_fb.state = s_f.state;
+            s_fb.forced = s_f.forced;
+            memcpy(s_fb.why, s_f.why, sizeof(s_fb.why));
+        }
+        /* on without the self-test, as ICO_RD_VU_FASTPS=1: the modules made
+           at the first pass that asks, its pipelines made at the start of the
+           replay after the one that asked for them (the bench's warm-up) */
+        s_f.state = F_ON;
+        s_f.forced = true;
+        return;
+    }
+    if (!s_fb.on) {
+        return;
+    }
+    s_fb.on = false;
+    s_f.forced = s_fb.forced;
+    if (s_runOff[0] != '\0') {
+        setOff(s_runOff); /* a fault while the rows ran: off for the run, as play's */
+        return;
+    }
+    s_f.state = s_fb.state;
+    memcpy(s_f.why, s_fb.why, sizeof(s_f.why));
 }
 
 static bool ready(void)
@@ -315,10 +368,11 @@ void rd__fps_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, uin
     RdPipeKeyInt t = *key;
     t.gs.nodual = (uint8_t)(t.gs.nodual | RD_NODUAL_FAST);
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
-    const int w = !tp.id || gathering                     ? RD_FPS_UNMADE
-                  : rd__ab_off(RD_AB_FASTPS) && !s_f.held ? RD_FPS_TRIAL
-                                                          : RD_FPS_FAST;
-    if (!s_f.held) {
+    const bool judged = !s_f.held && !s_fb.on;    /* not the self-test's, not the rc bench's rows */
+    const int w = !tp.id || gathering                  ? RD_FPS_UNMADE
+                  : rd__ab_off(RD_AB_FASTPS) && judged ? RD_FPS_TRIAL
+                                                       : RD_FPS_FAST;
+    if (judged) {
         /* the judge times a replay only when every eligible pass of it had
            its fast pipeline (one not made yet takes the replay out) */
         rd_fps_use_note(&s_f.use, w);
@@ -350,7 +404,8 @@ void rd__fps_replay_begin(void)
     memset(&s_f.use, 0, sizeof(s_f.use));
     if (s_f.drewNow) {
         s_f.drewNow = false;
-        if (s_f.state == F_ON && !s_f.held && !s_f.markedOn && ++s_f.pictures >= RD_FPS_PROBATION) {
+        if (s_f.state == F_ON && !s_f.held && !s_fb.on && !s_f.markedOn &&
+            ++s_f.pictures >= RD_FPS_PROBATION) {
             s_f.markedOn = true;
             (void)writeMark("on", false);
             rd__log("fast pixel build: %u pictures drawn with it since its self-test: its mark "
@@ -471,7 +526,7 @@ void rd__fps_start_line(void)
 
 bool rd__fps_triable(void)
 {
-    return s_f.state == F_ON && !s_f.held && s_f.mod[0].id != 0 && s_f.mod[1].id != 0;
+    return s_f.state == F_ON && !s_f.held && !s_fb.on && s_f.mod[0].id != 0 && s_f.mod[1].id != 0;
 }
 
 bool rd__fps_on(void)

@@ -37,6 +37,9 @@
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
                                   ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)
+# rd_nodual_bench.c: the bench's rows without dual-source blending
+# (rd_nodual_bench.h), called by rd_bench.c alone
+target_sources(ico_render PRIVATE rd_nodual_bench.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -358,6 +361,33 @@ if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET 
                                                              TIMEOUT 7200)
         if(_d179_env)
             set_tests_properties(rd_diag179_${_d179} PROPERTIES ENVIRONMENT "${_d179_env}")
+        endif()
+    endforeach()
+endif()
+
+# rd_nodual_bench_ab_local and rd_nodual_bench_ab_plain (test/rd_nodual_bench_ab.cmake):
+# rd_replay_tool --bench 1 --bench-candidates on lavapipe (which has dual-source blending)
+# with the tests' ICO_RD_BENCH_NODUAL_ONLY=1 over the fixtures of
+# test/fixtures/lists/nodual_bench.txt: the bench's rows without dual-source blending
+# (rd_nodual_bench.h) offered and run, each the dual-source picture's bytes, the plain and
+# the whole form changing the draws and passes as the device without the feature
+# (ICO_VK_FAKE_NO_DUAL=1) does, whose pictures are the dual-source ones; at the PowerVR
+# phone's class with the local read on (local) and without it (plain).  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_ndb local plain)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/nodual_bench_ab_${_ndb}")
+        add_test(NAME rd_nodual_bench_ab_${_ndb}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/nodual_bench.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nodual_bench_ab_${_ndb}"
+                         -DSETTING=${_ndb}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_nodual_bench_ab.cmake")
+        set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                                   TIMEOUT 7200)
+        if(_env)
+            set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES ENVIRONMENT "${_env}")
         endif()
     endforeach()
 endif()

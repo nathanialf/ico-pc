@@ -222,9 +222,71 @@ bool rd__op_on(void)
     return s_o.state == O_ON || s_o.arm >= 0;
 }
 
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h): the
+   state they found, given back when they end */
+static struct {
+    bool on;
+    int state, nState;
+    uint32_t classes, forced;
+    char why[384], nWhy[320];
+} s_ob;
+
 bool rd__op_triable(void)
 {
-    return s_o.state == O_ON && s_o.arm < 0 && s_o.classes != 0u;
+    /* never the bench's forced state: the in-play judge and its ledger row
+       see the run's own */
+    return s_o.state == O_ON && s_o.arm < 0 && s_o.classes != 0u && !s_ob.on;
+}
+
+bool rd__op_bench_can(void)
+{
+    const char *env = getenv("ICO_RD_ONEPASS");
+    const char *row = getenv("ICO_LOSS_ROW");
+    return s_runOff[0] == '\0' && !(env != NULL && strcmp(env, "0") == 0) &&
+           !(row != NULL && strtol(row, NULL, 10) > 0) && g_rd.hasDevice &&
+           rhi_backend() == RHI_BACKEND_VULKAN;
+}
+
+void rd__op_bench_nodual(int on)
+{
+    if (on > 0) {
+        if (!s_ob.on) {
+            s_ob.on = true;
+            s_ob.state = s_o.state;
+            s_ob.classes = s_o.classes;
+            s_ob.forced = s_o.forced;
+            memcpy(s_ob.why, s_o.why, sizeof(s_ob.why));
+            s_ob.nState = s_n.state;
+            memcpy(s_ob.nWhy, s_n.why, sizeof(s_ob.nWhy));
+        }
+        /* the plain class without the check, as ICO_RD_ONEPASS=plain: its
+           pipelines made in the draw (the bench's untimed replay), the
+           native draws' pairs with it */
+        s_o.state = O_ON;
+        s_o.classes = RD_OP_PLAIN;
+        s_o.forced = RD_OP_PLAIN;
+        s_n.state = N_ON;
+        return;
+    }
+    if (!s_ob.on) {
+        return;
+    }
+    s_ob.on = false;
+    s_o.forced = s_ob.forced;
+    s_n.state = s_ob.nState;
+    memcpy(s_n.why, s_ob.nWhy, sizeof(s_n.why));
+    if (s_runOff[0] != '\0') {
+        setOff(s_runOff); /* a fault while the rows ran: off for the run, as play's */
+        return;
+    }
+    s_o.state = s_ob.state;
+    s_o.classes = s_ob.classes;
+    memcpy(s_o.why, s_ob.why, sizeof(s_o.why));
+}
+
+bool rd__op_bench_forced(void)
+{
+    return s_ob.on;
 }
 
 bool rd__op_forced(void)
@@ -339,8 +401,8 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
         return; /* the check's REF and B: every pair in two passes */
     }
     /* the in-play judge (the tests' forced state too: ICO_RD_AB=off puts
-       every replay at its off arm, rd_onepass_ab) */
-    const bool judged = !check;
+       every replay at its off arm, rd_onepass_ab); not the rc bench's rows */
+    const bool judged = !check && !s_ob.on;
     for (int i = 0; i + 1 < *np; i++) {
         if (!rd__no_dual_second(dp, i + 1)) {
             continue;

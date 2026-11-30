@@ -226,6 +226,16 @@ const char *rd__fps_state_text(void);
 /* the "not applicable here: ..." words where the device has dual-source
    blending (NULL where it applies, or without a device) */
 const char *rd__fps_not_applicable_text(void);
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h) on a
+   device that has the feature: whether this run may take them (not off for
+   the run, not ICO_RD_VU_FASTPS=0, not the loss ladder's start, no
+   sabotage, both modules in the shader table); 1 on without the self-test
+   (as ICO_RD_VU_FASTPS=1: the modules made at the first pass that asks, no
+   mark; its pipelines made at the start of the replay after the one that
+   asked, waited for; outside the in-play judge, no probation), 0 the state
+   the rows found (off for the run instead where a fault came in between) */
+bool rd__fps_bench_can(void);
+void rd__fps_bench_nodual(int on);
 /* the self-test's counts since the last call: draws through the build,
    the refusals by reason; the draws through each module (0 the fast
    build, 1 its discard-free form) */

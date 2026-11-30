@@ -1,0 +1,180 @@
+/* rd_nodual_bench.c: the rc bench's rows without dual-source blending
+ * (rd_nodual_bench.h says what, why and what differs from a device without
+ * the feature; docs/port/RENDER_PERF.md "The scene without dual-source
+ * blending on the bench").  Called by rd_bench.c alone, so a release program
+ * links none of it. */
+#include "rd_nodual_bench.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_alpha_drop.h"
+#include "rd_fastps.h"
+#include "rd_internal.h"
+#include "rd_nodiscard.h"
+#include "rd_onepass.h"
+#include "rd_reduce_hw.h"
+#include "shaders_gen.h"
+
+static const char *const kName[RD_NDB_COUNT] = {
+    [RD_NDB_NONE] = "",
+    [RD_NDB_PLAIN] = "the scene without dual-source blending: two passes, every alpha pass drawn",
+    [RD_NDB_ONEPASS] = "the scene without dual-source blending, the one-pass blend on",
+    [RD_NDB_ADROP] = "the scene without dual-source blending, the alpha passes not drawn where "
+                     "proven",
+    [RD_NDB_FASTPS] = "the scene without dual-source blending, the fast pixel build on",
+    [RD_NDB_ALL] = "the scene without dual-source blending, the one-pass blend, alpha drop and "
+                   "fast build on",
+};
+
+static struct {
+    int form;      /* in force, RD_NDB_NONE none */
+    bool noDual;   /* g_rd.noDual as the rows found it */
+    bool made;     /* the reduction's two-pass build tried (once a run) */
+    bool saidLoss; /* the loss ladder's line said */
+    bool saidOn;   /* the rows' first line said */
+} s_nb;
+
+int rd__ndb_form_of(int sw)
+{
+    return sw >= RD_BENCH_S_NO_DUAL && sw <= RD_BENCH_S_NO_DUAL_ALL
+               ? sw - RD_BENCH_S_NO_DUAL + RD_NDB_PLAIN
+               : RD_NDB_NONE;
+}
+
+int rd__ndb_form(void)
+{
+    return s_nb.form;
+}
+
+static bool lost(void)
+{
+    const char *row = getenv("ICO_LOSS_ROW");
+    const long n = row != NULL ? strtol(row, NULL, 10) : 0;
+    if (n > 0 && !s_nb.saidLoss) {
+        s_nb.saidLoss = true;
+        rd__log("bench rows without dual-source blending: not offered for this start (the loss "
+                "ladder: %ld start%s in a row before this one lost the graphics device or hung "
+                "its driver, ICO_LOSS_ROW %ld)",
+                n, n == 1 ? "" : "s", n);
+    }
+    return n > 0;
+}
+
+/* the device draws with dual-source blending now (the baseline's form) and
+   the rows can draw it without */
+static bool deviceOk(void)
+{
+    const bool baseNoDual = s_nb.form != RD_NDB_NONE ? s_nb.noDual : g_rd.noDual;
+    return g_rd.hasDevice && rhi_backend() == RHI_BACKEND_VULKAN && rhi_limits()->dualSourceBlend &&
+           !baseNoDual && g_rd.dstMode == RD_BLEND_EXACT_OFF && !lost();
+}
+
+static bool formOk(int form)
+{
+    switch (form) {
+    case RD_NDB_PLAIN:
+        return true;
+    case RD_NDB_ONEPASS:
+        return rd__op_bench_can();
+    case RD_NDB_ADROP:
+        return rd__adrop_env(NULL) != 0;
+    case RD_NDB_FASTPS:
+        return rd__fps_bench_can();
+    case RD_NDB_ALL:
+        return rd__op_bench_can() && rd__adrop_env(NULL) != 0 && rd__fps_bench_can();
+    default:
+        return false;
+    }
+}
+
+/* the module rd__gpu_init and rd__reduce_hw_init leave out where the device
+   has dual-source blending: the reduction's (and the softening's) own entry's
+   two-pass build, where its dual-source build was made */
+static void makeModules(void)
+{
+    if (s_nb.made) {
+        return;
+    }
+    s_nb.made = true;
+    if (g_rd.fs[RD_FS_SPRITE_REDUCE].id && !g_rd.fsNoDual[RD_FS_SPRITE_REDUCE].id &&
+        ico_find_shader(RD_REDUCE_HW_NAME_NODUAL) != NULL) {
+        g_rd.fsNoDual[RD_FS_SPRITE_REDUCE] = rd__make_shader(RD_REDUCE_HW_NAME_NODUAL);
+        rd__log(
+            "bench rows without dual-source blending: %s %s", RD_REDUCE_HW_NAME_NODUAL,
+            g_rd.fsNoDual[RD_FS_SPRITE_REDUCE].id
+                ? "made (the reduction's own entry under the two-pass blend, on the "
+                  "self-test its dual-source build passed)"
+                : "could not be made: the reduction draws through sprite_ps_nodual in the rows");
+    }
+}
+
+void rd__ndb_force(int form)
+{
+    if (form <= RD_NDB_NONE || form >= RD_NDB_COUNT) {
+        if (s_nb.form == RD_NDB_NONE) {
+            return;
+        }
+        rd__op_bench_nodual(0);
+        rd__fps_bench_nodual(0);
+        rd__adrop_force(-1);
+        rd__nd_bench_nodual(false);
+        g_rd.noDual = s_nb.noDual;
+        s_nb.form = RD_NDB_NONE;
+        return;
+    }
+    if (s_nb.form == RD_NDB_NONE) {
+        s_nb.noDual = g_rd.noDual;
+    }
+    makeModules();
+    s_nb.form = form;
+    g_rd.noDual = true;
+    rd__nd_bench_nodual(true);
+    const bool op = form == RD_NDB_ONEPASS || form == RD_NDB_ALL;
+    const bool ad = form == RD_NDB_ADROP || form == RD_NDB_ALL;
+    const bool fp = form == RD_NDB_FASTPS || form == RD_NDB_ALL;
+    rd__op_bench_nodual(op ? 1 : 0);
+    rd__fps_bench_nodual(fp ? 1 : 0);
+    rd__adrop_force(ad ? 1 : 0);
+    if (!s_nb.saidOn) {
+        s_nb.saidOn = true;
+        rd__log("bench rows without dual-source blending: the two-pass blend of a device without "
+                "the feature drawn on this one, which has it (the one-pass blend, the alpha drop "
+                "and the fast pixel build on without their start-up checks where a row names "
+                "them; the picture check holds each row to the dual-source baseline's bytes)");
+    }
+}
+
+int rd__ndb_candidates(RdBenchVariant *out, int max, int n)
+{
+    if (!deviceOk()) {
+        return n;
+    }
+    for (int f = RD_NDB_PLAIN; f < RD_NDB_COUNT && n < max; f++) {
+        if (!formOk(f)) {
+            continue;
+        }
+        RdBenchVariant *v = &out[n++];
+        memset(v, 0, sizeof(*v));
+        snprintf(v->name, sizeof(v->name), "%s", kName[f]);
+        v->sw = RD_BENCH_S_NO_DUAL + f - RD_NDB_PLAIN;
+        v->exact = 1; /* the same bytes by design: a difference is the finding */
+    }
+    return n;
+}
+
+int rd__ndb_only(RdBenchVariant *out, int n)
+{
+    const char *e = getenv("ICO_RD_BENCH_NODUAL_ONLY"); /* the tests only: no config key */
+    if (e == NULL || strcmp(e, "1") != 0 || n <= 1) {
+        return n;
+    }
+    int m = 1; /* the baseline */
+    for (int i = 1; i < n; i++) {
+        if (rd__ndb_form_of(out[i].sw) != RD_NDB_NONE) {
+            out[m++] = out[i];
+        }
+    }
+    return m;
+}

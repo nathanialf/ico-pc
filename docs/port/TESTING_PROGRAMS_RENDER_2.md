@@ -1561,6 +1561,27 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   on a frame with list 11 its knock-out row and its join row offered (whether the join took a
   draw reported, not required), and the picture after the bench the one before it. No device:
   SKIP.
+
+- `rd_nodual_bench_ab.cmake` (`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`;
+  `rd_bench.cmake`): the rc bench's rows without dual-source blending (`rd_nodual_bench.h`;
+  [RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)) on
+  lavapipe, which has the feature, over the fixtures of
+  `port/render/test/fixtures/lists/nodual_bench.txt` (issue 179's five Mali-G52 frames, the
+  PowerVR phone's aura frame, the Adreno's frame, the cards; a listed fixture that is absent
+  FAILS), at the PowerVR phone's class with the local read on (`local`:
+  `ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_VENDOR=0x1010`, 2364x1080, "fx local read on": the
+  two-pass blend with the open pass's local reads, which no shipped device combines) and
+  without the destination and local read (`plain`: `ICO_VK_FAKE_NO_DST=1`, 1612x720). Per
+  fixture `--bench 1 --bench-candidates` with `ICO_RD_BENCH_NODUAL_ONLY=1` (the baseline and
+  the five rows), and three `--stats --repeat 2` runs: the device as it is, and
+  `ICO_VK_FAKE_NO_DUAL=1` with the one-pass blend, the fast pixel build and the alpha drop off,
+  then on without their checks. Every variant ran (`bench_variants=6`), each row's timed line
+  and picture check ("differing 0" where the baseline reproduces its own picture), the rows'
+  log line, the picture after the bench the one before it; the plain and the whole form's
+  draws and passes less the baseline's equal the faked device's less the device's own (the
+  switch takes as on a device without the feature), and the faked device's pictures the
+  device's own bytes. Over the list some draw drawn twice, some pair in one pass under the
+  one-pass row, and the fast pixel build's modules made for the rows. No device: SKIP.
 - `rd_turn_fold_ab.cmake` (`rd_turn_fold_ab`; `rd_smallcuts.cmake`): the present's turn drawn by its
   box blit (`ICO_RD_TURN_FOLD=1`) against the turn pass (unset) through the headless twin
   (`ICO_VK_FAKE_TRANSFORM=90`, `180`, `270`), rd_pixel's dump and the fixtures of
