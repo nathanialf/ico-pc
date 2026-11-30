@@ -238,8 +238,15 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
 // those values (rd_mblur_spec.c rd__mblur_spec_why); a start-up self-test
 // compares the two draws byte for byte on the device
 // (rd__mblur_spec_selftest).  The other builds read the words as before.
+// fx_local_mblur_ps (ICO_FX_MBLUR=1 ICO_FX_DST_LOCAL=1): fx_mblur_ps's
+// constants on fx_local_ps (the destination by SubpassLoad of the input
+// attachment, rd's layoutLocal: t1 the attachment, t2 the texture), for the
+// motion blur drawn in the open pass where the device has the local read
+// (port/render/rd_mblur_local.c, behind its start-up self-test against
+// fx_local_ps): the same functions in the same order, the words the motion
+// blur never changes held as constants.  No GLSL (an input attachment).
 #if defined(ICO_FX_MBLUR) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                 \
-                              defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE))
+                              defined(ICO_FX_REDUCE))
 #error "fx_mblur_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
 // fx_const_ps (ICO_FX_CONST=1): fx_sprite_ps for the constant fold alone

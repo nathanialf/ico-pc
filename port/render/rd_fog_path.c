@@ -89,6 +89,7 @@
 #include "rd_mblur_pass.h" /* the motion blur in SCENE's pass: its self-test */
 #include "rd_aura_move.h"  /* the aura at the shadow break: its self-test */
 #include "rd_replay.h"     /* rd__msaa_shadow_selftest */
+#include "rd_mblur_local.h"
 #include "rd_stencil_selftest.h"
 #include "rd_shadow_tile.h"
 #include "rd_volume_fs.h" /* the volumes' stencil-only entry's self-test */
@@ -1589,6 +1590,9 @@ bool rd_fog_selftest(void)
         /* the aura's paste in SCENE's open pass (rd_aura_move.c) */
         selftestName("the aura at the shadow break");
         (void)rd__aura_move_selftest();
+        /* the motion blur on the local read by its own entry (rd_mblur_local.c) */
+        selftestName("the motion blur on the local read");
+        (void)rd__mblur_local_selftest();
         s_st.running = false;
         /* the crack fill in the fog's pass on the path chosen, the fog as
            in a game frame (rd_fog_one.c) */

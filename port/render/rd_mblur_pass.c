@@ -488,6 +488,12 @@ static bool mpBuildFrame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t 
     return ok && c;
 }
 
+bool rd__mblur_pass_build_frame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t w,
+                                uint32_t h, uint32_t dw, uint32_t dh)
+{
+    return mpBuildFrame(f, scene, display, w, h, dw, dh);
+}
+
 static struct {
     RhiTexture tex;
     RhiState state;

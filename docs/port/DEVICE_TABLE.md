@@ -171,6 +171,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `TURN_ALL` | `rd_turn_all.c` `rd__turn_all_asked` (the present drawn turned into the swapchain's image in one pass, the scaled box blit and the overlay too, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_TURN_ALL` over it) |
 | `MBLUR_PASS` | `rd_mblur_pass.c` `rd__mblur_pass_asked` (the motion blur drawn inside SCENE's open pass by a constant-factor blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_PASS` over it) |
 | `AURA_MOVE` | `rd_aura_move.c` `rd__aura_move_asked` (the aura's small passes drawn at the shadow break and its paste inside SCENE's open pass by a single-source blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AURA_MOVE` over it) |
+| `MBLUR_LOCAL` | `rd_mblur_local.c` `rd__mblur_local_asked` (the motion blur on the local read by its own entry, `fx_local_mblur_ps`: the same bytes as `fx_local_ps`, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_LOCAL` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -375,6 +376,7 @@ Left where they are, and why:
 | `TURN_ALL` | no | - |
 | `MBLUR_PASS` | no | - |
 | `AURA_MOVE` | no | - |
+| `MBLUR_LOCAL` | no | - |
 
 ### The rows (29, in table order)
 

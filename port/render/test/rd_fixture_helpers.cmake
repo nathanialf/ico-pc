@@ -96,6 +96,9 @@ set(_rdfx_q_aura_move_moved "aura move on \\(self-test [^\n]*\\): ([0-9]+) of [0
 # the list of the break the range ran after (rd_aura_move.h: the shadow resolve, or SCENE
 # bound again after small passes: list 7 at the glow's)
 set(_rdfx_q_aura_move_break_list "auras moved to the shadow break[^\n]*; the range after list ([0-9]+) command")
+# the motion blur on the local read by its own entry (rd_mblur_local.c)
+set(_rdfx_q_mblur_local_seen "of ([0-9]+) motion blurs on the local read by fx_local_mblur_ps")
+set(_rdfx_q_mblur_local_taken "mblur local on \\(self-test [^\n]*\\): ([0-9]+) of [0-9]+ motion blurs on the local read")
 # the softening applied in the reduction (rd_soft_fold.c)
 set(_rdfx_q_soft_fold_seen "softenings applied in the reduction of ([0-9]+)")
 set(_rdfx_q_soft_fold_taken "soft fold on \\(start-up check [^)]*\\): ([0-9]+) softenings applied")

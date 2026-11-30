@@ -1523,7 +1523,8 @@ on, `doBlurSpriteDraw` keeps the UNORM views for it instead (`fx_sprite_u_ps` wr
 Where the profile reads destinations by local read (`fxDstLocal`: the PowerVR class, a tile class
 on a driver that offers it) the frame-size post sprites' plan (`rd_fx_plan.c`) draws the motion
 blur in SCENE's open pass through `fx_local_ps` before `doBlurSpriteDraw`'s snapshot path, so this
-entry is not reached there and the line counts no motion blur.
+entry is not reached there and the line counts no motion blur: its twin on the local read is the
+next section's.
 
 The motion blur covers SCENE and writes every channel, so it draws into SCENE's snapshot texture,
 which becomes SCENE's colour (`rd_replay.c` `blurSwapTarget`, issue 103). The pass begun for it
@@ -1543,6 +1544,46 @@ window: mblur: M motion blurs by fx_mblur_ps of S, K kept on fx_sprite_ps (count
 ```
 
 Tests: `rd_mblur_spec` (CPU), `rd_mblur_spec_ab` and `rd_mblur_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The motion blur by its own entry on the local read
+
+`port/render/rd_mblur_local.c` (`rd_mblur_local.h`). Where the profile reads destinations by local
+read (the owner's PowerVR phone: "fx local read on") the motion blur is drawn in SCENE's open pass
+by the local form (`rd_fx_plan.c` `fxDraw`, `FX_LOCAL`) through `fx_local_ps`, the general local
+twin of `fx_sprite_ps` with the above-1x kernel's loops, the fades fold, DATE and the alpha test in
+the module. `fx_local_mblur_ps` is the same source built with `ICO_FX_MBLUR` and
+`ICO_FX_DST_LOCAL`: the previous section's constants (`TEXTURED`, `ABE` and `DST` set; `ABOVE1X`,
+`DATE`, `DATM`, `FOLD` clear; no alpha test) on `fx_local_ps`'s bindings (`layoutLocal`: slot 1 the
+input attachment, slot 2 the texture). The local form's draw asks `rd__mblur_local_pipe`: a motion
+blur whose DrawCB holds those values on `fx_local_ps`'s key is drawn through the same key with the
+twin's module. One draw in the same pass, the same bindings, no blend state: the same on every
+device with the local read. The SPIR-V is 5,429 words against `fx_local_ps`'s 8,569 (DXC here).
+
+**Exact.** Every value the twin computes is `fx_local_ps`'s from the same words. The start-up
+self-test (`rd__mblur_local_selftest`, from `rd_fog_selftest` after the aura's; in
+`rd_replay_tool` where `ICO_RD_MBLUR_LOCAL` is set) replays `rd_mblur_pass.c`'s frame (cells into
+DISPLAY and SCENE, list 7's MotionBlur at FIX 36) with the twin off and on and compares every byte
+of SCENE; both replays must have drawn the motion blur by the local read, the second through the
+twin. `ICO_RD_MBLUR_LOCAL=sabotage` gives the twin's draw FIX 37 there: it must refuse.
+
+**Switch and lines.** The pattern of the fog inside SCENE's pass: on in release candidates
+(`RD_MBLUR_LOCAL_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device with the local read, held until the
+self-test passes; a release reads the device table's `MBLUR_LOCAL`, which no row sets; off for a
+start after a lost one; not applicable without the local read. `ICO_RD_MBLUR_LOCAL=0|1|sabotage`
+is the tests' word ([TESTING.md](TESTING.md)), no setting. The rc bench's exact row `the motion
+blur on the local read by fx_local_ps (not its own entry)` (or the other way) prices it.
+
+```
+rd: mblur local: asked, held until its start-up self-test passes (a release candidate's default): the motion blur on the local read by its own entry (fx_local_mblur_ps: fx_local_ps without the above-1x kernel, the fades fold, DATE and the alpha test), the same bytes as fx_local_ps by its start-up self-test
+rd: mblur local: on (self-test passed: every texel of 2364x1080 the same bytes, FIX 36 by the local read)
+rd: mblur local: off for the run (self-test failed at texel X, Y of WxH (N texels differ): RRGGBBAA for RRGGBBAA; ICO_RD_MBLUR_LOCAL=sabotage): fx_local_ps draws the motion blur
+rd: mblur local: the motion blur drawn by fx_local_mblur_ps in the open pass, frame F (flags 0x..., TEXA word 0x..., FIX 36; reported once)
+window: mblur local: M motion blurs on the local read by fx_local_mblur_ps of S, K kept on fx_local_ps (counts by why)
+<dump>: stats: mblur local on (self-test passed: ...): 1 of 1 motion blurs on the local read by fx_local_mblur_ps; the run: 1 of 1
+```
+
+Tests: `rd_mblur_local` (CPU), `rd_mblur_local_ab` and `rd_mblur_local_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 ## The softening's composite by the lean sprite entry

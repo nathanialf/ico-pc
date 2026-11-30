@@ -625,6 +625,7 @@
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
+#include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
@@ -2992,6 +2993,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_AURA_MOVE") != NULL) {
             (void)rd__aura_move_selftest();
         }
+        /* the motion blur on the local read by its own entry where
+         * ICO_RD_MBLUR_LOCAL asks (rd_mblur_local.c: the game runs it with
+         * rd_fog_selftest; its two replays are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_MBLUR_LOCAL") != NULL) {
+            (void)rd__mblur_local_selftest();
+        }
         /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
          * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
          * swap's; its three replays on SCENE are left out of every other
@@ -3804,6 +3812,23 @@ int main(int argc, char **argv)
                    dump, rd__aura_move_on() ? "on" : "off", atw, am, am + ak,
                    ak ? ", the last kept: " : "", ak ? rd__aura_move_why_text(aw) : "",
                    (unsigned long long)tm, (unsigned long long)(tm + tk), brk);
+        }
+        /* the motion blur on the local read by its own entry
+         * (rd_mblur_local.c): this replay's motion blurs on the local read
+         * taken and seen, the run's */
+        {
+            uint32_t lt = 0, ls = 0;
+            int lw = 0;
+            uint64_t rt = 0, rs = 0;
+            const char *ltw = NULL;
+            rd__mblur_local_replay(&lt, &ls, &lw);
+            rd__mblur_local_counts(&rt, &rs);
+            (void)rd__mblur_local_test_state(&ltw);
+            printf("%s: stats: mblur local %s (self-test %s): %u of %u motion blurs on the local "
+                   "read by fx_local_mblur_ps%s%s; the run: %llu of %llu\n",
+                   dump, rd__mblur_local_on() ? "on" : "off", ltw, lt, ls,
+                   lt < ls ? ", the last kept: " : "", lt < ls ? rd__mblur_local_why_text(lw) : "",
+                   (unsigned long long)rt, (unsigned long long)rs);
         }
         /* the present turned whole (rd_turn_all.c): the run's presents on a
          * turned image drawn in one pass and kept, the last reason */

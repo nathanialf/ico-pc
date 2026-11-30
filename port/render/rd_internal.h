@@ -1718,6 +1718,8 @@ typedef enum RdFsId {
     RD_FS_FX_CONST,      /* fx_const_ps: the constant fold's alpha alone (rd_const_spec.h) */
     RD_FS_FOG_CRACK,     /* fog_crack_ps: the fog after the crack fill in its pass (rd_fog_one.h) */
     RD_FS_SOFT_FOLD,     /* soft_fold_ps: the softening in the reduction (rd_soft_fold.h) */
+    RD_FS_FX_LOCAL_MBLUR, /* fx_local_mblur_ps: the motion blur on the local read
+                             (rd_mblur_local.h) */
     RD_FS_SLOTS
 } RdFsId;
 

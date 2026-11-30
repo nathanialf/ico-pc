@@ -137,6 +137,11 @@ int rd__mblur_pass_hw(int cs, int cd, int fix, int kbits, int mbits, int perTerm
 /* the steady state's bound in levels: ceil(128 / (128 - fix)) for a
    per-picture error of one level, 0 for fix 0 and 128 (exact both ways) */
 uint32_t rd__mblur_pass_drift_bound(int fix);
+/* the self-test's frame (cells into DISPLAY dw x dh and into SCENE w x h,
+   list 7's MotionBlur at FIX 36 over SCENE); rd_mblur_local.c's self-test
+   replays it too.  False when a command could not be recorded */
+bool rd__mblur_pass_build_frame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t w,
+                                uint32_t h, uint32_t dw, uint32_t dh);
 
 /* ICO_RD_MBLUR_PASS: -1 unset, 0, 1, 2 sabotage */
 int rd__mblur_pass_env(void);

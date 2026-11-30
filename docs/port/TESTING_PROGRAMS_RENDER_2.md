@@ -318,6 +318,18 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   depth, a mask) refused; the twin key; no start-up key without the module; the draw counted and
   kept without the module, another post kind not counted; the loss ladder's rung;
   `ICO_RD_MBLUR_SPEC`'s words.
+- `rd_mblur_local_test.c` (`rd_mblur_local`; `rd_mblur_local.cmake`): the motion blur on the
+  local read by its own entry's pure parts: the gate on the motion blur's DrawCB and key (the
+  run-time flags free; each flag the entry holds clear or set, an alpha test, another key
+  refused); the 10 s line's text.
+- `rd_mblur_local_ab.cmake` (`rd_mblur_local_ab`, `rd_mblur_local_sabotage`;
+  `rd_mblur_local.cmake`): the fixtures of `test/fixtures/lists/mblur_local.txt` under the tile
+  class's fakes with lavapipe's local read (`ICO_VK_FAKE_LIMITS=moltenvk`) at the PowerVR phone's
+  setting and at Original 1x, `ICO_RD_MBLUR_LOCAL=1` against `=0`: every PNG of `--pass-dump`
+  (PRESENT.png among them) the same bytes, the same draws and passes, arm 1's self-test passed
+  and every motion blur on the local read drawn by `fx_local_mblur_ps` (the fixture's declared
+  `mblur_local_seen`, `mblur_local_taken` at the phone's setting); `_sabotage`: the self-test
+  refuses ("failed at texel"), none drawn by the entry, the PNGs byte for byte.
 - `rd_mblur_spec_ab.cmake` (`rd_mblur_spec_ab`, `rd_mblur_spec_sabotage`; `rd_mblur_spec.cmake`):
   the fixtures of `test/fixtures/lists/mblur_spec.txt`, `ICO_RD_MBLUR_SPEC=0 ICO_RD_SWAP_LOAD=1`
   against `ICO_RD_MBLUR_SPEC=1`, `--pass-dump --stats`, at the Pixel 4 XL's Enhanced window

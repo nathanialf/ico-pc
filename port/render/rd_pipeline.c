@@ -104,6 +104,7 @@
 #include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
 #include "rd_soft_fold.h"
+#include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
 #include "rd_fog_early.h" /* the fog with SCENE's depth bound: its keys */
@@ -594,7 +595,8 @@ bool rd__fs_has_no_dual(uint8_t fs)
 
 bool rd__fs_local_read(uint8_t fs)
 {
-    return fs == RD_FS_FOG_LOCAL || fs == RD_FS_DATE_STENCIL || fs == RD_FS_FX_LOCAL;
+    return fs == RD_FS_FOG_LOCAL || fs == RD_FS_DATE_STENCIL || fs == RD_FS_FX_LOCAL ||
+           fs == RD_FS_FX_LOCAL_MBLUR; /* fx_local_mblur_ps (rd_mblur_local.c) */
 }
 
 static RdBlendPath keyBlendPath(const RdPipeKeyInt *k)
@@ -1371,6 +1373,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_FOG_CRACK     ? RD_FOG_FILL_NAME
                     : k->fs == RD_FS_SOFT_FOLD     ? RD_SOFT_FOLD_NAME
                                                    : rd__fs_name(k->fs);
+    if (k->fs == RD_FS_FX_LOCAL_MBLUR) {
+        f = RD_MBLUR_LOCAL_NAME; /* rd_mblur_local.c */
+    }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -4710,6 +4715,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_MBLUR:
     case RD_FS_FX_CONST:
     case RD_FS_FX_LOCAL:
+    case RD_FS_FX_LOCAL_MBLUR:
     case RD_FS_FX_AURA_ROWS:
     case RD_FS_FX_AURA_SUM:
         return RD_KF_FX;

@@ -1,0 +1,12 @@
+# rd_mblur_local_ab and rd_mblur_local_sabotage (port/render/test/rd_mblur_local_ab.cmake): the
+# motion blur on the local read by its own entry (rd_mblur_local.c, fx_local_mblur_ps) against
+# fx_local_ps, byte for byte.  A name a line; a QUANTITY OP VALUE word declares what the fixture
+# shows at the PowerVR phone's setting (rd_fixture_list_props.cmake).  Each fixture draws one
+# motion blur (list 7's RD_POST_MOTION_BLUR, the POST_STUB kind 14) under ALPHA blend 2 (LERP
+# FIX), PABE 0, ZWRITE off, on SCENE (the frames of lists/mblur_pass.txt, read from their
+# commands by build-host evidence mblurscan.py).
+#
+# the cards: 7:324, FIX 24
+fx-cards-189 mblur_local_seen>=1 mblur_local_taken>=1
+# the lightning at 4:3: 7:18, FIX 36
+fx-lightning-0300 mblur_local_seen>=1 mblur_local_taken>=1

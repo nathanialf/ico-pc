@@ -36,6 +36,7 @@
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
+#include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
@@ -355,6 +356,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_UNCAP]) {
         rd__shadow_fine_uncap_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_MBLUR_LOCAL]) {
+        rd__mblur_local_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
         rd__shadow_fine_tent_bench_force(-1, -1);
     }
@@ -525,6 +529,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SHADOW_UNCAP:
         rd__shadow_fine_uncap_force(1);
+        break;
+    case RD_BENCH_S_MBLUR_LOCAL:
+        rd__mblur_local_force(rd__mblur_local_on() ? 0 : 1);
         break;
     case RD_BENCH_S_TENT_SKIP:
         rd__shadow_fine_tent_bench_force(rd__shadow_fine_skip_default() ? 0 : 1, -1);
@@ -1313,6 +1320,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                 : "the aura's small passes at the shadow break, its paste in "
                                   "SCENE's open pass (priced: within its gate)",
              RD_BENCH_S_AURA_MOVE, 0);
+    }
+    /* the motion blur on the local read by its own entry the other way,
+     * where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_local_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mblur_local_on()
+                 ? "the motion blur on the local read by fx_local_ps (not its own entry)"
+                 : "the motion blur on the local read by its own entry (fx_local_mblur_ps)",
+             RD_BENCH_S_MBLUR_LOCAL, 1);
     }
     /* the softening applied in the reduction the other way, where its
      * start-up check passed: within its gate, so priced, not checked byte

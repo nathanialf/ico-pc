@@ -505,6 +505,11 @@ ico_add_shader(fx_reduce_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_
 # read at run time; port/render/rd_mblur_spec.c, behind its start-up self-test against
 # fx_sprite_ps), on every backend
 ico_add_shader(fx_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1)
+# and its twin on fx_local_ps (ICO_FX_DST_LOCAL: the destination by local read in the open pass,
+# where the device has it; port/render/rd_mblur_local.c, behind its start-up self-test against
+# fx_local_ps): no GLSL (an input attachment), its DXIL never used (no local read on D3D12)
+ico_add_shader(fx_local_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_DST_LOCAL=1
+               ICO_FX_MBLUR=1)
 # fx_sprite_ps for the constant fold alone (ICO_FX_CONST: the untextured sprite of the colour mask A
 # without its blend, the aura's paste over the rows proven alpha 0 among them; the texture's path,
 # the destination read, DATE, the blend and the alpha test left out; port/render/rd_const_spec.c,
