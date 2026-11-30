@@ -740,16 +740,16 @@ static void countDrawn(int why)
     }
 }
 
-void rd__present_scene_draw(RhiCommandList cl, int why)
+bool rd__present_scene_draw(RhiCommandList cl, int why)
 {
     if (!s_ps.owed) {
-        return;
+        return false;
     }
     s_ps.owed = false;
     s_ps.armed = false;
     const RdTargetRec *dc, *scc;
     if (!debtTargets(&dc, &scc)) {
-        return; /* DISPLAY made again: it holds nothing of that frame either way */
+        return false; /* DISPLAY made again: it holds nothing of that frame either way */
     }
     RdTargetRec *d = rd__target_rec(s_ps.debt.disp);
     RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
@@ -760,7 +760,7 @@ void rd__present_scene_draw(RhiCommandList cl, int why)
         rd__log("present from SCENE: DISPLAY could not be drawn from SCENE (%s; frame %u): it "
                 "holds an older picture; the present from SCENE is off from now on",
                 pipe.id ? "SCENE made again" : "no blit_scene_ps pipeline", s_ps.debt.frame);
-        return;
+        return false;
     }
     /* a plain pass, as the present's own (its pipeline is the box blit's
      * kind: rd__post_key), on whatever DISPLAY's passes are begun as */
@@ -797,6 +797,7 @@ void rd__present_scene_draw(RhiCommandList cl, int why)
     rhi_cmd_draw(cl, 3, 0, 1);
     rhi_cmd_end_render_pass(cl);
     countDrawn(why >= 0 && why < RD_PS_WHY_COUNT ? why : RD_PS_WHY_READBACK);
+    return true;
 }
 
 void rd__present_scene_begin(const RdFrame *f, int keep)
@@ -845,7 +846,7 @@ void rd__present_scene_begin(const RdFrame *f, int keep)
      * mapping (the exact viewport is the lists' own: rd_replay.c
      * setViewport) */
     rd__replay_vp_exact(false);
-    rd__present_scene_draw(rd__replay_cl(), why);
+    (void)rd__present_scene_draw(rd__replay_cl(), why);
     rd__replay_vp_exact(true);
 }
 
@@ -863,7 +864,7 @@ void rd__present_scene_readback(uint32_t id)
     if (!cl.id) {
         return;
     }
-    rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
+    (void)rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
     rhi_end_commands(cl);
     rhi_submit(cl);
 }

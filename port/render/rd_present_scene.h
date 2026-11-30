@@ -145,7 +145,9 @@ void rd__present_scene_readback(uint32_t id);
  *                             10 s line)
  * rd__present_scene_draw      DISPLAY drawn from SCENE in cl (why
  *                             RD_PS_WHY_*: the present's reason, or a
- *                             reader's); nothing when not owed
+ *                             reader's); nothing when not owed.  True when
+ *                             it drew; false when nothing was owed or the
+ *                             debt was lost (DISPLAY holds an older picture)
  * rd__present_scene_watch_cb  the flicker watch (rd_live_flick.c): true
  *                             when DISPLAY disp is owed from an unchanged
  *                             SCENE, with flick_tiles_ps's DrawCB fields for
@@ -159,7 +161,7 @@ bool rd__present_scene_ready(RhiFormat outFmt);
 RhiTexture rd__present_scene_texture(RhiCommandList cl);
 void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone);
 void rd__present_scene_shown(void);
-void rd__present_scene_draw(RhiCommandList cl, int why);
+bool rd__present_scene_draw(RhiCommandList cl, int why);
 bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb);
 
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

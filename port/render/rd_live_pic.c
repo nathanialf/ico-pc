@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_present_scene.h"
 #include "rd_thread.h"
 
 /* armed by any thread; the copy's state is the replaying thread's */
@@ -187,10 +188,6 @@ void rd__live_pic_record(RhiCommandList cl)
         pass("a picture between ticks whose blended frame is not known here");
         return;
     }
-    if (g_rdPerf.presentSceneShown) {
-        pass("presented from SCENE (DISPLAY not drawn)");
-        return;
-    }
     if (g_rdPerf.pipelineCreates || g_rdPerf.vuPreFallbacks) {
         pass("a pipeline made in its replay or a VU draw left to the old path");
         return;
@@ -198,6 +195,20 @@ void rd__live_pic_record(RhiCommandList cl)
     if (rhi_backend() != RHI_BACKEND_VULKAN) {
         pass("not offered: the copy without a wait is the Vulkan backend's");
         __atomic_store_n(&s_armed, 0, __ATOMIC_RELEASE);
+        return;
+    }
+    /* The reduction not drawn (rd_present_scene.c): DISPLAY is owed from
+       SCENE and holds an older picture, and the present would read SCENE.
+       The quiet redraw reads its DISPLAY drawn on demand from SCENE
+       (rd__read_target), the bytes the reduction stores, so this picture's
+       DISPLAY is drawn from SCENE the same way here, in the present's list
+       before the copy: the copy holds what SCENE holds now, and the present
+       reads that DISPLAY (within the present from SCENE's two levels of
+       its picture).  (This replaces a pass over such pictures that tested
+       presentSceneShown, which the present sets only after this record:
+       the copy took the older DISPLAY.) */
+    if (rd__present_scene_owed() && !rd__present_scene_draw(cl, RD_PS_WHY_READBACK)) {
+        pass("DISPLAY owed from SCENE and not drawn from it");
         return;
     }
     RdTargetRec *t = rd__target_rec(RD_TARGET_DISPLAY + 1);

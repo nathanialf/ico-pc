@@ -1527,9 +1527,11 @@ renderer, armed only by them); a release has none of it.
   frame (the frame it drew: the tick's commands with the blended payload, scratch meshes and the
   ticks' cameras, as F12's blended dump writes it) is copied as a dump at the picture's record on
   the render thread, so the quiet redraw loads it as an ordinary frame and draws it as drawn (an
-  uncapped frame rate presents almost only such pictures); not a keep frame,
-  not a picture presented from SCENE (DISPLAY not drawn), not one whose replay made a pipeline or
-  left a VU draw to the old path. Its DISPLAY target (the picture the present scales: the window
+  uncapped frame rate presents almost only such pictures); not a keep frame, not one whose replay
+  made a pipeline or left a VU draw to the old path. Where the reduction was not drawn (the present
+  from SCENE, [RENDER_POST.md](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)),
+  DISPLAY is drawn from SCENE first in the present's list, as a read of DISPLAY gets it (the bytes
+  the reduction stores, which the quiet redraw reads too), and the present reads it. Its DISPLAY target (the picture the present scales: the window
   build cannot read the screen's image, so the present's scaling and the overlay are left out) is
   copied into a readback buffer in its present's own list and read when its frame slot's fence has
   been waited for by the replay that reuses it, as the state picture is read: no new wait. Then

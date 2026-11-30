@@ -16,13 +16,16 @@
 #          a verdict
 #   clean  the same sequence without the fault: no jump and no event
 #   scene  the fault's sequence with the present from SCENE on
-#          (ICO_RD_PRESENT_SCENE=1, rd_present_scene.c: the reduction not
-#          drawn, the present sampling SCENE, as on the Pixel by its device
-#          table row): the watch reads SCENE as the present does on those
-#          pictures (the 10 s line's "of SCENE through the reduction's steps"
-#          more than half the pictures watched; the clean and fault runs
-#          none, lavapipe not being Android), at the same tiles and cost, and
-#          the fault is caught as in the fault run (the same assertions)
+#          (ICO_RD_PRESENT_SCENE=1, set here: off by default on every
+#          device; rd_present_scene.c: the reduction not drawn, the present
+#          sampling SCENE): the watch reads SCENE as the present does on
+#          those pictures (the 10 s line's "of SCENE through the reduction's
+#          steps" more than half the pictures watched; the clean and fault
+#          runs none, ICO_RD_PRESENT_SCENE=0), at the same tiles and cost,
+#          and the fault is caught as in the fault run (the same
+#          assertions): the live check's picture is DISPLAY drawn from SCENE
+#          in its present's list (rd_live_pic.c), the bytes its quiet
+#          redraw's read of DISPLAY gets
 # Both: the watch read every picture but the last two (whose frame slots
 # are not recycled) at 35 x 16 tiles and at most 2560 bytes a picture
 # (flick_watch.h ICO_FLICK_BYTES_MAX), the cost bound; its pass, by the
