@@ -1022,7 +1022,8 @@ static void whyText(char *out, size_t size, const uint64_t *why, double n, bool 
 
 void rd__shadow_box_text(char *out, size_t size, size_t *at)
 {
-    rd__shadow_fine_text(out, size, at); /* "; shadow levels: ..." (rd_shadowres.c) */
+    rd__shadow_fine_text(out, size, at);      /* "; shadow levels: ..." (rd_shadowres.c) */
+    rd__shadow_fine_tent_text(out, size, at); /* "; shadow tent: ..." where a form ran */
     uint64_t k = 0;
     for (int i = 0; i < RD_SHADOW_BOX_WHYS; i++) {
         k += s_sum.why[i];

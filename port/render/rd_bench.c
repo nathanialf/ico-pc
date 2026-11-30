@@ -27,6 +27,7 @@
 #include "rd_comp_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
+#include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -331,6 +332,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_PS2]) {
         rd__shadow_fine_bench_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
+        rd__shadow_fine_tent_bench_force(-1, -1);
+    }
     if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
         rd__why_fake_on(0);
     }
@@ -450,6 +454,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SHADOW_PS2:
         rd__shadow_fine_bench_force(1);
+        break;
+    case RD_BENCH_S_TENT_SKIP:
+        rd__shadow_fine_tent_bench_force(rd__shadow_fine_skip_default() ? 0 : 1, -1);
+        break;
+    case RD_BENCH_S_TENT_TWO:
+        rd__shadow_fine_tent_bench_force(-1, rd__shadow_fine_two_default() ? 0 : 1);
         break;
     case RD_BENCH_S_WHY_FAKE:
         rd__why_fake_on(1);
@@ -1053,6 +1063,22 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, "the live check's held bytes held once more", RD_BENCH_S_HELD_TWICE,
                  1);
         }
+    }
+    /* the shadow levels' tent, each form the other way where the frame has
+       levels and the cuts are on (exact: the one pass's bytes; the lamp
+       scenes' SHADOW0 tent the largest single pass of list 3 on the PowerVR
+       phone) */
+    if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_cuts()) {
+        cand(out, max, &n,
+             rd__shadow_fine_skip_default()
+                 ? "the shadow levels' tent without its empty skip (every texel summed)"
+                 : "the shadow levels' tent with its empty skip (a mask a level first)",
+             RD_BENCH_S_TENT_SKIP, 1);
+        cand(out, max, &n,
+             rd__shadow_fine_two_default()
+                 ? "the shadow levels' tent in one pass (not across, then down)"
+                 : "the shadow levels' tent in two passes (across, then down)",
+             RD_BENCH_S_TENT_TWO, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {

@@ -24,6 +24,21 @@
 //
 // Bindings: t1 the source (Load only; s1 bound, unused).
 //
+// The tent's empty skip (rd_shadowres.c "The tent's empty skip"; the tests'
+// ICO_RD_SHADOW_FINE_SKIP=1, the rc bench's candidate):
+//   shadowres_mask_ps        texel (X, Y) of a level's mask: 1 where any
+//                            channel of any texel of the level's cell
+//                            [C X, C X + C) x [C Y, C Y + C) (held inside the
+//                            level) is nonzero, else 0; g_aux0.z C, g_tex.xy
+//                            the level's size
+//   shadowres_tent2_skip_ps  shadowres_tent2_ps built with SHADOWRES_TENT_SKIP:
+//                            0 at once where every mask cell the texel's
+//                            tent reads (its texels held to the level's edge
+//                            as the tent holds them) is 0, which is the
+//                            tent's own value there (every byte it sums 0:
+//                            (2 * 0 + W) / (2 W) = 0); else the same text.
+//                            t2 the level's mask, g_aux0.xy its size, z C
+//
 // shadowres_step_stencil_ps is shadowres_step_ps built with
 // SHADOWRES_FROM_STENCIL (rd_shadowres.c, "The count from the stencil"):
 // the first level's step alone, reading the count's texels where the
@@ -64,7 +79,8 @@ Texture2D<float4> g_mask : ICO_REG(t3, 2);
 #else
 Texture2D<float4> g_texture : ICO_REG(t1, 2);
 // the step's empty-area mask (g_mode.z 1): the count box-reduced to its GS
-// size (rd_replay.c's reduced count), read with Load
+// size (rd_replay.c's reduced count), read with Load; the tent's empty skip
+// (SHADOWRES_TENT_SKIP): the level's mask (shadowres_mask_ps)
 Texture2D<float4> g_mask : ICO_REG(t2, 2);
 #endif
 
@@ -215,6 +231,38 @@ uint4 sr_tent_row(int x, int k, int lx, int limx)
     return (2u * sum + wsum) / (2u * wsum);
 }
 
+#ifdef SHADOWRES_TENT_SKIP
+// every texel the tent at p reads lies in a mask cell holding 0: the
+// across rows' x - (cx + lx - 1) .. x - (cx - lx + 1) and the rows' y -
+// (cy + ly - 1) .. y - (cy - ly + 1), each held to the level's edge as
+// sr_tent_row and the loop below hold them (clamp is monotonic, so every
+// index read lies between the two ends' clamps); no skip where the cells
+// would pass the mask's size or span more than 4 on an axis (the full sum)
+bool sr_tent_empty(int2 p, int lx, int ly, int limx, int limy)
+{
+    const int c = max(int(g_aux0.z), 1);
+    const int cx = (lx - 1) / 2;
+    const int cy = (ly - 1) / 2;
+    const int x0 = clamp(p.x - (cx + lx - 1), 0, limx);
+    const int x1 = clamp(p.x - (cx - lx + 1), 0, limx);
+    const int y0 = clamp(p.y - (cy + ly - 1), 0, limy);
+    const int y1 = clamp(p.y - (cy - ly + 1), 0, limy);
+    const int2 c0 = int2(x0 / c, y0 / c);
+    const int2 c1 = int2(x1 / c, y1 / c);
+    if (c1.x >= int(g_aux0.x) || c1.y >= int(g_aux0.y) || c1.x - c0.x > 3 || c1.y - c0.y > 3) {
+        return false;
+    }
+    for (int gy = c0.y; gy <= c1.y; gy++) {
+        for (int gx = c0.x; gx <= c1.x; gx++) {
+            if (g_mask.Load(int3(gx, gy, 0)).r != 0.0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+#endif
+
 float4 shadowres_tent2_ps(SrIn i) : SV_Target0
 {
     const int2 p = int2(i.pos.xy);
@@ -222,6 +270,11 @@ float4 shadowres_tent2_ps(SrIn i) : SV_Target0
     const int ly = int(g_param.y + 0.5);
     const int limx = int(g_tex.x) - 1;
     const int limy = int(g_tex.y) - 1;
+#ifdef SHADOWRES_TENT_SKIP
+    if (sr_tent_empty(p, lx, ly, limx, limy)) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+#endif
     const int cy = (ly - 1) / 2;
     uint4 sum = uint4(0u, 0u, 0u, 0u);
     for (int t = cy - ly + 1; t <= cy + ly - 1; t++) {
@@ -230,6 +283,27 @@ float4 shadowres_tent2_ps(SrIn i) : SV_Target0
     }
     const uint wsum = uint(ly * ly);
     return float4((2u * sum + wsum) / (2u * wsum)) * (1.0 / 255.0);
+}
+
+// shadowres_mask_ps: the tent's empty skip's mask of a level (the head
+// comment): 1 where the cell holds a nonzero byte in any channel.  A byte
+// b loads as b / 255, 0 only for b = 0, so the maximum is 0 exactly where
+// every byte of the cell is
+float4 shadowres_mask_ps(SrIn i) : SV_Target0
+{
+    const int2 p = int2(i.pos.xy);
+    const int c = min(max(int(g_aux0.z), 1), SR_SPAN_MAX);
+    const int2 n = int2(g_tex.xy);
+    const int2 b0 = p * c;
+    const int2 b1 = min(b0 + int2(c, c), n);
+    float4 m = float4(0.0, 0.0, 0.0, 0.0);
+    for (int y = b0.y; y < b1.y; y++) {
+        for (int x = b0.x; x < b1.x; x++) {
+            m = max(m, sr_load(x, y));
+        }
+    }
+    return max(max(m.r, m.g), max(m.b, m.a)) > 0.0 ? float4(1.0, 1.0, 1.0, 1.0)
+                                                    : float4(0.0, 0.0, 0.0, 0.0);
 }
 
 float4 shadowres_tent_ps(SrIn i) : SV_Target0

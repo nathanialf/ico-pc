@@ -1379,7 +1379,10 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   whole, not pass by pass (where the device has no dual-source blending and the joins are on,
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
-  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)). **Priced** (they change the picture
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
+  with its empty skip and in two passes, each the other way (where the frame has levels above 1x,
+  `rd__shadow_fine_tent_bench_force`;
+  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
   (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the present
   from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list

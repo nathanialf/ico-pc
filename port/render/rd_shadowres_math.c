@@ -299,6 +299,13 @@ static struct {
     uint8_t form;
 } s_sum;
 
+/* the tent's forms (rd_shadowres.c "The tent's empty skip", "The tent in
+ * two passes"): their own sums, their own clause */
+static struct {
+    uint64_t masks, skips, twos, chains;
+    uint32_t replays;
+} s_tent;
+
 void rd__shadow_fine_pop(const RdPerfRecord *rec)
 {
     s_sum.chains += rec->shadowFineChains;
@@ -318,6 +325,11 @@ void rd__shadow_fine_pop(const RdPerfRecord *rec)
         s_sum.form = rec->shadowCountForm;
     }
     s_sum.replays++;
+    s_tent.masks += rec->shadowFineMasks;
+    s_tent.skips += rec->shadowFineSkipTents;
+    s_tent.twos += rec->shadowFineTwoTents;
+    s_tent.chains += rec->shadowFineChains;
+    s_tent.replays++;
 }
 
 /* " (filter 3, map 1)": the reasons with counts, empty for none */
@@ -363,6 +375,35 @@ void rd__shadow_fine_text(char *out, size_t size, size_t *at)
         rd_sc_form_name((int)s_sum.form - 1));
     rd_clause_done(out, size, at, w);
     memset(&s_sum, 0, sizeof(s_sum));
+}
+
+void rd__shadow_fine_tent_text(char *out, size_t size, size_t *at)
+{
+    if (s_tent.replays == 0 || (s_tent.skips == 0 && s_tent.twos == 0) || *at >= size) {
+        memset(&s_tent, 0, sizeof(s_tent));
+        return;
+    }
+    const double c = s_tent.chains ? (double)s_tent.chains : 1.0;
+    const int w =
+        snprintf(out + *at, size - *at,
+                 "; shadow tent: %llu masks, %llu tents with the empty skip, %llu in "
+                 "two passes in %u replays (%.1f, %.1f and %.1f a shadow; the same "
+                 "bytes as the one pass)",
+                 (unsigned long long)s_tent.masks, (unsigned long long)s_tent.skips,
+                 (unsigned long long)s_tent.twos, (unsigned)s_tent.replays,
+                 (double)s_tent.masks / c, (double)s_tent.skips / c, (double)s_tent.twos / c);
+    rd_clause_done(out, size, at, w);
+    memset(&s_tent, 0, sizeof(s_tent));
+}
+
+void rd__shadow_fine_tent_stats(const RdPerfRecord *rec, char *out, size_t size)
+{
+    snprintf(out, size,
+             "shadow tent: %u masks, %u tents with the empty skip, %u tents in two passes "
+             "(the empty skip %s, two passes %s)",
+             rec->shadowFineMasks, rec->shadowFineSkipTents, rec->shadowFineTwoTents,
+             rd__shadow_fine_skip_default() ? "asked" : "not asked",
+             rd__shadow_fine_two_default() ? "asked" : "not asked");
 }
 
 void rd__shadow_fine_stats(const RdPerfRecord *rec, char *out, size_t size)

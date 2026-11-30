@@ -850,6 +850,58 @@ the full-size pass's bytes; the guard), `rd_shadow_count_check` and
 `rd_shadow_count_check_sabotage` (the check passed, and a wrong step refused), `rd_shadow_fine`
 (the trial's order, median, the choice by table, the check's comparison, words).
 
+## The shadow levels' tent: the empty skip and two passes
+
+Above 1x each fine level takes the tent its magnification supplied after the three steps
+(`port/render/rd_shadowres.c`, [RENDER_POST.md](RENDER_POST.md#the-shadows-levels-above-1x)), in
+one pass (`shadowres_tent2_ps`) that sums 2 L - 1 by 2 L - 1 texels at every texel of the level (5
+x 5 at L = 3). On the owner's Pixel (PowerVR D-Series, the opening's lamp scenes at 2.8125 x
+2.41, SHADOW0 1272x768) the level 0 tent is about 2.3 ms of a shadowed picture and its step about
+2.6 ms, the two the largest passes of list 3; the volumes' box there is the whole picture, so the
+box cuts nothing (the 10 s clause: render areas of 99.9 % of the targets). The step's empty-area
+test makes a texel whose count is 0 cost 9 loads against about 77 for one that is not, so the
+step's time puts the nonzero share of level 0 near 30 % (an inference from the tent's time a
+load, not a measurement). Two forms of the tent give the one pass's bytes; neither is the
+default, and the rc bench prices each on the phone with its picture check
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)):
+
+- **The empty skip** (the tests' `ICO_RD_SHADOW_FINE_SKIP=1`; the bench's "the shadow levels'
+  tent with its empty skip"). Before each level's tent a pass draws the level's mask
+  (`shadowres_mask_ps`): a texel a cell of 8 x 8 level texels (`RD_SR_SKIP_CELL`), 1 where any
+  byte of the cell is nonzero (a byte b loads as b / 255, 0 for b = 0 alone). The tent
+  (`shadowres_tent2_skip_ps`: `shadowres_tent2_ps` built with `SHADOWRES_TENT_SKIP`) first reads
+  the cells its texels lie in, the ends of its rows and columns held to the level's edge as the
+  sum holds them (at most 2 x 2 cells: 5 texels over cells of 8), and returns 0 where all are 0,
+  which is the sum's own value there: every byte it adds is 0 and (2 x 0 + W) / (2 W) is 0 in
+  integers. Elsewhere the same text runs. Under the volumes' box the mask is drawn over the cells
+  the step's box touches (the level is 0 outside that box) and cleared outside them. Its cost: a
+  pass more a level, the mask pass reading each level texel once, and 4 loads at a texel the tent
+  skips where it summed 25. The mask pass is timed with the tent (the 10 s split line's `tent`).
+  `ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1` clears every mask instead (every tent with the skip then
+  returns 0: the shadow gone), for the A/B to see.
+- **The tent in two passes** (the tests' `ICO_RD_SHADOW_FINE_TENT=2`; the bench's "the shadow
+  levels' tent in two passes"): the across and down passes (`shadowres_tent_ps`) the chain drawn
+  whole takes, the one pass's bytes (the one pass is the two in integers), each over its box: across
+  over the final box's columns and the step box's rows (every texel it sums is 0 outside them, the
+  outer taps' weight 0), down over the final box; the final level written back into the level's
+  own texture. 7 taps a texel a pass, two of them of weight 0, against 25, and a temporary stored
+  and read again.
+
+Lines: once `rd: shadow levels: the tent's empty skip: level 0's mask 159x96 (cells of 8 x 8
+texels) before its tent, the tent 0 at once where every cell it reads is 0 (the same bytes;
+replay 857, reported once)` and `rd: shadow levels: the tent in two passes: level 0 across into
+its temporary, then down into the level, each over its box (the one pass's bytes; replay 857,
+reported once)`; where the mask's shader or pipeline cannot be made `rd: shadow levels: the tent's
+empty skip could not be made on vulkan (mask made, tent missing): the tent without it for this
+run`; the 10 s clause after the shadow levels' `; shadow tent: 1065 masks, 1065 tents with the
+empty skip, 0 in two passes in 478 replays (3.0, 3.0 and 0.0 a shadow; the same bytes as the one
+pass)`, where either form ran; `rd_replay_tool --stats` `stats: shadow tent: 3 masks, 3 tents with
+the empty skip, 0 tents in two passes (the empty skip asked, two passes not asked)`. Counts:
+`RdPerfRecord.shadowFineMasks`, `shadowFineSkipTents`, `shadowFineTwoTents`. Tests:
+`rd_shadow_skip_ab` and `rd_shadow_skip_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `shaders_table` (the two entries
+on every backend).
+
 ## The shadow count's colour
 
 The count target (a temporary at the scene's scale, 2364 x 1080 on the phone) is the colour of the
