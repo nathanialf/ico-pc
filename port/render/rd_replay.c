@@ -68,6 +68,7 @@
 #include "rd_layer.h"
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
+#include "rd_mblur_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
@@ -2869,9 +2870,34 @@ RdUniform rd__replay_vu_frame(const RdStateBlock *st, uint32_t picture)
  * the scissor leaves nothing to draw.  With scOut the scissor is returned
  * (doScreen sets it when it draws) instead of set, and the sampler's id
  * with it. */
+/* the colour a swap just made the target's (blurSwapTarget), until the
+ * next bind: the pass begun for the sprite that covers it loads nothing
+ * (its colour DONT_CARE, the swapped texture's old bytes never read); 0
+ * none.  ICO_RD_SWAP_LOAD=1 (the tests' A/B, no config key) loads it as
+ * before; the passes it cut since rd_init: rd__swap_loads_cut */
+static uint32_t s_swapFresh;
+static uint64_t s_swapLoadsCut;
+
+static bool swapLoadCut(void)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        const char *e = getenv("ICO_RD_SWAP_LOAD");
+        s_on = !(e && strcmp(e, "1") == 0);
+    }
+    return s_on == 1;
+}
+
+uint64_t rd__swap_loads_cut(void)
+{
+    return s_swapLoadsCut;
+}
+
 static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, uint32_t *smpOut,
                                bool keepStorage)
 {
+    const uint32_t fresh = s_swapFresh;
+    s_swapFresh = 0; /* the next pass after a swap alone */
     RdTargetRec *tc = ds->tc;
     /* scissor (SCISSOR_1, inclusive) clipped to the target, in texels */
     RhiRect sc;
@@ -2892,8 +2918,15 @@ static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, u
     if (!r->passOpen || r->passColor != r->st.color || r->passDepth != ds->tdId ||
         (r->passStorage && !keepStorage) || (ds->dateStencil && !r->passReadable)) {
         rd__last_store_arm(r->st.color, ds->tdId); /* a draw's own pass (rd_pass_cut.c) */
-        beginPass(r, tc, ds->tdId ? rd__target_rec(ds->tdId) : NULL, r->st.color, ds->tdId,
-                  RHI_LOAD_LOAD, NULL, RHI_LOAD_LOAD, 0.0f, false);
+        /* the first draw after a swap writes every texel (blurSwapTarget):
+         * its colour need not be loaded, outside the MSAA epoch */
+        const RhiLoadOp cl0 =
+            fresh && fresh == tc->color.id && ds->screenCopy && s_ms.want <= 1u && swapLoadCut()
+                ? RHI_LOAD_DONT_CARE
+                : RHI_LOAD_LOAD;
+        s_swapLoadsCut += cl0 == RHI_LOAD_DONT_CARE;
+        beginPass(r, tc, ds->tdId ? rd__target_rec(ds->tdId) : NULL, r->st.color, ds->tdId, cl0,
+                  NULL, RHI_LOAD_LOAD, 0.0f, false);
         rd__last_store_arm(0, 0);
     }
     if (ds->dateStencil &&
@@ -4767,6 +4800,9 @@ static bool blurSwapTarget(Replay *r, RdTargetRec *tc)
     }
     g_rdPerf.snapSwaps++;
     s_blurSnapCount++;
+    /* the sprite stores every texel of its new colour (blurCoversTarget),
+     * so the pass bindDraw begins for it need not load what was there */
+    s_swapFresh = tc->color.id;
     return true;
 }
 
@@ -5208,6 +5244,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     RdPipeKeyInt rk;
     const RdPipeKeyInt *uk = &pkey;
     pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
+    RdPipeKeyInt mk;
+    pipe = rd__mblur_spec_pipe(&cb, c->b[0], &pkey, pipe, &mk, &uk); /* rd_mblur_spec.c */
     rd__set_pipeline(s_cl, pipe, uk);
     rd__bind_uniform(s_cl, 0, r->frameBG);
     rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));

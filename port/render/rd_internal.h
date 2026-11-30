@@ -1714,6 +1714,7 @@ typedef enum RdFsId {
     RD_FS_SPRITE_COMP,   /* sprite_comp_ps: the shadow composites and levels (rd_comp_spec.h) */
     RD_FS_FX_REDUCE,     /* fx_reduce_ps: the reduction at scale 1 (rd_reduce_spec.h) */
     RD_FS_SPRITE_REDUCE, /* sprite_reduce_ps: the reduction above 1x (rd_reduce_hw.h) */
+    RD_FS_FX_MBLUR,      /* fx_mblur_ps: the motion blur (rd_mblur_spec.h) */
     RD_FS_SLOTS
 } RdFsId;
 

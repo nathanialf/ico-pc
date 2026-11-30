@@ -1,0 +1,14 @@
+# rd_soft_hw_ab and rd_soft_hw_sabotage (port/render/test/rd_soft_hw_ab.cmake): the screen
+# softening's composite (AA1 and AA0 over SCENE) by sprite_reduce_ps against sprite_ps.  A name a
+# line; a QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).  Each fixture here dumps AA0 (lists/crack_late_goldens.txt,
+# lists/shadow_fine_goldens.txt): the softening drawn.
+#
+# the title's sun, the lightning
+fx-boot-0200 soft_hw_seen>=1 soft_hw_taken>=1
+fx-lightning-0300 soft_hw_seen>=1 soft_hw_taken>=1
+# the PowerVR phone's F12 frame (the aura), its bridge
+fx-phone-4657 soft_hw_seen>=1 soft_hw_taken>=1
+fx-phone-4761 soft_hw_seen>=1 soft_hw_taken>=1
+# issue 123's Adreno frame
+fx-adreno soft_hw_seen>=1 soft_hw_taken>=1

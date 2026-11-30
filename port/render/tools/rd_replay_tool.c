@@ -618,6 +618,8 @@
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
+#include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
+#include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
@@ -3671,6 +3673,38 @@ int main(int argc, char **argv)
                    dump, rd__reduce_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__reduce_hw_why_text(qw) : "");
+        }
+        /* the motion blur by its own entry (rd_mblur_spec.c), and the swaps'
+         * passes left unloaded (rd_replay.c blurSwapTarget) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__mblur_spec_counts(&qt, &qs, &qw);
+            rd__mblur_spec_replay(&rt, &rs);
+            (void)rd__mblur_spec_test_state(&qtw);
+            printf("%s: stats: mblur spec %s (self-test %s): %u motion blurs by fx_mblur_ps of "
+                   "%u; the run: %llu of %llu%s%s; %llu passes after a swap not loaded\n",
+                   dump, rd__mblur_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                   qt < qs ? rd__mblur_spec_why_text(qw) : "",
+                   (unsigned long long)rd__swap_loads_cut());
+        }
+        /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__soft_hw_counts(&qt, &qs, &qw);
+            rd__soft_hw_replay(&rt, &rs);
+            (void)rd__soft_hw_test_state(&qtw);
+            printf("%s: stats: soft hw %s (self-test %s): %u softening composites by "
+                   "sprite_reduce_ps of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   qt < qs ? rd__soft_hw_why_text(qw) : "");
         }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,

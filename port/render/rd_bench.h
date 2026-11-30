@@ -198,6 +198,10 @@ enum {
                                 other way, exact */
     RD_BENCH_S_CRACK_GATHER, /* the crack fill's early test by two gathers (rd_crack_fill.c
                                 CRACKGATHER), the other way, exact */
+    RD_BENCH_S_MBLUR_SPEC,   /* the motion blur by its own entry (rd_mblur_spec.c), the other
+                                way, exact */
+    RD_BENCH_S_SOFT_HW,      /* the softening's composite by the lean sprite entry
+                                (rd_soft_hw.c), the other way, exact */
     RD_BENCH_S_COUNT
 };
 

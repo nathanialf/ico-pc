@@ -75,6 +75,12 @@ set(_rdfx_q_reduce_spec_taken "reduce spec on \\(self-test [^)]*\\): ([0-9]+) re
 # the reduction above 1x by its own entry
 set(_rdfx_q_reduce_hw_seen "reductions above 1x by sprite_reduce_ps of ([0-9]+)")
 set(_rdfx_q_reduce_hw_taken "reduce hw on \\(self-test [^)]*\\): ([0-9]+) reductions above 1x")
+# the motion blur by its own entry
+set(_rdfx_q_mblur_spec_seen "motion blurs by fx_mblur_ps of ([0-9]+)")
+set(_rdfx_q_mblur_spec_taken "mblur spec on \\(self-test [^)]*\\): ([0-9]+) motion blurs by fx_mblur_ps")
+# the softening's composite by the lean sprite entry
+set(_rdfx_q_soft_hw_seen "softening composites by sprite_reduce_ps of ([0-9]+)")
+set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening composites")
 set(_rdfx_q_lamps_own_depth_draws "lamps lowres on: WORK2 [0-9]+x[0-9]+ under SCENE [0-9]+x[0-9]+, ([0-9]+) draws into WORK2 on its own depth")
 set(_rdfx_q_glow_fold_folded "glow: WORK2 fold on: ([0-9]+) folded")
 # the lamps' crack fill in the glow's paste pass, the present from SCENE

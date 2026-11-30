@@ -1492,6 +1492,91 @@ window: reduce: R reductions above 1x by sprite_reduce_ps of S, K kept on sprite
 Tests: `rd_reduce_hw` (CPU), `rd_reduce_hw_ab` and `rd_reduce_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The motion blur by its own entry
+
+`port/render/rd_mblur_spec.c` (`rd_mblur_spec.h`). `staticBlur.c` `MotionBlur` (list 7) draws
+DISPLAY (PSMCT24, TEXA's alpha) over the whole of SCENE with one sprite, ALPHA LERP FIX
+(`motionBlurAlpha`), the GS bilinear, every picture the effect is on (Options > Effects > Motion
+blur, on in every preset; Original's form). Where the pass cannot read its own colour (no local
+read: Adreno, the Mali class, llvmpipe) the sprite is drawn from SCENE's snapshot through
+`fx_sprite_ps`, whose module holds the above-1x kernel's two loops, the fades fold, DATE and the
+alpha test besides this path. On the Pixel 4 XL (Adreno 640) that one draw is 22 to 30 ms a
+picture at 3042 x 1440 (4.38 Mpx: 5 to 7 ns a fragment) and 1.1 ms at Original's 512 x 448 (0.23
+Mpx: 4.8 ns), where the crack fill's one full-target draw is about 1 ns a fragment.
+
+`fx_mblur_ps` is `fx_sprite.hlsl` built with `ICO_FX_MBLUR`: TEXTURED, ABE and DST held set,
+ABOVE1X, DATE, DATM and FOLD clear, no alpha test; every other word read at run time (TFX, TCC,
+LINEAR, CLAMP_S, CLAMP_T, PABE, FBA, the TEXA word, the blend's register, FIX and COLCLAMP, the
+source's scale and crop). The blend stays the shader's integer arithmetic on the snapshot, so it
+is one module and one draw on every device, with or without dual-source blending. The draw takes
+it only for a DrawCB of those values and `fx_sprite_ps`'s plain key (`rd__mblur_spec_why`): so each
+value is the one `fx_sprite_ps` computes, in the same functions in the same order. A start-up
+self-test (`rd__mblur_spec_selftest`) draws motion blurs both ways from random sources over random
+destinations, the destination read from a copy as from the snapshot, and compares every byte:
+SCENE's own size and scale with DISPLAY's, 1x with DISPLAY at half its rows, the Pixel 4 XL's
+3042 x 1440 at 3.728 x 3.214 with DISPLAY's rows at full height, and 2x, five DrawCB forms each.
+Any difference keeps `fx_sprite_ps` for the run. On every backend whose shader table holds the
+module; off for a start after a lost one (`ICO_LOSS_ROW`). Not yet taken where SCENE has the
+RGBA8_UINT view (the desktop classes draw the motion blur by `fx_sprite_u_ps`, which writes the
+same bytes through other bindings).
+
+The motion blur covers SCENE and writes every channel, so it draws into SCENE's snapshot texture,
+which becomes SCENE's colour (`rd_replay.c` `blurSwapTarget`, issue 103). The pass begun for it
+then loaded that texture's old bytes, which the sprite overwrites at every texel: that pass now
+begins with its colour DONT_CARE (outside the MSAA epoch). On the Pixel 4 XL that is 16.7 MB of
+loads a picture at 3042 x 1440. `ICO_RD_SWAP_LOAD=1` (the tests' A/B) loads as before.
+
+**Switch and lines.** `RD_MBLUR_SPEC_DEFAULT` 1; the tests' `ICO_RD_MBLUR_SPEC=0`, `1` and
+`sabotage` (the self-test's own draw of the entry given another FIX in its first band). No
+setting. The rc bench's exact row `the motion blur by fx_sprite_ps (not its own entry)` prices it.
+
+```
+rd: mblur: the motion blur by its own entry (fx_mblur_ps, fx_sprite_ps without the above-1x kernel, the fades fold, DATE and the alpha test): on (the build's default; self-test passed: N texels the same at 3042x1440, SCENE's own size, and at 1x, 3042x1440 3.728x3.214 and a 2x target)
+rd: mblur: self-test failed at texel N (x, y) of case p4xl (3042x1440): RRGGBBAA for RRGGBBAA: fx_sprite_ps draws the motion blur
+rd: mblur: the motion blur drawn by fx_mblur_ps, frame F (flags 0x..., TEXA word 0x..., FIX 64; reported once)
+window: mblur: M motion blurs by fx_mblur_ps of S, K kept on fx_sprite_ps (counts by why)
+```
+
+Tests: `rd_mblur_spec` (CPU), `rd_mblur_spec_ab` and `rd_mblur_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The softening's composite by the lean sprite entry
+
+`port/render/rd_soft_hw.c` (`rd_soft_hw.h`). `gsb_antiAlias`'s second half (`rd_post.c`
+`postAaComposite`, list 10) draws AA1 and then AA0, work buffers at the PS2's size, over the whole
+of SCENE, each a LERP FIX sprite (FIX the room's softening level, PABE 0, Z ALWAYS without a
+write) through `sprite_ps`. On the Pixel 4 XL at 3042 x 1440 that pass is 16 to 20 ms a picture
+for its two whole-target draws (8.76 Mpx, about 2 ns a fragment), the largest part of the
+softening's 30 to 63 ms (the rest: SCENE into AA0 by the above-1x box, about 10 ms, and AA0 into
+AA1).
+
+The composite takes none of the code `sprite_reduce_ps` leaves out (a work buffer is never
+resampled above 1x, the AA targets have no levels, TEST 0x30000 has no DATE), so it is drawn by
+that module (`rd_reduce_hw.c` makes it and its `_nodual` twin). The blend stays where the screen
+planner puts it, the twin changing only each pass's fragment module: dual-source where the device
+has it, the two-pass blend's pair (`sprite_reduce_ps_nodual`) where it has not. The gate
+(`rd__soft_hw_key_ok`, `rd__soft_hw_flags_why`) takes `sprite_ps`'s keys of the composite's form
+(any fixed-function blend, no depth or one neither tested nor written, the colour mask whole,
+RGBA8, no stencil, DATE or AA1, single-sampled) and DrawCBs without `RD_REDUCE_HW_HELD`; the draw
+is the composite's where the replay's pass is the softening's, on SCENE, its texture AA0 or AA1.
+A start-up self-test (`rd__soft_hw_selftest`) draws the composite both ways through the planner's
+passes for the LERP FIX state on the device from random sources at scale 1 over random scaled
+destinations, and compares every byte: 3042 x 1440 from 408 x 256, 2366 x 1080 from 421 x 256,
+and 2x, five FIX and DrawCB forms each. It is on where that and the module's own self-test pass.
+
+**Switch and lines.** `RD_SOFT_HW_DEFAULT` 1; the tests' `ICO_RD_SOFT_HW=0`, `1` and `sabotage`
+(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `the
+softening's composite by sprite_ps (not the lean entry)` prices it.
+
+```
+rd: soft: the softening's composite by the lean sprite entry (sprite_reduce_ps, sprite_ps without DATE, the above-1x kernel and the GS's levels): on (the build's default; self-test passed: N texels the same at 3042x1440, 2366x1080 and 2x, five FIX and DrawCB forms each)
+rd: soft: the softening's composite drawn by sprite_reduce_ps, frame F (AA0 or AA1 over SCENE; reported once)
+window: soft: C softening composites by sprite_reduce_ps of S, K kept on sprite_ps (counts by why)
+```
+
+Tests: `rd_soft_hw` (CPU), `rd_soft_hw_ab` and `rd_soft_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of
