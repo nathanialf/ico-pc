@@ -56,4 +56,15 @@ int rhi_bind_join_force(int on);
 /* the start-up line's words after "descriptor sets bound together: " */
 const char *rhi_bind_join_words(void);
 
+/* The driver's recording time's hold (Vulkan, vk_drv_time.h): held, no
+ * frame slot is timed (rhi_wait_frame's choice of one slot in
+ * VKR_DRV_EVERY sees none), so every vkCmd* call takes the untimed branch
+ * as it did before the timing existed; the calls and their arguments are
+ * the same either way, only the clock reads around them go.  For a release
+ * candidate's cut watch bisect (port/render/rd_live_flick.c): 1 held, 0
+ * not (the default); the hold before the call.  Read at each slot's
+ * choice; another backend times nothing and ignores it. */
+int rhi_drv_time_hold(int hold);
+bool rhi_drv_time_held(void);
+
 #endif /* PORT_RHI_RHI_BIND_CACHE_H */

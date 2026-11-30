@@ -82,6 +82,8 @@ credits_jpn 0.01
 credits_jun26 0.01
 credits_kor 0.01
 credits_ntsc 0.00
+cut_watch 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 2.01
+cut_watch_mutant 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 2.01
 data_desc_fresh 15.04
 data_desc_fresh_aug6 13.69
 data_desc_fresh_cn 18.46
@@ -436,6 +438,7 @@ rd_crt_vk11 41.88
 rd_crt_vk11s 51.24
 rd_cull_ab 959.27  # estimate: 477.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 2.01
 rd_cull_ab_gl 984.20  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
+rd_cut_ab 301.50  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 2.01
 rd_date_cut 5.47
 rd_date_cut_ab 805.88  # estimate: 401.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_date_cut_ab_gl 58.48  # estimate: 29.1 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 2.01

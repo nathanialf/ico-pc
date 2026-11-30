@@ -1856,6 +1856,11 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   two); all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
   picture storing 2240 bytes, loading none and reading 35840 texels.
 
+## The cut watch
+
+A side of the picture wrong for a few pictures at a cut, which the flicker watch leaves out,
+and the release candidate's bisect of this release's changes: [ANDROID_DIAGNOSTICS_CUTS.md](ANDROID_DIAGNOSTICS_CUTS.md).
+
 ## Why: the pass, the draw and its inputs
 
 Two runs of a kept frame are compared (`port/render/rd_bench_why.c`): A, the baseline (the

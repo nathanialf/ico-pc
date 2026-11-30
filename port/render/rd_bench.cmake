@@ -24,9 +24,11 @@
 #                   its rule (../platform/flick_watch.c): in ico_render, set
 #                   through rd_live_pic.c's hooks by the rc program's window
 #                   and rd_replay_tool alone, so a release program links
-#                   neither (rd_live_flick.h)
+#                   neither (rd_live_flick.h); with the cut watch's rule
+#                   (../platform/cut_watch.c) over the same tile means
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
-                                  rd_live_flick.c ../platform/flick_watch.c)
+                                  rd_live_flick.c ../platform/flick_watch.c
+                                  ../platform/cut_watch.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -224,6 +226,31 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set_tests_properties(rd_flick_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_flick_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_cut_ab (test/rd_cut_ab.cmake): rd_replay_tool --render-thread on
+# --live-check with ICO_RD_LIVE_CUT on lavapipe over the fixture pair of
+# test/fixtures/lists/cut_watch.txt at the PowerVR phone's setting with the
+# native draw on: the cut watch (rd_live_flick.h, ../platform/cut_watch.h)
+# over the two frames posted in turn with a cut marked at each shot's
+# first; no event over the cuts alone; with the planted side fault in the
+# first cut's first pictures one event at the right edge, its picture
+# kept, its verdict (differing from its quiet redraw in the right quarter)
+# and the pair saved; under the bisect the tally names the one switch the
+# fault was planted under.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cut_ab")
+    add_test(NAME rd_cut_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/cut_watch.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cut_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cut_ab.cmake")
+    set_tests_properties(rd_cut_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_cut_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

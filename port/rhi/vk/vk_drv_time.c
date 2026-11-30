@@ -3,6 +3,7 @@
 #include "vk_internal.h"
 #include "vk_drv_time.h"
 #include "rhi_vk.h"
+#include "../rhi_bind_cache.h" /* rhi_drv_time_held: the cut watch bisect's hold */
 
 uint32_t g_vkrDrvTimed;
 
@@ -33,7 +34,7 @@ void vkr_drv_add(uint32_t kind, uint64_t t0)
 void vkr_drv_frame(uint64_t frameIndex)
 {
     g_vkr.stats.driverFramesSeen++;
-    if (frameIndex % VKR_DRV_EVERY != 1u % VKR_DRV_EVERY) {
+    if (frameIndex % VKR_DRV_EVERY != 1u % VKR_DRV_EVERY || rhi_drv_time_held()) {
         __atomic_store_n(&g_vkrDrvTimed, 0u, __ATOMIC_RELAXED);
         return;
     }

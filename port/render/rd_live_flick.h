@@ -58,17 +58,58 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cut_watch.h"
 #include "flick_watch.h"
 
-/* the records kept (jumps and events not yet read by the window) */
+/* the records kept (jumps, events and cuts not yet read by the window) */
 #define RD_FLICK_RECS 16
 
 enum {
     RD_FLICK_PENDING = 0, /* a jump, its return not yet seen */
     RD_FLICK_EVENT,       /* it came back: an event */
     RD_FLICK_NO_RETURN,   /* no return in time (or the picture's size changed) */
-    RD_FLICK_EVENT_ONLY   /* an event whose first picture was not seen as a jump */
+    RD_FLICK_EVENT_ONLY,  /* an event whose first picture was not seen as a jump */
+    RD_FLICK_CUT_PENDING, /* a cut (the cut watch, cut_watch.h), its window open */
+    RD_FLICK_CUT_DONE     /* its window closed and judged (RdFlickRec.win) */
 };
+
+/* a cut's record's id: this bit and the cut's number (a jump's ids are the
+   rule's, an event's own 0x80000000 and its number) */
+#define RD_FLICK_CUT_ID 0x40000000u
+
+/* The cut watch (docs/port/ANDROID_DIAGNOSTICS.md "The cut watch"; its rule
+ * port/platform/cut_watch.h): on with the flicker watch, over the same tile
+ * means.  At each watched picture whose frame snapped against the one
+ * before by a cut or a fade (rd_last_present_info's snap at the tick's
+ * first picture: RD_SNAP_CUT, _CAMERA, _WALL, _FADE) or whose stage
+ * changed, a window opens (the picture before, the cut's own and the next
+ * ICO_CUTW_AFTER + 2) and the live check's picture is armed for the cut's
+ * own picture (the copy taken in its present's list; one a cut, at least
+ * ICO_CUTW_ARM_EVERY_MS apart, ICO_CUTW_PER_STAGE a stage visit, in the
+ * flicker watch's held places); each closed window is a record (state
+ * RD_FLICK_CUT_DONE) the window polls as the flicker watch's: its words,
+ * its picture kept where an event's pictures hold it (rank 8, the quiet
+ * redraw and the native draw against the reference at the next check), let
+ * go otherwise.  Cost: no GPU work of its own (the flicker watch's pass
+ * reads the tiles); on the render thread each watched picture's 2240 bytes
+ * copied while a window is open and the rule once a window (ICO_CUTW_PICS
+ * pictures, at most ICO_CUTW_AFTER + 1 starts and ICO_CUTW_RUN lengths over
+ * 560 tiles); 27 KB of state; one live picture copy a cut armed (the
+ * hitch of the live check's take).
+ *
+ * The bisect (rd_live_cut_bisect, the rc window): one switch a window
+ * (ICO_CUTW_SWITCHES: none, then one change put back to its earlier
+ * behaviour each), the next one set when a window closes whole (its
+ * ICO_CUTW_PICS pictures), applied at a replay's head with no command list recording
+ * (the frame slot's recycle), only in play (put back with the render thread
+ * drained when play stops, so the bench and the checks run without it);
+ * each window counted under the switch its pictures were recorded with
+ * (RdFlickRec.win.sw; a window with two counted apart). */
+#define RD_CUT_SW_NONE 0
+#define RD_CUT_SW_SHARE 1     /* the native draw's skinned and later-marked shared vertices off */
+#define RD_CUT_SW_SETS 2      /* the descriptor sets bound one a call */
+#define RD_CUT_SW_DRV 3       /* the driver's recording not timed */
+#define RD_CUT_SW_ROUNDTRIP 4 /* the flicker watch's pass leaves DISPLAY as it found it */
 
 typedef struct RdFlickRec {
     uint32_t id;   /* the jump's id (the rule's), or an event's own */
@@ -88,6 +129,11 @@ typedef struct RdFlickRec {
     bool lapsed; /* armed, no picture taken within ICO_FLICK_CLAIM pictures */
     bool polled; /* read by rd_live_flick_poll */
     bool used;
+    /* a cut's (state RD_FLICK_CUT_*): its number, its own picture's replay
+       and, closed, its window */
+    bool cut;
+    uint32_t cutNo, cutReplay;
+    IcoCutWindow win;
 } RdFlickRec;
 
 /* the hooks set and the watch reset (the render thread idle); false without
@@ -122,5 +168,27 @@ bool rd_live_flick_in_jump(const RdFlickRec *r);
    ICO_FLICK_REACH; not armed, with the arm that held it back); the length
    written, as snprintf */
 int rd_live_flick_words(char *out, size_t size, const RdFlickRec *r);
+
+/* the cut watch's counts since the watch was turned on */
+void rd_live_cut_counts(IcoCutCounts *out);
+/* a bisect switch's words (RD_CUT_SW_*): "none", "the native draw's
+   skinned and later-marked shared vertices off", ... */
+const char *rd_live_cut_switch_words(int sw);
+/* the bisect on (the rc window, the tests' sequence) or off (every switch
+   put back); the render thread drained */
+void rd_live_cut_bisect(bool on);
+/* "cut 3: ...; its picture: kept (replay N, in the event's pictures)" and
+   the like (cut_watch.h ico_cutw_window_text and the picture's fate); as
+   snprintf */
+int rd_live_cut_words(char *out, size_t size, const RdFlickRec *r);
+/* the tests (rd_bench_live.c's cut sequence): the next picture watched is
+   a cut (ICO_CUTW_WHY_TEST); the planted side fault: in the first pictures
+   pictures from a cut (the cut's own first) recorded under switch sw (-1
+   any), the first cut alone where once, DISPLAY's right quarter cleared
+   to magenta before the watch reads it (a render pass of that area alone:
+   the presented picture and the live check's copy hold it, a quiet
+   redraw, a bench replay, does not); pictures 0 none */
+void rd_live_cut_mark(void);
+void rd_live_cut_fault(int pictures, int sw, int once);
 
 #endif /* RD_LIVE_FLICK_H */
