@@ -143,6 +143,19 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   Every texel exact, the subpass read's counts (2 passes with it, 1 barrier skipped, 0 misfits),
   no validation message. Without the self-dependency the layer reports
   `VUID-vkCmdPipelineBarrier-None-07889` (checked by hand).
+  Then the driver's recording time (`rhi_vk_drvtime.c`, `rhi_vk_drvtime_cell`; alone with the
+  argument `drivertime`: `rhi_vk_driver_time` through dynamic rendering, `_mali_vk11`
+  (`ICO_VK_FAKE_API=1.1` with `ICO_VK_FAKE_LIMITS=mali`, label vk11) through `VkRenderPass`
+  objects; [RHI.md](RHI.md#the-drivers-recording-time)): 25 pictures, each one list of a barrier,
+  a pass over a 16x16 target, three empty descriptor sets and ten draws through two pipelines in
+  turn. The first picture after the device's start is timed (one of one seen, 16 timer spans) and
+  its calls by kind are the backend's own counts of it: the draws `RhiStats.draws`, the pipeline
+  binds `pipelineBinds`, two pass calls a render pass, the set calls at most `bindGroupBinds` (one
+  at least), a barrier at least, some time; its list's end on the timing thread adds the closing
+  barrier. Pictures 2-8 are not timed (no call counted, each seen); picture 9 is, and its list
+  ended and submitted on another thread adds nothing; picture 17 under the tests' mutation
+  (`vkr_test_drv_drop(RHI_DRV_DRAW)`: the draws made, not counted) fails the same check, and
+  picture 25 with it off passes it; the target reads back drawn; no validation message.
 - `rhi_d3d12_test.c`: the same checks on D3D12, a Windows GUI program that writes a log and shows
   a message box (`rhi_d3d12`).
 - `rhi_d3d11_test.c`: the same checks on Direct3D 11 (WARP; WARP again with

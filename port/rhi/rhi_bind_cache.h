@@ -27,4 +27,33 @@ bool rhi_bind_cache_enabled(void);
  * bind_cache = false, ICO_RHI_BIND_CACHE=0)" */
 const char *rhi_bind_cache_words(void);
 
+/* The sets bound together (Vulkan, vk_cmd.c vkr_flush_bind_groups): at a
+ * draw, a run of consecutive descriptor set slots whose sets changed since
+ * the last draw is bound by one vkCmdBindDescriptorSets (firstSet the run's
+ * first slot, its sets in order, their dynamic offsets one set after the
+ * other), not one call a slot.  Vulkan defines the one call as the calls
+ * one a set (the sets and offsets in force at the draw are the same), so the
+ * picture is the same byte for byte; what goes is the driver's work of the
+ * calls it saves.  On (the default) unless:
+ *   ICO_RHI_BIND_JOIN=0 (also false, off, no): the tests' A/B, one call a
+ *     slot as before;
+ *   ICO_LOSS_ROW above 0: a start after one that lost the graphics device
+ *     (port/platform/diag_host.c's count, the loss ladder: every attempt off
+ *     for that start, nothing written to the settings);
+ *   the rc bench's variant (rhi_bind_join_force).
+ * ICO_RHI_BIND_JOIN=sabotage: on, and every draw's call that binds two
+ * sets or more from slot 0 gives slot 0's dynamic offsets as 0 (the
+ * renderer's FrameCB read from the ring's start: the tests' mutation, the
+ * picture must differ).  Read once at the first ask (the backend's
+ * start-up line), the force read at every one. */
+bool rhi_bind_join_enabled(void);
+/* the tests' sabotage above is on (rhi_bind_join_enabled is then true) */
+bool rhi_bind_join_sabotage(void);
+/* the rc bench (port/render/rd_bench.c): 1 on, 0 off, -1 the start's
+ * choice again; the choice in force before the call (1 or 0).  Called with
+ * no command list recording */
+int rhi_bind_join_force(int on);
+/* the start-up line's words after "descriptor sets bound together: " */
+const char *rhi_bind_join_words(void);
+
 #endif /* PORT_RHI_RHI_BIND_CACHE_H */

@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "rd_internal.h"
+#include "rd_native_share.h" /* RD_NATIVE_FORM_SHARE_NEW, the forms' counts */
 #include "rd_vu_compact.h"
 #include "shader_consts.h"
 
@@ -49,6 +50,9 @@ struct VuIdx {
    (RD_NATIVE_FORM_UNCUT: every corner at its GS position) */
 typedef struct RdVun {
     bool on, joined, lit, cut, uncut;
+    /* shareNew: the draw takes the shared list's skinned or later form
+       (rd_native_share.h; counted at the draw) */
+    bool shareNew;
     /* fusedOk: ICO_VU_FUSED taken; only: drawn only if taken (taken) */
     bool fusedOk, only, taken;
     /* code 36's form of the draw (RD_NATIVE_C36_*: proved uncut, once

@@ -392,7 +392,7 @@ if(_ico_have_vk)
     set(_ico_vk_sources rhi_adapter.c rhi_bind_cache.c rhi_driver_version.c rhi_pass_row.c rhi_tile_rule.c vk/vk_cmd.c vk/vk_device.c vk/vk_memory.c vk/vk_native.c
                         vk/vk_pipeline.c vk/vk_present_mode.c vk/vk_renderpass.c vk/vk_resource.c
                         vk/vk_spirv_scan.c vk/vk_swapchain.c vk/vk_sync.c vk/vk_tsclock.c vk/vk_range.c
-                        vk/vk_glass.c vk/vk_device_table.c)
+                        vk/vk_glass.c vk/vk_device_table.c vk/vk_drv_time.c)
     if(ANDROID)
         # the window's surface through the loader in use (a
         # driver the program loaded, or the system's)
@@ -593,7 +593,7 @@ if(_ico_have_vk)
     # Headless rendering on whatever device is present (lavapipe in the
     # container); exits 77 (skipped) when there is no Vulkan device.
     add_executable(rhi_vk_test test/rhi_vk_test.c test/rhi_vk_scope.c test/rhi_vk_subpass.c
-                               ${_ico_rhi_test_common})
+                               test/rhi_vk_drvtime.c ${_ico_rhi_test_common})
     # the thread submit cell's second thread (rhi_test_common.c threadSubmitCell)
     target_link_libraries(rhi_vk_test PRIVATE ico_thread)
     target_include_directories(rhi_vk_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test/shaders")
@@ -886,6 +886,22 @@ if(_ico_have_vk)
         endforeach()
         get_test_property(rhi_vk_subpass_vk10 LABELS _ico_sp_labels)
         set_tests_properties(rhi_vk_subpass_vk10 PROPERTIES LABELS "${_ico_sp_labels};vk10")
+        # the driver's recording time (rhi_vk_drvtime.c; vk/vk_drv_time.h) under
+        # the same synchronisation checks: the first picture after the device's
+        # start timed and every eighth after it, the calls by kind as the
+        # backend's own counts of the picture, the list's end on another thread
+        # not counted, the tests' mutation (the draws made, not counted) caught
+        # by the check; _mali_vk11 on the Mali-G52's 1.1 limits (VkRenderPass
+        # objects: the pass calls vkCmdBeginRenderPass and vkCmdEndRenderPass)
+        add_test(NAME rhi_vk_driver_time COMMAND rhi_vk_test drivertime)
+        add_test(NAME rhi_vk_driver_time_mali_vk11 COMMAND rhi_vk_test drivertime)
+        set(_ico_vk_drvm_env ${_ico_vk_scopes11_env} "ICO_VK_FAKE_LIMITS=mali")
+        set_tests_properties(rhi_vk_driver_time PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "${_ico_vk_scopes_env}")
+        set_tests_properties(rhi_vk_driver_time_mali_vk11 PROPERTIES SKIP_RETURN_CODE 77
+                             ENVIRONMENT "${_ico_vk_drvm_env}")
+        get_test_property(rhi_vk_driver_time_mali_vk11 LABELS _ico_dt_labels)
+        set_tests_properties(rhi_vk_driver_time_mali_vk11 PROPERTIES LABELS "${_ico_dt_labels};vk11")
         # rhi_native.h on the same layer setup (a validation message fails it)
         add_test(NAME rhi_native COMMAND rhi_native_test)
         set_tests_properties(rhi_native PROPERTIES SKIP_RETURN_CODE 77)

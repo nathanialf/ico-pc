@@ -1200,6 +1200,19 @@ int rhi_bench_scopes(int wide)
     return s_up ? be()->bench_scopes(wide) : -1;
 }
 
+RhiPipeline rhi_bench_pipeline(const RhiPipelineDesc *d, int driverCache, int *viaCache)
+{
+    if (viaCache != NULL) {
+        *viaCache = -1;
+    }
+    if (!s_up) {
+        return (RhiPipeline){0};
+    }
+    const RhiPipeline p = be()->bench_pipeline(d, driverCache, viaCache);
+    noteMade();
+    return p;
+}
+
 /* ------------------------------------------------ the layer classifiers
  * The known layers: name (a trailing '*' matches any rest), the program,
  * whether it is an overlay, whether the loader takes it as an explicit

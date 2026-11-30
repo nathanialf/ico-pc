@@ -127,6 +127,8 @@ enum {
                                  rd_replay_tiler.c): each DATE draw tests the bit as it was */
     RD_BENCH_S_NO_BOX,        /* the shadow box off (rd_shadow_box.c's force): the count and
                                  the composites drawn whole, no empty composite skipped */
+    RD_BENCH_S_REDUCE_SPEC,   /* the reduction by its own entry at scale 1 (rd_reduce_spec.c),
+                                 the other way */
     /* the candidates (rd_bench_candidates) */
     RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
                                narrow to wide only (wide to narrow is the scopes that lost the
@@ -142,11 +144,26 @@ enum {
                                (every command held: the reference path), on where it is off
                                (rd__native_bench_on); timed, its picture held to the native
                                draw's gate against the baseline's (RdBenchVariant.gated) */
+    RD_BENCH_S_ONEPASS,    /* the one-pass blend off (rd_onepass.h rd__op_bench_off): every
+                               pair in two passes, the reference's and the native draws';
+                               exact (its picture must be the baseline's) */
+    RD_BENCH_S_RUN_PASSES, /* the two-pass runs each drawn whole, not pass by pass after the
+                               run before (rd_drawjoin.h rd__dj_bench_force), exact */
+    RD_BENCH_S_SETS_APART, /* the descriptor sets bound one a call, not together
+                               (rhi_bind_cache.h rhi_bind_join_force), exact */
     RD_BENCH_S_FAKE,       /* the tests' fake (ICO_RD_BENCH_FAKE=1): marked exact, the
                                first list with actions knocked out at every second
                                application, so the picture check must catch it */
     RD_BENCH_S_WHY_FAKE,   /* the why steps' planted fault (the tests' ICO_RD_WHY_FAKE,
                                rd_why_fake.h): marked exact, on in its run alone */
+    /* the lamp scene's rise between two release candidates, each suspect
+       undone on a lamps frame (rd_bench_pipes.h; exact, each) */
+    RD_BENCH_S_PIPES_FRESH,  /* the frame's pipelines made again without the driver's cache */
+    RD_BENCH_S_PIPES_CACHED, /* the frame's pipelines made again through it */
+    RD_BENCH_S_PIPES_LAMPS4, /* the lamps' 4-sample pipelines made at first use, without it */
+    RD_BENCH_S_ARENA_OLD,    /* the frame's meshes where the old arena placed them, written
+                                in place (the arena before its retired spans) */
+    RD_BENCH_S_HELD_TWICE,   /* the bytes the live check holds held once more */
 #if ICO_DIAG179
     /* issue 179's test build's (rd_bench_run.h rd_bench_one_set) */
     RD_BENCH_S_CUT_CARRY,     /* the clear carry the other way (rd__pass_cut_force) */
@@ -164,6 +181,9 @@ enum {
     RD_BENCH_S_COMPACT,       /* the index compaction drawn under the step's filter
                                  (rd_vu_compact.c rd__vu_compact_diag_gate) */
 #endif
+    RD_BENCH_S_NATIVE_SHARE, /* the native draw's shared vertices of the skinned and
+                                later-marked meshes off (rd_native_share.h), exact: each
+                                corner its own value, the same pixels */
     RD_BENCH_S_COUNT
 };
 
@@ -188,8 +208,16 @@ bool rd_bench_frame_load(RdBenchFrame *b, const void *bytes, size_t len, const c
 /* rd_replay_tool's loaded frame used as it is (shallow: its lists are the
    tool's, restored at the free; nothing destroyed) */
 bool rd_bench_frame_adopt(RdBenchFrame *b, const RdFrame *f);
-/* the GPU idle, the frame's lists restored, what the load made destroyed */
+/* the GPU idle, the frame's lists restored, what the load made destroyed
+   (and what the lamp frames' undoings made for it: their pipelines, their
+   places, their held bytes) */
 void rd_bench_frame_free(RdBenchFrame *b);
+
+/* The lamp frames' undoings (RD_BENCH_S_PIPES_*, ARENA_OLD, HELD_TWICE):
+ * what each did on the frame so far (bench_plan.h IcoBenchUndo, kind NONE
+ * for any other switch), read after the frame's run (rd_bench_run.h
+ * rd_bench_held_bytes sets HELD_TWICE's bytes) */
+void rd_bench_undo_of(int sw, IcoBenchUndo *out);
 
 /* a variant */
 typedef struct RdBenchVariant {
@@ -214,7 +242,11 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass
-   stamps the other way, the occlusion test the other way (exact, each);
+   stamps the other way, the occlusion test the other way, the two-pass
+   runs each drawn whole (where they are drawn pass by pass, rd_drawjoin.h),
+   the descriptor sets bound one a call (Vulkan, where they are bound
+   together), the one-pass blend off (where it is on and not in a check)
+   (exact, each); the native draw the other way (held to its gate);
    the shadow levels at the PS2's sizes (where the frame has levels), the
    crack fill off (where it has the fog), the present from SCENE (where it
    has the reduction and it is off) (priced, each); and the tests' fake

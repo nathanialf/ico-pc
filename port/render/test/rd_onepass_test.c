@@ -25,6 +25,16 @@
  *            plain class, C both; without a device the check's pipelines
  *            are not made ("not made yet", counted for its retry); the
  *            unfuse under each arm; the 10 s clause and the stats line
+ *   native   the native draws' pairs (rd__op_take_native, =plain): a pair of
+ *            a draw every corner of which is at its GS position taken on
+ *            its native keys (the keys, the pipelines and the plan
+ *            rewritten together), one the GPU clips, the cut class and As
+ *            129 kept, counted as native draws' in the 10 s clause; the
+ *            bench's candidate takes nothing; not forced: held until the
+ *            native draw's check ("a native draw not checked"), its arm's
+ *            pipelines not made without a device, a failed arm off for the
+ *            run (the reference path's state kept), a passed one on, =0
+ *            off for both
  *   ways     the ways back without a device: held until the check, =0 off,
  *            the loss ladder and the install's mark off before =full, a
  *            background fault off for the run (the 10 s clause says so)
@@ -276,10 +286,11 @@ static void take(void)
     CHECK(np == 2);
     (void)rd_op_text(buf, sizeof(buf), 1);
     CHECK(strcmp(buf, "; one-pass blend (both classes): 3 pairs a picture in one pass (1 of code "
-                      "36), 30 triangles, 0 code 36 commands unfused (5 pairs kept two-pass a "
-                      "picture: alpha above 128 1, FBA 0, PABE 0, a FIX factor 0, other 0, not "
-                      "proven in front of the eye 2, fused 2, class not in use 0, not made yet 0, "
-                      "timed without it 0)") == 0);
+                      "36), 30 triangles, 0 code 36 commands unfused, 0 of the pairs native "
+                      "draws' (0 triangles) (5 pairs kept two-pass a picture: alpha above 128 1, "
+                      "FBA 0, PABE 0, a FIX factor 0, other 0, not proven in front of the eye 2, "
+                      "fused 2, class not in use 0, not made yet 0, timed without it 0, a native "
+                      "draw not checked 0)") == 0);
     if (strstr(buf, "3 pairs a picture") == NULL) {
         printf("  clause: %s\n", buf);
     }
@@ -296,7 +307,8 @@ static void take(void)
     (void)rd__op_stats_text(st, sizeof(st));
     CHECK(strstr(st, "one-pass blend on (the pairs outside code 36 and code 36's cut and kick "
                      "pairs drawn apart): 3 pairs in one pass of 8 (1 of code 36), 30 triangles, "
-                     "1 code 36 commands unfused; kept two-pass: alpha above 128 1,") != NULL);
+                     "1 code 36 commands unfused, 0 of the pairs native draws' (0 triangles; "
+                     "native draws on); kept two-pass: alpha above 128 1,") != NULL);
     if (strstr(st, "3 pairs in one pass of 8") == NULL) {
         printf("  stats: %s\n", st);
     }
@@ -356,6 +368,122 @@ static void take(void)
     rd__op_check_arm(-1, false);
     rd__op_check_take(one, &unf, &unmade);
     CHECK(one[0] == 0u && one[1] == 0u && unf == 0u && unmade == 2u);
+}
+
+/* the native draws' pairs (rd__op_take_native): the passes' native keys
+   and pipelines rewritten with the plan, the same proof, class and eye rule
+   (exact: VU_NATIVE_EXACT), held until the native draw's check, its arm and
+   verdict, the counts in the 10 s clause */
+static void native(void)
+{
+    char buf[1024], st[1024];
+    env("ICO_LOSS_ROW", NULL);
+    env("ICO_ONEPASS_BLOCK", NULL);
+    env("ICO_RD_ONEPASS_SABOTAGE", NULL);
+    env("ICO_RD_ONEPASS", "plain");
+    g_rd.passSamples = 0;
+    rd__op_init();
+    CHECK(strcmp(rd__op_native_state_text(), "on") == 0); /* forced: no check */
+    CHECK(!rd__op_native_checkable());
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    RdDrawPass dp[8];
+    RdPipeKeyInt keys[8];
+    RhiPipeline pipes[8];
+    int np = plan(dp);
+    for (int i = 0; i < np; i++) {
+        keys[i] = dp[i].key;
+        keys[i].vs = RD_VS_VU_NATIVE;
+        pipes[i] = (RhiPipeline){(uint32_t)(10 + i)};
+    }
+    const RdPipeKeyInt third = keys[2];
+    rd__op_replay_begin();
+    rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)ICO_VU_CLIP_REGION, 30u, true);
+    CHECK(np == 2);
+    CHECK(keys[0].vs == RD_VS_VU_NATIVE && keys[0].gs.colorMask == 0xF);
+    CHECK(keys[0].gs.nodual == (RD_NODUAL_ON | RD_NODUAL_ONEPASS));
+    CHECK(dp[0].key.gs.nodual == (RD_NODUAL_ON | RD_NODUAL_ONEPASS));
+    CHECK(memcmp(&keys[1], &third, sizeof(third)) == 0 && pipes[1].id == 12u);
+    /* not exact (a corner the GPU clips), the cut class, As 129: kept */
+    np = plan(dp);
+    for (int i = 0; i < np; i++) {
+        keys[i] = dp[i].key;
+        keys[i].vs = RD_VS_VU_NATIVE;
+    }
+    rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)ICO_VU_CLIP_REGION, 30u, false);
+    CHECK(np == 3);
+    rd__op_take_native(dp, &np, keys, pipes, 120,
+                       (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_KICK_ONLY), 30u, true);
+    CHECK(np == 3);
+    rd__op_take_native(dp, &np, keys, pipes, 129, N, 30u, true);
+    CHECK(np == 3);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "1 pairs a picture in one pass (0 of code 36), 10 triangles, 0 code 36 "
+                      "commands unfused, 1 of the pairs native draws' (10 triangles) (3 pairs "
+                      "kept two-pass a picture: alpha above 128 1,") != NULL);
+    CHECK(strstr(buf, "not proven in front of the eye 1, fused 0, class not in use 1,") != NULL);
+    if (strstr(buf, "1 of the pairs native draws'") == NULL) {
+        printf("  native clause: %s\n", buf);
+    }
+    /* the bench's candidate: every pair in two passes, nothing counted */
+    rd__op_bench_off(1);
+    np = plan(dp);
+    for (int i = 0; i < np; i++) {
+        keys[i] = dp[i].key;
+        keys[i].vs = RD_VS_VU_NATIVE;
+    }
+    rd__op_take_native(dp, &np, keys, pipes, 120, N, 30u, true);
+    CHECK(np == 3);
+    rd__op_take(dp, &np, 120, N, 30u, false, false);
+    CHECK(np == 3);
+    rd__op_bench_off(0);
+    /* the check's verdict on, not forced: held until the native draw's
+       check, the pairs kept as not checked */
+    env("ICO_RD_ONEPASS", NULL);
+    rd__op_init();
+    rd__op_verdict(RD_OP_PLAIN, true, "");
+    CHECK(strncmp(rd__op_native_state_text(), "held (", 6) == 0);
+    CHECK(rd__op_native_checkable() == g_rd.hasDevice);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    np = plan(dp);
+    for (int i = 0; i < np; i++) {
+        keys[i] = dp[i].key;
+        keys[i].vs = RD_VS_VU_NATIVE;
+    }
+    rd__op_take_native(dp, &np, keys, pipes, 120, N, 30u, true);
+    CHECK(np == 3);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "a native draw not checked 1)") != NULL);
+    /* its arm: the pipeline made in the draw (none without a device: not
+       made, nothing taken), counted for the arm alone */
+    rd__op_native_arm(0);
+    rd__op_take_native(dp, &np, keys, pipes, 120, N, 30u, true);
+    CHECK(np == 3);
+    uint64_t unmade = 0;
+    CHECK(rd__op_native_taken(&unmade) == 0u && unmade == 1u);
+    rd__op_native_arm(-1);
+    /* a failed arm: off for the run, the reference path's pairs untouched */
+    rd__op_native_verdict(false, "the test's");
+    CHECK(strncmp(rd__op_native_state_text(), "off (for the run (start-up check: the test's", 44) ==
+          0);
+    CHECK(strcmp(rd__op_state_text(), "on") == 0);
+    rd__op_take_native(dp, &np, keys, pipes, 120, N, 30u, true);
+    CHECK(np == 3);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "a native draw not checked 1)") != NULL);
+    rd__op_native_verdict(true, "again"); /* no second verdict */
+    CHECK(strncmp(rd__op_native_state_text(), "off (", 5) == 0);
+    /* a passed arm: on */
+    rd__op_init();
+    rd__op_verdict(RD_OP_PLAIN, true, "");
+    rd__op_native_verdict(true, "the test's");
+    CHECK(strcmp(rd__op_native_state_text(), "on") == 0);
+    (void)rd__op_stats_text(st, sizeof(st));
+    CHECK(strstr(st, "(native draws on)") == NULL && strstr(st, "native draws on)") != NULL);
+    /* the one-pass blend off: the native draws' too */
+    env("ICO_RD_ONEPASS", "0");
+    rd__op_init();
+    CHECK(strncmp(rd__op_native_state_text(), "off (", 5) == 0 && !rd__op_native_checkable());
+    env("ICO_RD_ONEPASS", NULL);
 }
 
 static void ways(void)
@@ -482,6 +610,7 @@ int main(void)
     proof();
     classes();
     take();
+    native();
     compose();
     names();
     ways(); /* last: it leaves the run off */

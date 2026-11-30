@@ -943,6 +943,81 @@ sites) and the group binds the same (a repeated set marks the slot dirty once); 
 cell wants every command of its repeats sent again and none counted, and the dual-source leftover
 cell 3 commands with no leftover (nothing is kept to be left over).
 
+**The sets bound together (Vulkan).** At a draw the descriptor sets whose slots changed since the
+last draw are bound against the pipeline's layout (`vk_cmd.c` `vkr_flush_bind_groups`). Each run of
+consecutive changed slots goes in one `vkCmdBindDescriptorSets`: `firstSet` the run's first slot,
+its sets in slot order, their dynamic offsets one set's after the other's. Vulkan defines that call
+as the calls one a set, so the sets and offsets in force at the draw are the same and the picture is
+the same byte for byte; what goes is the driver's work for the calls saved (a draw that changes its
+texture group and its per-draw offsets, the renderer's sets 1 and 2, is one call). `RhiStats` counts
+the calls in `bindGroupCalls` beside the sets in `bindGroupBinds`, and in `bindGroupOffsetBinds`
+the binds of a set the slot already held, with other dynamic offsets alone (the binds that per-draw
+words passed another way, push constants, would leave out; counted, not built). The other backends
+count neither (0). The switch (`rhi_bind_cache.c` `rhi_bind_join_enabled`, read once): on, unless
+`ICO_RHI_BIND_JOIN=0` (also `false`, `off`, `no`: the tests' A/B, one call a set) or a start after
+one that lost the graphics device (`ICO_LOSS_ROW` above 0, the loss ladder: nothing written to the
+settings); the rc bench's candidate `the descriptor sets bound one a call (not together)` turns it
+off for its replays (`rhi_bind_join_force`). `ICO_RHI_BIND_JOIN=sabotage` is the tests' mutation:
+on, and a draw's call of two sets or more from slot 0 gives slot 0's dynamic offsets as 0 (the
+renderer's FrameCB read from the ring's start, a picture that must differ). The start line after
+the bind cache's: `descriptor sets bound together: on (consecutive changed sets in one call)`, or
+`off (ICO_RHI_BIND_JOIN=0: one call a set)`, `off for this start (the loss ladder: 1 start in a
+row before this one lost the graphics device or hung its driver, ICO_LOSS_ROW 1; nothing written
+to the settings)`. The window's 10 s clause and the replay tool's line with the counts are the
+draw joins' ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)).
+`rd_drawjoin_ab` holds it to today's pictures on the Mali reporters' frames, and the bench's
+picture check holds its candidate to the baseline's on lavapipe (`rd_bench_pic_ab`).
+
+### The driver's recording time
+
+The render thread's walk calls `rhi_cmd_*`, and the Vulkan backend turns each into the driver's
+`vkCmd*` calls at once, on the list's command buffer, on the same thread. Part of the walk's time is
+those calls; the rest is the port's own (the bind cache, the hazard record, the range checks, the
+counts). Only the first part could leave the render thread with a thread of its own for the
+driver's recording: no `vkCmd*` call answers anything, so a worker could make the same calls in the
+same order while every cache stays on the walk. The backend measures that part on the player's own
+pictures (`port/rhi/vk/vk_drv_time.h`, `vk_drv_time.c`):
+
+- Every `vkCmd*` call of `vk_cmd.c`, `vk_renderpass.c` and `vk_crumb.c` goes through `VKR_DRV`: each
+  `vkCmd*` name is a macro over volk's function pointer of the same name (C does not expand a macro
+  again inside its own expansion, so the pointer is what is called), and the calls through the
+  device's own pointers (`g_vkr.cmdBeginRendering`, the dynamic depth and blend sets, the
+  checkpoint) are wrapped where they are made. The call is made with the same arguments in the same
+  order whether timed or not: the driver and the GPU see nothing different.
+- One frame slot in `VKR_DRV_EVERY` (8) is timed, the first after each `rhi_init` among them
+  (`rhi_wait_frame` -> `vkr_drv_frame`). In a timed slot each call on the thread that began it is
+  timed with two `vkr_now_ns` reads and kept by kind in `RhiStats.driverNs` and `driverCalls`
+  (`RHI_DRV_*`: draws, pipeline binds, descriptor sets, state, passes, barriers, copies, other); in
+  any other slot a call costs one relaxed load and a branch.
+- A call on another thread is never timed: the slot's token is the timing thread's own
+  (`vkr_drv_mine`), so the submit thread's end of a list (its closing barrier, the held-back
+  barriers), which may run beside the timed slot, neither counts nor races on the sums.
+- Each timed slot also takes `VKR_DRV_TIMER_SPANS` (16) empty spans, two clock reads back to back
+  (`driverTimerNs`, `driverTimerSpans`): what the timer itself costs a call, which the readers take
+  off each call.
+
+The 10 s block's `window: CPU walk ms per replay ...` line says it, after the barriers that held
+fragment work (`port/render/rd_drv_share.c`; `rd__drv_note` at each replay's end, `rd__drv_block`
+at the block's):
+`; the driver's recording on the render thread 6.10 ms a picture (timed on 21 of 172 pictures; 3912
+calls a picture, 1.51 us a call, the timer's own 0.05 us a call taken off): draws 2.95 (722 calls),
+pipeline binds 1.20 (674), descriptor sets 0.90 (890), state 0.40 (902), passes 0.35 (33), barriers
+0.20 (18), copies 0.05 (6), other 0.05 (10); what a thread of its own for the driver's recording
+would take off the render thread` (the numbers show the fields, not a measurement), or `...: none
+of the N pictures timed`. Nothing on the other backends. `rd_replay_tool --stats` prints the same
+words for the run's timed pictures (`stats: the driver's recording on the render thread ...`).
+
+What a recording thread would need beyond the calls, should the line show the share worth moving:
+the slot's two lists share one command pool, which Vulkan makes the caller hold for every
+`vkCmd*`, begin and end on its buffers, so the worker would make the begins and ends too and a
+list's end would wait for the worker to pass that list's last call; every call that is not a
+record of the open list (the external compute's bracket, a readback, lists recorded interleaved, a
+wait for idle) would wait for the worker first; and the worker would run where the keeper puts
+every other thread (on the phones of the few-cores rule, the slow cores:
+[PLATFORM.md](PLATFORM.md#the-render-thread)).
+
+Tests: `rhi_vk_driver_time` and `_mali_vk11` ([Tests](#tests)); `rd_drv_share` (the words).
+
 ### Local read
 
 Where `RhiLimits.localRead` is true a pass's fragment shaders can read its own attachments as
@@ -2630,6 +2705,7 @@ bound), so the renderer leaves the VU vertex pre-pass (48 bytes a pixel) off on 
 | `rhi_test_common.c`, `rhi_test_common.h` | headless rendering on any backend, texel by texel: a 64x32 target in eight cells (dual-source blending, stencil wrap, reversed depth, colour mask, a copied texture drawn indexed), the fill rule (`fillRuleCell`: two quads with every edge through pixel centres, the top and left edges' pixels taken and the bottom and right ones left, the shared edge's row once), an RGBA8 UINT target, R8 copies and same-state ordering, a device-local buffer, depth readback, three frames; seven of the cells' pipelines come from one `rhi_create_pipelines` call with an uncreatable description among them (only that one fails, the ids are distinct, the finished count never goes back); the dynamic state cell (`dynamicCell`: sixteen cells of the renderer's depth tests, Z writes, blends and masks drawn with every state static, from one `rhi_create_pipelines` batch with `maxThreads` 1 on one thread, then with the device's dynamic groups set after each bind: texel-equal, three commands a group after each static bind, none for a repeat; skipped but for the static pass without dynamic state; then `dualLeftoverCell`, an opaque draw after a SRC1 lerp on one dynamic-blend pipeline: 2 commands, `blendEqOffSets` and `dualLeftovers` +1, the colour exact on an even and an odd column; skipped without dual-source blending or dynamic blend; the repeats' sets counted in `stateSetsSkipped`, every command of their groups); the bind cache cell (`bindCacheCell`, [The bind cache](#the-bind-cache)): one list recorded with every bind once, then with each bind and state set given three times in a row: the same exact pictures, the same `pipelineBinds` and `bindGroupBinds`, and exactly 6 pipeline, 8 bind group and 16 state skips more; in both, the group bound again at another dynamic offset draws that offset's value, a second pass binding the first pass's texture group draws the texture, and a pipeline destroyed in the list with a new one made in its pool slot (a new id) draws with the new one's write mask; with the bind cache off (`ICO_RHI_BIND_CACHE=0`: `rhi_vk_nobindcache`, `rhi_gl_nobindcache`) no skip counted, the repeats' pipeline binds recorded, the same pictures, and the dynamic state cells' repeats sent again |
 | `rhi_vk_test.c` | the common cells on Vulkan, a hazard-tracking cell, the render-area check (a pass wider than its colour target, one taller than its depth: each clamped and counted, no validation error; a fitting pass untouched), and the pipeline cache file (written while up by `rhi_pipeline_cache_save` and at shutdown, read back, another device's or garbage ignored; the drop of other builds' cache files in a temporary folder: the current file, its `.tmp` and unrelated names stay), and the pipeline pool filled (`poolCell`, [The pipeline pool](#the-pipeline-pool); not under the fake switches); ctest `rhi_vk`, and `rhi_vk_nodual`, `rhi_vk_d24s8`, `rhi_vk_mali` under the fake switches, `rhi_vk_nobindcache` with the bind cache off ([The bind cache](#the-bind-cache)) |
 | `rhi_vk_subpass.c` | a pass's own colour read in it with a depth target bound, DATE's setup's shape ([Local read](#local-read)): a draw, the COLOR barrier, a draw through `ps_subpass` reading what it covers, the BACK barrier, a draw; a colour-only readable pass's barrier (skipped and counted on the subpass read); a target made without the input usage drawn with the same pipeline; every texel exact, 0 validation errors with the shader access analysis; through dynamic rendering's local read or the subpass read, whichever the device has; also inside `rhi_vk`'s run; ctests `rhi_vk_subpass`, `_vk11`, `_vk10`, `_mali_vk11`, `_legacy` (the Intel row's path: not run), `_legacy_on` |
+| `rhi_vk_drvtime.c` | the driver's recording time ([The driver's recording time](#the-drivers-recording-time)): 25 pictures of one list (a pass, three empty sets, ten draws through two pipelines in turn); the first and every eighth timed, the calls by kind as the backend's own counts of the picture (draws, pipeline binds, two pass calls a pass, set calls at most the set binds), the list's end on the timing thread counted and on another thread not, the tests' mutation (`vkr_test_drv_drop`: the draws made, not counted) caught by the same check, the target drawn; 0 validation errors; also inside `rhi_vk`'s run; ctests `rhi_vk_driver_time`, `_mali_vk11` |
 | `rhi_vk_scope.c` | the buffer barriers' scopes ([Buffer barriers' scopes](#buffer-barriers-scopes)): seven lists under synchronisation validation with the shader access analysis, counted by `RhiStats.fragmentHolds`: a picture's mesh upload, VU record (compute and stores) and pass after the picture before's hold no fragment work (0), a texture upload over a sampled texture 1, the bracket's held-back end joined to a transition out of `SHADER_READ` 1 (0 on the global path), and after a fragment shader that declares a storage buffer the copy and the bracket wait for fragment work (2) and a copy over a buffer that shader read is clean; the record read back word for word; also inside `rhi_vk`'s run; ctests `rhi_vk_scopes`, `_vk11`, `_global`, `_novs` |
 | `rhi_vk_spirv_scan_test.c` | `vk_spirv_scan.c` over the tests' modules, a fragment shader that reads a storage buffer (`rhi_vk_ps_storage.h`, with its vertex shader) and hand-built and unreadable modules, and `vkr_spirv_opaque`'s stores of an image or sampler over the tests' modules and hand-built ones; ctest `rhi_vk_spirv_scan` (the game's own modules: `shaders_opaque_store`, [SHADERS.md](SHADERS.md#tests)) |
 | `rhi_native_test.c`, `rhi_test_native.c` | `rhi_native.h`: `rhi_test_native.c` runs inside the common cells on every backend (Vulkan and D3D12 hand out a device, a queue and, with a device-level loader or the command list, the handles; Direct3D 11 and OpenGL answer "not offered" with zeroed outputs, a reason for the capability query, and refuse a null and a real texture and list); `rhi_native_test.c` on Vulkan (lavapipe): the device handles, a vkCmdPipelineBarrier recorded through the `getDeviceProcAddr` handed out, RGBA16F and RGBA8 textures granted storage with their image, format, extent and layouts (a texture without the flag reports none, D32F with it is accepted), the storage barriers passing the layer's synchronisation checks, the external begin refused inside a pass and twice, and a two-pass picture byte-identical without the pair, around an empty stretch and around a native barrier (the second pass drawing with no pipeline or vertex buffer call after the pair), the pair counting two barriers; ctest `rhi_native` (exit 77 without a device; a validation message fails it) |

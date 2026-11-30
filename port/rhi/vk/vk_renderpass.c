@@ -81,6 +81,7 @@
  * renderer's last checkpoint marker, the formats, views, area); after the
  * call returns it is marked begun, at vkr_pass_end ended. */
 #include "vk_internal.h"
+#include "vk_drv_time.h" /* every vkCmd* call timed in a timed slot */
 #include "../rhi_pass_crumb.h"
 #include <stdlib.h>
 #include <string.h>
@@ -541,7 +542,7 @@ bool vkr_pass_begin(VkrCmdList *c, const VkrPassDesc *d)
         .pDepthAttachment = d->hasDepth ? &depth : NULL,
         .pStencilAttachment = d->hasStencil ? &stencil : NULL,
     };
-    g_vkr.cmdBeginRendering(c->cb, &ri);
+    VKR_DRV(RHI_DRV_PASS, g_vkr.cmdBeginRendering(c->cb, &ri));
     rhi_pass_crumb_phase(RHI_PASS_CRUMB_BEGUN);
     return true;
 }
@@ -551,7 +552,7 @@ void vkr_pass_end(VkrCmdList *c)
     if (g_vkr.legacyPasses) {
         vkCmdEndRenderPass(c->cb);
     } else {
-        g_vkr.cmdEndRendering(c->cb);
+        VKR_DRV(RHI_DRV_PASS, g_vkr.cmdEndRendering(c->cb));
     }
     rhi_pass_crumb_phase((VKR_D179_CRUMB(c, 1), RHI_PASS_CRUMB_ENDED));
 }

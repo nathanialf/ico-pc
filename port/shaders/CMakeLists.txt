@@ -28,6 +28,10 @@ ico_add_shader(blit_scene_ps blit.hlsl blit_scene_ps fragment)
 ico_add_shader(box_reduce_ps blit.hlsl box_reduce_ps fragment)
 # supersampling: DISPLAY box-averaged to the present box (rd_present.c)
 ico_add_shader(aa_reduce_ps blit.hlsl aa_reduce_ps fragment)
+# a release candidate's flicker watch: DISPLAY through a fixed grid of taps,
+# one texel a tile (port/render/rd_live_flick.c; made by the rc program and the
+# replay tool's watch alone)
+ico_add_shader(flick_tiles_ps blit.hlsl flick_tiles_ps fragment)
 # MSAA: the multisampled scene depth resolved (smallest sample), the
 # single-sampled one spread over the samples, and the colour and depth
 # resolved together under the covered-majority rule (rd_replay.c, the MSAA
@@ -475,6 +479,11 @@ ico_add_shader(fx_frame_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_F
 ico_add_shader(fx_paste_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1
                ICO_FX_PASTE=1)
 ico_add_shader(fx_local_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_DST_LOCAL=1)
+# fx_sprite_ps for the reduction alone at scale 1 (ICO_FX_REDUCE: the words the reduction never
+# changes held as constants, the above-1x loops, the destination read, DATE, the blend and the
+# alpha test left out; port/render/rd_reduce_spec.c, behind its start-up self-test against
+# fx_sprite_ps): Vulkan only in use (made on Vulkan alone), its DXIL and GLSL plain builds, never used
+ico_add_shader(fx_reduce_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_REDUCE=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

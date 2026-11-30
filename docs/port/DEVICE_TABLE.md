@@ -165,6 +165,8 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `NARROW_SCOPES` | `rhi_tile_rule.c` `rhi_tile_rule` through `vk_device.c` `vkr_tile_rule_apply` (v0.11.3's narrow barrier scopes and upload order on a tile-based phone GPU, `rhi_tile_rule.h`; row `powervr-android` only; a start after a lost one takes the wide scopes back; `ICO_VK_FAKE_VENDOR` gives the faked vendor's Android value, `ICO_VK_FAKE_SCOPES` still overrides) |
 | `COMP_TWO_PASS` | `rd_profile.c` `rd__profile_init` (`RdProfile.compTwoPass`, read by `rd_comp_spec.c`: the shadow composites' own entry through the two-pass blend, behind its start-up self-test; row `mali` only; `ICO_VK_FAKE_VENDOR` gives the faked vendor's value, and the tests' `ICO_RD_COMP_SPEC=1` or `sabotage` takes it on any class) |
 | `NATIVE_DRAW` | `rd_native.c` `rd_native_draw_mode` (the native draw of the world meshes on by default where a row sets it, held until its own start-up check passes, held during the other start-up self-tests, off for a start after a lost one; row `mali` only, the real GPU's: no vendor fake is read for it, so the host's Arm fakes keep it off; every other device off in a release; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_NATIVE_DRAW` over it) |
+| `PRESENT_SCENE` | `rd_profile.c` `rd__profile_init` (`RdProfile.presentScene`, read by `rd_present_scene.c` `rd__present_scene_on`: the present from SCENE on by default; row `android` only, the real identity's: no fake is read for it; off for a start after a lost one; the tests' `ICO_RD_PRESENT_SCENE` over it) |
+| `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; a release candidate's build asks for them where no row decides; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -268,7 +270,8 @@ Left where they are, and why:
   2047, the longest header and row line fit the report's key line and the start lines' buffer
   with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone, `NARROW_SCOPES` on
   Imagination's alone and `COMP_TWO_PASS` on the Mali class alone, with `ICO_VK_FAKE_VENDOR`'s
-  value for each; `NATIVE_DRAW` on the Mali class alone, the real GPU's under the vendor fake.
+  value for each; `NATIVE_DRAW` and `NATIVE_SHARE` on the Mali class alone, the real GPU's under the
+  vendor fake.
 - `rhi_device_table_equiv` (`port/rhi/test/rhi_device_table_equiv_test.c`, pure): copies of every
   rule the table replaces (`rhi_device_table_ref.inc`, each naming its source lines) against the
   table, value and words byte for byte, over about 1.4 million identities (every vendor that sent
@@ -362,6 +365,8 @@ Left where they are, and why:
 | `NARROW_SCOPES` | no | - |
 | `COMP_TWO_PASS` | no | - |
 | `NATIVE_DRAW` | no | - |
+| `PRESENT_SCENE` | no | - |
+| `NATIVE_SHARE` | no | - |
 
 ### The rows (29, in table order)
 
@@ -382,6 +387,7 @@ Matches Vulkan on Android: backend Vulkan; OS Android.
 | `TILER` | yes | a tile-based GPU (every Android GPU) | - | v0.5.2 | commit 6ba1c875a | never: a phone GPU missing from the vendor list would take the desktop defaults |
 | `TILE_PHONE` | yes | a tile-based phone GPU: v0.11.2's wide barriers (where no row sets NARROW_SCOPES) and single submission wait, the loss rung | issues 179 and 211 | v0.11.4 | commit 6fb557768; the Mali-G52 and the Adreno 710 lost the device in the first 3D scene on v0.11.3 and not on v0.11.2 (v0114/evidence/179, v0114/evidence/211) | a phone log without a loss under v0.11.3's scopes and wait |
 | `PRESENT_FREE` | yes | Frame rate Original: each picture's GPU work waited for before its present, outside the swapchain's lock, where the first presents show the driver's present waits for the GPU (decided at run time; the next picture recorded meanwhile, not skipped as busy) | issue 179 | v0.11.12 | the Mali-G52's v0.11.11 log: its present returned at the picture's GPU end, the swapchain's lock held through it, and 21 to 30 game frames a 10 s block were skipped as busy at 22.0 to 22.6 of 25 fps (v01112/evidence/179); the owner's Pixel (PowerVR, v01112/evidence/owner-rc5): 0.8 ms present calls, the wait added 9 to 13 ms a picture, so the rule takes each device's own verdict | an Android log whose verdict line reads wrong for its driver (on with presents that return early, off where they wait for the GPU) |
+| `PRESENT_SCENE` | yes | the present from SCENE: where only the present reads DISPLAY the reduction is not drawn and the present samples SCENE through its steps (within 2 levels a channel of its picture; above 1x at full height only) | issue 179 | v0.11.17 | the owner's Pixel (PowerVR, rc22 bench, v01117/logs/owner-rc22-bench.csv): 1.09 and 0.83 ms less a picture in the two frames where it applied, none elsewhere; the owner's ruling for the reference ports' one copy to the screen (v01117/briefs/PASSCUT.md) | an Android log with it on: the present's and the reduction's ms |
 
 #### `ios`
 
@@ -553,6 +559,7 @@ Matches Vulkan, vendor 0x13B5, not MoltenVK: backend Vulkan; vendor 0x13B5; Molt
 | `BLUR_FOLD_OFF` | yes | the blur fold off (the G52 is bound by its ALU) | - | v0.9.4 | commit cab17538a | a Mali log where the fold saves time |
 | `COMP_TWO_PASS` | yes | the shadow composites and levels by their own entry through the two-pass blend (sprite_comp_ps_nodual for both passes, on where its start-up self-test passes) | issue 179 | v0.11.17 | the Mali-G52's first room (v01116/evidence/179, L15:3930): list 3's pass 7.15 ms of 42.4, nine full-picture draws through sprite_ps_nodual (10030 SPIR-V words) where the composites' path is 1127; the same bytes by construction, the self-test on the device (v01117/handbacks/PIXPASS.md) | a Mali log with it on: list 3's ms and the composites' 10 s line |
 | `NATIVE_DRAW` | yes | the native draw of the world meshes on by default (rd_native.c: held until its own start-up picture check passes and off for the run where it fails, held during the other start-up self-tests, off for a start after a lost one) | issue 179 | v0.11.17 | the owner's ruling (2026-11-28: a device default for Mali); rd_native_ab's gate and coverage on the Mali-G52 frames (v01117/handbacks/NATIVE.md); no device-table row reads the tests' vendor fake for it, so the host's Arm fakes keep it off | the owner's check on a Mali phone and its log: the start-up check's line and the 10 s native draw line |
+| `NATIVE_SHARE` | yes | the native draw's shared vertices of the skinned and later-marked meshes (rd_native_share.c: index lists written once by the CPU at a mesh's first upload, held to the same bytes as each corner's own value by the native draw's start-up check and off for the run where they differ, off for a start after a lost one) | issue 179 | v0.11.17 | the same pixels by construction (a vertex's output in those forms depends on the vertex and its triangle's marks alone); no draw of fillers alone and every draw's smallest value a multiple of 4, asserted by rd_vu_share_native (v01117/handbacks/VTXSHARE.md); the real GPU's, as NATIVE_DRAW | a Mali log with it on: the start-up line, the 10 s native draw line's shared vertices part and the bench's candidate with them off |
 
 #### `mali-g52`
 

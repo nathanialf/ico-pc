@@ -167,6 +167,12 @@ typedef enum RhiDeviceChoice {
     RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
                                   behind its start-up check (rd_native.c; the row mali, Arm's
                                   GPUs under Vulkan; off on every other device in a release) */
+    RHI_DC_PRESENT_SCENE,      /* bool: the present from SCENE on by default (rd_present_scene.c:
+                                  the reduction not drawn where only the present reads DISPLAY,
+                                  within 2 levels of its picture; the row android) */
+    RHI_DC_NATIVE_SHARE,       /* bool: the native draw's shared vertices of the skinned and
+                                  later-marked meshes (rd_native_share.c; the row mali, as
+                                  NATIVE_DRAW; held to the same bytes by its start-up check) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

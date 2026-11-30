@@ -69,6 +69,9 @@ set(_rdfx_q_shadow_merge_counts "shadow volumes in the scene's pass on: ([0-9]+)
 # the glow's chain: its paste by fx_paste_ps, the lamps on WORK2's own depth, the mask folded
 set(_rdfx_q_paste_spec_seen "pastes by fx_paste_ps of ([0-9]+)")
 set(_rdfx_q_paste_spec_taken "paste spec on \\(self-test [^)]*\\): ([0-9]+) pastes by fx_paste_ps")
+# the reduction at scale 1 by its own entry
+set(_rdfx_q_reduce_spec_seen "reductions by fx_reduce_ps of ([0-9]+)")
+set(_rdfx_q_reduce_spec_taken "reduce spec on \\(self-test [^)]*\\): ([0-9]+) reductions by fx_reduce_ps")
 set(_rdfx_q_lamps_own_depth_draws "lamps lowres on: WORK2 [0-9]+x[0-9]+ under SCENE [0-9]+x[0-9]+, ([0-9]+) draws into WORK2 on its own depth")
 set(_rdfx_q_glow_fold_folded "glow: WORK2 fold on: ([0-9]+) folded")
 # the lamps' crack fill in the glow's paste pass, the present from SCENE

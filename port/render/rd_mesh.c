@@ -36,6 +36,7 @@
 #include "../core/region.h" /* ico_region: which disc's VU programs */
 #include "rd_internal.h"
 #include "rd_arena_guard.h" /* the retired spans' counts and the tests' in-place word */
+#include "rd_bench_pipes.h" /* the lamps' 4-sample keys; the rc bench's mesh places */
 #include "rd_hold.h"
 #include "rd_lamps.h"       /* rd__lamps_lowres_ms: the lamps' 4-sample pass */
 #include "rd_ledger_live.h" /* the scene ledger: meshes built, draws, draws left out */
@@ -338,6 +339,122 @@ bool rd__mesh_gpu_restream(RdMeshRec *m, uint64_t streamBytes, uint64_t indexByt
     m->gpuIndexOff = off + sNeed;
     m->gpuIndexSpan = iNeed;
     *indexMoved = true;
+    return true;
+}
+
+/* ------------------------------------- the rc bench's places (rd_bench_pipes.h)
+ * Each with the GPU idle (the bench's rhi_wait_idle), so a span freed at
+ * once here has no reader left: what the old arena did with every span. */
+
+/* exactly [off, off + size) of c taken, where it lies inside one free span */
+static bool chunkTake(ArenaChunk *c, uint64_t off, uint64_t size)
+{
+    for (uint32_t i = 0; i < c->freeCount; i++) {
+        ArenaSpan *f = &c->free[i];
+        if (f->off > off || off + size > f->off + f->size) {
+            continue;
+        }
+        const uint64_t head = off - f->off, tail = f->off + f->size - (off + size);
+        if (head == 0 && tail == 0) {
+            spanRemove(c, i);
+        } else if (head == 0) {
+            f->off = off + size;
+            f->size = tail;
+        } else {
+            f->size = head;
+            if (tail && !spanInsert(c, i + 1, off + size, tail)) {
+                f->size = head + size + tail; /* undone: no memory for the span */
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void rd__mesh_gpu_place_of(const RdMeshRec *m, RdMeshPlace *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (m == NULL || m->gpuChunk == 0 || m->gpuChunk > RD_MESH_CHUNKS) {
+        return;
+    }
+    out->chunk = m->gpuChunk;
+    out->off = m->gpuOff;
+    out->streamSpan = m->gpuStreamSpan;
+    out->indexOff = m->gpuIndexOff;
+    out->indexSpan = m->gpuIndexSpan;
+}
+
+uint32_t rd__mesh_gpu_free_retired_now(uint64_t *bytes)
+{
+    const uint32_t n = s_retiredN;
+    *bytes = s_retiredBytes;
+    for (uint32_t i = 0; i < s_retiredN; i++) {
+        const uint8_t c = s_retired[i].chunk;
+        if (c >= 1 && c <= RD_MESH_CHUNKS && s_arena[c - 1].buf.id) {
+            chunkFree(&s_arena[c - 1], s_retired[i].off, s_retired[i].size);
+        }
+    }
+    s_retiredN = 0;
+    s_retiredBytes = 0;
+    rd__arena_retired(0);
+    return n;
+}
+
+/* m's spans back to their chunk's free list at once (meshGpuRelease's two
+   cases), none held */
+static void spansFreeNow(RdMeshRec *m)
+{
+    if (m->gpuChunk && m->gpuChunk <= RD_MESH_CHUNKS && s_arena[m->gpuChunk - 1].buf.id) {
+        ArenaChunk *c = &s_arena[m->gpuChunk - 1];
+        if (m->gpuIndexOff == m->gpuOff + m->gpuStreamSpan) {
+            chunkFree(c, m->gpuOff, m->gpuStreamSpan + m->gpuIndexSpan);
+        } else {
+            chunkFree(c, m->gpuOff, m->gpuStreamSpan);
+            chunkFree(c, m->gpuIndexOff, m->gpuIndexSpan);
+        }
+    }
+    m->gpuChunk = 0;
+    m->gpuOff = m->gpuIndexOff = m->gpuStreamSpan = m->gpuIndexSpan = m->gpuIndexBytes = 0;
+    m->gpuIndexDirty = 0;
+}
+
+void rd__mesh_gpu_drop_now(RdMeshRec *m)
+{
+    if (m != NULL) {
+        spansFreeNow(m);
+        m->gpuDirty = 1;
+        m->replaySeen = 0;
+    }
+}
+
+bool rd__mesh_gpu_place_at(RdMeshRec *m, const RdMeshPlace *at)
+{
+    if (m == NULL) {
+        return false;
+    }
+    spansFreeNow(m);
+    m->gpuDirty = 1;
+    m->replaySeen = 0;
+    if (at->chunk == 0 || at->chunk > RD_MESH_CHUNKS || !s_arena[at->chunk - 1].buf.id) {
+        return false;
+    }
+    ArenaChunk *c = &s_arena[at->chunk - 1];
+    const bool one = at->indexOff == at->off + at->streamSpan;
+    if (one ? !chunkTake(c, at->off, at->streamSpan + at->indexSpan)
+            : !chunkTake(c, at->off, at->streamSpan)) {
+        return false;
+    }
+    if (!one && !chunkTake(c, at->indexOff, at->indexSpan)) {
+        chunkFree(c, at->off, at->streamSpan);
+        return false;
+    }
+    m->gpuChunk = at->chunk;
+    m->gpuOff = at->off;
+    m->gpuStreamSpan = at->streamSpan;
+    m->gpuIndexOff = at->indexOff;
+    m->gpuIndexSpan = at->indexSpan;
+    m->gpuIndexDirty = 1;
     return true;
 }
 
@@ -3281,6 +3398,50 @@ static uint32_t addVuPlan(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t 
     return n;
 }
 
+/* The lamps' 4-sample keys (rd_bench_pipes.h): in the start-up set
+   (enumerateVuDraws), and the keys the rc bench's LAMPS4 makes again */
+uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+{
+    /* the lamps' meshes in their 4-sample pass (rd_lamps.h LOWRESMS, list 7
+       on WORK2; a key there is the same key at 4 samples, rd_pipeline.c
+       drawKeyTurned): opaque under Z GEQUAL, Z write off and on, through the
+       vertex shader the mesh draws take and vu_ps (WORK2 is at the GS
+       size: the planes kept), and with the native draw on its two prelit
+       forms with vu_np_ps.  The PowerVR phone made these six in play
+       (rc21's log, list 7: vu_merge_main_vs + vu_ps and the native prelit
+       and marks merge builds + vu_np_ps, blend 12, zwrite 0 and 1) */
+    if (rd__lamps_lowres_ms()) {
+        for (int zw = 0; zw < 2; zw++) {
+            RdStateBlock s;
+            rd__reset_state_block(&s);
+            s.ds.test = rd_test_from_gs(RD_TEST_Z_GEQUAL);
+            s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
+            RdDrawPass dp[2];
+            const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD,
+                                                RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, dp);
+            for (int i = 0; i < np; i++) {
+                RdPipeKeyInt k = dp[i].key;
+                k.gs.program = RD_PROG_PRELIT;
+                k.vs = g_rd.vuPrepass ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
+                k.fs = RD_FS_VU;
+                k.gs.msaa = 4;
+                n = rd__add_pipe_key(out, max, n, &k);
+                if (rd_native_draw_on()) {
+                    k.fs = RD_FS_VU_NP;
+                    k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
+                    for (uint8_t vs = RD_VS_VU_NATIVE; vs <= RD_VS_VU_NATIVE_MARKS; vs++) {
+                        if (g_rd.vs[vs].id) {
+                            k.vs = vs;
+                            n = rd__add_pipe_key(out, max, n, &k);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return n;
+}
+
 /* ATE GREATER AREF 0x40 AFAIL RGB_ONLY, ZTE, Z GEQUAL: the AREF is no key
  * field (the dumps' materials take 0x01, 0x30, 0x40, 0x46 and 0x5A) */
 #define VU_TEST_AT_GT64_RGBONLY 0x5340Dull
@@ -3379,43 +3540,8 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                     perVs[RD_VS_VU_NATIVE_SKIN], perVs[RD_VS_VU_NATIVE_GRID], n, max);
         }
     }
-    /* the lamps' meshes in their 4-sample pass (rd_lamps.h LOWRESMS, list 7
-       on WORK2; a key there is the same key at 4 samples, rd_pipeline.c
-       drawKeyTurned): opaque under Z GEQUAL, Z write off and on, through the
-       vertex shader the mesh draws take and vu_ps (WORK2 is at the GS
-       size: the planes kept), and with the native draw on its two prelit
-       forms with vu_np_ps.  The PowerVR phone made these six in play
-       (rc21's log, list 7: vu_merge_main_vs + vu_ps and the native prelit
-       and marks merge builds + vu_np_ps, blend 12, zwrite 0 and 1) */
-    if (rd__lamps_lowres_ms()) {
-        for (int zw = 0; zw < 2; zw++) {
-            RdStateBlock s;
-            rd__reset_state_block(&s);
-            s.ds.test = rd_test_from_gs(RD_TEST_Z_GEQUAL);
-            s.ds.zwrite = zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
-            RdDrawPass dp[2];
-            const int np = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD,
-                                                RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, dp);
-            for (int i = 0; i < np; i++) {
-                RdPipeKeyInt k = dp[i].key;
-                k.gs.program = RD_PROG_PRELIT;
-                k.vs = g_rd.vuPrepass ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
-                k.fs = RD_FS_VU;
-                k.gs.msaa = 4;
-                n = rd__add_pipe_key(out, max, n, &k);
-                if (rd_native_draw_on()) {
-                    k.fs = RD_FS_VU_NP;
-                    k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
-                    for (uint8_t vs = RD_VS_VU_NATIVE; vs <= RD_VS_VU_NATIVE_MARKS; vs++) {
-                        if (g_rd.vs[vs].id) {
-                            k.vs = vs;
-                            n = rd__add_pipe_key(out, max, n, &k);
-                        }
-                    }
-                }
-            }
-        }
-    }
+    /* the lamps' meshes in their 4-sample pass (rd__lamps_ms_keys) */
+    n = rd__lamps_ms_keys(out, max, n);
     return n;
 }
 

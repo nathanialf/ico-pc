@@ -45,6 +45,10 @@
  * thread is idle (rhi_backend.c), and rhi_cmd_begin_occlusion's first use,
  * which submits the pools' reset, asks the guard first. */
 #include "vk_internal.h"
+/* the driver's recording time (vk_drv_time.h): every vkCmd* call below
+   wrapped; vkCmdPipelineBarrier by the barrier trace's macro below */
+#define VKR_DRV_OWN_BARRIER
+#include "vk_drv_time.h"
 #include "rhi_vk.h"
 #include "../rhi_bind_cache.h"
 #include <assert.h>
@@ -96,8 +100,8 @@ static void vkr_bar_note(VkPipelineStageFlags src, VkPipelineStageFlags dst, uin
         if (s_barTrace) {                                                                          \
             vkr_bar_note((src), (dst), (nMem), (mb), (nBuf), (nImg));                              \
         }                                                                                          \
-        vkCmdPipelineBarrier((cb), (src), (dst), (dep), (nMem), (mb), (nBuf), (bufs), (nImg),      \
-                             (imgs));                                                              \
+        VKR_DRV(RHI_DRV_BARRIER, vkCmdPipelineBarrier((cb), (src), (dst), (dep), (nMem), (mb),     \
+                                                      (nBuf), (bufs), (nImg), (imgs)));            \
     } while (0)
 
 /* ------------------------------------------------------------------ frames */
@@ -162,11 +166,13 @@ bool vkr_frames_init(void)
         f->gen = i & VKR_GEN_MASK; /* the frame index the slot would hold first */
     }
     g_vkr.frameIndex = 0;
+    vkr_drv_reset(); /* nothing timed before the first slot (vk_drv_time.h) */
     return true;
 }
 
 void vkr_frames_shutdown(void)
 {
+    vkr_drv_reset();
     for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         VkrFrame *f = &g_vkr.frames[i];
         vkr_destroy_garbage(f);
@@ -621,6 +627,8 @@ void rhi_wait_frame(void)
     /* the tag in force goes on until the next rhi_set_submit_tag */
     f->tagReplay = prev->tagReplay;
     f->tagFrame = prev->tagFrame;
+    /* the driver's recording time: this slot timed or not (vk_drv_time.h) */
+    vkr_drv_frame(g_vkr.frameIndex);
 }
 
 uint32_t rhi_frame_slot(void)
@@ -2157,6 +2165,11 @@ void rhi_cmd_set_bind_group_offsets(RhiCommandList cl, uint32_t group, RhiBindGr
      * again */
     if (!rhi_bind_cache_enabled() || c->groups[group] != s || c->dynCount[group] != dyn ||
         memcmp(c->offsets[group], off, dyn * sizeof(off[0])) != 0) {
+        /* the set the slot holds again, with other offsets alone (the 10 s
+           line's count: RhiStats.bindGroupOffsetBinds) */
+        if (s && c->groups[group] == s && c->dynCount[group] == dyn && dyn > 0) {
+            g_vkr.stats.bindGroupOffsetBinds++;
+        }
         c->groups[group] = s;
         c->dynCount[group] = dyn;
         memcpy(c->offsets[group], off, sizeof(off));
@@ -2171,18 +2184,54 @@ void rhi_cmd_set_bind_group(RhiCommandList cl, uint32_t group, RhiBindGroup bg)
     rhi_cmd_set_bind_group_offsets(cl, group, bg, NULL, 0);
 }
 
-/* Binds the dirty groups against the current pipeline's layout. */
+/* Binds the dirty groups against the current pipeline's layout: each run
+ * of consecutive dirty slots by one vkCmdBindDescriptorSets where the sets
+ * are bound together (rhi_bind_cache.h rhi_bind_join_enabled: firstSet the
+ * run's first slot, the sets in slot order, the dynamic offsets one set's
+ * after the other's, which Vulkan defines as the calls one a set), else one
+ * call a slot */
 static void vkr_flush_bind_groups(VkrCmdList *c)
 {
     if (!c->pipeline || !c->groupDirty) {
         return;
     }
-    for (uint32_t g = 0; g < c->pipeline->layoutCount; g++) {
-        if ((c->groupDirty & (1u << g)) && c->groups[g]) {
+    const bool join = rhi_bind_join_enabled();
+    const uint32_t n = c->pipeline->layoutCount < RHI_MAX_BIND_SLOTS ? c->pipeline->layoutCount
+                                                                     : RHI_MAX_BIND_SLOTS;
+    for (uint32_t g = 0; g < n;) {
+        if (!(c->groupDirty & (1u << g)) || !c->groups[g]) {
+            g++;
+            continue;
+        }
+        uint32_t k = 1;
+        while (join && g + k < n && (c->groupDirty & (1u << (g + k))) && c->groups[g + k]) {
+            k++;
+        }
+        if (k == 1) {
             vkCmdBindDescriptorSets(c->cb, c->pipeline->bindPoint, c->pipeline->layout, g, 1,
                                     &c->groups[g], c->dynCount[g], c->offsets[g]);
-            g_vkr.stats.bindGroupBinds++;
+        } else {
+            VkDescriptorSet sets[RHI_MAX_BIND_SLOTS];
+            uint32_t offs[RHI_MAX_BIND_SLOTS * RHI_MAX_DYNAMIC_OFFSETS];
+            uint32_t no = 0;
+            /* the tests' mutation (ICO_RHI_BIND_JOIN=sabotage): a draw's
+               call from slot 0 gives slot 0's offsets as 0 (the renderer's
+               FrameCB: in the ring and aligned, read wrong; never a slot whose
+               words index another buffer) */
+            const bool sab = g == 0u && c->pipeline->bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS &&
+                             rhi_bind_join_sabotage();
+            for (uint32_t i = 0; i < k; i++) {
+                sets[i] = c->groups[g + i];
+                for (uint32_t j = 0; j < c->dynCount[g + i] && j < RHI_MAX_DYNAMIC_OFFSETS; j++) {
+                    offs[no++] = sab && i == 0 ? 0u : c->offsets[g + i][j];
+                }
+            }
+            vkCmdBindDescriptorSets(c->cb, c->pipeline->bindPoint, c->pipeline->layout, g, k, sets,
+                                    no, offs);
         }
+        g_vkr.stats.bindGroupBinds += k;
+        g_vkr.stats.bindGroupCalls++;
+        g += k;
     }
     c->groupDirty = 0;
 }
@@ -2341,15 +2390,15 @@ static void vkr_flush_dynamic(VkrCmdList *c)
         const VkrDepthDyn *w = &c->depthWant, *h = &c->depthHave;
         uint32_t sent = 0;
         if (all || w->test != h->test) {
-            g_vkr.cmdSetDepthTestEnable(c->cb, w->test);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthTestEnable(c->cb, w->test));
             sent++;
         }
         if (all || w->write != h->write) {
-            g_vkr.cmdSetDepthWriteEnable(c->cb, w->write);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthWriteEnable(c->cb, w->write));
             sent++;
         }
         if (all || w->compare != h->compare) {
-            g_vkr.cmdSetDepthCompareOp(c->cb, w->compare);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetDepthCompareOp(c->cb, w->compare));
             sent++;
         }
         g_vkr.stats.dynamicSets += sent;
@@ -2365,7 +2414,7 @@ static void vkr_flush_dynamic(VkrCmdList *c)
         VkrBlendDyn *h = &c->blendHave;
         const uint64_t before = g_vkr.stats.dynamicSets;
         if (all || w->enable != h->enable) {
-            g_vkr.cmdSetColorBlendEnable(c->cb, 0, 1, &w->enable);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorBlendEnable(c->cb, 0, 1, &w->enable));
             g_vkr.stats.dynamicSets++;
             h->enable = w->enable;
         }
@@ -2387,12 +2436,12 @@ static void vkr_flush_dynamic(VkrCmdList *c)
                     g_vkr.stats.dualLeftovers++;
                 }
             }
-            g_vkr.cmdSetColorBlendEquation(c->cb, 0, 1, &w->eq);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorBlendEquation(c->cb, 0, 1, &w->eq));
             g_vkr.stats.dynamicSets++;
             h->eq = w->eq;
         }
         if (all || w->mask != h->mask) {
-            g_vkr.cmdSetColorWriteMask(c->cb, 0, 1, &w->mask);
+            VKR_DRV(RHI_DRV_STATE, g_vkr.cmdSetColorWriteMask(c->cb, 0, 1, &w->mask));
             g_vkr.stats.dynamicSets++;
             h->mask = w->mask;
         }
@@ -2984,7 +3033,7 @@ void rhi_cmd_checkpoint(RhiCommandList cl, const void *marker)
     }
     /* in order with what the list recorded before it */
     vkr_flush_barriers(c);
-    g_vkr.cmdSetCheckpoint(c->cb, marker);
+    VKR_DRV(RHI_DRV_OTHER, g_vkr.cmdSetCheckpoint(c->cb, marker));
 }
 
 /* ---------------------------------------------------------------- readback */
