@@ -281,6 +281,13 @@ void rd__shadow_fine_drawn(const struct RdPerfRecord *rec, char *out, size_t siz
  * (nothing where neither form ran) */
 bool rd__shadow_fine_skip_default(void);
 bool rd__shadow_fine_two_default(void);
+/* the first step's columns once asked (ICO_RD_SHADOW_FINE_STEP=hoist, the
+ * tests' switch; not the default) and --stats' "shadow step: N first steps
+ * with their columns once (asked|not asked)"; the 10 s clause "; shadow
+ * step: ..." where it ran */
+bool rd__shadow_fine_hoist_default(void);
+void rd__shadow_fine_step_stats(const struct RdPerfRecord *rec, char *out, size_t size);
+void rd__shadow_fine_step_text(char *out, size_t size, size_t *at);
 void rd__shadow_fine_tent_stats(const struct RdPerfRecord *rec, char *out, size_t size);
 void rd__shadow_fine_tent_text(char *out, size_t size, size_t *at);
 

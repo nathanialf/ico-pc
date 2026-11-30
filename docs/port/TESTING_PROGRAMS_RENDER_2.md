@@ -1601,7 +1601,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   levels at 3 x 3) and at issue 123's tablet (Custom 3x), each on the whole frame and on the frame
   cut after list 3 (`--nop` on lists 4 to 12), three arms: two passes (the default), the one pass
   (`ICO_RD_SHADOW_FINE_TENT=1`) and the one pass with the empty skip (and
-  `ICO_RD_SHADOW_FINE_SKIP=1`). It asserts every PNG byte for byte against the default, the
+  `ICO_RD_SHADOW_FINE_SKIP=1`), and the first step with its columns once
+  (`ICO_RD_SHADOW_FINE_STEP=hoist`: the default's passes, draws and tents, its count at most the
+  shadows). It asserts every PNG byte for byte against the default, the
   `stats: shadow tent:` counters (the default's tents in two passes, at most 3 a shadow and one at
   least where there is one; the masks as many as the tents with the skip), the default's passes
   above the one pass's by 1 to its tents in two passes, the skip's above the one pass's by 1 to

@@ -18,7 +18,9 @@
 # and three arms: base (the default: the tent in two passes, across then down), one
 # (ICO_RD_SHADOW_FINE_TENT=1: the one pass) and skip (ICO_RD_SHADOW_FINE_TENT=1 with
 # ICO_RD_SHADOW_FINE_SKIP=1: each level's mask, then the one pass that returns 0 where every
-# cell it reads is 0; the skip applies to the one pass alone).
+# cell it reads is 0; the skip applies to the one pass alone); and, not under the
+# sabotage, hoist (ICO_RD_SHADOW_FINE_STEP=hoist: the first step with its columns' weights
+# and indices once a texel, rd_shadowres.c "The first step's columns once").
 # With -DSABOTAGE=1 (rd_shadow_skip_sabotage) the skip arm adds
 # ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1 (every mask cleared to 0, so every tent with the skip
 # returns 0: the shadow gone), on the cut frame alone.
@@ -29,6 +31,8 @@
 #     pass) and its draws by 0 to T; skip: S = M, S at most 3 a shadow, T 0, its passes
 #     above one's by 1 to M (the masks' passes) and its draws by at most M; where a count
 #     is 0, the same passes and draws;
+#   - hoist: the "stats: shadow step: H first steps with their columns once" count at most
+#     the shadows at the scene's scale (0 in base), its tents, passes and draws base's;
 #   - every PNG of --pass-dump the same bytes in each arm as in base (the same set of
 #     targets); under the sabotage the one arm still, and the skip arm's PNGs differ on
 #     some fixture at each setting (a fixture that declares shadow_volume_draws=0, or
@@ -37,7 +41,8 @@
 #     scale there ("stats: shadow levels: N shadows at the scene's scale", N > 0);
 # the traffic (MB of colour and depth loaded, stored, cleared), the passes and the levels'
 # texels of each arm printed (the counters before and after); and over the list, at least
-# one tent with the skip and one in two passes at each setting and frame (the path ran).
+# one tent with the skip, one in two passes and one first step with its columns once at
+# each setting and frame (the path ran).
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a fixture list>
@@ -68,6 +73,7 @@ set(args_adreno --enhanced --resolution 3x --full-height --full-pixel --present 
 set(settings owner adreno)
 set(env_base "")
 set(env_one ICO_RD_SHADOW_FINE_TENT=1)
+set(env_hoist ICO_RD_SHADOW_FINE_STEP=hoist)
 set(env_skip ICO_RD_SHADOW_FINE_TENT=1 ICO_RD_SHADOW_FINE_SKIP=1)
 if(SABOTAGE)
   set(env_skip ICO_RD_SHADOW_FINE_TENT=1 ICO_RD_SHADOW_FINE_SKIP=1
@@ -75,7 +81,7 @@ if(SABOTAGE)
   set(arms base one skip)
   set(frames cut)
 else()
-  set(arms base one skip)
+  set(arms base one skip hoist)
   set(frames whole cut)
 endif()
 set(cutLists "")
@@ -86,6 +92,7 @@ string(REPLACE ";" "," cutLists "${cutLists}")
 set(args_whole "")
 set(args_cut --nop "${cutLists}")
 
+set(stepRe "stats: shadow step: ([0-9]+) first steps with their columns once")
 set(tentRe "stats: shadow tent: ([0-9]+) masks, ([0-9]+) tents with the empty skip, ([0-9]+) tents in two passes")
 set(fineRe "stats: shadow levels: ([0-9]+) shadows at the scene's scale, ([0-9]+) passes")
 set(drawnRe "stats: shadow levels drawn: ([0-9]+) texels of the ([0-9]+) their passes' targets hold \\([0-9.]+ %\\), render areas ([0-9]+) texels")
@@ -96,6 +103,7 @@ foreach(s IN LISTS settings)
   foreach(f IN LISTS frames)
     set(skips_${s}_${f} 0)
     set(twos_${s}_${f} 0)
+    set(hoists_${s}_${f} 0)
   endforeach()
 endforeach()
 
@@ -136,6 +144,13 @@ foreach(dump IN LISTS dumps)
         set(masks_${arm} "${CMAKE_MATCH_1}")
         set(skip_${arm} "${CMAKE_MATCH_2}")
         set(two_${arm} "${CMAKE_MATCH_3}")
+        set(hoist_${arm} 0)
+        if(flat MATCHES "${stepRe}")
+          set(hoist_${arm} "${CMAKE_MATCH_1}")
+        else()
+          message(SEND_ERROR "${tag} ${arm}: no shadow step line:\n${out}")
+          math(EXPR failures "${failures} + 1")
+        endif()
         string(REGEX MATCH "${fineRe}" m "${flat}")
         set(chains_${arm} "${CMAKE_MATCH_1}")
         set(fpasses_${arm} "${CMAKE_MATCH_2}")
@@ -216,6 +231,19 @@ foreach(dump IN LISTS dumps)
         math(EXPR failures "${failures} + 1")
       endif()
       math(EXPR skips_${s}_${f} "${skips_${s}_${f}} + ${skip_skip}")
+      # hoist (the first step's columns once): the default's tents, passes and draws
+      if(NOT SABOTAGE)
+        if(NOT hoist_base EQUAL 0 OR hoist_hoist GREATER chains_base OR
+           NOT two_hoist EQUAL two_base OR NOT passes_hoist EQUAL passes_base OR
+           NOT draws_hoist EQUAL draws_base)
+          message(SEND_ERROR "${tag}: hoist drew ${hoist_hoist} first steps with their columns "
+                             "once (at most ${chains_base}; base ${hoist_base}, want 0), "
+                             "${passes_hoist} passes and ${draws_hoist} draws against base's "
+                             "${passes_base} and ${draws_base} (want equal)")
+          math(EXPR failures "${failures} + 1")
+        endif()
+        math(EXPR hoists_${s}_${f} "${hoists_${s}_${f}} + ${hoist_hoist}")
+      endif()
       # every target byte for byte against base (under the sabotage: some differs)
       set(d0 "${OUT}/${index}-${s}-${f}-base")
       file(GLOB pngs0 RELATIVE "${d0}" "${d0}/*.png")
@@ -269,6 +297,11 @@ foreach(s IN LISTS settings)
     if(skips_${s}_${f} LESS 1)
       message(SEND_ERROR "${s} ${f}: no tent with the empty skip over the list (the path did "
                          "not run)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(NOT SABOTAGE AND hoists_${s}_${f} LESS 1)
+      message(SEND_ERROR "${s} ${f}: no first step with its columns once over the list (the path "
+                         "did not run)")
       math(EXPR failures "${failures} + 1")
     endif()
     if(NOT SABOTAGE AND twos_${s}_${f} LESS 1)

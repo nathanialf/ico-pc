@@ -914,6 +914,26 @@ the empty skip, 0 tents in two passes (the empty skip asked, two passes not aske
 the words; a tent's texels touch at most two cells a side up to the cap), `shaders_table` (the two
 entries on every backend).
 
+### The first step's columns once
+
+The first level's step at the owner's Pixel sums, at each SHADOW0 texel whose count is not 0, a
+box of 6 or 7 count columns by 5 or 6 rows, each texel weighted by its column's and its row's box
+weight, the column's weight and wrapped index computed again at every row (`shadowres_step_ps`).
+The two-pass tent's price shows that on this tiler a level pass's arithmetic is its cost, so a
+form computes each column's weight and index once a texel (`shadowres_step_hoist_ps` and
+`shadowres_step_stencil_hoist_ps`, the step built with `SHADOWRES_STEP_HOIST`, up to 8 columns:
+7 at the cap's scale), then sums the rows as before: the same operations on the same values in the
+same order, so the same bytes. Not the default; the tests' `ICO_RD_SHADOW_FINE_STEP=hoist` and
+the rc bench's candidate "the shadow levels' first step with its columns once" price it. Lines:
+once `rd: shadow levels: the first step with its columns' weights and indices once a texel, not
+at every row (from the stencil; the same bytes; replay 857, reported once)`; where its entry
+cannot be made `rd: shadow levels: the first step with its columns once could not be made on
+vulkan (from the stencil): the step as it is for this run`; the 10 s clause `; shadow step: 359
+first steps with their columns once in 478 replays (the same bytes as the step at every row)`
+where it ran; `rd_replay_tool --stats` `stats: shadow step: 1 first steps with their columns once
+(asked)`. Count: `RdPerfRecord.shadowFineHoistSteps`. Tests: `rd_shadow_skip_ab`'s hoist arm,
+`rd_shadow_fine`.
+
 ## The shadow count's colour
 
 The count target (a temporary at the scene's scale, 2364 x 1080 on the phone) is the colour of the

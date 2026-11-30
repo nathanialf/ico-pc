@@ -161,6 +161,17 @@
  * on the five others: the one pass's 25 whole-number taps a texel cost more
  * than two passes of 7 and a temporary stored and read.
  *
+ * The first step's columns once (the tests' ICO_RD_SHADOW_FINE_STEP=hoist,
+ * the rc bench's candidate; not the default): the first level's step
+ * (shadowres_step_hoist_ps, shadowres_step_stencil_hoist_ps: the two built
+ * with SHADOWRES_STEP_HOIST) computes each column's box weight and wrapped
+ * index once a texel instead of at every row of its box, then sums the rows
+ * as before: the same operations on the same values in the same order, so
+ * the same bytes.  On the owner's Pixel the step is 2.6 ms of a shadowed
+ * picture at SHADOW0 and the tent's price (two passes of 7 float taps 2.2 ms
+ * faster than one of 25 whole-number ones) says such a pass's arithmetic is
+ * its cost; the bench prices it.
+ *
  * Tests only (docs/port/TESTING.md): ICO_RD_SHADOW_FINE=0 keeps the PS2's
  * sizes above 1x (v0.11.6's picture: the A/B's other half);
  * ICO_RD_SHADOW_FINE=force draws the fine chain at 1x too (S = 1 on both
@@ -257,10 +268,17 @@ static struct {
      * lvl[k], as without the cuts) or in one with the empty skip (skip) */
     bool two, skip;
     bool saidSkip, saidTwo; /* their once-lines */
-    bool refused;           /* the pipelines failed: the PS2's sizes for the run */
-    uint32_t whyEvents;     /* the refusals so far (logged: 8, then every 100th) */
-    uint32_t fineSince;     /* the shadows at the scene's scale since the last refusal */
-    uint32_t saidW, saidH;  /* the size line's last SHADOW0 */
+    /* the first step's columns once ("The first step's columns once"): its
+     * two entries (from the count, from the stencil) and pipelines; refused:
+     * one could not be made (the step as it is for the run); hoist: this
+     * chain's first step takes it */
+    RhiShader fsStepH, fsStepStH;
+    RhiPipeline pipeStepH, pipeStepStH;
+    bool hoistRefused, hoist, saidHoist;
+    bool refused;          /* the pipelines failed: the PS2's sizes for the run */
+    uint32_t whyEvents;    /* the refusals so far (logged: 8, then every 100th) */
+    uint32_t fineSince;    /* the shadows at the scene's scale since the last refusal */
+    uint32_t saidW, saidH; /* the size line's last SHADOW0 */
     /* level 0's size whose textures could not be made: not tried again until
      * a chain at another size (review 1 m2) */
     uint32_t failW0, failH0;
@@ -394,6 +412,30 @@ static bool skipOn(void)
 static bool twoOn(void)
 {
     return s_twoBench >= 0 ? s_twoBench == 1 : rd__shadow_fine_two_default();
+}
+
+/* The first step's columns once (the tests' ICO_RD_SHADOW_FINE_STEP=hoist,
+ * the rc bench's candidate; not the default): the bench's force over the
+ * environment's (-1 the environment's again) */
+static int s_hoistBench = -1;
+
+void rd__shadow_fine_step_bench_force(int on)
+{
+    s_hoistBench = on < 0 ? -1 : on != 0;
+}
+
+bool rd__shadow_fine_hoist_default(void)
+{
+    static int s_on = -1;
+    if (s_on < 0) {
+        s_on = envIs("ICO_RD_SHADOW_FINE_STEP", "hoist");
+    }
+    return s_on == 1;
+}
+
+static bool hoistOn(void)
+{
+    return s_hoistBench >= 0 ? s_hoistBench == 1 : rd__shadow_fine_hoist_default();
 }
 
 /* ICO_RD_SHADOW_FINE_SKIP_SABOTAGE=1 (the A/B's sabotage): every mask
@@ -536,6 +578,18 @@ void rd__shadow_fine_shutdown(void)
         }
         if (s_sr.fsTent2Skip.id) {
             rhi_destroy_shader(s_sr.fsTent2Skip);
+        }
+        if (s_sr.pipeStepH.id) {
+            rhi_destroy_pipeline(s_sr.pipeStepH);
+        }
+        if (s_sr.pipeStepStH.id) {
+            rhi_destroy_pipeline(s_sr.pipeStepStH);
+        }
+        if (s_sr.fsStepH.id) {
+            rhi_destroy_shader(s_sr.fsStepH);
+        }
+        if (s_sr.fsStepStH.id) {
+            rhi_destroy_shader(s_sr.fsStepStH);
         }
     }
     memset(&s_sr, 0, sizeof(s_sr));
@@ -737,6 +791,45 @@ static bool pipesSkip(void)
                 backendName(), s_sr.pipeMask.id ? "made" : "missing",
                 s_sr.pipeTent2Skip.id ? "made" : "missing");
         s_sr.skipRefused = true;
+        return false;
+    }
+    return true;
+}
+
+/* the first step with its columns once: the entry of the form the step
+ * draws (from the stencil: its layout made by pipesStencil already), made at
+ * the first step that asks; false (logged once, the step as it is from then
+ * on) when one cannot be made */
+static bool pipesHoist(bool stencil)
+{
+    if (s_sr.hoistRefused || !g_rd.vs[RD_VS_BLIT].id) {
+        return false;
+    }
+    if (stencil ? s_sr.pipeStepStH.id != 0 : s_sr.pipeStepH.id != 0) {
+        return true;
+    }
+    if (stencil) {
+        if (!s_sr.fsStepStH.id) {
+            s_sr.fsStepStH = rd__make_shader("shadowres_step_stencil_hoist_ps");
+        }
+        if (s_sr.fsStepStH.id && s_sr.layoutSt.id) {
+            s_sr.pipeStepStH =
+                makePipeIn(s_sr.fsStepStH, "rd shadow levels step from the stencil, columns once",
+                           s_sr.layoutSt);
+        }
+    } else {
+        if (!s_sr.fsStepH.id) {
+            s_sr.fsStepH = rd__make_shader("shadowres_step_hoist_ps");
+        }
+        if (s_sr.fsStepH.id) {
+            s_sr.pipeStepH = makePipe(s_sr.fsStepH, "rd shadow levels step, columns once");
+        }
+    }
+    if (stencil ? !s_sr.pipeStepStH.id : !s_sr.pipeStepH.id) {
+        rd__log("shadow levels: the first step with its columns once could not be made on %s "
+                "(%s): the step as it is for this run",
+                backendName(), stencil ? "from the stencil" : "from the count");
+        s_sr.hoistRefused = true;
         return false;
     }
     return true;
@@ -1471,12 +1564,26 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
         cb.uvRect[3] = (float)src->h;
     }
     s_sr.perfSub = RD_PERF_SUB_SR_STEP;
+    /* the first step with its columns once (the same bytes; not the default) */
+    s_sr.hoist = k == 0 && hoistOn() && !(s_sr.cuts && s_sr.empty) && pipesHoist(fromStencil);
+    if (s_sr.hoist) {
+        if (g_rdPerf.shadowFineHoistSteps < 0xFFFFu) {
+            g_rdPerf.shadowFineHoistSteps++;
+        }
+        if (!s_sr.saidHoist) {
+            s_sr.saidHoist = true;
+            rd__log("shadow levels: the first step with its columns' weights and indices once a "
+                    "texel, not at every row (%s; the same bytes; replay %u, reported once)",
+                    fromStencil ? "from the stencil" : "from the count",
+                    (unsigned)g_rd.replayCounter);
+        }
+    }
     if (fromStencil) {
         IcoDrawCB cbs = cb;
         const RhiBindGroup g = stencilGroup(&s_sr.stencil, mask, &cbs);
-        drawPassIn(r, s_sr.pipeStepSt, s_sr.lvl[k], &s_sr.lvlState[k], (RhiTexture){0}, NULL, w, h,
-                   st->color, &cbs, s_sr.cuts && s_sr.boxed ? &s_sr.pre[k] : NULL, mask,
-                   &s_sr.trLvl[k], g);
+        drawPassIn(r, s_sr.hoist ? s_sr.pipeStepStH : s_sr.pipeStepSt, s_sr.lvl[k],
+                   &s_sr.lvlState[k], (RhiTexture){0}, NULL, w, h, st->color, &cbs,
+                   s_sr.cuts && s_sr.boxed ? &s_sr.pre[k] : NULL, mask, &s_sr.trLvl[k], g);
         if (g_rdPerf.shadowCountStencil < 0xFFFFu) {
             g_rdPerf.shadowCountStencil++;
         }
@@ -1485,8 +1592,9 @@ void rd__shadow_fine_screen(const RdStateBlock *st, const RdCmd *c, const RdScre
             rd__shadow_count_materialise(); /* the tests' readback of the count */
         }
     } else if (!(s_sr.cuts && s_sr.empty)) {
-        drawPass(r, s_sr.pipeStep, s_sr.lvl[k], &s_sr.lvlState[k], stex, sstate, w, h, st->color,
-                 &cb, s_sr.cuts && s_sr.boxed ? &s_sr.pre[k] : NULL, mask, &s_sr.trLvl[k]);
+        drawPass(r, s_sr.hoist ? s_sr.pipeStepH : s_sr.pipeStep, s_sr.lvl[k], &s_sr.lvlState[k],
+                 stex, sstate, w, h, st->color, &cb, s_sr.cuts && s_sr.boxed ? &s_sr.pre[k] : NULL,
+                 mask, &s_sr.trLvl[k]);
         if (k == 0) {
             checkDraw(r, st->color, t->target, w, h, src->tw, src->th, &cb, mask);
         }

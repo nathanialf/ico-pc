@@ -3488,6 +3488,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_fine_tent_stats(pr, sc, sizeof sc); /* the tent's forms */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_fine_step_stats(pr, sc, sizeof sc); /* the first step's form */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_count_stats(pr, sc, sizeof sc); /* rd_shadow_count.c */
             printf("%s: stats: %s\n", dump, sc);
         }

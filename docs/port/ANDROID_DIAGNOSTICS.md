@@ -1380,8 +1380,8 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
   ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
-  in one pass, not the default two (where the frame has levels above 1x,
-  `rd__shadow_fine_tent_bench_force`;
+  in one pass, not the default two, and their first step with its columns once (where the frame
+  has levels above 1x, `rd__shadow_fine_tent_bench_force`, `rd__shadow_fine_step_bench_force`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)); the crack
   fill's early leave off (every tap of its runs read, the same verdict:
   `rd__crack_bench_early_off`, on a frame with the fog); the crack fill's early test by two gathers
