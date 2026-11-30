@@ -35,13 +35,17 @@ endif()
 # without its check (ICO_RD_ONEPASS=plain) in both arms, the composites' pairs
 # taken against left in two passes (ICO_RD_ONEPASS_COMP=0), the
 # composites by their own entry (ICO_RD_COMP_SPEC=1) and by sprite_ps
-# (ICO_RD_COMP_SPEC=0): every PNG byte for byte, the same passes and traffic
+# (ICO_RD_COMP_SPEC=0), each on the whole frame and on the frame cut after
+# list 3 (--nop on lists 4 to 12: the fog of list 4 or the effects of lists
+# 7 and 8 store SCENE's alpha again, so only the cut frame shows the alpha a
+# composite stores): every PNG byte for byte, the same passes and traffic
 # (loads, stores, clears), the draws fewer by 1 to the composites taken (the
-# run's count holds the self-tests' replays too), arm 0 taking none, and over the list at least one composite in one pass at
-# each setting (the path ran); rd_onepass_comp_sabotage
-# (ICO_RD_ONEPASS_SABOTAGE=comp in arm 1: the taken pair's key without the
-# constant's factor): some PNG differs on a fixture where a composite was
-# taken (the mutation caught).  No device: SKIP.
+# run's count holds the self-tests' replays too), arm 0 taking none, and over
+# the list at least one composite in one pass at each setting and frame (the
+# path ran); rd_onepass_comp_sabotage (ICO_RD_ONEPASS_SABOTAGE=comp in arm 1:
+# the taken pair's key without the constant's factor, its alpha f/128), on
+# the cut frame alone: some PNG differs on every fixture with a volume where
+# a composite was taken (the mutation caught).  No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set(_opc_env "")

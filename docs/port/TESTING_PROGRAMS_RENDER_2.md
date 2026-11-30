@@ -1053,11 +1053,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fakes at 1x presented at 1612x720, the one-pass blend on without its check in both arms
   (`ICO_RD_ONEPASS=plain`), the composites' pairs left in two passes (`ICO_RD_ONEPASS_COMP=0`)
   against taken, the composites by their own entry (`ICO_RD_COMP_SPEC=1`) and by `sprite_ps`
-  (`=0`): every PNG byte for byte, the same passes and traffic, the draws fewer exactly where a
-  composite was taken (by at most the run's count), arm 0 taking none, and over the list a
-  composite in one pass at each setting. `_sabotage` (`ICO_RD_ONEPASS_SABOTAGE=comp` in arm 1):
-  some PNG differs on every fixture where a composite was taken, and on one at least. No device:
-  SKIP.
+  (`=0`), each on the whole frame and on the frame cut after list 3 (`--nop` on lists 4 to 12):
+  every PNG byte for byte, the same passes and traffic, the draws fewer exactly where a composite
+  was taken (by at most the run's count), arm 0 taking none, and over the list a composite in one
+  pass at each setting and frame. The cut frame is the one that shows the alpha a composite
+  stores, the only byte the one pass changes: on the whole frame the fog of list 4 (four of the
+  five fixtures) or the effects of lists 7 and 8 store SCENE's alpha again before any target is
+  dumped. `_sabotage` (`ICO_RD_ONEPASS_SABOTAGE=comp` in arm 1, the cut frame alone): some PNG
+  differs on every fixture where a composite was taken, but a fixture without a volume
+  (`shadow_volume_draws=0`: its levels hold no alpha, so the composites store nothing), and on
+  one at least at each setting. No device: SKIP.
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
