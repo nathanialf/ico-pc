@@ -30,7 +30,9 @@
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
-#include "rhi_native.h" /* rhi_bench_scopes */
+#include "rhi_native.h"     /* rhi_bench_scopes */
+#include "rd_drawjoin.h"    /* the two-pass runs drawn pass by pass */
+#include "rhi_bind_cache.h" /* the sets bound together */
 
 /* ------------------------------------------------------- classification */
 
@@ -336,6 +338,12 @@ void rd_bench_switches_restore(void)
         (void)rd__native_hold_only(NULL, -1);
         (void)rd__native_bench_on(-1);
     }
+    if (s_sw.set[RD_BENCH_S_RUN_PASSES]) {
+        rd__dj_bench_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_SETS_APART]) {
+        (void)rhi_bind_join_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
@@ -454,6 +462,12 @@ static void switchSet(int sw)
         } else {
             (void)rd__native_bench_on(1);
         }
+        break;
+    case RD_BENCH_S_RUN_PASSES:
+        rd__dj_bench_force(0); /* each run's two passes together */
+        break;
+    case RD_BENCH_S_SETS_APART:
+        (void)rhi_bind_join_force(0); /* one call a set */
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
@@ -989,6 +1003,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the native draw on (not the reference path; held to the native gate)",
              RD_BENCH_S_NATIVE, 0);
         out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_NATIVE;
+    }
+    /* the draw joins (rd_drawjoin.h): where they are on, off; exact */
+    if (g_rd.noDual && rd__dj_batch_on()) {
+        cand(out, max, &n, "the two-pass runs each drawn whole (not pass by pass)",
+             RD_BENCH_S_RUN_PASSES, 1);
+    }
+    if (rhi_backend() == RHI_BACKEND_VULKAN && rhi_bind_join_enabled()) {
+        cand(out, max, &n, "the descriptor sets bound one a call (not together)",
+             RD_BENCH_S_SETS_APART, 1);
     }
     /* exact: the native draw's skinned and later-marked meshes' shared
        vertices off (each corner its own value: the same pixels, more vertex

@@ -71,6 +71,7 @@
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
+#include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadowres.h"
@@ -686,6 +687,7 @@ static RhiBindGroup bindGroup(RhiBindGroupLayout layout, const RhiBinding *b, ui
     g_rdPerf.bindMs += rd__now_ms() - t0;
     g_rdPerf.unboundSlots += unboundSlots(layout, b, n);
     if (g.id) {
+        rd__dj_group_note(layout.id, b, n); /* the groups alike (rd_drawjoin.h) */
         /* the exact blend's group (dstBind: the pass's target as a storage
          * texture or input attachment) is a texture group too */
         if (layout.id == g_rd.layoutTex.id || layout.id == g_rd.layoutInt.id ||

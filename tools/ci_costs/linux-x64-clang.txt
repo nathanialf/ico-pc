@@ -406,6 +406,7 @@ rd_crack_held 5.04
 rd_crack_heldglow 3.14
 rd_crack_join 3.15
 rd_crack_late_ab 183.86  # estimate: 113.8 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_crack_model 8.00  # estimate: unmeasured, assumed (NOSNAP could not build or run it): rd_crack_resolved_msaa4's one fixture replay at 2x and the CPU model at 2x
 rd_crack_msaa 2.00
 rd_crack_msaa_gl 2.75
 rd_crack_nodual 2.37
@@ -465,6 +466,9 @@ rd_draw_pattern_adreno 58.48  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 58.81  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.62
 rd_draw_pattern_mali 21.38  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.62
 rd_draw_pattern_powervr 76.14  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.62
+rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin_ab 125.00  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
+rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
 rd_dst_usage 1.25
 rd_dst_usage_gl 0.85
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
@@ -1097,6 +1101,8 @@ rhi_vk_compute_global 0.06
 rhi_vk_compute_novs 0.06
 rhi_vk_compute_vk11 0.10
 rhi_vk_d24s8 1.86
+rhi_vk_driver_time 0.09  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
+rhi_vk_driver_time_mali_vk11 0.09  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
 rhi_vk_enum 0.00
 rhi_vk_mali 1.36
 rhi_vk_memory 0.00
@@ -1232,6 +1238,7 @@ settings_step_kor 0.05
 shaders_glsl 6.00
 shaders_glsl_gl42 6.00  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
 shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
+shaders_opaque_store 0.01  # estimate: the table scanned once on the CPU, as shaders_table (not run here)
 shaders_pixel 2.46
 shaders_pixel_mali 2.64
 shaders_pixel_nodual 3.62

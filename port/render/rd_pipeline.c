@@ -89,6 +89,7 @@
 #include "rd_device_rows.h" /* rd_device_rows_reason */
 #include "rd_list_draws.h"
 #include "rd_native.h" /* rd__native_made_in_play */
+#include "rd_drawjoin.h"
 #include "rd_internal.h"
 #include "rd_bench_pipes.h" /* the rc bench's pipelines made again: the bind's turn */
 #include "rd_vu_zero.h"     /* rd__pipeline_drop_vs */
@@ -1967,6 +1968,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
            outside its variants, so play binds what it always binds */
         p = g_rdBenchPipeTurn(p, k);
     }
+    rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
     if (g_rhiFoldOn && k != NULL) {
         /* the tests' command fold names the pipeline by its key (rhi_fold.h) */

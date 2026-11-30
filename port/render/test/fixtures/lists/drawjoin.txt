@@ -1,0 +1,15 @@
+# Fixtures for rd_drawjoin_ab (port/render/test/rd_drawjoin_ab.cmake: the two-pass
+# runs drawn pass by pass and the descriptor sets bound together against each
+# run's two passes together and a call a set, byte for byte, under the Mali
+# reporter's class): fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.  The first one also
+# runs the loss ladder's arm.
+#
+# issue 179's Mali-G52 F12 frame and slow-scene capture of the opening
+fx-mali-frame
+fx-mali-slow541
+# the same phone's frame of 2026-11-10 (DATE cut passes)
+fx-mali-17008
+# issue 164's Mali-G52 frame (the settings over a paused room, 21:9): the draw
+# merge's two-pass runs and code 36's fused pairs
+fx-mobile-164

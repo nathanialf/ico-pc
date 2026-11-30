@@ -411,6 +411,7 @@ rd_crack_held 5.65
 rd_crack_heldglow 4.05
 rd_crack_join 3.17
 rd_crack_late_ab 135.90
+rd_crack_model 8.00  # estimate: unmeasured, assumed (NOSNAP could not build or run it): rd_crack_resolved_msaa4's one fixture replay at 2x and the CPU model at 2x
 rd_crack_msaa 2.24
 rd_crack_msaa_gl 3.42
 rd_crack_nodual 2.54
@@ -470,6 +471,9 @@ rd_draw_pattern_adreno 46.57  # estimate: 36.1 s local (v0.11.11's int build, lo
 rd_draw_pattern_desktop 46.83  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.29
 rd_draw_pattern_mali 17.03  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.29
 rd_draw_pattern_powervr 60.63  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.29
+rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin_ab 78.10  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
+rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
 rd_dst_usage 1.04
 rd_dst_usage_gl 0.65
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
@@ -1102,6 +1106,8 @@ rhi_vk_compute_global 0.06
 rhi_vk_compute_novs 0.05
 rhi_vk_compute_vk11 0.09
 rhi_vk_d24s8 2.67
+rhi_vk_driver_time 0.11  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
+rhi_vk_driver_time_mali_vk11 0.11  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
 rhi_vk_enum 0.00
 rhi_vk_mali 2.23
 rhi_vk_memory 0.00
@@ -1237,6 +1243,7 @@ settings_step_kor 0.09
 shaders_glsl 5.89
 shaders_glsl_gl42 5.89  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
 shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
+shaders_opaque_store 0.01  # estimate: the table scanned once on the CPU, as shaders_table (not run here)
 shaders_pixel 3.69
 shaders_pixel_mali 0.66
 shaders_pixel_nodual 6.91

@@ -729,6 +729,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
     `rd: VU zero-area cull: off for the run: the GPU's answer differs from the CPU's` logged and
     the stats line off.
   - No device: SKIP.
+- `rd_drv_share_test.c` (`rd_drv_share`; `rd_drv_share.cmake`, CPU): the driver's recording time's
+  words and block (`rd_drv_share.c`; [RHI.md](RHI.md#the-drivers-recording-time)) from made-up
+  sums: nothing with no picture seen, `none of the N pictures timed` with none timed; two timed
+  pictures of 16 word for word (each kind's milliseconds a picture with the timer's own cost a call
+  taken off each call, a kind faster than the timer at 0.00, a kind without calls left out, the
+  calls a picture and the time a call); the text cut to fit and ended; the change of two reads and
+  a new device's counts taken whole; two replays' notes summed into the block's words and the block
+  cleared after them.
 - `rd_occ_pay_run_test.c` (`rd_occ_pay_run`; `rd_occ_pay.cmake`, CPU): the renderer's half of the
   occlusion test's rule (`rd_occ_pay_run.c`, with `rd_occ_pay.c`): records summed into the 10 s
   window by `rd__occ_pay_add` and decided at `rd__occ_pay_block`. The bridge's costly records left
@@ -994,6 +1002,26 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   path's state kept; the bench's candidate takes nothing), the fast pixel build taking a one-pass
   key and the dynamic blend state folding its bit, the ways back (held, `=0`, the loss ladder over `=full`, an install's mark that
   leaves `=full` on with its words unchanged, a background fault kept off for the run), the 10 s clause's and the stats line's words.
+- `rd_drawjoin_test.c` (`rd_drawjoin`; `rd_drawjoin.cmake`, CPU): the draw joins' pure parts
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)): the switch's choice
+  from `ICO_RD_PASS_JOIN`, `ICO_LOSS_ROW` (1 and 3: the loss ladder's words and plural; 0 on) and
+  the sabotage, to the byte; the Vulkan sets' switch on, the bench's force off and back; the 10 s
+  clause on fixed sums with and without the Vulkan calls, with no replay, cut short in a short
+  buffer; the pipeline changes counted once each, the depth-state-only ones apart from a mask
+  change; the bind groups made alike to one of the two replays before that made groups, another
+  texture, offset or layout not; the block's sums of two records and their clearing; the stats
+  line's words that `rd_drawjoin_ab` reads.
+- `rd_drawjoin_ab.cmake` (`rd_drawjoin_ab`; `rd_drawjoin.cmake`): every fixture of
+  `port/render/test/fixtures/lists/drawjoin.txt` (the Mali-G52 reporters' frames) under the Mali
+  fakes without dual-source blending, with every state in the pipeline keys and with lavapipe's
+  dynamic state: both joins off (`ICO_RD_PASS_JOIN=0 ICO_RHI_BIND_JOIN=0`) against both on, every
+  target byte for byte, the same draws, the runs that could join the same count, the off run's
+  pipeline binds less the on run's equal to the binds the on run says the joins left out, its sets
+  in no more calls than sets; under every state in the keys the two mutations
+  (`ICO_RD_PASS_JOIN_SABOTAGE=drop`, `ICO_RHI_BIND_JOIN=sabotage`) each with a target that differs
+  on some fixture, and on the first fixture `ICO_LOSS_ROW=1` with both off, no run joined, a call a
+  set and the loss ladder's words in both start lines; runs joined and sets bound together over the
+  list. No device: SKIP.
 - `rd_onepass_ab.cmake` (`rd_onepass_ab`; `rd_onepass.cmake`): every fixture of
   `port/render/test/fixtures/lists/onepass.txt` (the Mali-G52's two frames with every VU texture
   `date_split`) under the Mali fakes with every state in the pipeline keys and with lavapipe's

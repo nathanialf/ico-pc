@@ -39,6 +39,7 @@
 #include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
 #include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
+#include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -857,6 +858,7 @@ static void vuRunLost(uint32_t n, const char *why)
      * picture, which one line a process hid (the lost run of the OpenGL
      * twin of rd_native, a stale zero block below t5's base) */
     static uint32_t s_lost;
+    rd__dj_lost(); /* the held alpha passes before what follows */
     s_lost++;
     if (s_lost <= 8u || s_lost % 100u == 0u) {
         rd__log("VU merge: a run of %u draws not drawn (%s; replay %u, %u runs so far)", n, why,
@@ -868,6 +870,9 @@ static void plainFlush(Replay *r);
 
 void rd__replay_vu_flush(Replay *r)
 {
+    /* the held alpha passes first unless this run joins them (rd_drawjoin.h) */
+    rd__dj_enter(r, s_run.n, s_run.np, s_run.p, s_run.key, &s_run.frame, s_run.post,
+                 s_run.d[0].ix.cmp != NULL);
     plainFlush(r); /* the plain draws' run (rd_plain_draw.h), drawn in its place */
     vuVelMaybe(r); /* the walk past list 0: the velocity pass first */
     const uint32_t n = s_run.n;
@@ -991,20 +996,12 @@ void rd__replay_vu_flush(Replay *r)
                     d0->ix.cmp != NULL);
     }
     /* each pass over the whole list (two: the colour pass, then the alpha
-       pass, without dual-source blending), counted as one draw as vuDraw
-       counts the pair */
-    for (uint32_t i = 0; i < s_run.np; i++) {
-        /* b2 the first draw's VuCB (its mark[3] the table), b3 its VuBoneCB
-           (the merge builds read neither else) */
-        const uint32_t offs[3] = {(uint32_t)s_run.dOff[i], (uint32_t)vOff0, (uint32_t)d0->bonesOff};
-        rd__set_pipeline(cl, s_run.p[i], &s_run.key[i]);
-        rd__bind_uniform(cl, 0, s_run.frame);
-        rhi_cmd_set_bind_group_offsets(cl, 1, s_run.g1, offs, 3);
-        rhi_cmd_set_bind_group(cl, 2, s_run.g2);
-        rd__replay_dst_bind(r, &s_run.key[i]); /* the attachment read's group 3 (rd_uber.c) */
-        rd__span_draw(first, i ? 0 : count);
-        rd__replay_draw_indexed(cl, count, first, 0, 1);
-    }
+       pass, without dual-source blending, the alpha pass perhaps held for
+       the next run's: rd_drawjoin.h), counted as one draw as vuDraw counts
+       the pair */
+    rd__dj_passes(r, &(RdVuPasses){s_run.np, s_run.p, s_run.key, s_run.dOff, vOff0, d0->bonesOff,
+                                   s_run.frame, s_run.g1, s_run.g2, ib, ibOff, first, count,
+                                   s_run.sc, s_run.post, d0->ix.cmp != NULL});
     ownDraw();
     if (scMoved) {
         rhi_cmd_set_scissor(cl, &now);
@@ -1082,7 +1079,7 @@ static bool vuRunTake(Replay *r, uint32_t np, const RdPipeKeyInt *key, const Rhi
         }
         held = s_run.n; /* the flush draws d[0 .. held) and leaves d[held] */
     }
-    rd__replay_vu_flush(r);
+    rd__dj_flush_take(r); /* rd__replay_vu_flush, a draw held next */
     uint64_t dOff[2];
     for (uint32_t i = 0; i < np; i++) {
         dOff[i] = rd__draw_cb_offset(&cb[i]);
