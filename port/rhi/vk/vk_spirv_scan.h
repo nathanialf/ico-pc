@@ -33,4 +33,28 @@ typedef struct VkrSpirvUse {
  * words.  False (and *out all false) when the module cannot be read whole. */
 bool vkr_spirv_scan(const uint32_t *words, size_t count, VkrSpirvUse *out);
 
+/* What a module does with opaque objects (an image, a sampler or a sampled
+ * image, or an array of them): a store of one is a store through a pointer
+ * to such a type (OpStore or OpCopyMemory whose target's type is one), and
+ * a variable of one in the Function or Private storage class is where a
+ * compiler puts a texture or sampler handed to a helper by value (glslang
+ * without its optimiser does; the Vulkan rule that no opaque object is ever
+ * stored, VUID-StandaloneSpirv-OpTypeImage-06924, forbids it, and one
+ * reference port (Conflict: Global Terror's Android backend,
+ * vk_shader.cpp) saw a Mali sample garbage through such a copy where
+ * Adreno drew right).  Not called by the backend: the shaders_opaque_store
+ * test holds every embedded module to none (DXC legalises the HLSL's
+ * texture and sampler parameters away).  types counts the opaque type
+ * declarations, so a test can show the scan met them. */
+typedef struct VkrSpirvOpaque {
+    uint32_t types;  /* OpTypeImage, OpTypeSampler and OpTypeSampledImage declared */
+    uint32_t stores; /* stores through a pointer to an opaque type */
+    uint32_t vars;   /* Function or Private variables of an opaque type */
+} VkrSpirvOpaque;
+
+/* words, count: as vkr_spirv_scan.  False (and *out all 0) when the module
+ * cannot be read whole, an id is past the header's bound, or the id table
+ * (one byte an id) cannot be allocated. */
+bool vkr_spirv_opaque(const uint32_t *words, size_t count, VkrSpirvOpaque *out);
+
 #endif

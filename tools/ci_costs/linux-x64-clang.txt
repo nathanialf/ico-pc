@@ -1236,6 +1236,7 @@ settings_step_kor 0.05
 shaders_glsl 6.00
 shaders_glsl_gl42 6.00  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
 shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
+shaders_opaque_store 0.01  # estimate: the table scanned once on the CPU, as shaders_table (not run here)
 shaders_pixel 2.46
 shaders_pixel_mali 2.64
 shaders_pixel_nodual 3.62
