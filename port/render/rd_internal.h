@@ -1307,6 +1307,10 @@ typedef struct RdProfile {
      * dual-source blending; set by the device table's class row alone (no
      * key: ICO_RD_COMP_SPEC is the tests' switch) */
     bool compTwoPass;
+    /* the present from SCENE on by default (rd_present_scene.c); set by the
+     * device table's android row alone (no key: ICO_RD_PRESENT_SCENE is the
+     * tests' switch) */
+    bool presentScene;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,
      * loads and stores only the tiles they touch; on by default on the
@@ -1708,6 +1712,7 @@ typedef enum RdFsId {
      * twins' arrays hold RD_FS_SLOTS) */
     RD_FS_FX_PASTE = RD_FS_COUNT, /* fx_paste_ps: the glow's paste (rd_paste_spec.h) */
     RD_FS_SPRITE_COMP, /* sprite_comp_ps: the shadow composites and levels (rd_comp_spec.h) */
+    RD_FS_FX_REDUCE,   /* fx_reduce_ps: the reduction at scale 1 (rd_reduce_spec.h) */
     RD_FS_SLOTS
 } RdFsId;
 

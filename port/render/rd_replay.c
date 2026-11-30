@@ -67,6 +67,7 @@
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_passring.h"
+#include "rd_reduce_spec.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
@@ -5654,7 +5655,10 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     g_rd.above1xDraws += steps != 0;
     rd__fades_fold_fx(&cb, c->b[0], src); /* rd_fades_fold.c (never the aura's) */
     g_rdPerf.uintDraws += useUint != 0;
-    rd__set_pipeline(s_cl, pipe, &pkey);
+    RdPipeKeyInt rk;
+    const RdPipeKeyInt *uk = &pkey;
+    pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
+    rd__set_pipeline(s_cl, pipe, uk);
     rd__bind_uniform(s_cl, 0, r->frameBG);
     rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
     rhi_cmd_set_bind_group(s_cl, 2, g2);
