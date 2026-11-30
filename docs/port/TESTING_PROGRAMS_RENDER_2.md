@@ -394,6 +394,18 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   one draw by `sprite_a1x_ps` and none more than seen; the path ran (`a1x_hw_seen`,
   `a1x_hw_taken`); `_sabotage` at the Pixel 4 XL's setting and without dual-source blending: the
   self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_plain_test.c` (`rd_fx_plain`; `rd_fx_plain.cmake`): a blur sprite without a blend by its
+  own entry's pure parts: the free bits taken (above 1x, without the kernel, untextured), each held
+  flag refused, a key of another entry (the UINT twin, `fx_frame_ps`, the twin), format,
+  destination read or sample count refused; the twin; the start-up set's twin of the unblended
+  key alone; a draw another entry took not counted; the counts (no module, the loss ladder's rung,
+  the switch's 0, the bench's force); `ICO_RD_FX_PLAIN`'s words.
+- `rd_fx_plain_ab.cmake` (`rd_fx_plain_ab`, `rd_fx_plain_sabotage`; `rd_fx_plain.cmake`): the
+  fixtures of `test/fixtures/lists/fx_plain.txt`, `ICO_RD_FX_PLAIN=0` against `=1`, at the Pixel 4
+  XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the
+  same bytes, the same draws and passes, arm 1 on with at least one sprite by `fx_plain_ps` and
+  none more than seen; the path ran (`fx_plain_seen`, `fx_plain_taken`); `_sabotage`: the
+  self-test refuses, arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

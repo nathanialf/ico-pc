@@ -38,6 +38,7 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_fx_plain.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -440,6 +441,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_A1X_HW]) {
         rd__a1x_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FX_PLAIN]) {
+        rd__fx_plain_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_FOLD]) {
+        rd__glow_fold_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -657,6 +664,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_A1X_HW:
         rd__a1x_hw_force(rd__a1x_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_PLAIN:
+        rd__fx_plain_force(rd__fx_plain_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_FOLD:
+        rd__glow_fold_force(rd__glow_fold_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1560,6 +1573,27 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__mask_spec_on() ? "the glow's mask by fx_frame_ps (not its own entry)"
                                 : "the glow's mask by its own entry (fx_mask_ps)",
              RD_BENCH_S_MASK_SPEC, 1);
+    }
+    /* the glow's mask computed in its reduction the other way (off on the
+     * tile-based class by its profile: rd_internal.h RdProfile.glowFold),
+     * where the fx plan can draw it: the same bytes on DISPLAY (WORK2's own
+     * bytes are not the mask then; the next picture's fill covers them) */
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) && g_rd.profile.fxPlan &&
+        g_rd.fs[RD_FS_FX_FRAME].id) {
+        cand(out, max, &n,
+             rd__glow_fold_on() ? "the glow fold off (the mask drawn into WORK2)"
+                                : "the glow fold on (the mask computed in its reduction)",
+             RD_BENCH_S_GLOW_FOLD, 1);
+    }
+    /* the blur sprites without a blend by their own entry the other way,
+     * where its self-test passed: exact (rd_fx_plain.c) */
+    if ((HAS(RD_BENCH_C_CHAIN) || HAS(RD_BENCH_C_AURA)) && rd__fx_plain_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_plain_on()
+                 ? "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
+                   "(not their own entry)"
+                 : "the glow's WORK2 into WORK0 and other unblended sprites by fx_plain_ps",
+             RD_BENCH_S_FX_PLAIN, 1);
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */

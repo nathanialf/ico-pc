@@ -106,6 +106,7 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_fx_plain.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
@@ -1394,6 +1395,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_SPRITE_A1X) {
         f = RD_A1X_HW_NAME; /* rd_a1x_hw.c */
+    }
+    if (k->fs == RD_FS_FX_PLAIN) {
+        f = RD_FX_PLAIN_NAME; /* rd_fx_plain.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4739,6 +4743,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_MBLUR:
     case RD_FS_FX_CONST:
     case RD_FS_FX_MASK:
+    case RD_FS_FX_PLAIN:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_LOCAL_MBLUR:
     case RD_FS_FX_AURA_ROWS:
@@ -4850,6 +4855,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     /* the glow's mask by its own entry (rd_mask_spec.c), of the blur
      * family's alpha-alone keys above */
     n = rd__mask_spec_keys(out, max, n, n);
+    /* the blur sprites without a blend by their own entry (rd_fx_plain.c) */
+    n = rd__fx_plain_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

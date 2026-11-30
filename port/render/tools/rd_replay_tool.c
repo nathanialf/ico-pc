@@ -624,6 +624,7 @@
 #include "rd_flat_hw.h"          /* --stats: an untextured screen draw by its own entry */
 #include "rd_mask_spec.h"        /* --stats: the glow's mask by its own entry */
 #include "rd_a1x_hw.h"           /* --stats: a screen draw above 1x by its own entry */
+#include "rd_fx_plain.h"         /* --stats: a blur sprite without a blend by its own entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3809,6 +3810,22 @@ int main(int argc, char **argv)
                 dump, rd__a1x_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                 (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                 qt < qs ? rd__a1x_hw_why_text(qw) : "");
+        }
+        /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__fx_plain_counts(&qt, &qs, &qw);
+            rd__fx_plain_replay(&rt, &rs);
+            (void)rd__fx_plain_test_state(&qtw);
+            printf(
+                "%s: stats: fx plain %s (self-test %s): %u sprites without a blend by fx_plain_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__fx_plain_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                qt < qs ? rd__fx_plain_why_text(qw) : "");
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
          * drawn held (the depth copied at an earlier pass's begin), here

@@ -277,6 +277,10 @@ enum {
                                 way, exact */
     RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their
                                 own entry (rd_a1x_hw.c), the other way, exact */
+    RD_BENCH_S_FX_PLAIN,     /* blur sprites without a blend (the glow's WORK2 into WORK0) by
+                                their own entry (rd_fx_plain.c), the other way, exact */
+    RD_BENCH_S_GLOW_FOLD,    /* the glow's mask computed in its reduction (rd_glow_fold.c
+                                rd__glow_fold_force), the other way; the same bytes on DISPLAY */
     RD_BENCH_S_COUNT
 };
 

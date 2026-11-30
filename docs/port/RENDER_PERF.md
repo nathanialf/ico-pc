@@ -1798,6 +1798,46 @@ window: a1x: T screen draws above 1x by sprite_a1x_ps of S, K kept on sprite_ps 
 Tests: `rd_a1x_hw` (CPU), `rd_a1x_hw_ab` and `rd_a1x_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Sprites without a blend by their own entry
+
+`port/render/rd_fx_plain.c` (`rd_fx_plain.h`). The glow's second step reads WORK2 into WORK0 at
+the PS2's size. Where the glow fold is off (the tile-based class) WORK2 has SCENE's size and scale,
+so the sprite is drawn by `fx_sprite_ps`'s above-1x area box, about 7 x 13 WORK2 texels a WORK0
+texel on the Pixel 4 XL, in every glow picture of the opening; the eye blur's first sprite and the
+aura's FEED128 copy are the same kind of draw: a staticBlur sprite that neither blends nor reads
+its destination, drawn by `rd_replay.c` `doBlurSpriteDraw`'s own path.
+
+`fx_plain_ps` (`fx_sprite.hlsl` `ICO_FX_PLAIN`) is `fx_sprite_ps` with ABE, DST, DATE, DATM and FOLD
+held clear; every other word (TEXTURED, TFX, TCC, LINEAR, the clamps, PABE, FBA, ABOVE1X, the TEXA
+and alpha test words, the source's scale and crop) is read at run time as `fx_sprite_ps` reads it,
+so the kernels stay and the destination read, the GS blend's arithmetic, DATE and the fades fold
+leave the module. The gate (`rd__fx_plain_why`) takes `fx_sprite_ps`'s UNORM keys (RGBA8, no
+destination read, single-sampled; not the UINT twin) and DrawCBs whose first word holds only those
+bits; the hook follows the reduction's and the motion blur's own entries in `doBlurSpriteDraw`. A
+start-up self-test (`rd__fx_plain_selftest`) draws five forms both ways from a random source at
+3.75 x 3.214 and at 2x into targets at scale 1 (the area box with TCC and the GS bilinear, nearest
+with FBA and the clamps, the B-spline with DECAL, the box with an alpha test and a TEXA word,
+untextured with FBA) and compares every byte.
+
+**Switch and lines.** `RD_FX_PLAIN_DEFAULT` 1, every backend where the module is made, off on the
+loss ladder's rung; the tests' `ICO_RD_FX_PLAIN=0`, `1` and `sabotage` (another RGBAQ on the twin's
+first band). No setting. The rc bench's exact row `the glow's WORK2 into WORK0 and other unblended
+sprites by fx_sprite_ps (not their own entry)` prices it, and `the glow fold on (the mask computed
+in its reduction)` prices the fold on the tile-based class, where its profile keeps it off
+([RENDER_POST.md](RENDER_POST.md#the-glows-mask-in-its-reduction): its rules and why it is off on
+a tiler): the same bytes on
+DISPLAY, WORK2's own bytes not the mask after a folded picture (the next picture's fill covers
+them).
+
+```
+rd: plain: the sprites without a blend or a destination read by their own entry (fx_plain_ps, fx_sprite_ps without the destination read, the blend, DATE and the fades fold): on (the build's default; self-test passed: N texels the same from sources at 3.75x3.214 and 2x, five forms each)
+window: plain: T sprites without a blend by fx_plain_ps of S, K kept on fx_sprite_ps (counts by why)
+<dump>: stats: fx plain on (self-test passed: ...): 3 sprites without a blend by fx_plain_ps of 3; the run: 3 of 3
+```
+
+Tests: `rd_fx_plain` (CPU), `rd_fx_plain_ab` and `rd_fx_plain_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog
