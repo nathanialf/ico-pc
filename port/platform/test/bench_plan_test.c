@@ -121,7 +121,7 @@ static void testSchedule(void)
     CHECK(ico_bench_schedule(6, ICO_BENCH_ROUNDS + 1, 4, b, 64) == 0, "too many rounds");
     CHECK(ico_bench_schedule(6, 2, 0, b, 64) == 0, "every 0");
     CHECK(ico_bench_schedule(6, 2, 4, b, 15) == 0, "no room");
-    /* the window's: 48 variants, 3 rounds fit the block bound */
+    /* the window's: ICO_BENCH_VARIANTS variants, 3 rounds fit the block bound */
     static IcoBenchBlock big[ICO_BENCH_BLOCKS];
     CHECK(ico_bench_schedule(ICO_BENCH_VARIANTS, ICO_BENCH_ROUNDS, 4, big, ICO_BENCH_BLOCKS) > 0,
           "the largest schedule fits");

@@ -7,6 +7,8 @@
  * a NOP and the deferred text none).  Checked:
  *   - rd_bench_classify gives exactly kWant (its texture sources and list
  *     0's screen boxes from the test's own functions);
+ *   - rd_bench_frame_classes (the rc window's effects' pick) gives the
+ *     frame's effects as kWant has them (the aura);
  *   - each class's mask makes NOPs of exactly the commands kWant puts in
  *     it, the others left byte for byte;
  *   - a list's mask takes that list's actions and none of its state;
@@ -33,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_bench.h"
+#include "rd_bench_fx.h" /* the frame's classes for the effects' pick */
 #include "rd_live_held.h"
 
 static int s_fail;
@@ -360,6 +363,21 @@ int main(void)
               r, at[r][0], at[r][1], kWant[r].type, got, kWant[r].cls);
     }
 
+    /* the effects' pick's classes of the whole frame (rd_bench_fx.c, the
+       renderer's sources, no area test): the motion blur, the softening
+       and the aura as the table's, the aura among them */
+    {
+        const uint32_t fx = RD_BENCH_BIT(RD_BENCH_C_MOTION_BLUR) | RD_BENCH_BIT(RD_BENCH_C_SOFTEN) |
+                            RD_BENCH_BIT(RD_BENCH_C_AURA);
+        uint32_t want = 0;
+        for (int r = 0; r < nWant; r++) {
+            want |= kWant[r].cls & fx;
+        }
+        const uint32_t got = rd_bench_frame_classes(&f) & fx;
+        CHECK(got == want && (want & RD_BENCH_BIT(RD_BENCH_C_AURA)) != 0,
+              "the frame's effects 0x%x, want 0x%x with the aura", got, want);
+        CHECK(rd_bench_frame_classes(NULL) == 0, "no frame: no class");
+    }
     /* each class's mask: exactly its commands */
     for (int c = 1; c < RD_BENCH_C_COUNT; c++) {
         const uint32_t n = rd_bench_mask(&f, orig, cls, RD_BENCH_BIT(c), 0);

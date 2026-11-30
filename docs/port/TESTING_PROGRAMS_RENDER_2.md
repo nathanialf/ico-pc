@@ -1519,7 +1519,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   stores or compute stores, or on another class).
 - `rd_bench_test.c` (`rd_bench`; `rd_bench.cmake`, CPU): the rc bench's classes over a frame built
   by hand (a command of every class, list by list): `rd_bench_classify` against the test's table,
-  each class's mask making NOPs of exactly its commands, list 7's mask its seven actions and none of
+  `rd_bench_frame_classes` (the rc window's pick of a play picture with the effects) giving the
+  frame's effects as the table has them, each class's mask making NOPs of exactly its commands, list 7's mask its seven actions and none of
   its state, the baseline's mask the lists whole again, and `rd_bench_variants` without a device
   (the baseline, the six lists, the parts in order with the shadow chain's count, level and
   composite rows, no switch).
