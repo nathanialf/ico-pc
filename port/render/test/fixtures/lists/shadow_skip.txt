@@ -1,0 +1,20 @@
+# Fixtures for rd_shadow_skip_ab and rd_shadow_skip_sabotage
+# (port/render/test/rd_shadow_skip_ab.cmake: the shadow levels' tent with its
+# empty skip and in two passes against the one pass, byte for byte, above 1x):
+# fixture names of this repository (port/render/test/fixtures/NAME.rdfix), a
+# name a line; the words after a name are the settings of the script
+# (owner, adreno) where the fixture must draw its shadow at the scene's scale
+# (the path ran); a fixture with none is run at every setting and reported.
+#
+# the main gate's frame (rd_shadow_fine_ab runs it at the owner's Pixel)
+fx-gate owner
+# issue 123's tablet frame (rd_shadow_fine_ab runs it at the tablet's 3x)
+fx-adreno adreno
+# the opening's frames on the owner's Pixel: the sun, the dark, the lamps
+fx-opening-sun
+fx-opening-dark
+fx-lamps-opening
+# a character's shadow at 21:9 (the volumes' box narrower than the frame)
+fx-shadow-wide
+# a shadow window with no volume (shadow_volume_draws=0: no tent drawn)
+fx-lamps-novolume

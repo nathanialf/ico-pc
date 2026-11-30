@@ -3136,6 +3136,12 @@ typedef struct RdPerfRecord {
     /* of shadowFineArea, the texels of the passes' render areas (the box and
      * what the texture still held nonzero: a tile-based GPU's work) */
     uint32_t shadowFineRendered;
+    /* the tent's forms under the cuts (rd_shadowres.c "The tent's empty
+     * skip", "The tent in two passes"; the tests' switches and the rc
+     * bench's candidates, neither the default): the levels' masks drawn or
+     * cleared, the tents drawn with the empty skip, the tents drawn in two
+     * passes */
+    uint16_t shadowFineMasks, shadowFineSkipTents, shadowFineTwoTents;
     /* of shadowOne, the draws that read the stencil four texels a gather
      * (the rest a texel a load: g_rd.shadowLoad, rd_shadow_selftest.c) */
     uint32_t shadowGathered;
