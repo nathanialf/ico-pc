@@ -26,7 +26,8 @@
 # returns 0: the shadow gone), on the cut frame alone.
 # Per fixture, setting and frame it asserts (the counters from --stats' "shadow tent: M
 # masks, S tents with the empty skip, T tents in two passes" line, rd_shadowres_math.c):
-#   - base: T at most 3 a shadow at the scene's scale and at least 1 where there is one, M
+#   - base: T at most 3 a shadow at the scene's scale and at least 1 where its levels drew
+#     texels (an empty count draws no tent), M
 #     and S 0; one: M, S and T 0, base's passes above its own by 1 to T (a tent's second
 #     pass) and its draws by 0 to T; skip: S = M, S at most 3 a shadow, T 0, its passes
 #     above one's by 1 to M (the masks' passes) and its draws by at most M; where a count
@@ -162,7 +163,9 @@ foreach(dump IN LISTS dumps)
           set(traffic_${arm} "${CMAKE_MATCH_1}")
         endif()
         set(drawn_${arm} "no levels drawn line")
+        set(texels_${arm} 0)
         if(flat MATCHES "${drawnRe}")
+          set(texels_${arm} "${CMAKE_MATCH_1}")
           set(drawn_${arm} "${CMAKE_MATCH_1} texels of ${CMAKE_MATCH_2}, render areas ${CMAKE_MATCH_3}")
         endif()
         message(STATUS "${tag} ${arm}: ${passes_${arm}} passes, ${draws_${arm}} draws; "
@@ -187,9 +190,10 @@ foreach(dump IN LISTS dumps)
                            "${masks_base} masks, ${skip_base} with the skip (want 0)")
         math(EXPR failures "${failures} + 1")
       endif()
-      if(chains_base GREATER 0 AND two_base LESS 1)
-        message(SEND_ERROR "${tag}: base drew ${chains_base} shadows at the scene's scale and no "
-                           "tent in two passes (the default)")
+      # an empty count (its levels cleared, 0 texels drawn: fx-lamps-opening) draws no tent
+      if(chains_base GREATER 0 AND texels_base GREATER 0 AND two_base LESS 1)
+        message(SEND_ERROR "${tag}: base drew ${chains_base} shadows at the scene's scale "
+                           "(${texels_base} level texels) and no tent in two passes (the default)")
         math(EXPR failures "${failures} + 1")
       endif()
       math(EXPR twos_${s}_${f} "${twos_${s}_${f}} + ${two_base}")
