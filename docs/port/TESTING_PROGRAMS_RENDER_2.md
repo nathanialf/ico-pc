@@ -879,6 +879,48 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   - The native line's vertex invocations at most the own values', and below them where D is above
     0; over the list D and S above 0 (the path ran).
   - No device: SKIP.
+- `rd_vtx_pos_test.c` (`rd_vtx_pos`, `rd_vtx_pos_off`; `rd_vtx_pos.cmake`, CPU): the native draw's
+  position-only stream and its grids' shared vertices
+  ([NATIVE_DRAW.md](NATIVE_DRAW.md#the-position-only-stream-and-the-grids-shared-vertices)), under
+  `ICO_RD_NATIVE_DRAW=1` (and `ICO_RD_VTX_POS=0` for the second).
+  - The layouts: 1 qword a prelit or lit vertex, 2 a skinned one, none for another; the stream at
+    the qword after the lists.
+  - The copy: every vertex's position (and a skinned vertex's weights) the stream's own words,
+    read where the shader reads them (`vu_rec.z + v * vu_rec.y`); the sabotage moves every
+    position one vertex on and keeps the weights.
+  - The grids' shared list for strips of 3 to 9 vertices: every value a multiple of 4 naming its
+    corner's own vertex, the smallest 8, each vertex of a strip once; the sabotage stays in the
+    strip.
+  - The bound range: the copy read only where the stream's group binds the whole buffer and the
+    copy lies inside it, cut to the device's storage range.
+  - A mesh record: considered once, its lists then the copy, the ring's estimate covering it, a
+    draw's VuCB words from a device copy and without one, the counts' text word for word.
+- `rd_native_vtxpos_ab.cmake` (`rd_native_vtxpos_ab`; `rd_vtx_pos.cmake`): the position-only
+  stream and the grids' shared vertices against the whole vertex and each grid corner's own value
+  (`ICO_RD_VTX_POS=0`), `--pass-dump --stats`, under the Arm fakes with the record by compute and
+  the volumes' stencil-only entry, with and without dual-source blending and the draw merge, on
+  every fixture of `port/render/test/fixtures/lists/vtx_pos.txt`.
+  - Every target's PNG must be the same bytes.
+  - The whole vertex's run: `...: off (the tests' ICO_RD_VTX_POS=0): 0 draws through the position
+    stream`, its position stage's reads equal to the whole vertex's, no grid draw through shared
+    values; the other: `...: on: D draws through the position stream`, the whole vertex's reads
+    the same as the first run's, the position stage's below them where D is above 0, a grid's
+    invocations below its index values.
+  - The native line's vertex invocations at most the whole vertex run's, and below them where a
+    grid drew through shared values; over the list both parts drew (the path ran).
+  - No device: SKIP.
+- `rd_native_vtxpos_sabotage.cmake` (`rd_native_vtxpos_sabotage`; `rd_vtx_pos.cmake`): on
+  `fx-mali-frame`, `ICO_RD_VTX_POS=sabotage` (the copies one vertex on, the grids' values a
+  neighbour's) against `=0`: its start line, draws through the stream, and `SCENE.png` differing.
+  No device: SKIP.
+- `rd_native_vtxpos_selftest.cmake` (`rd_native_vtxpos_selftest`; `rd_vtx_pos.cmake`): their part
+  of the native draw's start-up check through `rd_replay_tool --game-selftests` on
+  `fx-mali-frame` without dual-source blending: forced, the check's `...: on (start-up check: the
+  same bytes ...: D draws through the position stream, G grid draws through shared values)` with D
+  at least 3 and G at least 1 and the frame's draws through the stream after it; under
+  `ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos`, `...: off for the run (start-up check: the picture
+  through them differs ...` with the native draw's own check passed and the frame drawn natively,
+  none through the stream; a start after a lost one, the rung's line. No device: SKIP.
 - `rd_vu_share_ab.cmake` (`rd_vu_share_ab`, `rd_vu_share_gl`; `rd_vu_share.cmake`): shared vertices
   for clip-mode-none strips ([PIPELINES.md](PIPELINES.md#shared-vertices-for-clip-mode-none)).
   Compares `ICO_RD_VU_SHARE=1` against `=0` with `--pass-dump --stats`, each with the draw merge

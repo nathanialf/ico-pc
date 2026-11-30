@@ -97,7 +97,15 @@
  * drawn once more with them off and the two pictures held to the same
  * bytes (rd__native_share_verdict: off for the run where they differ, the
  * native draw not changed by it; the tests' ICO_RD_NATIVE_SELFTEST_SABOTAGE=
- * share changes a byte of the second). */
+ * share changes a byte of the second).  The position-only stream and the
+ * grids' shared vertices (rd_vtx_pos.h) are off for every replay of the
+ * check but one: where they are asked for, the main frame is drawn natively
+ * once more with them on and held to the native replay's bytes
+ * (rd__vtx_pos_verdict: off for the run where they differ or a part of
+ * them drew nothing, the native draw not changed by it; the tests'
+ * ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos writes the meshes' position
+ * streams one vertex on and the grids' values a neighbour's, so that
+ * replay draws other triangles). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,6 +116,7 @@
 #include "rd_native_share.h"  /* the skinned and later-marked meshes' shared vertices */
 #include "rd_onepass.h"       /* the native draws' pairs in one pass: its arm here */
 #include "rd_vu_native_arm.h" /* the tests' words for the side frames */
+#include "rd_vtx_pos.h"       /* the position-only stream, the grids' shared vertices */
 #include "shader_consts.h"
 
 #define NS_VERTS 6        /* two triangles a mesh */
@@ -1000,6 +1009,14 @@ void rd__native_selftest(RdTargetRec *t)
        first */
     bool shTried = false, shRan = false;
     uint64_t shDraws = 0, shValues = 0, shInv = 0, shDiffer = 0;
+    /* the position-only stream and the grids' shared vertices
+       (rd_vtx_pos.h): off for the check's replays but their own, which
+       draws the main frame natively with them and is held to the native
+       replay's bytes; their draws there */
+    const bool vpAsked = rd__vtx_pos_on();
+    const int vpForce = rd__vtx_pos_force(0);
+    bool vpTried = false, vpRan = false;
+    uint64_t vpPos = 0, vpGrid = 0, vpDiffer = 0;
     uint32_t orderLargest = 0;
     const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
@@ -1056,6 +1073,22 @@ void rd__native_selftest(RdTargetRec *t)
             }
             for (size_t i = 0; shRan && i + 3u < size; i += 4u) {
                 shDiffer += memcmp(a + i, b + i, 4u) != 0 ? 1u : 0u;
+            }
+        }
+        /* the position-only stream and the grids' shared vertices on: the
+           same frame natively again into a */
+        if (okB && vpAsked) {
+            vpTried = true;
+            uint64_t p0, g0;
+            rd__vtx_pos_totals(&p0, &g0);
+            (void)rd__vtx_pos_force(vpForce);
+            vpRan = replayRead(missing ? &g : &f, t, a, size);
+            (void)rd__vtx_pos_force(0);
+            rd__vtx_pos_totals(&vpPos, &vpGrid);
+            vpPos -= p0;
+            vpGrid -= g0;
+            for (size_t i = 0; vpRan && i + 3u < size; i += 4u) {
+                vpDiffer += memcmp(a + i, b + i, 4u) != 0 ? 1u : 0u;
             }
         }
         /* the one-pass blend on the native draws, against this replay */
@@ -1155,6 +1188,7 @@ void rd__native_selftest(RdTargetRec *t)
             pass = true;
         }
     }
+    (void)rd__vtx_pos_force(vpForce); /* as decided again (the verdict below) */
     rd__frame_free(&f);
     rd__frame_free(&g);
     rd__frame_free(&o);
@@ -1197,6 +1231,11 @@ void rd__native_selftest(RdTargetRec *t)
            turned the native draw off, and these with it) */
         rd__native_share_verdict(shRan && shDiffer == 0u, shRan ? shDiffer : 0u,
                                  (uint64_t)t->tw * t->th, shDraws, shValues, shInv);
+    }
+    if (vpTried && (pass || forced)) {
+        /* (a failed check turned the native draw off, and these with it) */
+        rd__vtx_pos_verdict(vpRan && vpDiffer == 0u, vpRan ? vpDiffer : 0u, (uint64_t)t->tw * t->th,
+                            vpPos, vpGrid);
     }
     rd__native_counts_reset(); /* the check's replays are not play's */
     char nums[640];

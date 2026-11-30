@@ -7,8 +7,11 @@
 // strip's colour, the lights of the lit variants), from the draw's payload
 // stream in the ring as the reference binds it, through the list the CPU
 // writes for the draw (kick * 4 + corner over every strip: doVuDraw), one
-// invocation a value.  The variant is the draw's: vu_rec.w in the native
-// draw's VuCB (0 code 20, 1 code 22, 2 code 24).  A grid is drawn
+// invocation a value; or its shared values (each corner its vertex's
+// canonical value (v + 2) * 4, port/render/rd_vtx_pos.h), one invocation a
+// vertex the GPU reuses: the output depends on the vertex alone.  The
+// variant is the draw's: vu_rec.w in the native draw's VuCB (0 code 20, 1
+// code 22, 2 code 24).  A grid is drawn
 // two-sided under the camera rule (ICO_VU_TWO_SIDED: every triangle its
 // region rule drops is drawn clipped), so every triangle is drawn and the
 // GPU's clipping is the whole rule there; elsewhere the CPU took the draw

@@ -165,8 +165,11 @@ uint64_t rd__mesh_ring_bytes(const RdMeshRec *m, const RdCmd *c, const RdVuPaylo
 uint64_t rd__vu_share_mark_scans(void);
 
 /* The bytes m's index lists take in the device copy and the ring: the
- * original's, and the shared list's after it where m has one. */
+ * original's, and the shared list's after it where m has one; then, where m
+ * has one, its position-only stream at the next qword (rd_vtx_pos.h).
+ * rd__mesh_list_bytes: the lists' alone. */
 uint64_t rd__mesh_index_bytes(const RdMeshRec *m);
+uint64_t rd__mesh_list_bytes(const RdMeshRec *m);
 /* writes m's lists there (rd__mesh_index_bytes bytes) */
 void rd__mesh_write_indices(const RdMeshRec *m, uint8_t *dst);
 

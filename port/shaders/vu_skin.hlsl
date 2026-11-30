@@ -31,11 +31,11 @@ VuVtx vu_skin_vertex(uint v, uint variant)
 {
     VuVtx o = vu_vtx_init();
     uint at = vu_vertex_qw(v);
-    float4 pos = vu_stream_f(at);
+    float4 pos = vu_stream_f(VU_POS_QW(v, at));
     float4 n = vu_stream_f(at + 1u);
     // the weight qword: x, z the bones' VU addresses (integers, read as
     // integers: vu_common.hlsli, Integer lanes), y, w the weights
-    uint4 wtb = vu_stream_u(at + 2u);
+    uint4 wtb = vu_stream_u(VU_WT_QW(v, at));
     float4 wt = asfloat(wtb);
     float4 st = vu_stream_f(at + 3u);
     float4 col = vu_stream_f(at + 4u);

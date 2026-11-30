@@ -13,6 +13,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_native_share.h" /* the skinned and later-marked meshes' shared vertices */
+#include "rd_vtx_pos.h"      /* the position-only stream, the grids' shared vertices */
 #include "rd_arena_guard.h"  /* the arena's rewrites on the line */
 #include "rd_live_pic.h"     /* RD_LIVE_PIC_BENCH_BASE: the fault by frames */
 #include "rd_vis.h"
@@ -153,6 +154,7 @@ int rd_native_draw_mode(void)
         /* the skinned and later-marked meshes' shared vertices' start line
            (rd_native_share.h; the loss ladder's rung said there too) */
         rd__native_share_start(asked);
+        rd__vtx_pos_start(asked); /* the position-only stream's (rd_vtx_pos.h) */
         (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost, NULL);
     }
     return s_nd.mode;
@@ -236,6 +238,7 @@ uint64_t rd__native_kind_total(int kind)
 void rd__native_counts_reset(void)
 {
     rd__native_share_reset();
+    rd__vtx_pos_reset();
     s_nd.taken = 0;
     s_nd.draws = s_nd.tris = s_nd.values = s_nd.invocations = s_nd.joined = 0;
     s_nd.uniformBytes = 0;
@@ -1481,10 +1484,13 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
            range a picture not yet past its fence drew (rd_arena_guard.h);
            then the skinned and later-marked meshes' shared vertices
            (rd_native_share.h) */
-        char ar[512], sv[400];
+        char ar[512], sv[400], vp[768];
         (void)rd__arena_text(ar, sizeof(ar));
         (void)rd__native_share_text(sv, sizeof(sv));
-        const int w2 = snprintf(out + w, cap - (size_t)w, " | %s | %s", ar, sv);
+        /* the position-only stream and the grids' shared vertices
+           (rd_vtx_pos.h): the position stage's reads a picture */
+        (void)rd__vtx_pos_text(vp, sizeof(vp), s_nd.replays);
+        const int w2 = snprintf(out + w, cap - (size_t)w, " | %s | %s | %s", ar, sv, vp);
         w += w2 > 0 ? w2 : 0;
     }
     return w > 0 ? (size_t)w : 0u;

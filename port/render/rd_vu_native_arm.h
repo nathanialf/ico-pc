@@ -17,8 +17,13 @@
 /* A VU draw's index list: the bound list (buf at off; id 0: not indexed),
  * the same values on the CPU (a mesh's RdMeshRec.index) or, cpu NULL, a
  * grid's shape (ICO_VU_INDEX(b * vpb + v, c) for v 2 .. vpb - 1 of each
- * batch b, doVuDraw) */
+ * batch b, doVuDraw; with RD_VU_GRID_SHARED in gridVpb the native draw's
+ * shared values of the same corners, rd_vtx_pos.h rd_vtx_pos_grid_value) */
 typedef struct VuIdx VuIdx;
+
+/* gridVpb's top bit: the grid's shape holds shared values (rd_vtx_pos.h);
+   the strip length is gridVpb without it */
+#define RD_VU_GRID_SHARED 0x80000000u
 
 struct VuIdx {
     RhiBuffer buf;

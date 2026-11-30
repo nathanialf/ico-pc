@@ -21,6 +21,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"       /* the native draw's switch */
 #include "rd_native_share.h" /* its skinned and later-marked shared vertices */
+#include "rd_vtx_pos.h"      /* its position-only stream, the grids' shared vertices */
 #include "rd_onepass.h"      /* the one-pass blend's candidate */
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
@@ -381,6 +382,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_VTX_POS]) {
+        (void)rd__vtx_pos_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_EARLY]) {
         rd__crack_bench_early_off(0);
     }
@@ -562,6 +566,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_VTX_POS:
+        (void)rd__vtx_pos_force(0); /* the whole vertex read, each grid corner its own value */
         break;
     case RD_BENCH_S_CRACK_EARLY:
         rd__crack_bench_early_off(1); /* every tap of the runs read */
@@ -1161,6 +1168,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (rd_native_draw_on() && !rd__native_held() && rd__native_share_on()) {
         cand(out, max, &n, "the native draw's skinned and later-marked shared vertices off",
              RD_BENCH_S_NATIVE_SHARE, 1);
+    }
+    /* exact: the native draw's position-only stream and its grids' shared
+       vertices off (the whole vertex read, each grid corner its own value:
+       the same pixels), where the path draws with them */
+    if (rd_native_draw_on() && !rd__native_held() && rd__vtx_pos_on()) {
+        cand(out, max, &n, "the native draw's position-only stream and grids' shared vertices off",
+             RD_BENCH_S_VTX_POS, 1);
     }
     /* the one-pass blend off where it draws pairs in one pass (exact: the
        same bytes in two passes, rd_onepass.h), so its saving is priced on

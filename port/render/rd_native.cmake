@@ -118,3 +118,6 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_selftest.cmake")
     set_tests_properties(rd_native_selftest PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
 endif()
+
+# the position-only stream and the grids' shared vertices (rd_vtx_pos.h)
+include(rd_vtx_pos.cmake)

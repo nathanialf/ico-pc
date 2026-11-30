@@ -195,6 +195,10 @@ typedef enum RhiDeviceChoice {
                                   fx_local_mblur_ps (rd_mblur_local.c: the same bytes as
                                   fx_local_ps by its start-up self-test; no row sets it: on in
                                   release candidates alone until the owner rules) */
+    RHI_DC_NATIVE_VTXPOS,      /* bool: the native draw's position-only stream and its grids'
+                                  shared vertices (rd_vtx_pos.c: the same bytes, held by the
+                                  native draw's start-up check; no row sets it: on in release
+                                  candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

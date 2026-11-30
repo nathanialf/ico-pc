@@ -890,6 +890,10 @@ typedef struct RdMeshRec {
      * a replay that draws it as a candidate, once */
     uint32_t *indexShared, *shareUnique;
     uint8_t shareTried;
+    /* the native draw's position-only stream (rd_vtx_pos.h): its qwords a
+     * vertex (0: none), after the lists on the device; posTried: decided at
+     * the first upload of a replay that draws it, once */
+    uint8_t posQw, posTried;
     /* the native draw (rd_native.h) refused a draw of a command of this mesh
      * that it had left out of the vertex pre-pass (a late refusal): its
      * commands stay in the pre-pass from the next replay on */

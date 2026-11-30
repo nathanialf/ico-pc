@@ -23,6 +23,7 @@
 #include "rd_live_held.h" /* the live check's held bytes written back */
 #include "rd_velocity.h"
 #include "rd_vu_skin_check.h"
+#include "rd_vtx_pos.h" /* the position-only stream, the grids' shared lists */
 #include "rd_vu_share.h"
 #include "rd_mesh.h"
 #include "rd_stencil_selftest.h"
@@ -155,6 +156,10 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
                     total += (passes / 4u + 1u) * (sizeof(IcoVuCB) + align) + sizeof(IcoDrawCB);
                 }
                 total += (uint64_t)p.batchCount * (p.vertsPerBatch + 1) * 12 + 16;
+                if (c->type == RDC_GRID) {
+                    /* the native draw's shared list (rd_vtx_pos.h) */
+                    total += rd__vtx_pos_grid_ring_bytes(p.batchCount, p.vertsPerBatch);
+                }
                 const RdMeshRec *m = c->type <= RDC_SKINNED ? rd__mesh_rec(c->u[0]) : NULL;
                 if (m) {
                     /* its upload: stream, marks and index lists, the shared
@@ -849,6 +854,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 memcpy(&p, f->payload + c->u[1], sizeof(p));
                 rd__vu_share_consider(m, c, &p);
             }
+            /* the native draw's position-only stream (rd_vtx_pos.h), after
+               the lists it follows */
+            rd__vtx_pos_consider(m);
         }
     }
     for (int l = rd__first_list(keep); l < RD_LIST_COUNT; l++) {
@@ -886,7 +894,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 m->gpuRewriteReplay = g_rd.replayCounter;
             }
             if (again && !inPlace) {
-                const bool changed = m->gpuIndexDirty || ib != m->gpuIndexBytes;
+                /* (a position-only stream is the stream's copy: rewritten
+                   with it, rd_vtx_pos.h) */
+                const bool changed = m->gpuIndexDirty || ib != m->gpuIndexBytes || m->posQw != 0u;
                 if (!rd__mesh_gpu_restream(m, sb, ib, ua, changed, &lists)) {
                     /* no room for a fresh range: drawn from this replay's
                      * ring (doVuDraw: gpuDirty), never from a range being

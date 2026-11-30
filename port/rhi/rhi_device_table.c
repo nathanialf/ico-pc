@@ -758,6 +758,7 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_MBLUR_PASS] = "MBLUR_PASS",
     [RHI_DC_AURA_MOVE] = "AURA_MOVE",
     [RHI_DC_MBLUR_LOCAL] = "MBLUR_LOCAL",
+    [RHI_DC_NATIVE_VTXPOS] = "NATIVE_VTXPOS",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

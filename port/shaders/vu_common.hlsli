@@ -595,6 +595,24 @@ uint vu_vertex_qw(uint v)
     return vu_batch_qw(v) + vu_batch.x + k * vu_draw.y;
 }
 
+// The position-only stream (port/render/rd_vtx_pos.h): the native draw's
+// builds of the prelit, lit and skinned programs (vu_native.hlsl,
+// vu_native_lit.hlsl and vu_native_skin.hlsl define ICO_VU_NATIVE_POS before
+// the program's header) read vertex v's position qword, and a skinned
+// vertex's weight qword, at vu_rec.z + v * vu_rec.y of vu_stream where the
+// draw's vu_rec.y is not 0: the mesh's own copy of those qwords, vu_rec.y a
+// vertex (1, or 2 with the weights), in the device arena after its index
+// lists, the same words as the stream's.  With vu_rec.y 0, and in every
+// other build, the stream's own qwords (at: vu_vertex_qw(v)).  The program
+// reads every other qword from the stream.
+#ifdef ICO_VU_NATIVE_POS
+#define VU_POS_QW(v, at) (vu_rec.y != 0u ? vu_rec.z + (v) * vu_rec.y : (at))
+#define VU_WT_QW(v, at) (vu_rec.y != 0u ? vu_rec.z + (v) * vu_rec.y + 1u : (at) + 2u)
+#else
+#define VU_POS_QW(v, at) (at)
+#define VU_WT_QW(v, at) ((at) + 2u)
+#endif
+
 // ------------------------------------------------------------- one vertex
 
 // What one VU loop iteration computes for a vertex.

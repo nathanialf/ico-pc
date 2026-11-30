@@ -18,6 +18,9 @@
 // reference's vu_later_bias of its three GS vertices, and the exact cut
 // form's code 36 cut and kick draws (vu_native_common.hlsli
 // vu_native_cut_corner).
+// the position-only stream where the draw's VuCB names one (vu_common.hlsli
+// VU_POS_QW; port/render/rd_vtx_pos.h)
+#define ICO_VU_NATIVE_POS 1
 #include "vu_lit.hlsl"
 #include "vu_native_common.hlsli"
 

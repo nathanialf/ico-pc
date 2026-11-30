@@ -14,6 +14,10 @@
 // vertex is inside it (rd_native.c rd__native_skin_proof), so every
 // triangle is the reference's exact one.  The position is
 // vu_corner_cut_position, the outputs the no-planes pixel shaders' input.
+// the position-only stream where the draw's VuCB names one: the position
+// and weight qwords (vu_common.hlsli VU_POS_QW, VU_WT_QW;
+// port/render/rd_vtx_pos.h)
+#define ICO_VU_NATIVE_POS 1
 #include "vu_skin.hlsl"
 #include "vu_native_common.hlsli"
 

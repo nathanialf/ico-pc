@@ -228,6 +228,9 @@ enum {
                                 (rd_shadowres.c rd__shadow_fine_uncap_force), where the frame's
                                 count was above it; priced (the picture changes), never a
                                 default */
+    RD_BENCH_S_VTX_POS,      /* the native draw's position-only stream and its grids' shared
+                                vertices off (rd_vtx_pos.h), exact: the whole vertex read and
+                                each corner its own value, the same pixels */
     RD_BENCH_S_COUNT
 };
 
