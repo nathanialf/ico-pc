@@ -2304,3 +2304,51 @@ window: fog fill: T fogs drew the crack fill first in their own pass of S, K wit
 `rd_replay_tool --stats`: `stats: fog fill on|off (self-test <words>): T fogs with the crack fill
 in their pass of S; the run: ...; fog depth path <path>`. Tests: `rd_fog_one`, `rd_fog_one_ab`,
 `rd_fog_one_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## What a full-target post draw reads
+
+What one post draw over the whole of SCENE samples, and with which sampler, read from the code
+(the Pixel 4 XL's figures are the target sizes its log names: SCENE 3042 x 1440 for a GS frame
+of 816 x 448, DISPLAY 3040 x 1440, AA0 408 x 256, AA1 204 x 128). What each part costs on a
+device is measured by the rc bench's rows, never worked out from these counts.
+
+**The samplers.** `port/render/rd_replay.c` makes four sets of sixteen samplers at start-up.
+Set 0 is the one every post pass binds (`rd__sampler`, whatever the filter and wrap): maximum
+anisotropy 1, the mip filter nearest, minimum and maximum LOD 0, no LOD bias; the Vulkan backend
+(`port/rhi/vk/vk_resource.c` `rhi_create_sampler`) turns anisotropy on only for a description
+above 1, so set 0's samplers have it off. Sets 1 and 2 (trilinear, anisotropic: the Enhanced
+filter's) and 3 are taken only by `texSampler` and `gsLodSampler` for an image texture with more
+than one level; a target read as a texture has neither (`resolveTexture` leaves `mipmapped` 0
+for it, `drawGsLevels` returns 0 for anything but an image), so it is sampled through set 0.
+Every target is made with one level (`rd__target_create_gpu`). So no post pass inherits the
+scene's anisotropic or trilinear filter, and the "texture filter anisotropic" a log's settings
+line names reaches the game's own textures alone. There is nothing to fix here.
+
+**What each draw fetches.**
+- The motion blur (list 7, DISPLAY over SCENE): `fx_sprite_ps`, `fx_mblur_ps` or `fx_frame_ps`
+  read with `Load` (a texel fetch: no sampler state applies). DISPLAY maps onto SCENE one texel
+  to one (`blurAbove1xSteps`: 32 32nds of a texel a texel on both axes), so no above-1x kernel:
+  the GS's bilinear, four loads of DISPLAY a fragment, integer weights. In its swap form one
+  load of SCENE's old colour (the snapshot) as well. RGBA8 both.
+- The softening's composites (list 10, AA1 and AA0 over SCENE): `sprite_reduce_ps` (or
+  `sprite_ps`) takes one hardware bilinear `Sample` at LOD 0 a fragment from a work buffer
+  (never above 1x: `rd__sprite_above1x` refuses a work buffer), AA0 magnified about 7.5 x 6.4,
+  AA1 about 15 x 13. One fetch a fragment: no kernel to trade for the hardware's filter.
+- The softening's decimation (SCENE into AA0): the above-1x area box (`sprite.hlsl`
+  `sprite_above1x`), an AA0 texel spanning about 7.46 x 6.43 SCENE texels: 8 or 9 by 7 or 8
+  loads a fragment (56 to 72) over AA0's 104,448 texels. AA0 into AA1 is at scale 1: one
+  bilinear `Sample`.
+- The reduction (SCENE into DISPLAY): one hardware bilinear `Sample` a fragment, near one to one.
+
+**The passes' loads.** Of the softening's three passes only the composites' loads SCENE: its
+draws blend over the picture (LERP FIX reads Cd). The AA0 and AA1 passes load their own targets
+(the log's 17.2 MB loaded is SCENE's 16.7 and the two work buffers' 0.5). The motion blur in its
+swap form begins its pass on the swapped colour without a load (`swapLoadCut`); drawn by the
+constant blend it draws over SCENE's own colour, which the pass must load.
+
+**Not settled by the code.** Why one such draw costs 20 to 60 ms on the Adreno 640 where the
+fog's costs 0.2: the attachment traffic's rate there (the rate the log's perf rates line
+estimates with, 0.34 ms a MB, against 0.03 ms a MB it measured for copies), the dual-source blend of the softening's composites, a pass
+whose first draw covers the target with blending, and the per-piece stamps on a tile-based GPU
+(written inside passes the driver bins) are each possible and none is shown. The bench's rows
+split the cost on the device.
