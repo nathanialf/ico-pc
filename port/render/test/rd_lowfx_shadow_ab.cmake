@@ -14,10 +14,10 @@
 #           anisotropic filter;
 #   tall    848x896 with Full height over the 848-wide frame (1 x 2: the levels at 1 x 3).
 # -DMODE=ab (rd_lowfx_shadow_ab), per fixture at its setting, each run --repeat 2 and its stats
-# and PNGs the second replay's (the start-up check, where it runs after the tool's start because
-# the setting's SCENE size is made then, lands its two replays' draws and passes in the next
-# record: 48 passes and 240 to 250 draws more in every held run at msaa, owner, pixel and tall in
-# the check of 2026-11-30, none at adreno, whose comp spec and volume self-tests replay after it):
+# and PNGs the second replay's: in the check of 2026-11-30 every held run's single record at msaa,
+# owner, pixel and tall carried 48 passes and 240 to 250 draws more than its frame draws (the same
+# whether the start-up check passed or failed, none at adreno), the start-up check's own two
+# replays counted in the record compared; the second replay's record is the frame's alone:
 #   1. the path held until its start-up check passes (ICO_RD_LOWFX_SHADOW=held) with lists 4-12
 #      left out (SCENE right after list 3): --stats' "low effects: shadow levels at the PS2's
 #      sizes on (ICO_RD_LOWFX_SHADOW=held, ...; start-up check passed: ...)", the fixture's
