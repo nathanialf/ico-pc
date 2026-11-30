@@ -215,6 +215,11 @@ void rd__replay_blur_aux1(IcoDrawCB *cb);
 bool rd__replay_blur_covers(const Replay *r, const RdTargetRec *tc, const RdPostRec *p,
                             const RdDrawState *d, const RdPipeKeyInt *key, int useDepth);
 bool rd__replay_blur_swap(Replay *r, RdTargetRec *tc);
+/* the swap's colour no longer fresh: a caller that draws the swapped-in
+ * colour in a pass of its own (the crack fill, rd_crack_fill.c
+ * fillTakeSwap) and not through the next bind, so the pass a later draw
+ * begins on it loads what that pass stored */
+void rd__replay_swap_fresh_clear(void);
 bool rd__replay_take_snap(Replay *r, RdTargetRec *tc, RhiRect area);
 /* rd_blur_texels.c: blurSnapArea's helpers (the texels a staticBlur sprite
  * reads).  rd__blur_uv_axis: one axis's texel range [*lo, *hi] of a sprite

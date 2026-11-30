@@ -1013,7 +1013,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   no validation errors (`rd_icon_hold`, and `rd_icon_hold_gl` on OpenGL).
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
-  matched for each path, MSAA counts, odd widths and [Full pixel](ARCHITECTURE.md#terms)
+  matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
+  second size), MSAA counts, odd widths and [Full pixel](ARCHITECTURE.md#terms)
   (`rd_fog_selftest*`; the local read's first under `ICO_RD_FOG_PATH=local`,
   `rd_fog_selftest_local`). With `rd_date_selftest.cmake` and `ICO_RD_DATE_PATH=stencil`, DATE's
   self-test, which the fog's first run runs first: `DATE: stencil path (self-test: stencil ok 5,
@@ -1024,8 +1025,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_VK_FAKE_LIMITS=moltenvk` (the profile's Apple row: `fogLocal` and `dateStencil` the
   profile's own, not `[dev]`'s): with `ICO_RD_DATE_SABOTAGE=1`, `DATE: snapshot path (self-test:
   stencil fail ...` and `profile: DATE stencil off (self-test)` (`rd_date_selftest_sabotage`);
-  with `ICO_RD_FOG_SABOTAGE=local`, `local fail N, copy ok N`, the copy taken at both sizes and
-  `profile: fog local off (self-test)` (`rd_fog_selftest_local_sabotage`). On the Vulkan
+  with `ICO_RD_FOG_SABOTAGE=local`, `local fail N, copy ok N`, the copy taken at the first size,
+  the depth read in place at the next (the tile-based order without the local read, in place
+  first: `inplace ok N, copy not tried`) and `profile: fog local off (self-test)`
+  (`rd_fog_selftest_local_sabotage`). On the Vulkan
   `VkRenderPass` path's subpass read ([RHI.md](RHI.md#local-read); `test/rd_date_subpass.cmake`):
   each with `ICO_VK_SUBPASS_READ=1` (the read forced on without its probe):
   `rd_date_selftest_vk11` (`ICO_VK_FAKE_API=1.1`) and `_vk10` (`=1.0`, all-static pipelines) with

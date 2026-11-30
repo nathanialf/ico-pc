@@ -1,6 +1,6 @@
 /* rd_fog_selftest_test.c: the fog's self-test and probe (rd_fog_path.c).
  *
- *   rd_fog_selftest test/rd_fog_selftest_test <path> [<w> <h> [<scale> [<aa> [<texels w> <texels h>
+ *   rd_fog_selftest test/rd_fog_selftest_test <path>[/<path after>] [<w> <h> [<scale> [<aa> [<texels w> <texels h>
  *                                               [<out w> <out h> [<aspect>]]]]]]
  *
  * <texels w> <texels h> a scene of exactly that many texels (scale 0), as
@@ -35,7 +35,10 @@
  *      the same draws, reads between entries above 1x (above1xDraws grows
  *      by its fog);
  *   3. the scene made again at another GS size runs the self-test again
- *      and arms the probe again (a second pair of lines).
+ *      and arms the probe again (a second pair of lines), and the path is
+ *      <path after> where it is given (the local read turned off by the
+ *      first run's failure: the order without it is the tile-based one,
+ *      in place first, rd_fog_path.c platformOrder), else <path>.
  * The log lines themselves are matched by test/rd_fog_selftest.cmake. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -206,13 +209,20 @@ int main(int argc, char **argv)
         printf("usage: rd_fog_selftest_test inplace|copy|buffer [w h]\n");
         return 2;
     }
-    int want = -1;
+    int want = -1, wantAfter = -1;
+    const char *slash = strchr(argv[1], '/');
+    const size_t n1 = slash ? (size_t)(slash - argv[1]) : strlen(argv[1]);
     for (int p = 0; p < RD_FOG_PATH_COUNT; p++) {
-        if (strcmp(argv[1], rd__fog_path_name(p)) == 0) {
+        const char *name = rd__fog_path_name(p);
+        if (strlen(name) == n1 && strncmp(argv[1], name, n1) == 0) {
             want = p;
         }
+        if (slash && strcmp(slash + 1, name) == 0) {
+            wantAfter = p;
+        }
     }
-    CHECK(want >= 0, "path %s", argv[1]);
+    CHECK(want >= 0 && (!slash || wantAfter >= 0), "path %s", argv[1]);
+    wantAfter = slash ? wantAfter : want;
     const uint32_t w = argc > 3 ? (uint32_t)atoi(argv[2]) : 640;
     const uint32_t h = argc > 3 ? (uint32_t)atoi(argv[3]) : 448;
     const float scale = argc > 4 ? (float)atof(argv[4]) : 2.0f;
@@ -302,8 +312,8 @@ int main(int argc, char **argv)
 
     /* 3. another scene size: the self-test and the probe again */
     rd_reset_scene(w + 64, h);
-    CHECK(g_rd.fogPath == want, "path %s after the new size, %s expected",
-          rd__fog_path_name(g_rd.fogPath), rd__fog_path_name(want));
+    CHECK(g_rd.fogPath == wantAfter, "path %s after the new size, %s expected",
+          rd__fog_path_name(g_rd.fogPath), rd__fog_path_name(wantAfter));
     recordFogFrame(w + 64, h);
     CHECK(rd__fog_probe_pending(), "the new size armed the probe");
     checkCells();

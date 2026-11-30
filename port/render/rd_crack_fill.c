@@ -1121,6 +1121,12 @@ static bool fillTakeSwap(Replay *r, RdTargetRec *tc, RhiPipeline pCount, const R
     s_swap.swapping = true;
     const bool ok = rd__replay_blur_swap(r, tc);
     s_swap.swapping = false;
+    /* the fill draws the swapped-in colour in its own pass (or the fog's),
+     * not through the next bind: the swap's "fresh" colour (rd_replay.c
+     * blurSwapTarget, the pass after a staticBlur swap not loaded) must not
+     * reach the next pass a later draw begins on SCENE, which would then
+     * not load the fill's picture (rd_crack_work_ab's colour loads) */
+    rd__replay_swap_fresh_clear();
     if (!ok) {
         return false;
     }

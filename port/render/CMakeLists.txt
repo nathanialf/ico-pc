@@ -3219,8 +3219,10 @@ include(rd_selftest_tests.cmake) # the self-tests' tests (moved verbatim)
 # stencil replay fails, the snapshot draws DATE and the profile's flag goes
 # off (the fog in place, ICO_RD_FOG_PATH=inplace, so the tool's path
 # check holds); the fog's local read gives 0 (ICO_RD_FOG_SABOTAGE=local),
-# so local fails, the copy is taken, fogLocal goes off, and the run after
-# the new scene size tries the local order without local (copy first).
+# so local fails, the copy is taken (the local order: local, copy, inplace),
+# fogLocal goes off, and the run after the new scene size takes the
+# tile-based order without the local read, the depth read in place first
+# (rd_fog_path.c platformOrder, kOrderTilerInplace).
 if(ICO_RUN_TESTS)
     add_test(NAME rd_date_selftest_sabotage
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test> -DPATH=snapshot
@@ -3233,7 +3235,9 @@ if(ICO_RUN_TESTS)
                                     ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk;ICO_RD_FOG_PATH=inplace;ICO_RD_DATE_SABOTAGE=1")
     add_test(NAME rd_fog_selftest_local_sabotage
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test> -DFOG_PATH=copy
-                     "-DRESULTS=(local fail [0-9]+, )?copy ok [0-2], inplace not tried, buffer not tried"
+                     "-DRESULTS=local fail [0-9]+, copy ok [0-2], inplace not tried, buffer not tried"
+                     -DFOG_PATH_AFTER=inplace
+                     "-DRESULTS_AFTER=inplace ok [0-2], copy not tried, buffer not tried"
                      "-DEXTRA=local fail [0-9]+, copy ok [0-2]"
                      "-DEXTRA2=profile: fog local off \\(self-test\\)"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_fog_selftest.cmake")

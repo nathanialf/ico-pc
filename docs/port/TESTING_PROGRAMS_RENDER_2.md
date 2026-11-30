@@ -494,7 +494,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixtures of `test/fixtures/lists/fog_one.txt` (frames whose list 4 fogs SCENE, read from their
   commands) at the Pixel 4 XL's setting (moltenvk fakes without the local read,
   `ICO_VK_FAKE_NO_DST=1`, Enhanced at 3040x1440 full height, `--game-selftests --pass-dump
-  --stats`, `ICO_RD_VU_PREPASS=0`). `_ab`: the copy first (`ICO_RD_FOG_TILER=0`) against the
+  --stats`, `ICO_RD_VU_PREPASS=0`). `_ab`: the copy first (`ICO_RD_FOG_TILER=0`, which gives the
+  tile-based order with the copy first on any device: no fake gives lavapipe a tile row) against the
   depth read in place, every PNG the same bytes, the same draws, at most as many passes, each
   arm's fog self-test seen taking its path; the crack fill in the fog's pass
   (`ICO_RD_FOG_FILL=1`) against its own pass within the gate (`rd_fog_one.h`

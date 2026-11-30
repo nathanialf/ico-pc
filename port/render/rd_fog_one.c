@@ -14,6 +14,7 @@
  * g_rd.fs[RD_FS_FOG_CRACK] and g_rd.fsNoDual[RD_FS_FOG_CRACK], an entry
  * past the name table's count (rd_internal.h RD_FS_SLOTS), on every backend
  * whose shader table holds them. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -402,11 +403,17 @@ void rd__fog_fill_line(void)
  * SCENE at its real size and scale, replayed three times with the fog's
  * self-test's helpers (rd_fog_path.c rd__st_*):
  *   list 0  SCENE cleared (GS Z 0), FF_COLS x FF_ROWS cells of their own
- *           colour and fog index drawn with Z, each column of cells apart
- *           from the next by a slit 1/16 GS pixel wide, the sixteen slits at
- *           the sixteen sixteenths of a pixel (so some catch a texel centre
- *           at any scale: a crack of depth 0 between two drawn texels, the
- *           fill's own case)
+ *           colour and fog index drawn with Z as triangles, each column of
+ *           cells apart from the next by a slit FF_SLIT sixteenths of a GS
+ *           pixel wide placed around a texel centre (ffSlit), so every slit
+ *           holds a texel no triangle covers at any scale above 1x: a crack
+ *           of depth 0 between two drawn texels, the fill's own case.
+ *           Triangles, not sprites: a sprite on a scaled target has its
+ *           corners snapped up to whole GS pixels (rd_replay.c snapAxis),
+ *           which closes a slit under a pixel wide and leaves a whole
+ *           pixel's (about sx texels, more than the fill's reach of
+ *           ceil(sx / 2) from 2x up) where it does not; the game's cracks
+ *           are triangles' (rd_crack's frames)
  *   list 4  the fog (ZFog.c fogHostDraw, as the fog's self-test records
  *           it) with a table whose every entry differs
  * and nothing after it, so the fill drawn after the fog (the reference: the
@@ -446,10 +453,21 @@ static void ffCell(uint32_t c, uint8_t rgba[4], uint32_t *z)
 }
 
 /* the slit after cell column k (1 .. FF_COLS - 1), in 12.4 from the frame's
- * left edge: [g0, g0 + 1) */
-static int32_t ffSlit(uint32_t k, uint32_t w)
+ * left edge: [g, g + FF_SLIT).  The texel at column k's place (k * w /
+ * FF_COLS GS pixels) has its centre at (i + 0.5 + ox) / sx GS pixels
+ * (rd__gs_texel_x the other way); g puts that centre between half a
+ * sixteenth and a sixteenth and a half inside the slit, at least sx / 32
+ * texels (1/32 of a texel) from either edge, past the rasteriser's
+ * sub-pixel snap at every scale.  The slit is sx / 8 texels wide: one
+ * texel centre in it up to 8x, at most ceil(sx / 8) above (within the
+ * fill's reach, ceil(sx / 2) up to 3, below 24x) */
+#define FF_SLIT 2
+
+static int32_t ffSlit(uint32_t k, uint32_t w, const RdTargetRec *t)
 {
-    return (int32_t)(k * w / FF_COLS) * 16 + (int32_t)((k * 5u) % 16u);
+    const double i = floor((double)rd__gs_texel_x(t, (float)(k * w / FF_COLS)));
+    const double centre16 = (i + 0.5 + (double)t->ox) / (double)t->sx * 16.0;
+    return (int32_t)floor(centre16 - 0.5);
 }
 
 static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
@@ -469,22 +487,28 @@ static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
     ok = ok && c && rd__st_push(f, 0, RDC_TEXTURE_OFF) && rd__st_push1(f, 0, RDC_ABE, 0) &&
          rd__st_test(f, 0, RD_TEST_Z_ALWAYS) && rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) &&
          rd__st_push1(f, 0, RDC_FBA, 0) && rd__st_push1(f, 0, RDC_SHADE, 0);
-    RdScreenVtx v[FF_COLS * FF_ROWS * 2];
+    const RdTargetRec *t = rd__target_rec(scene);
+    if (!t || t->sx <= 0.0f) {
+        return false;
+    }
+    RdScreenVtx v[FF_COLS * FF_ROWS * 6];
     memset(v, 0, sizeof(v));
     const int32_t ox = (2048 - (int32_t)(w / 2)) * 16, oy = (2048 - (int32_t)(h / 2)) * 16;
     for (uint32_t cell = 0; cell < FF_COLS * FF_ROWS; cell++) {
         const uint32_t cx = cell % FF_COLS, cy = cell / FF_COLS;
-        const int32_t x0 = cx == 0 ? 0 : ffSlit(cx, w) + 1;
-        const int32_t x1 = cx + 1 == FF_COLS ? (int32_t)w * 16 : ffSlit(cx + 1, w);
+        const int32_t x0 = cx == 0 ? 0 : ffSlit(cx, w, t) + FF_SLIT;
+        const int32_t x1 = cx + 1 == FF_COLS ? (int32_t)w * 16 : ffSlit(cx + 1, w, t);
         const int32_t y0 = (int32_t)(cy * h / FF_ROWS) * 16;
         const int32_t y1 = (int32_t)((cy + 1) * h / FF_ROWS) * 16;
         uint8_t rgba[4];
         uint32_t z;
         ffCell(cell, rgba, &z);
-        for (int k = 0; k < 2; k++) {
-            RdScreenVtx *p = &v[cell * 2 + (uint32_t)k];
-            p->x = ox + (k ? x1 : x0);
-            p->y = oy + (k ? y1 : y0);
+        /* two triangles: (x0 y0, x1 y0, x0 y1) and (x0 y1, x1 y0, x1 y1) */
+        static const uint8_t kRight[6] = {0, 1, 0, 0, 1, 1}, kDown[6] = {0, 0, 1, 1, 0, 1};
+        for (int k = 0; k < 6; k++) {
+            RdScreenVtx *p = &v[cell * 6 + (uint32_t)k];
+            p->x = ox + (kRight[k] ? x1 : x0);
+            p->y = oy + (kDown[k] ? y1 : y0);
             p->z = z;
             p->q = 1.0f;
             memcpy(p->rgba, rgba, 4);
@@ -492,10 +516,10 @@ static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
     }
     c = rd__st_push(f, 0, RDC_SCREEN);
     if (c) {
-        c->b[0] = RD_PRIM_SPRITES;
-        c->b[1] = RD_SPACE_FULLFRAME;
+        c->b[0] = RD_PRIM_TRIANGLES;
+        c->b[1] = RD_SPACE_WORLD; /* geometry, as rd_crack's triangles */
         c->u[0] = rd__frame_payload(f, v, (uint32_t)sizeof(v));
-        c->u[1] = FF_COLS * FF_ROWS * 2;
+        c->u[1] = FF_COLS * FF_ROWS * 6;
     }
     ok = ok && c;
     /* ZFog.c fogHostDraw (rd_fog_path.c stBuildFrame's list 4) */

@@ -2181,9 +2181,11 @@ is found on the depth before lists 4-6 write theirs. A texel that is no crack is
 same arithmetic over the same colour), and so is a crack whose end lists 4-6 leave alone. Held to:
 
 - a start-up self-test on the device (`rd__fog_fill_selftest`, after the fog's own self-test and
-  again at each new SCENE size): a frame of its own on SCENE at its real size and scale, sixteen
-  columns of cells apart by slits 1/16 GS pixel wide at the sixteen sixteenths of a pixel (cracks
-  of depth 0 between drawn texels at any scale), the fog after them and nothing between the fog and
+  again at each new SCENE size): a frame of its own on SCENE at its real size and scale, seventeen
+  columns of cells drawn as triangles apart by sixteen slits 2/16 GS pixel wide, each placed around
+  a texel centre (cracks of depth 0 between drawn texels at any scale above 1x; sprites would not
+  do: a sprite on a scaled target has its corners snapped to whole GS pixels, which closes such a
+  slit), the fog after them and nothing between the fog and
   the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
   fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
   third (cracks were there). Anything else keeps the fill's own pass for the run, said;
