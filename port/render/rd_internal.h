@@ -1307,9 +1307,9 @@ typedef struct RdProfile {
      * dual-source blending; set by the device table's class row alone (no
      * key: ICO_RD_COMP_SPEC is the tests' switch) */
     bool compTwoPass;
-    /* the present from SCENE on by default (rd_present_scene.c); set by the
-     * device table's android row alone (no key: ICO_RD_PRESENT_SCENE is the
-     * tests' switch) */
+    /* the present from SCENE on by default (rd_present_scene.c); set by a
+     * row of the device table, and no row sets it (rhi_device_table.c says
+     * why; no key: ICO_RD_PRESENT_SCENE is the tests' switch) */
     bool presentScene;
     /* the pass area (rd_pass_area.c): a render pass on a target with a
      * depth, whose draws are all 2D with bounds known before it begins,

@@ -586,10 +586,11 @@ static void compare(const RefIn *in, bool withRun)
            under Vulkan but MoltenVK; no vendor fake read (the real GPU's) */
         SAME(in, "NATIVE_DRAW", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
              v[RHI_DC_NATIVE_DRAW]);
-        /* no rule before the table: v0.11.17's setting of the row android
-           (rd_profile.c presentScene, read by rd_present_scene.c), every
-           Android GPU under Vulkan; no fake read (the real identity's) */
-        SAME(in, "PRESENT_SCENE", vulkan && in->os == RHI_DT_ANDROID, v[RHI_DC_PRESENT_SCENE]);
+        /* no rule before the table (rd_profile.c presentScene, read by
+           rd_present_scene.c): set by no row, so off on every identity
+           (release candidate 25's setting of the row android taken off:
+           the right side flashed on the owner's Pixel, rhi_device_table.c) */
+        SAME(in, "PRESENT_SCENE", false, v[RHI_DC_PRESENT_SCENE]);
         /* no rule before the table: v0.11.17's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */

@@ -97,9 +97,10 @@
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
-/* The build's default: off; the device table's PRESENT_SCENE (row android,
- * RdProfile.presentScene) turns it on for the device.  The one place to flip
- * for every device. */
+/* The build's default: off; the device table's PRESENT_SCENE
+ * (RdProfile.presentScene) would turn it on for a device a row names, and no
+ * row does (rhi_device_table.c: the right side flashed on the owner's Pixel
+ * with it on).  The one place to flip for every device. */
 #define RD_PRESENT_SCENE_DEFAULT 0
 
 static const char *const kWhy[RD_PS_WHY_COUNT] = {
@@ -159,8 +160,7 @@ bool rd__present_scene_on(void)
                           : s_lossRow > 0             ? " (for this start: the loss ladder, a "
                                                         "start before this one lost the graphics "
                                                         "device or hung its driver)"
-                          : g_rd.profile.presentScene ? " (the device table's PRESENT_SCENE, row "
-                                                        "android)"
+                          : g_rd.profile.presentScene ? " (the device table's PRESENT_SCENE)"
                                                       : " (the default off this device)";
         if (on) {
             rd__log("present from SCENE: on%s: where only the present reads DISPLAY the "
