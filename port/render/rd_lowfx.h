@@ -56,10 +56,13 @@
  * chain has within the reach (their match lies 4 to 10 GS pixels away, one
  * texel 27 at 1 x 2): at most 1.5 GS pixels of area a frame, so an area of
  * 4 (2.7 times the worst; the sabotage's 32-pixel move gives 44,000).  The
- * summed darkness measured 0.959 to 1.188 (the most on the owner's Pixel
- * at 2.79 x 2.41: small shadows, whose PS2-chain darkness swings with the
- * level grid's phase, 0.73 to 1.36 of its mean on a bar 2 GS rows tall
- * against the fine chain's 0.92 to 1.06): 30 % (1.6 times the worst).  The
+ * summed darkness measured 0.959 to 1.188: shadow by shadow the PS2 chain
+ * is 0.74 to 1.47 times the fine chain's (its darkness swings with the level
+ * grid's phase), at most 16.6 levels a channel on average over a shadow of
+ * 72 GS pixels; the 1.188 is one shadow of 26 x 53 GS pixels on the owner's
+ * Pixel at 2.79 x 2.41, 15 levels deep under the fine chain and 22 under the
+ * PS2's sizes.  No split by thinness passes every frame (the thick shadows
+ * reach 1.19 to 1.36): 30 % (1.6 times the worst).  The
  * largest difference measured 38 levels and the differing pixels 11,398 ppm;
  * the levels and the share bound a fault the others would not name (a
  * picture changed outside any shadow by a wrong texture): 128 levels, a

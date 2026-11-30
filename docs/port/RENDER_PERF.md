@@ -1759,10 +1759,12 @@ owner's Pixel's 2.79 x 2.41 and 2.81 x 2.41 and 1 x 2: all but at most 7 of a fr
 their tolerance find their match within 3 GS pixels; those that do not are single texels or
 one-texel-wide runs of up to 7 on a thin shadow, where the PS2 chain's darkness peaks 14 to 25
 levels above anything the fine chain has within the reach, at most 1.5 GS pixels of area a frame
-(the bound 4); the summed darkness measured 0.959 to 1.188, the most on the owner's Pixel's small
-shadows, whose darkness under the PS2 chain swings with the level grid's phase (0.73 to 1.36 of its
-mean on a bar 2 GS rows tall, the fine chain 0.92 to 1.06, `rd_shadow_fine_ab.cmake`; the bound
-30 %); the largest difference 38 levels and the differing pixels at most 11,398 ppm. The same rule runs in C (`rd_lowfx_gate`, the start-up
+(the bound 4); the summed darkness measured 0.959 to 1.188, and shadow by shadow the PS2 chain's
+darkness is 0.74 to 1.47 times the fine chain's (it swings with the level grid's phase), at most
+16.6 levels a channel on average over one shadow; the 1.188 is one shadow of 26 x 53 GS pixels on
+the owner's Pixel, 15 levels deep with the levels at the scene's scale and 22 at the PS2's sizes
+(the bound 30 %; no split by a shadow's thinness passes every frame); the largest difference 38
+levels and the differing pixels at most 11,398 ppm. The same rule runs in C (`rd_lowfx_gate`, the start-up
 check and the rc bench) and in Python over the fixtures' pictures (`port/render/test/lowfx_gate.py`,
 which reads the numbers from the header).
 
