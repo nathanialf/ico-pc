@@ -865,7 +865,9 @@ static void testLines(void)
  * two a side, inside the shader's guard of four */
 static void testTentForms(void)
 {
-    char text[512];
+    /* the shadow levels' clause and the tent's after it: more than 512 bytes
+       (the tent's clause names why two passes are the default) */
+    char text[1024];
     size_t at = 0;
     text[0] = '\0';
     rd__shadow_fine_tent_text(text, sizeof text, &at); /* what testLines popped: no form */

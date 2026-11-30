@@ -425,10 +425,11 @@ void rd__shadow_fine_tent_stats(const RdPerfRecord *rec, char *out, size_t size)
 {
     snprintf(out, size,
              "shadow tent: %u masks, %u tents with the empty skip, %u tents in two passes "
-             "(the empty skip %s, two passes %s)",
+             "(the empty skip %s, the tent %s; the run's switches, not this record's counts)",
              rec->shadowFineMasks, rec->shadowFineSkipTents, rec->shadowFineTwoTents,
-             rd__shadow_fine_skip_default() ? "asked" : "not asked",
-             rd__shadow_fine_two_default() ? "asked" : "not asked");
+             rd__shadow_fine_skip_default() ? "asked" : "off",
+             rd__shadow_fine_two_default() ? "in two passes (the default)"
+                                           : "in one pass (ICO_RD_SHADOW_FINE_TENT=1)");
 }
 
 void rd__shadow_fine_stats(const RdPerfRecord *rec, char *out, size_t size)

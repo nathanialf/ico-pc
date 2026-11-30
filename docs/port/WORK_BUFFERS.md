@@ -907,7 +907,7 @@ empty skip could not be made on vulkan (mask made, tent missing): the tent witho
 run`; the 10 s clause after the shadow levels' `; shadow tent: 1065 masks, 1065 tents with the
 empty skip, 0 in two passes in 478 replays (3.0, 3.0 and 0.0 a shadow; the same bytes as the one
 pass)`, where either form ran; `rd_replay_tool --stats` `stats: shadow tent: 3 masks, 3 tents with
-the empty skip, 0 tents in two passes (the empty skip asked, two passes not asked)`. Counts:
+the empty skip, 0 tents in two passes (the empty skip asked, the tent in one pass (ICO_RD_SHADOW_FINE_TENT=1); the run's switches, not this record's counts)`. Counts:
 `RdPerfRecord.shadowFineMasks`, `shadowFineSkipTents`, `shadowFineTwoTents`. Tests:
 `rd_shadow_skip_ab` and `rd_shadow_skip_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `rd_shadow_fine` (the clause and
