@@ -803,7 +803,7 @@ rd_reduce_hw_sabotage 277.08  # estimate: rd_reduce_spec_sabotage x 2 (14 replay
 rd_mblur_spec 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
 rd_mblur_spec_ab 298.20  # estimate: rd_reduce_hw_ab x 0.6 (1 fixture at 4 settings up to 3040x1440 against 7 at 4; not run here)
 rd_mblur_spec_sabotage 83.12  # estimate: rd_reduce_hw_sabotage x 0.3 (1 fixture against 7; not run here)
-rd_soft_fold 0.04  # estimate: a CPU unit test with rd__init_record_only, like rd_soft_hw plus the lerp sweep (not run here)
+rd_soft_fold 0.90  # estimate: a CPU unit test with rd__init_record_only; the blender model's sweep and the two FIX pairs over every level (33M lerps, 0.43 s at -O2 in a scratch harness of the same functions)
 rd_soft_fold_ab 417.48  # estimate: rd_soft_hw_ab x 1.2 (the same 3 fixtures at 4 settings, png_level_diff.py on the folded targets; not run here)
 rd_soft_fold_drift 415.62  # estimate: rd_soft_hw_sabotage x 1.5 (2 fixtures, 2 arms of 12 replays at 3040x1440; not run here)
 rd_soft_fold_gl 146.12  # estimate: rd_soft_fold_ab x 0.35 (the 3 fixtures at 1 setting of 4 on llvmpipe; not run here)

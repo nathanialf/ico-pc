@@ -409,10 +409,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
   `rd_mblur_pass.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
 - `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction
-  without a device: the lerp against the nearest level of the exact quotient and the GS's floor
-  for every Cs, Cd and FIX; the composite's map against `rd_post.c`'s corners worked by hand (at
-  2.5 with the snap and the sample shift, at 1 without), a sprite short of the target and a
-  degenerate one refused; the gate's levels and its mean; the plan on frames recorded through
+  without a device: the lerp against a model of the fixed-function blender (the factor FIX / 128
+  held as an 8-bit level, one rounding of the sum) and the GS's floor for every Cs, Cd and FIX, the
+  exact quotient a level up on a quarter of FIX 64's pairs; the start-up check's two FIX pairs
+  over every level of SCENE and both composites; the composite's map against `rd_post.c`'s corners
+  worked by hand (at 2.5 with the snap and the sample shift, at 1 without), a sprite short of the
+  target and a degenerate one refused, and against the snapped sprite's line at every texel centre
+  at the phones' scales (SCENE 3042x1440 for 816x448 GS, 2366x1080 for 848x448, 3040x1440 and
+  2364x1080 for 512x512); the gate's levels and its mean; the plan on frames recorded through
   `rd_post` (both composites with their FIX, ordinals, maps and the offset (1, 0); AA0 alone; no
   softening; a menu sprite between; a clear of SCENE after the reduction; FIX above 0x80; scale 1;
   a keep frame); `ICO_RD_SOFT_FOLD`'s words.

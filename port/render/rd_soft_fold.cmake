@@ -2,9 +2,10 @@
 # SCENE not drawn (rd_soft_fold.c, rd_soft_fold.h; docs/port/RENDER_PERF.md, "The softening in the
 # reduction"), included from rd_lamps.cmake after rd_soft_hw.cmake.
 #
-# rd_soft_fold_test: the pure parts and the plan (CPU, rd__init_record_only): the lerp against the
-# nearest level and the GS's floor, the composite's map against rd_post.c's corners worked by
-# hand, the gate's levels and mean, the plan on recorded frames (both composites, AA0 alone, none,
+# rd_soft_fold_test: the pure parts and the plan (CPU, rd__init_record_only): the lerp against a
+# model of the fixed-function blender (8-bit factor, one rounding) and the GS's floor, the start-up
+# check's FIX pairs over every level, the composite's map against rd_post.c's corners worked by
+# hand and against the snapped sprite's line at the phones' scales, the gate's levels and mean, the plan on recorded frames (both composites, AA0 alone, none,
 # a menu between, a clear after, FIX above 0x80, scale 1, a keep frame), the switch's words.
 # rd_soft_fold_ab (test/rd_soft_fold_ab.cmake): the fixtures of test/fixtures/lists/soft_fold.txt
 # with the fold (ICO_RD_SOFT_FOLD=1) against without (=0) at the Pixel 4 XL's Enhanced window, the

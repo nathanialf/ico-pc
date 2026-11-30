@@ -17,7 +17,8 @@
  * texel sampled where its sprite puts that SCENE texel (the sprite's map
  * as rd_replay.c draws it: snapAxis's corners and sample shift,
  * rd__soft_fold_axis), its texture function, its lerp in the blender's
- * arithmetic (the nearest level of ((Cs - Cd) FIX) / 128 + Cd), then the
+ * arithmetic (rd__soft_fold_lerp: the factor FIX / 128 as an 8-bit level,
+ * the sum rounded once), then the
  * reduction's own steps (the fades fold's, the tint).  The composites'
  * commands are not drawn (rd__soft_fold_skip, through
  * rd__fades_fold_skip: every scan and the walk read them as the fades
@@ -26,12 +27,14 @@
  * doBlurSpriteDraw).  No dual-source blending, no blend at all: the same
  * pass on every device.
  *
- * Not exact: the fixed-function blender rounds Cs F + Cd (1 - F) to the
- * nearest level in its own precision (the two-pass blend's factor too: an
- * 8-bit alpha), where soft_fold_ps rounds the exact quotient's half up;
+ * Not exact: the blender's internal precision is the device's (lavapipe
+ * rounds each product; the phones' counts match one rounding of the sum),
  * and the AA texel is sampled at the map's coordinate where the composite
- * took the rasterizer's interpolation of the same line.  Each composite a
- * level at most, two after two.  The gate (docs/port/DIVERGENCES.md VD-37):
+ * took the rasterizer's interpolation of the same line.  (The fold first
+ * took the exact quotient FIX / 128 where the blender holds the factor as
+ * an 8-bit level: FIX 64 is 128 / 255, not a half, a level apart on a
+ * quarter of the texels and a +0.25 level mean; both phones' checks failed
+ * on it.)  The gate (docs/port/DIVERGENCES.md VD-37):
  * the start-up check (rd__soft_fold_selftest) draws the composites and the
  * reduction through the planner's own pipelines and the fold through
  * soft_fold_ps from the same random sources at the Pixel 4 XL's and the
@@ -141,18 +144,27 @@ int rd__soft_fold_env(const char *env);
  * covers every one of the n texels' centres (the top-left rule). */
 bool rd__soft_fold_axis(int32_t pa, int32_t pb, double ua, double ub, int32_t origin16, double s,
                         double od, uint32_t n, uint32_t aa, double *a, double *b);
-/* a composite's lerp as soft_fold_ps computes it (gs_math.hlsli
- * gs_fold_ch): ((cs - cd) k + r) >> 7 + cd */
+/* a composite's lerp as soft_fold_ps computes it (blit.hlsl
+ * soft_fold_blend_ch), k at most 0x80: r 0 the GS's floor ((cs - cd) k >>
+ * 7) + cd; else the fixed-function blender's arithmetic: the factor k / 128
+ * held as the 8-bit level f = (255 k + 64) >> 7, then (cs f + cd (255 - f))
+ * / 255 rounded to the nearest level (the two-pass form's bytes on the
+ * Pixel 4 XL's and the owner's Pixel's blenders: their start-up check's
+ * counts and mean match this model, not the exact quotient's) */
 int rd__soft_fold_lerp(int cd, int cs, int k, int r);
 
 /* The gate on two RGBA8 pictures of w x h texels (rows strideA, strideB
  * bytes apart): the channels compared and differing, the largest
- * difference, the signed sum (b - a), and whether it holds */
+ * difference, the signed sum (b - a), and whether it holds; where the
+ * largest difference is first met (texel x, y, channel ch 0..3 for R, G,
+ * B, A) and the two pictures' levels there */
 typedef struct RdSoftFoldGate {
     uint64_t channels, differ;
     int64_t sum;
     uint32_t largest;
     bool holds;
+    uint32_t x, y, ch;
+    uint8_t va, vb;
 } RdSoftFoldGate;
 
 void rd__soft_fold_gate(const uint8_t *a, uint32_t strideA, const uint8_t *b, uint32_t strideB,
@@ -180,7 +192,7 @@ typedef struct RdSoftFoldPlan {
     int32_t dx, dy;       /* DISPLAY texel x, y reads SCENE texel x + dx, y + dy */
     uint32_t tint;        /* the reduction's vertex colour, packed as col */
     uint32_t tfx;         /* the reduction's ICO_DF_DECAL, ICO_DF_TCC_RGBA */
-    uint32_t round;       /* the blend's rounding: 64 (the nearest level), 0 (the GS's floor) */
+    uint32_t round;       /* the blend: 64 (the fixed-function blender), 0 (the GS floor) */
 } RdSoftFoldPlan;
 
 typedef struct RdSoftFoldEnv {
