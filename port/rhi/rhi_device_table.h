@@ -179,10 +179,6 @@ typedef enum RhiDeviceChoice {
                                   (rd_fog_early.c; the same bytes, behind its start-up
                                   self-test; no row sets it: on in release candidates alone
                                   until the owner rules) */
-    RHI_DC_SHADOW_PS2,         /* bool: the shadow levels at the PS2's sizes above 1x by
-                                  default (rd_lowfx.c: held to a picture gate against the
-                                  levels at the scene's scale by its start-up check; no row:
-                                  off on every device in a release) */
     RHI_DC_TURN_ALL,           /* bool: the present drawn turned in one pass, the scaled box
                                   blit and the overlay too (rd_turn_all.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on in release

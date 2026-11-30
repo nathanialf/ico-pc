@@ -770,8 +770,8 @@ static void testBoxes(void)
  * 0 .. 514, rows 448 on wrapped back to 0 under REPEAT): every GS pixel whose
  * taps 2 y + whole .. 2 y + whole + 3 (wrapped or held) meet srcLo..srcHi
  * lies in the box.  The regression: a shadow in the count's rows 45 .. 215
- * reaches SHADOW0's last rows through the wrap (the low effects' start-up
- * check's band and rectangle, v0.11.17), which the box once left out */
+ * reaches SHADOW0's last rows through the wrap (a band and a rectangle near
+ * the count's top edge), which the box once left out */
 static void testBoxWrap(void)
 {
     static const int kSize[][2] = {{448, 256}, {447, 256}, {848, 424}, {128, 64},

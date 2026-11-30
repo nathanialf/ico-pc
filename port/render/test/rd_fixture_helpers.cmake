@@ -92,8 +92,6 @@ set(_rdfx_q_mblur_pass_drawn "mblur pass on \\(self-test [^)]*\\): ([0-9]+) of [
 # the aura at the shadow break (rd_aura_move.c)
 set(_rdfx_q_aura_move_seen "of ([0-9]+) auras moved to the shadow break")
 set(_rdfx_q_aura_move_moved "aura move on \\(self-test [^)]*\\): ([0-9]+) of [0-9]+ auras moved to the shadow break")
-# the low effects' shadow (rd_lowfx_shadow_ab: the replay's shadows at the PS2's sizes by the path)
-set(_rdfx_q_lowfx_shadows "low effects: shadow levels at the PS2's sizes [a-z]+ \\([^\n]*\\): ([0-9]+) shadows above 1x drawn at the PS2's sizes this replay")
 # the softening applied in the reduction (rd_soft_fold.c)
 set(_rdfx_q_soft_fold_seen "softenings applied in the reduction of ([0-9]+)")
 set(_rdfx_q_soft_fold_taken "soft fold on \\(start-up check [^)]*\\): ([0-9]+) softenings applied")

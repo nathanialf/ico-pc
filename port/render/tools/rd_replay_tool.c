@@ -625,7 +625,6 @@
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
-#include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
@@ -3809,13 +3808,6 @@ int main(int argc, char **argv)
                    dump, rd__turn_all_on() ? "on" : "off", atw, (unsigned long long)af,
                    (unsigned long long)ak, ak ? ", the last: " : "",
                    ak ? rd__turn_all_words(aw) : "");
-        }
-        /* the low effects' shadow (rd_lowfx.c): its state, its start-up
-         * check's words, this replay's shadows drawn at the PS2's sizes */
-        {
-            char lw[1280];
-            rd__lowfx_stats(lw, sizeof lw);
-            printf("%s: stats: %s\n", dump, lw);
         }
         /* the softening applied in the reduction (rd_soft_fold.c): this
          * replay's pictures with the softening folded of those with it; the

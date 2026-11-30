@@ -92,7 +92,6 @@
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
-#include "rd_lowfx.h" /* the low effects (rd_lowfx.c) */
 #include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
@@ -613,7 +612,6 @@ static void lowresNote(void);
 
 void rd__lamps_init(void)
 {
-    rd__lowfx_init(); /* the low effects' switches and start line (rd_lowfx.c) */
     /* the device table's lamps classes (the row powervr; the area's
        default on a desktop class off a tile-based phone GPU) */
     s_sw.def = rd__lamps_default_bits_of(rd__device_value(RHI_DC_LAMPS_MS) != 0,
@@ -836,7 +834,6 @@ static bool areaSelftest(void);
 
 bool rd__lamps_selftest(void)
 {
-    (void)rd__lowfx_selftest(); /* the low effects' start-up check (rd_lowfx_selftest.c) */
     const bool area = areaSelftest();
     (void)rd__blur_fold4_selftest();  /* the fold of two pairs (rd_replay_tiler.c), logged there */
     (void)rd__paste_spec_selftest();  /* the glow's paste by its own entry (rd_paste_spec.c) */
@@ -2372,7 +2369,6 @@ static void lowresLine(void)
 
 void rd_lamps_line(void)
 {
-    rd__lowfx_line(); /* the low effects (rd_lowfx.c) */
     lowresLine();
     rd__glow_blur_line();   /* the glow's blur in two passes (rd_glow_blur.c) */
     rd__paste_spec_line();  /* the glow's paste by its own entry (rd_paste_spec.c) */

@@ -46,7 +46,6 @@
 #include "rd_present_scene.h"
 #include "rd_shadow_tile.h" /* rd__shadow_tile_shutdown */
 #include "rd_shadowres.h"   /* the shadow levels' start line */
-#include "rd_lowfx.h"       /* the low effects' check at a new SCENE size */
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
 #include "rd_tone.h"
@@ -2123,7 +2122,6 @@ static void fogSceneRemade(void *arg)
 {
     (void)arg;
     rd__fog_scene_remade();
-    rd__lowfx_scene_remade(); /* the low effects' check at the new size (rd_lowfx.h) */
 }
 
 void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
@@ -2376,7 +2374,6 @@ static void recreateTargets(void *arg)
     createNamedTargets();
     rd__temp_target_pool_clear(); /* the parked textures have the old scale */
     rd__fog_scene_remade();       /* a new SCENE size: the fog's probe and self-test */
-    rd__lowfx_scene_remade();     /* and the low effects' check (rd_lowfx.h) */
 }
 
 static void fogAaReconcile(void *arg)

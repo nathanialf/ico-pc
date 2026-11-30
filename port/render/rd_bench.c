@@ -36,7 +36,6 @@
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
-#include "rd_lowfx.h" /* the low effects' shadow (its candidate) */
 #include "rd_soft_fold.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
@@ -402,9 +401,6 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_AURA_MOVE]) {
         rd__aura_move_force(-1);
     }
-    if (s_sw.set[RD_BENCH_S_LOWFX_SHADOW]) {
-        rd__lowfx_shadow_bench_force(-1);
-    }
     if (s_sw.set[RD_BENCH_S_SOFT_FOLD]) {
         rd__soft_fold_force(-1);
     }
@@ -580,9 +576,6 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AURA_MOVE:
         rd__aura_move_force(rd__aura_move_on() ? 0 : 1);
-        break;
-    case RD_BENCH_S_LOWFX_SHADOW:
-        rd__lowfx_shadow_bench_force(0); /* the levels at the scene's scale */
         break;
     case RD_BENCH_S_SOFT_FOLD:
         rd__soft_fold_force(rd__soft_fold_on() ? 0 : 1);
@@ -1211,20 +1204,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_STEP_HOIST, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
-    if (HAS(RD_BENCH_C_LEVELS) && !rd__lowfx_shadow_on()) {
+    if (HAS(RD_BENCH_C_LEVELS)) {
         cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
              RD_BENCH_S_SHADOW_PS2, 0);
-    }
-    /* the low effects' shadow the other way where it is on: the levels at
-       the scene's scale, timed, the baseline's picture held to its gate
-       against them (gated 2: rd_bench_run.c, the composites knocked out
-       for the base) */
-    if (HAS(RD_BENCH_C_LEVELS) && HAS(RD_BENCH_C_COMPOSITES) && rd__lowfx_shadow_on()) {
-        cand(out, max, &n,
-             "the shadow levels at the scene's scale (the low effects' shadow off; held to its "
-             "gate)",
-             RD_BENCH_S_LOWFX_SHADOW, 0);
-        out[n - 1].gated = out[n - 1].sw == RD_BENCH_S_LOWFX_SHADOW ? 2u : 0u;
     }
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,

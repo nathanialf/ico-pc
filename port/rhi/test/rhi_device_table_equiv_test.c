@@ -609,10 +609,6 @@ static void compare(const RefIn *in, bool withRun)
            as NATIVE_DRAW; no vendor fake read */
         SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
              v[RHI_DC_NATIVE_SHARE]);
-        /* no rule before the table (rd_lowfx.c): set by no row, so off on
-           every identity until the owner rules where the low effects'
-           shadow draws */
-        SAME(in, "SHADOW_PS2", false, v[RHI_DC_SHADOW_PS2]);
     }
     rendererReads(in, &c, true, NULL);
 

@@ -8,7 +8,6 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_native.h" /* the native draw's gate (the gated candidate) */
-#include "rd_lowfx.h"  /* the low effects' gate (gated 2) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -671,93 +670,6 @@ static int picPhase(RdBenchFrame *b, int frame, int frames, const RdBenchRunCfg 
     return stopped > 0 ? stopped : 0;
 }
 
-/* The low effects' gated candidate (gated 2, rd_bench.c: the low effects'
-   shadow off, the levels at the scene's scale): the variant's picture (in
-   s_cur) is the reference, the baseline's the low picture, and the base is
-   the baseline with the frame's shadow composites knocked out (one warm-up
-   and one read replay), so the gate reads each pixel's change the shadow
-   made as the start-up check does (rd_lowfx.h); its line, and a picture
-   outside it saved as a difference.  0 or the stop */
-static int lowfxGate(RdBenchFrame *b, int v, int frame, const RdBenchRunCfg *cfg,
-                     const RdBenchRunCb *cb, bool read, uint32_t w, uint32_t h)
-{
-    char line[1024];
-    const size_t n = (size_t)w * h * 4u;
-    uint8_t *pic = read ? malloc(n) : NULL;
-    int stopped = 0;
-    bool based = false;
-    if (pic) {
-        memcpy(pic, s_cur, n);
-        RdBenchVariant bv = s_var[0];
-        bv.classes |= RD_BENCH_BIT(RD_BENCH_C_COMPOSITES);
-        (void)rd_bench_apply(b, &bv);
-        for (int j = 0; j < 2 && !stopped; j++) {
-            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
-                stopped = RD_BENCH_LOST;
-            }
-        }
-        if (!stopped) {
-            rd_bench_settle();
-            uint32_t bw = 0, bh = 0;
-            based = readPicture(&bw, &bh) && bw == w && bh == h;
-        }
-    }
-    if (stopped) {
-        free(pic);
-        return stopped;
-    }
-    /* the scale the levels are judged at: SCENE's, from its record */
-    const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
-    const RdLowfxRule rule = rd_lowfx_shadow_rule(sc ? sc->sx : 1.0f, sc ? sc->sy : 1.0f);
-    RdLowfxGate g;
-    const bool ok = pic && based && rd_lowfx_gate(pic, s_ref, s_cur, NULL, w, h, w * 4u, &rule, &g);
-    if (!ok) {
-        snprintf(line, sizeof(line),
-                 "bench: frame %d | %s | its picture against the baseline's by the low effects' "
-                 "gate: not measured (%s)",
-                 frame, s_var[v].name,
-                 !read  ? "the picture not read at its size"
-                 : !pic ? "no memory for it"
-                        : "the base without the shadow composites not read");
-    } else {
-        char gw[320];
-        rd_lowfx_gate_words(&g, &rule, gw, sizeof(gw));
-        snprintf(line, sizeof(line),
-                 "bench: frame %d | %s | the baseline's picture against it by the low effects' "
-                 "gate: %s: %s",
-                 frame, s_var[v].name, gw, g.holds ? "inside the gate" : "OUTSIDE the gate");
-    }
-    if (cb && cb->line) {
-        cb->line(cb->user, line);
-    }
-    if (ok && !g.holds && cb && cb->picture) {
-        IcoBenchPicDiff d;
-        memset(&d, 0, sizeof(d));
-        ico_bench_pic_diff(pic, s_ref, w, h, &d);
-        RdBenchPicSave sv;
-        memset(&sv, 0, sizeof(sv));
-        sv.frame = frame;
-        sv.frames = s_run.frames;
-        sv.kind = s_run.kind;
-        sv.number = s_run.number;
-        sv.key = s_var[v].sw;
-        sv.name = s_var[v].name;
-        sv.repeat = 1;
-        sv.ref = s_ref;
-        sv.pic = pic;
-        sv.w = w;
-        sv.h = h;
-        sv.diff = d;
-        sv.refHash = s_pic.refHash;
-        sv.picHash = ico_bench_pic_hash(pic, n);
-        sv.frameBytes = s_keptNow ? s_keptNow->bytes : NULL;
-        sv.frameLen = s_keptNow ? s_keptNow->len : 0;
-        cb->picture(cb->user, &sv);
-    }
-    free(pic);
-    return 0;
-}
-
 /* The gated candidates (RdBenchVariant.gated: the native draw the other
    way, rd_bench.c): after the picture check, one warm-up and one read
    replay each, the picture held to the native draw's gate (rd_native.h
@@ -789,10 +701,6 @@ static int gatePhase(RdBenchFrame *b, int frame, const RdBenchRunCfg *cfg, const
         IcoBenchPicDiff d;
         memset(&d, 0, sizeof(d));
         const bool read = readPicture(&w, &h) && w == s_pic.w && h == s_pic.h;
-        if (s_var[v].gated == 2u) {
-            stopped = lowfxGate(b, v, frame, cfg, cb, read, w, h);
-            continue;
-        }
         const bool ok = read && rd_native_gate(s_cur, s_ref, w, h, w * 4u, &g);
         if (!ok) {
             snprintf(line, sizeof(line),

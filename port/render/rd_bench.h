@@ -220,10 +220,6 @@ enum {
                                 (rd_mblur_pass.c), the other way; priced (its gate, not bytes) */
     RD_BENCH_S_AURA_MOVE,    /* the aura's small passes at the shadow break, its paste in
                                 SCENE's open pass (rd_aura_move.c), the other way; priced */
-    RD_BENCH_S_LOWFX_SHADOW, /* the low effects' shadow (rd_lowfx.h: the levels at the PS2's
-                                sizes above 1x) off where it is on: the levels at the scene's
-                                scale; timed, its picture held to the low effects' gate
-                                against the baseline's (RdBenchVariant.gated 2) */
     RD_BENCH_S_SOFT_FOLD,    /* the softening applied in the reduction (rd_soft_fold.c), the
                                 other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_COUNT
@@ -272,9 +268,7 @@ typedef struct RdBenchVariant {
     uint8_t exact;    /* a candidate whose picture must be the baseline's (the check) */
     uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
-                         rd_native_gate) against the baseline's after the picture check;
-                         2: to the low effects' gate (rd_lowfx.h), the baseline the low
-                         picture, with the frame's shadow composites knocked out as its base */
+                         rd_native_gate) against the baseline's after the picture check */
 } RdBenchVariant;
 
 /* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */
