@@ -1,0 +1,9 @@
+# Fixtures for rd_present_scene_edges (port/render/test/rd_present_scene_edges.cmake:
+# the present from SCENE against the present through DISPLAY column by column
+# at the owner's Pixel's setting of release candidate 25, SCENE 2366x1080 into
+# 2364x1080 at aspect 2.189, pre-rotated): fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# the Pixel's frames of the v0.11.5 rc2 (the crack fill's corpus)
+fx-phone-4761
+fx-phone-7583

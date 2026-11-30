@@ -208,8 +208,10 @@ endif()
 # native draw on: the flicker watch (rd_live_flick.h) over 21 pictures of one
 # frame; with the native draw's fault in pictures 7 to 9 alone one event,
 # its picture kept in the jump, a verdict naming the command, the pair
-# saved; without it no jump; both at 35 x 16 tiles and 2560 bytes a picture
-# at most.  No device: SKIP.
+# saved; without it no jump; the fault again with the present from SCENE on
+# (ICO_RD_PRESENT_SCENE=1): its pictures read from SCENE and the fault
+# caught; all at 35 x 16 tiles and 2560 bytes a picture at most.  No
+# device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/flick_ab")
     add_test(NAME rd_flick_ab

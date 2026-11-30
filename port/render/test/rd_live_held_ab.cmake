@@ -5,7 +5,7 @@
 # fixture of LIST at the PowerVR phone's setting through rd_replay_tool
 # --render-thread on --live-check DIR with ICO_RD_LIVE_HELD (rd_bench_live.h
 # rd_bench_live_tool): the frame given a tick's head copy and, at list 12's
-# end, FEED_HELD copied into DISPLAY at GS 100,100 (rd_replay.c doCopy: the
+# end, FEED_HELD copied into DISPLAY at GS 100,100 (rd_replay_wrap.inc doCopy: the
 # texels unresampled), so the presented picture holds the held target's
 # bytes whatever the scene draws (the fixture's own aura band does not reach
 # the picture on lavapipe: its paste's alpha is 0 on every row there); its

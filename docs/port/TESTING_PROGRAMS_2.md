@@ -579,11 +579,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pictures on the GPU, the start lines, present-alone under mailbox and FIFO. A backend that cannot
   tell (reads -1, `RHI_WAIT_NONE`): the rule said not in force at the start, the order and rate as
   before it, `199 not known`; a timeline sync whose read fails at the start: not in force, the
-  line naming the failed read and not the fence sync; one that makes no wait: none counted. Of the review's eight mutations
+  line naming the failed read and not the fence sync; the timeline sync with the frame slots one at
+  a time (`RhiLimits.slotOverlap` false): not possible this start, its line saying so, no wait; one
+  that makes no wait: none counted. Of the review's eight mutations
   of `rd_submit_thread.c`, six fail a rate cell (the rule on every device: 30; its wait on every
   device: 20; the rule off on Arm: 10; present-alone not cleared: the step's rate; the ahead order
   not held off: 5; a wait on the picture two before: 5); the two that change only a count (waited
   counted whatever the wait returns; the count taken before the wait) fail the clause's cells.
+- `rd_one_gpu_test.c` (`rd_one_gpu`, `port/render/test/rd_one_gpu.cmake`): one picture on the GPU at
+  a time asked for by the tests' seam (`rd__submit_test_one_at_a_time`) on lavapipe's real Vulkan
+  backend, the renderer's own thread started; twice: as the driver is (the timeline semaphore, the
+  slots apart) in force with the line `submit thread: one picture on the GPU at a time: on (a test's
+  choice ...)`, and under `ICO_VK_FAKE_API=1.1` (the fence sync, the backend's `submission sync: a
+  ring of N fences` line) not in force with `... asked for by a test's choice (...), not possible on
+  this driver: no timeline semaphore (the fence sync ...` and no `on` line.
 - `attempt_ledger_test.c`, its skin-phone case (`attempt_ledger`): the row `the skin check's own
   pipelines left out on a phone` (`ico_attempt_decide_skin_phone`) not applicable with the check
   off and off a phone, each with its words, on with its start words, its two counts in the block

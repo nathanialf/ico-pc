@@ -1,5 +1,5 @@
 // vu_velocity.hlsl: the velocity pass's shaders (docs/port/RENDER.md,
-// "Velocity"; rd_replay_vu.c vuVelPass, rd_velocity.h).
+// "Velocity"; rd_replay_vu_passes.inc vuVelPass, rd_velocity.h).
 //   vu_velocity_main_vs  a mesh or grid draw of list 0 again, from the record:
 //                        vu_main_vs's position (the same triangle, the same
 //                        depth: the pass tests SCENE's depth EQUAL), and the

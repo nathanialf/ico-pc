@@ -1633,9 +1633,15 @@ R_FLICK_TEN = re.compile(r"flicker watch in ([0-9.]+) s: (\d+) pictures watched 
 R_FLICK_LEFT = re.compile(r"; left out: (\d+) pictures with a jump on a moving tile, (\d+) returns "
                           r"not exact; (\d+) events shorter than \d+ pictures; its pass a picture: "
                           r"([0-9.]+) render passes, ([0-9.]+) draws, (\d+) bytes stored, (\d+) "
-                          r"loaded, (\d+) texels read; on the GPU (?:([0-9.]+) ms measured \(the "
+                          r"loaded, (\d+) texels read(?: \(of DISPLAY \d+ pictures, of SCENE "
+                          r"through the reduction's steps \d+\))?; on the GPU (?:([0-9.]+) ms "
+                          r"measured \(the "
                           r"device's per-pass timing over (\d+) timed pictures; the piece before "
                           r"it, (.*?), ([0-9.]+) ms\)|not measured)")
+# the 10 s line's source of the pictures watched (from v0.11.17's release candidate 25 on):
+# DISPLAY, or SCENE where the present samples SCENE
+R_FLICK_SRC = re.compile(r"texels read \(of DISPLAY (\d+) pictures, of SCENE through the "
+                         r"reduction's steps (\d+)\)")
 R_FLICK_STAGE = re.compile(r"flicker watch: stage (-?\d+)'s visit: (\d+) events?: (.*)$")
 R_FLICK_VERDICT = re.compile(r"live (\d+) \| flicker event: event (\d+): .*?; its picture "
                              r"against its quiet redraw: (.*?); the native draw against the "
@@ -1674,10 +1680,16 @@ def flick_summary(tens):
         before = sum(t[3] * t[1] for t in timed) / n
         gpu = ("%.3f ms measured a picture over %d timed pictures (at most %.3f in a block; the "
                "piece before it %.3f ms, %s)" % (ms, n, worst_gpu, before, timed[-1][2]))
+    srcs = [R_FLICK_SRC.search(m.string) for m, _ in lefts]
+    srcs = [x for x in srcs if x]
+    src = ""
+    if srcs:
+        src = (" (of DISPLAY %d pictures, of SCENE through the reduction's steps %d)" % (
+            sum(int(x.group(1)) for x in srcs), sum(int(x.group(2)) for x in srcs)))
     return line + ("; left out: %d pictures with a jump on a moving tile, %d returns not exact; "
                    "%d events shorter than the watch's reach; its pass at most %d bytes stored and "
-                   "%d texels read a picture; on the GPU %s" % (moving, inexact, short, stored,
-                                                               texels, gpu))
+                   "%d texels read a picture%s; on the GPU %s" % (moving, inexact, short, stored,
+                                                                 texels, src, gpu))
 
 
 def section_bench(logs):

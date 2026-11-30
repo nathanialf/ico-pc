@@ -353,7 +353,7 @@ ahead order is held off (its start line: `the next picture is not submitted ahea
 picture on the GPU at a time on this device, the device table's row arm-android: ...)`), and
 without the GPU's end first each job's hand-over to the GPU waits for the picture before's GPU end
 (one wait on its submission, woken by that end; its own start line `submit thread: one picture on
-the GPU at a time (the device table's row arm-android: ...)`), counted alone for the gate; the
+the GPU at a time: on (the device table's row arm-android: ...)`), counted alone for the gate; the
 verdict's samples keep the order they had. The next picture's CPU work still runs beside the GPU's.
 The gate does not skip a frame for a job alone in its present call (`rd_thread_submit_present_alone`,
 a mailbox swapchain; a job posted behind it ends that): issue 179's skip kept a picture's reads from
@@ -366,12 +366,18 @@ nothing in a block without one), counted at the submit itself (after the wait wh
 then `; N not known (a read of the pictures before that the backend could not answer)` where the
 backend cannot tell (the fence sync); W counts only waits the backend made. On an Arm GPU whose backend cannot read the GPU's progress (the fence sync, no timeline
 semaphore) the rule is not put in force, and its start line says so: `submit thread: one picture on
-the GPU at a time not in force (the device table's row arm-android: ...): the backend cannot read
-the GPU's progress ...`; the order there is the one before the rule. The backend's kind tells
-that apart (`RhiLimits.progressRead`, Vulkan with the timeline sync): where it can read the
-progress but the read fails at the start (a lost device, the counter's read), the rule is not put
-in force either and the line ends `: the GPU's progress could not be read at the start (the
-timeline semaphore's counter read failed, or the device is lost) ...`. One at a time it reads
+the GPU at a time: asked for by the device table's row arm-android: ..., not possible on this
+driver: no timeline semaphore (the fence sync ...`; the order there is the one before the rule. The
+fence ring's own wait is not used in its place: the ring is the recording thread's state, the frame
+slots are never apart without a timeline semaphore, so such a wait would hold the next picture's
+acquire and recording behind it (not the rule's order, and no log of such a device shows the stall
+the rule answers). The backend's kind tells that apart (`RhiLimits.progressRead`, Vulkan with the
+timeline sync): with the timeline sync but the frame slots one at a time (`ICO_VK_SLOT_OVERLAP=0`;
+the backend's wait for one picture's end is the slots-apart one) the line reads `not possible this
+start: the frame slots one at a time ...`; where it can read the progress but the read fails at the
+start (a lost device, the counter's read), the rule is not put in force either and the line reads
+`not possible this start: the GPU's progress could not be read at the start (the timeline
+semaphore's counter read failed, or the device is lost) ...`. One at a time it reads
 `0 in N`; anywhere else two pictures queued show as `1 in`.
 
 the line `rd: submit thread: the render thread's picture waited X ms for frame slot S's picture two

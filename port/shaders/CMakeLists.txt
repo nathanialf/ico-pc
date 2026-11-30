@@ -213,7 +213,7 @@ ico_add_shader(vu_particle_pre_vs vu_particle.hlsl vu_particle_pre_vs vertex)
 # The velocity pass (vu_velocity_main_vs, velocity_ps)
 # a mesh or grid draw of list 0 again from the record with its motion
 # between the two records of its vertices, into VELOCITY (docs/port/RENDER.md,
-# "Velocity"; rd_replay_vu.c vuVelPass; made by rd_velocity.c only while the
+# "Velocity"; rd_replay_vu_passes.inc vuVelPass; made by rd_velocity.c only while the
 # temporal upscaler's switch is on: no id in the tables)
 ico_add_shader(vu_velocity_main_vs vu_velocity.hlsl vu_velocity_main_vs vertex)
 ico_add_shader(velocity_ps vu_velocity.hlsl velocity_ps fragment)

@@ -7,6 +7,7 @@
 #include "rd_internal.h"
 #include "shader_consts.h"
 #include "rd_live_pic.h"
+#include "rd_present_scene.h"
 #include "rd_thread.h"
 
 /* one frame slot's reduced picture, recorded and not yet read */
@@ -16,6 +17,7 @@ typedef struct FlickSlot {
     uint32_t replay, frame;
     float alpha;
     int between, gx, gy, stage, scene;
+    bool fromScene; /* read from SCENE (the present's source), not DISPLAY */
     uint32_t w, h;
     /* its pass's counters (the RHI's traffic counters around it) */
     uint64_t store, load, clear, passes, draws, texels;
@@ -97,13 +99,15 @@ static bool moduleReady(void)
     return true;
 }
 
-/* DISPLAY (t, w x h from its crop column) read through the taps straight
-   into the tile target (blit.hlsl flick_tiles_ps; flick_watch.h) */
+/* the presented picture (DISPLAY t, w x h from its crop column; or src,
+   SCENE, with g's words and offset: rd__present_scene_watch_cb) read through
+   the taps straight into the tile target (blit.hlsl flick_tiles_ps;
+   flick_watch.h) */
 static void tilesPass(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k,
-                      const RdTargetRec *t, uint32_t crop, uint32_t w, uint32_t h, FlickTex *dst)
+                      const RdTargetRec *t, RhiTexture src, const IcoDrawCB *g, uint32_t crop,
+                      uint32_t w, uint32_t h, FlickTex *dst)
 {
-    IcoDrawCB cb;
-    memset(&cb, 0, sizeof(cb));
+    IcoDrawCB cb = *g;
     float sx = 0.0f, sy = 0.0f;
     ico_flick_spacing(w, h, (int)dst->w, (int)dst->h, &sx, &sy);
     cb.param[0] = sx;
@@ -134,8 +138,8 @@ static void tilesPass(RhiCommandList cl, RhiPipeline pipe, const RdPipeKeyInt *k
     rd__bind_uniform(cl, 0, rd__frame_group(dst->w, dst->h, 0.0f, 0.0f));
     rd__bind_uniform(cl, 1, rd__draw_group(&cb));
     rhi_cmd_set_bind_group(cl, 2,
-                           rd__tex_group(t->color, rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR,
-                                                               RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
+                           rd__tex_group(src, rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR,
+                                                          RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
     rhi_cmd_draw(cl, 3, 0, 1);
     rhi_cmd_end_render_pass(cl);
 }
@@ -148,12 +152,21 @@ static void flickRecord(RhiCommandList cl)
     FlickSlot *fs = &s_g.slot[k];
     fs->valid = false;
     if (g_rdPerf.frame >= RD_LIVE_PIC_BENCH_BASE || !__atomic_load_n(&s_play, __ATOMIC_ACQUIRE) ||
-        g_rdPerf.presentSceneSkipped || !cl.id) {
-        return; /* not play's picture, or DISPLAY not drawn: a gap */
+        !cl.id) {
+        return; /* not play's picture: a gap */
     }
+    /* the picture presented: DISPLAY, or, where this replay's reduction was
+       not drawn (rd_present_scene.c), SCENE as the present samples it (the
+       same tiles and taps over DISPLAY's place, each tap moved by the whole
+       offset and put through the reduction's steps) */
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    const bool fromScene = g_rdPerf.presentSceneSkipped != 0;
     RdTargetRec *t = rd__target_rec(RD_TARGET_DISPLAY + 1);
-    if (!t || !t->color.id || t->tw == 0 || t->th == 0 || t->colorState == RHI_STATE_UNDEFINED) {
-        return;
+    if (!t || !t->color.id || t->tw == 0 || t->th == 0 ||
+        (fromScene ? !rd__present_scene_watch_cb(RD_TARGET_DISPLAY + 1u, &cb)
+                   : t->colorState == RHI_STATE_UNDEFINED)) {
+        return; /* no picture, or SCENE no longer the present's: a gap */
     }
     /* the picture rd_read_display gives (Full pixel's guard columns left out) */
     const uint32_t guard =
@@ -184,10 +197,15 @@ static void flickRecord(RhiCommandList cl)
     rd__perf_pass_sub(RD_PERF_SUB_FLICK);
     RhiStats st0, st1;
     rhi_get_stats(&st0);
-    /* DISPLAY left in the shader-read state the present's blit wants (no
+    /* the source left in the shader-read state the present's blit wants (no
        round trip through the attachment state) */
-    rd__transition(cl, t->color, &t->colorState, RHI_STATE_SHADER_READ);
-    tilesPass(cl, pipe, &key, t, guard, w, h, &s_g.tiles);
+    RhiTexture src = t->color;
+    if (fromScene) {
+        src = rd__present_scene_texture(cl);
+    } else {
+        rd__transition(cl, t->color, &t->colorState, RHI_STATE_SHADER_READ);
+    }
+    tilesPass(cl, pipe, &key, t, src, &cb, guard, w, h, &s_g.tiles);
     rd__transition(cl, s_g.tiles.tex, &s_g.tiles.state, RHI_STATE_COPY_SRC);
     rhi_cmd_copy_texture_to_buffer(cl, s_g.tiles.tex, RHI_ASPECT_COLOR,
                                    (RhiRect){0, 0, (uint32_t)gx, (uint32_t)gy}, s_g.buf[k], 0,
@@ -201,6 +219,7 @@ static void flickRecord(RhiCommandList cl)
     fs->passes = st1.renderPasses - st0.renderPasses;
     fs->draws = st1.draws - st0.draws;
     fs->texels = ico_flick_texels(gx, gy);
+    fs->fromScene = fromScene;
     fs->valid = true;
     fs->seq = seq;
     fs->replay = g_rdPerf.replay;
@@ -433,6 +452,8 @@ static void flickCollect(uint32_t slot)
     s_counts.passes += fs->passes;
     s_counts.draws += fs->draws;
     s_counts.texels += fs->texels;
+    s_counts.fromScene += fs->fromScene;
+    s_counts.fromDisplay += !fs->fromScene;
     s_counts.cpuMs += rd__now_ms() - t0;
     ulk();
 }

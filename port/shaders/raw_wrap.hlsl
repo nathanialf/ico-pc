@@ -4,7 +4,7 @@
 // and its two's complement on the faces behind, so every pixel of its count
 // buffer ends at a sum modulo 256.
 //
-// The hardware blender clamps, so rd_replay.c (doScreenWrap) draws such a
+// The hardware blender clamps, so rd_replay_wrap.inc (doScreenWrap) draws such a
 // command in two steps:
 //   wrap_acc_ps      into an RGBA16F accumulator cleared to 0, with the
 //                    pipeline's ONE + ONE on colour and ONE / ZERO on alpha:

@@ -12,8 +12,9 @@
 //                was not drawn, and DISPLAY drawn from SCENE on demand
 //                (port/render/rd_present_scene.c)
 //   aa_reduce_ps the supersampled DISPLAY box-averaged to the present box
-//   flick_tiles_ps a release candidate's flicker watch: DISPLAY through a
-//                fixed grid of bilinear taps, one texel a tile
+//   flick_tiles_ps a release candidate's flicker watch: the presented
+//                picture (DISPLAY, or SCENE through the reduction's steps)
+//                through a fixed grid of bilinear taps, one texel a tile
 //   msaa_resolve_ps, depth_resolve_ps, depth_upsample_ps the MSAA epoch
 //   crack_fill_ps, crack_count_ps the crack filler above 1x (rd_crack_fill.c)
 //   crack_fill1_ps crack_fill_ps for a reach of at most 1 (CRACK_REACH_1)
@@ -123,6 +124,24 @@ BlitDepthOut blit_depth_tone_ps(BlitVSOut i)
     return o;
 }
 
+// g of a SCENE texel's bytes t (blit_scene_ps, flick_tiles_ps): the fades
+// fold's steps (DF_FOLD: g_aux0 the steps, meta their count and rounding,
+// alphas their alphas), then the texture function with the tint (g_col,
+// g_mode.x), as a colour 0..1.
+float4 blit_scene_g(uint4 t, uint meta, uint alphas)
+{
+    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+        const int r = (meta & 8u) != 0u ? 64 : 0;
+        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
+            // step k without a dynamic index into the constant block (FXC)
+            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
+            t = uint4(gs_fold_ch(s, 0u, t.r, r), gs_fold_ch(s, 1u, t.g, r),
+                      gs_fold_ch(s, 2u, t.b, r), (alphas >> (8u * k)) & 255u);
+        }
+    }
+    return float4(gs_texture_function(t, g_col, g_mode.x)) * (1.0 / 255.0);
+}
+
 // blit_scene_ps (port/render/rd_present_scene.c; docs/port/RENDER_POST.md
 // "The present from SCENE"): DISPLAY's colour where the reduction was not
 // drawn, from SCENE (t1).  The reduction's sample of DISPLAY texel x, y is
@@ -156,17 +175,7 @@ float4 blit_scene_ps(BlitVSOut i) : SV_Target0
             clamp(i.uv * g_tex.xy, float2(0.5, 0.5), g_tex.xy - float2(0.5, 0.5)) + g_scale.xy;
         t = uint4(floor(g_texture.SampleLevel(g_sampler, p / size, 0.0) * 255.0 + 0.5));
     }
-    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
-        const uint meta = g_aux1.x, alphas = g_aux1.y;
-        const int r = (meta & 8u) != 0u ? 64 : 0;
-        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
-            // step k without a dynamic index into the constant block (FXC)
-            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
-            t = uint4(gs_fold_ch(s, 0u, t.r, r), gs_fold_ch(s, 1u, t.g, r),
-                      gs_fold_ch(s, 2u, t.b, r), (alphas >> (8u * k)) & 255u);
-        }
-    }
-    float4 c = float4(gs_texture_function(t, g_col, g_mode.x)) * (1.0 / 255.0);
+    float4 c = blit_scene_g(t, g_aux1.x, g_aux1.y);
     [branch] if ((g_mode.w & 1u) != 0u) {
         c.rgb = saturate(tone_adjust(c.rgb, g_param));
     }
@@ -250,18 +259,23 @@ float4 aa_reduce_ps(BlitVSOut i) : SV_Target0
 }
 
 // flick_tiles_ps (port/render/rd_live_flick.c: a release candidate's flicker
-// watch, port/platform/flick_watch.h): DISPLAY (t1, a linear sampler) read
-// straight into one texel a tile, drawn with blit_vs into the tile target,
-// the viewport the target. The output pixel (tx, ty) is the mean of n x n
-// bilinear taps, n = DrawCB.g_aux1.x (at most FLICK_TAPS_MAX on each axis),
-// tap (i, j) at the corner shared by the 2 x 2 texels from
+// watch, port/platform/flick_watch.h): the presented picture (t1, a linear
+// sampler) read straight into one texel a tile, drawn with blit_vs into the
+// tile target, the viewport the target. The output pixel (tx, ty) is the
+// mean of n x n bilinear taps, n = DrawCB.g_aux1.x (at most FLICK_TAPS_MAX
+// on each axis), tap (i, j) at the corner shared by the 2 x 2 texels from
 //   x = 2 floor((g_param.z + (tx n + i + 0.5) g_param.x) / 2),
 //   y = 2 floor((ty n + j + 0.5) g_param.y / 2),
 // clamped to [g_param.z, g_scale.x] and [0, g_scale.y] (the picture's last
 // pair), so each tap is those four texels' mean; g_param.xy the taps'
 // spacing in texels, g_param.z the left-out columns (Full pixel's guard);
 // written rounded to 8 bits. ico_flick_tap (flick_watch.c) places the same
-// taps on the CPU (the same float arithmetic).
+// taps on the CPU (the same float arithmetic). t1 is DISPLAY (g_mode.x 0,
+// g_scale.zw 0), or, where the reduction was not drawn and the present
+// samples SCENE (port/render/rd_present_scene.c), SCENE: each tap moved by
+// the whole offset g_scale.zw (DISPLAY texel x, y is SCENE texel x + z,
+// y + w) and its sample put through g as the present's blit_scene_ps does
+// (g_mode.x DF_TEXTURED set, the fold's meta and alphas in g_aux1.yz).
 #define FLICK_TAPS_MAX 8u
 
 float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
@@ -272,12 +286,17 @@ float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
     const uint n = min(g_aux1.x, FLICK_TAPS_MAX);
     const float2 tile = floor(i.pos.xy) * float(n);
     const float2 lo = float2(g_param.z, 0.0);
+    const bool scene = (g_mode.x & DF_TEXTURED) != 0u;
     float4 sum = float4(0.0, 0.0, 0.0, 0.0);
     for (uint y = 0u; y < n; y++) {
         for (uint x = 0u; x < n; x++) {
             const float2 p = lo + ((tile + float2(float(x), float(y))) + 0.5) * g_param.xy;
-            const float2 t = clamp(floor(p * 0.5) * 2.0, lo, g_scale.xy);
-            sum += g_texture.SampleLevel(g_sampler, (t + 1.0) / size, 0.0);
+            const float2 t = clamp(floor(p * 0.5) * 2.0, lo, g_scale.xy) + g_scale.zw;
+            float4 s = g_texture.SampleLevel(g_sampler, (t + 1.0) / size, 0.0);
+            [branch] if (scene) {
+                s = blit_scene_g(uint4(floor(s * 255.0 + 0.5)), g_aux1.y, g_aux1.z);
+            }
+            sum += s;
         }
     }
     return floor(sum * (255.0 / float(max(n * n, 1u))) + 0.5) * (1.0 / 255.0);

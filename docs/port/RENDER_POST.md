@@ -1005,10 +1005,9 @@ alone (the still re-present shows a picture again only on an unchanged frame has
 
 ### The present from SCENE (off by default until measured)
 
-On by default on Android (the device table's `PRESENT_SCENE`, row `android`: the owner's ruling for
-the reference ports' one copy to the screen; [DEVICE_TABLE.md](DEVICE_TABLE.md)), off elsewhere
-(`RD_PRESENT_SCENE_DEFAULT` 0 in `port/render/rd_present_scene.c`) and on a start after a lost one
-(`ICO_LOSS_ROW`). Not byte for byte: the gate below holds PRESENT within 2 levels a channel of the
+Off on every device (`RD_PRESENT_SCENE_DEFAULT` 0, `port/render/rd_present_scene.c`; no row
+sets the device table's `PRESENT_SCENE`: on the owner's Pixel the right side flashed with it on,
+[DEVICE_TABLE.md](DEVICE_TABLE.md)), and after a lost start (`ICO_LOSS_ROW`); the rc bench prices it. Not byte for byte: the gate below holds PRESENT within 2 levels a channel of the
 reduction's picture and every other target the same bytes. `ICO_RD_PRESENT_SCENE=0|1` is the
 tests' override ([TESTING.md](TESTING.md)), no config key. At scale 1 (the Original preset at 1x)
 and at half height it never applies (the reduction is drawn, the picture unchanged).
@@ -1113,7 +1112,7 @@ prints `stats: present from SCENE on|off: S reductions not drawn, P presents fro
 (why), D drawn on demand (why)`; the log says:
 
 ```
-rd: present from SCENE: on (the device table's PRESENT_SCENE, row android): where only the present reads DISPLAY the reduction is not drawn and the present samples SCENE through the reduction's steps (within 2 levels a channel of the reduction's picture; docs/port/RENDER_POST.md)
+rd: present from SCENE: on (ICO_RD_PRESENT_SCENE=1): where only the present reads DISPLAY the reduction is not drawn and the present samples SCENE through the reduction's steps (within 2 levels a channel of the reduction's picture; docs/port/RENDER_POST.md)
 rd: present from SCENE: off (the default off this device): the reduction is drawn into DISPLAY and the present reads DISPLAY
 rd: present from SCENE: the reduction not drawn (frame N): DISPLAY is SCENE through the reduction's steps at a whole offset (1, 0) texels (SCENE 2364x1080 at 2.788x2.411, 2 fold steps); the present samples SCENE, every other reader gets DISPLAY drawn on demand (reported once)
 rd: present from SCENE: the reduction drawn into DISPLAY: <why> (frame N; reported once for this reason)

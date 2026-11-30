@@ -1196,7 +1196,7 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
         const uint32_t into = mode == TOOL_HELD_HELD ? RD_TARGET_FEED_HELD : RD_TARGET_FEED128;
         /* the tick's head copy, and FEED_HELD shown: copied into DISPLAY at
            GS (100, 100) after the reduction (list 12's end), unresampled
-           (rd_replay.c doCopy), so the presented picture holds its texels */
+           (rd_replay_wrap.inc doCopy), so the presented picture holds its texels */
         const bool copied =
             (mode == TOOL_HELD_HELD ? toolCopyAt(f, 0, false, feedHeld, feed, 0, 0)
                                     : toolCopyAt(f, 0, false, feed, feedHeld, 0, 0)) &&
