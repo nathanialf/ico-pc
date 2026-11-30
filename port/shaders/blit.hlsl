@@ -197,13 +197,14 @@ float4 blit_scene_ps(BlitVSOut i) : SV_Target0
 // q: normalised (q.x A + B, q.y C + D), the first's map in g_param, the
 // second's in g_uvRect (A, B, C, D each).  g_blend.x: the first's FIX in
 // bits 0..7, the second's in 8..15, the blend's rounding in 16..23 (64: the
-// nearest level of the fixed-function blend; 0: the GS's floor), bits 24
+// fixed-function blend; 0: the GS's floor), bits 24
 // and 25 which of the two are drawn.  Each composite's texel goes through
 // its texture function with its vertex colour (g_blend.y, g_blend.z: R | G
 // << 8 | B << 16 | A << 24) and flags (g_mode.z, g_mode.w: DF_DECAL,
 // DF_TCC_RGBA, DF_FBA), then its lerp onto the texel in the blender's
-// arithmetic, ((Cs - Cd) FIX + r) >> 7 + Cd (gs_fold_ch), the alpha the
-// source's (the GS does not blend it).  Then the reduction's g as
+// arithmetic (soft_fold_blend_ch: the factor FIX / 128 as an 8-bit level,
+// one rounding of the sum), the alpha the source's (the GS does not blend
+// it).  Then the reduction's g as
 // blit_scene_ps's: the fades fold's steps (DF_FOLD: g_aux0, g_aux1.x the
 // count, rounding and bar flags, .y their alphas, .z the bars' SCENE rows at
 // the texel's row q.y), the texture function with the tint (g_col,
@@ -225,12 +226,28 @@ uint4 soft_fold_texel(float4 tf, uint col, uint flags)
     return s;
 }
 
+// One channel of a composite's lerp of cs onto cd at FIX k.  r 0 (the
+// exact blend): the GS's floor, ((cs - cd) k >> 7) + cd.  Else the
+// fixed-function blender's arithmetic as the composite's pass gets it: the
+// factor k / 128 (dual-source c1, or the two-pass colour pass's alpha) held
+// as the 8-bit level f = k 255 / 128 to the nearest (k 64: 128), then
+// cs f / 255 + cd (255 - f) / 255 rounded once to the nearest level (no
+// ties: 255 is odd).  rd_soft_fold.c rd__soft_fold_lerp is the same on the
+// CPU; the start-up check holds the device to it.
+uint soft_fold_blend_ch(uint cs, uint cd, uint k, int r)
+{
+    if (r == 0) {
+        return (uint)(((((int)cs - (int)cd) * (int)k) >> 7) + (int)cd);
+    }
+    const uint f = (k * 255u + 64u) >> 7;
+    return (cs * f + cd * (255u - f) + 127u) / 255u;
+}
+
 // the composite's lerp of source s onto the texel d at FIX k, rounding r
 uint4 soft_fold_lerp(uint4 d, uint4 s, uint k, int r)
 {
-    const uint w = s.r | (s.g << 8) | (s.b << 16) | (k << 24);
-    return uint4(gs_fold_ch(w, 0u, d.r, r), gs_fold_ch(w, 1u, d.g, r), gs_fold_ch(w, 2u, d.b, r),
-                 s.a);
+    return uint4(soft_fold_blend_ch(s.r, d.r, k, r), soft_fold_blend_ch(s.g, d.g, k, r),
+                 soft_fold_blend_ch(s.b, d.b, k, r), s.a);
 }
 
 float4 soft_fold_ps(BlitVSOut i) : SV_Target0

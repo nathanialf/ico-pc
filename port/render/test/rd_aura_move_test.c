@@ -21,12 +21,21 @@
  *     it, a Z write before it no refusal); refused for a SCENE depth write
  *     between, an aura target drawn into after the last break, a mesh in
  *     the range, no break, the paste with PABE; no aura: -1;
+ *   - the paste's pipeline: the blend state its key is made with
+ *     (rd__key_blend_state: ONE / ONE_MINUS_SRC_ALPHA, alpha CONSTANT /
+ *     ZERO) applied to fx_frame_ps's output by an 8-bit blender, the sum
+ *     rounded once or each product rounded: every Cs, Cd, As 0..128 within
+ *     RD_AM_GATE_LEVELS, alpha As; the first key (RD_NODUAL_ONEPASS alone:
+ *     SRC_ALPHA, the premultiplied term weighted twice) gives the Pixel 4
+ *     XL's self-test bytes 0B0E1125 where the GS gives 1F272625;
  *   - the 10 s line's text. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "rd_aura_move.h"
+#include "rd_onepass.h" /* RD_NODUAL_ONEPASS: the key's first form */
 
 static int failures;
 #define CHECK(cond)                                                                                \
@@ -140,8 +149,111 @@ static void build(RdFrame *f, int what)
     paste(f, what == 7 ? 128 : 64);
 }
 
+/* ---------------------------------------------- the paste's pipeline
+ * The blend state the paste's key is made with (rd__key_blend_state, as
+ * the device gets it) applied to fx_frame_ps's output for the form (c0.rgb
+ * = (Cs a') >> 7, c0.a = a' / 128, a' = min(As, 128)) over Cd: a blender
+ * holding every factor at 8 bits (the constant 128 / 255 too), the sum in
+ * floats rounded once (perTerm 0) or each product rounded (perTerm 1:
+ * lavapipe).  The test the first key failed on the Pixel 4 XL. */
+static double bfactor(RhiBlendFactor f, double srcA)
+{
+    const double k = 128.0 / 255.0;
+    switch (f) {
+    case RHI_BF_ZERO:
+        return 0.0;
+    case RHI_BF_ONE:
+        return 1.0;
+    case RHI_BF_SRC_ALPHA:
+        return srcA;
+    case RHI_BF_ONE_MINUS_SRC_ALPHA:
+        return 1.0 - srcA;
+    case RHI_BF_CONSTANT:
+        return k;
+    case RHI_BF_ONE_MINUS_CONSTANT:
+        return 1.0 - k;
+    default:
+        return -1.0; /* a factor the paste never takes: fails the check */
+    }
+}
+
+static int blendCh(const RhiBlendState *b, int alpha, int src, int dst, int a8, int perTerm)
+{
+    const double sa = (double)a8 / 255.0;
+    const double fs = bfactor(alpha ? b->srcAlpha : b->srcColor, sa);
+    const double fd = bfactor(alpha ? b->dstAlpha : b->dstColor, sa);
+    if (fs < 0.0 || fd < 0.0) {
+        return -1000;
+    }
+    /* the factors at 8 bits */
+    const double f8s = floor(fs * 255.0 + 0.5) / 255.0, f8d = floor(fd * 255.0 + 0.5) / 255.0;
+    if (perTerm) {
+        return (int)floor((double)src * f8s + 0.5) + (int)floor((double)dst * f8d + 0.5);
+    }
+    return (int)floor((double)src * f8s + (double)dst * f8d + 0.5);
+}
+
+/* the paste of texel (cs, as) over SCENE's cd (cs after MODULATE by RGBAQ
+   64: what the texel's half is): the stored RGB channel and alpha */
+static void pasteHw(const RhiBlendState *b, int cs, int cd, int as, int perTerm, int *rgb,
+                    int *alpha)
+{
+    const int ap = as < 128 ? as : 128;
+    const int a8 = (int)floor((double)ap / 128.0 * 255.0 + 0.5); /* c0.a at 8 bits */
+    const int c0 = (cs * ap) >> 7;
+    *rgb = blendCh(b, 0, c0, cd, a8, perTerm);
+    *alpha = blendCh(b, 1, a8, 0x40, a8, perTerm);
+}
+
+static void checkPastePipeline(void)
+{
+    RdPipeKeyInt k;
+    memset(&k, 0, sizeof(k));
+    k.colorFmt = RHI_FMT_RGBA8_UNORM;
+    rd__aura_move_key_of(&k);
+    const RhiBlendState b = rd__key_blend_state(&k);
+    CHECK(b.enable && b.srcColor == RHI_BF_ONE && b.dstColor == RHI_BF_ONE_MINUS_SRC_ALPHA &&
+          b.srcAlpha == RHI_BF_CONSTANT && b.dstAlpha == RHI_BF_ZERO && b.writeMask == 0xF);
+    int worst = 0, worstA = 0;
+    for (int perTerm = 0; perTerm < 2; perTerm++) {
+        for (int as = 0; as <= 128; as++) {
+            for (int cs = 0; cs < 256; cs++) {
+                for (int cd = 0; cd < 256; cd++) {
+                    int rgb = 0, alpha = 0;
+                    pasteHw(&b, cs, cd, as, perTerm, &rgb, &alpha);
+                    const int e = abs(rgb - rd__aura_move_gs(cs, cd, as));
+                    const int ea = abs(alpha - as);
+                    worst = e > worst ? e : worst;
+                    worstA = ea > worstA ? ea : worstA;
+                }
+            }
+        }
+    }
+    printf("the paste's pipeline over every Cs, Cd, As 0..128: the largest %d level(s), alpha %d\n",
+           worst, worstA);
+    CHECK(worst <= (int)RD_AM_GATE_LEVELS && worstA == 0);
+    /* the Pixel 4 XL's texel 2 of 256: SCENE's dark cell 1 (3, 5, 11),
+       DISPLAY's bright cell 1 (207, 250, 213) at As 37, Cs its half
+       (103, 125, 106): the GS 1F272625 */
+    static const int kCs[3] = {103, 125, 106}, kCd[3] = {3, 5, 11}, kGs[3] = {0x1F, 0x27, 0x26},
+                     kPhone[3] = {0x0B, 0x0E, 0x11};
+    RdPipeKeyInt old = k;
+    old.gs.nodual = (uint8_t)RD_NODUAL_ONEPASS; /* the first key */
+    const RhiBlendState bo = rd__key_blend_state(&old);
+    for (int ch = 0; ch < 3; ch++) {
+        int rgb = 0, alpha = 0, rgbOld = 0, alphaOld = 0;
+        CHECK(rd__aura_move_gs(kCs[ch], kCd[ch], 37) == kGs[ch]);
+        pasteHw(&b, kCs[ch], kCd[ch], 37, 0, &rgb, &alpha);
+        pasteHw(&bo, kCs[ch], kCd[ch], 37, 0, &rgbOld, &alphaOld);
+        CHECK(abs(rgb - kGs[ch]) <= (int)RD_AM_GATE_LEVELS && alpha == 0x25);
+        CHECK(rgbOld == kPhone[ch] && alphaOld == 0x25); /* the phone's bytes */
+    }
+}
+
 int main(void)
 {
+    checkPastePipeline();
+
     /* the paste's reasons */
     RdDrawState d;
     memset(&d, 0, sizeof(d));

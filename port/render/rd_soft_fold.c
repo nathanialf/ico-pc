@@ -214,9 +214,14 @@ bool rd__soft_fold_axis(int32_t pa, int32_t pb, double ua, double ub, int32_t or
 
 int rd__soft_fold_lerp(int cd, int cs, int k, int r)
 {
-    const int v = (cs - cd) * k + r;
-    /* the shader's arithmetic shift: a floor */
-    return (v >= 0 ? v / 128 : -((-v + 127) / 128)) + cd;
+    if (r == 0) {
+        const int v = (cs - cd) * k;
+        /* the shader's arithmetic shift: a floor */
+        return (v >= 0 ? v / 128 : -((-v + 127) / 128)) + cd;
+    }
+    /* the blender's: the factor an 8-bit level, the sum rounded once */
+    const int f = (k * 255 + 64) >> 7;
+    return (cs * f + cd * (255 - f) + 127) / 255;
 }
 
 void rd__soft_fold_gate(const uint8_t *a, uint32_t strideA, const uint8_t *b, uint32_t strideB,
@@ -231,7 +236,14 @@ void rd__soft_fold_gate(const uint8_t *a, uint32_t strideA, const uint8_t *b, ui
             const uint32_t m = (uint32_t)(d < 0 ? -d : d);
             out->sum += d;
             out->differ += m != 0u;
-            out->largest = m > out->largest ? m : out->largest;
+            if (m > out->largest) {
+                out->largest = m;
+                out->x = i / 4u;
+                out->y = y;
+                out->ch = i % 4u;
+                out->va = ra[i];
+                out->vb = rb[i];
+            }
         }
     }
     out->channels = (uint64_t)w * h * 4u;
@@ -1160,9 +1172,12 @@ void rd__soft_fold_line(void)
  * DISPLAY in two bands of rows: the reduction's identity (MODULATE with
  * TCC, tint 0x80), and a tint with the fades fold's two steps, the first on
  * the bars' rows alone (DF_FOLD).  The cases, the Pixel 4 XL's and the
- * owner's Pixel's scales on a frame of 224 GS lines (each texture a few MB):
+ * owner's Pixel's play scales (their logs: SCENE 816x448 at 3042x1440,
+ * 848x448 at 2366x1080) on a frame of 224 GS lines (each texture a few MB):
  *   p4xl   1521 x 720 texels for 408 x 224 GS (3.728 x 3.214), FIX 39 then 38
- *   pixel  1183 x 540 texels for 421 x 224 GS (2.810 x 2.411), FIX 24 then 64
+ *   pixel  1183 x 540 texels for 424 x 224 GS (2.790 x 2.411), FIX 24 then 64
+ * Every case runs; the line gives each case's numbers and where its largest
+ * difference lies, with both pictures' levels there.
  * ICO_RD_SOFT_FOLD=sabotage: the fold arm's second FIX 16 higher, which the
  * gate refuses (the difference is FIX / 128 of the AA texel's distance). */
 typedef struct SfCase {
@@ -1645,27 +1660,55 @@ bool rd__soft_fold_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_sf.test = 2;
+    /* half the phones' play SCENEs at their scales: the Pixel 4 XL's 3042 x
+     * 1440 for 816 x 448 GS, the owner's Pixel's 2366 x 1080 for 848 x 448 */
     static const SfCase cases[2] = {
         {"p4xl", 1521, 720, 408, 224, 1, 0, {39, 38}},
-        {"pixel", 1183, 540, 421, 224, 1, 0, {24, 64}},
+        {"pixel", 1183, 540, 424, 224, 1, 0, {24, 64}},
     };
+    static const char kCh[4] = {'R', 'G', 'B', 'A'};
     const bool sabotage = s_sf.env == 2;
     RdSoftFoldGate sum;
     memset(&sum, 0, sizeof(sum));
     const char *why = NULL;
     uint32_t bad = 0;
     bool holds = true;
-    for (uint32_t i = 0; i < 2u && !why && holds; i++) {
+    /* every case run (a failure's line names each case's numbers and where
+       its largest difference lies, both pictures' levels there) */
+    char each[320];
+    size_t at = 0;
+    each[0] = '\0';
+    for (uint32_t i = 0; i < 2u && !why; i++) {
         SfRun run;
         sfRun(&cases[i], sabotage, &run);
-        bad = i;
         why = run.why;
-        if (!why) {
-            holds = run.gate.holds;
-            sum.channels += run.gate.channels;
-            sum.differ += run.gate.differ;
-            sum.sum += run.gate.sum;
-            sum.largest = run.gate.largest > sum.largest ? run.gate.largest : sum.largest;
+        if (why) {
+            bad = i;
+            break;
+        }
+        if (holds && !run.gate.holds) {
+            bad = i;
+        }
+        holds = holds && run.gate.holds;
+        sum.channels += run.gate.channels;
+        sum.differ += run.gate.differ;
+        sum.sum += run.gate.sum;
+        sum.largest = run.gate.largest > sum.largest ? run.gate.largest : sum.largest;
+        const RdSoftFoldGate *g = &run.gate;
+        const int m = snprintf(
+            each + at, sizeof(each) - at,
+            "; case %s at %.3fx%.3f: %llu of %llu apart, the mean %+.4f, the largest by %u%s",
+            cases[i].name, (double)cases[i].w / (double)cases[i].gsW,
+            (double)cases[i].h / (double)cases[i].gsH, (unsigned long long)g->differ,
+            (unsigned long long)g->channels,
+            g->channels ? (double)g->sum / (double)g->channels : 0.0, g->largest,
+            g->largest ? "" : " (equal)");
+        at += m > 0 && (size_t)m < sizeof(each) - at ? (size_t)m : 0u;
+        if (g->largest) {
+            const int n = snprintf(each + at, sizeof(each) - at,
+                                   " at texel (%u, %u) %c: the two passes %u, the fold %u", g->x,
+                                   g->y, kCh[g->ch & 3u], (unsigned)g->va, (unsigned)g->vb);
+            at += n > 0 && (size_t)n < sizeof(each) - at ? (size_t)n : 0u;
         }
     }
     const double mean = sum.channels ? (double)sum.sum / (double)sum.channels : 0.0;
@@ -1673,15 +1716,18 @@ bool rd__soft_fold_selftest(void)
         s_sf.test = 1;
         snprintf(s_sf.words, sizeof(s_sf.words),
                  "passed: %llu of %llu channels apart, the largest by %u level%s, the mean %+.4f "
-                 "level at 3.728x3.214 and 2.810x2.411, two composites and two bands each",
+                 "level at %.3fx%.3f and %.3fx%.3f, two composites and two bands each",
                  (unsigned long long)sum.differ, (unsigned long long)sum.channels, sum.largest,
-                 sum.largest == 1 ? "" : "s", mean);
+                 sum.largest == 1 ? "" : "s", mean, (double)cases[0].w / (double)cases[0].gsW,
+                 (double)cases[0].h / (double)cases[0].gsH,
+                 (double)cases[1].w / (double)cases[1].gsW,
+                 (double)cases[1].h / (double)cases[1].gsH);
         rd__log("soft fold: start-up check: the composites and the reduction against soft_fold_ps "
                 "%s: %llu of %llu channels apart, the largest by %u (the gate %u), the mean "
-                "%+.4f level (the gate %.2f)",
+                "%+.4f level (the gate %.2f)%s",
                 g_rd.noDual ? "through the two-pass blend's passes" : "with dual-source blending",
                 (unsigned long long)sum.differ, (unsigned long long)sum.channels, sum.largest,
-                RD_SOFT_FOLD_GATE_LEVELS, mean, (double)RD_SOFT_FOLD_GATE_BIAS256 / 256.0);
+                RD_SOFT_FOLD_GATE_LEVELS, mean, (double)RD_SOFT_FOLD_GATE_BIAS256 / 256.0, each);
     } else if (why) {
         snprintf(s_sf.words, sizeof(s_sf.words), "not run: %s, case %s", why, cases[bad].name);
         rd__log("soft fold: start-up check not run (%s, case %s): the softening keeps its pass",
@@ -1694,11 +1740,11 @@ bool rd__soft_fold_selftest(void)
                  sum.largest, mean);
         rd__log("soft fold: start-up check failed in case %s: %llu of %llu channels apart, the "
                 "largest by %u (the gate %u), the mean %+.4f level (the gate %.2f)%s: the "
-                "softening keeps its pass",
+                "softening keeps its pass%s",
                 cases[bad].name, (unsigned long long)sum.differ, (unsigned long long)sum.channels,
                 sum.largest, RD_SOFT_FOLD_GATE_LEVELS, mean,
                 (double)RD_SOFT_FOLD_GATE_BIAS256 / 256.0,
-                sabotage ? " (ICO_RD_SOFT_FOLD=sabotage)" : "");
+                sabotage ? " (ICO_RD_SOFT_FOLD=sabotage)" : "", each);
     }
     stateNote();
     return s_sf.test == 1;

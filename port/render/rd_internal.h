@@ -1870,6 +1870,8 @@ int rd__expand_no_dual(const RdDrawPass *in, int n, RdDrawPass out[4]);
 bool rd__no_dual_second(const RdDrawPass *ex, int i);
 /* Whether fragment entry fs has a *_nodual twin (it calls gs_dual_out). */
 bool rd__fs_has_no_dual(uint8_t fs);
+/* the blend state a key's pipeline is made with (rd_pipeline.c blendState) */
+RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k);
 
 /* ------------------------------------------------ the exact blend
  * rd_dst_read.c (the design is at its top).  rd__dst_init at rd_init

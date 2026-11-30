@@ -387,8 +387,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   96, the same bytes at 128); the plan's walk on hand-built frames (moved with its range, paste
   and state at the shadow break; at the glow's break, SCENE bound again after list 7's WORK0,
   with a Z write before it; a SCENE depth write between, WORK0 drawn after the last break, a mesh
-  in the range, no break, the paste with PABE refused; no aura not counted); the 10 s line's
-  text.
+  in the range, no break, the paste with PABE refused; no aura not counted); the paste's
+  pipeline: the blend state its key is made with (`rd__key_blend_state`: ONE / ONE_MINUS_SRC_ALPHA,
+  the alpha by the constant) applied to `fx_frame_ps`'s output by an 8-bit blender (the sum
+  rounded once, or each product rounded), every Cs, Cd and As within 1 level and the alpha As, and
+  the key without its constant-lerp bit (SRC_ALPHA: the premultiplied term weighted twice)
+  giving the self-test's bytes a phone refused on; the 10 s line's text.
 - `rd_aura_move_ab.cmake` (`rd_aura_move_ab`, `rd_aura_move_sabotage`; `rd_aura_move.cmake`): the
   fixtures of `test/fixtures/lists/aura_move.txt` without the local read
   (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`), `ICO_RD_AURA_MOVE=1` against `=0`: at the
@@ -409,10 +413,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
   `rd_mblur_pass.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
 - `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction
-  without a device: the lerp against the nearest level of the exact quotient and the GS's floor
-  for every Cs, Cd and FIX; the composite's map against `rd_post.c`'s corners worked by hand (at
-  2.5 with the snap and the sample shift, at 1 without), a sprite short of the target and a
-  degenerate one refused; the gate's levels and its mean; the plan on frames recorded through
+  without a device: the lerp against a model of the fixed-function blender (the factor FIX / 128
+  held as an 8-bit level, one rounding of the sum) and the GS's floor for every Cs, Cd and FIX, the
+  exact quotient a level up on a quarter of FIX 64's pairs; the start-up check's two FIX pairs
+  over every level of SCENE and both composites; the composite's map against `rd_post.c`'s corners
+  worked by hand (at 2.5 with the snap and the sample shift, at 1 without), a sprite short of the
+  target and a degenerate one refused, and against the snapped sprite's line at every texel centre
+  at the phones' scales (SCENE 3042x1440 for 816x448 GS, 2366x1080 for 848x448, 3040x1440 and
+  2364x1080 for 512x512); the gate's levels and its mean; the plan on frames recorded through
   `rd_post` (both composites with their FIX, ordinals, maps and the offset (1, 0); AA0 alone; no
   softening; a menu sprite between; a clear of SCENE after the reduction; FIX above 0x80; scale 1;
   a keep frame); `ICO_RD_SOFT_FOLD`'s words.
@@ -489,8 +497,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_fog_one_test.c` (`rd_fog_one`; `rd_fog_one.cmake`, CPU): the fog in one pass
   (`port/render/rd_fog_one.c`, the tile-based order in `rd_fog_path.c`): the order's switch (in
   place first; `ICO_RD_FOG_TILER=0` and `ICO_LOSS_ROW` the copy first, each with its words); the
-  switches' words; the fill's gate in its order (the switch, the modules, the self-test, the
-  depth path); `fog_crack_ps`'s twin of fog_DrawFog's keys (the fast and discard-free bits
+  switches' words; the fill's gate in its order (the switch, the modules, the depth path, the
+  self-test); the self-test's slits against the rasteriser (each leaves one to ceil(sx / 2) texel
+  centres uncovered, one of them sx / 32 texels from both edges) at the phones' start and play
+  scales and crops and every sixteenth from 1.0625 to 16 with crops 0 to 12 texels; `fog_crack_ps`'s twin of fog_DrawFog's keys (the fast and discard-free bits
   cleared, nothing else changed; another key kept); the start-up set's twins with the module's
   stand-in (once each), none without it, after a lost start or with the switch off; a fog kept
   out before the self-test passed, counted with its reason, no replay touched; the DrawCB words.

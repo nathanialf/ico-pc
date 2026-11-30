@@ -2004,8 +2004,8 @@ DISPLAY(x, y) is g(soften(SCENE(x + dx, y + dy))), and one pass computes it: `so
 (`port/shaders/blit.hlsl`) loads SCENE's texel, samples each composite's AA texel where its sprite
 puts that texel (the sprite's line as `rd_replay.c` draws it: `snapAxis`'s corners, its sample
 shift, FrameCB's half texel: `rd__soft_fold_axis`), applies the composite's texture function and
-lerp in the blender's arithmetic (the nearest level of ((Cs - Cd) FIX) / 128 + Cd; the alpha the
-source's), then the reduction's own steps (the fades fold's, at SCENE's rows, and the tint). The
+lerp in the blender's arithmetic (the factor FIX / 128 held as an 8-bit level F, then Cs F + Cd
+(1 - F) to the nearest level, `soft_fold_blend_ch`; the alpha the source's), then the reduction's own steps (the fades fold's, at SCENE's rows, and the tint). The
 composites are not drawn (`rd__soft_fold_skip`, through `rd__fades_fold_skip`, so every scan and
 the walk read them as the fades fold's sprites), and the reduction's hardware sprite is drawn by
 `soft_fold_ps` instead, in DISPLAY's pass under its own scissor. No blend at all: one pass on every
@@ -2042,13 +2042,18 @@ SCENE before the reduction: every play frame with the softening or the aura need
 has it after the motion blur, so the mix cannot move into the reduction there, whatever the swap
 (`rd_mblur_spec.c`) arranges for reading DISPLAY as history and target.
 
-**The gate.** The fixed-function blender rounds Cs F + Cd (1 - F) to the nearest level in its own
-precision (without dual-source blending the factor itself is an 8-bit alpha), where `soft_fold_ps`
-rounds the exact quotient's half up; and the composite's AA texel is sampled at the map's
-coordinate where the sprite took the rasterizer's interpolation of the same line. A level at most a
-composite, two after two. The start-up check (`rd__soft_fold_selftest`) draws the composites and
+**The gate.** The fixed-function blender holds the factor FIX / 128 at the attachment's 8 bits
+(FIX 64 is 128 / 255, not a half) and rounds Cs F + Cd (1 - F) in its own precision; `soft_fold_ps`
+takes the same 8-bit factor and one rounding of the sum. The first form took the exact quotient
+FIX / 128: on the Pixel 4 XL and the owner's Pixel the check failed in the owner's Pixel's case
+(the largest by 3; 638379 and 667177 of 6935760 channels apart, mean +0.0495 and +0.0550 level),
+and a model of the blender with the 8-bit factor gives 607373 apart and +0.0504 on the check's own
+sources, the exact quotient's 0 and 0.0000 (a CPU model, not a device). What stays: a blender that
+rounds each product (lavapipe) or works at more bits, and the composite's AA texel sampled at the
+map's coordinate where the sprite took the rasterizer's interpolation of the same line. The start-up check (`rd__soft_fold_selftest`) draws the composites and
 the reduction through the screen planner's own passes and the fold through `soft_fold_ps` from the
-same random sources at the Pixel 4 XL's and the owner's Pixel's scales, two bands each (the
+same random sources at the Pixel 4 XL's and the owner's Pixel's play scales (3.728 x 3.214 and
+2.790 x 2.411 at half their SCENE sizes), every case run, two bands each (the
 identity; a tint under 0x80 with two fold steps, one on bars), and holds DISPLAY to at most 2 levels a channel
 (`RD_SOFT_FOLD_GATE_LEVELS`) with a mean signed difference of at most half a level
 (`RD_SOFT_FOLD_GATE_BIAS256`); otherwise the softening keeps its pass for the run. DISPLAY is the
@@ -2059,8 +2064,9 @@ so the picture's distance stays under (3 + 1) / (1 - h), 6 levels at the fixture
 (`RD_SOFT_FOLD_DRIFT_LEVELS`, measured by `rd_soft_fold_drift` over twelve replays).
 
 ```
-rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at 3.728x3.214 and 2.810x2.411, two composites and two bands each)
-rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50)
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at 3.728x3.214 and 2.790x2.411, two composites and two bands each)
+rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50); case p4xl at 3.728x3.214: N of M apart, the mean +m, the largest by L at texel (X, Y) G: the two passes V, the fold W; case pixel at 2.790x2.411: ...
+rd: soft fold: start-up check failed in case <case>: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50): the softening keeps its pass; case p4xl at 3.728x3.214: ...; case pixel at 2.790x2.411: ...
 rd: soft fold: the softening applied in the reduction, frame F (2 composites, FIX 39 then 38; DISPLAY reads SCENE 3042x1440 at a whole offset (1, 0); the composites' pass on SCENE not drawn; reported once)
 rd: soft fold: a picture's softening drawn in its own pass on SCENE: <why> (frame F; reported once for this reason)
 rd: soft fold: SCENE's softening drawn on demand (<why>; frame F's; the first 8, then every 100th: N so far)
@@ -2256,12 +2262,19 @@ same arithmetic over the same colour), and so is a crack whose end lists 4-6 lea
 - a start-up self-test on the device (`rd__fog_fill_selftest`, after the fog's own self-test and
   again at each new SCENE size): a frame of its own on SCENE at its real size and scale, seventeen
   columns of cells drawn as triangles apart by sixteen slits 2/16 GS pixel wide, each placed around
-  a texel centre (cracks of depth 0 between drawn texels at any scale above 1x; sprites would not
+  a texel centre (`rd__fog_fill_slit`: texel i's centre is GS (i + ox) / sx, FrameCB's half texel
+  putting GS integers on texel centres, Full pixel's ox left-out texels included; cracks of depth 0
+  between drawn texels at any scale above 1x, checked by `rd_fog_one` at the phones' start and play
+  scales and every sixteenth up to 16 with crops; sprites would not
   do: a sprite on a scaled target has its corners snapped to whole GS pixels, which closes such a
   slit), the fog after them and nothing between the fog and
   the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
   fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
-  third (cracks were there). Anything else keeps the fill's own pass for the run, said;
+  third (cracks were there). Where the fog reads SCENE's depth by the local read inside SCENE's
+  pass, or through the buffer path, the fill does not apply (it saves a pass only where the fog
+  has a pass of its own): the self-test says "not applicable" and every fog is counted under the
+  depth path's reason, not the self-test's (`rd__fog_fill_gate` takes the path before the test).
+  Anything else keeps the fill's own pass for the run, said;
 - a measured gate per fixture (`rd_fog_one_ab`, `port/render/rd_fog_one.h`
   `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`): at most 2 levels a pixel but for wide
   pixels at most 500 a million (or 16) of a work target and 2,189 of a shown one (500 a million of
@@ -2304,6 +2317,7 @@ rd: fog: depth path inplace (self-test: inplace ok 0, copy not tried, buffer not
 rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): on (a release candidate's default; self-test passed: 97344 texels the same as the fill drawn after the fog, N of them cracks the fill filled, at 3042x1440 texels)
 rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, at 3042x1440 texels)
 rd: fog fill: self-test failed at texel N (x, y of the band from row R, Wx32 texels): RRGGBBAA for RRGGBBAA: the crack fill keeps a pass of its own
+rd: fog fill: not applicable: the fog reads SCENE's depth by the local read inside SCENE's pass, where the crack fill has no pass of its own to save
 rd: crack fill: drawn as the first draw of the fog's own pass (SCENE's colour swapped with its snapshot at the fog, the pass not loaded; the fog after it through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)
 rd: fog fill: the crack fill kept out of the fog's pass: <why> (replay R; reported once for this reason)
 window: fog fill: T fogs drew the crack fill first in their own pass of S, K without (counts by why)

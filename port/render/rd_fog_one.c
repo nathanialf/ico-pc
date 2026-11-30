@@ -50,7 +50,8 @@ const char *rd__fog_fill_why_text(int why)
 static struct {
     int env;   /* rd__fog_fill_env, read at init */
     long lost; /* ICO_LOSS_ROW: the lost starts in a row before this one */
-    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
+    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason, 3 not
+                  applicable (the fog's depth on another path: rd_fog_one.h) */
     char words[240];
     int testing;     /* the self-test's replays: 1 the take refused, 2 forced, 0 none */
     uint32_t replay; /* g_rd.replayCounter of rTaken, rSeen */
@@ -112,11 +113,15 @@ int rd__fog_fill_gate(bool want, bool module, int test, bool otherPath)
     if (!module) {
         return RD_FOG_FILL_WHY_MODULE;
     }
-    if (test != 1) {
-        return RD_FOG_FILL_WHY_TEST;
-    }
+    /* the path before the self-test: a fog that reads its depth by the
+       local read, the MSAA epoch or the buffer cannot take the fill
+       whatever the test said (the Pixel 10 Pro Fold counted its every fog
+       as "its self-test has not passed") */
     if (otherPath) {
         return RD_FOG_FILL_WHY_PATH;
+    }
+    if (test != 1) {
+        return RD_FOG_FILL_WHY_TEST;
     }
     return RD_FOG_FILL_WHY_NONE;
 }
@@ -297,6 +302,8 @@ static void stateNote(void)
                                    "the fill keeps a pass of its own");
     } else if (s_ff.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_ff.words);
+    } else if (s_ff.test == 3) {
+        snprintf(line, sizeof(line), "not applicable here (%s; %s)", how, s_ff.words);
     } else {
         snprintf(line, sizeof(line), "off until its self-test passes (%s; self-test %s)", how,
                  s_ff.words[0] ? s_ff.words : "not run yet");
@@ -374,8 +381,11 @@ void rd__fog_fill_line(void)
     for (int i = 0; i < RD_FOG_FILL_WHY_COUNT; i++) {
         w[i] = __atomic_exchange_n(&s_blk.why[i], 0, __ATOMIC_RELAXED);
     }
-    /* nothing to say where it is not asked for (a release's default) */
-    if (seen == 0 || (taken == 0 && w[RD_FOG_FILL_WHY_OFF] == seen)) {
+    /* nothing to say where it is not asked for (a release's default), nor
+       where it does not apply (the start line said why: every fog on
+       another depth path) */
+    if (seen == 0 || (taken == 0 && w[RD_FOG_FILL_WHY_OFF] == seen) ||
+        (taken == 0 && s_ff.test == 3 && w[RD_FOG_FILL_WHY_PATH] == seen)) {
         return;
     }
     char why[1024] = "";
@@ -427,7 +437,7 @@ void rd__fog_fill_line(void)
  * out (fog_crack_ps's g_aux1.x bit 0): its cracks take their own depth's fog
  * (the table's entry 0), so the test must refuse.  MSAA is held off and the
  * fog's probes stand down (rd__fog_timing) for the three replays. */
-#define FF_COLS 17u
+#define FF_COLS RD_FOG_FILL_COLS
 #define FF_ROWS 2u
 #define FF_BAND 32u
 
@@ -453,21 +463,32 @@ static void ffCell(uint32_t c, uint8_t rgba[4], uint32_t *z)
 }
 
 /* the slit after cell column k (1 .. FF_COLS - 1), in 12.4 from the frame's
- * left edge: [g, g + FF_SLIT).  The texel at column k's place (k * w /
- * FF_COLS GS pixels) has its centre at (i + 0.5 + ox) / sx GS pixels
- * (rd__gs_texel_x the other way); g puts that centre between half a
- * sixteenth and a sixteenth and a half inside the slit, at least sx / 32
- * texels (1/32 of a texel) from either edge, past the rasteriser's
- * sub-pixel snap at every scale.  The slit is sx / 8 texels wide: one
- * texel centre in it up to 8x, at most ceil(sx / 8) above (within the
- * fill's reach, ceil(sx / 2) up to 3, below 24x) */
-#define FF_SLIT 2
+ * left edge: [g, g + FF_SLIT).  FrameCB's half texel puts GS coordinate x
+ * at texel coordinate x sx - ox + 1/2 (rd_replay.c rd__frame_group_ex:
+ * GS integers on texel centres), so texel i's centre is GS (i + ox) / sx;
+ * i is the texel at column k's place (k w / FF_COLS GS pixels,
+ * rd__gs_texel_x).  g puts that centre between half a sixteenth and a
+ * sixteenth and a half inside the slit, at least sx / 32 texels (1/32 of a
+ * texel) from either edge, past the rasteriser's sub-pixel snap at every
+ * scale.  The slit is sx / 8 texels wide: one texel centre in it up to 8x,
+ * at most ceil(sx / 8) above (within the fill's reach, ceil(sx / 2)).  (Its
+ * first form put the centre at (i + 1/2 + ox) / sx, half a texel off: the
+ * slit then held a centre only where the phase let it, three of sixteen at
+ * the Pixel 4 XL's 5.938 and none at its play scale 3.75 with SCENE's 9
+ * texels left out.) */
+#define FF_SLIT RD_FOG_FILL_SLIT
+
+int32_t rd__fog_fill_slit(uint32_t k, uint32_t w, float sx, float ox)
+{
+    const float x = (float)(k * w / FF_COLS) * sx - ox; /* rd__gs_texel_x */
+    const double i = floor((double)x);
+    const double centre16 = (i + (double)ox) / (double)sx * 16.0;
+    return (int32_t)floor(centre16 - 0.5);
+}
 
 static int32_t ffSlit(uint32_t k, uint32_t w, const RdTargetRec *t)
 {
-    const double i = floor((double)rd__gs_texel_x(t, (float)(k * w / FF_COLS)));
-    const double centre16 = (i + 0.5 + (double)t->ox) / (double)t->sx * 16.0;
-    return (int32_t)floor(centre16 - 0.5);
+    return rd__fog_fill_slit(k, w, t->sx, t->ox);
 }
 
 static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
@@ -577,6 +598,26 @@ static struct {
     RhiState state;
 } s_band;
 
+/* the fill not applicable on this device's fog path (path: RD_FOG_LOCAL,
+ * RD_FOG_BUFFER, or -1 the self-test's fog refused the take for its path):
+ * test state 3, every fog counted under the path's reason (rd__fog_fill_gate
+ * puts the path before the test), the line says so.  No brackets in the
+ * words (the tool's stats line holds them in its own) */
+static void notApplicable(int path)
+{
+    s_ff.test = 3;
+    snprintf(s_ff.words, sizeof(s_ff.words), "not applicable: %s",
+             path == RD_FOG_LOCAL ? "the fog reads SCENE's depth by the local read inside "
+                                    "SCENE's pass, where the crack fill has no pass of its own "
+                                    "to save"
+             : path == RD_FOG_BUFFER
+                 ? "the fog reads the depth through the buffer path"
+                 : "the self-test's fog read its depth by the local read, the MSAA epoch or "
+                   "the buffer path");
+    rd__log("fog fill: %s", s_ff.words);
+    stateNote();
+}
+
 /* one replay of f, then SCENE's rows y0 .. y0 + FF_BAND into out (tw x
  * FF_BAND RGBA8, tightly packed) */
 static bool ffRun(const RdFrame *f, uint32_t y0, uint8_t *out, size_t size)
@@ -616,6 +657,10 @@ bool rd__fog_fill_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !modules() || !wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    if (g_rd.fogPath == RD_FOG_LOCAL || g_rd.fogPath == RD_FOG_BUFFER) {
+        notApplicable(g_rd.fogPath);
+        return true;
     }
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const char *notRun = NULL;
@@ -681,6 +726,15 @@ bool rd__fog_fill_selftest(void)
     uint64_t slits = 0;
     uint8_t got[4] = {0}, want[4] = {0};
     char whyTaken[96];
+    if (!why && taken == 0 && lastWhy == RD_FOG_FILL_WHY_PATH) {
+        /* the frame's fog took another depth path (the local read, the
+           MSAA epoch, the buffer): the fill has no place there */
+        free(px[0]);
+        free(px[1]);
+        free(px[2]);
+        notApplicable(-1);
+        return true;
+    }
     if (!why && taken == 0) {
         /* no brackets: the tool's stats line holds the words in its own */
         snprintf(whyTaken, sizeof(whyTaken), "the fill not drawn in the fog's pass, reason %d",

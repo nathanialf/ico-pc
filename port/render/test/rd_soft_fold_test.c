@@ -2,16 +2,24 @@
  * (port/render/rd_soft_fold.c), CPU only, without a device
  * (rd__init_record_only):
  *
- *   lerp    rd__soft_fold_lerp (soft_fold_ps's gs_fold_ch) with r 64 is
- *           the nearest level of the exact quotient (Cs k + Cd (128 - k)) /
- *           128, ties up, for every Cs, Cd and k 0..0x80; within a level of
- *           the float blend Cs k / 128 + Cd (1 - k / 128) rounded (the
- *           fixed-function blender's form; apart only on its ties); with r 0
- *           the GS's floor ((Cs - Cd) k >> 7) + Cd
+ *   lerp    rd__soft_fold_lerp (soft_fold_ps's soft_fold_blend_ch) with r
+ *           64 is the fixed-function blender's bytes (the factor k / 128
+ *           held as an 8-bit level, Cs F + Cd (1 - F) in floats, the
+ *           nearest level) for every Cs, Cd and k 0..0x80; the fold's first
+ *           form (the exact quotient) a level up on a quarter of FIX 64's
+ *           pairs (what the phones' checks failed on); with r 0 the GS's
+ *           floor ((Cs - Cd) k >> 7) + Cd
+ *   chain   the start-up check's two FIX pairs (39 then 38, 24 then 64)
+ *           over every SCENE level and both composites' levels: the two
+ *           passes' model (each composite stored) equals the fold's lerps
  *   axis    rd__soft_fold_axis on rd_post.c's composite corners at scale 2.5
  *           (the map worked by hand: AA0 u = 0.225 + 0.2 q texels, AA1
  *           0.2375 + 0.1 q), at scale 1 (no snap, no shift), a sprite
- *           short of the target's texels refused, a degenerate one refused
+ *           short of the target's texels refused, a degenerate one refused;
+ *           at the phones' scales (SCENE 3042x1440 for 816x448 GS, 2366x1080
+ *           for 848x448, 3040x1440 and 2364x1080 for 512x512) the map is
+ *           the snapped sprite's line interpolated at every texel centre
+ *           and the sprite covers every texel
  *   gate    rd__soft_fold_gate: equal pictures hold; two levels on one
  *           channel hold, three fail; a level on every channel (a shade)
  *           or on three quarters of them fails on the mean, a level on an
@@ -38,31 +46,72 @@
 #include "shader_consts.h"
 #include "../../test/ico_check.h"
 
+/* The composite's pass on the device: the fixed-function blender with the
+ * factor FIX / 128 (dual-source c1 or the colour pass's alpha) converted to
+ * the 8-bit attachment's precision to the nearest, then Cs F + Cd (1 - F)
+ * in floats, stored to the nearest level.  (The model the phones' start-up
+ * checks fit: on the Pixel 4 XL and the owner's Pixel the old fold's
+ * exact quotient was a level apart on 638379 and 667177 of 6935760
+ * channels, mean +0.0495 and +0.0550; this model gives 607373 and +0.0504
+ * on the check's own random sources.) */
+static int blenderModel(int cd, int cs, int k)
+{
+    const double f = floor((double)k / 128.0 * 255.0 + 0.5) / 255.0;
+    const double v = (double)cs / 255.0 * f + (double)cd / 255.0 * (1.0 - f);
+    return (int)floor(v * 255.0 + 0.5);
+}
+
 static void checkLerp(void)
 {
-    long bad = 0, badFloat = 0, badFloor = 0, ties = 0;
+    long bad = 0, badFloor = 0, oldApart = 0, oldSum = 0;
     for (int k = 0; k <= 0x80; k++) {
         for (int cs = 0; cs < 256; cs++) {
             for (int cd = 0; cd < 256; cd++) {
-                const int x = cs * k + cd * (128 - k);
-                const int near = (x + 64) / 128;
+                const int want = blenderModel(cd, cs, k);
                 const int got = rd__soft_fold_lerp(cd, cs, k, 64);
-                bad += got != near || got < 0 || got > 255;
-                const double f = (double)cs * k / 128.0 + (double)cd * (1.0 - k / 128.0);
-                const int fr = (int)floor(f + 0.5);
-                const int tie = (x % 128) == 64;
-                ties += tie;
-                badFloat += !tie && fr != got;
-                badFloat += tie && abs(fr - got) > 1;
+                bad += got != want || got < 0 || got > 255;
                 const int floorGs = (((cs - cd) * k) >> 7) + cd;
                 badFloor += rd__soft_fold_lerp(cd, cs, k, 0) != floorGs;
+                if (k == 64) {
+                    /* the fold's first form: the exact quotient, half up */
+                    const int old = (cs * k + cd * (128 - k) + 64) / 128;
+                    oldApart += old != want;
+                    oldSum += old - want;
+                }
             }
         }
     }
-    CHECK(bad == 0, "the nearest level: %ld values apart", bad);
-    CHECK(badFloat == 0, "the float blend's form: %ld values apart off its %ld ties", badFloat,
-          ties);
+    CHECK(bad == 0, "the blender's arithmetic: %ld values apart", bad);
     CHECK(badFloor == 0, "the GS's floor: %ld values apart", badFloor);
+    /* the test the first form failed: FIX 64 is 128 / 255 to the blender */
+    CHECK(oldApart == 16384 && oldSum == 16384,
+          "the exact quotient at FIX 64 against the blender: %ld apart, sum %+ld (want a level "
+          "up on 16384 of 65536)",
+          oldApart, oldSum);
+}
+
+/* The start-up check's cases over their whole input range: SCENE's texel
+ * cd and the two composites' texels cs1, cs2 at every level, the
+ * composites drawn by the blender model one after the other (each stored
+ * to 8 bits) against the fold's two lerps in one go */
+static void checkChain(void)
+{
+    static const int kFix[2][2] = {{39, 38}, {24, 64}};
+    for (int c = 0; c < 2; c++) {
+        long apart = 0;
+        for (int cd = 0; cd < 256; cd++) {
+            for (int a = 0; a < 256; a++) {
+                const int fold1 = rd__soft_fold_lerp(cd, a, kFix[c][0], 64);
+                const int pass1 = blenderModel(cd, a, kFix[c][0]);
+                for (int b = 0; b < 256; b++) {
+                    apart += rd__soft_fold_lerp(fold1, b, kFix[c][1], 64) !=
+                             blenderModel(pass1, b, kFix[c][1]);
+                }
+            }
+        }
+        CHECK(apart == 0, "FIX %d then %d over every level: %ld texels apart", kFix[c][0],
+              kFix[c][1], apart);
+    }
 }
 
 static void checkAxis(void)
@@ -91,6 +140,68 @@ static void checkAxis(void)
           "a sprite short of the target covers it");
     CHECK(!rd__soft_fold_axis(x0, x0, 0.25, 256.25, o16, 2.5, 0.0, 1280, 256, &a, &b),
           "a degenerate sprite taken");
+}
+
+/* One axis of a composite at a phone's scale against the rasterizer's
+ * line: the corners snapped up to whole GS pixels and the UVs moved along
+ * the line less the sample shift (rd_replay.c snapAxis, setUvShift), the
+ * snapped corners placed in SCENE's texels (GS g at texel (g - o) s + 1/2,
+ * FrameCB's half texel), the UV interpolated linearly between them at each
+ * texel centre q + 1/2, and the top-left rule on every centre */
+static void axisPhone(const char *what, uint32_t n, uint32_t gs, uint32_t span, uint32_t aa)
+{
+    const double s = (double)n / (double)gs;
+    const int32_t o16 = 16 * (2048 - (int32_t)(gs / 2u)), pa = o16 - 4,
+                  pb = pa + 16 * (int32_t)span;
+    const double ua = 0.25, ub = 0.25 + (double)aa;
+    double a = 0.0, b = 0.0;
+    const bool ok = rd__soft_fold_axis(pa, pb, ua, ub, o16, s, 0.0, n, aa, &a, &b);
+    const double dudp = (ub - ua) / ((double)(pb - pa) / 16.0);
+    const double shift = (s - 1.0) / (2.0 * s);
+    const int32_t ca = (pa + 15) & ~15, cb = (pb + 15) & ~15;
+    const double su0 = ua + (double)(ca - pa) / 16.0 * dudp - shift * dudp;
+    const double su1 = ub + (double)(cb - pb) / 16.0 * dudp - shift * dudp;
+    const double xa = ((double)(ca - o16) / 16.0) * s + 0.5;
+    const double xb = ((double)(cb - o16) / 16.0) * s + 0.5;
+    double worst = 0.0;
+    bool covered = true;
+    for (uint32_t q = 0; q < n; q++) {
+        const double px = (double)q + 0.5;
+        covered = covered && px >= xa && px < xb;
+        const double u = su0 + (px - xa) * (su1 - su0) / (xb - xa);
+        const double d = fabs(u - ((double)q * a + b) * (double)aa);
+        worst = d > worst ? d : worst;
+    }
+    CHECK(ok && covered && worst < 1e-6,
+          "%s (%u texels for %u GS, %.4f a GS pixel, AA %u): map %s, covered %d, %.3g texels "
+          "from the line",
+          what, n, gs, s, aa, ok ? "taken" : "refused", (int)covered, worst);
+}
+
+static void checkAxisPhones(void)
+{
+    /* SCENE and the GS frame: the Pixel 4 XL's play (its log: 816x448 at
+     * 3042x1440) and start-up (512x512 at 3040x1440), the owner's Pixel's
+     * play (848x448 at 2366x1080) and start-up (512x512 at 2364x1080);
+     * gsb_antiAlias's sprite 512 lines over 448 (the same share over 512),
+     * AA1 a quarter and AA0 a half of the frame */
+    static const struct {
+        const char *name;
+        uint32_t w, h, gsW, gsH;
+    } kPhone[4] = {
+        {"p4xl play", 3042, 1440, 816, 448},
+        {"p4xl start", 3040, 1440, 512, 512},
+        {"pixel play", 2366, 1080, 848, 448},
+        {"pixel start", 2364, 1080, 512, 512},
+    };
+
+    for (int i = 0; i < 4; i++) {
+        const uint32_t span = kPhone[i].gsH + kPhone[i].gsH / 7u;
+        for (uint32_t d = 4; d >= 2; d /= 2) {
+            axisPhone(kPhone[i].name, kPhone[i].w, kPhone[i].gsW, kPhone[i].gsW, kPhone[i].gsW / d);
+            axisPhone(kPhone[i].name, kPhone[i].h, kPhone[i].gsH, span, span / d);
+        }
+    }
 }
 
 static void checkGate(void)
@@ -335,7 +446,9 @@ static void checkWords(void)
 int main(void)
 {
     checkLerp();
+    checkChain();
     checkAxis();
+    checkAxisPhones();
     checkGate();
     if (!rd__init_record_only(512, 448)) {
         printf("rd_soft_fold_test: no context\n");
