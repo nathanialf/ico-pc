@@ -15,9 +15,16 @@
 #           Vulkan 1.1 without dynamic state, no destination read, no dual-source
 #           blending: the two-pass blend's both passes by sprite_comp_ps_nodual against
 #           sprite_ps_nodual) at 1x, presented at 1612x720;
-#   msaa    Enhanced 2x under MSAA 4x (the MSAA epoch's draws keep sprite_ps).
-# With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's and the Mali's settings (the
-# self-test's two arms through the two-pass blend there).
+#   msaa    Enhanced 2x under MSAA 4x (the MSAA epoch's draws keep sprite_ps);
+#   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
+#           class without the local read (ICO_VK_FAKE_NO_DST=1, as the Adreno 640's driver):
+#           DATE by the R8 snapshot, so the shadow composites' DrawCB has DF_DATE and both
+#           entries test it in the shader;
+#   p4xlnd  the same without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the two-pass
+#           blend's passes by sprite_comp_ps_nodual, DATE by the snapshot in both).
+# With -DSABOTAGE=1 (rd_comp_spec_sabotage) the phone's, the Mali's and the p4xl settings
+# (the self-test's two arms through the two-pass blend at the Mali's, its DATE band by the
+# snapshot at p4xl).
 # A fixture a setting cannot show ("cannot show") is skipped there.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
@@ -32,6 +39,11 @@
 #     blend, no depth);
 #   - arm 1 at msaa at most seen;
 #   - sabotage: arm 1 "off" with its self-test failed and 0 by sprite_comp_ps;
+#   - the split line ("stats: comp spec split: D under DATE by the snapshot, J in another
+#     command's run"): arm 0 0 and 0; at p4xl and p4xlnd D at least 1 on every fixture whose
+#     run shows a DATE snapshot (its composites under DATE by the snapshot by sprite_comp_ps),
+#     and over the list D at least 1 there and J at least 1 at p4xl (fx-vu-plain-0300's list
+#     11 sprites join a run whose owner takes the entry);
 #   - the path ran (rd_fixture_require on arm 1 at phone; under the sabotage too): the
 #     fixture's declared shadow_volume_draws and comp_spec_seen (draws of the two
 #     forms) and, not under the sabotage, its declared comp_spec_taken (draws by
@@ -41,12 +53,16 @@
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a fixture list>
-# -DOUT=<a folder> [-DSABOTAGE=1]
+# [-DLIST2=<a second list, replayed after the first>] -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(dumps "")
 rd_fixture_list("${LIST}" names)
+if(LIST2)
+  rd_fixture_list("${LIST2}" names2)
+  list(APPEND names ${names2})
+endif()
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
@@ -64,14 +80,18 @@ set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1
              ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
              ICO_VK_FAKE_NO_DYNAMIC=1)
 set(env_msaa "")
+set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+set(args_p4xlnd ${args_p4xl})
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
 if(SABOTAGE)
-  set(settings phone mali)
+  set(settings phone mali p4xl)
   set(needTaken "")
   set(ranQuantities shadow_volume_draws comp_spec_seen)
   set(arm1 ICO_RD_COMP_SPEC=sabotage)
 else()
-  set(settings phone desk mali msaa)
-  set(needTaken phone desk mali)
+  set(settings phone desk mali msaa p4xl p4xlnd)
+  set(needTaken phone desk mali p4xl p4xlnd)
   set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken)
   set(arm1 ICO_RD_COMP_SPEC=1)
 endif()
@@ -80,10 +100,13 @@ set(arm0 ICO_RD_COMP_SPEC=0)
 # (the output's semicolons read as commas: the list separator replaced)
 set(specRe "stats: comp spec (on|off) \\(self-test ([^)]*)\\): ([0-9]+) composites and levels by sprite_comp_ps of ([0-9]+)[;,]")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
+set(splitRe "stats: comp spec split: ([0-9]+) under DATE by the snapshot, ([0-9]+) in another command's run")
 set(trafficRe "stats: traffic: (colour [0-9.]+ MB loaded [0-9.]+ MB stored, depth and stencil [0-9.]+/[0-9.]+ MB loaded/stored, [0-9.]+ MB cleared)")
 foreach(s IN LISTS settings)
   set(seen_${s} 0)
   set(taken_${s} 0)
+  set(dated_${s} 0)
+  set(joined_${s} 0)
 endforeach()
 set(compared 0)
 
@@ -132,14 +155,31 @@ foreach(dump IN LISTS dumps)
       if(flat MATCHES "${trafficRe}")
         set(traffic_${arm} "${CMAKE_MATCH_1}")
       endif()
+      if(NOT flat MATCHES "${splitRe}")
+        message(SEND_ERROR "${dump} ${s} arm ${arm}: no comp spec split line:\n${out}")
+        math(EXPR failures "${failures} + 1")
+        set(dated_${arm} -1)
+        set(joined_${arm} -1)
+      else()
+        set(dated_${arm} "${CMAKE_MATCH_1}")
+        set(joined_${arm} "${CMAKE_MATCH_2}")
+      endif()
     endforeach()
     if(skipped)
       continue()
     endif()
     set(tag "${dump} ${s}")
-    if(NOT word_0 STREQUAL "off" OR NOT taken_0 EQUAL 0)
-      message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${taken_0} draws by sprite_comp_ps")
+    if(NOT word_0 STREQUAL "off" OR NOT taken_0 EQUAL 0 OR NOT dated_0 EQUAL 0 OR NOT joined_0 EQUAL 0)
+      message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${taken_0} draws by sprite_comp_ps (${dated_0} under DATE by the snapshot, ${joined_0} in another command's run)")
       math(EXPR failures "${failures} + 1")
+    endif()
+    if(NOT SABOTAGE AND (s STREQUAL "p4xl" OR s STREQUAL "p4xlnd"))
+      # DATE by the snapshot: the composites under it taken where the run took a snapshot
+      rd_fixture_quantity(date_snapshots "${out_1}" snaps)
+      if("${snaps}" GREATER 0 AND dated_1 LESS 1)
+        message(SEND_ERROR "${tag}: ${snaps} DATE snapshots and no draw under DATE by the snapshot by sprite_comp_ps (the shadow composites take the entry there)")
+        math(EXPR failures "${failures} + 1")
+      endif()
     endif()
     if(SABOTAGE)
       if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR NOT test_1 MATCHES "^failed at texel")
@@ -177,6 +217,12 @@ foreach(dump IN LISTS dumps)
     endif()
     math(EXPR seen_${s} "${seen_${s}} + ${seen_1}")
     math(EXPR taken_${s} "${taken_${s}} + ${taken_1}")
+    if(dated_1 GREATER 0)
+      math(EXPR dated_${s} "${dated_${s}} + ${dated_1}")
+    endif()
+    if(joined_1 GREATER 0)
+      math(EXPR joined_${s} "${joined_${s}} + ${joined_1}")
+    endif()
     # every target byte for byte
     set(d0 "${OUT}/${index}-${s}-0")
     set(d1 "${OUT}/${index}-${s}-1")
@@ -206,7 +252,7 @@ foreach(dump IN LISTS dumps)
     if(failures EQUAL 0)
       file(REMOVE_RECURSE "${d0}" "${d1}")
     endif()
-    message(STATUS "${tag}: ${np} targets, ${seen_1} composite and level draws seen, ${taken_1} by sprite_comp_ps")
+    message(STATUS "${tag}: ${np} targets, ${seen_1} composite and level draws seen, ${taken_1} by sprite_comp_ps (${dated_1} under DATE by the snapshot, ${joined_1} in another command's run)")
   endforeach()
 endforeach()
 foreach(s IN LISTS settings)
@@ -218,6 +264,19 @@ foreach(s IN LISTS needTaken)
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()
+if(NOT SABOTAGE)
+  foreach(s p4xl p4xlnd)
+    message(STATUS "rd_comp_spec_ab ${s}: ${dated_${s}} under DATE by the snapshot, ${joined_${s}} in another command's run")
+    if(dated_${s} LESS 1)
+      message(SEND_ERROR "${s}: no composite under DATE by the snapshot by sprite_comp_ps over the list")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  endforeach()
+  if(joined_p4xl LESS 1)
+    message(SEND_ERROR "p4xl: no draw of the forms in another command's run over the list (fx-vu-plain-0300's list 11 sprites)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endif()
 foreach(dump IN LISTS dumps)
   if(NOT required_${dump})
     message(SEND_ERROR "${name_${dump}}: its properties were never checked (the phone's setting could not show it): a fixture this test cannot measure is no test")

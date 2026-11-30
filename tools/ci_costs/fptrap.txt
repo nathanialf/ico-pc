@@ -371,9 +371,10 @@ rd_cache_name 0.01
 rd_cmd_skip 0.30  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
 rd_cmd_skip_ab 456.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.01
-rd_comp_spec_ab 590.47  # estimate: 294.0 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_comp_spec_sabotage 213.44  # estimate: the line before x 2 (the Mali's setting added, PIXPASS)
+rd_comp_spec_ab 1180.94  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and fx-vu-plain-0300 added, L3LEAN)
+rd_comp_spec_sabotage 320.16  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and fx-vu-plain-0300 added, L3LEAN)
 rd_comp_spec_selftest 4.63
+rd_comp_spec_selftest_date_sabotage 6.03  # estimate: rd_comp_spec_selftest_sabotage's (the same run, the DATE band sabotaged)
 rd_comp_spec_selftest_mali 4.63  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
 rd_comp_spec_selftest_mali_sabotage 6.03  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_mali_lossrow 6.03  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)

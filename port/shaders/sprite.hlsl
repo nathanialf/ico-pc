@@ -385,11 +385,15 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 // behind its start-up self-test against sprite_ps).  The CPU takes this
 // entry only for a key of the plain build (no destination read,
 // single-sampled) whose DrawCB has, of the flags sprite_ps reads, TEXTURED
-// and TCC alone (RD_COMP_SPEC_FIXED: MODULATE, no DATE in the shader, no
-// above-1x kernel, no GS levels, nearest or fold, no FBA, PABE, FIX factor,
-// premultiplied or Cd*FIX output) and an RGBA32 texel (TEXA's expansion
-// returns it unchanged).  sprite_ps's path for that DrawCB, statement for
-// statement: the vertex colour rounded, the sampler's texel (gs_sample with
+// and TCC alone (RD_COMP_SPEC_FIXED: MODULATE, no above-1x kernel, no GS
+// levels, nearest or fold, no FBA, PABE, FIX factor, premultiplied or
+// Cd*FIX output) and an RGBA32 texel (TEXA's expansion returns it
+// unchanged), with or without DATE by the snapshot (RD_COMP_SPEC_DATE: the
+// shadow composites where DATE is not the stencil bit's test, a device
+// without the local read).  sprite_ps's path for that DrawCB, statement for
+// statement: under DF_DATE the snapshot's test at t2 first, as sprite_ps's
+// first statement (DF_DATM read inside gs_date_discard, a run-time word);
+// the vertex colour rounded, the sampler's texel (gs_sample with
 // neither DF_GS_LOD nor DF_NEAREST), MODULATE with TCC, the alpha test from
 // the DrawCB (a real one: g_mode.z and g_mode.w stay run-time words), the
 // two outputs (the blend's factor As / 128 in c1: LERP draws need it).
@@ -410,6 +414,11 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 
 GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 {
+    if ((g_mode.x & DF_DATE) != 0u) {
+        if (gs_date_discard(g_mode.x, GS_DATE_SNAP(g_dateSnap, int2(i.pos.xy)))) {
+            discard;
+        }
+    }
     uint4 col = uint4(floor(i.col + 0.5));
     uint4 t = uint4(floor(g_texture.Sample(g_sampler, i.uv) * 255.0 + 0.5));
     col = gs_texture_function(t, col, SPRITE_COMP_FLAGS);

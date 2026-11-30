@@ -3761,6 +3761,17 @@ int main(int argc, char **argv)
                    dump, rd__comp_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
                    (unsigned long long)cs, ct < cs ? ", last kept on sprite_ps: " : "",
                    ct < cs ? rd__comp_spec_why_text(cw) : "");
+            /* this replay's split: the draws by it under DATE by the
+             * snapshot and in another command's run, the kept by flag */
+            uint32_t cd = 0, cj = 0, cf[RD_COMP_SPEC_FLAG_COUNT];
+            rd__comp_spec_replay_split(&cd, &cj, cf);
+            printf("%s: stats: comp spec split: %u under DATE by the snapshot, %u in another "
+                   "command's run; kept for a flag:",
+                   dump, cd, cj);
+            for (int i = 0; i < RD_COMP_SPEC_FLAG_COUNT; i++) {
+                printf(" %s %u%s", rd__comp_spec_flag_text(i), cf[i],
+                       i + 1 < RD_COMP_SPEC_FLAG_COUNT ? "," : "\n");
+            }
         }
         /* the aura's paste as the alpha alone (rd_aura_paste.c) */
         printf("%s: stats: aura paste %s: %u split (%u rows as the alpha alone, %u band rows), %u "

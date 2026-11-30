@@ -841,8 +841,8 @@ shader of both ways, and the no-planes builds `vu_np_ps` 4,927 (1,187, 189) and 
 `vu_texa_np_ps_nodual` 11,088 (2,688, 479). The frame-size sprite modules (words, instructions,
 blocks): `fx_sprite_ps` 8,557 (2,087, 360), `fx_frame_ps` 17,973 (4,401, 810, with the glow's
 mask in its reduction), `fx_paste_ps` 3,430 (765, 72), `sprite_ps` 9,942 (2,377, 378) and its
-composites' build `sprite_comp_ps` 1,014 (246, 31), against `sprite_ps_nodual`'s 10,030 (2,401, 384)
-`sprite_comp_ps_nodual` 1,127 (275, 37), `fx_local_ps` 8,561
+composites' build `sprite_comp_ps` 1,216 (297, 39, with DATE by the snapshot), against `sprite_ps_nodual`'s 10,030 (2,401, 384)
+`sprite_comp_ps_nodual` 1,315 (323, 45), `fx_local_ps` 8,561
 (2,088, 360), `fx_blur2_ps` 14,883 (3,491, 558). By the live-path walk (the SPIR-V executed for one pixel, its arithmetic
 weighted by components) an opaque textured pixel of `vu_ps` runs 168 instructions and 127
 lane-operations, of `vu_np_ps` 124 and 80. The pixel side's colour arithmetic runs on the GS's

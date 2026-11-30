@@ -71,6 +71,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
+#include "rd_comp_spec.h"  /* rd__comp_spec_joined */
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
@@ -3754,6 +3755,8 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
             nr.ord = g_rdStoreOrd;
             memcpy(&nr.st, &r->st, sizeof(nr.st));
             r->run = nr;
+        } else {
+            rd__comp_spec_joined(r->run.ord); /* drawn with its owner (rd_comp_spec.c) */
         }
         ScreenRun *q = &r->run;
         const uint64_t need = ((uint64_t)q->count + nDraw) * stride;
