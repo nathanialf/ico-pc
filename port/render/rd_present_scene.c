@@ -891,6 +891,21 @@ void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone)
     fillCb(cb, false, tone);
 }
 
+bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb)
+{
+    if (!rd__present_scene_owed() || s_ps.debt.disp != disp) {
+        return false;
+    }
+    memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
+    cb->mode[0] = s_ps.debt.mode; /* ICO_DF_TEXTURED always: the shader's switch to g */
+    memcpy(cb->aux0, s_ps.debt.steps, sizeof(cb->aux0));
+    cb->aux1[1] = s_ps.debt.meta;
+    cb->aux1[2] = s_ps.debt.alphas;
+    cb->scale[2] = (float)s_ps.debt.dx;
+    cb->scale[3] = (float)s_ps.debt.dy;
+    return true;
+}
+
 void rd__present_scene_shown(void)
 {
     s_ps.shown++;

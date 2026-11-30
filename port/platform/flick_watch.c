@@ -567,7 +567,8 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
         "whole-picture changes, %llu things that moved across the tiles; left out: %llu "
         "pictures with a jump on a moving tile, %llu returns not exact; %llu events shorter "
         "than %d pictures; its pass a picture: %.1f render passes, %.1f draws, %.0f bytes "
-        "stored, %.0f loaded, %.0f texels read; on the GPU ",
+        "stored, %.0f loaded, %.0f texels read (of DISPLAY %llu pictures, of SCENE through "
+        "the reduction's steps %llu); on the GPU ",
         seconds, (unsigned long long)d->pictures, d->gx, d->gy, ico_flick_bytes(d->gx, d->gy), per,
         (unsigned long long)d->gaps, (unsigned long long)d->jumps, (unsigned long long)d->armed,
         (unsigned long long)d->overBound, (unsigned long long)d->events,
@@ -575,7 +576,8 @@ int ico_flick_ten_text(char *out, size_t size, const IcoFlickCounts *d, double s
         (unsigned long long)d->whole, (unsigned long long)d->moved, (unsigned long long)d->moving,
         (unsigned long long)d->inexact, (unsigned long long)d->shortEv, ICO_FLICK_REACH,
         (double)d->passes / np, (double)d->draws / np, (double)d->passStore / np,
-        (double)d->passLoad / np, (double)d->texels / np);
+        (double)d->passLoad / np, (double)d->texels / np, (unsigned long long)d->fromDisplay,
+        (unsigned long long)d->fromScene);
     if (n < 0 || (size_t)n >= size) {
         return n;
     }

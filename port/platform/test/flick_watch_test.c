@@ -748,6 +748,8 @@ static void testTen(void)
     d.draws = 812;
     d.passStore = 812u * 2240u;
     d.texels = 812u * 35840u;
+    d.fromDisplay = 800;
+    d.fromScene = 12;
     d.gx = 35;
     d.gy = 16;
     char line[1024];
@@ -759,7 +761,8 @@ static void testTen(void)
         "return, 0 whole-picture changes, 0 things that moved across the tiles; left out: 4 "
         "pictures with a jump on a moving tile, 1 returns not exact; 0 events shorter than 3 "
         "pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes stored, 0 "
-        "loaded, 35840 texels read; on the GPU ";
+        "loaded, 35840 texels read (of DISPLAY 800 pictures, of SCENE through the reduction's "
+        "steps 12); on the GPU ";
     char want[1024];
     snprintf(want, sizeof(want),
              "%snot measured (no timed picture: the device's per-pass timing "

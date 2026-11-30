@@ -459,6 +459,8 @@ static void flickPump(int stage, int inMenu, int scene, Uint64 now)
         d.passes -= s_flickLast.passes;
         d.draws -= s_flickLast.draws;
         d.texels -= s_flickLast.texels;
+        d.fromDisplay -= s_flickLast.fromDisplay;
+        d.fromScene -= s_flickLast.fromScene;
         if (d.pictures > 0 || d.jumps > 0) {
             static char line[1280];
             (void)ico_flick_ten_text(line, sizeof(line), &d, (double)(now - s_flickSince) / 1e9);

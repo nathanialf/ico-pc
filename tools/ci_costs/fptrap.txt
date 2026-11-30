@@ -486,7 +486,7 @@ rd_filter 0.01
 rd_fixture_format 0.01
 rd_fixtures_check 4.81
 rd_fixtures_selfcheck 0.00
-rd_flick_ab 120.60  # estimate: 60 s local (FLICKER, never run: two tool runs of 21 posts at 2364x1080, the fault run's check with its reference redraw and up to 13 bisect redraws, as rd_native_live_ab's live half) x 2.01
+rd_flick_ab 201.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 2.01
 rd_fog 5.30
 rd_fog_attachment 4.72
 rd_fog_attachment_gl 4.84

@@ -1690,7 +1690,11 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   texels of DISPLAY's 2.55 million (at most 40960 at any size), one fragment a tile, and a
   copy of the 2240 bytes into the frame slot's readback, read at that slot's recycle, the live
   check's own place: no wait. DISPLAY is left in the shader-read state the present's blit
-  wants. The 10 s line carries the pass's own counters (the RHI's traffic counters around it,
+  wants. Where the reduction was not drawn and the present samples SCENE
+  ([RENDER_POST.md](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)),
+  the same pass reads SCENE as the present does: the same tiles and taps over DISPLAY's place,
+  each tap moved by the whole offset and put through the reduction's steps (the same texels a
+  picture); the 10 s line counts the pictures read from each. The 10 s line carries the pass's own counters (the RHI's traffic counters around it,
   a picture: passes, draws, bytes stored and loaded, texels read) and its GPU time by the
   device's per-pass timing (its own piece, with the piece before it beside it, since a
   tile-based GPU can book one's work to the other). The first form of the watch, two box
@@ -1809,8 +1813,8 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps that did not return, 0
   whole-picture changes, 0 things that moved across the tiles; left out: 4 pictures with a
   jump on a moving tile, 1 returns not exact; 0 events shorter than 3 pictures; its pass a
-  picture: 1.0 render passes, 1.0 draws, 2240 bytes stored, 0 loaded, 35840 texels read; on
-  the GPU 0.031 ms measured (the device's per-pass timing over 40 timed pictures; the piece
+  picture: 1.0 render passes, 1.0 draws, 2240 bytes stored, 0 loaded, 35840 texels read (of
+  DISPLAY 800 pictures, of SCENE through the reduction's steps 12); on the GPU 0.031 ms measured (the device's per-pass timing over 40 timed pictures; the piece
   before it, reduction 2366x1080, 1.210 ms)` (or `not measured (...)` without a timed
   picture). The kept line reads `(stage 43, a cutscene, a flicker jump's, replay 8912)`; a
   let-go picture `the picture of frame N not kept: taken for a flicker jump that did not
@@ -1841,9 +1845,10 @@ next pause judges a picture taken inside the fault (`port/render/rd_live_flick.c
   64 triangles or more draws nothing) in pictures 7 to 9 alone, by frame number so the kept
   picture's quiet redraws carry it, one event at the fault's first frame, back after 3, its
   picture kept inside the jump, the verdict naming the command, the pair saved and the end
-  line's counts; without it no jump; both at 35 x 16 tiles and 2240 bytes a picture, the pass
-  one render pass and one draw a picture storing 2240 bytes, loading none and reading 35840
-  texels.
+  line's counts; without it no jump; the fault again with `ICO_RD_PRESENT_SCENE=1`: more than
+  half the pictures read from SCENE and the fault caught alike (none from SCENE in the other
+  two); all at 35 x 16 tiles and 2240 bytes a picture, the pass one render pass and one draw a
+  picture storing 2240 bytes, loading none and reading 35840 texels.
 
 ## Why: the pass, the draw and its inputs
 

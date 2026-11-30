@@ -447,7 +447,8 @@ def check_flick():
         "that did not return, 1 whole-picture changes, 2 things that moved across the tiles; "
         "left out: 2 pictures with a jump on a moving tile, 0 returns not exact; 1 events "
         "shorter than 3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240 bytes "
-        "stored, 0 loaded, 35840 texels read; on the GPU 0.051 ms measured (the device's "
+        "stored, 0 loaded, 35840 texels read (of DISPLAY 700 pictures, of SCENE through the "
+        "reduction's steps 90); on the GPU 0.051 ms measured (the device's "
         "per-pass timing over 10 timed pictures; the piece before it, crack fill 2366x1080, "
         "1.000 ms)\n"
         "window: flicker watch: stage 43's visit: 3 events: jumps of 8 to 17 levels, 20 tiles at "
@@ -490,7 +491,8 @@ def check_flick():
         "armed, 1 past the bounds), 1 events, 1 pictures kept in the jump, 0 let go, 1 jumps "
         "that did not return, 1 whole-picture changes, 2 things that moved; left out: 6 pictures "
         "with a jump on a moving tile, 1 returns not exact; 1 events shorter than the watch's "
-        "reach; its pass at most 2240 bytes stored and 35840 texels read a picture; on the GPU "
+        "reach; its pass at most 2240 bytes stored and 35840 texels read a picture (of DISPLAY "
+        "700 pictures, of SCENE through the reduction's steps 90); on the GPU "
         "0.035 ms measured a picture over 50 timed pictures (at most 0.051 in a block; the piece "
         "before it 1.168 ms, crack fill 2366x1080)"]
     if out[1:] != want:

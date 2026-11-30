@@ -255,6 +255,10 @@ typedef struct IcoFlickCounts {
     /* the pass's counters (the RHI's traffic counters, rhi_traffic.h),
        summed: bytes stored, loaded and cleared, render passes and draws */
     uint64_t passStore, passLoad, passClear, passes, draws, texels;
+    /* the pictures watched by their source: DISPLAY, or SCENE through the
+       reduction's steps where the reduction was not drawn and the present
+       samples SCENE (port/render/rd_present_scene.c) */
+    uint64_t fromDisplay, fromScene;
     char before[40]; /* the piece before's label, the newest */
     int gx, gy;
 } IcoFlickCounts;
@@ -266,7 +270,8 @@ typedef struct IcoFlickCounts {
    changes, 0 things that moved across the tiles; left out: 4 pictures
    with a jump on a moving tile, 1 returns not exact; 0 events shorter than
    3 pictures; its pass a picture: 1.0 render passes, 1.0 draws, 2240
-   bytes stored, 0 loaded, 35840 texels read; on the GPU 0.031 ms measured
+   bytes stored, 0 loaded, 35840 texels read (of DISPLAY 800 pictures, of
+   SCENE through the reduction's steps 12); on the GPU 0.031 ms measured
    (the device's per-pass timing over 40 timed pictures; the piece before
    it, reduction 2366x1080, 1.210 ms)" (every count in the plural, for the
    log readers; "not measured" without a timed picture) from the

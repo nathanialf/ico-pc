@@ -4,7 +4,11 @@
  *
  * On (rd_live_flick_on: the rc program's window, port/platform/
  * window_live.c, and rd_replay_tool's --live-check under ICO_RD_LIVE_FLICK),
- * every presented picture in play has its DISPLAY target read at the end of
+ * every presented picture in play has its DISPLAY target read (or, where
+ * the reduction was not drawn and the present samples SCENE, rd_present_
+ * scene.c, SCENE as the present reads it: the same tiles and taps over
+ * DISPLAY's place, moved by the whole offset, through the reduction's steps;
+ * the 10 s line counts each source) at the end of
  * its scene's list, before the present's own list (rd_submit.c: so the pass
  * never waits for the window's image), in one render pass straight into
  * the tile target, one texel a tile (port/shaders/blit.hlsl flick_tiles_ps:
