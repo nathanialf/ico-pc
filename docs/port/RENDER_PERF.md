@@ -2435,3 +2435,45 @@ draws or the pass around them cost it.
 
 Every row but the copy and the loaded pass changes the picture: priced, timed only. Test:
 `rd_post_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The aura's move and list 11 on the Adreno 640
+
+On the Pixel 4 XL (Adreno 640, no local read, SCENE 3042 x 1440) the rc bench's row "the aura with its break" took the paused picture of stage
+3 from 115.8 to 76.1 ms: the aura's move ([The aura at the shadow break](#the-aura-at-the-shadow-break))
+was the slower form by 40.3 ms. The log's per-piece timing gave the moved aura 41 ms in 3 passes
+with SCENE's colour loaded and stored (17.0 MB each way), and list 11 (the pause menu) 37 ms
+for 3 draws in one pass loading and storing 16.7 MB; an earlier run gave the aura with its break
+1.2 to 3.5 ms in 5.5 passes with about the same traffic.
+
+**What the code shows** (each a fact of the code or of that run's bench lines):
+- Both forms give that frame the same pass and draw counts: the bench's lines say 20 passes and
+  241 draws for the baseline (moved) and for "the aura with its break". The move takes the break
+  at list 8's small passes away, but on this device the crack fill draws in a pass of its own
+  just before the paste (the log's `crack fill: the aura's paste cannot take the fill as its
+  pass's first draw ...: its own pass before the paste`), and the paste's source, FEED128, is
+  still an attachment when the paste comes (nothing between the moved range and the paste makes
+  it readable), so `fxDraw` ends the open pass for its read (`rd__replay_end_pass_for`) and the
+  paste begins a pass of its own on SCENE, loaded. The paste never lands in the pass of lists 4
+  to 7 on this frame, in either form.
+- The draw differs. With its break, the paste is split by rows (`rd_fx_plan.c`
+  `fxAuraSplitSnap`, the log's `aura paste: ... rows 0-1428 as the alpha alone ..., as the paste
+  over the other 11 rows`): 1429 of the 1440 rows are the alpha alone, untextured, the colour
+  mask A alone; 11 rows sample FEED128. Moved, `fxPlanDraw` takes the move's form before the
+  split is reached: every row of SCENE through `fx_frame_ps`, FEED128 sampled by the above-1x
+  kernel at every texel and blended (ONE, ONE_MINUS_SRC_ALPHA, the alpha by the blend constant).
+  So the move turned 11 textured rows into 1440.
+- The motion blur's constant blend (slower by 42.8 ms in the release candidate before) is the
+  same kind of draw: one full-target draw through `fx_frame_ps` with a blend constant, in a pass
+  of its own after the crack fill's. This run's row of that form measured nothing: the paused frame has no motion
+  blur (its lines give it the baseline's 20 passes and 241 draws, the effect's GPU time 0.00), and
+  that row was offered without asking whether the frame has one. So the two costs are not shown to
+  overlap.
+- List 11's three draws are screen prims that bind SCENE's depth (`rd_replay.c` `prepareDrawEx`),
+  so they begin a pass of their own after the softening's; the join into the open pass without
+  the depth is refused where the fx plan does not read by the local read (the log's `late pass:
+  list 11's draws not joined to the open pass on this device`). The store plan keeps no depth
+  there (0 MB loaded and stored). The code does not say why that pass costs what the log gives it.
+
+**Not settled by the code.** Which of the textured rows (FEED128 sampled at every texel), the
+above-1x kernel's arithmetic, the blend (its constant, its read of Cd) or list 11's pass of its
+own the time is spent on: the bench's rows below price each on the device.
