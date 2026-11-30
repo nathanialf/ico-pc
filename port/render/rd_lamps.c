@@ -95,6 +95,7 @@
 #include "rd_lowfx.h" /* the low effects (rd_lowfx.c) */
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
+#include "rd_fog_one.h" /* the crack fill in the fog's pass */
 #include "rd_reduce_spec.h"
 #include "rd_replay.h"
 #include "rd_shadow_tile.h"
@@ -629,6 +630,7 @@ void rd__lamps_init(void)
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();   /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -1628,6 +1630,7 @@ void rd__lamps_shutdown(void)
     rd__reduce_hw_shutdown();   /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
     rd__mblur_spec_shutdown();  /* fx_mblur_ps's module (rd_mblur_spec.c) */
     rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
+    rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
 
@@ -2370,6 +2373,7 @@ void rd_lamps_line(void)
     rd__soft_hw_line();     /* the softening's composite (rd_soft_hw.c) */
     rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
+    rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */

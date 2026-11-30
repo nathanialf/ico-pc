@@ -524,6 +524,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# fog_lut_ps drawn in the fog's own pass after the crack fill (FOG_CRACK: a texel the fill gave its
+# nearer end's colour takes that end's depth texel and dither cell, crack_test.hlsli's test; every
+# other texel fog_lut_ps's arithmetic; port/render/rd_fog_one.c, behind its start-up self-test
+# against the fill drawn after the fog), on every backend, and its two-pass twin (ICO_NO_DUAL)
+ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1)
+ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1 ICO_NO_DUAL=1
+               SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

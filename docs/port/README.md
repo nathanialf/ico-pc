@@ -29,7 +29,8 @@ In reading order.
 | [VU1_PROGRAMS.md](VU1_PROGRAMS.md) | The five VU1 microprograms, their shaders, their CPU oracles and the region rule. |
 | [RENDER.md](RENDER.md) | rd: recording, state, the replay, the device profile, camera blending, performance records, dumps and the replay tool. |
 | [RENDER_PERF.md](RENDER_PERF.md) | rd's performance record: the GPU timestamps, the 10 s lines built from it and the measurements kept from the phones. |
-| [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, water blocks, the fog path and crack filling. |
+| [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
+| [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |
 | [PIPELINES.md](PIPELINES.md) | the pipeline key and blend paths, the start-up set, the fallback entries, the vertex and triangle pre-passes. |
 | [NATIVE_DRAW.md](NATIVE_DRAW.md) | The native draw of the world meshes from their own streams: the forms per kind and per code 36 command, what it does not reproduce, its gate, its start-up check and lines (moved out of PIPELINES.md). |

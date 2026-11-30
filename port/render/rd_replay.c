@@ -79,6 +79,7 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
+#include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
 #include "rd_stencil_selftest.h"
@@ -4525,6 +4526,12 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         }
     }
 
+    /* the crack fill drawn first in the fog's own pass, the fog after it by
+     * fog_crack_ps (rd_fog_one.c: not on the local read, MSAA, the buffer) */
+    uint32_t fillAux[4];
+    const bool fogFill =
+        rd__fog_fill_take(r, tc, tz, local || fogMs || fogEpoch || buffer, pl, npl, fillAux);
+
     /* the pass on the colour target alone (on the local read the scene pass
      * with its depth, readable), FrameCB and the scissor */
     DrawSetup ds;
@@ -4613,12 +4620,18 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     const bool fogAbove1x =
         (tc->sx != 1.0f || tc->sy != 1.0f || tz->sx != 1.0f || tz->sy != 1.0f) && !rd__fog_exact();
     for (int i = 0; i < np; i++) {
+        if (fogFill) {
+            rd__fog_fill_key(&dp[i].key); /* fog_crack_ps after the fill */
+        }
         RhiPipeline pipe = rd__get_pipeline(&dp[i].key);
         if (!pipe.id) {
             continue;
         }
         IcoDrawCB cb;
         fillDrawCB(r, &dp[i], &ds, &cb);
+        if (dp[i].key.fs == RD_FS_FOG_CRACK) {
+            rd__fog_fill_cb(&cb, fillAux);
+        }
         cb.mode[1] = 0; /* the LUT is PSMCT32: no TEXA */
         cb.col[0] = p.z;
         cb.col[1] = r->st.ds.test.zte ? r->st.ds.test.ztst : RD_ZTST_ALWAYS;

@@ -133,6 +133,8 @@ enum {
                                  (rd_const_spec.c), the other way */
     RD_BENCH_S_ALPHA_DROP,    /* the shadow composites' alpha passes not drawn where proven
                                  (rd_alpha_drop.c), the other way */
+    RD_BENCH_S_FOG_FILL,      /* the crack fill in the fog's own pass (rd_fog_one.c), the
+                                 other way: priced (the picture within its gate) */
     /* the candidates (rd_bench_candidates) */
     RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
                                narrow to wide only (wide to narrow is the scopes that lost the

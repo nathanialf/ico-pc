@@ -373,7 +373,7 @@ above 1x the composites read twins at the scene's scale,
 [RENDER_POST.md](RENDER_POST.md#the-shadows-levels-above-1x);
 `port/render/rd_core.c` (`rd__target_scale_of`)). A temporary target of any other size is drawn
 at its GS size, except a render-to-texture block, which takes the scene's scale
-([below](RENDER_POST.md#water-and-render-to-texture-blocks)). Under
+([below](RENDER_WATER.md#water-and-render-to-texture-blocks)). Under
 [Full pixel](ARCHITECTURE.md#terms) a frame-wide scene target holds the frame's exact visible width
 plus `RD_FULL_PIXEL_GUARD` texels each side, centred, so the window's pixels are its texels
 (`port/render/rd_core.c` (`rd__target_scale_of`)). [Scene scale](ARCHITECTURE.md#terms) and the
@@ -1870,7 +1870,7 @@ it); the `rhi_vk:` device line has it.
 The passes over a replayed frame and the effects that read its targets are in
 [RENDER_POST.md](RENDER_POST.md): [Post passes](RENDER_POST.md#post-passes),
 [Above 1x](RENDER_POST.md#above-1x), [Shadows](RENDER_POST.md#shadows),
-[Water and render-to-texture blocks](RENDER_POST.md#water-and-render-to-texture-blocks),
+[Water and render-to-texture blocks](RENDER_WATER.md#water-and-render-to-texture-blocks),
 [The fog path and its self-test](RENDER_POST.md#the-fog-path-and-its-self-test) and
 [Crack filling above 1x](RENDER_POST.md#crack-filling-above-1x).
 
@@ -2418,7 +2418,7 @@ The options:
 | `--present WxH` | renders the presenter into a W x H output |
 | `--backend vulkan\|d3d12` | picks the RHI backend, to compare backends |
 | `--enhanced`, `--aspect`, `--resolution`, `--full-height`, `--full-pixel`, `--border-mask` (Full pixel off as the game has it), `--water-ps2` (the water's blocks at their GS size, the retired Water reflections row's Original; `ICO_RD_WATER_SCALE=0`; `--water-sharp` is accepted, the default), `--filter`, `--mirror`, `--crt` | the display options a dump does not carry; the PS2 picture by default |
-| `--list` | every command of the replayed lists, with textures, prims, boxes and state, then the water summary (`water: ...`, [above](RENDER_POST.md#water-and-render-to-texture-blocks)); `[display layer begins]` before the command where a temporal upscaler's display layer would begin, `[keep copy]` after a keep frame's keep sprite the layer holds 1:1, and ` new history (<reason>)` after an upscale point's `src ... dst ...` that resets the upscaler's history (first, size, cut, keep run, camera, forgotten) ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)); the plan needs no device |
+| `--list` | every command of the replayed lists, with textures, prims, boxes and state, then the water summary (`water: ...`, [above](RENDER_WATER.md#water-and-render-to-texture-blocks)); `[display layer begins]` before the command where a temporal upscaler's display layer would begin, `[keep copy]` after a keep frame's keep sprite the layer holds 1:1, and ` new history (<reason>)` after an upscale point's `src ... dst ...` that resets the upscaler's history (first, size, cut, keep run, camera, forgotten) ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)); the plan needs no device |
 | `--fine-check` | after the replay, the shadow's levels at the scene's scale ([RENDER_POST.md](RENDER_POST.md), "The shadow's levels above 1x") read back with the count and compared with the CPU reference (`rd_shadowres_math.c`) on the same input: a line a level (`fine check: level K: step WxH: N texels, D not the reference's bytes ..., O outside the rule ...; tent: T not the reference's ...`) and `fine check: 3 levels, O step texels outside the rule, T tent texels not the reference's: ok` or `FAILED`; exit 1 outside the rule or with no chain to check (`port/render/tools/rd_replay_fine.c` derives the rule) |
 | `--no-device` | loads into a record-only renderer for `--list`, `--mesh`, `--dump-textures`, `--region-stats`, `--crack-model` |
 | `--crack-model SPEC`, `--crack-model-sub N` | a developer's measure ([RENDER_POST.md](RENDER_POST.md#crack-filling-above-1x); `port/render/tools/rd_replay_crack.c`): at each scale of SPEC (`Nx`, `N.Nx` or SCENE's texels `WxH`, up to four, comma separated) SCENE's depth after lists 0-6 drawn on the CPU twice, the VU's X and Y on the GS's 1/16 grid and off it (the same GS Z), each corner on the GPU's sub-pixel grid (N bits, default 8), the crack filler's test (`crack_at`) over each; `<dump>: crack model: SXxSY: SCENE WxH texels, reach RXxRY, sub-pixel B bits: D VU draws ... and P screen-prim draws of lists 0-6 write SCENE's depth (A alpha-tested), T triangles drawn (C cut by the GPU's clip), K depth clears`, then the snapped depth's cracks by the draws at their ends (`one triangle`, `one draw`, `one matrix`, `two matrices`, `VU and GIF`, `GIF`, `the clear`; with a cut end, with an alpha-tested end) and those of them that stay unsnapped, the unsnapped depth's cracks (those that stay, the new ones by class), and the 12 draw pairs with the most cracks (`pair L:I KIND NAME and L:I KIND NAME: n snapped (k stay), m new unsnapped`). A model: no textures, no region-rule drops; the GPU's own count is `--stats`' crack fill line, and with `ICO_RD_VU_OFFGRID=1` the same count off the grid |
