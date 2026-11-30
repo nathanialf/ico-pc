@@ -1208,9 +1208,14 @@ static RhiSampler texSampler(RdFilter mag, RdFilter min, RdWrap s, RdWrap t, int
     if (replacement) {
         min = RD_FILTER_LINEAR;
     }
-    int i = (mag ? 1 : 0) | (min ? 2 : 0) | (s ? 4 : 0) | (t ? 8 : 0);
-    if (texSamplerUpgraded(min, mipmapped, replacement)) {
-        i += RD_SAMPLER_COUNT * (g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC ? 2 : 1);
+    int m = (int)mag, n = (int)min, aniso = g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC;
+    rd__cost_split_sampler(&m, &n, &mipmapped, &aniso); /* the rc bench's list 0 rows */
+    if (mipmapped == 0) {
+        replacement = 0; /* a cost split row's first level alone */
+    }
+    int i = (m ? 1 : 0) | (n ? 2 : 0) | (s ? 4 : 0) | (t ? 8 : 0);
+    if (texSamplerUpgraded((RdFilter)n, mipmapped, replacement)) {
+        i += RD_SAMPLER_COUNT * (aniso ? 2 : 1);
     }
     return g_rd.samplers[i];
 }
@@ -2806,7 +2811,7 @@ static bool prepareDrawEx(Replay *r, DrawSetup *ds, const RhiRect *dateArea, boo
                              &ds->mipmapped);
     ds->texCrop = texCropOf(r, ds->tex);
     replacementUv(r->st.tex, ds);
-    ds->gsLevels = drawGsLevels(r, ds);
+    ds->gsLevels = rd__cost_split_gs_levels(drawGsLevels(r, ds)); /* the rc bench's list 0 rows */
     rd__fill11_draw(r, ds); /* a held crack fill's landing (rd_fill11.c) */
     return true;
 }

@@ -92,4 +92,20 @@ line (`removed N`).
   loaded: one end and one reload more, once a replay. Its delta is what one reload of SCENE costs
   there; the log line says where it was taken.
 
+**List 0, the scene's per-fragment parts** (list 0's draws alone):
+- `list 0: textures trilinear, not anisotropic (priced)` where the filter is anisotropic,
+  `list 0: textures bilinear on their first level, no mips (priced)`, `list 0: textures nearest on
+  their first level (priced)`: `rd_replay.c` `texSampler` takes the sampler of the table for that
+  filter, and a texture with the game's own levels is drawn on its first level
+  (`rd__cost_split_gs_levels`: no GS level for the draw);
+- `list 0: its alpha-tested and blended draws not drawn (priced)` and `list 0: its draws over a
+  quarter of the picture not drawn (priced)`: the classes `RD_BENCH_C_L0_ALPHA` and
+  `RD_BENCH_C_L0_LARGE` knocked out;
+- `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
+  list 3's, armed from list 0's middle command.
+A row drawing list 0 into a smaller target is not built (it would price a different picture, not
+a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
+is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
+specular term.
+
 Test: `rd_cost_split_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

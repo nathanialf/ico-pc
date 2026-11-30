@@ -112,6 +112,29 @@ int rd__cost_split_plan(const RdBenchFrame *b)
             r->armIndex = i;
         }
     }
+    /* list 0: the scene's per-fragment parts */
+    if (b->listActions[0]) {
+        if (g_rd.filterUpgrade == RD_FILTER_UPGRADE_ANISOTROPIC) {
+            add(RD_CS_L0_TRI, "list 0: textures trilinear, not anisotropic (priced)");
+        }
+        add(RD_CS_L0_BI, "list 0: textures bilinear on their first level, no mips (priced)");
+        add(RD_CS_L0_NEAREST, "list 0: textures nearest on their first level (priced)");
+        if (HAS(RD_BENCH_C_L0_ALPHA)) {
+            knockRow("list 0: its alpha-tested and blended draws not drawn (priced)",
+                     CBIT(RD_BENCH_C_L0_ALPHA));
+        }
+        if (HAS(RD_BENCH_C_L0_LARGE)) {
+            knockRow("list 0: its draws over a quarter of the picture not drawn (priced)",
+                     CBIT(RD_BENCH_C_L0_LARGE));
+        }
+        RdCostSplitRow *r =
+            add(RD_CS_BREAK, "list 0: SCENE's pass ended and begun once more at its middle "
+                             "(priced)");
+        if (r) {
+            r->armList = 0;
+            r->armIndex = b->f.lists[0].count / 2u;
+        }
+    }
 #undef HAS
     return s_nRows;
 }
@@ -183,4 +206,43 @@ bool rd__cost_split_date_held(bool held)
     }
     taken(NULL);
     return true;
+}
+
+void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso)
+{
+    if (s_force < 0 || rd__replay_list() != 0) {
+        return;
+    }
+    switch (s_rows[s_force].kind) {
+    case RD_CS_L0_TRI:
+        if (*aniso) {
+            *aniso = 0;
+            taken(NULL);
+        }
+        break;
+    case RD_CS_L0_BI:
+        *mag = RD_FILTER_LINEAR;
+        *min = RD_FILTER_LINEAR;
+        *mipmapped = 0;
+        taken(NULL);
+        break;
+    case RD_CS_L0_NEAREST:
+        *mag = RD_FILTER_NEAREST;
+        *min = RD_FILTER_NEAREST;
+        *mipmapped = 0;
+        taken(NULL);
+        break;
+    default:
+        break;
+    }
+}
+
+int rd__cost_split_gs_levels(int levels)
+{
+    if (levels == 0 || s_force < 0 || rd__replay_list() != 0 ||
+        (s_rows[s_force].kind != RD_CS_L0_BI && s_rows[s_force].kind != RD_CS_L0_NEAREST)) {
+        return levels;
+    }
+    taken(NULL);
+    return 0;
 }

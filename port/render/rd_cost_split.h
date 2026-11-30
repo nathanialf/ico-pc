@@ -126,6 +126,13 @@ bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t p
    true when DATE_HELD is in force and the snapshot held is readable
    (held): the caller returns it, no snapshot and no break */
 bool rd__cost_split_date_held(bool held);
+/* rd_replay.c texSampler: list 0's filter under an L0_* row (RdFilter
+   values; mipmapped and aniso as texSampler takes them) */
+void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);
+/* rd_replay.c prepareDrawEx: a list 0 draw's GS levels under L0_BI and
+   L0_NEAREST 0 (the draw then takes texSampler's first level, as a texture
+   without the game's levels does), else levels */
+int rd__cost_split_gs_levels(int levels);
 #ifdef __cplusplus
 }
 #endif
