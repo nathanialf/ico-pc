@@ -59,7 +59,7 @@
 
 #include "rd_internal.h"
 #include "rd_turn_fold.h"
-#include "shader_consts.h" /* IcoSpriteVertex */
+#include "../shaders/shader_consts.h" /* IcoSpriteVertex (port/shaders: not on every includer's path) */
 
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
 #define RD_TURN_ALL_RC_DEFAULT 1
