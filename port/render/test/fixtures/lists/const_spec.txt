@@ -1,0 +1,20 @@
+# rd_const_spec_ab and rd_const_spec_sabotage
+# (port/render/test/rd_const_spec_ab.cmake): the constant fold's alpha alone
+# by fx_const_ps against fx_sprite_ps, byte for byte.  A name a line, then the
+# line's own properties (rd_fixture_list_props.cmake): const_spec_seen, the
+# alpha-alone sprites a replay draws, const_spec_taken, those by fx_const_ps,
+# each checked at the setting the line names (the word mali: the Mali-G52's;
+# else the PowerVR phone's).  The fixtures are aura_paste.txt's whose paste
+# splits: its rows proven alpha 0 are the alpha alone.  Predicted from that
+# list's measured splits and the Mali frame's commands, not yet measured by a
+# run of this test.
+#
+# issue 179's Mali-G52 frame (1x, 912x512): the split by the band's snapshot,
+# every row of SCENE the alpha alone
+fx-mali-frame mali const_spec_seen>=1 const_spec_taken>=1
+# the PowerVR phone's F12 frame of 2026-10-28 (the split by the local read)
+fx-phone-4657 const_spec_seen>=1 const_spec_taken>=1
+# the Pixel's v0.11.4 F12 frame (stage 4)
+fx-shadow-wide const_spec_seen>=1 const_spec_taken>=1
+# issue 164's paused frame (Mali-G52)
+fx-mobile-164 const_spec_seen>=1 const_spec_taken>=1

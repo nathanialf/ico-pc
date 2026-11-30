@@ -793,6 +793,12 @@ rd_reduce_hw_sabotage 300.94  # estimate: rd_reduce_spec_sabotage x 2 (14 replay
 rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 233.16  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 150.47  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
+rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_const_spec_ab 103.63  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
+rd_const_spec_sabotage 200.63  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
+rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_alpha_drop_ab 191.20  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
+rd_alpha_drop_sabotage 63.73  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
 rd_region_camera_ab 203.33
 rd_region_stats 61.16
 rd_replay_tool 0.44
@@ -855,8 +861,8 @@ rd_shadow_selftest_sabotage 4.98
 rd_shadow_selftest_sabotage_gl 3.65
 rd_shadow_selftest_wide 3.81
 rd_shadow_selftest_wide_gl 3.84
-rd_shadow_skip_ab 605.00  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
-rd_shadow_skip_sabotage 201.67  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 806.67  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 302.50  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
 rd_shadow_tile 1.65
 rd_shadow_tile_ab 498.35
 rd_shadow_tile_selftest 3.91

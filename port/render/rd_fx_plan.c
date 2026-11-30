@@ -86,6 +86,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_const_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
 #include "rd_replay.h"
@@ -475,6 +476,11 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
     const RdPipeKeyInt *drawKey = key;
     if (kind == FX_ADDITIVE) {
         pipe = rd__paste_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+    } else if (kind == FX_CONSTANT) {
+        /* the alpha alone through fx_const_ps where its gate takes the
+         * DrawCB (rd_const_spec.c: fx_sprite_ps's coverage test and colour
+         * alone, the same bytes) */
+        pipe = rd__const_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
     }
     rd__set_pipeline(cl, pipe, drawKey);
     rd__bind_uniform(cl, 0, r->frameBG);
