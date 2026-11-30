@@ -921,6 +921,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   above 0, no replay left unfilled, `1 fills after lists 4-6` and `1 fills after the MSAA resolve`, and no `not drawn` line;
   the fixture's declared `crack_pixels` and `crack_msaa_fills` (the path ran: the cracks are where
   the generated geometry leaves gaps)
+  `rd_crack_model` runs the tool on the title's fixture `fx-title-0300` with `--enhanced
+  --resolution 2x --stats --crack-model 2x`: the model's first line with VU draws and triangles
+  above 0 (the path ran), its unsnapped line, and the fixture's declared `crack_pixels` from the
+  GPU's fill in the same run
   (`-DNEED=rd: msaa: N samples`: SKIP where the device does
   not offer the count, which it then draws as off: lavapipe offers 4 only)
   ([MSAA.md](MSAA.md#the-crack-filler-after-the-resolve)).
