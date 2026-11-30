@@ -35,7 +35,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ICO_BENCH_VARIANTS 64 /* the baseline included */
+#define ICO_BENCH_VARIANTS 128 /* the baseline included (the candidates passed 64 in v0.11.17) */
 #define ICO_BENCH_ROUNDS 3
 #define ICO_BENCH_K_MAX 16
 /* the run's numbers in the window (rd_replay_tool takes its own) */
@@ -47,7 +47,7 @@
 /* the time one frame's blocks may take, from which K is cut on a slow
    device, and the whole bench's cap */
 #define ICO_BENCH_FRAME_BUDGET_MS 22000.0
-#define ICO_BENCH_TOTAL_CAP_MS 150000.0
+#define ICO_BENCH_TOTAL_CAP_MS 300000.0
 #define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
 /* frames kept a run at most (the four of the opening, the four of the new
    game's scenes, the play picture with the effects, the paused picture),
