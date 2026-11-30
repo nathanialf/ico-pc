@@ -114,6 +114,7 @@
 #define FXF_FOLD 65536u
 #define FXF_GLOW_MASK 131072u
 #define FXF_GLOW_KEPT 262144u
+#define FXF_AS_FACTOR 524288u
 
 #define AFAIL_KEEP 0u
 #define AFAIL_FB_ONLY 1u
@@ -816,6 +817,15 @@ float4 fx_sprite_out(uint4 col, int2 px, uint flags)
     if (keepDestAlpha) {
         res.a = dst.a;
     }
+#ifdef ICO_FX_FRAME
+    // FXF_AS_FACTOR (rd_aura_move.c): the aura's paste in SCENE's open pass,
+    // Cs with c0.a the factor min(As, 128) / 128 for the pipeline's SRC_ALPHA
+    // blend, stored through the constant's alpha 128/255 as As / 255
+    // (rd_onepass.h); the CPU sets it with no blend, DST, FBA or alpha test
+    if ((flags & FXF_AS_FACTOR) != 0u) {
+        return float4(float3(col.rgb) * (1.0 / 255.0), float(min(col.a, 128u)) * (1.0 / 128.0));
+    }
+#endif
     return float4(res) * (1.0 / 255.0);
 }
 

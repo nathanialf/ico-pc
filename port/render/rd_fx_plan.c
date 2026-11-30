@@ -88,6 +88,7 @@
 
 #include "rd_const_spec.h"
 #include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
+#include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
 #include "rd_replay.h"
@@ -174,7 +175,8 @@ enum {
     FX_ALPHA = 3,
     FX_GLOW = 4,
     FX_SNAP = 5,
-    FX_CLERP = 6 /* the motion blur by the constant blend (rd_mblur_pass.c) */
+    FX_CLERP = 6, /* the motion blur by the constant blend (rd_mblur_pass.c) */
+    FX_ALERP = 7  /* the aura's paste by the As blend in the open pass (rd_aura_move.c) */
 };
 
 /* once a run each: what the plan drew, for a reporter's log */
@@ -872,6 +874,20 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             }
             return fxDraw(r, x, &k, 0, 0, NULL, 1, FX_LOCAL, NULL, NULL);
         }
+        /* no local read: the aura's paste in the open pass where its small
+         * passes were drawn at the shadow break (rd_aura_move.c): Cs and the
+         * factor As / 128 by the SRC_ALPHA blend, alpha by the constant */
+        if (rd__aura_move_paste_due(x)) {
+            RdPipeKeyInt k = *x->key;
+            rd__aura_move_key_of(&k);
+            const bool drew = fxDraw(r, x, &k, rd__aura_move_flags(),
+                                     RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA, NULL, 0,
+                                     FX_ALERP, NULL, NULL);
+            rd__aura_move_paste_note(drew, x->tc->tw, x->tc->th);
+            if (drew) {
+                return true;
+            }
+        }
         /* no local read: the motion blur by the constant blend in the open
          * pass (rd_mblur_pass.c), not its swap */
         const int mp = rd__mblur_pass_why(x);
@@ -982,6 +998,8 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
     }
     /* the motion blur by the constant blend (rd_mblur_pass.c) */
     n = rd__mblur_pass_keys(out, max, n);
+    /* the aura's paste by the As blend (rd_aura_move.c) */
+    n = rd__aura_move_keys(out, max, n);
     return n;
 }
 

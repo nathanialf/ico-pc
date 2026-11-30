@@ -391,7 +391,10 @@ enum {
     RD_FXF_GLOW_MASK = 131072,
     /* with RD_FXF_GLOW_MASK: the texels the mask keeps read from t2 (WORK2
      * as the fill and the sun's fans left it), not the fill's colour */
-    RD_FXF_GLOW_KEPT = 262144
+    RD_FXF_GLOW_KEPT = 262144,
+    /* fx_frame_ps: Cs with c0.a the factor min(As, 128) / 128, for the aura's
+       paste by a single-source blend in the open pass (rd_aura_move.c) */
+    RD_FXF_AS_FACTOR = 524288
 };
 
 /* The steps at which fx_sprite_ps leaves the GS's own filter above 1x, in

@@ -623,6 +623,7 @@
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
+#include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_lowfx.h"            /* --stats: the low effects' shadow */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -2986,6 +2987,11 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_MBLUR_PASS") != NULL) {
             (void)rd__mblur_pass_selftest();
         }
+        /* the aura at the shadow break where ICO_RD_AURA_MOVE asks
+         * (rd_aura_move.c: the game runs it with rd_fog_selftest) */
+        if (getenv("ICO_RD_AURA_MOVE") != NULL) {
+            (void)rd__aura_move_selftest();
+        }
         /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
          * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
          * swap's; its three replays on SCENE are left out of every other
@@ -3772,6 +3778,22 @@ int main(int argc, char **argv)
                    dump, rd__mblur_pass_on() ? "on" : "off", mtw, md, md + mk,
                    mk ? ", the last kept: " : "", mk ? rd__mblur_pass_why_text(mw) : "",
                    (unsigned long long)td, (unsigned long long)(td + tk));
+        }
+        /* the aura at the shadow break (rd_aura_move.c): this replay's auras
+         * moved and kept, the run's */
+        {
+            uint32_t am = 0, ak = 0;
+            int aw = 0;
+            uint64_t tm = 0, tk = 0;
+            const char *atw = NULL;
+            rd__aura_move_replay(&am, &ak, &aw);
+            rd__aura_move_counts(&tm, &tk);
+            (void)rd__aura_move_test_state(&atw);
+            printf("%s: stats: aura move %s (self-test %s): %u of %u auras moved to the shadow "
+                   "break%s%s; the run: %llu of %llu\n",
+                   dump, rd__aura_move_on() ? "on" : "off", atw, am, am + ak,
+                   ak ? ", the last kept: " : "", ak ? rd__aura_move_why_text(aw) : "",
+                   (unsigned long long)tm, (unsigned long long)(tm + tk));
         }
         /* the present turned whole (rd_turn_all.c): the run's presents on a
          * turned image drawn in one pass and kept, the last reason */

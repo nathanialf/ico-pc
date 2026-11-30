@@ -1790,6 +1790,70 @@ In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the en
 4 XL about 33 MB of traffic, about 3 ms, and the snapshot sprite's 4.38 Mpx of shading through
 `fx_mblur_ps` (4 to 7 ns a fragment there) replaced by a blended draw of `fx_frame_ps`.
 
+## The aura at the shadow break
+
+`port/render/rd_aura_move.c` (`rd_aura_move.h`). The aura (staticBlur.c auraInspireBefore and
+auraInspireAfter, list 8) draws the AURA_WORK fill under SCENE's Z test (AURA_WORK bound with
+SCENE's depth), AURA_WORK into WORK0, WORK0 into FEED128 over the last picture's FEED128, then
+the paste of FEED128 over SCENE (LERP As: `((Cs - Cd) As >> 7) + Cd`, As each FEED128 texel's
+alpha) and SCENE into FEED128 for the next picture. Where the pass cannot read its own colour
+SCENE's pass ends at the first of the small passes and begins again for the paste: one end and
+begin of SCENE a picture with an aura (about 32.5 MB at 3042 x 1440).
+
+**The move.** Before the walk the plan (`rd__aura_move_plan`, `rd__aura_move_scan`) reads the
+frame with its state: the last shadow resolve before list 8; from there to list 8 no draw writing
+SCENE's depth and nothing naming AURA_WORK, WORK0, FEED128 or AURA_TAP (a target bound, a texture,
+a clear, a copy: the glow's WORK0 in list 7 refuses); list 8's commands up to its first `TARGET`
+on SCENE only the aura's sprites on those targets (SCENE's depth or none, no DATE: an aura
+object's VU meshes refuse); the paste after it LERP As with no PABE, FBA, DATE or alpha test. The
+plan records the state block the walk will have at list 8's start. The walk then replays those
+commands right after the resolve (the shadow break: SCENE's pass ended there anyway, its depth
+and stencil stored) through its own command step (`rd_replay.c` `replayCmd`, `auraMoveRun`)
+with that state, at their own ordinals (their lazy clears and store plans as in place), and
+restores its state, its effect and its fold list after; at list 8 it applies those commands'
+state and draws nothing of them (`auraMovedState`). The same commands on the same inputs: the
+same bytes in AURA_WORK, WORK0 and FEED128. A fold reading past the range takes those commands
+too, and the paste then draws as before (logged).
+
+**The paste.** SCENE's pass then goes on to the paste, which draws in it without reading SCENE:
+`fx_frame_ps` with `RD_FXF_AS_FACTOR` writes Cs and the factor `min(As, 128) / 128` as its
+alpha, and the pipeline (`rd_onepass.h`'s one-pass key, `RD_NODUAL_ONEPASS`) blends RGB as
+`Cs a + Cd (1 - a)` (SRC_ALPHA / ONE_MINUS_SRC_ALPHA) and stores alpha as `a` times the blend
+constant's alpha 128/255 (`rd__op_bind`): `As / 255`, the GS's stored As. One draw, no dual-source
+blending, no local read. The destination alpha is written: SCENE into FEED128 copies it, and
+FEED128's alpha is the next picture's factor in the rows the feedback sprite leaves.
+
+**The gate.** Not exact: the GS floors `(Cs - Cd) As >> 7`, the blender rounds to the nearest
+level, so one level above at most (0 and 128 exact; `rd_aura_move_test` over every Cs, Cd and As
+and three arithmetic models). SCENE feeds FEED128, the next paste's Cs, so an error goes round:
+after 12 pictures within 2 levels for As up to 96 on the CPU loop, up to 9 for As 97 to 127,
+none at 128; the A/B holds the fixtures' twelfth picture to `RD_AM_DRIFT_LEVELS` (4). An As above
+128 (a factor above one) is drawn at one. [DIVERGENCES.md](DIVERGENCES.md) VD-38.
+
+**The self-test** (`rd__aura_move_selftest`, from `rd_fog_selftest`; in `rd_replay_tool` where
+`ICO_RD_AURA_MOVE` is set): a frame of its own (cells of alpha 0 to 128 into DISPLAY, dark cells
+into SCENE, an aura paste of DISPLAY over SCENE) replayed off and on, SCENE read at 256 texels:
+on must draw the paste by the form, off must not, every channel within 1 level.
+`ICO_RD_AURA_MOVE=sabotage` draws without the factor output (half the factor): it must refuse.
+
+**Switch.** On in release candidates (`RD_AURA_MOVE_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device
+without the local read, held until the self-test passes; a release reads the device table's
+`AURA_MOVE`, which no row sets; off for a start after a lost one. Lines: `rd: aura move: asked,
+held until its start-up self-test passes (a release candidate's default): ...`, `rd: aura move:
+on (self-test passed: N of 256 texels of WxH differ, the largest by 1 level; As 0 to 128, the gate
+1)`, once `rd: aura move: the aura's small passes drawn at the shadow break and its paste inside
+SCENE's open pass (WxH; one end and begin of SCENE fewer; reported once)`, the 10 s line `window:
+aura move: N auras with the small passes at the shadow break and the paste in SCENE's open pass,
+K kept the break (reasons); N full-target passes fewer (X Mpx of WxH not stored and loaded
+again)`, `--stats` `stats: aura move on (self-test ...): 1 of 1 auras moved to the shadow break;
+the run: ...`, the rc bench's row (priced). Tests: `rd_aura_move`, `rd_aura_move_ab`,
+`rd_aura_move_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+**What it saves (an estimate).** One end and begin of SCENE a picture with an aura: about 32.5 MB
+of traffic at 3042 x 1440, about 3 ms on the Pixel 4 XL. On the committed fixtures 26 of the 50
+frames with an aura qualify (build-host evidence `auramove_scan.py`); the glow frames (WORK0 drawn
+in list 7) and the frames with an aura object's meshes keep the break.
+
 ## The softening in the reduction
 
 On by default in a release candidate's build and off in a release (`RD_SOFT_FOLD_DEFAULT`,

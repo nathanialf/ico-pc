@@ -78,7 +78,8 @@
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_fog_early.h"
-#include "rd_turn_all.h" /* the overlay turned into the image (the present) */
+#include "rd_aura_move.h" /* the aura's small passes at the shadow break */
+#include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
 #include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
@@ -5446,6 +5447,181 @@ double rd_replay_time_max(int reset, uint32_t *count)
     return m;
 }
 
+/* One command of a replayed list (replayFrame's walk; rd_aura_move.c runs the
+ * aura's small passes early through it): c is list l's command i, ord its
+ * ordinal as the store plan counts.  Returns the commands a fold consumed
+ * after it (their state applied). */
+static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32_t ord,
+                          uint32_t headHalf)
+{
+    const RdCmd *c = &f->lists[l].cmds[i];
+    g_rdStoreOrd = ord;
+    if (r->passOpen && rd__pass_area_due(g_rdStoreOrd, r->passSerial)) {
+        endPass(r); /* past the open pass's area commands (rd_pass_area.c) */
+    }
+    rd__replay_fold_at(i);
+    rd__crack_fill_at(r, f, c, l, s_ms.active); /* armed by the fog (rd_crack_fill.c) */
+    if (g_rdWin.first) {
+        /* the draw note's place (rd__replay_set_window_draws) */
+        g_rdWin.list = (int8_t)l;
+        g_rdWin.cmd = i;
+        g_rdWin.tex = r->st.tex;
+    }
+    if (c->type == RDC_TARGET) {
+        /* before the state takes the new target */
+        r->perfPost = r->perfTargetEffect = perfTargetPost(r, c);
+    }
+    /* the marker, or the display layer's boundary (rd_layer.c) */
+    if (rd__layer_due(g_rdStoreOrd) || (c->type == RDC_UPSCALE_POINT && rd__upscale_point_on())) {
+        flushScreenRun(r); /* SCENE's last draws before the upscaler reads it */
+        rd__replay_vu_flush(r);
+        endPass(r);
+        /* the plain FrameCB mapping: the hook's passes set their own
+         * viewports, as the present's do (the exact one shrank its
+         * fullscreen triangle to tw / 16384 of UPSCALED) */
+        s_vpExact = false;
+        rd__upscale_point(r, f, c, s_ms.active); /* rd_upscale.c */
+        s_vpExact = true;
+    }
+    if (rd__apply_state(&r->st, c)) {
+        if (c->type == RDC_TARGET) {
+            r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
+        }
+        return 0;
+    }
+    if (c->type != RDC_SCREEN && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
+        flushScreenRun(r); /* the run's draw before this action's */
+    }
+    if (c->type < RDC_MESH || c->type > RDC_PARTICLES) {
+        if (c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
+            rd__replay_vu_flush(r); /* the VU draw merge's run likewise */
+        }
+    } else {
+        rd__replay_vu_flush_post(r, r->perfPost); /* its draw before a new effect's */
+    }
+    if (c->type == RDC_POST_STUB && rd__perf_post_of_kind(c->b[0]) >= 0) {
+        r->perfPost = rd__perf_post_of_kind(c->b[0]);
+    }
+    if (c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
+        perfPost(r, r->perfPost); /* the GPU timing's effect for this action */
+    }
+    uint32_t lazyId = 0; /* pended before its first touch (rd_pass_cut.c) */
+    float lazyCol[4];
+    if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
+        pendClear(r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
+        s_pend.lazy = true;
+    }
+    switch (c->type) {
+    case RDC_NOP:
+        rd__glow_hold_nop(r, c); /* a held glow's mask: SCENE's repeat */
+        break;
+    case RDC_OVERLAY_TEXT: /* collected by the present */
+        break;
+    case RDC_CLEAR:
+        doClear(r, c);
+        break;
+    case RDC_SCREEN:
+        doScreen(r, f, c);
+        break;
+    case RDC_EXACT_BLEND:
+        doExact(r, c);
+        break;
+    case RDC_COPY:
+        doCopy(r, f, c);
+        break;
+    case RDC_MESH:
+    case RDC_SKINNED:
+    case RDC_GRID:
+    case RDC_PARTICLES:
+        rd__replay_vu(r, f, c);
+        break;
+    case RDC_SHADOW_RESET:
+        doShadowReset(r);
+        break;
+    case RDC_SHADOW_STRIP:
+        doShadowStrip(r, f, c);
+        break;
+    case RDC_SHADOW_RESOLVE:
+        doShadowResolve(r, c);
+        break;
+    case RDC_POST_STUB:
+        if (c->b[0] == RD_POST_FOG) {
+            rd__fog_jitter_in(true); /* ICO_RD_FOG_JITTER=0 */
+            doFog(r, f, c);
+            rd__fog_jitter_in(false);
+            break;
+        }
+        if (rd__is_blur_kind(c->b[0])) {
+            rd__blur_post_sprite(r, f, c); /* rd_blur_border.c */
+            break;
+        }
+        endPass(r);
+        rd__not_implemented(stubName(c->type));
+        break;
+    default:
+        endPass(r);
+        rd__not_implemented(stubName(c->type));
+        break;
+    }
+    return rd__replay_fold_skip();
+}
+
+/* rd_aura_move.c: list 8's commands [0, plan->count) replayed at the shadow
+ * break (after list l's last resolve) with the state block the walk has at
+ * list 8's start, through replayCmd at their own ordinals (their lazy
+ * clears and store plans as in place; the depth's last touch lies after
+ * them, so no pass of theirs drops SCENE's depth); the walk's state, its
+ * effect and its fold list restored after */
+static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan, int l,
+                        uint32_t headHalf)
+{
+    flushScreenRun(r);
+    rd__replay_vu_flush(r);
+    const RdStateBlock st = r->st;
+    const int post = r->perfPost, effect = r->perfTargetEffect;
+    const int half = r->halfAdded;
+    const uint32_t ord = g_rdStoreOrd;
+    const RdCmdList *al = &f->lists[RD_AURA_LIST];
+    r->st = plan->st;
+    r->perfPost = r->perfTargetEffect = -1;
+    rd__passring_list(RD_AURA_LIST);
+    rd__replay_fold_list(al->cmds, al->count, RD_AURA_LIST, headHalf);
+    uint32_t end = plan->count; /* past the last command drawn here (a fold may read on) */
+    for (uint32_t i = 0; i < plan->count; i++) {
+        i += replayCmd(r, f, RD_AURA_LIST, i, plan->base + i, headHalf);
+        end = i + 1u > end ? i + 1u : end;
+        if (g_rdWin.stop) {
+            break;
+        }
+    }
+    flushScreenRun(r); /* the range's draws in its own passes */
+    rd__replay_vu_flush(r);
+    rd__replay_fold_list(f->lists[l].cmds, f->lists[l].count, l, headHalf);
+    rd__passring_list(l);
+    r->st = st;
+    r->perfPost = post;
+    r->perfTargetEffect = effect;
+    r->halfAdded = half;
+    g_rdStoreOrd = ord;
+    rd__aura_move_ran(end);
+}
+
+/* a command rd_aura_move.c drew at the shadow break: its state alone */
+static void auraMovedState(Replay *r, const RdFrame *f, int l, uint32_t i, uint32_t ord,
+                           uint32_t headHalf)
+{
+    const RdCmd *c = &f->lists[l].cmds[i];
+    g_rdStoreOrd = ord;
+    rd__replay_fold_at(i);
+    rd__crack_fill_at(r, f, c, l, s_ms.active); /* the fill's place may be here */
+    if (c->type == RDC_TARGET) {
+        r->perfPost = r->perfTargetEffect = perfTargetPost(r, c);
+    }
+    if (rd__apply_state(&r->st, c) && c->type == RDC_TARGET) {
+        r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
+    }
+}
+
 static bool replayFrame(const RdFrame *f, int keep, bool present)
 {
     if (!g_rd.hasDevice || !f) {
@@ -5514,6 +5690,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd_cpu_mark(RD_CPU_U_MESHES);
     rd__passring_bytes(s_ringOff);
     rd__store_plan_scan(f, keep); /* before the new targets' clears */
+    rd__aura_move_plan(f, keep);  /* the aura's small passes at the shadow break (rd_aura_move.c) */
     rd_cpu_mark(RD_CPU_U_SCANS);
     rd__present_scene_begin(f, keep);
     rd__soft_fold_begin(f, keep); /* SCENE's owed softening (rd_soft_fold.c) */
@@ -5553,120 +5730,18 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         /* the list for the blur fold's look-ahead (rd_replay_tiler.c) */
         rd__replay_fold_list(list->cmds, list->count, l, headHalf);
         for (uint32_t i = 0; i < list->count; i++) {
-            const RdCmd *c = &list->cmds[i];
-            g_rdStoreOrd = planBase + i;
-            if (r.passOpen && rd__pass_area_due(g_rdStoreOrd, r.passSerial)) {
-                endPass(&r); /* past the open pass's area commands (rd_pass_area.c) */
+            if (rd__aura_move_moved(l, i)) {
+                auraMovedState(&r, f, l, i, planBase + i, headHalf);
+                continue; /* drawn at the shadow break: its state alone here */
             }
-            rd__replay_fold_at(i);
-            rd__crack_fill_at(&r, f, c, l, s_ms.active); /* armed by the fog (rd_crack_fill.c) */
-            if (g_rdWin.first) {
-                /* the draw note's place (rd__replay_set_window_draws) */
-                g_rdWin.list = (int8_t)l;
-                g_rdWin.cmd = i;
-                g_rdWin.tex = r.st.tex;
-            }
-            if (c->type == RDC_TARGET) {
-                /* before the state takes the new target */
-                r.perfPost = r.perfTargetEffect = perfTargetPost(&r, c);
-            }
-            /* the marker, or the display layer's boundary (rd_layer.c) */
-            if (rd__layer_due(g_rdStoreOrd) ||
-                (c->type == RDC_UPSCALE_POINT && rd__upscale_point_on())) {
-                flushScreenRun(&r); /* SCENE's last draws before the upscaler reads it */
-                rd__replay_vu_flush(&r);
-                endPass(&r);
-                /* the plain FrameCB mapping: the hook's passes set their own
-                 * viewports, as the present's do (the exact one shrank its
-                 * fullscreen triangle to tw / 16384 of UPSCALED) */
-                s_vpExact = false;
-                rd__upscale_point(&r, f, c, s_ms.active); /* rd_upscale.c */
-                s_vpExact = true;
-            }
-            if (rd__apply_state(&r.st, c)) {
-                if (c->type == RDC_TARGET) {
-                    r.halfAdded = sceneKeepsHalf(&r.st, l, headHalf);
-                }
-                continue;
-            }
-            if (c->type != RDC_SCREEN && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
-                flushScreenRun(&r); /* the run's draw before this action's */
-            }
-            if (c->type < RDC_MESH || c->type > RDC_PARTICLES) {
-                if (c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
-                    rd__replay_vu_flush(&r); /* the VU draw merge's run likewise */
-                }
-            } else {
-                rd__replay_vu_flush_post(&r, r.perfPost); /* its draw before a new effect's */
-            }
-            if (c->type == RDC_POST_STUB && rd__perf_post_of_kind(c->b[0]) >= 0) {
-                r.perfPost = rd__perf_post_of_kind(c->b[0]);
-            }
-            if (c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
-                perfPost(&r, r.perfPost); /* the GPU timing's effect for this action */
-            }
-            uint32_t lazyId = 0; /* pended before its first touch (rd_pass_cut.c) */
-            float lazyCol[4];
-            if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
-                pendClear(&r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
-                s_pend.lazy = true;
-            }
-            switch (c->type) {
-            case RDC_NOP:
-                rd__glow_hold_nop(&r, c); /* a held glow's mask: SCENE's repeat */
-                break;
-            case RDC_OVERLAY_TEXT: /* collected by the present */
-                break;
-            case RDC_CLEAR:
-                doClear(&r, c);
-                break;
-            case RDC_SCREEN:
-                doScreen(&r, f, c);
-                break;
-            case RDC_EXACT_BLEND:
-                doExact(&r, c);
-                break;
-            case RDC_COPY:
-                doCopy(&r, f, c);
-                break;
-            case RDC_MESH:
-            case RDC_SKINNED:
-            case RDC_GRID:
-            case RDC_PARTICLES:
-                rd__replay_vu(&r, f, c);
-                break;
-            case RDC_SHADOW_RESET:
-                doShadowReset(&r);
-                break;
-            case RDC_SHADOW_STRIP:
-                doShadowStrip(&r, f, c);
-                break;
-            case RDC_SHADOW_RESOLVE:
-                doShadowResolve(&r, c);
-                break;
-            case RDC_POST_STUB:
-                if (c->b[0] == RD_POST_FOG) {
-                    rd__fog_jitter_in(true); /* ICO_RD_FOG_JITTER=0 */
-                    doFog(&r, f, c);
-                    rd__fog_jitter_in(false);
-                    break;
-                }
-                if (rd__is_blur_kind(c->b[0])) {
-                    rd__blur_post_sprite(&r, f, c); /* rd_blur_border.c */
-                    break;
-                }
-                endPass(&r);
-                rd__not_implemented(stubName(c->type));
-                break;
-            default:
-                endPass(&r);
-                rd__not_implemented(stubName(c->type));
-                break;
-            }
-            /* the commands a fold consumed (their state applied) */
-            i += rd__replay_fold_skip();
+            const uint32_t at = i;
+            i += replayCmd(&r, f, l, i, planBase + i, headHalf);
             if (g_rdWin.stop) {
                 break; /* the pass window's end: this command began the next pass */
+            }
+            const RdAuraMovePlan *am = NULL;
+            if (rd__aura_move_due(l, at, &am)) {
+                auraMoveRun(&r, f, am, l, headHalf);
             }
         }
         rd__replay_fold_list(NULL, 0, l, headHalf);

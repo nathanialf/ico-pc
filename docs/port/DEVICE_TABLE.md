@@ -171,6 +171,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `SHADOW_PS2` | `rd_lowfx.c` `readMode` (the shadow levels at the PS2's sizes above 1x by default where a row sets it, held until its own start-up picture check passes against the levels at the scene's scale and off for the run where it fails, off for a start after a lost one; no row sets it: off on every device in a release until the owner rules where it draws; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_LOWFX_SHADOW` over it) |
 | `TURN_ALL` | `rd_turn_all.c` `rd__turn_all_asked` (the present drawn turned into the swapchain's image in one pass, the scaled box blit and the overlay too, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_TURN_ALL` over it) |
 | `MBLUR_PASS` | `rd_mblur_pass.c` `rd__mblur_pass_asked` (the motion blur drawn inside SCENE's open pass by a constant-factor blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_PASS` over it) |
+| `AURA_MOVE` | `rd_aura_move.c` `rd__aura_move_asked` (the aura's small passes drawn at the shadow break and its paste inside SCENE's open pass by a single-source blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AURA_MOVE` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -375,6 +376,7 @@ Left where they are, and why:
 | `SHADOW_PS2` | no | - |
 | `TURN_ALL` | no | - |
 | `MBLUR_PASS` | no | - |
+| `AURA_MOVE` | no | - |
 
 ### The rows (29, in table order)
 

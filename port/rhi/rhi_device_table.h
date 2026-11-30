@@ -191,6 +191,10 @@ typedef enum RhiDeviceChoice {
                                   constant-factor blend (rd_mblur_pass.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on in
                                   release candidates alone until the owner rules) */
+    RHI_DC_AURA_MOVE,          /* bool: the aura's small passes drawn at the shadow break and
+                                  its paste inside SCENE's open pass (rd_aura_move.c: held to a
+                                  picture gate by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
