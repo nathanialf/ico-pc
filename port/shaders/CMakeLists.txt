@@ -416,6 +416,13 @@ ico_add_shader(shadowres_step_stencil_ps shadowres.hlsl shadowres_step_ps fragme
 ico_add_shader(shadowres_mask_ps shadowres.hlsl shadowres_mask_ps fragment)
 ico_add_shader(shadowres_tent2_skip_ps shadowres.hlsl shadowres_tent2_ps fragment
                DEFINES SHADOWRES_TENT_SKIP=1)
+# the first step with its columns' weights and indices once a texel
+# (rd_shadowres.c "The first step's columns once"), from the count and from
+# the stencil, the same bytes; made only where it is asked
+ico_add_shader(shadowres_step_hoist_ps shadowres.hlsl shadowres_step_ps fragment
+               DEFINES SHADOWRES_STEP_HOIST=1)
+ico_add_shader(shadowres_step_stencil_hoist_ps shadowres.hlsl shadowres_step_ps fragment
+               DEFINES SHADOWRES_FROM_STENCIL=1 SHADOWRES_STEP_HOIST=1)
 # Motion blur: Smooth's accumulator (port/render/rd_blur_smooth.c): its step
 # and its resolve into the RGBA8 target the motion blur's sprite reads, behind
 # blit_vs; used on both backends
@@ -504,6 +511,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 # in place of sprite_comp_ps on a device without dual-source blending, behind the same self-test
 # drawn through the two-pass blend against sprite_ps_nodual)
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
+# sprite_ps for the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE: DATE, the above-1x
+# kernel and the GS's levels left out, every other word read at run time; port/render/rd_reduce_hw.c,
+# behind its start-up self-test against sprite_ps), on every backend, and its two-pass twin
+# (ICO_NO_DUAL: made in its place on a device without dual-source blending)
+ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
+ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads

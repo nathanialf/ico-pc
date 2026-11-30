@@ -99,6 +99,7 @@
 #include "rd_passring.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
+#include "rd_reduce_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
 #include "rd_pipe_finish.h"
@@ -1335,11 +1336,12 @@ static void keyVsName(const RdPipeKeyInt *k, char *out, size_t size)
 static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
 {
     /* the entries past the name table's count name themselves (rd_paste_spec.c) */
-    const char *f = k->fs == RD_FS_FX_PASTE      ? RD_PASTE_SPEC_NAME
-                    : k->fs == RD_FS_SPRITE_COMP ? RD_COMP_SPEC_NAME
-                    : k->fs == RD_FS_FX_REDUCE   ? RD_REDUCE_SPEC_NAME
-                    : k->fs == RD_FS_FX_CONST    ? RD_CONST_SPEC_NAME
-                                                 : rd__fs_name(k->fs);
+    const char *f = k->fs == RD_FS_FX_PASTE        ? RD_PASTE_SPEC_NAME
+                    : k->fs == RD_FS_SPRITE_COMP   ? RD_COMP_SPEC_NAME
+                    : k->fs == RD_FS_FX_REDUCE     ? RD_REDUCE_SPEC_NAME
+                    : k->fs == RD_FS_SPRITE_REDUCE ? RD_REDUCE_HW_NAME
+                    : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
+                                                   : rd__fs_name(k->fs);
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -1964,7 +1966,12 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
 {
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
-    p = rd__comp_spec_turn(p, k);
+    {
+        const RhiPipeline q = rd__comp_spec_turn(p, k);
+        /* else the reduction's hardware sprite above 1x noted for its own
+           entry (rd_reduce_hw.c) */
+        p = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
+    }
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
            outside its variants, so play binds what it always binds */
@@ -4775,8 +4782,10 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * family's keys of their form above */
     n = rd__const_spec_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
-     * above of their forms */
-    return rd__comp_spec_keys(out, max, n, n);
+     * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
+    const uint32_t n0 = n;
+    n = rd__comp_spec_keys(out, max, n, n0);
+    return rd__reduce_hw_keys(out, max, n, n0);
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual

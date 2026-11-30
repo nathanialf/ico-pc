@@ -1602,10 +1602,8 @@ whole axis where a REPEAT tap can wrap the far side in), so outside it every tex
 holds anyway, every frame. The first level's step returns 0 at once where every GS pixel its taps
 touch holds alpha 0 in the count box-reduced to its GS size (a nonzero count texel makes its GS
 pixel at least 0x20 / (S.x S.y), below a scale product of 64; never where a tap leaves the count's
-texels). The tent is one pass (`shadowres_tent2_ps`): the two passes' bytes in integers, an odd L
-making every weight whole and no quotient a half. An empty count draws no step or tent and clears
-each final level once. So 6 passes a shadow (7 with the one draw's full-size count) instead of 9
-(10). At the main gate the volumes' box is the whole frame (the volumes sweep open space), so there
+texels). The tent: two passes over their boxes ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)).
+An empty count draws no step or tent and clears each final level once. At the main gate the volumes' box is the whole frame (the volumes sweep open space), so there
 the step's empty areas are the cut that counts: the reporter's frame has 0.83 % of its count's
 texels nonzero. The render area: each texture is 0 outside the box its last pass drew, so a pass's
 render area is the union of that box and its own (`rd_sr_area`), cleared by its CLEAR load and
@@ -2466,18 +2464,17 @@ MSAA epoch wanted, the exact blend, the whole-mask pipeline missing, `ICO_RD_CRA
 tests only, [TESTING.md](TESTING.md); no config key). What it saves where it swaps: the colour copy
 (about 9.7 MB read and as many written at 2364 x 1080) and the fill pass's colour load.
 
-The general shader's early leave (CRACKTAP): at a reach of at most 2 on both axes `crack_fill_ps`
-is drawn with `g_mode.x` bit 2 (EARLY): a texel with neither immediate neighbour in front of it
-(`crack_front`) on an axis whose reach is at least 1 is no crack at once, without the run's other
-taps. The verdict is the same: a run of at most 2 texels with an end at each side has one end at
-distance 1 (l + r - 1 <= 2 with l, r >= 1), so a texel with no neighbour in front on an axis has no
-run on it. The reach-1 shader (`crack_fill1_ps`) reads its four neighbours first already and is not
-changed. `ICO_RD_CRACK_TAP2=0` turns it off (the tests only).
+The general shader's early leave (CRACKTAP): `crack_fill_ps` is drawn with `g_mode.x` bit 2
+(EARLY): a texel with no texel in front of it (`crack_front`) within h = (R + 1) / 2 on either side
+along each axis of reach R (h 1 at a reach of 1 or 2, 2 at 3; `crack_near`) is no crack at once.
+The verdict is the same: a run of at most R texels with an end at each side has l + r - 1 <= R,
+so its nearer end is at most h away. No tap past the reach is read (`crack_end`). The reach-1
+shader (`crack_fill1_ps`) is not changed. `ICO_RD_CRACK_TAP2=0` turns it off (the tests only).
 
 Counters: `RdPerfRecord.crackSwaps`, `crackSwapTexels` (SCENE's texels not copied and as many not
 loaded), `crackSwapCopied`, `crackSwapWhy`, `crackTap2`. The lines: once a run `rd: crack fill:
 SCENE's colour swapped with its snapshot texture where the fill takes its snapshot ...`; the 10 s
-crack fill line's `; N snapshots by the swap, M copied (K <why>)`; `--stats`: `<dump>: stats: crack
+crack fill line's `; N snapshots by the swap, M copied (K <why>); E with the early leave`; `--stats`: `<dump>: stats: crack
 fill swap on|off (self-test passed|failed|not run): N snapshots by the swap (X MB of colour not
 copied and as many not loaded), M copied (last: <why>); early leave on|off: T draws`. `rd_crack_test`
 (every `rd_crack_*` mode where the filler draws: `checkWork`), `rd_crack_work_ab` and

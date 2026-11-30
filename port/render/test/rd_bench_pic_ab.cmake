@@ -17,7 +17,9 @@
 # (port/render/test/fixtures/lists/bench_pic.txt; a listed fixture that is
 # absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
 # phone's setting with the clear skip on (ICO_RD_CLEAR_SKIP=1), where the
-# clear cut's candidate line must be there too.  No device (77): SKIP.
+# clear cut's candidate line must be there too, and the crack fill's early
+# leave off (exact: differing 0 as every exact candidate) with the fill's
+# priced reach-0 row beside it (the fixture has the fog).  No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
 # -DLIST=<a fixture list> -DOUT=<a folder the test may write>
@@ -42,6 +44,9 @@ endif()
 
 set(fake "a fake exact variant (the tests' ICO_RD_BENCH_FAKE)")
 set(cut "AURA_WORK's clear pended at its first touch (the clear cut on)")
+set(early "the crack fill's early leave off (every tap of its runs read)")
+# (a prefix: the lines' semicolons read as commas, the list separator replaced)
+set(taps "the crack fill's taps off (its pass and copy alone")
 set(first TRUE)
 math(EXPR last "${ndumps} - 1")
 foreach(i RANGE ${last})
@@ -83,6 +88,8 @@ foreach(i RANGE ${last})
   set(selfSame FALSE)
   set(fakeSeen FALSE)
   set(cutSeen FALSE)
+  set(earlySeen FALSE)
+  set(tapsSeen FALSE)
   set(saved "")
   foreach(l IN LISTS lines)
     if(l MATCHES "^bench: frame 1 \\| baseline \\| the baseline against itself: compared ([0-9]+), differing 0")
@@ -95,6 +102,11 @@ foreach(i RANGE ${last})
     endif()
     string(FIND "${l}" "${fake}" atFake)
     string(FIND "${l}" "${cut}" atCut)
+    string(FIND "${l}" "${early}" atEarly)
+    string(FIND "${l}" "${taps}" atTaps)
+    if(atTaps GREATER_EQUAL 0)
+      set(tapsSeen TRUE) # priced: timed, its picture not held to the baseline's
+    endif()
     if(l MATCHES "\\| candidate: " AND l MATCHES "\\| pictures compared ([0-9]+), differing ([0-9]+)")
       set(nc ${CMAKE_MATCH_1})
       set(nd ${CMAKE_MATCH_2})
@@ -113,6 +125,9 @@ foreach(i RANGE ${last})
       endif()
       if(atCut GREATER_EQUAL 0)
         set(cutSeen TRUE)
+      endif()
+      if(atEarly GREATER_EQUAL 0)
+        set(earlySeen TRUE)
       endif()
     endif()
     if(atFake GREATER_EQUAL 0 AND l MATCHES "the first difference saved: written: ([^ ]+) and ([^ ]+), the frame")
@@ -147,6 +162,10 @@ foreach(i RANGE ${last})
   endforeach()
   if(NOT dump STREQUAL "${DUMP}" AND NOT cutSeen)
     message(FATAL_ERROR "${dump}: no line for the clear cut's candidate (${OUT}/d${i}.txt)")
+  endif()
+  if(NOT dump STREQUAL "${DUMP}" AND (NOT earlySeen OR NOT tapsSeen))
+    message(FATAL_ERROR "${dump}: no line for the crack fill's early leave off (${earlySeen}) "
+                        "or its taps off (${tapsSeen}) (${OUT}/d${i}.txt)")
   endif()
   message(STATUS "${dump}: the picture check ran; the fake caught, boxed and saved; the "
                  "baseline reproduces itself: ${selfSame}")

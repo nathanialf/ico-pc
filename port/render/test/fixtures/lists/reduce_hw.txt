@@ -1,0 +1,17 @@
+# rd_reduce_hw_ab and rd_reduce_hw_sabotage (port/render/test/rd_reduce_hw_ab.cmake): the
+# reduction above 1x by sprite_reduce_ps against sprite_ps.  A name a line; a QUANTITY OP VALUE
+# word declares what the fixture shows at the PowerVR phone's setting
+# (rd_fixture_list_props.cmake).  Every frame above 1x at full height draws list 12's textured
+# sprite as the hardware sprite once (its black sprite, when not taken as DISPLAY's clear, once
+# more): at least one, each by the entry in arm 1.
+#
+# the PowerVR phone's F12 frame (the aura), its bridge and cage
+fx-phone-4657 reduce_hw_seen>=1 reduce_hw_taken>=1
+fx-phone-4761 reduce_hw_seen>=1 reduce_hw_taken>=1
+# the opening's sun and its dark plan, the lamps
+fx-opening-sun reduce_hw_seen>=1 reduce_hw_taken>=1
+fx-opening-dark reduce_hw_seen>=1 reduce_hw_taken>=1
+fx-lamps-opening reduce_hw_seen>=1 reduce_hw_taken>=1
+# a character's shadow at 21:9, the main gate
+fx-shadow-wide reduce_hw_seen>=1 reduce_hw_taken>=1
+fx-gate-102 reduce_hw_seen>=1 reduce_hw_taken>=1

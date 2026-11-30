@@ -882,7 +882,8 @@ static void testTentForms(void)
     printf("  10 s clause: %s\n", text + fine);
     CHECK(strcmp(text + fine, "; shadow tent: 3 masks, 3 tents with the empty skip, 0 in two "
                               "passes in 1 replays (3.0, 3.0 and 0.0 a shadow; the same bytes "
-                              "as the one pass)") == 0,
+                              "as the one pass; two passes the default: 2.2 ms a picture "
+                              "faster where the levels are large on the PowerVR phone)") == 0,
           "the tent's 10 s clause: %s", text + fine);
     const size_t was = at;
     rd__shadow_fine_tent_text(text, sizeof text, &at);
@@ -893,6 +894,21 @@ static void testTentForms(void)
     static const char kWords[] =
         "shadow tent: 3 masks, 3 tents with the empty skip, 0 tents in two passes (the empty skip ";
     CHECK(strncmp(st, kWords, sizeof kWords - 1u) == 0, "the tent's stats words: %s", st);
+    /* the first step's columns once: its own clause where it ran */
+    memset(&rec, 0, sizeof(rec));
+    rec.shadowFineHoistSteps = 1;
+    rd__shadow_fine_pop(&rec);
+    char step[256];
+    size_t sat = 0;
+    step[0] = '\0';
+    rd__shadow_fine_step_text(step, sizeof step, &sat);
+    CHECK(strcmp(step, "; shadow step: 1 first steps with their columns once in 1 replays (the "
+                       "same bytes as the step at every row)") == 0,
+          "the step's 10 s clause: %s", step);
+    rd__shadow_fine_tent_text(step, sizeof step, &sat); /* no tent form: nothing */
+    rd__shadow_fine_step_stats(&rec, st, sizeof st);
+    CHECK(strncmp(st, "shadow step: 1 first steps with their columns once (", 52) == 0,
+          "the step's stats words: %s", st);
     for (int L = 1; L <= (int)RD_SR_LEVEL_CAP; L += 2) {
         const int c = (L - 1) / 2, lim = 1271;
         int worst = 0;

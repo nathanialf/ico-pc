@@ -787,6 +787,9 @@ rd_raw_nodual_gl 12.83
 rd_raw_vk10 5.67
 rd_raw_vk11 1.21
 rd_raw_vk11s 2.42
+rd_reduce_hw 0.05  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_reduce_hw_ab 529.08  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
+rd_reduce_hw_sabotage 276.82  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
 rd_reduce_spec 0.05  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 211.63  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 138.41  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
@@ -855,8 +858,8 @@ rd_shadow_selftest_sabotage 5.50
 rd_shadow_selftest_sabotage_gl 3.12
 rd_shadow_selftest_wide 4.73
 rd_shadow_selftest_wide_gl 3.18
-rd_shadow_skip_ab 921.40  # estimate: rd_shadow_fine_ab x 0.5 (seven fixtures at two of its settings, three arms on the whole and the cut frame; not run here)
-rd_shadow_skip_sabotage 307.13  # estimate: rd_shadow_skip_ab x 0.33 (two arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 1228.53  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
+rd_shadow_skip_sabotage 460.70  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
 rd_shadow_tile 3.25
 rd_shadow_tile_ab 582.15
 rd_shadow_tile_selftest 5.92

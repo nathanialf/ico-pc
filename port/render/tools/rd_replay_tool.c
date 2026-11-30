@@ -617,6 +617,7 @@
 #include "rd_paste_spec.h"       /* --stats: the glow's paste by its own entry */
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
+#include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
@@ -2277,6 +2278,18 @@ int rd__crack_swap_test(void);
 bool rd__crack_swap_on(void);
 const char *rd__crack_swap_why_text(uint32_t why);
 bool rd__crack_tap2_on(void);
+/* CRACKTAP's and CRACKGATHER's own self-test (rd_crack_fill.c tapSelftest,
+   declared in rd_bench.h): 0 not run, 1 passed, 2 failed; the gathers in
+   force and the fills drawn with them */
+int rd__crack_early_test(void);
+int rd__crack_gather_test(void);
+bool rd__crack_gather_on(void);
+uint64_t rd__crack_gather_draws(void);
+
+static const char *tpWord(int t)
+{
+    return t == 1 ? "passed" : (t == 2 ? "failed" : "not run");
+}
 
 int main(int argc, char **argv)
 {
@@ -3476,6 +3489,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_fine_tent_stats(pr, sc, sizeof sc); /* the tent's forms */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_fine_step_stats(pr, sc, sizeof sc); /* the first step's form */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_count_stats(pr, sc, sizeof sc); /* rd_shadow_count.c */
             printf("%s: stats: %s\n", dump, sc);
         }
@@ -3645,600 +3660,636 @@ int main(int argc, char **argv)
                    (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
                    qt < qs ? rd__reduce_spec_why_text(qw) : "");
         }
-        /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
+        /* the reduction above 1x by its own entry (rd_reduce_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__reduce_hw_counts(&qt, &qs, &qw);
+            rd__reduce_hw_replay(&rt, &rs);
+            (void)rd__reduce_hw_test_state(&qtw);
+            printf("%s: stats: reduce hw %s (self-test %s): %u reductions above 1x by "
+                   "sprite_reduce_ps of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__reduce_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   qt < qs ? rd__reduce_hw_why_text(qw) : "");
+            /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those
          * seen; the run's, and the last reason one kept fx_sprite_ps */
-        {
-            uint64_t ct = 0, cs = 0;
-            int cw = 0;
-            uint32_t rt = 0, rs = 0;
-            const char *ctw = NULL;
-            rd__const_spec_counts(&ct, &cs, &cw);
-            rd__const_spec_replay(&rt, &rs);
-            (void)rd__const_spec_test_state(&ctw);
-            printf("%s: stats: const spec %s (self-test %s): %u alpha-alone sprites by fx_const_ps "
-                   "of %u; the run: %llu of %llu%s%s\n",
-                   dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
-                   (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
-                   ct < cs ? rd__const_spec_why_text(cw) : "");
-        }
-        /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
+            {
+                uint64_t ct = 0, cs = 0;
+                int cw = 0;
+                uint32_t rt = 0, rs = 0;
+                const char *ctw = NULL;
+                rd__const_spec_counts(&ct, &cs, &cw);
+                rd__const_spec_replay(&rt, &rs);
+                (void)rd__const_spec_test_state(&ctw);
+                printf(
+                    "%s: stats: const spec %s (self-test %s): %u alpha-alone sprites by fx_const_ps "
+                    "of %u; the run: %llu of %llu%s%s\n",
+                    dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
+                    (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
+                    ct < cs ? rd__const_spec_why_text(cw) : "");
+            }
+            /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
          * and the last reason one kept sprite_ps */
-        {
-            uint64_t vt = 0, vs = 0;
-            int vw = 0;
-            uint32_t rt = 0, rs = 0;
-            const char *vtw = NULL;
-            rd__volume_fs_counts(&vt, &vs, &vw);
-            rd__volume_fs_replay(&rt, &rs);
-            (void)rd__volume_fs_test_state(&vtw);
-            printf("%s: stats: volume fs %s (self-test %s): %u volume draws by date_clear_ps of "
-                   "%u; the run: %llu of %llu%s%s\n",
-                   dump, rd__volume_fs_on() ? "on" : "off", vtw, rt, rs, (unsigned long long)vt,
-                   (unsigned long long)vs, vt < vs ? ", last kept on sprite_ps: " : "",
-                   vt < vs ? rd__volume_fs_why_text(vw) : "");
-        }
-        /* the shadow composites and levels by their own entry
+            {
+                uint64_t vt = 0, vs = 0;
+                int vw = 0;
+                uint32_t rt = 0, rs = 0;
+                const char *vtw = NULL;
+                rd__volume_fs_counts(&vt, &vs, &vw);
+                rd__volume_fs_replay(&rt, &rs);
+                (void)rd__volume_fs_test_state(&vtw);
+                printf(
+                    "%s: stats: volume fs %s (self-test %s): %u volume draws by date_clear_ps of "
+                    "%u; the run: %llu of %llu%s%s\n",
+                    dump, rd__volume_fs_on() ? "on" : "off", vtw, rt, rs, (unsigned long long)vt,
+                    (unsigned long long)vs, vt < vs ? ", last kept on sprite_ps: " : "",
+                    vt < vs ? rd__volume_fs_why_text(vw) : "");
+            }
+            /* the shadow composites and levels by their own entry
          * (rd_comp_spec.c): this replay's draws of the two forms by
          * sprite_comp_ps of those seen; the run's, and the last reason one
          * kept sprite_ps */
-        {
-            uint64_t ct = 0, cs = 0;
-            int cw = 0;
-            uint32_t rt = 0, rs = 0;
-            const char *ctw = NULL;
-            rd__comp_spec_counts(&ct, &cs, &cw);
-            rd__comp_spec_replay(&rt, &rs);
-            (void)rd__comp_spec_test_state(&ctw);
-            printf("%s: stats: comp spec %s (self-test %s): %u composites and levels by "
-                   "sprite_comp_ps of %u; the run: %llu of %llu%s%s\n",
-                   dump, rd__comp_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
-                   (unsigned long long)cs, ct < cs ? ", last kept on sprite_ps: " : "",
-                   ct < cs ? rd__comp_spec_why_text(cw) : "");
-        }
-        /* the aura's paste as the alpha alone (rd_aura_paste.c) */
-        printf("%s: stats: aura paste %s: %u split (%u rows as the alpha alone, %u band rows), %u "
-               "drawn whole%s%s%s\n",
-               dump, rd__aura_paste_on() ? "on" : "off", pr->auraPasteSplit, pr->auraPasteRows,
-               pr->auraPasteBand, pr->auraPasteKept, pr->auraPasteKept ? " (" : "",
-               pr->auraPasteKept ? rd__aura_paste_why_text((int)pr->auraPasteWhy) : "",
-               pr->auraPasteKept ? ")" : "");
-        /* the aura's read in two passes (rd_aura_box.c) */
-        printf("%s: stats: aura box %s: %u feedback reads in two passes\n", dump,
-               rd__aura_box_on() ? "on" : "off", pr->auraBoxDraws);
-        /* the passes' render areas (rd_pass_area.c), and why the others
+            {
+                uint64_t ct = 0, cs = 0;
+                int cw = 0;
+                uint32_t rt = 0, rs = 0;
+                const char *ctw = NULL;
+                rd__comp_spec_counts(&ct, &cs, &cw);
+                rd__comp_spec_replay(&rt, &rs);
+                (void)rd__comp_spec_test_state(&ctw);
+                printf("%s: stats: comp spec %s (self-test %s): %u composites and levels by "
+                       "sprite_comp_ps of %u; the run: %llu of %llu%s%s\n",
+                       dump, rd__comp_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
+                       (unsigned long long)cs, ct < cs ? ", last kept on sprite_ps: " : "",
+                       ct < cs ? rd__comp_spec_why_text(cw) : "");
+            }
+            /* the aura's paste as the alpha alone (rd_aura_paste.c) */
+            printf(
+                "%s: stats: aura paste %s: %u split (%u rows as the alpha alone, %u band rows), %u "
+                "drawn whole%s%s%s\n",
+                dump, rd__aura_paste_on() ? "on" : "off", pr->auraPasteSplit, pr->auraPasteRows,
+                pr->auraPasteBand, pr->auraPasteKept, pr->auraPasteKept ? " (" : "",
+                pr->auraPasteKept ? rd__aura_paste_why_text((int)pr->auraPasteWhy) : "",
+                pr->auraPasteKept ? ")" : "");
+            /* the aura's read in two passes (rd_aura_box.c) */
+            printf("%s: stats: aura box %s: %u feedback reads in two passes\n", dump,
+                   rd__aura_box_on() ? "on" : "off", pr->auraBoxDraws);
+            /* the passes' render areas (rd_pass_area.c), and why the others
          * on a target with its own depth were whole (rd.h RD_AREA_WHY_*) */
-        uint64_t areaWhy[RD_AREA_WHY_COUNT], lastWhy[RD_LAST_WHY_COUNT];
-        for (int k = 0; k < RD_AREA_WHY_COUNT; k++) {
-            areaWhy[k] = pr->passAreaWhy[k];
-        }
-        for (int k = 0; k < RD_LAST_WHY_COUNT; k++) {
-            lastWhy[k] = pr->lastStoreWhy[k];
-        }
-        char whyText[512];
-        rd_perf_why_text(whyText, sizeof whyText, 0, areaWhy, 1.0);
-        printf("%s: stats: pass area %s: %u passes with an area (%u of their %u tiles loaded), "
-               "%u ended early%s%s\n",
-               dump, rd__pass_area_on() ? "on" : "off", pr->passAreas, pr->passAreaTiles,
-               pr->passAreaTargetTiles, pr->passAreaEnds, whyText[0] ? "; " : "", whyText);
-        /* the passes cut (rd_pass_cut.c), and why a last touch's pass kept
+            uint64_t areaWhy[RD_AREA_WHY_COUNT], lastWhy[RD_LAST_WHY_COUNT];
+            for (int k = 0; k < RD_AREA_WHY_COUNT; k++) {
+                areaWhy[k] = pr->passAreaWhy[k];
+            }
+            for (int k = 0; k < RD_LAST_WHY_COUNT; k++) {
+                lastWhy[k] = pr->lastStoreWhy[k];
+            }
+            char whyText[512];
+            rd_perf_why_text(whyText, sizeof whyText, 0, areaWhy, 1.0);
+            printf("%s: stats: pass area %s: %u passes with an area (%u of their %u tiles loaded), "
+                   "%u ended early%s%s\n",
+                   dump, rd__pass_area_on() ? "on" : "off", pr->passAreas, pr->passAreaTiles,
+                   pr->passAreaTargetTiles, pr->passAreaEnds, whyText[0] ? "; " : "", whyText);
+            /* the passes cut (rd_pass_cut.c), and why a last touch's pass kept
          * its store (rd.h RD_LAST_WHY_*) */
-        rd_perf_why_text(whyText, sizeof whyText, 1, lastWhy, 1.0);
-        printf("%s: stats: pass cut: clear carry %s: %u clears taken by the next pass; clear skip "
-               "%s: %u clears skipped; last store %s: %u depth stores dropped at the last "
-               "touch%s%s\n",
-               dump, rd__pass_cut_on(RD_CUT_CARRY) ? "on" : "off", pr->clearsCarried,
-               rd__pass_cut_on(RD_CUT_SKIP) ? "on" : "off", pr->clearsSkipped,
-               rd__pass_cut_on(RD_CUT_LAST) ? "on" : "off", pr->storeLastDropped,
-               whyText[0] ? "; " : "", whyText);
-        /* the shadow volumes in the scene's pass (rd_shadow_merge.c) */
-        printf("%s: stats: shadow volumes in the scene's pass %s: %u of %u counts, %u passes "
-               "armed; %u count targets' clears not drawn\n",
-               dump, rd__shadow_merge_on() ? "on" : "off", pr->shadowMerged,
-               pr->shadowOne + pr->shadowSeven, pr->shadowMergeArmed, pr->shadowClearSkipped);
-        /* the pixel diet (rd_alpha_plan.c, rd_fx_plan.c, rd_pixel_plan.c) */
-        printf("%s: stats: pixel diet: alpha plan %u one-pass, %u opaque; fx plan %u constant, %u "
-               "additive, %u local (%u post sprites' DATE by local read); vu no-planes %u; "
-               "sprite no-planes %u\n",
-               dump, pr->alphaOnePass, pr->alphaOpaque, pr->fxConstant, pr->fxAdditive, pr->fxLocal,
-               pr->fxLocalDate, pr->vuNoPlanes, pr->spriteNoPlanes);
-        /* the VU vertex and triangle pre-passes (rd_replay_vu.c rd__vu_prepass):
+            rd_perf_why_text(whyText, sizeof whyText, 1, lastWhy, 1.0);
+            printf(
+                "%s: stats: pass cut: clear carry %s: %u clears taken by the next pass; clear skip "
+                "%s: %u clears skipped; last store %s: %u depth stores dropped at the last "
+                "touch%s%s\n",
+                dump, rd__pass_cut_on(RD_CUT_CARRY) ? "on" : "off", pr->clearsCarried,
+                rd__pass_cut_on(RD_CUT_SKIP) ? "on" : "off", pr->clearsSkipped,
+                rd__pass_cut_on(RD_CUT_LAST) ? "on" : "off", pr->storeLastDropped,
+                whyText[0] ? "; " : "", whyText);
+            /* the shadow volumes in the scene's pass (rd_shadow_merge.c) */
+            printf("%s: stats: shadow volumes in the scene's pass %s: %u of %u counts, %u passes "
+                   "armed; %u count targets' clears not drawn\n",
+                   dump, rd__shadow_merge_on() ? "on" : "off", pr->shadowMerged,
+                   pr->shadowOne + pr->shadowSeven, pr->shadowMergeArmed, pr->shadowClearSkipped);
+            /* the pixel diet (rd_alpha_plan.c, rd_fx_plan.c, rd_pixel_plan.c) */
+            printf(
+                "%s: stats: pixel diet: alpha plan %u one-pass, %u opaque; fx plan %u constant, %u "
+                "additive, %u local (%u post sprites' DATE by local read); vu no-planes %u; "
+                "sprite no-planes %u\n",
+                dump, pr->alphaOnePass, pr->alphaOpaque, pr->fxConstant, pr->fxAdditive,
+                pr->fxLocal, pr->fxLocalDate, pr->vuNoPlanes, pr->spriteNoPlanes);
+            /* the VU vertex and triangle pre-passes (rd_replay_vu.c rd__vu_prepass):
          * each mesh and grid vertex and triangle and each sprite once, before
          * the lists */
-        printf("%s: stats: VU pre-pass %s: %u passes, %u vertices in %u draws; %u mesh and grid "
-               "draws the old way; %u sprites, %u triangle slots; %u VU draws with the ticks' "
-               "cameras\n",
-               dump, g_rd.vuPrepass ? "on" : "off", pr->vuPrePasses, pr->vuPreVertices,
-               pr->vuPreDraws, pr->vuPreFallbacks, pr->vuPreSprites, pr->vuTriSlots,
-               pr->vuTickDraws);
-        /* how the record was written (rd_vu_record.h) and the frames [dev]
+            printf(
+                "%s: stats: VU pre-pass %s: %u passes, %u vertices in %u draws; %u mesh and grid "
+                "draws the old way; %u sprites, %u triangle slots; %u VU draws with the ticks' "
+                "cameras\n",
+                dump, g_rd.vuPrepass ? "on" : "off", pr->vuPrePasses, pr->vuPreVertices,
+                pr->vuPreDraws, pr->vuPreFallbacks, pr->vuPreSprites, pr->vuTriSlots,
+                pr->vuTickDraws);
+            /* how the record was written (rd_vu_record.h) and the frames [dev]
          * vu_prepass_min skipped */
-        {
-            uint32_t minSlots = 0, maxSlots = 0;
-            const uint32_t skipped = rd_vu_prepass_skips(&minSlots, &maxSlots);
-            printf("%s: stats: VU record %s: %s; pre-pass skipped %u frames under %u slots "
-                   "(the largest %u)\n",
-                   dump, rd_vu_record_mode(), g_rdRec.why, skipped, minSlots, maxSlots);
-        }
-        /* the index compaction (rd_vu_compact.h): every copy's counts after a
-         * full wait, the replays so far (the A/B's counts, rd_vu_compact_ab) */
-        {
-            RdVuCmpCounts cc;
-            if (rd_vu_compact_counts_now(&cc)) {
-                printf("%s: stats: VU index compaction %s: %llu of %llu list 0 triangles left "
-                       "out (drop %llu, outside %llu); the other lists %llu of %llu; %u "
-                       "pictures\n",
-                       dump, rd_vu_compact_state(),
-                       (unsigned long long)(cc.drop[0] + cc.outside[0]),
-                       (unsigned long long)(cc.drop[0] + cc.outside[0] + cc.kept[0]),
-                       (unsigned long long)cc.drop[0], (unsigned long long)cc.outside[0],
-                       (unsigned long long)(cc.drop[1] + cc.outside[1]),
-                       (unsigned long long)(cc.drop[1] + cc.outside[1] + cc.kept[1]), cc.pictures);
-            } else {
-                printf("%s: stats: VU index compaction %s: not run\n", dump, rd_vu_compact_state());
+            {
+                uint32_t minSlots = 0, maxSlots = 0;
+                const uint32_t skipped = rd_vu_prepass_skips(&minSlots, &maxSlots);
+                printf("%s: stats: VU record %s: %s; pre-pass skipped %u frames under %u slots "
+                       "(the largest %u)\n",
+                       dump, rd_vu_record_mode(), g_rdRec.why, skipped, minSlots, maxSlots);
             }
-        }
-        /* the region rule's mode: under region_rule = ps2 the side bands
+            /* the index compaction (rd_vu_compact.h): every copy's counts after a
+         * full wait, the replays so far (the A/B's counts, rd_vu_compact_ab) */
+            {
+                RdVuCmpCounts cc;
+                if (rd_vu_compact_counts_now(&cc)) {
+                    printf("%s: stats: VU index compaction %s: %llu of %llu list 0 triangles left "
+                           "out (drop %llu, outside %llu); the other lists %llu of %llu; %u "
+                           "pictures\n",
+                           dump, rd_vu_compact_state(),
+                           (unsigned long long)(cc.drop[0] + cc.outside[0]),
+                           (unsigned long long)(cc.drop[0] + cc.outside[0] + cc.kept[0]),
+                           (unsigned long long)cc.drop[0], (unsigned long long)cc.outside[0],
+                           (unsigned long long)(cc.drop[1] + cc.outside[1]),
+                           (unsigned long long)(cc.drop[1] + cc.outside[1] + cc.kept[1]),
+                           cc.pictures);
+                } else {
+                    printf("%s: stats: VU index compaction %s: not run\n", dump,
+                           rd_vu_compact_state());
+                }
+            }
+            /* the region rule's mode: under region_rule = ps2 the side bands
          * (rd_replay_vu.c vuDropMode, vuSource): the draws that had them and
          * carried card verdicts, whose cards stay off the sides (issue
          * 189); under the camera rule its draws; and those without either
          * for want of facing data */
-        {
-            uint32_t nf = 0;
-            for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
-                nf += pr->vuBesideNoFacing[k];
-            }
-            if (rd__region_camera()) {
-                /* the camera rule ([dev] region_rule = camera): the draws
+            {
+                uint32_t nf = 0;
+                for (int k = 0; k < RD_VU_NOFACE_COUNT; k++) {
+                    nf += pr->vuBesideNoFacing[k];
+                }
+                if (rd__region_camera()) {
+                    /* the camera rule ([dev] region_rule = camera): the draws
                  * that drew the PS2's drops facing the eye
                  * (RdPerfRecord.vuCameraDraws); the triangles are
                  * --region-stats' "drawn by the camera rule" */
-                printf("%s: stats: region rule: the camera's: %u VU draws drawn by the camera "
-                       "rule, %u draws without facing data (the PS2's drops kept)\n",
-                       dump, pr->vuCameraDraws, nf);
-            } else {
-                printf("%s: stats: side bands: %u draws with cards (kept off the sides), %u "
-                       "draws without facing data\n",
-                       dump, pr->vuBesideCards, nf);
-            }
-            if (g_rd.vuNoBeside) {
-                /* the device's plain set (rd_plain_camera.h, issue 123):
+                    printf("%s: stats: region rule: the camera's: %u VU draws drawn by the camera "
+                           "rule, %u draws without facing data (the PS2's drops kept)\n",
+                           dump, pr->vuCameraDraws, nf);
+                } else {
+                    printf("%s: stats: side bands: %u draws with cards (kept off the sides), %u "
+                           "draws without facing data\n",
+                           dump, pr->vuBesideCards, nf);
+                }
+                if (g_rd.vuNoBeside) {
+                    /* the device's plain set (rd_plain_camera.h, issue 123):
                  * the meshes and grids the camera rule held, the skinned
                  * draws that kept the PS2's drops (issue 163) */
-                printf("%s: stats: plain set: %u static and grid draws by the camera rule, %u "
-                       "skinned draws kept the PS2's drops\n",
-                       dump, pr->vuPlainCamera, pr->vuPlainKept);
+                    printf("%s: stats: plain set: %u static and grid draws by the camera rule, %u "
+                           "skinned draws kept the PS2's drops\n",
+                           dump, pr->vuPlainCamera, pr->vuPlainKept);
+                }
             }
-        }
-        /* the draw-merge count (rd_replay_vu.c vuMergeNote): how many VU
+            /* the draw-merge count (rd_replay_vu.c vuMergeNote): how many VU
          * draws could join the draw before them (same pipeline, textures,
          * DrawCB bytes, scissor and FrameCB, one pass, no DATE stencil,
          * storage pass or skin), counting only; and the pre-pass's batches */
-        {
-            uint32_t md = 0, mr = 0;
-            char per[13 * 28];
-            size_t pn = 0;
-            per[0] = '\0';
-            for (int l = 0; l < RD_LIST_COUNT; l++) {
-                md += pr->vuMergeDraws[l] + pr->vuMergeRuns[l];
-                mr += pr->vuMergeRuns[l];
-                pn +=
-                    (size_t)snprintf(per + pn, sizeof(per) - pn, "%s%d:%u/%u", l ? " " : "", l,
-                                     pr->vuMergeDraws[l] + pr->vuMergeRuns[l], pr->vuMergeRuns[l]);
-            }
-            printf("%s: stats: VU merge: %u draws in %u runs (mean %.1f a run); blocked by "
-                   "pipeline %u, texture group %u, DrawCB %u, split/DATE/dst %u, scissor/FrameCB "
-                   "%u; per list: %s\n",
-                   dump, md, mr, mr ? (double)md / (double)mr : 0.0, pr->vuMergeBlocked[0],
-                   pr->vuMergeBlocked[1], pr->vuMergeBlocked[2], pr->vuMergeBlocked[3],
-                   pr->vuMergeBlocked[4], per);
-            printf("%s: stats: VU pre-pass batches: %u distinct (stage, frame, stream, bones) of "
-                   "%u draws\n",
-                   dump, pr->prepassBatches, pr->vuPreDraws);
-            /* the draw merge as drawn (rd_replay_vu.c rd__replay_vu_flush;
+            {
+                uint32_t md = 0, mr = 0;
+                char per[13 * 28];
+                size_t pn = 0;
+                per[0] = '\0';
+                for (int l = 0; l < RD_LIST_COUNT; l++) {
+                    md += pr->vuMergeDraws[l] + pr->vuMergeRuns[l];
+                    mr += pr->vuMergeRuns[l];
+                    pn += (size_t)snprintf(per + pn, sizeof(per) - pn, "%s%d:%u/%u", l ? " " : "",
+                                           l, pr->vuMergeDraws[l] + pr->vuMergeRuns[l],
+                                           pr->vuMergeRuns[l]);
+                }
+                printf(
+                    "%s: stats: VU merge: %u draws in %u runs (mean %.1f a run); blocked by "
+                    "pipeline %u, texture group %u, DrawCB %u, split/DATE/dst %u, scissor/FrameCB "
+                    "%u; per list: %s\n",
+                    dump, md, mr, mr ? (double)md / (double)mr : 0.0, pr->vuMergeBlocked[0],
+                    pr->vuMergeBlocked[1], pr->vuMergeBlocked[2], pr->vuMergeBlocked[3],
+                    pr->vuMergeBlocked[4], per);
+                printf(
+                    "%s: stats: VU pre-pass batches: %u distinct (stage, frame, stream, bones) of "
+                    "%u draws\n",
+                    dump, pr->prepassBatches, pr->vuPreDraws);
+                /* the draw merge as drawn (rd_replay_vu.c rd__replay_vu_flush;
              * g_rd.vuMerge): the merge builds' draws and the GPU draws they
              * took */
-            printf("%s: stats: VU merge: %u draws in %u GPU draws (%u merged into %u, %u alone; "
-                   "merge %s)\n",
-                   dump, pr->vuMergeIn + pr->vuMergeAlone, pr->vuMergeGpu + pr->vuMergeAlone,
-                   pr->vuMergeIn, pr->vuMergeGpu, pr->vuMergeAlone, g_rd.vuMerge ? "on" : "off");
-            /* the VU plans kept by their every input word (rd_cmd_skip.h), the
+                printf(
+                    "%s: stats: VU merge: %u draws in %u GPU draws (%u merged into %u, %u alone; "
+                    "merge %s)\n",
+                    dump, pr->vuMergeIn + pr->vuMergeAlone, pr->vuMergeGpu + pr->vuMergeAlone,
+                    pr->vuMergeIn, pr->vuMergeGpu, pr->vuMergeAlone, g_rd.vuMerge ? "on" : "off");
+                /* the VU plans kept by their every input word (rd_cmd_skip.h), the
                cut rule's bound, the VU blocks' copies: the run's so far */
-            {
-                RdCmdSkipTotals ck;
-                rd_cmd_skip_totals(&ck);
-                uint64_t vuReplays = 0, vuBytes = 0, vuStack = 0;
-                rd_walk_cost_vu_totals(&vuReplays, &vuBytes, &vuStack);
-                const int mode = rd__cmdskip_mode();
-                printf("%s: stats: VU plans: %llu asked, %llu kept from an equal key, %llu "
-                       "checked, %llu differ (%s); the cut rule's bound %llu looked up (%llu loop "
-                       "steps left out); the VU blocks' copies outside the ring %llu bytes over "
-                       "%llu replays\n",
-                       dump, (unsigned long long)ck.asked, (unsigned long long)ck.kept,
-                       (unsigned long long)ck.checked, (unsigned long long)ck.differ,
-                       mode == RD_CMDSKIP_CHECK ? "check"
-                       : mode == RD_CMDSKIP_OFF ? "off"
-                                                : "on",
-                       (unsigned long long)ck.cutAsks, (unsigned long long)ck.cutSteps,
-                       (unsigned long long)vuBytes, (unsigned long long)vuReplays);
-                if (g_rhiFoldOn) {
-                    /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1) */
-                    RhiFoldSums fo;
-                    rhi_fold_take(&fo);
-                    printf("%s: stats: command fold %016llx over %llu calls, bytes fold %016llx "
-                           "over %llu bytes\n",
-                           dump, (unsigned long long)fo.cmdFold, (unsigned long long)fo.cmdCalls,
-                           (unsigned long long)fo.byteFold, (unsigned long long)fo.bytes);
+                {
+                    RdCmdSkipTotals ck;
+                    rd_cmd_skip_totals(&ck);
+                    uint64_t vuReplays = 0, vuBytes = 0, vuStack = 0;
+                    rd_walk_cost_vu_totals(&vuReplays, &vuBytes, &vuStack);
+                    const int mode = rd__cmdskip_mode();
+                    printf(
+                        "%s: stats: VU plans: %llu asked, %llu kept from an equal key, %llu "
+                        "checked, %llu differ (%s); the cut rule's bound %llu looked up (%llu loop "
+                        "steps left out); the VU blocks' copies outside the ring %llu bytes over "
+                        "%llu replays\n",
+                        dump, (unsigned long long)ck.asked, (unsigned long long)ck.kept,
+                        (unsigned long long)ck.checked, (unsigned long long)ck.differ,
+                        mode == RD_CMDSKIP_CHECK ? "check"
+                        : mode == RD_CMDSKIP_OFF ? "off"
+                                                 : "on",
+                        (unsigned long long)ck.cutAsks, (unsigned long long)ck.cutSteps,
+                        (unsigned long long)vuBytes, (unsigned long long)vuReplays);
+                    if (g_rhiFoldOn) {
+                        /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1) */
+                        RhiFoldSums fo;
+                        rhi_fold_take(&fo);
+                        printf(
+                            "%s: stats: command fold %016llx over %llu calls, bytes fold %016llx "
+                            "over %llu bytes\n",
+                            dump, (unsigned long long)fo.cmdFold, (unsigned long long)fo.cmdCalls,
+                            (unsigned long long)fo.byteFold, (unsigned long long)fo.bytes);
+                    }
                 }
-            }
-            /* the shared vertices (rd_vu_share.h): the run's draws so far */
-            char share[384];
-            (void)rd__vu_share_stats_text(share, sizeof(share));
-            printf("%s: stats: %s\n", dump, share);
-            /* the draw joins (rd_drawjoin.h): this replay's */
-            char joins[512];
-            (void)rd__dj_stats_text(pr, joins, sizeof(joins));
-            printf("%s: stats: %s\n", dump, joins);
-            /* the zero-area cull (rd_vu_zero.h): the run's draws and checks
+                /* the shared vertices (rd_vu_share.h): the run's draws so far */
+                char share[384];
+                (void)rd__vu_share_stats_text(share, sizeof(share));
+                printf("%s: stats: %s\n", dump, share);
+                /* the draw joins (rd_drawjoin.h): this replay's */
+                char joins[512];
+                (void)rd__dj_stats_text(pr, joins, sizeof(joins));
+                printf("%s: stats: %s\n", dump, joins);
+                /* the zero-area cull (rd_vu_zero.h): the run's draws and checks
                so far, every check read first */
-            char zero[640];
-            (void)rd__vu_zero_stats_text(zero, sizeof(zero));
-            printf("%s: stats: %s\n", dump, zero);
-            /* the plain path's evaluator against the GPU's record (rd_plain_ab.h,
+                char zero[640];
+                (void)rd__vu_zero_stats_text(zero, sizeof(zero));
+                printf("%s: stats: %s\n", dump, zero);
+                /* the plain path's evaluator against the GPU's record (rd_plain_ab.h,
                the tests' ICO_RD_PLAIN_AB=1), every copy read first */
-            if (rd_plain_ab_on()) {
-                char plain[1536];
-                (void)rd_plain_ab_stats_text(plain, sizeof(plain));
-                printf("%s: stats: %s\n", dump, plain);
-            }
-            if (rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF) {
-                char pd[4096]; /* the line with its threads and reasons */
-                (void)rd_plain_draw_stats_text(pd, sizeof(pd));
-                printf("%s: stats: %s\n", dump, pd);
-            }
-            /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW;
+                if (rd_plain_ab_on()) {
+                    char plain[1536];
+                    (void)rd_plain_ab_stats_text(plain, sizeof(plain));
+                    printf("%s: stats: %s\n", dump, plain);
+                }
+                if (rd_plain_draw_mode() != RD_PLAIN_DRAW_OFF) {
+                    char pd[4096]; /* the line with its threads and reasons */
+                    (void)rd_plain_draw_stats_text(pd, sizeof(pd));
+                    printf("%s: stats: %s\n", dump, pd);
+                }
+                /* the native draw (rd_native.h, the tests' ICO_RD_NATIVE_DRAW;
                "native draw: off" where its check turned it off) */
-            if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF || getenv("ICO_RD_NATIVE_DRAW")) {
-                char nat[8192];
-                (void)rd_native_draw_stats_text(nat, sizeof(nat));
-                printf("%s: stats: %s\n", dump, nat);
-            }
-            /* the discard-free twins (rd_nodiscard.h): the run's passes
+                if (rd_native_draw_mode() != RD_NATIVE_DRAW_OFF || getenv("ICO_RD_NATIVE_DRAW")) {
+                    char nat[8192];
+                    (void)rd_native_draw_stats_text(nat, sizeof(nat));
+                    printf("%s: stats: %s\n", dump, nat);
+                }
+                /* the discard-free twins (rd_nodiscard.h): the run's passes
                through them and refused */
-            char nd[640];
-            (void)rd__nd_stats_text(nd, sizeof(nd));
-            printf("%s: stats: %s\n", dump, nd);
-            /* the fast pixel build (rd_fastps.h) */
-            char fps[640];
-            (void)rd__fps_stats_text(fps, sizeof(fps));
-            printf("%s: stats: %s\n", dump, fps);
-            /* the one-pass blend (rd_onepass.h): the run's pairs in one pass
+                char nd[640];
+                (void)rd__nd_stats_text(nd, sizeof(nd));
+                printf("%s: stats: %s\n", dump, nd);
+                /* the fast pixel build (rd_fastps.h) */
+                char fps[640];
+                (void)rd__fps_stats_text(fps, sizeof(fps));
+                printf("%s: stats: %s\n", dump, fps);
+                /* the one-pass blend (rd_onepass.h): the run's pairs in one pass
                and kept, the code 36 commands unfused */
-            char op[768];
-            (void)rd__op_stats_text(op, sizeof(op));
-            printf("%s: stats: %s\n", dump, op);
-            /* the shadow composites' pairs of it (rd_onepass_comp.h) */
-            (void)rd__opc_stats_text(op, sizeof(op));
-            printf("%s: stats: %s\n", dump, op);
-            /* the in-play judge (rd_ab_run.h): the replays at each arm (five
+                char op[768];
+                (void)rd__op_stats_text(op, sizeof(op));
+                printf("%s: stats: %s\n", dump, op);
+                /* the shadow composites' pairs of it (rd_onepass_comp.h) */
+                (void)rd__opc_stats_text(op, sizeof(op));
+                printf("%s: stats: %s\n", dump, op);
+                /* the in-play judge (rd_ab_run.h): the replays at each arm (five
                subjects) */
-            char ab[768];
-            (void)rd__ab_stats_text(ab, sizeof(ab));
-            printf("%s: stats: %s\n", dump, ab);
-            /* code 36's cut and kick pairs (rd_replay_vu.c vuFuseVerdict;
+                char ab[768];
+                (void)rd__ab_stats_text(ab, sizeof(ab));
+                printf("%s: stats: %s\n", dump, ab);
+                /* code 36's cut and kick pairs (rd_replay_vu.c vuFuseVerdict;
              * g_rd.vuFuse): fused, kept apart by reason, under one pipeline
              * already */
-            uint32_t kept = 0;
-            for (int k = 0; k < RD_VU_FUSE_WHY_COUNT; k++) {
-                kept += pr->vuFuseKept[k];
+                uint32_t kept = 0;
+                for (int k = 0; k < RD_VU_FUSE_WHY_COUNT; k++) {
+                    kept += pr->vuFuseKept[k];
+                }
+                printf(
+                    "%s: stats: VU fuse: %u pairs fused, %u kept apart (blend form %u, plans "
+                    "differ %u, passes %u, dst/DATE %u, no planes %u, no merge build %u, fuse off "
+                    "%u), %u under one pipeline already; fuse %s\n",
+                    dump, pr->vuFusePairs, kept, pr->vuFuseKept[RD_VU_FUSE_BLEND],
+                    pr->vuFuseKept[RD_VU_FUSE_PLANS], pr->vuFuseKept[RD_VU_FUSE_PASSES],
+                    pr->vuFuseKept[RD_VU_FUSE_DST], pr->vuFuseKept[RD_VU_FUSE_PLANES],
+                    pr->vuFuseKept[RD_VU_FUSE_BUILD], pr->vuFuseKept[RD_VU_FUSE_OFF],
+                    pr->vuFuseSame, g_rd.vuFuse ? "on" : "off");
             }
-            printf("%s: stats: VU fuse: %u pairs fused, %u kept apart (blend form %u, plans "
-                   "differ %u, passes %u, dst/DATE %u, no planes %u, no merge build %u, fuse off "
-                   "%u), %u under one pipeline already; fuse %s\n",
-                   dump, pr->vuFusePairs, kept, pr->vuFuseKept[RD_VU_FUSE_BLEND],
-                   pr->vuFuseKept[RD_VU_FUSE_PLANS], pr->vuFuseKept[RD_VU_FUSE_PASSES],
-                   pr->vuFuseKept[RD_VU_FUSE_DST], pr->vuFuseKept[RD_VU_FUSE_PLANES],
-                   pr->vuFuseKept[RD_VU_FUSE_BUILD], pr->vuFuseKept[RD_VU_FUSE_OFF], pr->vuFuseSame,
-                   g_rd.vuFuse ? "on" : "off");
-        }
-        /* the crack filler above 1x (rd_crack_fill.c): its count read back */
-        rd__crack_fill_wait();
-        RdCrackCounts cc;
-        rd__crack_fill_counts(&cc);
-        printf("%s: stats: crack fill %s: %u passes, %llu pixels filled (%llu replays counted; "
-               "scale %.4gx%.4g, reach %ux%u texels; %llu fogged replays above 1x not filled; "
-               "%llu fills after lists 4-6; %llu fills after the MSAA resolve; %llu fills in "
-               "the aura's paste pass; %llu fills after the glow's alpha)\n",
-               dump, cc.enabled ? "on" : "off", pr->crackFillPasses, (unsigned long long)cc.pixels,
-               (unsigned long long)cc.counted, (double)cc.sx, (double)cc.sy, cc.rx, cc.ry,
-               (unsigned long long)cc.skipped, (unsigned long long)cc.late,
-               (unsigned long long)cc.afterMsaa, (unsigned long long)cc.pasted,
-               (unsigned long long)cc.afterAlpha);
-        /* FILLSWAP and CRACKTAP (rd_crack_fill.c) */
-        {
-            const int t = rd__crack_swap_test();
-            printf(
-                "%s: stats: crack fill swap %s (self-test %s): %u snapshots by the swap (%.2f MB "
-                "of colour not copied and as many not loaded), %u copied%s%s%s; early leave "
-                "%s: %u draws\n",
-                dump, rd__crack_swap_on() && t == 1 ? "on" : "off",
-                t == 1   ? "passed"
-                : t == 2 ? "failed"
-                         : "not run",
-                pr->crackSwaps, (double)pr->crackSwapTexels * 4.0 / 1048576.0, pr->crackSwapCopied,
-                pr->crackSwapCopied ? " (last: " : "",
-                pr->crackSwapCopied ? rd__crack_swap_why_text(pr->crackSwapWhy) : "",
-                pr->crackSwapCopied ? ")" : "", rd__crack_tap2_on() ? "on" : "off", pr->crackTap2);
-        }
-        /* FILL11: the fill drawn in list 11's pass (rd_fill11.c) */
-        {
-            char f11[1024];
-            rd__fill11_stats(f11, sizeof(f11));
-            printf("%s: stats: %s\n", dump, f11);
-        }
-        /* the scene draws' visibility test (rd_vis.c rd__vis_frame): the VU
+            /* the crack filler above 1x (rd_crack_fill.c): its count read back */
+            rd__crack_fill_wait();
+            RdCrackCounts cc;
+            rd__crack_fill_counts(&cc);
+            printf("%s: stats: crack fill %s: %u passes, %llu pixels filled (%llu replays counted; "
+                   "scale %.4gx%.4g, reach %ux%u texels; %llu fogged replays above 1x not filled; "
+                   "%llu fills after lists 4-6; %llu fills after the MSAA resolve; %llu fills in "
+                   "the aura's paste pass; %llu fills after the glow's alpha)\n",
+                   dump, cc.enabled ? "on" : "off", pr->crackFillPasses,
+                   (unsigned long long)cc.pixels, (unsigned long long)cc.counted, (double)cc.sx,
+                   (double)cc.sy, cc.rx, cc.ry, (unsigned long long)cc.skipped,
+                   (unsigned long long)cc.late, (unsigned long long)cc.afterMsaa,
+                   (unsigned long long)cc.pasted, (unsigned long long)cc.afterAlpha);
+            /* FILLSWAP and CRACKTAP (rd_crack_fill.c) */
+            {
+                const int t = rd__crack_swap_test();
+                printf(
+                    "%s: stats: crack fill swap %s (self-test %s): %u snapshots by the swap (%.2f MB "
+                    "of colour not copied and as many not loaded), %u copied%s%s%s; early leave "
+                    "%s: %u draws (self-test %s); gathers %s (self-test %s): %llu draws\n",
+                    dump, rd__crack_swap_on() && t == 1 ? "on" : "off",
+                    t == 1   ? "passed"
+                    : t == 2 ? "failed"
+                             : "not run",
+                    pr->crackSwaps, (double)pr->crackSwapTexels * 4.0 / 1048576.0,
+                    pr->crackSwapCopied, pr->crackSwapCopied ? " (last: " : "",
+                    pr->crackSwapCopied ? rd__crack_swap_why_text(pr->crackSwapWhy) : "",
+                    pr->crackSwapCopied ? ")" : "", rd__crack_tap2_on() ? "on" : "off",
+                    pr->crackTap2, tpWord(rd__crack_early_test()),
+                    rd__crack_gather_on() ? "on" : "off", tpWord(rd__crack_gather_test()),
+                    (unsigned long long)rd__crack_gather_draws());
+            }
+            /* FILL11: the fill drawn in list 11's pass (rd_fill11.c) */
+            {
+                char f11[1024];
+                rd__fill11_stats(f11, sizeof(f11));
+                printf("%s: stats: %s\n", dump, f11);
+            }
+            /* the scene draws' visibility test (rd_vis.c rd__vis_frame): the VU
          * draw commands walked, those replayed as NOPs, and those it did not
          * test (particles, clip mode none, lists 11 and 12, no target: exempt;
          * no bound or a layout it does not read: unbounded) */
-        {
-            RdVisCounts vc;
-            rd__vis_counts(&vc);
-            printf("%s: stats: cull %s: %u of %u scene draws skipped (%u frustum, %u occluded), "
-                   "%.3f ms; not tested: %u exempt, %u unbounded; skipped beyond the left %u, "
-                   "right %u, top %u, bottom %u, behind the eye %u; occlusion: %u occluder "
-                   "triangles (%u past the budget), %llu cells, %u draws tested, %u resets, "
-                   "%.3f ms\n",
-                   dump, rd__vis_mode_name(rd__vis_mode()), pr->cullSkipped, pr->cullDraws,
-                   pr->cullFrustum, pr->cullOccluded, pr->cullMs, vc.exempt, vc.unbounded,
-                   vc.byVerdict[RD_VIS_LEFT], vc.byVerdict[RD_VIS_RIGHT], vc.byVerdict[RD_VIS_TOP],
-                   vc.byVerdict[RD_VIS_BOTTOM], vc.byVerdict[RD_VIS_NEAR], vc.hizTris,
-                   vc.hizOverBudget, (unsigned long long)vc.hizCells, vc.hizTested, vc.hizResets,
-                   vc.hizMs);
-            /* one reason a command, every reason named (the sum is M) */
-            uint32_t why[RD_VIS_WHY_COUNT];
-            rd__vis_why(why);
-            printf("%s: stats: cull why:", dump);
-            for (int k = 0; k < RD_VIS_WHY_COUNT; k++) {
-                printf("%s %s %u", k ? ";" : "", rd__vis_why_name(k), why[k]);
-            }
-            printf("\n");
-            /* the occlusion test (full): the occluder candidates of list 0
+            {
+                RdVisCounts vc;
+                rd__vis_counts(&vc);
+                printf(
+                    "%s: stats: cull %s: %u of %u scene draws skipped (%u frustum, %u occluded), "
+                    "%.3f ms; not tested: %u exempt, %u unbounded; skipped beyond the left %u, "
+                    "right %u, top %u, bottom %u, behind the eye %u; occlusion: %u occluder "
+                    "triangles (%u past the budget), %llu cells, %u draws tested, %u resets, "
+                    "%.3f ms\n",
+                    dump, rd__vis_mode_name(rd__vis_mode()), pr->cullSkipped, pr->cullDraws,
+                    pr->cullFrustum, pr->cullOccluded, pr->cullMs, vc.exempt, vc.unbounded,
+                    vc.byVerdict[RD_VIS_LEFT], vc.byVerdict[RD_VIS_RIGHT], vc.byVerdict[RD_VIS_TOP],
+                    vc.byVerdict[RD_VIS_BOTTOM], vc.byVerdict[RD_VIS_NEAR], vc.hizTris,
+                    vc.hizOverBudget, (unsigned long long)vc.hizCells, vc.hizTested, vc.hizResets,
+                    vc.hizMs);
+                /* one reason a command, every reason named (the sum is M) */
+                uint32_t why[RD_VIS_WHY_COUNT];
+                rd__vis_why(why);
+                printf("%s: stats: cull why:", dump);
+                for (int k = 0; k < RD_VIS_WHY_COUNT; k++) {
+                    printf("%s %s %u", k ? ";" : "", rd__vis_why_name(k), why[k]);
+                }
+                printf("\n");
+                /* the occlusion test (full): the occluder candidates of list 0
              * by the rule that refused them, the occludee candidates by
              * why they were kept */
-            uint32_t hz[RD_VIS_HZ_COUNT];
-            rd__vis_hiz_why(hz);
-            printf("%s: stats: cull occlusion:", dump);
-            for (int k = 0; k < RD_VIS_HZ_COUNT; k++) {
-                printf("%s %s %u", k ? ";" : "", rd__vis_hiz_why_name(k), hz[k]);
-            }
-            printf("\n");
-            /* the occlusion test's time by part and its vertex pass
+                uint32_t hz[RD_VIS_HZ_COUNT];
+                rd__vis_hiz_why(hz);
+                printf("%s: stats: cull occlusion:", dump);
+                for (int k = 0; k < RD_VIS_HZ_COUNT; k++) {
+                    printf("%s %s %u", k ? ";" : "", rd__vis_hiz_why_name(k), hz[k]);
+                }
+                printf("\n");
+                /* the occlusion test's time by part and its vertex pass
              * (rd_vis.h RdVisCounts' hiz fields; docs/port/RENDER.md,
              * "Culling", the occlusion test's cost) */
-            printf("%s: stats: cull occlusion cost: collect %.3f ms (settle %.3f, alpha %.3f, "
-                   "vertices %.3f ms: %u in full, %u for the screen box alone; %u triangles "
-                   "read, %u kept, %u left by their batch's box, %u by their own; cache %u of "
-                   "%u draws), raster %.3f ms, test %.3f ms; fast %s, check: %u checked, %u "
-                   "wrong\n",
-                   dump, vc.hizCollectMs, vc.hizSettleMs, vc.hizAlphaMs, vc.hizVertMs, vc.hizVerts,
-                   vc.hizCheapVerts, vc.hizTrisRead, vc.hizTrisKept, vc.hizTrisBatch,
-                   vc.hizTrisArea, vc.hizCacheHits, vc.hizCacheDraws, vc.hizRasterMs, vc.hizTestMs,
-                   rd__vis_hiz_fast() ? "on" : "off", vc.hizChecked, vc.hizWrong);
+                printf("%s: stats: cull occlusion cost: collect %.3f ms (settle %.3f, alpha %.3f, "
+                       "vertices %.3f ms: %u in full, %u for the screen box alone; %u triangles "
+                       "read, %u kept, %u left by their batch's box, %u by their own; cache %u of "
+                       "%u draws), raster %.3f ms, test %.3f ms; fast %s, check: %u checked, %u "
+                       "wrong\n",
+                       dump, vc.hizCollectMs, vc.hizSettleMs, vc.hizAlphaMs, vc.hizVertMs,
+                       vc.hizVerts, vc.hizCheapVerts, vc.hizTrisRead, vc.hizTrisKept,
+                       vc.hizTrisBatch, vc.hizTrisArea, vc.hizCacheHits, vc.hizCacheDraws,
+                       vc.hizRasterMs, vc.hizTestMs, rd__vis_hiz_fast() ? "on" : "off",
+                       vc.hizChecked, vc.hizWrong);
+            }
+            uint32_t satDraws = 0;
+            const uint64_t sat = satZVertices(rf, RD_VU_CLIP_REGION, &satDraws);
+            printf(
+                "%s: stats: VU corners with a saturated GS Z: %llu vertices of region-mode meshes "
+                "in %u draws (in a GPU-clipped triangle at their GS position: %s)\n",
+                dump, (unsigned long long)sat, satDraws,
+                rd__vu_extended() ? "yes, not out of the box" : "no, out of the box");
+            const uint64_t sat36 = satZVertices(rf, RD_VU_CLIP_SCISSOR, &satDraws);
+            printf(
+                "%s: stats: VU corners with a saturated GS Z: %llu vertices of code 36's meshes in "
+                "%u draws (one with a scissor flag: GPU-clipped at its true depth)\n",
+                dump, (unsigned long long)sat36, satDraws);
         }
-        uint32_t satDraws = 0;
-        const uint64_t sat = satZVertices(rf, RD_VU_CLIP_REGION, &satDraws);
-        printf("%s: stats: VU corners with a saturated GS Z: %llu vertices of region-mode meshes "
-               "in %u draws (in a GPU-clipped triangle at their GS position: %s)\n",
-               dump, (unsigned long long)sat, satDraws,
-               rd__vu_extended() ? "yes, not out of the box" : "no, out of the box");
-        const uint64_t sat36 = satZVertices(rf, RD_VU_CLIP_SCISSOR, &satDraws);
-        printf("%s: stats: VU corners with a saturated GS Z: %llu vertices of code 36's meshes in "
-               "%u draws (one with a scissor flag: GPU-clipped at its true depth)\n",
-               dump, (unsigned long long)sat36, satDraws);
-    }
-    if (replayed && passDir) {
-        /* One frame, every target: the renderer keeps each target's contents
+        if (replayed && passDir) {
+            /* One frame, every target: the renderer keeps each target's contents
          * after the replay (the readback of --target does the same), so
          * the one replay serves them all.  The present picture is another
          * replay, in a fresh context (output size, a retained target that a
          * frame with keep reads back as the first replay left it), so each
          * picture equals the one a process of its own would write. */
-        rc = 0;
-        int written = 0;
-        for (int k = 0; k < (int)(sizeof(kNames) / sizeof(kNames[0])); k++) {
-            if (kNames[k][0] == '\0') {
-                continue;
-            }
-            char name[1024];
-            snprintf(name, sizeof(name), "%s/%s.png", passDir, kNames[k]);
-            /* each readback may open a command list for its barrier and the
+            rc = 0;
+            int written = 0;
+            for (int k = 0; k < (int)(sizeof(kNames) / sizeof(kNames[0])); k++) {
+                if (kNames[k][0] == '\0') {
+                    continue;
+                }
+                char name[1024];
+                snprintf(name, sizeof(name), "%s/%s.png", passDir, kNames[k]);
+                /* each readback may open a command list for its barrier and the
              * Vulkan backend allows 8 a frame (VKR_MAX_CMD_LISTS): a new
              * frame slot per target (the targets keep their contents) */
-            rhi_wait_frame();
-            if (writeTarget(k, name)) {
-                written++;
+                rhi_wait_frame();
+                if (writeTarget(k, name)) {
+                    written++;
+                } else {
+                    fprintf(stderr, "%s: readback or PNG write failed\n", kNames[k]);
+                    rc = 1;
+                }
+            }
+            printf("%s: frame %u, %d targets -> %s (%u commands skipped)\n", dump, f.number,
+                   written, passDir, rd__not_implemented_count());
+            if (pw) {
+                rd__frame_free(&f);
+                rd__frame_free(&pf);
+                rd_shutdown();
+                s.outputWidth = ow;
+                s.outputHeight = oh;
+                if (!rd_init(gw, gh, &s, NULL)) {
+                    fprintf(stderr, "no usable device for the present\n");
+                    return 1;
+                }
+                rd__set_not_implemented_fatal(false);
+                (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
+                (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
+                if (getenv("ICO_RD_VOLUME_FS") != NULL) {
+                    (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
+                }
+                if (getenv("ICO_RD_COMP_SPEC") != NULL) {
+                    (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
+                }
+                if (overlay) {
+                    rd_set_present_overlay(overlayTest, NULL);
+                }
+                rf = prepareFrame(dump, &pf, &f);
+                if (!rf) {
+                    return 1;
+                }
+                char name[1024];
+                snprintf(name, sizeof(name), "%s/PRESENT.png", passDir);
+                if (!rd__replay_frame(rf, (int)rf->keep, true) ||
+                    !writePresent(name, ow, oh, want, pw, ph)) {
+                    fprintf(stderr, "PRESENT: readback or PNG write failed\n");
+                    rc = 1;
+                }
+            }
+        } else if (replayed) {
+            uint32_t w = 0, h = 0;
+            size_t cap = pw ? (size_t)pw * ph * 4 : (size_t)4096 * 4096 * 4;
+            uint8_t *px = malloc(cap);
+            bool ok = false;
+            if (pw) {
+                ok = writePresent(png, ow, oh, want, pw, ph);
+                w = pw;
+                h = ph;
+            } else if (px) {
+                ok = rd__read_target(rd_target((RdTargetId)target), px, cap, &w, &h) &&
+                     rd_write_png(png, px, w, h, w * 4, 1);
+            }
+            if (ok) {
+                printf("%s: frame %u, %ux%u -> %s (%u commands skipped)\n", dump, f.number, w, h,
+                       png, rd__not_implemented_count());
+                rc = 0;
             } else {
-                fprintf(stderr, "%s: readback or PNG write failed\n", kNames[k]);
-                rc = 1;
+                fprintf(stderr, "readback or PNG write failed\n");
             }
+            free(px);
         }
-        printf("%s: frame %u, %d targets -> %s (%u commands skipped)\n", dump, f.number, written,
-               passDir, rd__not_implemented_count());
-        if (pw) {
-            rd__frame_free(&f);
-            rd__frame_free(&pf);
-            rd_shutdown();
-            s.outputWidth = ow;
-            s.outputHeight = oh;
-            if (!rd_init(gw, gh, &s, NULL)) {
-                fprintf(stderr, "no usable device for the present\n");
-                return 1;
-            }
-            rd__set_not_implemented_fatal(false);
-            (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
-            (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
-            if (getenv("ICO_RD_VOLUME_FS") != NULL) {
-                (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
-            }
-            if (getenv("ICO_RD_COMP_SPEC") != NULL) {
-                (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
-            }
-            if (overlay) {
-                rd_set_present_overlay(overlayTest, NULL);
-            }
-            rf = prepareFrame(dump, &pf, &f);
-            if (!rf) {
-                return 1;
-            }
-            char name[1024];
-            snprintf(name, sizeof(name), "%s/PRESENT.png", passDir);
-            if (!rd__replay_frame(rf, (int)rf->keep, true) ||
-                !writePresent(name, ow, oh, want, pw, ph)) {
-                fprintf(stderr, "PRESENT: readback or PNG write failed\n");
-                rc = 1;
-            }
-        }
-    } else if (replayed) {
-        uint32_t w = 0, h = 0;
-        size_t cap = pw ? (size_t)pw * ph * 4 : (size_t)4096 * 4096 * 4;
-        uint8_t *px = malloc(cap);
-        bool ok = false;
-        if (pw) {
-            ok = writePresent(png, ow, oh, want, pw, ph);
-            w = pw;
-            h = ph;
-        } else if (px) {
-            ok = rd__read_target(rd_target((RdTargetId)target), px, cap, &w, &h) &&
-                 rd_write_png(png, px, w, h, w * 4, 1);
-        }
-        if (ok) {
-            printf("%s: frame %u, %ux%u -> %s (%u commands skipped)\n", dump, f.number, w, h, png,
-                   rd__not_implemented_count());
-            rc = 0;
-        } else {
-            fprintf(stderr, "readback or PNG write failed\n");
-        }
-        free(px);
-    }
-    if (replayed && stats && rhi_timestamps_supported()) {
-        /* a record's GPU times come in RHI_FRAMES_IN_FLIGHT replays later:
+        if (replayed && stats && rhi_timestamps_supported()) {
+            /* a record's GPU times come in RHI_FRAMES_IN_FLIGHT replays later:
            replays of the same frame after the picture was read, the last
            complete record printed (a warm replay) */
-        RdPerfRecord pr, last;
-        bool have = false;
-        static RdPerfPass passes[RHI_MAX_TIMESTAMPS];
-        uint32_t passCount = 0;
-        memset(&last, 0, sizeof(last));
-        rd__set_perf_passes(passTimes);
-        /* --gpu-repeat K: the warm records past the first replay after the
+            RdPerfRecord pr, last;
+            bool have = false;
+            static RdPerfPass passes[RHI_MAX_TIMESTAMPS];
+            uint32_t passCount = 0;
+            memset(&last, 0, sizeof(last));
+            rd__set_perf_passes(passTimes);
+            /* --gpu-repeat K: the warm records past the first replay after the
            picture's (whose replay id is g_rdPerf's now) */
-        const uint32_t pictureReplay = g_rdPerf.replay;
-        double *repTotal = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
-        double *repList0 = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
-        double *repPre = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
-        int repN = 0;
-        for (int k = 0; k < RHI_FRAMES_IN_FLIGHT + 1 + gpuRepeat; k++) {
-            rd__replay_frame(rf, (int)rf->keep, pw != 0);
-            while (rd_perf_pop(&pr)) {
-                if (pr.gpuValid) {
-                    if (repTotal && repList0 && repPre && pr.replay > pictureReplay + 1u &&
-                        repN < gpuRepeat + 4) {
-                        repTotal[repN] = pr.gpuMs;
-                        repList0[repN] = pr.gpuListMs[0];
-                        repPre[repN++] = pr.gpuPrepassMs;
+            const uint32_t pictureReplay = g_rdPerf.replay;
+            double *repTotal = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
+            double *repList0 = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
+            double *repPre = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
+            int repN = 0;
+            for (int k = 0; k < RHI_FRAMES_IN_FLIGHT + 1 + gpuRepeat; k++) {
+                rd__replay_frame(rf, (int)rf->keep, pw != 0);
+                while (rd_perf_pop(&pr)) {
+                    if (pr.gpuValid) {
+                        if (repTotal && repList0 && repPre && pr.replay > pictureReplay + 1u &&
+                            repN < gpuRepeat + 4) {
+                            repTotal[repN] = pr.gpuMs;
+                            repList0[repN] = pr.gpuListMs[0];
+                            repPre[repN++] = pr.gpuPrepassMs;
+                        }
+                        last = pr;
+                        have = true;
+                        const RdPerfPass *pp;
+                        const uint32_t pn = rd_perf_passes_of(pr.replay, &pp);
+                        if (pn) {
+                            memcpy(passes, pp, (size_t)pn * sizeof(passes[0]));
+                        }
+                        passCount = pn;
                     }
-                    last = pr;
-                    have = true;
-                    const RdPerfPass *pp;
-                    const uint32_t pn = rd_perf_passes_of(pr.replay, &pp);
-                    if (pn) {
-                        memcpy(passes, pp, (size_t)pn * sizeof(passes[0]));
-                    }
-                    passCount = pn;
                 }
             }
+            if (have) {
+                printf("%s: gpu: %.3f ms: uploads %.3f; lists", dump, last.gpuMs, last.gpuUploadMs);
+                for (int l = 0; l < RD_LIST_COUNT; l++) {
+                    printf(" %.3f", last.gpuListMs[l]);
+                }
+                printf("; effects:");
+                for (int p = 0; p < RD_PERF_POST_COUNT; p++) {
+                    printf("%s %s %.3f", p ? "," : "", rd_perf_post_name(p), last.gpuPostMs[p]);
+                }
+                printf("%s; display wait %.3f; present %.3f; VU pre-pass %.3f\n",
+                       last.gpuPostPartial ? " (not all timed apart)" : "", last.gpuDisplayWaitMs,
+                       last.gpuPresentMs, last.gpuPrepassMs);
+                if (gpuRepeat > 1) {
+                    printf(
+                        "%s: gpu median of %d replays: total %.3f ms, list 0 %.3f ms, VU pre-pass "
+                        "%.3f ms\n",
+                        dump, repN, medianOf(repTotal, repN), medianOf(repList0, repN),
+                        medianOf(repPre, repN));
+                }
+                if (passTimes) {
+                    /* the warm replay pass by pass, then the window's texts */
+                    static RdPerfPassAgg agg;
+                    char label[32], text[1024];
+                    double kinds[RD_PERF_PASS_KIND_COUNT], effects[RD_PERF_POST_COUNT];
+                    for (uint32_t k = 0; k < passCount; k++) {
+                        const RdPerfPass *q = &passes[k];
+                        rd_perf_pass_label(q, label, sizeof(label));
+                        char area[48] = ""; /* the pass's render area (rd_pass_area.c) */
+                        if (q->aw) {
+                            snprintf(area, sizeof(area), " area %ux%u at %u,%u", (unsigned)q->aw,
+                                     (unsigned)q->ah, (unsigned)q->ax, (unsigned)q->ay);
+                        }
+                        printf("%s: pass %u: %s %s %ux%u%s, list %d, %u draws, %u pipeline binds, "
+                               "GPU %.1f us, CPU %.1f us\n",
+                               dump, k, label, rd_perf_target_name(q->target), (unsigned)q->w,
+                               (unsigned)q->h, area, (int)q->list, q->draws, q->pipelineBinds,
+                               (double)q->gpuUs, (double)q->cpuUs);
+                    }
+                    rd_perf_pass_agg_reset(&agg);
+                    rd_perf_pass_agg_add(&agg, passes, passCount);
+                    rd_perf_pass_agg_text(&agg, 5, text, sizeof(text));
+                    printf("%s: gpu top passes: %s%s\n", dump, text,
+                           last.passPartial ? " (more passes than stamps: the last timed together)"
+                                            : "");
+                    for (int k = 0; k < RD_PERF_PASS_KIND_COUNT; k++) {
+                        kinds[k] = last.passKinds[k];
+                    }
+                    for (int k = 0; k < RD_PERF_POST_COUNT; k++) {
+                        effects[k] = last.passEffects[k];
+                    }
+                    rd_perf_pass_kinds_text(kinds, effects, 1.0, text, sizeof(text));
+                    printf("%s: passes %s\n", dump, text);
+                }
+            } else {
+                printf("%s: gpu: no timestamps came back\n", dump);
+            }
+            free(repTotal);
+            free(repList0);
+            free(repPre);
         }
-        if (have) {
-            printf("%s: gpu: %.3f ms: uploads %.3f; lists", dump, last.gpuMs, last.gpuUploadMs);
-            for (int l = 0; l < RD_LIST_COUNT; l++) {
-                printf(" %.3f", last.gpuListMs[l]);
-            }
-            printf("; effects:");
-            for (int p = 0; p < RD_PERF_POST_COUNT; p++) {
-                printf("%s %s %.3f", p ? "," : "", rd_perf_post_name(p), last.gpuPostMs[p]);
-            }
-            printf("%s; display wait %.3f; present %.3f; VU pre-pass %.3f\n",
-                   last.gpuPostPartial ? " (not all timed apart)" : "", last.gpuDisplayWaitMs,
-                   last.gpuPresentMs, last.gpuPrepassMs);
-            if (gpuRepeat > 1) {
-                printf("%s: gpu median of %d replays: total %.3f ms, list 0 %.3f ms, VU pre-pass "
-                       "%.3f ms\n",
-                       dump, repN, medianOf(repTotal, repN), medianOf(repList0, repN),
-                       medianOf(repPre, repN));
-            }
-            if (passTimes) {
-                /* the warm replay pass by pass, then the window's texts */
-                static RdPerfPassAgg agg;
-                char label[32], text[1024];
-                double kinds[RD_PERF_PASS_KIND_COUNT], effects[RD_PERF_POST_COUNT];
-                for (uint32_t k = 0; k < passCount; k++) {
-                    const RdPerfPass *q = &passes[k];
-                    rd_perf_pass_label(q, label, sizeof(label));
-                    char area[48] = ""; /* the pass's render area (rd_pass_area.c) */
-                    if (q->aw) {
-                        snprintf(area, sizeof(area), " area %ux%u at %u,%u", (unsigned)q->aw,
-                                 (unsigned)q->ah, (unsigned)q->ax, (unsigned)q->ay);
-                    }
-                    printf("%s: pass %u: %s %s %ux%u%s, list %d, %u draws, %u pipeline binds, "
-                           "GPU %.1f us, CPU %.1f us\n",
-                           dump, k, label, rd_perf_target_name(q->target), (unsigned)q->w,
-                           (unsigned)q->h, area, (int)q->list, q->draws, q->pipelineBinds,
-                           (double)q->gpuUs, (double)q->cpuUs);
-                }
-                rd_perf_pass_agg_reset(&agg);
-                rd_perf_pass_agg_add(&agg, passes, passCount);
-                rd_perf_pass_agg_text(&agg, 5, text, sizeof(text));
-                printf("%s: gpu top passes: %s%s\n", dump, text,
-                       last.passPartial ? " (more passes than stamps: the last timed together)"
-                                        : "");
-                for (int k = 0; k < RD_PERF_PASS_KIND_COUNT; k++) {
-                    kinds[k] = last.passKinds[k];
-                }
-                for (int k = 0; k < RD_PERF_POST_COUNT; k++) {
-                    effects[k] = last.passEffects[k];
-                }
-                rd_perf_pass_kinds_text(kinds, effects, 1.0, text, sizeof(text));
-                printf("%s: passes %s\n", dump, text);
-            }
-        } else {
-            printf("%s: gpu: no timestamps came back\n", dump);
+        if (rc == 0 && timeN > 0 && !timeReplays(dump, &pf, &f, rf, timeN, pw != 0)) {
+            rc = 1;
         }
-        free(repTotal);
-        free(repList0);
-        free(repPre);
-    }
-    if (rc == 0 && timeN > 0 && !timeReplays(dump, &pf, &f, rf, timeN, pw != 0)) {
-        rc = 1;
-    }
-    if (rc == 0 && benchK > 0 &&
-        (interpPrev || rd_bench_tool(&f, benchK, pw != 0, benchPics, dump) != 0)) {
-        rc = 1; /* the rc bench (rd_bench_run.h); not over an --interp frame */
-    }
-    if (rc == 0 && liveDir &&
-        (interpPrev || pw == 0 || rd_bench_live_tool(&f, liveDir, dump) != 0)) {
-        rc = 1; /* the live picture check (rd_bench_live.h); not over an --interp frame */
-    }
+        if (rc == 0 && benchK > 0 &&
+            (interpPrev || rd_bench_tool(&f, benchK, pw != 0, benchPics, dump) != 0)) {
+            rc = 1; /* the rc bench (rd_bench_run.h); not over an --interp frame */
+        }
+        if (rc == 0 && liveDir &&
+            (interpPrev || pw == 0 || rd_bench_live_tool(&f, liveDir, dump) != 0)) {
+            rc = 1; /* the live picture check (rd_bench_live.h); not over an --interp frame */
+        }
 #if ICO_DIAG179
-    if (rc == 0 && diagSpec && (interpPrev || rd_diag179_tool(&f, diagSpec) != 0)) {
-        rc = 1; /* issue 179's test build's spec (rd_diag179_tool.h) */
-    }
+        if (rc == 0 && diagSpec && (interpPrev || rd_diag179_tool(&f, diagSpec) != 0)) {
+            rc = 1; /* issue 179's test build's spec (rd_diag179_tool.h) */
+        }
 #endif
-    if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
-        rc = 1;
+        if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
+            rc = 1;
+        }
+        rd__frame_free(&f);
+        rd__frame_free(&pf);
+        rd_shutdown();
+        return rc;
     }
-    rd__frame_free(&f);
-    rd__frame_free(&pf);
-    rd_shutdown();
-    return rc;
-}

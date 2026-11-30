@@ -67,6 +67,7 @@
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_passring.h"
+#include "rd_reduce_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
@@ -5013,8 +5014,11 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             flushScreenRun(r); /* the run before keeps its own flags */
         }
         r->a1xGs = gs;
+        flushScreenRun(r);     /* nothing before it in its run */
+        rd__reduce_hw_begin(); /* its own entry's window (rd_reduce_hw.c) */
         doScreen(r, &sf, &sc);
         flushScreenRun(r); /* the fallback sprite is a run of its own */
+        rd__reduce_hw_end();
         r->a1xGs = 0;
         return;
     }

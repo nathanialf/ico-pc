@@ -72,6 +72,9 @@ set(_rdfx_q_paste_spec_taken "paste spec on \\(self-test [^)]*\\): ([0-9]+) past
 # the reduction at scale 1 by its own entry
 set(_rdfx_q_reduce_spec_seen "reductions by fx_reduce_ps of ([0-9]+)")
 set(_rdfx_q_reduce_spec_taken "reduce spec on \\(self-test [^)]*\\): ([0-9]+) reductions by fx_reduce_ps")
+# the reduction above 1x by its own entry
+set(_rdfx_q_reduce_hw_seen "reductions above 1x by sprite_reduce_ps of ([0-9]+)")
+set(_rdfx_q_reduce_hw_taken "reduce hw on \\(self-test [^)]*\\): ([0-9]+) reductions above 1x")
 # the constant fold's alpha alone by its own entry
 set(_rdfx_q_const_spec_seen "alpha-alone sprites by fx_const_ps of ([0-9]+)")
 set(_rdfx_q_const_spec_taken "const spec on \\(self-test [^)]*\\): ([0-9]+) alpha-alone sprites by fx_const_ps")

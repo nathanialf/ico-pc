@@ -27,6 +27,7 @@
 #include "rd_comp_spec.h"
 #include "rd_const_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_reduce_hw.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -339,6 +340,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
         rd__shadow_fine_tent_bench_force(-1, -1);
     }
+    if (s_sw.set[RD_BENCH_S_STEP_HOIST]) {
+        rd__shadow_fine_step_bench_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_WHY_FAKE]) {
         rd__why_fake_on(0);
     }
@@ -354,6 +358,18 @@ void rd_bench_switches_restore(void)
     }
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_EARLY]) {
+        rd__crack_bench_early_off(0);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_TAPS]) {
+        rd__crack_bench_no_taps(0);
+    }
+    if (s_sw.set[RD_BENCH_S_REDUCE_HW]) {
+        rd__reduce_hw_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
+        rd__crack_bench_gather(-1);
     }
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
@@ -468,6 +484,9 @@ static void switchSet(int sw)
     case RD_BENCH_S_TENT_TWO:
         rd__shadow_fine_tent_bench_force(-1, rd__shadow_fine_two_default() ? 0 : 1);
         break;
+    case RD_BENCH_S_STEP_HOIST:
+        rd__shadow_fine_step_bench_force(rd__shadow_fine_hoist_default() ? 0 : 1);
+        break;
     case RD_BENCH_S_WHY_FAKE:
         rd__why_fake_on(1);
         break;
@@ -488,6 +507,18 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
+        break;
+    case RD_BENCH_S_CRACK_EARLY:
+        rd__crack_bench_early_off(1); /* every tap of the runs read */
+        break;
+    case RD_BENCH_S_CRACK_TAPS:
+        rd__crack_bench_no_taps(1); /* a reach of 0: no texel a crack */
+        break;
+    case RD_BENCH_S_REDUCE_HW:
+        rd__reduce_hw_force(rd__reduce_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_CRACK_GATHER:
+        rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
         break;
     case RD_BENCH_S_ONEPASS:
         rd__op_bench_off(1); /* every pair in two passes */
@@ -1080,21 +1111,25 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  1);
         }
     }
-    /* the shadow levels' tent, each form the other way where the frame has
-       levels and the cuts are on (exact: the one pass's bytes; the lamp
-       scenes' SHADOW0 tent the largest single pass of list 3 on the PowerVR
-       phone) */
+    /* the shadow levels' tent the other way where the frame has levels and
+       the cuts are on (exact: the one pass's bytes; two passes the default
+       since the PowerVR phone priced them 2.2 ms faster on the frames with
+       large levels).  The empty skip is priced (slower there,
+       owner-rc27-bench.csv) and not offered */
     if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_cuts()) {
-        cand(out, max, &n,
-             rd__shadow_fine_skip_default()
-                 ? "the shadow levels' tent without its empty skip (every texel summed)"
-                 : "the shadow levels' tent with its empty skip (a mask a level first)",
-             RD_BENCH_S_TENT_SKIP, 1);
         cand(out, max, &n,
              rd__shadow_fine_two_default()
                  ? "the shadow levels' tent in one pass (not across, then down)"
                  : "the shadow levels' tent in two passes (across, then down)",
              RD_BENCH_S_TENT_TWO, 1);
+        /* the first step's columns once (exact: the same operations in the
+           same order; SHADOW0's step 2.6 ms of a shadowed picture there, and
+           the tent's price says such a pass's arithmetic is its cost) */
+        cand(out, max, &n,
+             rd__shadow_fine_hoist_default()
+                 ? "the shadow levels' first step with its columns at every row"
+                 : "the shadow levels' first step with its columns once (not at every row)",
+             RD_BENCH_S_STEP_HOIST, 1);
     }
     /* priced: they change the picture by design, so they are timed only */
     if (HAS(RD_BENCH_C_LEVELS)) {
@@ -1104,6 +1139,31 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
+        /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
+           the early leave off is exact (the same verdict at every texel), a
+           reach of 0 fills no crack */
+        if (rd__crack_bench_early_on()) {
+            cand(out, max, &n, "the crack fill's early leave off (every tap of its runs read)",
+                 RD_BENCH_S_CRACK_EARLY, 1);
+        }
+        cand(out, max, &n,
+             "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
+             RD_BENCH_S_CRACK_TAPS, 0);
+        /* the early test by two gathers (exact where its self-test passed) */
+        if (rd__crack_gather_test() == 1) {
+            cand(out, max, &n,
+                 rd__crack_gather_on() ? "the crack fill's early test by its loads (not gathers)"
+                                       : "the crack fill's early test by two gathers",
+                 RD_BENCH_S_CRACK_GATHER, 1);
+        }
+    }
+    /* the reduction above 1x by its own entry the other way, where its
+     * self-test passed: exact */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__reduce_hw_on() ? "the reduction above 1x by sprite_ps (not its own entry)"
+                                : "the reduction above 1x by its own entry (sprite_reduce_ps)",
+             RD_BENCH_S_REDUCE_HW, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
         cand(out, max, &n,
