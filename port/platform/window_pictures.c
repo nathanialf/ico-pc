@@ -222,6 +222,7 @@ void share_report_pump(void)
     }
     ico_share_report_collect_run(logs, dumps, window_capture_run_start(), &s_files);
     (void)ico_share_report_add_capsule(&s_files, ico_state_dir());
+    (void)ico_share_report_add_cut_watch(&s_files, logs); /* the rc's cut watch */
     ico_share_report_names(&s_files, names, sizeof(names));
     fprintf(stderr, "window: share: %d files offered (%s)\n", s_files.count, names);
     if (s_files.count == 0) {

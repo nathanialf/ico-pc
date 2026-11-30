@@ -23,9 +23,16 @@
 #           saved and there
 #   bisect  7 shots with the bisect on (one switch a window in turn) and
 #           the fault planted only in the windows drawn under its second
-#           switch (the native draw's shared vertices off): the tally names
-#           that switch with the one event, 2 windows under none and 1
-#           under each other switch with none, no window under two
+#           switch (the native draw's shared vertices off), started by the
+#           tests' word: the tally names that switch with the one event, 2
+#           windows under none and 1 under each other switch with none, no
+#           window under two
+#   wait    7 shots with the bisect on and no word, the fault in the second
+#           cut alone (to the tool's frame, which redraws the whole of
+#           DISPLAY: the pair's 4:3 frame leaves its outer columns, so a
+#           quarter cleared on it stays and is no side wrong for a few
+#           pictures): the bisect waits under none through cuts 1 and 2,
+#           then rotates (none 2 cuts 1 event, each other switch 1 cut 0)
 # The watch read the pictures at 35 x 16 tiles (the flicker watch's counts).
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool>
@@ -51,11 +58,11 @@ set(names1 "the native draw's skinned and later-marked shared vertices off")
 set(names2 "the descriptor sets bound one a call")
 set(names3 "the driver's recording not timed")
 set(names4 "the flicker watch's pass leaving DISPLAY as it found it")
-foreach(mode clean fault bisect)
+foreach(mode clean fault bisect wait)
   set(pics "${OUT}/${mode}")
   file(MAKE_DIRECTORY "${pics}")
   set(shots 3)
-  if(mode STREQUAL "bisect")
+  if(mode STREQUAL "bisect" OR mode STREQUAL "wait")
     set(shots 7)
   endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_VK_FAKE_LIMITS=moltenvk
@@ -87,7 +94,7 @@ foreach(mode clean fault bisect)
     message(FATAL_ERROR "${mode}: ${watched} pictures watched of ${posts} posted (${log})")
   endif()
   # the cut watch's counts over the sequence
-  if(NOT out MATCHES "bench: live check: cut watch: the sequence: ([0-9]+) cuts? \\(([0-9]+) by the frame's cut snap, ([0-9]+) by its fade snap, ([0-9]+) by a stage change, ([0-9]+) by the tests' cut; ([0-9]+) watched to the window's end, ([0-9]+) to the next cut, ([0-9]+) to a picture not watched\\), ([0-9]+) events? \\(([0-9]+) sides? differing from the pictures before and after it, ([0-9]+) held from the picture before the cut\\), ([0-9]+) whole-picture runs?; ([^\n]*)")
+  if(NOT out MATCHES "bench: live check: cut watch: the sequence: ([0-9]+) cuts? \\(([0-9]+) by the frame's cut snap, ([0-9]+) by its fade snap, ([0-9]+) by a stage change, ([0-9]+) by the tests' cut; ([0-9]+) watched to the window's end, ([0-9]+) to the next cut, ([0-9]+) to a picture not watched\\), ([0-9]+) events? ")
     message(FATAL_ERROR "${mode}: no counts of the cut watch (${log})")
   endif()
   set(windows ${CMAKE_MATCH_1})
@@ -122,11 +129,21 @@ foreach(mode clean fault bisect)
     continue()
   endif()
   if(mode STREQUAL "bisect")
-    set(want "by the switch in force: ${names0} 2 cuts 0 events, ${names1} 1 cut 1 event, ${names2} 1 cut 0 events, ${names3} 1 cut 0 events, ${names4} 1 cut 0 events; 0 cuts with another switch inside")
+    set(want "by the switch in force: ${names0} 2 cuts 0 events, ${names1} 1 cut 1 event, ${names2} 1 cut 0 events, ${names3} 1 cut 0 events, ${names4} 1 cut 0 events; 0 cuts with another switch inside; the bisect started after cut 0")
     string(FIND "${rest}" "${want}" at)
     if(at LESS 0 OR NOT events EQUAL 1)
       message(FATAL_ERROR "bisect: ${events} events; the tally is not the planted switch's alone: "
                           "${rest} (wanted: ${want}) (${log})")
+    endif()
+    continue()
+  endif()
+  if(mode STREQUAL "wait")
+    # the bisect waits for the event under none (cut 2), then rotates
+    set(want "by the switch in force: ${names0} 2 cuts 1 event, ${names1} 1 cut 0 events, ${names2} 1 cut 0 events, ${names3} 1 cut 0 events, ${names4} 1 cut 0 events; 0 cuts with another switch inside; the bisect started after cut 2")
+    string(FIND "${rest}" "${want}" at)
+    if(at LESS 0 OR NOT events EQUAL 1)
+      message(FATAL_ERROR "wait: ${events} events; the bisect did not wait for the event under "
+                          "none: ${rest} (wanted: ${want}) (${log})")
     endif()
     continue()
   endif()

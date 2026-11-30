@@ -25,7 +25,7 @@ static struct {
     void *frameBytes;
     size_t frameLen;
     float alpha;
-    bool between;
+    bool between, keep;
     double dumpMs;
     /* the held targets' copies after DISPLAY's in the buffer (bytes not
        yet read: their offsets into the buffer, the entries' own offsets
@@ -57,6 +57,15 @@ bool rd_live_pic_arm(void)
         return false;
     }
     __atomic_store_n(&s_armed, 1, __ATOMIC_RELEASE);
+    return true;
+}
+
+bool rd_live_pic_arm_keep(void)
+{
+    if (!g_rd.hasDevice) {
+        return false;
+    }
+    __atomic_store_n(&s_armed, 2, __ATOMIC_RELEASE);
     return true;
 }
 
@@ -174,13 +183,14 @@ static void heldCopies(RhiCommandList cl)
 
 void rd__live_pic_record(RhiCommandList cl)
 {
-    if (!__atomic_load_n(&s_armed, __ATOMIC_ACQUIRE) || s_c.pending || !cl.id) {
+    const int armed = __atomic_load_n(&s_armed, __ATOMIC_ACQUIRE);
+    if (!armed || s_c.pending || !cl.id) {
         return;
     }
     if (g_rdPerf.frame >= RD_LIVE_PIC_BENCH_BASE) {
         return; /* a bench replay: not play's */
     }
-    if (g_rdPerf.keep) {
+    if (g_rdPerf.keep && armed != 2) {
         pass("a keep frame (its picture is the tick's before it, drawn over)");
         return;
     }
@@ -247,6 +257,7 @@ void rd__live_pic_record(RhiCommandList cl)
     s_c.between = g_rdPerf.interpolated != 0;
     s_c.alpha = s_c.between ? s_frameAlpha : 1.0f;
     s_c.dumpMs = d0;
+    s_c.keep = g_rdPerf.keep != 0;
     const RhiState was = t->colorState;
     rd__transition(cl, t->color, &t->colorState, RHI_STATE_COPY_SRC);
     rhi_cmd_copy_texture_to_buffer(cl, t->color, RHI_ASPECT_COLOR, (RhiRect){0, 0, t->tw, t->th},
@@ -380,6 +391,7 @@ void rd__live_pic_collect(uint32_t slot)
     p.between = s_c.between;
     p.alpha = s_c.alpha;
     p.dumpMs = s_c.dumpMs;
+    p.keep = s_c.keep;
     p.held = s_c.held;
     memset(&s_c.held, 0, sizeof(s_c.held));
     s_c.frameBytes = NULL;

@@ -19,7 +19,10 @@
 #define ICO_SHARE_REPORT_MAX (11 + ICO_SHARE_REPORT_RUN_ZIPS + ICO_SHARE_REPORT_BENCH_PICS)
 /* the replay capsule's three files, after those (ico_share_report_add_capsule) */
 #define ICO_SHARE_REPORT_CAPSULE 3
-#define ICO_SHARE_REPORT_SLOTS (ICO_SHARE_REPORT_MAX + ICO_SHARE_REPORT_CAPSULE)
+/* the cut watch's two files, after those (ico_share_report_add_cut_watch) */
+#define ICO_SHARE_REPORT_CUTS 2
+#define ICO_SHARE_REPORT_SLOTS                                                                     \
+    (ICO_SHARE_REPORT_MAX + ICO_SHARE_REPORT_CAPSULE + ICO_SHARE_REPORT_CUTS)
 #define ICO_SHARE_REPORT_PATH 1024
 
 typedef struct IcoShareReport {
@@ -77,5 +80,11 @@ void ico_share_report_names(const IcoShareReport *r, char *out, size_t size);
    capsule-<x>.txt (the manifest), capsule-<x>-inputs.txt and, when it is
    there, capsule-<x>.ics, appended after what is in out.  The count added. */
 int ico_share_report_add_capsule(IcoShareReport *out, const char *states_dir);
+
+/* An rc build's cut watch (docs/port/ANDROID_DIAGNOSTICS_CUTS.md):
+   logs_dir/cut-watch-tiles.txt (its events' windows' tile means) and the
+   newest logs_dir/cut-watch-*.zip (the cuts' kept pictures), appended after
+   what is in out, each when it is there.  The count added. */
+int ico_share_report_add_cut_watch(IcoShareReport *out, const char *logs_dir);
 
 #endif /* ICO_PLATFORM_SHARE_REPORT_H */

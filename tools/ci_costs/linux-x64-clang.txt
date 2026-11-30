@@ -84,6 +84,7 @@ credits_kor 0.00
 credits_ntsc 0.00
 cut_watch 0.08  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 1.62
 cut_watch_mutant 0.08  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 1.62
+cut_watch_read 0.10  # estimate: python over one made-up file of 3 pictures, about 0.05 s here (CUTFLASH, never run on CI)
 data_desc_fresh 10.68
 data_desc_fresh_aug6 12.06
 data_desc_fresh_cn 14.29

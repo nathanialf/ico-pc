@@ -184,11 +184,24 @@ int rd_live_cut_words(char *out, size_t size, const RdFlickRec *r);
 /* the tests (rd_bench_live.c's cut sequence): the next picture watched is
    a cut (ICO_CUTW_WHY_TEST); the planted side fault: in the first pictures
    pictures from a cut (the cut's own first) recorded under switch sw (-1
-   any), the first cut alone where once, DISPLAY's right quarter cleared
+   any), cut number once alone where once is above 0 (0 every cut),
+   DISPLAY's right quarter cleared
    to magenta before the watch reads it (a render pass of that area alone:
    the presented picture and the live check's copy hold it, a quiet
    redraw, a bench replay, does not); pictures 0 none */
 void rd_live_cut_mark(void);
+/* the bisect's start: it waits (every window under none, play's own
+   settings) until a window under none closes with an event not on keep
+   frames alone (cut_watch.h ico_cutw_event_on_keep), then rotates; the
+   tests' word starts it at once.  The state: 0 off, 1 on and waiting, 2
+   started (*startNo the cut that started it, 0 the tests' word) */
+void rd_live_cut_bisect_start(void);
+int rd_live_cut_bisect_state(uint32_t *startNo);
+/* the windows with an event, their tiles for the report's file: at most
+   RD_CUT_TILES_HELD waiting (the oldest given up); 1 and the oldest
+   waiting, 0 none */
+#define RD_CUT_TILES_HELD 4
+int rd_live_cut_tiles_take(IcoCutTiles *out, IcoCutWindow *win, uint32_t *no);
 void rd_live_cut_fault(int pictures, int sw, int once);
 
 #endif /* RD_LIVE_FLICK_H */
