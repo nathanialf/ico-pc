@@ -25,11 +25,26 @@
  * applies those commands' state and draws nothing of them.  The same
  * commands on the same inputs: the same bytes in AURA_WORK, WORK0 and
  * FEED128.  The plan (rd__aura_move_scan) takes a frame only where, from
- * the resolve to list 8, no draw writes SCENE's depth and nothing names
+ * the break to list 8, no draw writes SCENE's depth and nothing names
  * AURA_WORK, WORK0, FEED128 or AURA_TAP (as a target, a texture or a
- * clear: the glow's WORK0 in list 7 refuses), and the range holds only
- * the aura's sprites (RD_POST_AURA) on those targets with no DATE (the VU
- * meshes of an aura object refuse: fx-vu-1985's skinned draws).
+ * clear), and the range holds only the aura's sprites (RD_POST_AURA) on
+ * those targets with no DATE (the VU meshes of an aura object refuse:
+ * fx-vu-1985's skinned draws).
+ * The break is the last of two kinds before list 8: the shadow resolve
+ * (RD_AM_BREAK_RESOLVE), or a TARGET binding SCENE again after a draw on
+ * another colour target (RD_AM_BREAK_SMALL: SCENE's pass ended there for
+ * the small passes, so the range adds no break).  The glow (list 7: WORK2,
+ * then WORK0 and WORK1 twelve times, WORK3, cleanUpFB's alpha into WORK0,
+ * then SCENE again for its paste) uses WORK0 after the shadow resolve: the
+ * aura's 8:39 blends over WORK0 (Cs * As + Cd: RGB Cd's, alpha the
+ * sprite's) and 8:47 reads all of WORK0 into FEED128, so its rows 112-127
+ * (which 8:39 does not cover) hold the alpha the glow's last sprite left
+ * (128); drawn before the glow they would hold the last picture's.  At the
+ * glow's own break (the TARGET binding SCENE after its last small pass)
+ * the range runs after the glow, as in place: WORK0 as the glow left it,
+ * FEED128 and AURA_WORK untouched since the last picture, SCENE's depth
+ * the same (no depth write between), so the same bytes; the glow's paste
+ * and list 8's paste then draw in the one SCENE pass begun after it.
  * (b) The paste then draws in SCENE's open pass without reading SCENE: a
  * per-texel factor, so not a constant: fx_frame_ps writes the source term
  * premultiplied, (Cs a') >> 7 with a' = min(As, 128) as the GS floors it,
@@ -111,9 +126,10 @@ enum {
     RD_AM_WHY_MOVED = 0, /* the small passes at the shadow break, the paste in the pass */
     RD_AM_WHY_OFF,       /* off: the word, the default, the loss ladder, the bench */
     RD_AM_WHY_TEST,      /* its self-test has not passed */
-    RD_AM_WHY_RESOLVE,   /* no shadow resolve before list 8 (or a keep frame from after it) */
+    RD_AM_WHY_RESOLVE,   /* no break of SCENE's pass before list 8 (no shadow resolve, no
+                            small pass; or a keep frame from after it) */
     RD_AM_WHY_DEPTH,     /* a draw between writes SCENE's depth */
-    RD_AM_WHY_TOUCH,     /* an aura target named between (the glow's WORK0) */
+    RD_AM_WHY_TOUCH,     /* an aura target named after the last break */
     RD_AM_WHY_RANGE,     /* the range holds more than the aura's sprites on its targets */
     RD_AM_WHY_PASTE,     /* the paste not LERP As into SCENE, or with PABE, FBA, DATE, a test */
     RD_AM_WHY_PATH,      /* local read, the exact blend, GS state as data, MSAA, a window */
@@ -124,14 +140,22 @@ enum {
 
 const char *rd__aura_move_why_text(int why);
 
+/* the break the range is drawn at (RdAuraMovePlan.kind) */
+enum {
+    RD_AM_BREAK_RESOLVE = 0, /* the shadow resolve (SCENE's pass ended for the count) */
+    RD_AM_BREAK_SMALL = 1    /* a TARGET binding SCENE again after a draw on another
+                                target (the glow's small passes in list 7) */
+};
+
 /* the plan of one frame (rd__aura_move_scan) */
 typedef struct RdAuraMovePlan {
-    int resolveList; /* the last shadow resolve before list 8 */
-    uint32_t resolveIdx;
-    uint32_t count;    /* list 8's commands [0, count) moved */
-    uint32_t base;     /* list 8's first ordinal, as the store plan counts */
-    uint32_t pasteIdx; /* list 8's paste command */
-    RdStateBlock st;   /* the walk's state at list 8's start */
+    int resolveList;     /* the last break of SCENE's pass before list 8: the range is */
+    uint32_t resolveIdx; /* drawn after this command */
+    int kind;            /* RD_AM_BREAK_* */
+    uint32_t count;      /* list 8's commands [0, count) moved */
+    uint32_t base;       /* list 8's first ordinal, as the store plan counts */
+    uint32_t pasteIdx;   /* list 8's paste command */
+    RdStateBlock st;     /* the walk's state at list 8's start */
 } RdAuraMovePlan;
 
 /* The plan's walk, pure but for the texture records (a texture whose record
@@ -180,6 +204,9 @@ uint32_t rd__aura_move_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 
 /* the last replay's and the run's counts (the tool's --stats) */
 void rd__aura_move_replay(uint32_t *moved, uint32_t *kept, int *why);
+/* the last replay's range: the break it ran after (list, command) and its
+   kind RD_AM_BREAK_*, or -1 when no range ran in it */
+int rd__aura_move_replay_break(int *list, uint32_t *cmd);
 void rd__aura_move_counts(uint64_t *moved, uint64_t *kept);
 /* the 10 s line and its text (the unit test) */
 int rd__aura_move_line_text(char *buf, size_t n, uint64_t moved,

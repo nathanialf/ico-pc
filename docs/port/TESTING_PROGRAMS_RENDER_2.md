@@ -373,12 +373,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   under three arithmetic models (every Cs, Cd and As within 1 level, 0 and 128 exact); the
   feedback loop through FEED128 on the CPU (12 pictures: within `RD_AM_DRIFT_LEVELS` for As up to
   96, the same bytes at 128); the plan's walk on hand-built frames (moved with its range, paste
-  and state; a SCENE depth write between, the glow's WORK0, a mesh in the range, no resolve, the
-  paste with PABE refused; no aura not counted); the 10 s line's text.
+  and state at the shadow break; at the glow's break, SCENE bound again after list 7's WORK0,
+  with a Z write before it; a SCENE depth write between, WORK0 drawn after the last break, a mesh
+  in the range, no break, the paste with PABE refused; no aura not counted); the 10 s line's
+  text.
 - `rd_aura_move_ab.cmake` (`rd_aura_move_ab`, `rd_aura_move_sabotage`; `rd_aura_move.cmake`): the
   fixtures of `test/fixtures/lists/aura_move.txt` without the local read
   (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`), `ICO_RD_AURA_MOVE=1` against `=0`: at the
-  Pixel 4 XL's setting one picture within 1 level, fewer passes and every aura moved; at 1x with
+  Pixel 4 XL's setting one picture within 1 level, fewer passes and every aura moved (at the
+  glow's break in list 7 for `fx-adreno`: `aura_move_break_list`); at 1x with
   `--repeat 12` the last picture within `RD_AM_DRIFT_LEVELS` (`tools/png_dirs_diff.py --gate`, the
   numbers read from `rd_aura_move.h`); `_sabotage`: the self-test refuses and the pictures are
   byte for byte.

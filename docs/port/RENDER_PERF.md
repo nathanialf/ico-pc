@@ -1821,9 +1821,10 @@ SCENE's pass ends at the first of the small passes and begins again for the past
 begin of SCENE a picture with an aura (about 32.5 MB at 3042 x 1440).
 
 **The move.** Before the walk the plan (`rd__aura_move_plan`, `rd__aura_move_scan`) reads the
-frame with its state: the last shadow resolve before list 8; from there to list 8 no draw writing
-SCENE's depth and nothing naming AURA_WORK, WORK0, FEED128 or AURA_TAP (a target bound, a texture,
-a clear, a copy: the glow's WORK0 in list 7 refuses); list 8's commands up to its first `TARGET`
+frame with its state: the last break of SCENE's pass before list 8, a shadow resolve or a `TARGET`
+binding SCENE again after a draw on another target (SCENE's pass ended there for the small
+passes); from there to list 8 no draw writing SCENE's depth and nothing naming AURA_WORK, WORK0,
+FEED128 or AURA_TAP (a target bound, a texture, a clear, a copy); list 8's commands up to its first `TARGET`
 on SCENE only the aura's sprites on those targets (SCENE's depth or none, no DATE: an aura
 object's VU meshes refuse); the paste after it LERP As with no PABE, FBA, DATE or alpha test. The
 plan records the state block the walk will have at list 8's start. The walk then replays those
@@ -1834,6 +1835,24 @@ restores its state, its effect and its fold list after; at list 8 it applies tho
 state and draws nothing of them (`auraMovedState`). The same commands on the same inputs: the
 same bytes in AURA_WORK, WORK0 and FEED128. A fold reading past the range takes those commands
 too, and the paste then draws as before (logged).
+
+**The glow's break.** The glow (list 7: WORK2 from SCENE, WORK0 and WORK1 twelve times, WORK3,
+cleanUpFB's alpha of 128 into all of WORK0, then SCENE again for its paste) uses WORK0 after the
+shadow resolve, and the aura reads it: 8:39 blends AURA_WORK over WORK0's rows 0 to 111 (`Cs As +
+Cd` with RGBAQ's RGB 0: WORK0's RGB kept, its alpha the sprite's) and 8:47 reads all 128 rows into
+FEED128, so FEED128's rows 112 to 127 take the alpha the glow's last sprite left. Drawn at the
+shadow break, before the glow, they would take the last picture's: the reason the glow frames
+were refused. The range now runs at the last break instead, which in those frames is the glow's
+own (the `TARGET` on SCENE after its last small pass, 7:314 in `fx-adreno`): after the glow, as
+in place, so WORK0 holds what the glow left, FEED128 and AURA_WORK hold the last picture's, and
+SCENE's depth is list 8's (no depth write after it). The same bytes; the glow's paste and list 8's
+paste then draw in the one SCENE pass begun after the glow's passes. On the committed fixtures 44
+of the 50 frames with an aura qualify (build-host evidence `auramove2_scan.py`; the 6 left draw an
+aura object's meshes in the range), every Adreno play frame among them. Lines: once a kind `rd:
+aura move: the aura's small passes drawn at the break of SCENE's pass by small passes (SCENE bound
+again after them: the glow's) (after list 7 command 314; reported once for each kind)` (or `at the
+shadow break`), and `--stats`' clause `; the range after list L command I (small passes|the
+resolve)`.
 
 **The paste.** SCENE's pass then goes on to the paste, which draws in it without reading SCENE:
 `fx_frame_ps` with `RD_FXF_AS_FACTOR` writes the source term premultiplied as the GS floors it,
@@ -1876,9 +1895,9 @@ the run: ...`, the rc bench's row (priced). Tests: `rd_aura_move`, `rd_aura_move
 `rd_aura_move_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 **What it saves (an estimate).** One end and begin of SCENE a picture with an aura: about 32.5 MB
-of traffic at 3042 x 1440, about 3 ms on the Pixel 4 XL. On the committed fixtures 26 of the 50
-frames with an aura qualify (build-host evidence `auramove_scan.py`); the glow frames (WORK0 drawn
-in list 7) and the frames with an aura object's meshes keep the break.
+of traffic at 3042 x 1440, about 3 ms on the Pixel 4 XL. On the committed fixtures 44 of the 50
+frames with an aura qualify (the glow's break above); the frames with an aura object's meshes in
+the range keep the break.
 
 ## The softening in the reduction
 

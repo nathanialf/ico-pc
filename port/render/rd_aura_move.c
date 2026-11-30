@@ -16,7 +16,7 @@ static const char *const kWhy[RD_AM_WHY_COUNT] = {
     [RD_AM_WHY_MOVED] = "moved",
     [RD_AM_WHY_OFF] = "off",
     [RD_AM_WHY_TEST] = "its self-test has not passed",
-    [RD_AM_WHY_RESOLVE] = "no shadow resolve before it",
+    [RD_AM_WHY_RESOLVE] = "no break of SCENE's pass before it",
     [RD_AM_WHY_DEPTH] = "SCENE's depth written between",
     [RD_AM_WHY_TOUCH] = "an aura target used between",
     [RD_AM_WHY_RANGE] = "more than the aura's sprites before its paste",
@@ -145,6 +145,11 @@ int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], R
     uint32_t ord = 0;
     int resolveList = -1;
     uint32_t resolveIdx = 0;
+    int kind = RD_AM_BREAK_RESOLVE;
+    /* a draw on another colour target since SCENE's last draw: SCENE's
+       pass is ended there, so a TARGET binding SCENE again is a break of
+       its own (the glow's small passes in list 7) */
+    bool away = false;
     int why = RD_AM_WHY_MOVED;
     RdAuraMovePlan p;
     memset(&p, 0, sizeof(p));
@@ -153,6 +158,17 @@ int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], R
         for (uint32_t i = 0; i < list->count; i++) {
             const RdCmd *c = &list->cmds[i];
             if (rd__apply_state(&st, c)) {
+                if (c->type == RDC_TARGET && st.color == ids[0] && away) {
+                    /* SCENE bound again after a pass on another target: the
+                       range may run here, after every command before it
+                       (only what lies after the last break counts) */
+                    resolveList = l;
+                    resolveIdx = i;
+                    kind = RD_AM_BREAK_SMALL;
+                    away = false;
+                    why = RD_AM_WHY_MOVED;
+                    continue;
+                }
                 if (resolveList >= 0 && c->type == RDC_TARGET && inSet(c->u[0], ids)) {
                     why = RD_AM_WHY_TOUCH; /* bound: what follows may draw into it */
                 }
@@ -161,8 +177,13 @@ int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], R
             if (c->type == RDC_SHADOW_RESOLVE) {
                 resolveList = l;
                 resolveIdx = i;
+                kind = RD_AM_BREAK_RESOLVE;
+                away = false;
                 why = RD_AM_WHY_MOVED; /* only what lies after the last one counts */
                 continue;
+            }
+            if (isDraw(c->type)) {
+                away = st.color != ids[0];
             }
             if (resolveList < 0) {
                 continue;
@@ -190,6 +211,7 @@ int rd__aura_move_scan(const RdFrame *f, int firstList, const uint32_t ids[5], R
     }
     p.resolveList = resolveList;
     p.resolveIdx = resolveIdx;
+    p.kind = kind;
     p.base = ord;
     p.count = a1;
     p.st = st;
@@ -238,6 +260,8 @@ static struct {
     char words[200];
     bool inSelftest, selfOn, sabotageNow;
     bool said[RD_AM_WHY_COUNT];
+    bool breakSaid[2];  /* the run line of each break kind said */
+    uint32_t ranReplay; /* the replay the last range ran in */
     /* this replay's plan */
     uint32_t planReplay;
     bool planned, ran, pasteDue;
@@ -422,6 +446,17 @@ void rd__aura_move_ran(uint32_t end)
     s_am.ran = true;
     s_am.end = end;
     s_am.pasteDue = end <= s_am.plan.pasteIdx;
+    const int k = s_am.plan.kind == RD_AM_BREAK_SMALL ? 1 : 0;
+    s_am.ranReplay = g_rd.replayCounter;
+    if (!s_am.inSelftest && !s_am.breakSaid[k]) {
+        s_am.breakSaid[k] = true;
+        rd__log("aura move: the aura's small passes drawn at %s (after list %d command %u; "
+                "reported once for each kind)",
+                k ? "the break of SCENE's pass by small passes (SCENE bound again after them: "
+                    "the glow's)"
+                  : "the shadow break",
+                s_am.plan.resolveList, s_am.plan.resolveIdx);
+    }
     if (!s_am.pasteDue) {
         rd__log("aura move: a fold read past the aura's range at the shadow break (to command "
                 "%u of list 8): its paste drawn as before",
@@ -487,6 +522,17 @@ void rd__aura_move_replay(uint32_t *moved, uint32_t *kept, int *why)
     *moved = now ? s_am.rMoved : 0u;
     *kept = now ? s_am.rKept : 0u;
     *why = now ? s_am.rWhy : RD_AM_WHY_MOVED;
+}
+
+int rd__aura_move_replay_break(int *list, uint32_t *cmd)
+{
+    if (!s_am.ran || s_am.ranReplay != g_rd.replayCounter ||
+        s_am.planReplay != g_rd.replayCounter) {
+        return -1;
+    }
+    *list = s_am.plan.resolveList;
+    *cmd = s_am.plan.resolveIdx;
+    return s_am.plan.kind;
 }
 
 void rd__aura_move_counts(uint64_t *moved, uint64_t *kept)

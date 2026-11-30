@@ -16,9 +16,11 @@
  *     As 1..128 under every model (the same bytes at As 128 where the
  *     arithmetic is exact); RGBAQ 128's largest printed (refused);
  *   - the plan's walk on hand-built frames: moved (the range and the paste
- *     found, the state at list 8 recorded); refused for a SCENE depth write
- *     between, an aura target drawn into between (the glow's WORK0), a mesh
- *     in the range, no shadow resolve, the paste with PABE; no aura: -1;
+ *     found, the state at list 8 recorded) at the shadow break, and at the
+ *     glow's break (SCENE bound again after list 7's WORK0: the range after
+ *     it, a Z write before it no refusal); refused for a SCENE depth write
+ *     between, an aura target drawn into after the last break, a mesh in
+ *     the range, no break, the paste with PABE; no aura: -1;
  *   - the 10 s line's text. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,8 +84,11 @@ static void paste(RdFrame *f, uint8_t rgb)
 /* the committed frames' shape: list 0 a mesh on SCENE, list 3 the resolve
    and a composite, list 8 AURA_WORK (SCENE's depth), WORK0, FEED128, then
    SCENE and the paste.  what: 0 the shape, 1 a Z write between, 2 the
-   glow's WORK0 drawn into in list 7, 3 a mesh in the range, 4 no resolve,
-   5 the paste with PABE, 6 no aura, 7 the paste's RGBAQ 128 */
+   glow's WORK0 drawn into in list 7 (then SCENE bound again: the break the
+   range moves to), 3 a mesh in the range, 4 no resolve, 5 the paste with
+   PABE, 6 no aura, 7 the paste's RGBAQ 128, 8 the glow's WORK0 and WORK0
+   drawn into again after SCENE's last binding in list 7, 9 the Z write of 1
+   and the glow of 2 (the write before the glow's break) */
 static void build(RdFrame *f, int what)
 {
     memset(f, 0, sizeof(*f));
@@ -94,16 +99,20 @@ static void build(RdFrame *f, int what)
     if (what != 4) {
         (void)rd__st_push(f, 3, RDC_SHADOW_RESOLVE);
     }
-    (void)rd__st_push1(f, 3, RDC_ZWRITE, what == 1 ? RD_ZWRITE_ON : RD_ZWRITE_OFF);
+    (void)rd__st_push1(f, 3, RDC_ZWRITE, what == 1 || what == 9 ? RD_ZWRITE_ON : RD_ZWRITE_OFF);
     target(f, 3, kIds[0], kIds[0]);
     (void)rd__st_push(f, 3, RDC_SCREEN);
-    if (what == 2) {
+    if (what == 2 || what == 8 || what == 9) {
         target(f, 7, kIds[2], 0);
         post(f, 7, RD_POST_FLARE);
     }
     (void)rd__st_push1(f, 7, RDC_ZWRITE, RD_ZWRITE_OFF);
     target(f, 7, kIds[0], kIds[0]);
     post(f, 7, RD_POST_MOTION_BLUR);
+    if (what == 8) {
+        target(f, 7, kIds[2], 0); /* after the last break: refused */
+        post(f, 7, RD_POST_FLARE);
+    }
     if (what != 6) {
         target(f, 8, kIds[1], kIds[0]);
         post(f, 8, RD_POST_AURA);
@@ -242,7 +251,23 @@ int main(void)
     }
     CHECK(p.base == base);
     rd__frame_free(&f);
-    static const int kRefused[6][2] = {{1, RD_AM_WHY_DEPTH}, {2, RD_AM_WHY_TOUCH},
+    CHECK(p.kind == RD_AM_BREAK_RESOLVE);
+    /* the glow's WORK0 in list 7, then SCENE bound again: moved to that
+       break (list 7's TARGET on SCENE, command 3), the same range */
+    build(&f, 2);
+    memset(&p, 0, sizeof(p));
+    CHECK(rd__aura_move_scan(&f, 0, kIds, &p) == RD_AM_WHY_MOVED);
+    CHECK(p.resolveList == 7 && p.resolveIdx == 3 && p.kind == RD_AM_BREAK_SMALL);
+    CHECK(p.count == 6 && p.pasteIdx == 11);
+    rd__frame_free(&f);
+    /* a Z write before the glow's break: only what follows the last break
+       counts */
+    build(&f, 9);
+    memset(&p, 0, sizeof(p));
+    CHECK(rd__aura_move_scan(&f, 0, kIds, &p) == RD_AM_WHY_MOVED);
+    CHECK(p.resolveList == 7 && p.resolveIdx == 3 && p.kind == RD_AM_BREAK_SMALL);
+    rd__frame_free(&f);
+    static const int kRefused[6][2] = {{1, RD_AM_WHY_DEPTH}, {8, RD_AM_WHY_TOUCH},
                                        {3, RD_AM_WHY_RANGE}, {4, RD_AM_WHY_RESOLVE},
                                        {5, RD_AM_WHY_PASTE}, {7, RD_AM_WHY_PASTE}};
     for (int k = 0; k < 6; k++) {

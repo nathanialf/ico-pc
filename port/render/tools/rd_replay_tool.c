@@ -3789,11 +3789,21 @@ int main(int argc, char **argv)
             rd__aura_move_replay(&am, &ak, &aw);
             rd__aura_move_counts(&tm, &tk);
             (void)rd__aura_move_test_state(&atw);
+            /* the break the range ran at (rd_aura_move.h RD_AM_BREAK_*):
+             * the shadow resolve or a TARGET binding SCENE after small passes */
+            int bl = -1;
+            uint32_t bi = 0;
+            const int bk = rd__aura_move_replay_break(&bl, &bi);
+            char brk[96] = "";
+            if (bk >= 0) {
+                snprintf(brk, sizeof(brk), "; the range after list %d command %u (%s)", bl, bi,
+                         bk == RD_AM_BREAK_SMALL ? "small passes" : "the resolve");
+            }
             printf("%s: stats: aura move %s (self-test %s): %u of %u auras moved to the shadow "
-                   "break%s%s; the run: %llu of %llu\n",
+                   "break%s%s; the run: %llu of %llu%s\n",
                    dump, rd__aura_move_on() ? "on" : "off", atw, am, am + ak,
                    ak ? ", the last kept: " : "", ak ? rd__aura_move_why_text(aw) : "",
-                   (unsigned long long)tm, (unsigned long long)(tm + tk));
+                   (unsigned long long)tm, (unsigned long long)(tm + tk), brk);
         }
         /* the present turned whole (rd_turn_all.c): the run's presents on a
          * turned image drawn in one pass and kept, the last reason */
