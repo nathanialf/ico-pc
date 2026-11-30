@@ -66,11 +66,13 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * port/render/rd_paste_spec.c) and sprite_ps for the shadow composites and
  * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c), with its
  * two-pass twin (ICO_NO_DUAL), and fx_sprite_ps for the reduction alone at
- * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c) */
+ * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c) and for the
+ * constant fold alone (ICO_FX_CONST; port/render/rd_const_spec.c) */
 static const char *const expectedDiet[] = {
     "vu_np_ps",       "vu_np_ps_nodual",       "vu_texa_np_ps",        "vu_texa_np_ps_nodual",
     "fx_frame_ps",    "fx_local_ps",           "vu_np_ps_dstatt",      "fx_paste_ps",
-    "sprite_comp_ps", "sprite_comp_ps_nodual", "vu_texa_np_ps_dstatt", "fx_reduce_ps"};
+    "sprite_comp_ps", "sprite_comp_ps_nodual", "vu_texa_np_ps_dstatt", "fx_reduce_ps",
+    "fx_const_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

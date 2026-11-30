@@ -25,6 +25,7 @@
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
+#include "rd_const_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
@@ -308,6 +309,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_REDUCE_SPEC]) {
         rd__reduce_spec_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_CONST_SPEC]) {
+        rd__const_spec_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -430,6 +434,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_REDUCE_SPEC:
         rd__reduce_spec_force(rd__reduce_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_CONST_SPEC:
+        rd__const_spec_force(rd__const_spec_on() ? 0 : 1);
         break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
@@ -934,6 +941,15 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                  : "the reduction by its own entry (fx_reduce_ps)",
             0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
     }
+    /* the constant fold's alpha alone by its own entry (rd_const_spec.c: the
+     * aura's paste over the rows proven alpha 0), the other way, where its
+     * self-test passed: exact, so its picture must be the baseline's */
+    if (HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1) {
+        put(out, max, &n,
+            rd__const_spec_on() ? "the alpha alone by fx_sprite_ps (not its own entry)"
+                                : "the alpha alone by its own entry (fx_const_ps)",
+            0, 0, RD_BENCH_S_CONST_SPEC, 0, 0);
+    }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
     if ((HAS(RD_BENCH_C_COMPOSITES) || HAS(RD_BENCH_C_LEVELS)) &&
@@ -1207,6 +1223,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_PASTE);
     case RD_BENCH_S_REDUCE_SPEC:
         return HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1;
+    case RD_BENCH_S_CONST_SPEC:
+        return HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1;
     case RD_BENCH_S_LAMPS_1X:
     case RD_BENCH_S_LAMPS_FULL:
         return HAS(RD_BENCH_C_LAMPS);

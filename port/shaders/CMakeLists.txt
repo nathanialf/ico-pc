@@ -490,6 +490,11 @@ ico_add_shader(fx_local_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_D
 # alpha test left out; port/render/rd_reduce_spec.c, behind its start-up self-test against
 # fx_sprite_ps): Vulkan only in use (made on Vulkan alone), its DXIL and GLSL plain builds, never used
 ico_add_shader(fx_reduce_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_REDUCE=1)
+# fx_sprite_ps for the constant fold alone (ICO_FX_CONST: the untextured sprite of the colour mask A
+# without its blend, the aura's paste over the rows proven alpha 0 among them; the texture's path,
+# the destination read, DATE, the blend and the alpha test left out; port/render/rd_const_spec.c,
+# behind its start-up self-test against fx_sprite_ps): made on every backend whose table holds it
+ico_add_shader(fx_const_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_CONST=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

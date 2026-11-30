@@ -129,6 +129,8 @@ enum {
                                  the composites drawn whole, no empty composite skipped */
     RD_BENCH_S_REDUCE_SPEC,   /* the reduction by its own entry at scale 1 (rd_reduce_spec.c),
                                  the other way */
+    RD_BENCH_S_CONST_SPEC,    /* the constant fold's alpha alone by its own entry
+                                 (rd_const_spec.c), the other way */
     /* the candidates (rd_bench_candidates) */
     RD_BENCH_S_SCOPES,     /* the barrier scopes the other way (rhi_native.h rhi_bench_scopes):
                                narrow to wide only (wide to narrow is the scopes that lost the

@@ -618,6 +618,7 @@
 #include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
+#include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
@@ -3643,6 +3644,23 @@ int main(int argc, char **argv)
                    dump, rd__reduce_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
                    qt < qs ? rd__reduce_spec_why_text(qw) : "");
+        }
+        /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
+         * this replay's alpha-alone sprites drawn by fx_const_ps of those
+         * seen; the run's, and the last reason one kept fx_sprite_ps */
+        {
+            uint64_t ct = 0, cs = 0;
+            int cw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ctw = NULL;
+            rd__const_spec_counts(&ct, &cs, &cw);
+            rd__const_spec_replay(&rt, &rs);
+            (void)rd__const_spec_test_state(&ctw);
+            printf("%s: stats: const spec %s (self-test %s): %u alpha-alone sprites by fx_const_ps "
+                   "of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
+                   (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
+                   ct < cs ? rd__const_spec_why_text(cw) : "");
         }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,

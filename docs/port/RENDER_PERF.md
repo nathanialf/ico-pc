@@ -1447,3 +1447,65 @@ window: reduce: R reductions by fx_reduce_ps of S at scale 1, K kept on fx_sprit
 `rd_replay_tool --stats`: `stats: reduce spec on|off (self-test <words>): R reductions by
 fx_reduce_ps of S; the run: ...`. Tests: `rd_reduce_spec`, `rd_reduce_spec_ab`,
 `rd_reduce_spec_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The constant fold by its own entry
+
+On by default (`RD_CONST_SPEC_DEFAULT` 1 in `port/render/rd_const_spec.h`) on every class and
+backend whose shader table holds `fx_const_ps` and whose start-up self-test passes; the same bytes.
+
+The constant fold (`port/render/rd_fx_plan.c` `fxConstantDraw`, `fxAuraSplit`, `fxAuraSplitSnap`)
+draws an untextured staticBlur sprite without its blend and destination read: the aura's paste
+over the rows of SCENE proven to read only alpha 0 ([The aura's paste as its constant
+part](RENDER_POST.md#the-auras-paste-as-its-constant-part)) and cleanUpFB's two sprites after the
+fog, each the colour mask A alone over the whole target. On the Mali-G52 of the reporter's first
+room the aura's split takes every row of SCENE, so that one sprite is 0.35 Mpx a picture at 1x half
+height, every picture. It draws through `fx_sprite_ps`, whose module holds every staticBlur
+sprite's path (the above-1x kernel's loops, the GS bilinear, TEXA, the fades fold, the destination
+read, DATE, the integer blend, the alpha test); of that code such a sprite runs the coverage test
+and RGBAQ with FBA's bit.
+
+`fx_const_ps` is the same source built with `ICO_FX_CONST` (`port/shaders/fx_sprite.hlsl`):
+
+| word | in `fx_const_ps` |
+| --- | --- |
+| flags: TEXTURED, ABE, DST, DATE | clear (the texture's, the blend's, the destination's and DATE's code not in the module) |
+| flags: FBA | read from `g_mode.x` |
+| every other flag (TFX, TCC, LINEAR, the clamps, PABE, DATM, ABOVE1X, FOLD, the frame-size forms) | not read: `fx_sprite_ps` reads them only inside the paths above |
+| the alpha test | off (the CPU also takes ATE with ATST ALWAYS, which passes every alpha) |
+| the colour, the rect, the target's scale, origin and Full pixel crop | run-time values, as in `fx_sprite_ps` |
+
+**Exact.** `port/render/rd_const_spec.c` draws a sprite through `fx_const_ps` only when its DrawCB
+holds the constants' values and its key is `fx_sprite_ps`'s of the colour mask A alone (RGBA8, no
+destination read, single-sampled; any depth state): `rd__const_spec_why`, pure, with a reason for
+each refusal. The start-up set holds the twins of `rd__fx_enumerate`'s seven alpha-alone keys (Z
+ALWAYS, GEQUAL or GREATER with the Z write on or off, and the Z ALWAYS key with the open pass's
+depth attached and unused); a draw by another key of the form has its twin made at its first use,
+as its `fx_sprite_ps` pipeline is. A start-up self-test (`rd__const_spec_selftest`, beside
+the reduction's) draws the alpha alone both ways over a random destination and compares every
+byte: at SCENE's own size and GS frame (where made), a 1x frame, the half-line offset, a 2x target
+and the Pixel's 2.812 x 2.411 scale, each in five bands of rows with five DrawCB forms (the aura's
+alpha 0; FBA; every unread flag and word set; a rect that leaves texels out on every side by
+fractions of a pixel; ATE with ATST ALWAYS). Any difference keeps `fx_sprite_ps` for the run. Off
+for a start after a lost one (the loss ladder's `ICO_LOSS_ROW`, said in its state line).
+
+What it removes, in counts: nothing the GPU is handed changes but the module of those draws (the
+same passes, pipelines of the same state, the same bytes). What that saves is not measured: the rc
+bench's row `the alpha alone by fx_sprite_ps (not its own entry)` prices it.
+
+**Switch and lines.** The tests' `ICO_RD_CONST_SPEC=0` (off), `1` (on whatever the build's
+default; the module and the self-test still decide) and `sabotage` (the self-test's own
+`fx_const_ps` draw given another alpha in its first band, a byte the colour mask writes and the
+readback holds, so it must refuse). No setting. Lines:
+
+```
+rd: const: the constant fold's alpha alone by its own entry (fx_const_ps, fx_sprite_ps's coverage test and colour alone): on (the build's default; self-test passed: 517104 texels the same at 688x512, SCENE's own size, and at 1x, the half-line, a 2x target and 2.812x2.411)
+rd: const: the constant fold's alpha alone by its own entry (fx_const_ps; self-test: 517104 texels the same at 688x512 and four more cases, five DrawCB forms each): the same bytes
+rd: const: self-test failed at texel N (x, y) of case 1x (96x56): RRGGBBAA for RRGGBBAA: fx_sprite_ps draws the constant fold
+rd: const: a constant fold's alpha alone drawn by fx_const_ps, frame F (flags 0x70, alpha 0; reported once)
+rd: const: a constant fold's alpha alone kept fx_sprite_ps: <why> (frame F, flags 0x..., alpha test word 0x...; reported once for this reason)
+window: const: T alpha-alone sprites by fx_const_ps of S, K kept on fx_sprite_ps (counts by why)
+```
+
+`rd_replay_tool --stats`: `stats: const spec on|off (self-test <words>): T alpha-alone sprites by
+fx_const_ps of S; the run: ...`. Tests: `rd_const_spec`, `rd_const_spec_ab`,
+`rd_const_spec_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

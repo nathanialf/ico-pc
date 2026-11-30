@@ -213,6 +213,29 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
                                defined(ICO_FX_DST_LOCAL))
 #error "fx_reduce_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
+// fx_const_ps (ICO_FX_CONST=1): fx_sprite_ps for the constant fold alone
+// (port/render/rd_fx_plan.c fxConstantDraw, fxAuraSplit, fxAuraSplitSnap:
+// an untextured sprite drawn without its blend and destination read, the
+// colour mask A alone: the aura's paste over the rows proven alpha 0,
+// cleanUpFB's two sprites; port/render/rd_const_spec.c), the same functions
+// called in the same order with the words such a sprite can never change
+// held as constants, so the texture's path, the destination read, DATE, the
+// blend and the alpha test are not in the module:
+//   FX_FLAGS        TEXTURED, ABE, DST and DATE clear (every other flag is
+//                   read only inside those paths); FBA read from g_mode.x as
+//                   fx_sprite_ps reads it
+//   FX_TEXA_WORD    unread (no texel)
+//   FX_ATEST_WORD   no alpha test (the CPU also takes ATE with ATST ALWAYS,
+//                   whose gs_alpha_pass is true for every alpha)
+// What is left: the coverage test against the rect, then RGBAQ with FBA's
+// bit, as k / 255.  The CPU draws through it only a sprite whose DrawCB
+// holds exactly those values (rd_const_spec.c rd__const_spec_why); a
+// start-up self-test compares the two draws byte for byte on the device
+// (rd__const_spec_selftest).  The other builds read the words as before.
+#if defined(ICO_FX_CONST) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                 \
+                              defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE))
+#error "fx_const_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
+#endif
 #ifdef ICO_FX_PASTE
 #define FX_PASTE_FIXED (FXF_TEXTURED | FXF_OUT_PREMUL)
 #define FX_PASTE_FREE                                                                              \
@@ -225,6 +248,10 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
     ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_FBA |        \
      FXF_FOLD)
 #define FX_FLAGS ((g_mode.x & FX_REDUCE_FREE) | FXF_TEXTURED)
+#define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
+#define FX_ATEST_WORD 0u
+#elif defined(ICO_FX_CONST)
+#define FX_FLAGS (g_mode.x & FXF_FBA)
 #define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
 #define FX_ATEST_WORD 0u
 #else

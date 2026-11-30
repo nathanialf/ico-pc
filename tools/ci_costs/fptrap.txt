@@ -791,6 +791,9 @@ rd_raw_vk11s 1.86
 rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
 rd_reduce_spec_ab 316.86  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 252.25  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
+rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_const_spec_ab 140.83  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
+rd_const_spec_sabotage 336.33  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
 rd_region_camera_ab 169.72  # estimate: 84.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_region_stats 70.29  # estimate: 35.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_replay_tool 0.58

@@ -307,6 +307,31 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   fixture no setting ran fails. `_sabotage` (the mutation): the Mali's setting with `=sabotage`:
   the self-test failed at a texel, no reduction by it, the same bytes, the declared
   `reduce_spec_seen` shown.
+- `rd_const_spec_test.c` (`rd_const_spec`; `rd_const_spec.cmake`, CPU): the constant fold's
+  alpha alone by its own entry (`port/render/rd_const_spec.c`): the flags `fx_const_ps` holds
+  clear (TEXTURED, ABE, DST, DATE; FBA not among them); the gate on `fx-mali-frame`'s aura paste
+  drawn as the alpha alone taken, with every unread flag, a TEXA, AREF and alpha test word without
+  ATE, ATE with ATST ALWAYS and an attached depth; each held flag, ATE with another test, a key of
+  the whole colour, the UINT twin, another entry, format, destination read or sample count refused
+  with its reason; the general key of the colour mask A; its twin added by the module's stand-in
+  for the general key alone of a mixed set, the seven of `rd__fx_enumerate`'s alpha-alone keys in
+  the blur family's set each twinned, none by the bench's variant off; the whole colour's constant
+  fold neither taken nor counted, the alpha alone counted and kept without the module; the loss
+  ladder's rung (`ICO_LOSS_ROW=1` at init: off, no twin, the alpha alone counted as off; unset:
+  asked again); `ICO_RD_CONST_SPEC`'s words.
+- `rd_const_spec_ab.cmake` (`rd_const_spec_ab`, `rd_const_spec_sabotage`; `rd_const_spec.cmake`):
+  the fixtures of `test/fixtures/lists/const_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md):
+  `rd_aura_paste_ab`'s frames whose paste splits), `ICO_RD_CONST_SPEC=0` against `=1`,
+  `--pass-dump --stats` with `ICO_RD_VU_PREPASS=0`, at the Mali-G52's setting (TESTING.md's mali
+  profile, Original 1x at half height, presented at 1612x720, the split by the band's snapshot:
+  `ICO_RD_AURA_PASTE=band`, `ICO_RD_UINT_VIEW=0`) and the PowerVR phone's (moltenvk fakes, the
+  split by the local read): every PNG the same bytes, the same draws and passes and alpha-alone
+  sprites seen, arm 0 off, arm 1 on with its self-test passed and every alpha alone by
+  `fx_const_ps`, at least one at each setting. The path ran: at the setting each line names (the
+  word `mali`, else the phone's) arm 1 shows the declared `const_spec_seen` and
+  `const_spec_taken`; a fixture its setting did not run fails. `_sabotage` (the mutation): both
+  settings with `=sabotage`: the self-test failed at a texel (its alpha written through the mask,
+  held by the readback), none by it, the same bytes, the declared `const_spec_seen` shown.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
 - `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
 - `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`) and MSAA 4x: every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop and the Mali. The path ran: at the phone's setting arm 1 shows each fixture's declared `shadow_volume_draws`, `comp_spec_seen` and `comp_spec_taken`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's and the Mali's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words and at least three alpha passes and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off.

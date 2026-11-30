@@ -72,6 +72,9 @@ set(_rdfx_q_paste_spec_taken "paste spec on \\(self-test [^)]*\\): ([0-9]+) past
 # the reduction at scale 1 by its own entry
 set(_rdfx_q_reduce_spec_seen "reductions by fx_reduce_ps of ([0-9]+)")
 set(_rdfx_q_reduce_spec_taken "reduce spec on \\(self-test [^)]*\\): ([0-9]+) reductions by fx_reduce_ps")
+# the constant fold's alpha alone by its own entry
+set(_rdfx_q_const_spec_seen "alpha-alone sprites by fx_const_ps of ([0-9]+)")
+set(_rdfx_q_const_spec_taken "const spec on \\(self-test [^)]*\\): ([0-9]+) alpha-alone sprites by fx_const_ps")
 set(_rdfx_q_lamps_own_depth_draws "lamps lowres on: WORK2 [0-9]+x[0-9]+ under SCENE [0-9]+x[0-9]+, ([0-9]+) draws into WORK2 on its own depth")
 set(_rdfx_q_glow_fold_folded "glow: WORK2 fold on: ([0-9]+) folded")
 # the lamps' crack fill in the glow's paste pass, the present from SCENE
