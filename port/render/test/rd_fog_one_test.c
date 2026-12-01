@@ -157,12 +157,15 @@ static void testKeys(void)
     }
     CHECK(rd__fog_fill_keys(keys, 16, n1, n1) == n1);
     /* the self-test not run: not on, and a fog is kept out with its reason
-     * before anything touches the replay */
+     * before anything touches the replay.  The fog's colour and depth one
+     * target (SCENE's): the gate takes the path first, and no target (or
+     * another depth) is RD_FOG_FILL_WHY_PATH whatever the test said */
     CHECK(!rd__fog_fill_on());
     const char *words = NULL;
     CHECK(rd__fog_fill_test_state(&words) == 0 && words != NULL);
     uint32_t aux[4] = {9u, 9u, 9u, 9u};
-    CHECK(!rd__fog_fill_take(NULL, NULL, NULL, false, dp, n, aux));
+    static RdTargetRec scene;
+    CHECK(!rd__fog_fill_take(NULL, &scene, &scene, false, dp, n, aux));
     CHECK(aux[0] == 0u && aux[1] == 0u && aux[2] == 0u && aux[3] == 0u);
     uint64_t t = 0, s = 0;
     int w = -1;
@@ -178,9 +181,17 @@ static void testKeys(void)
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;
     CHECK(rd__fog_fill_keys(keys, 16, nk, nk) == nk);
-    CHECK(!rd__fog_fill_take(NULL, NULL, NULL, false, dp, n, aux));
+    CHECK(!rd__fog_fill_take(NULL, &scene, &scene, false, dp, n, aux));
     rd__fog_fill_counts(&t, &s, &w);
     CHECK(t == 0u && s == 1u && w == RD_FOG_FILL_WHY_OFF);
+    /* no target: the path's reason before the test's */
+    unsetenv("ICO_LOSS_ROW");
+    rd__fog_fill_init();
+    g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
+    g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;
+    CHECK(!rd__fog_fill_take(NULL, NULL, NULL, false, dp, n, aux));
+    rd__fog_fill_counts(&t, &s, &w);
+    CHECK(t == 0u && s == 1u && w == RD_FOG_FILL_WHY_PATH);
     unsetenv("ICO_LOSS_ROW");
     /* the switch off: none */
     setenv("ICO_RD_FOG_FILL", "0", 1);
