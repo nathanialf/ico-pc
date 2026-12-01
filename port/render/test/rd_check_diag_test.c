@@ -10,7 +10,9 @@
  *   compare  two replays alike but the entry a turn took: 0 apart, 0
  *            pipelines bound for two keys; a DrawCB word apart (the alpha
  *            test's) counted and named by its pass; a key's Z write apart
- *            counted; one pipeline id bound for two keys apart counted;
+ *            counted; one pipeline id bound for two keys apart counted, not
+ *            where they are apart only in the depth and blend words the
+ *            device leaves dynamic (rd__key_dynamic_normalise);
  *   words    a pass's words (the entry's name, "(turned)"), the passes'
  *            "; "-joined list cut at its room, the made-again words both
  *            ways and "not run";
@@ -195,6 +197,35 @@ int main(void)
     rd__cdiag_remade_text(false, false, 0, 0, 0, 0, 0, "x", text, sizeof(text));
     CHECK(strcmp(text, "through the driver's cache: not run (a replay or the readback failed)") ==
           0);
+
+    /* dynamic depth and blend (rd__key_dynamic_normalise, lavapipe's and
+       most Vulkan devices'): two keys apart in the Z write and the blend
+       alone share one pipeline by design, not counted as bound for two keys;
+       apart in another word (the program), they are */
+    {
+        g_rd.dynDepth = g_rd.dynBlend = true;
+        RdPipeKeyInt a = key(4, 0), c = key(12, 1), d = key(12, 1);
+        a.vs = c.vs = d.vs = RD_VS_VU_PRELIT;
+        a.depthFmt = c.depthFmt = d.depthFmt = RHI_FMT_D32F_S8;
+        a.colorFmt = c.colorFmt = d.colorFmt = RHI_FMT_RGBA8_UNORM;
+        d.gs.program = 2;
+        CHECK(rd__key_dynamic_bits(&a) == (RHI_DYN_DEPTH | RHI_DYN_BLEND));
+        const IcoDrawCB cb0 = drawCB(0);
+        rd__cdiag_record(true);
+        rd__cdiag_replay_begin();
+        (void)rd__cdiag_pass(&a, (RhiPipeline){0x00100012u}, &cb0);
+        (void)rd__cdiag_pass(&c, (RhiPipeline){0x00100012u}, &cb0);
+        rd__cdiag_keep(1);
+        rd__cdiag_replay_begin();
+        (void)rd__cdiag_pass(&a, (RhiPipeline){0x00100012u}, &cb0);
+        (void)rd__cdiag_pass(&d, (RhiPipeline){0x00100012u}, &cb0);
+        rd__cdiag_keep(2);
+        rd__cdiag_compare_text(1, 2, text, sizeof(text));
+        printf("dynamic state: %s\n", text);
+        CHECK(strstr(text, "1 pipelines bound for two keys") != NULL);
+        rd__cdiag_record(false);
+        g_rd.dynDepth = g_rd.dynBlend = false;
+    }
 
     if (failures) {
         printf("rd_check_diag_test: %d failures\n", failures);

@@ -1411,8 +1411,13 @@ void rd__vl_selftest(RdTargetRec *t)
     uint8_t *a = malloc(size), *b = malloc(size), *c = malloc(size);
     static RdFrame f;
     /* its modules made here, after every check that runs before it (the
-       native draw's among them): nothing of it existed on the device before */
-    const bool made = makeModules();
+       native draw's among them): nothing of it existed on the device before.
+       The two-pass blend forced on a device with dual-source blending
+       (ICO_RD_NO_DUAL=1, the tests' word; g_rd.noDual is set by now): every
+       pass of the check's frame is a two-pass one, so its twenty two-pass
+       modules too (makeModules reads the device's limit and made the eight
+       alone, and the check drew no pass through an entry: "not tested") */
+    const bool made = makeModules() && (!g_rd.noDual || makeNoDual());
     const bool built =
         made && meshes && tex.id && a && b && c && vlFrame(&f, scene, t->w, t->h, mesh, tex, true);
     /* the diagnosis's frame without the probe, built on a failure alone */

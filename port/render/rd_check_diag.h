@@ -91,6 +91,10 @@ void rd__cdiag_origin_text(const RdPipeOrigin *o, char *out, size_t cap);
 typedef struct RdCdiagPass {
     uint8_t vs, fs, fsOut; /* fsOut: the entry a turn bound (rd__vl_pass), else fs */
     uint8_t program, blend, atst, split, ztst, zwrite, mask, nodual, date, fba;
+    /* the depth and blend words as the bound pipeline holds them (the
+       dynamic state's normalised away, rd__key_dynamic_normalise): the
+       count of pipelines bound for two keys compares these */
+    uint8_t pzt, pzw, pblend, pmask, pnodual;
     uint32_t pipe, pipeOut; /* the RHI ids, as given and as bound */
     uint32_t mode[4];       /* the DrawCB's (shader_consts.h IcoDrawCB) */
     uint32_t alpha;         /* its ALPHA register word (blend[0]) */

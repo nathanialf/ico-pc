@@ -34,6 +34,23 @@ void rd__cdiag_replay_begin(void)
     s_cd.seen = 0;
 }
 
+/* the depth and blend words as the pipeline holds them: where the device
+   leaves them dynamic (rd__key_dynamic_normalise: the depth test and write,
+   the blend and the colour mask set by the draw), keys apart in them alone
+   share one pipeline by design, so "bound for two keys" compares these (the
+   host check's lavapipe, dynamic depth and blend: 25 pairs of one vu_np_ps
+   pipeline over Z write 0 and 1, blend 12 and 4, counted as two keys) */
+static void pipeWords(RdCdiagPass *r, const RdPipeKeyInt *k)
+{
+    RdPipeKeyInt n = *k;
+    rd__key_dynamic_normalise(&n);
+    r->pzt = n.gs.ztst;
+    r->pzw = n.gs.zwrite;
+    r->pblend = n.gs.blend;
+    r->pmask = n.gs.colorMask;
+    r->pnodual = n.gs.nodual;
+}
+
 int rd__cdiag_pass(const RdPipeKeyInt *k, RhiPipeline p, const IcoDrawCB *cb)
 {
     if (!s_cd.on || k == NULL) {
@@ -59,6 +76,7 @@ int rd__cdiag_pass(const RdPipeKeyInt *k, RhiPipeline p, const IcoDrawCB *cb)
     r->date = k->gs.date;
     r->fba = k->gs.fba;
     r->pipe = r->pipeOut = p.id;
+    pipeWords(r, k);
     (void)rd__pipeline_origin(p.id, &r->made);
     if (cb != NULL) {
         memcpy(r->mode, cb->mode, sizeof(r->mode));
@@ -74,6 +92,7 @@ void rd__cdiag_pass_bound(int i, const RdPipeKeyInt *k, RhiPipeline p)
     }
     s_cd.p[0][i].fsOut = k->fs;
     s_cd.p[0][i].pipeOut = p.id;
+    pipeWords(&s_cd.p[0][i], k);
     (void)rd__pipeline_origin(p.id, &s_cd.p[0][i].made);
 }
 
@@ -159,13 +178,14 @@ static bool wordsApart(const RdCdiagPass *x, const RdCdiagPass *y)
            memcmp(x->mode, y->mode, sizeof(x->mode)) != 0;
 }
 
-/* the keys' words alone (the DrawCB left out) */
+/* the keys' words alone (the DrawCB left out), the dynamic state's as the
+   pipeline holds them (pipeWords) */
 static bool keyApart(const RdCdiagPass *x, const RdCdiagPass *y)
 {
     return x->vs != y->vs || x->fsOut != y->fsOut || x->program != y->program ||
-           x->blend != y->blend || x->atst != y->atst || x->split != y->split ||
-           x->ztst != y->ztst || x->zwrite != y->zwrite || x->mask != y->mask ||
-           x->nodual != y->nodual || x->date != y->date || x->fba != y->fba;
+           x->pblend != y->pblend || x->atst != y->atst || x->split != y->split ||
+           x->pzt != y->pzt || x->pzw != y->pzw || x->pmask != y->pmask ||
+           x->pnodual != y->pnodual || x->date != y->date || x->fba != y->fba;
 }
 
 void rd__cdiag_compare_text(int a, int b, char *out, size_t cap)
