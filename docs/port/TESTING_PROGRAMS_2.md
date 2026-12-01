@@ -710,6 +710,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
   alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
   range 1 to 256 rows (`pad_glyphs`).
+- `gsl_faults_test.c` (`gsl_faults`; [CRASH_LOGS.md](CRASH_LOGS.md#the-gpu-drivers-fault-lines)),
+  CPU only, writing under the build folder: lines in the form of a phone's loss counted (two
+  `EPROTO` answers at 1.337 and 1.760 s from the first stamped line, two `EDEADLK` at 2.612 s, an
+  ioctl of another kind and another tag's line not counted, twelve lines), another errno on a
+  submission counted apart with its number, a run across midnight, six faults with four times
+  kept and "and 2 more", the words with no fault, the scan through a file and a missing file
+  (-1, nothing counted); the previous process's end line (0.7 s, its `/proc` entry gone, still
+  there, not looked at, an unknown end).
 - `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
   build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
   game's own tag left out) word for word and refused in a buffer too small; the tail copy of a

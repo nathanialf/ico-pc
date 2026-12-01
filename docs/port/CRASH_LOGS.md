@@ -11,10 +11,11 @@ added, nothing drawn changes, no setting reads or writes anything.
 Sources: `port/render/rd_loss_test.c` (`rd_loss_test.h`,
 `rd_loss_test_pick.c`), `port/render/rd_shape.c` (`rd_shape.h`,
 `rd_shape_live.c`), `port/platform/system_log.c` (`system_log.h`),
-`port/platform/bugreport_words.c` (`bugreport_words.h`), the loss dump in
+`port/platform/bugreport_words.c` (`bugreport_words.h`),
+`port/platform/gsl_faults.c` (`gsl_faults.h`), the loss dump in
 `port/platform/window_loss.c`, the run before's lines in
 `port/platform/exit_info.c`. Tests: `rd_shape`, `rd_loss_test_pick`,
-`system_log` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md),
+`system_log`, `gsl_faults` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md),
 [TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md)).
 
 ## The start-up checks' frame copies
@@ -176,6 +177,46 @@ ico_pc: the run before's own system log lines (pid 21877) not read: logcat gave 
 
 A crash's own report zip is written in its signal handler, where no process
 can be started: its system log lines reach the next start's file instead.
+
+### The GPU driver's fault lines
+
+Qualcomm's user-space driver logs a line under `Adreno-GSL` when the kernel
+driver (KGSL) answers a submission (`IOCTL_KGSL_GPU_COMMAND`) with an error.
+KGSL's dispatcher answers `EPROTO` (errno 71) to a context's first
+submission after it recovered a GPU fault on that context (a hang it
+detected and replayed or skipped), and `EDEADLK` (errno 35) to every
+submission of a context it gave up on (invalidated), which the Vulkan
+driver reports as `VK_ERROR_DEVICE_LOST` (the Pixel 4 XL's kernel,
+`android.googlesource.com/kernel/msm`, branch
+`android-msm-coral-4.14-android12`, `drivers/gpu/msm/adreno_dispatch.c`:
+`adreno_dispatcher_queue_cmds` returns `-EPROTO` after
+`test_and_clear_bit(ADRENO_CONTEXT_FAULT, ...)`, set by `retire_cmdobj`
+for a command that took fault recovery, and `_check_context_state` returns
+`-EDEADLK` for `kgsl_context_invalid`; the fault timer polls every 200 ms,
+`_fault_timer_interval`). A fault the kernel recovers without a loss
+leaves no other trace an app can read (the kernel's log is closed to it),
+so each file of the app's own lines is counted, the times from the file's
+first stamped line, the first four of each kind
+(`port/platform/gsl_faults.c`, `gsl_faults.h`):
+
+```
+window: loss dump: the GPU driver's lines: 2 GPU faults the kernel driver recovered (a submission answered EPROTO, errno 71) at 1.34, 1.76 s; 2 submissions refused after it gave the context up (EDEADLK, errno 35: the device lost) at 2.61, 2.61 s; 0 other failed submissions (errno 0); times from the run's first system log line, in 78 lines
+ico_pc: the run before's GPU driver lines: no GPU fault the kernel driver recovered and no submission it refused in 54 lines (no Adreno-GSL submission error: none on this driver, or not Qualcomm's)
+```
+
+Every start on Android also says how long before it the previous process
+ended (Android's exit record of the run before, against this start's
+clock) and whether that process's `/proc` entry is still there; the kernel
+driver frees the ended process's GPU work and memory after that, which no
+line measures:
+
+```
+ico_pc: the previous process (pid 4610) ended 0.7 s before this start (Android's exit record against this start's clock); its /proc entry gone (the kernel driver frees its GPU work and memory after that, not measured here)
+```
+
+A fault seen this way names no draw: the stall lines (`GPU clock: replay N`)
+and the timestamp restart (`the clock went back`) in the game's own log
+place it among the replays.
 
 ## The phone's own bug report
 

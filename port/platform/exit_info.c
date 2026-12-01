@@ -15,6 +15,10 @@
 #include "host_fs.h"
 #include "report.h"
 #include "system_log.h" /* the run before's own system log lines */
+#include "gsl_faults.h" /* the GPU driver's fault lines in them, the previous process's end */
+#ifdef __ANDROID__
+#include <unistd.h> /* access: the previous process's /proc entry */
+#endif
 
 /* --- The reasons ---------------------------------------------------------------- */
 
@@ -744,6 +748,15 @@ void exit_info_begin(const char *logsDir, const char *activityPath)
                              "%u KB (%u KB older left out) in %.0f ms, to system-log-previous.txt",
                              last.pid, (unsigned)c.lines, (unsigned)((c.bytes + 1023u) >> 10),
                              (unsigned)(c.cut >> 10), c.ms);
+                /* the GPU faults the kernel driver recovered in that run and
+                   the submissions it refused (gsl_faults.h): a fault without
+                   a loss leaves no other trace an app can read */
+                IcoGslFaults g;
+                char gl[600];
+                if (ico_gsl_faults_scan_file(cur, &g) == 0) {
+                    ico_gsl_faults_line(&g, gl, sizeof gl);
+                    ico_diag_log("ico_pc: the run before's GPU driver lines: %s", gl);
+                }
             } else {
                 (void)ico_remove(cur);
                 ico_diag_log("ico_pc: the run before's own system log lines (pid %ld) not read: %s",
@@ -757,6 +770,23 @@ void exit_info_begin(const char *logsDir, const char *activityPath)
         if (m >= 0) {
             s_reason = list.rec[m].reason;
             s_status = list.rec[m].status;
+#ifdef __ANDROID__
+            /* how long before this start it ended (gsl_faults.h): a fresh
+               start a second after a stop begins its GPU work while the
+               kernel driver may still be freeing the last one's */
+            {
+                struct timespec ts;
+                char gap[400], proc[32];
+                long long nowMs = 0;
+                if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+                    nowMs = (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000L;
+                }
+                snprintf(proc, sizeof proc, "/proc/%ld", last.pid);
+                ico_prev_end_line(last.pid, list.rec[m].timeMs, nowMs,
+                                  access(proc, F_OK) == 0 ? 1 : 0, gap, sizeof gap);
+                ico_diag_log("ico_pc: %s", gap);
+            }
+#endif
         }
     }
     /* the newest trace copied this start, else the one kept before */
