@@ -86,6 +86,7 @@
 
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
+#include "rd_start_checks.h"
 #include "rd_mesh.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
@@ -1060,24 +1061,15 @@ static bool areaSelftest(void);
 bool rd__lamps_selftest(void)
 {
     const bool area = areaSelftest();
-    (void)rd__blur_fold4_selftest();  /* the fold of two pairs (rd_replay_tiler.c), logged there */
-    (void)rd__paste_spec_selftest();  /* the glow's paste by its own entry (rd_paste_spec.c) */
-    (void)rd__reduce_spec_selftest(); /* the reduction by its own entry (rd_reduce_spec.c) */
-    (void)rd__reduce_hw_selftest();   /* and above 1x (rd_reduce_hw.c) */
-    (void)rd__soft_hw_selftest();     /* the softening's composite (rd_soft_hw.c) */
-    (void)rd__flat_hw_selftest();     /* an untextured screen draw (rd_flat_hw.c) */
-    (void)rd__mblur_spec_selftest();  /* the motion blur (rd_mblur_spec.c) */
-    (void)rd__soft_fold_selftest();   /* the softening in the reduction (rd_soft_fold.c) */
-    (void)rd__const_spec_selftest();  /* the constant fold's alpha alone (rd_const_spec.c) */
-    (void)rd__mask_spec_selftest();   /* the glow's mask (rd_mask_spec.c) */
-    (void)rd__a1x_hw_selftest();      /* a screen draw above 1x (rd_a1x_hw.c) */
-    (void)rd__a1x_form_selftest();    /* the softening's AA0, one entry a form (rd_a1x_form.c) */
-    (void)rd__aa0_fixed_selftest();   /* and the softening's AA0 at fixed taps (rd_aa0_fixed.c) */
-    (void)rd__fx_plain_selftest();    /* a blur sprite without a blend (rd_fx_plain.c) */
-    (void)rd__fx_blend_selftest();    /* a blended blur sprite (rd_fx_blend.c) */
-    (void)rd__fx_box_selftest();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
-    (void)rd__mblur_forms_selftest(); /* the motion blur's forms (rd_mblur_forms.c) */
-    (void)rd__mbg_selftest();         /* its three gathers' entry (rd_mblur_gather.c) */
+    /* the fold of two pairs (rd_replay_tiler.c), the glow's paste, the
+       reduction at 1x and above, the softening's composite, an untextured
+       screen draw, the motion blur, the softening in the reduction, the
+       constant fold's alpha, the glow's mask, a screen draw above 1x, the
+       softening's AA0 by one entry a form and at fixed taps, a blur sprite
+       without and with a blend, the glow's reduction at fixed taps, the
+       motion blur's forms and its three gathers: each logged in its own
+       file, in the table's order (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_MBG, NULL);
     note();
     return area;
 }

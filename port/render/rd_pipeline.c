@@ -77,6 +77,7 @@
 #include <string.h>
 #include "attempt_ledger.h" /* the camera rule on the plain set's row */
 #include "rd_lamps.h"
+#include "rd_start_checks.h"
 #include "rd_glow_blur.h"
 #include "rd_cache_name.h"
 #include "rd_fill11.h"
@@ -1812,6 +1813,7 @@ static bool fakeMergeFail(void)
 static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t at, const char *when,
                                 const char *why)
 {
+    rd__checks_note_pipeline(k->vs, k->fs, true); /* the start-up checks' turns */
     const bool viaMerge = g_rd.vuMerge && g_rd.vsMerge[k->vs].id;
     if (p.id && viaMerge && fakeMergeFail()) {
         static bool s_faked; /* once a run */
@@ -2148,7 +2150,8 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         const RhiPipeline p = s_cache[entry].pipe;
         if (p.id) {
             rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
-            rd__list_draws_note(k->fs, k->gs.stencil); /* rd_list_draws.h */
+            rd__list_draws_note(k->fs, k->gs.stencil);     /* rd_list_draws.h */
+            rd__checks_note_pipeline(k->vs, k->fs, false); /* rd_start_checks.h */
         }
         return p;
     }

@@ -82,7 +82,8 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_device_rows.h" /* rd__device_value */
+#include "rd_start_checks.h" /* the start-up checks' order (its table runs them) */
+#include "rd_device_rows.h"  /* rd__device_value */
 #include "rd_turn_fold.h"
 #include "rd_fog_early.h"  /* the fog inside SCENE's pass: its self-test */
 #include "rd_turn_all.h"   /* the present turned whole: its self-test */
@@ -1544,70 +1545,53 @@ bool rd_fog_selftest(void)
     const bool first = !g_rd.dateRan;
     if (first) {
         g_rd.dateRan = true;
-        selftestName("DATE");
-        (void)rd_date_selftest();
-        selftestName("the effects' local read");
-        (void)rd__fx_local_selftest(); /* it reads the readable passes DATE's path keeps */
-        selftestName("the shadow count");
-        (void)rd__shadow_selftest(); /* the shadow count's one draw (rd_shadow_selftest.c) */
-        selftestName("the volumes' stencil entry");
-        (void)rd__volume_fs_selftest(); /* the volumes' stencil-only entry (rd_volume_fs.c) */
-        selftestName("the shadow composites' entry");
-        (void)rd__comp_spec_selftest(); /* the shadow composites' own entry (rd_comp_spec.c) */
-        selftestName("the crack fill's swap and the present's turn");
-        (void)rd__crack_swap_selftest(); /* the crack fill's swap (rd_crack_fill.c) */
-        (void)rd__turn_fold_selftest();  /* the turn in the present's blit (rd_turn_fold.c) */
-        (void)rd__turn_all_selftest();   /* and the present turned whole (rd_turn_all.c) */
+        /* DATE, the effects' local read (it reads the readable passes
+           DATE's path keeps), the shadow count's one draw, the volumes'
+           stencil entry, the shadow composites' own entry, the crack fill's
+           swap (with the lamps' list inside it), the turn in the present's
+           blit and the present turned whole: the table's order
+           (rd_start_checks.c) */
+        rd__checks_run(RD_CHECK_DATE, RD_CHECK_TURN_ALL, selftestName);
         selftestName("the fog's depth path");
     }
     s_st.armed = true;
+    rd__check_begin(RD_CHECK_FOG);
     bool ok = runSelftest();
+    rd__check_end(RD_CHECK_FOG);
     /* the desktop's local reads timed against the snapshots, once a
        renderer after its self-tests (rd_local_probe.c); turned off, the
        depth path is chosen again without the local read */
     if (first) {
         selftestName("the local read's timing (the depth path again when it is off)");
-    }
-    if (first && rd__local_probe(probeOffPath()) == 0) {
-        ok = runSelftest();
+        rd__check_begin(RD_CHECK_LOCAL_PROBE);
+        if (rd__local_probe(probeOffPath()) == 0) {
+            ok = runSelftest();
+        }
+        rd__check_end(RD_CHECK_LOCAL_PROBE);
     }
     if (first) {
         /* the shadow count in the MSAA epoch, where it is asked for */
         selftestName("the shadow count under MSAA");
+        rd__check_begin(RD_CHECK_MSAA_SHADOW);
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
-        /* the stencil outside the shadow window on the path chosen
-           (rd_stencil_selftest.c): its fogs read the exact entry, no probe */
+        rd__check_end(RD_CHECK_MSAA_SHADOW);
         s_st.running = true;
-        selftestName("the stencil outside the shadow window");
-        (void)rd__stencil_cut_selftest();
-        selftestName("the shadow tiles");
-        (void)rd__shadow_tile_selftest(); /* the shadow tiles (rd_shadow_tile.c) */
-        /* the fog inside SCENE's pass, on the depth path just chosen
-           (rd_fog_early.c): its fog reads the exact entry, no probe */
-        selftestName("the fog inside SCENE's pass");
-        (void)rd__fog_early_selftest();
-        /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
-        selftestName("the motion blur inside SCENE's pass");
-        (void)rd__mblur_pass_selftest();
-        /* the aura's paste in SCENE's open pass (rd_aura_move.c) */
-        selftestName("the aura at the shadow break");
-        (void)rd__aura_move_selftest();
-        /* the motion blur on the local read by its own entry (rd_mblur_local.c) */
-        selftestName("the motion blur on the local read");
-        (void)rd__mblur_local_selftest();
-        /* the softening's AA0 by bilinear pairs (rd_aa0_pairs.c) */
-        selftestName("the softening's AA0 by bilinear pairs");
-        (void)rd__aa0_pairs_selftest();
-        /* and by bilinear quads (rd_aa0_quads.c) */
-        selftestName("the softening's AA0 by bilinear quads");
-        (void)rd__aa0_quads_selftest();
+        /* the stencil outside the shadow window on the path chosen (its fogs
+           read the exact entry, no probe), the shadow tiles, the fog
+           inside SCENE's pass on the depth path just chosen (its fog reads
+           the exact entry, no probe), the motion blur and the aura's paste
+           in SCENE's open pass, the motion blur on the local read, the
+           softening's AA0 by bilinear pairs and by quads: the table's order
+           (rd_start_checks.c) */
+        rd__checks_run(RD_CHECK_STENCIL_CUT, RD_CHECK_AA0_QUADS, selftestName);
         s_st.running = false;
         /* the crack fill in the fog's pass on the path chosen, the fog as
            in a game frame (rd_fog_one.c) */
-        selftestName("the crack fill in the fog's pass");
-        (void)rd__fog_fill_selftest();
+        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_FILL, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
+        /* the checks' sizes, times and turns (rd_start_checks.h) */
+        rd__checks_round_end("the start");
     }
     return ok;
 }
@@ -1645,6 +1629,7 @@ void rd__fog_scene_remade(void)
     rd__blend_scene_remade(); /* the blend's self-test first, as at start */
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (!t || (t->w == s_st.w && t->h == s_st.h && t->tw == s_st.tw && t->th == s_st.th)) {
+        rd__checks_round_end("a new SCENE size"); /* the blend's alone, when it ran */
         return;
     }
     s_st.w = t->w;
@@ -1653,12 +1638,22 @@ void rd__fog_scene_remade(void)
     s_st.th = t->th;
     s_probe.armed = true;
     if (s_st.armed) {
-        (void)rd__shadow_selftest(); /* the count's one draw at the new size and scale */
+        /* the start's order (rd_start_checks.h): the count's one draw at the
+           new size and scale, the depth path, the count in the MSAA epoch
+           where it is asked for (rd_msaa_shadow.c), the fill in the fog's
+           pass at the new scale */
+        rd__checks_run(RD_CHECK_SHADOW, RD_CHECK_SHADOW, NULL);
+        rd__check_begin(RD_CHECK_FOG);
         (void)runSelftest();
-        (void)rd__fog_fill_selftest(); /* the fill in the fog's pass at the new scale */
-        /* and in the MSAA epoch, where it is asked for (rd_msaa_shadow.c) */
+        rd__check_end(RD_CHECK_FOG);
+        rd__check_begin(RD_CHECK_MSAA_SHADOW);
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        rd__check_end(RD_CHECK_MSAA_SHADOW);
+        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_FILL, NULL);
     }
+    char why[64];
+    snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);
+    rd__checks_round_end(why);
 }
 
 void rd__fog_path_shutdown(void)

@@ -706,3 +706,53 @@ swap or the DATE snapshot. A fill restricted to tiles with a crack candidate can
 the swap removed; it is not built. The rc bench prices the swap itself, exact (its self-test holds
 the two forms' bytes): "the crack fill's snapshot by a copy of SCENE, its pass loaded (not the
 swap)" where the swap is on, "the crack fill's snapshot by the swap: ..." where it is off.
+
+## The start-up checks' order
+
+The renderer's start-up checks run in one order, the entries of `RdCheckId`
+(`port/render/rd_start_checks.h`): the blend's (the window's first), the VU checks
+(`rd_vuprepass_selftest.c`: the skin check, the pre-pass, the zero-area cull, the discard-free
+twins, the fast pixel build, the one-pass blend, the lean entries' two-way line, the native draw,
+the depth-first split, the lean entries), then `rd_fog_selftest`'s first run: DATE, the effects'
+local read, the shadow count, the volumes' stencil entry, the composites, the crack fill's swap
+with the fill with list 11 and the lamps inside it (the lamps' pass area, then their list: the
+blur fold, the paste, the reduction at 1x and above, the softening's composite, the untextured
+draws, the motion blur, the softening fold, the constant fold, the mask, the screen draws above
+1x, their forms and fixed taps, the plain and blended sprites, the box, the motion blur's forms
+and gathers), the turn fold and the present turned whole, the fog's depth path, the local read's
+timing, the shadow count under MSAA, the stencil cut, the shadow tiles, the fog early, the motion
+blur and the aura in SCENE's pass, the motion blur on the local read, the softening's AA0 by pairs
+and by quads, the fog fill. The lists of plain checks are run from the table
+(`rd__checks_run`); the checks that take a target or hold their file's state are bracketed where
+they are called (`rd__check_begin`, `rd__check_end`). A check begun after a later one of the same
+round is said: `rd: start-up checks: out of order: shadow count begun after fog`. The re-runs at a
+new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, the fog fill's) keep
+the same order in a round of their own.
+
+Each round ends with two lines (three in the first round where the rule is watched):
+`rd: start-up checks: 51 of 51 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+(every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
+check before the unit's turn`; where checks ran at two sizes the size line names each run of
+them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).
+`rd: start-up checks: their times (ms of its own, the checks inside it apart; what it made): blend
+13.9, VU skin check 30.0, ..., native draw 1003.8 (9 pipelines), ... | 4908.0 ms in all`: each
+check's own time, the pipelines made or asked for, the buffers and the modules made while it ran,
+so their cost on a phone is read from one line. Nothing is removed.
+
+The turn rule (lesson 8: one unit's modules made at start were followed by another path's check
+failing on the phone, cause not found): a shader module made, a pipeline made or asked for, or a
+draw through a pipeline whose module belongs to a unit (its own entries: `vu_np_lean_*`,
+`vu_native_*`, `sprite_a1x_*`, `fx_box9x13_ps`, `fx_mblur_*`, `sprite_comp_*` and the rest past
+the shader table's count) is the unit's own only while one of its checks runs or after its last
+check ended. Anything else is a violation, watched in a release candidate's build and a debug
+build (and under the tests' `ICO_RD_CHECKS_WATCH=1`) until the first round ends: during another
+unit's check one line at once, naming both: `rd: start-up checks: vu lean made or asked for a
+pipeline of vu_np_lean_nd_ps during the native draw check, between its own checks (reported once
+a unit and check)`; outside every check (the renderer's start, the pipeline set) one line at the
+round's end: `rd: start-up checks: made or drawn before the unit's turn outside every check (the
+renderer's start, the pipeline set): vu lean 8 modules (vu_np_lean_nd_ps first); a1x 1 module
+(sprite_a1x_ps first); ...`. Today most of the units past the shader table's count make their
+modules in their init at the renderer's start (`rd__a1x_hw_init` and its kind), so that line lists
+them; moving each module into its own check is each unit's change. The counters are one atomic
+load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
+`rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).

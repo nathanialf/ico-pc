@@ -58,6 +58,7 @@
 #include "rd_vu_skin_check.h"
 #include "rhi_device_table.h" /* the summary's device table rows */
 #include "rd_device_rows.h"   /* rd__device_value */
+#include "rd_start_checks.h"  /* the start-up checks' order, times and turns */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1856,6 +1857,7 @@ bool rd_init(uint32_t gsWidth, uint32_t gsHeight, const RdSettings *settings, vo
     if (g_rd.inited) {
         rd_shutdown();
     }
+    rd__checks_init(); /* before the device: its modules counted (rd_start_checks.h) */
     initCommon(gsWidth, gsHeight, settings);
     if (!g_rd.textures || !g_rd.meshes) {
         return false;

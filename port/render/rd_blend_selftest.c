@@ -106,6 +106,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_start_checks.h"
 
 #define BT_W 256 /* the block, GS pixels */
 #define BT_H 96  /* three rows: 32 + 32 + 32 */
@@ -743,7 +744,10 @@ bool rd_blend_selftest(void)
     }
     readSabotage();
     s_bt.armed = true;
-    return runSelftest();
+    rd__check_begin(RD_CHECK_BLEND); /* the first of the start-up checks (rd_start_checks.h) */
+    const bool ok = runSelftest();
+    rd__check_end(RD_CHECK_BLEND);
+    return ok;
 }
 
 void rd__blend_scene_remade(void)
@@ -755,7 +759,9 @@ void rd__blend_scene_remade(void)
     if (!t || (t->w == s_bt.w && t->h == s_bt.h && t->tw == s_bt.tw && t->th == s_bt.th)) {
         return;
     }
+    rd__check_begin(RD_CHECK_BLEND);
     (void)runSelftest();
+    rd__check_end(RD_CHECK_BLEND);
 }
 
 void rd__blend_selftest_shutdown(void)

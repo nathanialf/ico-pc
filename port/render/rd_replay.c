@@ -63,6 +63,7 @@
 #include <string.h>
 #include "rd_internal.h"
 #include "rd_hold.h"
+#include "rd_start_checks.h"
 #include "rd_upload_late.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
@@ -222,6 +223,7 @@ RhiShader rd__make_shader(const char *name)
     }
     d.entryPoint = b->entry;
     d.debugName = b->name;
+    rd__checks_note_module(name); /* the start-up checks' turns (rd_start_checks.h) */
     return rhi_create_shader(&d);
 }
 
