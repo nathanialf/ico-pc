@@ -86,7 +86,14 @@ VU_PRE_CS(vu_prelit_pre_cs, vu_prelit_pre_vs)
 VU_PS_ATTR GS_PS_OUT vu_ps(VuPSIn i)
 {
     const float4 col = vu_pixel(i);
+#if defined(ICO_VU_LEAN) && defined(ICO_NO_DUAL) && ICO_VU_LEAN_ROLE == 2
+    // the lean alpha pass (common.hlsli ICO_VU_LEAN_ROLE 2): its mask is A
+    // alone (rd_vl_eligible), so the RGB it would write is never stored and
+    // is not computed; the alpha, every test and every discard as vu_np_ps
+    VU_RETURN(float4(0.0, 0.0, 0.0, col.a), i);
+#else
     VU_RETURN(col, i);
+#endif
 }
 
 GS_PS_ATTR GS_PS_OUT vu_texa_ps(VuPSIn i)

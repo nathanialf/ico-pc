@@ -17,7 +17,15 @@
  *            VU_LEAN_FIXED_MASK and VU_LEAN_FIXED lines (common.hlsli): every
  *            held bit flipped refuses or moves the pass, every other bit
  *            leaves it on its entry
- *   names    every reason's words, the eight entries' module names, the
+ *   roles    a two-pass pass (gs.nodual) by its DrawCB's role words: none the
+ *            base slot's single pass, DF_NODUAL_FACTOR the colour pass's
+ *            entry of its form (the one-pass carry too; FBA not looked
+ *            at), DF_NODUAL_ALPHA_PASS the alpha pass's of its form and
+ *            FBA under a mask without RGB; refused (two-pass role): the
+ *            alpha pass under a mask with RGB, both words, C1_DST; a
+ *            dual-source pass keeps the eight whatever its role words
+ *   names    every reason's words, the twenty entries' names, the shader's
+ *            VU_LEAN_ROLE_MASK line against the CPU's role words, the
  *            switch's words */
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,6 +168,56 @@ static void table(void)
     CHECK(entryOf(&p) == -100 - RD_VL_TEST);
 }
 
+static void roles(void)
+{
+    const uint32_t fac = (uint32_t)ICO_DF_NODUAL_FACTOR;
+    const uint32_t alp = (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+    for (int form = 0; form < RD_VL_FORMS; form++) {
+        for (int fba = 0; fba < 2; fba++) {
+            for (int one = 0; one < 2; one++) {
+                RdVlPass p = base();
+                p.nodual = (uint8_t)(RD_NODUAL_ON | (one ? RD_NODUAL_ONEPASS : 0u));
+                p.exact = form == RD_VL_FORM_ND;
+                p.mode[0] |= fba ? (uint32_t)ICO_DF_FBA : 0u;
+                p.mode[2] = form == RD_VL_FORM_A ? Z_A : form == RD_VL_FORM_B ? Z_B : 0u;
+                p.mode[3] = 0x60;
+                p.mask = 0xFu;
+                CHECK(entryOf(&p) == form * 2 + fba); /* the single pass */
+                p.mode[0] |= fac;
+                p.mask = one ? 0xFu : 0x7u;
+                CHECK(entryOf(&p) == RD_VL_COL + form); /* the colour pass, the carry */
+                p.mode[0] &= ~fac;
+                p.mode[0] |= alp;
+                p.mask = 0x8u;
+                CHECK(entryOf(&p) == RD_VL_ALP + form * 2 + fba); /* the alpha pass */
+                p.mask = 0x0u;
+                CHECK(entryOf(&p) == RD_VL_ALP + form * 2 + fba); /* Z alone */
+                for (uint8_t m = 1; m < 16; m++) {
+                    p.mask = m;
+                    CHECK(entryOf(&p) ==
+                          ((m & 7u) != 0u ? -100 - RD_VL_ROLE : RD_VL_ALP + form * 2 + fba));
+                }
+                p.mask = 0x8u;
+                p.mode[0] |= fac;
+                CHECK(entryOf(&p) == -100 - RD_VL_ROLE); /* both words */
+                p.mode[0] &= ~(fac | alp);
+                p.mode[0] |= (uint32_t)ICO_DF_C1_DST;
+                CHECK(entryOf(&p) == -100 - RD_VL_ROLE);
+            }
+        }
+    }
+    /* the refusals before the role keep their order */
+    RdVlPass p = base();
+    p.nodual = RD_NODUAL_ON;
+    p.mode[0] |= (uint32_t)ICO_DF_PABE | (uint32_t)ICO_DF_C1_DST;
+    CHECK(entryOf(&p) == -100 - RD_VL_BLEND);
+    /* a dual-source pass keeps the eight, its role words never read */
+    p = base();
+    p.mode[0] |= fac | alp | (uint32_t)ICO_DF_C1_DST;
+    p.mask = 0xFu;
+    CHECK(entryOf(&p) == 0);
+}
+
 static void none(void)
 {
     const uint8_t fs[] = {RD_FS_VU_TEXA_NP, RD_FS_VU, RD_FS_VU_TEXA, RD_FS_SPRITE};
@@ -245,6 +303,10 @@ static void mask(const char *path)
                          (uint32_t)ICO_DF_GS_BILINEAR_GRID | (uint32_t)ICO_DF_DATE_DST;
     CHECK(m == cpu);
     CHECK(v == (TEX | (uint32_t)ICO_DF_FBA));
+    uint32_t r = 0;
+    CHECK(shaderBits(text, "VU_LEAN_ROLE_MASK", &r));
+    CHECK(r == ((uint32_t)ICO_DF_C1_DST | (uint32_t)ICO_DF_NODUAL_FACTOR |
+                (uint32_t)ICO_DF_NODUAL_ALPHA_PASS));
     printf("  the shader's held bits 0x%08x (the _fba values 0x%08x), the CPU's 0x%08x\n", m, v,
            (unsigned)cpu);
     /* every held bit flipped moves the pass off its entry (FBA: to the
@@ -259,13 +321,18 @@ static void mask(const char *path)
 
 static void names(void)
 {
-    static const char *const kEntries[RD_VL_ENTRIES] = {
-        "vu_np_lean_nd_ps", "vu_np_lean_nd_fba_ps", "vu_np_lean_s_ps", "vu_np_lean_s_fba_ps",
-        "vu_np_lean_a_ps",  "vu_np_lean_a_fba_ps",  "vu_np_lean_b_ps", "vu_np_lean_b_fba_ps"};
-    for (int i = 0; i < RD_VL_ENTRIES; i++) {
+    static const char *const kEntries[RD_VL_ALL] = {
+        "vu_np_lean_nd_ps",        "vu_np_lean_nd_fba_ps",     "vu_np_lean_s_ps",
+        "vu_np_lean_s_fba_ps",     "vu_np_lean_a_ps",          "vu_np_lean_a_fba_ps",
+        "vu_np_lean_b_ps",         "vu_np_lean_b_fba_ps",      "vu_np_lean_nd_col_ps",
+        "vu_np_lean_s_col_ps",     "vu_np_lean_a_col_ps",      "vu_np_lean_b_col_ps",
+        "vu_np_lean_nd_alp_ps",    "vu_np_lean_nd_fba_alp_ps", "vu_np_lean_s_alp_ps",
+        "vu_np_lean_s_fba_alp_ps", "vu_np_lean_a_alp_ps",      "vu_np_lean_a_fba_alp_ps",
+        "vu_np_lean_b_alp_ps",     "vu_np_lean_b_fba_alp_ps"};
+    for (int i = 0; i < RD_VL_ALL; i++) {
         CHECK(strcmp(rd_vl_entry_name(i), kEntries[i]) == 0);
     }
-    CHECK(strcmp(rd_vl_entry_name(RD_VL_ENTRIES), "?") == 0);
+    CHECK(strcmp(rd_vl_entry_name(RD_VL_ALL), "?") == 0);
     for (int i = 0; i < RD_VL_REASONS; i++) {
         CHECK(strcmp(rd_vl_reason_name(i), "?") != 0);
     }
@@ -278,6 +345,12 @@ static void names(void)
     CHECK(rd_vl_env("") == -1);
     CHECK(RD_FS_VU_LEAN_B_FBA == RD_FS_VU_LEAN_ND + RD_VL_ENTRIES - 1);
     CHECK(RD_FS_VU_LEAN_B_FBA < RD_FS_SLOTS);
+    CHECK(RD_FS_VU_LEAN_COL_ND == RD_FS_VU_LEAN_ND + RD_VL_COL);
+    CHECK(RD_FS_VU_LEAN_ALP_ND == RD_FS_VU_LEAN_ND + RD_VL_ALP);
+    CHECK(RD_FS_VU_LEAN_ALP_B_FBA == RD_FS_VU_LEAN_ND + RD_VL_ALL - 1);
+    CHECK(RD_FS_VU_LEAN_ALP_B_FBA < RD_FS_SLOTS && RD_FS_SLOTS <= 256);
+    CHECK(rd__vl_key_is_lean(RD_FS_VU_LEAN_ALP_B_FBA));
+    CHECK(!rd__vl_key_is_lean(RD_FS_VU_LEAN_ALP_B_FBA + 1));
     CHECK(rd__vl_key_is_lean(RD_FS_VU_LEAN_ND) && rd__vl_key_is_lean(RD_FS_VU_LEAN_B_FBA));
     CHECK(!rd__vl_key_is_lean(RD_FS_VU_NP));
 }
@@ -285,6 +358,7 @@ static void names(void)
 int main(int argc, char **argv)
 {
     table();
+    roles();
     none();
     mask(argc > 1 ? argv[1] : NULL);
     names();

@@ -196,7 +196,11 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     # native draws'"); rd_onepass_native_mutation_ab (-DMODE=native_mutation)
     # the same with the tests' sabotage in those keys (=native): a target
     # must differ (the test catches a wrong one pass)
-    foreach(_opn native native_mutation)
+    # rd_onepass_apart_ab (-DMODE=apart): code 36's cuts and kicks drawn
+    # apart under the plain class (rd_op_admit) against the plain class
+    # without them (ICO_RD_ONEPASS_APART=0): every target byte for byte, a
+    # code 36 pair in one pass over the list
+    foreach(_opn native native_mutation apart)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/onepass_${_opn}_ab")
         add_test(NAME rd_onepass_${_opn}_ab
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>

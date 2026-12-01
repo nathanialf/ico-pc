@@ -369,9 +369,36 @@ float4 vu_lean_scale() { return g_scale; }
 #else
 #define VU_LEAN_Z 0u // the alpha test off
 #endif
+#ifdef ICO_NO_DUAL
+// The two-pass builds (ICO_NO_DUAL): one module a role too, its words held
+// as constants, never read at run time (port/render/rd_vu_lean.h "The
+// two-pass roles"): ICO_VU_LEAN_ROLE 0 the single pass (neither
+// DF_NODUAL_FACTOR nor DF_NODUAL_ALPHA_PASS: the base _nodual entries), 1 the
+// colour pass and the one-pass blend's carry (DF_NODUAL_FACTOR: the _col
+// entries, FBA never read there), 2 the alpha pass (DF_NODUAL_ALPHA_PASS:
+// the _alp entries, its RGB not computed: vu_prelit.hlsl); DF_C1_DST held 0
+// (Cd*FIX + Cs: the FIX factor's, which the CPU refuses).
+#ifndef ICO_VU_LEAN_ROLE
+#define ICO_VU_LEAN_ROLE 0
+#endif
+// C1_DST NODUAL_FACTOR NODUAL_ALPHA_PASS
+#define VU_LEAN_ROLE_MASK (32768u | 65536u | 131072u)
+#if ICO_VU_LEAN_ROLE == 1
+#define VU_LEAN_ROLE_BITS 65536u // DF_NODUAL_FACTOR
+#elif ICO_VU_LEAN_ROLE == 2
+#define VU_LEAN_ROLE_BITS 131072u // DF_NODUAL_ALPHA_PASS
+#else
+#define VU_LEAN_ROLE_BITS 0u
+#endif
+#define g_mode                                                                                     \
+    uint4((vu_lean_mode().x & ~(VU_LEAN_FIXED_MASK | VU_LEAN_ROLE_MASK)) | VU_LEAN_FIXED |        \
+              VU_LEAN_ROLE_BITS,                                                                   \
+          0u, VU_LEAN_Z, vu_lean_mode().w)
+#else
 #define g_mode                                                                                     \
     uint4((vu_lean_mode().x & ~VU_LEAN_FIXED_MASK) | VU_LEAN_FIXED, 0u, VU_LEAN_Z,                \
           vu_lean_mode().w)
+#endif
 #define g_scale float4(vu_lean_scale().x, vu_lean_scale().y, 0.0, vu_lean_scale().w)
 #endif
 

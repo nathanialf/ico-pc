@@ -511,7 +511,18 @@ foreach(_v nd:0 s:1 a:2 b:3)
         ico_add_shader(${_e} vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1
                        ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ${_x} ICO_NO_DUAL=1
                        SUFFIX _nodual)
+        # the two-pass blend's alpha pass, one module a form and FBA (ICO_VU_LEAN_ROLE 2: its
+        # mask A alone, its RGB not computed; the base _nodual build above is the single pass)
+        string(REGEX REPLACE "_ps$" "_alp_ps" _ea "${_e}")
+        ico_add_shader(${_ea} vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1
+                       ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ${_x} ICO_NO_DUAL=1
+                       ICO_VU_LEAN_ROLE=2 SUFFIX _nodual)
     endforeach()
+    # its colour pass and the one-pass blend's carry, one module a form (ICO_VU_LEAN_ROLE 1: the
+    # factor in c0.a, FBA never read)
+    ico_add_shader(vu_np_lean_${_n}_col_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1
+                   ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0 ${_x} ICO_NO_DUAL=1
+                   ICO_VU_LEAN_ROLE=1 SUFFIX _nodual)
 endforeach()
 ico_add_shader(fx_frame_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1)
 # fx_frame_ps for the glow's paste alone (ICO_FX_PASTE: the words the paste never changes held as

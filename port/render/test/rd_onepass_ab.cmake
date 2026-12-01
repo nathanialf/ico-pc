@@ -37,9 +37,15 @@
 # ICO_RD_ONEPASS_SABOTAGE=native (the constant 64/255 in the native draws'
 # one-pass keys): the test of the test, at least one target must differ
 # between arms 0 and 1, the native draws' pairs in one pass.
+# -DMODE=apart (rd_onepass_apart_ab): code 36's cuts and kicks drawn apart
+# under the plain class (rd_onepass.h rd_op_admit), at mali and malidyn,
+# lists 7 to 12 left out as in native: arm 0 ICO_RD_ONEPASS=plain with
+# ICO_RD_ONEPASS_APART=0 (on, none of code 36 in one pass), arm 1 =plain
+# (they admitted), arm 2 arm 1 under the judge's off arm: every target byte
+# for byte, and over the list at least one code 36 pair in one pass in arm 1.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
-# fixture list> -DOUT=<a folder> [-DMODE=native|native_mutation]
+# fixture list> -DOUT=<a folder> [-DMODE=native|native_mutation|apart]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
@@ -87,6 +93,21 @@ if(MODE STREQUAL "native" OR MODE STREQUAL "native_mutation")
     list(APPEND arm1 ICO_RD_ONEPASS_SABOTAGE=native)
     list(APPEND arm2 ICO_RD_ONEPASS_SABOTAGE=native)
   endif()
+endif()
+set(apart FALSE)
+if(MODE STREQUAL "apart")
+  set(apart TRUE)
+  set(arm0 ICO_RD_ONEPASS=plain ICO_RD_ONEPASS_APART=0)
+  set(arm1 ICO_RD_ONEPASS=plain)
+  set(arm2 ICO_RD_ONEPASS=plain ICO_RD_AB=off)
+  # lists 7 to 12 left out (as in native: list 7 rewrites SCENE's alpha)
+  set(lateLists "")
+  foreach(l 7 8 9 10 11 12)
+    list(APPEND lateLists "${l}:0-1000000")
+  endforeach()
+  string(REPLACE ";" "," lateLists "${lateLists}")
+  list(APPEND args_mali --nop "${lateLists}")
+  list(APPEND args_malidyn --nop "${lateLists}")
 endif()
 set(differed 0)
 
@@ -158,7 +179,10 @@ foreach(dump IN LISTS dumps)
       continue()
     endif()
     set(tag "${dump} ${s}")
-    if(NOT word_0 STREQUAL "off" OR NOT one_0 EQUAL 0)
+    if(apart AND (NOT word_0 STREQUAL "on" OR NOT cut_0 EQUAL 0 OR one_0 GREATER one_1))
+      message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${one_0} pairs in one pass, ${cut_0} of code 36 (want on, 0 of code 36, at most arm 1's ${one_1})")
+      math(EXPR failures "${failures} + 1")
+    elseif(NOT apart AND (NOT word_0 STREQUAL "off" OR NOT one_0 EQUAL 0))
       message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${one_0} pairs in one pass")
       math(EXPR failures "${failures} + 1")
     endif()

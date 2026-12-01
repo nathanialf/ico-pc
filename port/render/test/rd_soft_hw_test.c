@@ -65,7 +65,9 @@ static void testGate(void)
     k = formKey();
     k.gs.nodual = 1;
     CHECK(rd__soft_hw_key_ok(&k)); /* the _nodual entry's pass */
-    k.gs.nodual = 1u | 8u;         /* the one-pass module */
+    k.gs.nodual = 1u | 8u; /* the one-pass blend's colour pass, mask RGBA: the same module */
+    CHECK(rd__soft_hw_key_ok(&k));
+    k.gs.nodual = 1u | 2u; /* a discard-free twin's bit: another module */
     CHECK(!rd__soft_hw_key_ok(&k));
     /* the two-pass blend's pair (rd__expand_no_dual) under the _nodual entry */
     k = formKey();

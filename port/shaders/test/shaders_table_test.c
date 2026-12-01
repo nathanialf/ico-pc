@@ -87,7 +87,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * blend and the destination read held on (ICO_FX_BLEND;
  * port/render/rd_fx_blend.c), and vu_np_ps's lean builds for list 0's world
  * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
- * two-pass twin; port/render/rd_vu_lean.c), and one entry a form of the
+ * two-pass twin, and the two-pass colour and alpha passes' entries,
+ * ICO_VU_LEAN_ROLE; port/render/rd_vu_lean.c), and one entry a form of the
  * softening's SCENE into AA0 (ICO_A1X_FORM; port/render/rd_a1x_form.c) and
  * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
  * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
@@ -139,6 +140,18 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_lean_b_ps_nodual",
                                            "vu_np_lean_b_fba_ps",
                                            "vu_np_lean_b_fba_ps_nodual",
+                                           "vu_np_lean_nd_col_ps_nodual",
+                                           "vu_np_lean_s_col_ps_nodual",
+                                           "vu_np_lean_a_col_ps_nodual",
+                                           "vu_np_lean_b_col_ps_nodual",
+                                           "vu_np_lean_nd_alp_ps_nodual",
+                                           "vu_np_lean_nd_fba_alp_ps_nodual",
+                                           "vu_np_lean_s_alp_ps_nodual",
+                                           "vu_np_lean_s_fba_alp_ps_nodual",
+                                           "vu_np_lean_a_alp_ps_nodual",
+                                           "vu_np_lean_a_fba_alp_ps_nodual",
+                                           "vu_np_lean_b_alp_ps_nodual",
+                                           "vu_np_lean_b_fba_alp_ps_nodual",
                                            "sprite_a1x_loads_ps",
                                            "sprite_a1x_loads_ps_nodual",
                                            "sprite_a1x_pairs_ps",

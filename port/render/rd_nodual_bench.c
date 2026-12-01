@@ -17,6 +17,7 @@
 #include "rd_onepass.h"
 #include "rd_onepass_screen.h"
 #include "rd_reduce_hw.h"
+#include "rd_vu_lean.h"
 #include "shaders_gen.h"
 
 static const char *const kName[RD_NDB_COUNT] = {
@@ -30,6 +31,13 @@ static const char *const kName[RD_NDB_COUNT] = {
                    "fast build on",
     [RD_NDB_NARROW] = "the scene without dual-source blending, the one-pass blend on without the "
                       "screen draws' and the fog's pairs",
+    [RD_NDB_NOLEAN] = "the scene without dual-source blending, the one-pass blend, alpha drop and "
+                      "fast build on, list 0's two-pass passes by vu_np_ps_nodual (not the lean "
+                      "entries' two-pass role builds)",
+    [RD_NDB_NOAPART] = "the scene without dual-source blending, the one-pass blend, alpha drop and "
+                       "fast build on, code 36's cuts and kicks drawn apart in two passes",
+    [RD_NDB_LEANOLD] = "the scene without dual-source blending, the one-pass blend, alpha drop and "
+                       "fast build on, a screen pair a lean entry's form matches in two passes",
 };
 
 static struct {
@@ -44,7 +52,7 @@ static struct {
 
 int rd__ndb_form_of(int sw)
 {
-    return sw >= RD_BENCH_S_NO_DUAL && sw <= RD_BENCH_S_NO_DUAL_NARROW
+    return sw >= RD_BENCH_S_NO_DUAL && sw <= RD_BENCH_S_NO_DUAL_LEANOLD
                ? sw - RD_BENCH_S_NO_DUAL + RD_NDB_PLAIN
                : RD_NDB_NONE;
 }
@@ -90,7 +98,12 @@ static bool formOk(int form)
     case RD_NDB_FASTPS:
         return rd__fps_bench_can();
     case RD_NDB_ALL:
+    case RD_NDB_NOAPART:
+    case RD_NDB_LEANOLD:
         return rd__op_bench_can() && rd__adrop_env(NULL) != 0 && rd__fps_bench_can();
+    case RD_NDB_NOLEAN:
+        return rd__op_bench_can() && rd__adrop_env(NULL) != 0 && rd__fps_bench_can() &&
+               rd__vl_nodual_can();
     default:
         return false;
     }
@@ -156,6 +169,10 @@ void rd__ndb_force(int form)
         rd__fps_bench_nodual(0);
         rd__adrop_force(-1);
         rd__nd_bench_nodual(false);
+        rd__vl_bench_nodual(false);
+        rd__vl_force_nodual_off(false);
+        rd__op_bench_apart_off(0);
+        rd__ops_bench_lean_old(0);
         g_rd.noDual = s_nb.noDual;
         s_nb.form = RD_NDB_NONE;
         return;
@@ -167,9 +184,15 @@ void rd__ndb_force(int form)
     s_nb.form = form;
     g_rd.noDual = true;
     rd__nd_bench_nodual(true);
-    const bool op = form == RD_NDB_ONEPASS || form == RD_NDB_ALL || form == RD_NDB_NARROW;
-    const bool ad = form == RD_NDB_ADROP || form == RD_NDB_ALL;
-    const bool fp = form == RD_NDB_FASTPS || form == RD_NDB_ALL;
+    /* the last three: ALL less one form each */
+    const bool all = form == RD_NDB_ALL || form >= RD_NDB_NOLEAN;
+    const bool op = form == RD_NDB_ONEPASS || all || form == RD_NDB_NARROW;
+    const bool ad = form == RD_NDB_ADROP || all;
+    const bool fp = form == RD_NDB_FASTPS || all;
+    rd__vl_bench_nodual(true);
+    rd__vl_force_nodual_off(form == RD_NDB_NOLEAN);
+    rd__op_bench_apart_off(form == RD_NDB_NOAPART ? 1 : 0);
+    rd__ops_bench_lean_old(form == RD_NDB_LEANOLD ? 1 : 0);
     rd__op_bench_nodual(op ? 1 : 0);
     rd__op_bench_count(1); /* the pairs counted where the row has the blend off */
     rd__ops_bench_off(form == RD_NDB_NARROW ? 1 : 0);

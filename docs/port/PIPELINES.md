@@ -2188,6 +2188,18 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   the alpha pass stores As. Lavapipe measured it: arm C differed at case 7 (a corner at w = -1290),
   code 36 untextured, alpha 129 against 128, from corners of at most 127. A device check of 13
   cases cannot prove such pixels absent in play.
+  **Code 36's cuts and kicks drawn apart** (a command whose state has ABE on, never one unfused for
+  the one-pass blend) are admitted under the plain class where their draw is safe as above (a kick
+  drawn apart; a cut proven in front of the eye): `rd_op_admit`. What keeps the cut class out
+  (a corner behind the eye at the GPU's clipper, the unfuse) is absent from such a pair, and the
+  plain class's proof holds for it word for word (every corner at w = 1, As bounded by the alpha
+  plan, the blender's arithmetic arm A's). Arm A now also draws the check's 36a frames (scissor, ABE
+  on): their kicks go to one pass, their cuts (across the eye plane) are refused as not proven in
+  front of the eye, and every texel must be REF's. On the Pixel 4 XL's bench rows without
+  dual-source blending these were the "class not in use" pairs left after the one-pass row:
+  46 a replay on the dark frame (836), 20 in hall 45, 4 in play and room 3. The 10 s clause counts
+  them among "(K of code 36)". The tests' `ICO_RD_ONEPASS_APART=0` keeps them in two passes
+  (`rd_onepass_apart_ab`); the rc bench's row without them prices them.
   Only arms not checked, a failed read or a frame that could not be built: no verdict, the mark
   removed, the check again at the next start; a device loss is measured (`failed`).
 - **Never waited for:** its pipelines go through the twins' background queue: a pair whose
@@ -2272,11 +2284,16 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   use (or the rc bench's rows force it) and not at the judge's off arm, such a pair takes the same
   form, on the same proof (`rd_op_why`), where the entry's alpha is As (the sprite entries, their
   STQ, TEXA and planes forms, the fog's; never the text shaders or PRIM.AA1, whose alpha is
-  coverage), where no lean entry of its own takes the draw at bind (a shadow composite or level:
-  the composites' bullet above; the softening's composite, `rd_soft_hw.c`; the reduction,
-  `rd_reduce_hw.c`: the one-pass key is not their key), and with its pipeline made (the fog's key
+  coverage), and with its pipeline made (the fog's key
   with its crack fill's twin too: `rd__fog_fill_key` turns a fog pass after the fill to
-  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The As bound: a
+  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The screen draws'
+  lean entries take the one-pass colour key (`rd__soft_hw_key_ok`, which the untextured and
+  above-1x entries share, and the composites' own, `rd_comp_spec_key_form`): each reads the pass's
+  role from the DrawCB, so its output for the carry is its colour pass's, and their twin's
+  pipeline for a one-pass key comes from the background queue (`rd__ops_lean_pipe`: the general
+  entry draws it until then). Before, a pair whose key such an entry's form matched was kept two
+  passes ("lean entry"): on the Pixel 4 XL's bench rows one screen pair a picture in every frame.
+  The rc bench's row with that rule back prices it (`rd__ops_bench_lean_old`). The As bound: a
   screen draw's alpha plan range (`rd__alpha_range_of_draw`); the fog's from its 256 table entries
   and the sprite's alpha (`rd_ops_fog_hi`: `gs_fog_channel` above 1x and the texture function at 1x
   each write at most ceil(top x mul / 128) of the table's largest alpha top, mul the vertex alpha or

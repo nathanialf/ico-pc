@@ -1,6 +1,7 @@
 /* rd_flat_hw_test.c: the pure parts of an untextured screen draw by its own
  * entry (port/render/rd_flat_hw.c, CPU only).
- *   rd__flat_hw_key_ok: rd_soft_hw.c's form taken (any fixed-function blend
+ *   rd__flat_hw_key_ok: rd_soft_hw.c's form taken (the one-pass blend's
+ *            colour key under mask RGBA too; any fixed-function blend
  *     or none, no depth or a depth with Z ALWAYS and no write, the two-pass
  *     blend's colour and alpha passes under the _nodual entry), each field
  *     that picks another module or state refused
@@ -79,7 +80,14 @@ static void testGate(void)
     k.gs.colorMask = 0x8;
     k.gs.blend = RD_BLEND_COUNT;
     CHECK(rd__flat_hw_key_ok(&k)); /* and its alpha pass */
-    k.gs.nodual = 1u | 8u;         /* the one-pass module */
+    k.gs.nodual = 1u | 8u;         /* a one-pass key under a mask without RGB: none such */
+    CHECK(!rd__flat_hw_key_ok(&k));
+    k = formKey();
+    k.gs.nodual = 1u | 8u; /* the one-pass blend's colour pass, mask RGBA: taken */
+    CHECK(rd__flat_hw_key_ok(&k));
+    k.gs.nodual = 1u | 2u; /* a discard-free twin's bit: another module */
+    CHECK(!rd__flat_hw_key_ok(&k));
+    k.gs.nodual = 8u; /* the one-pass bit without the two-pass blend's */
     CHECK(!rd__flat_hw_key_ok(&k));
 #define REFUSED(field, value)                                                                      \
     do {                                                                                           \

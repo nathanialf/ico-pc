@@ -20,8 +20,9 @@
 #include <string.h>
 
 #include "rd_a1x_hw.h"
-#include "rd_a1x_form.h"  /* one entry a form: the turn's entry, the modules */
-#include "rd_aa0_fixed.h" /* the fixed taps' entries in the start-up set */
+#include "rd_a1x_form.h"       /* one entry a form: the turn's entry, the modules */
+#include "rd_aa0_fixed.h"      /* the fixed taps' entries in the start-up set */
+#include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
 #include "rd_soft_hw.h" /* the key's form, a note's run */
 #include "shader_consts.h"
@@ -320,7 +321,7 @@ RhiPipeline rd__a1x_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     const RdPipeKeyInt t = rd__a1x_hw_twin_fs(k, rd__a1x_form_fs(form < 0 ? 0 : form));
-    const RhiPipeline tp = rd__get_pipeline(&t);
+    const RhiPipeline tp = rd__ops_lean_pipe(&t); /* a one-pass key's in the background */
     if (!tp.id) {
         for (uint32_t i = 0; i < hits; i++) {
             kept(RD_A1X_HW_WHY_PIPE);

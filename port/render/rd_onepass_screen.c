@@ -102,6 +102,7 @@ static OpsCounts s_block[RD_OPS_KINDS], s_run[RD_OPS_KINDS];
 static int s_sabotage = -1; /* ICO_RD_ONEPASS_SABOTAGE=screen, read once */
 static int s_env = -1;      /* ICO_RD_ONEPASS_SCREEN=0 (the tests' A/B arm), read once */
 static bool s_benchOff;     /* the rc bench's row without it */
+static bool s_benchLeanOld; /* the rc bench's row: lean entries' pairs kept two-pass */
 static bool s_said[RD_OPS_KINDS];
 
 static void add(uint64_t *a, uint64_t *b, uint64_t v)
@@ -161,12 +162,33 @@ static bool made(const RdPipeKeyInt *t)
     return f.fs == t->fs || rd__pipeline_twin(&f).id != 0;
 }
 
-/* a draw a lean entry of its own takes at bind: its key would lose it */
+/* a draw a lean entry of its own takes at bind, which would refuse its
+   one-pass key: none now (the composites' and the softening's form, which
+   the untextured and above-1x entries share, take the one-pass key; the
+   reduction's form is a part of the softening's, and its draws are never
+   blended); rd_onepass_screen.h rd__ops_bench_lean_old: the rc bench's row
+   with the rule before */
 static bool lean(const RdPipeKeyInt *k)
 {
-    return rd_comp_spec_key_form(k) != RD_COMP_SPEC_FORM_NONE ||
-           (rd__soft_hw_on() && rd__soft_hw_key_ok(k)) ||
-           (rd__reduce_hw_on() && rd__reduce_hw_key_ok(k));
+    if (s_benchLeanOld) {
+        return rd_comp_spec_key_form(k) != RD_COMP_SPEC_FORM_NONE ||
+               (rd__soft_hw_on() && rd__soft_hw_key_ok(k)) ||
+               (rd__reduce_hw_on() && rd__reduce_hw_key_ok(k));
+    }
+    return false;
+}
+
+void rd__ops_bench_lean_old(int on)
+{
+    s_benchLeanOld = on > 0;
+}
+
+RhiPipeline rd__ops_lean_pipe(const RdPipeKeyInt *t)
+{
+    if ((t->gs.nodual & RD_NODUAL_ONEPASS) == 0u || rd__op_forced() || rd__pipeline_gathering()) {
+        return rd__get_pipeline(t);
+    }
+    return rd__pipeline_twin(t); /* made, or asked for in the background */
 }
 
 void rd__ops_take(RdDrawPass *ex, int *ne, uint32_t hi, int kind)

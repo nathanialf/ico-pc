@@ -564,7 +564,7 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
     }
-    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_NARROW; sw++) {
+    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_LEANOLD; sw++) {
         if (s_sw.set[sw]) {
             rd__ndb_force(RD_NDB_NONE); /* the rows without dual-source blending */
         }
@@ -884,6 +884,9 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_NO_DUAL_FASTPS:
     case RD_BENCH_S_NO_DUAL_ALL:
     case RD_BENCH_S_NO_DUAL_NARROW:
+    case RD_BENCH_S_NO_DUAL_NOLEAN:
+    case RD_BENCH_S_NO_DUAL_NOAPART:
+    case RD_BENCH_S_NO_DUAL_LEANOLD:
         rd__ndb_force(rd__ndb_form_of(sw)); /* rd_nodual_bench.h */
         break;
     case RD_BENCH_S_PIPES_FRESH:
@@ -2569,6 +2572,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_NO_DUAL_FASTPS:
     case RD_BENCH_S_NO_DUAL_ALL:
     case RD_BENCH_S_NO_DUAL_NARROW:
+    case RD_BENCH_S_NO_DUAL_NOLEAN:
+    case RD_BENCH_S_NO_DUAL_NOAPART:
+    case RD_BENCH_S_NO_DUAL_LEANOLD:
         return ICO_BENCH_FAM_NODUAL;
     case RD_BENCH_S_FAKE:
     case RD_BENCH_S_WHY_FAKE:

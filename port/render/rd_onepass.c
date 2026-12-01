@@ -70,6 +70,17 @@ uint32_t rd_op_classes(int a, int b, int c)
     return a == RD_OP_V_PASS ? RD_OP_PLAIN : 0u;
 }
 
+uint32_t rd_op_admit(uint32_t cls, uint32_t use, bool safe, bool apart)
+{
+    if ((cls & use) != 0u) {
+        return cls;
+    }
+    if (apart && cls == RD_OP_CUT && (use & RD_OP_PLAIN) != 0u && safe) {
+        return RD_OP_PLAIN;
+    }
+    return 0u;
+}
+
 bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven)
 {
     if (particle) {

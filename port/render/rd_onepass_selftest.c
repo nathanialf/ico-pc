@@ -26,8 +26,8 @@
  * then the depth probe: a code 34 quad over the whole target at GS Z 0, Z
  * write off, blending off, so a depth one form wrote and another did not
  * shows in the colour.  Each frame drawn under each arm that changes
- * something on it (rd_onepass.h: REF; A on 32/34; B and C on 36; C on
- * 36a) and compared with REF byte for byte.  The VU record at the size play
+ * something on it (rd_onepass.h: REF; A on 32/34 and 36a; B and C on 36;
+ * C on 36a) and compared with REF byte for byte.  The VU record at the size play
  * makes it at start-up (rd_early_start_rows, made here and kept: v0.11.6's
  * compaction passed a 16-row record while play's 512 rows came back
  * black); the discard-free twins and the fast pixel build held in their run
@@ -74,8 +74,10 @@ static const struct {
     {36, true, false, "36a"},
 };
 
-/* the arms a form is drawn under (REF always): A where it has no code 36,
-   B where its code 36 fuses (ABE off), C on every code 36 form */
+/* the arms a form is drawn under (REF always): A where it has no code 36
+   and on 36a (its kicks drawn apart are safe draws the plain class admits,
+   rd_op_admit; its cuts cross the eye plane: refused, not proven in front
+   of the eye), B where its code 36 fuses (ABE off), C on every code 36 form */
 static bool formArm(int x, int arm)
 {
     const bool c36 = kForm[x].code == 36;
@@ -83,7 +85,7 @@ static bool formArm(int x, int arm)
     case RD_OP_ARM_REF:
         return true;
     case RD_OP_ARM_A:
-        return !c36;
+        return !c36 || kForm[x].abe;
     case RD_OP_ARM_B:
         return c36 && !kForm[x].abe;
     case RD_OP_ARM_C:

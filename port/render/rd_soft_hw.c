@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "rd_reduce_hw.h"
+#include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
 #include "rd_soft_hw.h"
 #include "shader_consts.h"
@@ -128,8 +129,12 @@ bool rd__soft_hw_key_ok(const RdPipeKeyInt *k)
      * DrawCB's DF_NODUAL_FACTOR or DF_NODUAL_ALPHA_PASS in both modules */
     const bool maskOk =
         g->colorMask == 0xFu || (g->nodual == 1u && (g->colorMask == 0x7u || g->colorMask == 0x8u));
-    return k->fs == RD_FS_SPRITE && k->dst == RHI_DST_READ_NONE && g->nodual <= 1u && !g->aa1 &&
-           !g->msaa && g->program == RD_PROG_SCREEN &&
+    /* or the one-pass blend's colour pass (rd_onepass_screen.c: the
+     * factor in c0.a from the DrawCB's DF_NODUAL_FACTOR, mask RGBA, the
+     * alpha by the blend constant): the module the plain _nodual pass's */
+    const bool onepass = g->nodual == (1u | RD_NODUAL_ONEPASS) && g->colorMask == 0xFu;
+    return k->fs == RD_FS_SPRITE && k->dst == RHI_DST_READ_NONE && (g->nodual <= 1u || onepass) &&
+           !g->aa1 && !g->msaa && g->program == RD_PROG_SCREEN &&
            (k->vs == RD_VS_SPRITE_UI || k->vs == RD_VS_SPRITE_WORLD) &&
            g->prim == RD_PRIM_TRIANGLES && k->colorFmt == RHI_FMT_RGBA8_UNORM &&
            g->afailSplit == 0 && g->atst == RD_ATST_ALWAYS && maskOk && depthOk &&
@@ -300,7 +305,7 @@ RhiPipeline rd__soft_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     const RdPipeKeyInt t = rd__reduce_hw_twin(k);
-    const RhiPipeline tp = rd__get_pipeline(&t);
+    const RhiPipeline tp = rd__ops_lean_pipe(&t); /* a one-pass key's in the background */
     if (!tp.id) {
         for (uint32_t i = 0; i < hits; i++) {
             kept(RD_SOFT_HW_WHY_PIPE);

@@ -28,6 +28,17 @@
  *            pass (the discard-free twins aside, below)
  *   NARROW   ONEPASS without the screen draws' and the fog's pairs
  *            (rd_onepass_screen.h): its row against ONEPASS's prices them
+ *   NOLEAN   ALL with list 0's two-pass passes on vu_np_ps_nodual, not the
+ *            lean entries' two-pass role builds (rd_vu_lean.h "The two-pass
+ *            roles"); offered where those are made and tested here (a
+ *            release candidate's self-test arm under the two-pass blend)
+ *   NOAPART  ALL with code 36's cuts and kicks drawn apart kept two-pass
+ *            (rd_onepass.h rd_op_admit)
+ *   LEANOLD  ALL with a screen pair a lean entry's form matches kept
+ *            two-pass, the rule before (rd_onepass_screen.h
+ *            rd__ops_bench_lean_old)
+ * Each of the last three against ALL is that form's worth; each removes
+ * only its own form (the rest of ALL as it is).
  * So each of the three is priced on and off under the two-pass blend: its
  * row against PLAIN's, and the whole form against the baseline.
  *
@@ -95,10 +106,13 @@ enum {
     RD_NDB_FASTPS,
     RD_NDB_ALL,
     RD_NDB_NARROW,
+    RD_NDB_NOLEAN,
+    RD_NDB_NOAPART,
+    RD_NDB_LEANOLD,
     RD_NDB_COUNT
 };
 
-/* the form of a bench switch (RD_BENCH_S_NO_DUAL..RD_BENCH_S_NO_DUAL_NARROW),
+/* the form of a bench switch (RD_BENCH_S_NO_DUAL..RD_BENCH_S_NO_DUAL_LEANOLD),
    RD_NDB_NONE for any other */
 int rd__ndb_form_of(int sw);
 /* the form in force, RD_NDB_NONE none */

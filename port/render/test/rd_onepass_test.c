@@ -214,6 +214,36 @@ static void classes(void)
                            false, false));
     CHECK(strcmp(rd_op_classes_name(0u), "none") == 0);
     CHECK(strcmp(rd_op_classes_name(RD_OP_PLAIN), "the pairs outside code 36") == 0);
+    /* the class that admits a pair (rd_op_admit): its own where in use; a
+       code 36 cut or kick drawn apart and safe under the plain class (where
+       apart is on); never a fused pair (class 0), never an unsafe one, never
+       without the plain class */
+    const uint32_t PL = RD_OP_PLAIN, CU = RD_OP_CUT;
+    CHECK(rd_op_admit(PL, PL, true, true) == PL);
+    CHECK(rd_op_admit(PL, PL, false, true) == PL); /* the eye rule after it */
+    CHECK(rd_op_admit(PL, 0u, true, true) == 0u);
+    CHECK(rd_op_admit(CU, PL, true, true) == PL);
+    CHECK(rd_op_admit(CU, PL, false, true) == 0u);
+    CHECK(rd_op_admit(CU, PL, true, false) == 0u);
+    CHECK(rd_op_admit(CU, PL | CU, false, false) == CU); /* arm C's */
+    CHECK(rd_op_admit(CU, 0u, true, true) == 0u);
+    CHECK(rd_op_admit(0u, PL | CU, true, true) == 0u);
+    const uint32_t kick =
+        rd_op_class_of((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_KICK_ONLY, false);
+    CHECK(rd_op_admit(kick, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_KICK_ONLY,
+                                      false, false),
+                      true) == PL);
+    const uint32_t cut =
+        rd_op_class_of((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY, false);
+    CHECK(rd_op_admit(cut, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY,
+                                      false, false),
+                      true) == 0u);
+    CHECK(rd_op_admit(cut, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY,
+                                      false, true),
+                      true) == PL); /* a cut proven in front of the eye */
 }
 
 /* a draw's planned passes: the pair, then one more pass after it (the
