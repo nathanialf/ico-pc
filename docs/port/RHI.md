@@ -179,7 +179,11 @@ copied or read back, only resolved by `rhi_cmd_resolve_color` or read by a shade
 resolve** (`RhiLimits.resolveInPass`): a colour attachment's `resolve` texture (single-sampled, its
 format and size) takes the mean of each pixel's samples at the pass's end, inside the pass, so the
 multisampled one can be `RHI_STORE_DONT_CARE`; `RHI_TEX_TRANSIENT` makes an attachment that lives in
-its passes only (never loaded, stored, sampled, copied or read back). Vulkan with dynamic rendering
+its passes only (never loaded, stored, sampled, copied or read back). `RHI_TEX_DEPTH_ALONE` on a
+`D32F_S8` copy destination whose stencil nothing reads makes `rhi_cmd_copy_texture` into it copy the
+source's depth aspect alone (Vulkan: `VkImageCopy`'s aspect mask `DEPTH` on both sides), the stencil
+left undefined; the other backends copy both aspects
+([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). Vulkan with dynamic rendering
 and 4 samples: `VkRenderingAttachmentInfo.resolveMode` AVERAGE, `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT`
 in lazily allocated memory where the device has it (`vk_resource.c`); the VkRenderPass path (no
 resolve attachments), OpenGL, Direct3D 11 and 12 say false (the caller asks for neither there).

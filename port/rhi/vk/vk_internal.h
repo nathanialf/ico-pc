@@ -101,6 +101,9 @@ typedef struct VkrTexture {
      * in GENERAL (vkr_texture_layout), the one layout an input attachment
      * and a colour attachment of one subpass can share */
     bool subpassRead;
+    /* RHI_TEX_DEPTH_ALONE on a depth-stencil image: a copy into it takes
+     * the depth aspect alone (vk_cmd.c rhi_cmd_copy_texture) */
+    bool depthAlone;
     /* hazard tracking (vk_cmd.c, "Hazards"): what touched the image since
      * its last barrier, valid while hzEpoch is the recording list's: the
      * mips a copy wrote, and an attachment write or read */

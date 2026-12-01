@@ -1592,6 +1592,9 @@ bool rd_fog_selftest(void)
         /* the shadow count by a fixed window (rd_count_straight.c), after the
            count's own check chose its gathers or loads */
         rd__checks_run(RD_CHECK_COUNT_STRAIGHT, RD_CHECK_COUNT_STRAIGHT, selftestName);
+        /* the depth copied without its stencil (rd_depth_alone.c): small
+           textures of its own, once a renderer (no SCENE size in it) */
+        rd__checks_run(RD_CHECK_DEPTH_ALONE, RD_CHECK_DEPTH_ALONE, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */

@@ -639,6 +639,7 @@
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
+#include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3963,6 +3964,8 @@ int main(int argc, char **argv)
             rd__count_straight_text(ct, sizeof(ct)); /* rd_count_straight.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__depth_alone_text(ct, sizeof(ct)); /* rd_depth_alone.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line

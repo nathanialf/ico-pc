@@ -36,6 +36,8 @@ typedef struct FlRow {
     uint8_t extra;    /* FL_X_* */
     uint8_t area;     /* the pass area widened */
     uint8_t exact;    /* its picture must be the baseline's */
+    uint8_t noCopy;   /* SCENE's depth not copied: the copy the replay before took read again
+                         (rd_core.c rd__depth_copy_take, rd__depth_copy_floor_skip) */
 } FlRow;
 
 #define NO_SKIP RD_LIST_COUNT
@@ -43,51 +45,54 @@ typedef struct FlRow {
 static const FlRow k_rows[] = {
     {ICO_BENCH_FLOOR_A,
      "floor A: lists 0-2, the reduction and the present; the rest passed over (priced)", 3, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_B0, "floor A less list 0's draws, its passes kept (priced)", 3, 0, 1, 1,
-     FL_DROP_L0, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_L0, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_B, "floor B: A less the draws of lists 0-2, their passes kept (priced)", 3, 0,
-     1, 1, FL_DROP_L02, FL_ST_NONE, FL_X_NONE, 0, 0},
+     1, 1, FL_DROP_L02, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_C, "floor C: B less the reduction's draws, DISPLAY's pass kept (priced)", 3, 0,
-     1, 1, FL_DROP_L02_RED, FL_ST_NONE, FL_X_NONE, 0, 0},
+     1, 1, FL_DROP_L02_RED, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_L3, "floor A with list 3, the shadows (priced)", 4, 0, 1, 1, FL_DROP_NONE,
-     FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_L6, "floor A with lists 3-6, the shadows and the fog (priced)", 7, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_CRACK, "floor A with lists 3-6 and the crack fill (priced)", 7, 0, 0, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_L7,
      "floor A with lists 3-7 and the crack fill: + the glow, the motion blur (priced)", 8, 0, 0, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_L9, "floor A with lists 3-9 and the crack fill: + the aura (priced)", 10, 0, 0,
-     1, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     1, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_L10,
      "floor A with lists 3-10, the crack fill and the softening's fold (priced)", 11, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_D,
      "floor D: every list's draws left out, every pass kept, the present (priced)", NO_SKIP, 0, 0,
-     0, FL_DROP_ALL, FL_ST_NONE, FL_X_NONE, 0, 0},
+     0, FL_DROP_ALL, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_E,
      "floor E: every list's actions passed over, no pass of theirs; the present (priced)", NO_SKIP,
-     1, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0},
+     1, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_A_UNTEX,
      "floor A, list 0 untextured: no texture, alpha test or blending (priced)", 3, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0},
+     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_A_DEPTH, "floor A, list 0 depth-only: its colour writes masked (priced)", 3, 0,
-     1, 1, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0},
+     1, 1, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_UNTEX, "floor: list 0 untextured: no texture, alpha test or blending (priced)",
-     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0},
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_DEPTH, "floor: list 0 depth-only: its colour writes masked (priced)", NO_SKIP,
-     0, 0, 0, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0},
+     0, 0, 0, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0},
     {ICO_BENCH_FLOOR_X_COLOR,
      "floor: one pass more loading and storing SCENE's colour, nothing drawn", NO_SKIP, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_COLOR, 0, 1},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_COLOR, 0, 1, 0},
     {ICO_BENCH_FLOOR_X_ALL,
      "floor: one pass more loading and storing SCENE's colour, depth and stencil", NO_SKIP, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_ALL, 0, 1},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_ALL, 0, 1, 0},
     {ICO_BENCH_FLOOR_AREA,
      "floor: SCENE's passes over their draws' boxes, meshes and DATE draws too (priced)", NO_SKIP,
-     0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 1, 0},
+     0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 1, 0, 0},
+    {ICO_BENCH_FLOOR_X_COPY,
+     "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)",
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 1},
 };
 
 #define KROWS ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
@@ -118,7 +123,8 @@ static struct {
     bool inL0;
     uint8_t texEnabled, ate, abe, colorMask;
     uint32_t fbmsk;
-    uint32_t boxes;        /* the area row's mesh boxes this replay */
+    uint32_t boxes;                      /* the area row's mesh boxes this replay */
+    uint32_t copiesSkipped, copiesTaken; /* the copy row's this replay */
     bool said[RD_FL_ROWS]; /* each row's line said this frame (a plan says each anew) */
 } s_fl = {.force = -1};
 
@@ -208,6 +214,11 @@ static bool applies(const RdBenchFrame *b, int k, bool red)
         return sceneRec(&scene) && scene->withDepth && scene->depth.id;
     case ICO_BENCH_FLOOR_AREA:
         return rd__pass_area_on() && b->listActions[0];
+    case ICO_BENCH_FLOOR_X_COPY:
+        /* a fog, whose depth read may take a copy (rd_fog_early.c, the copy
+           path); the row's line says how many it left out */
+        return b->classCount[RD_BENCH_C_FOG] != 0 && sceneRec(&scene) && scene->withDepth &&
+               scene->depth.id;
     default:
         return false;
     }
@@ -446,6 +457,7 @@ void rd__floor_list(int l, RdStateBlock *st)
     if (!s_fl.walking) {
         s_fl.walking = true;
         s_fl.dropped = 0; /* (the boxes were given by the scans before the walk) */
+        s_fl.copiesSkipped = s_fl.copiesTaken = 0;
     }
     if (s_fl.r->st == FL_ST_NONE) {
         return;
@@ -558,6 +570,11 @@ void rd__floor_walk_end(struct Replay *r)
                                         : "with its colour writes masked");
     } else if (row->area) {
         snprintf(what, sizeof(what), "%u mesh boxes given to the pass area's scan", s_fl.boxes);
+    } else if (row->noCopy) {
+        snprintf(what, sizeof(what),
+                 "%u depth copies not taken (the copy the replay before took read again), %u "
+                 "taken (none to read yet)",
+                 s_fl.copiesSkipped, s_fl.copiesTaken);
     } else {
         snprintf(what, sizeof(what), "%llu actions passed over at the walk",
                  (unsigned long long)rd__bench_skip_taken());
@@ -567,6 +584,21 @@ void rd__floor_walk_end(struct Replay *r)
     }
     s_fl.walking = s_fl.inL0 = false;
     s_fl.boxes = 0; /* the next replay's scan counts its own */
+}
+
+/* ------------------------------------------------------------ the copy row */
+
+bool rd__depth_copy_floor_skip(bool can)
+{
+    if (!s_fl.r || !s_fl.r->noCopy || !s_fl.walking) {
+        return false;
+    }
+    if (!can) {
+        s_fl.copiesTaken++; /* no copy to read again yet: taken */
+        return false;
+    }
+    s_fl.copiesSkipped++;
+    return true;
 }
 
 /* ------------------------------------------------------------ the area row */

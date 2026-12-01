@@ -1102,6 +1102,8 @@ static const FloorPlace k_floor[] = {
      "one pass more loading and storing SCENE's colour, depth and stencil, nothing drawn"},
     {ICO_BENCH_FLOOR_AREA, 3, "area",
      "SCENE's passes over their draws' boxes (meshes and DATE draws too)"},
+    {ICO_BENCH_FLOOR_X_COPY, 3, "X-copy",
+     "SCENE's depth not copied for the fog (the copy an earlier replay took read again)"},
 };
 
 #define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))

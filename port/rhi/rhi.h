@@ -218,7 +218,14 @@ typedef enum RhiTextureUsage {
      * target (a pass of the read's class needs the shape); the subpass
      * read's probe's plain twin (port/render/rd_subpass_probe.c).  Ignored
      * everywhere else */
-    RHI_TEX_NO_SUBPASS_READ = 1 << 9
+    RHI_TEX_NO_SUBPASS_READ = 1 << 9,
+    /* a depth-stencil texture whose stencil nothing reads (a copy of a
+     * depth that is only ever sampled as depth: port/render/rd_depth_alone.c):
+     * rhi_cmd_copy_texture into it copies its source's depth aspect alone,
+     * its stencil left undefined (Vulkan: VkImageCopy's aspect mask DEPTH
+     * on both sides).  The other backends ignore the bit and copy both
+     * aspects (the same depth).  Only with RHI_FMT_D32F_S8 and COPY_DST */
+    RHI_TEX_DEPTH_ALONE = 1 << 10
 } RhiTextureUsage;
 
 typedef struct RhiTextureDesc {

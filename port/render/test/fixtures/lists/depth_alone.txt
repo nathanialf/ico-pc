@@ -1,0 +1,15 @@
+# rd_depth_alone_ab and rd_depth_alone_sabotage (port/render/test/rd_depth_alone_ab.cmake):
+# SCENE's depth copied without its stencil (rd_depth_alone.c) against both aspects, every target
+# byte for byte.  A name a line, no QUANTITY words: each fixture's copies without their stencil
+# are the test's report (over the list and the settings, at least one is required).  Each fogs
+# once after a shadow window, so the fog's depth is copied: at the Pixel 4 XL's setting by the
+# fog inside SCENE's pass (rd_fog_early.c: the copy at the pass begun after the window,
+# lists/fog_early.txt declares fog_early_held>=1 for the three), at desk2x by the fog's copy
+# path (ICO_RD_DEPTH_COPY=1).
+#
+# the lightning at 4:3: 8 meshes on SCENE in list 4 before the fog
+fx-lightning-0300
+# the phone's frame 4657: 4 meshes on SCENE in list 4 before the fog
+fx-phone-4657
+# the puddle: meshes and grids on SCENE under ZWRITE off before the fog
+fx-puddle-0200

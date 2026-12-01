@@ -23,6 +23,7 @@
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_count_straight.h"
+#include "rd_depth_alone.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -142,6 +143,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the fog by its own entry", false},
     [RD_CHECK_COUNT_STRAIGHT] = {"count straight", NULL, rd__count_straight_selftest,
                                  "the shadow count by a fixed window", false},
+    [RD_CHECK_DEPTH_ALONE] = {"depth alone", NULL, rd__depth_alone_selftest,
+                              "the depth copied without its stencil", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

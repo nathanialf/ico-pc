@@ -55,6 +55,7 @@
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
 #include "rd_glow_box.h"       /* the glow's reduction in two passes (RD_BENCH_S_GLOW_BOX) */
+#include "rd_depth_alone.h"    /* the depth copied without its stencil (RD_BENCH_S_DEPTH_ALONE) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -568,6 +569,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_GLOW_BOX]) {
         rd__glow_box_force(-1); /* rd_glow_box.c */
     }
+    if (s_sw.set[RD_BENCH_S_DEPTH_ALONE]) {
+        rd__depth_alone_force(-1); /* rd_depth_alone.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -930,6 +934,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_GLOW_BOX:
         rd__glow_box_force(rd__glow_box_wanted() ? 0 : 1);
+        break;
+    case RD_BENCH_S_DEPTH_ALONE:
+        rd__depth_alone_force(rd__depth_alone_on() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2206,6 +2213,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the glow's WORK2 into WORK0 in two passes (its rows into ROWBOX, then their "
                    "sum)",
              RD_BENCH_S_GLOW_BOX, 1);
+    }
+    /* the depth copies the other way, where the self-test passed
+     * (rd_depth_alone.c): exact; the row changes only whether a depth copy
+     * (the fog's, taken at the shadow break or at the fog) carries its
+     * stencil, which nothing reads */
+    if (HAS(RD_BENCH_C_FOG) && rd__depth_alone_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__depth_alone_on()
+                 ? "the depth copies with their stencil (both aspects, not the depth alone)"
+                 : "the depth copies without their stencil (the depth alone)",
+             RD_BENCH_S_DEPTH_ALONE, 1);
     }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's

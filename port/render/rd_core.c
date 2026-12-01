@@ -60,6 +60,8 @@
 #include "rd_device_rows.h"   /* rd__device_value */
 #include "rd_start_checks.h"  /* the start-up checks' order, times and turns */
 #include "rd_log_repeat.h"    /* the bench's repeated lines written once */
+#include "rd_depth_alone.h"   /* the depth copied without its stencil */
+#include "rd_floor.h"         /* rd__depth_copy_floor_skip */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1038,18 +1040,38 @@ RhiTexture rd__sampled_depth(RhiCommandList cl, RdTargetRec *t, RdDepthCopy *cop
 RhiTexture rd__depth_copy_take(RhiCommandList cl, RdTargetRec *t, RdDepthCopy *copy,
                                const char *name)
 {
-    /* the whole depth, both aspects, into a texture that is only ever
-     * sampled: the read goes through a transfer, after the depth's last
-     * pass has stored it, never through the attachment itself */
-    if (!copy->tex.id || copy->w != t->tw || copy->h != t->th) {
-        rd__depth_copy_free(copy);
+    /* the whole depth into a texture that is only ever sampled: the read
+     * goes through a transfer, after the depth's last pass has stored it,
+     * never through the attachment itself */
+    if (copy->tex.id && (copy->w != t->tw || copy->h != t->th)) {
+        rd__depth_copy_free(copy); /* both forms: a new size */
+    }
+    /* the rc bench's floor row: the copy the replay before took read again,
+     * nothing copied (rd_floor.c) */
+    if (rd__depth_copy_floor_skip(copy->tex.id != 0 && copy->state == RHI_STATE_SHADER_READ)) {
+        return copy->tex;
+    }
+    /* both aspects, or the depth alone where nothing reads the copy's
+     * stencil (rd_depth_alone.c); the other form's texture kept as the spare */
+    const bool alone = rd__depth_alone_pick(name);
+    if (copy->alone != alone) {
+        const RhiTexture tex = copy->tex;
+        const RhiState state = copy->state;
+        copy->tex = copy->spare;
+        copy->state = copy->spareState;
+        copy->spare = tex;
+        copy->spareState = state;
+        copy->alone = alone;
+    }
+    if (!copy->tex.id) {
         /* the depth-stencil usage: Vulkan's sampled depth layout
          * (DEPTH_STENCIL_READ_ONLY_OPTIMAL) requires it; a copy source for
          * the fog's probe (rd_fog_path.c) */
-        copy->tex = rhi_create_texture(&(RhiTextureDesc){t->tw, t->th, 1, RHI_FMT_D32F_S8,
-                                                         RHI_TEX_SAMPLED | RHI_TEX_DEPTH_STENCIL |
-                                                             RHI_TEX_COPY_DST | RHI_TEX_COPY_SRC,
-                                                         name, 0});
+        copy->tex = rhi_create_texture(
+            &(RhiTextureDesc){t->tw, t->th, 1, RHI_FMT_D32F_S8,
+                              RHI_TEX_SAMPLED | RHI_TEX_DEPTH_STENCIL | RHI_TEX_COPY_DST |
+                                  RHI_TEX_COPY_SRC | (alone ? (uint32_t)RHI_TEX_DEPTH_ALONE : 0u),
+                              name, 0});
         copy->state = RHI_STATE_UNDEFINED;
         copy->w = t->tw;
         copy->h = t->th;
@@ -1067,6 +1089,7 @@ RhiTexture rd__depth_copy_take(RhiCommandList cl, RdTargetRec *t, RdDepthCopy *c
 void rd__depth_copy_free(RdDepthCopy *copy)
 {
     rd__retire_texture(copy->tex);
+    rd__retire_texture(copy->spare);
     memset(copy, 0, sizeof(*copy));
 }
 

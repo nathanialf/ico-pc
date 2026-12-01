@@ -110,6 +110,8 @@ typedef enum RdCheckId {
     RD_CHECK_FOG_STRAIGHT,   /* the fog's one case by its own entry (rd_fog_straight.c) */
     RD_CHECK_COUNT_STRAIGHT, /* the shadow count by a fixed window (rd_count_straight.c): the
                                 shadow count's and the fog's after */
+    RD_CHECK_DEPTH_ALONE,    /* the depth copied without its stencil (rd_depth_alone.c): its own
+                                textures, nothing drawn */
     RD_CHECK_COUNT
 } RdCheckId;
 
