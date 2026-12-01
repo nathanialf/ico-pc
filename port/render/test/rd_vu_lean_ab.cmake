@@ -88,6 +88,27 @@ foreach(name IN LISTS names)
                            "${n_b} passes went through the entries (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
+      # the failure's diagnosis (rd_check_diag.h): the arm's passes with and without the entries
+      # (the same keys and DrawCB words, no pipeline bound for two keys: the sabotage is the
+      # entry's), the frame without the probe, and the frame without the entries again through
+      # pipelines made again without the driver's cache and through it, each as far from the
+      # picture with the entries as the failure counted, binds turned (the path ran)
+      set(passRe "vu lean: self-test failed in the [a-z]+ arm: its replays' passes with the entries and without: [0-9]+ and [0-9]+ passes, 0 apart in a key's or a DrawCB's words but the entry, 0 pipelines bound for two keys")
+      set(diagRe "vu lean: self-test failed in the [a-z]+ arm: ([0-9]+) of [0-9]+x[0-9]+ texels apart, the first at texel [0-9]+: without the depth probe texel [0-9]+ is [0-9A-F]+ with the entries, [0-9A-F]+ without [^|]*\\| the frame without the entries again without the driver's cache: ([0-9]+) of [0-9]+ texels apart from the picture with the entries \\(([0-9]+) binds turned to ([0-9]+) pipelines made again, 0 failed\\) \\| through the driver's cache: ([0-9]+) of [0-9]+ texels apart")
+      if(NOT log_b MATCHES "${passRe}")
+        message(SEND_ERROR "${name} ${blendMode}: no line of the failed arm's passes, or its "
+                           "replays' keys apart (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      elseif(NOT log_b MATCHES "${diagRe}")
+        message(SEND_ERROR "${name} ${blendMode}: no diagnosis line (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      elseif(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2 OR NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_5 OR
+             CMAKE_MATCH_3 LESS 1 OR CMAKE_MATCH_4 LESS 1)
+        message(SEND_ERROR "${name} ${blendMode}: the diagnosis's counts (${CMAKE_MATCH_1} apart; "
+                           "${CMAKE_MATCH_2} and ${CMAKE_MATCH_5} drawn again; ${CMAKE_MATCH_3} "
+                           "binds turned to ${CMAKE_MATCH_4} pipelines) (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
     elseif(MODE STREQUAL "selftest")
       string(FIND "${log_b}" "on (self-test passed" onB)
       if(onB LESS 0)

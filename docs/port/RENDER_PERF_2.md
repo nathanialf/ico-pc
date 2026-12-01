@@ -1318,3 +1318,47 @@ each (once a SCENE size for the blend, the shadow count and the fog). While the 
 a line already written once since is not written again (`rd_log_repeat.c`: `rd__log_repeat_quiet`,
 `rd__log_repeat_drop`), with one note the first time.
 
+
+## A failed check's diagnosis
+
+`port/render/rd_check_diag.c` (`rd_check_diag.h`). On the Pixel 4 XL the native draw's start-up
+check and the lean entries' failed together in two release candidates, each time on the first start
+after the install (the pipeline cache new): the reference's LERP-blended `vu_np_ps` pass left its
+cell without depth, so the depth probe's colour shows there (the native draw's check: the lerp case
+and the cut cases differ over their whole area, 240 levels; the lean entries' check: 9581 texels of
+the lerp cell, the first `1EBBF07F` without the entries, the probe's own colour). The same build
+passed on its next start, the cache warm, and other first starts passed. The two-way line showed the
+lean modules are not the cause (the native draw's check failed the same without them made), and the
+logs cannot tell whether that pass was drawn with other words, through another pipeline, through a
+pipeline the driver built wrong on that start, or not at all. A failed comparison now says so,
+once a run, on any build (nothing runs unless a check failed):
+
+- the passes of the two replays compared (every VU pass `rd__vl_pass` sees: its key's words, the
+  pipeline id bound, the DrawCB's mode words and ALPHA word), and the count of passes apart in a
+  key's or a DrawCB's words (the entry a turn took left out) and of pipeline ids bound for two keys:
+  `rd: native draw: start-up check failed: its replays' passes, the reference's and the native
+  draw's: N and N passes, 0 apart in a key's or a DrawCB's words but the entry, 0 pipelines bound
+  for two keys | the reference: 1: vu_np_ps vs V program P blend B ... pipeline 0x... mode ... | the native draw:
+  ...`,
+  and `rd: vu lean: self-test failed in the reference arm: its replays' passes with the entries and
+  without: ...`;
+- the frame drawn again through pipelines made again from the same descriptions
+  (`rd_bench_pipes.h`: every bind of a cached pipeline turned), without the driver's pipeline cache
+  and through it, each held to the other arm's picture: `rd: native draw: start-up check failed:
+  74014 of 4377600 pixels apart | the reference drawn again without the driver's cache: N of
+  4377600 texels apart from the native replay's picture (B binds turned to P pipelines made again,
+  0 failed), M from the reference's first | through the driver's cache: ...`;
+- the lean entries' check also draws its frame without the depth probe and gives the first
+  differing texel both ways: `rd: vu lean: self-test failed in the reference arm: 9581 of 3040x1440
+  texels apart, the first at texel 2089929: without the depth probe texel 2089929 is 38966245 with
+  the entries, YYYYYYYY without (...) | the frame without the entries again without the driver's
+  cache: ... | through the driver's cache: ...`.
+
+How to read them: passes or words apart, or one id for two keys, is the renderer's; the frame drawn
+again without the driver's cache the same as the other arm's (0 apart) while the one through it is
+not, the binary the driver kept on that start; both the same, the pipeline objects the check drew
+with; neither, not the pipelines (the words then say what). Without the probe a texel at the clear's
+colour (`20304080` in the lean entries' frame) was not drawn; one drawn, with the probe's colour in
+the check's own picture, was drawn without its depth. Tests: `rd_check_diag` (no device),
+`rd_vu_lean_sabotage` and `rd_native_selftest` (their sabotaged failures: the lines, passes alike,
+the frame drawn again as far from the other arm as the failure counted, binds turned).

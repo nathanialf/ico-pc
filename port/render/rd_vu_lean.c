@@ -17,6 +17,8 @@
 #include <string.h>
 
 #include "rd_vu_lean.h"
+#include "rd_bench_pipes.h" /* RD_BENCH_PIPES_FRESH, _CACHED: the diagnosis's */
+#include "rd_check_diag.h"  /* a failed check's passes and pipelines made again */
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
@@ -437,6 +439,9 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
                  uint32_t tris)
 {
     (void)tris;
+    /* a failed check's diagnosis (rd_check_diag.h): every VU pass of a
+       recorded replay, as given, then as bound below */
+    const int rec = rd__cdiag_pass(key, *pipe, cb);
     /* another start-up check's replays (the VU pre-pass's, the native
        draw's, the depth-first split's, any attempt's): no pass of theirs is
        ever turned, whatever this unit's state (the rule: no other path draws
@@ -479,6 +484,7 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
         if (tp.id) {
             *key = t;
             *pipe = tp;
+            rd__cdiag_pass_bound(rec, key, *pipe);
             s_vl.otherTaken++;
         }
         return;
@@ -525,11 +531,13 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     }
     *key = t;
     *pipe = tp;
+    rd__cdiag_pass_bound(rec, key, *pipe);
     count(e, 0);
 }
 
 void rd__vl_replay_begin(void)
 {
+    rd__cdiag_replay_begin(); /* a recorded replay's passes from none (rd_check_diag.h) */
     if (!s_vl.holding) {
         blkAdd(&s_blk.replays, 1);
     }
@@ -899,7 +907,7 @@ static bool vlState(RdFrame *f, bool abe, uint8_t fba, RdTex tex, uint8_t texFn)
 #define VL_TEST_WORLD 0x5160Du
 
 static bool vlFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
-                    RdTex tex)
+                    RdTex tex, bool probe)
 {
     memset(f, 0, sizeof(*f));
     rd__reset_state_block(&f->startState);
@@ -944,10 +952,11 @@ static bool vlFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const Rd
         }
         ok = ok && vlPushMesh(f, mesh[k], (uint32_t)k + 1u);
     }
-    /* the depth probe: untextured, no blend, Z write off, GS Z 0 */
+    /* the depth probe: untextured, no blend, Z write off, GS Z 0 (left out
+       of the diagnosis's frame: the cells as drawn) */
     ok = ok && vlState(f, false, 0, none, RD_TEXFN_MODULATE) &&
          rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) &&
-         vlPushMesh(f, mesh[VL_PROBE], (uint32_t)VL_PROBE + 1u);
+         (!probe || vlPushMesh(f, mesh[VL_PROBE], (uint32_t)VL_PROBE + 1u));
     return ok;
 }
 
@@ -1040,6 +1049,102 @@ typedef struct VlRun {
     uint64_t ent[RD_VL_ALL], kept[RD_VL_REASONS];
 } VlRun;
 
+/* ------------------------------------------- a failed arm's diagnosis
+ * (rd_check_diag.h): the arm's passes with the entries and without, the
+ * first differing texel's two values in the frame drawn again without the
+ * depth probe (the cell as drawn: the clear's colour where nothing was
+ * drawn), and the frame without the entries again through pipelines made
+ * again without the driver's cache and through it, each held to the
+ * picture with the entries.  On a failure only; the arm's state (the native
+ * draw's word) as the arm left it. */
+static struct {
+    const RdMesh *mesh; /* the self-test's meshes and texture (rd__vl_selftest) */
+    RdTex tex;
+    uint32_t scene;
+    bool said; /* once a run: the two-pass arm's failure after it says nothing */
+} s_vlDiag;
+
+typedef struct VlDiagCtx {
+    const RdFrame *f;
+    RdTargetRec *t;
+    bool with; /* the entries (the self-test's on arm) */
+} VlDiagCtx;
+
+static bool vlDiagReplay(void *ctx, uint8_t *px, size_t size)
+{
+    const VlDiagCtx *d = (const VlDiagCtx *)ctx;
+    s_vl.holding = true;
+    s_vl.testing = d->with;
+    const bool ok = vlReplayRead(d->f, d->t, px, size);
+    s_vl.testing = false;
+    s_vl.holding = false;
+    return ok;
+}
+
+static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, uint8_t *c, size_t size,
+                       const VlRun *r, bool nativeArm)
+{
+    if (s_vlDiag.said || s_vlDiag.mesh == NULL) {
+        return;
+    }
+    s_vlDiag.said = true;
+    const char *armName = nativeArm ? "native" : "reference";
+    char cmp[256];
+    rd__cdiag_compare_text(1, 2, cmp, sizeof(cmp));
+    static char with[16384], without[16384];
+    rd__cdiag_passes_text(1, with, sizeof(with));
+    rd__cdiag_passes_text(2, without, sizeof(without));
+    rd__log("vu lean: self-test failed in the %s arm: its replays' passes with the entries and "
+            "without: %s | with: %s | without: %s",
+            armName, cmp, with, without);
+    /* the cells as drawn: the frame without the probe, both ways */
+    char cells[320];
+    static RdFrame g;
+    const size_t at = r->first;
+    if (vlFrame(&g, s_vlDiag.scene, t->w, t->h, s_vlDiag.mesh, s_vlDiag.tex, false)) {
+        VlDiagCtx on = {&g, t, true}, off = {&g, t, false};
+        uint8_t x[4] = {0}, y[4] = {0};
+        const bool okX = vlDiagReplay(&on, c, size);
+        if (okX) {
+            memcpy(x, c + at, 4);
+        }
+        const bool okY = okX && vlDiagReplay(&off, c, size);
+        if (okY) {
+            memcpy(y, c + at, 4);
+        }
+        if (okY) {
+            snprintf(cells, sizeof(cells),
+                     "without the depth probe texel %zu is %02X%02X%02X%02X with the entries, "
+                     "%02X%02X%02X%02X without (the clear 20304080: a texel at the clear's was "
+                     "not drawn; drawn here and the probe's colour with it: drawn without its "
+                     "depth)",
+                     at / 4u, x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3]);
+        } else {
+            snprintf(cells, sizeof(cells), "without the depth probe: not run (a replay failed)");
+        }
+    } else {
+        snprintf(cells, sizeof(cells), "without the depth probe: not run (its frame not built)");
+    }
+    rd__frame_free(&g);
+    /* the frame without the entries again through pipelines made again */
+    char fresh[256], cached[256];
+    VlDiagCtx off = {f, t, false};
+    for (int m = 0; m < 2; m++) {
+        uint64_t differ = 0, turned = 0;
+        uint32_t made = 0, failed = 0;
+        const int mode = m == 0 ? RD_BENCH_PIPES_FRESH : RD_BENCH_PIPES_CACHED;
+        const bool ran = rd__cdiag_remade(mode, vlDiagReplay, &off, c, a, size, &differ, &turned,
+                                          &made, &failed);
+        rd__cdiag_remade_text(m == 0, ran, differ, size / 4u, turned, made, failed,
+                              "the picture with the entries", m == 0 ? fresh : cached,
+                              m == 0 ? sizeof(fresh) : sizeof(cached));
+    }
+    rd__cdiag_remade_end();
+    rd__log("vu lean: self-test failed in the %s arm: %zu of %ux%u texels apart, the first at "
+            "texel %zu: %s | the frame without the entries again %s | %s",
+            armName, r->differ, t->tw, t->th, at / 4u, cells, fresh, cached);
+}
+
 static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
                    size_t size, bool native, VlRun *r)
 {
@@ -1063,9 +1168,13 @@ static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uin
         s_vl.testing = true;
         memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
         memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
+        rd__cdiag_record(true); /* the two replays' passes (rd_check_diag.h) */
         r->okA = r->okC && vlReplayRead(f, t, a, size); /* with the entries */
+        rd__cdiag_keep(1);
         s_vl.testing = false;
         r->okB = r->okA && vlReplayRead(f, t, b, size); /* without: vu_np_ps */
+        rd__cdiag_keep(2);
+        rd__cdiag_record(false);
         s_vl.holding = false;
         for (int i = 0; i < RD_VL_ALL; i++) {
             r->ent[i] += s_vl.selfEntries[i];
@@ -1091,6 +1200,8 @@ static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uin
             }
         }
         if (r->differ != 0u) {
+            /* what the arm drew, said before its word is put back */
+            vlDiagnose(f, t, a, c, size, r, native && arm == 0);
             break;
         }
     }
@@ -1215,7 +1326,11 @@ void rd__vl_selftest(RdTargetRec *t)
        native draw's among them): nothing of it existed on the device before */
     const bool made = makeModules();
     const bool built =
-        made && meshes && tex.id && a && b && c && vlFrame(&f, scene, t->w, t->h, mesh, tex);
+        made && meshes && tex.id && a && b && c && vlFrame(&f, scene, t->w, t->h, mesh, tex, true);
+    /* the diagnosis's frame without the probe, built on a failure alone */
+    s_vlDiag.mesh = mesh;
+    s_vlDiag.tex = tex;
+    s_vlDiag.scene = scene;
     const uint32_t pipeMark = rd__pipeline_mark();
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
@@ -1240,6 +1355,7 @@ void rd__vl_selftest(RdTargetRec *t)
     rd__pipeline_twin_forget_queued(); /* its frame's keys */
     char words[1600];
     if (!built || !okA || !okB || !okC) {
+        s_vlDiag.mesh = NULL;
         rd__frame_free(&f);
         (void)rd__pipeline_forget_since(pipeMark);
         for (int i = 0; i < VL_CASES; i++) {
@@ -1310,6 +1426,7 @@ void rd__vl_selftest(RdTargetRec *t)
     }
     free(c);
     rd__pipeline_twin_forget_queued(); /* the two-pass arm's keys */
+    s_vlDiag.mesh = NULL;
     rd__frame_free(&f);
     const uint32_t released = rd__pipeline_forget_since(pipeMark);
     for (int i = 0; i < VL_CASES; i++) {

@@ -1554,3 +1554,4 @@ rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the b
 rd_aura_rows_ab 203.49  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 203.49  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
 rd_aa0_rows_later_checks 96.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 0.96
+rd_check_diag 0.10  # estimate: FIXCHK, never run: the records and words without a device, as rd_start_checks
