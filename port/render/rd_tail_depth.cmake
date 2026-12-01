@@ -1,0 +1,53 @@
+# rd_tail_depth.cmake: the last step's screen draws on SCENE without its dead depth
+# (rd_tail_depth.c, rd_tail_depth.h; docs/port/WORK_BUFFERS.md, "The last step without SCENE's
+# dead depth"), included from rd_lamps.cmake after rd_depth_alone.cmake.  _dc_env is
+# rd_date_cut.cmake's validation layer env.
+#
+# rd_tail_depth_test (rd_tail_depth): the dead point, form 1's key and every field that refuses
+# it, form 2's state and scale rules, ICO_RD_TAIL_DEPTH's words, a replay's verdict without a
+# device (kept: the self-test), the --stats words.
+# rd_tail_depth_ab (test/rd_tail_depth_ab.cmake): the fixtures of
+# test/fixtures/lists/tail_depth.txt with the fades fold off at the Pixel 4 XL's setting (both
+# forms and the writes alone), Enhanced 2x and without dual-source blending, ICO_RD_TAIL_DEPTH=1
+# against =0 under the store plan's poison: every target byte for byte, the same draws, no more
+# passes, the self-test passed, the replays each fixture declares; rd_tail_depth_sabotage: the
+# self-test sabotaged (ICO_RD_TAIL_DEPTH=sabotage) refused, nothing changed, the same bytes.  No
+# device: SKIP.
+target_sources(ico_render PRIVATE rd_tail_depth.c)
+
+add_executable(rd_tail_depth_test test/rd_tail_depth_test.c)
+target_compile_options(rd_tail_depth_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_tail_depth_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                     "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                     "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                     "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_tail_depth_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_tail_depth_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_tail_depth COMMAND rd_tail_depth_test)
+endif()
+
+include(rd_fixture.cmake)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_tdp ab sabotage)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tail_depth_${_tdp}")
+        set(_tdp_sab "")
+        if(_tdp STREQUAL "sabotage")
+            set(_tdp_sab -DSABOTAGE=1)
+        endif()
+        add_test(NAME rd_tail_depth_${_tdp}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/tail_depth.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/tail_depth_${_tdp}"
+                         ${_tdp_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_tail_depth_ab.cmake")
+        set_tests_properties(rd_tail_depth_${_tdp} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 7200)
+        if(_dc_env)
+            set_tests_properties(rd_tail_depth_${_tdp} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()

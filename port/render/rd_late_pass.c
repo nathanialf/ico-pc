@@ -620,6 +620,11 @@ void rd__late_pass_cmd(const RdCmd *c)
     s_join.type = c->type;
 }
 
+uint8_t rd__late_pass_cmd_type(void)
+{
+    return s_join.type;
+}
+
 void rd__late_pass_join(Replay *r, DrawSetup *ds)
 {
     if (!ds->tdId || s_join.type != RDC_SCREEN || rd__replay_list() != 11) {

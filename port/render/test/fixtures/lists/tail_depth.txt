@@ -1,0 +1,22 @@
+# rd_tail_depth_ab and rd_tail_depth_sabotage (port/render/test/rd_tail_depth_ab.cmake): the last
+# step's screen draws on SCENE without its dead depth (rd_tail_depth.c) against the depth and its
+# writes kept, every target byte for byte, with the fades fold off (ICO_RD_FADES_FOLD=0, so list
+# 11's last sprites are drawn into SCENE as where the fold cannot take them).  A name a line; a
+# QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake): tail_replays, the replays with SCENE's depth dead from list 10 on.
+# What each form takes over the list is the test's own check (at least one draw changed, and with
+# the writes alone at least one dead Z write left out).
+#
+# the title's lamps (frame 400 of the boot): list 11 the dim at As 0, the brightness at 7, a fade
+# at 48 and the letterbox's bars at FIX 105 with the Z write on; no softening: every draw of the
+# last step untextured
+fx-lamps-title tail_replays>=1
+# the lightning at 4:3: the softening's composite on SCENE in list 10 (textured), then the dim and
+# the bars at FIX 128 with the Z write on
+fx-lightning-0300 tail_replays>=1
+# issue 179's Mali-G52 slow frame (912x512 GS): the dim, the brightness and the bars with the Z
+# write on
+fx-mali-slow541 tail_replays>=1
+# issue 164's paused frame (912x512 GS): the pause menu's dim, its words (textured) and the
+# brightness; no Z write
+fx-mobile-164 tail_replays>=1

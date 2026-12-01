@@ -186,5 +186,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_lean.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
 # SCENE's depth copied without its stencil (rd_depth_alone.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
+# the last step without SCENE's dead depth (rd_tail_depth.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_tail_depth.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")

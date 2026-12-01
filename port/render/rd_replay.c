@@ -113,6 +113,7 @@
 #include "texpack.h"
 
 #include "rd_adreno_rows.h" /* the rc bench's adreno rows */
+#include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -2826,6 +2827,7 @@ static bool prepareDrawEx(Replay *r, DrawSetup *ds, const RhiRect *dateArea, boo
     }
     rd__date_cut_depth(r, ds, td); /* tdId, depthFmt: none in a DATE pass not using it */
     rd__late_pass_join(r, ds);     /* list 11's in the open pass without it (rd_late_pass.c) */
+    rd__tail_depth_draw(r, ds);    /* the last step without SCENE's dead depth */
     rd__lamps_lowres_depth(r, ds); /* WORK2's own depth above 1x (rd_lamps.c) */
     ds->tex = resolveTexture(r, ds->tc, r->st.color, &ds->tw, &ds->th, &ds->tfmt, &ds->textured,
                              &ds->mipmapped);
@@ -3654,6 +3656,7 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
     if (np == 0) {
         return;
     }
+    rd__tail_depth_key(&ds, dp, np); /* its dead Z writes off (rd_tail_depth.c) */
     /* the vertices the draw reads (built locally, copied into the ring
      * whole when drawn) */
     const void *vb = out;

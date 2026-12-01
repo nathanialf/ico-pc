@@ -191,6 +191,9 @@ void rd__crack_fill_snap(struct Replay *r, const RdTargetRec *tc);
  * it in that pass; counted (RdPerfRecord.latePassJoined, latePassJoinPasses
  * the passes it joined, each one a pass the draw would have begun) */
 void rd__late_pass_cmd(const RdCmd *c);
+/* the type of the command walked now (rd__late_pass_cmd's; rd_tail_depth.c
+ * reads it for the screen prims' draws) */
+uint8_t rd__late_pass_cmd_type(void);
 void rd__late_pass_join(struct Replay *r, struct DrawSetup *ds);
 
 /* RD_LATE_DEFER.  rd__late_pass_defer_wanted (rd_fx_plan.c, the glow's

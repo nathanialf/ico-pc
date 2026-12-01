@@ -115,6 +115,8 @@ typedef enum RdCheckId {
                                 shadow count's and the fog's after */
     RD_CHECK_DEPTH_ALONE,    /* the depth copied without its stencil (rd_depth_alone.c): its own
                                 textures, nothing drawn */
+    RD_CHECK_TAIL_DEPTH,     /* the last step without SCENE's dead depth (rd_tail_depth.c):
+                                sprite_ps's screen keys, its own targets */
     RD_CHECK_COUNT
 } RdCheckId;
 

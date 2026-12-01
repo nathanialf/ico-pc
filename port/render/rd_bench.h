@@ -395,6 +395,11 @@ enum {
        straight-line entries; exact */
     RD_BENCH_S_PL_PASTE, /* fx_paste_lean_ps */
     RD_BENCH_S_PL_MBLUR, /* fx_mblur_lean_ps */
+    /* the last step's dead Z writes and SCENE's depth kept (rd_tail_depth.c
+       rd__tail_depth_force 0), and its passes with the depth attached, the
+       writes still off (force 1); exact */
+    RD_BENCH_S_TAIL_DEPTH,
+    RD_BENCH_S_TAIL_DEPTH_ATTACHED,
     RD_BENCH_S_COUNT
 };
 

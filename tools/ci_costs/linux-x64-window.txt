@@ -1583,3 +1583,6 @@ rd_post_lean_ab 723.24  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the s
 rd_post_lean_sabotage 658.00  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
 rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
 gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
+rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
+rd_tail_depth_ab 488.19  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
+rd_tail_depth_sabotage 493.50  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)

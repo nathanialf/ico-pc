@@ -2015,6 +2015,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   every PNG byte for byte, the same draws and passes, at least one copy without its stencil over the
   list; `_sabotage`: refused, none without the stencil, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
+- `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
+  command, list 10's first ordinal), the writes-off key and every field that refuses it, the
+  depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device
+  (kept for the self-test), the `--stats` words. `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
+  `rd_tail_depth_sabotage`): the fixtures of `lists/tail_depth.txt` with the fades fold off, the
+  store plan and its poison, `ICO_RD_TAIL_DEPTH=0` against `1` (and `writes` at the Pixel 4 XL's
+  setting) at the Pixel 4 XL's setting, Enhanced 2x and without dual-source blending: the self-test
+  passed, every PNG byte for byte, the same draws, no more passes, the replays each fixture
+  declares, over the list at least one draw changed and one dead Z write left out with the writes
+  alone; `_sabotage`: refused, nothing changed, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No device: SKIP.
 - `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass
