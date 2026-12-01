@@ -1,7 +1,8 @@
 /* rd_aa0_quads.h: the softening's SCENE into AA0 with the area box's
  * whole-weight 2 x 2 blocks fetched by one bilinear tap each
- * (port/render/rd_aa0_quads.c; port/shaders/sprite.hlsl sprite_a1x_quads,
- * sprite_a1x_ps alone; docs/port/RENDER_PERF_2.md, "The softening's
+ * (port/render/rd_aa0_quads.c; port/shaders/sprite.hlsl ICO_A1X_FORM
+ * A1XF_QUADS: sprite_a1x_quads_ps, an entry of its own, rd_a1x_form.c;
+ * docs/port/RENDER_PERF_2.md, "The softening's
  * decimation by bilinear quads").
  *
  * Why.  gsb_antiAlias's first sprite (rd_post.c postAaDownsample) draws SCENE
@@ -39,9 +40,9 @@
  * and on, AA0 read whole: on must have drawn the quads, off must not, every
  * channel within RD_A0Q_GATE_LEVELS.
  *
- * Where: the draw sprite_a1x_ps takes (rd_a1x_hw.c); a draw sprite_ps draws
- * reads the word for nothing (sprite_ps has no quads) and keeps the pairs
- * or the loads.  TEXFMT RGBA32 only (no TEXA per texel).
+ * Where: the draw sprite_a1x_ps takes (rd_a1x_hw.c) into AA0, bound to
+ * the quads' own entry (rd_a1x_form.c); sprite_ps and sprite_a1x_ps hold no
+ * quads.  TEXFMT RGBA32 and both TEXA clamps only.
  *
  * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640) the rc bench
  * priced the quads 7.2 to 7.6 ms a picture slower than the pairs and loads
@@ -77,7 +78,6 @@ extern "C" {
 #endif
 
 #define RD_A0Q_GATE_LEVELS 1u /* every channel of AA0 within this of the box's */
-#define RD_A0Q_WORD 1u        /* sprite.hlsl A1X_QUADS: DrawCB.aux0[0] */
 
 /* ICO_RD_AA0_QUADS: -1 unset, 0, 1, 2 sabotage */
 int rd__aa0_quads_env(void);
@@ -90,7 +90,7 @@ void rd__aa0_quads_force(int v);
 /* -1 not run, 0 failed, 1 passed; words its line's */
 int rd__aa0_quads_test_state(const char **words);
 
-/* rd_replay.c fillDrawCB, a draw given ICO_DF_ABOVE1X into target tc: true
+/* rd_a1x_form.c rd__a1x_form_note, a draw bound to its entry: true
    (counted) where the quads apply: on, tc AA0, TEXFMT RGBA32 */
 bool rd__aa0_quads_due(const RdTargetRec *tc, uint32_t tfmt);
 /* draws given the quads: the run's */

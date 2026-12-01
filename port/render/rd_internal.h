@@ -1745,6 +1745,17 @@ typedef enum RdFsId {
     /* sprite_comp_date_ps: the shadow composites under DATE by the snapshot
        (rd_comp_spec.h: a module of its own, not an arm of sprite_comp_ps) */
     RD_FS_SPRITE_COMP_DATE,
+    /* the softening's SCENE into AA0, one entry a form (rd_a1x_form.h) */
+    RD_FS_A1X_LOADS,  /* sprite_a1x_loads_ps */
+    RD_FS_A1X_PAIRS,  /* sprite_a1x_pairs_ps */
+    RD_FS_A1X_QUADS,  /* sprite_a1x_quads_ps */
+    RD_FS_A1X_FIX240, /* sprite_a1x_fixed_240x206_ps */
+    RD_FS_A1X_FIX239, /* sprite_a1x_fixed_239x180_ps */
+    RD_FS_A1X_FIX380, /* sprite_a1x_fixed_380x161_ps */
+    /* the motion blur, one entry a form (rd_mblur_forms.h) */
+    RD_FS_FX_MB_DIRECT, /* fx_mblur_direct_ps */
+    RD_FS_FX_MB_TWO,    /* fx_mblur_two_ps */
+    RD_FS_FX_MB_ONE,    /* fx_mblur_one_ps */
     RD_FS_SLOTS
 } RdFsId;
 

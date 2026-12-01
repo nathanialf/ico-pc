@@ -532,6 +532,16 @@ uint4 fx_texel(int2 c, uint flags)
 #define MB_FORM_ONE 4u
 #define MB_FORM_NO_DST 8u
 #define MB_FORM_NO_TEX 16u
+// One form alone (ICO_FX_MB_FORM, rd_mblur_forms.c's own entries:
+// fx_mblur_direct_ps 1, fx_mblur_two_ps 3, fx_mblur_one_ps 5): the word a
+// constant, so the other forms' arms and the rc bench's NO_DST and NO_TEX
+// fold away and the module holds that form alone; without it
+// (fx_mblur_forms_ps, the bench's rows) the word is DrawCB g_aux0.x.
+#ifdef ICO_FX_MB_FORM
+#define FX_MB_WORD ((uint)(ICO_FX_MB_FORM))
+#else
+#define FX_MB_WORD g_aux0.x
+#endif
 
 // columns (or rows) c and c + 1 inside the TEX0 size lsz and the texture's
 // asz, with a Full pixel crop's k whole texels (fx_axis's operands): there
@@ -660,7 +670,7 @@ uint4 fx_sprite_texel(int su, int sv, uint flags)
         // the four taps' addressing per axis: each column and row once
         const int uu = su - 8, vv = sv - 8;
 #ifdef FX_MB_FORMS
-        const uint form = g_aux0.x;
+        const uint form = FX_MB_WORD;
         [branch] if ((form & MB_FORM_DIRECT) != 0u &&
                      fx_mb_inside(uu >> 4, int(g_aux1.z), int(g_tex.z), fx_src_crop16() >> 4) &&
                      fx_mb_inside(vv >> 4, int(g_aux1.w), int(g_tex.w), 0)) {
@@ -994,7 +1004,7 @@ float4 fx_sprite_out(uint4 col, int2 px, uint flags)
 
     uint4 dst = uint4(0, 0, 0, 0);
 #ifdef FX_MB_FORMS
-    if ((flags & FXF_DST) != 0u && (g_aux0.x & MB_FORM_NO_DST) == 0u) {
+    if ((flags & FXF_DST) != 0u && (FX_MB_WORD & MB_FORM_NO_DST) == 0u) {
 #else
     if ((flags & FXF_DST) != 0u) {
 #endif
@@ -1086,7 +1096,7 @@ float4 fx_sprite_ps(float4 pos : SV_Position) : SV_Target0
         } else
 #endif
 #ifdef FX_MB_FORMS
-        if ((g_aux0.x & MB_FORM_NO_TEX) == 0u) // the rc bench's row: RGBAQ as Cs
+        if ((FX_MB_WORD & MB_FORM_NO_TEX) == 0u) // the rc bench's row: RGBAQ as Cs
 #endif
         {
             col = fx_tfx(fx_sprite_texel(su, sv, flags), col, flags);

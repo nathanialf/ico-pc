@@ -5,6 +5,7 @@
 
 #include "rd_a1x_hw.h"    /* rd__a1x_hw_on: the quads are sprite_a1x_ps's alone */
 #include "rd_aa0_pairs.h" /* the self-test's off arm: the box by loads (the pairs off) */
+#include "rd_aa0_fixed.h" /* the fixed taps off in the self-test's arms */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -322,8 +323,10 @@ bool rd__aa0_quads_selftest(void)
     uint8_t *p0 = malloc(bytes), *p1 = malloc(bytes);
     uint32_t drawn0 = 0, drawn1 = 0;
     rd__aa0_pairs_force(0); /* the off arm: the box by loads */
+    rd__aa0_fixed_force(0); /* the fixed taps come first in sprite_a1x_ps: off for both arms */
     const bool ran = p0 && p1 && apRun(&f, a, false, p0, bytes, &drawn0) &&
                      apRun(&g, a, true, p1, bytes, &drawn1);
+    rd__aa0_fixed_force(-1);
     rd__aa0_pairs_force(-1);
     rd__frame_free(&g);
     g_rd.msaaBlocked = wasBlocked;

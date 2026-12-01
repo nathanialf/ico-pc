@@ -123,6 +123,13 @@ int rd__mblur_forms_word_env(const char *v);
  * where the module is made */
 uint32_t rd__mblur_forms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 RdPipeKeyInt rd__mblur_forms_key(void);
+/* the entry of a form word (RD_MBF_*): RD_MBF_DIRECT alone, with RD_MBF_TWO
+   or with RD_MBF_ONE their own entries (fx_mblur_direct_ps, fx_mblur_two_ps,
+   fx_mblur_one_ps: the word a constant, the others' code absent) where made,
+   any other word (the rc bench's NO_DST and NO_TEX) fx_mblur_forms_ps */
+RdFsId rd__mblur_forms_fs_of(uint32_t word);
+/* the own entries' names (rd_pipeline.c keyFsName), NULL for another slot */
+const char *rd__mblur_forms_fs_name(uint32_t fs);
 
 /* rd_replay.c doBlurSpriteDraw after rd__mblur_spec_pipe: where fx_mblur_ps
  * took the motion blur (*use's fs RD_FS_FX_MBLUR) and a form is in force,

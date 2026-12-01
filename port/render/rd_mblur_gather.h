@@ -78,7 +78,8 @@ uint32_t rd__mbg_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 RdPipeKeyInt rd__mblur_gather_key(void);
 
 /* rd_replay.c doBlurSpriteDraw after rd__mblur_forms_pipe: where fx_mblur_ps
-   or fx_mblur_forms_ps with its direct taps alone took the motion blur and
+   or the direct taps alone (fx_mblur_direct_ps, or fx_mblur_forms_ps where
+   that entry is not made) took the motion blur and
    the gathers are on and the gate holds, *use the entry (fs
    RD_FS_FX_MBLUR_GATHER, in *own) and its pipeline returned; else p */
 RhiPipeline rd__mblur_gather_pipe(struct IcoDrawCB *cb, uint8_t post, RhiPipeline p,

@@ -107,6 +107,7 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_vu_lean.h" /* list 0's lean pixel entries: names, the twins' queue */
@@ -1418,6 +1419,12 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__vl_key_is_lean(k->fs)) {
         f = rd_vl_entry_name(k->fs - RD_FS_VU_LEAN_ND); /* rd_vu_lean.c */
+    }
+    if (rd__a1x_form_name(k->fs)) {
+        f = rd__a1x_form_name(k->fs); /* rd_a1x_form.c: one entry a form */
+    }
+    if (rd__mblur_forms_fs_name(k->fs)) {
+        f = rd__mblur_forms_fs_name(k->fs); /* rd_mblur_forms.c: one entry a form */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);

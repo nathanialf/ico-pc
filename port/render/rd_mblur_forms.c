@@ -157,6 +157,36 @@ int rd__mblur_forms_test_state(uint32_t form, const char **words)
     return s_mf.test[f];
 }
 
+static const struct {
+    const char *name;
+    RdFsId fs;
+    uint32_t word;
+} kOwn[3] = {
+    {"fx_mblur_direct_ps", RD_FS_FX_MB_DIRECT, RD_MBF_DIRECT},
+    {"fx_mblur_two_ps", RD_FS_FX_MB_TWO, RD_MBF_DIRECT | RD_MBF_TWO},
+    {"fx_mblur_one_ps", RD_FS_FX_MB_ONE, RD_MBF_DIRECT | RD_MBF_ONE},
+};
+
+RdFsId rd__mblur_forms_fs_of(uint32_t word)
+{
+    for (int i = 0; i < 3; i++) {
+        if (kOwn[i].word == word && g_rd.fs[kOwn[i].fs].id) {
+            return kOwn[i].fs;
+        }
+    }
+    return RD_FS_FX_MBLUR_FORMS;
+}
+
+const char *rd__mblur_forms_fs_name(uint32_t fs)
+{
+    for (int i = 0; i < 3; i++) {
+        if ((uint32_t)kOwn[i].fs == fs) {
+            return kOwn[i].name;
+        }
+    }
+    return NULL;
+}
+
 RdPipeKeyInt rd__mblur_forms_key(void)
 {
     RdPipeKeyInt k = rd__mblur_spec_key();
@@ -170,7 +200,14 @@ uint32_t rd__mblur_forms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         return n;
     }
     const RdPipeKeyInt k = rd__mblur_forms_key();
-    return rd__add_pipe_key(out, max, n, &k);
+    n = rd__add_pipe_key(out, max, n, &k);
+    /* the direct taps' own entry, the default form */
+    if (g_rd.fs[RD_FS_FX_MB_DIRECT].id) {
+        RdPipeKeyInt d = k;
+        d.fs = RD_FS_FX_MB_DIRECT;
+        n = rd__add_pipe_key(out, max, n, &d);
+    }
+    return n;
 }
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -221,7 +258,7 @@ RhiPipeline rd__mblur_forms_pipe(IcoDrawCB *cb, uint8_t post, RhiPipeline p, RdP
         return p;
     }
     *forms = **use;
-    forms->fs = RD_FS_FX_MBLUR_FORMS;
+    forms->fs = (uint8_t)rd__mblur_forms_fs_of(w); /* a form alone: its own entry */
     const RhiPipeline q = rd__get_pipeline(forms);
     if (!q.id) {
         return p;
@@ -239,12 +276,14 @@ RhiPipeline rd__mblur_forms_pipe(IcoDrawCB *cb, uint8_t post, RhiPipeline p, RdP
         s_mf.saidDrawn = true;
         s_mf.saidTwo = s_mf.saidTwo || two;
         s_mf.saidOne = s_mf.saidOne || one;
-        rd__log("mblur forms: the motion blur drawn by fx_mblur_forms_ps with %s, frame %u "
+        rd__log("mblur forms: the motion blur drawn by %s with %s, frame %u "
                 "(flags 0x%X, TEXA word 0x%X, FIX %u, form word 0x%X; reported once a form)",
                 one                   ? "one hardware tap of DISPLAY"
                 : two                 ? "two hardware taps of DISPLAY"
                 : (w & RD_MBF_DIRECT) ? "its taps addressed directly"
                                       : "the rc bench's row alone",
+                rd__mblur_forms_fs_name(forms->fs) ? rd__mblur_forms_fs_name(forms->fs)
+                                                   : RD_MBLUR_FORMS_NAME,
                 g_rd.replayCounter, cb->mode[0], cb->mode[1], cb->blend[1], w);
     }
     return q;
@@ -301,6 +340,12 @@ void rd__mblur_forms_init(void)
     if (g_rd.hasDevice && !lostOr() && g_rd.fs[RD_FS_FX_MBLUR].id &&
         ico_find_shader(RD_MBLUR_FORMS_NAME)) {
         g_rd.fs[RD_FS_FX_MBLUR_FORMS] = rd__make_shader(RD_MBLUR_FORMS_NAME);
+        /* each form alone (fx_sprite.hlsl ICO_FX_MB_FORM) */
+        for (int i = 0; i < 3; i++) {
+            if (ico_find_shader(kOwn[i].name)) {
+                g_rd.fs[kOwn[i].fs] = rd__make_shader(kOwn[i].name);
+            }
+        }
     }
     stateNote();
 }
@@ -311,6 +356,12 @@ void rd__mblur_forms_shutdown(void)
         rhi_destroy_shader(g_rd.fs[RD_FS_FX_MBLUR_FORMS]);
     }
     g_rd.fs[RD_FS_FX_MBLUR_FORMS] = (RhiShader){0};
+    for (int i = 0; i < 3; i++) {
+        if (g_rd.fs[kOwn[i].fs].id && g_rd.hasDevice) {
+            rhi_destroy_shader(g_rd.fs[kOwn[i].fs]);
+        }
+        g_rd.fs[kOwn[i].fs] = (RhiShader){0};
+    }
 }
 
 void rd__mblur_forms_counts(uint64_t *drawn, uint64_t *seen, uint64_t *two, uint64_t *one)
@@ -563,8 +614,17 @@ static bool mfRun(const MfCase *c, const int sabotage[MF_ARMS], MfOut *o, uint64
             rhi_cmd_set_scissor(cl, &band);
             IcoDrawCB cb;
             mfCb(&cb, b, c, arm, sabotage[arm] != 0);
-            const RdPipeKeyInt *key = arm ? &kf : &ks;
-            rd__set_pipeline(cl, pipe[arm ? 1 : 0], key);
+            /* a form arm through the entry play binds for its word: the form's
+               own where made (rd__mblur_forms_fs_of), else fx_mblur_forms_ps */
+            RdPipeKeyInt kw = kf;
+            kw.fs = (uint8_t)rd__mblur_forms_fs_of(cb.aux0[0]);
+            const RhiPipeline pw = arm ? rd__get_pipeline(&kw) : pipe[0];
+            if (!pw.id) {
+                o->why = "its pipelines missing";
+                break;
+            }
+            const RdPipeKeyInt *key = arm ? &kw : &ks;
+            rd__set_pipeline(cl, pw, key);
             rd__bind_uniform(cl, 0, frame);
             rd__bind_uniform(cl, 1, rd__draw_group(&cb));
             rhi_cmd_set_bind_group(cl, 2, g);

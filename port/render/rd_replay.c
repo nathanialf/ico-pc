@@ -3246,9 +3246,8 @@ static void fillDrawCB(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         if (rd__aa0_pairs_due(ds->tc, ds->tfmt)) {
             cb->mode[0] |= ICO_DF_A1X_PAIRS; /* the box's x by pairs (rd_aa0_pairs.c) */
         }
-        if (rd__aa0_quads_due(ds->tc, ds->tfmt)) {
-            cb->aux0[0] |= RD_A0Q_WORD; /* its 2 x 2 blocks by quads (rd_aa0_quads.c) */
-        }
+        /* the quads and the fixed taps: their own entries, bound by the
+           draw's form (rd_a1x_form.c, which counts them) */
     }
     cb->mode[2] = dp->modeZ;
     cb->mode[3] = dp->aref;

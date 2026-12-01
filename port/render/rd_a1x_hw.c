@@ -20,6 +20,8 @@
 #include <string.h>
 
 #include "rd_a1x_hw.h"
+#include "rd_a1x_form.h"  /* one entry a form: the turn's entry, the modules */
+#include "rd_aa0_fixed.h" /* the fixed taps' entries in the start-up set */
 #include "rd_replay.h"
 #include "rd_soft_hw.h" /* the key's form, a note's run */
 #include "shader_consts.h"
@@ -63,6 +65,7 @@ static struct {
     /* the self-test's own draw: noted and bound in turn */
     bool pend, testing;
     RdPipeKeyInt pendKey;
+    int pendForm; /* its form's entry (rd_a1x_form.c) */
 
     /* the replay's notes waiting for their bind (rd__a1x_hw_turn): the
      * command that drew each (g_rdStoreOrd) and its pass's key */
@@ -70,6 +73,7 @@ static struct {
         bool live;
         uint32_t replay, ord;
         RdPipeKeyInt key;
+        int form; /* the form's entry (rd_a1x_form.c), 0 sprite_a1x_ps */
     } q[AH_PEND];
 
     unsigned nextQ, nQ;
@@ -147,6 +151,31 @@ RdPipeKeyInt rd__a1x_hw_twin(const RdPipeKeyInt *general)
     return k;
 }
 
+RdPipeKeyInt rd__a1x_hw_twin_fs(const RdPipeKeyInt *general, RdFsId fs)
+{
+    RdPipeKeyInt k = *general;
+    k.fs = (uint8_t)fs;
+    return k;
+}
+
+/* the twins of the form entries play binds (rd_a1x_form.c): the loads and
+   pairs where the forms are asked, the fixed taps where they are */
+static uint32_t formKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPipeKeyInt *k)
+{
+    for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+        const bool want = f == RD_A1XF_LOADS || f == RD_A1XF_PAIRS ? rd__a1x_form_asked()
+                          : f >= RD_A1XF_FIX240                    ? rd__aa0_fixed_asked()
+                                                                   : false;
+        const RhiShader m =
+            g_rd.noDual ? g_rd.fsNoDual[rd__a1x_form_fs(f)] : g_rd.fs[rd__a1x_form_fs(f)];
+        if (want && m.id) {
+            const RdPipeKeyInt t = rd__a1x_hw_twin_fs(k, rd__a1x_form_fs(f));
+            n = rd__add_pipe_key(out, max, n, &t);
+        }
+    }
+    return n;
+}
+
 uint32_t rd__a1x_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
     if (!module().id || !wanted()) {
@@ -157,6 +186,7 @@ uint32_t rd__a1x_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n
             if (rd__a1x_hw_key_ok(&out[i])) {
                 const RdPipeKeyInt t = rd__a1x_hw_twin(&out[i]);
                 n = rd__add_pipe_key(out, max, n, &t);
+                n = formKeys(out, max, n, &out[i]);
             }
             continue;
         }
@@ -169,6 +199,7 @@ uint32_t rd__a1x_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n
             if (rd__a1x_hw_key_ok(&ex[j].key)) {
                 const RdPipeKeyInt t = rd__a1x_hw_twin(&ex[j].key);
                 n = rd__add_pipe_key(out, max, n, &t);
+                n = formKeys(out, max, n, &ex[j].key);
             }
         }
     }
@@ -205,6 +236,7 @@ void rd__a1x_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
     if (s_ah.testing) {
         s_ah.pend = true; /* the self-test's own arm: drawn by the twin */
         s_ah.pendKey = *key;
+        s_ah.pendForm = RD_A1XF_GENERAL; /* its arms compare sprite_a1x_ps itself */
         return;
     }
     if (s_ah.replay != g_rd.replayCounter) {
@@ -248,6 +280,7 @@ void rd__a1x_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
     s_ah.q[at].replay = g_rd.replayCounter;
     s_ah.q[at].ord = g_rdStoreOrd;
     s_ah.q[at].key = *key;
+    s_ah.q[at].form = rd__a1x_form_current();
     s_ah.nQ++;
 }
 
@@ -261,7 +294,7 @@ RhiPipeline rd__a1x_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
             return p;
         }
         s_ah.pend = false;
-        const RdPipeKeyInt t = rd__a1x_hw_twin(k);
+        const RdPipeKeyInt t = rd__a1x_hw_twin_fs(k, rd__a1x_form_fs(s_ah.pendForm));
         const RhiPipeline tp = rd__get_pipeline(&t);
         return tp.id ? tp : p;
     }
@@ -272,6 +305,7 @@ RhiPipeline rd__a1x_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
      * joined commands draw in its one draw (rd_soft_hw.h
      * rd__soft_hw_run_holds) */
     uint32_t hits = 0;
+    int form = -1; /* the first hit's form: a run's commands are one draw */
     for (unsigned i = 0; i < AH_PEND; i++) {
         if (s_ah.q[i].live && s_ah.q[i].replay == g_rd.replayCounter &&
             rd__soft_hw_run_holds(s_ah.q[i].ord, g_rdDrawOwner, g_rdStoreOrd) &&
@@ -279,12 +313,13 @@ RhiPipeline rd__a1x_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
             s_ah.q[i].live = false;
             s_ah.nQ--;
             hits++;
+            form = form < 0 ? s_ah.q[i].form : (form == s_ah.q[i].form ? form : 0);
         }
     }
     if (!hits) {
         return p;
     }
-    const RdPipeKeyInt t = rd__a1x_hw_twin(k);
+    const RdPipeKeyInt t = rd__a1x_hw_twin_fs(k, rd__a1x_form_fs(form < 0 ? 0 : form));
     const RhiPipeline tp = rd__get_pipeline(&t);
     if (!tp.id) {
         for (uint32_t i = 0; i < hits; i++) {
@@ -364,11 +399,13 @@ void rd__a1x_hw_init(void)
             g_rd.fsNoDual[RD_FS_SPRITE_A1X] = rd__make_shader(RD_A1X_HW_NAME_NODUAL);
         }
     }
+    rd__a1x_form_init(); /* the form entries (rd_a1x_form.c) */
     stateNote();
 }
 
 void rd__a1x_hw_shutdown(void)
 {
+    rd__a1x_form_shutdown();
     if (g_rd.hasDevice && g_rd.fs[RD_FS_SPRITE_A1X].id) {
         rhi_destroy_shader(g_rd.fs[RD_FS_SPRITE_A1X]);
     }

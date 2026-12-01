@@ -125,10 +125,14 @@ RhiPipeline rd__mblur_gather_pipe(IcoDrawCB *cb, uint8_t post, RhiPipeline p, Rd
     if (post != RD_POST_MOTION_BLUR || !*use || !module().id) {
         return p;
     }
-    /* fx_mblur_ps's draw, or the forms' with the direct taps alone (their
-       hardware-filter forms and the rc bench's words stay theirs) */
+    /* fx_mblur_ps's draw, or the forms' with the direct taps alone, by their
+       own entry (fx_mblur_direct_ps) or by fx_mblur_forms_ps where that entry
+       is not made (their hardware-filter forms and the rc bench's words stay
+       theirs): the gathers first where on, then the direct taps, then
+       fx_mblur_ps */
     const bool spec = (*use)->fs == RD_FS_FX_MBLUR;
-    const bool direct = (*use)->fs == RD_FS_FX_MBLUR_FORMS && cb->aux0[0] == RD_MBF_DIRECT;
+    const bool direct = ((*use)->fs == RD_FS_FX_MBLUR_FORMS || (*use)->fs == RD_FS_FX_MB_DIRECT) &&
+                        cb->aux0[0] == RD_MBF_DIRECT;
     if (!spec && !direct) {
         return p; /* not counted */
     }
@@ -159,7 +163,9 @@ RhiPipeline rd__mblur_gather_pipe(IcoDrawCB *cb, uint8_t post, RhiPipeline p, Rd
                 "gathers), frame %u (flags 0x%X, TEXA word 0x%X, FIX %u; in place of %s; "
                 "reported once)",
                 g_rd.replayCounter, cb->mode[0], cb->mode[1], cb->blend[1],
-                spec ? "fx_mblur_ps" : "fx_mblur_forms_ps's direct taps");
+                spec                               ? "fx_mblur_ps"
+                : (*use)->fs == RD_FS_FX_MB_DIRECT ? "fx_mblur_direct_ps"
+                                                   : "fx_mblur_forms_ps's direct taps");
     }
     return q;
 }

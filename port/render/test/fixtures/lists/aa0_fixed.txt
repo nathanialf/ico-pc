@@ -1,0 +1,10 @@
+# rd_aa0_fixed_ab and rd_aa0_fixed_sabotage (port/render/test/rd_aa0_fixed_ab.cmake): the
+# softening's SCENE into AA0 by the area box's taps at fixed offsets (rd_aa0_fixed.c) against the
+# box's loops, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height: SCENE above 1x, AA0 at
+# the GS's size, the box on both axes).  A name a line.  The fixtures of aa0_quads.txt: each draws
+# the softening's SCENE into AA0 (list 10, bilinear, clamped).
+#
+# the cards at 16:10: AA0 alone (10:17)
+fx-cards-189
+# the deja vu frame at 48:9: AA1 then AA0 (10:17)
+fx-deja

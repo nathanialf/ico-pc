@@ -87,7 +87,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * blend and the destination read held on (ICO_FX_BLEND;
  * port/render/rd_fx_blend.c), and vu_np_ps's lean builds for list 0's world
  * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
- * two-pass twin; port/render/rd_vu_lean.c) */
+ * two-pass twin; port/render/rd_vu_lean.c), and one entry a form of the
+ * softening's SCENE into AA0 (ICO_A1X_FORM; port/render/rd_a1x_form.c) and
+ * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -133,7 +135,22 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_lean_b_ps",
                                            "vu_np_lean_b_ps_nodual",
                                            "vu_np_lean_b_fba_ps",
-                                           "vu_np_lean_b_fba_ps_nodual"};
+                                           "vu_np_lean_b_fba_ps_nodual",
+                                           "sprite_a1x_loads_ps",
+                                           "sprite_a1x_loads_ps_nodual",
+                                           "sprite_a1x_pairs_ps",
+                                           "sprite_a1x_pairs_ps_nodual",
+                                           "sprite_a1x_quads_ps",
+                                           "sprite_a1x_quads_ps_nodual",
+                                           "sprite_a1x_fixed_240x206_ps",
+                                           "sprite_a1x_fixed_240x206_ps_nodual",
+                                           "sprite_a1x_fixed_239x180_ps",
+                                           "sprite_a1x_fixed_239x180_ps_nodual",
+                                           "sprite_a1x_fixed_380x161_ps",
+                                           "sprite_a1x_fixed_380x161_ps_nodual",
+                                           "fx_mblur_direct_ps",
+                                           "fx_mblur_two_ps",
+                                           "fx_mblur_one_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

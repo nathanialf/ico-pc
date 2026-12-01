@@ -478,6 +478,25 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
   --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
   self-test failed, no quads drawn, A's bytes. No device: SKIP.
+- `rd_aa0_fixed_test.c` (`rd_aa0_fixed`; `rd_aa0_fixed.cmake`): each fixed-taps entry
+  (`sprite.hlsl` `ICO_A1X_FORM` `A1XF_FIXED` written out in C: 240 x 206 in 9 x 8 taps, 239 x 180 in
+  9 x 7, 380 x 161 in 13 x 6) against the box of `test/above1x_ref.c`: the window holds the box's
+  count at every c16; every texel the box's bytes, the window at the box's first texel and moved
+  inside the image at its edges (each texel its clamped overlap), over images of random bytes and
+  single-texel stripes with sample points past every edge, some texels at the edge; every offset
+  inside -8 .. 7; the shader's row lists read from `sprite.hlsl`. CPU only.
+- `rd_aa0_fixed_ab.cmake` (`rd_aa0_fixed_ab`, `rd_aa0_fixed_sabotage`; `rd_aa0_fixed.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/aa0_fixed.txt` at the Pixel 4 XL's setting,
+  `ICO_RD_AA0_FIXED=0` against `=1`, both with `ICO_RD_AA0_PAIRS=0` and `ICO_RD_AA0_QUADS=0`: A off
+  with no draw by a fixed-taps entry, B's self-test passed (which draws each entry on the device),
+  the two pictures byte for byte (a draw by an entry reported where a fixture's steps are one's);
+  `_sabotage` (`ICO_RD_AA0_FIXED=sabotage`): B's self-test failed, none drawn, A's bytes. No
+  device: SKIP.
+- `rd_a1x_form_ab.cmake` (`rd_a1x_form_ab`, `rd_a1x_form_sabotage`; `rd_a1x_form.cmake`): the same
+  fixtures and setting, `ICO_RD_A1X_FORM=0` against `=1`, both with the pairs, quads and fixed taps
+  off: A off with no draw by an entry, B's self-test passed and a draw by an entry (the loads
+  entry: the path ran), the pictures byte for byte; `_sabotage` (`ICO_RD_A1X_FORM=sabotage`): off
+  for the run, none drawn, A's bytes. No device: SKIP.
 - `rd_zfirst_test.c` (`rd_zfirst`; `rd_zfirst.cmake`): an alpha-test split by depth first
   (`rd_zfirst.h`): a pixel model over every sequence of up to four fragments at four depths (each
   passing or failing the alpha test, its own colour) and every start depth, the split's two passes

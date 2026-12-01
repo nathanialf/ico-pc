@@ -1,9 +1,10 @@
 # The renderer's performance records, continued
 
 The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.md) (the repo keeps
-every file under 256 KiB): the softening's decimation by bilinear pairs and quads, the motion
-blur's forms, the scene without dual-source blending on the bench, the alpha-test split by depth
-first, the scene's own fragments by lean entries and the crack fill's snapshot on the bench.
+every file under 256 KiB): the softening's decimation by bilinear pairs, by quads and at fixed
+taps, the motion blur's forms, the scene without dual-source blending on the bench, the alpha-test
+split by depth first, the scene's own fragments by lean entries and the crack fill's snapshot on
+the bench.
 
 ## The softening's decimation by bilinear pairs
 
@@ -91,15 +92,166 @@ The rc bench's row: "the softening's AA0 read of SCENE by bilinear quads (priced
 ("... without bilinear quads (pairs and loads)" where they are asked). Tests: `rd_aa0_quads`,
 `rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`.
 
-**Forms not built.** A separable two-pass box through a narrow target (as the aura's
-`rd_aura_box.c`: the box's row sums into a target AA0's width by SCENE's height, then AA0 summing
-them) is the box's bytes, but at these steps its first pass reads every SCENE row for every AA0
-column, about 408 x 1440 x 8.5 loads (5.0 million) plus 408 x 256 x 7.4 (0.8 million), more than
-the 4.3 million of the pairs' single pass and the 2.9 million of the quads': fewer fetches only
-against the loads alone. The hardware's own downsample (a linear blit, in stages) takes 2 x 2
-texels an output texel at each stage: at 3.75 x 3.214 no chain of such stages is the box, and a
-detail one texel wide is counted at full weight, halved or missed by where it falls, so no level
-bound holds on AA0 for every picture; it would fail a one-level gate by construction.
+**What the phone measured.** The Pixel 4 XL's rc bench with the quads on (four play frames, SCENE 3040x1440;
+the step 14.5 to 15.7 ms a picture not drawn with the quads on, 13.7 to 15.4 by one bilinear tap):
+the quads off (the pairs and loads) -7.2 to -7.6 ms, so the quads cost more than the pairs though
+they fetch fewer texels. The row "by sprite_ps (not its own entry)" read -6.1 to -7.2 on the same
+frames: the bench's sprite_ps leaves the lean entry and with it the quads (they are
+`sprite_a1x_ps`'s alone, `rd__aa0_quads_due` asks for `rd__a1x_hw_on`), so that row drew sprite_ps
+with the pairs, and against the quads row on each frame it puts the lean entry with the pairs -0.1
+to 1.2 ms ahead of sprite_ps with the pairs: the slower draw was the quads' path, not the entry.
+
+What the code says, from DXC's SPIR-V of the three forms alone (entries of a probe file with the
+axes as `sprite_above1x` computes them, the build's flags) and of the module, at the phone's play
+(its log: SCENE 3042 x 1440 at 3.75 x 3.214 into AA0 408 x 256, two GS texels an AA0 texel: steps
+240 x 206 in 32nds, 8 or 9 taps across by 7 or 8 down):
+
+| form | fetches an AA0 texel (model) | inner-loop steps a 64-lane wave (model) | inner loop: instructions, conditional branches | fetch sites in the inner loop |
+|---|---|---|---|---|
+| loads | 63.2 | 72 | 179, 15 | 1 load |
+| pairs | 40.9 | 48 | 289, 26 | 1 sample, 1 load |
+| quads | 27.5 | 30 | 550, 47 | 3 samples, 3 loads, in five arms |
+
+The model steps a wave of AA0 texels (8 x 8 or 16 x 4) through the loops in lock step, a step's
+fetch issued once where any lane takes its arm: the quads issue 36 fetch instructions a wave
+against the pairs' 48 and run fewer row divisions. So on a machine that runs
+the SPIR-V's control flow as written, the quads do less in every count the code holds. The
+module: `sprite_a1x_ps` was 7132 words (287 blocks, 3 loops) without the quads and 10972 (474
+blocks, 5 loops) with them, the same in every draw whether the quads are on or not. What the code
+does not hold is the Adreno compiler's machine code; three explanations fit the numbers and none is
+proven: (1) registers: the larger body raises the module's register count and with it lowers the
+waves the GPU keeps in flight, which a step bound by fetch latency pays in full (a whole-module
+cost: the lean entry's lead over sprite_ps with the pairs read 1.4 to 1.7 ms on four of five
+frames of a run whose module had no quads, -0.1 to 1.2 on the four frames of the run with them, a
+weak sign); (2) the five arms flattened into predicated code, so
+every step issues all six fetches (30 x 6 against the pairs' 48 x 2 is about the 2:1 the phone
+measured, but the same reading of the pairs' two arms would put them behind the loads, and the
+phone priced the loads alone 1.2 to 2.2 ms slower than the pairs on four of five frames); (3) the instruction cache, the inner loop twice the pairs'. The forms are now
+one entry each ("One entry a form" below), and their rows on one frame say which of these the
+phone pays.
+
+**Forms not built.** The hardware's own downsample (a linear blit, in stages) takes 2 x 2 texels
+an output texel at each stage: at 3.75 x 3.214 no chain of such stages is the box, and a detail
+one texel wide is counted at full weight, halved or missed by where it falls. A two-stage form
+(SCENE into a target at half its size by one bilinear tap at each 2 x 2 block's centre corner,
+then the box over that target at half the steps) is not the box twice rounded: the box's edges lie
+at `2 c16 - step32 / 2` in 32nds of a texel, so in every AA0 texel an edge cuts a 2 x 2 block whose
+two halves the box weighs differently and the block's mean weighs alike. The build host's model
+(the box against that form, the mean rounded or floored, at the phone's steps 239 and 240 x 206
+and 380 x 161) puts AA0 5 to 7 levels apart on random pictures and up to 10 on stripes a texel
+wide (52 to 64 of 64 texels apart): it fails a one-level gate on most pictures, and the gate is
+what the self-test would hold it to. A separable two-pass box through a narrow target (as the
+aura's `rd_aura_box.c`: the box's row sums into an RGBA16_UINT target AA0's width by SCENE's
+height, then AA0 summing them) is the box's bytes. Its fetches (about 408 x 1440 x 8.5 in the
+first pass, 5.0 million, and 408 x 256 x 7.4 in the second) were the reason it was not built; the
+phone's numbers above take that reason away (the quads cut the fetches and cost more), but they do
+not make the form cheaper either: its first pass runs the box's row loop, the same loop with its
+weights' branches, at 587 k fragments (more loop steps a picture than the pairs' single pass), and
+adds a pass and 4.7 MB stored and loaded. The fixed taps test the same question (does the time
+follow what a fragment does between its fetches?) in one pass and no new target; the two-pass
+form is the next step if their row says the loop is the cost and their own window is not cheaper.
+
+## One entry a form
+
+`port/render/rd_a1x_form.c` (`rd_a1x_form.h`), `port/shaders/sprite.hlsl` `sprite_a1x_form_ps`
+under `ICO_A1X_FORM`.
+
+**Why.** `sprite_a1x_ps` held the loads, the pairs, the quads and the fixed taps as run-time arms
+of one module: 7132 SPIR-V words with the loads and pairs, 10972 with the quads, 21844 with the
+fixed taps, the same module in every draw whether an arm ran or not. On the Pixel 4 XL the
+10972-word module drew the step 6 to 7 ms slower than the general `sprite_ps`, where the
+7132-word one had drawn it faster: a draw's cost on that GPU follows the module it is drawn
+through, not only the path its fragments take.
+
+**What.** Each form its own entry, the others' code absent, the box's kind a constant (so the
+kernels' other branches fold away), and `sprite_a1x_ps` back to the loads and pairs it had. The
+pipeline key picks the entry: `rd__a1x_form_note` (`rd_pixel_plan.c`, the DrawCB final) picks the
+form of a draw `sprite_a1x_ps` takes into AA0 with TEXFMT RGBA32, both TEXA clamps and the box on
+both axes, and `rd_a1x_hw.c`'s turn binds that entry's twin. The order: the fixed taps where they
+are on and the draw's steps are an entry's; the quads where they are on; else, where the forms are
+on, the pairs entry for a DrawCB with `DF_A1X_PAIRS` and the loads entry otherwise; else
+`sprite_a1x_ps`. DXC's SPIR-V with the build's flags:
+
+| entry | words | instructions | blocks | conditional branches | loops | fetches |
+|---|---|---|---|---|---|---|
+| `sprite_ps` (the general screen entry) | 11558 | 2783 | 461 | 169 | 4 | 5 loads, 12 samples |
+| `sprite_a1x_ps` (loads and pairs as arms) | 7132 | 1724 | 287 | 103 | 3 | 2 loads, 7 samples |
+| `sprite_a1x_loads_ps` | 2564 | 597 | 81 | 28 | 2 | 1 load |
+| `sprite_a1x_pairs_ps` | 3587 | 841 | 124 | 44 | 3 | 2 loads, 1 sample |
+| `sprite_a1x_quads_ps` | 4453 | 1047 | 161 | 59 | 2 | 3 loads, 3 samples |
+| `sprite_a1x_fixed_240x206_ps` | 6592 | 1318 | 50 | 18 | 0 | 72 loads at immediate offsets |
+| `sprite_a1x_fixed_239x180_ps` | 6074 | 1220 | 50 | 18 | 0 | 63 |
+| `sprite_a1x_fixed_380x161_ps` | 7010 | 1397 | 50 | 18 | 0 | 78 |
+
+(each `_nodual` twin about 80 words more). The fixed-taps entries have more words than the loops
+(their loads are written out) but no loop and the fewest blocks and branches of all.
+
+**Exact.** Every entry's statements are `sprite_a1x_ps`'s on that path (the quads' their own, held
+to one level by `rd_aa0_quads.c`). The start-up self-test (`rd__a1x_form_selftest`, after
+`sprite_a1x_ps`'s) draws a random source at the phone's three logged steps (240 x 206: 3060x1440
+into 408x224, its play at 3.75x3.214; 239 x 180: 3042x1440 into 408x256, its 3.725x2.871; 380 x
+161: 3040x1286 into 256x256, its title), three bands (the decimation's state, DECAL, an alpha test
+with a TEXA word), five arms: `sprite_a1x_ps` with the loads, `sprite_a1x_ps` with the pairs, the
+loads entry, the pairs entry, the case's fixed-taps entry. The loads entry and the fixed taps must
+give the first arm's bytes, the pairs entry the second's, at every texel; an entry that differs is
+not bound for the run. Drawn through the entry's own pipeline, so a pass is the path run on the
+device. Sabotage: `ICO_RD_A1X_FORM=sabotage` draws the loads entry's arm at the next step down,
+`ICO_RD_AA0_FIXED=sabotage` each case through another case's fixed-taps entry.
+
+**Where.** The loads and pairs entries on in a release candidate (`RD_A1X_FORM_RC_DEFAULT`) where
+the self-test passed; a release reads the device table's `A1X_FORMS`, which no row sets
+([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. The fixed taps and the
+quads keep their own switches. Lines: `rd: a1x forms: asked, held until its start-up self-test
+passes (a release candidate's default): ...`, `rd: a1x forms: self-test: the loads entry passed:
+N texels the same as sprite_a1x_ps's at steps 240x206, 239x180 and 380x161, three forms each; the
+pairs entry passed: ...; the fixed taps at 240x206 passed: ..., at 239x180 ..., at 380x161 ...`,
+`rd: a1x forms: on (self-test of the loads and pairs entries passed)`, once a form `rd: a1x forms:
+the softening's SCENE into AA0 (408x256, steps 240x206) drawn by sprite_a1x_fixed_240x206_ps, frame
+F (reported once a form)`, 10 s `window: a1x forms: N of the softening's SCENE into AA0: L by the
+loads entry, P by the pairs entry, Q by the quads entry, X by the fixed taps (240x206 a, 239x180 b,
+380x161 c), G by sprite_a1x_ps`. Tests: `rd_a1x_form_ab`, `rd_a1x_form_sabotage`.
+
+**The bench's rows**, one switch each (`rd__a1x_form_force`: the form for every draw it can take),
+each against the frame's baseline: "the softening's SCENE into AA0 by sprite_a1x_loads_ps
+(priced)", "... by sprite_a1x_pairs_ps (priced)", "... by sprite_a1x_quads_ps (priced: within a
+level)", "... by sprite_a1x_fixed_<steps>_ps, the frame's steps' entry (priced)", "... by
+sprite_a1x_ps, every form a run-time arm (priced)", and "the softening's SCENE into AA0 by sprite_ps
+(not its own entries; priced)". On one frame each row less the pairs entry's row prices that form
+against the pairs, and the sprite_a1x_ps row the one module of arms against the entries.
+
+## The softening's decimation at fixed taps
+
+`port/render/rd_aa0_fixed.c` (`rd_aa0_fixed.h`): the switch of the fixed-taps entries above.
+
+**The form.** The box by loads, every tap loaded and weighted as the loads form does it, over a
+window of a fixed size at immediate offsets from one base texel (`Load` with a constant offset:
+SPIR-V's OpImageFetch with ConstOffset, GLSL's texelFetchOffset), the rows written out: no loop, no
+branch and no address arithmetic between the loads. One entry for each of the Pixel 4 XL's logged
+steps, the steps, the window and the divisors constants: 240 x 206 in 9 x 8 taps (its play), 239 x
+180 in 9 x 7, 380 x 161 in 13 x 6 (its title); other steps take the loops. Offsets -6 .. 6 across
+and -4 .. 3 down, inside Vulkan's guaranteed -8 .. 7. The window loads more than the loop (72 for
+63 at the play's steps): its texels outside the box weigh 0.
+
+**The same bytes.** A texel's weight is its overlap with the box's `[lo, hi)` (0 outside it). Where
+the box's first texel would put the window past the texture's edge, the window moves inside the
+texture and the edge texel's cell reaches to minus or plus infinity: under both TEXA clamps (which
+the CPU requires) the loads form adds each tap past the edge at the edge texel with its own weight,
+and those weights sum to that overlap. So each row's sum, its rounding `R' = (16 R + Dx / 2) / Dx`
+and the column's `(sum(wy R') + 8 Dy) / (16 Dy)` are the loads form's integers at every fragment,
+from one body with no branch. `rd_aa0_fixed` holds it on the CPU (every phase, sample points past
+every edge, random images and stripes, each entry); the self-test above on the device.
+
+**Where.** On in a release candidate (`RD_AA0_FIXED_RC_DEFAULT`, `ICO_RC_TOOLS`) where the three
+entries passed the self-test; a release reads the device table's `AA0_FIXED`, which no row sets;
+off and not tested for a start after a lost one. `ICO_RD_AA0_FIXED=0|1|sabotage` is the tests'
+switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 fixed: asked, held until its start-up self-test
+passes (a release candidate's default): ...`, `rd: aa0 fixed: on (self-test passed: the entries at
+240x206, 239x180 and 380x161 the same bytes as sprite_a1x_ps's loads, three forms each)` or `rd:
+aa0 fixed: off for the run (self-test failed at texel ... (the entry at 240x206))`, once `rd: aa0
+fixed: the softening's SCENE into AA0 (WxH) drawn with the box's taps at fixed offsets, frame F
+(reported once)`, 10 s `window: aa0 fixed: N of the softening's SCENE into AA0 drawn with the box's
+taps at fixed offsets (the run: R)`. Tests: `rd_aa0_fixed`, `rd_aa0_fixed_ab`,
+`rd_aa0_fixed_sabotage`.
 
 **The softening's composites and AA1.** A composite onto SCENE (`sprite_reduce_ps`, or the fold
 into the reduction where it applies) takes one hardware bilinear sample of AA0 or AA1 a fragment,
@@ -149,6 +301,17 @@ but its last column and row; the others take `fx_mblur_ps`'s own path):
 Both hardware forms need an alpha that filters (TEXFMT RGBA32, or RGB24 under a TEXA without AEM:
 TA0 on every tap) and LINEAR.
 
+**One entry a form.** Each form also builds alone (`ICO_FX_MB_FORM`: the form word a constant, so
+the other forms' arms and the rc bench's NO_DST and NO_TEX fold away): `fx_mblur_direct_ps` (the
+default), `fx_mblur_two_ps`, `fx_mblur_one_ps`. `rd__mblur_forms_pipe` binds the entry of the
+draw's word (`rd__mblur_forms_fs_of`: the direct taps alone, with two taps, with one), and
+`fx_mblur_forms_ps` only for the bench's NO_DST and NO_TEX rows; the self-test draws each form arm
+through the entry play binds for its word; the direct taps' key joins the start-up set. DXC's
+SPIR-V: `fx_mblur_ps` 5425 words (185 blocks, 66 conditional branches), `fx_mblur_forms_ps` 7972
+(284, 105), `fx_mblur_direct_ps` 6822 (248, 90), `fx_mblur_two_ps` 6299 (217, 79),
+`fx_mblur_one_ps` 6195 (217, 79). Each keeps `fx_mblur_ps`'s own path for the fragments its taps
+leave (the last column and row), which is most of its size.
+
 **Not built, and why.**
 - The snapshot's read against the copy the swap makes: the swap makes no copy (SCENE's colour and
   its snapshot change places), and the GS's `((Cs - Cd) FIX >> 7) + Cd` needs Cd at the fragment.
@@ -164,6 +327,18 @@ TA0 on every tap) and LINEAR.
   texel's GS coordinate through floors (not linear across the triangle), so a vertex cannot
   interpolate them exactly; the direct taps take the addressing's modulos out, the largest
   integer work.
+
+**What the phone measured of the direct taps.** The rc bench on the Pixel 4 XL priced "the motion
+blur by fx_mblur_ps (not fx_mblur_forms_ps ...)" at -1.5 to +2.8 ms on four frames: no measurable
+gain from the modulos taken out. The SPIR-V says no compiler folded them for it: `fx_mblur_ps`
+holds 12 OpSRem in six `gs_wrap_repeat` sites, two each, every one dividing by a size read from
+DrawCB (a run-time value, so no division by a constant), behind a uniform branch on that size
+being a power of two (taken at no phone size: 3815 and 3291 are not), and the operand is the
+fragment's own coordinate (nothing to hoist out of the fragment). The bilinear's four sites (x0,
+x1, y0, y1) run: 8 remainders a fragment. So the null result says the remainders are not what the motion blur's
+fragment waits on there (its four DISPLAY loads priced -3.4 to -4.2 ms, its draw -6.7 to -7.5 not
+drawn), not that a driver had removed them; why the Adreno hides them is not in the code. The
+direct taps stay on (the same bytes).
 
 **The bench's rows.** "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their
 general addressing, four loads)" (exact), "the motion blur's DISPLAY by four loads (not two
@@ -215,8 +390,9 @@ integers, so the same bytes by construction; every other fragment takes `fx_spri
 fetches of DISPLAY, none filtered, and the snapshot's: four. Only for an RGB24 texel
 (`rd__mblur_gather_gate`: its alpha is TEXA's, read from the RGB alone, so no fourth gather),
 LINEAR, textured: the motion blur's TEXA word 0x100. It takes the draw where `fx_mblur_ps` took it
-or `fx_mblur_forms_ps` would draw it with its direct taps alone (the forms' hardware taps and the
-rc bench's words keep theirs). The entry: 5396 SPIR-V words, 1183 instructions, 108 blocks, 34
+or the direct taps alone would draw it (`fx_mblur_direct_ps`, or `fx_mblur_forms_ps` where that
+entry is not made; the forms' hardware taps and the rc bench's words keep theirs): the gathers
+first where their self-test passed, else the direct taps' entry, else `fx_mblur_ps`. The entry: 5396 SPIR-V words, 1183 instructions, 108 blocks, 34
 conditional branches, 9 switches, 6 `OpImageFetch` and 3 `OpImageGather` over all its paths
 (`fx_mblur_ps`: 4473 words, 969 instructions, 77 blocks, 25 branches; `fx_mblur_forms_ps`: 6509,
 1425, 133, 43). Held byte for byte against `fx_mblur_ps` by its start-up self-test (five bands, at
