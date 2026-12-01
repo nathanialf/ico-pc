@@ -140,7 +140,9 @@ made NOPs`.
 - `list 0's alpha-test splits by depth first: the passing pixels' depth, every pixel's colour
   without the discard, then the failing pixels (the same bytes)` (exact; `rd_zfirst.c`, where its
   start-up self-test passed): each split without blending drawn as three passes, B without the
-  discard ([RENDER_PERF.md](RENDER_PERF.md#the-alpha-test-split-by-depth-first));
+  discard ([RENDER_PERF.md](RENDER_PERF.md#the-alpha-test-split-by-depth-first)); and `the alpha
+  plan off: no draw made one pass by its As range (priced)`: what the alpha plan's proofs save,
+  its draw count against the baseline's the draws they take;
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not

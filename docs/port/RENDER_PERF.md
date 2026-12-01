@@ -3072,7 +3072,10 @@ arm's splits taken, the off arm's none. Its pipelines are released after it.
 prices the form by an exact row, "list 0's alpha-test splits by depth first: ..." (the picture
 check holds it to the baseline's bytes), offered where the self-test passed and the frame has list
 0's alpha-tested draws. Off and not tested on a start after a lost one (`ICO_LOSS_ROW`).
-`ICO_RD_ZFIRST=0|1|sabotage` (the tests' word, no setting).
+`ICO_RD_ZFIRST=0|1|sabotage` (the tests' word, no setting). The bench also prices the alpha plan
+off ("the alpha plan off: no draw made one pass by its As range (priced)"): what its proofs save,
+and by the row's draw count how many draws they take on the phone's frames; priced because the
+native draw's forms read the same As range and some are held to a gate, not to the bytes.
 
 **Not built**: one draw whose fragment writes colour for every pixel and depth for the passing
 ones. A depth write controlled per fragment cannot leave the stored depth where the fragment fails

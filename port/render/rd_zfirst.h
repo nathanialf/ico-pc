@@ -64,7 +64,13 @@
  * blended pass alone), so the same three passes; B has no alpha test, so
  * the discard-free twins (rd_nodiscard.h) may take it where their other
  * conditions hold.
- */
+ *
+ * The alpha plan's own row: the rc bench also prices the alpha plan off
+ * (rd__zf_bench_alpha_plan: g_rd.profile.alphaPlan false for the variant),
+ * so the phone measures what its proofs save and, by the row's draw count,
+ * how many draws they take.  Priced: the plan's own passes are the bytes
+ * the full split writes, but the native draw's forms read the same As range
+ * and some of them are held to a gate, not to the bytes. */
 #ifndef PORT_RENDER_RD_ZFIRST_H
 #define PORT_RENDER_RD_ZFIRST_H
 
@@ -153,6 +159,9 @@ void rd__zf_selftest_skip(const char *why);
 void rd__zf_line(void);
 /* rd_replay_tool --stats: the run's counts; the words' length */
 int rd__zf_stats_text(char *out, size_t cap);
+
+/* the rc bench's alpha plan row: 1 the plan off for the variant, -1 back */
+void rd__zf_bench_alpha_plan(int v);
 
 #ifdef __cplusplus
 }

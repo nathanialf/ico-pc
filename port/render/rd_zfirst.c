@@ -114,6 +114,9 @@ static struct {
     uint64_t draws, splits, taken, as[RD_ZF_AS_COUNT], v[RD_ZF_V_COUNT];
 } s_blk;
 
+/* the rc bench's alpha plan row: the profile's value before it */
+static int s_planWas = -1;
+
 int rd__zf_env(void)
 {
     if (s_zf.env == -2) {
@@ -299,6 +302,28 @@ int rd__zf_stats_text(char *out, size_t cap)
         (unsigned long long)s_zf.v[RD_ZF_V_TAKES], (unsigned long long)s_zf.v[RD_ZF_V_BLEND],
         (unsigned long long)s_zf.v[RD_ZF_V_AFAIL], (unsigned long long)s_zf.v[RD_ZF_V_ZTEST],
         (unsigned long long)s_zf.v[RD_ZF_V_PATH]);
+}
+
+void rd__zf_bench_alpha_plan(int v)
+{
+    if (v > 0) {
+        if (s_planWas < 0) {
+            s_planWas = g_rd.profile.alphaPlan ? 1 : 0;
+        }
+        static bool said; /* once a run */
+        if (!said) {
+            said = true;
+            rd__log("alpha plan: off for the rc bench's row (no draw made one pass by its As "
+                    "range; replay %u; reported once)",
+                    (unsigned)g_rd.replayCounter);
+        }
+        g_rd.profile.alphaPlan = false;
+        return;
+    }
+    if (s_planWas >= 0) {
+        g_rd.profile.alphaPlan = s_planWas != 0;
+        s_planWas = -1;
+    }
 }
 
 /* ------------------------------------------------------------ the self-test
