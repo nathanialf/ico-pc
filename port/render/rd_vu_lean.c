@@ -20,8 +20,10 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
-#include "rd_nodiscard.h" /* RD_NODUAL_ON, the twins' queue */
-#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
+#include "rd_nodiscard.h"     /* RD_NODUAL_ON, the twins' queue */
+#include "rd_onepass.h"       /* RD_NODUAL_ONEPASS */
+#include "rd_vu_compact.h"    /* rd__attempt_selftest_name: another start-up check runs */
+#include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -130,6 +132,9 @@ int rd_vl_env(const char *env)
     if (strcmp(e, "held") == 0) {
         return 3; /* held until the self-test, as the build's default */
     }
+    if (strcmp(e, "leak") == 0) {
+        return 4; /* the tests' mutant: taken during the other start-up checks */
+    }
     return e[0] == '0' ? 0 : 1;
 }
 
@@ -150,6 +155,9 @@ static struct {
     char why[720]; /* the state's words for the lines */
     uint64_t entries[RD_VL_ENTRIES], kept[RD_VL_REASONS];
     uint64_t selfEntries[RD_VL_ENTRIES], selfKept[RD_VL_REASONS];
+    /* passes through the entries while another start-up check drew (0
+       unless the tests' mutant =leak): the line the order test reads */
+    uint64_t otherTaken;
 } s_vl = {.env = -1, .force = -1};
 
 /* the 10 s block's counts (__atomic: the line runs on the window's thread) */
@@ -185,6 +193,34 @@ void rd__vl_shutdown(void)
     }
 }
 
+/* the eight entries' modules: the dual-source builds where the device blends
+   so, else the _nodual ones (read from the device's limit: rd_core.c sets
+   g_rd.noDual after rd__lamps_init); false (none kept) where one is missing */
+static bool makeModules(void)
+{
+    const bool dual = rhi_limits()->dualSourceBlend;
+    bool all = true;
+    for (int i = 0; all && i < RD_VL_ENTRIES; i++) {
+        const int fs = RD_FS_VU_LEAN_ND + i;
+        if ((dual ? g_rd.fs[fs] : g_rd.fsNoDual[fs]).id) {
+            continue;
+        }
+        char n[64];
+        snprintf(n, sizeof(n), "%s%s", rd_vl_entry_name(i), dual ? "" : "_nodual");
+        RhiShader m = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
+        if (dual) {
+            g_rd.fs[fs] = m;
+        } else {
+            g_rd.fsNoDual[fs] = m;
+        }
+        all = m.id != 0;
+    }
+    if (!all) {
+        rd__vl_shutdown();
+    }
+    return all;
+}
+
 void rd__vl_init(void)
 {
     rd__vl_shutdown(); /* a renderer made again without a shutdown */
@@ -211,31 +247,15 @@ void rd__vl_init(void)
     } else if (!g_rd.hasDevice) {
         s_vl.state = VL_OFF;
         snprintf(s_vl.why, sizeof(s_vl.why), "off (no device)");
-    } else {
-        /* the dual-source builds where the device blends so, else the
-           _nodual ones (rd_core.c sets g_rd.noDual from the same limit after
-           this init: read the limit here); every backend whose shader table
-           holds them and where vu_np_ps is loaded */
-        const bool dual = rhi_limits()->dualSourceBlend;
-        bool all = g_rd.fs[RD_FS_VU_NP].id != 0;
-        for (int i = 0; all && i < RD_VL_ENTRIES; i++) {
-            char n[64];
-            snprintf(n, sizeof(n), "%s%s", rd_vl_entry_name(i), dual ? "" : "_nodual");
-            const int fs = RD_FS_VU_LEAN_ND + i;
-            RhiShader m = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
-            if (dual) {
-                g_rd.fs[fs] = m;
-            } else {
-                g_rd.fsNoDual[fs] = m;
-            }
-            all = m.id != 0;
-        }
-        if (!all) {
-            rd__vl_shutdown();
+    } else if (!g_rd.fs[RD_FS_VU_NP].id) {
+        s_vl.state = VL_OFF;
+        snprintf(s_vl.why, sizeof(s_vl.why), "off (vu_np_ps not loaded: no pass for them)");
+    } else if (s_vl.env == 1 || s_vl.env == 4) {
+        /* the tests' words that need the modules now: =1 (on without the
+           self-test) and =leak (the mutant) */
+        if (!makeModules()) {
             s_vl.state = VL_OFF;
-            snprintf(s_vl.why, sizeof(s_vl.why), "off (%s)",
-                     g_rd.fs[RD_FS_VU_NP].id ? "its modules not in the shader table"
-                                             : "vu_np_ps not loaded: no pass for them");
+            snprintf(s_vl.why, sizeof(s_vl.why), "off (its modules not in the shader table)");
         } else if (s_vl.env == 1) {
             s_vl.state = VL_ON;
             s_vl.forced = true;
@@ -247,11 +267,21 @@ void rd__vl_init(void)
                      "next replay's start)");
         } else {
             s_vl.state = VL_HELD;
-            snprintf(s_vl.why, sizeof(s_vl.why), "held until its start-up self-test passes (%s)",
-                     s_vl.env == 2   ? "ICO_RD_VU_LEAN=sabotage"
-                     : s_vl.env == 3 ? "ICO_RD_VU_LEAN=held"
-                                     : "the build's default");
+            snprintf(s_vl.why, sizeof(s_vl.why),
+                     "held until its start-up self-test passes (ICO_RD_VU_LEAN=leak, the tests' "
+                     "mutant: the entries taken during the other start-up checks)");
         }
+    } else {
+        /* held: nothing of it exists on the device (no module, no pipeline,
+           no pass changed) until its own self-test, after the native draw's
+           check has given its verdict */
+        s_vl.state = VL_HELD;
+        snprintf(s_vl.why, sizeof(s_vl.why),
+                 "held until its start-up self-test passes (%s; its modules made there, after "
+                 "the native draw's check)",
+                 s_vl.env == 2   ? "ICO_RD_VU_LEAN=sabotage"
+                 : s_vl.env == 3 ? "ICO_RD_VU_LEAN=held"
+                                 : "the build's default");
     }
     stateLine();
 }
@@ -292,6 +322,13 @@ static void count(int e, int why)
     }
 }
 
+/* a start-up check other than this unit's own draws now */
+static bool otherCheckRuns(void)
+{
+    return rd__attempt_selftest_name() != NULL || rd__vu_prepass_selftest_running() ||
+           rd__native_self() != 0;
+}
+
 static bool entryUsable(int e)
 {
     return s_vl.forced || s_vl.testing || s_vl.entryOk[e];
@@ -301,7 +338,16 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
                  uint32_t tris)
 {
     (void)tris;
-    if (s_vl.state != VL_ON && !s_vl.holding) {
+    /* another start-up check's replays (the VU pre-pass's, the native
+       draw's, the depth-first split's, any attempt's): no pass of theirs is
+       ever turned, whatever this unit's state (the rule: no other path draws
+       in a path's start-up check); the tests' mutant =leak alone breaks it,
+       so the order test sees a leak counted */
+    const bool other = !s_vl.holding && otherCheckRuns();
+    if (other && s_vl.env != 4) {
+        return;
+    }
+    if (s_vl.state != VL_ON && !s_vl.holding && !other) {
         return; /* held or off: nothing asked, nothing counted */
     }
     const bool gathering = rd__pipeline_gathering();
@@ -321,6 +367,21 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     const int v = rd_vl_eligible(&in, &e);
     if (v < 0 || (s_vl.holding && !s_vl.testing)) {
         return; /* not vu_np_ps's, or the self-test's off arm */
+    }
+    if (other) {
+        /* the mutant: the entry's pipeline made at once, the pass turned */
+        if (v != RD_VL_ENTRY || gathering) {
+            return;
+        }
+        RdPipeKeyInt t = *key;
+        t.fs = (uint8_t)(RD_FS_VU_LEAN_ND + e);
+        const RhiPipeline tp = rd__get_pipeline(&t);
+        if (tp.id) {
+            *key = t;
+            *pipe = tp;
+            s_vl.otherTaken++;
+        }
+        return;
     }
     if (v != RD_VL_ENTRY) {
         count(-1, v);
@@ -461,8 +522,9 @@ int rd__vl_stats_text(char *out, size_t cap)
     }
     return snprintf(out, cap,
                     "vu lean: %s | %llu passes through the lean entries: %s | kept on vu_np_ps or "
-                    "moved: %s",
-                    s_vl.why, (unsigned long long)total, ent, kept);
+                    "moved: %s | %llu during the other start-up checks",
+                    s_vl.why, (unsigned long long)total, ent, kept,
+                    (unsigned long long)s_vl.otherTaken);
 }
 
 /* ------------------------------------------------------------ the self-test
@@ -760,10 +822,17 @@ static void vlVerdict(bool pass, const char *words)
         snprintf(s_vl.why, sizeof(s_vl.why), "on (self-test %s)", words);
     } else {
         s_vl.state = VL_OFF;
-        s_vl.entryOk[0] = s_vl.entryOk[1] = false;
+        for (int i = 0; i < RD_VL_ENTRIES; i++) {
+            s_vl.entryOk[i] = false;
+        }
         snprintf(s_vl.why, sizeof(s_vl.why), "off for the run (self-test %s)", words);
     }
     stateLine();
+    /* the order's line (the tests' rd_vu_lean_order): the passes this unit
+       turned while another start-up check drew, 0 but under the mutant */
+    rd__log("vu lean: %llu passes through the entries during the other start-up checks (the "
+            "native draw's among them)",
+            (unsigned long long)s_vl.otherTaken);
 }
 
 void rd__vl_selftest_skip(const char *why)
@@ -774,6 +843,23 @@ void rd__vl_selftest_skip(const char *why)
     char w[240];
     snprintf(w, sizeof(w), "not run: %s", why ? why : "?");
     vlVerdict(false, w);
+}
+
+/* the case whose cell holds texel i of SCENE t (GS X 2048 + 40 (c - 2),
+   12 either side), or "outside the cells" */
+static const char *vlCaseAt(const RdTargetRec *t, size_t i)
+{
+    static const char *const kCase[VL_CASES] = {"opaque",         "split", "lerp", "fba",
+                                                "split with FBA", "decal", "probe"};
+    const double gx =
+        2048.0 - (double)t->w / 2.0 + ((double)(i % t->tw) + 0.5) * (double)t->w / (double)t->tw;
+    for (int c = 0; c < VL_PROBE; c++) {
+        const double d = gx - (double)vlCellX(c);
+        if (d >= -(double)VL_HALF && d <= (double)VL_HALF) {
+            return kCase[c];
+        }
+    }
+    return "outside the cells";
 }
 
 void rd__vl_selftest(RdTargetRec *t)
@@ -795,9 +881,13 @@ void rd__vl_selftest(RdTargetRec *t)
     const RdTex tex = vlTexture();
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     const size_t size = (size_t)t->tw * t->th * 4u;
-    uint8_t *a = malloc(size), *b = malloc(size);
+    uint8_t *a = malloc(size), *b = malloc(size), *c = malloc(size);
     static RdFrame f;
-    const bool built = meshes && tex.id && a && b && vlFrame(&f, scene, t->w, t->h, mesh, tex);
+    /* its modules made here, after every check that runs before it (the
+       native draw's among them): nothing of it existed on the device before */
+    const bool made = makeModules();
+    const bool built =
+        made && meshes && tex.id && a && b && c && vlFrame(&f, scene, t->w, t->h, mesh, tex);
     const uint32_t pipeMark = rd__pipeline_mark();
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
@@ -807,8 +897,8 @@ void rd__vl_selftest(RdTargetRec *t)
     const bool native = rd_native_draw_on() && !rd__native_held();
     const int nativeSelf = rd__native_self();
     const int arms = native ? 2 : 1;
-    bool okA = false, okB = false;
-    size_t differ = 0, first = 0, drawn = 0;
+    bool okA = false, okB = false, okC = false;
+    size_t differ = 0, first = 0, drawn = 0, unsteady = 0;
     int badArm = -1;
     memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
     memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
@@ -820,9 +910,16 @@ void rd__vl_selftest(RdTargetRec *t)
         s_vl.holding = true;
         s_vl.testing = true; /* the on arm's keys gathered and made first */
         vlGatherAll(&f);
+        /* without the entries (vu_np_ps), with them, without again: the
+           same draws three times after every pipeline is made, so a frame
+           that does not give its own bytes twice is told apart from an
+           entry that differs */
+        s_vl.testing = false;
+        okC = vlReplayRead(&f, t, c, size);
+        s_vl.testing = true;
         memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
         memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
-        okA = vlReplayRead(&f, t, a, size); /* with the entries */
+        okA = okC && vlReplayRead(&f, t, a, size); /* with the entries */
         s_vl.testing = false;
         okB = okA && vlReplayRead(&f, t, b, size); /* without: vu_np_ps */
         s_vl.holding = false;
@@ -832,7 +929,14 @@ void rd__vl_selftest(RdTargetRec *t)
         for (int i = 0; i < RD_VL_REASONS; i++) {
             kept[i] += s_vl.selfKept[i];
         }
-        if (!okA || !okB) {
+        if (!okA || !okB || !okC) {
+            break;
+        }
+        for (size_t k = 0; k < size; k += 4u) {
+            unsteady += memcmp(b + k, c + k, 4) != 0;
+        }
+        if (unsteady != 0u) {
+            badArm = arm;
             break;
         }
         for (size_t k = 0; k < size; k += 4u) {
@@ -863,16 +967,19 @@ void rd__vl_selftest(RdTargetRec *t)
     }
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
     char words[600];
-    if (!built || !okA || !okB) {
+    if (!built || !okA || !okB || !okC) {
         snprintf(words, sizeof(words), "not run: %s",
-                 !built              ? "its frame could not be built"
+                 !made               ? "its modules not in the shader table"
+                 : !built            ? "its frame could not be built"
                  : rhi_device_lost() ? "the device was lost in its replays"
                                      : "a replay or the readback failed");
         free(a);
         free(b);
+        free(c);
         vlVerdict(false, words);
         return;
     }
+    free(c);
     uint64_t total = 0;
     char ew[256];
     {
@@ -888,14 +995,21 @@ void rd__vl_selftest(RdTargetRec *t)
             at += (size_t)m;
         }
     }
-    if (differ != 0u) {
+    if (unsteady != 0u) {
+        snprintf(words, sizeof(words),
+                 "not tested: its frame drawn twice without the entries gave %zu of %ux%u texels "
+                 "apart in the %s arm (the frame does not give its own bytes again: no verdict on "
+                 "the entries)",
+                 unsteady, t->tw, t->th, native && badArm == 0 ? "native" : "reference");
+        vlVerdict(false, words);
+    } else if (differ != 0u) {
         const uint8_t *x = a + first, *y = b + first;
         snprintf(words, sizeof(words),
-                 "failed: %zu of %ux%u texels differ in the %s arm, the first at texel %zu: "
-                 "%02X%02X%02X%02X for %02X%02X%02X%02X, %llu passes through the entries%s",
+                 "failed: %zu of %ux%u texels differ in the %s arm, the first at texel %zu (the "
+                 "%s): %02X%02X%02X%02X for %02X%02X%02X%02X, %llu passes through the entries%s",
                  differ, t->tw, t->th, native && badArm == 0 ? "native" : "reference", first / 4u,
-                 x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3], (unsigned long long)total,
-                 s_vl.env == 2 ? ", ICO_RD_VU_LEAN=sabotage" : "");
+                 vlCaseAt(t, first / 4u), x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3],
+                 (unsigned long long)total, s_vl.env == 2 ? ", ICO_RD_VU_LEAN=sabotage" : "");
         vlVerdict(false, words);
     } else if (total == 0u && kept[RD_VL_TEXTURE] == 0u && kept[RD_VL_UNMADE] == 0u) {
         snprintf(words, sizeof(words),

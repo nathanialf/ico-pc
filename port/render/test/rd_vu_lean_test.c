@@ -274,6 +274,7 @@ static void names(void)
     CHECK(rd_vl_env("1") == 1);
     CHECK(rd_vl_env("sabotage") == 2);
     CHECK(rd_vl_env("held") == 3);
+    CHECK(rd_vl_env("leak") == 4);
     CHECK(rd_vl_env("") == -1);
     CHECK(RD_FS_VU_LEAN_B_FBA == RD_FS_VU_LEAN_ND + RD_VL_ENTRIES - 1);
     CHECK(RD_FS_VU_LEAN_B_FBA < RD_FS_SLOTS);

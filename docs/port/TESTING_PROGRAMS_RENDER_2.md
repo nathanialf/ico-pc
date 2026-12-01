@@ -505,6 +505,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the entries above 0 over the list (the path ran); `_selftest`: `=held` under `--game-selftests`,
   the self-test passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same
   bytes. No device: SKIP.
+- `rd_vu_lean_order.cmake` (`rd_vu_lean_order`; `rd_vu_lean.cmake`): `fx-mali-frame` under
+  `--game-selftests` with `ICO_RD_NATIVE_DRAW=held`, at the Pixel 4 XL's setting and at 1x, three
+  runs each (`ICO_RD_VU_LEAN=0`, `=held`, `=leak`): the native draw's verdict line the same words
+  with the unit asked as without it, its check passed; 0 passes through the entries during the
+  other start-up checks; the mutant `=leak` counted above 0 (the test catches a leak). No device:
+  SKIP.
 - `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
   the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on
   the motion blur's DrawCB (the Pixel 4 XL's motion blur's flags 0x1099, TEXA word 0x100, FIX 36 take both hardware forms;

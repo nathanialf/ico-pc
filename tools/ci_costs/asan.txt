@@ -1516,3 +1516,4 @@ rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
 rd_vu_lean_ab 288.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 0.96
 rd_vu_lean_selftest 345.60  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96
 rd_vu_lean_sabotage 345.60  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96
+rd_vu_lean_order 288.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 0.96

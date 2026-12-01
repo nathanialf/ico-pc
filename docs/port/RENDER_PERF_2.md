@@ -478,14 +478,25 @@ write the depth before shading the pass's hidden pixels. `rd_vu_lean_test` holds
 bits to the shader's own `VU_LEAN_FIXED_MASK` line.
 
 **The self-test** (`rd_vuprepass_selftest.c`, after the native draw's check and the depth-first
-split's): SCENE at its size cleared; the world's state with an 8 x 8 RGBA32 texture whose alphas
-lie in 0..128; prelit code 34 meshes, one a case: no test, the split, LERP As, FBA, the split with
-FBA, DECAL (must be refused); then an untextured quad at GS Z 0 with the Z write off (a depth one
-arm wrote and the other did not shows in the colour). Drawn by the native draw where it is on, then
-with it held (the reference's passes), each arm with the entries and without them: the same bytes,
-two passes through the entries at least, DECAL and the probe refused. An entry that drew nothing is
-not used in play (an nd pass then takes the s entry). Its pipelines are released after it.
-`ICO_RD_VU_LEAN=sabotage` lets DECAL through the CPU's rule, so it must refuse.
+split's, with the native draw's verdict given): SCENE at its size cleared; the world's state with an
+8 x 8 RGBA32 texture whose alphas lie in 0..128; prelit code 34 meshes, one a case: no test, the
+split, LERP As, FBA, the split with FBA, DECAL (must be refused); then an untextured quad at GS Z 0
+with the Z write off (a depth one arm wrote and the other did not shows in the colour). Drawn by the
+native draw where it is on, then with it held (the reference's passes); each arm after its
+pipelines are made draws the frame three times, without the entries, with them, without again: the
+two without must give the same bytes (else "not tested", no verdict on the entries) and the one
+with must give theirs, two passes through the entries at least, DECAL and the probe refused; a
+failure names the case whose cell holds the first differing texel. An entry that drew nothing is
+not used in play (an nd pass then takes the s entry). Its modules are made there and its pipelines
+released after it. `ICO_RD_VU_LEAN=sabotage` lets DECAL through the CPU's rule, so it must refuse.
+
+**Isolation from the other start-up checks**: held, nothing of it exists on the device before its
+own self-test (no module, no pipeline), and `rd__vl_pass` turns no pass while any other start-up
+check draws (an attempt's self-test, the VU pre-pass's, the native draw's own word), whatever this
+unit's state. The self-test's line ends with `vu lean: N passes through the entries during the other
+start-up checks (the native draw's among them)`, 0; `rd_vu_lean_order` holds the native draw's
+verdict to the same words with the unit asked as without it, at the phone's scale and at 1x, and
+catches the mutant `ICO_RD_VU_LEAN=leak` (its entries taken during those checks).
 
 **In play** its pipelines are made in the background between pictures (the twins' queue): a pass
 whose lean pipeline is not made yet draws through `vu_np_ps`. On by default behind the self-test

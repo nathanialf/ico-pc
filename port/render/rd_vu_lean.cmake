@@ -45,4 +45,18 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_vu_lean_${_vl} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+    # rd_vu_lean_order (test/rd_vu_lean_order.cmake): the native draw's start-up check and the
+    # entries' in the game's order (--game-selftests) on fx-mali-frame, at the phone's scale and
+    # at 1x: the native draw's verdict unchanged with the unit asked, 0 passes turned during the
+    # other checks, the mutant ICO_RD_VU_LEAN=leak caught.  No device: SKIP.
+    add_test(NAME rd_vu_lean_order
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-mali-frame "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vu_lean_order"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vu_lean_order.cmake")
+    set_tests_properties(rd_vu_lean_order PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_dc_env)
+        set_tests_properties(rd_vu_lean_order PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
 endif()

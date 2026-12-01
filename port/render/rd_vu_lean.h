@@ -62,6 +62,19 @@
  * pictures (the twins' queue, rd_pipeline.c rd__pipeline_twin): a pass whose
  * lean pipeline is not made yet draws through vu_np_ps, never waits.
  *
+ * Isolation from the other start-up checks (the rule: no other path draws
+ * in a path's start-up check).  Held, nothing of it exists on the device:
+ * its modules are made in its own self-test, which runs after the native
+ * draw's check and the depth-first split's (rd_vuprepass_selftest.c), with
+ * the native draw's verdict given; and rd__vl_pass turns no pass while any
+ * other start-up check draws (an attempt's self-test, the VU pre-pass's,
+ * the native draw's own word), whatever this unit's state.  Its self-test
+ * draws its frame three times per arm, without the entries, with them,
+ * without again: a frame that does not give its own bytes twice is no
+ * verdict on the entries ("not tested").  rd_vu_lean_order holds the
+ * native draw's verdict unchanged with this unit asked and counts the
+ * passes it turned during the other checks (0; the mutant =leak more).
+ *
  * The ways back (each logged; none written to the settings):
  *   - the start-up self-test (after the native draw's own check): off for
  *     the run where it fails; an entry whose pair drew nothing is not used
@@ -75,7 +88,9 @@
  * off, =1 on without the self-test (the replay tool runs none), its
  * pipelines made at the next replay's start; =held the build's default
  * (held until the self-test, which the replay tool runs under
- * --game-selftests); =sabotage held, and the CPU's rule does
+ * --game-selftests); =leak the tests' mutant (held, but its entries taken
+ * during the other start-up checks, which the order test must catch);
+ * =sabotage held, and the CPU's rule does
  * not look at DECAL (the self-test's DECAL case then draws through the
  * lean entry, which reads MODULATE, and must refuse). */
 #ifndef PORT_RENDER_RD_VU_LEAN_H
@@ -139,8 +154,8 @@ int rd_vl_eligible(const RdVlPass *p, int *entry);
    ("vu_np_lean_a_fba_ps") */
 const char *rd_vl_reason_name(int why);
 const char *rd_vl_entry_name(int entry);
-/* ICO_RD_VU_LEAN's words: -1 unset, 0, 1, 2 sabotage, 3 held (env NULL
-   reads the environment) */
+/* ICO_RD_VU_LEAN's words: -1 unset, 0, 1, 2 sabotage, 3 held, 4 leak (env
+   NULL reads the environment) */
 int rd_vl_env(const char *env);
 
 /* ------------------------------------------------ the renderer's part */
