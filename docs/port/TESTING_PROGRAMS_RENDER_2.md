@@ -426,7 +426,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   pure parts: the reasons in their order (the scaled blit and the overlay none of them), a 12.4
   point turned for each quarter turn against the turn pass's pixel table, its range, the gate's
   counts and verdicts (one level, a wide line, a 2 x 2 wide block, too many differing), the 10 s
-  line's text.
+  line's text, the tie nudge against brute force, and the texture coordinates taken back by the
+  nudge (a sprite's and a slanted triangle's u and v at points inside read what the unmoved
+  triangle gave, a line's along it, none moved without a nudge).
 - `rd_turn_all_ab.cmake` (`rd_turn_all_ab`, `rd_turn_all_sabotage`; `rd_turn_all.cmake`): the
   fixtures of `test/fixtures/lists/turn_all.txt` through the headless twin at 90, 180 and 270
   degrees at the PowerVR phone's window, 1x at 640x480 and with `--overlay-test`,

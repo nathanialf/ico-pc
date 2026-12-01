@@ -3911,7 +3911,7 @@ void rd__overlay_draw(RhiCommandList cl, RhiFormat fmt, RdUniform frame, uint8_t
     if (nv == 0) {
         return;
     }
-    rd__turn_all_overlay_apply(out, nv); /* drawn into a turned image (rd_turn_all.h) */
+    rd__turn_all_overlay_apply(out, nv, topo); /* drawn into a turned image (rd_turn_all.h) */
     const uint64_t vOff = rd__ring_alloc((uint64_t)nv * sizeof(*out), 16);
     if (vOff == ~0ull) {
         return;

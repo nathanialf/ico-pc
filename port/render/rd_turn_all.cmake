@@ -3,7 +3,8 @@
 # pass"), included from rd_lamps.cmake after rd_fog_early.cmake.
 #
 # rd_turn_all_test: the pure parts (CPU): the reasons in their order, the 12.4 turn of a point
-# and its range, the gate's counts and verdicts, the 10 s line's text.
+# and its range, the gate's counts and verdicts, the 10 s line's text, the tie nudge and the
+# texture coordinates taken back by it.
 # rd_turn_all_ab (test/rd_turn_all_ab.cmake): the fixtures of test/fixtures/lists/turn_all.txt
 # through the headless twin at 90, 180 and 270 degrees at the phone's window, 1x at 640x480 (the
 # box blit scaled) and with the overlay test, ICO_RD_TURN_ALL=1 against =0: the self-test passed,

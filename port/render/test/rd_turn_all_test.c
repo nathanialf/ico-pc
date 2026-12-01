@@ -2,6 +2,7 @@
  * (port/render/rd_turn_all.c, CPU only): the reasons in their order, a
  * 12.4 point turned for each quarter turn (the pixel table of rd_prerotate.c)
  * and its range, the gate's counts and verdicts, the 10 s line's text. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,6 +137,82 @@ int main(void)
         CHECK(nx == RD_TA_NUDGE && ny == RD_TA_NUDGE);
         rd__turn_all_nudge(2, false, true, &nx, &ny);
         CHECK(nx == -RD_TA_NUDGE && ny == RD_TA_NUDGE);
+    }
+
+    /* the texture coordinates taken back by the nudge: a triangle's u and v
+       read at a pixel centre after the drawing moved by (nx, ny) are what
+       the unmoved triangle gave there; a line's along it; none moved
+       without a nudge */
+    {
+        IcoSpriteVertex t[6];
+        memset(t, 0, sizeof(t));
+        /* a sprite's two triangles (expand's order) at 12.4 corners
+           (100.5, 40.25) to (164.5, 72.5), u 3..67, v 10..42.5, and a
+           slanted triangle */
+        static const uint16_t xy[6][2] = {{1608, 644},  {2632, 644}, {1608, 1160},
+                                          {1608, 1160}, {2632, 644}, {2600, 1400}};
+        static const float uv[6][2] = {{3.0f, 10.0f}, {67.0f, 10.0f}, {3.0f, 42.5f},
+                                       {3.0f, 42.5f}, {67.0f, 10.0f}, {60.0f, 77.0f}};
+        for (int i = 0; i < 6; i++) {
+            t[i].x = xy[i][0];
+            t[i].y = xy[i][1];
+            t[i].u = uv[i][0];
+            t[i].v = uv[i][1];
+        }
+        IcoSpriteVertex m[6];
+        memcpy(m, t, sizeof(m));
+        const float nx = -RD_TA_NUDGE, ny = RD_TA_NUDGE;
+        rd__turn_all_shift_attrs(m, 6, RD_PRIM_TRIANGLES, nx, ny);
+        double worst = 0.0;
+        for (int tri = 0; tri < 2; tri++) {
+            const IcoSpriteVertex *a = t + tri * 3, *b = m + tri * 3;
+            /* the centroid and two points inside: barycentric weights */
+            static const double kw[3][3] = {
+                {1.0 / 3, 1.0 / 3, 1.0 / 3}, {0.6, 0.3, 0.1}, {0.15, 0.15, 0.7}};
+            for (int k = 0; k < 3; k++) {
+                double qx = 0.0, qy = 0.0, ua = 0.0, va = 0.0;
+                for (int j = 0; j < 3; j++) {
+                    qx += kw[k][j] * a[j].x / 16.0;
+                    qy += kw[k][j] * a[j].y / 16.0;
+                    ua += kw[k][j] * a[j].u;
+                    va += kw[k][j] * a[j].v;
+                }
+                /* the moved triangle's weights at (qx, qy): its vertices at
+                   p + n, so the weights of (qx - nx, qy - ny) on the old */
+                const double px = qx - nx, py = qy - ny;
+                const double x0 = a[0].x / 16.0, y0 = a[0].y / 16.0;
+                const double x1 = a[1].x / 16.0, y1 = a[1].y / 16.0;
+                const double x2 = a[2].x / 16.0, y2 = a[2].y / 16.0;
+                const double det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+                const double w1 = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) / det;
+                const double w2 = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) / det;
+                const double w0 = 1.0 - w1 - w2;
+                const double ub = w0 * b[0].u + w1 * b[1].u + w2 * b[2].u;
+                const double vb = w0 * b[0].v + w1 * b[1].v + w2 * b[2].v;
+                const double e = fabs(ub - ua) > fabs(vb - va) ? fabs(ub - ua) : fabs(vb - va);
+                worst = e > worst ? e : worst;
+            }
+        }
+        printf("rd_turn_all: texture coordinates after the nudge: %.6f texels at most off\n",
+               worst);
+        CHECK(worst < 1e-4);
+        /* the sprite's u moves by its 1 texel a pixel times nx */
+        CHECK(fabs((double)m[0].u - (3.0 + nx)) < 1e-5);
+        /* a line from (10, 10) to (30, 10), u 0..40: 2 a pixel along x */
+        IcoSpriteVertex l[2];
+        memset(l, 0, sizeof(l));
+        l[0].x = 160;
+        l[0].y = 160;
+        l[1].x = 480;
+        l[1].y = 160;
+        l[1].u = 40.0f;
+        rd__turn_all_shift_attrs(l, 2, RD_PRIM_LINES, nx, ny);
+        CHECK(fabs((double)l[0].u - 2.0 * nx) < 1e-6 &&
+              fabs((double)l[1].u - (40.0 + 2.0 * nx)) < 1e-5);
+        /* no nudge: untouched */
+        memcpy(m, t, sizeof(m));
+        rd__turn_all_shift_attrs(m, 6, RD_PRIM_TRIANGLES, 0.0f, 0.0f);
+        CHECK(memcmp(m, t, sizeof(m)) == 0);
     }
 
     /* the gate: 100 x 100 */

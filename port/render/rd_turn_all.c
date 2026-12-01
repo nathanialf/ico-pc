@@ -106,12 +106,20 @@ static struct {
     int lx, ly;
 } s_rule = {-1, -1};
 
+/* the nudge in force for turns quarter turns: 0 where none or the rule is
+   not measured */
+static void taNudgeNow(uint32_t turns, float *nx, float *ny)
+{
+    *nx = *ny = 0.0f;
+    if ((turns & 3u) && s_rule.lx >= 0 && s_rule.ly >= 0) {
+        rd__turn_all_nudge(turns, s_rule.lx != 0, s_rule.ly != 0, nx, ny);
+    }
+}
+
 RdUniform rd__turn_all_frame(uint32_t turns, uint32_t iw, uint32_t ih)
 {
-    float nx = 0.0f, ny = 0.0f;
-    if ((turns & 3u) && s_rule.lx >= 0 && s_rule.ly >= 0) {
-        rd__turn_all_nudge(turns, s_rule.lx != 0, s_rule.ly != 0, &nx, &ny);
-    }
+    float nx, ny;
+    taNudgeNow(turns, &nx, &ny);
     /* sprite_ui_vs: x / 16 - origin + 0.5, so the origin less the nudge
        moves the drawing by it */
     return rd__frame_group(iw, ih, 0.5f - nx, 0.5f - ny);
@@ -128,7 +136,65 @@ void rd__turn_all_overlay_set(uint32_t turns, uint32_t w, uint32_t h)
     s_ov.h = h;
 }
 
-void rd__turn_all_overlay_apply(IcoSpriteVertex *v, uint32_t n)
+/* one attribute's plane over a triangle (12.4 positions): its change a
+   pixel along x and y; false where the triangle has no area */
+static bool taPlane(const IcoSpriteVertex *t, float a0, float a1, float a2, double *gx, double *gy)
+{
+    const double ex1 = ((double)t[1].x - (double)t[0].x) / 16.0;
+    const double ey1 = ((double)t[1].y - (double)t[0].y) / 16.0;
+    const double ex2 = ((double)t[2].x - (double)t[0].x) / 16.0;
+    const double ey2 = ((double)t[2].y - (double)t[0].y) / 16.0;
+    const double det = ex1 * ey2 - ex2 * ey1;
+    if (det == 0.0) {
+        return false;
+    }
+    const double d1 = (double)a1 - (double)a0, d2 = (double)a2 - (double)a0;
+    *gx = (d1 * ey2 - d2 * ey1) / det;
+    *gy = (ex1 * d2 - ex2 * d1) / det;
+    return true;
+}
+
+void rd__turn_all_shift_attrs(IcoSpriteVertex *v, uint32_t n, uint8_t topo, float nx, float ny)
+{
+    if (nx == 0.0f && ny == 0.0f) {
+        return;
+    }
+    if (topo == RD_PRIM_TRIANGLES) {
+        for (uint32_t i = 0; i + 2 < n; i += 3) {
+            IcoSpriteVertex *t = v + i;
+            double gux, guy, gvx, gvy;
+            if (!taPlane(t, t[0].u, t[1].u, t[2].u, &gux, &guy) ||
+                !taPlane(t, t[0].v, t[1].v, t[2].v, &gvx, &gvy)) {
+                continue;
+            }
+            const float du = (float)(gux * nx + guy * ny), dv = (float)(gvx * nx + gvy * ny);
+            for (int j = 0; j < 3; j++) {
+                t[j].u += du;
+                t[j].v += dv;
+            }
+        }
+    } else if (topo == RD_PRIM_LINES) {
+        for (uint32_t i = 0; i + 1 < n; i += 2) {
+            IcoSpriteVertex *l = v + i;
+            const double dx = ((double)l[1].x - (double)l[0].x) / 16.0;
+            const double dy = ((double)l[1].y - (double)l[0].y) / 16.0;
+            const double len2 = dx * dx + dy * dy;
+            if (len2 == 0.0) {
+                continue;
+            }
+            /* along the line alone: the change a pixel along it, projected */
+            const double along = (dx * nx + dy * ny) / len2;
+            const float du = (float)(((double)l[1].u - (double)l[0].u) * along);
+            const float dv = (float)(((double)l[1].v - (double)l[0].v) * along);
+            for (int j = 0; j < 2; j++) {
+                l[j].u += du;
+                l[j].v += dv;
+            }
+        }
+    }
+}
+
+void rd__turn_all_overlay_apply(IcoSpriteVertex *v, uint32_t n, uint8_t topo)
 {
     if (!s_ov.turns) {
         return;
@@ -139,6 +205,14 @@ void rd__turn_all_overlay_apply(IcoSpriteVertex *v, uint32_t n)
         v[i].x = (uint16_t)(X < 0 ? 0 : (X > 65535 ? 65535 : X));
         v[i].y = (uint16_t)(Y < 0 ? 0 : (Y > 65535 ? 65535 : Y));
     }
+    /* the nudge (rd__turn_all_frame) moves the drawing, so its texture
+       coordinates would be read 1/32 pixel off at every pixel centre: a
+       linear tap's weight moves with it (the overlay's textured sprites'
+       edges, up to 14 levels on lavapipe); taken back along each
+       primitive's plane, so only the coverage at a tie moves */
+    float nx, ny;
+    taNudgeNow(s_ov.turns, &nx, &ny);
+    rd__turn_all_shift_attrs(v, n, topo, nx, ny);
 }
 
 void rd__turn_all_gate(const uint8_t *a, size_t pitchA, const uint8_t *b, size_t pitchB, uint32_t w,

@@ -29,7 +29,8 @@
  *     half pixel), which the top-left fill rule gives to the other side
  *     once turned: a line one pixel wide along that edge.  For a sprite's
  *     edges (axis-aligned) that is undone by the measured rule's nudge
- *     (rd__turn_all_frame, below); a slanted edge's tie can still move.
+ *     (rd__turn_all_frame, below), the texture coordinates taken back by it
+ *     (rd__turn_all_shift_attrs); a slanted edge's tie can still move.
  *
  * The gate (rd__turn_all_gate, pure; the same numbers as the A/B test's
  * tools/png_dirs_diff.py --gate): a pixel's difference is its largest
@@ -137,8 +138,20 @@ RdUniform rd__turn_all_frame(uint32_t turns, uint32_t iw, uint32_t ih);
 /* the overlay's turn for rd_replay.c rd__overlay_draw: set by the present
  * around the batches it draws into the turned image, 0 turns otherwise */
 void rd__turn_all_overlay_set(uint32_t turns, uint32_t w, uint32_t h);
-/* rd__overlay_draw: the expanded vertices turned in place when set */
-void rd__turn_all_overlay_apply(IcoSpriteVertex *v, uint32_t n);
+/* rd__overlay_draw: the expanded vertices (topo RD_PRIM_TRIANGLES or
+ * RD_PRIM_LINES, expand's) turned in place when set, their texture
+ * coordinates taken back by the nudge (rd__turn_all_shift_attrs) */
+void rd__turn_all_overlay_apply(IcoSpriteVertex *v, uint32_t n, uint8_t topo);
+/* The nudge moves a primitive's vertices by (nx, ny) pixels, and with them
+ * the place its interpolated texture coordinates take at each pixel centre:
+ * a linear tap 1/32 texel off, which on a sharp textured edge (the overlay's
+ * buttons, the deferred text) is several levels.  Each triangle's (each
+ * line's, along it) u and v are moved by their plane's change over
+ * (nx, ny), so at every pixel centre they read what the unmoved primitive
+ * gave (pure; colours, 8 bits a vertex, are not moved: a gouraud overlay
+ * changes by its gradient over 1/32 pixel, under a level for any gradient
+ * under 32 levels a pixel) */
+void rd__turn_all_shift_attrs(IcoSpriteVertex *v, uint32_t n, uint8_t topo, float nx, float ny);
 
 typedef struct RdTurnAllGate {
     uint32_t pixels, differ, wide, largest;

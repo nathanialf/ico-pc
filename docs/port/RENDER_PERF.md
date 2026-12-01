@@ -1952,6 +1952,14 @@ measured gate:
   the side the upright picture gives it (`rd__turn_all_nudge`, `rd__turn_all_frame`). 1/32 is
   below the 12.4 grid's step, so no other edge crosses a pixel centre, and above a sub-pixel
   snap of 5 bits (every device the port knows reports 8; a coarser one fails the self-test).
+  Moving the drawing moves where its interpolated texture coordinates are read at each pixel
+  centre by the same 1/32 pixel, and a linear tap's weights with it: on lavapipe the test
+  overlay's textured sprites then differed by up to 14 levels along their edges (2696 to 4673
+  pixels, past the gate, while the self-test's flat sprites passed). So each turned triangle's
+  texture coordinates are moved back along its own plane by the nudge (a line's along it,
+  `rd__turn_all_shift_attrs`): at every pixel centre they read what the unmoved primitive gave,
+  and only the coverage at a tie moves. Vertex colours (8 bits) are not moved: a shaded overlay
+  changes by its gradient over 1/32 pixel, under a level below 32 levels a pixel.
   Every sprite edge then covers what the turn pass shows; a slanted edge's tie can still move.
 
 **The gate** (`rd__turn_all_gate`; the A/B test's `tools/png_dirs_diff.py --gate` with the same
