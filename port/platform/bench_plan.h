@@ -50,10 +50,10 @@
 #define ICO_BENCH_TOTAL_CAP_MS 300000.0
 #define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
 /* frames kept a run at most (the four of the opening, the four of the new
-   game's scenes, the play picture with the effects, the paused picture),
-   the bytes of one at most and of all held at once (a dump of the phone's
-   frames is about 8 MB) */
-#define ICO_BENCH_FRAMES 10
+   game's scenes, the play picture with the effects, the first room in
+   play, the paused picture), the bytes of one at most and of all held at
+   once (a dump of the phone's frames is about 8 MB) */
+#define ICO_BENCH_FRAMES 11
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
 #define ICO_BENCH_HELD_BYTES (192u << 20)
 
@@ -96,6 +96,8 @@ enum {
     ICO_BENCH_ROOM3,        /* the first room (stage 3) */
     ICO_BENCH_EFFECTS,      /* a play picture with the motion blur, the softening and the aura
                                (kept in play, run at the next pause, before the paused one) */
+    ICO_BENCH_PLAY3,        /* the first room in play, the player in control (the play layout,
+                               no movie), holding the motion blur where it is on: run first */
     ICO_BENCH_KINDS
 };
 
@@ -123,6 +125,11 @@ enum {
 #define ICO_BENCH_BOAT_SETTLE 600u
 #define ICO_BENCH_HALL_SETTLE 60u
 #define ICO_BENCH_ROOM_SETTLE 300u
+/* pictures in real play in the first room, in a row, before its play frame
+   may be kept: about two seconds after the player has control (the boat
+   and the camera shot before it count as play to the effects' pick: the
+   Pixel 4 XL's effects frame came from the boat) */
+#define ICO_BENCH_PLAY_SETTLE 60u
 
 /* a picture's glow plan (the window maps RD_GLOW_LIGHT_* onto these) */
 enum { ICO_BENCH_PLAN_NONE, ICO_BENCH_PLAN_DARK, ICO_BENCH_PLAN_LAMPS, ICO_BENCH_PLAN_WHOLE };
@@ -155,6 +162,8 @@ typedef struct IcoBenchPick {
     /* arms moved to the newest frame the renderer holds because the armed
        one had left its ring first (ico_bench_pick_follow) */
     uint32_t followed;
+    /* the first room's play pick: its pictures in real play in a row */
+    uint32_t play3Pics;
 } IcoBenchPick;
 
 void ico_bench_pick_init(IcoBenchPick *p);
@@ -193,6 +202,17 @@ int ico_bench_kind_is_scene(int kind);
    holds it).  A picture without them leaves an arm where it is.  Returns
    the kind armed or moved now, -1 none */
 int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t frame);
+/* One replay's record: whether the game is in real play now (the play
+   layout, the player in control, no movie: what the pause menu and the
+   touch controls' scene fade key on), whether in the first room's stage,
+   the effects it holds, its frame.  Counts the pictures of real play in
+   the first room in a row (anything else starts the count anew and drops
+   this kind's arm); after ICO_BENCH_PLAY_SETTLE of them the first picture
+   holding the motion blur where p->fxNeed asks for it arms ICO_BENCH_PLAY3
+   while it is unused and no other kind is armed, and while armed a later
+   such picture moves the arm.  Returns the kind armed or moved now, -1
+   none */
+int ico_bench_pick_play(IcoBenchPick *p, int inPlay, int room3, unsigned fx, uint32_t frame);
 /* The effects a play picture can hold under the effect switches (1 on):
    the aura always (no switch), the softening and the motion blur where
    their switch is on (the game draws neither with it off) */
@@ -206,9 +226,9 @@ unsigned ico_bench_fx_need(int motionBlurOn, int softeningOn);
    pump's own and never moves.  1 when moved (p->followed counts them) */
 int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld);
 /* The order a run takes its held frames in (n kinds, order[] the indices):
-   the play picture with the effects first (its rows are the reason it is
-   kept, and a slow device's cap may end the run after one frame), then the
-   rest as kept */
+   the first room in play first, then the play picture with the effects
+   (their rows are the reason they are kept, and a slow device's cap ends
+   the run after about two frames), then the rest as kept */
 void ico_bench_run_order(const int *kinds, int n, int *order);
 /* "the motion blur, the softening, the aura" (the effects of fx present),
    "none" for none; buf of n bytes */

@@ -28,6 +28,22 @@ Its keep: `window: bench: frame 4790 of stage 3 holds the softening, the aura (i
 classes; needed: the softening, the aura): kept for the bench's rows of those effects`. A frame
 whose commands lack an effect needed is not kept, and the next record arms the pick again.
 
+## The first room in play
+
+The new game's cutscenes count as play to the effects' pick, so on the Pixel 4 XL its play
+picture with the effects was a frame of the boat (stage 42), and the first room's frame the
+letterboxed camera shot before play. A kind of its own is taken only in real play
+(`port/platform/bench_plan.c` `ico_bench_pick_play`, `ICO_BENCH_PLAY3`): the game in its play
+layout with no movie (`window_bench.c` `in_play`: `layout_play`, the layout the pause menu opens
+from and the one the touch controls' scene fade does not key on, `window_scene.c`
+`SCENE_PLAY`; a scene's camera shot is the scene layout), in the first room's stage, after 60
+such pictures in a row (about two seconds after the player has control; anything else starts the
+count anew and drops its arm), holding the motion blur where Motion blur is on (checked again on
+the kept frame's commands). Its keep: `window: bench: frame 15210 of stage 3 is play in the first
+room (the play layout, 63 pictures of it in a row; it holds the motion blur, the softening, the
+aura): kept, run first at the next pause`. It runs first at a pause, before the play picture
+with the effects; the other kinds are kept as before.
+
 ## An arm whose frame left the ring
 
 The renderer holds the last two closed frames (`rd_frame_retained`), and a replay's record reaches
@@ -53,13 +69,19 @@ frame has the class the row acts on.
 
 ## The order and the cap
 
-A run takes the play picture with the effects first (`ico_bench_run_order`), then the rest as kept.
-The run is capped at 300 s; on the Pixel 4 XL one frame's 41 rows took 145 s, so a
-run times one frame. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
+A run takes the first room in play first, then the play picture with the effects
+(`ico_bench_run_order`), then the rest as kept. The run is capped at 300 s; on the Pixel 4 XL a
+frame's 64 variants took about 150 s, so a run times about two frames. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
 before each frame is loaded) are held for the next pause, not let go:
 
 `window: bench: 1 frame not begun before the cap (the first: the paused picture, frame 4798): held
 for the next pause; to time it, resume, play a moment and pause again`
+
+The ended line says how many wait and their variants, counted by loading each once more after the
+cap: `window: bench: ended (stopped at the bench's time cap) after 300.4 s: 2 of 5 frames, 128
+of 128 variants with a timed replay, 106 pictures compared and 0 differing, 0 differences saved
+this run; 3 frames and 192 variants (their baselines included) wait for the next pause (counted
+by loading each, 1.4 s); the tables in ...` (the figures illustrative).
 
 A tap that skips the bench, a device loss or the app leaving still lets every held frame go.
 

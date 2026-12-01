@@ -1358,6 +1358,20 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;
     out->begun = i; /* the loop's next index: every frame before it was begun */
+    if (stopped == RD_BENCH_CAPPED && i < n) {
+        /* the frames the cap left for the next pause and their variants,
+           each loaded once to count them (the ended line says both) */
+        static RdBenchVariant v[ICO_BENCH_VARIANTS];
+        const double w0 = rd__now_ms();
+        for (int j = i; j < n; j++) {
+            out->waitFrames++;
+            if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
+                out->waitVariants += rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS);
+                rd_bench_frame_free(&b);
+            }
+        }
+        out->waitMs = rd__now_ms() - w0;
+    }
     return stopped;
 }
 

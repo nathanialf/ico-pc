@@ -39,6 +39,7 @@
 
 extern int stage_no;          /* common/src/main.c: 1 the boot, the opening and the title */
 extern int current_layout_id; /* common/src/layout_texture.c: the menu screen */
+extern int mpegPlay;          /* a movie playing (window_host.c reads it too) */
 
 /* 1: an rc build keeps frames of the opening, of the new game's scenes and
    of a pause and measures them at the title and at the pause (on in every
@@ -79,10 +80,11 @@ static int s_stage[4];
 /* the picture check's saves this run: their count, the variants saved */
 static int s_saves;
 static unsigned long long s_savedKeys;
-static uint32_t s_hallChecked; /* the last held frame the hall's models were looked for in */
-static uint32_t s_fxChecked;   /* the last held frame the effects were looked for in */
-static unsigned s_followSaid;  /* bit per kind: its arm's follow said */
-static unsigned s_fxNeedSaid;  /* the need last said (0: not yet) */
+static uint32_t s_hallChecked;  /* the last held frame the hall's models were looked for in */
+static uint32_t s_fxChecked;    /* the last held frame the effects were looked for in */
+static unsigned s_followSaid;   /* bit per kind: its arm's follow said */
+static unsigned s_fxNeedSaid;   /* the need last said (0: not yet) */
+static uint32_t s_play3Checked; /* the last held frame the first room's play pick looked in */
 
 _Static_assert(RD_BENCH_FX_MBLUR == ICO_BENCH_FX_MBLUR &&
                    RD_BENCH_FX_SOFTEN == ICO_BENCH_FX_SOFTEN &&
@@ -135,6 +137,15 @@ static int in_pause(void)
     return current_layout_id == ico_region_cur()->layout_pause;
 }
 
+/* real play, the player in control: the play layout (la_game_loop) and no
+   movie, what the pause menu and the touch controls' scene fade key on
+   (window_scene.c window_scene_kind's SCENE_PLAY); a scene's letterboxed
+   camera shot is the scene layout */
+static int in_play(void)
+{
+    return current_layout_id == ico_region_cur()->layout_play && mpegPlay == 0;
+}
+
 static int plan_of(uint32_t glowLight)
 {
     switch (glowLight) {
@@ -177,7 +188,10 @@ void window_bench_start(void)
             "sun picture), run at the title; four of the new game's scenes (the boat, stage %d: "
             "the first picture after %u of the stage with the most VU triangles so far; the hall "
             "cutscenes, stages %d and %d: the first held picture after %u that draws the statue or "
-            "a guard; the first room, stage %d: the first after %u), a play picture with the "
+            "a guard; the first room, stage %d: the first after %u), the first room in play "
+            "(stage %d, the play layout with no movie, the player in control: the first after %u "
+            "of it in a row holding the motion blur where its switch is on; run first), a play "
+            "picture with the "
             "motion blur, the softening and the aura (the first after %u of play) and the paused "
             "picture, run at the next pause; at most %d frames a run, %u MB held. Each frame is "
             "drawn again and again with each candidate and timed against the baseline, then the "
@@ -188,8 +202,9 @@ void window_bench_start(void)
             "s); bench-*.csv and the first differences' bench-pictures-*.zip beside the log go "
             "with \"Share a bug report\"\n",
             s_stage[0], ICO_BENCH_BOAT_SETTLE, s_stage[1], s_stage[2], ICO_BENCH_HALL_SETTLE,
-            s_stage[3], ICO_BENCH_ROOM_SETTLE, ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES,
-            ICO_BENCH_HELD_BYTES >> 20, ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
+            s_stage[3], ICO_BENCH_ROOM_SETTLE, s_stage[3], ICO_BENCH_PLAY_SETTLE,
+            ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES, ICO_BENCH_HELD_BYTES >> 20,
+            ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
             ICO_BENCH_TOTAL_CAP_MS / 1000.0);
     fx_need_update();
     window_live_start();
@@ -219,6 +234,10 @@ void window_bench_picture(const struct RdPerfRecord *r)
                             (r->passEffects[RD_PERF_POST_AURA] ? ICO_BENCH_FX_AURA : 0u);
         fx_need_update(); /* the switches as they are now */
         (void)ico_bench_pick_effects(&s_pick, opening, fx, r->frame);
+        /* the first room in play (bench_plan.h ICO_BENCH_PLAY3) */
+        (void)ico_bench_pick_play(&s_pick, in_play(), stage_no == s_stage[3], fx, r->frame);
+    } else {
+        (void)ico_bench_pick_play(&s_pick, 0, 0, 0u, r->frame);
     }
 }
 
@@ -655,13 +674,21 @@ static void run(const char *where)
         if (s_csv != NULL) {
             fflush(s_csv);
         }
+        char wait[160] = "";
+        if (out.waitFrames > 0) {
+            snprintf(wait, sizeof(wait),
+                     "; %d frame%s and %d variants (their baselines included) wait for the next "
+                     "pause (counted by loading each, %.1f s)",
+                     out.waitFrames, out.waitFrames == 1 ? "" : "s", out.waitVariants,
+                     out.waitMs / 1000.0);
+        }
         fprintf(stderr,
                 "window: bench: ended (%s%s%s) after %.1f s: %d of %d frames, %d of %d variants "
                 "with a timed replay, %d pictures compared and %d differing, %d differences "
-                "saved this run; %s%s; every switch put back, the game goes on\n",
+                "saved this run%s; %s%s; every switch put back, the game goes on\n",
                 rd_bench_stop_words(out.stopped), s_stopWhy != NULL ? ": " : "",
                 s_stopWhy != NULL ? s_stopWhy : "", (double)dt / 1e9, framesRun, count, out.ran,
-                out.variants, out.picCompared, out.picDiffering, s_saves,
+                out.variants, out.picCompared, out.picDiffering, s_saves, wait,
                 s_csvName[0] ? "the tables in " : "no CSV", s_csvName[0] ? s_csvName : "");
         if (s_passedOver > 0) {
             fprintf(stderr,
@@ -806,7 +833,7 @@ void window_bench_pump(void)
        device: the record arrives several frames after its frame closed):
        the newest frame the ring holds in its place, said once a kind */
     if (s_pick.armed >= 0 && s_pick.armed != ICO_BENCH_PAUSE &&
-        !rd_frame_retained(s_pick.armedFrame)) {
+        (s_pick.armed != ICO_BENCH_PLAY3 || in_play()) && !rd_frame_retained(s_pick.armedFrame)) {
         const uint32_t was = s_pick.armedFrame, newest = rd_frame_number();
         const int kind = s_pick.armed;
         if (ico_bench_pick_follow(&s_pick, newest, rd_frame_retained(newest)) &&
@@ -868,6 +895,33 @@ void window_bench_pump(void)
             }
         }
     } else if (s_pick.armed == ICO_BENCH_EFFECTS) {
+        s_pick.armed = -1; /* let go by the renderer: the next such picture arms it again */
+    }
+    /* the armed first room in play: kept while the renderer holds it, the
+       game still in play, and its own commands hold the motion blur where
+       its switch is on */
+    if (s_pick.armed == ICO_BENCH_PLAY3 && in_play() && rd_frame_retained(s_pick.armedFrame)) {
+        if (s_pick.armedFrame != s_play3Checked) {
+            unsigned held = 0;
+            const unsigned need = s_pick.fxNeed & ICO_BENCH_FX_MBLUR;
+            char fx[96];
+            s_play3Checked = s_pick.armedFrame;
+            (void)rd_frame_retained_effects(s_pick.armedFrame, &held);
+            if ((held & need) == need) {
+                fprintf(stderr,
+                        "window: bench: frame %u of stage %d is play in the first room (the play "
+                        "layout, %u pictures of it in a row; it holds %s): kept, run first at the "
+                        "next pause\n",
+                        s_pick.armedFrame, stage_no, s_pick.play3Pics,
+                        ico_bench_fx_words(held, fx, sizeof(fx)));
+                ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+            } else {
+                s_pick.armed = -1; /* not this one: the next record arms it again */
+            }
+        }
+    } else if (s_pick.armed == ICO_BENCH_PLAY3 && !in_play()) {
+        s_pick.armed = -1; /* out of play: its next run of play arms it again */
+    } else if (s_pick.armed == ICO_BENCH_PLAY3 && !rd_frame_retained(s_pick.armedFrame)) {
         s_pick.armed = -1; /* let go by the renderer: the next such picture arms it again */
     }
     /* the title after the opening: the opening's frames */

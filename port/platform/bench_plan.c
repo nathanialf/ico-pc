@@ -111,6 +111,26 @@ int ico_bench_pick_effects(IcoBenchPick *p, int inOpening, unsigned fx, uint32_t
     return ICO_BENCH_EFFECTS;
 }
 
+int ico_bench_pick_play(IcoBenchPick *p, int inPlay, int room3, unsigned fx, uint32_t frame)
+{
+    if (!inPlay || !room3) {
+        p->play3Pics = 0;
+        if (p->armed == ICO_BENCH_PLAY3) {
+            p->armed = -1; /* out of play: the next run of play arms it again */
+        }
+        return -1;
+    }
+    p->play3Pics++;
+    const unsigned need = p->fxNeed & ICO_BENCH_FX_MBLUR;
+    if ((fx & need) != need || (p->used & (1u << ICO_BENCH_PLAY3)) != 0 ||
+        p->play3Pics <= ICO_BENCH_PLAY_SETTLE || (p->armed >= 0 && p->armed != ICO_BENCH_PLAY3)) {
+        return -1;
+    }
+    p->armed = ICO_BENCH_PLAY3;
+    p->armedFrame = frame;
+    return ICO_BENCH_PLAY3;
+}
+
 unsigned ico_bench_fx_need(int motionBlurOn, int softeningOn)
 {
     return ICO_BENCH_FX_AURA | (motionBlurOn ? ICO_BENCH_FX_MBLUR : 0u) |
@@ -130,9 +150,12 @@ int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld)
 void ico_bench_run_order(const int *kinds, int n, int *order)
 {
     int at = 0;
-    for (int pass = 0; pass < 2; pass++) {
+    for (int pass = 0; pass < 3; pass++) {
         for (int i = 0; i < n; i++) {
-            if ((kinds[i] == ICO_BENCH_EFFECTS) == (pass == 0)) {
+            const int rank = kinds[i] == ICO_BENCH_PLAY3     ? 0
+                             : kinds[i] == ICO_BENCH_EFFECTS ? 1
+                                                             : 2;
+            if (rank == pass) {
                 order[at++] = i;
             }
         }
@@ -260,6 +283,9 @@ const char *ico_bench_kind_name(int kind)
     case ICO_BENCH_EFFECTS:
         return "a play picture with the effects (the motion blur, the softening and the aura, "
                "each where its switch is on)";
+    case ICO_BENCH_PLAY3:
+        return "the first room in play (stage 3, the player in control; the motion blur where "
+               "its switch is on)";
     default:
         return "a picture";
     }

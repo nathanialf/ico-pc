@@ -439,6 +439,75 @@ static void testEffectsPick(void)
           "the softening and the aura arm it without the motion blur (%d)", got);
 }
 
+/* the first room in play (ico_bench_pick_play): counted only in real play
+   in the first room's stage, a run of ICO_BENCH_PLAY_SETTLE first, the
+   count started anew out of play (a camera shot, a pause) and the arm
+   dropped there; the motion blur held where the need asks for it, not
+   where its switch is off; one arm at a time; used once kept; its name and
+   ICO_BENCH_FRAMES holding every kind but the paused one's twin */
+static void testPlayPick(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    uint32_t f = 1;
+    int got = 0;
+    /* the boat and the first room's camera shot: play to the effects' pick,
+       not to this one */
+    for (uint32_t i = 0; i < 2u * ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 0, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.play3Pics == 0 && p.armed == -1, "the camera shot not counted (%d)", got);
+    for (uint32_t i = 0; i < 2u * ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.play3Pics == 0, "play in another stage not counted (%d)", got);
+    for (uint32_t i = 0; i < ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.armed == -1 && p.play3Pics == ICO_BENCH_PLAY_SETTLE,
+          "the settle first (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && p.armed == -1, "the motion blur needed where it is on (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_PLAY3 && p.armedFrame == f - 1, "armed after the settle (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_PLAY3 && p.armedFrame == f - 1, "a later one moves it (%d)", got);
+    CHECK(ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++) == -1 || p.armed == ICO_BENCH_PLAY3,
+          "one arm at a time");
+    got = ico_bench_pick_play(&p, 0, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == -1 && p.armed == -1 && p.play3Pics == 0, "out of play: dropped (%d)", got);
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == ICO_BENCH_PLAY3, "armed again by the next run of play (%d)", got);
+    ico_bench_pick_done(&p, 1);
+    CHECK((p.used & (1u << ICO_BENCH_PLAY3)) != 0 && p.armed == -1, "used once kept");
+    CHECK(ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++) == -1, "not again");
+    /* the motion blur Off: not needed */
+    IcoBenchPick q;
+    ico_bench_pick_init(&q);
+    q.fxNeed = ico_bench_fx_need(0, 1);
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&q, 1, 1, ICO_BENCH_FX_AURA, f++);
+    }
+    CHECK(got == ICO_BENCH_PLAY3, "the motion blur off: armed without it (%d)", got);
+    /* another kind armed first */
+    IcoBenchPick r;
+    ico_bench_pick_init(&r);
+    r.armed = ICO_BENCH_ROOM3;
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&r, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && r.armed == ICO_BENCH_ROOM3, "the room's scene arm first (%d)", got);
+    CHECK(!ico_bench_kind_is_scene(ICO_BENCH_PLAY3), "not a scene kind");
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_PLAY3),
+                 "the first room in play (stage 3, the player in control; the motion blur where "
+                 "its switch is on)") == 0,
+          "the kind's name");
+    CHECK(ICO_BENCH_FRAMES >= ICO_BENCH_KINDS, "every kind fits a run (%d of %d)", ICO_BENCH_FRAMES,
+          ICO_BENCH_KINDS);
+}
+
 /* the arm's follow (ico_bench_pick_follow): an armed frame the ring let go
    moves to the newest held frame when that is later; never with none held,
    an older or the same newest, no arm, or the paused picture's arm; the
@@ -468,6 +537,14 @@ static void testFollow(void)
     CHECK(order[0] == 2 && order[1] == 0 && order[2] == 1 && order[3] == 3,
           "the effects first, the rest as kept (%d %d %d %d)", order[0], order[1], order[2],
           order[3]);
+    /* the first room in play before the effects' frame, wherever it was kept */
+    const int k5[5] = {ICO_BENCH_BOAT, ICO_BENCH_EFFECTS, ICO_BENCH_HALL43, ICO_BENCH_PLAY3,
+                       ICO_BENCH_PAUSE};
+    int o5[5] = {-1, -1, -1, -1, -1};
+    ico_bench_run_order(k5, 5, o5);
+    CHECK(o5[0] == 3 && o5[1] == 1 && o5[2] == 0 && o5[3] == 2 && o5[4] == 4,
+          "the first room in play first, then the effects, the rest as kept (%d %d %d %d %d)",
+          o5[0], o5[1], o5[2], o5[3], o5[4]);
     const int none[2] = {ICO_BENCH_PAUSE, ICO_BENCH_DARK};
     int o2[2] = {-1, -1};
     ico_bench_run_order(none, 2, o2);
@@ -1040,6 +1117,7 @@ int main(void)
     testStagePick();
     testEffectsPick();
     testFollow();
+    testPlayPick();
     testPic();
     testSkip();
     testPick();

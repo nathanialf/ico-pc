@@ -236,6 +236,12 @@ typedef struct RdBenchRunOut {
     double ms;
     int begun; /* rd_bench_run_kept: the kept frames begun (run, cut by the stop, or passed
                   over unloaded); those after it were not reached */
+    /* rd_bench_run_kept at the cap: the frames not begun, held for the next
+       pause, and their variants (the baseline included), counted by loading
+       each once more after the cap (waitMs; a frame that does not load
+       counts none) */
+    int waitFrames, waitVariants;
+    double waitMs;
 } RdBenchRunOut;
 
 /* one frame (frame of frames, its bench_plan.h kind): returns out->stopped */
