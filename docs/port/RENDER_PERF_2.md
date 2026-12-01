@@ -1428,6 +1428,83 @@ straight: the glow's paste: N of M with its inside by fx_paste_straight_ps (...)
 (...); ...`; `--stats`: `stats: glow straight paste on (self-test ...): T of S split, I texels by
 fx_paste_straight_ps, R beside it`, a line an entry.
 
+### The paste's and the motion blur's lean entries
+
+`port/render/rd_post_lean.c` (`rd_post_lean.h`), `port/shaders/post_lean.hlsl`.
+
+**List 7 on the opening's lamp and dark pictures.** The bench's floor rows put list 7 at +12.5 ms
+(lamps), +11.7 (lamps with a volume) and +15.7 (dark) over the crack fill, 8 passes and 27 draws
+more; every one of the three is a lamps-plan picture (the bench's "cuts: plan lamps"). Draw by
+draw, from the frames' commands, the phone's once lines and the bench's rows (a lamps frame and a dark one):
+
+| draw | target, pass | entry | texels | loads a texel | bench row (not drawn) |
+|---|---|---|---|---|---|
+| WORK2's fill | WORK2 3040x1440, SCENE's depth loaded and stored | the pass's clear (the lamps plan's (0, 0, 0, 0)) | - | - | about 0 |
+| the lamps' meshes (6, 2, 2) | the same pass, Z GEQUAL against SCENE's depth, no Z write | a VU entry (no line names the lamps' own: `vu_np_ps` or a lean one) | not modelled | 1 sample | +4.1 lamps, +1.4 dark (slower: not explained) |
+| the reduction | WORK0 408x128 | `fx_box9x13_ps` over 405x127, `fx_plain_ps` beside it | 51,435 | 117 | -4.5, -4.35 |
+| the blur | WORK1 and WORK0 408x128 | `fx_glowblur_ps` (2,179 words, 27 blocks) | 2 x 52,224 | 7 filtered + 11 | about 0 |
+| the eye blur, WORK0's clear | WORK3, WORK0 408x128 | small | 52,224 each | - | about 0 |
+| the paste | SCENE, its own pass (loaded and stored) | `fx_paste_straight_ps` over 3042x1433, `fx_paste_ps` beside it | 4,359,186 | 4 (WORK3) | -3.1, -4.0 |
+| cleanUpFB's two sprites | SCENE, the fog's pass | `fx_const_straight_ps` | 2 x 4,377,438 | 0 | -0.6, -1.2 |
+| the motion blur | SCENE, its swap's pass (not loaded) | `fx_straight_mblur_ps` over 3038x1438, `fx_mblur_gather_ps` beside it | 4,368,644 | 5 (DISPLAY 4, the snapshot 1) | -3.6 (rooms -3.0 to -4.2) |
+
+The rows add up: on lamps 4.5 + 3.1 + 3.6 + 0.6 = 11.8 of the step's 12.5 (13.2 an earlier build); the whole
+glow (-11.2 lamps, -10.6 dark) less its parts leaves 3.0 and 1.1 for the lamps' pass (its meshes,
+its 20.9 MB of SCENE's depth loaded and stored). The bench's adreno probes price one full-target draw with
+one load in a pass of its own at 0.9 to 1.6 ms; the paste and the motion blur cost about 2 to 2.5
+more each with fewer or as many loads, so what is left in them is their texel's arithmetic.
+
+**What was built.** Every paste and every motion blur of the 82 committed fixtures, and the
+phone's, draws with RGBAQ 128 128 128 128 (the pastes FIX 128, the motion blurs FIX 24, 32 or 36:
+build-host's postcases.py), where MODULATE, the paste's premultiplied add, PABE and COLCLAMP are
+the identity and the motion blur's alpha is 128 (TEXA's 0x80 times 128, its MSB set). Two
+entries keep the straight-line entries' position statements and compute the GS bilinear and the
+blend's lerp in floats: every value is an integer 0..255 or a sixteenth (a 128th) of one, so
+a + floor((b - a) (f / 16)) is a + (((b - a) f) >> 4) exactly, for either sign.
+
+| replaced | words | instructions | new entry | words | instructions | fetches |
+|---|---|---|---|---|---|---|
+| `fx_paste_straight_ps` | 1,738 | 360 | `fx_paste_lean_ps` | 1,470 | 308 | 4 |
+| `fx_straight_mblur_ps` | 2,145 | 438 | `fx_mblur_lean_ps` | 1,735 | 358 | 5 |
+
+Both one block, no branch. The gate (`rd__post_lean_why`): the straight-line entry's own, RGBAQ
+128 128 128 128, the paste's FIX 128 with FBA off, the motion blur's FIX at most 128. The
+straight-line units draw their split as before; `rd__post_lean_pick` swaps the inside's pipeline
+only, so the texels drawn and the draws are the same.
+
+**Exact.** `rd_post_lean_test` checks the float forms against the integers over every value
+(a, b, f; Cs, Cd, FIX 0..128). Its own start-up check (`RD_CHECK_POST_LEAN`, after the pause
+menu's in the lamps' list) makes the two modules and per entry draws the sprite three times into
+one random destination (the spec entry whole, the split with the lean entry inside, the spec entry
+whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each, every byte compared.
+`ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release candidate,
+off in a release; off for a start after a lost one.
+
+**Rows and lines.** The rc bench's "the glow's paste's inside by fx_paste_straight_ps (not its
+lean entry fx_paste_lean_ps)" and "the motion blur's inside by fx_straight_mblur_ps (not its lean
+entry fx_mblur_lean_ps)": each draws its inside by the straight-line entry instead (exact, the
+picture check). With the lean entries on, the straight-line rows ("... by fx_paste_ps alone (not
+fx_paste_straight_ps inside)", "the motion blur by its own entry alone (not its straight-line
+entry ...)") price the spec entry against the lean one. Lines: `rd: post lean: the glow's paste and
+the motion blur with their straight-line entries' inside by lean entries (...): paste on (a release
+candidate's default; self-test passed: ...); mblur on (...)`, `rd: post lean: self-test of
+fx_paste_lean_ps against fx_paste_ps whole: passed: ...`, `rd: post lean: the glow's paste's inside
+drawn by fx_paste_lean_ps in place of fx_paste_straight_ps (4359186 texels), frame F (flags 0x...,
+RGBAQ 128 128 128 128, FIX 128; reported once)`, a kept reason once each; the 10 s `window: post
+lean: the glow's paste: N of M insides by fx_paste_lean_ps (I texels), K kept by
+fx_paste_straight_ps (...); the motion blur: ...`; `--stats`: `stats: post lean paste on
+(self-test ...): T of S lean, I texels by fx_paste_lean_ps`, a line an entry.
+
+**The last step.** After list 7 the floor adds +2.7 to +3.6 ms with lists 11 and 12: one more
+SCENE pass (colour 16.7 MB loaded and stored, its depth 20.9 MB loaded and not stored) with list
+11's draws, the same commands on every frame of the corpus: a whole-frame untextured sprite with
+ALPHA (Cs - Cd) As + Cd at A 0 (the colour unchanged) and a Z write at ZTST ALWAYS, the fades
+fold's whole-frame white at 7/128 with a Z write at ZTST ALWAYS, and the two cinematic bars where
+they show. The two Z-writing sprites are kept on `sprite_ps` (the flat entry's key refuses a depth
+write: `rd: flat: an untextured screen draw kept sprite_ps: not a key of the form (a depth test or
+write ...)`). Nothing reads that depth after them (every later test ALWAYS, the store plan: "last
+touch in the last pass", the pass stores no depth); left as an open item.
+
 ## The start-up checks' order
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`

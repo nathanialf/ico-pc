@@ -1834,6 +1834,10 @@ typedef enum RdFsId {
        vu_pm_lod_s_ps .. vu_pmfix_lod_b_ps */
     RD_FS_VU_PM_PLANES,
     RD_FS_VU_PM_PLANES_LAST = RD_FS_VU_PM_PLANES + 5,
+    /* the glow's paste and the motion blur by lean entries over their
+       straight-line entries' inside (rd_post_lean.h) */
+    RD_FS_PL_PASTE, /* fx_paste_lean_ps */
+    RD_FS_PL_MBLUR, /* fx_mblur_lean_ps */
     RD_FS_SLOTS
 } RdFsId;
 

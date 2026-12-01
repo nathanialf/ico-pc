@@ -820,6 +820,16 @@ foreach(_scs 3 4 5 6)
     ico_add_shader(shadow_count_straight${_scs}_ps shadow_count_straight.hlsl
                    shadow_count_straight_ps fragment DEFINES SCS_N=${_scs})
 endforeach()
+# the glow's paste and the motion blur by lean entries (post_lean.hlsl over fx_sprite.hlsl's
+# functions, behind fx_rect_vs: the straight-line entries' statements for RGBAQ 128 128 128 128,
+# where MODULATE, the paste's premultiplied add, PABE and COLCLAMP are the identity, the GS
+# bilinear and the blend's lerp in exact floats; one block, no branch; the same bytes as
+# fx_paste_straight_ps and fx_straight_mblur_ps; port/render/rd_post_lean.c, over their inside,
+# behind its start-up self-test), on every backend
+ico_add_shader(fx_paste_lean_ps post_lean.hlsl fx_paste_lean_ps fragment
+               DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
+ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
+               DEFINES ICO_FX_MBLUR=1 POST_LEAN=2)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

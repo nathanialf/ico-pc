@@ -22,6 +22,7 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
+#include "rd_post_lean.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_paste_spec.h"
@@ -116,6 +117,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_AA0_ROWS] = {"aa0 rows", NULL, rd__aa0_rows_selftest, NULL, true},
     [RD_CHECK_AURA_ROWS] = {"aura rows", NULL, rd__aura_rows_selftest, NULL, true},
     [RD_CHECK_MENU_LEAN] = {"menu lean", NULL, rd__mlean_selftest, NULL, true},
+    [RD_CHECK_POST_LEAN] = {"post lean", NULL, rd__post_lean_selftest, NULL, true},
     [RD_CHECK_TURN_FOLD] = {"turn fold", NULL, rd__turn_fold_selftest, NULL, false},
     [RD_CHECK_TURN_ALL] = {"turn all", NULL, rd__turn_all_selftest, NULL, false},
     [RD_CHECK_FOG] = {"fog", NULL, NULL, NULL, false},
@@ -205,6 +207,8 @@ static const ModOwner kModOwners[] = {
     {"shadow_count_straight4_ps", RD_CHECK_COUNT_STRAIGHT},
     {"shadow_count_straight5_ps", RD_CHECK_COUNT_STRAIGHT},
     {"shadow_count_straight6_ps", RD_CHECK_COUNT_STRAIGHT},
+    {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
+    {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -307,6 +311,8 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_PM_PLANES + 3, RD_CHECK_VU_PM, "vu_pmfix_lod_s_ps"},
     {RD_FS_VU_PM_PLANES + 4, RD_CHECK_VU_PM, "vu_pmfix_lod_a_ps"},
     {RD_FS_VU_PM_PLANES + 5, RD_CHECK_VU_PM, "vu_pmfix_lod_b_ps"},
+    {RD_FS_PL_PASTE, RD_CHECK_POST_LEAN, "fx_paste_lean_ps"},
+    {RD_FS_PL_MBLUR, RD_CHECK_POST_LEAN, "fx_mblur_lean_ps"},
 };
 
 #define DEPTH_MAX 8

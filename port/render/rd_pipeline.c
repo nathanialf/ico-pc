@@ -124,6 +124,7 @@
 #include "rd_vu_pm.h"
 #include "rd_menu_lean.h"
 #include "rd_count_straight.h"
+#include "rd_post_lean.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1475,6 +1476,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__count_straight_fs_name(k->fs)) {
         f = rd__count_straight_fs_name(k->fs); /* rd_count_straight.c */
+    }
+    if (rd__post_lean_fs_name(k->fs)) {
+        f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4872,6 +4876,8 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_GLS_PASTE:
     case RD_FS_GLS_MASK:
     case RD_FS_GLS_CONST:
+    case RD_FS_PL_PASTE: /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
+    case RD_FS_PL_MBLUR:
     case RD_FS_ADR_CONST:
     case RD_FS_ADR_POINT:
     case RD_FS_ADR_BILINEAR:
@@ -5009,6 +5015,10 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * entries (rd_glow_straight.c): the twins of their own entries' keys,
      * once their self-test passed */
     n = rd__glow_straight_keys(out, max, n, n);
+    /* the paste's and the motion blur's lean entries (rd_post_lean.c): the
+     * twins of their straight-line entries' keys above, once their self-test
+     * passed */
+    n = rd__post_lean_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

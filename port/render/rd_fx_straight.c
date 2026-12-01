@@ -23,6 +23,7 @@
 #include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_spec.h"
+#include "rd_post_lean.h" /* the motion blur's inside by its lean entry */
 #include "rd_replay.h"
 #include "rd_thread.h" /* rd__stats_here */
 #include "shader_consts.h"
@@ -434,6 +435,10 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
                     (uint32_t)cb->scale[3] >> 12, (uint32_t)cb->scale[3] & 4095u);
         }
         return false;
+    }
+    /* the motion blur's inside by its lean entry where that takes it (rd_post_lean.c) */
+    if (e == RD_FXS_MBLUR) {
+        (void)rd__post_lean_pick(RD_PL_MBLUR, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
     }
     RhiRect rest[4];
     const uint32_t nRest = rd__fx_box_rest(r->sc, inside, rest);

@@ -56,6 +56,7 @@
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
 #include "rd_glow_box.h"       /* the glow's reduction in two passes (RD_BENCH_S_GLOW_BOX) */
 #include "rd_depth_alone.h"    /* the depth copied without its stencil (RD_BENCH_S_DEPTH_ALONE) */
+#include "rd_post_lean.h" /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -572,6 +573,11 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_DEPTH_ALONE]) {
         rd__depth_alone_force(-1); /* rd_depth_alone.c */
     }
+    for (int e = 0; e < RD_PL_COUNT; e++) {
+        if (s_sw.set[RD_BENCH_S_PL_PASTE + e]) {
+            rd__post_lean_force(e, -1); /* rd_post_lean.c */
+        }
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -938,6 +944,12 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_DEPTH_ALONE:
         rd__depth_alone_force(rd__depth_alone_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_PL_PASTE:
+    case RD_BENCH_S_PL_MBLUR: {
+        const int e = sw - RD_BENCH_S_PL_PASTE;
+        rd__post_lean_force(e, rd__post_lean_on(e) ? 0 : 1);
+        break;
+    }
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
     case RD_BENCH_S_GLS_CONST: {
@@ -2224,6 +2236,28 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the depth copies with their stencil (both aspects, not the depth alone)"
                  : "the depth copies without their stencil (the depth alone)",
              RD_BENCH_S_DEPTH_ALONE, 1);
+    }
+    /* the glow's paste's and the motion blur's insides by their lean entries
+     * the other way, each where its self-test passed (rd_post_lean.c:
+     * exact); each row changes only its own entry's inside (its
+     * straight-line entry draws it instead), never the split */
+    if (HAS(RD_BENCH_C_PASTE) && rd__post_lean_test_state(RD_PL_PASTE, NULL) == 1) {
+        cand(out, max, &n,
+             rd__post_lean_on(RD_PL_PASTE)
+                 ? "the glow's paste's inside by fx_paste_straight_ps (not its lean entry "
+                   "fx_paste_lean_ps)"
+                 : "the glow's paste's inside by its lean entry fx_paste_lean_ps (not "
+                   "fx_paste_straight_ps)",
+             RD_BENCH_S_PL_PASTE, 1);
+    }
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__post_lean_test_state(RD_PL_MBLUR, NULL) == 1) {
+        cand(out, max, &n,
+             rd__post_lean_on(RD_PL_MBLUR)
+                 ? "the motion blur's inside by fx_straight_mblur_ps (not its lean entry "
+                   "fx_mblur_lean_ps)"
+                 : "the motion blur's inside by its lean entry fx_mblur_lean_ps (not "
+                   "fx_straight_mblur_ps)",
+             RD_BENCH_S_PL_MBLUR, 1);
     }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's

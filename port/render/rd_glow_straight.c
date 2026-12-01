@@ -25,6 +25,7 @@
 #include "rd_fx_straight.h" /* rd__fx_straight_inside, rd__fx_straight_view */
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_post_lean.h" /* the paste's inside by its lean entry */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -369,6 +370,10 @@ bool rd__glow_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
                     cb->mode[2], cb->blend[0]);
         }
         return false;
+    }
+    /* the paste's inside by its lean entry where that takes it (rd_post_lean.c) */
+    if (e == RD_GLS_PASTE) {
+        (void)rd__post_lean_pick(RD_PL_PASTE, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
     }
     RhiRect rest[4];
     const uint32_t nRest = rd__fx_box_rest(sc, inside, rest);
