@@ -296,6 +296,11 @@ enum {
                                 (within its gate, not the same bytes) */
     RD_BENCH_S_AA0_QUADS,    /* the softening's SCENE into AA0 by bilinear quads
                                 (rd_aa0_quads.c), the other way; priced (within its gate) */
+    RD_BENCH_S_ZFIRST,       /* the alpha-test splits by depth first (rd_zfirst.c), the
+                                other way; exact */
+    RD_BENCH_S_ALPHA_PLAN,   /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
+                                no draw proven one pass by its As range); priced (the native
+                                draw's forms read the same range) */
     RD_BENCH_S_COUNT
 };
 

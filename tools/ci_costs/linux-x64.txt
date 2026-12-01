@@ -1149,6 +1149,9 @@ rd_water_mali 4.82
 rd_water_nodual 9.21
 rd_water_nodual_gl 19.82
 rd_why_ab 207.00  # estimate: 450 s local (LIVEPIC, never run: rd_bench_pic_ab's 150 s three times, one bench run a planted fault) x 0.46
+rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
+rd_zfirst_ab 69.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 0.46
+rd_zfirst_sabotage 69.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 0.46
 rdfix_check 0.14
 region_literals_check 11.93
 region_literals_selftest 0.19

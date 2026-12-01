@@ -3009,3 +3009,78 @@ by role. `rd_replay_tool --stats` prints the run's as `stats: two-pass blend in 
 cost (another GPU) and the twins' share. Test:
 `rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The alpha-test split by depth first
+
+`port/render/rd_zfirst.c` (`rd_zfirst.h`). Every VU draw of list 0 is drawn under the game's state
+for its world: the alpha test GREATER 0x60 with AFAIL FB_ONLY, Z GEQUAL and the Z write. Where the
+alpha plan ([above](#performance-notes), `rd_alpha_plan.c`) cannot prove a draw's alpha on one
+side of the reference, the planner draws it as two passes, each with the discard
+(`rd_pipeline.c` `rd__plan_screen_draw_ex`): pass 1 the passing pixels with the depth test, the Z
+write and the colour; pass 2 the failing pixels with the depth test and the colour, no Z write. pass 1
+discards and writes Z, so the GPU tests its depth after the pixel shader and shades every pixel the
+triangle covers, hidden or not.
+
+**The form.** The same draw as three passes: A, pass 1 with its colour masked (the passing pixels'
+depth alone: the same entry, discard and Z write); B, pass 1 without the alpha test and without the Z
+write (every pixel's colour where the depth test passes against the depth A left, no discard, so
+the depth can be tested before the pixel is shaded); C, pass 2 as it is. B's pipeline is pass 2's; A's is
+pass 1's with the colour mask 0.
+
+**Why the bytes are the same**, for a draw with no blending, ZTST GEQUAL or ALWAYS and the same
+colour mask in both passes (FB_ONLY): A writes the depth pass 1 writes (Zf). Under GEQUAL every passing
+fragment is at Zf or behind it; the last passing fragment at Zf passes every test before it, and
+after it no fragment passes, so it is pass 1's last writer. B tests against Zf: of the passing
+fragments only those at Zf pass, in the same order, so the same one is B's last. B also writes the
+failing fragments at Zf or nearer; C, after B as pass 2 after pass 1, writes them again against the same
+Zf in the same order, so where one passes C's last write is the pixel's in both forms, and where
+none does B wrote none. Under ALWAYS pass 1's last writer is the last passing fragment, pass 2's the last
+failing one; B writes every fragment and C the failing ones again: the same. `rd_zfirst_test`
+models a pixel over every sequence of up to four fragments at four depths and every start depth
+(18720 sequences): no difference under GEQUAL or ALWAYS; under GREATER (a tie at Zf keeps pass 1's
+first writer, B's last) and without C, differences. Refused, each counted: a blended split (B
+would blend the failing pixels twice), masks that differ (RGB_ONLY, ZB_ONLY), another depth test,
+a destination read, the exact blend's modes, the GS state as shader data, DATE. A and B rasterise
+the same triangles twice through the same vertex entry, so their depths must be the same at every
+pixel: the start-up self-test draws that on the device.
+
+**Without dual-source blending** the form takes only splits without blending, which are one pass
+each there too, so the same three passes; B has no alpha test, so the discard-free twins
+([PIPELINES.md](PIPELINES.md#the-discard-free-twins)) may take it where their other conditions
+hold. A blended split there is four passes (each of pass 1 and pass 2 a colour and an alpha pass,
+`rd__expand_no_dual`), which the form leaves as they are.
+
+**The count**, on every device with the form on or off: each VU draw's plan says whether it is an
+alpha-test split, why (its As range not known, 0..255; or known and on both sides of the
+reference) and whether the form takes it. The 10 s line `window: alpha splits: S of D VU draws
+split in two by the alpha test (U with As not known (0..255), B with As known on both sides of the
+reference); depth first off: T drawn by it, E it takes (the rc bench's row) (refused: blended b,
+RGB or Z only on failing f, depth test z, path p)`; `rd_replay_tool --stats`: `stats: alpha splits
+...`. On the real frames kept on the build machine (32 dumps, 2238 VU draws of list 0, read
+offline) the alpha plan's arithmetic proves 2029 of them one pass and leaves 209 split, every one
+by a texture whose own alphas lie on both sides of 0x60; the line says what the phone's frames do.
+
+**The self-test** (`rd_vuprepass_selftest.c`, after the native draw's check): SCENE at its start
+size cleared; the world's state with an 8 x 8 RGBA32 texture of random colours whose alphas lie in
+0..128; two prelit meshes in both windings whose triangles overlap each other and themselves at
+several depths, one pair coplanar, one tilted through the others; then an untextured quad over the
+target at a depth between them with the Z write off, so a depth one arm wrote and the other did not
+shows in the colour. Drawn with the form off and on, SCENE read whole: the same bytes, the on
+arm's splits taken, the off arm's none. Its pipelines are released after it.
+
+**Defaults**: off in play; in a release candidate the self-test runs at start-up and the rc bench
+prices the form by an exact row, "list 0's alpha-test splits by depth first: ..." (the picture
+check holds it to the baseline's bytes), offered where the self-test passed and the frame has list
+0's alpha-tested draws. Off and not tested on a start after a lost one (`ICO_LOSS_ROW`).
+`ICO_RD_ZFIRST=0|1|sabotage` (the tests' word, no setting). The bench also prices the alpha plan
+off ("the alpha plan off: no draw made one pass by its As range (priced)"): what its proofs save,
+and by the row's draw count how many draws they take on the phone's frames; priced because the
+native draw's forms read the same As range and some are held to a gate, not to the bytes.
+
+**Not built**: one draw whose fragment writes colour for every pixel and depth for the passing
+ones. A depth write controlled per fragment cannot leave the stored depth where the fragment fails
+(the shader would need the stored depth, a read of the depth attachment this path does not have),
+and a depth that fails the test drops the colour too; sample-mask and alpha-to-coverage forms are
+not the GS's arithmetic. The bench's "list 0: its alpha test off" row bounds what any one-draw form
+could save. A depth pass through an entry of its own that computes the texture's alpha alone (A
+without the colour arithmetic) is the next step where the form's row shows A's cost.

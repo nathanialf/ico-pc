@@ -128,6 +128,7 @@
 #include "rd_onepass.h" /* the one-pass blend's check, after the fast build's */
 #include "rd_vu_zero.h"
 #include "rd_velocity.h"
+#include "rd_zfirst.h"     /* an alpha-test split by depth first, after the native draw's check */
 #include "shader_consts.h" /* ICO_VU_REC_W */
 
 #define ST_W 256 /* the block, GS pixels */
@@ -882,6 +883,7 @@ bool rd_vuprepass_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice) {
         /* the native draw held for the whole run otherwise (rd_native.h) */
         rd__native_selftest_skip("no device for the self-tests");
+        rd__zf_selftest_skip("no device for the self-tests"); /* rd_zfirst.h */
         return false;
     }
     /* first, whatever the pre-pass: the skin check's start-up probe and its
@@ -899,6 +901,8 @@ bool rd_vuprepass_selftest(void)
         rd__op_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
         /* the native draw's own check (rd_native.h): it needs no pre-pass */
         rd__native_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
+        /* an alpha-test split by depth first (rd_zfirst.h): no pre-pass needed */
+        rd__zf_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
         rd__vu_zero_start_line();
         return true;
     }
@@ -912,6 +916,7 @@ bool rd_vuprepass_selftest(void)
         rd__fps_selftest_skip("no SCENE target to run it on");
         rd__op_selftest_skip("no SCENE target to run it on");
         rd__native_selftest_skip("no SCENE target to run it on");
+        rd__zf_selftest_skip("no SCENE target to run it on");
         rd__vu_zero_start_line();
         return true;
     }
@@ -1022,6 +1027,9 @@ bool rd_vuprepass_selftest(void)
     /* the native draw's own check (rd_native_selftest.c), last: every other
        attempt held off in its replays as in play's self-tests */
     attemptTest("the native draw's", rd__native_selftest, rd__native_selftest_skip, t);
+    /* an alpha-test split by depth first (rd_zfirst.h), with every other
+       attempt in its run state */
+    attemptTest("the depth-first split's", rd__zf_selftest, rd__zf_selftest_skip, t);
     /* its state and the modules of it made, then the in-play judge's line,
        which knows both attempts' states */
     rd__vu_zero_start_line();

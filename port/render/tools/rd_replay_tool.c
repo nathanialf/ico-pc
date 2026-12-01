@@ -632,6 +632,7 @@
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
 #include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
+#include "rd_zfirst.h"           /* an alpha-test split by depth first: its self-test, --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -3012,6 +3013,11 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_AA0_QUADS") != NULL) {
             (void)rd__aa0_quads_selftest();
         }
+        /* an alpha-test split by depth first where ICO_RD_ZFIRST asks
+         * (rd_zfirst.c: the game runs it after the native draw's check) */
+        if (getenv("ICO_RD_ZFIRST") != NULL) {
+            rd__zf_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
+        }
         /* the motion blur on the local read by its own entry where
          * ICO_RD_MBLUR_LOCAL asks (rd_mblur_local.c: the game runs it with
          * rd_fog_selftest; its two replays are left out of every other
@@ -3775,6 +3781,12 @@ int main(int argc, char **argv)
                    rd__mblur_forms_on(RD_MBF_ONE) ? "on" : "off", w1, rd, rs,
                    (unsigned long long)fd, (unsigned long long)fs, (unsigned long long)f2,
                    (unsigned long long)f1);
+        }
+        /* the alpha-test splits and the depth-first form (rd_zfirst.c) */
+        {
+            char zt[640];
+            (void)rd__zf_stats_text(zt, sizeof(zt));
+            printf("%s: stats: %s\n", dump, zt);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
         {

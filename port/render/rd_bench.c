@@ -47,6 +47,7 @@
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
+#include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
@@ -458,6 +459,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_AA0_QUADS]) {
         rd__aa0_quads_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_ZFIRST]) {
+        rd__zf_force(-1); /* the alpha-test splits by depth first (rd_zfirst.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_ALPHA_PLAN]) {
+        rd__zf_bench_alpha_plan(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -702,6 +709,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AA0_QUADS:
         rd__aa0_quads_force(rd__aa0_quads_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_ZFIRST:
+        rd__zf_force(rd__zf_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_ALPHA_PLAN:
+        rd__zf_bench_alpha_plan(1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1686,6 +1699,23 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)"
                  : "the softening's AA0 read of SCENE by bilinear quads (priced: within a level)",
              RD_BENCH_S_AA0_QUADS, 0);
+    }
+    /* list 0's alpha-test splits by depth first the other way, where its
+     * self-test passed (rd_zfirst.c: the same bytes), and the alpha plan off
+     * (what its proofs save; priced: the plan's own passes are the same
+     * bytes, but the native draw's forms read the same As range and some of
+     * them are held to a gate, not to the bytes) */
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__zf_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__zf_on() ? "list 0's alpha-test splits as two passes (not by depth first)"
+                         : "list 0's alpha-test splits by depth first: the passing pixels' "
+                           "depth, every pixel's colour without the discard, then the failing "
+                           "pixels (the same bytes)",
+             RD_BENCH_S_ZFIRST, 1);
+    }
+    if (HAS(RD_BENCH_C_L0_ALPHA) && g_rd.profile.alphaPlan) {
+        cand(out, max, &n, "the alpha plan off: no draw made one pass by its As range (priced)",
+             RD_BENCH_S_ALPHA_PLAN, 0);
     }
     /* the blur sprites without a blend by their own entry the other way,
      * where its self-test passed: exact (rd_fx_plain.c) */
