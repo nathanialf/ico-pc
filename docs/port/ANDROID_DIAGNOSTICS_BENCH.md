@@ -144,6 +144,16 @@ default) `the glow: its blur's across pass not drawn (priced)` and `... down pas
 (`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
 not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
 
+**What a frame is offered.** Each frame says how many variants it was offered and what no variant
+holds: `bench: frame 2 | the variants: 64 offered, the baseline and 63 rows (the bench holds 128);
+0 left out`. A row is left out where the bench's variants are full (`ICO_BENCH_VARIANTS`, 128),
+past the cost split's 24 rows (`RD_CS_ROWS`), where a commands row needs more than 96 commands
+(`RD_CS_CMDS`), or for the glow's passes past its table of 40 (`GLOW_GROUPS`); each is named with
+why (`3 left out: the glow: its draws into WORK3 from WORK0 not drawn (priced) (past the cost
+split's 24 rows a frame, RD_CS_ROWS), ...`). The Pixel 4 XL's `64 of 64 variants` on every play
+frame of one run was the count those frames are offered (the same 64 names on each, list 3's and
+list 0's rows the cost split's last), not a bound: the title's frame of the same run had 67.
+
 **The traffic by piece.** One baseline replay of each frame is noted piece by piece
 (`rd_perf_hooks.c`: every piece of GPU work begins there) with the attachment bytes the RHI
 counted for its load and store ops as it began (`rhi_traffic.h`) and the bytes copied, and the

@@ -107,6 +107,10 @@ typedef struct RdCostSplitRow {
 int rd__cost_split_plan(const struct RdBenchFrame *b);
 /* row k of the last plan, NULL past it */
 const RdCostSplitRow *rd__cost_split_row(int k);
+/* the rows the last plan left out (past RD_CS_ROWS, a commands row past
+   RD_CS_CMDS, the glow's passes past its table): the count, *text their
+   names with why (", " between them; the rc bench's frame line) */
+int rd__cost_split_dropped(const char **text);
 /* the row in force for the next replays (the bench: its variant), -1 none */
 void rd__cost_split_force(int row);
 /* the CMDS row in force: its commands of f made NOPs (f's lists are the

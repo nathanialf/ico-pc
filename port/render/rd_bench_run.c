@@ -1049,6 +1049,21 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].exact = s_var[v].exact;
         s_run.info[v].priced = s_var[v].priced;
     }
+    {
+        /* what the frame was offered and what no variant holds (the
+           Pixel 4 XL showed 64 of 64 on every play frame: the count the
+           candidates give there, none left out; a row past a bound is said
+           here, not dropped unseen) */
+        const char *dv = "", *dr = "";
+        const int left = rd_bench_dropped(&dv, &dr);
+        static char line[1600];
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the variants: %d offered, the baseline and %d rows (the bench "
+                 "holds %d); %d left out%s%s%s%s",
+                 frame, s_run.nVariants, s_run.nVariants > 0 ? s_run.nVariants - 1 : 0,
+                 ICO_BENCH_VARIANTS, left, left ? ": " : "", dv, dv[0] && dr[0] ? ", " : "", dr);
+        say(cb, line);
+    }
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));

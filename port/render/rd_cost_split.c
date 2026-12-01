@@ -17,6 +17,29 @@ static int s_force = -1;        /* the row in force, -1 none */
 static bool s_said[RD_CS_ROWS]; /* its line said (a plan says each anew) */
 static uint32_t s_breakReplay;  /* the replay the break was taken in (once a replay) */
 static bool s_breakTaken;
+/* the rows the plan left out (rd__cost_split_dropped): their count and
+   names with why */
+static int s_nDropped;
+static char s_dropped[512];
+static size_t s_droppedAt;
+
+static void dropped(const char *name, const char *why)
+{
+    s_nDropped++;
+    if (s_droppedAt < sizeof(s_dropped)) {
+        const int w = snprintf(s_dropped + s_droppedAt, sizeof(s_dropped) - s_droppedAt,
+                               "%s%s (%s)", s_droppedAt ? ", " : "", name, why);
+        s_droppedAt += w > 0 ? (size_t)w : 0u;
+    }
+}
+
+int rd__cost_split_dropped(const char **text)
+{
+    if (text) {
+        *text = s_dropped;
+    }
+    return s_nDropped;
+}
 
 #define CBIT(c) RD_BENCH_BIT(c)
 #define GLOW_BITS                                                                                  \
@@ -32,6 +55,7 @@ bool rd__cost_split_lost(void)
 static RdCostSplitRow *add(int kind, const char *name)
 {
     if (s_nRows >= RD_CS_ROWS) {
+        dropped(name, "past the cost split's 24 rows a frame, RD_CS_ROWS");
         return NULL;
     }
     RdCostSplitRow *r = &s_rows[s_nRows++];
@@ -133,8 +157,12 @@ static void cmdsRow(const char *name, const Group *from, int nGroups)
     for (int k = 0; k < nGroups; k++) {
         total += from[k].nCmds;
     }
-    if (total == 0 || total > RD_CS_CMDS) {
-        return; /* none, or more than a row holds: not offered */
+    if (total == 0) {
+        return; /* none: not offered */
+    }
+    if (total > RD_CS_CMDS) {
+        dropped(name, "more commands than a row holds, RD_CS_CMDS 96");
+        return;
     }
     RdCostSplitRow *r = add(RD_CS_CMDS, name);
     if (!r) {
@@ -151,6 +179,7 @@ static void glowRows(const RdBenchFrame *b)
     const RdFrame *f = &b->f;
     RdStateBlock st = f->startState;
     int ng = 0;
+    bool past = false;
     bool open = false; /* the last action was the open group's */
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         const RdCmdList *list = &f->lists[l];
@@ -182,6 +211,11 @@ static void glowRows(const RdBenchFrame *b)
             if (!(open && g && g->list == l && g->dst == st.color && g->src == src && g->vu == vu &&
                   g->nCmds < RD_CS_CMDS)) {
                 if (ng >= GLOW_GROUPS) {
+                    if (!past) {
+                        past = true; /* said once: the passes after it under it */
+                        dropped("the glow's passes after its 40th",
+                                "past the glow's table of 40 passes, GLOW_GROUPS");
+                    }
                     open = false;
                     continue; /* past the table: left out of the rows */
                 }
@@ -253,6 +287,9 @@ int rd__cost_split_plan(const RdBenchFrame *b)
     s_nRows = 0;
     s_force = -1;
     memset(s_said, 0, sizeof(s_said));
+    s_nDropped = 0;
+    s_dropped[0] = '\0';
+    s_droppedAt = 0;
     if (!g_rd.hasDevice || !b) {
         return 0;
     }

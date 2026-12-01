@@ -1005,10 +1005,25 @@ void rd_bench_frame_free(RdBenchFrame *b)
 
 /* ------------------------------------------------------------- variants */
 
+/* the candidates the last set could not hold (rd_bench_dropped): their
+   count and names */
+static struct {
+    int n;
+    size_t at;
+    char text[768];
+} s_drop;
+
 static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
                 uint32_t lists, int sw, int knock, int sum)
 {
     if (*n >= max) {
+        s_drop.n++;
+        if (s_drop.at < sizeof(s_drop.text)) {
+            const int w =
+                snprintf(s_drop.text + s_drop.at, sizeof(s_drop.text) - s_drop.at,
+                         "%s%s (past the bench's %d variants)", s_drop.at ? ", " : "", name, max);
+            s_drop.at += w > 0 ? (size_t)w : 0u;
+        }
         return;
     }
     RdBenchVariant *v = &out[(*n)++];
@@ -1253,6 +1268,19 @@ static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, ui
     if (*n > was) {
         out[*n - 1].priced = 1;
     }
+}
+
+int rd_bench_dropped(const char **variants, const char **rows)
+{
+    const char *t = NULL;
+    const int nr = rd__cost_split_dropped(&t);
+    if (variants) {
+        *variants = s_drop.text;
+    }
+    if (rows) {
+        *rows = nr > 0 ? t : "";
+    }
+    return s_drop.n + nr;
 }
 
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
@@ -1839,6 +1867,7 @@ static int oneSet(const RdBenchFrame *b, RdBenchVariant *out, int max)
 
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max)
 {
+    memset(&s_drop, 0, sizeof(s_drop));
 #if ICO_DIAG179
     if (set == RD_BENCH_SET_ONE) {
         return oneSet(b, out, max);

@@ -359,6 +359,11 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
    has the reduction and it is off) (priced, each); and the tests' fake
    (ICO_RD_BENCH_FAKE=1).  The count */
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* what the last rd_bench_variants_of left out (rows a frame offers that
+   no variant holds): the count; *variants the ones past its max, *rows
+   the cost split's rows its plan left out (rd__cost_split_dropped), each
+   their names with why ("" none) */
+int rd_bench_dropped(const char **variants, const char **rows);
 /* set's variants (RD_BENCH_SET_*) */
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max);
 #if ICO_DIAG179
