@@ -59,3 +59,6 @@ include(rd_glow_straight.cmake)
 # the glow's paste and the motion blur by lean entries over their straight-line entries' inside
 # (rd_post_lean.c in ico_render) and their tests
 include(rd_post_lean.cmake)
+# the motion blur's inside with its sample points from a table (rd_mblur_axis.c in ico_render)
+# and its tests
+include(rd_mblur_axis.cmake)

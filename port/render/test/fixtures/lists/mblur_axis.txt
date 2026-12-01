@@ -1,0 +1,15 @@
+# rd_mblur_axis_ab and rd_mblur_axis_sabotage (port/render/test/rd_mblur_axis_ab.cmake): the motion
+# blur's inside drawn by fx_mblur_axis_ps, its sample points from the table the CPU proves, against
+# the entry it stands in for.  A name a line, no QUANTITY words: what each fixture's motion blur
+# takes at each setting is the test's report (over the list, at least one inside drawn by it is
+# required).  Every motion blur of the committed fixtures has RGBAQ 128 128 128 128 (read from the
+# commands, build-host's postcases.py: FIX 24, 32 or 36), the lean entries' gate, which this entry
+# shares; a table refused (a float step within its margin at that setting's scale) keeps the entry
+# it stands in for, which the report names.
+#
+# the boot's title: the motion blur FIX 32
+fx-boot-0200
+# the lightning frame: the motion blur FIX 36, REPEAT on both axes (the Pixel 4 XL's form)
+fx-lightning-0300
+# the cards at 16:10: the motion blur FIX 24, CLAMP on both axes
+fx-cards-189

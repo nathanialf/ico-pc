@@ -2034,6 +2034,20 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
   SKIP.
+- `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
+  the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
+  of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x
+  2.8125), the self-test's cases, 3042 x 1440 and 40 random geometries (every texel proven at the
+  phone's and the self-test's), and again with the divide two ulps either way and the add and the
+  product rounded the other way; the crop's round; the refusals (scale 0, an empty rect, a quotient
+  past the division's proof); the play's table bytes, its shift and a table past 4096 refused; no
+  branch keyword in the entry. `rd_mblur_axis_ab.cmake` (`rd_mblur_axis_ab`,
+  `rd_mblur_axis_sabotage`): the fixtures of `lists/mblur_axis.txt`, each replayed after itself
+  (`--prev`), with `ICO_RD_MBLUR_AXIS=0` and `1` at the Pixel 4 XL's setting (Full pixel) with and
+  without the local read, Enhanced 2x and without dual-source blending: every PNG byte for byte, the
+  same passes and no fewer draws, the same insides seen, at least one inside by `fx_mblur_axis_ps`
+  over the list; `_sabotage`: refused (failed at texel), none by it, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-motion-blurs-axis-table)). No device: SKIP.
 - `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
   `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
   with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their

@@ -20,7 +20,8 @@
 #include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
-#include "rd_live_held.h" /* the live check's held bytes written back */
+#include "rd_mblur_axis.h" /* the motion blur's table, uploaded with the picture's */
+#include "rd_live_held.h"  /* the live check's held bytes written back */
 #include "rd_velocity.h"
 #include "rd_vu_skin_check.h"
 #include "rd_vtx_pos.h" /* the position-only stream, the grids' shared lists */
@@ -174,7 +175,8 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
         }
     }
     /* the skin check's probes and copies (rd_vu_skin_check.c rd__vu_skin_end) */
-    return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes();
+    return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes() +
+           rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
 }
 
 uint64_t rd__texture_ring_bytes(void)
@@ -740,6 +742,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
         rd__upload_dirty_textures();
         g_rdPerf.uploadTextureBytes = rd__ring_alloc(0, 1) - texOff;
         rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
+        rd__mblur_axis_upload();     /* the motion blur's table (rd_mblur_axis.c) */
         s_lateDone = true;
         return ~0ull;
     }
@@ -778,6 +781,7 @@ void rd__upload_late(const RdFrame *f, int keep, uint64_t win)
     }
     rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
     (void)rd__ring_window(0, 0);
+    rd__mblur_axis_upload(); /* the motion blur's table, outside any pass (rd_mblur_axis.c) */
 }
 
 /* m's bytes laid in the ring as they lie in the arena and copied there:

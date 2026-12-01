@@ -1505,6 +1505,121 @@ write: `rd: flat: an untextured screen draw kept sprite_ps: not a key of the for
 write ...)`). Nothing reads that depth after them (every later test ALWAYS, the store plan: "last
 touch in the last pass", the pass stores no depth); left as an open item.
 
+### The motion blur's axis table
+
+`port/render/rd_mblur_axis.c` (`rd_mblur_axis.h`), `port/shaders/mblur_axis.hlsl`.
+
+**What the draw costs.** On the bench's twelve fixed frames of the Pixel 4 XL the row "the motion blur's draw not drawn,
+its swap kept" reads -2.9 to -4.8 ms (12 of 12 agreeing) and "the motion blur off: no swap, no
+draw" -2.6 to -3.6: the swap is free, the draw is the cost. The adreno probes price one
+full-target draw with one point load or one bilinear tap, blend on or off, at 0 to 1.4 ms in a pass
+of its own. The rows that change the draw's fetches move it by less than the noise: three gathers
+for four loads -1.5 to +1.0, the forms' entry without DISPLAY's four loads -1.2 to +1.0 against the
+straight-line entry with them, one load for four in the forms' entry +0.1 to +2.7 (slower: a
+larger module). The cost is the arithmetic of 4.37 M texels.
+
+**What a texel computes (the phone's play, its log).** SCENE 3040x1440 at 3.75 x 3.214 for the
+GS's 816 x 448, Full pixel's crop of 10 texels (`rd: display: scene 3.75x3.21429 (3040x1440) ...
+frame 816 GS wide (exact 810.67: cropped)`); the motion blur's sprite MotionBlur's (the corners a
+quarter pixel before pixel 0, U from a quarter texel over the 816 columns, V over half the rows:
+every phone frame's record in the bench's dumps); DISPLAY 3040x1440 for the GS's 816 x 224 (one
+DISPLAY texel a SCENE texel across, two a GS row down); the snapshot SCENE's own colour after the
+swap. `fx_straight_mblur_ps` draws 3038 x 1438 at 1,1 (`rd: fx straight: the motion blur drawn by
+fx_straight_mblur_ps over 3038x1438 at 1,1 of 3040x1440 (4368644 texels; 4 rects beside it by
+fx_mblur_gather_ps, 8956 texels)`), and `fx_mblur_lean_ps` takes that inside where its gate holds.
+Per texel: the GS position (a divide by the target's scale, a floor, the origin's round), U and V
+(`gs_div_trunc_rcp`: a conversion, a product by the reciprocal, an integer multiply, the
+remainder's compare and step, the sign; the product (X - x0) (u1 - u0) another integer multiply),
+the source's scale and crop (a product and a round each), then four loads of DISPLAY at (0,0) to
+(1,1) from the base texel, the GS bilinear across then down with each step truncated, MODULATE by
+RGBAQ (the identity at 128), the snapshot's load, the lerp by FIX / 128 (32 or 36 on the phone),
+alpha 128. The fractions at the play's scale: fu only 0, 1, 2, 14 or 15, fv 8 to 14
+(build-host's margins.py), so every texel needs all four taps; the GS's bilinear at the GS's
+resolution reproduced at 1:1 (DISPLAY is the window-size picture, not a magnified one).
+
+**Why three gathers.** `fx_mblur_gather_ps` (MB2) reads the same four texels as three gathers (R, G
+and B at the corner they share) because the GS bilinear needs the four integers of each channel and
+a gather returns one channel of four texels; it is exact for that reason alone. Inside, the
+straight-line entries read them by four loads; the gathers draw the 8,956 edge texels only. The
+row pricing three gathers against four loads is inside the noise: the fetch count is not the cost.
+
+**What was built.** Each axis of the sample point depends on its own coordinate alone (the sprite
+is a rectangle): c.x = su - 8 (in sixteenths of a DISPLAY texel) is a function of the column, c.y of
+the row. `rd__mblur_axis_table` computes both over the inside from the DrawCB and the bound
+FrameCB, and the next picture's uploads (`rd__mblur_axis_upload`, outside every pass, with the fog's
+table) put them in AXIS, an RGBA8 texture of 4096 x 2 (row 0 by column, row 1 by row; the low byte
+in R, the high in G). `fx_mblur_axis_ps` reads the two values (one texel of a 2-row texture, the
+same one for a whole row of quads) and goes on as `fx_mblur_lean_ps`: no divide, no integer
+multiply, no round left. Pinned DXC, the build's flags:
+
+| entry | words | body instructions | fetches | integer multiplies | divides | rounds |
+|---|---|---|---|---|---|---|
+| `fx_mblur_lean_ps` | 1,735 | 212 | 5 | 4 | 1 | 5 |
+| `fx_mblur_axis_ps` | 931 | 103 | 7 (2 of AXIS) | 0 | 0 | 0 |
+
+Its group is rd's group of three textures (`layoutTex3`: t1 DISPLAY, t2 the snapshot, t3 AXIS);
+the source is noted by `doBlurSpriteDraw` before the straight-line unit's draw
+(`rd__mblur_axis_note_src`), and `rd__mblur_axis_pick` swaps the inside's pipeline and group in
+`rd_fx_straight.c` after the lean entry's pick, so the texels and draws are the same. The gate:
+`fx_mblur_lean_ps`'s (`rd__post_lean_why`), the table proven, every value 0..65535 and every index
+below 4096. A draw whose table is not yet in AXIS (the first picture with these words) keeps the
+inside's entry for that picture; the table waits for the next picture's uploads, and goes back to
+waiting when AXIS is destroyed or the self-test writes its own into it, so a renderer made again
+draws by it from its first picture.
+
+**Exact.** The table's integers are the ones `fx_mblur_ps` computes at every texel of the inside.
+The CPU follows its statements one axis at a time (`rd__mblur_axis_c`): fp = (p + 0.5) + vpo as a
+float add; the floor's input g = (fp / ts - 0.5) 16 + 0.5 in doubles, required at least
+16 (4 ulp(fc)) + 4 ulp(g) from an integer (the GPU's divide is within 2.5 ulp, each of the next
+steps one); round(origin 16) and round(u s) where u s is a float are RoundEven of an exact value
+(`nearbyint`: the shaders' `round` is `RoundEven` in the SPIR-V); a product u s that is not a float
+must lie a 128th from a half (below 65536 its float is within 2^-8); the division is C's
+truncation, which `gs_div_trunc_rcp` equals for d in 1..2^24 and |n| < d 2^21 (`gs_math.hlsli`;
+the CPU refuses operands outside that). A texel not proven refuses the whole table (the inside's
+entry draws). At the phone's play every column and row is proven (the worst slack 0.026 across,
+0.007 down), and at the title's 5.9375 x 2.8125 (0.0014 across); at 3040 / 816 without Full pixel
+24 columns are not, so that table would be refused. `rd_mblur_axis_test` checks the values against
+`fx_mblur_ps`'s statements in C floats at those geometries and 40 random ones, also with the
+divide moved two ulps either way and the add and the product rounded to the other neighbour.
+
+Its own start-up check (`RD_CHECK_MBLUR_AXIS`, the last of the start, after the depth's; the
+module and AXIS made there) draws the motion blur three times into one random destination
+(`fx_mblur_ps` whole; the split, `fx_mblur_axis_ps` over the inside with the case's table,
+`fx_mblur_ps` beside it; `fx_mblur_ps` whole again) at SCENE's own size with DISPLAY's when both
+are made and neither cropped, at the play's 3.75 x 3.214 (3060 x 1440, the phone's scale before the
+crop) and at 2x, three DrawCB forms each (FIX 36 with REPEAT, 128 with CLAMP, 24 with PABE and FBA),
+every byte compared; a case whose table is not proven is skipped and named.
+`ICO_RD_MBLUR_AXIS=sabotage` moves the test's c.x one DISPLAY texel, so it must refuse. On in a
+release candidate (`RD_MBLUR_AXIS_DEFAULT`), off in a release; off for a start after a lost one.
+
+**Not built, and why.**
+- The source filtered once into a small intermediate (SOFT5's two steps): DISPLAY is read one texel
+  a SCENE texel, so the rows' lerp (exact in a half float, as ROWS) would be SCENE's size, a
+  full-target pass of two loads before a full-target pass of two loads and the snapshot's: more
+  work, not less.
+- Constant weights a column: at 3.75 the columns repeat every 15 (240 sixteenths) and the rows every
+  45 rows, but only in exact arithmetic and only at that scale; the period's index is itself a
+  divide and a table load. The table holds any scale's weights with no arithmetic.
+- The blend by the fixed-function blender with a constant factor: Cd + floor((Cs - Cd) FIX / 128)
+  floors a signed product that holds Cd, which no blend factor gives; `rd_mblur_pass.c`'s form of it
+  is within 1 level and its gate does not hold on the shown picture (a release keeps it off). The
+  probe priced blend on and off alike, so the destination read is not the cost to remove.
+- A per-texel skip where the source and the destination agree: not provable on the CPU.
+
+**Rows and lines.** The rc bench's "the motion blur's inside by fx_mblur_lean_ps (not its table's
+entry fx_mblur_axis_ps)" draws the inside by the entry it stands in for (exact, the picture check);
+while the table's entry is on, the lean entry's own row is not offered (it would change nothing).
+Lines: `rd: mblur axis: the motion blur's inside with its sample points from a table the CPU proves
+(...): on (a release candidate's default; self-test passed: ...)`, `rd: mblur axis: self-test of
+fx_mblur_axis_ps against fx_mblur_ps whole: passed: N texels the same, M of them by
+fx_mblur_axis_ps, at 3040x1440, SCENE's own size, at the play's 3.75x3.214 and at 2x, three forms
+each`, `rd: mblur axis: the motion blur's inside drawn by fx_mblur_axis_ps (4368644 texels, 3038x1438
+at 1,1; its sample points from AXIS, the table proven for scale 3.7500x3.2143), frame F (flags 0x...,
+FIX 36; reported once)`, `rd: mblur axis: the motion blur's table refused: ... (column N; ...)` once a
+set of words, a kept reason once each; the 10 s `window: mblur axis: the motion blur: N of M insides
+by fx_mblur_axis_ps (I texels), K kept by their entry (...); U tables up`; `--stats`: `stats: mblur
+axis on (self-test ...): T of S by fx_mblur_axis_ps, I texels, U tables up`.
+
 ## The start-up checks' order
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`
@@ -1522,7 +1637,8 @@ checks whose entries they are held to, then the screen sprites', the fold's and 
 straight-line entries; they make their modules in their own check), the turn fold and the present turned whole, the fog's depth path, the local read's
 timing, the shadow count under MSAA, the stencil cut, the shadow tiles, the fog early, the motion
 blur and the aura in SCENE's pass, the motion blur on the local read, the softening's AA0 by pairs
-and by quads, the fog fill. The lists of plain checks are run from the table
+and by quads, the fog fill, the fog's own entry, the shadow count's window, the depth copied
+without its stencil and, last, the motion blur's axis table. The lists of plain checks are run from the table
 (`rd__checks_run`); the checks that take a target or hold their file's state are bracketed where
 they are called (`rd__check_begin`, `rd__check_end`). A check begun after a later one of the same
 round is said: `rd: start-up checks: out of order: shadow count begun after fog`. The re-runs at a

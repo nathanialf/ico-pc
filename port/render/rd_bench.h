@@ -395,6 +395,9 @@ enum {
        straight-line entries; exact */
     RD_BENCH_S_PL_PASTE, /* fx_paste_lean_ps */
     RD_BENCH_S_PL_MBLUR, /* fx_mblur_lean_ps */
+    /* the motion blur's inside by its table's entry (rd_mblur_axis.c
+       rd__mblur_axis_force), the other way: the entry it stands in for; exact */
+    RD_BENCH_S_MBLUR_AXIS,
     RD_BENCH_S_COUNT
 };
 

@@ -23,6 +23,7 @@
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
+#include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_paste_spec.h"
@@ -147,6 +148,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                  "the shadow count by a fixed window", false},
     [RD_CHECK_DEPTH_ALONE] = {"depth alone", NULL, rd__depth_alone_selftest,
                               "the depth copied without its stencil", false},
+    [RD_CHECK_MBLUR_AXIS] = {"mblur axis", NULL, rd__mblur_axis_selftest,
+                             "the motion blur's inside by its table", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -209,6 +212,7 @@ static const ModOwner kModOwners[] = {
     {"shadow_count_straight6_ps", RD_CHECK_COUNT_STRAIGHT},
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
+    {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -313,6 +317,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_PM_PLANES + 5, RD_CHECK_VU_PM, "vu_pmfix_lod_b_ps"},
     {RD_FS_PL_PASTE, RD_CHECK_POST_LEAN, "fx_paste_lean_ps"},
     {RD_FS_PL_MBLUR, RD_CHECK_POST_LEAN, "fx_mblur_lean_ps"},
+    {RD_FS_MBLUR_AXIS, RD_CHECK_MBLUR_AXIS, "fx_mblur_axis_ps"},
 };
 
 #define DEPTH_MAX 8

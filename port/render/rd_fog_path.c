@@ -1595,6 +1595,10 @@ bool rd_fog_selftest(void)
         /* the depth copied without its stencil (rd_depth_alone.c): small
            textures of its own, once a renderer (no SCENE size in it) */
         rd__checks_run(RD_CHECK_DEPTH_ALONE, RD_CHECK_DEPTH_ALONE, selftestName);
+        /* the motion blur's inside by its table (rd_mblur_axis.c): after
+           fx_mblur_ps's and the straight-line entries' checks, at SCENE's own
+           size where it and DISPLAY are made */
+        rd__checks_run(RD_CHECK_MBLUR_AXIS, RD_CHECK_MBLUR_AXIS, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */

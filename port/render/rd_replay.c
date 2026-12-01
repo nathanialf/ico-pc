@@ -72,6 +72,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
+#include "rd_mblur_axis.h" /* the motion blur's source noted for its table's group */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
@@ -5414,7 +5415,9 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const RdUniform du = rd__draw_group(&cb);
     /* the glow's reduction at fixed taps where fx_plain_ps took it (rd_fx_box.c) */
     /* and the aura's paste or the motion blur by a straight-line entry over
-     * its inside (rd_fx_straight.c) */
+     * its inside (rd_fx_straight.c; the motion blur's source for its table's
+     * group, rd_mblur_axis.c) */
+    rd__mblur_axis_note_src(srcTex);
     if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
         !rd__fx_straight_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
         rd__set_pipeline(s_cl, pipe, uk);

@@ -23,7 +23,8 @@
 #include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_spec.h"
-#include "rd_post_lean.h" /* the motion blur's inside by its lean entry */
+#include "rd_post_lean.h"  /* the motion blur's inside by its lean entry */
+#include "rd_mblur_axis.h" /* the motion blur's inside by its table */
 #include "rd_replay.h"
 #include "rd_thread.h" /* rd__stats_here */
 #include "shader_consts.h"
@@ -361,23 +362,25 @@ static void blkAdd(uint64_t *v, uint64_t n)
     __atomic_fetch_add(v, n, __ATOMIC_RELAXED);
 }
 
-/* the inside by the entry (pb, kb), the rest by the replaced one (pp, kp),
- * each under its scissor; the draws made */
+/* the inside by the entry (pb, kb, its group gIn), the rest by the replaced
+ * one (pp, kp, g2), each under its scissor; the draws made */
 static uint32_t splitDraw(RhiCommandList cl, RhiPipeline pb, const RdPipeKeyInt *kb, RhiPipeline pp,
-                          const RdPipeKeyInt *kp, RdUniform frame, RdUniform draw, RhiBindGroup g2,
-                          RhiRect inside, const RhiRect *rest, uint32_t nRest)
+                          const RdPipeKeyInt *kp, RdUniform frame, RdUniform draw, RhiBindGroup gIn,
+                          RhiBindGroup g2, RhiRect inside, const RhiRect *rest, uint32_t nRest)
 {
     uint32_t draws = 0;
+    bool restBound = false; /* the replaced entry bound for the rects beside */
     for (uint32_t k = 0; k < 1u + nRest; k++) {
         const RhiRect sc = k == 0 ? inside : rest[k - 1u];
         if (!sc.w || !sc.h) {
             continue;
         }
-        if (k <= 1u) { /* the entry, then the replaced one for every rect after it */
+        if (k == 0u || !restBound) { /* the entry, then the replaced one for every rect after it */
             rd__set_pipeline(cl, k == 0 ? pb : pp, k == 0 ? kb : kp);
             rd__bind_uniform(cl, 0, frame);
             rd__bind_uniform(cl, 1, draw);
-            rhi_cmd_set_bind_group(cl, 2, g2);
+            rhi_cmd_set_bind_group(cl, 2, k == 0 ? gIn : g2);
+            restBound = k != 0u;
         }
         rhi_cmd_set_scissor(cl, &sc);
         rd__replay_draw(cl, 3, 0, 1);
@@ -436,14 +439,17 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         }
         return false;
     }
-    /* the motion blur's inside by its lean entry where that takes it (rd_post_lean.c) */
+    /* the motion blur's inside by its lean entry where that takes it (rd_post_lean.c),
+       then by its table where that is in AXIS (rd_mblur_axis.c: its own group) */
+    RhiBindGroup gIn = g2;
     if (e == RD_FXS_MBLUR) {
         (void)rd__post_lean_pick(RD_PL_MBLUR, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
+        (void)rd__mblur_axis_pick(cb, &view, inside, tc, &kb, &pb, &gIn);
     }
     RhiRect rest[4];
     const uint32_t nRest = rd__fx_box_rest(r->sc, inside, rest);
     const uint32_t draws =
-        splitDraw(cl, pb, &kb, pipe, use, r->frameBG, draw, g2, inside, rest, nRest);
+        splitDraw(cl, pb, &kb, pipe, use, r->frameBG, draw, gIn, g2, inside, rest, nRest);
     rhi_cmd_set_scissor(cl, &r->sc); /* the replay's own again */
     rd__stats_here()->draws += draws;
     const uint64_t inT = (uint64_t)inside.w * inside.h;
@@ -909,7 +915,7 @@ static bool fsRun(int e, const FxsCase *c, bool sabotage, FxsOut *o, uint64_t *t
             *inside += (uint64_t)in.w * in.h;
             RhiRect rest[4];
             const uint32_t nRest = rd__fx_box_rest(band, in, rest);
-            (void)splitDraw(cl, ps, &ks, pr, &kr, frame, du, g, in, rest, nRest);
+            (void)splitDraw(cl, ps, &ks, pr, &kr, frame, du, g, g, in, rest, nRest);
         }
         rhi_cmd_end_render_pass(cl);
         rd__transition(cl, dst, &ds, RHI_STATE_COPY_SRC);

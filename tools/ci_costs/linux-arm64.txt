@@ -1581,3 +1581,6 @@ rd_depth_alone_sabotage 154.03  # estimate: rd_count_straight_ab's (PASS6, never
 rd_post_lean 0.2  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
 rd_post_lean_ab 463.86  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
 rd_post_lean_sabotage 369.44  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
+rd_mblur_axis 0.2  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
+rd_mblur_axis_ab 695.79  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
+rd_mblur_axis_sabotage 554.16  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)
