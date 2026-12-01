@@ -130,7 +130,7 @@ void rd__ndc_mark(void)
 
 /* " (in one pass Q; kept two-pass: why n, ...)" of a refusal array */
 static size_t keptText(char *out, size_t cap, size_t at, const uint64_t *a, const uint64_t *b,
-                       int n, const char *(*name)(int), double d)
+                       int n, const char *(*name)(int), double d, const char *lead)
 {
     bool any = false;
     for (int i = 1; i < n; i++) {
@@ -138,11 +138,11 @@ static size_t keptText(char *out, size_t cap, size_t at, const uint64_t *a, cons
         if (v == 0u) {
             continue;
         }
-        PUTS("%s %s %.1f", any ? "," : " kept two-pass:", name(i), (double)v / d);
+        PUTS("%s %s %.1f", any ? "," : lead, name(i), (double)v / d);
         any = true;
     }
     if (!any) {
-        PUTS(" none kept two-pass");
+        PUTS("%s none", lead);
     }
     return at;
 }
@@ -228,20 +228,23 @@ static size_t countsText(char *out, size_t cap, const RdNdcSnap *a, const RdNdcS
          DIF(draws), DIF(role[RD_NDC_COLOUR]), DIF(role[RD_NDC_ALPHA]), DIF(role[RD_NDC_ONE]),
          DIF(role[RD_NDC_SINGLE]) - DIF(own), DIF(own), DIF(opPairs), DIF(opOne), DIF(opNative));
     at = keptText(out, cap, at, a != NULL ? a->opRefused : NULL, b->opRefused, RD_OP_REASONS,
-                  opName, d);
+                  opName, d, " kept two-pass:");
     PUTS("), shadow composites %.1f (in one pass %.1f;", DIF(opcPairs), DIF(opcOne));
     at = keptText(out, cap, at, a != NULL ? a->opcRefused : NULL, b->opcRefused, RD_OP_REASONS,
-                  opcName, d);
+                  opcName, d, " kept two-pass:");
     PUTS("), screen draws %.1f (in one pass %.1f;", DIF(opsPairs[RD_OPS_SCREEN]),
          DIF(opsOne[RD_OPS_SCREEN]));
     at = keptText(out, cap, at, a != NULL ? a->opsRefused[RD_OPS_SCREEN] : NULL,
-                  b->opsRefused[RD_OPS_SCREEN], RD_OPS_REASONS, rd_ops_reason_name, d);
+                  b->opsRefused[RD_OPS_SCREEN], RD_OPS_REASONS, rd_ops_reason_name, d,
+                  " kept two-pass:");
     PUTS("), the fog %.1f (in one pass %.1f;", DIF(opsPairs[RD_OPS_FOG]), DIF(opsOne[RD_OPS_FOG]));
     at = keptText(out, cap, at, a != NULL ? a->opsRefused[RD_OPS_FOG] : NULL,
-                  b->opsRefused[RD_OPS_FOG], RD_OPS_REASONS, rd_ops_reason_name, d);
+                  b->opsRefused[RD_OPS_FOG], RD_OPS_REASONS, rd_ops_reason_name, d,
+                  " kept two-pass:");
     PUTS("); composites' alpha passes not drawn %.1f of %.1f (", DIF(adDropped), DIF(adPairs));
+    /* the alpha drop's own reasons for the ones drawn */
     at = keptText(out, cap, at, a != NULL ? a->adWhy : NULL, b->adWhy, RD_ADROP_WHY_COUNT, adName,
-                  d);
+                  d, "drawn:");
     PUTS(")");
 #undef DIF
     return modulesText(out, cap, at, sinceMark, d, 10);
