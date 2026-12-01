@@ -1997,6 +1997,15 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   their `_nodual` builds at location 0, 1 or 2 with `vu_ps`'s type and interpolation there, and
   `vu_ps`'s inputs matching the outputs of every VU vertex shader that draws (the main shaders,
   the programs' entries and their plain builds).
+- `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
+  `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
+  with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their
+  triangles clipped to the picture) at the Pixel 4 XL's setting (`ICO_VK_FAKE_LIMITS=moltenvk`,
+  `ICO_VK_FAKE_NO_DST=1`, Enhanced 3040x1440, Full height) and the PowerVR phone's: every PNG byte
+  for byte, the same draws and passes, `stats: shadow clip on` with the box no larger than the
+  vertices', a count boxed on the fixture with volumes; `_sabotage`: `=sabotage` (the box cut at
+  the middle column) must change a target of a fixture with volumes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-box)). No device: SKIP.
 - `rd_water_test.c`: the surfaces that render to and sample from textures (`rd_water`).
 - `texpack_disc_test.c`: the PCSX2 names of every texture on the disc (the walk of
   `port/render/texpack_walk.h`), and how many of a pack's files they reach (`texpack_disc`).

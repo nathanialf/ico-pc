@@ -1905,6 +1905,28 @@ median, the volumes' own box 25 % (a model of the map over the dumps' list 3; th
 itself is their vertices' extent, already the bound of their triangles). The replayed vertices are the ones mapped
 (after the keep frame's hold and the Full pixel extension).
 
+**The triangles clipped to the picture** (`rd_sb_extent_add_tri`, `rd__shadow_box_clip_mode`). A
+volume's triangle can reach far past the picture (one from a light low to the side, or a strip whole
+past an edge), and its vertices then take the count's box to that edge although nothing of it is
+drawn there. With the clip on, each triangle of `rd__shadow_box_strip_v` / `_f` is clipped to the
+target 4 GS pixels wider each side (in double, from its clamped 12.4 vertices) and the corners of
+its part inside, rounded outward to whole sixteenths, make the extent; a triangle wholly outside adds
+nothing. A triangle's pixels inside the target lie inside its clipped part, so the stencil outside
+that extent is the reset's 0 as before: the same bytes, a box never larger. On the Pixel 4 XL's
+fixed frames (a model of the box over the dumps' list 3) the hall's statue frame goes from 68.4 % of
+the picture to 28.5 %, the title's dark picture from 100 % to 80.8 %, the lamps picture with a
+volume from 87.9 % to 79.8 %; the frames whose volumes stay inside are unchanged (the volumes'
+footprints themselves cover 48 to 60 % of the dear frames' pictures, so no box from the CPU's data
+alone goes much lower there). On in a release candidate (`RD_SB_CLIP_DEFAULT`), off in a release;
+`ICO_RD_SHADOW_CLIP=0|1|sabotage` ([TESTING.md](TESTING.md)); the rc bench's row "the shadow
+count's box from the volumes' vertices (not their triangles clipped to the picture)" draws the other
+way. The 10 s clause after the box's: `; triangles clipped: N of M counts' boxes smaller than the
+vertices' (P % of their GS pixels)`; once: `rd: shadow box: the count's box from the volumes'
+triangles clipped to the picture, A of the vertices' B GS pixels (...), frame F (the same bytes;
+reported once)`; `--stats`: `stats: shadow clip on|off|sabotage: the last count's box A GS pixels,
+the volumes' vertices' B`. Tests: `rd_shadow_box` (the clip's cases), `rd_shadow_clip_ab` and
+`rd_shadow_clip_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 **Which commands are what** (`rd__shadow_box_scan_cmd`, in the store plan's walk, by its
 ordinals): a resolve makes its colour target a source; a screen sprite textured from a source (its
 RGBA view, RGBA32 texels) in the level's form that covers its whole target at scale 1 makes that

@@ -120,6 +120,75 @@ void rd_sb_extent_add(RdSbExtent *e, int32_t x16, int32_t y16, int32_t ox16, int
     e->maxY = y > e->maxY ? y : e->maxY;
 }
 
+/* one edge of the clip: the polygon in[0..n) kept on the side where
+ * s * (p[axis] - at) >= 0, into out (at most n + 1 points) */
+static int clipEdge(const double (*in)[2], int n, double (*out)[2], int axis, double at, double s)
+{
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        const double *a = in[(i + n - 1) % n], *b = in[i];
+        const double da = s * (a[axis] - at), db = s * (b[axis] - at);
+        if (db >= 0.0) {
+            if (da < 0.0) {
+                const double t = da / (da - db);
+                out[m][axis] = at;
+                out[m][1 - axis] = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * t;
+                m++;
+            }
+            out[m][0] = b[0];
+            out[m][1] = b[1];
+            m++;
+        } else if (da >= 0.0) {
+            const double t = da / (da - db);
+            out[m][axis] = at;
+            out[m][1 - axis] = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * t;
+            m++;
+        }
+    }
+    return m;
+}
+
+bool rd_sb_extent_add_tri(RdSbExtent *e, const int32_t x16[3], const int32_t y16[3], int32_t ox16,
+                          int32_t oy16, uint32_t w, uint32_t h)
+{
+    /* the rect, 1/16 GS pixels: the target RD_SB_COUNT_MARGIN pixels wider
+     * each side (a part of the triangle outside it is outside the target
+     * by more than the margin's moves) */
+    const double lo = -16.0 * RD_SB_COUNT_MARGIN;
+    const double hx = 16.0 * ((double)w + RD_SB_COUNT_MARGIN);
+    const double hy = 16.0 * ((double)h + RD_SB_COUNT_MARGIN);
+    double p[7][2], q[7][2];
+    for (int i = 0; i < 3; i++) {
+        p[i][0] = (double)(clamp16(x16[i]) - ox16);
+        p[i][1] = (double)(clamp16(y16[i]) - oy16);
+    }
+    int n = clipEdge((const double (*)[2])p, 3, q, 0, lo, 1.0);
+    n = clipEdge((const double (*)[2])q, n, p, 0, hx, -1.0);
+    n = clipEdge((const double (*)[2])p, n, q, 1, lo, 1.0);
+    n = clipEdge((const double (*)[2])q, n, p, 1, hy, -1.0);
+    if (n == 0) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        /* outward to whole 1/16 pixels: the box only grows */
+        const int32_t x0 = (int32_t)floor(p[i][0]), y0 = (int32_t)floor(p[i][1]);
+        const int32_t x1 = (int32_t)ceil(p[i][0]), y1 = (int32_t)ceil(p[i][1]);
+        if (!e->any) {
+            e->minX = x0;
+            e->maxX = x1;
+            e->minY = y0;
+            e->maxY = y1;
+            e->any = 1;
+            continue;
+        }
+        e->minX = x0 < e->minX ? x0 : e->minX;
+        e->maxX = x1 > e->maxX ? x1 : e->maxX;
+        e->minY = y0 < e->minY ? y0 : e->minY;
+        e->maxY = y1 > e->maxY ? y1 : e->maxY;
+    }
+    return true;
+}
+
 RdSbBox rd_sb_clip(RdSbBox a, uint32_t w, uint32_t h)
 {
     if (a.empty || w == 0 || h == 0) {
@@ -316,6 +385,10 @@ static struct {
     uint32_t winReplay, winColor, gsW, gsH;
     bool winBad;
     RdSbExtent ext;
+    /* the vertices' extent alongside, and whether ext is the clipped
+     * triangles' (rd__shadow_box_clip_mode at the reset) */
+    RdSbExtent extVtx;
+    uint8_t clip; /* 0 off, 1 on, 2 the sabotage (rd__shadow_box_clip_env) */
     bool stashBoxed;
     RdSbBox stashBox;
     uint8_t stashWhy;
@@ -712,6 +785,8 @@ void rd__shadow_box_reset(uint32_t color)
     s_rep.winBad = false;
     s_rep.gsW = s_rep.gsH = 0;
     memset(&s_rep.ext, 0, sizeof(s_rep.ext));
+    memset(&s_rep.extVtx, 0, sizeof(s_rep.extVtx));
+    s_rep.clip = (uint8_t)rd__shadow_box_clip_mode();
 }
 
 static bool stripWindow(const RdStateBlock *st, int32_t *ox16, int32_t *oy16)
@@ -730,14 +805,71 @@ static bool stripWindow(const RdStateBlock *st, int32_t *ox16, int32_t *oy16)
     return true;
 }
 
+/* the triangles clipped to the picture (rd__shadow_box_clip_mode): the
+ * bench's variant (-1 the switch's own) and the switch */
+static int s_clipForce = -1;
+
+void rd__shadow_box_clip_force(int on)
+{
+    s_clipForce = on < 0 ? -1 : on != 0;
+}
+
+int rd__shadow_box_clip_env(void)
+{
+    static int s_env = -2;
+    if (s_env == -2) {
+        const char *e = getenv("ICO_RD_SHADOW_CLIP");
+        s_env = e && strcmp(e, "0") == 0          ? 0
+                : e && strcmp(e, "1") == 0        ? 1
+                : e && strcmp(e, "sabotage") == 0 ? 2
+                                                  : -1;
+    }
+    return s_env;
+}
+
+int rd__shadow_box_clip_mode(void)
+{
+    if (s_clipForce >= 0) {
+        return s_clipForce;
+    }
+    const int e = rd__shadow_box_clip_env();
+    return e >= 0 ? e : RD_SB_CLIP_DEFAULT;
+}
+
+/* the vertex extent alongside (what the box is without the clip: the 10 s
+ * line's and --stats' comparison) and a triangle's clipped corners */
+static void stripTri(const int32_t x[3], const int32_t y[3], int32_t ox16, int32_t oy16)
+{
+    for (int k = 0; k < 3; k++) {
+        rd_sb_extent_add(&s_rep.extVtx, x[k], y[k], ox16, oy16);
+    }
+    if (s_rep.clip) {
+        (void)rd_sb_extent_add_tri(&s_rep.ext, x, y, ox16, oy16, s_rep.gsW, s_rep.gsH);
+    } else {
+        for (int k = 0; k < 3; k++) {
+            rd_sb_extent_add(&s_rep.ext, x[k], y[k], ox16, oy16);
+        }
+    }
+}
+
 void rd__shadow_box_strip_v(const RdScreenVtx *v, uint32_t n, const RdStateBlock *st)
 {
     int32_t ox16, oy16;
     if (!stripWindow(st, &ox16, &oy16)) {
         return;
     }
-    for (uint32_t i = 0; i < n; i++) {
+    /* rd_shadow_tris's lists: the increments' triangles then the
+     * decrements', each three vertices a triangle (doShadowStripIn draws
+     * them as one list) */
+    uint32_t i = 0;
+    for (; i + 3u <= n; i += 3u) {
+        const int32_t x[3] = {v[i].x, v[i + 1].x, v[i + 2].x};
+        const int32_t y[3] = {v[i].y, v[i + 1].y, v[i + 2].y};
+        stripTri(x, y, ox16, oy16);
+    }
+    for (; i < n; i++) {
         rd_sb_extent_add(&s_rep.ext, v[i].x, v[i].y, ox16, oy16);
+        rd_sb_extent_add(&s_rep.extVtx, v[i].x, v[i].y, ox16, oy16);
     }
 }
 
@@ -752,9 +884,54 @@ void rd__shadow_box_strip_f(const float (*fv)[4], uint32_t n, const RdStateBlock
         const float x = fv[i][0], y = fv[i][1];
         if (!(x > -2.0e9f && x < 2.0e9f && y > -2.0e9f && y < 2.0e9f)) {
             s_rep.winBad = true; /* the conversion's int is not known: the count whole */
-            continue;
+            return;
         }
-        rd_sb_extent_add(&s_rep.ext, (int32_t)x, (int32_t)y, ox16, oy16);
+    }
+    /* the strip's triangles t, t + 1, t + 2 (doShadowStripIn's) */
+    for (uint32_t t = 0; t + 2u < n; t++) {
+        const int32_t x[3] = {(int32_t)fv[t][0], (int32_t)fv[t + 1][0], (int32_t)fv[t + 2][0]};
+        const int32_t y[3] = {(int32_t)fv[t][1], (int32_t)fv[t + 1][1], (int32_t)fv[t + 2][1]};
+        stripTri(x, y, ox16, oy16);
+    }
+}
+
+static uint64_t boxTexels(RdSbBox b)
+{
+    return b.empty ? 0u : (uint64_t)(b.x1 - b.x0 + 1) * (uint64_t)(b.y1 - b.y0 + 1);
+}
+
+/* the triangles clipped to the picture: this count's box against the
+ * vertices' (the 10 s line, --stats) */
+static struct {
+    uint64_t counts, smaller, texels, vtxTexels; /* since the last line */
+    uint32_t lastTexels, lastVtxTexels, lastOn;  /* the last count (--stats) */
+} s_clip;
+
+static void clipCount(const RdTargetRec *tc)
+{
+    const uint64_t a = boxTexels(s_rep.stashBox);
+    const uint64_t b = boxTexels(rd_sb_count_box(&s_rep.extVtx, tc->w, tc->h));
+    s_clip.lastTexels = (uint32_t)a;
+    s_clip.lastVtxTexels = (uint32_t)b;
+    s_clip.lastOn = s_rep.clip;
+    if (s_rep.stashBox.empty) {
+        s_clip.lastTexels = 0;
+    }
+    if (!s_rep.clip) {
+        return;
+    }
+    __atomic_add_fetch(&s_clip.counts, 1u, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_clip.smaller, a < b ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_clip.texels, a, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_clip.vtxTexels, b, __ATOMIC_RELAXED);
+    static bool s_said;
+    if (a < b && !s_said) {
+        s_said = true;
+        rd__log("shadow box: the count's box from the volumes' triangles clipped to the picture, "
+                "%u of the vertices' %u GS pixels (%d..%d x %d..%d), frame %u (the same bytes; "
+                "reported once)",
+                (unsigned)a, (unsigned)b, s_rep.stashBox.x0, s_rep.stashBox.x1, s_rep.stashBox.y0,
+                s_rep.stashBox.y1, g_rd.replayCounter);
     }
 }
 
@@ -773,7 +950,15 @@ bool rd__shadow_box_count_area(const RdTargetRec *tc, RhiRect *sc)
         return false;
     }
     s_rep.stashBox = rd_sb_count_box(&s_rep.ext, tc->w, tc->h);
+    if (s_rep.clip == 2 && !s_rep.stashBox.empty) {
+        /* the sabotage (rd_shadow_clip_sabotage): the box cut at the
+         * target's middle column, so a count across it loses its left */
+        const int32_t mid = (int32_t)(tc->w / 2u);
+        s_rep.stashBox.x0 = s_rep.stashBox.x0 < mid ? mid : s_rep.stashBox.x0;
+        s_rep.stashBox.empty = s_rep.stashBox.x0 > s_rep.stashBox.x1;
+    }
     s_rep.stashBoxed = true;
+    clipCount(tc);
     *sc = s_rep.stashBox.empty ? (RhiRect){0, 0, 0, 0}
                                : (RhiRect){s_rep.stashBox.x0, s_rep.stashBox.y0,
                                            (uint32_t)(s_rep.stashBox.x1 - s_rep.stashBox.x0 + 1),
@@ -1083,6 +1268,19 @@ void rd__shadow_box_text(char *out, size_t size, size_t *at)
                            s_sum.all ? 100.0 * (double)s_sum.texels / (double)s_sum.all : 0.0,
                            (double)k / n, why[0] ? " (" : "", why, why[0] ? ")" : "");
     rd_clause_done(out, size, at, w); /* whole, or "; ..." */
+    if (s_clip.counts && *at < size) {
+        /* the triangles clipped to the picture (rd__shadow_box_clip_mode) */
+        const uint64_t c = __atomic_exchange_n(&s_clip.counts, 0u, __ATOMIC_RELAXED);
+        const uint64_t sm = __atomic_exchange_n(&s_clip.smaller, 0u, __ATOMIC_RELAXED);
+        const uint64_t t = __atomic_exchange_n(&s_clip.texels, 0u, __ATOMIC_RELAXED);
+        const uint64_t v = __atomic_exchange_n(&s_clip.vtxTexels, 0u, __ATOMIC_RELAXED);
+        const int e = snprintf(out + *at, size - *at,
+                               "; triangles clipped: %llu of %llu counts' boxes smaller than the "
+                               "vertices' (%.0f %% of their GS pixels)",
+                               (unsigned long long)sm, (unsigned long long)c,
+                               v ? 100.0 * (double)t / (double)v : 100.0);
+        rd_clause_done(out, size, at, e);
+    }
     if (s_sum.skipped && *at < size) {
         /* the empty composites (rd__shadow_box_empty_skip) */
         const int e = snprintf(out + *at, size - *at,
@@ -1110,4 +1308,14 @@ void rd__shadow_box_stats(const RdPerfRecord *rec, char *out, size_t size)
              rec->shadowBoxEmpty, (unsigned long long)rec->shadowBoxTexels,
              (unsigned long long)rec->shadowBoxAllTexels, (unsigned long long)k,
              words[0] ? " (" : "", words, words[0] ? ")" : "");
+}
+
+void rd__shadow_box_clip_stats(char *out, size_t size)
+{
+    snprintf(out, size,
+             "shadow clip %s: the last count's box %u GS pixels, the volumes' vertices' %u",
+             s_clip.lastOn == 2 ? "sabotage"
+             : s_clip.lastOn    ? "on"
+                                : "off",
+             s_clip.lastTexels, s_clip.lastVtxTexels);
 }

@@ -371,6 +371,10 @@ enum {
     /* the adreno rows (rd_adreno_rows.h): row k (RD_ADR_*) is RD_BENCH_S_ADR0 + k */
     RD_BENCH_S_ADR0,
     RD_BENCH_S_ADR_LAST = RD_BENCH_S_ADR0 + 13,
+    /* the shadow count's box from the volumes' triangles clipped to the
+       picture (rd_shadow_box.c rd__shadow_box_clip_force), the other way:
+       their vertices' extent; exact */
+    RD_BENCH_S_SB_CLIP,
     RD_BENCH_S_COUNT
 };
 

@@ -50,6 +50,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_shadow_box.h" /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -548,6 +549,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
+    if (s_sw.set[RD_BENCH_S_SB_CLIP]) {
+        rd__shadow_box_clip_force(-1); /* rd_shadow_box.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -895,6 +899,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SB_CLIP:
+        rd__shadow_box_clip_force(rd__shadow_box_clip_mode() == 1 ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2116,6 +2123,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                    "fx_aura_rows24_ps; not fx_aura_rows_ps)",
              RD_BENCH_S_AURA_ROWS, 1);
     }
+    /* the shadow count's box from the volumes' triangles clipped to the
+     * picture the other way (rd_shadow_box.c): exact; the row moves only the
+     * count's box and what follows it (the levels', the composites', their
+     * DATE snapshot's areas) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && HAS(RD_BENCH_C_VOLUMES)) {
+        cand(out, max, &n,
+             rd__shadow_box_clip_mode() == 1
+                 ? "the shadow count's box from the volumes' vertices (not their triangles "
+                   "clipped to the picture)"
+                 : "the shadow count's box from the volumes' triangles clipped to the picture",
+             RD_BENCH_S_SB_CLIP, 1);
+    }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's
      * inside (the entry it replaces draws the whole sprite instead) */
@@ -2746,6 +2765,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_TENT_SKIP:
     case RD_BENCH_S_TENT_TWO:
     case RD_BENCH_S_STEP_HOIST:
+    case RD_BENCH_S_SB_CLIP:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

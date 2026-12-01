@@ -3568,6 +3568,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_box_stats(pr, sc, sizeof sc); /* rd_shadow_box.c */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_box_clip_stats(sc, sizeof sc); /* the triangles clipped */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_tile_stats(pr, sc, sizeof sc); /* rd_shadow_tile.c */
             printf("%s: stats: %s\n", dump, sc);
             rd__no_volume_stats(pr, sc, sizeof sc); /* rd_no_volume.c */
