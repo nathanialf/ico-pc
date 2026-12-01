@@ -10,12 +10,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
   `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
   command's id and its file written through a temporary name, a refused and a failed result, a
-  timeout, the status standing still, the app's process gone, the app not in front, too warm, the
+  timeout, the status standing still (no alarm before the first Main tick), the app's process gone, the app not in front, too warm, the
   fixed address and a new port found by mDNS, the connection lost, the manifest's files pulled and
   a missing one refused, a new run told by its id, the first-room plan end to end through
   `main()` (the commands in order, the summary line; a load through the checkpoint refused), and
-  `new-game-through` over scripted scenes (no command file written between New Game and the boy
-  in play in the first room, none that skips content, the scenes' CSV, each stage's ranges in the
+  `new-game-through` over a scripted opening and scenes (no command file written from the start
+  until the title bench has ended, nor between New Game and the boy in play in the first room,
+  none that skips content, the title bench's files and baselines, the opening's rows, the scenes' CSV, each stage's ranges in the
   summary, a pause again while frames are held, the bound `--pauses`).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a

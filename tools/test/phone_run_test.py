@@ -59,7 +59,17 @@ def status_text(g):
     if g.get("script"):
         # the new game's scenes, one status read each, nothing pressed
         row = g["script"].pop(0)
-        g["stage_no"], g["stage"], g["control"], g["first_room"], g["fps"], g["gpu"] = row
+        if isinstance(row, dict):
+            # the opening and the title bench, with no input
+            if row.pop("title_bench_ends", False):
+                g["runs"] += 1
+                st["files"]["remote/manifest.txt"] = (
+                    "run=%s\nbench_run=%d\nwhere=at the title\nended=done\nframes=2\n"
+                    "frames_timed=2\nrows=50\nheld=0\nlist=lamps-volume@1#746:run\nfiles=2\n"
+                    "file=logs/ico-pc.log\nfile=logs/bench-1.csv\nend=1\n" % (g["run"], g["runs"]))
+            g.update(row)
+        else:
+            g["stage_no"], g["stage"], g["control"], g["first_room"], g["fps"], g["gpu"] = row
     lines = ["seq=%d" % g["seq"], "version=v0.0.0-rc1", "commit=abc", "run=%s" % g["run"],
              "stage=%s" % g["stage"], "main_tick=%d" % g["tick"], "bench=%s" % g["bench"],
              "bench_runs=%d" % g["runs"], "cmd_seen=%d" % g["seen"], "cmd_queued=0",
@@ -152,6 +162,7 @@ elif args[:1] == ["shell"]:
         st.setdefault("sent", []).append({"line": m.group(1), "tmp": m.group(2),
                                           "dst": m.group(4),
                                           "control": (g or {}).get("control", 0),
+                                          "runs": (g or {}).get("runs", 0),
                                           "first_room": (g or {}).get("first_room", 0)})
         if g is not None:
             g.setdefault("pending", []).append(m.group(1))
@@ -162,6 +173,7 @@ elif args[:1] == ["shell"]:
             g["stage"] = "opening"
             g["seen"] = g["last"] = 0
             g["state"] = g["result"] = ""
+            g["script"] = [dict(r) for r in g.get("opening", [])]
     elif cmd.startswith("am force-stop") or cmd.startswith("mkdir"):
         pass
     else:
@@ -208,7 +220,7 @@ class Fake:
 
 
 def status(seq, **kv):
-    base = {"seq": seq, "run": "r1", "stage": "play", "cmd_seen": 0, "cmd_last": 0,
+    base = {"seq": seq, "run": "r1", "stage": "play", "main_tick": 100, "cmd_seen": 0, "cmd_last": 0,
             "cmd_running": 0, "cmd_queued": 0, "cmd_last_state": "", "bench": "idle"}
     base.update(kv)
     return "".join("%s=%s\n" % (k, v) for k, v in base.items()) + "end=1\n"
@@ -276,6 +288,11 @@ def case_waits(root):
     f.put({"status": [status(5)]})
     raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 10), "hung",
            "stopped advancing")
+    # before the first Main tick (the app preparing its graphics) the same
+    # standstill is no alarm: the wait runs to its timeout
+    f.put({"status": [status(5, main_tick=0)]})
+    raises(lambda: f.phone(hung_after=0.05).wait(lambda s: False, "x", 0.5), "timeout",
+           "not seen in")
     # the process gone, the app not in front, too warm
     f.put({"status": [status(i) for i in range(1, 50)], "pidof": [""]})
     raises(lambda: f.phone(hung_after=60).wait(lambda s: False, "x", 10), "crashed",
@@ -376,13 +393,27 @@ def case_plan(root):
        "a checkpoint load ends the plan: %r" % buf.getvalue())
 
 
+OPENING = [{"stage_no": 1, "stage": "opening", "fps": "12.0", "gpu": "61.0"},
+           {"stage_no": 1, "stage": "opening", "fps": "11.0", "gpu": "75.5"},
+           {"stage_no": 1, "stage": "title", "fps": "30.0", "gpu": "20.0"},
+           {"bench": "running"}, {"bench": "running"},
+           {"bench": "ended", "title_bench_ends": True}]
+TITLE_CSV = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+             "picture_q1,picture_q3,picture_n,gpu_ms\n"
+             "1,0,746,\"baseline\",0,0,40,900,9000,21.500,21,22,20,19.000\n"
+             "1,0,746,\"no glow\",1,3,38,850,9000,18.000,17,19,20,16.000\n"
+             "frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+             "picture_q1,picture_q3,picture_n,gpu_ms\n"
+             "2,2,1545,\"baseline\",0,0,41,910,9100,25.250,25,26,20,23.500\n")
+
+
 def case_through(root):
     scenes = [[41, "scene", 0, 0, "11.2", "70.1"], [41, "scene", 0, 0, "14.0", "61.5"],
               [42, "scene", 0, 0, "10.5", "88.0"], [42, "loading", 0, 0, "0.0", "none"],
               [43, "scene", 0, 0, "12.0", "64.0"], [3, "scene", 0, 1, "13.0", "55.0"],
               [3, "play", 1, 1, "12.5", "56.0"]]
-    f = Fake(root, {"game": game(scenes=scenes, held_after=[2, 1, 0]),
-                    "files": {"logs/ico-pc.log": "log\n", "logs/bench-1.csv": "csv\n",
+    f = Fake(root, {"game": game(scenes=scenes, held_after=[2, 1, 0], opening=OPENING),
+                    "files": {"logs/ico-pc.log": "log\n", "logs/bench-1.csv": TITLE_CSV,
                               "remote/status.txt": "seq=1\nend=1\n"},
                     "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
     out = os.path.join(f.dir, "runs")
@@ -395,9 +426,15 @@ def case_through(root):
     st = f.get()
     verbs = st["game"].get("verbs", [])
     ok(rc == 0, "new-game-through ran (%d): %s" % (rc, text))
-    ok(verbs == ["title", "new-game", "stick l up 50", "pause", "bench-run", "unpause", "pause",
+    ok(verbs == ["new-game", "stick l up 50", "pause", "bench-run", "unpause", "pause",
                  "bench-run", "unpause", "pause", "bench-run"],
-       "the commands in order, a pause while frames are held: %s" % verbs)
+       "the commands in order (none before new-game), a pause while frames are held: %s"
+       % verbs)
+    ok(st.get("sent") and all(x["runs"] >= 1 for x in st.get("sent", [])),
+       "no command file written from the start until the title bench ended: %s"
+       % [(x["line"], x["runs"]) for x in st.get("sent", [])])
+    ok(os.path.isfile(os.path.join(out, "rc11", "title", "bench-1.csv")),
+       "the title bench's files pulled into title/")
     sent = st.get("sent", [])
     at = [i for i, x in enumerate(sent) if x["line"].split()[1:2] == ["new-game"]]
     ok(len(at) == 1, "one new-game command")
@@ -412,13 +449,18 @@ def case_through(root):
     ok(rows and rows[0].startswith("uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms"),
        "the scenes' CSV header")
     ok(any(r.split(",")[1] == "42" for r in rows[1:]), "a boat row recorded")
+    ok(any(r.split(",")[1] == "1" and r.split(",")[2] == "opening" for r in rows[1:]),
+       "the opening's lamp scenes recorded from the first status on")
     last = text.strip().splitlines()[-1] if text.strip() else ""
     ok("stage 41 11.2-14.0 fps GPU 61.5-70.1 ms" in last and
        "stage 42 0.0-10.5 fps GPU 88.0-88.0 ms" in last and
-       "stage 3 " in last and "pause 3: bench ended" in last and "0 held" in last,
+       "stage 3 " in last and "pause 3: bench ended" in last and "0 held" in last and
+       "stage 1 11.0-30.0 fps GPU 20.0-75.5 ms" in last and
+       "title bench ended (done): 2 of 2 frames timed, 50 rows; baselines: lamps-volume#746 "
+       "21.500 ms GPU 19.000 ms, dark#1545 25.250 ms GPU 23.500 ms" in last,
        "the summary's ranges by stage and the pauses: %r" % last)
     # the bound: the pauses stop at --pauses with frames still held
-    f.put({"game": game(scenes=scenes, held_after=[3, 3, 3]),
+    f.put({"game": game(scenes=scenes, held_after=[3, 3, 3], opening=OPENING),
            "files": {"logs/ico-pc.log": "", "logs/bench-1.csv": "", "remote/status.txt": ""},
            "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
     buf = io.StringIO()
@@ -429,6 +471,19 @@ def case_through(root):
     verbs = f.get()["game"].get("verbs", [])
     ok(rc == 0 and verbs.count("bench-run") == 2 and "stick l up 0" not in verbs,
        "two runs at --pauses 2, no walk at --walk 0: %s" % verbs)
+    # --skip-opening-scenes: the old way, Start through the opening, no title bench
+    f.put({"game": game(scenes=scenes, held_after=[0]),
+           "files": {"logs/ico-pc.log": "", "logs/bench-1.csv": "", "remote/status.txt": ""},
+           "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "new-game-through", "--label", "rc13", "--skip-opening-scenes"],
+                     adb=f.adb())
+    verbs = f.get()["game"].get("verbs", [])
+    ok(rc == 0 and verbs[:2] == ["title", "new-game"] and
+       "--skip-opening-scenes" in buf.getvalue(),
+       "--skip-opening-scenes: title first, said in the summary: %s" % verbs)
 
 
 def main():

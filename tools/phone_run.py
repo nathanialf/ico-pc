@@ -18,13 +18,18 @@ the status's sequence) and pulls a run's files.
 The plans (the first measures how the game plays; the others skip game
 content and are for comparing builds on one frame, not for measuring how
 the game plays):
-  new-game-through   restart the app, the attract opening skipped to the
-                     title, New Game chosen with the game's own menu presses,
-                     then NOTHING sent until the status shows the boy in play
+  new-game-through   restart the app and send NOTHING until the game reaches
+                     the title by itself (the opening's lamp scenes play in
+                     full) and the bench's title run on the opening's frames
+                     has ended by itself (its files pulled into
+                     <out>/<label>/title, each frame's baseline in the
+                     summary); then New Game chosen with the game's own menu
+                     presses, then NOTHING sent until the status shows the boy in play
                      in the first room (every scene of the new game plays in
                      full: the horsemen, the boat, the hall); the status
                      recorded once a second meanwhile into
-                     <out>/<label>/scenes.csv; then --walk ticks of the left
+                     <out>/<label>/scenes.csv from the start's first status on;
+                     then --walk ticks of the left
                      stick up, a wait (at most --keep-timeout s) for the bench
                      to keep the first room's play frame, pause, run the bench (the first room in play
                      first, then the frames kept from the scenes), and while
@@ -47,7 +52,10 @@ the game plays):
 What skips game content: the commands skip and play (Start through the
 scenes), skip-opening (the boot's opening), and first-room-bench's state
 load (it starts in the first room); --skip-opening adds skip-opening to any
-plan.  new-game-through presses Start only at the title.
+plan; --skip-opening-scenes makes new-game-through press Start through the
+opening before the title and stop the title bench (the lamp scenes and
+their bench left out).  By default new-game-through sends nothing from the
+start until the title bench has ended.
 
 Common options: --device HOST:PORT (else $ICO_PHONE; the fixed address is
 tried first, then the phone's wireless debugging services by mDNS), --adb
@@ -64,6 +72,7 @@ standing still, too warm, a command refused or failed), 2 for a bad call.
 Python's standard library only; run with python3 -I.
 """
 import argparse
+import csv
 import json
 import os
 import queue
@@ -265,7 +274,11 @@ class Phone:
         (each call), then once every health_every seconds the connection,
         the process, the activity in front and the heat"""
         now = time.monotonic()
-        if (running and self.last_seq_at is not None
+        # only once the game's Main tick has begun: before it the app may be
+        # preparing its graphics (minutes on a phone's first start), when the
+        # window's loop that writes the status does not turn
+        ticking = st is not None and num(st, "main_tick") > 0
+        if (running and ticking and self.last_seq_at is not None
                 and now - self.last_seq_at > self.hung_after):
             raise PhoneError("hung", "the status stopped advancing (seq %s for %.0f s): the "
                              "game's loop is held" % (self.last_seq, now - self.last_seq_at))
@@ -561,19 +574,79 @@ class SceneLog:
                          for k, r in ((k, self.ranges[k]) for k in self.order))
 
 
+KINDS = ("lamps-volume", "lamps", "dark", "sun", "pause", "boat", "hall43", "hall45", "room3",
+         "effects", "play3")  # bench_plan.h's ICO_BENCH_* order
+
+
+def bench_baselines(path):
+    """each frame's baseline (its first row, variant 0) in a bench CSV:
+    "<kind>#<number> <picture> ms GPU <gpu> ms" joined by ', '"""
+    out, seen = [], set()
+    try:
+        with open(path, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("frame") == "frame":
+                    continue  # the header again before a later frame's rows
+                key = (row.get("frame"), row.get("number"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                try:
+                    kind = KINDS[int(row.get("kind", ""))]
+                except (ValueError, IndexError):
+                    kind = "kind %s" % row.get("kind")
+                out.append("%s#%s %s ms GPU %s ms" % (kind, row.get("number"),
+                                                      row.get("picture_ms"), row.get("gpu_ms")))
+    except OSError:
+        return "no CSV"
+    return ", ".join(out) if out else "no rows"
+
+
 def plan_new_game_through(ph, args, steps):
     boot = [["skip-opening"]] if args.skip_opening else []
     dest = os.path.join(args.out, args.label)
     os.makedirs(dest, exist_ok=True)
-    ph.launch(boot, timeout=args.start_timeout)
-    ph.cmd(["title"], timeout=args.helper_timeout)
-    ph.bench_quiet(args.helper_timeout)
+    # the status recorded once a second (the wait's own tick: --tick, 1 s)
+    # from the start's first status on: the opening's lamp scenes, the title
+    # bench, the new game's scenes
+    log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
+    log.add(ph.launch(boot, timeout=args.start_timeout))
+    if args.skip_opening_scenes:
+        # the old way: Start through the attract opening, the title bench
+        # stopped (skips game content)
+        ph.cmd(["title"], timeout=args.helper_timeout)
+        ph.bench_quiet(args.helper_timeout)
+        steps.append("the opening skipped to the title (--skip-opening-scenes), no title bench")
+    else:
+        # no input at all: the opening plays to the title by itself, and the
+        # bench runs at the title on the opening's frames to its own end
+        st = ph.wait(lambda s: log.add(s) or s.get("stage") == "title",
+                     "the game reaching the title by itself", args.scenes_timeout)
+        try:
+            st = ph.wait(lambda s: log.add(s) or s.get("bench") == "running" or
+                         num(s, "bench_runs") > 0,
+                         "the title bench to begin", args.title_bench_wait)
+        except PhoneError as e:
+            if e.kind != "timeout":
+                raise
+            steps.append("no title bench in %.0f s (no frame of the opening kept: %s)"
+                         % (args.title_bench_wait, (ph.status() or {}).get("bench_list")))
+        else:
+            st = ph.wait(lambda s: log.add(s) or (num(s, "bench_runs") > 0 and
+                                                  s.get("bench") != "running"),
+                         "the title bench to end", args.bench_timeout)
+            m, _ = ph.pull(os.path.join(dest, "title"))
+            csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
+            base = bench_baselines(os.path.join(dest, "title", os.path.basename(csvs[0]))) \
+                if csvs else "no CSV"
+            steps.append("title bench ended (%s): %s of %s frames timed, %s rows; baselines: %s"
+                         % (m.get("ended"), m.get("frames_timed"), m.get("frames"),
+                            m.get("rows"), base))
+    # the first command since the start: the title's own presses to New
+    # Game (Start through the attract movie if the menu gave way to it)
     _, st0 = ph.cmd(["new-game"], timeout=args.helper_timeout)
     # from here nothing is sent until the boy is in play in the first room:
-    # every scene of the new game plays in full; the status recorded once a
-    # second (the wait's own tick: --tick, 1 s), from the one that ended
-    # new-game on
-    log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
+    # every scene of the new game plays in full
     log.add(st0)
     st = ph.wait(lambda s: log.add(s) or (s.get("control") == "1" and
                                           s.get("first_room") == "1"),
@@ -676,6 +749,8 @@ def main(argv, adb=None):
     r.add_argument("--scenes-timeout", type=float, default=3600.0)
     r.add_argument("--pauses", type=int, default=4)
     r.add_argument("--keep-timeout", type=float, default=120.0)
+    r.add_argument("--skip-opening-scenes", action="store_true")
+    r.add_argument("--title-bench-wait", type=float, default=60.0)
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)

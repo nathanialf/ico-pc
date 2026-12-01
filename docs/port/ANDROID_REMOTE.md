@@ -8,10 +8,13 @@ release build holds none of it](#the-release-build-holds-none-of-it)). The host'
 
 **Measuring how the game plays: `new-game-through`.** The slowdown the phones report is in the
 new game's opening scenes (the horsemen, the boat, the hall, stages 41, 42, 43, 45 and 40 on the
-European disc). The plan to measure it plays them through: New Game is chosen with the game's
-own menu presses, then nothing is sent until the boy is in play in the first room, while the
-status is recorded once a second; then the bench runs at a pause on the first room's play frame
-and the frames the bench kept from the scenes ([The host's tool](#the-hosts-tool)).
+European disc), and the opening before the title (stage 1, its lamp scenes) is a place to measure
+the lamps. The plan plays all of it through: nothing is sent from the start until the game has
+reached the title by itself and the bench's run at the title (the opening's lamp pictures) has
+ended by itself; then New Game is chosen with the game's own menu presses, and nothing is sent
+until the boy is in play in the first room. The status is recorded once a second from the
+start's first status on; then the bench runs at a pause on the first room's play frame and the
+frames the bench kept from the scenes ([The host's tool](#the-hosts-tool)).
 
 **What skips game content**, and is for comparing builds on one frame, not for measuring how
 the game plays ([What skips game content](#what-skips-game-content)): the commands `skip` and
@@ -189,8 +192,8 @@ adb logcat -T 1 -s IcoRemote -m 1 -e 'bench_runs=1 .*ready=1'
 
 When a bench run ends, `remote/manifest.txt` is written the same way (`ico_remote_manifest_text`):
 `run`, `bench_run` (its number this process), `where` (`at the title`, `at the pause`, `by a
-command`), `ended`, `frames`, `frames_timed`, `rows` (the CSV's rows of this run, its header
-left out), `variants`, `variants_timed`, `pictures_compared`, `pictures_differing`, `seconds`,
+command`), `ended`, `frames`, `frames_timed`, `rows` (the CSV's rows of this run, the
+header written before each frame's rows left out), `variants`, `variants_timed`, `pictures_compared`, `pictures_differing`, `seconds`,
 `held` (frames held for the next run: pause again to time them), `list` (the kept frames, as the
 status's `bench_list`), `files` and one `file=` line for each file to pull, a path under the files folder:
 `logs/ico-pc.log`, the run's `logs/bench-<time>.csv` and its first differences'
@@ -208,9 +211,11 @@ drawn:
 | `skip-opening`, `--skip-opening` | the boot's opening scene before the title |
 | `first-room-bench` | everything before the first room: it loads a save state there |
 | `frame-file-bench` | the game itself: it times a frame file |
+| `new-game-through --skip-opening-scenes` | the opening's lamp scenes before the title (Start through them) and the bench's run at the title |
 
-`new-game-through` presses Start only at the title (through the attract opening, which is not
-part of the new game) and nothing after New Game until the boy is in play.
+`new-game-through` without it sends nothing from the start until the bench's run at the title
+has ended, then only the title's own menu presses to New Game (Start through the attract movie
+when the idle title gave way to it), and nothing after New Game until the boy is in play.
 
 ## The deterministic start
 
@@ -274,14 +279,23 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 - **The waits.** A wait reads `status.txt` and blocks on the `IcoRemote` lines (`adb logcat -s
   IcoRemote:I`) with a timeout; a command's wait ends on its `cmd_last`.
 - **The phone's health**, checked during every wait: the status's `seq` standing still for 20 s
-  (`--hung-after`: the window's loop is held), and every 5 s the connection, the app's process
+  (`--hung-after`: the window's loop is held) once the game's Main tick has begun (before it the
+  app may be preparing its graphics, minutes on a phone's first start, without turning that
+  loop; the opening's own stage loads do not hold it: the window writes the status each second
+  of its pump whatever the game is loading, and the bench's poll writes it while a run holds the
+  pump), and every 5 s the connection, the app's process
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.
-- **The plans.** `new-game-through` (how the game plays): restart the app (data kept), `title`
-  (Start through the attract opening only), stop a bench run the app began by itself,
-  `new-game`, then no command at all until the status says `control=1` and `first_room=1`
-  (every scene plays in full), the status written once a second meanwhile to
+- **The plans.** `new-game-through` (how the game plays): restart the app (data kept), then no
+  command at all until the status says `stage=title` (the opening plays to the title by
+  itself), until the bench's run at the title begins (at most `--title-bench-wait`, 60 s; none
+  begins when no frame of the opening was kept, said in the summary) and until it has ended by
+  itself; its files pulled into `<out>/<label>/title/` and each of its frames' baseline (the
+  CSV's first row of the frame: the picture and GPU ms) named in the summary. With
+  `--skip-opening-scenes`: `title` and the title run stopped instead. Then `new-game`, then no
+  command at all until the status says `control=1` and `first_room=1`
+  (every scene plays in full), the status written once a second from the start's first one to
   `<out>/<label>/scenes.csv` (`uptime`, `stage_no`, `stage`, `screen`, `control`, `first_room`,
   `fps`, `gpu_ms`, `main_tick`, `thermal`, `battery_c`); then `stick l up` for `--walk` ticks,
   a wait (nothing sent, at most `--keep-timeout`, 120 s) until `bench_list` holds the first

@@ -344,7 +344,9 @@ static void bench_csv(void *user, const char *text)
     if (s_csv != NULL) {
         fprintf(s_csv, "%s\n", text);
     }
-    s_rep.rows++; /* the header too: run() takes it off */
+    if (strncmp(text, "frame,kind,", 11) != 0) {
+        s_rep.rows++; /* a row (the header, written before each frame's rows, is not) */
+    }
 }
 
 static const char *input_name(Uint32 type)
@@ -634,9 +636,6 @@ static void run(const char *where)
         s_rep.running = 0;
         return;
     }
-    if (s_csvHead) {
-        s_rep.rows = 1; /* no header this run: none to take off */
-    }
     csv_open();
     fprintf(stderr,
             "window: bench: starts %s: %d frame%s, present mode %s; the screen held at most %.0f "
@@ -746,7 +745,6 @@ static void run(const char *where)
         snprintf(s_rep.ended, sizeof(s_rep.ended), "%s%s%s", rd_bench_stop_words(out.stopped),
                  s_stopWhy != NULL ? ": " : "", s_stopWhy != NULL ? s_stopWhy : "");
         snprintf(s_rep.csv, sizeof(s_rep.csv), "%s", s_csvName);
-        s_rep.rows = s_rep.rows > 0 ? s_rep.rows - 1 : 0;
         s_rep.frames = count;
         s_rep.framesRun = framesRun;
         s_rep.variants = out.variants;
