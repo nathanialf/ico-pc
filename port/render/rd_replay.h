@@ -101,6 +101,11 @@ typedef struct Replay {
     int tileNow;
     uint32_t dateStFor, dateStSerial, dateStPass;
     RhiRect dateStArea;
+    /* the shadow tiles on DATE's snapshot path (rd_snap_tile.c): the draw
+     * being planned is a composite over the live tiles' stencil bit (its
+     * passes test RD_STENCIL_TILE_TEST7, expandPasses); reset by every
+     * prepareDraw, cleared again when bindDrawEx could not mark the tiles */
+    int snapTileNow;
 } Replay;
 
 /* What a draw binds besides its geometry: doScreen and the VU draws. */
@@ -139,6 +144,10 @@ typedef struct DrawSetup {
      * over the tile mask (rd__shadow_tile_take) instead of
      * rd__replay_date_take */
     int shadowTile;
+    /* the shadow tiles on DATE's snapshot path (rd_snap_tile.c): bindDrawEx
+     * marks the composite's live tiles in the stencil's bit 7 of its pass
+     * (rd__snap_tile_take) once the pass is begun */
+    int snapTile;
 } DrawSetup;
 
 /* rd_replay.c: beginPass, bindDrawKeep, bindGroup, s_bindEpoch, dstBind,

@@ -410,6 +410,10 @@ enum {
     /* the glow's rows pass over the lamps' rows alone (rd_glow_band.c
        rd__glow_band_force), the other way: over every row of WORK2; exact */
     RD_BENCH_S_GLOW_BAND,
+    /* the shadow composites on DATE's snapshot path drawn whole, not over
+       the live tiles' stencil bit (rd_snap_tile.c rd__snap_tile_force 0);
+       exact */
+    RD_BENCH_S_SNAP_TILE,
     RD_BENCH_S_COUNT
 };
 

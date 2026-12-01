@@ -273,7 +273,10 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "adreno_mb_s1_ps",
                                            "adreno_mb_d1s1_ps",
                                            "adreno_mb_full_ps",
-                                           "adreno_mb_nolerp_ps"};
+                                           "adreno_mb_nolerp_ps",
+                                           "snap_tile_quad_vs",
+                                           "snap_tile_comp_ps",
+                                           "snap_tile_comp_ps_nodual"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

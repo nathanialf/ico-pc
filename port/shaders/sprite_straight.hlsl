@@ -59,6 +59,13 @@ DualOut ss_out(uint4 col)
     return o;
 }
 
+// SS_EARLY (snap_tile_comp_ps, port/render/rd_snap_tile.c): the same
+// statements with the depth and stencil tests before the entry runs (the
+// shadow composite over the live tiles' stencil bit on DATE's snapshot path;
+// it writes no depth and no stencil, so early or late decide alike)
+#ifdef SS_EARLY
+[earlydepthstencil]
+#endif
 DualOut sprite_straight_ps(SpriteVSOut i)
 {
 #if SS_IN == 2

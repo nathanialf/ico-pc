@@ -642,6 +642,7 @@
 #include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
+#include "rd_snap_tile.h"        /* --stats: the composites over the live tiles */
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
 #include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
@@ -3993,6 +3994,8 @@ int main(int argc, char **argv)
             rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__depth_alone_text(ct, sizeof(ct)); /* rd_depth_alone.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__snap_tile_text(ct, sizeof(ct)); /* rd_snap_tile.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__tail_depth_text(ct, sizeof(ct)); /* rd_tail_depth.c */
             printf("%s: stats: %s\n", dump, ct);

@@ -98,6 +98,7 @@
 #include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
+#include "rd_snap_tile.h"  /* the shadow tiles on the snapshot path */
 #include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
 #include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
 #include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
@@ -132,7 +133,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_main_vs", "vu_particle_main_vs", "vu_tri_rule_pre_vs", "vu_tri_tick_pre_vs",
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
     "vu_native_prelit_vs", "vu_native_prelit_marks_vs", "vu_native_lit_vs",
-    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs"};
+    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -386,7 +387,8 @@ bool rd__gpu_init(void *sdlWindow)
          * table leaves its id empty (its draws take their fallback) */
         if ((i >= RD_VS_OPTIONAL_FIRST && !optionalBuilt(s_vsNames[i])) ||
             rd__vs_is_vu_zero((uint8_t)i) || (i == RD_VS_VU_PLAIN && !rd_plain_draw_on()) ||
-            (rd__vs_is_native((uint8_t)i) && !rd_native_draw_on())) {
+            (rd__vs_is_native((uint8_t)i) && !rd_native_draw_on()) ||
+            i == RD_VS_SNAP_TILE_QUAD /* rd_snap_tile.c: made by its self-test */) {
             continue; /* the zero-area cull's: made only when it is tried (rd_vu_zero.h) */
         }
         g_rd.vs[i] = rd__make_shader(s_vsNames[i]);
@@ -2802,7 +2804,8 @@ static bool prepareDrawEx(Replay *r, DrawSetup *ds, const RhiRect *dateArea, boo
     memset(ds, 0, sizeof(*ds));
     r->mirror = 0; /* likewise */
     r->dateStNow = 0;
-    r->tileNow = 0; /* rd_shadow_tile.c */
+    r->tileNow = 0;     /* rd_shadow_tile.c */
+    r->snapTileNow = 0; /* rd_snap_tile.c */
     ds->tc = rd__target_rec(r->st.color);
     if (!ds->tc || !ds->tc->color.id) {
         return false;
@@ -2987,6 +2990,9 @@ static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, u
         !(ds->shadowTile ? rd__shadow_tile_take(r, ds) : rd__replay_date_take(r, ds))) {
         return (RhiBindGroup){0}; /* the bit could not be written: nothing drawn */
     }
+    if (ds->snapTile && !rd__snap_tile_take(r, ds)) {
+        r->snapTileNow = 0; /* drawn whole: its passes keep no stencil test */
+    }
     frameRefresh(r, ds);
     if (scOut) {
         *scOut = sc;
@@ -3076,6 +3082,13 @@ static int expandPasses(const Replay *r, const RdDrawPass *in, int n, RdDrawPass
             }
         }
     }
+    if (r->snapTileNow) {
+        /* DATE by the snapshot over the live tiles (rd_snap_tile.c): each
+         * pass as drawn tests bit 7 */
+        for (int i = 0; i < m; i++) {
+            rd__snap_tile_test_key(&out[i].key);
+        }
+    }
     return m;
 }
 
@@ -3111,6 +3124,10 @@ static void dstBind(Replay *r, const RdPipeKeyInt *k)
         /* DATE's stencil bit (every caller draws right after) */
         rhi_cmd_set_stencil_ref(s_cl, RD_DATE_STENCIL_BIT);
         g_rdPerf.dateStencilDraws++;
+    }
+    if (k->gs.stencil == RD_STENCIL_TILE_TEST7) {
+        /* the live tiles' bit on the snapshot path (rd_snap_tile.c) */
+        rhi_cmd_set_stencil_ref(s_cl, (uint8_t)RD_TILE_STENCIL_BIT);
     }
     if (k->dst == RHI_DST_READ_NONE || !r->passOpen) {
         return;
@@ -3627,6 +3644,7 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         return;
     }
     rd__shadow_tile_prepare(r, &ds, v, n); /* a composite over the tile mask */
+    rd__snap_tile_prepare(r, &ds, v, n);   /* or over the live tiles on the snapshot path */
     ds.screenCopy = screenCopy(r, &ds, c->b[0], c->b[1]);
     ds.screenPrim = 1; /* drawWrap's block rule */
 

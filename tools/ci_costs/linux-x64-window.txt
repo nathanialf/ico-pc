@@ -1600,3 +1600,8 @@ rd_vu_early_sabotage 1176.00  # estimate: 600 s local (VOL7, never run: 12 tool 
 rd_glow_band 0.01  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
 rd_glow_band_ab 301.42  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
 rd_glow_band_sabotage 301.42  # estimate: rd_glow_box_ab x 1.0 (GLOW8, never run)
+rd_snap_tile 0.50  # estimate: SHADOW8, never run: a CPU gate and 4000 maps of the quads' arithmetic
+rd_snap_tile_selftest 9.58  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's x 2 (the start-up self-test, then six frames)
+rd_snap_tile_sabotage 4.79  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
+rd_snap_tile_ab 251.18  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
+rd_snap_tile_ab_sabotage 251.18  # estimate: SHADOW8, never run: rd_snap_tile_ab's

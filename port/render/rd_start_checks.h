@@ -124,6 +124,9 @@ typedef enum RdCheckId {
     RD_CHECK_GLOW_BAND,      /* the glow's rows over the lamps' rows alone (rd_glow_band.c):
                                 the rows pass's entries' after (rd_aura_rows.c), its own
                                 textures */
+    RD_CHECK_SNAP_TILE,      /* the shadow composites over the live tiles on DATE's snapshot
+                                path (rd_snap_tile.c): the shadow tiles' masks, the
+                                straight-line entries' after, on SCENE */
     RD_CHECK_COUNT
 } RdCheckId;
 

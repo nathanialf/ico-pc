@@ -1759,6 +1759,69 @@ weight's last bit. Nothing exact is left to cut here on such a GPU.
 and `rd_shadow_tile_ab` (the fixtures of `test/fixtures/lists/shadow_tile.txt`, each one's live
 texels under the bounds its own alpha boxes give) ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The shadow tiles on the snapshot path
+
+Where DATE takes the R8 snapshot (the Adreno, Mali and Apple classes), the three composites run
+their entry at every texel of the volumes' box, and on the Pixel 4 XL's dear frames that box is the
+whole picture while the shadow that lands is small: a model over the phone's captured frames (the
+depth of lists 0-2's meshes, the volumes counted against it, the levels and composites from the
+frame's own sprites; characters' and grids' depth not drawn) puts the composites' passing texels
+at 3 % of the picture on the opening's dark frame, 16 % on the lamps' volume frame and 17 % on the
+yard's close shot, 0.2 % on the yard's wide frame, against a box of 100 %, 100 %, 100 % and a few
+percent. `port/render/rd_snap_tile.c` culls those composites by the stencil before their entry
+runs, with the tiles' masks (above):
+
+- **The masks** as above, drawn at the first boxed composite of a replay, then each copied into a
+  vertex buffer of its own (RGBA8, a texel an instance).
+- **The marks**, in the composite's own pass (SCENE with its depth and stencil): once a pass,
+  `RD_STENCIL_TILE_CLEAR7` writes 0 into the stencil's bit 7 over the target (`date_clear_ps`, no
+  output); then for each composite one instanced draw a copy of a repeated axis,
+  `snap_tile_quad_vs` (`port/shaders/snap_tile.hlsl`): an instance a mask texel, a live texel's
+  quad over every target texel whose UV under the composite's map falls in its block (the map
+  `shadow_tile_mark_ps` reads, inverted; one level texel and two target texels wider each side; a
+  clamped axis's edge blocks reaching past the level's edge), a dead texel's corners one point (no
+  area); `RD_STENCIL_TILE_LIVE7` writes 1 into bit 7 under them. A later composite of the pass adds
+  its quads to the bit.
+- **The composite** keeps its sprite, its interpolation and its statements; its passes test bit 7
+  (`RD_STENCIL_TILE_TEST7`, EQUAL under read mask 0x80), and its straight-line entry is turned to
+  `snap_tile_comp_ps`, `sprite_straight_date_gt_ps` with `[earlydepthstencil]` (the SPIR-V differs
+  in the EarlyFragmentTests mode alone), so the test runs before the entry.
+
+**The same bytes.** A pixel under no live quad has its UV in a dead mask block (the quads cover
+the mark's every live pixel: `rd_snap_tile`'s check over 4000 random maps), and the tiles' proof
+above holds: the composite writes nothing there, as the cull does. Under a live quad the composite
+is the same draw; its tests early instead of late change nothing, as it writes no depth and no
+stencil. Bit 7 is read by TEST7 alone; bits 0-6 are not written. The composite is not split into
+quads (see above): the quads only mark the stencil, where an overlap writes the same bit.
+
+**Where.** Vulkan, DATE by the snapshot, the composite's pass with SCENE's writable single-sampled
+depth and stencil (the DATE cut's passes without the depth, the MSAA epoch and a readable depth are
+drawn whole), one sprite, a mask this replay, at most four copies of a repeated axis. On in a
+release candidate where its start-up self-test passed (`RD_SNAP_TILE_DEFAULT`), off in a release
+and after a lost start; `ICO_RD_SNAP_TILE=0|1|sabotage` for the tests, no setting. The rc bench's
+row `the shadow composites drawn whole on the snapshot path (...)` draws them whole.
+
+**The self-test** (`rd__snap_tile_selftest`, the start-up check `snap tiles`, the table's last):
+the tiles' frame (above) at SCENE's size with the DATE cut held off; its pipelines named by a
+gathering replay and made first; replayed with the tiles off and on, MSAA held off; SCENE byte for
+byte, the on replay's composite over the live tiles of a mask with dead texels. Not run (never
+failed) where it cannot draw its case: DATE's stencil path, no SCENE of the frame's size, the
+shaders missing. The sabotage draws every quad half the mask away from its block: SCENE differs and
+the unit stays off.
+
+**The lines.** At start `rd: snap tiles: asked, held until its start-up self-test passes (...)`,
+then `rd: snap tiles: on (self-test passed: SCENE the same bytes over N texels, 1 composites over
+the live tiles, L of T mask texels live)` or `off for the run (self-test ...)`; once `rd: snap
+tiles: the first composite over the live tiles (...)`; once a reason `rd: snap tiles: a composite
+drawn whole: <why> (...)`. Every 10 s `window: snap tiles: N of M shadow composites under DATE by
+the snapshot over the live tiles of their level's mask (Q quads' instances, ...) | drawn whole:
+<count why>, ...`. `rd_replay_tool --stats`: `stats: snap tiles on|off (self-test ...): N
+composites over the live tiles, K drawn whole, Q quads' instances`.
+
+**The tests.** `rd_snap_tile`, `rd_snap_tile_selftest`, `rd_snap_tile_sabotage`
+(`port/render/test/rd_snap_tile_test.c`), `rd_snap_tile_ab` and `rd_snap_tile_ab_sabotage` (the
+fixtures of `test/fixtures/lists/snap_tile.txt`) ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ### A shadow window with no volume
 
 Many title pictures hold a shadow window with no volume in it: the corpus boot frames rd-00400 and
