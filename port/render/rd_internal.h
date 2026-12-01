@@ -2588,6 +2588,15 @@ bool rd__fog_edge_may_be_due(void);
  * fades_fold = false (ICO_RD_FADES_FOLD=0, the A/B) or after a reduction
  * did not take a planned fold */
 bool rd__fades_fold_on(void);
+/* the rc bench's: the "did not take a planned fold" latch as it is, and put
+ * back after a frame's rows (rd_bench_run.c): a row that passes over or
+ * leaves out the reduction (a list whole, the floor's rows) keeps the
+ * baseline's plan, so its replay never reaches the planned sprite and would
+ * turn the fold off for the rest of the run, the picture after the bench
+ * then the sprites drawn into SCENE, not the fold's (within two levels,
+ * VD-27: not the bytes of the one before it) */
+bool rd__fades_fold_off_save(void);
+void rd__fades_fold_off_restore(bool off);
 /* The glow's mask folded into its reduction (rd_glow_fold.c; rd_replay.h
  * has the replay's hooks).
  * rd__glow_fold_on     [dev] glow_fold (ICO_RD_GLOW_FOLD=1 on, 0 off; not

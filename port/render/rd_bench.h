@@ -427,7 +427,8 @@ void rd_bench_undo_of(int sw, IcoBenchUndo *out);
 
 /* a variant */
 typedef struct RdBenchVariant {
-    char name[96];
+    /* the whole name, the row's identity (bench_plan.h ICO_BENCH_NAME_MAX) */
+    char name[ICO_BENCH_NAME_MAX];
     uint32_t classes; /* RD_BENCH_BIT mask: knocked out */
     uint32_t lists;   /* bit l: list l's actions knocked out */
     int sw;           /* RD_BENCH_S_*, NONE */

@@ -1511,14 +1511,15 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   check included) with a difference, right after the check: its read replays again, 6 rounds a
   factor, with one factor changed at a time (each other exact candidate's switch the frame has: the
   barrier scopes wide, the clear cut, the per-pass stamps, the occlusion test), each picture
-  compared with the reference. Said after that variant's verdict: `bench: frame 1 | <name> | why
-  (which condition, 2 differing of 9 as it ran): with the barrier scopes wide (not the narrow ones):
-  0 of 6 differ; with the occlusion test on: 2 of 6 differ; the condition: the barrier scopes wide
-  (not the narrow ones) (it takes the differences to 0)`; when no factor or several take them to 0
-  it says so (`no factor takes the differences to 0: the condition is not among them`, `N factors
-  each take the differences to 0: no single condition`). At most the exact variants times the
-  factors times 6 rounds of two replays (with 4 exact candidates about 5 x 3 x 12 = 180 replays,
-  about 4 s at the Pixel's times, only on a frame with a difference); a tap skips it with the rest.
+  compared with the reference. Said after that variant's verdict, its own verdict first: `bench:
+  frame 1 | <name> | why (which condition, 2 differing of 9 as it ran): the condition: the
+  barrier scopes wide (not the narrow ones) (it takes the differences to 0); with the barrier
+  scopes wide (not the narrow ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ`
+  (a cut list ends in `...`); else `no factor takes the differences to 0: the condition is not
+  among them` or `N factors each take the differences to 0: no single condition`. At most the
+  exact variants times the factors times 6 rounds of two replays (with 4 exact candidates about
+  5 x 3 x 12 = 180 replays, about 4 s at the Pixel's times, only on a frame with a difference); a
+  tap skips it with the rest.
   Which pass and draw first differ, and whether the draw's inputs differ: the next two steps
   ([Why: the pass, the draw and its inputs](#why-the-pass-the-draw-and-its-inputs)).
 - **What it cannot see.** A replay of a kept frame runs with the game's threads quiet: no game tick
@@ -1668,9 +1669,9 @@ renderer, armed only by them); a release has none of it.
   ...`, per picture `window: bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080):
   the same bytes as its quiet redraw; in flight: ...` (or `differs from its quiet redraw: box
   x0,y0-x1,y1, P pixels`, or one of the `not compared: ...` reasons), a difference's `window:
-  bench: live 1 | why (which condition gives the live picture, 3 rounds each): with the barrier
-  scopes wide (not the narrow ones): 0 of 3 the live picture; ...; posted right behind a picture
-  still on the GPU: 0 of 3 the live picture; none of them gives the live picture: ...` and its
+  bench: live 1 | why (which condition gives the live picture, 3 rounds each): none of them gives
+  the live picture: ...; the barrier scopes wide (not the narrow ones): 0 of 3 the live picture;
+  ...; posted right behind a picture still on the GPU: 0 of 3 the live picture` and its
   save line, and the end, `window: bench: live check: done: 3 of 3 compared (2 the same, 1
   differing), 0 not compared, 1 differences saved; stages with a picture checked: 43, 41, 1; seen
   with none: 2 (its picture gave way to a later stage's: more stages than the 16 places), 42 (its

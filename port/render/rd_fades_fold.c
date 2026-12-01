@@ -697,6 +697,21 @@ bool rd__fades_fold_skip(uint32_t ord)
     return false;
 }
 
+bool rd__fades_fold_off_save(void)
+{
+    return s_off;
+}
+
+void rd__fades_fold_off_restore(bool off)
+{
+    if (s_off != off) {
+        s_off = off;
+        rd__log("fades fold: the latch a bench row set put back (%s): the rows' reductions "
+                "were left out by the rows, not taken another way by the game",
+                off ? "off" : "on");
+    }
+}
+
 /* the reduction's sprite at the planned command did not take the fold */
 static void notTaken(const char *why)
 {
