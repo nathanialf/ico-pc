@@ -1595,13 +1595,16 @@ bool rd_fog_selftest(void)
         /* the depth copied without its stencil (rd_depth_alone.c): small
            textures of its own, once a renderer (no SCENE size in it) */
         rd__checks_run(RD_CHECK_DEPTH_ALONE, RD_CHECK_DEPTH_ALONE, selftestName);
-        /* the motion blur's inside by its table (rd_mblur_axis.c): after
-           fx_mblur_ps's and the straight-line entries' checks, at SCENE's own
-           size where it and DISPLAY are made */
-        rd__checks_run(RD_CHECK_MBLUR_AXIS, RD_CHECK_MBLUR_AXIS, selftestName);
-        /* the premultiplied passes' early twins (rd_vu_early.c): after their
-           entries' own check (rd_vu_pm.c, with the VU checks), on SCENE */
-        rd__checks_run(RD_CHECK_VU_EARLY, RD_CHECK_VU_EARLY, selftestName);
+        /* the table's last checks, in its order, to its end (every check
+           appended there runs here; the last step's dead depth was in the
+           table but outside every range, so it was never run and its unit
+           stayed held): the motion blur's inside by its table
+           (rd_mblur_axis.c: after fx_mblur_ps's and the straight-line
+           entries' checks, at SCENE's own size where it and DISPLAY are
+           made), the last step without SCENE's dead depth (rd_tail_depth.c),
+           the early twins of the entries with a discard (rd_vu_early.c:
+           after the lean and premultiplied entries' own checks, on SCENE) */
+        rd__checks_run(RD_CHECK_MBLUR_AXIS, (RdCheckId)(RD_CHECK_COUNT - 1), selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */

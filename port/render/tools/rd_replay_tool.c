@@ -3059,6 +3059,12 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_FOG_STRAIGHT") != NULL) {
             (void)rd__fog_straight_selftest();
         }
+        /* the last step without SCENE's dead depth where ICO_RD_TAIL_DEPTH
+         * asks (rd_tail_depth.c: the game runs it with rd_fog_selftest's last
+         * checks; held until it passes, so its A/B needs it here) */
+        if (getenv("ICO_RD_TAIL_DEPTH") != NULL) {
+            (void)rd__tail_depth_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();

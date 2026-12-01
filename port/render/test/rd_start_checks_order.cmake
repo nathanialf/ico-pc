@@ -6,7 +6,9 @@
 # tests' mutant: the lean entries taken during the other start-up checks).  Held to: the held
 # run's round line ("start-up checks: N of 66 in the fixed order ... | 0 out of order | 0 made or
 # drawn by a unit during another's check, ...") and its times line naming the checks the tool
-# runs (blend, VU skin check, native draw, DATE, crack fill swap, lamps, fog, fog fill); the
+# runs (blend, VU skin check, native draw, DATE, crack fill swap, lamps, fog, fog fill, and the
+# table's last ones: mblur axis, tail depth, vu early), and no "never begun" line (a table check
+# no rd__checks_run range reaches: the tail depth's was so, its unit held for ever); the
 # mutant's line naming the lean entries during another check ("start-up checks: vu lean ...
 # vu_np_lean_... during the ... check").  The lines are printed.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
@@ -54,7 +56,7 @@ foreach(run held leak)
       set(times "${CMAKE_MATCH_0}")
       message(STATUS "held: ${times}")
       foreach(name "blend " "VU skin check " "native draw " "DATE " "crack fill swap " "lamps "
-                   "fog " "fog fill ")
+                   "fog " "fog fill " "mblur axis " "tail depth " "vu early ")
         string(FIND "${times}" ": ${name}" at1)
         string(FIND "${times}" ", ${name}" at2)
         if(at1 LESS 0 AND at2 LESS 0)
@@ -64,6 +66,12 @@ foreach(run held leak)
       endforeach()
     else()
       message(SEND_ERROR "held: no times line (${OUT}/held.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    # every check the table runs by its function was begun (rd_start_checks.c: the tail depth's
+    # check sat in the table outside every range and never ran)
+    if(log MATCHES "rd: start-up checks: never begun in the start's round[^\n]*")
+      message(SEND_ERROR "held: ${CMAKE_MATCH_0} (${OUT}/held.txt)")
       math(EXPR failures "${failures} + 1")
     endif()
     if(log MATCHES "rd: start-up checks: made or drawn before the unit's turn outside every check[^\n]*")

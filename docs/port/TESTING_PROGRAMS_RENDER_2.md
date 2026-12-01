@@ -650,8 +650,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_RD_NATIVE_DRAW=held` and `ICO_RD_CHECKS_WATCH=1`, two runs: `ICO_RD_VU_LEAN=held`, its round
   line with 0 out of order and 0 made or drawn by a unit during another's check, its times line
   naming the blend's, the VU skin check's, the native draw's, DATE's, the crack fill swap's, the
-  lamps', the fog's and the fog fill's checks, its line of what was made before a unit's turn
-  (printed); `=leak` (the mutant), a line naming the lean entries during another check. No device:
+  lamps', fog, fog fill, mblur axis, tail depth and vu early checks, no "never begun" line, its
+  line of what was made before a unit's turn (printed); `=leak` (the mutant), a line naming the lean entries during another check. No device:
   SKIP.
 - `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
   the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on

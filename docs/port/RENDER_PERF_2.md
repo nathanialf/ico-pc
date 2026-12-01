@@ -1727,7 +1727,9 @@ straight-line entries; they make their modules in their own check), the turn fol
 timing, the shadow count under MSAA, the stencil cut, the shadow tiles, the fog early, the motion
 blur and the aura in SCENE's pass, the motion blur on the local read, the softening's AA0 by pairs
 and by quads, the fog fill, the fog's own entry, the shadow count's window, the depth copied
-without its stencil and, last, the motion blur's axis table. The lists of plain checks are run from the table
+without its stencil and, from one range to the table's end (every check appended there runs in
+it), the motion blur's axis table, the last step without SCENE's dead depth and the early twins of
+the entries with a discard. The lists of plain checks are run from the table
 (`rd__checks_run`); the checks that take a target or hold their file's state are bracketed where
 they are called (`rd__check_begin`, `rd__check_end`). A check begun after a later one of the same
 round is said: `rd: start-up checks: out of order: shadow count begun after fog`. The re-runs at a
@@ -1742,7 +1744,12 @@ them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fo
 `rd: start-up checks: their times (ms of its own, the checks inside it apart; what it made): blend
 13.9, VU skin check 30.0, ..., native draw 1003.8 (9 pipelines), ... | 4908.0 ms in all`: each
 check's own time, the pipelines made or asked for, the buffers and the modules made while it ran,
-so their cost on a phone is read from one line. Nothing is removed.
+so their cost on a phone is read from one line. Nothing is removed. In the start's round a
+check of the table with a function of its own that no range reached is named:
+`rd: start-up checks: never begun in the start's round though run from the table (no
+rd__checks_run range reaches them, their units never decided): tail depth` (the last step's
+dead-depth check sat in the table outside every range, so its unit stayed held on the phone;
+`rd_start_checks_order` fails on that line and requires the table's last checks in the times line).
 
 The turn rule (lesson 8: one unit's modules made at start were followed by another path's check
 failing on the phone, cause not found): a shader module made, a pipeline made or asked for, or a

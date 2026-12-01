@@ -207,6 +207,11 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: 13 of 66 in the fixed order (rd_start_checks.h) at "
                      "SCENE 0x0 texels (every one) | 1 out of order | 5 made or drawn by a unit "
                      "during another's check, 3 outside every check before the unit's turn") == 1);
+    /* the table's checks no range reached named once, in the start's round alone (the tail
+       depth's sat outside every range of rd_fog_path.c and never ran) */
+    CHECK(count(log, "rd: start-up checks: never begun in the start's round though run from the "
+                     "table") == 1);
+    CHECK(count(log, ", tail depth") == 1);
     CHECK(count(log, "rd: start-up checks: their times (ms of its own, the checks inside it "
                      "apart; what it made): blend ") == 1);
     CHECK(count(log, ", native draw ") == 1);

@@ -820,6 +820,17 @@ void rd__checks_round_end(const char *why)
             p->between ? ", between its own checks" : "");
         outsidePairs++;
     }
+    /* the start's round: a check of the table with a function of its own
+       (not one an outer check runs) that no range reached (rd__checks_run's
+       callers): its unit is never decided */
+    static char never[512];
+    size_t nv = 0;
+    never[0] = '\0';
+    for (int i = 0; first && i < RD_CHECK_COUNT; i++) {
+        if (kChecks[i].fn != NULL && !kChecks[i].nested && !s_c.began[i]) {
+            put(never, sizeof(never), &nv, "%s%s", nv ? ", " : "", kChecks[i].name);
+        }
+    }
     const uint32_t during = s_c.during, outside = s_c.outside, order = s_c.roundOrder;
     const bool watch = s_c.watch && first;
     s_c.roundOpen = false;
@@ -849,6 +860,11 @@ void rd__checks_round_end(const char *why)
     rd__log("start-up checks%s: their times (ms of its own, the checks inside it apart; what it "
             "made): %s | %.1f ms in all",
             first ? "" : " again", times, total);
+    if (nv != 0u) {
+        rd__log("start-up checks: never begun in the start's round though run from the table (no "
+                "rd__checks_run range reaches them, their units never decided): %s",
+                never);
+    }
     if (watch) {
         rd__log("start-up checks: made or drawn before the unit's turn outside every check (the "
                 "renderer's start, the pipeline set): %s",
