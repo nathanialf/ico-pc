@@ -91,11 +91,12 @@
 #include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_drawjoin.h"
 #include "rd_internal.h"
-#include "rd_bench_pipes.h" /* the rc bench's pipelines made again: the bind's turn */
-#include "rd_vu_zero.h"     /* rd__pipeline_drop_vs */
-#include "rd_fastps.h"      /* the fast pixel build's modules and pipelines */
-#include "rd_nodiscard.h"   /* the discard-free twins' modules and pipelines */
-#include "rd_onepass.h"     /* the one-pass blend's blend state and pipelines */
+#include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
+#include "rd_vu_zero.h"      /* rd__pipeline_drop_vs */
+#include "rd_fastps.h"       /* the fast pixel build's modules and pipelines */
+#include "rd_nodiscard.h"    /* the discard-free twins' modules and pipelines */
+#include "rd_onepass.h"      /* the one-pass blend's blend state and pipelines */
+#include "rd_nodual_count.h" /* the two-pass blend's draws by module */
 #include "rd_passring.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
@@ -1402,6 +1403,11 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
 }
 
+void rd__key_fs_name(const RdPipeKeyInt *k, char *out, size_t size)
+{
+    keyFsName(k, out, size);
+}
+
 /* "vu_lit_plain_vs 23305 words + vu_ps 9876 words": the key's modules and
  * their sizes (rd__shader_words) */
 static void keyModules(const RdPipeKeyInt *k, char *out, size_t size)
@@ -2007,6 +2013,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
 {
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
+    int turn = 0; /* the two-pass blend's counts: the lean entry the bind took */
     {
         const RhiPipeline q = rd__comp_spec_turn(p, k);
         /* else the reduction's hardware sprite above 1x noted for its own
@@ -2014,8 +2021,11 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         const RhiPipeline h = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
         /* else the softening's composite noted for the same lean module
            (rd_soft_hw.c) */
-        p = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        const RhiPipeline t = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        turn = q.id != p.id ? 1 : (t.id != p.id ? 2 : 0);
+        p = t;
     }
+    rd__ndc_bind(k, turn); /* the draws' module and role (rd_nodual_count.h) */
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
            outside its variants, so play binds what it always binds */

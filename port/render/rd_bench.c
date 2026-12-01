@@ -468,7 +468,7 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
     }
-    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_ALL; sw++) {
+    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_NARROW; sw++) {
         if (s_sw.set[sw]) {
             rd__ndb_force(RD_NDB_NONE); /* the rows without dual-source blending */
         }
@@ -688,6 +688,7 @@ static void switchSet(int sw)
     case RD_BENCH_S_NO_DUAL_ADROP:
     case RD_BENCH_S_NO_DUAL_FASTPS:
     case RD_BENCH_S_NO_DUAL_ALL:
+    case RD_BENCH_S_NO_DUAL_NARROW:
         rd__ndb_force(rd__ndb_form_of(sw)); /* rd_nodual_bench.h */
         break;
     case RD_BENCH_S_PIPES_FRESH:

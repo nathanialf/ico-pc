@@ -2553,7 +2553,7 @@ and has three ways of its own to draw fewer of them: the one-pass blend
 ([above](#the-composites-alpha-passes-not-drawn)) and the fast pixel build
 ([PIPELINES.md](PIPELINES.md#the-fast-pixel-build)). None of these was ever timed on a GPU other
 than the reporter's. The rc bench's candidates (`rd_bench.c` `rd_bench_candidates`; every rc
-build runs the bench with nothing to set) hold five rows that draw the kept frame in the two-pass
+build runs the bench with nothing to set) hold six rows that draw the kept frame in the two-pass
 form on a device that has the feature, each timed on the same frame against the dual-source
 baseline:
 - "the scene without dual-source blending: two passes, every alpha pass drawn": the two-pass
@@ -2564,7 +2564,10 @@ baseline:
 - "... the alpha passes not drawn where proven": with the alpha drop;
 - "... the fast pixel build on": with the fast pixel build;
 - "... the one-pass blend, alpha drop and fast build on": the three together, the form the Mali
-  draws where its checks pass.
+  draws where its checks pass;
+- "... the one-pass blend on without the screen draws' and the fog's pairs": the one-pass row with
+  those pairs in two passes ([PIPELINES.md](PIPELINES.md#the-one-pass-blend),
+  `rd_onepass_screen.h`): its row against the one-pass row prices them.
 Each way is priced on and off under the two-pass blend (its row against the first), and the whole
 form against the baseline. Every row is exact: the two forms are made to give the same bytes, so
 the picture check holds each row to the baseline's picture, and a row that differs on a real GPU
@@ -2612,7 +2615,19 @@ bench's rows without dual-source blending (no mark)`.
 | picture ... ms | GPU ... ms | ... | +X ms against the baselines (...)`, and after the picture
 check `bench: frame F | <row> | candidate: picture ... against the baseline's ... | pictures
 compared N, differing M`. The draws column says how many draws the two-pass blend added and each
-way took back; the picture and GPU columns are what the device measured. What the rows cannot say:
-the Mali's own cost (another GPU) and the twins' share. Test:
+way took back; the picture and GPU columns are what the device measured. When a row ends, its
+counts a replay (`rd_nodual_count.h`) are said once a row and frame, again where they change:
+`rd: bench rows without dual-source blending: <row>: R replays, a replay: D draws (two-pass
+entries: colour passes C, alpha passes A, one-pass carries O, single passes S; other modules X);
+pairs: VU P (in one pass Q, N of them native draws'; kept two-pass: fused f, ...), shadow
+composites ..., screen draws ..., the fog ...; composites' alpha passes not drawn K of L (...);
+modules: vu_np_ps_nodual colour c alpha a one o single s, ...`. The pairs are counted where the row
+has the one-pass blend off too (by their proof's reason, a pair it would take as "class not in
+use"), so the plain row says what the two-pass form drew and the other rows what each way took
+back and why the rest stayed; the modules are the ten that drew the most draws a replay, each
+by role. `rd_replay_tool --stats` prints the run's as `stats: two-pass blend in force: the run:
+...`. The draws counted are those recorded through `rd__replay_draw` after a bind through
+`rd__set_pipeline` (every pipeline bind goes through it). What the rows cannot say: the Mali's own
+cost (another GPU) and the twins' share. Test:
 `rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

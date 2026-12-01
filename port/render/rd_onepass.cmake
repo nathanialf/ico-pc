@@ -7,6 +7,8 @@
 target_sources(ico_render PRIVATE rd_onepass.c rd_onepass_run.c rd_onepass_selftest.c)
 # the shadow composites in one pass (rd_onepass_comp.c, its tests)
 include(rd_onepass_comp.cmake)
+# the screen draws' and the fog's pairs in one pass, the two-pass blend's counts
+include(rd_onepass_screen.cmake)
 
 # rd_onepass_test (test/rd_onepass_test.c, CPU): the blender model (the
 # carried alpha against the alpha pass's for every As at every precision,

@@ -13,7 +13,9 @@
 #include "rd_fastps.h"
 #include "rd_internal.h"
 #include "rd_nodiscard.h"
+#include "rd_nodual_count.h"
 #include "rd_onepass.h"
+#include "rd_onepass_screen.h"
 #include "rd_reduce_hw.h"
 #include "shaders_gen.h"
 
@@ -26,19 +28,23 @@ static const char *const kName[RD_NDB_COUNT] = {
     [RD_NDB_FASTPS] = "the scene without dual-source blending, the fast pixel build on",
     [RD_NDB_ALL] = "the scene without dual-source blending, the one-pass blend, alpha drop and "
                    "fast build on",
+    [RD_NDB_NARROW] = "the scene without dual-source blending, the one-pass blend on without the "
+                      "screen draws' and the fog's pairs",
 };
 
 static struct {
-    int form;      /* in force, RD_NDB_NONE none */
-    bool noDual;   /* g_rd.noDual as the rows found it */
-    bool made;     /* the reduction's two-pass build tried (once a run) */
-    bool saidLoss; /* the loss ladder's line said */
-    bool saidOn;   /* the rows' first line said */
+    int form;                    /* in force, RD_NDB_NONE none */
+    bool noDual;                 /* g_rd.noDual as the rows found it */
+    bool made;                   /* the reduction's two-pass build tried (once a run) */
+    bool saidLoss;               /* the loss ladder's line said */
+    bool saidOn;                 /* the rows' first line said */
+    RdNdcSnap at;                /* the counts when the form in force was set */
+    uint64_t said[RD_NDB_COUNT]; /* the hash of each row's counts last said */
 } s_nb;
 
 int rd__ndb_form_of(int sw)
 {
-    return sw >= RD_BENCH_S_NO_DUAL && sw <= RD_BENCH_S_NO_DUAL_ALL
+    return sw >= RD_BENCH_S_NO_DUAL && sw <= RD_BENCH_S_NO_DUAL_NARROW
                ? sw - RD_BENCH_S_NO_DUAL + RD_NDB_PLAIN
                : RD_NDB_NONE;
 }
@@ -77,6 +83,7 @@ static bool formOk(int form)
     case RD_NDB_PLAIN:
         return true;
     case RD_NDB_ONEPASS:
+    case RD_NDB_NARROW:
         return rd__op_bench_can();
     case RD_NDB_ADROP:
         return rd__adrop_env(NULL) != 0;
@@ -110,12 +117,41 @@ static void makeModules(void)
     }
 }
 
+/* the form in force's counts since it was set, said once a row and frame
+   (again where they change: another frame, or a replay that drew otherwise) */
+static void sayCounts(void)
+{
+    RdNdcSnap b;
+    rd__ndc_snap(&b);
+    if (b.replay == s_nb.at.replay) {
+        return; /* no replay drew under it */
+    }
+    static char text[4096];
+    (void)rd__ndc_text(text, sizeof(text), &s_nb.at, &b);
+    /* the counts a replay alone (not the replays' number) decide a repeat */
+    const char *body = strstr(text, "a replay: ");
+    uint64_t h = 1469598103934665603ull;
+    for (const char *c = body != NULL ? body : text; *c != '\0'; c++) {
+        h = (h ^ (uint8_t)*c) * 1099511628211ull;
+    }
+    if (h == s_nb.said[s_nb.form]) {
+        return;
+    }
+    s_nb.said[s_nb.form] = h;
+    rd__log("bench rows without dual-source blending: %s: %s", kName[s_nb.form], text);
+}
+
 void rd__ndb_force(int form)
 {
+    if (s_nb.form != RD_NDB_NONE) {
+        sayCounts(); /* the row ending (or another set over it) */
+    }
     if (form <= RD_NDB_NONE || form >= RD_NDB_COUNT) {
         if (s_nb.form == RD_NDB_NONE) {
             return;
         }
+        rd__op_bench_count(0);
+        rd__ops_bench_off(0);
         rd__op_bench_nodual(0);
         rd__fps_bench_nodual(0);
         rd__adrop_force(-1);
@@ -131,12 +167,16 @@ void rd__ndb_force(int form)
     s_nb.form = form;
     g_rd.noDual = true;
     rd__nd_bench_nodual(true);
-    const bool op = form == RD_NDB_ONEPASS || form == RD_NDB_ALL;
+    const bool op = form == RD_NDB_ONEPASS || form == RD_NDB_ALL || form == RD_NDB_NARROW;
     const bool ad = form == RD_NDB_ADROP || form == RD_NDB_ALL;
     const bool fp = form == RD_NDB_FASTPS || form == RD_NDB_ALL;
     rd__op_bench_nodual(op ? 1 : 0);
+    rd__op_bench_count(1); /* the pairs counted where the row has the blend off */
+    rd__ops_bench_off(form == RD_NDB_NARROW ? 1 : 0);
     rd__fps_bench_nodual(fp ? 1 : 0);
     rd__adrop_force(ad ? 1 : 0);
+    rd__ndc_snap(&s_nb.at); /* the row's counts from here (sayCounts) */
+    rd__ndc_mark();
     if (!s_nb.saidOn) {
         s_nb.saidOn = true;
         rd__log("bench rows without dual-source blending: the two-pass blend of a device without "

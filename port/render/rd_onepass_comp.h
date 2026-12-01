@@ -80,5 +80,8 @@ void rd__opc_take(struct RdDrawPass *ex, int *ne);
 size_t rd__opc_text(char *out, size_t cap, unsigned n);
 /* the replay tool's --stats line (the run's counts) */
 int rd__opc_stats_text(char *out, size_t cap);
+/* the run's counts (rd_nodual_count.c): pairs seen, in one pass, refused by
+   reason (RD_OP_REASONS entries) */
+void rd__opc_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *refused);
 
 #endif /* PORT_RENDER_RD_ONEPASS_COMP_H */

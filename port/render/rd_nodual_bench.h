@@ -26,6 +26,8 @@
  *   FASTPS   PLAIN with the fast pixel build on
  *   ALL      the three together: the form the Mali draws where its checks
  *            pass (the discard-free twins aside, below)
+ *   NARROW   ONEPASS without the screen draws' and the fog's pairs
+ *            (rd_onepass_screen.h): its row against ONEPASS's prices them
  * So each of the three is priced on and off under the two-pass blend: its
  * row against PLAIN's, and the whole form against the baseline.
  *
@@ -66,6 +68,16 @@
  * Under the tests' ICO_RD_BENCH_NODUAL_ONLY=1 the candidates are the
  * baseline and these rows alone (rd_nodual_bench_ab).
  *
+ * The counts (rd_nodual_count.h): while a row is in force the one-pass
+ * blend counts the pairs it sees even where the row has it off
+ * (rd__op_bench_count), and when the row ends its counts a replay are said
+ * once a row and frame, again where they change:
+ *   rd: bench rows without dual-source blending: <row>: R replays, a
+ *     replay: D draws (two-pass entries: colour passes C, alpha passes A,
+ *     one-pass carries O, single passes S; other modules X); pairs: VU ...,
+ *     shadow composites ..., screen draws ..., the fog ...; composites'
+ *     alpha passes not drawn ...; modules: ...
+ *
  * rc builds and rd_replay_tool alone: rd_bench.c is its only caller.
  */
 #ifndef ICO_RD_NODUAL_BENCH_H
@@ -82,10 +94,11 @@ enum {
     RD_NDB_ADROP,
     RD_NDB_FASTPS,
     RD_NDB_ALL,
+    RD_NDB_NARROW,
     RD_NDB_COUNT
 };
 
-/* the form of a bench switch (RD_BENCH_S_NO_DUAL..RD_BENCH_S_NO_DUAL_ALL),
+/* the form of a bench switch (RD_BENCH_S_NO_DUAL..RD_BENCH_S_NO_DUAL_NARROW),
    RD_NDB_NONE for any other */
 int rd__ndb_form_of(int sw);
 /* the form in force, RD_NDB_NONE none */

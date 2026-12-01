@@ -652,6 +652,8 @@
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
 #include "rd_onepass_comp.h"     /* --stats: the shadow composites in one pass */
 #include "rd_alpha_drop.h"       /* --stats: their alpha passes not drawn */
+#include "rd_onepass_screen.h"   /* --stats: the screen draws' and the fog's pairs */
+#include "rd_nodual_count.h"     /* --stats: the two-pass blend's draws by module */
 #include "rd_nodiscard.h"        /* --stats: the discard-free twins */
 #include "rd_ratecard.h"         /* --game-selftests: the rate card */
 #include "rd_shadow_box.h"       /* --stats: the shadows over the volumes' box */
@@ -4191,6 +4193,15 @@ int main(int argc, char **argv)
             /* their alpha passes not drawn (rd_alpha_drop.h) */
             (void)rd__adrop_stats_text(op, sizeof(op));
             printf("%s: stats: %s\n", dump, op);
+            /* the other screen draws' and the fog's pairs (rd_onepass_screen.h) */
+            (void)rd__ops_stats_text(op, sizeof(op));
+            printf("%s: stats: %s\n", dump, op);
+            /* the two-pass blend's pairs and draws by module (rd_nodual_count.h) */
+            {
+                char ndc[4096];
+                (void)rd__ndc_stats_text(ndc, sizeof(ndc));
+                printf("%s: stats: %s\n", dump, ndc);
+            }
             /* the in-play judge (rd_ab_run.h): the replays at each arm (five
                subjects) */
             char ab[768];
