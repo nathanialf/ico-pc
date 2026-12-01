@@ -18,6 +18,7 @@ static struct {
     int asked; /* -1 not read */
     int force; /* -1 none */
     int test;  /* -1 not run, 0 failed, 1 passed */
+    bool lost; /* a start after a lost one (ICO_LOSS_ROW), read with asked */
     char words[200];
     bool inSelftest, selfOn, saidDrawn;
     uint32_t selfDrawn;
@@ -45,25 +46,34 @@ bool rd__aa0_quads_asked(void)
     if (s_aq.asked < 0) {
         const int e = rd__aa0_quads_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_AA0_QUADS) != 0;
-        const bool rc = e < 0 && !row && RD_AA0_QUADS_RC_DEFAULT;
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
-        s_aq.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
+        s_aq.lost = lost;
+        s_aq.asked = (e >= 1 || row) && !lost ? 1 : 0;
+        const bool bench = !s_aq.asked && e < 0 && !lost && RD_AA0_QUADS_BENCH;
         rd__log("aa0 quads: %s (%s): the softening's SCENE into AA0 above 1x by sprite_a1x_ps "
                 "with the area box's whole-weight 2 x 2 blocks fetched by one bilinear tap each "
                 "and two rows rounded once, held to the gate (%u level of the box's on every "
                 "channel of AA0)",
-                s_aq.asked ? "asked, held until its start-up self-test passes" : "off",
+                s_aq.asked ? "asked, held until its start-up self-test passes"
+                : bench    ? "off (its self-test still run for the bench's priced row)"
+                           : "off",
                 e == 0   ? "ICO_RD_AA0_QUADS=0"
                 : e == 1 ? "ICO_RD_AA0_QUADS=1"
                 : e == 2 ? "ICO_RD_AA0_QUADS=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's AA0_QUADS"
-                : rc     ? "a release candidate's default"
-                         : "the build's default",
+                         : "the build's default: it priced slower than the pairs on the Adreno 640",
                 RD_A0Q_GATE_LEVELS);
     }
     return s_aq.asked != 0;
+}
+
+/* the self-test runs where the path is asked, and in a release candidate
+ * where nothing turned it off, so the bench can draw it the other way */
+static bool aqTestWanted(void)
+{
+    return rd__aa0_quads_asked() || (RD_AA0_QUADS_BENCH && rd__aa0_quads_env() < 0 && !s_aq.lost);
 }
 
 bool rd__aa0_quads_on(void)
@@ -269,8 +279,8 @@ static bool apFail(const char *words)
 
 bool rd__aa0_quads_selftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !rd__aa0_quads_asked()) {
-        return true; /* not asked here: nothing to check */
+    if (!g_rd.inited || !g_rd.hasDevice || !aqTestWanted()) {
+        return true; /* not asked here, nor a release candidate's bench: nothing to check */
     }
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id, aa0 = rd_target(RD_TARGET_AA0).id;
     RdTargetRec *t = rd__target_rec(scene);
@@ -352,8 +362,8 @@ bool rd__aa0_quads_selftest(void)
                  "passed: %zu of %ux%u texels of AA0 differ, the largest by %d", differ, a->tw,
                  a->th, largest);
         rd__log("aa0 quads: %s (self-test %s level; SCENE %ux%u at %.3gx%.3g, the gate %u)",
-                rd__aa0_quads_asked() ? "on" : "off", s_aq.words, t->tw, t->th, (double)t->sx,
-                (double)t->sy, RD_A0Q_GATE_LEVELS);
+                rd__aa0_quads_asked() ? "on" : "off by default, the bench's priced row may draw it",
+                s_aq.words, t->tw, t->th, (double)t->sx, (double)t->sy, RD_A0Q_GATE_LEVELS);
         free(p0);
         free(p1);
         return true;

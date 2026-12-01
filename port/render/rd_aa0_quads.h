@@ -43,13 +43,17 @@
  * reads the word for nothing (sprite_ps has no quads) and keeps the pairs
  * or the loads.  TEXFMT RGBA32 only (no TEXA per texel).
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS), held until the
- * self-test passes; a release reads the device table's AA0_QUADS, which no
- * row sets; off for a start after a lost one (ICO_LOSS_ROW).
- * ICO_RD_AA0_QUADS=0|1|sabotage (the tests' word, no config key) over all of
- * them; sabotage gives the self-test's on arm another SCENE colour on one
- * stripe, so it must refuse.  The rc bench prices it the other way
- * (rd_bench.c). */
+ * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640) the rc bench
+ * priced the quads 7.2 to 7.6 ms a picture slower than the pairs and loads
+ * they replace (four play frames, the self-test passed), though they fetch
+ * fewer texels (docs/port/RENDER_PERF_2.md, "What the phone measured").  A
+ * release reads the device table's AA0_QUADS, which no row sets; a release
+ * candidate (ICO_RC_TOOLS) runs the self-test where nothing turned it off,
+ * so the bench's priced row can draw it the other way (rd_bench.c); off for
+ * a start after a lost one (ICO_LOSS_ROW).  ICO_RD_AA0_QUADS=0|1|sabotage
+ * (the tests' word, no config key) over all of them; sabotage gives the
+ * self-test's on arm another SCENE colour on one stripe, so it must
+ * refuse. */
 #ifndef PORT_RENDER_RD_AA0_QUADS_H
 #define PORT_RENDER_RD_AA0_QUADS_H
 
@@ -63,10 +67,13 @@
 extern "C" {
 #endif
 
+/* a release candidate's build: the self-test run where the path is not
+   asked, for the bench's priced row; the path itself off by default there
+   too (it priced slower than the pairs on the Adreno 640) */
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AA0_QUADS_RC_DEFAULT 1
+#define RD_AA0_QUADS_BENCH 1
 #else
-#define RD_AA0_QUADS_RC_DEFAULT 0
+#define RD_AA0_QUADS_BENCH 0
 #endif
 
 #define RD_A0Q_GATE_LEVELS 1u /* every channel of AA0 within this of the box's */
@@ -77,7 +84,8 @@ int rd__aa0_quads_env(void);
 bool rd__aa0_quads_asked(void);
 /* asked and the self-test passed (or the bench's variant) */
 bool rd__aa0_quads_on(void);
-/* the bench (rd_bench.c): 0 off, 1 on (behind the self-test), -1 back */
+/* the bench (rd_bench.c): 0 off, 1 on (behind the self-test, which a
+   release candidate runs where the path is not asked), -1 back */
 void rd__aa0_quads_force(int v);
 /* -1 not run, 0 failed, 1 passed; words its line's */
 int rd__aa0_quads_test_state(const char **words);
@@ -89,7 +97,8 @@ bool rd__aa0_quads_due(const RdTargetRec *tc, uint32_t tfmt);
 uint64_t rd__aa0_quads_drawn(void);
 
 /* rd_fog_path.c rd_fog_selftest after the pairs', and the tool where
-   ICO_RD_AA0_QUADS is set: true when passed or not asked here */
+   ICO_RD_AA0_QUADS is set: true when passed or not run here (not asked,
+   and not a release candidate's bench) */
 bool rd__aa0_quads_selftest(void);
 
 #ifdef __cplusplus

@@ -1705,7 +1705,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         }
     }
     /* the softening's SCENE into AA0 by bilinear quads the other way, where
-     * its self-test passed (rd_aa0_quads.c): priced (held to its gate) */
+     * its self-test passed (a release candidate runs it with the quads off:
+     * they priced slower than the pairs on the Adreno 640; rd_aa0_quads.c):
+     * priced (held to its gate) */
     if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_quads_test_state(NULL) == 1) {
         cand(out, max, &n,
              rd__aa0_quads_on()

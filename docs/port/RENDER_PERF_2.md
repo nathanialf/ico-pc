@@ -74,16 +74,22 @@ on, AA0 read whole: on must draw the quads, off must not, every channel within 1
 (`RD_A0Q_GATE_LEVELS`). It needs `sprite_a1x_ps` to draw the decimation; `sprite_ps` reads the
 word for nothing and keeps the pairs or the loads.
 
-**Where.** On in a release candidate (`RD_AA0_QUADS_RC_DEFAULT`), held until the self-test passes;
-a release reads the device table's `AA0_QUADS`, which no row sets ([DEVICE_TABLE.md](DEVICE_TABLE.md));
-off for a start after a lost one. `ICO_RD_AA0_QUADS=0|1|sabotage` is the tests' switch
-([TESTING.md](TESTING.md)). Lines: `rd: aa0 quads: asked, held until its start-up self-test passes
-(a release candidate's default): ...`, `rd: aa0 quads: on (self-test passed: N of WxH texels of AA0
-differ, the largest by D level; SCENE WxH at SxS, the gate 1)` or `rd: aa0 quads: off for the run
-(self-test failed at texel ...)`, once `rd: aa0 quads: the softening's SCENE into AA0 (WxH) drawn
-with the box's whole-weight 2 x 2 blocks by bilinear quads (reported once)`. The rc bench prices
-it the other way: "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)".
-Tests: `rd_aa0_quads`, `rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`.
+**Where.** Off by default everywhere: on the Pixel 4 XL the rc bench priced the quads 7.2 to 7.6
+ms a picture slower than the pairs and loads they replace (four play frames, the self-test passed,
+11520 of 256x256 texels of AA0 a level apart), though they fetch fewer texels. A release reads the device table's `AA0_QUADS`, which no
+row sets ([DEVICE_TABLE.md](DEVICE_TABLE.md)); a release candidate (`RD_AA0_QUADS_BENCH`,
+`ICO_RC_TOOLS`) runs the self-test where nothing turned the quads off, so the bench's priced row can
+draw them; off and not tested for a start after a lost one. `ICO_RD_AA0_QUADS=0|1|sabotage` is the
+tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 quads: off (its self-test still run for
+the bench's priced row) (the build's default: it priced slower than the pairs on the Adreno 640):
+...` (`asked, held until its start-up self-test passes (...)` where asked), `rd: aa0 quads: off by
+default, the bench's priced row may draw it (self-test passed: N of WxH texels of AA0 differ, the
+largest by D level; SCENE WxH at SxS, the gate 1)` (`on (self-test ...` where asked) or `rd: aa0
+quads: off for the run (self-test failed at texel ...)`, once `rd: aa0 quads: the softening's SCENE
+into AA0 (WxH) drawn with the box's whole-weight 2 x 2 blocks by bilinear quads (reported once)`.
+The rc bench's row: "the softening's AA0 read of SCENE by bilinear quads (priced: within a level)"
+("... without bilinear quads (pairs and loads)" where they are asked). Tests: `rd_aa0_quads`,
+`rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`.
 
 **Forms not built.** A separable two-pass box through a narrow target (as the aura's
 `rd_aura_box.c`: the box's row sums into a target AA0's width by SCENE's height, then AA0 summing
