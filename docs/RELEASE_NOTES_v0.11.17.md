@@ -13,6 +13,7 @@
 
 ## Fixed
 
+- Shadows are drawn over a smaller part of the screen where they can fall, with exactly the same picture: before, the darkening of a shadow was drawn over the whole screen in almost every scene with a shadow. An attempted speed-up, not yet measured on a phone.
 - An attempted fix for the slowdown on phones and tablets after a start on which the graphics stopped (the Mali-G52 phone ran about a quarter slower then): the next start still turns off the speed-ups that might have stopped them, but now keeps the way of drawing that most scenery relies on for its speed. Only when the graphics stop again on that start does the following one turn that off too.
 - An attempted fix for the frame rate falling from 60 to 30 a second at the Waterfall on the Steam Deck with Frame rate set above Original: when pictures take a little longer to make, the frame rate now goes down a little instead of falling to half.
 - An attempted fix for the slowdown at the Waterfall's bridge on the Steam Deck: on computers, a check the game makes before drawing each picture is now timed while you play and skipped in rooms where it costs more time than it saves.
