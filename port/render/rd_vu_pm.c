@@ -7,9 +7,9 @@
  *   rd__vpm_selftest  the entries against vu_np_ps on the device, byte for
  *                     byte (the file's end)
  *
- * The modules are made in the self-test into g_rd.fs[RD_FS_VU_PM + entry],
- * slots past the name table's count (rd_internal.h RD_FS_SLOTS); dual-source
- * builds alone. */
+ * The modules are made in the self-test into g_rd.fs[rd_vpm_slot(entry)]
+ * (RD_FS_VU_PM + entry, vu_ps's six from RD_FS_VU_PM_PLANES), slots past the
+ * name table's count (rd_internal.h RD_FS_SLOTS); dual-source builds alone. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +36,10 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
        bit changes the blend state alone); not a destination read, nor a key
        the discard-free twins or the fast build took */
     const uint8_t nd = (uint8_t)(p->nodual & ~RD_NODUAL_ONEPASS);
-    if (p->fs != RD_FS_VU_NP || (nd != 0u && nd != RD_NODUAL_ON) || p->dst != RHI_DST_READ_NONE) {
+    /* vu_ps: a reference pass that keeps the attribute planes (rd_pixel_plan.c) */
+    const bool planes = p->fs == RD_FS_VU;
+    if ((p->fs != RD_FS_VU_NP && !planes) || (nd != 0u && nd != RD_NODUAL_ON) ||
+        p->dst != RHI_DST_READ_NONE) {
         return -1;
     }
     const uint32_t x = p->mode[0];
@@ -82,7 +85,7 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
     const uint32_t z = p->mode[2];
     int form;
     if ((z & 0x100u) == 0u) {
-        form = p->exact ? RD_VL_FORM_ND : RD_VL_FORM_S;
+        form = p->exact && !planes ? RD_VL_FORM_ND : RD_VL_FORM_S;
     } else if ((z & 0xFFu) != 6u || ((z >> 16) & 3u) == 3u) {
         return RD_VPM_TEST;
     } else {
@@ -90,8 +93,11 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
     }
     const int fix = (x & (uint32_t)ICO_DF_FIX_FACTOR) != 0u ? 1 : 0;
     const int lod = (x & (uint32_t)ICO_DF_GS_LOD) != 0u ? 1 : 0;
+    if (planes && !lod) {
+        return RD_VPM_FLAT; /* a whole scale's reference pass: no entry of the planes' own */
+    }
     if (entry) {
-        *entry = fix * 8 + lod * 4 + form;
+        *entry = planes ? RD_VPM_NP + fix * 3 + form - 1 : fix * 8 + lod * 4 + form;
     }
     return RD_VPM_ENTRY;
 }
@@ -110,7 +116,8 @@ const char *rd_vpm_reason_name(int why)
                                                        "blend or FBA",
                                                        "alpha test",
                                                        "not made yet",
-                                                       "its entry not tested"};
+                                                       "its entry not tested",
+                                                       "planes without GS levels"};
     return why >= 0 && why < RD_VPM_REASONS ? kNames[why] : "?";
 }
 
@@ -122,8 +129,15 @@ const char *rd_vpm_entry_name(int entry)
         "vu_np_pm_lod_a_ps",     "vu_np_pm_lod_b_ps",    "vu_np_pmfix_nd_ps",
         "vu_np_pmfix_s_ps",      "vu_np_pmfix_a_ps",     "vu_np_pmfix_b_ps",
         "vu_np_pmfix_lod_nd_ps", "vu_np_pmfix_lod_s_ps", "vu_np_pmfix_lod_a_ps",
-        "vu_np_pmfix_lod_b_ps"};
+        "vu_np_pmfix_lod_b_ps",  "vu_pm_lod_s_ps",       "vu_pm_lod_a_ps",
+        "vu_pm_lod_b_ps",        "vu_pmfix_lod_s_ps",    "vu_pmfix_lod_a_ps",
+        "vu_pmfix_lod_b_ps"};
     return entry >= 0 && entry < RD_VPM_ENTRIES ? kNames[entry] : "?";
+}
+
+int rd_vpm_slot(int entry)
+{
+    return entry < RD_VPM_NP ? RD_FS_VU_PM + entry : RD_FS_VU_PM_PLANES + entry - RD_VPM_NP;
 }
 
 int rd_vpm_env(const char *env)
@@ -148,17 +162,18 @@ enum { VPM_OFF = 0, VPM_HELD, VPM_ON };
 static struct {
     int env;
     long lost;
-    int state;       /* VPM_OFF, VPM_HELD (until the self-test), VPM_ON */
-    bool forced;     /* ICO_RD_VU_PM=1: on without the self-test */
-    int force;       /* the rc bench's row: -1 none, 0 vu_np_ps */
-    int test;        /* the self-test: -1 not run, 0 failed or not run, 1 passed */
-    bool faulted;    /* off for the run after it was on (a pipeline not made) */
-    uint32_t tookAt; /* the replay whose first pass through an entry was counted */
+    int state;         /* VPM_OFF, VPM_HELD (until the self-test), VPM_ON */
+    bool forced;       /* ICO_RD_VU_PM=1: on without the self-test */
+    int force;         /* the rc bench's row: -1 none, 0 vu_np_ps */
+    int test;          /* the self-test: -1 not run, 0 failed or not run, 1 passed */
+    bool faulted;      /* off for the run after it was on (a pipeline not made) */
+    uint32_t tookAt;   /* the replay whose first pass through an entry was counted */
+    uint32_t unmadeAt; /* the replay whose first pass not made yet was counted */
     bool entryOk[RD_VPM_ENTRIES];
     bool testing; /* the self-test's on arm */
     bool holding; /* the self-test's replays (both arms) */
     bool said[RD_VPM_ENTRIES];
-    char why[1200];
+    char why[1700];
     uint64_t entries[RD_VPM_ENTRIES], kept[RD_VPM_REASONS];
     uint64_t selfEntries[RD_VPM_ENTRIES], selfKept[RD_VPM_REASONS];
 } s_vpm = {.env = -1, .force = -1, .test = -1};
@@ -166,6 +181,8 @@ static struct {
 /* the 10 s block's counts (__atomic: the line runs on the window's thread) */
 static struct {
     uint64_t entries[RD_VPM_ENTRIES], kept[RD_VPM_REASONS], replays, pictures;
+    uint64_t unmadePics; /* pictures with a pass not made yet */
+    uint32_t unmadeLast; /* the last such picture's replay */
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -184,7 +201,7 @@ static void stateLine(void)
 void rd__vpm_shutdown(void)
 {
     for (int i = 0; i < RD_VPM_ENTRIES; i++) {
-        const int fs = RD_FS_VU_PM + i;
+        const int fs = rd_vpm_slot(i);
         if (g_rd.hasDevice && g_rd.fs[fs].id) {
             rhi_destroy_shader(g_rd.fs[fs]);
         }
@@ -192,12 +209,12 @@ void rd__vpm_shutdown(void)
     }
 }
 
-/* the sixteen dual-source modules; false (none kept) where one is missing */
+/* the twenty-two dual-source modules; false (none kept) where one is missing */
 static bool makeModules(void)
 {
     bool all = true;
     for (int i = 0; all && i < RD_VPM_ENTRIES; i++) {
-        const int fs = RD_FS_VU_PM + i;
+        const int fs = rd_vpm_slot(i);
         if (g_rd.fs[fs].id) {
             continue;
         }
@@ -285,11 +302,15 @@ int rd__vpm_test_state(void)
 
 bool rd__vpm_key_is_pm(uint8_t fs)
 {
-    return fs >= RD_FS_VU_PM && fs < RD_FS_VU_PM + RD_VPM_ENTRIES;
+    return (fs >= RD_FS_VU_PM && fs <= RD_FS_VU_PM_LAST) ||
+           (fs >= RD_FS_VU_PM_PLANES && fs <= RD_FS_VU_PM_PLANES_LAST);
 }
 
 const char *rd__vpm_fs_name(uint8_t fs)
 {
+    if (fs >= RD_FS_VU_PM_PLANES && fs <= RD_FS_VU_PM_PLANES_LAST) {
+        return rd_vpm_entry_name(RD_VPM_NP + fs - RD_FS_VU_PM_PLANES);
+    }
     return rd__vpm_key_is_pm(fs) ? rd_vpm_entry_name(fs - RD_FS_VU_PM) : NULL;
 }
 
@@ -301,7 +322,7 @@ static int ndToS(int e)
 
 static bool isNd(int e)
 {
-    return (e & 3) == RD_VL_FORM_ND;
+    return e < RD_VPM_NP && (e & 3) == RD_VL_FORM_ND;
 }
 
 /* a pass through entry e (>= 0), or kept for reason why (e < 0) */
@@ -318,6 +339,11 @@ static void count(int e, int why)
     if (e < 0) {
         s_vpm.kept[why]++;
         blkAdd(&s_blk.kept[why], 1);
+        if (why == RD_VPM_UNMADE && s_vpm.unmadeAt != g_rd.replayCounter) {
+            s_vpm.unmadeAt = g_rd.replayCounter; /* a picture with a pass not made yet */
+            blkAdd(&s_blk.unmadePics, 1);
+            __atomic_store_n(&s_blk.unmadeLast, g_rd.replayCounter, __ATOMIC_RELAXED);
+        }
         return;
     }
     s_vpm.entries[e]++;
@@ -350,7 +376,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
                            rd__vu_prepass_selftest_running() || rd__native_self() != 0)) {
         return;
     }
-    if (key->fs != RD_FS_VU_NP) {
+    if (key->fs != RD_FS_VU_NP && key->fs != RD_FS_VU) {
         return; /* another entry took it (the lean entries, the twins) */
     }
     const bool gathering = rd__pipeline_gathering();
@@ -387,7 +413,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
         return;
     }
     RdPipeKeyInt t = *key;
-    t.fs = (uint8_t)(RD_FS_VU_PM + e);
+    t.fs = (uint8_t)rd_vpm_slot(e);
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
     if (!tp.id || gathering) {
         count(-1, RD_VPM_UNMADE);
@@ -508,16 +534,23 @@ void rd__vpm_line(void)
     }
     const uint64_t n = __atomic_exchange_n(&s_blk.replays, 0, __ATOMIC_RELAXED);
     const uint64_t pics = __atomic_exchange_n(&s_blk.pictures, 0, __ATOMIC_RELAXED);
+    const uint64_t unmadePics = __atomic_exchange_n(&s_blk.unmadePics, 0, __ATOMIC_RELAXED);
+    const uint32_t unmadeLast = __atomic_load_n(&s_blk.unmadeLast, __ATOMIC_RELAXED);
     if (n == 0u || (s_vpm.state != VPM_ON && s_vpm.test != 0 && !s_vpm.faulted)) {
         return; /* no replay, or held or off by the default (its state line says why) */
     }
-    char kept[512], ent[768];
+    char kept[512], ent[768], late[96] = "";
     keptText(k, kept, sizeof(kept));
     const double total = entriesText(e, (double)n, ent, sizeof(ent));
+    if (unmadePics != 0u) {
+        /* how long the background queue left them on vu_np_ps */
+        snprintf(late, sizeof(late), " | a pass not made yet in %llu pictures, the last replay %u",
+                 (unsigned long long)unmadePics, unmadeLast);
+    }
     fprintf(stderr,
             "window: vu pm: %llu of %llu pictures drew additive or subtractive VU passes through "
-            "the lean entries, %.1f passes a picture (%s) | kept on vu_np_ps (passes): %s%s%s\n",
-            (unsigned long long)pics, (unsigned long long)n, total, ent, kept,
+            "the lean entries, %.1f passes a picture (%s) | kept on vu_np_ps (passes): %s%s%s%s\n",
+            (unsigned long long)pics, (unsigned long long)n, total, ent, kept, late,
             s_vpm.state == VPM_ON ? "" : " | off: ", s_vpm.state == VPM_ON ? "" : s_vpm.why);
 }
 
@@ -550,9 +583,23 @@ int rd__vpm_stats_text(char *out, size_t cap)
  *   6 Cs As + Cd on the levels, FB_ONLY, Z write off (pm_lod: nd or s)
  *   7 Cd - Cs FIX (FIX 40) on the levels, the split  (pmfix_lod: a and b)
  *   8 Cs FIX + Cd with DECAL: the CPU must refuse it (texture)
+ *   9 Cs FIX + Cd (FIX 53) on the levels, FB_ONLY, Z write off, code 36:
+ *     a band across the target past the program's clip window (GS X 2048
+ *     -+ 1400 against the window's 2048 -+ 1024 at this depth, the native
+ *     draw's own check's scissor case), so the native draw takes it in its
+ *     one draw within the gate, not an exact command: its pass has no test
+ *     and the side band's flag, the s form       (pmfix_lod: s)
+ *  10 Cs As + Cd on the levels, the same band below it (pm_lod: s)
  * then the depth probe (untextured, Z write off, GS Z 0 over the cells).
- * Drawn in two arms where the native draw is on (its exact commands: the nd
- * entries), then held (the reference's passes: the s entries); each arm
+ * Cells 9 and 10 are the only way the lod entries' s form is drawn: a
+ * texture with GS levels keeps the attribute planes on the reference's
+ * passes (rd_pixel_plan.c), so vu_np_ps draws it only through the native
+ * draw, and there a pass without the test is nd unless its command is not
+ * exact (the lamps' "fogs" mesh, code 36 across the screen's edge: rc50's
+ * "584 its entry not tested").  Drawn in two arms where the native draw is
+ * on (its exact commands: the nd entries; the bands: s), then held (the
+ * reference's passes: the s entries; on the levels, cells 4 to 7 and the
+ * bands, vu_ps's entries, the planes kept there); each arm
  * replayed without the entries, with them, without again, SCENE read whole
  * each time: the same bytes, at least two passes through the entries, the
  * decal refused, the picture not the clear.  An entry that drew nothing is
@@ -560,7 +607,13 @@ int rd__vpm_stats_text(char *out, size_t cap)
  * vu_np_ps).  ICO_RD_VU_PM=sabotage: the rule does not look at DECAL, the
  * decal cell draws through an entry that reads MODULATE: the pictures
  * differ and it must refuse. */
-enum { VPM_CELLS = 9, VPM_DECAL = 8, VPM_PROBE = 9, VPM_MESHES = 10 };
+enum {
+    VPM_CELLS = 11, /* the cells and the bands */
+    VPM_DECAL = 8,
+    VPM_BAND0 = 9, /* the bands across the clip window (code 36) */
+    VPM_PROBE = 11,
+    VPM_MESHES = 12
+};
 
 #define VPM_VERTS 6
 #define VPM_HALF 12.0f
@@ -587,6 +640,17 @@ static void vpmQw(float *d, float x, float y, float z, float w)
 static float vpmCellX(int c)
 {
     return 2048.0f + 30.0f * ((float)c - 4.0f);
+}
+
+static bool vpmBand(int c)
+{
+    return c == VPM_BAND0 || c == VPM_BAND0 + 1;
+}
+
+/* a band's centre row: below the probe (GS Y 2028..2068) and each other */
+static float vpmBandY(int c)
+{
+    return 2088.0f + 20.0f * (float)(c - VPM_BAND0);
 }
 
 static uint8_t vpmNoise(uint32_t i, uint32_t seed)
@@ -630,10 +694,12 @@ static RdMesh vpmMesh(int c)
     vpmQw(q[0], vpmBits(0x8000u | VPM_VERTS), vpmBits(0x30064000u), vpmBits(0x512u), 0);
     uint32_t at = 1;
     const bool probe = c == VPM_PROBE;
+    const bool band = vpmBand(c);
     for (int v = 0; v < VPM_VERTS; v++) {
-        const float hx = probe ? 140.0f : VPM_HALF, hy = probe ? 20.0f : VPM_HALF;
-        const float gx = (probe ? 2048.0f : vpmCellX(c)) + hx * kCorner[v][0];
-        const float gy = 2048.0f + hy * kCorner[v][1];
+        const float hx = probe ? 140.0f : band ? 1400.0f : VPM_HALF;
+        const float hy = probe ? 20.0f : band ? 8.0f : VPM_HALF;
+        const float gx = (probe || band ? 2048.0f : vpmCellX(c)) + hx * kCorner[v][0];
+        const float gy = (band ? vpmBandY(c) : 2048.0f) + hy * kCorner[v][1];
         const float z = probe ? 1.0f : 2.0f; /* GS X = 2048 + 16 x / z */
         vpmQw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
         vpmQw(q[at++], kCorner[v][0] > 0.0f ? 2.0f : 0.0f, kCorner[v][1] > 0.0f ? 2.0f : 0.0f, 1.0f,
@@ -674,14 +740,15 @@ static void vpmBlock(RdVuBlock *b)
     vpmQw(m[23], 0, 0, -3, 0);
 }
 
-static bool vpmPushMesh(RdFrame *f, RdMesh mesh, uint32_t key)
+/* a MESH command at code 34 (clip none), or 36 (the scissor's: band) */
+static bool vpmPushMesh(RdFrame *f, RdMesh mesh, uint32_t key, bool band)
 {
     uint8_t buf[sizeof(RdVuPayload) + sizeof(RdVuBlock)];
     RdVuPayload p;
     RdVuBlock vu;
     memset(&p, 0, sizeof(p));
-    p.code = 34;
-    p.clip = RD_VU_CLIP_NONE;
+    p.code = band ? 36 : 34;
+    p.clip = band ? RD_VU_CLIP_SCISSOR : RD_VU_CLIP_NONE;
     p.prog = RD_PROG_PRELIT;
     p.batchCount = 1;
     p.qwPerVertex = RD_VU_QW_PRELIT;
@@ -795,16 +862,22 @@ static bool vpmFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const R
         case 7:
             ok = vpmState(f, RD_BLEND_CD_SUB_CS_FIX, 40, true, true, lv, mod, VPM_TEX1);
             break;
-        default: /* VPM_DECAL */
+        case VPM_DECAL:
             ok = vpmState(f, RD_BLEND_CS_FIX_ADD_CD, 61, true, false, tex, RD_TEXFN_DECAL, 0);
             break;
+        case VPM_BAND0:
+            ok = vpmState(f, RD_BLEND_CS_FIX_ADD_CD, 53, false, true, lv, mod, VPM_TEX1);
+            break;
+        default: /* VPM_BAND0 + 1 */
+            ok = vpmState(f, RD_BLEND_CS_AS_ADD_CD, 0x80, false, true, lv, mod, VPM_TEX1);
+            break;
         }
-        ok = ok && vpmPushMesh(f, mesh[k], (uint32_t)k + 1u);
+        ok = ok && vpmPushMesh(f, mesh[k], (uint32_t)k + 1u, vpmBand(k));
     }
     /* the depth probe: untextured, no blend, Z write off, GS Z 0 */
     const RdTex none = {0};
     ok = ok && vpmState(f, -1, 0, false, false, none, RD_TEXFN_MODULATE, 0) &&
-         vpmPushMesh(f, mesh[VPM_PROBE], (uint32_t)VPM_PROBE + 1u);
+         vpmPushMesh(f, mesh[VPM_PROBE], (uint32_t)VPM_PROBE + 1u, false);
     return ok;
 }
 
@@ -864,16 +937,31 @@ void rd__vpm_selftest_skip(const char *why)
     vpmVerdict(false, w);
 }
 
-/* the cell that holds texel i of SCENE t, or "outside the cells" */
+/* the cell or band that holds texel i of SCENE t, or "outside the cells" */
 static const char *vpmCellAt(const RdTargetRec *t, size_t i)
 {
-    static const char *const kCell[VPM_CELLS] = {
-        "As add",        "FIX add without the test", "FIX sub split",
-        "As sub split",  "levels FIX add",           "levels As add split",
-        "levels As add", "levels FIX sub split",     "decal"};
+    static const char *const kCell[VPM_CELLS] = {"As add",
+                                                 "FIX add without the test",
+                                                 "FIX sub split",
+                                                 "As sub split",
+                                                 "levels FIX add",
+                                                 "levels As add split",
+                                                 "levels As add",
+                                                 "levels FIX sub split",
+                                                 "decal",
+                                                 "levels FIX add band (code 36)",
+                                                 "levels As add band (code 36)"};
     const double gx =
         2048.0 - (double)t->w / 2.0 + ((double)(i % t->tw) + 0.5) * (double)t->w / (double)t->tw;
-    for (int c = 0; c < VPM_CELLS; c++) {
+    const double gy =
+        2048.0 - (double)t->h / 2.0 + ((double)(i / t->tw) + 0.5) * (double)t->h / (double)t->th;
+    for (int c = VPM_BAND0; c < VPM_CELLS; c++) {
+        const double d = gy - (double)vpmBandY(c);
+        if (d >= -8.0 && d <= 8.0) {
+            return kCell[c];
+        }
+    }
+    for (int c = 0; c < VPM_BAND0; c++) {
         const double d = gx - (double)vpmCellX(c);
         if (d >= -(double)VPM_HALF && d <= (double)VPM_HALF) {
             return kCell[c];
@@ -966,6 +1054,28 @@ static uint64_t vpmEntryWords(const VpmRun *r, char *ew, size_t cap)
     return total;
 }
 
+/* "every entry drawn", or "not drawn (not used in play): <names>" */
+static void vpmUndrawn(const VpmRun *r, char *out, size_t cap)
+{
+    size_t at = 0;
+    int n = 0;
+    out[0] = '\0';
+    for (int i = 0; i < RD_VPM_ENTRIES; i++) {
+        if (r->ent[i]) {
+            continue;
+        }
+        const int m = snprintf(out + at, cap - at, "%s%s",
+                               n++ ? ", " : "not drawn (not used in play): ", rd_vpm_entry_name(i));
+        if (m < 0 || (size_t)m >= cap - at) {
+            break;
+        }
+        at += (size_t)m;
+    }
+    if (n == 0) {
+        snprintf(out, cap, "every entry drawn");
+    }
+}
+
 void rd__vpm_selftest(RdTargetRec *t)
 {
     if (!g_rd.inited || !g_rd.hasDevice || s_vpm.state != VPM_HELD) {
@@ -1004,7 +1114,7 @@ void rd__vpm_selftest(RdTargetRec *t)
     }
     g_rd.msaaBlocked = wasBlocked;
     rd__pipeline_twin_forget_queued(); /* its frame's keys */
-    char words[1100];
+    char words[1500];
     bool pass = false;
     char ew[700];
     const uint64_t total = vpmEntryWords(&r, ew, sizeof(ew));
@@ -1045,11 +1155,13 @@ void rd__vpm_selftest(RdTargetRec *t)
         for (int i = 0; i < RD_VPM_ENTRIES; i++) {
             s_vpm.entryOk[i] = r.ent[i] != 0u;
         }
+        char nd[400];
+        vpmUndrawn(&r, nd, sizeof(nd));
         snprintf(words, sizeof(words),
                  "passed: the same bytes on %ux%u texels in %d arm%s, %zu drawn, the native draw "
-                 "%s, passes %s, the decal's refused %llu, in %.1f ms",
+                 "%s, passes %s, the decal's refused %llu, %s, in %.1f ms",
                  t->tw, t->th, arms, arms == 1 ? "" : "s", r.drawn, native ? "drawing" : "off", ew,
-                 (unsigned long long)r.kept[RD_VPM_TEXTURE], rd__now_ms() - t0);
+                 (unsigned long long)r.kept[RD_VPM_TEXTURE], nd, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     const uint32_t released = rd__pipeline_forget_since(pipeMark);

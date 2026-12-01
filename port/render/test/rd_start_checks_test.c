@@ -119,6 +119,8 @@ static void testOwners(void)
     CHECK(rd__checks_unit_of_key(0, RD_FS_SPRITE_A1X) == RD_CHECK_A1X_HW);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_LEAN_B_FBA) == RD_CHECK_VL_TWOWAY);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_PM + 15) == RD_CHECK_VU_PM);
+    CHECK(rd__checks_unit_of_key(0, RD_FS_VU_PM_PLANES_LAST) == RD_CHECK_VU_PM);
+    CHECK(rd__checks_unit_of_module("vu_pmfix_lod_s_ps") == RD_CHECK_VU_PM);
     CHECK(rd__checks_unit_of_key(RD_VS_VU_NATIVE_LIT, RD_FS_VU) == RD_CHECK_NATIVE);
     CHECK(rd__checks_unit_of_key(0, RD_FS_SPRITE) == -1);
     CHECK(strcmp(rd__checks_unit_name(RD_CHECK_VL_TWOWAY), "vu lean") == 0);

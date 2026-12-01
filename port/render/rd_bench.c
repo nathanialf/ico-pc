@@ -2156,8 +2156,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * (rd_vu_pm.c: exact); the row changes only those passes' entry */
     if (rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) {
         cand(out, max, &n,
-             "the additive and subtractive VU passes by vu_np_ps (not their lean entries "
-             "vu_np_pm*_ps)",
+             "the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean "
+             "entries vu_np_pm*_ps, vu_pm*_lod_*_ps)",
              RD_BENCH_S_VU_PM, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,

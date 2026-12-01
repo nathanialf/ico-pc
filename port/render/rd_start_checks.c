@@ -158,6 +158,8 @@ static const ModOwner kModOwners[] = {
     {"vu_np_lean_", RD_CHECK_VU_LEAN},
     {"vu_np_pm_", RD_CHECK_VU_PM},
     {"vu_np_pmfix_", RD_CHECK_VU_PM},
+    {"vu_pm_lod_", RD_CHECK_VU_PM},
+    {"vu_pmfix_lod_", RD_CHECK_VU_PM},
     {"vu_native_", RD_CHECK_NATIVE},
     {"fx_paste_ps", RD_CHECK_PASTE},
     {"sprite_comp_ps", RD_CHECK_COMP_SPEC},
@@ -296,6 +298,12 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_SCS4, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight4_ps"},
     {RD_FS_SCS5, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight5_ps"},
     {RD_FS_SCS6, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight6_ps"},
+    {RD_FS_VU_PM_PLANES, RD_CHECK_VU_PM, "vu_pm_lod_s_ps"},
+    {RD_FS_VU_PM_PLANES + 1, RD_CHECK_VU_PM, "vu_pm_lod_a_ps"},
+    {RD_FS_VU_PM_PLANES + 2, RD_CHECK_VU_PM, "vu_pm_lod_b_ps"},
+    {RD_FS_VU_PM_PLANES + 3, RD_CHECK_VU_PM, "vu_pmfix_lod_s_ps"},
+    {RD_FS_VU_PM_PLANES + 4, RD_CHECK_VU_PM, "vu_pmfix_lod_a_ps"},
+    {RD_FS_VU_PM_PLANES + 5, RD_CHECK_VU_PM, "vu_pmfix_lod_b_ps"},
 };
 
 #define DEPTH_MAX 8

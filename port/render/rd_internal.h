@@ -1829,6 +1829,11 @@ typedef enum RdFsId {
     RD_FS_SCS4, /* shadow_count_straight4_ps */
     RD_FS_SCS5, /* shadow_count_straight5_ps */
     RD_FS_SCS6, /* shadow_count_straight6_ps */
+    /* vu_ps's premultiplied lean entries on the GS levels (rd_vu_pm.h, the
+       planes kept), RD_FS_VU_PM_PLANES + 3 fix + form - 1:
+       vu_pm_lod_s_ps .. vu_pmfix_lod_b_ps */
+    RD_FS_VU_PM_PLANES,
+    RD_FS_VU_PM_PLANES_LAST = RD_FS_VU_PM_PLANES + 5,
     RD_FS_SLOTS
 } RdFsId;
 
