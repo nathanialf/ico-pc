@@ -183,8 +183,11 @@ take from either ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)).
 - the lean entries of `vu_np_ps` (`ICO_VU_LEAN=1` with `ICO_VU_LEAN_FORM` and `ICO_VU_LEAN_FBA`,
   `common.hlsli`): `vu_np_lean_nd_ps` (with `ICO_VU_NODISCARD=1`: no discard, early fragment
   tests), `vu_np_lean_s_ps`, `vu_np_lean_a_ps` and `vu_np_lean_b_ps`, each with its `_fba` form and
-  each of the eight with its `_nodual` twin: one module a state combination of list 0's world
-  passes, the set's DrawCB words held as constants (`port/render/rd_vu_lean.c`,
+  each of the eight with its `_nodual` twin (the single pass), and the two-pass blend's role entries
+  (`ICO_VU_LEAN_ROLE`, `_nodual` builds alone): `vu_np_lean_<form>_col_ps_nodual` (the colour pass and
+  the one-pass carry) and `vu_np_lean_<form>[_fba]_alp_ps_nodual` (the alpha pass, its RGB not
+  computed): one module a state combination and role of list 0's world passes, the set's DrawCB
+  words held as constants (`port/render/rd_vu_lean.c`,
   [RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries)).
 - the no-planes build (`ICO_VU_NO_PLANES=1`): `vu_ps` and `vu_texa_ps` built again as `vu_np_ps`
   and `vu_texa_np_ps`, each with its `_nodual` twin, for a target at a fractional scale

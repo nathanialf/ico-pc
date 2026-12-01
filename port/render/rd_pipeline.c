@@ -3605,7 +3605,8 @@ static void twinKeep(const RhiPipeline *bp)
                      s_twin.bk[j].fs, why);
             __atomic_add_fetch(&s_twin.blockFailed, 1u, __ATOMIC_RELAXED);
             if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
-                rd__vl_fault(what); /* list 0's lean entries' (rd_vu_lean.h) */
+                /* list 0's lean entries' (rd_vu_lean.h) */
+                rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
             } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
                        !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the

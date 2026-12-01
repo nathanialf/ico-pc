@@ -84,6 +84,39 @@
  *   - the rc bench's rows: vu_np_ps for every pass, or the nd entries' passes
  *     by the s entries (late depth).
  *
+ * The two-pass roles (a device without dual-source blending, and the rc
+ * bench's rows without it on a device that has it).  There vu_np_ps_nodual
+ * draws every pass of list 0 by the role words of its DrawCB, read at run
+ * time (DF_NODUAL_FACTOR: the colour pass, also the one-pass blend's carry;
+ * DF_NODUAL_ALPHA_PASS: the alpha pass; neither: a single pass).  The lean
+ * entries' two-pass builds hold the role as a constant, one module a role
+ * (common.hlsli ICO_VU_LEAN_ROLE, vu_common.hlsli vu_lean_role_out,
+ * straight-line: the fused kick's 1.0 a select):
+ *   vu_np_lean_<form>[_fba]_ps_nodual      the single pass (the base slots'
+ *                                          two-pass modules);
+ *   vu_np_lean_<form>_col_ps_nodual        the colour pass and the one-pass
+ *                                          carry (the factor As/128 in c0.a;
+ *                                          FBA is never read there, so one
+ *                                          module a form: the carry's
+ *                                          arithmetic is the colour pass's,
+ *                                          only the pipeline's alpha factor
+ *                                          differs, rd_onepass.h);
+ *   vu_np_lean_<form>[_fba]_alp_ps_nodual  the alpha pass, taken only where
+ *                                          the key's mask has no R, G or B
+ *                                          (its RGB is not computed).
+ * A pass takes the role entry its DrawCB's role words name (rd_vl_eligible;
+ * a key whose role words do not fit its mask, or C1_DST, keeps
+ * vu_np_ps_nodual), and only where that module is made and tested: on a
+ * device without the feature all twenty are made with the eight
+ * (makeModules) and tested by the self-test's own replays, which draw two
+ * passes there; on a device with it none is made in play, and in a release
+ * candidate (or under the tests' ICO_RD_VU_LEAN_NODUAL=1) the self-test
+ * draws its frame once more under the two-pass blend (g_rd.noDual set as the rows set it), the
+ * twenty against vu_np_ps_nodual byte for byte, for the bench's rows alone
+ * (rd_nodual_bench.h): a two-pass pass whose module is not made or not
+ * tested keeps vu_np_ps_nodual ("its two-pass entry not made").  So nothing
+ * changes for a pass drawn with dual-source blending.
+ *
  * The tests' switch (docs/port/TESTING.md; no setting): ICO_RD_VU_LEAN=0
  * off, =1 on without the self-test (the replay tool runs none), its
  * pipelines made at the next replay's start; =held the build's default
@@ -114,6 +147,12 @@ extern "C" {
 enum { RD_VL_FORM_ND = 0, RD_VL_FORM_S, RD_VL_FORM_A, RD_VL_FORM_B, RD_VL_FORMS };
 
 #define RD_VL_ENTRIES 8
+/* the two-pass role entries past the eight (RD_FS_VU_LEAN_ND + entry): the
+   colour pass's, one a form (RD_VL_COL + form), the alpha pass's, one a form
+   and FBA (RD_VL_ALP + 2 form + fba); RD_VL_ALL every entry */
+#define RD_VL_COL 8
+#define RD_VL_ALP 12
+#define RD_VL_ALL 20
 
 /* a pass's verdict (rd_vl_eligible): an entry, or why it keeps vu_np_ps */
 enum {
@@ -129,6 +168,11 @@ enum {
     RD_VL_UNMADE,    /* its pipeline not made yet (asked for in the background) */
     RD_VL_UNTESTED,  /* its entry drew nothing in the start-up self-test */
     RD_VL_OFF_ND,    /* the nd entry off (the rc bench's row): the s entry */
+    RD_VL_ROLE,      /* two-pass role words its entries do not hold (the alpha pass under
+                        a mask with RGB, both roles, C1_DST) */
+    RD_VL_NODUAL,    /* its two-pass entry not made or not tested here (a device with
+                        dual-source blending outside its self-test's arm) */
+    RD_VL_OFF_ROLE,  /* the two-pass role entries off (the rc bench's row) */
     RD_VL_REASONS
 };
 
@@ -139,6 +183,7 @@ typedef struct RdVlPass {
     uint8_t fs;     /* the key's fragment entry (RdFsId) */
     uint8_t nodual; /* key.gs.nodual */
     uint8_t dst;    /* key.dst (RhiDstRead) */
+    uint8_t mask;   /* key.gs.colorMask (the alpha pass's entry: A alone) */
     uint32_t mode[4];
     float scaleZ;   /* DrawCB scale[2] */
     bool exact;     /* a native draw of an exact command (vu_rec.w bit 2) */
@@ -148,10 +193,13 @@ typedef struct RdVlPass {
 /* -1: not a pass the entries exist for (not vu_np_ps's plain or _nodual
    build: another entry, a destination read, a discard-free twin's or the
    fast build's key); else RD_VL_ENTRY with *entry (0 .. RD_VL_ENTRIES - 1,
-   2 form + fba) or the first reason that applies, in the enum's order */
+   2 form + fba; a two-pass pass with a role word: RD_VL_COL + form or
+   RD_VL_ALP + 2 form + fba) or the first reason that applies, in the enum's
+   order (RD_VL_ROLE after the test's) */
 int rd_vl_eligible(const RdVlPass *p, int *entry);
-/* a reason's words ("texture", "texel", ...) and an entry's module name
-   ("vu_np_lean_a_fba_ps") */
+/* a reason's words ("texture", "texel", ...) and an entry's name
+   ("vu_np_lean_a_fba_ps", "vu_np_lean_nd_col_ps": the module's, _nodual
+   added for a two-pass key) */
 const char *rd_vl_reason_name(int why);
 const char *rd_vl_entry_name(int entry);
 /* ICO_RD_VU_LEAN's words: -1 unset, 0, 1, 2 sabotage, 3 held, 4 leak (env
@@ -182,6 +230,14 @@ void rd__vl_replay_begin(void);
 /* rd_pipeline.c: a lean pipeline the background could not make (off for
    the run) */
 void rd__vl_fault(const char *what);
+/* the same for a pipeline of a key with gs.nodual (nodual true) or not: on
+   a device with dual-source blending a two-pass one turns the two-pass
+   entries off for the run alone (the bench's rows), never the dual-source
+   ones */
+void rd__vl_fault_of(bool nodual, const char *what);
+/* the rc bench's rows without dual-source blending in force (their two-pass
+   pipelines made at each replay's start, waited for) */
+void rd__vl_bench_nodual(bool on);
 /* the key's fragment entry is a lean one */
 bool rd__vl_key_is_lean(uint8_t fs);
 /* the start-up self-test (after the native draw's own check) on SCENE t,
@@ -195,6 +251,12 @@ void rd__vl_twoway(struct RdTargetRec *t);
 /* the rc bench's rows: 0 vu_np_ps for every pass, 2 the nd entries' passes
    by the s entries, -1 back to the run's state */
 void rd__vl_force(int v);
+/* the rc bench's rows without dual-source blending: true keeps every
+   two-pass pass on vu_np_ps_nodual (the role entries' row), false back */
+void rd__vl_force_nodual_off(bool off);
+/* whether two-pass passes may take the entries now (their modules made and
+   tested here): the row without them is offered only then */
+bool rd__vl_nodual_can(void);
 /* whether the rows may be offered: on for the run, an a entry tested (nd:
    an nd and an s entry too) */
 bool rd__vl_bench_can(bool nd);
@@ -203,7 +265,7 @@ void rd__vl_line(void);
 /* rd_replay_tool --stats ("vu lean: ..."): the run's counts */
 int rd__vl_stats_text(char *out, size_t cap);
 /* the run's counts: passes through each entry, kept by reason */
-void rd__vl_counts(uint64_t entries[RD_VL_ENTRIES], uint64_t kept[RD_VL_REASONS]);
+void rd__vl_counts(uint64_t entries[RD_VL_ALL], uint64_t kept[RD_VL_REASONS]);
 
 #ifdef __cplusplus
 }

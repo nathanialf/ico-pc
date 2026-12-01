@@ -89,8 +89,29 @@ int rd_vl_eligible(const RdVlPass *p, int *entry)
     } else {
         form = ((z >> 16) & 3u) == 2u ? RD_VL_FORM_B : RD_VL_FORM_A;
     }
+    const int fba = (x & (uint32_t)ICO_DF_FBA) != 0u ? 1 : 0;
+    int e = form * 2 + fba;
+    if (nd != 0u) {
+        /* the two-pass build: the role its DrawCB's words name, one module a
+           role (common.hlsli ICO_VU_LEAN_ROLE): neither word the base
+           slot's single pass, DF_NODUAL_FACTOR the colour pass's (the
+           one-pass carry's too; FBA never read: one a form),
+           DF_NODUAL_ALPHA_PASS the alpha pass's, whose RGB is not computed:
+           only under a mask without R, G or B.  C1_DST is held 0 there. */
+        const uint32_t fac = (uint32_t)ICO_DF_NODUAL_FACTOR;
+        const uint32_t alp = (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+        if ((x & (uint32_t)ICO_DF_C1_DST) != 0u || (x & (fac | alp)) == (fac | alp) ||
+            ((x & alp) != 0u && (p->mask & 7u) != 0u)) {
+            return RD_VL_ROLE;
+        }
+        if ((x & fac) != 0u) {
+            e = RD_VL_COL + form;
+        } else if ((x & alp) != 0u) {
+            e = RD_VL_ALP + e;
+        }
+    }
     if (entry) {
-        *entry = form * 2 + ((x & (uint32_t)ICO_DF_FBA) != 0u ? 1 : 0);
+        *entry = e;
     }
     return RD_VL_ENTRY;
 }
@@ -108,16 +129,24 @@ const char *rd_vl_reason_name(int why)
                                                       "alpha test",
                                                       "not made yet",
                                                       "its entry not tested",
-                                                      "the nd entry off"};
+                                                      "the nd entry off",
+                                                      "two-pass role",
+                                                      "its two-pass entry not made",
+                                                      "the two-pass entries off"};
     return why >= 0 && why < RD_VL_REASONS ? kNames[why] : "?";
 }
 
 const char *rd_vl_entry_name(int entry)
 {
-    static const char *const kNames[RD_VL_ENTRIES] = {
-        "vu_np_lean_nd_ps", "vu_np_lean_nd_fba_ps", "vu_np_lean_s_ps", "vu_np_lean_s_fba_ps",
-        "vu_np_lean_a_ps",  "vu_np_lean_a_fba_ps",  "vu_np_lean_b_ps", "vu_np_lean_b_fba_ps"};
-    return entry >= 0 && entry < RD_VL_ENTRIES ? kNames[entry] : "?";
+    static const char *const kNames[RD_VL_ALL] = {
+        "vu_np_lean_nd_ps",        "vu_np_lean_nd_fba_ps",     "vu_np_lean_s_ps",
+        "vu_np_lean_s_fba_ps",     "vu_np_lean_a_ps",          "vu_np_lean_a_fba_ps",
+        "vu_np_lean_b_ps",         "vu_np_lean_b_fba_ps",      "vu_np_lean_nd_col_ps",
+        "vu_np_lean_s_col_ps",     "vu_np_lean_a_col_ps",      "vu_np_lean_b_col_ps",
+        "vu_np_lean_nd_alp_ps",    "vu_np_lean_nd_fba_alp_ps", "vu_np_lean_s_alp_ps",
+        "vu_np_lean_s_fba_alp_ps", "vu_np_lean_a_alp_ps",      "vu_np_lean_a_fba_alp_ps",
+        "vu_np_lean_b_alp_ps",     "vu_np_lean_b_fba_alp_ps"};
+    return entry >= 0 && entry < RD_VL_ALL ? kNames[entry] : "?";
 }
 
 int rd_vl_env(const char *env)
@@ -145,16 +174,28 @@ enum { VL_OFF = 0, VL_HELD, VL_ON };
 static struct {
     int env;
     long lost;
-    int state;   /* VL_OFF, VL_HELD (until the self-test), VL_ON */
-    bool forced; /* ICO_RD_VU_LEAN=1: on without the self-test */
-    int force;   /* the rc bench's rows: -1 none, 0 vu_np_ps, 2 the nd entries off */
-    bool entryOk[RD_VL_ENTRIES];
-    bool testing; /* the self-test's on arm */
-    bool holding; /* the self-test's replays (both arms) */
-    bool said[RD_VL_ENTRIES];
-    char why[720]; /* the state's words for the lines */
-    uint64_t entries[RD_VL_ENTRIES], kept[RD_VL_REASONS];
-    uint64_t selfEntries[RD_VL_ENTRIES], selfKept[RD_VL_REASONS];
+    int state;        /* VL_OFF, VL_HELD (until the self-test), VL_ON */
+    bool forced;      /* ICO_RD_VU_LEAN=1: on without the self-test */
+    int force;        /* the rc bench's rows: -1 none, 0 vu_np_ps, 2 the nd entries off */
+    bool forceNoRole; /* the rc bench's row: two-pass passes on vu_np_ps_nodual */
+    /* an entry drew in the self-test's replays (with dual-source blending
+       where the device has it), and its two-pass module drew in a replay
+       under the two-pass blend (the device's own, or the arm under
+       g_rd.noDual set as the bench's rows set it) */
+    bool entryOk[RD_VL_ALL];
+    bool entryOkNd[RD_VL_ALL];
+    bool ndMade;     /* the twenty two-pass modules made */
+    bool ndArm;      /* the self-test's arm under the two-pass blend ran */
+    bool ndOff;      /* a two-pass pipeline of them failed on a device with
+                     dual-source blending: those off for the run alone */
+    bool benchNd;    /* the rc bench's rows without dual-source blending run */
+    char ndWhy[240]; /* that arm's verdict words */
+    bool testing;    /* the self-test's on arm */
+    bool holding;    /* the self-test's replays (both arms) */
+    bool said[RD_VL_ALL];
+    char why[1800]; /* the state's words for the lines */
+    uint64_t entries[RD_VL_ALL], kept[RD_VL_REASONS];
+    uint64_t selfEntries[RD_VL_ALL], selfKept[RD_VL_REASONS];
     /* passes through the entries while another start-up check drew (0
        unless the tests' mutant =leak): the line the order test reads */
     uint64_t otherTaken;
@@ -162,7 +203,7 @@ static struct {
 
 /* the 10 s block's counts (__atomic: the line runs on the window's thread) */
 static struct {
-    uint64_t entries[RD_VL_ENTRIES], kept[RD_VL_REASONS], replays;
+    uint64_t entries[RD_VL_ALL], kept[RD_VL_REASONS], replays;
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -180,7 +221,8 @@ static void stateLine(void)
 
 void rd__vl_shutdown(void)
 {
-    for (int i = 0; i < RD_VL_ENTRIES; i++) {
+    s_vl.ndMade = false;
+    for (int i = 0; i < RD_VL_ALL; i++) {
         const int fs = RD_FS_VU_LEAN_ND + i;
         if (g_rd.hasDevice && g_rd.fs[fs].id) {
             rhi_destroy_shader(g_rd.fs[fs]);
@@ -193,27 +235,61 @@ void rd__vl_shutdown(void)
     }
 }
 
-/* the eight entries' modules: the dual-source builds where the device blends
-   so, else the _nodual ones (read from the device's limit: rd_core.c sets
-   g_rd.noDual after rd__lamps_init); false (none kept) where one is missing */
-static bool makeModules(void)
+/* the twenty two-pass modules (the eight's single pass, the four colour
+   passes', the eight alpha passes'), into g_rd.fsNoDual; false (none kept)
+   where one is missing */
+static bool makeNoDual(void)
 {
-    const bool dual = rhi_limits()->dualSourceBlend;
+    if (s_vl.ndMade) {
+        return true;
+    }
     bool all = true;
-    for (int i = 0; all && i < RD_VL_ENTRIES; i++) {
+    for (int i = 0; all && i < RD_VL_ALL; i++) {
         const int fs = RD_FS_VU_LEAN_ND + i;
-        if ((dual ? g_rd.fs[fs] : g_rd.fsNoDual[fs]).id) {
+        if (g_rd.fsNoDual[fs].id) {
             continue;
         }
         char n[64];
-        snprintf(n, sizeof(n), "%s%s", rd_vl_entry_name(i), dual ? "" : "_nodual");
-        RhiShader m = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
-        if (dual) {
-            g_rd.fs[fs] = m;
-        } else {
-            g_rd.fsNoDual[fs] = m;
+        snprintf(n, sizeof(n), "%s_nodual", rd_vl_entry_name(i));
+        g_rd.fsNoDual[fs] = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
+        all = g_rd.fsNoDual[fs].id != 0;
+    }
+    if (!all) {
+        for (int i = 0; i < RD_VL_ALL; i++) {
+            const int fs = RD_FS_VU_LEAN_ND + i;
+            if (g_rd.hasDevice && g_rd.fsNoDual[fs].id) {
+                rhi_destroy_shader(g_rd.fsNoDual[fs]);
+            }
+            g_rd.fsNoDual[fs] = (RhiShader){0};
         }
-        all = m.id != 0;
+    }
+    s_vl.ndMade = all;
+    return all;
+}
+
+/* the entries' modules: the eight dual-source builds where the device blends
+   so, else the twenty two-pass ones (read from the device's limit: rd_core.c
+   sets g_rd.noDual after rd__lamps_init); false (none kept) where one is
+   missing */
+static bool makeModules(void)
+{
+    const bool dual = rhi_limits()->dualSourceBlend;
+    if (!dual) {
+        const bool ok = makeNoDual();
+        if (!ok) {
+            rd__vl_shutdown();
+        }
+        return ok;
+    }
+    bool all = true;
+    for (int i = 0; all && i < RD_VL_ENTRIES; i++) {
+        const int fs = RD_FS_VU_LEAN_ND + i;
+        if (g_rd.fs[fs].id) {
+            continue;
+        }
+        const char *n = rd_vl_entry_name(i);
+        g_rd.fs[fs] = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
+        all = g_rd.fs[fs].id != 0;
     }
     if (!all) {
         rd__vl_shutdown();
@@ -259,8 +335,12 @@ void rd__vl_init(void)
         } else if (s_vl.env == 1) {
             s_vl.state = VL_ON;
             s_vl.forced = true;
-            for (int i = 0; i < RD_VL_ENTRIES; i++) {
+            /* the two-pass modules too on a device with dual-source blending
+               (the bench's rows in the tests: rd_nodual_bench_ab) */
+            const bool nd = makeNoDual();
+            for (int i = 0; i < RD_VL_ALL; i++) {
                 s_vl.entryOk[i] = true;
+                s_vl.entryOkNd[i] = nd;
             }
             snprintf(s_vl.why, sizeof(s_vl.why),
                      "on (ICO_RD_VU_LEAN=1, the tests: no self-test, its pipelines made at the "
@@ -293,7 +373,20 @@ bool rd__vl_on(void)
 
 bool rd__vl_key_is_lean(uint8_t fs)
 {
-    return fs >= RD_FS_VU_LEAN_ND && fs < RD_FS_VU_LEAN_ND + RD_VL_ENTRIES;
+    return fs >= RD_FS_VU_LEAN_ND && fs < RD_FS_VU_LEAN_ND + RD_VL_ALL;
+}
+
+/* entry e is a discard-free (nd) form's: the base nd pair, the colour
+   pass's nd, the alpha pass's nd pair */
+static bool isNd(int e)
+{
+    return e < 2 || e == RD_VL_COL || e == RD_VL_ALP || e == RD_VL_ALP + 1;
+}
+
+/* the s form's entry of the same role and FBA as nd entry e */
+static int ndToS(int e)
+{
+    return e == RD_VL_COL ? RD_VL_COL + RD_VL_FORM_S : e + 2;
 }
 
 /* a pass through entry e (>= 0), or kept for reason why (e < 0) */
@@ -316,9 +409,9 @@ static void count(int e, int why)
     blkAdd(&s_blk.entries[e], 1);
     if (!s_vl.said[e]) {
         s_vl.said[e] = true;
-        rd__log("vu lean: a pass of a VU draw drawn by %s%s, frame %u (reported once an entry)",
-                rd_vl_entry_name(e), e < 2 ? " (no discard, early fragment tests)" : "",
-                g_rd.replayCounter);
+        rd__log("vu lean: a pass of a VU draw drawn by %s%s%s, frame %u (reported once an entry)",
+                rd_vl_entry_name(e), g_rd.noDual ? "_nodual" : "",
+                isNd(e) ? " (no discard, early fragment tests)" : "", g_rd.replayCounter);
     }
 }
 
@@ -329,8 +422,14 @@ static bool otherCheckRuns(void)
            rd__native_self() != 0;
 }
 
-static bool entryUsable(int e)
+/* nodual: the pass is drawn by the entry's two-pass module (the key's
+   gs.nodual): on a device with dual-source blending only where the
+   self-test's arm under the two-pass blend tested it */
+static bool entryUsable(int e, bool nodual)
 {
+    if (nodual) {
+        return s_vl.ndMade && !s_vl.ndOff && (s_vl.forced || s_vl.testing || s_vl.entryOkNd[e]);
+    }
     return s_vl.forced || s_vl.testing || s_vl.entryOk[e];
 }
 
@@ -359,6 +458,7 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     in.fs = key->fs;
     in.nodual = key->gs.nodual;
     in.dst = key->dst;
+    in.mask = key->gs.colorMask;
     memcpy(in.mode, cb->mode, sizeof(in.mode));
     in.scaleZ = cb->scale[2];
     in.exact = exact;
@@ -390,15 +490,30 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     if (s_vl.force == 0) {
         return; /* the rc bench's row: vu_np_ps for every pass */
     }
-    if (e < 2 && (s_vl.force == 2 || !entryUsable(e))) {
-        /* the nd entry off (the rc bench's row) or not tested: the s entry
-           of the same FBA draws the pass (its side band's discard keeps
-           nothing back where the flag is 0) */
-        count(-1, s_vl.force == 2 ? RD_VL_OFF_ND : RD_VL_UNTESTED);
-        e += 2;
+    const bool nodual = key->gs.nodual != 0u;
+    if (nodual && s_vl.forceNoRole && !s_vl.holding) {
+        count(-1, RD_VL_OFF_ROLE); /* the rc bench's row: vu_np_ps_nodual */
+        return;
     }
-    if (!entryUsable(e)) {
-        count(-1, RD_VL_UNTESTED);
+    if (nodual && !s_vl.ndMade) {
+        /* a two-pass pass with no two-pass module made (a device with
+           dual-source blending: the bench's rows, outside the self-test's
+           arm): vu_np_ps_nodual, never the dual-source module */
+        count(-1, RD_VL_NODUAL);
+        return;
+    }
+    if (isNd(e) && (s_vl.force == 2 || !entryUsable(e, nodual))) {
+        /* the nd entry off (the rc bench's row) or not tested: the s entry
+           of the same role and FBA draws the pass (its side band's discard
+           keeps nothing back where the flag is 0) */
+        count(-1, s_vl.force == 2 ? RD_VL_OFF_ND : RD_VL_UNTESTED);
+        e = ndToS(e);
+    }
+    if (!entryUsable(e, nodual)) {
+        /* a device with dual-source blending whose arm under the two-pass
+           blend did not run (not a release candidate): not made there */
+        count(-1, nodual && !s_vl.ndArm && rhi_limits()->dualSourceBlend ? RD_VL_NODUAL
+                                                                         : RD_VL_UNTESTED);
         return;
     }
     RdPipeKeyInt t = *key;
@@ -418,8 +533,11 @@ void rd__vl_replay_begin(void)
     if (!s_vl.holding) {
         blkAdd(&s_blk.replays, 1);
     }
-    if (s_vl.forced && s_vl.state == VL_ON && g_rd.hasDevice) {
-        rd__pipeline_twin_tick(true); /* the tests' =1: made now, waited for */
+    if ((s_vl.forced || (s_vl.benchNd && s_vl.ndMade)) && s_vl.state == VL_ON && g_rd.hasDevice) {
+        /* the tests' =1, or the rc bench's rows without dual-source blending
+           (their two-pass pipelines asked for in the replay before: the
+           bench's untimed replay and warm-ups): made now, waited for */
+        rd__pipeline_twin_tick(true);
     }
 }
 
@@ -433,9 +551,49 @@ void rd__vl_fault(const char *what)
     stateLine();
 }
 
+void rd__vl_fault_of(bool nodual, const char *what)
+{
+    if (nodual && g_rd.hasDevice && rhi_limits()->dualSourceBlend) {
+        /* a two-pass pipeline on a device that draws with dual-source
+           blending (the bench's rows): those entries off for the run, the
+           dual-source ones as they are */
+        if (!s_vl.ndOff) {
+            s_vl.ndOff = true;
+            rd__log("vu lean: its two-pass entries off for the run (the bench's rows draw "
+                    "vu_np_ps_nodual): %.280s",
+                    what ? what : "?");
+        }
+        return;
+    }
+    rd__vl_fault(what);
+}
+
 void rd__vl_force(int v)
 {
     s_vl.force = v < 0 ? -1 : v;
+}
+
+void rd__vl_force_nodual_off(bool off)
+{
+    s_vl.forceNoRole = off;
+}
+
+void rd__vl_bench_nodual(bool on)
+{
+    s_vl.benchNd = on;
+}
+
+bool rd__vl_nodual_can(void)
+{
+    if (s_vl.state != VL_ON || !s_vl.ndMade || s_vl.ndOff) {
+        return false;
+    }
+    for (int i = 0; i < RD_VL_ALL; i++) {
+        if (s_vl.forced || s_vl.entryOkNd[i]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool rd__vl_bench_can(bool nd)
@@ -445,7 +603,7 @@ bool rd__vl_bench_can(bool nd)
     return s_vl.state == VL_ON && (nd ? n : a || n);
 }
 
-void rd__vl_counts(uint64_t entries[RD_VL_ENTRIES], uint64_t kept[RD_VL_REASONS])
+void rd__vl_counts(uint64_t entries[RD_VL_ALL], uint64_t kept[RD_VL_REASONS])
 {
     memcpy(entries, s_vl.entries, sizeof(s_vl.entries));
     memcpy(kept, s_vl.kept, sizeof(s_vl.kept));
@@ -472,16 +630,26 @@ static void keptText(const uint64_t *k, char *out, size_t cap)
     }
 }
 
-/* the entries' counts "nd N, nd_fba N, s N, ..." (scaled by 1 / d) */
+/* the entries' counts "nd N, nd_fba N, s N, ..." (scaled by 1 / d), then,
+   where a two-pass role entry drew, ", two-pass roles: col_nd N, ...,
+   alp_b_fba N" */
 static void entriesText(const uint64_t *e, double d, char *out, size_t cap)
 {
-    static const char *const kShort[RD_VL_ENTRIES] = {"nd", "nd_fba", "s", "s_fba",
-                                                      "a",  "a_fba",  "b", "b_fba"};
+    static const char *const kShort[RD_VL_ALL] = {
+        "nd",    "nd_fba",    "s",     "s_fba",     "a",     "a_fba",    "b",
+        "b_fba", "col_nd",    "col_s", "col_a",     "col_b", "alp_nd",   "alp_nd_fba",
+        "alp_s", "alp_s_fba", "alp_a", "alp_a_fba", "alp_b", "alp_b_fba"};
+    uint64_t roles = 0;
+    for (int i = RD_VL_ENTRIES; i < RD_VL_ALL; i++) {
+        roles += e[i];
+    }
+    const int n = roles != 0u ? RD_VL_ALL : RD_VL_ENTRIES;
     size_t at = 0;
     out[0] = '\0';
-    for (int i = 0; i < RD_VL_ENTRIES; i++) {
-        const int m =
-            snprintf(out + at, cap - at, "%s%s %.1f", i ? ", " : "", kShort[i], (double)e[i] / d);
+    for (int i = 0; i < n; i++) {
+        const int m = snprintf(out + at, cap - at, "%s%s %.1f",
+                               i == RD_VL_ENTRIES ? ", two-pass roles: " : (i ? ", " : ""),
+                               kShort[i], (double)e[i] / d);
         if (m < 0 || (size_t)m >= cap - at) {
             break;
         }
@@ -491,8 +659,8 @@ static void entriesText(const uint64_t *e, double d, char *out, size_t cap)
 
 void rd__vl_line(void)
 {
-    uint64_t e[RD_VL_ENTRIES], k[RD_VL_REASONS];
-    for (int i = 0; i < RD_VL_ENTRIES; i++) {
+    uint64_t e[RD_VL_ALL], k[RD_VL_REASONS];
+    for (int i = 0; i < RD_VL_ALL; i++) {
         e[i] = __atomic_exchange_n(&s_blk.entries[i], 0, __ATOMIC_RELAXED);
     }
     for (int i = 0; i < RD_VL_REASONS; i++) {
@@ -502,7 +670,7 @@ void rd__vl_line(void)
     if (s_vl.state != VL_ON || n == 0u) {
         return;
     }
-    char kept[384], ent[256];
+    char kept[448], ent[512];
     keptText(k, kept, sizeof(kept));
     entriesText(e, (double)n, ent, sizeof(ent));
     fprintf(stderr,
@@ -513,11 +681,11 @@ void rd__vl_line(void)
 
 int rd__vl_stats_text(char *out, size_t cap)
 {
-    char kept[384], ent[256];
+    char kept[448], ent[512];
     keptText(s_vl.kept, kept, sizeof(kept));
     entriesText(s_vl.entries, 1.0, ent, sizeof(ent));
     uint64_t total = 0;
-    for (int i = 0; i < RD_VL_ENTRIES; i++) {
+    for (int i = 0; i < RD_VL_ALL; i++) {
         total += s_vl.entries[i];
     }
     return snprintf(out, cap,
@@ -822,8 +990,9 @@ static void vlVerdict(bool pass, const char *words)
         snprintf(s_vl.why, sizeof(s_vl.why), "on (self-test %s)", words);
     } else {
         s_vl.state = VL_OFF;
-        for (int i = 0; i < RD_VL_ENTRIES; i++) {
+        for (int i = 0; i < RD_VL_ALL; i++) {
             s_vl.entryOk[i] = false;
+            s_vl.entryOkNd[i] = false;
         }
         snprintf(s_vl.why, sizeof(s_vl.why), "off for the run (self-test %s)", words);
     }
@@ -862,6 +1031,165 @@ static const char *vlCaseAt(const RdTargetRec *t, size_t i)
     return "outside the cells";
 }
 
+/* the frame drawn in its arms, each without the entries, with them, without
+   again (rd__vl_selftest): the results */
+typedef struct VlRun {
+    bool okA, okB, okC;
+    size_t differ, first, drawn, unsteady;
+    int badArm;
+    uint64_t ent[RD_VL_ALL], kept[RD_VL_REASONS];
+} VlRun;
+
+static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
+                   size_t size, bool native, VlRun *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->badArm = -1;
+    const int nativeSelf = rd__native_self();
+    const int arms = native ? 2 : 1;
+    for (int arm = 0; arm < arms; arm++) {
+        if (native) {
+            rd__native_self_set(arm == 0 ? 2 : 1);
+        }
+        s_vl.holding = true;
+        s_vl.testing = true; /* the on arm's keys gathered and made first */
+        vlGatherAll(f);
+        /* without the entries (vu_np_ps), with them, without again: the
+           same draws three times after every pipeline is made, so a frame
+           that does not give its own bytes twice is told apart from an
+           entry that differs */
+        s_vl.testing = false;
+        r->okC = vlReplayRead(f, t, c, size);
+        s_vl.testing = true;
+        memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
+        memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
+        r->okA = r->okC && vlReplayRead(f, t, a, size); /* with the entries */
+        s_vl.testing = false;
+        r->okB = r->okA && vlReplayRead(f, t, b, size); /* without: vu_np_ps */
+        s_vl.holding = false;
+        for (int i = 0; i < RD_VL_ALL; i++) {
+            r->ent[i] += s_vl.selfEntries[i];
+        }
+        for (int i = 0; i < RD_VL_REASONS; i++) {
+            r->kept[i] += s_vl.selfKept[i];
+        }
+        if (!r->okA || !r->okB || !r->okC) {
+            break;
+        }
+        for (size_t k = 0; k < size; k += 4u) {
+            r->unsteady += memcmp(b + k, c + k, 4) != 0;
+        }
+        if (r->unsteady != 0u) {
+            r->badArm = arm;
+            break;
+        }
+        for (size_t k = 0; k < size; k += 4u) {
+            r->drawn += b[k] != 0x20u || b[k + 1] != 0x30u || b[k + 2] != 0x40u;
+            if (memcmp(a + k, b + k, 4) != 0 && r->differ++ == 0u) {
+                r->first = k;
+                r->badArm = arm;
+            }
+        }
+        if (r->differ != 0u) {
+            break;
+        }
+    }
+    if (native) {
+        rd__native_self_set(nativeSelf);
+    }
+}
+
+/* the passes through each entry of run r, ", "-joined (the twenty where
+   any role entry drew, the eight else), and their total */
+static uint64_t vlEntryWords(const VlRun *r, char *ew, size_t cap)
+{
+    uint64_t total = 0, roles = 0;
+    for (int i = 0; i < RD_VL_ALL; i++) {
+        total += r->ent[i];
+        roles += i >= RD_VL_ENTRIES ? r->ent[i] : 0u;
+    }
+    const int n = roles != 0u ? RD_VL_ALL : RD_VL_ENTRIES;
+    size_t at = 0;
+    ew[0] = '\0';
+    for (int i = 0; i < n; i++) {
+        const int m = snprintf(ew + at, cap - at, "%s%s%s %llu", i ? ", " : "", rd_vl_entry_name(i),
+                               i >= RD_VL_ENTRIES || g_rd.noDual ? "_nodual" : "",
+                               (unsigned long long)r->ent[i]);
+        if (m < 0 || (size_t)m >= cap - at) {
+            break;
+        }
+        at += (size_t)m;
+    }
+    return total;
+}
+
+/* the arm under the two-pass blend on a device with dual-source blending
+   (a release candidate, or the tests' ICO_RD_VU_LEAN_NODUAL=1): the frame's
+   arms again with g_rd.noDual on (as the bench's rows set it), the twenty two-pass
+   modules against vu_np_ps_nodual byte for byte, for the bench's rows alone
+   (rd_nodual_bench.h); its verdict decides the two-pass entries
+   (entryOkNd), never the dual-source ones */
+static void vlNoDualArm(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
+                        size_t size, bool native)
+{
+#ifdef ICO_RC_TOOLS
+    const bool rc = true;
+#else
+    const bool rc = false;
+#endif
+    const char *e = getenv("ICO_RD_VU_LEAN_NODUAL"); /* the tests only: no config key */
+    if (!(rc || (e && e[0] == '1')) || !g_rd.hasDevice || !rhi_limits()->dualSourceBlend ||
+        g_rd.noDual || s_vl.state != VL_ON || g_rd.dstMode != RD_BLEND_EXACT_OFF) {
+        return;
+    }
+    const double t0 = rd__now_ms();
+    s_vl.ndArm = true;
+    if (!makeNoDual()) {
+        snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy), "not run: its modules not in the shader table");
+    } else {
+        /* the bench's rows' switch (rd_nodual_bench.c), not rd_set_no_dual:
+           no "two-pass fallback" line for a start-up check */
+        g_rd.noDual = true;
+        VlRun r;
+        vlArms(f, t, a, b, c, size, native, &r);
+        g_rd.noDual = false;
+        char ew[1024];
+        const uint64_t total = vlEntryWords(&r, ew, sizeof(ew));
+        uint64_t roles = 0;
+        for (int i = RD_VL_ENTRIES; i < RD_VL_ALL; i++) {
+            roles += r.ent[i];
+        }
+        if (!r.okA || !r.okB || !r.okC) {
+            snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy), "not run: %s",
+                     rhi_device_lost() ? "the device was lost in its replays"
+                                       : "a replay or the readback failed");
+        } else if (r.unsteady != 0u) {
+            snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy),
+                     "not tested: its frame drawn twice without the entries gave %zu texels apart",
+                     r.unsteady);
+        } else if (r.differ != 0u) {
+            snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy),
+                     "failed: %zu of %ux%u texels differ in the %s arm, the first in the %s cell",
+                     r.differ, t->tw, t->th, native && r.badArm == 0 ? "native" : "reference",
+                     vlCaseAt(t, r.first / 4u));
+        } else if (roles == 0u || r.drawn == 0u || r.kept[RD_VL_UNMADE] != 0u) {
+            snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy),
+                     "failed: not tested (%zu texels drawn, %llu passes through the two-pass role "
+                     "entries, not made %llu)",
+                     r.drawn, (unsigned long long)roles, (unsigned long long)r.kept[RD_VL_UNMADE]);
+        } else {
+            for (int i = 0; i < RD_VL_ALL; i++) {
+                s_vl.entryOkNd[i] = r.ent[i] != 0u;
+            }
+            snprintf(s_vl.ndWhy, sizeof(s_vl.ndWhy), "passed: the same bytes, %llu passes",
+                     (unsigned long long)total);
+        }
+        rd__log("vu lean: two-pass arm (the bench's rows without dual-source blending alone; the "
+                "dual-source entries as their own arms decided): %s; passes %s (in %.1f ms)",
+                s_vl.ndWhy, ew, rd__now_ms() - t0);
+    }
+}
+
 void rd__vl_selftest(RdTargetRec *t)
 {
     if (!g_rd.inited || !g_rd.hasDevice || s_vl.state != VL_HELD) {
@@ -895,79 +1223,34 @@ void rd__vl_selftest(RdTargetRec *t)
        check passed), though a self-test runs (rd_native_selftest.c's word 2),
        then held (1: the reference's passes) */
     const bool native = rd_native_draw_on() && !rd__native_held();
-    const int nativeSelf = rd__native_self();
     const int arms = native ? 2 : 1;
-    bool okA = false, okB = false, okC = false;
-    size_t differ = 0, first = 0, drawn = 0, unsteady = 0;
-    int badArm = -1;
     memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
     memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
-    uint64_t ent[RD_VL_ENTRIES] = {0}, kept[RD_VL_REASONS] = {0};
-    for (int arm = 0; built && arm < arms; arm++) {
-        if (native) {
-            rd__native_self_set(arm == 0 ? 2 : 1);
-        }
-        s_vl.holding = true;
-        s_vl.testing = true; /* the on arm's keys gathered and made first */
-        vlGatherAll(&f);
-        /* without the entries (vu_np_ps), with them, without again: the
-           same draws three times after every pipeline is made, so a frame
-           that does not give its own bytes twice is told apart from an
-           entry that differs */
-        s_vl.testing = false;
-        okC = vlReplayRead(&f, t, c, size);
-        s_vl.testing = true;
-        memset(s_vl.selfEntries, 0, sizeof(s_vl.selfEntries));
-        memset(s_vl.selfKept, 0, sizeof(s_vl.selfKept));
-        okA = okC && vlReplayRead(&f, t, a, size); /* with the entries */
-        s_vl.testing = false;
-        okB = okA && vlReplayRead(&f, t, b, size); /* without: vu_np_ps */
-        s_vl.holding = false;
-        for (int i = 0; i < RD_VL_ENTRIES; i++) {
-            ent[i] += s_vl.selfEntries[i];
-        }
-        for (int i = 0; i < RD_VL_REASONS; i++) {
-            kept[i] += s_vl.selfKept[i];
-        }
-        if (!okA || !okB || !okC) {
-            break;
-        }
-        for (size_t k = 0; k < size; k += 4u) {
-            unsteady += memcmp(b + k, c + k, 4) != 0;
-        }
-        if (unsteady != 0u) {
-            badArm = arm;
-            break;
-        }
-        for (size_t k = 0; k < size; k += 4u) {
-            drawn += b[k] != 0x20u || b[k + 1] != 0x30u || b[k + 2] != 0x40u;
-            if (memcmp(a + k, b + k, 4) != 0 && differ++ == 0u) {
-                first = k;
-                badArm = arm;
-            }
-        }
-        if (differ != 0u) {
-            break;
-        }
+    VlRun r;
+    memset(&r, 0, sizeof(r));
+    r.badArm = -1;
+    if (built) {
+        vlArms(&f, t, a, b, c, size, native, &r);
     }
-    if (native) {
-        rd__native_self_set(nativeSelf);
-    }
+    const bool okA = r.okA, okB = r.okB, okC = r.okC;
+    const size_t differ = r.differ, first = r.first, drawn = r.drawn, unsteady = r.unsteady;
+    const int badArm = r.badArm;
+    const uint64_t *ent = r.ent, *kept = r.kept;
     g_rd.msaaBlocked = wasBlocked;
     rd__pipeline_twin_forget_queued(); /* its frame's keys */
-    rd__frame_free(&f);
-    const uint32_t released = rd__pipeline_forget_since(pipeMark);
-    for (int i = 0; i < VL_CASES; i++) {
-        if (mesh[i].id) {
-            rd_destroy_vu_mesh(mesh[i]);
-        }
-    }
-    if (tex.id) {
-        rd_destroy_texture(tex);
-    }
-    t->clearPending = 1; /* the next replay starts SCENE from its clear */
-    char words[600];
+    char words[1600];
     if (!built || !okA || !okB || !okC) {
+        rd__frame_free(&f);
+        (void)rd__pipeline_forget_since(pipeMark);
+        for (int i = 0; i < VL_CASES; i++) {
+            if (mesh[i].id) {
+                rd_destroy_vu_mesh(mesh[i]);
+            }
+        }
+        if (tex.id) {
+            rd_destroy_texture(tex);
+        }
+        t->clearPending = 1;
         snprintf(words, sizeof(words), "not run: %s",
                  !made               ? "its modules not in the shader table"
                  : !built            ? "its frame could not be built"
@@ -979,29 +1262,15 @@ void rd__vl_selftest(RdTargetRec *t)
         vlVerdict(false, words);
         return;
     }
-    free(c);
-    uint64_t total = 0;
-    char ew[256];
-    {
-        size_t at = 0;
-        ew[0] = '\0';
-        for (int i = 0; i < RD_VL_ENTRIES; i++) {
-            total += ent[i];
-            const int m = snprintf(ew + at, sizeof(ew) - at, "%s%s %llu", i ? ", " : "",
-                                   rd_vl_entry_name(i), (unsigned long long)ent[i]);
-            if (m < 0 || (size_t)m >= sizeof(ew) - at) {
-                break;
-            }
-            at += (size_t)m;
-        }
-    }
+    char ew[1024];
+    const uint64_t total = vlEntryWords(&r, ew, sizeof(ew));
+    bool pass = false;
     if (unsteady != 0u) {
         snprintf(words, sizeof(words),
                  "not tested: its frame drawn twice without the entries gave %zu of %ux%u texels "
                  "apart in the %s arm (the frame does not give its own bytes again: no verdict on "
                  "the entries)",
                  unsteady, t->tw, t->th, native && badArm == 0 ? "native" : "reference");
-        vlVerdict(false, words);
     } else if (differ != 0u) {
         const uint8_t *x = a + first, *y = b + first;
         snprintf(words, sizeof(words),
@@ -1010,32 +1279,53 @@ void rd__vl_selftest(RdTargetRec *t)
                  differ, t->tw, t->th, native && badArm == 0 ? "native" : "reference", first / 4u,
                  vlCaseAt(t, first / 4u), x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3],
                  (unsigned long long)total, s_vl.env == 2 ? ", ICO_RD_VU_LEAN=sabotage" : "");
-        vlVerdict(false, words);
     } else if (total == 0u && kept[RD_VL_TEXTURE] == 0u && kept[RD_VL_UNMADE] == 0u) {
         snprintf(words, sizeof(words),
                  "not run: no vu_np_ps pass in its frame (the native draw %s, SCENE at %gx%g): "
                  "no pass of play takes them here",
                  native ? "drawing" : "off", (double)t->sx, (double)t->sy);
-        vlVerdict(false, words);
     } else if (drawn == 0u || total < 2u || kept[RD_VL_TEXTURE] < 2u || kept[RD_VL_UNMADE] != 0u) {
         snprintf(words, sizeof(words),
                  "failed: not tested (%zu texels drawn, %llu passes through the entries, the "
                  "texture's refused %llu, not made %llu)",
                  drawn, (unsigned long long)total, (unsigned long long)kept[RD_VL_TEXTURE],
                  (unsigned long long)kept[RD_VL_UNMADE]);
-        vlVerdict(false, words);
     } else {
-        for (int i = 0; i < RD_VL_ENTRIES; i++) {
-            s_vl.entryOk[i] = ent[i] != 0u; /* an entry that drew nothing: not used in play */
+        pass = true;
+        /* an entry that drew nothing: not used in play; on a device without
+           dual-source blending the replays drew the two-pass modules */
+        for (int i = 0; i < RD_VL_ALL; i++) {
+            s_vl.entryOk[i] = ent[i] != 0u;
+            s_vl.entryOkNd[i] = g_rd.noDual && ent[i] != 0u;
         }
         snprintf(words, sizeof(words),
                  "passed: the same bytes on %ux%u texels in %d arm%s, %zu drawn, the native draw "
-                 "%s, passes %s, the texture's refused %llu, in %.1f ms, its %u pipelines "
-                 "released",
+                 "%s, passes %s, the texture's refused %llu, in %.1f ms",
                  t->tw, t->th, arms, arms == 1 ? "" : "s", drawn, native ? "drawing" : "off", ew,
-                 (unsigned long long)kept[RD_VL_TEXTURE], rd__now_ms() - t0, (unsigned)released);
-        vlVerdict(true, words);
+                 (unsigned long long)kept[RD_VL_TEXTURE], rd__now_ms() - t0);
     }
+    if (pass) {
+        s_vl.state = VL_ON; /* the two-pass arm's passes asked as play's */
+        vlNoDualArm(&f, t, a, b, c, size, native);
+    }
+    free(c);
+    rd__pipeline_twin_forget_queued(); /* the two-pass arm's keys */
+    rd__frame_free(&f);
+    const uint32_t released = rd__pipeline_forget_since(pipeMark);
+    for (int i = 0; i < VL_CASES; i++) {
+        if (mesh[i].id) {
+            rd_destroy_vu_mesh(mesh[i]);
+        }
+    }
+    if (tex.id) {
+        rd_destroy_texture(tex);
+    }
+    t->clearPending = 1; /* the next replay starts SCENE from its clear */
+    if (pass) {
+        const size_t at = strlen(words);
+        snprintf(words + at, sizeof(words) - at, ", its %u pipelines released", (unsigned)released);
+    }
+    vlVerdict(pass, words);
     free(a);
     free(b);
 }

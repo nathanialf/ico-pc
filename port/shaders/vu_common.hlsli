@@ -2554,7 +2554,28 @@ DualOut vu_dual_out_f(float4 col, uint flags, uint fix VU_FUSED_ARG)
 // negative plane in the no-planes twins (vu_fused_out; a twin never draws a
 // clip plane's draw, and under one a negative plane's pixel is discarded
 // before this)
-#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES)
+#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES) && defined(ICO_VU_LEAN)
+// vu_np_ps's lean two-pass entries (common.hlsli ICO_VU_LEAN_ROLE; the
+// CPU's rd_vl_eligible): vu_dual_out_f's statements for the role's words
+// held (no PABE, FIX, premultiplied form or C1_DST; the role's two-pass
+// bit), straight-line: the single pass and the alpha pass c0 = (Cs, the
+// stored alpha) / 255, the colour pass (and the one-pass carry) its
+// factor As/128 in c0.a, 1.0 at a fused kick's pixel (a select, no branch)
+DualOut vu_lean_role_out(float4 col, float fused)
+{
+    float a = col.a;
+    if ((g_mode.x & DF_FBA) != 0u) {
+        a = float(uint(col.a) | 0x80u); /* a constant word: folded */
+    }
+    DualOut o;
+    o.c0 = float4(col.rgb, a) * (1.0 / 255.0);
+#if ICO_VU_LEAN_ROLE == 1
+    o.c0.a = ICO_SELECT(fused != 0.0, 1.0, col.a * (1.0 / 128.0));
+#endif
+    return o;
+}
+#define VU_RETURN(col, i) return vu_lean_role_out(col, i.plane.x < 0.0 ? 1.0 : 0.0)
+#elif defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES)
 #define VU_RETURN(col, i)                                                                          \
     return vu_dual_out_f(col, g_mode.x, g_blend.y, i.plane.x < 0.0 ? 1.0 : 0.0)
 #elif defined(ICO_NO_DUAL)

@@ -1742,6 +1742,22 @@ typedef enum RdFsId {
     RD_FS_VU_LEAN_A_FBA,  /* vu_np_lean_a_fba_ps */
     RD_FS_VU_LEAN_B,      /* vu_np_lean_b_ps: GREATER, the split's second pass */
     RD_FS_VU_LEAN_B_FBA,  /* vu_np_lean_b_fba_ps */
+    /* their two-pass role entries (rd_vu_lean.h "The two-pass roles", _nodual
+       modules alone): the colour pass and the one-pass carry, one a form
+       (RD_FS_VU_LEAN_COL_ND + form), then the alpha pass, one a form and FBA
+       (RD_FS_VU_LEAN_ALP_ND + 2 form + fba) */
+    RD_FS_VU_LEAN_COL_ND, /* vu_np_lean_nd_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_S,  /* vu_np_lean_s_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_A,  /* vu_np_lean_a_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_B,  /* vu_np_lean_b_col_ps_nodual */
+    RD_FS_VU_LEAN_ALP_ND, /* vu_np_lean_nd_alp_ps_nodual */
+    RD_FS_VU_LEAN_ALP_ND_FBA,
+    RD_FS_VU_LEAN_ALP_S,
+    RD_FS_VU_LEAN_ALP_S_FBA,
+    RD_FS_VU_LEAN_ALP_A,
+    RD_FS_VU_LEAN_ALP_A_FBA,
+    RD_FS_VU_LEAN_ALP_B,
+    RD_FS_VU_LEAN_ALP_B_FBA, /* vu_np_lean_b_fba_alp_ps_nodual */
     /* sprite_comp_date_ps: the shadow composites under DATE by the snapshot
        (rd_comp_spec.h: a module of its own, not an arm of sprite_comp_ps) */
     RD_FS_SPRITE_COMP_DATE,

@@ -693,6 +693,34 @@ one-pass native draws by vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: t
 after shading)" (the nd passes by the s entries: early depth's worth alone). `ICO_RD_VU_LEAN=0|1|held|sabotage`
 (the tests' word, no setting).
 
+**The two-pass roles** (a device without dual-source blending, and the rc bench's rows without it).
+Under the two-pass blend every pass of list 0 drew through `vu_np_ps_nodual`, whose output reads the
+pass's role from its DrawCB at each pixel (`DF_NODUAL_FACTOR`: the colour pass, also the one-pass
+blend's carry; `DF_NODUAL_ALPHA_PASS`: the alpha pass; neither: a single pass), and the lean
+entries' `_nodual` twins read the same words. Now the role is a constant too, one module a role
+(`ICO_VU_LEAN_ROLE`, `vu_common.hlsli` `vu_lean_role_out`, straight-line, the fused kick's factor
+1.0 a select): `vu_np_lean_<form>[_fba]_ps_nodual` the single pass, `vu_np_lean_<form>_col_ps_nodual`
+the colour pass and the carry (FBA is never read there, so one a form; the carry's arithmetic is
+the colour pass's, only the pipeline's alpha factor differs), `vu_np_lean_<form>[_fba]_alp_ps_nodual`
+the alpha pass, its RGB not computed and taken only under a mask without R, G or B (`rd_vl_eligible`;
+a role word that does not fit the mask, both words, or C1_DST keeps `vu_np_ps_nodual`, "two-pass
+role"). The key's entry slot selects the module; no role word is read at run time. SPIR-V (words,
+conditional branches): nd 376/0, nd_col 465/0, nd_alp 388/0; s 1200/5, s_col 1253/5, s_alp 1212/5;
+a and b 1378/6, their col 1426/6, alp 1385/6 (the twins they replace: nd 784/4, s 1560/9, a and b
+1586/10; `vu_np_ps_nodual` 5760/78). The dual-source entries and `vu_np_ps_nodual` are byte for byte
+the modules before. On a device without the feature the twenty modules are made with the eight and
+the self-test's replays (which draw two passes there) test them. On a device with it none is made
+in play; in a release candidate (or under the tests' `ICO_RD_VU_LEAN_NODUAL=1`) the self-test, once
+its own verdict is on, draws its frame again with the two-pass blend set as the bench's rows set it,
+the twenty against `vu_np_ps_nodual` byte for byte: `vu lean: two-pass arm (the bench's rows without
+dual-source blending alone; the dual-source entries as their own arms decided): passed: the same
+bytes, N passes; passes ...`. Its verdict decides the two-pass entries for the rows alone; a pass
+of the rows whose two-pass module is not made or not tested keeps `vu_np_ps_nodual` ("its two-pass
+entry not made": before this, such a pass would have taken the dual-source module under a
+two-pass blend state), and a two-pass pipeline the background could not make turns those entries
+off for the run, never the dual-source ones. The 10 s line and `--stats` add `, two-pass roles:
+col_nd N, ..., alp_b_fba N` where one drew.
+
 ## The crack fill's snapshot on the bench
 
 `port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is
