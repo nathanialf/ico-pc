@@ -1776,6 +1776,9 @@ typedef enum RdFsId {
     /* the straight-line entries (rd_fx_straight.h) */
     RD_FS_FX_STRAIGHT_AURA,  /* fx_straight_aura_ps: the aura's paste drawn whole */
     RD_FS_FX_STRAIGHT_MBLUR, /* fx_straight_mblur_ps: the motion blur */
+    /* the crack fill's straight-line entries, one a reach (rd_crack_straight.h) */
+    RD_FS_CRACK_STRAIGHT_22, /* crack_straight_22_ps */
+    RD_FS_CRACK_STRAIGHT_32, /* crack_straight_32_ps */
     RD_FS_SLOTS
 } RdFsId;
 

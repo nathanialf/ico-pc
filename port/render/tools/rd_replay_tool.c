@@ -630,6 +630,7 @@
 #include "rd_fx_blend.h"         /* --stats: a blended blur sprite by its own entry */
 #include "rd_fx_box.h"           /* --stats: the glow's reduction at fixed taps */
 #include "rd_fx_straight.h"      /* --stats: the straight-line entries */
+#include "rd_crack_straight.h"   /* --stats: the crack fill's straight-line entries */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3922,6 +3923,12 @@ int main(int argc, char **argv)
             char ft[640];
             rd__fx_straight_text(e, ft, sizeof(ft));
             printf("%s: stats: %s\n", dump, ft);
+        }
+        /* the crack fill's straight-line entries (rd_crack_straight.c) */
+        {
+            char ct[640];
+            rd__crack_straight_text(ct, sizeof(ct));
+            printf("%s: stats: %s\n", dump, ct);
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
          * drawn held (the depth copied at an earlier pass's begin), here

@@ -147,9 +147,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_bench.h"   /* the bench's switch below */
-#include "rd_floor.h"   /* the floor rows' quiet switch */
-#include "rd_fog_one.h" /* the fill in the fog's pass (rd__crack_fill_at_fog) */
+#include "rd_bench.h"          /* the bench's switch below */
+#include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
+#include "rd_floor.h"          /* the floor rows' quiet switch */
+#include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* the start-up checks' order */
@@ -424,8 +425,9 @@ void rd__crack_fill_init(void)
     memset(&s_late, 0, sizeof(s_late));
     s_cf.said1 = -1;
     memset(&s_f11, 0, sizeof(s_f11));
-    rd__fill11_init();   /* the fill in list 11's pass (rd_fill11.c) */
-    s_cf.countTex = tex; /* freed by rd__crack_fill_shutdown */
+    rd__fill11_init();         /* the fill in list 11's pass (rd_fill11.c) */
+    rd__crack_straight_init(); /* its inside by straight-line entries: nothing made here */
+    s_cf.countTex = tex;       /* freed by rd__crack_fill_shutdown */
     s_cf.buf = buf;
     s_cf.countAll = countAll;
     /* the replay tool's switch, else [dev] crack_fill (0, false, off or no:
@@ -492,7 +494,8 @@ void rd__crack_fill_shutdown(void)
     countFree();
     stripFree(); /* FILLPASTE's border strips */
     memset(&s_f11, 0, sizeof(s_f11));
-    rd__fill11_shutdown(); /* its scratch depth and self-test (rd_fill11.c) */
+    rd__fill11_shutdown();         /* its scratch depth and self-test (rd_fill11.c) */
+    rd__crack_straight_shutdown(); /* the straight-line entries' modules */
 }
 
 /* the count of a replay the GPU is past (now: the caller waited for it) */
@@ -554,6 +557,7 @@ void rd__crack_fill_counts(RdCrackCounts *out)
 void rd__crack_fill_block(void)
 {
     note();
+    rd__crack_straight_line(); /* the inside by straight-line entries (rd_crack_straight.c) */
     char fold[640] = "";
     int at = 0;
     if (s_cf.bLate) {
@@ -710,10 +714,15 @@ static void fullscreenAt(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline p
         return;
     }
     rd__set_pipeline(cl, pipe, k);
-    rd__bind_uniform(cl, 0, rd__frame_group(w, h, 0.0f, 0.0f));
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    const RdUniform fu = rd__frame_group(w, h, 0.0f, 0.0f), du = rd__draw_group(&cb);
+    rd__bind_uniform(cl, 0, fu);
+    rd__bind_uniform(cl, 1, du);
     rhi_cmd_set_bind_group(cl, 2, g);
-    rd__replay_draw(cl, 3, 0, 1);
+    /* the inside by a straight-line entry where one takes the fill, the
+     * rest by this pipeline (rd_crack_straight.c) */
+    if (!rd__crack_straight_draw(cl, k, &cb, w, h, sc, fu, du, g)) {
+        rd__replay_draw(cl, 3, 0, 1);
+    }
 }
 
 static void fullscreen(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline pipe, uint32_t w,
@@ -2047,10 +2056,11 @@ bool rd__crack_swap_selftest(void)
 {
     const bool ok = swapSelftest();
     tapSelftest(); /* the fill shader's early leave and gathers (CRACKTAP, CRACKGATHER) */
-    /* the fill's depth twins (rd_fill11.c) and the lamps' pass area with the
-       lamps' list (rd_lamps.c), each logged there: the table's order
-       (rd_start_checks.c) */
-    rd__checks_run(RD_CHECK_FILL11, RD_CHECK_LAMPS_AREA, NULL);
+    /* the fill's inside by straight-line entries (rd_crack_straight.c: their
+       modules made in its own check), the fill's depth twins (rd_fill11.c)
+       and the lamps' pass area with the lamps' list (rd_lamps.c), each logged
+       there: the table's order (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_CRACK_STRAIGHT, RD_CHECK_LAMPS_AREA, NULL);
     return ok;
 }
 

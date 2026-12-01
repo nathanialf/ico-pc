@@ -47,3 +47,7 @@ endif()
 # the crack fill and list 11 in one pass on SCENE (rd_fill11.c in ico_render) and
 # its tests
 include(rd_fill11.cmake)
+
+# the fill's inside by straight-line entries of its own, one a reach (rd_crack_straight.c in
+# ico_render) and its tests
+include(rd_crack_straight.cmake)

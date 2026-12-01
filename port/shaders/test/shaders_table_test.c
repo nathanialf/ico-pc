@@ -174,8 +174,10 @@ static const char *const expectedDiet[] = {"vu_np_ps",
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
 
-/* the crack filler above 1x (blit.hlsl; port/render/rd_crack_fill.c) */
-static const char *const expectedCrack[] = {"crack_fill_ps", "crack_count_ps", "crack_fill1_ps"};
+/* the crack filler above 1x (blit.hlsl; port/render/rd_crack_fill.c), and its
+ * straight-line entries a reach (crack_straight.hlsl; port/render/rd_crack_straight.c) */
+static const char *const expectedCrack[] = {"crack_fill_ps", "crack_count_ps", "crack_fill1_ps",
+                                            "crack_straight_22_ps", "crack_straight_32_ps"};
 
 /* the shadow count's loads-only build (blit.hlsl SHADOW_COUNT_LOAD: no gather
  * in the module, for Direct3D's stencil view; port/render/rd_shadow_one.c) */

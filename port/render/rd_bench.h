@@ -340,8 +340,11 @@ enum {
                                 way: fx_plain_ps whole; exact */
     /* the straight-line entries over their inside (rd_fx_straight.c
        rd__fx_straight_force), each the other way; exact */
-    RD_BENCH_S_FXS_AURA,  /* the aura's paste drawn whole: fx_straight_aura_ps */
-    RD_BENCH_S_FXS_MBLUR, /* the motion blur: fx_straight_mblur_ps */
+    RD_BENCH_S_FXS_AURA,       /* the aura's paste drawn whole: fx_straight_aura_ps */
+    RD_BENCH_S_FXS_MBLUR,      /* the motion blur: fx_straight_mblur_ps */
+    RD_BENCH_S_CRACK_STRAIGHT, /* the crack fill's inside by crack_straight_22_ps and
+                                  crack_straight_32_ps (rd_crack_straight.c), the other way;
+                                  exact */
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

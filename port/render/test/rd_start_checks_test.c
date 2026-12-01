@@ -196,7 +196,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: box drew through a pipeline of fx_box9x13_ps during "
                      "the aa0 fixed check, before its turn") == 1);
     CHECK(count(log, "rd: start-up checks: out of order: shadow count begun after fog") == 1);
-    CHECK(count(log, "rd: start-up checks: 13 of 52 in the fixed order (rd_start_checks.h) at "
+    CHECK(count(log, "rd: start-up checks: 13 of 53 in the fixed order (rd_start_checks.h) at "
                      "SCENE 0x0 texels (every one) | 1 out of order | 5 made or drawn by a unit "
                      "during another's check, 3 outside every check before the unit's turn") == 1);
     CHECK(count(log, "rd: start-up checks: their times (ms of its own, the checks inside it "

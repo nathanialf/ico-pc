@@ -440,6 +440,14 @@ ico_add_shader(crack_count_ps blit.hlsl crack_count_ps fragment)
 # the same fill for a reach of at most 1 texel on each axis (2x on a whole
 # scale): the four neighbours first (CRACK_REACH_1), the same bytes
 ico_add_shader(crack_fill1_ps blit.hlsl crack_fill_ps fragment DEFINES CRACK_REACH_1=1)
+# the fill's straight-line entries, one a reach (crack_straight.hlsl: crack_at with every depth a
+# load at a constant offset, one branch, the early leave), over the texels a reach and one from
+# every edge (port/render/rd_crack_straight.c, crack_fill_ps beside them, behind its start-up
+# self-test); used on every backend
+ico_add_shader(crack_straight_22_ps crack_straight.hlsl crack_straight_22_ps fragment
+               DEFINES CRACK_STRAIGHT_RX=2 CRACK_STRAIGHT_RY=2)
+ico_add_shader(crack_straight_32_ps crack_straight.hlsl crack_straight_32_ps fragment
+               DEFINES CRACK_STRAIGHT_RX=3 CRACK_STRAIGHT_RY=2)
 # The shadow count read from the stencil in one draw (port/render/rd_replay.c
 # shadowCountOne: the stencil view and the count's table, box_reduce_ps's
 # average above 1x), behind blit_vs; used on every backend with the view

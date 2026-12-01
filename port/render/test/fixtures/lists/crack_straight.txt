@@ -1,0 +1,16 @@
+# rd_crack_straight_ab and rd_crack_straight_sabotage (port/render/test/rd_crack_straight_ab.cmake):
+# the crack fill with its inside by the straight-line entries (crack_straight_22_ps,
+# crack_straight_32_ps) against crack_fill_ps whole.  A name a line, no QUANTITY words: what each
+# fixture's fills take at each setting is the test's report (over the list, at least one fill of each
+# entry is required).  The reach of each at the settings (the GS frame from the dump's head, the
+# scale the setting's texels over it, rd__crack_fill_reach):
+#
+# the PowerVR phone's bridge, a frame 848 x 448: 2x2 at the Pixel 4 XL's 3040x1440 (3.585 x 3.214),
+# at the PowerVR phone's 2364x1080 and at 3x
+fx-phone-4761
+# issue 163's lamps room, 576 x 512: 3x2 at both phones' settings (5.278 x 2.812, 4.104 x 2.109)
+fx-163-blended
+# the corpus's lightning room and the title's menu, 512 x 512: 3x2 at both phones' settings (5.938 x
+# 2.812, 4.617 x 2.109; the Pixel 4 XL's log: "scale 5.938x2.512, reach 3x2"), 2x2 at 3x
+fx-lightning-0300
+fx-title-0300

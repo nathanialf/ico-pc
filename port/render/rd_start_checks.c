@@ -16,6 +16,7 @@
 #include "rd_turn_all.h"
 #include "rd_lamps.h"
 #include "rd_fill11.h"
+#include "rd_crack_straight.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -79,6 +80,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "the shadow composites' entry", false},
     [RD_CHECK_CRACK_SWAP] = {"crack fill swap", NULL, rd__crack_swap_selftest,
                              "the crack fill's swap and the present's turn", false},
+    [RD_CHECK_CRACK_STRAIGHT] = {"crack straight", NULL, rd__crack_straight_selftest, NULL, true},
     [RD_CHECK_FILL11] = {"crack fill with list 11", NULL, rd__fill11_selftest, NULL, true},
     [RD_CHECK_LAMPS_AREA] = {"lamps", NULL, rd__lamps_selftest, NULL, true},
     [RD_CHECK_BLUR_FOLD4] = {"blur fold", NULL, rd__blur_fold4_selftest, NULL, true},
@@ -159,6 +161,7 @@ static const ModOwner kModOwners[] = {
     {"fx_mblur_gather_ps", RD_CHECK_MBG},
     {"fx_box9x13_ps", RD_CHECK_FX_BOX},
     {"fx_straight_", RD_CHECK_FX_STRAIGHT},
+    {"crack_straight_", RD_CHECK_CRACK_STRAIGHT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -206,6 +209,8 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_FX_BOX, RD_CHECK_FX_BOX, "fx_box9x13_ps"},
     {RD_FS_FX_STRAIGHT_AURA, RD_CHECK_FX_STRAIGHT, "fx_straight_aura_ps"},
     {RD_FS_FX_STRAIGHT_MBLUR, RD_CHECK_FX_STRAIGHT, "fx_straight_mblur_ps"},
+    {RD_FS_CRACK_STRAIGHT_22, RD_CHECK_CRACK_STRAIGHT, "crack_straight_22_ps"},
+    {RD_FS_CRACK_STRAIGHT_32, RD_CHECK_CRACK_STRAIGHT, "crack_straight_32_ps"},
 };
 
 #define DEPTH_MAX 8

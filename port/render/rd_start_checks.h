@@ -59,8 +59,9 @@ typedef enum RdCheckId {
     RD_CHECK_VOLUME_FS,
     RD_CHECK_COMP_SPEC,
     RD_CHECK_CRACK_SWAP,
-    RD_CHECK_FILL11,     /* inside the crack swap's (rd_crack_fill.c) */
-    RD_CHECK_LAMPS_AREA, /* inside it too; the lamps' list inside this one */
+    RD_CHECK_CRACK_STRAIGHT, /* inside the crack swap's: the fill's straight-line entries */
+    RD_CHECK_FILL11,         /* inside the crack swap's (rd_crack_fill.c) */
+    RD_CHECK_LAMPS_AREA,     /* inside it too; the lamps' list inside this one */
     RD_CHECK_BLUR_FOLD4,
     RD_CHECK_PASTE,
     RD_CHECK_REDUCE,

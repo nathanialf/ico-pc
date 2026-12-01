@@ -114,6 +114,7 @@
 #include "rd_vu_lean.h" /* list 0's lean pixel entries: names, the twins' queue */
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
+#include "rd_crack_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1434,6 +1435,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__fx_straight_fs_name(k->fs)) {
         f = rd__fx_straight_fs_name(k->fs); /* rd_fx_straight.c */
+    }
+    if (rd__crack_straight_fs_name(k->fs)) {
+        f = rd__crack_straight_fs_name(k->fs); /* rd_crack_straight.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4777,6 +4781,8 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_FILL:
     case RD_FS_CRACK_COUNT:
     case RD_FS_CRACK_FILL1:
+    case RD_FS_CRACK_STRAIGHT_22:
+    case RD_FS_CRACK_STRAIGHT_32:
     case RD_FS_FOG_CRACK:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
@@ -5080,6 +5086,9 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
         n = rd__fill11_enumerate(out, max, n);
         /* the fog after the fill in its own pass (rd_fog_one.c) */
         n = rd__fog_fill_keys(out, max, n, n);
+        /* the fill's inside by its straight-line entries, once their
+         * self-test passed (rd_crack_straight.c) */
+        n = rd__crack_straight_keys(out, max, n, n);
     }
     /* the MSAA epoch's single-sampled resolves into SCENE (rd_replay.c
      * msaaEnd): the colour and depth together, the depth alone */

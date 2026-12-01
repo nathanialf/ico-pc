@@ -456,6 +456,24 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   arm 0 off with none split, arm 1 on with none more than seen; over the list each entry split at
   least once at the Pixel 4 XL's setting; `_sabotage`: both self-tests refuse, none split, the same
   bytes.
+- `rd_crack_straight_test.c` (`rd_crack_straight`; `rd_crack_straight.cmake`): the crack fill's
+  straight-line entries' pure parts and a C mirror: the switch's words; the entries for the reaches
+  2 x 2 and 3 x 2 (the Pixel 4 XL's at 3.75 x 3.214 and 5.938 x 2.512) and none for 1 x 1, 3 x 3,
+  2 x 3, 0 x 0; the gate (the phone's fill, COPY KEEP_A EARLY GATHER, with the whole mask and RGB
+  alone, taken; the count's and `crack_fill1_ps`'s keys, a depth attached, a multisampled key,
+  without COPY or EARLY, a reach of 0 or not whole, a border block's column refused);
+  `rd__crack_straight_inside` at SCENE 3042 x 1440 (3036 x 1434 and 3034 x 1434), clipped to a
+  scissor, none on the edge, every tap inside; `crack_at` (with `crack_depth`'s clamp and the early
+  leave) against the straight form in C over six random depths at both reaches, the same verdict
+  and end at every inside texel with cracks and early leaves among them; no branch keyword after the
+  early leave in the shader's text, no discard.
+- `rd_crack_straight_ab.cmake` (`rd_crack_straight_ab`, `rd_crack_straight_sabotage`;
+  `rd_crack_straight.cmake`): the fixtures of `test/fixtures/lists/crack_straight.txt`,
+  `ICO_RD_CRACK_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window without the local
+  read, the PowerVR phone's setting and Enhanced 3x: every PNG the same bytes, the same draws and
+  passes, the same fills seen, arm 0 off with none split, arm 1 on with none more than seen; over
+  the list each entry split at least one fill; `_sabotage` (the Pixel 4 XL's setting): the
+  self-test refuses, none split, the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

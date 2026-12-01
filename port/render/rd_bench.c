@@ -44,6 +44,7 @@
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
+#include "rd_crack_straight.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -519,6 +520,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FXS_MBLUR]) {
         rd__fx_straight_force(RD_FXS_MBLUR, -1);
     }
+    if (s_sw.set[RD_BENCH_S_CRACK_STRAIGHT]) {
+        rd__crack_straight_force(-1); /* rd_crack_straight.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -837,6 +841,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FXS_MBLUR:
         rd__fx_straight_force(RD_FXS_MBLUR, rd__fx_straight_on(RD_FXS_MBLUR) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CRACK_STRAIGHT:
+        rd__crack_straight_force(rd__crack_straight_on(RD_CRS_22) ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1618,6 +1625,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
              RD_BENCH_S_CRACK_TAPS, 0);
+        /* the fill's inside by its straight-line entries the other way, where
+           their self-test passed (rd_crack_straight.c: exact); the row changes
+           only the fills a straight-line entry takes (crack_fill_ps draws them
+           whole instead) */
+        if (rd__crack_straight_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__crack_straight_on(RD_CRS_22)
+                     ? "the crack fill by crack_fill_ps alone (not crack_straight_22_ps, _32_ps "
+                       "over its inside)"
+                     : "the crack fill's inside by crack_straight_22_ps, _32_ps (not "
+                       "crack_fill_ps alone)",
+                 RD_BENCH_S_CRACK_STRAIGHT, 1);
+        }
         /* the early test by two gathers (exact where its self-test passed) */
         if (rd__crack_gather_test() == 1) {
             cand(out, max, &n,

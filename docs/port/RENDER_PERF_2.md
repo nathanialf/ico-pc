@@ -791,6 +791,8 @@ address.
 | `sprite_a1x_fixed_240x206_ps`, the softening's SCENE into AA0 (SOFTREG's, for reference) | 6,592 | 1,318 | 50 | 0 | 18 (U 16, D 2) | 1 | 72 (72) | 0 |
 | **`fx_straight_aura_ps`** (built here) | 2,042 | 419 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
 | **`fx_straight_mblur_ps`** (built here) | 2,145 | 438 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
+| **`crack_straight_22_ps`** (the crack fill at a reach of 2 x 2) | 1,818 | 358 | 5 | 0 | 1 (D: the early leave) | 0 | 15 (13) | 1 (the end's colour) |
+| **`crack_straight_32_ps`** (the crack fill at a reach of 3 x 2) | 2,092 | 409 | 5 | 0 | 1 (D: the early leave) | 0 | 19 (17) | 1 (the end's colour) |
 
 **What was built.** The two full-target blended sprites with the most control flow, each for the one
 DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
@@ -848,9 +850,8 @@ blur's gathers row prices the gathers over the edge strips only (the inside is t
   the sampler, a loop over the fades fold's steps (a per-draw count) and the texture function, TEXA
   and alpha test chosen by per-draw words. Their entries a case need the phone's DrawCB words for
   the reduction and the composites, not printed by any line; not built in this round.
-- `crack_fill_ps`: its branches are the fill's own search (P and D: which neighbour is drawn), not
-  per-draw choices; its early leave skips the search for the texels that are no crack and measured
-  as a win (off: +1.7 to +2.9 ms on the phone's play frames). Kept.
+- `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
+  branch, the rest straight.
 - `fog_lut_ps`: its two loads at a loaded address are the fog's table looked up by the depth (the
   effect itself); the branches are per-draw words (U). An entry a case is possible; not built here.
 - `fx_paste_ps`, `fx_mask_ps`: the glow's, drawn on sun frames (the lamp frames' plan does not draw
@@ -858,6 +859,69 @@ blur's gathers row prices the gathers over the edge strips only (the inside is t
 - `fx_const_ps`, `blit_ps`, `blit_tone_ps`: 13 to 23 blocks, one or no fetch, uniform branches only:
   close to straight already.
 - `fx_glowblur_ps`, `fx_box9x13_ps`, `fx_aura_sum_ps`: small targets (0.03 to 0.05 Mpx a pass).
+
+### The crack fill's inside
+
+`port/render/rd_crack_straight.c` (`rd_crack_straight.h`), `port/shaders/crack_straight.hlsl`.
+
+**What the phone runs.** The fill takes `crack_fill1_ps` only at a reach of at most 1 texel on both
+axes (`rd_crack_fill.c` `fillPipes`); every scale the Pixel 4 XL runs is past that, so it draws the
+general `crack_fill_ps` over SCENE every fogged picture: a reach of 2 x 2 in play (3.75 x 3.214,
+"crack fill: N replays filled (scale 3.75x3.214; reach 2x2 texels; ... 257 of them by two
+gathers)") and 3 x 2 on the frames 512 GS pixels wide, the logo and the title (5.938 x 2.512, the
+log's one "crack fill: the general shader (crack_fill_ps) (scale 5.938x2.512, reach 3x2 texels)",
+printed once when the shader changes). Its snapshot is taken by the swap there ("261 snapshots by
+the swap, 0 copied"), so the mode is COPY with EARLY, KEEP_A after the glow's alpha, and GATHER at
+2 x 2 only (the gathers need a reach of at most 2 on both axes). In that shader the early test
+itself sits behind a branch on the mode, the reach and the position, and the search after it is
+154 conditional branches.
+
+**What was built.** One entry a reach the phone draws, `crack_straight_22_ps` and
+`crack_straight_32_ps`: `crack_test.hlsli`'s `crack_at` with the reach a constant, its loops
+unrolled, every depth read a load at a constant offset from the texel, every test a product of 0s
+and 1s and every choice a select (`select()` under HLSL 2021, the `?:` of 2018 for the Direct3D 11
+build). One branch is left: the early leave, decided by the texel's own depth and its nearest
+neighbours (1 texel each way, 2 across at a reach of 3), which returns the texel's own snapshot
+texel; the leave measured as a win (the "early leave off" row: +1.7 to +2.9 ms). The colour of the
+end a crack takes is one load at a coordinate from the verdict. The gate: `crack_fill_ps`'s own key
+(no depth attachment, one sample), the DrawCB's reach the entry's, the texel at its own column (not
+a held fill's border block), the mode COPY with EARLY (KEEP_A read as a select, GATHER the same
+verdict). The entry draws the texels R + 1 or more from every edge on each axis of reach R (where
+every tap of `crack_at`, the run's ends and the texel beyond each, lies inside the depth and
+`crack_depth` is the load itself) under a scissor; `crack_fill_ps` draws the rest under scissors in
+the same pass (`rd_crack_fill.c` `fullscreenAt`, every fill's one draw). At SCENE 3042 x 1440 the
+inside is 3036 x 1434 (2 x 2) and 3034 x 1434 (3 x 2).
+
+**Exact.** A start-up check of its own (`RD_CHECK_CRACK_STRAIGHT`, run inside the crack fill swap's
+check after the fill's own early-leave test) makes the two modules and draws one target in six
+blocks (each entry's reach by three modes: the phone's COPY KEEP_A EARLY and GATHER where the fill
+draws its gathers, COPY EARLY, COPY KEEP_A EARLY) over a depth of near blocks with holes and slits
+and a farther surface (runs of every length to the reach and past it) three times: `crack_fill_ps`
+whole, the split, `crack_fill_ps` again; every byte compared. `ICO_RD_CRACK_STRAIGHT=sabotage` draws
+the split's inside with KEEP_A the other way, so the check must refuse. A C mirror of both forms
+(`rd_crack_straight_test`) agrees on the verdict and the end at every inside texel of six random
+depths (165,240 texels, 20,498 of them cracks). Default on; off for a start after a lost one.
+
+**What is not built.** The two-level form (a first straight pass writing a crack mask, the fill
+reading it): it adds a full-target pass, and lesson (2) priced one more end and begin of SCENE's
+pass at 1.7 to 3.0 ms; no row prices it, so it stays a proposal. Reaches the phone does not draw
+(1 x 1 has `crack_fill1_ps`; 3 x 3, 2 x 3) keep `crack_fill_ps`.
+
+**Rows and lines.** The rc bench's "the crack fill by crack_fill_ps alone (not crack_straight_22_ps,
+_32_ps over its inside)" draws every fill by `crack_fill_ps` whole, so its delta is the entries'
+worth on the same frame (exact, the picture check). With the entries on, the fill's other rows
+change meaning: "the crack fill's early leave off" takes EARLY out of the mode, which the gate
+refuses, so that row now prices `crack_fill_ps` without its early leave against the straight
+entries; "the crack fill's early test by its loads (not gathers)" changes only the edge strips.
+Lines: `rd: crack straight: the crack fill's inside by straight-line entries (...) at a reach of 2x2
+and 3x2, crack_fill_ps beside it: on (the build's default; self-test passed: 36864 texels the same,
+33002 of them by the entries, reaches 2x2 and 3x2, three modes each)`, `rd: crack straight: the fill
+drawn by crack_straight_22_ps over 3036x1434 at 3,3 of 3042x1440 (4353624 texels; 4 rects beside it
+by crack_fill_ps, 26856 texels), frame F (mode 15; reported once)`, a kept reason once each; the 10 s
+`window: crack straight: N of M fills with their inside by a straight-line entry (A by
+crack_straight_22_ps, B by crack_straight_32_ps; I texels, R beside them by crack_fill_ps), K kept
+whole (reasons)`; `--stats`: `stats: crack straight on (self-test ...): T of S split (22: A, 32: B),
+I texels by the entries, R beside them by crack_fill_ps`. Counts illustrative.
 
 ## The start-up checks' order
 
@@ -883,7 +947,7 @@ new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, th
 the same order in a round of their own.
 
 Each round ends with two lines (three in the first round where the rule is watched):
-`rd: start-up checks: 52 of 52 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+`rd: start-up checks: 53 of 53 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
 (every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
 check before the unit's turn`; where checks ran at two sizes the size line names each run of
 them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).
