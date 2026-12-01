@@ -712,9 +712,38 @@ void rd__fades_fold_off_restore(bool off)
     }
 }
 
+/* the rc bench's frame (rd_internal.h rd__fold_bench_hold): set and cleared
+ * by the bench's thread while the render thread idles, read by the walk */
+static bool s_benchHold;
+static bool s_benchSaid;
+
+void rd__fold_bench_hold(bool on)
+{
+    __atomic_store_n(&s_benchSaid, false, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_benchHold, on, __ATOMIC_RELEASE);
+}
+
+bool rd__fold_bench_note(const char *fold, const char *why)
+{
+    if (!__atomic_load_n(&s_benchHold, __ATOMIC_ACQUIRE)) {
+        return false;
+    }
+    if (!__atomic_exchange_n(&s_benchSaid, true, __ATOMIC_RELAXED)) {
+        rd__log("%s: a bench row's walk did not take the planned fold (%s): that row's picture "
+                "lacks what the fold applies; the fold stays on for the frame's other rows and "
+                "its baseline, as in play (reported once a bench frame)",
+                fold, why);
+    }
+    return true;
+}
+
 /* the reduction's sprite at the planned command did not take the fold */
 static void notTaken(const char *why)
 {
+    if (rd__fold_bench_note("fades fold", why)) {
+        s_fold.on = false; /* this replay's alone */
+        return;
+    }
     s_off = true;
     rd__log("fades fold: the reduction took another way (%s): frame %u's picture lacks list "
             "11's last %u sprites; the fold is off from now on",

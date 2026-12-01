@@ -2606,6 +2606,18 @@ bool rd__fades_fold_on(void);
  * VD-27: not the bytes of the one before it) */
 bool rd__fades_fold_off_save(void);
 void rd__fades_fold_off_restore(bool off);
+/* the rc bench's frame (rd_bench_run.c, from its first replay to the
+ * restore above): a planned fold (the fades fold's, the softening's,
+ * rd_soft_fold.c) that a row's walk did not take, because the row passed
+ * over or left out the reduction, turns neither fold off.  Without it the
+ * first such row's priming replay latched the fades fold off, and every
+ * timed replay after it, the baseline's included, drew list 11's last
+ * sprites into SCENE and the softening in its own pass, which play does
+ * not (rc50: "the fold is off from now on" at the floor E row's priming).
+ * rd__fold_bench_note says it once a held frame and returns true while
+ * held: the caller then leaves its latch alone */
+void rd__fold_bench_hold(bool on);
+bool rd__fold_bench_note(const char *fold, const char *why);
 /* The glow's mask folded into its reduction (rd_glow_fold.c; rd_replay.h
  * has the replay's hooks).
  * rd__glow_fold_on     [dev] glow_fold (ICO_RD_GLOW_FOLD=1 on, 0 off; not
