@@ -1569,3 +1569,4 @@ rd_count_straight_ab 152.62  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures agai
 rd_count_straight_sabotage 152.62  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
 rd_glow_box_ab 152.62  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
 rd_glow_box_sabotage 152.62  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
+rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)

@@ -405,6 +405,12 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   Function variable of an image and one through an access chain into a Private array of samplers
   each found with its variable, a float store beside an image only read not counted, an id past
   the header's bound, a truncated module and NULL refused (`rhi_vk_spirv_scan`).
+- `rhi_cache_seal_test.c`: the pipeline cache file's seal (`port/rhi/rhi_cache_seal.c`), pure:
+  FNV-1a's published vectors (the empty string, "a", "foobar"); a sealed 4 KB blob read back with
+  its size; refused with its own reason and no size: the data alone (no seal), a file shorter than
+  a seal, NULL, a byte of the data cut, a byte added before the seal, a byte of the data changed
+  (in the header and past it), the seal's hash changed; an empty blob's seal reads as size 0;
+  every reason has words (`rhi_cache_seal`).
 - `rhi_vk_pass_crumb_test.c`: the render pass breadcrumb the crash report prints
   (`port/rhi/rhi_pass_crumb.c`), pure: none before a pass; a pass stored is inside the driver's
   begin until marked begun, then ended; the `VkRenderPass` path's two phases before the begin
