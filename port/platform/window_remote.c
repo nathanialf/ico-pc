@@ -235,7 +235,14 @@ static void state_done(int action, int slot, IcoStateResult r, const char *detai
     if (action == 1) {
         char ver[48];
         const int via = ico_state_last_load_checkpoint(ver, sizeof(ver));
+        unsigned end = 0;
         s_loadTick = ico_host_main_ticks();
+        if (s_padRemote) {
+            /* the load moved the Main tick back: the script's lines from the
+               ticks before it would press again, so the rest alone from the
+               next tick */
+            (void)press(0u, 0u, &end);
+        }
         if (via) {
             snprintf(s_load, sizeof(s_load), "checkpoint slot %d (a state of %s)", slot, ver);
             finish("done",
