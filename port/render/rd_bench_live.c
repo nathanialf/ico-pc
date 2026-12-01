@@ -264,9 +264,23 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
     RdBenchVariant base;
     memset(&base, 0, sizeof(base));
     (void)rd_bench_apply(b, &base);
-    s_cond = whole == 1 ? wholeAt : -1;
+    /* the conditions there were to try: a stop (the bench's time cap, a
+       tap) before the last leaves a verdict on those tried alone, said so
+       (it read "none of them gives the live picture" over those tried alone
+       when the host check's lavapipe passed the cap at the phone's 2364x1080) */
+    int want = 0;
+    for (int f = 1; f <= nv; f++) {
+        want +=
+            f == nv || (v[f].exact && v[f].sw != RD_BENCH_S_FAKE && v[f].sw != RD_BENCH_S_WHY_FAKE);
+    }
+    s_cond = whole == 1 && !(stopped && tried < want) ? wholeAt : -1;
     char verdict[ICO_BENCH_NAME_MAX + 256];
-    if (tried == 0) {
+    if (stopped && tried < want) {
+        snprintf(verdict, sizeof(verdict),
+                 "%s after %d of %d conditions: no verdict (of those tried: %d give the live "
+                 "picture every round, %d in some)",
+                 rd_bench_stop_words(stopped), tried, want, whole, part);
+    } else if (tried == 0) {
         snprintf(verdict, sizeof(verdict), "no condition could be tried");
     } else if (whole == 1) {
         snprintf(
