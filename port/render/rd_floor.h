@@ -41,6 +41,10 @@
  *                 pipelines' write mask 0; the pixel shader still runs where
  *                 it can discard)
  *   the loads and stores, on the baseline
+ *     SCENE's depth not copied for the fog (rd_core.c rd__depth_copy_take:
+ *     the copy an earlier replay of the same frame took read again; the
+ *     bench replays one frame, so its depth is the same; priced): the
+ *     copy's own cost, which the floor D row keeps (a copy is no draw)
  *     one pass more on SCENE at the walk's end loading and storing its
  *     colour, nothing drawn; one loading and storing its colour, depth and
  *     stencil (exact: the picture must be the baseline's)
@@ -124,6 +128,12 @@ bool rd__floor_mesh_box(const RdFrame *f, const RdCmd *c, const RdStateBlock *st
    rd_soft_fold.c, the softening not folded into the reduction */
 void rd__crack_fill_floor_off(bool off);
 void rd__soft_fold_floor_off(bool off);
+
+/* rd_core.c rd__depth_copy_take, before a depth copy: true where the copy
+   row is in force during the walk and can (a copy of the right size taken
+   by an earlier replay, in its sampled state): the copy is left out and the
+   earlier one read again; counted for the row's line */
+bool rd__depth_copy_floor_skip(bool can);
 
 #ifdef __cplusplus
 }

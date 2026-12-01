@@ -2007,6 +2007,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   passed, every PNG byte for byte, the same draws and passes, at least one count by the window over
   the list; `_sabotage`: refused, none by the window, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-count-by-a-fixed-window)). No device: SKIP.
+- `rd_depth_alone_test.c` (`rd_depth_alone`, CPU): the gate (asked, Vulkan, the self-test passed),
+  `ICO_RD_DEPTH_ALONE`'s words, a copy picked without a device (both aspects, counted), the
+  `--stats` words. `rd_depth_alone_ab.cmake` (`rd_depth_alone_ab`, `rd_depth_alone_sabotage`): the
+  fixtures of `lists/depth_alone.txt` with `ICO_RD_DEPTH_ALONE=0` and `1` (the fog inside SCENE's
+  pass asked) at the Pixel 4 XL's setting and at 2x with the fog's copy path: the self-test passed,
+  every PNG byte for byte, the same draws and passes, at least one copy without its stencil over the
+  list; `_sabotage`: refused, none without the stencil, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
 - `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass

@@ -387,6 +387,9 @@ enum {
     /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c rd__glow_box_force), the other
        way; exact */
     RD_BENCH_S_GLOW_BOX,
+    /* the depth copies with their stencil or without (rd_depth_alone.c
+       rd__depth_alone_force), the other way; exact */
+    RD_BENCH_S_DEPTH_ALONE,
     RD_BENCH_S_COUNT
 };
 

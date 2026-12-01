@@ -184,5 +184,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_zfirst.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_lean.cmake")
 # the premultiplied VU passes by lean pixel entries (rd_vu_pm.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
+# SCENE's depth copied without its stencil (rd_depth_alone.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")

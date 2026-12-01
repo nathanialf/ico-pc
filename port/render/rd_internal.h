@@ -3874,6 +3874,12 @@ typedef struct RdDepthCopy {
     RhiTexture tex;
     RhiState state;
     uint32_t w, h;
+    /* tex made with RHI_TEX_DEPTH_ALONE (rd_depth_alone.c: its stencil not
+     * copied); the other form's texture kept beside it (spare), so the
+     * bench's variants switch between the two without making either again */
+    bool alone;
+    RhiTexture spare;
+    RhiState spareState;
 } RdDepthCopy;
 
 /* The texture a pass samples t's depth from (RHI_ASPECT_DEPTH), left in a
@@ -3884,7 +3890,8 @@ typedef struct RdDepthCopy {
 RhiTexture rd__sampled_depth(RhiCommandList cl, RdTargetRec *t, RdDepthCopy *copy,
                              const char *name);
 /* rd__sampled_depth's copy whatever g_rd.depthCopy says: t's whole depth
- * (both aspects) copied into *copy (made or resized here), left in
+ * (both aspects, or the depth alone where rd_depth_alone.c is on) copied
+ * into *copy (made or resized here), left in
  * RHI_STATE_SHADER_READ outside any pass; id 0 when it cannot be made,
  * with no word to the scale (rd__sampled_depth notes the scene's pressure
  * then; the crack filler, rd_crack_fill.c, which writes t's depth while it

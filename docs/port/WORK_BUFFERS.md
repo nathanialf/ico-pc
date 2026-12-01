@@ -1999,6 +1999,49 @@ N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ...
 fixed window (...)`. Tests: `rd_count_straight`, `rd_count_straight_ab`,
 `rd_count_straight_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The depth copied without its stencil
+
+A depth a pass samples away from its own pass is copied whole first (`rd_core.c`
+`rd__depth_copy_take`): the fog's, taken where SCENE's pass is ended anyway (the pass begun after
+the shadow window, [The fog inside SCENE's pass](RENDER_POST.md)) or at the fog on the copy path,
+the lamps' where the depth cannot be sampled in place, the upscaler's capture. Every reader reads
+the copy's depth (`RHI_ASPECT_DEPTH`); none reads its stencil. On the Pixel 4 XL SCENE's depth is
+`D32_SFLOAT_S8_UINT` at 3042 x 1440: of each 21.9 MB the copy reads and writes, 4.4 MB is the
+stencil. The rc bench's floor rows put the cost there: with every draw left out and every pass and
+copy kept (floor D) the GPU took 2.1 to 2.5 ms more than floor C on each frame with a shadow window
+and 0.03 to 0.07 ms more on the three without one (the lamps, the effects and the deja vu frames),
+while the extra empty passes themselves cost nothing measurable (the driver skips a pass with no
+draw in it, so a load or store row with nothing drawn prices nothing).
+
+`port/render/rd_depth_alone.c` makes the copy's texture with `RHI_TEX_DEPTH_ALONE`
+([RHI.md](RHI.md)): the Vulkan backend then copies the depth aspect alone (`VkImageCopy`'s aspect
+mask `DEPTH` on both sides) and leaves the copy's stencil undefined. The depth's bytes are the
+copy's by definition and nothing reads the stencil, so every picture is the same bytes. The other
+backends ignore the bit and copy both aspects. The two forms of the copy's texture are kept side by
+side (`RdDepthCopy.spare`), so the bench's variants switch between them without making either
+again.
+
+The start-up check `depth alone` (the last of the round, after the count's window) clears sixteen
+depth and stencil values into a 96 x 40 `D32F_S8` texture, each in a render area of its own,
+copies it whole into a twin with both aspects and into one made `RHI_TEX_DEPTH_ALONE`, reads the
+three depths back and compares them float for float, and the source against the values cleared;
+any difference keeps both aspects for the run. On in a release candidate (`RD_DEPTH_ALONE_DEFAULT`),
+off in a release and for a start after a lost one (`ICO_LOSS_ROW`), Vulkan alone;
+`ICO_RD_DEPTH_ALONE=0|1|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact row "the depth
+copies with their stencil (both aspects, not the depth alone)" draws the other way, and the floor
+row "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)"
+prices the copy itself ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-floor)).
+Lines: `rd: depth alone: asked, held until its start-up self-test passes (a release candidate's
+default): ...`; `rd: depth alone: on (self-test passed: 3840 texels of a 96x40 depth, 16 values
+cleared in areas of their own, the same in the copy without its stencil as in the one with both
+aspects)`; `rd: depth alone: off for the run (self-test failed at texel N, X Y, the copy without the
+stencil: ...)`; once `rd: depth alone: a depth copied without its stencil, frame F (rd fog depth;
+reported once)`; a reason a copy kept both aspects once each; the 10 s `window: depth alone: N of
+M depth copies without their stencil (K with both aspects: ... off, ... not Vulkan, ... its
+self-test not passed)`; `--stats`: `stats: depth alone on|off (self-test ...): N of M depth copies
+without their stencil`. Tests: `rd_depth_alone`, `rd_depth_alone_ab`, `rd_depth_alone_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The glow's reduction in two passes
 
 On the opening's lamp and dark pictures on the Pixel 4 XL the glow draws WORK2's clear, the mask of

@@ -523,6 +523,7 @@ enum {
     ICO_BENCH_FLOOR_X_COLOR, /* one pass more loading and storing SCENE's colour */
     ICO_BENCH_FLOOR_X_ALL,   /* one pass more loading and storing its colour, depth and stencil */
     ICO_BENCH_FLOOR_AREA,    /* SCENE's passes over their draws' boxes (the pass area widened) */
+    ICO_BENCH_FLOOR_X_COPY,  /* SCENE's depth not copied for the fog (the copy before read again) */
     ICO_BENCH_FLOOR_KINDS
 };
 

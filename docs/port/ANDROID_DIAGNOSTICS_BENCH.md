@@ -462,6 +462,13 @@ post sprite, a flat draw under DATE and draws covering the picture). The row giv
 so those passes take an area where their draws leave tiles untouched; skinned meshes, grids,
 particles, the shadow volumes, the fog and the post sprites keep a pass whole as before. Its
 line says how many mesh boxes the scan gave.
+`floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)`
+(where the frame fogs) leaves out every depth copy of the walk (`rd_core.c`
+`rd__depth_copy_take`: the fog's, taken at the pass begun after the shadow window or at the fog
+on the copy path) once a copy of the right size is there, and the pass samples the copy an earlier
+replay took: the bench replays one frame, so it holds the same depth. A copy is no draw, so floor D
+keeps it; this row prices it against the baseline. Its line says how many copies it left out and
+how many it took (none to read yet).
 
 **The account.** At each frame's end, after its tables and traffic line, the bench prints the
 floor's account (`port/platform/bench_plan.h` `ico_bench_floor_line`), a line a layer: the
