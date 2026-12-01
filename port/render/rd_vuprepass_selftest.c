@@ -131,6 +131,7 @@
 #include "rd_velocity.h"
 #include "rd_zfirst.h"     /* an alpha-test split by depth first, after the native draw's check */
 #include "rd_vu_lean.h"    /* list 0's lean pixel entries, after the native draw's check */
+#include "rd_vu_pm.h"      /* the premultiplied passes' lean entries, after the lean ones */
 #include "shader_consts.h" /* ICO_VU_REC_W */
 
 #define ST_W 256 /* the block, GS pixels */
@@ -887,8 +888,9 @@ bool rd_vuprepass_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice) {
         /* the native draw held for the whole run otherwise (rd_native.h) */
         rd__native_selftest_skip("no device for the self-tests");
-        rd__zf_selftest_skip("no device for the self-tests"); /* rd_zfirst.h */
-        rd__vl_selftest_skip("no device for the self-tests"); /* rd_vu_lean.h */
+        rd__zf_selftest_skip("no device for the self-tests");  /* rd_zfirst.h */
+        rd__vl_selftest_skip("no device for the self-tests");  /* rd_vu_lean.h */
+        rd__vpm_selftest_skip("no device for the self-tests"); /* rd_vu_pm.h */
         return false;
     }
     /* first, whatever the pre-pass: the skin check's start-up probe and its
@@ -925,6 +927,10 @@ bool rd_vuprepass_selftest(void)
         rd__check_begin(RD_CHECK_VU_LEAN);
         rd__vl_selftest(sc);
         rd__check_end(RD_CHECK_VU_LEAN);
+        /* the premultiplied passes' lean entries (rd_vu_pm.h), after the lean ones */
+        rd__check_begin(RD_CHECK_VU_PM);
+        rd__vpm_selftest(sc);
+        rd__check_end(RD_CHECK_VU_PM);
         rd__vu_zero_start_line();
         return true;
     }
@@ -940,6 +946,7 @@ bool rd_vuprepass_selftest(void)
         rd__native_selftest_skip("no SCENE target to run it on");
         rd__zf_selftest_skip("no SCENE target to run it on");
         rd__vl_selftest_skip("no SCENE target to run it on");
+        rd__vpm_selftest_skip("no SCENE target to run it on");
         rd__vu_zero_start_line();
         return true;
     }
@@ -1069,6 +1076,9 @@ bool rd_vuprepass_selftest(void)
        where its check passed */
     attemptTest(RD_CHECK_VU_LEAN, "the lean pixel entries'", rd__vl_selftest, rd__vl_selftest_skip,
                 t);
+    /* the premultiplied passes' lean entries (rd_vu_pm.h), after the lean ones */
+    attemptTest(RD_CHECK_VU_PM, "the premultiplied lean entries'", rd__vpm_selftest,
+                rd__vpm_selftest_skip, t);
     /* its state and the modules of it made, then the in-play judge's line,
        which knows both attempts' states */
     rd__vu_zero_start_line();

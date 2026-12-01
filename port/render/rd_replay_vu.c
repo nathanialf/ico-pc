@@ -37,6 +37,7 @@
 #include "rd_vu_zero.h"
 #include "rd_fastps.h"
 #include "rd_vu_lean.h" /* list 0's no-planes passes by lean entries */
+#include "rd_vu_pm.h"   /* the premultiplied passes by lean entries */
 #include "rd_nodiscard.h"
 #include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
@@ -2065,6 +2066,8 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                native draw of an exact command (vu_rec.w bit 2) */
             rd__vl_pass(&keys[i], &pipes[i], &cb[i], nativeDrawn && (vcbAt.rec[3] & 4u) != 0u,
                         count / 3u);
+            /* the premultiplied passes the lean entries leave (rd_vu_pm.h) */
+            rd__vpm_pass(&keys[i], &pipes[i], &cb[i], nativeDrawn && (vcbAt.rec[3] & 4u) != 0u);
             rd__replay_dst_pass_mode(r, &keys[i]); /* a storage pass ends first (its run drawn) */
         }
         if (vuRunTake(r, mp, keys, pipes, g1, g2, cb, vcb, bonesOff, ix, first, count)) {
@@ -2151,6 +2154,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
            not the skin check's draws */
         if (!g_rdSkinArm && !g_rdSkinTwin) {
             rd__vl_pass(&key, &p, &cb, nativeDrawn && (vcbAt.rec[3] & 4u) != 0u, trisAsked);
+            rd__vpm_pass(&key, &p, &cb, nativeDrawn && (vcbAt.rec[3] & 4u) != 0u); /* rd_vu_pm.h */
         }
         /* PC port: through the 2D draws' content cache, so equal DrawCBs
          * (across draws and passes) share one ring copy and one b1 offset */
@@ -2942,6 +2946,7 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd__nd_replay_begin();  /* the discard-free twins' picture count (rd_nodiscard.h) */
     rd__fps_replay_begin(); /* the fast pixel build's (rd_fastps.h) */
     rd__vl_replay_begin();  /* list 0's lean pixel entries' (rd_vu_lean.h) */
+    rd__vpm_replay_begin(); /* the premultiplied passes' lean entries (rd_vu_pm.h) */
     rd__op_replay_begin();  /* the one-pass blend's (rd_onepass.h) */
     if (!g_rd.vuPrepass) {
         return;

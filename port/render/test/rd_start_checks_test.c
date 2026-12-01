@@ -110,12 +110,15 @@ static void testOwners(void)
     CHECK(rd__checks_unit_of_module("fx_mblur_gather_ps") == RD_CHECK_MBG);
     CHECK(rd__checks_unit_of_module("fx_mblur_direct_ps") == RD_CHECK_MBLUR_FORMS);
     CHECK(rd__checks_unit_of_module("fx_box9x13_ps") == RD_CHECK_FX_BOX);
+    CHECK(rd__checks_unit_of_module("vu_np_pmfix_lod_s_ps") == RD_CHECK_VU_PM);
+    CHECK(rd__checks_unit_of_module("vu_np_pm_nd_ps") == RD_CHECK_VU_PM);
     CHECK(rd__checks_unit_of_module("sprite_ps") == -1);
     CHECK(rd__checks_unit_of_module("vu_np_ps") == -1);
     CHECK(rd__checks_unit_of_module("fx_mblur_ps_other") == -1);
     CHECK(rd__checks_unit_of_module(NULL) == -1);
     CHECK(rd__checks_unit_of_key(0, RD_FS_SPRITE_A1X) == RD_CHECK_A1X_HW);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_LEAN_B_FBA) == RD_CHECK_VL_TWOWAY);
+    CHECK(rd__checks_unit_of_key(0, RD_FS_VU_PM + 15) == RD_CHECK_VU_PM);
     CHECK(rd__checks_unit_of_key(RD_VS_VU_NATIVE_LIT, RD_FS_VU) == RD_CHECK_NATIVE);
     CHECK(rd__checks_unit_of_key(0, RD_FS_SPRITE) == -1);
     CHECK(strcmp(rd__checks_unit_name(RD_CHECK_VL_TWOWAY), "vu lean") == 0);
@@ -196,7 +199,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: box drew through a pipeline of fx_box9x13_ps during "
                      "the aa0 fixed check, before its turn") == 1);
     CHECK(count(log, "rd: start-up checks: out of order: shadow count begun after fog") == 1);
-    CHECK(count(log, "rd: start-up checks: 13 of 58 in the fixed order (rd_start_checks.h) at "
+    CHECK(count(log, "rd: start-up checks: 13 of 59 in the fixed order (rd_start_checks.h) at "
                      "SCENE 0x0 texels (every one) | 1 out of order | 5 made or drawn by a unit "
                      "during another's check, 3 outside every check before the unit's turn") == 1);
     CHECK(count(log, "rd: start-up checks: their times (ms of its own, the checks inside it "

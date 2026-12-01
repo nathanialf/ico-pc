@@ -734,3 +734,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open), the
   exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
   before it. No device: SKIP.
+- `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
+  (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
+  four alpha-test forms), the words read at run time leaving it, every refusal in its order, that
+  the lean entries' set and this one never meet, the passes the entries do not exist for, the
+  shader's `VU_LEAN_PM_BITS` and `VU_LEAN_LOD_BITS` lines and the held mask's bits
+  (`port/shaders/common.hlsli`, argv[1]), the names against the slots, the words. CPU only.
+- `rd_vu_pm_ab.cmake` (`rd_vu_pm_ab`, `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`; `rd_vu_pm.cmake`):
+  the fixtures of `port/render/test/fixtures/lists/vu_pm.txt` at the Pixel 4 XL's setting with the
+  native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, the pictures
+  byte for byte, the stats' passes through the entries above 0 over the list with dual-source
+  blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
+  passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes. No
+  device: SKIP.

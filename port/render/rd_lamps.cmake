@@ -176,5 +176,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_rows.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_zfirst.cmake")
 # list 0's no-planes passes by lean pixel entries (rd_vu_lean.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_lean.cmake")
+# the premultiplied VU passes by lean pixel entries (rd_vu_pm.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")

@@ -52,6 +52,7 @@ typedef enum RdCheckId {
     RD_CHECK_NATIVE,
     RD_CHECK_ZFIRST,
     RD_CHECK_VU_LEAN,
+    RD_CHECK_VU_PM, /* the premultiplied passes' lean entries (rd_vu_pm.c): vu lean's after */
     /* rd_fog_path.c rd_fog_selftest's first run */
     RD_CHECK_DATE,
     RD_CHECK_FX_LOCAL,

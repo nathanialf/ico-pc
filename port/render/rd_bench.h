@@ -364,6 +364,9 @@ enum {
     /* the aura's SCENE into ROWBOX at fixed taps (rd_aura_rows.c
        rd__aura_rows_force), the other way; exact */
     RD_BENCH_S_AURA_ROWS,
+    /* the premultiplied VU passes by vu_np_ps, not their lean entries
+       (rd_vu_pm.c rd__vpm_force); exact */
+    RD_BENCH_S_VU_PM,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

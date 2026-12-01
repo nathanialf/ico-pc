@@ -95,6 +95,7 @@
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_vu_lean.h"
+#include "rd_vu_pm.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_aa0_fixed.h" /* the softening's AA0 at fixed taps */
@@ -877,6 +878,7 @@ void rd__lamps_init(void)
     rd__volume_fs_init(); /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init(); /* the shadow composites' own entry (rd_comp_spec.c) */
     rd__vl_init();        /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
+    rd__vpm_init();       /* the premultiplied passes' lean entries: nothing made here */
 }
 
 void rd__lamps_force(int bits)
@@ -1948,6 +1950,7 @@ void rd__lamps_shutdown(void)
     rd__const_spec_shutdown();    /* fx_const_ps's module (rd_const_spec.c) */
     rd__mask_spec_shutdown();     /* fx_mask_ps's module (rd_mask_spec.c) */
     rd__vl_shutdown();            /* vu_np_lean_ps's modules (rd_vu_lean.c) */
+    rd__vpm_shutdown();           /* vu_np_pm*_ps's modules (rd_vu_pm.c) */
     rd__a1x_hw_shutdown();        /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
     rd__fx_plain_shutdown();      /* fx_plain_ps's module (rd_fx_plain.c) */
     rd__fx_blend_shutdown();      /* fx_blend_ps's module (rd_fx_blend.c) */
@@ -2727,6 +2730,7 @@ void rd_lamps_line(void)
     rd__volume_fs_line();     /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();     /* the shadow composites' own entry (rd_comp_spec.c) */
     rd__vl_line();            /* list 0's lean pixel entries (rd_vu_lean.c) */
+    rd__vpm_line();           /* the premultiplied passes' lean entries (rd_vu_pm.c) */
     rd__fog_early_line();     /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();      /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();    /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */

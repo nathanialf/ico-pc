@@ -121,6 +121,7 @@
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_vu_pm.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1463,6 +1464,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__aura_rows_fs_name(k->fs)) {
         f = rd__aura_rows_fs_name(k->fs); /* rd_aura_rows.c */
+    }
+    if (rd__vpm_fs_name(k->fs)) {
+        f = rd__vpm_fs_name(k->fs); /* rd_vu_pm.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -3646,6 +3650,8 @@ static void twinKeep(const RhiPipeline *bp)
             if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
                 /* list 0's lean entries' (rd_vu_lean.h) */
                 rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
+            } else if (rd__vpm_key_is_pm(s_twin.bk[j].fs)) {
+                rd__vpm_fault(what); /* the premultiplied passes' entries (rd_vu_pm.h) */
             } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
                        !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the

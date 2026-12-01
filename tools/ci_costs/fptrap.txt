@@ -1555,3 +1555,7 @@ rd_adreno_ab 1005.00  # estimate: 500 s local (ADRENO2, never run: five --bench 
 rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
 rd_aura_rows_ab 410.85  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 410.85  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
+rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
+rd_vu_pm_ab 904.50  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 2.01
+rd_vu_pm_selftest 1085.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01
+rd_vu_pm_sabotage 1085.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01

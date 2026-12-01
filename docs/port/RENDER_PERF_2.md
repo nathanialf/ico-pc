@@ -856,6 +856,64 @@ two-pass blend state), and a two-pass pipeline the background could not make tur
 off for the run, never the dual-source ones. The 10 s line and `--stats` add `, two-pass roles:
 col_nd N, ..., alp_b_fba N` where one drew.
 
+## The premultiplied VU draws by lean entries
+
+`port/render/rd_vu_pm.c` (`rd_vu_pm.h`), the lean entries' build in `port/shaders/common.hlsli`
+(`ICO_VU_LEAN_PM`, `ICO_VU_LEAN_LOD`).
+
+**What lists 4-6 draw on the frames where they cost most.** The bench's floor rows put lists 4-6
+("floor A with list 3" against "floor A with lists 3-6") at +2.6 to +6.6 ms on most kept frames
+and at +28.2 (the title's lamps), +25.4 (the boat's effects, stage 42) and +14.5 (the deja vu
+scene, stage 40) on the Pixel 4 XL. Their dumps' lists 4-6 hold the fog and its offset sprite
+(each one full-target draw by a straight-line entry already) and 28, 36 and 39 mesh draws on SCENE
+(the lamps' frame 4 particle draws more):
+the lamps' light volumes and the effects' sheets and glows, textured, MODULATE with TCC, blended
+by the GS's additive and subtractive modes (Cs FIX + Cd, Cd - Cs FIX, Cs As + Cd), ATE GREATER
+AFAIL FB_ONLY with the Z write off (the alpha plan's one draw without the test), 25 of the lamps'
+28 meshes on a texture with the GS's own levels (TEX1 MMIN 5, MXL 2). The lean entries of list 0
+(above) refuse every one: "blend" (`DF_PREMUL`, `DF_FIX_FACTOR`) and "levels" (`DF_GS_LOD`), so
+each such pass draws through `vu_np_ps` (5,695 SPIR-V words, 201 blocks, 75 conditional branches;
+the 10 s line's "kept on vu_np_ps or moved" names thousands of both over the title's replays). The
+bench's probe rows put one full-target draw through a minimal entry at 0 to 1.4 ms and the same
+draw through `fx_frame_ps` at about +51: the module, not the pass or the pixel count, is the cost.
+Which of these passes the lamps' frames spend the step on is not measured: the row below prices
+them.
+
+**The form.** Sixteen entries, `vu_np_pm[fix][_lod]_<form>_ps` for the forms `nd`, `s`, `a` and
+`b` (the lean entries' alpha-test forms): the lean entries' build with the premultiplied words held
+too (`ICO_VU_LEAN_PM` 1: `DF_PREMUL`, the factor As; 2: with `DF_FIX_FACTOR`, the factor FIX) and
+the GS levels' (`ICO_VU_LEAN_LOD` 1: `DF_GS_LOD`, the level from TEX1's fields, the nearest filter
+and the GS's grid held clear), FBA off. FIX and TEX1's fields stay DrawCB reads, as `vu_np_ps`
+reads them. `vu_np_pmfix_s_ps` is 1,583 words, 17 blocks, 6 conditional branches;
+`vu_np_pmfix_nd_ps` 807, 5, 1; `vu_np_pmfix_lod_s_ps` 1,948, 34, 12 (the level's MMIN and LCM arms
+on DrawCB words). Dual-source blending only: a two-pass key keeps `vu_np_ps_nodual`.
+
+**The same bytes.** A pass takes an entry (`rd_vpm_eligible`) only when its DrawCB holds exactly the
+entry's constants, so every value the entry reads is the DrawCB's own and it runs `vu_np_ps`'s
+statements on them, the arms it never takes absent. The two gates never take the same pass (the
+lean entries refuse `DF_PREMUL`, this one takes nothing without it: `rd_vu_pm` checks both over the
+forms). The start-up self-test (`vu pm`, after the lean entries' check) draws a frame of nine cells
+on SCENE (both factors, add and subtract, the alpha plan's one draw and the split, a texture with
+two GS levels under MMIN 5, a DECAL cell the CPU must refuse) and the depth probe, by the native
+draw and by the reference's passes, each without the entries, with them and without again, and
+compares every texel; sabotage lets DECAL through.
+
+**Where.** `rd_replay_vu.c` asks it after the lean entries for each VU pass still on `vu_np_ps`. On
+in a release candidate (`RD_VU_PM_DEFAULT`) behind its self-test; off in a release and for a start
+after a lost one; off for the run where a pipeline of it cannot be made. `ICO_RD_VU_PM=0|1|held|
+sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: vu pm: the additive and
+subtractive VU passes (vu_np_ps's premultiplied forms) by lean entries (...): held until its
+start-up self-test passes (...)`, then `...: on (self-test passed: the same bytes on WxH texels in
+2 arms, ...)` or `...: off for the run (self-test ...)`; once an entry `rd: vu pm: a pass of a VU
+draw drawn by vu_np_pmfix_s_ps, frame F (reported once an entry)`; 10 s `window: vu pm: P of N
+pictures drew additive or subtractive VU passes through the lean entries, X passes a picture
+(vu_np_pmfix_s_ps X, ...) | kept on vu_np_ps (passes): K two-pass, ...`; `--stats` `stats: vu pm:
+... | N premultiplied passes through the lean entries (...) | kept on vu_np_ps: ...`. The rc
+bench's row `the additive and subtractive VU passes by vu_np_ps (not their lean entries
+vu_np_pm*_ps)` (exact, the picture check), offered on a frame with such a draw on SCENE, prices the
+entries against `vu_np_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
+`rd_vu_pm_selftest`, `rd_vu_pm_sabotage`.
+
 ## The crack fill's snapshot on the bench
 
 `port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is

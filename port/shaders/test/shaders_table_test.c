@@ -206,7 +206,23 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_aura_rows16_ps",
                                            "fx_aura_rows24_ps",
                                            "soft_fold_one_fades_ps",
-                                           "soft_fold_two_fades_ps"};
+                                           "soft_fold_two_fades_ps",
+                                           "vu_np_pm_nd_ps",
+                                           "vu_np_pm_s_ps",
+                                           "vu_np_pm_a_ps",
+                                           "vu_np_pm_b_ps",
+                                           "vu_np_pm_lod_nd_ps",
+                                           "vu_np_pm_lod_s_ps",
+                                           "vu_np_pm_lod_a_ps",
+                                           "vu_np_pm_lod_b_ps",
+                                           "vu_np_pmfix_nd_ps",
+                                           "vu_np_pmfix_s_ps",
+                                           "vu_np_pmfix_a_ps",
+                                           "vu_np_pmfix_b_ps",
+                                           "vu_np_pmfix_lod_nd_ps",
+                                           "vu_np_pmfix_lod_s_ps",
+                                           "vu_np_pmfix_lod_a_ps",
+                                           "vu_np_pmfix_lod_b_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

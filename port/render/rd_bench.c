@@ -50,6 +50,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_vu_pm.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -545,6 +546,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AA0_ROWS]) {
         rd__aa0_rows_force(-1); /* rd_aa0_rows.c */
     }
+    if (s_sw.set[RD_BENCH_S_VU_PM]) {
+        rd__vpm_force(-1); /* rd_vu_pm.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -892,6 +896,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AA0_ROWS:
         rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VU_PM:
+        rd__vpm_force(0); /* vu_np_ps for every premultiplied pass */
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2115,6 +2122,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the aura's SCENE into ROWBOX at fixed taps (fx_aura_rows16_ps, "
                    "fx_aura_rows24_ps; not fx_aura_rows_ps)",
              RD_BENCH_S_AURA_ROWS, 1);
+    }
+    /* the premultiplied VU passes' lean entries the other way, where their
+     * self-test passed and the frame draws such a pass on SCENE
+     * (rd_vu_pm.c: exact); the row changes only those passes' entry */
+    if (rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "the additive and subtractive VU passes by vu_np_ps (not their lean entries "
+             "vu_np_pm*_ps)",
+             RD_BENCH_S_VU_PM, 1);
     }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's

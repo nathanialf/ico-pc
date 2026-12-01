@@ -362,6 +362,31 @@ float4 vu_lean_scale() { return g_scale; }
 #else
 #define VU_LEAN_FIXED (1u | 4u) // DF_TEXTURED | DF_TCC_RGBA
 #endif
+// The premultiplied entries (port/render/rd_vu_pm.h; vu_np_pm_*_ps): the
+// additive and subtractive blends' words held set too, by ICO_VU_LEAN_PM
+// (0 none: the entries above; 1 DF_PREMUL, the factor As: modes 5 and 6;
+// 2 DF_PREMUL with DF_FIX_FACTOR, the factor FIX: modes 0 and 1), and the
+// GS levels' word by ICO_VU_LEAN_LOD (1: DF_GS_LOD, the level from TEX1's
+// fields in blend.w, nearest and the GS's grid held clear).  FIX (blend.y)
+// and TEX1's fields (blend.w) are read at run time, as vu_np_ps reads them.
+#ifndef ICO_VU_LEAN_PM
+#define ICO_VU_LEAN_PM 0
+#endif
+#ifndef ICO_VU_LEAN_LOD
+#define ICO_VU_LEAN_LOD 0
+#endif
+#if ICO_VU_LEAN_PM == 2
+#define VU_LEAN_PM_BITS (32u | 64u) // DF_FIX_FACTOR | DF_PREMUL
+#elif ICO_VU_LEAN_PM == 1
+#define VU_LEAN_PM_BITS 64u // DF_PREMUL
+#else
+#define VU_LEAN_PM_BITS 0u
+#endif
+#if ICO_VU_LEAN_LOD
+#define VU_LEAN_LOD_BITS 262144u // DF_GS_LOD
+#else
+#define VU_LEAN_LOD_BITS 0u
+#endif
 #if ICO_VU_LEAN_FORM == 2
 #define VU_LEAN_Z (6u | 256u | 65536u) // ATST GREATER, ate, split 1
 #elif ICO_VU_LEAN_FORM == 3
@@ -392,12 +417,13 @@ float4 vu_lean_scale() { return g_scale; }
 #endif
 #define g_mode                                                                                     \
     uint4((vu_lean_mode().x & ~(VU_LEAN_FIXED_MASK | VU_LEAN_ROLE_MASK)) | VU_LEAN_FIXED |        \
-              VU_LEAN_ROLE_BITS,                                                                   \
+              VU_LEAN_PM_BITS | VU_LEAN_LOD_BITS | VU_LEAN_ROLE_BITS,                              \
           0u, VU_LEAN_Z, vu_lean_mode().w)
 #else
 #define g_mode                                                                                     \
-    uint4((vu_lean_mode().x & ~VU_LEAN_FIXED_MASK) | VU_LEAN_FIXED, 0u, VU_LEAN_Z,                \
-          vu_lean_mode().w)
+    uint4((vu_lean_mode().x & ~VU_LEAN_FIXED_MASK) | VU_LEAN_FIXED | VU_LEAN_PM_BITS |            \
+              VU_LEAN_LOD_BITS,                                                                    \
+          0u, VU_LEAN_Z, vu_lean_mode().w)
 #endif
 #define g_scale float4(vu_lean_scale().x, vu_lean_scale().y, 0.0, vu_lean_scale().w)
 #endif

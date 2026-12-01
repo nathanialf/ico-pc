@@ -757,6 +757,33 @@ ico_add_shader(fx_aura_rows16_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
                DEFINES ICO_AURA_ROWS_WX=16)
 ico_add_shader(fx_aura_rows24_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
                DEFINES ICO_AURA_ROWS_WX=24)
+# vu_np_ps's premultiplied lean entries (ICO_VU_LEAN with ICO_VU_LEAN_PM: the additive and
+# subtractive blends, the factor As (pm) or FIX (pmfix), and with ICO_VU_LEAN_LOD the GS levels
+# (lod); the lamps' light, the effects' meshes; port/render/rd_vu_pm.c, behind its start-up
+# self-test against vu_np_ps), one module a state combination by the alpha test's form (nd, s, a,
+# b as the lean entries'); dual-source blending only (no _nodual build: the two-pass device keeps
+# vu_np_ps_nodual)
+foreach(_pm pm:1 pmfix:2)
+    string(REGEX REPLACE ":.*" "" _pn "${_pm}")
+    string(REGEX REPLACE ".*:" "" _pv "${_pm}")
+    foreach(_lod 0 1)
+        set(_ln "")
+        if(_lod)
+            set(_ln "_lod")
+        endif()
+        foreach(_v nd:0 s:1 a:2 b:3)
+            string(REGEX REPLACE ":.*" "" _n "${_v}")
+            string(REGEX REPLACE ".*:" "" _f "${_v}")
+            set(_x "")
+            if(_n STREQUAL "nd")
+                set(_x ICO_VU_NODISCARD=1)
+            endif()
+            ico_add_shader(vu_np_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                           DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
+                           ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x})
+        endforeach()
+    endforeach()
+endforeach()
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)
