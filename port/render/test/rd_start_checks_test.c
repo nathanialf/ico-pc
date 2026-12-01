@@ -204,7 +204,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: box drew through a pipeline of fx_box9x13_ps during "
                      "the aa0 fixed check, before its turn") == 1);
     CHECK(count(log, "rd: start-up checks: out of order: shadow count begun after fog") == 1);
-    CHECK(count(log, "rd: start-up checks: 13 of 67 in the fixed order (rd_start_checks.h) at "
+    CHECK(count(log, "rd: start-up checks: 13 of 68 in the fixed order (rd_start_checks.h) at "
                      "SCENE 0x0 texels (every one) | 1 out of order | 5 made or drawn by a unit "
                      "during another's check, 3 outside every check before the unit's turn") == 1);
     /* the table's checks no range reached named once, in the start's round alone (the tail
@@ -219,7 +219,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: made or drawn before the unit's turn outside every "
                      "check (the renderer's start, the pipeline set): vu lean 2 modules "
                      "(vu_np_lean_nd_ps first); a1x 1 module (sprite_a1x_ps first)") == 1);
-    CHECK(count(log, "rd: start-up checks again: a new SCENE size, 3040x1440 texels: 2 of 67 in "
+    CHECK(count(log, "rd: start-up checks again: a new SCENE size, 3040x1440 texels: 2 of 68 in "
                      "the fixed order (rd_start_checks.h) at SCENE 0x0 texels (every one) | 0 out "
                      "of order | the turn rule watched in the first round alone") == 1);
     CHECK(count(log, "rd: start-up checks again: their times") == 1);
