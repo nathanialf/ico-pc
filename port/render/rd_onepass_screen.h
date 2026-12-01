@@ -118,6 +118,24 @@ void rd__ops_take(struct RdDrawPass *ex, int *ne, uint32_t hi, int kind);
 /* the rc bench's row without the screen draws' and the fog's pairs (1), or
    as the run has them (0) */
 void rd__ops_bench_off(int off);
+/* the screen draws' lean entries (rd_soft_hw.c rd__soft_hw_key_ok, which
+   the untextured and above-1x entries share, and the composites' own,
+   rd_comp_spec.c) take the one-pass blend's colour key: the entries read
+   the pass's role from the DrawCB, so the carry's output is the colour
+   pass's.  A pair such an entry would take is then drawn in one pass and
+   no longer kept two-pass as "lean entry"; the reduction's entry alone
+   still refuses it (its draws are never blended).  The rc bench's row
+   (1) keeps such pairs two-pass as before (the comp, softening and
+   reduction forms' keys), 0 back */
+void rd__ops_bench_lean_old(int on);
+/* a lean screen entry's twin pipeline at its bind (rd_flat_hw.c,
+   rd_a1x_hw.c, rd_soft_hw.c turns): a one-pass key's from the background
+   queue (made between pictures; 0 while not made: the general entry draws
+   it), unless the one-pass blend is forced (the tests' and the bench rows':
+   made in the draw) or pipelines are being gathered; any other key's
+   rd__get_pipeline's */
+struct RdPipeKeyInt;
+RhiPipeline rd__ops_lean_pipe(const struct RdPipeKeyInt *t);
 /* the window's 10 s clause (appended by rd_op_text while the blend is on;
    the block's counts taken), n pictures; 0 bytes when no pair was seen */
 size_t rd__ops_text(char *out, size_t cap, unsigned n);

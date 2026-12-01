@@ -20,7 +20,8 @@
 #include <string.h>
 
 #include "rd_flat_hw.h"
-#include "rd_reduce_hw.h" /* RD_REDUCE_HW_HELD */
+#include "rd_reduce_hw.h"      /* RD_REDUCE_HW_HELD */
+#include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
 #include "rd_soft_hw.h" /* the key's form, a note's run */
 #include "shader_consts.h"
@@ -286,7 +287,7 @@ RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     const RdPipeKeyInt t = rd__flat_hw_twin(k);
-    const RhiPipeline tp = rd__get_pipeline(&t);
+    const RhiPipeline tp = rd__ops_lean_pipe(&t); /* a one-pass key's in the background */
     if (!tp.id) {
         for (uint32_t i = 0; i < hits; i++) {
             kept(RD_FLAT_HW_WHY_PIPE);

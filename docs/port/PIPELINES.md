@@ -2284,11 +2284,16 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   use (or the rc bench's rows force it) and not at the judge's off arm, such a pair takes the same
   form, on the same proof (`rd_op_why`), where the entry's alpha is As (the sprite entries, their
   STQ, TEXA and planes forms, the fog's; never the text shaders or PRIM.AA1, whose alpha is
-  coverage), where no lean entry of its own takes the draw at bind (a shadow composite or level:
-  the composites' bullet above; the softening's composite, `rd_soft_hw.c`; the reduction,
-  `rd_reduce_hw.c`: the one-pass key is not their key), and with its pipeline made (the fog's key
+  coverage), and with its pipeline made (the fog's key
   with its crack fill's twin too: `rd__fog_fill_key` turns a fog pass after the fill to
-  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The As bound: a
+  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The screen draws'
+  lean entries take the one-pass colour key (`rd__soft_hw_key_ok`, which the untextured and
+  above-1x entries share, and the composites' own, `rd_comp_spec_key_form`): each reads the pass's
+  role from the DrawCB, so its output for the carry is its colour pass's, and their twin's
+  pipeline for a one-pass key comes from the background queue (`rd__ops_lean_pipe`: the general
+  entry draws it until then). Before, a pair whose key such an entry's form matched was kept two
+  passes ("lean entry"): on the Pixel 4 XL's bench rows one screen pair a picture in every frame.
+  The rc bench's row with that rule back prices it (`rd__ops_bench_lean_old`). The As bound: a
   screen draw's alpha plan range (`rd__alpha_range_of_draw`); the fog's from its 256 table entries
   and the sprite's alpha (`rd_ops_fog_hi`: `gs_fog_channel` above 1x and the texture function at 1x
   each write at most ceil(top x mul / 128) of the table's largest alpha top, mul the vertex alpha or
