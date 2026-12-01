@@ -79,8 +79,10 @@ foreach(name IN LISTS names)
     message(SEND_ERROR "${name}: no traffic line with its total (${OUT}/d${i}.txt)")
     math(EXPR failures "${failures} + 1")
   endif()
-  # the rows: each a line "bench: frame 1 | NAME | ..." (a name holds no "|")
-  string(REGEX MATCHALL "bench: frame 1 \\| (list [03]: |the glow: )[^|\n]*\\| [^\n]*" lines
+  # the rows: each its timed line "bench: frame 1 | NAME | P passes, ..." (a name holds no "|";
+  # the same name's verdict line, "| candidate: ...", is not a row's line and holds no counts)
+  string(REGEX MATCHALL
+               "bench: frame 1 \\| (list [03]: |the glow: )[^|\n]*\\| [0-9]+ passes, [^\n]*" lines
                "${flat}")
   set(fam3 0)
   set(fam0 0)
@@ -109,7 +111,7 @@ foreach(name IN LISTS names)
     elseif(row MATCHES "^list 3: SCENE's pass ended")
       set(mode said)
     elseif(row MATCHES "^list 0: textures " OR row MATCHES "^list 0: SCENE's pass ended" OR
-           row MATCHES "DATE snapshots" OR row MATCHES "^list 0: its alpha test (off|'s failing)" OR
+           row MATCHES "DATE snapshots" OR row MATCHES "^list 0: its alpha test( off|'s failing)" OR
            row MATCHES "^list 0: its blending off" OR
            row MATCHES "^list 3: the shadow (count's pass|levels' passes|volumes' stencil)")
       set(mode required)
