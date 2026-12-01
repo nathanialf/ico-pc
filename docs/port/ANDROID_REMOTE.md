@@ -89,7 +89,7 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `state-load SLOT` / `state-save SLOT` | save states' slot 1 to 4 ([SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint)); a save needs the pause menu | the save states' own result |
 | `bench-keep KIND` | the newest frame the renderer holds, kept for the bench as KIND | at once |
 | `bench-file KIND NAME` | the frame file `remote/NAME` (an `.rddump`) kept as KIND | at once |
-| `bench-run` | the held frames timed now (the bench's own run: its lines, its CSV, its cap) | the run ended (the pump is held meanwhile) |
+| `bench-run [ROWS]` | the held frames timed now (the bench's own run: its lines, its CSV, its cap); ROWS (one word) the rows each frame times beside its baseline: families `effects`, `scene`, `shadows`, `glow`, `nodual`, `all`, or parts of row names with `_` for a space, joined by `+` or `,` ([rows chosen by the host](ANDROID_DIAGNOSTICS_BENCH.md#rows-chosen-by-the-host)); every row without it | the run ended (the pump is held meanwhile) |
 | `bench-stop` | a run in progress stops at its next poll (taken at once, even while the bench runs) | at once |
 | `snap` | Settings' Save a picture for a bug report (its dump follows in about 3 s) | at once |
 | `quit` | the app closes through its own quit event (taken at once) | at once |
@@ -313,7 +313,8 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   app began by itself, `state-load`, `idle`, `stick`, `bench-keep`, `bench-run`, pull.
   `frame-file-bench`: push the frame, (`--restart` first), `bench-file`, `bench-run`, pull.
   `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`
-  leaves a `skip-opening` command for the start.
+  leaves a `skip-opening` command for the start, `--rows ROWS` gives every `bench-run` of the
+  plan its ROWS (a run aimed at one piece times only its rows on every kept frame).
 - **The pull.** The manifest's files, `status.txt` and `manifest.txt` into `<out>/<label>/`.
 - **The end.** One line, `phone_run: <label> <plan>: ok: ...` with the load, the frame kept, the
   bench's end, its rows and differences, the battery and the folder, or `FAILED (<kind>): ...`.

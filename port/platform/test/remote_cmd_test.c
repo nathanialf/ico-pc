@@ -5,6 +5,9 @@
  * screens:
  *   - every verb read with its arguments and defaults, the line's text kept
  *     without its id, comments and blank lines, a trailing CR;
+ *   - bench-run's ROWS (bench_rows.h): every row without it or with "all", a
+ *     family and a part of a name, families in any case; refused: two words,
+ *     an empty item, a character not taken;
  *   - the refusals: no id, a zero or too large id, no verb, an unknown
  *     verb, a missing or extra argument, an unknown button, a '+' at the
  *     end, ticks out of range, a slot out of range, an unknown frame kind, a
@@ -91,7 +94,21 @@ static void verbs(void)
     CHECK(parse("24 bench-file room3 first-room.rddump") == 1 && c.verb == ICO_RV_BENCH_FILE &&
               c.kind == ICO_BENCH_ROOM3 && strcmp(c.name, "first-room.rddump") == 0,
           "bench-file");
-    CHECK(parse("25 bench-run") == 1 && c.verb == ICO_RV_BENCH_RUN, "bench-run");
+    CHECK(parse("25 bench-run") == 1 && c.verb == ICO_RV_BENCH_RUN && c.rows[0] == '\0' &&
+              !c.rowSel.any,
+          "bench-run: every row");
+    CHECK(parse("25 bench-run glow+list_3:_the_shadow_count") == 1 && c.verb == ICO_RV_BENCH_RUN &&
+              strcmp(c.rows, "glow+list_3:_the_shadow_count") == 0 && c.rowSel.any &&
+              c.rowSel.fam == ICO_BENCH_FAM_GLOW && c.rowSel.nWords == 1 &&
+              strcmp(c.rowSel.word[0], "list 3: the shadow count") == 0,
+          "bench-run ROWS: a family and a part of a name (%s, 0x%x, %d)", c.rows, c.rowSel.fam,
+          c.rowSel.nWords);
+    CHECK(parse("25 bench-run Effects,NODUAL") == 1 &&
+              c.rowSel.fam == (ICO_BENCH_FAM_EFFECTS | ICO_BENCH_FAM_NODUAL) &&
+              c.rowSel.nWords == 0,
+          "bench-run ROWS: families by ',' in any case (0x%x)", c.rowSel.fam);
+    CHECK(parse("25 bench-run all") == 1 && c.rows[0] == '\0' && !c.rowSel.any,
+          "bench-run all: every row");
     CHECK(parse("26 bench-stop") == 1 && c.verb == ICO_RV_BENCH_STOP, "bench-stop");
     CHECK(parse("27 snap") == 1 && c.verb == ICO_RV_SNAP, "snap");
     CHECK(parse("2147483647 quit") == 1 && c.verb == ICO_RV_QUIT && c.id == 2147483647u, "quit");
@@ -140,6 +157,10 @@ static void refusals(void)
     refused("5 bench-file room3 .x.rddump", "no folder part");
     refused("5 bench-file room3 frame.zip", "ending in .rddump");
     refused("5 a b c d e f g", "too many words");
+    refused("5 bench-run glow scene", "ROWS is one word");
+    refused("5 bench-run glow++scene", "an empty item");
+    refused("5 bench-run glow+", "an empty item at the end");
+    refused("5 bench-run glow+a;b", "not ';'");
     CHECK(parse("5 jump") == -1 && c.id == 5, "a refused line keeps its id (%u)", c.id);
     memset(longline, 'a', sizeof(longline) - 1);
     longline[sizeof(longline) - 1] = '\0';
