@@ -1000,6 +1000,7 @@ one combination of the words those entries read a draw kind:
 | the shadow composites (234) | MODULATE, TCC, DATE with DATM 0, ATST GREATER AREF 0 AFAIL KEEP, LERP As | `DATE_GT`: `sprite_straight_date_gt_ps` (the phone, no local read: DATE by the snapshot) |
 | the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
 | the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
+| the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` (a release candidate's) |
 | the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
 
 Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
@@ -1056,13 +1057,32 @@ sprite_straight_tex_fix_ps)", "the shadow composites by sprite_comp_date_ps alon
 straight-line entry sprite_straight_date_gt_ps)", "untextured sprites (the fog's offset, the pause
 dim) by sprite_flat_ps alone (not their straight-line entries sprite_straight_flat_ps)", "the
 softening in the reduction by soft_fold_ps alone (not its straight-line entries soft_fold_one_ps,
-soft_fold_two_ps)", "the present by blit_ps alone (not its straight-line entry blit_copy_ps)". What
+soft_fold_two_ps and their fades forms)", "the present by blit_ps alone (not its straight-line entry blit_copy_ps)". What
 each saves on the phone is not measured yet.
 
+**The fold with the fades fold.** The Pixel 4 XL's play does not draw the fold's built cases: the
+release candidate's 10 s lines at stage 3 read `sprite straight: ... fold: 0 of 257, 257 kept (257
+its DrawCB not one of the built cases)` beside `pixel diet per replay: ... fades fold 2.0`: the
+reduction there carries the fades fold (DF_FOLD), which the two cases above refuse, so every play
+picture's fold is `soft_fold_ps` with its loop over the steps (81 blocks, 27 branches). (That DF_FOLD
+is the word refused is inferred from those two lines and the gate, not logged.)
+`soft_fold_one_fades_ps` and `soft_fold_two_fades_ps` (`BS_ENTRY` 5 and 6) are the two cases with
+the fades fold on: its at most four steps written out in `soft_fold_ps`'s order, each step's
+arithmetic as there (`gs_fold_ch`, the step's alpha), taken where `gs_fold_applies` holds (the step
+below the count, a bars-only step on a bar's row) by a select over bits, no short-circuit operator
+(HLSL 2021's `&&` and `||` branch): one SPIR-V block, no branch (2,147 and 2,452 words). The gate:
+DF_FOLD with `aux1.x & 7` from 1 to 4 (a step past the third reads `aux0.w`, as the loop does), the
+rest the plain cases' words; DF_FOLD with no step is the plain case. The same bytes (each step the
+reference's statement under the same condition, in the same order). The fold's self-test draws two
+bands more: one composite with two steps (the second bars-only, the fixed-function rounding of the
+steps) and two composites with four (the second and fourth bars-only, the GS's floor), the bars a
+few rows inside each band. On in a release candidate (`RD_SSTR_FADES_DEFAULT`, `ICO_RC_TOOLS`, or
+`ICO_RD_SPRITE_STRAIGHT=1`), off in a release (the fold's draw kept on `soft_fold_ps`, counted as
+not a built case); the fold group's bench row switches them with the other two.
+
 **Left as it is, and why.**
-- The cases the fixtures do not hold (the fades fold on the reduction and in the fold: its count
-  and its bars are per-draw words and the bars a position branch; DECAL, FBA, nearest, an alpha
-  test on the levels): the lean entries draw them as before.
+- The cases the fixtures do not hold (the fades fold on the reduction without the softening;
+  DECAL, FBA, nearest, an alpha test on the levels): the lean entries draw them as before.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.

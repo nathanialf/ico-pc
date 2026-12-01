@@ -1807,6 +1807,9 @@ typedef enum RdFsId {
     /* the aura's SCENE into ROWBOX by a fixed window of loads (rd_aura_rows.h) */
     RD_FS_AURA_ROWS16, /* fx_aura_rows16_ps */
     RD_FS_AURA_ROWS24, /* fx_aura_rows24_ps */
+    /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
+    RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
+    RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
     RD_FS_SLOTS
 } RdFsId;
 

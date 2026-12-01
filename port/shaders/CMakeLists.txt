@@ -646,6 +646,12 @@ ico_add_shader(blit_copy_ps blit_straight.hlsl blit_copy_ps fragment DEFINES BS_
 ico_add_shader(blit_copy_tone_ps blit_straight.hlsl blit_copy_tone_ps fragment DEFINES BS_ENTRY=2)
 ico_add_shader(soft_fold_one_ps blit_straight.hlsl soft_fold_one_ps fragment DEFINES BS_ENTRY=3)
 ico_add_shader(soft_fold_two_ps blit_straight.hlsl soft_fold_two_ps fragment DEFINES BS_ENTRY=4)
+# and with the fades fold on (its steps written out, each by a select: rd_sprite_straight.c's
+# fades cases, on in a release candidate)
+ico_add_shader(soft_fold_one_fades_ps blit_straight.hlsl soft_fold_one_fades_ps fragment
+               DEFINES BS_ENTRY=5)
+ico_add_shader(soft_fold_two_fades_ps blit_straight.hlsl soft_fold_two_fades_ps fragment
+               DEFINES BS_ENTRY=6)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

@@ -2143,7 +2143,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "untextured sprites (the fog's offset, the pause dim) by sprite_flat_ps alone (not "
             "their straight-line entries sprite_straight_flat_ps)",
             "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
-            "soft_fold_one_ps, soft_fold_two_ps)",
+            "soft_fold_one_ps, soft_fold_two_ps and their fades forms)",
             "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
         };
         static const char *const kOff[RD_SSTR_G_COUNT] = {
@@ -2156,7 +2156,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "untextured sprites (the fog's offset, the pause dim) by their straight-line entries "
             "sprite_straight_flat_ps (not sprite_flat_ps alone)",
             "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
-            "soft_fold_two_ps (not soft_fold_ps alone)",
+            "soft_fold_two_ps and their fades forms (not soft_fold_ps alone)",
             "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
         };
         const bool has[RD_SSTR_G_COUNT] = {

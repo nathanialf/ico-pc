@@ -15,8 +15,15 @@
 //                      fixed-function blender's rounding (64), no fades fold,
 //                      the reduction's g MODULATE with TCC (the tint g_col
 //                      read as data); the clamp to SCENE arithmetic, as there
+//   soft_fold_one_fades_ps, soft_fold_two_fades_ps  (BS_ENTRY 5, 6) the same
+//                      with the fades fold on (DF_FOLD: the reduction of a
+//                      picture whose full-picture fade sprites were folded
+//                      in, rd_fades_fold.c): its at most four steps written
+//                      out, each taken by a select where gs_fold_applies
+//                      says (the step's count, its bars' rows: data and the
+//                      texel's row, no branch), in soft_fold_ps's order
 #if !defined(BS_ENTRY)
-#error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two)"
+#error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two), 5 and 6 (with the fades fold)"
 #endif
 #include "blit.hlsl"
 
@@ -45,7 +52,7 @@ float4 blit_copy_tone_ps(BlitVSOut i) : SV_Target0
 }
 #endif
 
-#if BS_ENTRY == 3 || BS_ENTRY == 4
+#if BS_ENTRY >= 3 && BS_ENTRY <= 6
 // soft_fold_texel for MODULATE with TCC, no FBA
 uint4 bs_comp_texel(float4 tf, uint col)
 {
@@ -66,6 +73,34 @@ uint4 bs_lerp(uint4 d, uint4 s, uint k)
     return uint4(bs_blend_ch(s.r, d.r, k), bs_blend_ch(s.g, d.g, k), bs_blend_ch(s.b, d.b, k), s.a);
 }
 
+#if BS_ENTRY == 5 || BS_ENTRY == 6
+// a select of two values, both evaluated (HLSL 2021's ?: short-circuits and
+// becomes a branch; 2018's, the D3D11 build's and FXC's, is a select)
+#if defined(__HLSL_VERSION) && __HLSL_VERSION >= 2021
+#define BS_SEL(C, A, B) select(C, A, B)
+#else
+#define BS_SEL(C, A, B) ((C) ? (A) : (B))
+#endif
+// gs_fold_applies(k, meta, bars, y) in bits, no short-circuit operator (HLSL
+// 2021's && and || branch): k below the count, and the step not bars-only or
+// the row on a bar
+bool bs_fold_applies(uint k, uint meta, uint bars, int y)
+{
+    const uint band = (meta >> (4u + k)) & 1u;
+    const uint bar = uint(y < int(bars & 0xFFFFu)) | uint(y >= int(bars >> 16));
+    const uint inCount = uint(k < (meta & 7u));
+    return (inCount & ((1u - band) | bar)) != 0u;
+}
+
+// step K (source word S): soft_fold_ps's statement under gs_fold_applies
+#define BS_FADE_STEP(K, S)                                                                         \
+    {                                                                                              \
+        const uint4 f = uint4(gs_fold_ch(S, 0u, t.r, fr), gs_fold_ch(S, 1u, t.g, fr),              \
+                              gs_fold_ch(S, 2u, t.b, fr), (alphas >> (8u * K)) & 255u);            \
+        t = BS_SEL(bs_fold_applies(K, meta, bars, q.y), f, t);                                     \
+    }
+#endif
+
 float4 bs_soft_fold(BlitVSOut i)
 {
     uint w, h;
@@ -80,11 +115,25 @@ float4 bs_soft_fold(BlitVSOut i)
         const float4 tf = g_softFirst.SampleLevel(g_sampler, uv, 0.0);
         t = bs_lerp(t, bs_comp_texel(tf, g_blend.y), b & 255u);
     }
-#if BS_ENTRY == 4
+#if BS_ENTRY == 4 || BS_ENTRY == 6
     {
         const float2 uv = float2(qf.x * g_uvRect.x + g_uvRect.y, qf.y * g_uvRect.z + g_uvRect.w);
         const float4 tf = g_softSecond.SampleLevel(g_sampler, uv, 0.0);
         t = bs_lerp(t, bs_comp_texel(tf, g_blend.z), (b >> 8) & 255u);
+    }
+#endif
+#if BS_ENTRY == 5 || BS_ENTRY == 6
+    // soft_fold_ps's fades fold, its loop written out for the at most four
+    // steps the CPU admits (aux1.x & 7 in 1..4): step k where
+    // gs_fold_applies(k, ...) holds (k below the count, a bars-only step on
+    // a bar's row), each step's arithmetic as there, taken by a select
+    {
+        const uint meta = g_aux1.x, alphas = g_aux1.y, bars = g_aux1.z;
+        const int fr = BS_SEL((meta & 8u) != 0u, 64, 0);
+        BS_FADE_STEP(0u, g_aux0.x)
+        BS_FADE_STEP(1u, g_aux0.y)
+        BS_FADE_STEP(2u, g_aux0.z)
+        BS_FADE_STEP(3u, g_aux0.w)
     }
 #endif
     // gs_texture_function's MODULATE with TCC, the tint
@@ -101,6 +150,20 @@ float4 soft_fold_one_ps(BlitVSOut i) : SV_Target0
 
 #if BS_ENTRY == 4
 float4 soft_fold_two_ps(BlitVSOut i) : SV_Target0
+{
+    return bs_soft_fold(i);
+}
+#endif
+
+#if BS_ENTRY == 5
+float4 soft_fold_one_fades_ps(BlitVSOut i) : SV_Target0
+{
+    return bs_soft_fold(i);
+}
+#endif
+
+#if BS_ENTRY == 6
+float4 soft_fold_two_fades_ps(BlitVSOut i) : SV_Target0
 {
     return bs_soft_fold(i);
 }

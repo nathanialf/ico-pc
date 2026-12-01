@@ -51,6 +51,14 @@
  *                        with TCC, the fixed-function rounding, no fades fold
  *   RD_SSTR_BLIT         blit_copy_ps: the present's box blit
  *   RD_SSTR_BLIT_TONE    blit_copy_tone_ps: the same with the colour adjustment
+ *   RD_SSTR_FOLD_ONE_FADES  soft_fold_one_fades_ps, soft_fold_two_fades_ps:
+ *   RD_SSTR_FOLD_TWO_FADES  the fold's two cases with the fades fold on
+ *                        (DF_FOLD, one to four steps: aux1.x & 7), its steps
+ *                        written out, each by a select; on in a release
+ *                        candidate (RD_SSTR_FADES_DEFAULT), off in a release
+ *                        (the Pixel 4 XL's play: "fold: 0 of 257, 257 kept
+ *                        (257 its DrawCB not one of the built cases)" with
+ *                        "fades fold 2.0" a replay, the rc47 log)
  *
  * Where.  The sprite cases: rd_pixel_plan.c rd__fill_draw_cb_extra notes a
  * draw's case (rd__sstr_note, the DrawCB final there); rd_pipeline.c
@@ -89,6 +97,13 @@ struct IcoDrawCB;
 #ifndef RD_SPRITE_STRAIGHT_DEFAULT
 #define RD_SPRITE_STRAIGHT_DEFAULT 1
 #endif
+/* the fold's fades cases: a release candidate's default (ICO_RC_TOOLS), off
+   in a release; ICO_RD_SPRITE_STRAIGHT=1 asks for them too */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define RD_SSTR_FADES_DEFAULT 1
+#else
+#define RD_SSTR_FADES_DEFAULT 0
+#endif
 
 enum {
     RD_SSTR_TEX = 0,
@@ -102,6 +117,8 @@ enum {
     RD_SSTR_FOLD_TWO,
     RD_SSTR_BLIT,
     RD_SSTR_BLIT_TONE,
+    RD_SSTR_FOLD_ONE_FADES, /* after the present's: their slots past the table's block */
+    RD_SSTR_FOLD_TWO_FADES,
     RD_SSTR_COUNT
 };
 

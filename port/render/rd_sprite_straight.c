@@ -32,8 +32,10 @@
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
-_Static_assert(RD_FS_SSTR_BLIT_TONE - RD_FS_SSTR_TEX + 1 == RD_SSTR_COUNT,
-               "one slot an entry, in the entries' order");
+_Static_assert(RD_FS_SSTR_BLIT_TONE - RD_FS_SSTR_TEX + 1 == RD_SSTR_FOLD_ONE_FADES &&
+                   RD_FS_SSTR_FOLD_TWO_FADES - RD_FS_SSTR_FOLD_ONE_FADES + 1 ==
+                       RD_SSTR_COUNT - RD_SSTR_FOLD_ONE_FADES,
+               "one slot an entry, in the entries' order (the fades cases' block apart)");
 
 static const char *const kWhy[RD_SSTR_WHY_COUNT] = {
     [RD_SSTR_WHY_NONE] = "drawn by its straight-line entry",
@@ -69,6 +71,10 @@ static const SstrEntry kEntry[RD_SSTR_COUNT] = {
     [RD_SSTR_FOLD_TWO] = {"soft_fold_two_ps", true, false, RD_SSTR_G_FOLD, RD_SSTR_T_FOLD},
     [RD_SSTR_BLIT] = {"blit_copy_ps", true, false, RD_SSTR_G_BLIT, RD_SSTR_T_BLIT},
     [RD_SSTR_BLIT_TONE] = {"blit_copy_tone_ps", true, false, RD_SSTR_G_BLIT, RD_SSTR_T_BLIT},
+    [RD_SSTR_FOLD_ONE_FADES] = {"soft_fold_one_fades_ps", true, false, RD_SSTR_G_FOLD,
+                                RD_SSTR_T_FOLD},
+    [RD_SSTR_FOLD_TWO_FADES] = {"soft_fold_two_fades_ps", true, false, RD_SSTR_G_FOLD,
+                                RD_SSTR_T_FOLD},
 };
 
 static const char *const kTag[RD_SSTR_G_COUNT] = {
@@ -109,18 +115,23 @@ const char *rd__sstr_group_tag(int g)
 
 int rd__sstr_fs(int c)
 {
-    return RD_FS_SSTR_TEX + c;
+    return c >= RD_SSTR_FOLD_ONE_FADES ? RD_FS_SSTR_FOLD_ONE_FADES + (c - RD_SSTR_FOLD_ONE_FADES)
+                                       : RD_FS_SSTR_TEX + c;
 }
 
 const char *rd__sstr_fs_name(int fs)
 {
+    if (fs >= RD_FS_SSTR_FOLD_ONE_FADES && fs <= RD_FS_SSTR_FOLD_TWO_FADES) {
+        return kEntry[RD_SSTR_FOLD_ONE_FADES + (fs - RD_FS_SSTR_FOLD_ONE_FADES)].name;
+    }
     return fs >= RD_FS_SSTR_TEX && fs <= RD_FS_SSTR_BLIT_TONE ? kEntry[fs - RD_FS_SSTR_TEX].name
                                                               : NULL;
 }
 
 bool rd__sstr_fs_tex3(int fs)
 {
-    return fs == RD_FS_SSTR_FOLD_ONE || fs == RD_FS_SSTR_FOLD_TWO;
+    return fs == RD_FS_SSTR_FOLD_ONE || fs == RD_FS_SSTR_FOLD_TWO ||
+           fs == RD_FS_SSTR_FOLD_ONE_FADES || fs == RD_FS_SSTR_FOLD_TWO_FADES;
 }
 
 int rd__sstr_group_test(int g)
@@ -184,6 +195,13 @@ static bool wantedGroup(int g)
         return s_force[g] == 1;
     }
     return s_ss.env >= 1 || (s_ss.env < 0 && RD_SPRITE_STRAIGHT_DEFAULT);
+}
+
+/* the fold's fades cases (soft_fold_one_fades_ps, soft_fold_two_fades_ps):
+ * a release candidate's default, or ICO_RD_SPRITE_STRAIGHT=1 */
+static bool fadesWanted(void)
+{
+    return s_ss.env >= 1 || (s_ss.env < 0 && RD_SSTR_FADES_DEFAULT);
 }
 
 /* whether any group is asked: the self-tests run (and make the modules)
@@ -313,18 +331,25 @@ int rd__sstr_fold_case(const IcoDrawCB *cb)
     if (((b >> 16) & 255u) != 64u || (b >> 26) != 0u) {
         return -1;
     }
-    /* g: MODULATE with TCC, no fades fold (the only flags soft_fold_ps reads
-       of mode[0]) */
-    if ((cb->mode[0] & (tfx | (uint32_t)ICO_DF_FOLD)) != (uint32_t)ICO_DF_TCC_RGBA) {
+    /* g: MODULATE with TCC (with mode[0]'s DF_FOLD, the only flags
+       soft_fold_ps reads of it) */
+    if ((cb->mode[0] & tfx) != (uint32_t)ICO_DF_TCC_RGBA) {
+        return -1;
+    }
+    /* the fades fold: its steps' count (soft_fold_ps's loop runs k < count,
+       a step k >= 3 reads aux0.w): none is the plain case, one to four the
+       fades entries (their four steps written out), more refused */
+    const uint32_t steps = (cb->mode[0] & (uint32_t)ICO_DF_FOLD) != 0u ? cb->aux1[0] & 7u : 0u;
+    if (steps > 4u) {
         return -1;
     }
     const uint32_t which = (b >> 24) & 3u;
     if (which == 1u && (cb->mode[2] & comp) == (uint32_t)ICO_DF_TCC_RGBA) {
-        return RD_SSTR_FOLD_ONE;
+        return steps ? RD_SSTR_FOLD_ONE_FADES : RD_SSTR_FOLD_ONE;
     }
     if (which == 3u && (cb->mode[2] & comp) == (uint32_t)ICO_DF_TCC_RGBA &&
         (cb->mode[3] & comp) == (uint32_t)ICO_DF_TCC_RGBA) {
-        return RD_SSTR_FOLD_TWO;
+        return steps ? RD_SSTR_FOLD_TWO_FADES : RD_SSTR_FOLD_TWO;
     }
     return -1;
 }
@@ -519,6 +544,11 @@ RhiPipeline rd__sstr_fold_pipe(const IcoDrawCB *cb, const RdPipeKeyInt *k, RhiPi
         kept(RD_SSTR_G_FOLD, RD_SSTR_WHY_CASE, 1);
         return pipe;
     }
+    if (c >= RD_SSTR_FOLD_ONE_FADES && !fadesWanted()) {
+        seen(RD_SSTR_G_FOLD, 1);
+        kept(RD_SSTR_G_FOLD, RD_SSTR_WHY_CASE, 1); /* a release: the fades cases not built in */
+        return pipe;
+    }
     return directPipe(c, k, pipe, outKey);
 }
 
@@ -576,8 +606,8 @@ uint32_t rd__sstr_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                 const bool plain = c == RD_SSTR_TEX || c == RD_SSTR_DATE_GT || c == RD_SSTR_FLAT;
                 take = leanTakes(fs, c) && rd__sstr_built(c, nd) && (!alphaPass || plain) &&
                        (!colourPass || !plain || c == RD_SSTR_TEX || c == RD_SSTR_FLAT);
-            } else if (c <= RD_SSTR_FOLD_TWO) {
-                take = fs == RD_FS_SOFT_FOLD;
+            } else if (c <= RD_SSTR_FOLD_TWO || c >= RD_SSTR_FOLD_ONE_FADES) {
+                take = fs == RD_FS_SOFT_FOLD && (c < RD_SSTR_FOLD_ONE_FADES || fadesWanted());
             } else {
                 take = fs == (c == RD_SSTR_BLIT_TONE ? RD_FS_BLIT_TONE : RD_FS_BLIT) &&
                        out[i].vs == RD_VS_BLIT;
@@ -1222,17 +1252,24 @@ static void sprRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
     }
 }
 
-/* --- the fold: one composite and two, at FIX 24, 128, 39 then 38, 64 then 100 */
+/* --- the fold: one composite and two, at FIX 24, 128, 39 then 38, 64 then 100;
+ * then the fades fold on (the fades cases): one composite at FIX 24 with two
+ * steps (the second bars-only, the fixed-function rounding), two at 39 then
+ * 38 with four (the second and fourth bars-only, the GS's floor), the bars
+ * a few rows inside each band's edges */
 
-#define SF_BANDS 4u
+#define SF_BANDS 6u
 
 static const struct {
     uint32_t n, fix[2], tint;
+    uint32_t meta; /* the fades fold's aux1.x: 0 none */
 } kSfBand[SF_BANDS] = {
-    {1u, {24u, 0u}, 0x80808080u},
-    {1u, {128u, 0u}, 0x808B8E95u},
-    {2u, {39u, 38u}, 0x80808080u},
-    {2u, {64u, 100u}, 0x80285A70u},
+    {1u, {24u, 0u}, 0x80808080u, 0u},
+    {1u, {128u, 0u}, 0x808B8E95u, 0u},
+    {2u, {39u, 38u}, 0x80808080u, 0u},
+    {2u, {64u, 100u}, 0x80285A70u, 0u},
+    {1u, {24u, 0u}, 0x80808080u, 2u | 8u | (1u << 5)},
+    {2u, {39u, 38u}, 0x80907060u, 4u | (1u << 5) | (1u << 7)},
 };
 
 static void sfCb(IcoDrawCB *cb, uint32_t b, uint32_t w, uint32_t h, bool sabotage)
@@ -1266,6 +1303,20 @@ static void sfCb(IcoDrawCB *cb, uint32_t b, uint32_t w, uint32_t h, bool sabotag
     cb->mode[0] = SS_TEX;
     cb->scale[0] = 1.0f; /* the reduction's whole offset */
     cb->scale[1] = 0.0f;
+    if (kSfBand[b].meta) {
+        /* the fades fold (rd_fades_fold.c's words): steps R | G << 8 | B << 16
+           | K << 24, their alphas a byte each, the bars' SCENE rows (DISPLAY
+           row y reads SCENE row y: scale.y 0) a few rows inside the band */
+        const uint32_t dh = h / 2u, y0 = dh * b / SF_BANDS, y1 = dh * (b + 1u) / SF_BANDS;
+        cb->mode[0] |= (uint32_t)ICO_DF_FOLD;
+        cb->aux0[0] = 0x3CC83Cu | (0x50u << 24);
+        cb->aux0[1] = 0x8C1EDCu | (0x33u << 24);
+        cb->aux0[2] = 0x10F0A0u | (0x21u << 24);
+        cb->aux0[3] = 0xE0602Au | (0x6Au << 24);
+        cb->aux1[0] = kSfBand[b].meta;
+        cb->aux1[1] = 0x90A0B0C0u;
+        cb->aux1[2] = (y0 + 3u) | ((y1 > 3u ? y1 - 3u : 0u) << 16);
+    }
 }
 
 static void foldRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
