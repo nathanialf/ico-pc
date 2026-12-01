@@ -311,11 +311,13 @@ static void testStagePick(void)
 {
     IcoBenchPick p;
     ico_bench_pick_init(&p);
-    CHECK(ico_bench_stage_kind(42, 42, 43, 45, 3) == ICO_BENCH_BOAT &&
-              ico_bench_stage_kind(45, 42, 43, 45, 3) == ICO_BENCH_HALL45 &&
-              ico_bench_stage_kind(3, 42, 43, 45, 3) == ICO_BENCH_ROOM3 &&
-              ico_bench_stage_kind(7, 42, 43, 45, 3) == -1 &&
-              ico_bench_stage_kind(-1, -1, 43, 45, 3) == -1,
+    CHECK(ico_bench_stage_kind(42, 42, 43, 45, 3, 40) == ICO_BENCH_BOAT &&
+              ico_bench_stage_kind(45, 42, 43, 45, 3, 40) == ICO_BENCH_HALL45 &&
+              ico_bench_stage_kind(3, 42, 43, 45, 3, 40) == ICO_BENCH_ROOM3 &&
+              ico_bench_stage_kind(40, 42, 43, 45, 3, 40) == ICO_BENCH_DEJA &&
+              ico_bench_stage_kind(40, 42, 43, 45, 3, -1) == -1 &&
+              ico_bench_stage_kind(7, 42, 43, 45, 3, 40) == -1 &&
+              ico_bench_stage_kind(-1, -1, 43, 45, 3, -1) == -1,
           "stage kinds");
     uint32_t f = 100;
     int got = -2;
@@ -360,9 +362,25 @@ static void testStagePick(void)
     }
     CHECK(got == -1, "300 room pictures (%d)", got);
     CHECK(ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++) == ICO_BENCH_ROOM3, "the room");
-    CHECK(ico_bench_kind_is_scene(ICO_BENCH_BOAT) && !ico_bench_kind_is_scene(ICO_BENCH_PAUSE) &&
-              !ico_bench_kind_is_scene(-1),
+    ico_bench_pick_done(&p, 1);
+    /* the deja vu scene: the hall's settle, then armed; a later picture
+       moves the arm (the window keeps it where an aura object is drawn) */
+    for (uint32_t i = 0; i < ICO_BENCH_HALL_SETTLE; i++) {
+        got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 5u, f++);
+    }
+    CHECK(got == -1, "60 deja pictures (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 5u, f++);
+    CHECK(got == ICO_BENCH_DEJA && p.armedFrame == f - 1, "the 61st arms the deja vu scene (%d)",
+          got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 1u, f++);
+    CHECK(got == ICO_BENCH_DEJA && p.armedFrame == f - 1, "a later deja picture moves it");
+    CHECK(ico_bench_kind_is_scene(ICO_BENCH_BOAT) && ico_bench_kind_is_scene(ICO_BENCH_DEJA) &&
+              !ico_bench_kind_is_scene(ICO_BENCH_PAUSE) &&
+              !ico_bench_kind_is_scene(ICO_BENCH_PLAY3) && !ico_bench_kind_is_scene(-1),
           "scene kinds");
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_DEJA),
+                 "the deja vu scene (stage 40, an aura object drawn)") == 0,
+          "deja name");
     CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_ROOM3), "the first room (stage 3)") == 0,
           "room name");
 }
@@ -545,6 +563,15 @@ static void testFollow(void)
     CHECK(o5[0] == 3 && o5[1] == 1 && o5[2] == 0 && o5[3] == 2 && o5[4] == 4,
           "the first room in play first, then the effects, the rest as kept (%d %d %d %d %d)",
           o5[0], o5[1], o5[2], o5[3], o5[4]);
+    /* then the deja vu scene, then the opening's lamps pictures, then the
+       rest as kept */
+    const int k6[6] = {ICO_BENCH_DARK,         ICO_BENCH_LAMPS_PLAIN, ICO_BENCH_DEJA,
+                       ICO_BENCH_LAMPS_VOLUME, ICO_BENCH_PAUSE,       ICO_BENCH_EFFECTS};
+    int o6[6] = {-1, -1, -1, -1, -1, -1};
+    ico_bench_run_order(k6, 6, o6);
+    CHECK(o6[0] == 5 && o6[1] == 2 && o6[2] == 1 && o6[3] == 3 && o6[4] == 0 && o6[5] == 4,
+          "the effects, the deja vu scene, the lamps, the rest as kept (%d %d %d %d %d %d)", o6[0],
+          o6[1], o6[2], o6[3], o6[4], o6[5]);
     const int none[2] = {ICO_BENCH_PAUSE, ICO_BENCH_DARK};
     int o2[2] = {-1, -1};
     ico_bench_run_order(none, 2, o2);

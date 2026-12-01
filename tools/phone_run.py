@@ -575,7 +575,7 @@ class SceneLog:
 
 
 KINDS = ("lamps-volume", "lamps", "dark", "sun", "pause", "boat", "hall43", "hall45", "room3",
-         "effects", "play3")  # bench_plan.h's ICO_BENCH_* order
+         "effects", "play3", "deja")  # bench_plan.h's ICO_BENCH_* order
 
 
 def bench_baselines(path):

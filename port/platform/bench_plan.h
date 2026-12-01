@@ -50,10 +50,10 @@
 #define ICO_BENCH_TOTAL_CAP_MS 300000.0
 #define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
 /* frames kept a run at most (the four of the opening, the four of the new
-   game's scenes, the play picture with the effects, the first room in
-   play, the paused picture), the bytes of one at most and of all held at
+   game's scenes and the deja vu scene, the play picture with the effects,
+   the first room in play, the paused picture), the bytes of one at most and of all held at
    once (a dump of the phone's frames is about 8 MB) */
-#define ICO_BENCH_FRAMES 11
+#define ICO_BENCH_FRAMES 12
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
 #define ICO_BENCH_HELD_BYTES (192u << 20)
 
@@ -98,6 +98,8 @@ enum {
                                (kept in play, run at the next pause, before the paused one) */
     ICO_BENCH_PLAY3,        /* the first room in play, the player in control (the play layout,
                                no movie), holding the motion blur where it is on: run first */
+    ICO_BENCH_DEJA,         /* the deja vu scene (stage 40) with an aura object drawn (a Shadow
+                               into AURA_WORK): the stage's slowest pictures on the Pixel 4 XL */
     ICO_BENCH_KINDS
 };
 
@@ -118,6 +120,7 @@ enum {
 #define ICO_BENCH_STAGE_HALL43 43
 #define ICO_BENCH_STAGE_HALL45 45
 #define ICO_BENCH_STAGE_ROOM3 3
+#define ICO_BENCH_STAGE_DEJA 40
 /* pictures of the stage before its frame may be kept: the boat a heavy
    one after about ten seconds (the first whose VU triangles are at least
    the most of the stage so far), the hall's first with the statue or a
@@ -179,9 +182,13 @@ void ico_bench_pick_init(IcoBenchPick *p);
    armed or moved now, -1 none. */
 int ico_bench_pick_picture(IcoBenchPick *p, int inOpening, int plan, int withVolume,
                            uint32_t frame);
-/* The scene kind of stage (the disc's numbers of the four scenes given:
-   boat, hall43, hall45, room3, -1 for one the disc has not), -1 none */
-int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3);
+/* The scene kind of stage (the disc's numbers of the five scenes given:
+   boat, hall43, hall45, room3, deja, -1 for one the disc has not), -1 none.
+   The deja vu scene's first picture after ICO_BENCH_HALL_SETTLE of the stage
+   arms it; the window keeps its frame only where it draws an aura object
+   (rd_bench_fx.h rd_frame_retained_aura_objects), the arm moving on with the
+   later pictures until one does, as the hall's statue rule */
+int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3, int deja);
 /* One replay's record outside the opening: its scene kind (-1 none), its VU
    triangles, its frame.  A change of kind starts the stage's count anew and
    drops an arm of another scene kind.  Arms the kind (or moves the arm to
@@ -226,9 +233,10 @@ unsigned ico_bench_fx_need(int motionBlurOn, int softeningOn);
    pump's own and never moves.  1 when moved (p->followed counts them) */
 int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld);
 /* The order a run takes its held frames in (n kinds, order[] the indices):
-   the first room in play first, then the play picture with the effects
-   (their rows are the reason they are kept, and a slow device's cap ends
-   the run after about two frames), then the rest as kept */
+   the first room in play first, then the play picture with the effects,
+   then the deja vu scene, then the opening's lamps pictures (their rows are
+   the reason they are kept, and a slow device's cap ends the run after
+   about two frames), then the rest as kept */
 void ico_bench_run_order(const int *kinds, int n, int *order);
 /* "the motion blur, the softening, the aura" (the effects of fx present),
    "none" for none; buf of n bytes */

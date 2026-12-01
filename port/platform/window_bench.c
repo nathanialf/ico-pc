@@ -24,6 +24,7 @@
 #include "host_config.h"
 #include "host_fs.h"
 #include "rd.h"
+#include "rd_bench.h"    /* RD_BENCH_BIT, RD_BENCH_C_LAMPS: the opening lamps frame's check */
 #include "rd_bench_fx.h" /* the classes of the frame the effects' pick keeps */
 #include "rd_bench_run.h"
 #include "rhi.h"
@@ -84,11 +85,14 @@ static int s_passedOver;
 static char s_passedFirst[128];
 static char s_skipWhy[128];
 /* the scenes' stages on the disc in play (bench_plan.h ICO_BENCH_STAGE_*) */
-static int s_stage[4];
+static int s_stage[5];
 /* the picture check's saves this run: their count, the variants saved */
 static int s_saves;
 static unsigned long long s_savedKeys;
 static uint32_t s_hallChecked;  /* the last held frame the hall's models were looked for in */
+static uint32_t s_dejaChecked;  /* the last held frame the deja vu scene's aura objects were
+                                   looked for in */
+static unsigned s_lampsRefused; /* bit per opening kind: a frame without the lamps said */
 static uint32_t s_fxChecked;    /* the last held frame the effects were looked for in */
 static unsigned s_followSaid;   /* bit per kind: its arm's follow said */
 static unsigned s_fxNeedSaid;   /* the need last said (0: not yet) */
@@ -195,6 +199,7 @@ void window_bench_start(void)
     s_stage[1] = ico_region_stage(ICO_BENCH_STAGE_HALL43);
     s_stage[2] = ico_region_stage(ICO_BENCH_STAGE_HALL45);
     s_stage[3] = ico_region_stage(ICO_BENCH_STAGE_ROOM3);
+    s_stage[4] = ico_region_stage(ICO_BENCH_STAGE_DEJA);
     if (!WINDOW_BENCH_DEFAULT) {
         fprintf(stderr, "window: bench: off (WINDOW_BENCH_DEFAULT 0: no frame is kept or "
                         "measured in this build)\n");
@@ -204,10 +209,11 @@ void window_bench_start(void)
     fprintf(stderr,
             "window: bench: on (a release candidate): the candidates' bench. Frames kept: four of "
             "the opening (a lamps picture with a shadow volume and one without, a dark picture, a "
-            "sun picture), run at the title; four of the new game's scenes (the boat, stage %d: "
+            "sun picture), run at the title; five of the new game's scenes (the boat, stage %d: "
             "the first picture after %u of the stage with the most VU triangles so far; the hall "
             "cutscenes, stages %d and %d: the first held picture after %u that draws the statue or "
-            "a guard; the first room, stage %d: the first after %u), the first room in play "
+            "a guard; the first room, stage %d: the first after %u; the deja vu scene, stage %d: "
+            "the first held picture after %u that draws an aura object), the first room in play "
             "(stage %d, the play layout with no movie, the player in control: the first after %u "
             "of it in a row holding the motion blur where its switch is on; run first), a play "
             "picture with the "
@@ -221,9 +227,9 @@ void window_bench_start(void)
             "s); bench-*.csv and the first differences' bench-pictures-*.zip beside the log go "
             "with \"Share a bug report\"\n",
             s_stage[0], ICO_BENCH_BOAT_SETTLE, s_stage[1], s_stage[2], ICO_BENCH_HALL_SETTLE,
-            s_stage[3], ICO_BENCH_ROOM_SETTLE, s_stage[3], ICO_BENCH_PLAY_SETTLE,
-            ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES, ICO_BENCH_HELD_BYTES >> 20,
-            ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
+            s_stage[3], ICO_BENCH_ROOM_SETTLE, s_stage[4], ICO_BENCH_HALL_SETTLE, s_stage[3],
+            ICO_BENCH_PLAY_SETTLE, ICO_BENCH_EFFECTS_SETTLE, ICO_BENCH_FRAMES,
+            ICO_BENCH_HELD_BYTES >> 20, ICO_BENCH_PIC_ROUNDS_MAX, ICO_BENCH_PIC_BUDGET_MS / 1000.0,
             ICO_BENCH_TOTAL_CAP_MS / 1000.0);
     fx_need_update();
     window_live_start();
@@ -242,8 +248,8 @@ void window_bench_picture(const struct RdPerfRecord *r)
     (void)ico_bench_pick_picture(&s_pick, opening, plan_of(r->glowLight), r->noVolumeWith > 0,
                                  r->frame);
     if (!opening) {
-        const int kind =
-            ico_bench_stage_kind(stage_no, s_stage[0], s_stage[1], s_stage[2], s_stage[3]);
+        const int kind = ico_bench_stage_kind(stage_no, s_stage[0], s_stage[1], s_stage[2],
+                                              s_stage[3], s_stage[4]);
         (void)ico_bench_pick_stage(&s_pick, kind, r->vuTris, r->frame);
         /* the effects' play picture: passes begun under the motion blur, the
            softening and the aura (RdPerfRecord.passEffects), so every row the
@@ -904,19 +910,53 @@ void window_bench_pump(void)
                     ico_bench_kind_name(kind), was, newest - was, newest, s_pick.followed);
         }
     }
-    /* an armed moment of the opening: kept while the renderer holds it */
+    /* an armed moment of the opening: kept while the renderer holds it; a
+       lamps kind only when the frame's own commands draw the lamps' meshes
+       into the glow's WORK2 (the frame may be the newest in place of the
+       record's: a follow, the plan of another moment), so the glow's rows
+       run on it; else the next lamps picture arms it again */
     if (s_pick.armed >= 0 && s_pick.armed < ICO_BENCH_PAUSE && in_opening() &&
         rd_frame_retained(s_pick.armedFrame)) {
-        ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+        const int kind = s_pick.armed;
+        uint32_t cls = 0;
+        const int lamps = kind == ICO_BENCH_LAMPS_PLAIN || kind == ICO_BENCH_LAMPS_VOLUME;
+        if (lamps && (!rd_frame_retained_classes(s_pick.armedFrame, &cls) ||
+                      (cls & RD_BENCH_BIT(RD_BENCH_C_LAMPS)) == 0)) {
+            if ((s_lampsRefused & (1u << kind)) == 0) {
+                s_lampsRefused |= 1u << kind;
+                fprintf(stderr,
+                        "window: bench: %s: frame %u draws no lamps into the glow's WORK2 (its "
+                        "commands' classes): not kept, the next lamps picture armed in its place "
+                        "(said once a kind)\n",
+                        ico_bench_kind_name(kind), s_pick.armedFrame);
+            }
+            s_pick.armed = -1;
+        } else {
+            ico_bench_pick_done(&s_pick, keep(kind, s_pick.armedFrame));
+        }
     }
     /* an armed scene's frame: kept while the renderer holds it (the hall's
        only when it draws the statue or a guard; the arm moves on with the
        later pictures until one does) */
     if (ico_bench_kind_is_scene(s_pick.armed) && rd_frame_retained(s_pick.armedFrame)) {
         const int hall = s_pick.armed == ICO_BENCH_HALL43 || s_pick.armed == ICO_BENCH_HALL45;
-        uint32_t statue = 0, guards = 0;
+        uint32_t statue = 0, guards = 0, aura = 0;
 
-        if (!hall) {
+        if (s_pick.armed == ICO_BENCH_DEJA) {
+            /* the deja vu scene: kept where an aura object is drawn (a
+               Shadow into AURA_WORK: the aura's paste drawn whole), the arm
+               moving on with the later pictures until one does */
+            if (s_pick.armedFrame != s_dejaChecked) {
+                s_dejaChecked = s_pick.armedFrame;
+                if (rd_frame_retained_aura_objects(s_pick.armedFrame, &aura) && aura > 0) {
+                    fprintf(stderr,
+                            "window: bench: frame %u of stage %d draws %u aura objects (VU draws "
+                            "into AURA_WORK): kept for the bench\n",
+                            s_pick.armedFrame, stage_no, aura);
+                    ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
+                }
+            }
+        } else if (!hall) {
             ico_bench_pick_done(&s_pick, keep(s_pick.armed, s_pick.armedFrame));
         } else if (s_pick.armedFrame != s_hallChecked) {
             s_hallChecked = s_pick.armedFrame;

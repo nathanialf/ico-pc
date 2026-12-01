@@ -44,6 +44,24 @@ room (the play layout, 63 pictures of it in a row; it holds the motion blur, the
 aura): kept, run first at the next pause`. It runs first at a pause, before the play picture
 with the effects; the other kinds are kept as before.
 
+## The deja vu scene and the opening's lamps
+
+The deja vu scene (stage 40) is a kind of its own (`ICO_BENCH_DEJA`, `ico_bench_stage_kind`'s fifth
+scene): on the Pixel 4 XL its slowest blocks (up to 112 ms a picture) are those where a Shadow is
+drawn into the aura's buffer, which keeps the aura's paste from being proven empty, so the paste is
+drawn over the whole picture. After 60 pictures of the stage the first held picture is armed and
+kept only where its own commands draw an aura object (`rd_bench_fx.c`
+`rd_frame_retained_aura_objects`: a VU draw into AURA_WORK), the arm moving on with the later
+pictures until one does: `window: bench: frame 10463 of stage 40 draws 16 aura objects (VU draws
+into AURA_WORK): kept for the bench`. It runs at the next pause.
+
+The opening's two lamps kinds are kept only where the frame's own commands draw the lamps' meshes
+into the glow's WORK2 (the class `RD_BENCH_C_LAMPS`): an arm that followed to a frame of another
+moment is let go and the next lamps picture arms it again, once said a kind: `window: bench: a
+lamps picture with a shadow volume: frame 627 draws no lamps into the glow's WORK2 (its commands'
+classes): not kept, the next lamps picture armed in its place (said once a kind)` (the frame number illustrative: the Pixel 4 XL's kept lamps frames held the
+lamps; the check is for an arm that follows to another moment's frame).
+
 ## An arm whose frame left the ring
 
 The renderer holds the last two closed frames (`rd_frame_retained`), and a replay's record reaches
@@ -69,8 +87,8 @@ frame has the class the row acts on.
 
 ## The order and the cap
 
-A run takes the first room in play first, then the play picture with the effects
-(`ico_bench_run_order`), then the rest as kept. The run is capped at 300 s; on the Pixel 4 XL a
+A run takes the first room in play first, then the play picture with the effects, then the deja
+vu scene, then the opening's lamps pictures (`ico_bench_run_order`), then the rest as kept. The run is capped at 300 s; on the Pixel 4 XL a
 frame's 64 variants took about 150 s, so a run times about two frames. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
 before each frame is loaded) are held for the next pause, not let go:
 

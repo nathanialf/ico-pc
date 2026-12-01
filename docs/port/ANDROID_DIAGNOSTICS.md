@@ -1326,7 +1326,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   play picture with the effects** the switches let the game draw, checked on its own commands; an
   arm whose frame left the renderer's ring takes the newest it holds; the first room in play and the
   effects' frame run first and frames the cap leaves unbegun wait for the next pause: all in
-  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 11 frames a run, at most
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 12 frames a run, at most
   64 MiB each and 192 MiB held (about 80 MB in practice).
 - **When it runs.** The title menu held for 2 s after the opening runs the opening's frames; a pause
   menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls,

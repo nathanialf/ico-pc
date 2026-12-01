@@ -63,3 +63,37 @@ bool rd_frame_retained_effects(uint32_t number, unsigned *fx)
           ((c & RD_BENCH_BIT(RD_BENCH_C_AURA)) ? RD_BENCH_FX_AURA : 0u);
     return true;
 }
+
+uint32_t rd_bench_aura_objects(const RdFrame *f)
+{
+    if (!f) {
+        return 0;
+    }
+    const uint32_t aura = rd_target(RD_TARGET_AURA_WORK).id;
+    RdStateBlock st = f->startState;
+    uint32_t n = 0;
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        const RdCmdList *list = &f->lists[l];
+        for (uint32_t i = 0; i < list->count; i++) {
+            const RdCmd *c = &list->cmds[i];
+            if (rd__cmd_is_state(c->type)) {
+                (void)rd__apply_state(&st, c);
+            } else if (c->type >= RDC_MESH && c->type <= RDC_PARTICLES && aura != 0 &&
+                       st.color == aura) {
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+bool rd_frame_retained_aura_objects(uint32_t number, uint32_t *n)
+{
+    const RdFrame *f = rd__retained_frame(number);
+    *n = 0;
+    if (!f || !f->closed) {
+        return false;
+    }
+    *n = rd_bench_aura_objects(f);
+    return true;
+}
