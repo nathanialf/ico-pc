@@ -9,8 +9,9 @@
 #   phone   the PowerVR phone's (2364x1080, full height, Full pixel, the late pass;
 #           rd_crack_work_ab's setting);
 #   desk3x  Enhanced 3x at 4:3, full height (lavapipe's desktop class).
-# With -DSABOTAGE=1, p4xl alone.  Per fixture and setting: every PNG the same bytes; the same draws
-# and passes; the same fills seen; arm 0 off with none split; arm 1 on and passed with none more
+# With -DSABOTAGE=1, p4xl alone.  Per fixture and setting: every PNG the same bytes; the same
+# passes, no fewer draws and at most four more a fill split (the rects beside the inside); the same
+# fills seen; arm 0 off with none split; arm 1 on and passed with none more
 # than seen (sabotage: off, failed at texel, none split).  Over the list, without the sabotage, at
 # least one fill split by each entry (the path ran).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
@@ -98,8 +99,12 @@ foreach(index IN LISTS names)
     endif()
     set(checked TRUE)
     set(tag "${index} ${s}")
-    if(NOT draws_0 EQUAL draws_1 OR NOT passes_0 EQUAL passes_1 OR draws_0 LESS 0)
-      message(SEND_ERROR "${tag}: draws ${draws_0}/${draws_1}, passes ${passes_0}/${passes_1} (arm 0/arm 1: want the same)")
+    # a split fill is its inside's draw and one draw a non-empty rect beside it
+    # (rd_crack_straight.c splitDraw: up to four), so up to four draws more a split
+    math(EXPR drawsMax "${draws_0} + 4 * ${taken_1}")
+    if(draws_1 LESS draws_0 OR draws_1 GREATER drawsMax OR NOT passes_0 EQUAL passes_1 OR
+       draws_0 LESS 0)
+      message(SEND_ERROR "${tag}: draws ${draws_0}/${draws_1}, passes ${passes_0}/${passes_1} (arm 0/arm 1: want the same passes, the draws no fewer and at most four more a split, ${taken_1} split)")
       math(EXPR failures "${failures} + 1")
     endif()
     if(NOT seen_0 EQUAL seen_1)

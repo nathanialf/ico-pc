@@ -9,4 +9,4 @@ fx-opening-sun fx_plain_seen>=1 fx_plain_taken>=1
 # the title's castle with the sun's two volumes (512x512 GS): the same
 fx-boot-0200 fx_plain_seen>=1 fx_plain_taken>=1
 # the PowerVR phone's F12 frame in play (848x448 GS): the aura's sprites
-fx-phone-4657
+fx-phone-4657 fx_plain_seen>=1 fx_plain_taken>=1

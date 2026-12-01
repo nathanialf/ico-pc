@@ -8,8 +8,9 @@
 # Pixel 4 XL's setting and nodual.  Per fixture and setting: every PNG the same bytes, arm 0 off
 # with none taken, arm 1 on and passed with none more than seen (sabotage: off, failed at texel),
 # the path ran at the Pixel 4 XL's setting (fx_box_seen, fx_box_taken); arm 1 no fewer draws (the
-# rects beside the inside) and the same passes; over the list at least one seen at every setting
-# and, without the sabotage, taken at the scaled ones (Original 1x has no box).  No device: SKIP
+# rects beside the inside) and the same passes; over the list at least one seen at p4xl and nodual
+# and, without the sabotage, taken there (at orig and desk2x the desktop class's UINT views draw the
+# reduction by fx_sprite_u_ps, which fx_plain_ps, and so the box, does not take).  No device: SKIP
 # (77).
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
@@ -31,8 +32,12 @@ if(SABOTAGE)
 else()
   set(settings p4xl orig desk2x nodual)
 endif()
-set(needSeen ${settings})
-set(needTaken p4xl desk2x nodual)
+# over the list, seen (and taken) where the glow's reduction reaches fx_plain_ps: the tile class's
+# settings.  At orig and desk2x lavapipe's desktop class draws it by fx_sprite_u_ps (the profile's
+# UINT views), a key fx_plain_ps does not take (rd_fx_plain.c rd__fx_plain_why), so the box sees
+# none there; those settings still hold every PNG byte for byte
+set(needSeen p4xl nodual)
+set(needTaken p4xl nodual)
 set(arm0 ICO_RD_FX_BOX=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_FX_BOX=sabotage)

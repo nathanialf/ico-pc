@@ -35,8 +35,8 @@
 # fewer by the passes of two pairs (one draw each where two were); passes
 # fewer by the bands left lazy, the owed sprites and the passes of two pairs
 # exactly (under the poison each pass of two pairs leaves a magenta clear
-# pass of its own: that one back); colour loaded fewer by the passes of two
-# pairs' WORK0 texels (the same where there are none);
+# pass of its own: that one back); colour loaded the same (the fold's WORK0
+# passes begin after a swap, whose pass loads nothing);
 # colour stored and cleared fewer by the lamps line's saved bytes plus a
 # band's (WORK2_PAD's texels x 4) each, depth and stencil loaded and stored
 # fewer by its saved bytes (two hundredths of a MB: the stats print two
@@ -358,12 +358,15 @@ macro(lamps_ab _name _s _pre _dump _rep)
     list(FIND poisonSettings "${_s}" isPoison)
     if(isPoison EQUAL -1)
       math(EXPR padBytes "${pads_1} * ${pw_1} * ${ph_1} * 4 + ${owed_1} * ${ow_1} * ${oh_1} * 4")
-      # a pass of two pairs: one WORK0 pass fewer, loaded and stored
+      # a pass of two pairs: one WORK0 pass fewer, stored.  Not loaded: each WORK0 pass of the
+      # fold (one pair or two) begins after the swap its sprite covering WORK0 takes, and the
+      # pass after a swap loads nothing (rd_replay.c swapLoadCut, ICO_RD_SWAP_LOAD=1 the old
+      # form), so the colour loaded is the same both ways
       math(EXPR f4Bytes "${f4_1} * ${ow_1} * ${oh_1} * 4")
       math(EXPR wantClear "${svc_1} + ${padBytes}")
       math(EXPR wantStore "${svs_1} + ${padBytes} + ${f4Bytes}")
       set(failures_add 0)
-      check_mb("${_name} colour loaded" "${cl_0}" "${cl_1}" "${f4Bytes}")
+      check_mb("${_name} colour loaded" "${cl_0}" "${cl_1}" 0)
       math(EXPR failures "${failures} + ${failures_add}")
       check_mb("${_name} colour stored" "${cs_0}" "${cs_1}" "${wantStore}")
       math(EXPR failures "${failures} + ${failures_add}")

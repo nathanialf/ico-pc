@@ -2,8 +2,10 @@
 # docs/port/RENDER_PERF_2.md "The scene's own fragments by lean entries") against vu_np_ps, on every
 # fixture of the list (port/render/test/fixtures/lists/vu_lean.txt), rd_replay_tool DUMP OUT.png
 # --stats at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height) with the native draw on
-# (ICO_RD_NATIVE_DRAW=1), with dual-source blending and without it (ICO_VK_FAKE_NO_DUAL=1).
-# MODE=ab: run A ICO_RD_VU_LEAN=0 against run B =1 (on without the self-test): the pictures byte for
+# (ICO_RD_NATIVE_DRAW=1), with dual-source blending and with the two-pass blend forced
+# (ICO_RD_NO_DUAL=1).
+# MODE=ab: run A ICO_RD_VU_LEAN=0 against run B =1 (on without the self-test; both arms --repeat 2,
+# the entries' pipelines made at the second replay's start): the pictures byte for
 # byte, B's stats line "N passes through the lean entries" with N above 0 over the list (the path
 # ran; each fixture's count printed), A's 0.
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_LEAN=held: its self-test passed ("vu lean:
@@ -26,7 +28,12 @@ foreach(name IN LISTS names)
   foreach(blendMode dual nodual)
     set(modeEnv "")
     if(blendMode STREQUAL "nodual")
-      set(modeEnv ICO_VK_FAKE_NO_DUAL=1)
+      # the two-pass blend forced on the dual-source device (ICO_RD_NO_DUAL=1: the passes the
+      # two-pass lean modules draw, rd__vl_init's makeNoDual).  Not ICO_VK_FAKE_NO_DUAL=1: without
+      # dual-source blending vu_np_ps itself is never made (rd_replay.c makes only its _nodual
+      # twin), so the pixel plan draws no pass without the planes (rd_pixel_plan.c twinLoaded)
+      # and the unit says "off (vu_np_ps not loaded: no pass for them)": nothing to compare
+      set(modeEnv ICO_RD_NO_DUAL=1)
     endif()
     set(dir "${OUT}/${name}/${blendMode}")
     file(MAKE_DIRECTORY "${dir}/a" "${dir}/b")
@@ -35,6 +42,9 @@ foreach(name IN LISTS names)
       set(extra "")
       if(arm STREQUAL "a")
         set(sw ICO_RD_VU_LEAN=0)
+        if(MODE STREQUAL "ab")
+          set(extra --repeat 2) # as run B's: the same replays, the same picture before
+        endif()
       elseif(MODE STREQUAL "selftest")
         set(sw ICO_RD_VU_LEAN=held)
         set(extra --game-selftests)
@@ -42,7 +52,10 @@ foreach(name IN LISTS names)
         set(sw ICO_RD_VU_LEAN=sabotage)
         set(extra --game-selftests)
       else()
+        # =1 asks for the entries' pipelines in the first replay and waits for them at the next
+        # one's start (rd__vl_replay_begin): --repeat 2, the stats from the second replay
         set(sw ICO_RD_VU_LEAN=1)
+        set(extra --repeat 2)
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}

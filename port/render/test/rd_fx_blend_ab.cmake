@@ -3,13 +3,15 @@
 # their own entry (port/render/rd_fx_blend.c, fx_blend_ps) against fx_sprite_ps, byte for byte, on
 # every fixture of the list (port/render/test/fixtures/lists/fx_blend.txt), rd_replay_tool
 # --pass-dump --stats, arm 0 ICO_RD_FX_BLEND=0 against arm 1 ICO_RD_FX_BLEND=1
-# (ICO_RD_FX_BLEND=sabotage with -DSABOTAGE=1), at the Pixel 4 XL's Enhanced window (moltenvk
-# fakes), Original 4:3 1x, Enhanced 2x 4:3 and the Pixel 4 XL's setting without dual-source
-# blending; with -DSABOTAGE=1 the Pixel 4 XL's setting and nodual.  A fixture with the list word
+# (ICO_RD_FX_BLEND=sabotage with -DSABOTAGE=1), both arms ICO_RD_FX_STRAIGHT=0, at the Pixel 4
+# XL's Enhanced window (moltenvk fakes without the local read, as on the phone), Original 4:3 1x,
+# Enhanced 2x 4:3 and the Pixel 4 XL's setting without dual-source blending; with -DSABOTAGE=1 the
+# Pixel 4 XL's setting and nodual.  A fixture with the list word
 # pastewhole runs both arms with ICO_RD_AURA_PASTE=0 (the aura's paste drawn whole, as where an
 # aura object is on screen).  Per fixture and setting: every PNG the same bytes, the same draws and
-# passes, arm 0 off with none taken, arm 1 on and passed with at least one taken and none more than
-# seen (sabotage: off, failed at texel), the path ran at the Pixel 4 XL's setting (fx_blend_seen,
+# passes, arm 0 off with none taken, arm 1 on and passed with at least one taken (at orig and
+# desk2x none allowed where the UINT views' key refusal is logged) and none more than seen
+# (sabotage: off, failed at texel), the path ran at the Pixel 4 XL's setting (fx_blend_seen,
 # fx_blend_taken); over the list at least one seen at the settings without the local read (p4xl,
 # nodual: where the fx plan cannot draw the blended sprites in the open pass) and, without the
 # sabotage, taken.  No device: SKIP (77).
@@ -24,10 +26,21 @@ set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x144
 set(args_orig --aspect 4:3)
 set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
 set(args_nodual ${args_p4xl})
-set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk)
+# p4xl and nodual without the local read (ICO_VK_FAKE_NO_DST=1, as on the phone): lavapipe offers
+# the local read, under which the tile class's fx plan draws the blended sprites in the open pass
+# by fx_local_ps (rd_fx_plan.c, the profile's fxDstLocal), so fx_blend_ps would see none there
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_orig "")
 set(env_desk2x "")
-set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
+# the settings of lavapipe's desktop class, whose UINT views (the profile's) draw most blur sprites
+# by fx_sprite_u_ps, a key fx_blend_ps does not take: there a fixture may show none taken, and then
+# the reason logged must be the key's
+set(uintSettings orig desk2x)
+# the aura's paste's straight-line entry (rd_fx_straight.c, on in a release candidate) held off in
+# both arms: it takes only fx_blend_ps's draws, so on arm 1 alone it would split the paste into its
+# inside and the rects beside it (more draws); its own A/B is rd_fx_straight_ab
+set(held ICO_RD_FX_STRAIGHT=0)
 if(SABOTAGE)
   set(settings p4xl nodual)
 else()
@@ -62,7 +75,7 @@ foreach(index IN LISTS names)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${extra} ${arm${arm}})
+      set(env ${env_${s}} ${extra} ${held} ${arm${arm}})
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
@@ -91,6 +104,7 @@ foreach(index IN LISTS names)
       set(taken_${arm} "${CMAKE_MATCH_3}")
       set(seen_${arm} "${CMAKE_MATCH_4}")
       set(out_${arm} "${out}")
+      set(err_${arm} "${err}")
       set(draws_${arm} -1)
       set(passes_${arm} -1)
       if(flat MATCHES "${drawsRe}")
@@ -126,8 +140,18 @@ foreach(index IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
     else()
-      if(NOT word_1 STREQUAL "on" OR NOT test_1 MATCHES "^passed" OR taken_1 GREATER seen_1 OR taken_1 LESS 1)
-        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} of ${seen_1} blended sprites by fx_blend_ps (want on, passed, at least one)")
+      list(FIND uintSettings ${s} isUint)
+      set(least 1)
+      if(NOT isUint EQUAL -1 AND taken_1 EQUAL 0)
+        set(least 0)
+        string(FIND "${out_1}${err_1}" "blend: a blended sprite kept fx_sprite_ps: not fx_sprite_ps's key" keyAt)
+        if(keyAt LESS 0 AND seen_1 GREATER 0)
+          message(SEND_ERROR "${tag}: arm 1 took none of ${seen_1} blended sprites and logged no key refusal (the desktop class's UINT views: want the key's reason)")
+          math(EXPR failures "${failures} + 1")
+        endif()
+      endif()
+      if(NOT word_1 STREQUAL "on" OR NOT test_1 MATCHES "^passed" OR taken_1 GREATER seen_1 OR taken_1 LESS least)
+        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} of ${seen_1} blended sprites by fx_blend_ps (want on, passed, at least ${least})")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

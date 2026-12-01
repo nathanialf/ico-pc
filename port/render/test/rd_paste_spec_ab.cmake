@@ -56,6 +56,11 @@ else()
   set(settings phone desk orig)
   set(needSeen phone desk)
 endif()
+# the glow's straight-line entries (rd_glow_straight.c, on in a release candidate) held off in
+# both arms: they take only the spec entries' draws (fx_paste_ps, fx_mask_ps, fx_const_ps), so on
+# arm 1 alone they would split a sprite into its inside and the rects beside it (more draws); their
+# own A/B is rd_glow_straight_ab
+set(held ICO_RD_GLOW_STRAIGHT=0)
 set(arm0 ICO_RD_PASTE_SPEC=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_PASTE_SPEC=sabotage)
@@ -83,7 +88,7 @@ foreach(index IN LISTS names)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${cull} ${arm${arm}})
+      set(env ${env_${s}} ${cull} ${held} ${arm${arm}})
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")

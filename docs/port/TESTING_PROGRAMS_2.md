@@ -773,3 +773,27 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `missing`) the diagnosis's passes line, and the reference drawn again through pipelines made
   again both ways, 0 from the reference's own picture and as far from the native replay's as the
   gate counted, binds turned to pipelines made again.
+- The effect units' A/Bs, what each holds besides its own switch: `rd_crack_work_ab.cmake`
+  (`rd_crack_work_ab`, `rd_crack_work_gl`) both runs `ICO_RD_CRACK_STRAIGHT=0`;
+  `rd_paste_spec_ab.cmake`, `rd_mask_spec_ab.cmake`, `rd_const_spec_ab.cmake` both arms
+  `ICO_RD_GLOW_STRAIGHT=0`; `rd_mblur_spec_ab.cmake` and `rd_fx_blend_ab.cmake` both arms
+  `ICO_RD_FX_STRAIGHT=0`; `rd_fx_plain_ab.cmake` both arms `ICO_RD_FX_BOX=0` (each straight-line
+  or fixed-taps entry takes only the spec entry's draws, so on arm 1 alone it would split them
+  into an inside and the rects beside it: more draws). `rd_crack_straight_ab` allows up to four
+  draws more a split fill. `rd_fx_blend_ab` at p4xl and nodual without the local read
+  (`ICO_VK_FAKE_NO_DST=1`: with it the fx plan draws the blended sprites by `fx_local_ps`);
+  `rd_fx_plain_ab` and `rd_fx_blend_ab` allow none taken at orig and desk2x where the key's
+  refusal is logged (lavapipe's desktop class draws by `fx_sprite_u_ps`, its UINT views), and
+  `rd_fx_box_ab` wants its reductions seen and taken at p4xl and nodual alone, for that reason;
+  `lists/fx_plain.txt` declares `fx-phone-4657`'s `fx_plain_seen>=1 fx_plain_taken>=1`.
+  `rd_fx_straight_ab` wants each entry split at p4xlnd (the phone's: at p4xl the fx plan's local
+  read takes both sprites). `rd_fog_straight_ab` and `rd_vu_lean_ab` (`=1`) replay twice
+  (`--repeat 2`): the first fogged replay takes the fog's probe, drawn as at 1x, and the lean
+  entries' pipelines are made at the second replay's start. `rd_vu_lean_ab`'s second leg forces
+  the two-pass blend (`ICO_RD_NO_DUAL=1`): without dual-source blending `vu_np_ps` is never made,
+  so no pass is drawn without the planes. `rd_sprite_straight_ab` both arms `ICO_RD_COMP_SPEC=1`
+  (the composites' and levels' lean entry, which its shadow and reduce groups turn) and counts the
+  present from the second context's once line (the stats are the first context's).
+  `rd_lamps_ab`: colour loaded the same both ways (the fold's WORK0 passes begin after a swap,
+  whose pass loads nothing). `rd_aa0_pairs_ab`, `rd_aa0_quads_ab`: the gate on AA0 from
+  `--pass-dump` (the decimation's claim), the presented picture's difference printed.
