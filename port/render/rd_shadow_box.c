@@ -161,25 +161,13 @@ RdSbBox rd_sb_union(RdSbBox a, RdSbBox b)
     return a;
 }
 
-bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t b1, uint32_t size,
-                    bool repeat, int32_t *d0, int32_t *d1)
+/* the destination pixels whose UV lies in [lo, hi] (source texels, the
+ * margins included) of the sprite's UVs ua..ub over xa..xb, within s0..s1;
+ * false: none */
+static bool mapRange(float xa, float xb, float ua, float ub, double lo, double hi, int32_t s0,
+                     int32_t s1, int32_t *d0, int32_t *d1)
 {
-    const double lo0 = (double)b0 - RD_SB_TEX_MARGIN, hi0 = (double)b1 + 1.0 + RD_SB_TEX_MARGIN;
     const double umin = ua < ub ? ua : ub, umax = ua < ub ? ub : ua;
-    const double xmin = xa < xb ? xa : xb, xmax = xa < xb ? xb : xa;
-    /* every pixel the sprite can cover */
-    const int32_t s0 = (int32_t)floor(xmin) - 1, s1 = (int32_t)ceil(xmax) + 1;
-    double lo = lo0, hi = hi0;
-    if (repeat) {
-        if (lo0 <= 0.0 || hi0 >= (double)size || umin < 0.0 || umax > (double)size) {
-            *d0 = s0;
-            *d1 = s1;
-            return true; /* a tap may wrap onto the box: the whole axis */
-        }
-    } else {
-        lo = lo0 <= 0.0 ? umin : lo; /* clamped: every UV before the edge reads it */
-        hi = hi0 >= (double)size ? umax : hi;
-    }
     const double a = lo > umin ? lo : umin, b = hi < umax ? hi : umax;
     if (a > b) {
         return false;
@@ -205,6 +193,56 @@ bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t 
     *d0 = e0;
     *d1 = e1;
     return true;
+}
+
+bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t b1, uint32_t size,
+                    bool repeat, int32_t *d0, int32_t *d1)
+{
+    const double lo0 = (double)b0 - RD_SB_TEX_MARGIN, hi0 = (double)b1 + 1.0 + RD_SB_TEX_MARGIN;
+    const double umin = ua < ub ? ua : ub, umax = ua < ub ? ub : ua;
+    const double xmin = xa < xb ? xa : xb, xmax = xa < xb ? xb : xa;
+    /* every pixel the sprite can cover */
+    const int32_t s0 = (int32_t)floor(xmin) - 1, s1 = (int32_t)ceil(xmax) + 1;
+    if (repeat && (lo0 <= 0.0 || hi0 >= (double)size || umin < 0.0 || umax > (double)size)) {
+        /* a tap may wrap onto the box: under REPEAT the texel at u is the
+         * one at u - n size for every whole n, so the UVs that read the box
+         * are its copies [lo0 + n size, hi0 + n size] (the margins cover the
+         * filter's reach as on an unwrapped axis, a tap at the edge reading
+         * the far side through the copy beside it); each copy the sprite's
+         * UVs reach maps to its pixels, and the axis takes their hull
+         * (the wrapped box).  More copies than
+         * RD_SB_WRAP_COPIES, or no size: the whole axis */
+        const double sz = (double)size;
+        const double n0 = sz > 0.0 ? floor((umin - hi0) / sz) : 0.0,
+                     n1 = sz > 0.0 ? ceil((umax - lo0) / sz) : 0.0;
+        if (sz <= 0.0 || n1 - n0 > (double)RD_SB_WRAP_COPIES) {
+            *d0 = s0;
+            *d1 = s1;
+            return true;
+        }
+        bool any = false;
+        int32_t e0 = 0, e1 = 0;
+        for (double n = n0; n <= n1; n += 1.0) {
+            int32_t c0, c1;
+            if (!mapRange(xa, xb, ua, ub, lo0 + n * sz, hi0 + n * sz, s0, s1, &c0, &c1)) {
+                continue;
+            }
+            e0 = !any || c0 < e0 ? c0 : e0;
+            e1 = !any || c1 > e1 ? c1 : e1;
+            any = true;
+        }
+        if (any) {
+            *d0 = e0;
+            *d1 = e1;
+        }
+        return any;
+    }
+    double lo = lo0, hi = hi0;
+    if (!repeat) {
+        lo = lo0 <= 0.0 ? umin : lo; /* clamped: every UV before the edge reads it */
+        hi = hi0 >= (double)size ? umax : hi;
+    }
+    return mapRange(xa, xb, ua, ub, lo, hi, s0, s1, d0, d1);
 }
 
 RdSbBox rd_sb_map_sprite(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,

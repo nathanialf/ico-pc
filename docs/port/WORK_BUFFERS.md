@@ -1894,7 +1894,15 @@ source's box only where its UV comes within 3 source texels of it (bilinear taps
 the B-spline two, the above-1x snap a GS pixel); the inverse of the sprite's UV map over that range,
 2 pixels wider, inside the sprite. A clamped axis whose box reaches an edge takes every UV past it
 (the level 0 of v3677 reads rows 0.25 to 512.25 of a 448-row count); a repeated axis that reaches an
-edge, or whose UVs leave the texture, is taken whole. The replayed vertices are the ones mapped
+edge, or whose UVs leave the texture, takes every copy of the box a whole number of texture sizes
+away that its UVs reach (under REPEAT the texel at u is the one at u minus that many sizes; the
+margin covers the filter's reach on each copy as on an unwrapped axis), each mapped as above, and
+their hull; more than 8 copies, the whole axis. Before, that axis was taken whole, and since the
+game's first level reads the count's rows past its size under REPEAT, every composite of the
+maintainer's 244 dumps with a shadow was drawn over the whole picture (the Pixel 4 XL's log: "100 %
+of their picture" in 51 of 56 blocks); the copies' hull leaves them 46 % of it on average, 32 % the
+median, the volumes' own box 25 % (a model of the map over the dumps' list 3; the volumes' box
+itself is their vertices' extent, already the bound of their triangles). The replayed vertices are the ones mapped
 (after the keep frame's hold and the Full pixel extension).
 
 **Which commands are what** (`rd__shadow_box_scan_cmd`, in the store plan's walk, by its
