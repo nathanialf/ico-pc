@@ -2007,6 +2007,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   passed, every PNG byte for byte, the same draws and passes, at least one count by the window over
   the list; `_sabotage`: refused, none by the window, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-count-by-a-fixed-window)). No device: SKIP.
+- `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`): the fixtures of
+  `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
+  in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass
+  more a reduction in two passes and at most one draw more, at least one in two passes over the
+  list; `_sabotage`: `=sabotage` (the rows pass one GS texel of U on) must change a target
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
 - `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
   `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
   with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their

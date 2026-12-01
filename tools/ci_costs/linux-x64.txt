@@ -1559,3 +1559,5 @@ rd_shadow_clip_sabotage 37.30  # estimate: rd_shadow_box_ab x 0.3 (two fixtures 
 rd_count_straight 0.50  # estimate: SHADOW5, never run: about 1.5 million GS pixels of both sums in C
 rd_count_straight_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
 rd_count_straight_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
+rd_glow_box_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
+rd_glow_box_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)

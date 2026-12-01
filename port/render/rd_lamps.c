@@ -110,6 +110,7 @@
 #include "rd_adreno_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_count_straight.h"
+#include "rd_glow_box.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -875,6 +876,7 @@ void rd__lamps_init(void)
     rd__aa0_rows_init();       /* the softening's AA0 in two steps: nothing made here */
     rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
     rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
+    rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init(); /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init(); /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -2727,6 +2729,7 @@ void rd_lamps_line(void)
     rd__aa0_rows_line();       /* the softening's AA0 in two steps (rd_aa0_rows.c) */
     rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
+    rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */

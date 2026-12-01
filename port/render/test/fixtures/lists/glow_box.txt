@@ -1,0 +1,13 @@
+# rd_glow_box_ab and rd_glow_box_sabotage (port/render/test/rd_glow_box_ab.cmake): the glow's
+# WORK2 into WORK0 above 1x in two passes (rd_glow_box.c: its rows into ROWBOX, then WORK0's sum)
+# against one, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height) and the PowerVR
+# phone's Enhanced (2364x1080 Full height and pixel).  A name a line, no QUANTITY words: each
+# fixture's reductions in two passes are the test's report (over the list and the settings, at
+# least one is required).  Each draws the glow's reduction above 1x (lists/fx_box.txt declares
+# fx_box_seen>=1 for them).
+#
+# the opening's lamps (the lamps plan) and its sun (the chain drawn whole)
+fx-lamps-opening
+fx-opening-sun
+# the title's castle with the sun's two volumes
+fx-boot-0200

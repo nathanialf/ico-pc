@@ -1999,6 +1999,37 @@ N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ...
 fixed window (...)`. Tests: `rd_count_straight`, `rd_count_straight_ab`,
 `rd_count_straight_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The glow's reduction in two passes
+
+On the opening's lamp and dark pictures on the Pixel 4 XL the glow draws WORK2's clear, the mask of
+SCENE into WORK2 (`fx_mask_straight_ps`) or the lamps' meshes into it (`vu_np_ps`), the reduction of
+WORK2 into WORK0 above 1x, the blur (`fx_glowblur_ps`, two small passes) and the paste of WORK3 onto
+SCENE (`fx_paste_straight_ps`: 4 loads, one block). The rc bench put the whole glow at 10.6 to
+11.2 ms there, the reduction alone at 4.35 to 4.5 and the paste at 3.1 to 4.0, the rest inside the
+noise. The reduction is 408 x 128 WORK0 texels, each the area box of 7.5 x 11.25 WORK2 texels:
+`fx_box9x13_ps`, 117 loads at fixed offsets and their weights for each of only 52,224 texels.
+
+The aura's feedback read ([The aura's feedback read](#the-auras-feedback-read), `rd_aura_box.c`)
+reads through the same area box and is already drawn in two passes: the box's rounded rows into a
+ROWBOX (RGBA16 UINT, the destination's width x the source's height) by `fx_aura_rows16_ps` (16 loads
+at immediate offsets) or `fx_aura_rows_ps`, then the destination's own draw summing them
+(`fx_aura_sum_ps`). Its proof of the same bytes holds for any destination at its GS size at scale 1
+read through that box, so `rd_glow_box.c` lets the path take the glow's WORK2 into WORK0 as well
+(WORK0 checked as FEED128 is), with a ROWBOX of its own (408 x 1440 on the phone, 4.5 MB) so the
+aura's and the glow's never remake each other's: 587,520 ROWBOX texels of 16 loads and 52,224 WORK0
+texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
+in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
+([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
+arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
+into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
+`rd: glow box: on (...)` at the first glow read, `rd: glow box: ROWBOX 408x1440 made (RGBA16 UINT,
+4.5 MB)`, once `rd: glow box: the glow's WORK2 into WORK0 in two passes (ROWBOX WxH, then WORK0's
+sum), frame F (reported once)`, a reason it kept one pass once each; the 10 s `window: glow box: N
+of M glow reductions in two passes (ROWBOX WxH), K in one (...)`; `--stats`: `stats: glow box on|off:
+N glow reductions in two passes, K in one (...)`. The rows' entry is counted on the aura rows' line
+too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The shadow tiles' masks
 
 `port/render/rd_shadow_tile.c` keeps up to four RGBA8 textures of its own (not named targets), one

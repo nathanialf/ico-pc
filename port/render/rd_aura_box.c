@@ -101,6 +101,7 @@
 #include <string.h>
 
 #include "rd_aura_rows.h" /* the rows by a fixed window of loads */
+#include "rd_glow_box.h"  /* the glow's reduction in two passes */
 #include "rd_replay.h"
 
 enum { FALL_DST, FALL_DEPTH, FALL_MASK, FALL_SCALE, FALL_PIPES, FALL_MEMORY, FALL_COUNT };
@@ -121,6 +122,11 @@ static struct {
     RhiTexture tex; /* ROWBOX */
     RhiState state;
     uint32_t w, h;
+    /* the glow's ROWBOX (rd_glow_box.h): its own, so the aura's and the
+     * glow's sizes never remake each other's in a frame that has both */
+    RhiTexture gTex;
+    RhiState gState;
+    uint32_t gw, gh;
     uint64_t two, one;
     uint64_t bTwo, bOne[FALL_COUNT];
     bool fallSaid[FALL_COUNT];
@@ -259,9 +265,40 @@ static void texFree(void)
     s_ab.w = s_ab.h = 0;
 }
 
+static void glowTexFree(void)
+{
+    if (s_ab.gTex.id && g_rd.hasDevice) {
+        rhi_destroy_texture(s_ab.gTex);
+    }
+    s_ab.gTex = (RhiTexture){0};
+    s_ab.gState = RHI_STATE_UNDEFINED;
+    s_ab.gw = s_ab.gh = 0;
+}
+
+/* the glow's ROWBOX at w x h */
+static bool glowEnsure(uint32_t w, uint32_t h)
+{
+    if (s_ab.gTex.id && s_ab.gw == w && s_ab.gh == h) {
+        return true;
+    }
+    glowTexFree();
+    s_ab.gTex = rhi_create_texture(&(RhiTextureDesc){w, h, 1, RHI_FMT_RGBA16_UINT,
+                                                     RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED,
+                                                     "rd glow ROWBOX", 0});
+    if (!s_ab.gTex.id) {
+        return false;
+    }
+    s_ab.gw = w;
+    s_ab.gh = h;
+    rd__log("glow box: ROWBOX %ux%u made (RGBA16 UINT, %.1f MB)", w, h,
+            (double)w * (double)h * 8.0 / (1024.0 * 1024.0));
+    return true;
+}
+
 void rd__aura_box_shutdown(void)
 {
     texFree();
+    glowTexFree();
 }
 
 /* ROWBOX at w x h */
@@ -308,23 +345,38 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
 {
     RdTargetRec *tc = ds ? ds->tc : NULL;
     const uint32_t need = RD_FXF_TEXTURED | RD_FXF_ABOVE1X;
-    if (!s_ab.on || !steps || !g_rd.hasDevice || !tc || !src || !srcTex.id ||
-        tc != rd__target_rec(rd_target(RD_TARGET_FEED128).id) ||
-        src != rd__target_rec(rd_target(RD_TARGET_SCENE).id) || (cb->mode[0] & need) != need) {
-        return false; /* not the aura's read above 1x: nothing to say */
+    if (!steps || !g_rd.hasDevice || !tc || !src || !srcTex.id || (cb->mode[0] & need) != need) {
+        return false; /* no read above 1x: nothing to say */
+    }
+    /* the aura's SCENE into FEED128, or the glow's WORK2 into WORK0 (the
+     * same area box of fx_sprite_texel above 1x: rd_glow_box.h) */
+    const bool aura = tc == rd__target_rec(rd_target(RD_TARGET_FEED128).id) &&
+                      src == rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    const bool glow = !aura && tc == rd__target_rec(rd_target(RD_TARGET_WORK0).id) &&
+                      src == rd__target_rec(rd_target(RD_TARGET_WORK2).id);
+    if (aura ? !s_ab.on : !glow || !rd__glow_box_wanted()) {
+        if (glow) {
+            rd__glow_box_kept(RD_GB_WHY_OFF);
+        }
+        return false; /* not the aura's read or the glow's (or off): nothing to say */
+    }
+    if (glow && (!g_rd.fs[RD_FS_FX_AURA_ROWS].id || !g_rd.fs[RD_FS_FX_AURA_SUM].id ||
+                 !g_rd.vs[RD_VS_FX_RECT].id)) {
+        rd__glow_box_kept(RD_GB_WHY_PIPES);
+        return false;
     }
     if (other || (cb->mode[0] & (RD_FXF_DST | RD_FXF_DATE)) != 0u ||
         key->dst != RHI_DST_READ_NONE) {
-        return fall(FALL_DST);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_FORM) : fall(FALL_DST);
     }
     if (key->depthFmt != RHI_FMT_UNKNOWN || key->fs != RD_FS_FX_SPRITE) {
-        return fall(FALL_DEPTH);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_FORM) : fall(FALL_DEPTH);
     }
     if (key->gs.colorMask != 0xF) {
-        return fall(FALL_MASK);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_FORM) : fall(FALL_MASK);
     }
     if (tc->sx != 1.0f || tc->sy != 1.0f || tc->ox != 0.0f) {
-        return fall(FALL_SCALE);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_SCALE) : fall(FALL_SCALE);
     }
     RdPipeKeyInt kRows = rd__post_key(RD_VS_FX_RECT, RD_FS_FX_AURA_ROWS, RHI_FMT_RGBA16_UINT);
     /* the rows by a fixed window of loads where its gate takes them (rd_aura_rows.c) */
@@ -337,30 +389,32 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
         if (rd__pipeline_gathering()) {
             return false; /* a gathering replay names the keys only */
         }
-        return fall(FALL_PIPES);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_PIPES) : fall(FALL_PIPES);
     }
     /* ROWBOX: FEED128's columns, SCENE's rows (the clamp of fx_axis_y,
      * DrawCB.tex.w = SCENE's texture height) */
     const uint32_t w = tc->tw, h = src->th;
     rd__replay_end_pass(r); /* the pass before (usually ended for SCENE's read already) */
-    if (!ensure(w, h)) {
-        return fall(FALL_MEMORY);
+    if (glow ? !glowEnsure(w, h) : !ensure(w, h)) {
+        return glow ? rd__glow_box_kept(RD_GB_WHY_MEMORY) : fall(FALL_MEMORY);
     }
+    RhiTexture rowbox = glow ? s_ab.gTex : s_ab.tex;
+    RhiState *rowState = glow ? &s_ab.gState : &s_ab.state;
     const RhiBindGroup gA = group(srcTex, g_rd.dummy);
-    const RhiBindGroup gB = group(s_ab.tex, s_ab.tex);
+    const RhiBindGroup gB = group(rowbox, rowbox);
     if (!gA.id || !gB.id) {
-        return fall(FALL_MEMORY);
+        return glow ? rd__glow_box_kept(RD_GB_WHY_MEMORY) : fall(FALL_MEMORY);
     }
     RhiCommandList cl = rd__replay_cl();
 
     /* pass A: the rows into ROWBOX */
-    rd__transition(cl, s_ab.tex, &s_ab.state, RHI_STATE_RENDER_TARGET);
+    rd__transition(cl, rowbox, rowState, RHI_STATE_RENDER_TARGET);
     rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_PERF_ID_ROWBOX, w, h, r->perfPost);
     rhi_cmd_checkpoint(
         cl, rd__replay_pass_push(RD_PASSK_PASS, RD_PERF_ID_ROWBOX, w, h, 0, 0, 0, 0, r->perfPost));
     RhiRenderPassDesc p;
     memset(&p, 0, sizeof(p));
-    p.color[0].texture = s_ab.tex;
+    p.color[0].texture = rowbox;
     p.color[0].load = RHI_LOAD_DONT_CARE; /* every texel pass B reads is written */
     p.colorCount = 1;
     p.width = w;
@@ -376,12 +430,16 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
         rd__frame_group_ex(w, h, ox, oy, rd__target_z_scale(ds->tdId), 1.0f, 1.0f, 1.0f);
     rd__set_pipeline(cl, pRows, &kRows);
     rd__bind_uniform(cl, 0, frame);
-    rd__bind_uniform(cl, 1, rd__draw_group(cb));
+    IcoDrawCB rowsCb = *cb;
+    if (glow) {
+        rowsCb.uvRect[0] += rd__glow_box_sabotage_du(); /* the tests' sabotage alone */
+    }
+    rd__bind_uniform(cl, 1, rd__draw_group(&rowsCb));
     rhi_cmd_set_bind_group(cl, 2, gA);
     rd__replay_draw(cl, 3, 0, 1);
     rd__stats_here()->draws++;
     rhi_cmd_end_render_pass(cl);
-    rd__transition(cl, s_ab.tex, &s_ab.state, RHI_STATE_SHADER_READ);
+    rd__transition(cl, rowbox, rowState, RHI_STATE_SHADER_READ);
 
     /* pass B: FEED128's draw, its pass, FrameCB and scissor as bindDraw
      * has them for the one-pass draw */
@@ -398,6 +456,10 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
         r->writeSerial++;
     }
     g_rd.above1xDraws++;
+    if (glow) {
+        rd__glow_box_taken(w, h);
+        return true;
+    }
     g_rdPerf.auraBoxDraws++;
     s_ab.two++;
     s_ab.bTwo++;

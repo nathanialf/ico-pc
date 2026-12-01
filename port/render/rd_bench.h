@@ -378,6 +378,9 @@ enum {
     /* the shadow count by a fixed window of stencil gathers (rd_count_straight.c
        rd__count_straight_force), the other way; exact */
     RD_BENCH_S_COUNT_STRAIGHT,
+    /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c rd__glow_box_force), the other
+       way; exact */
+    RD_BENCH_S_GLOW_BOX,
     RD_BENCH_S_COUNT
 };
 
