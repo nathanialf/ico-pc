@@ -855,8 +855,8 @@ def main(argv, adb=None):
     r.add_argument("--bench-timeout", type=float, default=1200.0)
     r.add_argument("--rows", default="",
                    help="the rows each kept frame times beside its baseline (bench-run ROWS: "
-                        "effects, scene, shadows, glow, nodual, all, or parts of row names with _ "
-                        "for a space, joined by +)")
+                        "effects, scene, shadows, glow, nodual, floor, all, or parts of row "
+                        "names with _ for a space, joined by +)")
     r.add_argument("--scenes-timeout", type=float, default=3600.0)
     r.add_argument("--pauses", type=int, default=4)
     r.add_argument("--keep-timeout", type=float, default=120.0)

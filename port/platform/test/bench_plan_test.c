@@ -511,6 +511,19 @@ static void testRows(void)
           "a part too long: %s", why);
     CHECK(ico_bench_rows_parse("glow scene", &r, why, sizeof(why)) == -1 && strstr(why, "' '"),
           "a space: %s", why);
+    /* the floor's rows (port/render/rd_floor.h): a family of their own, in every choice's all */
+    CHECK(
+        ico_bench_rows_parse("floor", &r, why, sizeof(why)) == 0 && r.any &&
+            r.fam == ICO_BENCH_FAM_FLOOR && r.nWords == 0 &&
+            ico_bench_rows_match(&r, "floor A: lists 0-2, the reduction and the present",
+                                 ICO_BENCH_FAM_FLOOR) &&
+            !ico_bench_rows_match(&r, "the softening not drawn (priced)", ICO_BENCH_FAM_EFFECTS) &&
+            ico_bench_rows_match(&r, "a planted fault", ICO_BENCH_FAM_ALL),
+        "floor: its rows alone (%s)", why);
+    CHECK(strcmp(ico_bench_fam_words(ICO_BENCH_FAM_ALL, words, sizeof(words)),
+                 "effects+scene+shadows+glow+nodual+floor") == 0 &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "floor") == 0,
+          "the floor's words: %s", words);
 }
 
 /* the skip (the phone's pause bench "skipped by a tap" 0.2-0.3 s in: the

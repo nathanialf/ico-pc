@@ -18,6 +18,9 @@
  *            DATE, the shadow box
  *   glow     the glow's chain, its lamps, mask and paste
  *   nodual   the scene without dual-source blending and its helpers
+ *   floor    the floor's account of the picture (port/render/rd_floor.h):
+ *            the frame with its layers left out one on another, the
+ *            empty frame, list 0's forms, the loads and stores
  *   all      every row (as no ROWS)
  * or a part of a row's name: '_' stands for a space, matched without case
  * anywhere in the name ("motion_blur_off" takes "the motion blur off: no
@@ -36,7 +39,8 @@
 #define ICO_BENCH_FAM_SHADOWS 4u
 #define ICO_BENCH_FAM_GLOW 8u
 #define ICO_BENCH_FAM_NODUAL 16u
-#define ICO_BENCH_FAM_ALL 31u
+#define ICO_BENCH_FAM_FLOOR 32u
+#define ICO_BENCH_FAM_ALL 63u
 
 #define ICO_BENCH_ROWS_TEXT 160 /* ROWS's length at most, with its end */
 #define ICO_BENCH_ROWS_WORDS 8  /* parts of names at most */

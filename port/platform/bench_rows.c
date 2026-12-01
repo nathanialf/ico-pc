@@ -15,7 +15,7 @@ static const struct {
 } k_fams[] = {
     {"effects", ICO_BENCH_FAM_EFFECTS}, {"scene", ICO_BENCH_FAM_SCENE},
     {"shadows", ICO_BENCH_FAM_SHADOWS}, {"glow", ICO_BENCH_FAM_GLOW},
-    {"nodual", ICO_BENCH_FAM_NODUAL},
+    {"nodual", ICO_BENCH_FAM_NODUAL},   {"floor", ICO_BENCH_FAM_FLOOR},
 };
 
 static int wordChar(int c)
