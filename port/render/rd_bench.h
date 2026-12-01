@@ -361,6 +361,9 @@ enum {
     /* the softening's SCENE into AA0 in two steps, rows then column
        (rd_aa0_rows.c rd__aa0_rows_force), the other way; exact */
     RD_BENCH_S_AA0_ROWS,
+    /* the aura's SCENE into ROWBOX at fixed taps (rd_aura_rows.c
+       rd__aura_rows_force), the other way; exact */
+    RD_BENCH_S_AURA_ROWS,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

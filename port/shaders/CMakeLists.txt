@@ -646,6 +646,12 @@ ico_add_shader(blit_copy_ps blit_straight.hlsl blit_copy_ps fragment DEFINES BS_
 ico_add_shader(blit_copy_tone_ps blit_straight.hlsl blit_copy_tone_ps fragment DEFINES BS_ENTRY=2)
 ico_add_shader(soft_fold_one_ps blit_straight.hlsl soft_fold_one_ps fragment DEFINES BS_ENTRY=3)
 ico_add_shader(soft_fold_two_ps blit_straight.hlsl soft_fold_two_ps fragment DEFINES BS_ENTRY=4)
+# and with the fades fold on (its steps written out, each by a select: rd_sprite_straight.c's
+# fades cases, on in a release candidate)
+ico_add_shader(soft_fold_one_fades_ps blit_straight.hlsl soft_fold_one_fades_ps fragment
+               DEFINES BS_ENTRY=5)
+ico_add_shader(soft_fold_two_fades_ps blit_straight.hlsl soft_fold_two_fades_ps fragment
+               DEFINES BS_ENTRY=6)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
@@ -744,6 +750,13 @@ ico_add_shader(adreno_point_ps adreno_probe.hlsl adreno_point_ps fragment
                DEFINES ICO_ADRENO_PROBE=2)
 ico_add_shader(adreno_bilinear_ps adreno_probe.hlsl adreno_bilinear_ps fragment
                DEFINES ICO_ADRENO_PROBE=3)
+# the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
+# functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
+# fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend
+ico_add_shader(fx_aura_rows16_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
+               DEFINES ICO_AURA_ROWS_WX=16)
+ico_add_shader(fx_aura_rows24_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
+               DEFINES ICO_AURA_ROWS_WX=24)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

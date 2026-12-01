@@ -329,6 +329,64 @@ column: aa0_rows_ps, aa0_col_ps)` (exact, the picture check) prices the two step
 fixed taps on the same frame. Tests: `rd_aa0_rows`, `rd_aa0_rows_ab`, `rd_aa0_rows_sabotage`; the
 other AA0 forms' A/B tests hold `ICO_RD_AA0_ROWS=0`.
 
+## The aura's rows at fixed taps
+
+`port/render/rd_aura_rows.c` (`rd_aura_rows.h`), `port/shaders/aura_rows.hlsl`.
+
+**What the aura draws on the Pixel 4 XL's play.** In the first room in play (the release
+candidate's log, stage 3) `staticBlur.c`'s `auraInspireAfter` (mode 2) draws, a picture: AURA_WORK
+into WORK0 and WORK0 into FEED128 (small targets; AURA_WORK holds only its clear, read as its
+colour by `rd_const_read.c`); the paste over SCENE split by rows (`rd_aura_paste.c`: rows 0-1428 as
+the alpha alone by `fx_const_straight_ps`, 3042 x 1428 texels with the colour mask A, the other 11
+rows as the paste through a copy of them; the 10 s line `aura paste: 257 drawn as the alpha alone
+(11.0 band rows each)`); SCENE into FEED128 by the area box in two passes (`rd_aura_box.c`: ROWBOX
+204 x 1440 by `fx_aura_rows_ps`, each texel a row of 15 or 16 SCENE texels at the step 480 32nds,
+then FEED128's sum by `fx_aura_sum_ps`, 204 x 128); FEED128 into WORK0. The bench's floor rows put
+lists 8-9 at +5.6 ms there (A with lists 3-7 against A with lists 3-9, six frames agreeing). The
+rows pass is the one draw that reads all of SCENE, and it reads it through a loop: 85 SPIR-V
+blocks, 30 conditional branches, a loop whose count is the column's (the census tool's counts).
+
+**The form.** `fx_aura_rows16_ps` and `fx_aura_rows24_ps` draw the same R' (`(16 R + Dx / 2) /
+Dx`) into the same ROWBOX texel in the same pass, through the same key but for the fragment entry,
+the same DrawCB and FrameCB: the column's sample point from `fx_pixel_gs` and `fx_sprite_su` as
+`fx_aura_rows_ps` computes it, the box's left edge from it, then 16 (or 24) loads at immediate
+offsets from one base texel (two bases for 24), each texel weighted by its clamped overlap with the
+box. No loop and no branch on a position or a texel (the three left choose on DrawCB words); 8
+blocks (3,263 and 4,241 words). Windows: 16 up to a step of 481 32nds (the Pixel 4 XL's play: 480),
+24 up to 737 (the PowerVR phone's Auto: 590).
+
+**The same bytes.** `fx_aura_rows_ps` sums each tap i of the box at `fx_axis_x(first + i)`; under
+CLAMP on x with the TEX0 size at least the texture's width plus the crop's texels, that address is
+`clamp(first + i, 0, W - 1)`, so the sum is, per texture texel t, t's bytes times the overlaps of
+every cell the clamp moves onto t: the clamped weight. The window, placed at `clamp(lo >> 5, 0, W -
+WX)`, holds every such t (a box of S 32nds touches at most `floor((S + 30) / 32) + 1` texels). The
+integers are the same, so R' is. Columns outside the sprite are written too (the reference
+discards them); the sum pass reads only the columns it covers, which the reference wrote. The gate
+(`rd__aura_rows_why`, on the DrawCB's words): the box (a step above 64 32nds) within the window,
+CLAMP on x, `aux1.z >= W + ceil(scale.z W) + 1` (the TEX0 size against the texture and its crop),
+an RGBA32 source (TEXA leaves it as it is), a texture at least the window wide. `rd_aura_rows`
+writes both paths out in C and compares them; the start-up self-test (`aura rows`, after the aa0
+rows check) draws ROWBOX three times on the device (`fx_aura_rows_ps`, the fixed entry,
+`fx_aura_rows_ps` again) at the Pixel 4 XL's play (GS 816 at 3.75 with the crop of 9: step 480),
+the PowerVR phone's Auto (512 at 4.617: 590) and an edge case (256 at 2 with U three GS texels past
+both ends: 262), and compares every texel; sabotage moves the fixed arm's U by a GS texel.
+
+**Where.** On in a release candidate (`RD_AURA_ROWS_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test;
+off in a release (no device-table column) and for a start after a lost one.
+`ICO_RD_AURA_ROWS=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aura
+rows: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
+aura rows: on (self-test passed: N texels of ROWBOX the same as fx_aura_rows_ps's at steps 480, 590
+and 262, windows 16 and 24)` or `rd: aura rows: off for the run (self-test ...)`, once `rd: aura
+rows: the aura's SCENE into ROWBOX by fx_aura_rows16_ps (the box of 480 32nds, 16 loads a texel at
+immediate offsets), frame F (reported once)`, once a reason `rd: aura rows: the aura's SCENE into
+ROWBOX kept fx_aura_rows_ps: <reason>, frame F (reported once for this reason)`, 10 s `window:
+aura rows: N of M reads of SCENE into ROWBOX at fixed taps (A by fx_aura_rows16_ps, B by
+fx_aura_rows24_ps), K by fx_aura_rows_ps (...)`; `--stats` `stats: aura rows on (self-test ...): N
+reads at fixed taps (...), K by fx_aura_rows_ps (...)`. The rc bench's row `the aura's SCENE into
+ROWBOX by fx_aura_rows_ps (not its fixed taps, fx_aura_rows16_ps, fx_aura_rows24_ps)` (exact, the
+picture check) prices the fixed taps against the loop on the same frame. Tests: `rd_aura_rows`,
+`rd_aura_rows_ab`, `rd_aura_rows_sabotage`.
+
 ## The motion blur's forms
 
 `port/render/rd_mblur_forms.c` (`rd_mblur_forms.h`), `port/shaders/fx_sprite.hlsl`
@@ -942,6 +1000,7 @@ one combination of the words those entries read a draw kind:
 | the shadow composites (234) | MODULATE, TCC, DATE with DATM 0, ATST GREATER AREF 0 AFAIL KEEP, LERP As | `DATE_GT`: `sprite_straight_date_gt_ps` (the phone, no local read: DATE by the snapshot) |
 | the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
 | the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
+| the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` (a release candidate's) |
 | the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
 
 Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
@@ -998,13 +1057,32 @@ sprite_straight_tex_fix_ps)", "the shadow composites by sprite_comp_date_ps alon
 straight-line entry sprite_straight_date_gt_ps)", "untextured sprites (the fog's offset, the pause
 dim) by sprite_flat_ps alone (not their straight-line entries sprite_straight_flat_ps)", "the
 softening in the reduction by soft_fold_ps alone (not its straight-line entries soft_fold_one_ps,
-soft_fold_two_ps)", "the present by blit_ps alone (not its straight-line entry blit_copy_ps)". What
+soft_fold_two_ps and their fades forms)", "the present by blit_ps alone (not its straight-line entry blit_copy_ps)". What
 each saves on the phone is not measured yet.
 
+**The fold with the fades fold.** The Pixel 4 XL's play does not draw the fold's built cases: the
+release candidate's 10 s lines at stage 3 read `sprite straight: ... fold: 0 of 257, 257 kept (257
+its DrawCB not one of the built cases)` beside `pixel diet per replay: ... fades fold 2.0`: the
+reduction there carries the fades fold (DF_FOLD), which the two cases above refuse, so every play
+picture's fold is `soft_fold_ps` with its loop over the steps (81 blocks, 27 branches). (That DF_FOLD
+is the word refused is inferred from those two lines and the gate, not logged.)
+`soft_fold_one_fades_ps` and `soft_fold_two_fades_ps` (`BS_ENTRY` 5 and 6) are the two cases with
+the fades fold on: its at most four steps written out in `soft_fold_ps`'s order, each step's
+arithmetic as there (`gs_fold_ch`, the step's alpha), taken where `gs_fold_applies` holds (the step
+below the count, a bars-only step on a bar's row) by a select over bits, no short-circuit operator
+(HLSL 2021's `&&` and `||` branch): one SPIR-V block, no branch (2,147 and 2,452 words). The gate:
+DF_FOLD with `aux1.x & 7` from 1 to 4 (a step past the third reads `aux0.w`, as the loop does), the
+rest the plain cases' words; DF_FOLD with no step is the plain case. The same bytes (each step the
+reference's statement under the same condition, in the same order). The fold's self-test draws two
+bands more: one composite with two steps (the second bars-only, the fixed-function rounding of the
+steps) and two composites with four (the second and fourth bars-only, the GS's floor), the bars a
+few rows inside each band. On in a release candidate (`RD_SSTR_FADES_DEFAULT`, `ICO_RC_TOOLS`, or
+`ICO_RD_SPRITE_STRAIGHT=1`), off in a release (the fold's draw kept on `soft_fold_ps`, counted as
+not a built case); the fold group's bench row switches them with the other two.
+
 **Left as it is, and why.**
-- The cases the fixtures do not hold (the fades fold on the reduction and in the fold: its count
-  and its bars are per-draw words and the bars a position branch; DECAL, FBA, nearest, an alpha
-  test on the levels): the lean entries draw them as before.
+- The cases the fixtures do not hold (the fades fold on the reduction without the softening;
+  DECAL, FBA, nearest, an alpha test on the levels): the lean entries draw them as before.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.

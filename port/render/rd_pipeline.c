@@ -120,6 +120,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_aura_rows.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1459,6 +1460,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__adreno_fs_name(k->fs)) {
         f = rd__adreno_fs_name(k->fs); /* rd_adreno_rows.c: the bench's probe draws */
+    }
+    if (rd__aura_rows_fs_name(k->fs)) {
+        f = rd__aura_rows_fs_name(k->fs); /* rd_aura_rows.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4846,6 +4850,8 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_AURA_SUM:
     case RD_FS_AA0_ROWS9: /* the softening's rows into ROWS (rd_aa0_rows.c) */
     case RD_FS_AA0_ROWS13:
+    case RD_FS_AURA_ROWS16: /* the aura's rows at fixed taps (rd_aura_rows.c) */
+    case RD_FS_AURA_ROWS24:
         return RD_KF_FX;
     default:
         break;

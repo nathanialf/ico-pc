@@ -202,7 +202,11 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "aa0_col13_ps_nodual",
                                            "adreno_const_ps",
                                            "adreno_point_ps",
-                                           "adreno_bilinear_ps"};
+                                           "adreno_bilinear_ps",
+                                           "fx_aura_rows16_ps",
+                                           "fx_aura_rows24_ps",
+                                           "soft_fold_one_fades_ps",
+                                           "soft_fold_two_fades_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

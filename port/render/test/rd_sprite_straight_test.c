@@ -22,9 +22,10 @@
  *       a dual-source key, another two-pass build's bits
  *   t4  rd__sstr_built: the _nodual-only cases have no dual-source module
  *   t5  rd__sstr_fold_case and rd__sstr_blit_case: rd_soft_fold.c's DrawCB
- *       (one composite, two) and rd_present.c's taken; another rounding, the
- *       fades fold, DECAL or FBA on a composite, a second composite's flags,
- *       another tint or texel format refused
+ *       (one composite, two; with the fades fold of one to four steps the
+ *       fades cases, of none the plain ones) and rd_present.c's taken;
+ *       another rounding, five fades steps, DECAL or FBA on a composite, a
+ *       second composite's flags, another tint or texel format refused
  *   t6  the slots and names: one slot an entry in order, the fold's two on
  *       the three-texture layout, the keys added none while every entry is
  *       off (no self-test run)
@@ -35,8 +36,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_nodiscard.h" /* RD_NODUAL_NODISCARD */
-#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
+#include "rd_nodiscard.h"  /* RD_NODUAL_NODISCARD */
+#include "rd_onepass.h"    /* RD_NODUAL_ONEPASS */
+#include "rd_list_draws.h" /* RD_LIST_DRAWS_FS */
 #include "rd_replay.h"
 #include "rd_sprite_straight.h"
 #include "shader_consts.h"
@@ -278,7 +280,18 @@ static void t5FoldBlit(void)
     CHECK(rd__sstr_fold_case(&cb) == -1, "the GS floor's rounding taken");
     foldCb(&cb, 1);
     cb.mode[0] |= (uint32_t)ICO_DF_FOLD;
-    CHECK(rd__sstr_fold_case(&cb) == -1, "the fades fold taken");
+    CHECK(rd__sstr_fold_case(&cb) == RD_SSTR_FOLD_ONE, "the fades fold of no step: the plain case");
+    cb.aux1[0] = 2u | 8u | (1u << 5);
+    CHECK(rd__sstr_fold_case(&cb) == RD_SSTR_FOLD_ONE_FADES, "the fades fold of two steps");
+    foldCb(&cb, 2);
+    cb.mode[0] |= (uint32_t)ICO_DF_FOLD;
+    cb.aux1[0] = 4u | (1u << 7);
+    CHECK(rd__sstr_fold_case(&cb) == RD_SSTR_FOLD_TWO_FADES, "two composites, four steps");
+    cb.aux1[0] = 5u;
+    CHECK(rd__sstr_fold_case(&cb) == -1, "five steps taken (the entries write out four)");
+    foldCb(&cb, 2);
+    cb.aux1[0] = 3u; /* without DF_FOLD the steps are not read */
+    CHECK(rd__sstr_fold_case(&cb) == RD_SSTR_FOLD_TWO, "steps without DF_FOLD: the plain case");
     foldCb(&cb, 1);
     cb.mode[0] |= (uint32_t)ICO_DF_DECAL;
     CHECK(rd__sstr_fold_case(&cb) == -1, "g's DECAL taken");
@@ -313,16 +326,22 @@ static void t5FoldBlit(void)
 static void t6Slots(void)
 {
     for (int c = 0; c < RD_SSTR_COUNT; c++) {
-        CHECK(rd__sstr_fs(c) == RD_FS_SSTR_TEX + c, "slot of %d", c);
+        CHECK(rd__sstr_fs(c) == (c >= RD_SSTR_FOLD_ONE_FADES
+                                     ? RD_FS_SSTR_FOLD_ONE_FADES + (c - RD_SSTR_FOLD_ONE_FADES)
+                                     : RD_FS_SSTR_TEX + c),
+              "slot of %d", c);
         CHECK(rd__sstr_fs_name(rd__sstr_fs(c)) != NULL &&
                   strcmp(rd__sstr_fs_name(rd__sstr_fs(c)), rd__sstr_name(c)) == 0,
               "name of %d", c);
-        CHECK(rd__sstr_fs_tex3(rd__sstr_fs(c)) == (c == RD_SSTR_FOLD_ONE || c == RD_SSTR_FOLD_TWO),
+        CHECK(rd__sstr_fs_tex3(rd__sstr_fs(c)) ==
+                  (c == RD_SSTR_FOLD_ONE || c == RD_SSTR_FOLD_TWO || c == RD_SSTR_FOLD_ONE_FADES ||
+                   c == RD_SSTR_FOLD_TWO_FADES),
               "layout of %d", c);
         CHECK(rd__sstr_on(c) == false, "case %d on without a self-test", c);
     }
     CHECK(rd__sstr_fs_name(RD_FS_SPRITE) == NULL, "sprite_ps named");
-    CHECK(RD_FS_SLOTS <= 128, "RD_FS_SLOTS %d past rd_list_draws.h's 128", (int)RD_FS_SLOTS);
+    CHECK(RD_FS_SLOTS <= RD_LIST_DRAWS_FS, "RD_FS_SLOTS %d past rd_list_draws.h's %u",
+          (int)RD_FS_SLOTS, RD_LIST_DRAWS_FS);
     RdPipeKeyInt keys[4];
     memset(keys, 0, sizeof(keys));
     keys[0].fs = RD_FS_SPRITE_REDUCE;

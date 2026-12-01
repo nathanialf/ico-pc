@@ -49,6 +49,7 @@
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
+#include "rd_aura_rows.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -544,6 +545,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AA0_ROWS]) {
         rd__aa0_rows_force(-1); /* rd_aa0_rows.c */
     }
+    if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
+        rd__aura_rows_force(-1); /* rd_aura_rows.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -888,6 +892,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AA0_ROWS:
         rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_AURA_ROWS:
+        rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2097,6 +2104,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                              : "the glow's WORK2 into WORK0 at fixed taps (fx_box9x13_ps)",
              RD_BENCH_S_FX_BOX, 1);
     }
+    /* the aura's rows at fixed taps the other way, where its self-test
+     * passed and the aura's read is drawn in two passes (rd_aura_rows.c:
+     * exact); the row changes only the rows pass's entry */
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_rows_test_state(NULL) == 1 && rd__aura_box_on()) {
+        cand(out, max, &n,
+             rd__aura_rows_on()
+                 ? "the aura's SCENE into ROWBOX by fx_aura_rows_ps (not its fixed taps, "
+                   "fx_aura_rows16_ps, fx_aura_rows24_ps)"
+                 : "the aura's SCENE into ROWBOX at fixed taps (fx_aura_rows16_ps, "
+                   "fx_aura_rows24_ps; not fx_aura_rows_ps)",
+             RD_BENCH_S_AURA_ROWS, 1);
+    }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's
      * inside (the entry it replaces draws the whole sprite instead) */
@@ -2134,7 +2153,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "untextured sprites (the fog's offset, the pause dim) by sprite_flat_ps alone (not "
             "their straight-line entries sprite_straight_flat_ps)",
             "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
-            "soft_fold_one_ps, soft_fold_two_ps)",
+            "soft_fold_one_ps, soft_fold_two_ps and their fades forms)",
             "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
         };
         static const char *const kOff[RD_SSTR_G_COUNT] = {
@@ -2147,7 +2166,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "untextured sprites (the fog's offset, the pause dim) by their straight-line entries "
             "sprite_straight_flat_ps (not sprite_flat_ps alone)",
             "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
-            "soft_fold_two_ps (not soft_fold_ps alone)",
+            "soft_fold_two_ps and their fades forms (not soft_fold_ps alone)",
             "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
         };
         const bool has[RD_SSTR_G_COUNT] = {
