@@ -2032,6 +2032,16 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   more a reduction in two passes and at most one draw more, at least one in two passes over the
   list; `_sabotage`: `=sabotage` (the rows pass one GS texel of U on) must change a target
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
+- `rd_glow_band_test.c` (`rd_glow_band`, CPU): the verdict from each input (the switch, each of the
+  lamps' answers, the source's format, an empty band, a band of every row, rows past the target),
+  `ICO_RD_GLOW_BAND`'s words, a rows pass asked without a device (over every row, counted), the
+  `--stats` words. `rd_glow_band_ab.cmake` (`rd_glow_band_ab`, `rd_glow_band_sabotage`): the
+  fixtures of `lists/glow_band.txt` with the reduction in two passes (`ICO_RD_GLOW_BOX=1`) and
+  `ICO_RD_GLOW_BAND=0` against `1` at the Pixel 4 XL's and the PowerVR phone's settings: the
+  self-test passed, every PNG byte for byte, the same passes, no more draws, at least one rows pass
+  over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
+  texel), none banded, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
 - `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
   (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
   allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line

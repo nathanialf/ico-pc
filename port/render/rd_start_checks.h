@@ -121,6 +121,9 @@ typedef enum RdCheckId {
                                 sprite_ps's screen keys, its own targets */
     RD_CHECK_VU_EARLY,       /* the premultiplied passes' early twins (rd_vu_early.c): their
                                 entries' after (rd_vu_pm.c), on SCENE */
+    RD_CHECK_GLOW_BAND,      /* the glow's rows over the lamps' rows alone (rd_glow_band.c):
+                                the rows pass's entries' after (rd_aura_rows.c), its own
+                                textures */
     RD_CHECK_COUNT
 } RdCheckId;
 

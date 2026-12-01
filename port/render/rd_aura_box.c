@@ -101,6 +101,7 @@
 #include <string.h>
 
 #include "rd_aura_rows.h" /* the rows by a fixed window of loads */
+#include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
 #include "rd_glow_box.h"  /* the glow's reduction in two passes */
 #include "rd_replay.h"
 
@@ -406,6 +407,11 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
         return glow ? rd__glow_box_kept(RD_GB_WHY_MEMORY) : fall(FALL_MEMORY);
     }
     RhiCommandList cl = rd__replay_cl();
+    /* the glow's rows over the lamps' rows of WORK2 alone (rd_glow_band.h):
+     * ROWBOX cleared to 0 first, the one triangle under the band's scissor;
+     * every other row of WORK2 is (0, 0, 0, 0), whose rows are 0 */
+    uint32_t by0 = 0, by1 = h;
+    const bool band = glow && rd__glow_band_rows(cb, h, &by0, &by1);
 
     /* pass A: the rows into ROWBOX */
     rd__transition(cl, rowbox, rowState, RHI_STATE_RENDER_TARGET);
@@ -415,29 +421,34 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
     RhiRenderPassDesc p;
     memset(&p, 0, sizeof(p));
     p.color[0].texture = rowbox;
-    p.color[0].load = RHI_LOAD_DONT_CARE; /* every texel pass B reads is written */
+    /* every texel pass B reads is written: drawn, or (the band) cleared to
+       the 0 a row of zeros gives (an integer target: the clear's values are
+       the channels' integers) */
+    p.color[0].load = band ? RHI_LOAD_CLEAR : RHI_LOAD_DONT_CARE;
     p.colorCount = 1;
     p.width = w;
     p.height = h;
     rhi_cmd_begin_render_pass(cl, &p);
     rd__replay_viewport(w, h);
-    const RhiRect all = {0, 0, w, h};
-    rhi_cmd_set_scissor(cl, &all);
-    /* FEED128's origin.x (rd_replay.c frameRefresh), scale 1, no crop */
-    const float ox = 2048.0f - (float)(r->st.gsW >> 1);
-    const float oy = 2048.0f - (float)(r->st.gsH >> 1);
-    const RdUniform frame =
-        rd__frame_group_ex(w, h, ox, oy, rd__target_z_scale(ds->tdId), 1.0f, 1.0f, 1.0f);
-    rd__set_pipeline(cl, pRows, &kRows);
-    rd__bind_uniform(cl, 0, frame);
-    IcoDrawCB rowsCb = *cb;
-    if (glow) {
-        rowsCb.uvRect[0] += rd__glow_box_sabotage_du(); /* the tests' sabotage alone */
+    const RhiRect all = band ? (RhiRect){0, (int32_t)by0, w, by1 - by0} : (RhiRect){0, 0, w, h};
+    if (all.h > 0u) {
+        rhi_cmd_set_scissor(cl, &all);
+        /* FEED128's origin.x (rd_replay.c frameRefresh), scale 1, no crop */
+        const float ox = 2048.0f - (float)(r->st.gsW >> 1);
+        const float oy = 2048.0f - (float)(r->st.gsH >> 1);
+        const RdUniform frame =
+            rd__frame_group_ex(w, h, ox, oy, rd__target_z_scale(ds->tdId), 1.0f, 1.0f, 1.0f);
+        rd__set_pipeline(cl, pRows, &kRows);
+        rd__bind_uniform(cl, 0, frame);
+        IcoDrawCB rowsCb = *cb;
+        if (glow) {
+            rowsCb.uvRect[0] += rd__glow_box_sabotage_du(); /* the tests' sabotage alone */
+        }
+        rd__bind_uniform(cl, 1, rd__draw_group(&rowsCb));
+        rhi_cmd_set_bind_group(cl, 2, gA);
+        rd__replay_draw(cl, 3, 0, 1);
+        rd__stats_here()->draws++;
     }
-    rd__bind_uniform(cl, 1, rd__draw_group(&rowsCb));
-    rhi_cmd_set_bind_group(cl, 2, gA);
-    rd__replay_draw(cl, 3, 0, 1);
-    rd__stats_here()->draws++;
     rhi_cmd_end_render_pass(cl);
     rd__transition(cl, rowbox, rowState, RHI_STATE_SHADER_READ);
 

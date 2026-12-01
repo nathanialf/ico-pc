@@ -407,6 +407,9 @@ enum {
        entries, not the early twins (rd_vu_early.c rd__vez_force 0): the
        depth test after the pixel; exact */
     RD_BENCH_S_VU_EARLY,
+    /* the glow's rows pass over the lamps' rows alone (rd_glow_band.c
+       rd__glow_band_force), the other way: over every row of WORK2; exact */
+    RD_BENCH_S_GLOW_BAND,
     RD_BENCH_S_COUNT
 };
 

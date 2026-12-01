@@ -1593,3 +1593,6 @@ rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
 rd_vu_early_ab 904.50  # estimate: 450 s local (VOL7, never run: 12 tool runs at 3040x1440, rd_vu_pm_ab's) x 2.01
 rd_vu_early_selftest 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
 rd_vu_early_sabotage 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
+rd_glow_band 0.01  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
+rd_glow_band_ab 308.14  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
+rd_glow_band_sabotage 308.14  # estimate: rd_glow_box_ab x 1.0 (GLOW8, never run)

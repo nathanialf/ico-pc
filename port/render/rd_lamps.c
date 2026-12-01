@@ -118,6 +118,7 @@
 #include "rd_depth_alone.h" /* the depth copied without its stencil */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
+#include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -198,6 +199,13 @@ static struct {
     RhiRect areaRect, box;
     uint32_t fillOrd, redOrd;
     int why;
+    /* the glow's rows pass (rd__lamps_lit_rows): the scan's verdict on
+     * every class (lit: WORK2 holds (0, 0, 0, 0) outside litBox at the
+     * reduction, given its passes), and those passes as begun: the fill's
+     * CLEAR to 0 seen (litCleared), any other begin from the fill to the
+     * reduction (litBroken) */
+    bool lit, litCleared, litBroken;
+    RhiRect litBox;
 } s_scan;
 
 /* the 10 s sums (the window thread reads them) */
@@ -901,6 +909,7 @@ void rd__lamps_init(void)
     rd__vpm_init();        /* the premultiplied passes' lean entries: nothing made here */
     rd__vez_init();        /* their early twins (rd_vu_early.c): nothing made here */
     rd__tail_depth_init(); /* the last step without SCENE's dead depth: nothing made here */
+    rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
 }
 
 void rd__lamps_force(int bits)
@@ -1415,6 +1424,8 @@ void rd__lamps_scan_begin(const RdFrame *f)
     s_scan.areaRect = s_scan.box = (RhiRect){0, 0, 0, 0};
     s_scan.fillOrd = s_scan.redOrd = UINT32_MAX;
     s_scan.why = RD_LAMPS_WHY_NONE;
+    s_scan.lit = s_scan.litCleared = s_scan.litBroken = false;
+    s_scan.litBox = (RhiRect){0, 0, 0, 0};
     s_budgetUsed = s_triUsed = 0;
 }
 
@@ -1508,6 +1519,36 @@ void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped)
     *clipped = s_boxRun.clipped;
 }
 
+int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
+{
+    *y0 = 0;
+    *y1 = texH;
+    if (!s_scan.on || s_scan.replay != g_rd.replayCounter ||
+        rd__glow_light_plan() != RD_GLOW_LIGHT_LAMPS) {
+        return RD_LAMPS_LIT_PLAN;
+    }
+    if (!s_scan.lit) {
+        return RD_LAMPS_LIT_BOX;
+    }
+    if (!s_scan.litCleared || s_scan.litBroken) {
+        return RD_LAMPS_LIT_CLEAR;
+    }
+    const RdTargetRec *t2 = rd__target_rec(s_scan.w2);
+    if (g_rdStoreOrd != s_scan.redOrd || !t2 || t2->th != texH || rd__lamps_lowres_on()) {
+        return RD_LAMPS_LIT_ORDER;
+    }
+    const RhiRect b = s_scan.litBox;
+    if (b.w == 0u || b.h == 0u || b.y >= (int32_t)texH || (int64_t)b.y + (int64_t)b.h <= 0) {
+        *y0 = *y1 = 0; /* no lamp on WORK2: every row (0, 0, 0, 0) */
+        return RD_LAMPS_LIT_ROWS;
+    }
+    const int64_t lo = b.y < 0 ? 0 : b.y;
+    const int64_t hi = (int64_t)b.y + (int64_t)b.h;
+    *y0 = (uint32_t)lo;
+    *y1 = hi > (int64_t)texH ? texH : (uint32_t)hi;
+    return RD_LAMPS_LIT_ROWS;
+}
+
 /* WORK2's texture still the tracker's */
 static bool sameTexture(const RdTargetRec *t)
 {
@@ -1557,6 +1598,14 @@ void rd__lamps_scan_end(void)
     boxPicture(boxOk);
     s_scan.fillOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_FILL);
     s_scan.redOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_REDUCTION);
+    /* the glow's rows pass (rd__lamps_lit_rows), on every class: the area's
+     * own conditions on the scan (no other write into WORK2, every box
+     * known, the fill before the reduction, no pass window), WORK2 at its
+     * full size; its passes are checked as they begin (litNote) */
+    s_scan.lit = !other && boxOk && !g_rdWin.first && t2 && t2->color.id &&
+                 s_scan.fillOrd != UINT32_MAX && s_scan.redOrd != UINT32_MAX &&
+                 s_scan.redOrd > s_scan.fillOrd && !rd__lamps_lowres_on();
+    s_scan.litBox = box;
     const int aw = areaWhy();
     int why = RD_LAMPS_WHY_NONE;
     if (aw != RD_LAMPS_WHY_NONE) {
@@ -1706,6 +1755,22 @@ static bool lampsPassArea(RhiRenderPassDesc *p, uint32_t cid, bool ms, bool stor
     const bool clear0 = p->color[0].load == RHI_LOAD_CLEAR && k[0] == 0.0f && k[1] == 0.0f &&
                         k[2] == 0.0f && k[3] == 0.0f && p->color[0].store == RHI_STORE_STORE &&
                         p->colorCount == 1;
+    /* the glow's rows pass (rd__lamps_lit_rows): every pass on WORK2's
+     * colour from the fill to the reduction, on every class.  The first
+     * begins with the fill's CLEAR to 0 (whole, or over the area, outside
+     * which the tracker's texels are 0 already: the area's own proof), the
+     * later ones load (the lamps after it) or clear to 0 again; anything
+     * else breaks the rows */
+    if (s_scan.lit && s_scan.replay == g_rd.replayCounter && ord >= s_scan.fillOrd &&
+        ord <= s_scan.redOrd) {
+        if (cid != s_scan.w2 || ms || storage) {
+            s_scan.litBroken = true;
+        } else if (clear0) {
+            s_scan.litCleared = true;
+        } else if (!s_scan.litCleared || p->color[0].load != RHI_LOAD_LOAD) {
+            s_scan.litBroken = true;
+        }
+    }
     if (inRange && clear0 && !s_scan.confirmed) {
         /* the planned pass: WORK2 cleared to (0, 0, 0, 0) where it is not
          * already, the lamps drawn inside their box, stored */
@@ -2809,6 +2874,7 @@ void rd_lamps_line(void)
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
+    rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */
