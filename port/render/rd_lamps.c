@@ -116,6 +116,7 @@
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h" /* the depth copied without its stencil */
+#include "rd_snap_tile.h"   /* the composites over the live tiles on the snapshot path */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_mblur_forms.h"
@@ -2807,6 +2808,7 @@ void rd_lamps_line(void)
     rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
+    rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */

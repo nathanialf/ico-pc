@@ -59,6 +59,36 @@ void rd__shadow_tile_prepare(struct Replay *r, struct DrawSetup *ds, const RdScr
 /* rd_replay.c bindDrawEx: the tiled DATE set-up (false: nothing drawn) */
 bool rd__shadow_tile_take(struct Replay *r, const struct DrawSetup *ds);
 
+/* The masks shared with the snapshot path's form (rd_snap_tile.c).
+ * rd__shadow_tile_masks_for: this replay's mask of level src, the masks of
+ * every boxed composite from this command on drawn first where none is yet
+ * and no pass on the composite's target is open (each one small pass, its
+ * level's whole texels); its slot, or -1 with *why (RD_ST_WHY_PASS, _MASK, or
+ * _FORM for a mask drawn under another wrap) */
+int rd__shadow_tile_masks_for(struct Replay *r, uint32_t src, bool repS, bool repT, int *why);
+
+typedef struct RdShadowTileMask {
+    RhiTexture tex;
+    RhiState *state;    /* its state, kept by rd_shadow_tile.c */
+    uint32_t target;    /* the level it masks */
+    uint32_t w, h;      /* the mask's texels: ceil(level / RD_ST_BLOCK) */
+    uint32_t lw, lh;    /* the level's texels */
+    uint8_t repS, repT; /* wrapped as a repeated axis */
+} RdShadowTileMask;
+
+/* slot's mask drawn this replay (false: none) */
+bool rd__shadow_tile_mask_get(int slot, RdShadowTileMask *out);
+/* the composite's map of the target's pixel coordinates (centres) into the
+ * level's texels, u = x a[0] + a[1], v = y a[2] + a[3] (the same affine
+ * shadow_tile_mark_ps reads); false for anything but one sprite with a
+ * size on both axes over a scaled target */
+bool rd__shadow_tile_affine(const struct Replay *r, const struct DrawSetup *ds,
+                            const RdScreenVtx *v, uint32_t n, int slot, float affine[4]);
+/* the self-test's frame (rd_snap_tile.c draws it too): variant 0 a shadow in
+ * a corner, 1 shadows at the frame's edges, 2 no shadow */
+bool rd__shadow_tile_build_frame(RdFrame *f, int variant, uint32_t scene, uint32_t work,
+                                 uint32_t level, uint32_t w, uint32_t h, uint32_t lw, uint32_t lh);
+
 /* the masks this replay drew read back (the tests, rd_replay_tool --stats):
  * per mask its target, live texels and texels, in the order drawn; the
  * count returned */

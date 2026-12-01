@@ -190,7 +190,16 @@ typedef enum RdStencilMode {
     RD_STENCIL_TILE_MARK,
     RD_STENCIL_DATE_SET_T,
     RD_STENCIL_DATE_TEST0_T,
-    RD_STENCIL_DATE_TEST1_T
+    RD_STENCIL_DATE_TEST1_T,
+    /* the shadow tiles on DATE's snapshot path (rd_snap_tile.c), bit 7
+     * alone, bits 0-6 neither read nor written: CLEAR7 writes 0 into it
+     * (the reference 0) over the composites' pass; LIVE7 writes 1 (the
+     * reference 0x80) under the live tiles' quads; TEST7 passes where it is
+     * 1 (EQUAL under read mask 0x80) and writes nothing: the composite's
+     * passes over the live tiles */
+    RD_STENCIL_TILE_CLEAR7,
+    RD_STENCIL_TILE_LIVE7,
+    RD_STENCIL_TILE_TEST7
 } RdStencilMode;
 
 typedef enum RdTargetFormat {

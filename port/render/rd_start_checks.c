@@ -26,6 +26,7 @@
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
+#include "rd_snap_tile.h"
 #include "rd_tail_depth.h"
 #include "rd_vu_early.h"
 #include "rd_paste_spec.h"
@@ -160,6 +161,9 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                              "the last step without SCENE's dead depth", false},
     [RD_CHECK_VU_EARLY] = {"vu early", NULL, rd__vez_selftest,
                            "the premultiplied passes' depth test before their pixels", false},
+    [RD_CHECK_SNAP_TILE] = {"snap tiles", NULL, rd__snap_tile_selftest,
+                            "the shadow composites over the live tiles on the snapshot path",
+                            false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -224,6 +228,7 @@ static const ModOwner kModOwners[] = {
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
     {"vu_early_", RD_CHECK_VU_EARLY},
+    {"snap_tile_", RD_CHECK_SNAP_TILE},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -347,6 +352,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_EARLY + 15, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_s_ps"},
     {RD_FS_VU_EARLY + 16, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_a_ps"},
     {RD_FS_VU_EARLY + 17, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_b_ps"},
+    {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
 };
 
 #define DEPTH_MAX 8

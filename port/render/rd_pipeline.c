@@ -129,6 +129,7 @@
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
 #include "rd_mblur_axis.h"
+#include "rd_snap_tile.h" /* the snapshot path's tiles: their composite's name */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -875,6 +876,19 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         ds->stencilReadMask = RD_DATE_STENCIL_BIT | RD_TILE_STENCIL_BIT;
         ds->stencilWriteMask = 0;
         break;
+    /* the shadow tiles on the snapshot path (rd_snap_tile.c; rd.h
+     * RD_STENCIL_TILE_CLEAR7 on): bit 7 marks a live tile */
+    case RD_STENCIL_TILE_CLEAR7:
+    case RD_STENCIL_TILE_LIVE7:
+        f.pass = RHI_SO_REPLACE; /* the reference 0, or RD_TILE_STENCIL_BIT */
+        ds->stencilReadMask = 0;
+        ds->stencilWriteMask = RD_TILE_STENCIL_BIT;
+        break;
+    case RD_STENCIL_TILE_TEST7:
+        f.compare = RHI_CMP_EQUAL; /* (0x80 & 0x80) == (s & 0x80): bit 7 is 1 */
+        ds->stencilReadMask = RD_TILE_STENCIL_BIT;
+        ds->stencilWriteMask = 0;
+        break;
     default:
         f.compare = RHI_CMP_EQUAL;
         ds->stencilReadMask = (uint8_t)(1u << ((mode - RD_STENCIL_RESOLVE_BIT0) & 7));
@@ -946,6 +960,10 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
         {9, 0, RHI_VTX_F32x4, offsetof(IcoSpritePlaneVertex, sx)},
         {10, 0, RHI_VTX_F32x4, offsetof(IcoSpritePlaneVertex, sy)},
     };
+    /* the snapshot path's tile quads (rd_snap_tile.c, snap_tile.hlsl): one
+     * instance a mask texel, the texel (RGBA8) its input */
+    static const RhiVertexBinding vbSnapTile = {0, 4u, true};
+    static const RhiVertexAttr vaSnapTile[1] = {{0, 0, RHI_VTX_U8x4_UNORM, 0}};
     if (rd__vs_is_vu_pre(k->vs) || rd__vs_is_vu_stage(k->vs) || rd__vs_is_vu_zero(k->vs)) {
         /* the vertex pre-pass and the record stages (rd_replay_vu.c
          * rd__vu_prepass): the entry reads group 1 as the VU programs do;
@@ -1098,6 +1116,11 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
         d->vertexBindingCount = 1;
         d->vertexAttrs = vaPlane;
         d->vertexAttrCount = 11;
+    } else if (k->vs == RD_VS_SNAP_TILE_QUAD) {
+        d->vertexBindings = &vbSnapTile;
+        d->vertexBindingCount = 1;
+        d->vertexAttrs = vaSnapTile;
+        d->vertexAttrCount = 1;
     }
     d->topology = k->gs.prim == RD_PRIM_LINES ? RHI_TOPO_LINE_LIST : RHI_TOPO_TRIANGLE_LIST;
     d->cullNone = true;
@@ -1435,6 +1458,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_SPRITE_COMP_DATE) {
         f = RD_COMP_SPEC_NAME_DATE; /* rd_comp_spec.c: the DATE form */
+    }
+    if (k->fs == RD_FS_SNAP_TILE_COMP) {
+        f = RD_SNAP_TILE_COMP_NAME; /* rd_snap_tile.c: the composite's early twin */
     }
     if (k->fs == RD_FS_FX_BOX) {
         f = RD_FX_BOX_NAME; /* rd_fx_box.c */

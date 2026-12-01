@@ -29,6 +29,7 @@
 #include "rd_replay.h"
 #include "rd_soft_fold.h" /* rd__soft_fold_key: the reference's key */
 #include "rd_soft_hw.h"   /* rd__soft_hw_run_holds: a run's commands */
+#include "rd_snap_tile.h" /* rd__snap_tile_comp_turn */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -490,6 +491,9 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
     if (why == RD_SSTR_WHY_NONE) {
         RdPipeKeyInt t = *k;
         t.fs = (uint8_t)rd__sstr_fs(c);
+        if (c == RD_SSTR_DATE_GT) {
+            rd__snap_tile_comp_turn(&t); /* over the live tiles: its early twin (rd_snap_tile.c) */
+        }
         tp = rd__ops_lean_pipe(&t); /* a one-pass key's in the background */
         why = tp.id ? RD_SSTR_WHY_NONE : RD_SSTR_WHY_PIPE;
     }

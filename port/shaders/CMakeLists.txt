@@ -882,6 +882,15 @@ foreach(_v s:1 a:2 b:3)
                        ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ICO_VU_EARLY=1)
     endforeach()
 endforeach()
+# the shadow tiles on DATE's snapshot path (port/render/rd_snap_tile.c, behind its start-up
+# self-test): the live mask texels' quads into the stencil's bit 7 (snap_tile.hlsl, behind
+# date_clear_ps), and the composite's straight-line entry sprite_straight_date_gt_ps with early
+# fragment tests (sprite_straight.hlsl SS_EARLY), its _nodual twin with it
+ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex)
+ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
+ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

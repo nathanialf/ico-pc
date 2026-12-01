@@ -407,6 +407,10 @@ enum {
        entries, not the early twins (rd_vu_early.c rd__vez_force 0): the
        depth test after the pixel; exact */
     RD_BENCH_S_VU_EARLY,
+    /* the shadow composites on DATE's snapshot path drawn whole, not over
+       the live tiles' stencil bit (rd_snap_tile.c rd__snap_tile_force 0);
+       exact */
+    RD_BENCH_S_SNAP_TILE,
     RD_BENCH_S_COUNT
 };
 

@@ -1518,6 +1518,9 @@ typedef enum RdVsId {
     /* vu_native_grid_vs: the same draw of a grid command (mesh: codes 20,
      * 22 and 24, the payload's stream, the variant in vu_rec.w) */
     RD_VS_VU_NATIVE_GRID,
+    /* snap_tile_quad_vs: the shadow tiles' quads on DATE's snapshot path, one
+     * instance a mask texel (rd_snap_tile.h): made only by its self-test */
+    RD_VS_SNAP_TILE_QUAD,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1847,6 +1850,9 @@ typedef enum RdFsId {
        the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
     RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
+    /* the shadow composite over the live tiles on DATE's snapshot path, with
+       early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
+    RD_FS_SNAP_TILE_COMP,
     RD_FS_SLOTS
 } RdFsId;
 

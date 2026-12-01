@@ -2015,6 +2015,20 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   every PNG byte for byte, the same draws and passes, at least one copy without its stencil over the
   list; `_sabotage`: refused, none without the stencil, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
+- `rd_snap_tile_test.c` (`rd_snap_tile`, CPU): the gate (asked, Vulkan, the self-test passed),
+  `ICO_RD_SNAP_TILE`'s words, and the live quads' arithmetic (`rd__snap_tile_span`,
+  `rd__snap_tile_copies`, `snap_tile_quad_vs`'s in C) over 4000 random maps, clamped and
+  repeated: every pixel centre `shadow_tile_mark_ps`'s rule keeps live lies under its block's
+  quad at one of the copies. `rd_snap_tile_selftest` (`frames`, `ICO_RD_SNAP_TILE=1`,
+  `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel): the start-up self-test
+  passed, then its three frames (a shadow in a corner, shadows at the edges, no shadow) with the
+  B-spline composites off and on, SCENE byte for byte with the tiles off and on, no validation
+  error; `rd_snap_tile_sabotage` (`ICO_RD_SNAP_TILE=sabotage`): the self-test refused, the unit
+  off. `rd_snap_tile_ab.cmake` (`rd_snap_tile_ab`, `rd_snap_tile_ab_sabotage`): the fixtures of
+  `lists/snap_tile.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SNAP_TILE=0` and `1`: the self-test passed, every PNG byte for byte, no fewer passes, at
+  least one composite over the live tiles over the list; `_sabotage`: refused, none tiled, the same
+  bytes ([RENDER_POST.md](RENDER_POST.md#the-shadow-tiles-on-the-snapshot-path)). No device: SKIP.
 - `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the
   depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device

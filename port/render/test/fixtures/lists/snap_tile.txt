@@ -1,0 +1,17 @@
+# rd_snap_tile_ab and rd_snap_tile_ab_sabotage (port/render/test/rd_snap_tile_ab.cmake): the shadow
+# composites on DATE's snapshot path over the live tiles of their level's mask (rd_snap_tile.c)
+# against drawn whole, every target byte for byte.  A name a line, no QUANTITY words: each
+# fixture's composites over the live tiles are the test's report (over the list, at least one is
+# required).  The composites' pass keeps SCENE's depth and stencil where a later draw in it needs
+# the depth (the DATE cut leaves it out otherwise, and the composite is drawn whole, counted).
+#
+# a character's shadow at 21:9 (lists/shadow_tile.txt)
+fx-shadow-wide
+# the rc3 bridge capture: the volumes' box the whole picture, the shadow a corner of it
+fx-tile-2809
+# the main gate at 32:9
+fx-maingate
+# the phone's frame 4657: the fog after the shadow window (lists/depth_alone.txt)
+fx-phone-4657
+# the lightning at 4:3: meshes on SCENE in list 4 before the fog
+fx-lightning-0300

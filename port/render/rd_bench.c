@@ -51,7 +51,8 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
-#include "rd_vu_early.h" /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_vu_early.h"  /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h" /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -562,6 +563,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VU_EARLY]) {
         rd__vez_force(-1); /* rd_vu_early.c */
     }
+    if (s_sw.set[RD_BENCH_S_SNAP_TILE]) {
+        rd__snap_tile_force(-1); /* rd_snap_tile.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -941,6 +945,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VU_EARLY:
         rd__vez_force(0); /* the premultiplied entries, the depth test after the pixel */
+        break;
+    case RD_BENCH_S_SNAP_TILE:
+        rd__snap_tile_force(0); /* the composites drawn whole */
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2216,6 +2223,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "splits, the additive and subtractive passes), the depth test after the pixel (not "
              "their early twins vu_early_*_ps)",
              RD_BENCH_S_VU_EARLY, 1);
+    }
+    /* the shadow composites on the snapshot path drawn whole, where its
+     * self-test passed and the frame has a boxed composite (rd_snap_tile.c:
+     * exact); the row changes only whether bit 7 culls the composites'
+     * fragments outside the live tiles (its clear and quads not drawn) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__snap_tile_on() && rd__snap_tile_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow composites drawn whole on the snapshot path (not over the live tiles "
+             "of their level's mask, the stencil's bit 7)",
+             RD_BENCH_S_SNAP_TILE, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
