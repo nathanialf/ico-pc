@@ -11,7 +11,10 @@
  *   knock-outs  commands of a class made NOPs in the bench's own copy of
  *               the lists (the frame's commands restored from a copy before
  *               each variant), as rd_replay_tool's --nop does: no pipeline
- *               or target changes, so a variant needs nothing new
+ *               or target changes, so a variant needs nothing new; a list's,
+ *               list 0's and list 3's knock-outs are pinned instead (their
+ *               commands kept for every scan, passed over at the walk:
+ *               rd_bench_skip.h, RdBenchVariant.pin)
  *   switches    the renderer's own switches the tests use (the no-volume
  *               modes, DATE's shared set-up, the volumes' own pass, the
  *               lamps' samples and size, the filter, the present from

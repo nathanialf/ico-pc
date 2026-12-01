@@ -53,6 +53,7 @@ typedef struct WindowBenchReport {
     /* the last run that ended */
     char where[48], ended[192], csv[96];
     int frames, framesRun, rows, variants, ran, picCompared, picDiffering;
+    char rowsChosen[160]; /* the rows the run was given (bench-run ROWS), "all" for every row */
     double seconds;
     int zips;
     char zip[WINDOW_BENCH_ZIPS][64]; /* its pictures' zips, in the logs folder */
@@ -76,6 +77,11 @@ int window_bench_keep_now(int kind, char *why, size_t n);
 int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t n);
 /* the held frames run now ("by a command"): 1 run, 0 nothing held */
 int window_bench_run_now(void);
+/* the same with the rows the remote's bench-run chose (bench_rows.h; NULL or
+   "all" every row): every kept frame runs the baseline and those rows alone,
+   this run alone */
+struct IcoBenchRows;
+int window_bench_run_rows(const struct IcoBenchRows *rows);
 /* a run in progress stops at its next poll, said with why */
 void window_bench_stop(const char *why);
 /* the remote drives the pad (1) or let go of it (0): while it drives, the

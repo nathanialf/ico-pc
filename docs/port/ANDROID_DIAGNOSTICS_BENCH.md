@@ -277,3 +277,80 @@ merge, which wants a pass begun with its stencil cleared, refuses it and the vol
 of their own, `rd_shadow_merge.c`; the Pixel 4 XL's rows read "volumes merged 0" against the
 baseline's 1 and two passes more); and the knock-out of every glow class, `the glow: none of it
 drawn (priced)`, which is the whole chain with its plan.
+
+## The rows' honesty
+
+Every row's line and CSV row say what it changed beside its time, so a row that measures more than
+its name shows it. Each timed replay's record gives the passes, draws and VU triangles, and the
+attachments' megabytes loaded and stored by the passes' load and store ops (colour and depth,
+`RdPerfRecord.colorLoadBytes` ... `depthStoreBytes`, as `rhi_traffic.h` counts them) and the
+passes' render areas in megapixels (`passTexels`: the texels each pass covers, not fragments
+shaded; no fragment count exists). A row's line ends with each against its baselines:
+
+`... | cuts: ... | against its baselines: passes +1, draws +0, loaded +16.7 MB, stored +0.0 MB,
+pass area +0.00 Mpx | paired +3.00 ms (IQR +3.00 to +3.00, n 12; alternations +2.80 to +3.10, 3)
+| pinned: its commands passed over at the replay, every plan the baseline's | FLAGGED, not what
+its name says: passes_up+loaded_up+slower` (the figures illustrative)
+
+Each difference is the median of the row's timed replays less its alternation's baseline replays
+at the same place (the paired schedule below). A row that leaves work out (`RdBenchVariant.removes`:
+a knock-out, a cost split row but the extra breaks, the crack fill off or without its taps, the
+motion blur's and the softening's parts left out, DATE's set-ups left out) is flagged
+(`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
+by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
+any row whose alternations' range spans 0 is `inside_noise`. A flagged row is mislabelled until
+the code explains it.
+
+The CSV keeps its first 30 columns as they were (tools read the frame at 0, the name at 3, the
+picture at 9 and the delta at 18) and adds after them: `loaded_mb, stored_mb, area_mpx` (the row's
+medians), `d_passes, d_draws, d_loaded_mb, d_stored_mb, d_area_mpx` (against its baselines),
+`pair_ms, pair_q1_ms, pair_q3_ms, pair_n, pair_lo_ms, pair_hi_ms, pair_runs` (the paired times),
+`removes, pinned, families, flags` (the flags' words joined by `+`, `none` for none).
+
+## The paired schedule
+
+The rounds' schedule timed each row as one block of 10 replays in each of 2 rounds, against the
+mean of the baseline blocks before and after it, a baseline block after every 4 rows. On the
+Pixel 4 XL (two runs of one build and one run of the next, the same eight kinds of frame):
+
+- within one frame, the baseline's single replays spread 1.1 to 4.6 ms between their quartiles,
+  and its block medians drifted 0.6 to 4.1 ms over a run (6.6 and 9.3 ms in one run of the first
+  room's play frame);
+- a row's two rounds differed by 0.2 to 0.8 ms at the median of a frame's rows, 0.6 to 2.1 ms at
+  their 90th percentile (5.3 and 12.1 ms in that run), and 5 to 23 of a frame's 14 to 70 rows
+  timed in both rounds had rounds on both sides of 0;
+- the same row on the same kind of frame in the two runs of one build differed by 0.2 to 0.6 ms at
+  the median of the rows and 0.5 to 1.8 ms at their 90th percentile, but by up to 18 ms on single
+  rows (the shadow levels above the cap on the hall's frame; list 11 not drawn on the dark frame,
+  whose two runs kept different pictures 7 ms apart), and by 2.8 ms at the median on the first
+  room's play frame in the run whose baseline drifted 9.3 ms.
+
+The window now times each row beside its own baseline (`bench_plan.h`
+`ico_bench_schedule_pairs`): 3 alternations a row of a baseline half and the row's half, ABBA (the
+first alternation the baseline first, the second the row first, the third the baseline first), so
+a drift slower than a half cancels in each alternation and a linear one over two; a half is 2
+replays passed over after the switch (the first after the threads were idle times the idle gap,
+the second the render thread's walk before the frames in flight are full; the pipelines are made
+in the untimed pass before) and 4 timed. A row's paired differences are its timed replays less
+the baseline half's at the same place (12 a row), their median and quartiles printed; each
+alternation's median gives the range the noise flag reads. That is 36 replays a row where the
+rounds' schedule took about 32.5 (its 26 and a quarter of a baseline block's 13 in each round);
+the baseline's own replays come from every row's halves. The old delta (column 18) is still
+computed on the same blocks: each row's half against its alternation's baseline half. Which of
+the two is tighter on the phone is not known until a run prints both.
+
+## Rows chosen by the host
+
+The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's `bench-run ROWS`
+([ANDROID_REMOTE.md](ANDROID_REMOTE.md)) names the rows each kept frame times beside its baseline
+(`port/platform/bench_rows.h`): one word of items joined by `+` or `,`, each a family (`effects`:
+the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
+present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
+the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
+helpers; `all`) or a part of a row's name with `_` for a space, matched without case
+(`motion_blur_off`). Each frame then says `bench: frame 1 | the rows chosen by the host (effects,
+rows named like "list 3: the shadow count"): 21 of the 69 offered rows run, the baseline with
+them`, and the window `window: bench: the rows chosen by the remote (bench-run
+effects+list_3:_the_shadow_count): ...` (the figures illustrative). `tools/phone_run.py run ...
+--rows ROWS` sends it; rd_replay_tool's bench takes the tests' `ICO_RD_BENCH_ROWS=ROWS` and
+`ICO_RD_BENCH_PAIRED=N` (no config key).

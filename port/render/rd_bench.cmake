@@ -58,7 +58,7 @@ if(ICO_DIAG179)
 endif()
 if(TARGET rd_replay_tool)
     target_sources(rd_replay_tool PRIVATE rd_bench_run.c rd_bench_live.c rd_bench_why.c
-                                          ../platform/bench_plan.c
+                                          ../platform/bench_plan.c ../platform/bench_rows.c
                                           ../platform/bench_pic.c ../platform/bench_live.c)
     if(ICO_DIAG179)
         target_sources(rd_replay_tool PRIVATE rd_diag179_tool.c) # --diag179 SPEC

@@ -862,7 +862,7 @@ endif()
 # status, logcat line, manifest and atomic writes over a folder under the
 # build folder (remote_status.c), both compiled into the program only with
 # ICO_RC_TOOLS on Android; tested in every build
-add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c)
+add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c)
 target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
@@ -882,7 +882,7 @@ endif()
 # statistics, the picture check's hash, box and tally, the lines and the CSV,
 # the live picture check's spacing and lines (bench_live.c), over made-up
 # records, samples and pictures; tested in every build
-add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_pic.c bench_live.c)
+add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_rows.c bench_pic.c bench_live.c)
 target_compile_options(bench_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(bench_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(UNIX)

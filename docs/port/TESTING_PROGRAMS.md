@@ -724,7 +724,14 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   an excluded sample left out, the baseline over both its blocks, the drift), the ranking, and the
   head, variant, drift, ranking and sum lines and the CSV row word for word (the GPU stamps no and
   not known), a short buffer cut, and the skip's verdicts (a press before the start, inside its
-  first half second or a key's repeat passed over; one at the guard or later skips) (`bench_plan`).
+  first half second or a key's repeat passed over; one at the guard or later skips); the paired
+  schedule (ABBA, its serials and bounds) and its arithmetic (each row's replay less its
+  alternation's baseline replay at the same place, an excluded place left out, the median, the
+  quartiles and the alternations' range, the old delta on the same blocks), the honesty counters
+  and flags (a removing row slower with a pass and 16.7 MB more flagged, a row straddling 0 inside
+  the noise), the paired head line, the variant line's end, the CSV's new columns after the old
+  30, and the host's choice of rows (`bench_rows.h`: families, parts of names without case, the
+  baseline always, `all`, the refusals) (`bench_plan`).
 - `flick_watch_test.c`: the flicker watch's rule (`flick_watch.h`;
   [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-flicker-watch)) over made-up sequences of
   tile means at 35 x 16: a jump and return in 20 tiles found at its return with its box, size,

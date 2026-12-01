@@ -1676,7 +1676,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame's effects as the table has them, each class's mask making NOPs of exactly its commands, list 7's mask its seven actions and none of
   its state, the baseline's mask the lists whole again, and `rd_bench_variants` without a device
   (the baseline, the six lists, the parts in order with the shadow chain's count, level and
-  composite rows, no switch).
+  composite rows, no switch); the rows' marks (`rd_bench_variant_marks`: a list's, list 0's and
+  list 3's knock-outs pinned, an effect's not, every knock-out leaving work out, the families) and
+  the pinned form (`rd_bench_pin_skips`: list 0's alpha-tested draws put back in the frame and
+  marked, `rd_bench_skip.h`'s walk test true at exactly those until cleared).
 - `rd_bench_ab.cmake` (`rd_bench_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1` on lavapipe over
   rd_pixel's dump (640x480) and the fixtures of `port/render/test/fixtures/lists/bench.txt` (the
   Pixel's opening lamps and sun frames at the phone's setting; a listed fixture that is absent

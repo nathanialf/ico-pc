@@ -17,7 +17,17 @@
  * verdict lines, the kept set over made-up runs of more pictures and stages
  * than places, with two mutations of its rule that must fail, the run's
  * order and the end line's stages; the flicker watch's pictures in it, its
- * verdict line, the end line's part and the let-go reason).
+ * verdict line, the end line's part and the let-go reason).  The paired
+ * schedule (ABBA, its serials and bounds), its arithmetic over made-up
+ * samples (each row's replay less its alternation's baseline replay at the
+ * same place, an excluded place left out, the median and quartiles, the
+ * alternations' range, the old delta on the same blocks), the honesty
+ * counters and flags (a removing row slower with a pass and 16.7 MB more
+ * flagged, a row straddling 0 inside the noise, a row that leaves nothing
+ * out never contradicted), the paired head line, the variant line's end and
+ * the CSV's new columns after the old 30; the host's choice of rows
+ * (bench_rows.h: families, parts of names without case, the baseline always,
+ * "all", the words, the refusals).
  */
 #include <math.h>
 #include <stdio.h>
@@ -25,6 +35,7 @@
 #include "bench_live.h"
 #include "bench_pic.h"
 #include "bench_plan.h"
+#include "bench_rows.h"
 
 static int fails;
 
@@ -229,7 +240,8 @@ static void testResults(void)
                        "| picture 18.00 ms (18.00-18.00, n 3) | GPU 17.00 ms (17.00-17.00) | wait "
                        "6.00 ms | -2.50 ms against the baselines (rounds -2.50 to -2.50) | removed "
                        "7 | cuts: plan lamps, no volume 1, composites skipped 3, volumes merged 0, "
-                       "crack fills 1, SCENE presented 0") == 0,
+                       "crack fills 1, SCENE presented 0 | against its baselines: passes +0, draws "
+                       "+0, loaded +0.0 MB, stored +0.0 MB, pass area +0.00 Mpx") == 0,
           "variant: %s", line);
     ico_bench_variant_line(line, sizeof(line), &run, 0, &res[0]);
     CHECK(strstr(line, "| picture 21.00 ms (20.25-21.00, n 6) |") != NULL &&
@@ -259,7 +271,8 @@ static void testResults(void)
     ico_bench_csv_row(line, sizeof(line), &run, 1, &res[1], &d);
     CHECK(strcmp(line, "2,1,1234,\"without the fog\",1,7,14,500,25000,18.000,18.000,18.000,3,"
                        "17.000,17.000,17.000,3,6.000,-2.500,-2.500,-2.500,1,1.000,lamps,1,3,0,1,"
-                       "0,1") == 0,
+                       "0,1,0.00,0.00,0.000,0.0,0.0,0.00,0.00,0.000,0.000,0.000,0.000,0,0.000,"
+                       "0.000,0,0,0,none,none") == 0,
           "csv row: %s", line);
     /* the GPU stamps: none timed is not known, not "no" (the head line is
        written after the run) */
@@ -272,6 +285,232 @@ static void testResults(void)
     char small[16];
     ico_bench_variant_line(small, sizeof(small), &run, 1, &res[1]);
     CHECK(strlen(small) < sizeof(small), "a short buffer");
+}
+
+/* the paired schedule's sample: a picture time, the passes, the MB loaded,
+   excluded or not */
+static void pairSample(IcoBenchRun *run, int b, float pic, uint32_t passes, float loadMB,
+                       int excluded)
+{
+    IcoBenchSample *s = &run->s[b][run->ns[b]++];
+    memset(s, 0, sizeof(*s));
+    s->pictureMs = pic;
+    s->passes = passes;
+    s->draws = 100;
+    s->loadMB = loadMB;
+    s->storeMB = 30.0f;
+    s->areaMpx = 4.5f;
+    s->excluded = (uint8_t)excluded;
+    run->excluded += (uint32_t)excluded;
+}
+
+/* the paired schedule (ico_bench_schedule_pairs: ABBA, a serial an
+   alternation) and its arithmetic (each row's replay less its alternation's
+   baseline replay at the same place, an excluded one's place left out; the
+   median and quartiles of those, each alternation's median for the range),
+   the honesty counters against the baseline's, the flags, the lines and the
+   CSV's new columns after the old ones */
+static void testPairs(void)
+{
+    IcoBenchBlock b[64];
+    const int n = ico_bench_schedule_pairs(4, 3, b, 64);
+    CHECK(n == 18, "3 rows, 3 alternations, 2 halves: 18 blocks (%d)", n);
+    static const uint8_t want[6][3] = {{0, 0, 1}, {1, 0, 1}, {1, 1, 2},
+                                       {0, 1, 2}, {0, 2, 3}, {1, 2, 3}};
+    for (int i = 0; i < 6 && i < n; i++) {
+        CHECK(b[i].variant == want[i][0] && b[i].round == want[i][1] && b[i].pair == want[i][2],
+              "block %d: variant %u round %u pair %u, want %u %u %u", i, b[i].variant, b[i].round,
+              b[i].pair, want[i][0], want[i][1], want[i][2]);
+    }
+    CHECK(n == 18 && b[6].variant == 0 && b[7].variant == 2 && b[7].pair == 4 &&
+              b[17].variant == 3 && b[17].pair == 9,
+          "row 2 from serial 4, row 3's last half the row's (%u %u %u)", b[7].variant, b[7].pair,
+          b[17].pair);
+    CHECK(ico_bench_schedule_pairs(1, 3, b, 64) == 1 && b[0].variant == 0 && b[0].pair == 0,
+          "the baseline alone: one block");
+    CHECK(ico_bench_schedule_pairs(0, 3, b, 64) == 0, "no variant");
+    CHECK(ico_bench_schedule_pairs(4, 0, b, 64) == 0, "no alternation");
+    CHECK(ico_bench_schedule_pairs(4, ICO_BENCH_PAIRS_MAX + 1, b, 64) == 0, "too many");
+    CHECK(ico_bench_schedule_pairs(4, 3, b, 17) == 0, "no room");
+    static IcoBenchBlock big[ICO_BENCH_BLOCKS];
+    CHECK(ico_bench_schedule_pairs(ICO_BENCH_VARIANTS, ICO_BENCH_PAIRS_MAX, big, ICO_BENCH_BLOCKS) >
+              0,
+          "the largest paired schedule fits");
+
+    static IcoBenchRun run;
+    memset(&run, 0, sizeof(run));
+    run.frame = 1;
+    run.frames = 1;
+    run.kind = ICO_BENCH_PLAY3;
+    run.number = 77;
+    run.w = 2;
+    run.k = 3;
+    run.pairs = 2;
+    run.nVariants = 4;
+    snprintf(run.info[0].name, sizeof(run.info[0].name), "baseline");
+    snprintf(run.info[1].name, sizeof(run.info[1].name), "the softening not drawn");
+    run.info[1].removes = 1;
+    run.info[1].fam = ICO_BENCH_FAM_EFFECTS;
+    snprintf(run.info[2].name, sizeof(run.info[2].name), "list 3: the count not drawn");
+    run.info[2].removes = 1;
+    run.info[2].pin = 1;
+    run.info[2].fam = ICO_BENCH_FAM_SHADOWS;
+    snprintf(run.info[3].name, sizeof(run.info[3].name), "an entry the other way");
+    run.info[3].fam = ICO_BENCH_FAM_SCENE;
+    run.nBlocks = ico_bench_schedule_pairs(4, 2, run.block, ICO_BENCH_BLOCKS);
+    CHECK(run.nBlocks == 12, "12 blocks (%d)", run.nBlocks);
+    /* row 1: alternation 1 A B (A's third replay excluded), alternation 2 B A */
+    pairSample(&run, 0, 20.0f, 14, 50.0f, 0);
+    pairSample(&run, 0, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 0, 99.0f, 14, 50.0f, 1);
+    pairSample(&run, 1, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 1, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 1, 19.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 19.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 3, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 3, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 3, 20.0f, 14, 50.0f, 0);
+    /* row 2: slower by 3 with a pass and a load more though it removes work */
+    for (int j = 0; j < 3; j++) {
+        pairSample(&run, 4, 21.0f, 14, 50.0f, 0);
+        pairSample(&run, 5, j == 2 ? 25.0f : 24.0f, 15, 66.7f, 0);
+        pairSample(&run, 6, j == 0 ? 23.0f : 24.0f, 15, 66.7f, 0);
+        pairSample(&run, 7, j == 0 ? 20.0f : 21.0f, 14, 50.0f, 0);
+    }
+    /* row 3: -1 in one alternation, +1 in the other: inside the noise */
+    for (int j = 0; j < 3; j++) {
+        pairSample(&run, 8, 20.0f, 14, 50.0f, 0);
+        pairSample(&run, 9, 19.0f, 14, 50.0f, 0);
+        pairSample(&run, 10, 21.0f, 14, 50.0f, 0);
+        pairSample(&run, 11, 20.0f, 14, 50.0f, 0);
+    }
+    IcoBenchResult res[4];
+    IcoBenchDrift d;
+    ico_bench_results(&run, res, &d);
+    /* row 1's differences: -2, -3 (the third place left out), then -2, -3, -2 */
+    CHECK(res[1].pair.n == 5 && near(res[1].pair.median, -2.0) && near(res[1].pair.q1, -3.0) &&
+              near(res[1].pair.q3, -2.0),
+          "row 1 paired: n %d median %f IQR %f %f", res[1].pair.n, res[1].pair.median,
+          res[1].pair.q1, res[1].pair.q3);
+    CHECK(res[1].pairRuns == 2 && near(res[1].pairLo, -2.5) && near(res[1].pairHi, -2.0),
+          "row 1 alternations: %d, %f to %f", res[1].pairRuns, res[1].pairLo, res[1].pairHi);
+    CHECK(near(res[1].dPasses, -1.0) && near(res[1].dLoadMB, -10.0) && near(res[1].dStoreMB, 0.0),
+          "row 1 counters: passes %f loaded %f stored %f", res[1].dPasses, res[1].dLoadMB,
+          res[1].dStoreMB);
+    /* the old delta on the same blocks: each half against its alternation's
+       baseline half (18 - 20.5, 18 - 21) */
+    CHECK(res[1].deltaRounds == 2 && near(res[1].delta, -2.75) && near(res[1].deltaLo, -3.0) &&
+              near(res[1].deltaHi, -2.5),
+          "row 1 delta %f (%d: %f to %f)", res[1].delta, res[1].deltaRounds, res[1].deltaLo,
+          res[1].deltaHi);
+    CHECK(res[1].flags == 0, "row 1: no flag (0x%x)", res[1].flags);
+    CHECK(res[2].pair.n == 6 && near(res[2].pair.median, 3.0) && near(res[2].pairLo, 3.0) &&
+              near(res[2].pairHi, 3.0) && near(res[2].dPasses, 1.0) &&
+              fabs(res[2].dLoadMB - 16.7) < 1e-4,
+          "row 2: median %f passes %f loaded %f", res[2].pair.median, res[2].dPasses,
+          res[2].dLoadMB);
+    CHECK(res[2].flags ==
+              (ICO_BENCH_FLAG_PASSES_UP | ICO_BENCH_FLAG_LOAD_UP | ICO_BENCH_FLAG_SLOWER),
+          "row 2 flagged: 0x%x", res[2].flags);
+    CHECK(res[3].flags == ICO_BENCH_FLAG_NOISE && near(res[3].pairLo, -1.0) &&
+              near(res[3].pairHi, 1.0),
+          "row 3 inside the noise: 0x%x (%f to %f)", res[3].flags, res[3].pairLo, res[3].pairHi);
+    /* the same differences for a row that leaves nothing out: never more
+       than the noise flag */
+    CHECK(ico_bench_flags_of(&res[2], 0) == 0, "not a removing row: no contradiction");
+    char words[96];
+    CHECK(strcmp(ico_bench_flag_words(res[2].flags | ICO_BENCH_FLAG_NOISE, words, sizeof(words)),
+                 "inside_noise+passes_up+loaded_up+slower") == 0 &&
+              strcmp(ico_bench_flag_words(0, words, sizeof(words)), "none") == 0,
+          "flag words: %s", words);
+    CHECK(res[0].pic.n == 17, "the baseline: every kept replay of its halves (%d)", res[0].pic.n);
+
+    char line[2048];
+    ico_bench_head_line(line, sizeof(line), &run, 900, 6000, "mailbox", 1);
+    CHECK(strcmp(line, "bench: frame 1 of 1: the first room in play (stage 3, the player in "
+                       "control; the motion blur where its switch is on) (frame 77, 900 commands, "
+                       "6000 KB): 4 variants, 2 alternations a row of the baseline's half and the "
+                       "row's (ABBA), each 2 replays passed over after the switch and 3 timed; "
+                       "present mode mailbox; GPU stamps yes") == 0,
+          "paired head: %s", line);
+    ico_bench_variant_line(line, sizeof(line), &run, 2, &res[2]);
+    CHECK(strstr(line, " | against its baselines: passes +1, draws +0, loaded +16.7 MB, stored "
+                       "+0.0 MB, pass area +0.00 Mpx | paired +3.00 ms (IQR +3.00 to +3.00, n 6; "
+                       "alternations +3.00 to +3.00, 2) | pinned: its commands passed over at "
+                       "the replay, every plan the baseline's | FLAGGED, not what its name says: "
+                       "passes_up+loaded_up+slower") != NULL,
+          "row 2's line: %s", line);
+    ico_bench_variant_line(line, sizeof(line), &run, 3, &res[3]);
+    CHECK(strstr(line, "| inside the noise") != NULL && strstr(line, "FLAGGED") == NULL,
+          "row 3's line: %s", line);
+    ico_bench_csv_header(line, sizeof(line));
+    CHECK(strcmp(line, "frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+                       "picture_q1,picture_q3,picture_n,gpu_ms,gpu_q1,gpu_q3,gpu_n,wait_ms,"
+                       "delta_ms,delta_lo_ms,delta_hi_ms,delta_rounds,drift_ms,plan,no_volume,"
+                       "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
+                       "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
+                       "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
+                       "removes,pinned,families,flags") == 0,
+          "csv head: the old 30 columns first, the new after: %s", line);
+    ico_bench_csv_row(line, sizeof(line), &run, 2, &res[2], &d);
+    const char *tail = strstr(line, ",none,0,0,0,0,0,1,");
+    CHECK(tail != NULL && strcmp(tail, ",none,0,0,0,0,0,1,66.70,30.00,4.500,1.0,0.0,16.70,0.00,"
+                                       "0.000,3.000,3.000,3.000,6,3.000,3.000,2,1,1,shadows,"
+                                       "passes_up+loaded_up+slower") == 0,
+          "csv row 2: %s", line);
+}
+
+/* the rows a host chooses (bench_rows.h) */
+static void testRows(void)
+{
+    IcoBenchRows r;
+    char why[256], words[256];
+    CHECK(ico_bench_rows_parse(NULL, &r, why, sizeof(why)) == 0 && !r.any &&
+              strcmp(r.text, "all") == 0,
+          "no ROWS: every row");
+    CHECK(ico_bench_rows_match(&r, "list 0: textures nearest", ICO_BENCH_FAM_SCENE) &&
+              ico_bench_rows_match(NULL, "x", 0),
+          "every row matches without a choice");
+    CHECK(ico_bench_rows_parse("effects+Motion_Blur_Off", &r, why, sizeof(why)) == 0 && r.any &&
+              r.fam == ICO_BENCH_FAM_EFFECTS && r.nWords == 1 &&
+              strcmp(r.word[0], "motion blur off") == 0,
+          "a family and a part of a name (%s)", why);
+    CHECK(ico_bench_rows_match(&r, "the softening not drawn (priced)", ICO_BENCH_FAM_EFFECTS),
+          "a row of the family");
+    CHECK(!ico_bench_rows_match(&r, "list 3: the shadow count's pass not drawn (priced)",
+                                ICO_BENCH_FAM_SHADOWS),
+          "a row of another family");
+    CHECK(ico_bench_rows_parse("glow,the_motion_blur_off", &r, why, sizeof(why)) == 0 &&
+              ico_bench_rows_match(&r, "The motion blur off: no swap, no draw",
+                                   ICO_BENCH_FAM_EFFECTS) &&
+              !ico_bench_rows_match(&r, "the motion blur by fx_sprite_ps", ICO_BENCH_FAM_EFFECTS) &&
+              ico_bench_rows_match(&r, "baseline", 0),
+          "a part of a name, without case; the baseline always");
+    CHECK(strcmp(ico_bench_rows_words(&r, words, sizeof(words)),
+                 "glow, rows named like \"the motion blur off\"") == 0,
+          "words: %s", words);
+    CHECK(ico_bench_rows_parse("glow+all", &r, why, sizeof(why)) == 0 && !r.any &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "every row") == 0,
+          "all: every row");
+    CHECK(strcmp(
+              ico_bench_fam_words(ICO_BENCH_FAM_SCENE | ICO_BENCH_FAM_NODUAL, words, sizeof(words)),
+              "scene+nodual") == 0 &&
+              strcmp(ico_bench_fam_words(0, words, sizeof(words)), "none") == 0,
+          "family words: %s", words);
+    CHECK(ico_bench_rows_parse("glow++scene", &r, why, sizeof(why)) == -1 &&
+              strstr(why, "an empty item") != NULL,
+          "an empty item: %s", why);
+    CHECK(ico_bench_rows_parse("a+b+c+d+e+f+g+h+i", &r, why, sizeof(why)) == -1 &&
+              strstr(why, "more than 8") != NULL,
+          "too many parts: %s", why);
+    CHECK(ico_bench_rows_parse("this_part_of_a_name_is_much_longer_than_its_bound_of_47", &r, why,
+                               sizeof(why)) == -1 &&
+              strstr(why, "longer than") != NULL,
+          "a part too long: %s", why);
+    CHECK(ico_bench_rows_parse("glow scene", &r, why, sizeof(why)) == -1 && strstr(why, "' '"),
+          "a space: %s", why);
 }
 
 /* the skip (the phone's pause bench "skipped by a tap" 0.2-0.3 s in: the
@@ -1152,6 +1391,8 @@ int main(void)
     testK();
     testQuantiles();
     testResults();
+    testPairs();
+    testRows();
     testUndo();
     if (fails) {
         printf("bench_plan_test: %d failures\n", fails);

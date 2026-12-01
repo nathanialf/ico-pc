@@ -5,6 +5,7 @@
  */
 #include "rd_bench_run.h"
 
+#include "../platform/bench_rows.h" /* the host's choice of rows */
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_cost_split.h" /* the baseline's traffic by piece */
@@ -97,6 +98,10 @@ static void collect(const RdBenchFrame *b)
         s->merged = (uint16_t)r.shadowMerged;
         s->crackFills = (uint16_t)r.crackFillPasses;
         s->presentScene = (uint16_t)r.presentSceneShown;
+        /* the honesty counters (bench_plan.h IcoBenchSample) */
+        s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
+        s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
+        s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
         s_run.excluded += s->excluded;
         if (s_run.ns[blk] < j + 1) {
@@ -1016,6 +1021,22 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
     }
 }
 
+/* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
+   takes, in their order; the count */
+static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
+{
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == 0 || ico_bench_rows_match(sel, v[i].name, v[i].fam)) {
+            if (k != i) {
+                v[k] = v[i];
+            }
+            k++;
+        }
+    }
+    return k;
+}
+
 int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const RdBenchRunCfg *cfg,
                        const RdBenchRunCb *cb, RdBenchRunOut *out)
 {
@@ -1041,6 +1062,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     s_run.every = cfg->every;
     const int most = cfg->k < 1 ? 1 : (cfg->k > ICO_BENCH_K_MAX ? ICO_BENCH_K_MAX : cfg->k);
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
+    const int offered = s_run.nVariants;
+    s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
+    s_run.pairs = cfg->pairs > 0 ? cfg->pairs : 0;
     for (int v = 0; v < s_run.nVariants; v++) {
         snprintf(s_run.info[v].name, sizeof(s_run.info[v].name), "%.*s",
                  (int)sizeof(s_run.info[v].name) - 1, s_var[v].name);
@@ -1048,6 +1072,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].sum = s_var[v].sum;
         s_run.info[v].exact = s_var[v].exact;
         s_run.info[v].priced = s_var[v].priced;
+        s_run.info[v].removes = s_var[v].removes;
+        s_run.info[v].pin = s_var[v].pin;
+        s_run.info[v].fam = s_var[v].fam;
     }
     {
         /* what the frame was offered and what no variant holds (the
@@ -1063,13 +1090,24 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
                  frame, s_run.nVariants, s_run.nVariants > 0 ? s_run.nVariants - 1 : 0,
                  ICO_BENCH_VARIANTS, left, left ? ": " : "", dv, dv[0] && dr[0] ? ", " : "", dr);
         say(cb, line);
+        if (cfg->rows && cfg->rows->any) {
+            char words[256];
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | the rows chosen by the host (%s): %d of the %d offered "
+                     "rows run, the baseline with them",
+                     frame, ico_bench_rows_words(cfg->rows, words, sizeof(words)),
+                     s_run.nVariants > 0 ? s_run.nVariants - 1 : 0, offered > 0 ? offered - 1 : 0);
+            say(cb, line);
+        }
     }
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
     s_nSteps = 0;
-    s_run.nBlocks = ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every, s_run.block,
-                                       ICO_BENCH_BLOCKS);
+    s_run.nBlocks = s_run.pairs > 0 ? ico_bench_schedule_pairs(s_run.nVariants, s_run.pairs,
+                                                               s_run.block, ICO_BENCH_BLOCKS)
+                                    : ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every,
+                                                         s_run.block, ICO_BENCH_BLOCKS);
     out->variants = s_run.nVariants;
     if (s_run.nVariants < 1 || s_run.nBlocks < 1) {
         out->stopped = RD_BENCH_FAILED;
@@ -1381,7 +1419,8 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
         for (int j = i; j < n; j++) {
             out->waitFrames++;
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
-                out->waitVariants += rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS);
+                out->waitVariants +=
+                    chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
                 rd_bench_frame_free(&b);
             }
         }
@@ -1485,6 +1524,27 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
         cfg.set = RD_BENCH_SET_CANDIDATES;
         cfg.picRounds = ICO_BENCH_PIC_ROUNDS_LEAST; /* the tests' rounds, no budget cut */
         cfg.picBudgetMs = 1.0e12;
+    }
+    /* the tests' words (no config key): the paired schedule's alternations
+       (ICO_RD_BENCH_PAIRED=N, 1 .. ICO_BENCH_PAIRS_MAX) and the rows chosen as
+       the remote's bench-run ROWS chooses them (ICO_RD_BENCH_ROWS=ROWS) */
+    static IcoBenchRows rows;
+    const char *pe = getenv("ICO_RD_BENCH_PAIRED");
+    const char *re = getenv("ICO_RD_BENCH_ROWS");
+    if (pe && pe[0] >= '1' && pe[0] <= '9') {
+        cfg.pairs = atoi(pe) > ICO_BENCH_PAIRS_MAX ? ICO_BENCH_PAIRS_MAX : atoi(pe);
+    }
+    if (re && re[0]) {
+        char why[256];
+        if (ico_bench_rows_parse(re, &rows, why, sizeof(why)) != 0) {
+            printf("bench: ICO_RD_BENCH_ROWS refused: %s\n", why);
+            for (int i = 0; i < 4; i++) {
+                free(px[i]);
+            }
+            rd_bench_frame_free(&b);
+            return 1;
+        }
+        cfg.rows = &rows;
     }
     RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, &pics, picDir ? toolPicture : NULL};
     RdBenchRunOut out;

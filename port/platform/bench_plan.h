@@ -28,6 +28,14 @@
  * when the other has none), so a drift slower than a block cancels.  A
  * part's saving is minus its delta.  The baseline's drift is the spread of
  * its blocks' medians over the frame's run.
+ *
+ * The paired schedule (ico_bench_schedule_pairs, the window's): each row in
+ * turn beside its own baseline halves, ABBA; a row's paired differences are
+ * its timed replays less its alternation's baseline half's at the same place,
+ * their median and quartiles its paired time, each alternation's median the
+ * range the noise flag reads; the honesty counters (the passes, draws, MB
+ * loaded and stored, pass area) are differenced the same way, and a row that
+ * leaves work out is flagged where they or its time rise (ICO_BENCH_FLAG_*).
  */
 #ifndef ICO_PLATFORM_BENCH_PLAN_H
 #define ICO_PLATFORM_BENCH_PLAN_H
@@ -48,7 +56,19 @@
    device, and the whole bench's cap */
 #define ICO_BENCH_FRAME_BUDGET_MS 22000.0
 #define ICO_BENCH_TOTAL_CAP_MS 300000.0
-#define ICO_BENCH_BLOCKS (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
+/* the paired schedule's (ico_bench_schedule_pairs): the window's alternations a
+   row (ABBA ...), the replays passed over after each switch, the timed replays
+   a half; the alternations at most */
+#define ICO_BENCH_PAIRS 3
+#define ICO_BENCH_PAIR_W 2
+#define ICO_BENCH_PAIR_K 4
+#define ICO_BENCH_PAIRS_MAX 3
+#define ICO_BENCH_BLOCKS_ROUNDS                                                                    \
+    (ICO_BENCH_ROUNDS * (ICO_BENCH_VARIANTS + ICO_BENCH_VARIANTS / 2 + 2))
+#define ICO_BENCH_BLOCKS_PAIRED (2 * ICO_BENCH_PAIRS_MAX * ICO_BENCH_VARIANTS)
+#define ICO_BENCH_BLOCKS                                                                           \
+    (ICO_BENCH_BLOCKS_PAIRED > ICO_BENCH_BLOCKS_ROUNDS ? ICO_BENCH_BLOCKS_PAIRED                   \
+                                                       : ICO_BENCH_BLOCKS_ROUNDS)
 /* frames kept a run at most (the four of the opening, the four of the new
    game's scenes and the deja vu scene, the play picture with the effects,
    the first room in play, the paused picture), the bytes of one at most and of all held at
@@ -254,6 +274,8 @@ const char *ico_bench_plan_name(uint32_t glowLight);
 
 typedef struct IcoBenchBlock {
     uint8_t variant, round;
+    uint16_t pair; /* the paired schedule's: the alternation's serial (its row's and its
+                      baseline's halves share it), 0 in the rounds' schedule */
 } IcoBenchBlock;
 
 /* The blocks of `variants` variants (the baseline as 0) over `rounds`
@@ -262,6 +284,17 @@ typedef struct IcoBenchBlock {
    range (variants 1 .. ICO_BENCH_VARIANTS, rounds 1 .. ICO_BENCH_ROUNDS,
    every >= 1). */
 int ico_bench_schedule(int variants, int rounds, int every, IcoBenchBlock *out, int max);
+/* The paired schedule (the window's): for each row 1 .. m in turn, `pairs`
+   alternations of a baseline half and the row's half, ABBA (the first
+   alternation the baseline first, the next the row first, ...), so a drift
+   slower than a half cancels in each alternation and a linear one over two;
+   both halves of an alternation share its serial (IcoBenchBlock.pair, 1 ..)
+   and the round is the alternation's place (0 ..).  A half is W replays not
+   timed (the switch's pipelines, the frames in flight of the half before, the
+   tile caches) and K timed.  Variants 1 alone: one baseline block.  The
+   count, 0 when it does not fit or an argument is out of range (variants 1 ..
+   ICO_BENCH_VARIANTS, pairs 1 .. ICO_BENCH_PAIRS_MAX) */
+int ico_bench_schedule_pairs(int variants, int pairs, IcoBenchBlock *out, int max);
 /* K for blocks of w + K replays of about pictureMs each so that `blocks`
    of them take at most budgetMs: floor(budgetMs / (pictureMs blocks)) - w,
    kept to [least, most]; most when pictureMs is not above 0 */
@@ -288,6 +321,10 @@ typedef struct IcoBenchSample {
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
+    /* the honesty counters (RdPerfRecord): the attachments' bytes loaded and
+       stored by the passes' load and store ops (colour and depth, MB), and the
+       passes' render areas (Mpx: the texels each pass covers, not fragments) */
+    float loadMB, storeMB, areaMpx;
 } IcoBenchSample;
 
 /* a variant as the lines name it */
@@ -298,6 +335,10 @@ typedef struct IcoBenchVariantInfo {
     uint8_t exact;    /* a candidate whose picture must be the baseline's (bench_pic.h) */
     uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint32_t removed; /* commands made NOPs */
+    uint8_t removes;  /* the row leaves work out: its passes and loaded bytes must not rise,
+                         its delta must not be above 0 (the flags) */
+    uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's */
+    uint8_t fam;      /* its families (bench_rows.h ICO_BENCH_FAM_*) */
 } IcoBenchVariantInfo;
 
 /* One frame's run: the variants, the schedule, every block's timed samples */
@@ -313,6 +354,7 @@ typedef struct IcoBenchRun {
     IcoBenchSample s[ICO_BENCH_BLOCKS][ICO_BENCH_K_MAX];
     uint8_t ns[ICO_BENCH_BLOCKS];
     uint32_t excluded; /* timed samples left out */
+    int pairs;         /* the paired schedule's alternations (0: the rounds' schedule) */
 } IcoBenchRun;
 
 typedef struct IcoBenchResult {
@@ -322,7 +364,39 @@ typedef struct IcoBenchResult {
     int deltaRounds;     /* rounds with a delta (0: none) */
     IcoBenchSample last; /* the last timed sample (its cut counters) */
     int ran;             /* timed samples kept */
+    /* the honesty counters' medians, and each against the baseline's: the
+       median of the paired differences (a row's timed replay less its
+       alternation's baseline replay at the same place) where the schedule is
+       paired, else the row's median less the baseline's */
+    double loadMB, storeMB, areaMpx;
+    double dPasses, dDraws, dLoadMB, dStoreMB, dAreaMpx;
+    /* the paired picture times (the paired schedule): the differences' median
+       and quartiles (pair.n of them), and the alternations' range (each
+       alternation's median difference, the least and the most: pairLo ..
+       pairHi over pairRuns alternations) */
+    IcoBenchStat pair;
+    double pairLo, pairHi;
+    int pairRuns;
+    unsigned flags; /* ICO_BENCH_FLAG_* */
 } IcoBenchResult;
+
+/* A row's flags (ico_bench_results; the CSV's last column, the variant
+   line's end): its difference inside the noise (the alternations' range, or
+   the rounds', spans 0; two of them at least); and for a row that leaves
+   work out (IcoBenchVariantInfo.removes) what contradicts its name: its
+   passes up, its loaded MB up (more than ICO_BENCH_FLAG_MB), its picture
+   slower outside the noise */
+#define ICO_BENCH_FLAG_NOISE 1u
+#define ICO_BENCH_FLAG_PASSES_UP 2u
+#define ICO_BENCH_FLAG_LOAD_UP 4u
+#define ICO_BENCH_FLAG_SLOWER 8u
+#define ICO_BENCH_FLAG_MB 0.25
+/* "inside_noise+passes_up+loaded_up+slower" (the CSV's words, no commas),
+   "none" for 0 */
+const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n);
+/* the flags of a result (r's differences and ranges set) for a row that
+   leaves work out (removes) or not */
+unsigned ico_bench_flags_of(const IcoBenchResult *r, int removes);
 
 typedef struct IcoBenchDrift {
     double first, last, lo, hi;

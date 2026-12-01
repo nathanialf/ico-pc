@@ -4,6 +4,7 @@
  * The rc-only bench's pure parts (bench_plan.h).
  */
 #include "bench_plan.h"
+#include "bench_rows.h" /* the families' words */
 
 #include <math.h>
 #include <stdio.h>
@@ -370,6 +371,42 @@ int ico_bench_schedule(int variants, int rounds, int every, IcoBenchBlock *out, 
     return n;
 }
 
+int ico_bench_schedule_pairs(int variants, int pairs, IcoBenchBlock *out, int max)
+{
+    if (variants < 1 || variants > ICO_BENCH_VARIANTS || pairs < 1 || pairs > ICO_BENCH_PAIRS_MAX ||
+        !out) {
+        return 0;
+    }
+    int n = 0;
+    if (variants == 1) {
+        if (max < 1) {
+            return 0;
+        }
+        out[0].variant = 0;
+        out[0].round = 0;
+        out[0].pair = 0;
+        return 1;
+    }
+    for (int v = 1; v < variants; v++) {
+        for (int p = 0; p < pairs; p++) {
+            if (n + 2 > max) {
+                return 0;
+            }
+            const uint16_t serial = (uint16_t)((v - 1) * pairs + p + 1);
+            const int first = (p & 1) ? v : 0;
+            out[n].variant = (uint8_t)first;
+            out[n].round = (uint8_t)p;
+            out[n].pair = serial;
+            n++;
+            out[n].variant = (uint8_t)(first ? 0 : v);
+            out[n].round = (uint8_t)p;
+            out[n].pair = serial;
+            n++;
+        }
+    }
+    return n;
+}
+
 int ico_bench_k(double pictureMs, int blocks, int w, double budgetMs, int least, int most)
 {
     if (!(pictureMs > 0.0) || blocks < 1) {
@@ -462,11 +499,155 @@ static int bracket(const IcoBenchRun *run, int b, int dir)
     return -1;
 }
 
+/* the baseline half of block b's alternation (its neighbour with the same
+   serial and variant 0), -1 none */
+static int partner(const IcoBenchRun *run, int b)
+{
+    for (int d = -1; d <= 1; d += 2) {
+        const int i = b + d;
+        if (i >= 0 && i < run->nBlocks && run->block[i].pair == run->block[b].pair &&
+            run->block[i].variant == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* row v's paired differences against its alternations' baseline halves (the
+   paired schedule), else its medians against the baseline's (base) */
+static void pairsOf(const IcoBenchRun *run, int v, IcoBenchResult *r, const IcoBenchResult *base)
+{
+    static float d[ICO_BENCH_PAIRS_MAX * ICO_BENCH_K_MAX * 2], dp[sizeof(d) / sizeof(d[0])],
+        dd[sizeof(d) / sizeof(d[0])], dl[sizeof(d) / sizeof(d[0])], ds[sizeof(d) / sizeof(d[0])],
+        da[sizeof(d) / sizeof(d[0])];
+    const int cap = (int)(sizeof(d) / sizeof(d[0]));
+    int n = 0;
+    r->pairRuns = 0;
+    r->pairLo = r->pairHi = 0.0;
+    for (int b = 0; b < run->nBlocks; b++) {
+        if (run->block[b].variant != v || run->block[b].pair == 0) {
+            continue;
+        }
+        const int a = partner(run, b);
+        if (a < 0) {
+            continue;
+        }
+        float one[ICO_BENCH_K_MAX];
+        int m = 0;
+        for (int j = 0; j < run->ns[b] && j < run->ns[a]; j++) {
+            const IcoBenchSample *x = &run->s[b][j], *y = &run->s[a][j];
+            if (x->excluded || y->excluded || n >= cap) {
+                continue;
+            }
+            one[m++] = x->pictureMs - y->pictureMs;
+            d[n] = x->pictureMs - y->pictureMs;
+            dp[n] = (float)x->passes - (float)y->passes;
+            dd[n] = (float)x->draws - (float)y->draws;
+            dl[n] = x->loadMB - y->loadMB;
+            ds[n] = x->storeMB - y->storeMB;
+            da[n] = x->areaMpx - y->areaMpx;
+            n++;
+        }
+        if (m == 0) {
+            continue;
+        }
+        const double med = ico_bench_quantile(one, m, 0.5);
+        if (r->pairRuns == 0 || med < r->pairLo) {
+            r->pairLo = med;
+        }
+        if (r->pairRuns == 0 || med > r->pairHi) {
+            r->pairHi = med;
+        }
+        r->pairRuns++;
+    }
+    r->pair = ico_bench_stat(d, n);
+    if (n > 0) {
+        r->dPasses = ico_bench_quantile(dp, n, 0.5);
+        r->dDraws = ico_bench_quantile(dd, n, 0.5);
+        r->dLoadMB = ico_bench_quantile(dl, n, 0.5);
+        r->dStoreMB = ico_bench_quantile(ds, n, 0.5);
+        r->dAreaMpx = ico_bench_quantile(da, n, 0.5);
+    } else if (r->ran > 0 && base->ran > 0) {
+        r->dPasses = r->passes - base->passes;
+        r->dDraws = r->draws - base->draws;
+        r->dLoadMB = r->loadMB - base->loadMB;
+        r->dStoreMB = r->storeMB - base->storeMB;
+        r->dAreaMpx = r->areaMpx - base->areaMpx;
+    }
+}
+
+unsigned ico_bench_flags_of(const IcoBenchResult *r, int removes)
+{
+    unsigned f = 0;
+    double lo = 0.0, hi = 0.0, mid = 0.0;
+    int ranged = 0;
+    if (r->pairRuns >= 2) {
+        lo = r->pairLo;
+        hi = r->pairHi;
+        mid = r->pair.median;
+        ranged = 1;
+    } else if (r->deltaRounds >= 2) {
+        lo = r->deltaLo;
+        hi = r->deltaHi;
+        mid = r->delta;
+        ranged = 1;
+    } else if (r->pair.n > 0) {
+        mid = r->pair.median;
+    } else {
+        mid = r->delta;
+    }
+    const int inside = ranged && lo <= 0.0 && hi >= 0.0;
+    if (inside) {
+        f |= ICO_BENCH_FLAG_NOISE;
+    }
+    if (removes) {
+        if (r->dPasses > 0.5) {
+            f |= ICO_BENCH_FLAG_PASSES_UP;
+        }
+        if (r->dLoadMB > ICO_BENCH_FLAG_MB) {
+            f |= ICO_BENCH_FLAG_LOAD_UP;
+        }
+        if (mid > 0.0 && ranged && !inside) {
+            f |= ICO_BENCH_FLAG_SLOWER;
+        }
+    }
+    return f;
+}
+
+const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n)
+{
+    static const struct {
+        unsigned bit;
+        const char *word;
+    } k[] = {{ICO_BENCH_FLAG_NOISE, "inside_noise"},
+             {ICO_BENCH_FLAG_PASSES_UP, "passes_up"},
+             {ICO_BENCH_FLAG_LOAD_UP, "loaded_up"},
+             {ICO_BENCH_FLAG_SLOWER, "slower"}};
+
+    size_t at = 0;
+    if (n == 0) {
+        return buf;
+    }
+    buf[0] = '\0';
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        if ((flags & k[i].bit) != 0u && at < n) {
+            const int w = snprintf(buf + at, n - at, "%s%s", at ? "+" : "", k[i].word);
+            at = w > 0 ? at + (size_t)w : at;
+        }
+    }
+    if (buf[0] == '\0') {
+        snprintf(buf, n, "none");
+    }
+    return buf;
+}
+
 void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrift *drift)
 {
     static float pic[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], gpu[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
         wait[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], passes[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
-        draws[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], tris[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
+        draws[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], tris[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
+        load[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], store[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
+        area[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
     for (int v = 0; v < run->nVariants; v++) {
         IcoBenchResult *r = &out[v];
         memset(r, 0, sizeof(*r));
@@ -486,6 +667,9 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
                 passes[np] = (float)s->passes;
                 draws[np] = (float)s->draws;
                 tris[np] = (float)s->tris;
+                load[np] = s->loadMB;
+                store[np] = s->storeMB;
+                area[np] = s->areaMpx;
                 np++;
                 if (s->gpuValid) {
                     gpu[ng++] = s->gpuMs;
@@ -525,7 +709,14 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
         r->passes = ico_bench_quantile(passes, np, 0.5);
         r->draws = ico_bench_quantile(draws, np, 0.5);
         r->tris = ico_bench_quantile(tris, np, 0.5);
+        r->loadMB = ico_bench_quantile(load, np, 0.5);
+        r->storeMB = ico_bench_quantile(store, np, 0.5);
+        r->areaMpx = ico_bench_quantile(area, np, 0.5);
         r->delta = r->deltaRounds ? dsum / (double)r->deltaRounds : 0.0;
+    }
+    for (int v = 1; v < run->nVariants; v++) {
+        pairsOf(run, v, &out[v], &out[0]);
+        out[v].flags = ico_bench_flags_of(&out[v], run->info[v].removes);
     }
     if (drift) {
         memset(drift, 0, sizeof(*drift));
@@ -575,6 +766,18 @@ int ico_bench_head_line(char *out, size_t size, const IcoBenchRun *run, uint32_t
     if (size) {
         out[0] = '\0';
     }
+    if (run->pairs > 0) {
+        PUTS("bench: frame %d of %d: %s (frame %u, %u commands, %u KB): %d variants, %d "
+             "alternation%s a row of the baseline's half and the row's (ABBA), each %d replays "
+             "passed over after the switch and %d timed; present mode %s; GPU stamps %s",
+             run->frame, run->frames, ico_bench_kind_name(run->kind), run->number, commands, kb,
+             run->nVariants, run->pairs, run->pairs == 1 ? "" : "s", run->w, run->k,
+             presentMode ? presentMode : "unknown",
+             gpuStamps > 0    ? "yes"
+             : gpuStamps == 0 ? "no"
+                              : "not known (no replay was timed)");
+        return (int)at;
+    }
     PUTS("bench: frame %d of %d: %s (frame %u, %u commands, %u KB): %d variants, %d round%s of "
          "%d warm-up and %d timed replays each, a baseline after every %d; present mode %s; GPU "
          "stamps %s",
@@ -597,6 +800,33 @@ static void cutsText(char *out, size_t size, const IcoBenchSample *s)
          "presented %u",
          ico_bench_plan_name(s->plan), s->noVolume, s->emptyComposites, s->merged, s->crackFills,
          s->presentScene);
+}
+
+/* the variant line's end: the counters against the baseline's, the paired
+   times, the flags */
+static void honestyText(char *out, size_t size, size_t *atp, const IcoBenchRun *run, int v,
+                        const IcoBenchResult *r)
+{
+    size_t at = *atp;
+    char words[96];
+    PUTS(" | against its baselines: passes %+.0f, draws %+.0f, loaded %+.1f MB, stored %+.1f MB, "
+         "pass area %+.2f Mpx",
+         r->dPasses, r->dDraws, r->dLoadMB, r->dStoreMB, r->dAreaMpx);
+    if (r->pair.n > 0) {
+        PUTS(" | paired %+.2f ms (IQR %+.2f to %+.2f, n %d; alternations %+.2f to %+.2f, %d)",
+             r->pair.median, r->pair.q1, r->pair.q3, r->pair.n, r->pairLo, r->pairHi, r->pairRuns);
+    }
+    if (run->info[v].pin) {
+        PUTS(" | pinned: its commands passed over at the replay, every plan the baseline's");
+    }
+    if (r->flags & ~ICO_BENCH_FLAG_NOISE) {
+        PUTS(" | FLAGGED, not what its name says: %s",
+             ico_bench_flag_words(r->flags & ~ICO_BENCH_FLAG_NOISE, words, sizeof(words)));
+    }
+    if (r->flags & ICO_BENCH_FLAG_NOISE) {
+        PUTS(" | inside the noise");
+    }
+    *atp = at;
 }
 
 int ico_bench_variant_line(char *out, size_t size, const IcoBenchRun *run, int v,
@@ -630,6 +860,9 @@ int ico_bench_variant_line(char *out, size_t size, const IcoBenchRun *run, int v
         PUTS("no baseline beside it");
     }
     PUTS(" | removed %u | cuts: %s", run->info[v].removed, cuts);
+    if (v > 0) {
+        honestyText(out, size, &at, run, v, r);
+    }
     return (int)at;
 }
 
@@ -759,7 +992,10 @@ int ico_bench_csv_header(char *out, size_t size)
                     "frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
                     "picture_q1,picture_q3,picture_n,gpu_ms,gpu_q1,gpu_q3,gpu_n,wait_ms,delta_ms,"
                     "delta_lo_ms,delta_hi_ms,delta_rounds,drift_ms,plan,no_volume,"
-                    "empty_composites,merged,crack_fills,present_scene,excluded");
+                    "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
+                    "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
+                    "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
+                    "removes,pinned,families,flags");
 }
 
 int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
@@ -777,5 +1013,16 @@ int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
          r->deltaLo, r->deltaHi, r->deltaRounds, d->blocks ? d->hi - d->lo : 0.0,
          ico_bench_plan_name(r->last.plan), r->last.noVolume, r->last.emptyComposites,
          r->last.merged, r->last.crackFills, r->last.presentScene, run->excluded);
+    {
+        /* the honesty's columns, after the old ones (tools read 0, 3, 9, 18) */
+        char fam[64], words[96];
+        PUTS(",%.2f,%.2f,%.3f,%.1f,%.1f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%u,%u,%s,%s",
+             r->loadMB, r->storeMB, r->areaMpx, v ? r->dPasses : 0.0, v ? r->dDraws : 0.0,
+             v ? r->dLoadMB : 0.0, v ? r->dStoreMB : 0.0, v ? r->dAreaMpx : 0.0, r->pair.median,
+             r->pair.q1, r->pair.q3, r->pair.n, r->pairLo, r->pairHi, r->pairRuns,
+             run->info[v].removes, run->info[v].pin,
+             ico_bench_fam_words(run->info[v].fam, fam, sizeof(fam)),
+             ico_bench_flag_words(v ? r->flags : 0u, words, sizeof(words)));
+    }
     return (int)at;
 }
