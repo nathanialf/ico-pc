@@ -2140,7 +2140,7 @@ resolve)`.
 every committed frame it begins its own pass, as with its break: FEED128, the range's last
 target, is still an attachment at the paste, so `fxDraw` ends the open pass to make it readable,
 and above 1x the crack fill's own pass comes before the paste; `rd_aura_move_ab` measured 53, 48,
-50 and 50 passes both ways on lavapipe, the Pixel 4 XL's rc29 bench 20 both ways, so the move
+50 and 50 passes both ways on lavapipe, the Pixel 4 XL's bench 20 both ways, so the move
 saves no pass and its lines claim none):
 `fx_frame_ps` with `RD_FXF_AS_FACTOR` writes the source term premultiplied as the GS floors it,
 `(Cs a') >> 7` with `a' = min(As, 128)`, and the factor `a = a' / 128` as its alpha, and the
