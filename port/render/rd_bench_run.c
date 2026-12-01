@@ -46,6 +46,19 @@ static struct {
 static double s_postMs[SEQ_MAX];
 static int s_posted, s_popped, s_prevQ;
 static double s_prevStart;
+/* the last replay before the frame's run (rd_perf_last_replay_work): a
+   record of a replay up to it is not one of the run's, though it carries the
+   bench's frame number.  A record is queued only when its frame slot comes
+   round again (rd_perf.c rd__perf_collect_gpu), so the replays of the bench
+   frame just before the run (the tool's two pictures before the bench,
+   rd_bench_tool) were still pending when the run emptied the queue: popped
+   by its first collect, they took the first two places, and every record of
+   the run after them sat one block of the tool's two replays late (each
+   row's line held the row before it's passes and draws; the host check:
+   floor E's 27 passes were floor D's, the plain row without dual-source
+   blending's 674 draws the baseline's, the crack fill off's one timed replay
+   the shadow levels row's, with its pipelines made) */
+static uint32_t s_replayBefore;
 
 /* the picture check (bench_pic.h): each variant's tally, the reference and
    the picture read now, the kept frame being run (rd_bench_run_kept) */
@@ -67,8 +80,8 @@ static void collect(const RdBenchFrame *b)
 {
     RdPerfRecord r;
     while (rd_perf_pop(&r)) {
-        if (r.frame != b->f.number || s_popped >= s_posted) {
-            continue; /* the game's own replays before the bench */
+        if (r.frame != b->f.number || r.replay <= s_replayBefore || s_popped >= s_posted) {
+            continue; /* the game's own replays, or the frame's before its run */
         }
         const int q = s_popped++;
         double pic = -1.0;
@@ -1137,6 +1150,12 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* the records before the bench are the game's */
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}
+    {
+        /* the threads idle: the last replay's number is final (its record
+           may still be pending in its slot; collect() passes over it) */
+        RdReplayWork lw;
+        s_replayBefore = rd_perf_last_replay_work(&lw) ? lw.replay : 0u;
+    }
     const bool fadesOff = rd__fades_fold_off_save(); /* put back with the switches */
     rd__fold_bench_hold(true); /* a row's walk past the reduction latches neither fold */
     int stopped = 0;
