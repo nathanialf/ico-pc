@@ -652,6 +652,11 @@ static bool active(void)
 /* a planned fold the reduction did not take: the frame lacks the softening */
 static void notTaken(const char *why)
 {
+    if (rd__fold_bench_note("soft fold", why)) {
+        kept(RD_SF_WHY_DRAW, s_plan.frame);
+        s_plan.on = false; /* this replay's alone: a bench row's (rd_internal.h) */
+        return;
+    }
     s_sf.off = true;
     kept(RD_SF_WHY_DRAW, s_plan.frame);
     rd__log("soft fold: the reduction took another way (%s): frame %u's picture lacks the "

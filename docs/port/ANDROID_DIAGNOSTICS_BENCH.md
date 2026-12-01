@@ -316,6 +316,24 @@ of their own, `rd_shadow_merge.c`; the Pixel 4 XL's rows read "volumes merged 0"
 baseline's 1 and two passes more); and the knock-out of every glow class, `the glow: none of it
 drawn (priced)`, which is the whole chain with its plan.
 
+The folds' own latch is the bench frame's, not the game's. The fades fold and the softening's fold
+turn themselves off for the rest of a run when a planned fold is not taken (the reduction took
+another way). A row that passes over or leaves out the reduction (floor E, a list whole) never
+reaches it, and its priming replay latched the fades fold off before every timed replay: the
+baseline and every later row then drew list 11's last sprites into SCENE in a pass of their own and
+the softening in its own pass, which play does not; the floor's last column measured that picture
+(the phone's log: "the fold is off from now on" at the floor E row's priming). A bench frame now holds both
+latches (`rd__fold_bench_hold`, `rd_bench_run.c` from the frame's first replay to its restore):
+such a row lacks the folded sprites in its own replays alone, said once a frame (`rd: fades fold: a
+bench row's walk did not take the planned fold ...`).
+
+The last step's rows, where list 11 draws and the self-test passed ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)):
+`the last step's dead Z writes drawn and SCENE's depth attached (not left out)` (exact) draws lists
+10 to 12's screen draws on SCENE as before, the letterbox's bars with their Z write by `sprite_ps`
+and their passes with the depth loaded; `the last step's passes with SCENE's depth attached (its
+dead Z writes off)` (exact) keeps the depth attached with the writes off, so the two rows apart
+price the attachment and the writes each.
+
 ## What each row changed
 
 Every row's line and CSV row say what it changed beside its time, so a row that measures more than

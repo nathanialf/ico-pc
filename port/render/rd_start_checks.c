@@ -26,6 +26,7 @@
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
+#include "rd_tail_depth.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -150,6 +151,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                               "the depth copied without its stencil", false},
     [RD_CHECK_MBLUR_AXIS] = {"mblur axis", NULL, rd__mblur_axis_selftest,
                              "the motion blur's inside by its table", false},
+    [RD_CHECK_TAIL_DEPTH] = {"tail depth", NULL, rd__tail_depth_selftest,
+                             "the last step without SCENE's dead depth", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

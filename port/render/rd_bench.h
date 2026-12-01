@@ -398,6 +398,11 @@ enum {
     /* the motion blur's inside by its table's entry (rd_mblur_axis.c
        rd__mblur_axis_force), the other way: the entry it stands in for; exact */
     RD_BENCH_S_MBLUR_AXIS,
+    /* the last step's dead Z writes and SCENE's depth kept (rd_tail_depth.c
+       rd__tail_depth_force 0), and its passes with the depth attached, the
+       writes still off (force 1); exact */
+    RD_BENCH_S_TAIL_DEPTH,
+    RD_BENCH_S_TAIL_DEPTH_ATTACHED,
     RD_BENCH_S_COUNT
 };
 

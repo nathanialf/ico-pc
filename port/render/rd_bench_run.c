@@ -1138,6 +1138,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}
     const bool fadesOff = rd__fades_fold_off_save(); /* put back with the switches */
+    rd__fold_bench_hold(true); /* a row's walk past the reduction latches neither fold */
     int stopped = 0;
     if (cb && cb->status) {
         snprintf(text, sizeof(text), "Measuring the picture: frame %d of %d, getting ready", frame,
@@ -1283,6 +1284,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_settle();
     collect(b);
     rd_bench_switches_restore();
+    rd__fold_bench_hold(false);
     rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);

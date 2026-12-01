@@ -58,6 +58,8 @@
 #include "rd_depth_alone.h"    /* the depth copied without its stencil (RD_BENCH_S_DEPTH_ALONE) */
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_mblur_axis.h" /* the motion blur's inside by its table (RD_BENCH_S_MBLUR_AXIS) */
+#include "rd_tail_depth.h" /* the last step without SCENE's dead depth (RD_BENCH_S_TAIL_*) */
+#include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -574,6 +576,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_DEPTH_ALONE]) {
         rd__depth_alone_force(-1); /* rd_depth_alone.c */
     }
+    if (s_sw.set[RD_BENCH_S_TAIL_DEPTH] || s_sw.set[RD_BENCH_S_TAIL_DEPTH_ATTACHED]) {
+        rd__tail_depth_force(-1); /* rd_tail_depth.c */
+    }
     for (int e = 0; e < RD_PL_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_PL_PASTE + e]) {
             rd__post_lean_force(e, -1); /* rd_post_lean.c */
@@ -947,6 +952,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_DEPTH_ALONE:
         rd__depth_alone_force(rd__depth_alone_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_TAIL_DEPTH:
+        rd__tail_depth_force(0); /* both forms off: the depth and its writes kept */
+        break;
+    case RD_BENCH_S_TAIL_DEPTH_ATTACHED:
+        rd__tail_depth_force(1); /* the writes off, the depth attached */
         break;
     case RD_BENCH_S_PL_PASTE:
     case RD_BENCH_S_PL_MBLUR: {
@@ -2243,6 +2254,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the depth copies with their stencil (both aspects, not the depth alone)"
                  : "the depth copies without their stencil (the depth alone)",
              RD_BENCH_S_DEPTH_ALONE, 1);
+    }
+    /* the last step with SCENE's dead depth, where the self-test passed and
+     * list 11 draws (rd_tail_depth.c): exact; the first row draws the last
+     * step's dead Z writes and keeps the depth attached (both forms off),
+     * the second keeps the depth attached with the writes off (form 2 off) */
+    if (b->listActions[11] && rd__tail_depth_test_state(NULL) == 1 && rd__tail_depth_on()) {
+        cand(out, max, &n,
+             "the last step's dead Z writes drawn and SCENE's depth attached (not left out)",
+             RD_BENCH_S_TAIL_DEPTH, 1);
+        if (rd__tail_depth_form2()) {
+            cand(out, max, &n,
+                 "the last step's passes with SCENE's depth attached (its dead Z writes off)",
+                 RD_BENCH_S_TAIL_DEPTH_ATTACHED, 1);
+        }
     }
     /* the glow's paste's and the motion blur's insides by their lean entries
      * the other way, each where its self-test passed (rd_post_lean.c:

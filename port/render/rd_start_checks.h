@@ -117,6 +117,8 @@ typedef enum RdCheckId {
                                 textures, nothing drawn */
     RD_CHECK_MBLUR_AXIS,     /* the motion blur's inside by its table (rd_mblur_axis.c): after
                                 fx_mblur_ps's and the straight-line entries' checks */
+    RD_CHECK_TAIL_DEPTH,     /* the last step without SCENE's dead depth (rd_tail_depth.c):
+                                sprite_ps's screen keys, its own targets */
     RD_CHECK_COUNT
 } RdCheckId;
 

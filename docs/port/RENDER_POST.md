@@ -976,7 +976,10 @@ In the reduction:
 SCENE then holds the picture without the sprites (its pass dump differs by design,
 [WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)); DISPLAY, the present and the next frames read
 DISPLAY. A reduction that does not take a planned fold (a way the plan does not foresee) leaves the
-frame without the sprites; it is logged and the fold is off from then on. With the menus up (the
+frame without the sprites; it is logged and the fold is off from then on (not during an rc
+bench frame, `rd__fold_bench_hold`: a row that passes over or leaves out the reduction then
+lacks the sprites in its own replays alone, and the fold, and the softening's fold, stay on for
+the frame's other rows and its baseline, as in play). With the menus up (the
 pause menu's layout drawn after the fade) or film noise, the keep sprite or text drawn into SCENE
 after the sprites, nothing folds. The saving on a tiler is the list 11 pass's load and store of
 SCENE's colour and depth only when list 11 then has no other draw; elsewhere one full-frame draw.
@@ -1005,6 +1008,7 @@ rd: fades fold: list 11's last sprites are drawn into SCENE: two steps between l
 rd: fades fold: list 11's last sprites are drawn into SCENE: a step between two levels after the hardware filter (above 1x), whose rounding is not the sprite's (frame 720; the first 8, then every 100th: 3 so far)
 rd: fades fold: SCENE's depth is read in list 11 before this replay clears it (frame 1234): the letterbox bars, which write it, are drawn into SCENE from now on (reported once)
 rd: fades fold: the reduction took another way (the hardware sprite, not as planned): frame 1234's picture lacks list 11's last 3 sprites; the fold is off from now on
+rd: fades fold: a bench row's walk did not take the planned fold (no reduction sprite reached): that row's picture lacks what the fold applies; the fold stays on for the frame's other rows and its baseline, as in play (reported once a bench frame)
 ```
 
 ctest `rd_fades_fold` (the step against the GS blend, rd_gsbase's fade, brightness and letterbox

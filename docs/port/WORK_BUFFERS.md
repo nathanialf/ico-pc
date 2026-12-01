@@ -2042,6 +2042,70 @@ self-test not passed)`; `--stats`: `stats: depth alone on|off (self-test ...): N
 without their stencil`. Tests: `rd_depth_alone`, `rd_depth_alone_ab`, `rd_depth_alone_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The last step without SCENE's dead depth
+
+After list 10 the game draws into SCENE only full-frame lerps of one colour (the dim, the
+brightness step, a fade: Z ALWAYS, no Z write), the letterbox's two bars (black, LERP FIX, Z ALWAYS
+with the Z write on) and, paused, the pause menu; list 12 reduces SCENE into DISPLAY. In play the
+fades fold applies that run in the reduction ([RENDER_POST.md](RENDER_POST.md)) and list 11 draws
+nothing. Where it cannot (two steps between levels on a row, the bars fading in, the pause menu),
+the sprites are drawn with SCENE's depth attached: the bars' Z write is a key the flat entries'
+form refuses (`sprite_ps` draws them), and their write makes the store plan load SCENE's depth
+into that pass (20.9 MB on the Pixel 4 XL's effects and hall frames).
+
+Those writes are read by nothing. The store plan's scan ([The store plan](#the-store-plan)) knows
+every read of SCENE's depth in the replay (a Z test, DATE's stencil bit, PRIM.AA1's stencil pairs,
+a depth view, the shadow commands, the fog and the crack fill's read after it, a command it does
+not know) and past it (the present's effects depth, the temporal upscaler's capture at the upscale
+point, a later replay that reads the depth before its clear, a readback, a pass window). A screen
+draw's write under Z ALWAYS after the last of those is read neither by a later list nor by the
+next picture (whose list 0 clears the depth first, or the plan keeps every store), and the DATE
+snapshot, the softening and the fog's copy read SCENE's colour or the depth before the fog. So
+`PlanDepth.lastKept` holds SCENE depth's last touch that is a read or a write other than a screen
+draw's, and from it on (not before list 10: `port/render/rd_tail_depth.c` takes the last step
+alone) the walk leaves such a write out and the plan counts it as no touch, so a pass begun after
+that point loads and stores no depth. Two forms, chosen per replay by the scan:
+
+- the writes off: a screen draw whose key keeps the depth attached, has Z ALWAYS, the Z write on,
+  no DATE, stencil, PRIM.AA1 or alpha test's split has its Z write turned off (`rd_replay.c`
+  `doScreen`, after the alpha planner). Its key is then the flat entries' form, so the bars are
+  drawn by `sprite_straight_flat_fix_ps` instead of `sprite_ps`;
+- the depth off: a screen draw on SCENE that reads no depth gets no depth target
+  (`prepareDrawEx`: `DrawSetup.tdId` 0), so its pass begins without SCENE's depth or joins the open
+  pass on SCENE that has none (the title's motion blur pass). Taken in a replay only where every
+  screen draw on SCENE from the dead point is untextured or the scale is whole (the DATE cut's rule:
+  at a fractional scale lavapipe sampled a textured draw a level apart with and without the depth
+  attached) and no other draw kind lands on SCENE there; a draw while the open pass on SCENE has the
+  depth joins it with the depth (the writes off alone). So at the Pixel 4 XL's fractional scale the
+  rooms' softening composite (textured) keeps the depth attached and the title's untextured last
+  step leaves it off.
+
+Both keep every colour byte: the test is ALWAYS either way and the depth is not read in the dead
+zone or after it. The start-up check `tail depth` (the last of the round) draws the last step's
+forms (the dim at As 0 and at 76, the brightness at 7, a fade at 126, the bars at FIX 128 with the
+write on, a band of corners apart under Cs As + Cd with the write on) through `sprite_ps` by the
+screen planner's passes over a random destination three ways (the depth attached with the game's
+writes, the depth attached with none, no depth) at 3040 x 1440 and at SCENE's own size, and
+compares every byte; sabotage draws the bars at FIX 0x7F without the depth. On in a release
+candidate (`RD_TAIL_DEPTH_DEFAULT`), off in a release and for a start after a lost one;
+`ICO_RD_TAIL_DEPTH=0|1|writes|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact rows `the
+last step's dead Z writes drawn and SCENE's depth attached (not left out)` and `the last step's
+passes with SCENE's depth attached (its dead Z writes off)` draw the other way
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#rows-that-keep-the-baselines-plans)).
+Lines: `rd: tail depth: asked, held until its start-up self-test passes (a release candidate's
+default): ...`; `rd: tail depth: on (self-test passed: 8758080 texels the same at 3040x1440 and
+SCENE's 3042x1440, six last-step forms each, ...)`; `rd: tail depth: off for the run (self-test
+failed at texel N, X Y, of case C, ...)`; once `rd: tail depth: SCENE's dead Z writes left out from
+list 11, frame F (...; reported once)`; once `rd: tail depth: a screen draw on SCENE drawn without
+its depth in list 11, frame F (...; reported once)`; a reason a replay kept the depth once each; the
+10 s `window: tail depth: R of S replays with SCENE's depth dead in the last step, W dead Z writes
+left out, D draws without the depth (P passes begun without it, J open passes joined without it;
+K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: ...`;
+`--stats`: `stats: tail depth on|off (self-test ...): R of S replays with SCENE's depth dead in the
+last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
+without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
+`rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The glow's reduction in two passes
 
 On the opening's lamp and dark pictures on the Pixel 4 XL the glow draws WORK2's clear, the mask of

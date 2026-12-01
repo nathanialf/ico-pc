@@ -1581,3 +1581,6 @@ gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOS
 rd_mblur_axis 0.2  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
 rd_mblur_axis_ab 892.35  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
 rd_mblur_axis_sabotage 811.89  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)
+rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
+rd_tail_depth_ab 401.56  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
+rd_tail_depth_sabotage 405.94  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
