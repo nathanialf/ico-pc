@@ -48,8 +48,9 @@ foreach(name IN LISTS names)
       # the two-pass blend forced on the dual-source device (ICO_RD_NO_DUAL=1: the passes the
       # two-pass lean modules draw, rd__vl_init's makeNoDual).  Not ICO_VK_FAKE_NO_DUAL=1: without
       # dual-source blending vu_np_ps itself is never made (rd_replay.c makes only its _nodual
-      # twin), so the pixel plan draws no pass without the planes (rd_pixel_plan.c twinLoaded)
-      # and the unit says "off (vu_np_ps not loaded: no pass for them)": nothing to compare
+      # twin, which the pixel plan takes: rd_pixel_plan.c rd__vu_np_made) and the unit says
+      # "off (no dual-source blending: vu_np_ps made in its two-pass build alone, ...)": nothing
+      # to compare
       set(modeEnv ICO_RD_NO_DUAL=1)
     endif()
     set(dir "${OUT}/${name}/${blendMode}")

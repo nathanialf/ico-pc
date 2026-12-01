@@ -1993,7 +1993,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   flag, the preset, the exact blend, nine scales (whole and fractional on either axis), the two
   filters, a texture with and without GS levels, the chain clip plane and the entries; the
   start-up set at 2.8125 x 2.41071 being the 2x set and one `vu_np_ps` twin per `vu_ps` key; the
-  `vuNoPlanes` count; and in the embedded SPIR-V every input of `vu_np_ps`, `vu_texa_np_ps` and
+  `vuNoPlanes` count; with a device, the twin taken where either build of `vu_np_ps` is made (the
+  `_nodual` one alone being a device without dual-source blending: `rd__vu_np_made`) and the
+  planes kept where neither is; and in the embedded SPIR-V every input of `vu_np_ps`, `vu_texa_np_ps` and
   their `_nodual` builds at location 0, 1 or 2 with `vu_ps`'s type and interpolation there, and
   `vu_ps`'s inputs matching the outputs of every VU vertex shader that draws (the main shaders,
   the programs' entries and their plain builds).
