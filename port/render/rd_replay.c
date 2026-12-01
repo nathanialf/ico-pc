@@ -94,6 +94,7 @@
 #include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
 #include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
 #include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
+#include "rd_bench_skip.h" /* the rc bench's pinned rows: actions passed over at the walk */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -5777,6 +5778,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
             if (rd__aura_move_moved(l, i)) {
                 auraMovedState(&r, f, l, i, planBase + i, headHalf);
                 continue; /* drawn at the shadow break: its state alone here */
+            }
+            if (rd__bench_skip(l, i)) {
+                continue; /* the rc bench's pinned row: not drawn, every plan the baseline's */
             }
             const uint32_t at = i;
             i += replayCmd(&r, f, l, i, planBase + i, headHalf);

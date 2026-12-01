@@ -241,3 +241,39 @@ colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
 With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
 line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Rows that keep the baseline's plans
+
+A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
+walk saw the frame without them and planned the rest anew. Three rows measured more than their
+name on the Pixel 4 XL: `list 11 not drawn` let the softening fold into the reduction (the pause
+menu's draws onto SCENE refuse that fold, `rd_soft_fold.c`), so the row also took the softening's
+composite pass away; `list 3: the shadow count's pass not drawn` came out 3 passes and 6 draws
+above the baseline (the volumes' merge, the count target's clear and the shadow box planned
+without the resolve); `list 0: its alpha-tested and blended draws not drawn` read 15.9 ms slower
+with 17 draws fewer on the lamps frame.
+
+A row whose commands are a part of the picture without a plan of their own is now pinned
+(`rd_bench.c` `rd_bench_pins`, `RdBenchVariant.pin`): a list whole, list 0's classes (its
+alpha-tested and blended draws, its large draws) and list 3's (the volumes, the window, the count,
+the levels, the composites, each alone). Its commands stay in the frame for every scan, and the
+walk passes over them (`port/render/rd_bench_skip.h`, one test a command in `rd_replay.c`): every
+plan is the baseline's, the row's draws are not drawn. What stays is the plans' own work for them:
+a pass held open for them, a store a later read of theirs asked for, the vertex pre-pass of their
+meshes. Where the shadow count or a level is passed over, the shadow box has no count of this
+replay to bound the composites by (`rd_shadow_box.c` `rd__shadow_box_count_done` runs with the
+count's draw), so the composites after it are drawn whole: those rows still hold that much of the
+composites' work.
+
+An effect's knock-out is not pinned: the fog, the glow's classes, the aura, the motion blur, the
+softening and its parts, the reduction. Their plans are their own work (the softening's fold into
+the reduction, the glow's light plan as a whole); the glow's single passes keep the frame's light
+plan by their own pin (`rd__cost_split_glow_pin`, above).
+
+Two rows change a plan that is not theirs by what they are, and say it in their names:
+`list 0: SCENE's pass ended and begun once more at its middle (the volumes' merge lost; priced)`
+(where the volumes are merged into SCENE's pass: the pass begun again loads its stencil, so the
+merge, which wants a pass begun with its stencil cleared, refuses it and the volumes take a pass
+of their own, `rd_shadow_merge.c`; the Pixel 4 XL's rows read "volumes merged 0" against the
+baseline's 1 and two passes more); and the knock-out of every glow class, `the glow: none of it
+drawn (priced)`, which is the whole chain with its plan.

@@ -40,6 +40,9 @@ target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd
 # rd_bench_fx.c: the classes of a frame the ring still holds (rd_bench_fx.h),
 # for the rc window's pick of a play picture with the effects
 target_sources(ico_render PRIVATE rd_bench_fx.c)
+# rd_bench_skip.c: the rc bench's pinned rows' actions passed over at the walk, every plan the
+# baseline's (rd_bench_skip.h); read by rd_replay.c in every build (off but on those rows)
+target_sources(ico_render PRIVATE rd_bench_skip.c)
 # rd_cost_split.c: the rc bench's rows that split list 3, list 0 and the glow, and the
 # baseline's traffic by piece (rd_cost_split.h); its sites read it in every build (off
 # but on the bench's rows)

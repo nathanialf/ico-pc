@@ -43,7 +43,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "rd_bench_run.h" /* RD_BENCH_SET_* */
+#include "../platform/bench_rows.h" /* ICO_BENCH_FAM_* */
+#include "rd_bench_run.h"           /* RD_BENCH_SET_* */
 #include "rd_internal.h"
 
 /* the classes a command can be in (bits of uint32_t) */
@@ -322,6 +323,9 @@ typedef struct RdBenchFrame {
     uint32_t statueDraws, guardDraws; /* draws of the hall's statue and guards (the names) */
     size_t bytes;                     /* the dump's */
     bool owned; /* loaded here: its textures and meshes destroyed at the free */
+    /* a pinned row's actions passed over at the walk (rd_bench_skip.h), a
+       byte a command of each list */
+    uint8_t *skip[RD_LIST_COUNT];
 } RdBenchFrame;
 
 /* kept bytes (a dump of rd_dump_retained_frame_mem) written to path, loaded
@@ -354,7 +358,28 @@ typedef struct RdBenchVariant {
     uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
                          rd_native_gate) against the baseline's after the picture check */
+    /* set by rd_bench_variants_of (rd_bench_variant_marks): */
+    uint8_t pin;     /* its knock-out passed over at the walk, every plan the baseline's
+                        (rd_bench_skip.h): a list whole, list 0's and list 3's classes */
+    uint8_t removes; /* it leaves work out (its name says "not drawn", "off", "without",
+                        "left out"): its passes, draws and loaded bytes must not rise */
+    uint8_t fam;     /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
+                        host's choice of rows */
 } RdBenchVariant;
+
+/* a knock-out of these classes and lists is pinned (RdBenchVariant.pin):
+   every class in classes is a part of the picture without a plan of its own
+   (list 0's, list 3's), or a list is knocked out; an effect's knock-out
+   (the fog, the glow, the aura, the motion blur, the softening, the
+   reduction) is not: its plan is its own work */
+bool rd_bench_pins(uint32_t classes, uint32_t lists);
+/* the pinned form of a knock-out already made in f (its NOPs against
+   orig): every action made a NOP put back and marked in skip[l][i]
+   (lists as long as f's, cleared first); the count marked */
+uint32_t rd_bench_pin_skips(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
+                            uint8_t *const skip[RD_LIST_COUNT]);
+/* v's pin, removes and fam from its classes, lists, switch and name */
+void rd_bench_variant_marks(RdBenchVariant *v);
 
 /* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */
 
