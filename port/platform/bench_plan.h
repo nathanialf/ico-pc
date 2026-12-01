@@ -43,7 +43,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ICO_BENCH_VARIANTS 128 /* the baseline included (the candidates passed 64 in v0.11.17) */
+/* the baseline included (the candidates with the floor's and the adreno rows reach 128) */
+#define ICO_BENCH_VARIANTS 160
 #define ICO_BENCH_ROUNDS 3
 #define ICO_BENCH_K_MAX 16
 /* the run's numbers in the window (rd_replay_tool takes its own) */

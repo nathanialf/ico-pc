@@ -521,7 +521,7 @@ static void testRows(void)
             ico_bench_rows_match(&r, "a planted fault", ICO_BENCH_FAM_ALL),
         "floor: its rows alone (%s)", why);
     CHECK(strcmp(ico_bench_fam_words(ICO_BENCH_FAM_ALL, words, sizeof(words)),
-                 "effects+scene+shadows+glow+nodual+floor") == 0 &&
+                 "effects+scene+shadows+glow+nodual+floor+adreno") == 0 &&
               strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "floor") == 0,
           "the floor's words: %s", words);
     /* offered only where ROWS takes them: not without ROWS, not under all */
@@ -539,6 +539,27 @@ static void testRows(void)
                                    ICO_BENCH_FAM_FLOOR) &&
               !ico_bench_rows_offer(&r, "floor A: lists 0-2", ICO_BENCH_FAM_FLOOR),
           "all leaves them out; a part of a name takes its row");
+    /* the adreno rows (port/render/rd_adreno_rows.h): a family of their own, offered as the
+       floor's, only where ROWS takes them */
+    CHECK(ico_bench_rows_parse("adreno", &r, why, sizeof(why)) == 0 && r.any &&
+              r.fam == ICO_BENCH_FAM_ADRENO && r.nWords == 0 &&
+              ico_bench_rows_offer(&r, "adreno: the same empty draw at list 2's end",
+                                   ICO_BENCH_FAM_ADRENO) &&
+              !ico_bench_rows_offer(&r, "floor E: every list's actions passed over",
+                                    ICO_BENCH_FAM_FLOOR) &&
+              !ico_bench_rows_offer(&r, "the softening not drawn", ICO_BENCH_FAM_EFFECTS) &&
+              !ico_bench_rows_offer(NULL, "adreno: the same empty draw at list 2's end",
+                                    ICO_BENCH_FAM_ADRENO) &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "adreno") == 0,
+          "adreno: its rows alone, never without ROWS (%s)", why);
+    CHECK(ico_bench_rows_parse("all", &r, why, sizeof(why)) == 0 &&
+              !ico_bench_rows_offer(&r, "adreno: lists 0-2's blended draws without their Z write",
+                                    ICO_BENCH_FAM_ADRENO) &&
+              ico_bench_rows_parse("floor+adreno", &r, why, sizeof(why)) == 0 &&
+              r.fam == (ICO_BENCH_FAM_FLOOR | ICO_BENCH_FAM_ADRENO) &&
+              ico_bench_rows_offer(&r, "adreno: lists 0-2's blended draws without their Z write",
+                                   ICO_BENCH_FAM_ADRENO),
+          "all leaves the adreno rows out; floor+adreno takes both");
 }
 
 /* the floor's account (ico_bench_floor_line): each layer over the nearest one below it the run
