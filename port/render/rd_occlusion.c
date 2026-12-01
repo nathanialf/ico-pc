@@ -63,6 +63,11 @@ void rd__occlusion_arm(int list)
     s_occ.armed = true;
 }
 
+bool rd__occlusion_armed(void)
+{
+    return s_occ.armed;
+}
+
 /* the command's entry, the table grown to hold it; NULL when it cannot be */
 static RdOccCmd *occCmd(uint32_t cmd)
 {

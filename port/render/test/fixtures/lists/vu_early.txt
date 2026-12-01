@@ -18,3 +18,6 @@ fx-deja
 # a phone frame of rc4: Cs As + Cd in list 2 with the Z write on (split; three with FBA, refused by
 # the premultiplied entries) and 4 in list 4 with the Z write off
 fx-phone-7583
+# the dark title: list 2's 24 LERP As splits under FB_ONLY with the Z write on (pass a keeps the late
+# test, pass b takes vu_early_lean_b_ps), lists 4 and 5's premultiplied meshes with the Z write off
+fx-title-dark-0300

@@ -25,6 +25,7 @@
 #include "rd_nodiscard.h"     /* RD_NODUAL_ON, the twins' queue */
 #include "rd_onepass.h"       /* RD_NODUAL_ONEPASS */
 #include "rd_vu_compact.h"    /* rd__attempt_selftest_name: another start-up check runs */
+#include "rd_vu_early.h"      /* the early twins of the entries with a discard */
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -396,6 +397,9 @@ static int ndToS(int e)
 /* a pass through entry e (>= 0), or kept for reason why (e < 0) */
 static void count(int e, int why)
 {
+    if (!s_vl.holding && rd__vez_self()) {
+        return; /* the early twins' start-up check (rd_vu_early.c): not play's */
+    }
     if (s_vl.holding) {
         if (e >= 0) {
             s_vl.selfEntries[e]++;
@@ -427,8 +431,10 @@ static void count(int e, int why)
 /* a start-up check other than this unit's own draws now */
 static bool otherCheckRuns(void)
 {
+    /* (the early twins' check holds the native draw for its reference arm
+       and draws its passes through these entries, rd_vu_early.c) */
     return rd__attempt_selftest_name() != NULL || rd__vu_prepass_selftest_running() ||
-           rd__native_self() != 0;
+           (rd__native_self() != 0 && !rd__vez_self());
 }
 
 /* nodual: the pass is drawn by the entry's two-pass module (the key's
@@ -534,12 +540,16 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
     if (!tp.id || gathering) {
         count(-1, RD_VL_UNMADE);
+        rd__vez_ask_lean(&t, e, s_vl.holding); /* its early twin's key asked for with it */
         return;
     }
     *key = t;
     *pipe = tp;
-    rd__cdiag_pass_bound(rec, key, *pipe);
     count(e, 0);
+    /* the s, a and b forms with no depth or stencil written: their early
+       twins (rd_vu_early.h) */
+    rd__vez_pass_lean(key, pipe, e, s_vl.holding);
+    rd__cdiag_pass_bound(rec, key, *pipe);
 }
 
 void rd__vl_replay_begin(void)

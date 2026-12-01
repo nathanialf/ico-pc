@@ -866,6 +866,22 @@ foreach(_pm pm:1 pmfix:2)
                        ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1 ICO_VU_EARLY=1)
     endforeach()
 endforeach()
+# list 0-2's lean entries' s, a and b forms (vu_np_lean_<form>[_fba]_ps) again with early fragment
+# tests, as vu_early_lean_<form>[_fba]_ps: the title's list 2 splits' second passes (no Z write) and
+# every other pass of those entries that writes no depth and no stencil (port/render/rd_vu_early.c);
+# the entry's own defines with ICO_VU_EARLY, dual-source blending only
+foreach(_v s:1 a:2 b:3)
+    string(REGEX REPLACE ":.*" "" _n "${_v}")
+    string(REGEX REPLACE ".*:" "" _f "${_v}")
+    foreach(_fba 0 1)
+        set(_e vu_early_lean_${_n}_ps)
+        if(_fba)
+            set(_e vu_early_lean_${_n}_fba_ps)
+        endif()
+        ico_add_shader(${_e} vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1
+                       ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ICO_VU_EARLY=1)
+    endforeach()
+endforeach()
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

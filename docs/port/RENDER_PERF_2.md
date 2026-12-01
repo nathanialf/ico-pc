@@ -1106,11 +1106,48 @@ vu early: P of N pictures drew premultiplied passes with a discard by their earl
 test before the pixel), X passes a picture (vu_early_pmfix_s_ps X, ...) | kept on the
 premultiplied entries (passes): K Z write, ...`; `--stats` `stats: vu early: ... | N premultiplied
 passes through the early twins (...) | kept on the premultiplied entries: ...`. The rc bench's row
-`the additive and subtractive VU passes with a discard by their lean entries, the depth test after
-the pixel (not their early twins vu_early_*_ps)` (exact, the picture check), offered on a frame
+`the VU passes with a discard that write no depth by their lean entries (list 2's splits, the
+additive and subtractive passes), the depth test after the pixel (not their early twins
+vu_early_*_ps)` (exact, the picture check), offered on a frame
 with such a draw on SCENE where both self-tests passed, measures what the early test is worth on
 the same frame. Tests: `rd_vu_early`, `rd_vu_early_ab`, `rd_vu_early_selftest`,
 `rd_vu_early_sabotage`.
+
+**The lean entries' twins (lists 0-2).** On the title's frames the world's cost is texels that
+fail the depth test and are shaded anyway (a build-host rasterisation of lists 0-2 over the
+phone's captured frames at the GS's size, in the game's order, against SCENE's depth): list 2's
+46 to 47 blended alpha-test splits cover 5.41 targets of which 2.24 pass the depth test on the
+lamps' frame, 3.53 of 1.38 on the dark title, 2.24 of 1.49 on lamps-volume. Every one is LERP As
+with the Z write on under AFAIL FB_ONLY (the dumps), and both its passes draw through a lean
+entry with a discard (`vu_np_lean_a_ps`, `vu_np_lean_b_ps`: the phone's 10 s line on the title, "a
+29.5, b 29.5" passes a picture). Six more twins, `vu_early_lean_<s|a|b>[_fba]_ps` (the lean entries'
+own defines with `ICO_VU_EARLY`; each its entry's SPIR-V word for word but one `OpExecutionMode
+EarlyFragmentTests`, checked by `rd_vu_early` in the embedded table), taken by the same rule from
+`rd_vu_lean.c` `rd__vl_pass` after it turned a pass. By `rd_pipeline.c`'s split: pass a (split 1,
+or AFAIL KEEP's one pass) has the draw's Z write; pass b none under FB_ONLY and RGB_ONLY, the
+draw's under ZB_ONLY (its colour masked); FB_ONLY with the Z write off is one draw without the test
+(the `s` or `nd` form). So the title's list 2 splits keep the late test in pass a and take
+`vu_early_lean_b_ps` in pass b; RGB_ONLY with the Z write off takes both; ZB_ONLY keeps both late.
+The `nd` entries declare early tests already. A two-pass key (no dual-source blending, or the
+bench's rows without it) keeps its `_nodual` entry ("two-pass"). Lists 0-2 bind no stencil; the
+stencil modes (the shadow count, DATE's bit, the shadow tiles' bit) are refused. The replay tool's
+hidden-draw measurement (`rd_occlusion.c`) is refused while armed ("the occlusion measurement": its
+queries would count a fragment the test before the pixel passes and the shader discards); the skin
+check's queries draw keys these never turn; no query counts shader invocations. The check draws
+six more bands, above the premultiplied ones and under the same occluder and probe: no test with
+and without FBA (`s`, `s_fba`), LERP As under FB_ONLY with the Z write and FBA off and on (the
+title's form: `a` refused, `b`), under RGB_ONLY with the Z write off (`a` and `b`, with FBA the
+`_fba` pair); the lean entries turn passes during it as the premultiplied ones do. Where nothing
+reached the twins or no pass with the Z write met the rule it says "not run", never "failed". The
+10 s line and `--stats` count the passes kept on their entries by reason, the `nd` forms among them
+("no discard (early already)"). The rc bench's row is offered also on a frame with a textured VU
+pass on SCENE that writes no depth while the lean entries are on: `the VU passes with a discard
+that write no depth by their lean entries (list 2's splits, the additive and subtractive passes),
+the depth test after the pixel (not their early twins vu_early_*_ps)`. Whether the Adreno's driver
+tests these passes early already is not known (Mesa's turnip keeps a discarding shader without
+depth or stencil writes at `A6XX_EARLY_Z`, `tu_cmd_buffer.cc` `tu6_build_depth_plane_z_mode`;
+Qualcomm's guide says a discard turns early Z off); the row says. The fragment entry ids: 197
+slots of 256 with these six.
 
 **What the model says is left.** On the three frames the texels that change the destination's
 colour are 2.1 to 2.8 targets of GS pixels, a small part of the 5.6 to 10.9 covered. Of the

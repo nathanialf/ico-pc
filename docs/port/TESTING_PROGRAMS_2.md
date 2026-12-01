@@ -766,12 +766,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   twins (`rd_vu_early.h`): every premultiplied entry's twin (the `nd` forms refused, the `s`, `a`
   and `b` forms to the twin of the same factor, levels and form, and back), the Z write and the
   stencil refused in that order, the sabotage letting the Z write through and never the stencil,
+  the lean entries' six twins (`nd` and the two-pass roles and keys refused; the alpha-test split's
+  passes by AFAIL and the draw's Z write: the title's FB_ONLY with the Z write, pass a refused,
+  pass b taken), every twin in the embedded table (its entry's SPIR-V word for word but one
+  `OpExecutionMode EarlyFragmentTests`, an `OpKill`, the entry's defines with `ICO_VU_EARLY=1`),
   the hook before any self-test turning nothing, the names against the slots, the switch's words,
   and `port/shaders/vu_prelit.hlsl`'s attribute condition taking `ICO_VU_EARLY` (argv[1]). CPU
   only.
 - `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`, `rd_vu_early_sabotage`;
   `rd_vu_early.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_early.txt` at the Pixel
-  4 XL's setting with the native draw and `ICO_RD_VU_PM=1`, with and without dual-source blending:
+  4 XL's setting with the native draw, `ICO_RD_VU_LEAN=1` and `ICO_RD_VU_PM=1`, with and without
+  dual-source blending (a lean entry's twin drawn by one fixture at least):
   `ICO_RD_VU_EARLY=0` against `=1`, the pictures byte for byte, the stats' passes through the
   twins above 0 over the list with dual-source blending and none without it; `_selftest`: both
   units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes; `_sabotage`:

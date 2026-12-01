@@ -5,6 +5,8 @@
 # XL's setting (Enhanced 3040x1440 Full height) with the native draw on (ICO_RD_NATIVE_DRAW=1) and
 # the premultiplied entries on in both runs, with dual-source blending and without it
 # (ICO_VK_FAKE_NO_DUAL=1: both units off, no pass through the twins).
+# The lean entries are on in every run (ICO_RD_VU_LEAN=1, or held with the self-tests), and over the
+# list at least one fixture draws through a lean entry's twin (vu_early_lean_*_ps).
 # MODE=ab: run A ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0 against run B ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1 (on
 # without the self-test): the pictures byte for byte, B's stats line "N premultiplied passes
 # through the early twins" with N above 0 over the list with dual-source blending (the path ran;
@@ -23,6 +25,7 @@ set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --s
 set(failures 0)
 set(first TRUE)
 set(total 0)
+set(leanTotal 0)
 set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
@@ -37,15 +40,15 @@ foreach(name IN LISTS names)
     foreach(arm a b)
       set(extra "")
       if(arm STREQUAL "a")
-        set(sw ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0)
+        set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0)
       elseif(MODE STREQUAL "selftest")
-        set(sw ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held)
+        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held)
         set(extra --game-selftests)
       elseif(MODE STREQUAL "sabotage")
-        set(sw ICO_RD_VU_PM=held ICO_RD_VU_EARLY=sabotage)
+        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=sabotage)
         set(extra --game-selftests)
       else()
-        set(sw ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1)
+        set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1)
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}
@@ -62,12 +65,12 @@ foreach(name IN LISTS names)
         set(bad TRUE)
         break()
       endif()
-      # the stats' words (rd_vu_early.c rd__vez_stats_text): "vu early: ... | N premultiplied
-      # passes through the early twins (vu_early_pmfix_s_ps N, ...) | kept on the premultiplied
-      # entries: ..."
+      # the stats' words (rd_vu_early.c rd__vez_stats_text): "vu early: N passes through the
+      # early twins (vu_early_pmfix_s_ps N, vu_early_lean_b_ps N, ...) | kept on the lean and
+      # premultiplied entries: ... | <state>"
       set(n_${arm} 0)
       set(e_${arm} "")
-      if("${out}" MATCHES "stats: vu early: [^\n]* ([0-9]+) premultiplied passes through the early twins ([^\n|]*)")
+      if("${out}" MATCHES "stats: vu early: ([0-9]+) passes through the early twins ([^\n|]*)")
         set(n_${arm} ${CMAKE_MATCH_1})
         set(e_${arm} "${CMAKE_MATCH_2}")
       endif()
@@ -110,12 +113,20 @@ foreach(name IN LISTS names)
     message(STATUS "${name} ${blendMode}: ${n_b} passes through the twins ${e_b}")
     if(blendMode STREQUAL "dual")
       math(EXPR total "${total} + ${n_b}")
+      # the lean entries' twins (list 2's splits' second passes on the title's fixtures)
+      if("${e_b}" MATCHES "vu_early_lean_")
+        math(EXPR leanTotal "${leanTotal} + 1")
+      endif()
     endif()
     math(EXPR i "${i} + 1")
   endforeach()
 endforeach()
 if(i EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no fixture ran from ${LIST}")
+endif()
+if(NOT MODE STREQUAL "sabotage" AND leanTotal EQUAL 0)
+  message(FATAL_ERROR "rd_vu_early_ab: no fixture drew a pass through a lean entry's twin "
+                      "(vu_early_lean_*_ps) with dual-source blending")
 endif()
 if(NOT MODE STREQUAL "sabotage" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no pass went through the early twins over the list")

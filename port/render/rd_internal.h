@@ -1843,9 +1843,10 @@ typedef enum RdFsId {
     RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
     /* the premultiplied entries' s, a and b forms with early fragment tests
        (rd_vu_early.h), RD_FS_VU_EARLY + 6 fix + 3 lod + form - 1, then
-       vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps */
+       vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps;
+       the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
-    RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 17,
+    RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
     RD_FS_SLOTS
 } RdFsId;
 
@@ -2285,6 +2286,7 @@ typedef struct RdOccResult {
 } RdOccResult;
 
 void rd__occlusion_arm(int list);
+bool rd__occlusion_armed(void); /* the measurement armed (rd_vu_early.c turns nothing then) */
 bool rd__occlusion_take(RdOccResult *out);
 /* the command a screen-prim run's draw belongs to, + 1 (rd_replay.c
  * flushScreenRun; 0 outside it: the draw is g_rdStoreOrd's) */

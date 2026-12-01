@@ -2208,11 +2208,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * passed and the frame draws such a pass (rd_vu_early.c: exact); the row
      * changes only the entry of the passes with a discard and no depth or
      * stencil written (the depth test after the pixel, as without the unit) */
-    if (rd__vez_on() && rd__vez_test_state() == 1 && rd__vpm_on() && rd__vpm_test_state() == 1 &&
-        rd__vpm_frame_has(&b->f)) {
+    if (rd__vez_on() && rd__vez_test_state() == 1 &&
+        ((rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) ||
+         (rd__vl_on() && rd__vez_frame_has_lean(&b->f)))) {
         cand(out, max, &n,
-             "the additive and subtractive VU passes with a discard by their lean entries, the "
-             "depth test after the pixel (not their early twins vu_early_*_ps)",
+             "the VU passes with a discard that write no depth by their lean entries (list 2's "
+             "splits, the additive and subtractive passes), the depth test after the pixel (not "
+             "their early twins vu_early_*_ps)",
              RD_BENCH_S_VU_EARLY, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,

@@ -20,6 +20,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_nodiscard.h" /* the twins' queue: rd__pipeline_twin and its make */
+#include "rd_vu_lean.h"   /* the lean entries' forms (RD_VL_*) */
 #include "rd_vu_pm.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -31,11 +32,23 @@ int rd_vez_eligible(const RdVezPass *p, int *ez)
     if (ez) {
         *ez = -1;
     }
-    if (p->pm < 0 || p->pm >= RD_VPM_ENTRIES) {
-        return -1;
-    }
     int e;
-    if (p->pm < RD_VPM_NP) {
+    if (p->lean > 0) {
+        /* a lean entry (rd_vu_lean.h: 2 form + fba, then the two-pass roles) */
+        const int vl = p->lean - 1;
+        if (vl >= RD_VL_ALL) {
+            return -1;
+        }
+        if (vl < RD_VL_ENTRIES && vl / 2 == RD_VL_FORM_ND) {
+            return RD_VEZ_ND; /* no discard: early fragment tests already */
+        }
+        if (vl >= RD_VL_ENTRIES || p->nodual != 0u) {
+            return RD_VEZ_NODUAL; /* its _nodual module: no early build */
+        }
+        e = RD_VEZ_LEAN + vl - 2;
+    } else if (p->pm < 0 || p->pm >= RD_VPM_ENTRIES) {
+        return -1;
+    } else if (p->pm < RD_VPM_NP) {
         /* rd_vu_pm.h: 8 fix + 4 lod + form; the nd form has no discard and
            declares early fragment tests already */
         const int form = p->pm & 3;
@@ -64,9 +77,14 @@ int rd_vez_eligible(const RdVezPass *p, int *ez)
 
 const char *rd_vez_reason_name(int why)
 {
-    static const char *const kNames[RD_VEZ_REASONS] = {
-        "through an early twin", "no discard (early already)", "Z write", "stencil",
-        "not made yet",          "its twin not tested"};
+    static const char *const kNames[RD_VEZ_REASONS] = {"through an early twin",
+                                                       "no discard (early already)",
+                                                       "Z write",
+                                                       "stencil",
+                                                       "not made yet",
+                                                       "its twin not tested",
+                                                       "two-pass",
+                                                       "the occlusion measurement"};
     return why >= 0 && why < RD_VEZ_REASONS ? kNames[why] : "?";
 }
 
@@ -89,13 +107,24 @@ const char *rd_vez_entry_name(int ez)
                                                        "vu_early_planes_pm_lod_b_ps",
                                                        "vu_early_planes_pmfix_lod_s_ps",
                                                        "vu_early_planes_pmfix_lod_a_ps",
-                                                       "vu_early_planes_pmfix_lod_b_ps"};
+                                                       "vu_early_planes_pmfix_lod_b_ps",
+                                                       "vu_early_lean_s_ps",
+                                                       "vu_early_lean_s_fba_ps",
+                                                       "vu_early_lean_a_ps",
+                                                       "vu_early_lean_a_fba_ps",
+                                                       "vu_early_lean_b_ps",
+                                                       "vu_early_lean_b_fba_ps"};
     return ez >= 0 && ez < RD_VEZ_ENTRIES ? kNames[ez] : "?";
+}
+
+int rd_vez_lean_of(int ez)
+{
+    return ez >= RD_VEZ_LEAN && ez < RD_VEZ_ENTRIES ? 2 + ez - RD_VEZ_LEAN : -1;
 }
 
 int rd_vez_pm_of(int ez)
 {
-    if (ez < 0 || ez >= RD_VEZ_ENTRIES) {
+    if (ez < 0 || ez >= RD_VEZ_LEAN) {
         return -1;
     }
     if (ez >= RD_VEZ_NP) {
@@ -162,8 +191,8 @@ static void blkAdd(uint64_t *v, uint64_t n)
 
 static void stateLine(void)
 {
-    rd__log("vu early: the premultiplied VU passes with a discard (the s, a and b forms of "
-            "vu_np_pm*_ps and vu_pm*_lod_*_ps) by early twins (vu_early_*_ps: the depth test "
+    rd__log("vu early: the VU passes with a discard (the s, a and b forms of vu_np_pm*_ps, "
+            "vu_pm*_lod_*_ps and vu_np_lean_*_ps) by early twins (vu_early_*_ps: the depth test "
             "before the pixel) where the pass writes no depth and no stencil: %s",
             s_vez.why);
 }
@@ -312,36 +341,44 @@ static void count(int ez, int why)
     }
     if (!s_vez.said[ez]) {
         s_vez.said[ez] = true;
-        rd__log("vu early: a premultiplied pass with a discard drawn by %s (the depth test before "
-                "the pixel, no depth or stencil written), frame %u (reported once a twin)",
+        rd__log("vu early: a VU pass with a discard drawn by %s (the depth test before the pixel, "
+                "no depth or stencil written), frame %u (reported once a twin)",
                 rd_vez_entry_name(ez), g_rd.replayCounter);
     }
 }
 
-void rd__vez_pass(RdPipeKeyInt *key, RhiPipeline *pipe, int pm, bool pmSelf)
+/* the pass (key, pipe) its unit just turned, as in: its early twin's
+   pipeline where the rule takes it and that pipeline is made */
+static void takeTwin(RdPipeKeyInt *key, RhiPipeline *pipe, RdVezPass *in, bool unitSelf)
 {
-    if (pmSelf) {
-        return; /* the premultiplied entries' own start-up check: never turned */
+    if (unitSelf) {
+        return; /* the entries' own start-up check: never turned */
     }
     if (s_vez.holding ? !s_vez.testing : s_vez.state != VEZ_ON) {
         return; /* held, off, or the self-test's off arms */
     }
     if (!s_vez.holding && s_vez.force == 0) {
-        return; /* the rc bench's row: the premultiplied entry for every such pass */
+        return; /* the rc bench's row: the entry for every such pass */
     }
-    RdVezPass in;
-    memset(&in, 0, sizeof(in));
-    in.pm = pm;
-    in.zwrite = key->gs.zwrite;
-    in.stencil = key->gs.stencil;
-    in.skipZ = s_vez.env == 2;
+    in->zwrite = key->gs.zwrite;
+    in->stencil = key->gs.stencil;
+    in->nodual = key->gs.nodual;
+    in->skipZ = s_vez.env == 2;
     int ez = -1;
-    const int v = rd_vez_eligible(&in, &ez);
-    if (v < 0 || v == RD_VEZ_ND) {
-        return; /* not a premultiplied entry, or one without a discard: nothing counted */
+    const int v = rd_vez_eligible(in, &ez);
+    if (v < 0) {
+        return; /* not an entry of these: nothing counted */
     }
     if (v != RD_VEZ_ENTRY) {
-        count(-1, v);
+        count(-1, v); /* why it keeps the late test (the nd forms: early already) */
+        return;
+    }
+    if (!s_vez.holding && rd__occlusion_armed()) {
+        /* the replay tool's hidden-draw measurement (rd_occlusion.c): an
+           occlusion query counts the samples that pass the tests, so a
+           fragment the test before the pixel passes and the shader then
+           discards would be counted */
+        count(-1, RD_VEZ_OCCLUSION);
         return;
     }
     if (!(s_vez.forced || s_vez.testing || s_vez.entryOk[ez])) {
@@ -361,28 +398,59 @@ void rd__vez_pass(RdPipeKeyInt *key, RhiPipeline *pipe, int pm, bool pmSelf)
     count(ez, 0);
 }
 
-void rd__vez_ask(const RdPipeKeyInt *key, int pm, bool pmSelf)
+/* the twin's key asked for with its entry's (in: the entry) */
+static void askTwin(const RdPipeKeyInt *key, RdVezPass *in, bool unitSelf)
 {
-    if (pmSelf || (s_vez.holding ? !s_vez.testing : s_vez.state != VEZ_ON)) {
+    if (unitSelf || (s_vez.holding ? !s_vez.testing : s_vez.state != VEZ_ON)) {
         return;
     }
     if (!s_vez.holding && s_vez.force == 0) {
         return;
     }
-    RdVezPass in;
-    memset(&in, 0, sizeof(in));
-    in.pm = pm;
-    in.zwrite = key->gs.zwrite;
-    in.stencil = key->gs.stencil;
-    in.skipZ = s_vez.env == 2;
+    in->zwrite = key->gs.zwrite;
+    in->stencil = key->gs.stencil;
+    in->nodual = key->gs.nodual;
+    in->skipZ = s_vez.env == 2;
     int ez = -1;
-    if (rd_vez_eligible(&in, &ez) != RD_VEZ_ENTRY ||
+    if (rd_vez_eligible(in, &ez) != RD_VEZ_ENTRY ||
         !(s_vez.forced || s_vez.testing || s_vez.entryOk[ez])) {
         return;
     }
     RdPipeKeyInt t = *key;
     t.fs = (uint8_t)rd_vez_slot(ez);
     (void)rd__pipeline_twin(&t); /* made, or asked for in the background */
+}
+
+void rd__vez_pass(RdPipeKeyInt *key, RhiPipeline *pipe, int pm, bool pmSelf)
+{
+    RdVezPass in;
+    memset(&in, 0, sizeof(in));
+    in.pm = pm;
+    takeTwin(key, pipe, &in, pmSelf);
+}
+
+void rd__vez_ask(const RdPipeKeyInt *key, int pm, bool pmSelf)
+{
+    RdVezPass in;
+    memset(&in, 0, sizeof(in));
+    in.pm = pm;
+    askTwin(key, &in, pmSelf);
+}
+
+void rd__vez_pass_lean(RdPipeKeyInt *key, RhiPipeline *pipe, int vl, bool vlSelf)
+{
+    RdVezPass in;
+    memset(&in, 0, sizeof(in));
+    in.lean = vl + 1;
+    takeTwin(key, pipe, &in, vlSelf);
+}
+
+void rd__vez_ask_lean(const RdPipeKeyInt *key, int vl, bool vlSelf)
+{
+    RdVezPass in;
+    memset(&in, 0, sizeof(in));
+    in.lean = vl + 1;
+    askTwin(key, &in, vlSelf);
 }
 
 void rd__vez_replay_begin(void)
@@ -411,12 +479,42 @@ void rd__vez_force(int v)
     s_vez.force = v < 0 ? -1 : v;
 }
 
+bool rd__vez_frame_has_lean(const RdFrame *f)
+{
+    if (!f) {
+        return false;
+    }
+    const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+    RdStateBlock st = f->startState;
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        const RdCmdList *list = &f->lists[l];
+        for (uint32_t i = 0; i < list->count; i++) {
+            const RdCmd *c = &list->cmds[i];
+            if (rd__cmd_is_state(c->type)) {
+                (void)rd__apply_state(&st, c);
+                continue;
+            }
+            if ((c->type != RDC_MESH && c->type != RDC_SKINNED && c->type != RDC_GRID) ||
+                st.color != scene || !st.ds.texEnabled) {
+                continue;
+            }
+            const RdTestState *t = &st.ds.test;
+            const bool split = t->ate && t->atst != RD_ATST_ALWAYS &&
+                               (t->afail == RD_AFAIL_FB_ONLY || t->afail == RD_AFAIL_RGB_ONLY);
+            if (split || st.ds.zwrite == RD_ZWRITE_OFF) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* the kept reasons with a count, ", "-joined ("none" where none) */
 static void keptText(const uint64_t *k, char *out, size_t cap)
 {
     size_t at = 0;
     out[0] = '\0';
-    for (int i = RD_VEZ_ZWRITE; i < RD_VEZ_REASONS; i++) {
+    for (int i = RD_VEZ_ND; i < RD_VEZ_REASONS; i++) {
         if (!k[i]) {
             continue;
         }
@@ -481,9 +579,9 @@ void rd__vez_line(void)
                  (unsigned long long)unmadePics, unmadeLast);
     }
     fprintf(stderr,
-            "window: vu early: %llu of %llu pictures drew premultiplied passes with a discard by "
-            "their early twins (the depth test before the pixel), %.1f passes a picture (%s) | "
-            "kept on the premultiplied entries (passes): %s%s%s%s\n",
+            "window: vu early: %llu of %llu pictures drew VU passes with a discard by their early "
+            "twins (the depth test before the pixel), %.1f passes a picture (%s) | kept on the "
+            "lean and premultiplied entries, the depth test after the pixel (passes): %s%s%s%s\n",
             (unsigned long long)pics, (unsigned long long)n, total, ent, kept, late,
             s_vez.state == VEZ_ON ? "" : " | off: ", s_vez.state == VEZ_ON ? "" : s_vez.why);
 }
@@ -494,9 +592,9 @@ int rd__vez_stats_text(char *out, size_t cap)
     keptText(s_vez.kept, kept, sizeof(kept));
     const double total = entriesText(s_vez.entries, 1.0, ent, sizeof(ent));
     return snprintf(out, cap,
-                    "vu early: %s | %.0f premultiplied passes through the early twins (%s) | kept "
-                    "on the premultiplied entries: %s",
-                    s_vez.why, total, ent, kept);
+                    "vu early: %.0f passes through the early twins (%s) | kept on the lean and "
+                    "premultiplied entries: %s | %s",
+                    total, ent, kept, s_vez.why);
 }
 
 /* ------------------------------------------------------------ the self-test
@@ -522,6 +620,12 @@ int rd__vez_stats_text(char *out, size_t cap)
  *     4 Cd - Cs FIX (FIX 95), Z write on: the split, its first pass
  *       writing depth (refused: "Z write"), its second not (pmfix b)
  *     5 Cd - Cs As on the levels, Z write on: the split     (pm_lod a refused, b)
+ *   bands 6 to 11 the lean entries' (rd_vu_lean.c), above them from GS Y
+ *                 1940, the same width and code 36 (not exact: no nd form):
+ *     6, 7  no blend, no test, Z write off, FBA off / on    (lean s, s_fba)
+ *     8, 9  LERP As, FB_ONLY, Z write on (the title's list 2 splits), FBA
+ *           off / on                    (a, a_fba refused: Z write; b, b_fba)
+ *    10, 11 LERP As, RGB_ONLY, Z write off, FBA off / on   (a, b; a_fba, b_fba)
  *   the probe     untextured, Z write off, GS Z 0 over every band: drawn
  *                 only where no pass wrote depth, so a depth written by a
  *                 discarded fragment shows
@@ -536,16 +640,24 @@ int rd__vez_stats_text(char *out, size_t cap)
  * too, the depth of every fragment its alpha test discards is written
  * before the discard, the probe is not drawn there and the pictures
  * differ: it must refuse. */
-enum { VEZ_BANDS = 6, VEZ_OCCLUDER = 6, VEZ_PROBE = 7, VEZ_MESHES = 8 };
+enum {
+    VEZ_PM_BANDS = 6, /* the premultiplied entries' bands, then the lean entries' */
+    VEZ_BANDS = 12,
+    VEZ_OCCLUDER = 12,
+    VEZ_PROBE = 13,
+    VEZ_MESHES = 14
+};
 
 #define VEZ_VERTS 6
 /* TEX1: MMIN 5 (linear between levels), MXL 2, LCM 0, L 0, K +20 sixteenths */
 #define VEZ_TEX1 (5u | (2u << 3) | (20u << 16))
-/* ATE GREATER 0x60 AFAIL FB_ONLY, ZTE, ZTST GEQUAL (rd_vu_lean.c VL_TEST_WORLD) */
+/* ATE GREATER 0x60 AFAIL FB_ONLY, ZTE, ZTST GEQUAL (rd_vu_lean.c VL_TEST_WORLD);
+   the same under AFAIL RGB_ONLY */
 #define VEZ_TEST_SPLIT 0x5160Du
+#define VEZ_TEST_RGB 0x5360Du
 #define VEZ_BAND_HX 1400.0f
 #define VEZ_BAND_HY 8.0f
-#define VEZ_TOP 2078.0f    /* the first band's top row less 2 */
+#define VEZ_TOP 1928.0f    /* the first lean band's top row less 4 */
 #define VEZ_BOTTOM 2200.0f /* the last band's bottom row plus 4 */
 
 static float vezBits(uint32_t u)
@@ -563,10 +675,12 @@ static void vezQw(float *d, float x, float y, float z, float w)
     d[3] = w;
 }
 
-/* a band's centre row */
+/* a band's centre row: the premultiplied ones from GS Y 2088, the lean
+   ones above them from 1940 (inside the target's 448 rows about 2048) */
 static float vezBandY(int c)
 {
-    return 2088.0f + 20.0f * (float)c;
+    return c < VEZ_PM_BANDS ? 2088.0f + 20.0f * (float)c
+                            : 1940.0f + 20.0f * (float)(c - VEZ_PM_BANDS);
 }
 
 static uint8_t vezNoise(uint32_t i, uint32_t seed)
@@ -713,10 +827,9 @@ static bool vezPushMesh(RdFrame *f, RdMesh mesh, uint32_t key, bool band)
 }
 
 /* a mesh's state: the blend (abe off with blend < 0), its FIX, the Z write,
-   the alpha test (split: VEZ_TEST_SPLIT, else Z GEQUAL alone), the texture
-   (tex.id 0: off) and TEX1's fields */
-static bool vezState(RdFrame *f, int blend, uint8_t fix, bool zw, bool split, RdTex tex,
-                     uint32_t tex1)
+   the TEST word, FBA, the texture (tex.id 0: off) and TEX1's fields */
+static bool vezState(RdFrame *f, int blend, uint8_t fix, bool zw, uint32_t test, uint8_t fba,
+                     RdTex tex, uint32_t tex1)
 {
     RdCmd *b = rd__st_push(f, 0, RDC_BLEND);
     if (!b) {
@@ -726,7 +839,7 @@ static bool vezState(RdFrame *f, int blend, uint8_t fix, bool zw, bool split, Rd
     b->b[1] = fix;
     b->b[2] = blend < 0 ? 0u : 1u;
     if (!rd__st_push1(f, 0, RDC_ZWRITE, zw ? RD_ZWRITE_ON : RD_ZWRITE_OFF) ||
-        !rd__st_test(f, 0, split ? VEZ_TEST_SPLIT : RD_TEST_Z_GEQUAL)) {
+        !rd__st_push1(f, 0, RDC_FBA, fba) || !rd__st_test(f, 0, test)) {
         return false;
     }
     if (!tex.id) {
@@ -778,33 +891,46 @@ static bool vezFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const R
          rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80);
     const RdTex none = {0};
     /* the occluder first: its depth is what the bands' test reads */
-    ok = ok && vezState(f, -1, 0, true, false, none, 0) &&
+    const uint32_t z = RD_TEST_Z_GEQUAL, sp = VEZ_TEST_SPLIT, rgb = VEZ_TEST_RGB;
+    ok = ok && vezState(f, -1, 0, true, z, 0, none, 0) &&
          vezPushMesh(f, mesh[VEZ_OCCLUDER], (uint32_t)VEZ_OCCLUDER + 1u, false);
     for (int k = 0; ok && k < VEZ_BANDS; k++) {
         switch (k) {
         case 0:
-            ok = vezState(f, RD_BLEND_CS_AS_ADD_CD, 0x80, false, true, tex, 0);
+            ok = vezState(f, RD_BLEND_CS_AS_ADD_CD, 0x80, false, sp, 0, tex, 0);
             break;
         case 1:
-            ok = vezState(f, RD_BLEND_CS_FIX_ADD_CD, 61, false, true, tex, 0);
+            ok = vezState(f, RD_BLEND_CS_FIX_ADD_CD, 61, false, sp, 0, tex, 0);
             break;
         case 2:
-            ok = vezState(f, RD_BLEND_CS_FIX_ADD_CD, 53, false, true, lv, VEZ_TEX1);
+            ok = vezState(f, RD_BLEND_CS_FIX_ADD_CD, 53, false, sp, 0, lv, VEZ_TEX1);
             break;
         case 3:
-            ok = vezState(f, RD_BLEND_CS_AS_ADD_CD, 0x80, false, true, lv, VEZ_TEX1);
+            ok = vezState(f, RD_BLEND_CS_AS_ADD_CD, 0x80, false, sp, 0, lv, VEZ_TEX1);
             break;
         case 4:
-            ok = vezState(f, RD_BLEND_CD_SUB_CS_FIX, 95, true, true, tex, 0);
+            ok = vezState(f, RD_BLEND_CD_SUB_CS_FIX, 95, true, sp, 0, tex, 0);
             break;
-        default: /* 5 */
-            ok = vezState(f, RD_BLEND_CD_SUB_CS_AS, 0x80, true, true, lv, VEZ_TEX1);
+        case 5:
+            ok = vezState(f, RD_BLEND_CD_SUB_CS_AS, 0x80, true, sp, 0, lv, VEZ_TEX1);
+            break;
+        /* the lean entries' (rd_vu_lean.c: MODULATE TCC, no GS levels) */
+        case 6: /* no blend, no test, Z write off: s */
+        case 7: /* the same with FBA: s_fba */
+            ok = vezState(f, -1, 0, false, z, (uint8_t)(k - 6), tex, 0);
+            break;
+        case 8: /* LERP As, FB_ONLY, Z write on (the title's list 2): a refused, b */
+        case 9: /* the same with FBA: a_fba refused, b_fba */
+            ok = vezState(f, RD_BLEND_LERP_AS, 0x80, true, sp, (uint8_t)(k - 8), tex, 0);
+            break;
+        default: /* 10, 11: LERP As, RGB_ONLY, Z write off: a and b (with FBA: _fba) */
+            ok = vezState(f, RD_BLEND_LERP_AS, 0x80, false, rgb, (uint8_t)(k - 10), tex, 0);
             break;
         }
         ok = ok && vezPushMesh(f, mesh[k], (uint32_t)k + 1u, true);
     }
     /* the depth probe: untextured, no blend, Z write off, GS Z 0 */
-    ok = ok && vezState(f, -1, 0, false, false, none, 0) &&
+    ok = ok && vezState(f, -1, 0, false, z, 0, none, 0) &&
          vezPushMesh(f, mesh[VEZ_PROBE], (uint32_t)VEZ_PROBE + 1u, false);
     return ok;
 }
@@ -890,7 +1016,13 @@ static const char *vezWhere(const RdTargetRec *t, size_t i)
                                                  "levels FIX add (s)",
                                                  "levels As add (s)",
                                                  "FIX sub split (a refused, b)",
-                                                 "levels As sub split (a refused, b)"};
+                                                 "levels As sub split (a refused, b)",
+                                                 "lean no test (s)",
+                                                 "lean no test FBA (s_fba)",
+                                                 "lean LERP split (a refused, b)",
+                                                 "lean LERP split FBA (a_fba refused, b_fba)",
+                                                 "lean LERP RGB_ONLY (a, b)",
+                                                 "lean LERP RGB_ONLY FBA (a_fba, b_fba)"};
     const double gy =
         2048.0 - (double)t->h / 2.0 + ((double)(i / t->tw) + 0.5) * (double)t->h / (double)t->th;
     for (int c = 0; c < VEZ_BANDS; c++) {
@@ -999,10 +1131,10 @@ bool rd__vez_selftest(void)
         vezVerdict(false, "not run: no SCENE target with a depth to run it on");
         return false;
     }
-    if (!rd__vpm_on()) {
-        /* no premultiplied entry in play: no pass for the twins */
-        vezVerdict(false, "not run: the premultiplied entries are not on (rd_vu_pm.c), so no "
-                          "pass takes them");
+    if (!rd__vpm_on() && !rd__vl_on()) {
+        /* no lean or premultiplied entry in play: no pass for the twins */
+        vezVerdict(false, "not run: neither the lean nor the premultiplied entries are on "
+                          "(rd_vu_lean.c, rd_vu_pm.c), so no pass takes them");
         return false;
     }
     const double t0 = rd__now_ms();
@@ -1073,22 +1205,31 @@ bool rd__vez_selftest(void)
                  (unsigned long long)r.kept[RD_VEZ_UNMADE], r.rounds, r.tries,
                  (unsigned long long)total);
     } else if (r.drawn == 0u || total < 2u || r.kept[RD_VEZ_ZWRITE] == 0u) {
+        /* nothing reached the twins, or no pass with the Z write met the
+           rule: no verdict on them, "not run", never "failed" (the lesson of
+           the checks that did not draw an entry) */
         snprintf(words, sizeof(words),
-                 "failed: not tested (%zu texels drawn, %llu passes through the twins, the "
-                 "split's first passes refused %llu)",
-                 r.drawn, (unsigned long long)total, (unsigned long long)r.kept[RD_VEZ_ZWRITE]);
+                 "not run: its frame did not reach them (%zu texels drawn, %llu passes through "
+                 "the twins, the split's first passes refused %llu, the lean entries %s, the "
+                 "premultiplied %s)",
+                 r.drawn, (unsigned long long)total, (unsigned long long)r.kept[RD_VEZ_ZWRITE],
+                 rd__vl_on() ? "on" : "off", rd__vpm_on() ? "on" : "off");
     } else {
         pass = true;
+        int undrawn = 0;
         for (int i = 0; i < RD_VEZ_ENTRIES; i++) {
             s_vez.entryOk[i] = r.ent[i] != 0u;
+            undrawn += r.ent[i] == 0u;
         }
         snprintf(words, sizeof(words),
                  "passed: the same bytes on %ux%u texels in %d arm%s, %zu drawn, the native draw "
-                 "%s, passes %s, the split's first passes refused %llu (Z write), its twins' "
-                 "pipelines made in %u replays, in %.1f ms",
+                 "%s, passes %s, the split's first passes refused %llu (Z write), %s%d twin%s not "
+                 "drawn (not used in play), its twins' pipelines made in %u replays, in %.1f ms",
                  t->tw, t->th, arms, arms == 1 ? "" : "s", r.drawn,
                  rd_native_draw_on() ? "drawing" : "off", ew,
-                 (unsigned long long)r.kept[RD_VEZ_ZWRITE], r.rounds, rd__now_ms() - t0);
+                 (unsigned long long)r.kept[RD_VEZ_ZWRITE],
+                 undrawn == 0 ? "every twin drawn, " : "", undrawn, undrawn == 1 ? "" : "s",
+                 r.rounds, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     const uint32_t released = rd__pipeline_forget_since(pipeMark);
