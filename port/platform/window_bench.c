@@ -31,6 +31,8 @@
 #include "rhi.h"
 #include "video_options.h" /* the effect switches: what a play picture can hold */
 #include "window_live.h"   /* the live picture check (run with the bench) */
+#include "remote_cmd.h"    /* bench-save's file names: the remote's kind names */
+#include "remote_status.h" /* bench-save's writes: ico_remote_write_atomic */
 #include "window_remote.h" /* the remote's status and stop while a run holds the pump */
 #if ICO_DIAG179
 #include "diag179_plan.h"   /* ICO_D179_PIC_SAVES */
@@ -110,6 +112,10 @@ static int s_rowsSet;
    the remote kept a frame: no frame kept by itself from then on */
 static int s_remoteDrives, s_remoteKeeps;
 static int s_keptStage[ICO_BENCH_FRAMES]; /* the stage each kept frame came from */
+/* bench-save (window_bench_save_to): the folder each kept frame is also
+   written to, "" none; the frames written this process */
+static char s_saveDir[ICO_PATH_MAX];
+static int s_saved;
 
 _Static_assert(ICO_BENCH_FRAMES <= (int)(sizeof(((WindowBenchReport *)0)->list) /
                                          sizeof(((WindowBenchReport *)0)->list[0])),
@@ -271,6 +277,34 @@ void window_bench_picture(const struct RdPerfRecord *r)
     }
 }
 
+/* bench-save: kept frame i written to the save folder as
+   <kind>-<frame>.rddump (a temporary name, then a rename: a reader never
+   sees part of one); 1 written */
+static int save_kept(int i)
+{
+    char name[96], why[160];
+    const Uint64 t0 = SDL_GetTicksNS();
+
+    if (s_saveDir[0] == '\0' || s_kept[i].bytes == NULL || s_kept[i].len == 0) {
+        return 0;
+    }
+    snprintf(name, sizeof(name), "%s-%u.rddump", ico_remote_kind_name(s_kept[i].kind),
+             s_kept[i].number);
+    if (ico_remote_write_atomic(s_saveDir, name, (const char *)s_kept[i].bytes, s_kept[i].len, why,
+                                sizeof(why)) != 0) {
+        fprintf(stderr, "window: bench: %s (frame %u) NOT written to %s: %s\n",
+                ico_bench_kind_name(s_kept[i].kind), s_kept[i].number, name, why);
+        return 0;
+    }
+    s_saved++;
+    fprintf(stderr,
+            "window: bench: %s (frame %u, stage %d, %zu bytes) written to remote/frames/%s for "
+            "bench-file, %.1f ms on the game thread (%d written this process)\n",
+            ico_bench_kind_name(s_kept[i].kind), s_kept[i].number, s_keptStage[i], s_kept[i].len,
+            name, (double)(SDL_GetTicksNS() - t0) / 1e6, s_saved);
+    return 1;
+}
+
 /* the frame's dump bytes kept (the game thread's copy, as the slow-scene
    dump's memory copy); 1 when kept */
 static int keep(int kind, uint32_t number)
@@ -310,6 +344,7 @@ static int keep(int kind, uint32_t number)
             "(frame %d of at most %d this run)\n",
             ico_bench_kind_name(kind), dumped, stage_no, len, (double)(SDL_GetTicksNS() - t0) / 1e6,
             s_nKept, ICO_BENCH_FRAMES);
+    (void)save_kept(s_nKept - 1); /* bench-save */
     return 1;
 }
 
@@ -1082,8 +1117,8 @@ void window_bench_report(WindowBenchReport *out)
 
 /* a frame's bytes into the kept list: 1 kept (the bench owns them), 0 not
    (freed) */
-static int keep_given(int kind, void *buf, size_t len, uint32_t number, const char *from, char *why,
-                      size_t n)
+static int keep_given(int kind, void *buf, size_t len, uint32_t number, const char *from, int save,
+                      char *why, size_t n)
 {
     if (!WINDOW_BENCH_DEFAULT || BENCH_D179) {
         snprintf(why, n, "the bench is off in this build");
@@ -1143,6 +1178,9 @@ static int keep_given(int kind, void *buf, size_t len, uint32_t number, const ch
             "this run)\n",
             ico_bench_kind_name(kind), number, stage_no, len, from, s_nKept, ICO_BENCH_FRAMES);
     snprintf(why, n, "kept as frame %d of at most %d", s_nKept, ICO_BENCH_FRAMES);
+    if (save) {
+        (void)save_kept(s_nKept - 1); /* bench-save */
+    }
     return 1;
 }
 
@@ -1159,12 +1197,62 @@ int window_bench_keep_now(int kind, char *why, size_t n)
         free(buf);
         return 0;
     }
-    return keep_given(kind, buf, len, dumped, "taken by a command", why, n);
+    return keep_given(kind, buf, len, dumped, "taken by a command", 1, why, n);
+}
+
+/* an .rddump's own frame number (rd_dump.c's header: the magic, four words,
+   gsW and gsH; version 10 on three words more, version 12 on the region's 8
+   bytes; then the number), 0 where the bytes are too few or not a dump */
+static uint32_t dump_number(const void *bytes, size_t len)
+{
+    const uint8_t *b = bytes;
+    uint32_t ver, at, v;
+
+    if (len < 12 || memcmp(b, "ICORDMP", 8) != 0) {
+        return 0;
+    }
+    memcpy(&ver, b + 8, 4);
+    at = 32u + (ver >= 10u ? 12u : 0u) + (ver >= 12u ? 8u : 0u);
+    if (len < (size_t)at + 4u) {
+        return 0;
+    }
+    memcpy(&v, b + at, 4);
+    return v;
 }
 
 int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t n)
 {
-    return keep_given(kind, bytes, len, 0, "read from a file by a command", why, n);
+    return keep_given(kind, bytes, len, dump_number(bytes, len),
+                      "read from a file by a command (the number its own)", 0, why, n);
+}
+
+int window_bench_save_to(const char *dir, char *why, size_t n)
+{
+    int wrote = 0, held = 0;
+
+    if (!WINDOW_BENCH_DEFAULT || BENCH_D179) {
+        snprintf(why, n, "the bench is off in this build");
+        return -1;
+    }
+    if (dir == NULL || dir[0] == '\0' || strlen(dir) >= sizeof(s_saveDir)) {
+        snprintf(why, n, "no folder for the frames");
+        return -1;
+    }
+    snprintf(s_saveDir, sizeof(s_saveDir), "%s", dir);
+    for (int i = s_firstHeld; i < s_nKept; i++) {
+        held++;
+        wrote += save_kept(i);
+    }
+    fprintf(stderr,
+            "window: bench: bench-save: every frame kept from here also written to "
+            "remote/frames/<kind>-<frame>.rddump for the rest of this process; %d of the %d held "
+            "now written\n",
+            wrote, held);
+    snprintf(why, n,
+             "every frame kept from here written to frames/<kind>-<frame>.rddump; %d of the %d "
+             "held now written",
+             wrote, held);
+    return wrote;
 }
 
 int window_bench_run_now(void)

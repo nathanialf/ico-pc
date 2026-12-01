@@ -111,6 +111,13 @@ static void verbs(void)
           "bench-run all: every row");
     CHECK(parse("26 bench-stop") == 1 && c.verb == ICO_RV_BENCH_STOP, "bench-stop");
     CHECK(parse("27 snap") == 1 && c.verb == ICO_RV_SNAP, "snap");
+    CHECK(parse("30 bench-save") == 1 && c.verb == ICO_RV_BENCH_SAVE &&
+              strcmp(c.text, "bench-save") == 0,
+          "bench-save");
+    CHECK(parse("31 frame-save horsemen41.rddump") == 1 && c.verb == ICO_RV_FRAME_SAVE &&
+              strcmp(c.name, "horsemen41.rddump") == 0 &&
+              strcmp(ico_remote_verb_name(ICO_RV_FRAME_SAVE), "frame-save") == 0,
+          "frame-save");
     CHECK(parse("2147483647 quit") == 1 && c.verb == ICO_RV_QUIT && c.id == 2147483647u, "quit");
     CHECK(parse("") == 0 && parse("   # only a note") == 0 && parse("\n") == 0,
           "blank and comment lines");
@@ -156,6 +163,12 @@ static void refusals(void)
     refused("5 bench-file room3 ../x.rddump", "no folder part");
     refused("5 bench-file room3 .x.rddump", "no folder part");
     refused("5 bench-file room3 frame.zip", "ending in .rddump");
+    refused("5 bench-save now", "takes no argument");
+    refused("5 frame-save", "frame-save NAME");
+    refused("5 frame-save a.rddump b.rddump", "frame-save NAME");
+    refused("5 frame-save ../x.rddump", "no folder part");
+    refused("5 frame-save .x.rddump", "no folder part");
+    refused("5 frame-save frame.png", "ending in .rddump");
     refused("5 a b c d e f g", "too many words");
     refused("5 bench-run glow scene", "ROWS is one word");
     refused("5 bench-run glow++scene", "an empty item");
