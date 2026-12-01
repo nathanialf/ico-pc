@@ -1841,6 +1841,11 @@ typedef enum RdFsId {
     /* the motion blur's inside with its sample points from a table
        (rd_mblur_axis.h) */
     RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
+    /* the premultiplied entries' s, a and b forms with early fragment tests
+       (rd_vu_early.h), RD_FS_VU_EARLY + 6 fix + 3 lod + form - 1, then
+       vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps */
+    RD_FS_VU_EARLY,
+    RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 17,
     RD_FS_SLOTS
 } RdFsId;
 

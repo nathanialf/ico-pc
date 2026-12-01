@@ -51,6 +51,7 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
+#include "rd_vu_early.h" /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -558,6 +559,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VU_PM]) {
         rd__vpm_force(-1); /* rd_vu_pm.c */
     }
+    if (s_sw.set[RD_BENCH_S_VU_EARLY]) {
+        rd__vez_force(-1); /* rd_vu_early.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -934,6 +938,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VU_PM:
         rd__vpm_force(0); /* vu_np_ps for every premultiplied pass */
+        break;
+    case RD_BENCH_S_VU_EARLY:
+        rd__vez_force(0); /* the premultiplied entries, the depth test after the pixel */
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2196,6 +2203,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean "
              "entries vu_np_pm*_ps, vu_pm*_lod_*_ps)",
              RD_BENCH_S_VU_PM, 1);
+    }
+    /* the same passes' early twins the other way, where both self-tests
+     * passed and the frame draws such a pass (rd_vu_early.c: exact); the row
+     * changes only the entry of the passes with a discard and no depth or
+     * stencil written (the depth test after the pixel, as without the unit) */
+    if (rd__vez_on() && rd__vez_test_state() == 1 && rd__vpm_on() && rd__vpm_test_state() == 1 &&
+        rd__vpm_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "the additive and subtractive VU passes with a discard by their lean entries, the "
+             "depth test after the pixel (not their early twins vu_early_*_ps)",
+             RD_BENCH_S_VU_EARLY, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);

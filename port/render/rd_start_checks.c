@@ -27,6 +27,7 @@
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_tail_depth.h"
+#include "rd_vu_early.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -153,6 +154,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                              "the motion blur's inside by its table", false},
     [RD_CHECK_TAIL_DEPTH] = {"tail depth", NULL, rd__tail_depth_selftest,
                              "the last step without SCENE's dead depth", false},
+    [RD_CHECK_VU_EARLY] = {"vu early", NULL, rd__vez_selftest,
+                           "the premultiplied passes' depth test before their pixels", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -216,6 +219,7 @@ static const ModOwner kModOwners[] = {
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
+    {"vu_early_", RD_CHECK_VU_EARLY},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -321,6 +325,24 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_PL_PASTE, RD_CHECK_POST_LEAN, "fx_paste_lean_ps"},
     {RD_FS_PL_MBLUR, RD_CHECK_POST_LEAN, "fx_mblur_lean_ps"},
     {RD_FS_MBLUR_AXIS, RD_CHECK_MBLUR_AXIS, "fx_mblur_axis_ps"},
+    {RD_FS_VU_EARLY, RD_CHECK_VU_EARLY, "vu_early_pm_s_ps"},
+    {RD_FS_VU_EARLY + 1, RD_CHECK_VU_EARLY, "vu_early_pm_a_ps"},
+    {RD_FS_VU_EARLY + 2, RD_CHECK_VU_EARLY, "vu_early_pm_b_ps"},
+    {RD_FS_VU_EARLY + 3, RD_CHECK_VU_EARLY, "vu_early_pm_lod_s_ps"},
+    {RD_FS_VU_EARLY + 4, RD_CHECK_VU_EARLY, "vu_early_pm_lod_a_ps"},
+    {RD_FS_VU_EARLY + 5, RD_CHECK_VU_EARLY, "vu_early_pm_lod_b_ps"},
+    {RD_FS_VU_EARLY + 6, RD_CHECK_VU_EARLY, "vu_early_pmfix_s_ps"},
+    {RD_FS_VU_EARLY + 7, RD_CHECK_VU_EARLY, "vu_early_pmfix_a_ps"},
+    {RD_FS_VU_EARLY + 8, RD_CHECK_VU_EARLY, "vu_early_pmfix_b_ps"},
+    {RD_FS_VU_EARLY + 9, RD_CHECK_VU_EARLY, "vu_early_pmfix_lod_s_ps"},
+    {RD_FS_VU_EARLY + 10, RD_CHECK_VU_EARLY, "vu_early_pmfix_lod_a_ps"},
+    {RD_FS_VU_EARLY + 11, RD_CHECK_VU_EARLY, "vu_early_pmfix_lod_b_ps"},
+    {RD_FS_VU_EARLY + 12, RD_CHECK_VU_EARLY, "vu_early_planes_pm_lod_s_ps"},
+    {RD_FS_VU_EARLY + 13, RD_CHECK_VU_EARLY, "vu_early_planes_pm_lod_a_ps"},
+    {RD_FS_VU_EARLY + 14, RD_CHECK_VU_EARLY, "vu_early_planes_pm_lod_b_ps"},
+    {RD_FS_VU_EARLY + 15, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_s_ps"},
+    {RD_FS_VU_EARLY + 16, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_a_ps"},
+    {RD_FS_VU_EARLY + 17, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_b_ps"},
 };
 
 #define DEPTH_MAX 8

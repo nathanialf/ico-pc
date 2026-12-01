@@ -119,6 +119,8 @@ typedef enum RdCheckId {
                                 fx_mblur_ps's and the straight-line entries' checks */
     RD_CHECK_TAIL_DEPTH,     /* the last step without SCENE's dead depth (rd_tail_depth.c):
                                 sprite_ps's screen keys, its own targets */
+    RD_CHECK_VU_EARLY,       /* the premultiplied passes' early twins (rd_vu_early.c): their
+                                entries' after (rd_vu_pm.c), on SCENE */
     RD_CHECK_COUNT
 } RdCheckId;
 

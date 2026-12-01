@@ -184,6 +184,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_zfirst.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_lean.cmake")
 # the premultiplied VU passes by lean pixel entries (rd_vu_pm.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
+# their s, a and b forms with early fragment tests (rd_vu_early.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_early.cmake")
 # SCENE's depth copied without its stencil (rd_depth_alone.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
 # the last step without SCENE's dead depth (rd_tail_depth.c) and its tests
