@@ -212,6 +212,11 @@ typedef enum RhiDeviceChoice {
                                   (rd_aa0_quads.c: held to a picture gate by its start-up
                                   self-test; no row sets it: on in release candidates alone
                                   until the owner rules) */
+    RHI_DC_AA0_FIXED,          /* bool: the softening's SCENE into AA0 by the area box's taps
+                                  loaded at fixed offsets over a window of a fixed size
+                                  (rd_aa0_fixed.c: the same bytes, held by its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

@@ -307,6 +307,9 @@ enum {
     RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
                                 paste drawn whole) by their own entry (rd_fx_blend.c), the other
                                 way, exact */
+    RD_BENCH_S_AA0_FIXED,    /* the softening's SCENE into AA0 by the box's taps at fixed
+                                offsets (rd_aa0_fixed.c), the other way, exact; with it on, the
+                                pairs', quads' rows draw their loops with it off */
     RD_BENCH_S_COUNT
 };
 

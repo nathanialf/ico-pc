@@ -1,6 +1,6 @@
 # rd_zfirst.cmake: an alpha-test split drawn by depth first (rd_zfirst.c, rd_zfirst.h;
 # docs/port/RENDER_PERF_2.md, "The alpha-test split by depth first"), included from rd_lamps.cmake
-# after rd_aa0_quads.cmake.
+# after rd_aa0_fixed.cmake.
 #
 # rd_zfirst_test (rd_zfirst): the split's two passes against the form's three on a pixel model
 # (every sequence of up to four fragments over four depths: the same colour and depth under

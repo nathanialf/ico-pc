@@ -95,6 +95,7 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_aa0_fixed.h" /* the softening's AA0 at fixed taps */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_mblur_forms.h"
@@ -900,6 +901,7 @@ bool rd__lamps_selftest(void)
     (void)rd__const_spec_selftest();  /* the constant fold's alpha alone (rd_const_spec.c) */
     (void)rd__mask_spec_selftest();   /* the glow's mask (rd_mask_spec.c) */
     (void)rd__a1x_hw_selftest();      /* a screen draw above 1x (rd_a1x_hw.c) */
+    (void)rd__aa0_fixed_selftest();   /* and the softening's AA0 at fixed taps (rd_aa0_fixed.c) */
     (void)rd__fx_plain_selftest();    /* a blur sprite without a blend (rd_fx_plain.c) */
     (void)rd__fx_blend_selftest();    /* a blended blur sprite (rd_fx_blend.c) */
     (void)rd__mblur_forms_selftest(); /* the motion blur's forms (rd_mblur_forms.c) */
@@ -2448,6 +2450,7 @@ void rd_lamps_line(void)
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
     rd__mask_spec_line();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__a1x_hw_line();      /* a screen draw above 1x (rd_a1x_hw.c) */
+    rd__aa0_fixed_line();   /* the softening's AA0 at fixed taps (rd_aa0_fixed.c) */
     rd__fx_plain_line();    /* a blur sprite without a blend (rd_fx_plain.c) */
     rd__fx_blend_line();    /* a blended blur sprite (rd_fx_blend.c) */
     rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */

@@ -1510,3 +1510,6 @@ rd_mblur_forms_sabotage 324.00  # estimate: 200 s local (PIECES, never run: 8 rd
 rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
 rd_aa0_quads_ab 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62
 rd_aa0_quads_sabotage 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62
+rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
+rd_aa0_fixed_ab 243.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 1.62
+rd_aa0_fixed_sabotage 243.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 1.62

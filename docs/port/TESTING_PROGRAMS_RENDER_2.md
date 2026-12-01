@@ -478,6 +478,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
   --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
   self-test failed, no quads drawn, A's bytes. No device: SKIP.
+- `rd_aa0_fixed_test.c` (`rd_aa0_fixed`; `rd_aa0_fixed.cmake`): the softening's SCENE into AA0 by
+  the area box's taps at fixed offsets (`rd_aa0_fixed.h`; `sprite.hlsl` `sprite_a1x_fixed` written
+  out in C) against the box of `test/above1x_ref.c`: the window the shader picks by the steps (9 x
+  8 up to 256 x 224, 13 x 8 up to 384 x 224, in 32nds) holds the box's count at every c16 of every
+  step of its class, none past those limits; every texel whose window lies inside the image the
+  box's bytes, over images of random bytes and single-texel stripes at the Pixel 4 XL's steps (239
+  and 240 x 206 in play, 380 x 161 at the title) and a sweep of both classes, most texels inside;
+  every offset inside -8 .. 7; the shader's `A1X_FIXED` and `A1X_FIXED_MARK` words read from
+  `sprite.hlsl`. CPU only.
+- `rd_aa0_fixed_ab.cmake` (`rd_aa0_fixed_ab`, `rd_aa0_fixed_sabotage`; `rd_aa0_fixed.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/aa0_fixed.txt` at the Pixel 4 XL's setting,
+  `ICO_RD_AA0_FIXED=0` against `=1`, both with `ICO_RD_AA0_PAIRS=0` and `ICO_RD_AA0_QUADS=0` (the
+  loops by loads): A off with no draw given the fixed taps, B's self-test passed (which holds the
+  fixed taps drawn at every inner texel of its cases on the device) and its draws given them, the
+  two pictures byte for byte; `_sabotage` (`ICO_RD_AA0_FIXED=sabotage`): B's self-test failed, no
+  draw given them, A's bytes. No device: SKIP.
 - `rd_zfirst_test.c` (`rd_zfirst`; `rd_zfirst.cmake`): an alpha-test split by depth first
   (`rd_zfirst.h`): a pixel model over every sequence of up to four fragments at four depths (each
   passing or failing the alpha test, its own colour) and every start depth, the split's two passes

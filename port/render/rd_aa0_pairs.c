@@ -1,6 +1,7 @@
 /* rd_aa0_pairs.c: the softening's SCENE into AA0 with the area box's x axis
  * fetched by bilinear pairs (rd_aa0_pairs.h says what, why and how exact). */
 #include "rd_aa0_pairs.h"
+#include "rd_aa0_fixed.h" /* the fixed taps off in the self-test's arms */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -289,8 +290,10 @@ bool rd__aa0_pairs_selftest(void)
     const size_t bytes = (size_t)a->tw * a->th * 4u;
     uint8_t *p0 = malloc(bytes), *p1 = malloc(bytes);
     uint32_t drawn0 = 0, drawn1 = 0;
+    rd__aa0_fixed_force(0); /* the fixed taps come first in sprite_a1x_ps: off for both arms */
     const bool ran = p0 && p1 && apRun(&f, a, false, p0, bytes, &drawn0) &&
                      apRun(&f, a, true, p1, bytes, &drawn1);
+    rd__aa0_fixed_force(-1);
     g_rd.msaaBlocked = wasBlocked;
     rd__frame_free(&f);
     t->clearPending = 1;

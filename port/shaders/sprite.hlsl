@@ -316,6 +316,91 @@ uint4 sprite_a1x_quads(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
     }
     return (sum + 8u * divy) / (16u * divy);
 }
+
+// The softening's SCENE into AA0 by the area box at fixed taps (sprite_a1x_ps
+// alone, port/render/rd_aa0_fixed.c, behind its start-up self-test; DrawCB
+// g_aux0.x A1X_FIXED), both axes the box, TEXFMT RGBA32: the box's every
+// tap loaded, as the loads form loads it, but over a window of a fixed size
+// at constant offsets from one base texel (each Load's offset an
+// immediate), the loops unrolled: no loop counter, no branch and no address
+// arithmetic between the loads.  The window's taps past the box's count
+// have weight 0 (gs_box_w is 0 outside [lo, hi)), so the sum, the per-row
+// rounding and the column's are the box's own integers: the same bytes.
+// The window by the draw's steps (the same for every fragment): steps up
+// to 256 x 224 (32nds: at most 9 x 8 taps, the Pixel 4 XL's 3.73 x 3.21 in
+// play, 239 or 240 x 206) 9 x 8; up to 384 x 224 (13 x 8: its 5.94 x 2.51
+// at the title, 380 x 161, and a 16:10 frame's) 13 x 8; else the general
+// path.  A fragment whose window
+// leaves the texture (the last columns and rows) takes the general path
+// too.  Offsets -6 .. 6, inside Vulkan's guaranteed -8 .. 7.  A1X_FIXED_MARK
+// (the start-up self-test's third arm alone, rd_aa0_fixed.c) puts each
+// texel this path drew one level up, so the test sees where it ran.
+#define A1X_FIXED 2u
+#define A1X_FIXED_MARK 4u
+
+// one tap: the texel at the immediate offset (DX, DY) from base, its x
+// weight wx[K] (DXC's SPIR-V needs the offsets as literals, not unrolled
+// loop counters)
+#define A1X_TAP(DX, DY, K)                                                                         \
+    row += uint4(floor(g_texture.Load(int3(base, 0), int2(DX, DY)) * 255.0 + 0.5)) * wx[K];
+// a row's R' times its weight (row J of the window)
+#define A1X_ROW_END(J) sum += ((row * 16u + divx / 2u) / divx) * uint(gs_box_w(loy, hiy, ay.first + J));
+#define A1X_ROW9(DY, J)                                                                            \
+    {                                                                                              \
+        uint4 row = uint4(0u, 0u, 0u, 0u);                                                         \
+        A1X_TAP(-4, DY, 0) A1X_TAP(-3, DY, 1) A1X_TAP(-2, DY, 2) A1X_TAP(-1, DY, 3)                \
+        A1X_TAP(0, DY, 4) A1X_TAP(1, DY, 5) A1X_TAP(2, DY, 6) A1X_TAP(3, DY, 7) A1X_TAP(4, DY, 8)  \
+        A1X_ROW_END(J)                                                                             \
+    }
+#define A1X_ROW13(DY, J)                                                                           \
+    {                                                                                              \
+        uint4 row = uint4(0u, 0u, 0u, 0u);                                                         \
+        A1X_TAP(-6, DY, 0) A1X_TAP(-5, DY, 1) A1X_TAP(-4, DY, 2) A1X_TAP(-3, DY, 3)                \
+        A1X_TAP(-2, DY, 4) A1X_TAP(-1, DY, 5) A1X_TAP(0, DY, 6) A1X_TAP(1, DY, 7)                  \
+        A1X_TAP(2, DY, 8) A1X_TAP(3, DY, 9) A1X_TAP(4, DY, 10) A1X_TAP(5, DY, 11)                  \
+        A1X_TAP(6, DY, 12) A1X_ROW_END(J)                                                          \
+    }
+
+bool sprite_a1x_fixed(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size, out uint4 t)
+{
+    t = uint4(0u, 0u, 0u, 0u);
+    // the window by the steps (one per draw), then the fragment's own test
+    const int wide = ax.step32 <= 256 && ay.step32 <= 224 ? 1
+                     : ax.step32 <= 384 && ay.step32 <= 224 ? 2
+                                                            : 0;
+    const int2 win = wide == 1 ? int2(9, 8) : int2(13, 8);
+    if (wide == 0 || ax.count > win.x || ay.count > win.y || ax.first < 0 || ay.first < 0 ||
+        ax.first + win.x > size.x || ay.first + win.y > size.y) {
+        return false;
+    }
+    const int lox = gs_rs_box_lo(ax.c16, ax.step32), hix = lox + min(ax.step32, GS_RS_BOX_MAX32);
+    const int loy = gs_rs_box_lo(ay.c16, ay.step32), hiy = loy + min(ay.step32, GS_RS_BOX_MAX32);
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    [branch] if (wide == 1) {
+        // 9 x 8: base = the window's (4, 4)th texel, offsets -4 .. 4 by -4 .. 3
+        uint wx[9];
+        [unroll] for (int k = 0; k < 9; k++) {
+            wx[k] = uint(gs_box_w(lox, hix, ax.first + k));
+        }
+        const int2 base = int2(ax.first + 4, ay.first + 4);
+        A1X_ROW9(-4, 0) A1X_ROW9(-3, 1) A1X_ROW9(-2, 2) A1X_ROW9(-1, 3)
+        A1X_ROW9(0, 4) A1X_ROW9(1, 5) A1X_ROW9(2, 6) A1X_ROW9(3, 7)
+    } else {
+        // 13 x 8: base = the window's (6, 4)th texel, offsets -6 .. 6 by -4 .. 3
+        uint wx[13];
+        [unroll] for (int k = 0; k < 13; k++) {
+            wx[k] = uint(gs_box_w(lox, hix, ax.first + k));
+        }
+        const int2 base = int2(ax.first + 6, ay.first + 4);
+        A1X_ROW13(-4, 0) A1X_ROW13(-3, 1) A1X_ROW13(-2, 2) A1X_ROW13(-1, 3)
+        A1X_ROW13(0, 4) A1X_ROW13(1, 5) A1X_ROW13(2, 6) A1X_ROW13(3, 7)
+    }
+    t = (sum + 8u * divy) / (16u * divy);
+    if ((g_aux0.x & A1X_FIXED_MARK) != 0u) {
+        t = min(t + 1u, 255u);
+    }
+    return true;
+}
 #endif
 
 bool sprite_above1x(float2 uv, out uint4 t)
@@ -351,6 +436,14 @@ bool sprite_above1x(float2 uv, out uint4 t)
     const GsAxis ay = gs_resample_axis(c16.y, sy, true);
     const uint divx = gs_resample_div(ax), divy = gs_resample_div(ay);
 #ifdef ICO_SPRITE_A1X
+    [branch] if ((g_aux0.x & A1X_FIXED) != 0u && ax.kind == GS_RS_BOX && ay.kind == GS_RS_BOX &&
+                 (g_mode.y >> 8) == 0u) {
+        uint4 ft;
+        if (sprite_a1x_fixed(ax, ay, divx, divy, size, ft)) {
+            t = ft;
+            return true;
+        }
+    }
     [branch] if ((g_aux0.x & A1X_QUADS) != 0u && ax.kind == GS_RS_BOX && ay.kind == GS_RS_BOX &&
                  (g_mode.y >> 8) == 0u) {
         t = sprite_a1x_quads(ax, ay, divx, divy, size);
