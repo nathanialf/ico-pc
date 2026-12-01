@@ -84,6 +84,57 @@ typedef const char *(*RdPerfRareName)(uint8_t code);
 int rd_perf_rare_text(const RdPerfRareBlock *b, const RdPerfRareReplay *r, double pct,
                       RdPerfRareName vsName, RdPerfRareName fsName, char *buf, size_t n);
 
+/* ------------------------------------------- the pipelines new to a hang
+ * The Pixel 4 XL's GPU hangs (v0.11.17's rc50, rc57 and rc58 lost the
+ * device; rc42 and rc47 recovered; build-host/tmp/v01117/handbacks/LOSS3.md)
+ * came at the first draws of pipelines made just before, in list 0 or past
+ * it (rc58's hung in the pass holding lists 3 to 6, where list 0's line
+ * above names nothing new).  So every pipeline a replay BINDS (rd_pipeline.c
+ * rd__set_pipeline, after its turns: the object the GPU runs, every list,
+ * the pre-passes too) is kept a second time with the list it was first
+ * bound in (in RdPerfRareKey.dst, 255 outside the lists), and the run keeps
+ * the replay each pipeline was first bound in.  A stalled replay's second
+ * line names its pipelines first bound in it or the RD_PERF_NEW_WITHIN
+ * replays before, each with how it was made (the caller's words:
+ * rd_pipeline.c rd__pipeline_origin's "in a batch of 14 on 7 threads",
+ * "alone at its first use", ...).  CPU-side only, a few stores a bind. */
+#define RD_PERF_FIRST_SLOTS 8192u /* the run's distinct pipelines (a power of two) */
+#define RD_PERF_NEW_WITHIN 2u     /* "new": first bound at most this many replays before */
+#define RD_PERF_NEW_SHOW 10u      /* the new pipelines a line lists */
+
+typedef struct RdPerfFirstMap {
+    uint32_t id[RD_PERF_FIRST_SLOTS];    /* 0 empty */
+    uint32_t first[RD_PERF_FIRST_SLOTS]; /* the replay it was first bound in */
+    uint32_t n, dropped;                 /* held; not held (the table full) */
+} RdPerfFirstMap;
+
+/* the run's table emptied */
+void rd_perf_first_reset(RdPerfFirstMap *m);
+/* pipeline id bound in replay: its first replay (this one when new, and
+   when the table is full: not held, counted in dropped) */
+uint32_t rd_perf_first_note(RdPerfFirstMap *m, uint32_t id, uint32_t replay);
+/* the replay id was first bound in, UINT32_MAX when not held */
+uint32_t rd_perf_first_get(const RdPerfFirstMap *m, uint32_t id);
+
+/* how a pipeline was made, in words, into out (the renderer's:
+   rd_check_diag.h rd__cdiag_origin_text over rd__pipeline_origin); NULL:
+   not said */
+typedef void (*RdPerfRareOrigin)(uint32_t id, char *out, size_t cap);
+
+/* "GPU clock: replay R's pipelines new to it (every list): K of the N it
+   bound in B binds first bound in it or the 2 replays before: pipeline 238
+   (vs/fs) first bound in replay R, here first in list 3, 8 binds, made
+   ...; ..." into
+   buf (without "rd: "); b the replay's binds (dst: the list), m the run's
+   first replays; returns snprintf's count */
+int rd_perf_rare_new_text(const RdPerfRareReplay *b, const RdPerfFirstMap *m, RdPerfRareName vsName,
+                          RdPerfRareName fsName, RdPerfRareOrigin origin, char *buf, size_t n);
+
+/* The renderer's part (rd_perf.c): a pipeline bound (rd_pipeline.c
+   rd__set_pipeline, the recording thread): the object bound and its key's
+   shaders (255 where the bind has no key) */
+void rd__perf_bind_note(uint32_t id, uint8_t vs, uint8_t fs);
+
 /* The renderer's part (rd_perf.c): a pipeline looked up (rd_passring.c
    rd__passring_pipeline, the render thread), kept while the replay is in
    list 0; the stalled replay's line from its slot, written when the clock

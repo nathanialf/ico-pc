@@ -218,6 +218,31 @@ A fault seen this way names no draw: the stall lines (`GPU clock: replay N`)
 and the timestamp restart (`the clock went back`) in the game's own log
 place it among the replays.
 
+### The hung replay's new pipelines
+
+A stalled replay's list 0 line ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md),
+"The hung list's pipelines") is followed by a line over every list and the
+pre-passes: the pipelines the replay bound (`rd_pipeline.c`
+`rd__set_pipeline`, after its turns: the object the GPU runs) that were first
+bound in it or the 2 replays before, each with the list it was bound in, its
+binds and how it was made (`port/render/rd_perf_rare.c`
+`rd_perf_rare_new_text`, kept by `rd_perf.c` `rd__perf_bind_note`; the words
+after "made" are `rd_check_diag.c` `rd__cdiag_origin_text`'s, or "outside the
+pipeline cache (a unit's own object)"):
+
+```
+rd: GPU clock: replay 331's pipelines new to it (every list): 2 of the 31 it bound in 296 binds first bound in it or the 2 replays before: pipeline 1048700 (vu_main_vs/vu_np_ps) first bound in replay 331, here first in list 5, 3 binds, made in the twins' queue's batch of 7 on 1 thread in 0.0 ms; ... (stall line 1 of the run)
+```
+
+The Pixel 4 XL's GPU hangs, three that lost the device and three it
+recovered, came at the first draws of pipelines made just before, one of
+them in the pass holding lists 3 to 6, which the list 0 line does not see.
+Those the log could name were made on several threads at once, which the
+device table's `adreno-640-qualcomm` row answers with compiles one at a time
+([RHI.md](RHI.md), "One compile at a time"). A hang whose new pipelines were
+all made alone or on 1 thread refutes that inference. CPU data only: a few
+stores a bind, nothing asked of the GPU.
+
 ## The phone's own bug report
 
 Android's end boxes (a crash, the watchdog, a GPU hang: `diag_host.c`

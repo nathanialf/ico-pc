@@ -124,6 +124,7 @@
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
 #include "rd_menu_lean.h"
+#include "rd_perf_rare.h" /* rd__perf_bind_note */
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
 #include "rd_mblur_axis.h"
@@ -2156,6 +2157,8 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     }
     rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
+    /* the object bound, for a hang's new pipelines (rd_perf_rare.h) */
+    rd__perf_bind_note(p.id, k ? k->vs : 255u, k ? k->fs : 255u);
     if (g_rhiFoldOn && k != NULL) {
         /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
         uint32_t w[(sizeof(*k) + 3u) / 4u] = {0};

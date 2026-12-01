@@ -9,7 +9,12 @@
  *            count once), the block's table full;
  *   text     99 ordinary replays and a stalled one that drew a pipeline seen
  *            in 2 of the 100: the rare one named first with its shaders, the
- *            most used after it, word for word; none rare; no lookups.
+ *            most used after it, word for word; none rare; no lookups;
+ *   first    the run's first binds: a pipeline's first replay kept, the
+ *            table full;
+ *   new      a hang's pipelines new to it over every list (LOSS3, the Pixel
+ *            4 XL's hangs at new pipelines' first draws): rc58's shape word
+ *            for word, none new, numbers without names, a short buffer.
  */
 #include <stdio.h>
 #include <string.h>
@@ -138,11 +143,91 @@ static void testText(void)
     CHECK(w > (int)sizeof small && strlen(small) == sizeof small - 1);
 }
 
+/* the run's first binds: a pipeline's first replay kept, id 0 ignored, the
+   table's three quarters full drops the next and counts it */
+static RdPerfFirstMap s_m;
+
+static void testFirst(void)
+{
+    rd_perf_first_reset(&s_m);
+    CHECK(rd_perf_first_note(&s_m, 238, 329) == 329);
+    CHECK(rd_perf_first_note(&s_m, 238, 331) == 329);
+    CHECK(rd_perf_first_note(&s_m, 0, 331) == 331 && s_m.n == 1);
+    CHECK(rd_perf_first_get(&s_m, 238) == 329 && rd_perf_first_get(&s_m, 239) == UINT32_MAX);
+    rd_perf_first_reset(&s_m);
+    const uint32_t cap = RD_PERF_FIRST_SLOTS / 4u * 3u;
+    for (uint32_t id = 1; id <= cap + 1u; id++) {
+        (void)rd_perf_first_note(&s_m, id * 7919u, id);
+    }
+    CHECK(s_m.n == cap && s_m.dropped == 1);
+    CHECK(rd_perf_first_get(&s_m, 7919u) == 1);
+    CHECK(rd_perf_first_get(&s_m, (cap + 1u) * 7919u) == UINT32_MAX);
+}
+
+static void origin(uint32_t id, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s",
+             id == 238 ? "in the twins' queue's batch of 7 on 4 threads in 0.0 ms"
+             : id == 9 ? "alone at its first use in 0.4 ms"
+                       : "how not known");
+}
+
+/* rc58's shape: a replay bound an old pipeline (12, first in replay 1) in
+   list 0, a queue-made one (238, first bound two replays before) in list 3
+   and a key-less one (9) first bound here outside the lists; the line names
+   9 and 238, the newest first, with their lists and origins, word for word */
+static void testNewText(void)
+{
+    char line[1024];
+    rd_perf_first_reset(&s_m);
+    (void)rd_perf_first_note(&s_m, 12, 1);
+    (void)rd_perf_first_note(&s_m, 238, 329);
+    rd_perf_rare_replay_reset(&s_r, 331);
+    for (int i = 0; i < 5; i++) {
+        rd_perf_rare_replay_add(&s_r, 12, 30, 5, 0);
+        (void)rd_perf_first_note(&s_m, 12, 331);
+    }
+    for (int i = 0; i < 8; i++) {
+        rd_perf_rare_replay_add(&s_r, 238, 31, 5, 3);
+        (void)rd_perf_first_note(&s_m, 238, 331);
+    }
+    rd_perf_rare_replay_add(&s_r, 9, 255, 255, 255);
+    (void)rd_perf_first_note(&s_m, 9, 331);
+    rd_perf_rare_new_text(&s_r, &s_m, vsName, fsName, origin, line, sizeof line);
+    CHECK_STR(line, "GPU clock: replay 331's pipelines new to it (every list): 2 of the 3 it bound "
+                    "in 14 binds first bound in it or the 2 replays before: pipeline 9 (no key) "
+                    "first bound in replay 331, here first in no list (a pre-pass or the "
+                    "present), 1 bind, made alone at its first use in 0.4 ms; pipeline 238 "
+                    "(vu_skin_vs/vu_ps) first bound in replay 329, here first in list 3, 8 binds, "
+                    "made in the twins' queue's batch of 7 on 4 threads in 0.0 ms");
+    /* three replays later 238 is old, 9 too: none */
+    rd_perf_rare_replay_reset(&s_r, 334);
+    rd_perf_rare_replay_add(&s_r, 238, 31, 5, 3);
+    rd_perf_rare_replay_add(&s_r, 9, 255, 255, 255);
+    rd_perf_rare_new_text(&s_r, &s_m, NULL, NULL, NULL, line, sizeof line);
+    CHECK_STR(line, "GPU clock: replay 334's pipelines new to it (every list): 0 of the 2 it bound "
+                    "in 2 binds first bound in it or the 2 replays before: none");
+    /* numbers without names, no origin words */
+    rd_perf_rare_replay_reset(&s_r, 335);
+    rd_perf_rare_replay_add(&s_r, 77, 2, 0, 7);
+    (void)rd_perf_first_note(&s_m, 77, 335);
+    rd_perf_rare_new_text(&s_r, &s_m, NULL, NULL, NULL, line, sizeof line);
+    CHECK_STR(line, "GPU clock: replay 335's pipelines new to it (every list): 1 of the 1 it bound "
+                    "in 1 binds first bound in it or the 2 replays before: pipeline 77 (vs 2 fs 0) "
+                    "first bound in replay 335, here first in list 7, 1 bind");
+    /* a short buffer is cut and terminated */
+    char small[24];
+    const int w = rd_perf_rare_new_text(&s_r, &s_m, NULL, NULL, NULL, small, sizeof small);
+    CHECK(w > (int)sizeof small && strlen(small) == sizeof small - 1);
+}
+
 int main(void)
 {
     testReplay();
     testBlock();
     testText();
+    testFirst();
+    testNewText();
     printf("rd_perf_rare_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

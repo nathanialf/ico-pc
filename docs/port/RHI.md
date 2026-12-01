@@ -582,8 +582,8 @@ of pipelines made on several threads at once (inferred); every pipeline creation
 start-up batches and the background queue on one worker, a first use on the drawing thread waits
 for a creation in flight)`. A GPU hang's stall lines then name every pipeline the hung picture bound
 that is new to the 10 s block and how each was made
-([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)), which settles the cause at the next hang: a hang
-through pipelines made alone refutes it.
+([CRASH_LOGS.md](CRASH_LOGS.md)), which settles the cause at the next hang: a hang
+through pipelines made alone or on 1 thread refutes it.
 
 **Several pipelines while the caller goes on.** `rhi_create_pipelines_begin(descs, n, maxThreads,
 lowPriority)` makes on the calling thread what `rhi_create_pipelines` makes there before its workers

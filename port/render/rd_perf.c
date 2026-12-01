@@ -40,6 +40,7 @@
 #include "rd_perf_hooks.h"
 #include "rd_list_draws.h"
 #include "rd_perf_rare.h"
+#include "rd_check_diag.h" /* a bound pipeline's origin words (the new pipelines' line) */
 #include "rd_plain_camera.h"
 #include "rd_shadow_box.h"
 #include "rd_shadow_count.h" /* the count's trial (rd__shadow_count_trial) */
@@ -879,6 +880,10 @@ static double s_passCpu0;    /* the CPU clock at the open piece's start */
 static RdPerfRareReplay s_rareRec, s_rarePending[RHI_FRAMES_IN_FLIGHT];
 static RdPerfRareBlock s_rareBlock;
 static int s_rareBlockNew; /* __atomic: the window's block ended */
+/* the pipelines new to a hang (rd_perf_rare.h): every pipeline the replay
+   being recorded binds, its slot's copy, and the run's first binds */
+static RdPerfRareReplay s_bindRec, s_bindPending[RHI_FRAMES_IN_FLIGHT];
+static RdPerfFirstMap s_firstMap;
 
 void rd__perf_passes_init(void)
 {
@@ -1267,6 +1272,7 @@ void rd__perf_begin(const RdFrame *f, int keep, bool present)
     s_passRec.closed = false;
     s_passRec.replay = g_rdPerf.replay;
     rd_perf_rare_replay_reset(&s_rareRec, g_rdPerf.replay);
+    rd_perf_rare_replay_reset(&s_bindRec, g_rdPerf.replay);
     s_passOn = false;
 #ifndef ICO_IOS
     if (g_rd.hasDevice && rhi_timestamps_supported() &&
@@ -1439,6 +1445,29 @@ static void rareEnd(uint32_t slot)
     }
     rd_perf_rare_block_add(&s_rareBlock, &s_rareRec);
     s_rarePending[slot] = s_rareRec;
+    s_bindPending[slot] = s_bindRec;
+}
+
+void rd__perf_bind_note(uint32_t id, uint8_t vs, uint8_t fs)
+{
+    if (!s_recOpen || id == 0u) {
+        return;
+    }
+    const int list = rd__passring_list_now();
+    rd_perf_rare_replay_add(&s_bindRec, id, vs, fs, list >= 0 && list < 255 ? (uint8_t)list : 255u);
+    (void)rd_perf_first_note(&s_firstMap, id, g_rdPerf.replay);
+}
+
+/* how a bound pipeline was made (rd_check_diag.h): the pipeline cache's
+   origin words, or a unit's own object outside it */
+static void bindOrigin(uint32_t id, char *out, size_t cap)
+{
+    RdPipeOrigin o;
+    if (rd__pipeline_origin(id, &o)) {
+        rd__cdiag_origin_text(&o, out, cap);
+    } else {
+        snprintf(out, cap, "outside the pipeline cache (a unit's own object)");
+    }
 }
 
 void rd__perf_rare_stall(uint32_t slot, uint32_t replay, uint32_t k)
@@ -1450,6 +1479,13 @@ void rd__perf_rare_stall(uint32_t slot, uint32_t replay, uint32_t k)
     rd_perf_rare_text(&s_rareBlock, &s_rarePending[slot], RD_PERF_RARE_PCT, rd__vs_name,
                       rd__fs_name, line, sizeof line);
     rd__log("%s (stall line %u of the run)", line, k);
+    if (s_bindPending[slot].replay == replay) {
+        /* every list's pipelines new to it, with how each was made (the
+           Pixel 4 XL's hangs at new pipelines' first draws, LOSS3) */
+        rd_perf_rare_new_text(&s_bindPending[slot], &s_firstMap, rd__vs_name, rd__fs_name,
+                              bindOrigin, line, sizeof line);
+        rd__log("%s (stall line %u of the run)", line, k);
+    }
 }
 
 /* the slot's clock against the CPU's into the record, and its line on a
