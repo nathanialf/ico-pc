@@ -106,6 +106,7 @@
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -868,6 +869,7 @@ void rd__lamps_init(void)
     rd__fog_fill_init();      /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__fog_straight_init();  /* the fog's one case by its own entry: nothing made here */
     rd__glow_straight_init(); /* the paste, mask, constant fold straight: nothing made here */
+    rd__aa0_rows_init();      /* the softening's AA0 in two steps: nothing made here */
     rd__adrop_init();         /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init(); /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init(); /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -1080,6 +1082,8 @@ bool rd__lamps_selftest(void)
        the glow's paste, mask and constant fold by theirs (rd_glow_straight.c):
        each logged in its own file, in the table's order (rd_start_checks.c) */
     rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_GLOW_STRAIGHT, NULL);
+    /* the softening's AA0 in two steps (rd_aa0_rows.c: its modules made there) */
+    rd__checks_run(RD_CHECK_AA0_ROWS, RD_CHECK_AA0_ROWS, NULL);
     note();
     return area;
 }
@@ -1950,6 +1954,7 @@ void rd__lamps_shutdown(void)
     rd__fog_fill_shutdown();      /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__fog_straight_shutdown();  /* fog_straight_ps's module (rd_fog_straight.c) */
     rd__glow_straight_shutdown(); /* their straight-line modules (rd_glow_straight.c) */
+    rd__aa0_rows_shutdown();      /* ROWS, its modules (rd_aa0_rows.c) */
     rd__comp_spec_shutdown();     /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                     /* the 4-sample pair (LOWRESMS) */
 }
@@ -2708,6 +2713,7 @@ void rd_lamps_line(void)
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__fog_straight_line();  /* the fog's one case by its own entry (rd_fog_straight.c) */
     rd__glow_straight_line(); /* the paste, mask, constant fold straight (rd_glow_straight.c) */
+    rd__aa0_rows_line();      /* the softening's AA0 in two steps (rd_aa0_rows.c) */
     rd__adrop_line();         /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();     /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();     /* the shadow composites' own entry (rd_comp_spec.c) */

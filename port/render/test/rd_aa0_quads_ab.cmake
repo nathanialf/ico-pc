@@ -39,7 +39,7 @@ foreach(name IN LISTS names)
     else()
       set(sw ICO_RD_AA0_QUADS=1)
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw}
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw} ICO_RD_AA0_ROWS=0
                             "${TOOL}" "${dump}" "${OUT}/${name}/${arm}/picture.png" ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(first AND rc EQUAL 77)

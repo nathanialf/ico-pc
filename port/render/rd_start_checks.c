@@ -19,6 +19,7 @@
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
 #include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -107,6 +108,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_FX_STRAIGHT] = {"fx straight", NULL, rd__fx_straight_selftest, NULL, true},
     [RD_CHECK_SPRITE_STRAIGHT] = {"sprite straight", NULL, rd__sstr_selftest, NULL, true},
     [RD_CHECK_GLOW_STRAIGHT] = {"glow straight", NULL, rd__glow_straight_selftest, NULL, true},
+    [RD_CHECK_AA0_ROWS] = {"aa0 rows", NULL, rd__aa0_rows_selftest, NULL, true},
     [RD_CHECK_TURN_FOLD] = {"turn fold", NULL, rd__turn_fold_selftest, NULL, false},
     [RD_CHECK_TURN_ALL] = {"turn all", NULL, rd__turn_all_selftest, NULL, false},
     [RD_CHECK_FOG] = {"fog", NULL, NULL, NULL, false},
@@ -178,6 +180,7 @@ static const ModOwner kModOwners[] = {
     {"fx_paste_straight_ps", RD_CHECK_GLOW_STRAIGHT},
     {"fx_mask_straight_ps", RD_CHECK_GLOW_STRAIGHT},
     {"fx_const_straight_ps", RD_CHECK_GLOW_STRAIGHT},
+    {"aa0_", RD_CHECK_AA0_ROWS},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -242,6 +245,10 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_GLS_PASTE, RD_CHECK_GLOW_STRAIGHT, "fx_paste_straight_ps"},
     {RD_FS_GLS_MASK, RD_CHECK_GLOW_STRAIGHT, "fx_mask_straight_ps"},
     {RD_FS_GLS_CONST, RD_CHECK_GLOW_STRAIGHT, "fx_const_straight_ps"},
+    {RD_FS_AA0_ROWS9, RD_CHECK_AA0_ROWS, "aa0_rows9_ps"},
+    {RD_FS_AA0_ROWS13, RD_CHECK_AA0_ROWS, "aa0_rows13_ps"},
+    {RD_FS_AA0_COL8, RD_CHECK_AA0_ROWS, "aa0_col8_ps"},
+    {RD_FS_AA0_COL13, RD_CHECK_AA0_ROWS, "aa0_col13_ps"},
 };
 
 #define DEPTH_MAX 8

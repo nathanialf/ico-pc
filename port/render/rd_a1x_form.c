@@ -15,6 +15,7 @@
 #include "rd_a1x_hw.h"    /* the gate, the twin, rd__a1x_hw_on */
 #include "rd_aa0_fixed.h" /* the fixed taps' switch */
 #include "rd_aa0_quads.h" /* the quads' switch */
+#include "rd_aa0_rows.h"  /* the column over its rows */
 #include "rd_device_rows.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -35,6 +36,8 @@ static const struct {
                         RD_FS_A1X_FIX239, (239u << 12) | 180u},
     [RD_A1XF_FIX380] = {"sprite_a1x_fixed_380x161_ps", "sprite_a1x_fixed_380x161_ps_nodual",
                         RD_FS_A1X_FIX380, (380u << 12) | 161u},
+    [RD_A1XF_COL8] = {"aa0_col8_ps", "aa0_col8_ps_nodual", RD_FS_AA0_COL8, 0u},
+    [RD_A1XF_COL13] = {"aa0_col13_ps", "aa0_col13_ps_nodual", RD_FS_AA0_COL13, 0u},
 };
 
 static struct {
@@ -100,6 +103,9 @@ static RhiShader moduleOf(int f)
 
 bool rd__a1x_form_usable(int form)
 {
+    if (form == RD_A1XF_COL8 || form == RD_A1XF_COL13) {
+        return rd__aa0_rows_col_ready(form); /* rd_aa0_rows.c's modules and self-test */
+    }
     if (form <= RD_A1XF_GENERAL || form >= RD_A1XF_COUNT || !moduleOf(form).id) {
         return false;
     }
@@ -137,7 +143,7 @@ void rd__a1x_form_init(void)
     if (dual ? !g_rd.fs[RD_FS_SPRITE_A1X].id : !g_rd.fsNoDual[RD_FS_SPRITE_A1X].id) {
         return; /* the forms ride on sprite_a1x_ps's gate and turn */
     }
-    for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+    for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
         const char *n = dual ? kForm[f].name : kForm[f].nodual;
         if (ico_find_shader(n)) {
             if (dual) {
@@ -151,7 +157,7 @@ void rd__a1x_form_init(void)
 
 void rd__a1x_form_shutdown(void)
 {
-    for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+    for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
         if (g_rd.hasDevice && g_rd.fs[kForm[f].fs].id) {
             rhi_destroy_shader(g_rd.fs[kForm[f].fs]);
         }
@@ -193,6 +199,11 @@ void rd__a1x_form_force(int form)
     s_fm.force = form < 0 || form >= RD_A1XF_COUNT ? -1 : form;
 }
 
+int rd__a1x_form_forced(void)
+{
+    return s_fm.force;
+}
+
 int rd__a1x_form_current(void)
 {
     return s_fm.cur;
@@ -213,9 +224,14 @@ int rd__a1x_form_note(const RdTargetRec *tc, uint32_t tfmt, const struct IcoDraw
         return s_fm.cur; /* not the box on both axes */
     }
     const int fixed = rd__a1x_form_fixed_of(steps);
+    /* this command's rows drawn before its pass (rd_aa0_rows.c): the
+       column over them, for these words */
+    const int rows = rd__aa0_rows_take(cb, steps);
     int f = RD_A1XF_GENERAL;
     if (s_fm.force >= 0) {
-        f = s_fm.force >= RD_A1XF_FIX240 ? fixed : s_fm.force;
+        f = s_fm.force >= RD_A1XF_FIX240 && s_fm.force <= RD_A1XF_OWN_LAST ? fixed : s_fm.force;
+    } else if (rows) {
+        f = rows;
     } else if (fixed && rd__aa0_fixed_on()) {
         f = fixed;
     } else if (rd__aa0_quads_on()) {
@@ -259,12 +275,14 @@ void rd__a1x_form_line(void)
     fprintf(stderr,
             "window: a1x forms: %llu of the softening's SCENE into AA0: %llu by the loads entry, "
             "%llu by the pairs entry, %llu by the quads entry, %llu by the fixed taps "
-            "(240x206 %llu, 239x180 %llu, 380x161 %llu), %llu by sprite_a1x_ps\n",
+            "(240x206 %llu, 239x180 %llu, 380x161 %llu), %llu by sprite_a1x_ps, %llu by the "
+            "column over its rows\n",
             (unsigned long long)all, (unsigned long long)n[RD_A1XF_LOADS],
             (unsigned long long)n[RD_A1XF_PAIRS], (unsigned long long)n[RD_A1XF_QUADS],
             (unsigned long long)(n[RD_A1XF_FIX240] + n[RD_A1XF_FIX239] + n[RD_A1XF_FIX380]),
             (unsigned long long)n[RD_A1XF_FIX240], (unsigned long long)n[RD_A1XF_FIX239],
-            (unsigned long long)n[RD_A1XF_FIX380], (unsigned long long)n[RD_A1XF_GENERAL]);
+            (unsigned long long)n[RD_A1XF_FIX380], (unsigned long long)n[RD_A1XF_GENERAL],
+            (unsigned long long)(n[RD_A1XF_COL8] + n[RD_A1XF_COL13]));
 }
 
 int rd__a1x_form_test_state(int form, const char **words)
@@ -653,7 +671,7 @@ bool rd__a1x_form_selftest(void)
     s_fm.ran = true;
     const bool formSab = rd__a1x_form_env() == 2, fixedSab = rd__aa0_fixed_env() == 2;
     if (!rd__a1x_hw_on()) {
-        for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+        for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
             fmSet(f, 0, "not run: sprite_a1x_ps does not draw the decimation");
         }
     } else {
@@ -669,7 +687,7 @@ bool rd__a1x_form_selftest(void)
             FmResult res;
             memset(&res, 0, sizeof(res));
             if (!fmRun(c, formSab, fixedSab, &res)) {
-                for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+                for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
                     if (f != RD_A1XF_QUADS && ok[f]) {
                         ok[f] = false;
                         snprintf(why[f], sizeof(why[f]), "not run: %s, case %s", res.why, c->name);
@@ -692,7 +710,7 @@ bool rd__a1x_form_selftest(void)
                 }
             }
         }
-        for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
+        for (int f = RD_A1XF_LOADS; f <= RD_A1XF_OWN_LAST; f++) {
             if (f == RD_A1XF_QUADS) {
                 continue; /* the quads: rd_aa0_quads.c's own gate */
             }

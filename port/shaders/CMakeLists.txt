@@ -723,6 +723,18 @@ ico_add_shader(fx_mask_straight_ps glow_straight.hlsl fx_mask_straight_ps fragme
                DEFINES ICO_FX_FRAME=1 ICO_FX_MASK=1 GLOW_STRAIGHT=2)
 ico_add_shader(fx_const_straight_ps glow_straight.hlsl fx_const_straight_ps fragment
                DEFINES ICO_FX_CONST=1 GLOW_STRAIGHT=3)
+# the softening's SCENE into AA0 in two steps (aa0_rows.hlsl: the area box's rounded rows into ROWS,
+# RGBA16F, behind fx_rect_vs, a window of 9 or 13 taps at immediate offsets; then AA0's own draw
+# summing 8 or 13 of them at immediate offsets, with its two-pass twin; no loop, no branch on a
+# DrawCB word; port/render/rd_aa0_rows.c, behind its start-up self-test against sprite_a1x_ps), on
+# every backend
+ico_add_shader(aa0_rows9_ps aa0_rows.hlsl aa0_rows_ps fragment DEFINES ICO_AA0_ROWS_WX=9)
+ico_add_shader(aa0_rows13_ps aa0_rows.hlsl aa0_rows_ps fragment DEFINES ICO_AA0_ROWS_WX=13)
+foreach(_a0c 8 13)
+    ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment DEFINES ICO_AA0_COL_WY=${_a0c})
+    ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment
+                   DEFINES ICO_AA0_COL_WY=${_a0c} ICO_NO_DUAL=1 SUFFIX _nodual)
+endforeach()
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

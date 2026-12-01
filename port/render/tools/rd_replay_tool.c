@@ -634,6 +634,7 @@
 #include "rd_fog_straight.h"     /* --stats: the fog by its own entry */
 #include "rd_sprite_straight.h"  /* --stats: the sprites' straight-line entries */
 #include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
+#include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3945,6 +3946,8 @@ int main(int argc, char **argv)
                 rd__glow_straight_text(e, ct, sizeof(ct)); /* rd_glow_straight.c */
                 printf("%s: stats: %s\n", dump, ct);
             }
+            rd__aa0_rows_text(ct, sizeof(ct)); /* rd_aa0_rows.c */
+            printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line
          * entries (rd_sprite_straight.c): a line a group */

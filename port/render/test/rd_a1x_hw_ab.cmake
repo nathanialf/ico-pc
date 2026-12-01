@@ -57,7 +57,7 @@ foreach(index IN LISTS names)
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env} ICO_RD_AA0_ROWS=0
                               "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)

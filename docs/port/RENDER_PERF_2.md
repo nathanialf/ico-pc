@@ -259,6 +259,76 @@ and AA0 into AA1 is at scale 1 (one sample a fragment): one fetch a fragment eac
 take away by a kernel. The rc bench priced the composites at -1.2 to -2.4 ms (not drawn) and
 AA1's pass at +0.2 to -0.6 ms.
 
+## The softening's decimation in two steps
+
+`port/render/rd_aa0_rows.c` (`rd_aa0_rows.h`), `port/shaders/aa0_rows.hlsl`.
+
+**What the read does on the Pixel 4 XL.** Its play draws SCENE (3042 x 1440 at 3.75 x 3.214, Full
+pixel's crop of 9 texels) into AA0 (408 x 256) by one sprite through
+`sprite_a1x_fixed_240x206_ps` (the 10 s line `window: a1x forms: N of the softening's SCENE into AA0:
+... N by the fixed taps (240x206 N, ...)`): 104,448 fragments, each 72 loads at immediate offsets
+(a 9 x 8 window around a box of 7.5 x 6.44 texels), 7.5 M loads a picture, each SCENE texel read
+about once, in its own pass on AA0 after SCENE's pass ended (SCENE is the draw's texture). The
+release candidate bench: the decimation not drawn -4.9 ms (play3) and -6.3 (hall43); the same draw by one
+bilinear tap -4.6 and -4.8; the composites not drawn -1.6 and +0.4; the fixed taps against the
+loops +3.7 and +1.5 (loads), +1.1 and -0.2 (pairs). So the cost is the loads a fragment, not the
+pass, the target or the composites (measured). Why 72 loads a fragment over 0.1 M fragments cost
+about 5 ms is inferred, not measured: neighbouring AA0 texels' windows start 7.5 and 6.4 texels
+apart, so at every one of the 72 loads the four lanes of a 2 x 2 quad (and a wave's lanes) read
+texels in different cache lines; a texture unit that serves a quad's lanes at about one line a
+clock then takes about four clocks a load where neighbouring texels take one.
+
+**The form.** The box is a row sum rounded per SCENE row, then a column sum of the rounded rows
+(every form of `sprite_a1x_form_ps`): `R'(c, y) = (16 sum(wx_c[k] SCENE(x_k, y)) + Dx / 2) / Dx`,
+`t = (sum(wy[j] R'(c, y_j)) + 8 Dy) / (16 Dy)`, and R' depends on AA0's column c and SCENE's row y
+only. Pass A (`aa0_rows9_ps` or `aa0_rows13_ps` behind `fx_rect_vs`) draws R' for every AA0
+column and SCENE row into ROWS (RGBA16F, AA0's width x SCENE's height: 408 x 1440, 4.7 MB):
+9 loads a texel at immediate offsets, a quad's lanes on two adjacent rows. Then AA0's own draw is
+turned to `aa0_col8_ps` or `aa0_col13_ps` (the decimation's key with that fragment entry, a form
+of `rd_a1x_form.c`), which reads its column of ROWS at immediate offsets: 8 loads a texel at the
+play's steps, a quad's lanes on adjacent columns. No loop, no branch on a DrawCB word: the rows'
+modules are one block (SPIR-V: 1,719 and 2,227 words), the column's 50 blocks of
+`sprite_a1x_fixed_240x206_ps`'s texture function and outputs (2,626 and 3,204 words, the fixed
+entry 6,592). Windows: 9 across up to 257 32nds, 13 up to 385; 8 down up to 225, 13 up to 385.
+
+**The same bytes.** R' <= 4080, so R' - 2040 is an integer of at most 2040 in size, which a half
+float holds exactly; the column adds it back. The column's y (its c16y from the interpolated UV,
+the box, the weights, the clamp) is `sprite_a1x_form_ps`'s, statement for statement, in the same
+draw. The x of column c comes from the CPU: `c16x(c) = (A + B c) >> 14`, A and B fitted
+(`rd__aa0_rows_fit`) to the reference's own sample point, `floor(16 W uv(c) + 0.5)` with uv(c) the
+sprite's U interpolated at the column's centre through `gs_uv_norm`'s words (DrawCB tex.z and
+scale.z; the column draw checks them at its note) and W SCENE's width, at every column the sprite
+covers: equal, and the argument at least 1/32 of a 16th from a rounding edge, so no rounding of the
+GPU's interpolation can move it; else the draw is refused and drawn in one pass. At the phone's
+3.75 the sample points are whole 16ths (`120 c - 99`), half a 16th from an edge; at the title's
+5.9375 a quarter. ROWS is bound at t2, the DATE snapshot's slot (a dummy in this draw), and SCENE
+stays at t1: a draw the column does not take reads SCENE as before. `rd_aa0_rows` holds the two
+steps against the box of `above1x_ref.c` on the CPU; the start-up self-test against `sprite_a1x_ps`
+on the device (`aa0 rows`, after the glow straight's check): three cases (the phone's play with its
+crop, the title's 380 x 180, a tall 224 x 308), three DrawCB forms each, byte for byte, the rows
+drawn with A and B the fit gives for the case's own sprite; sabotage draws them one sample point
+on.
+
+**Where.** On in a release candidate (`RD_AA0_ROWS_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test;
+off in a release (no device-table column) and for a start after a lost one.
+`ICO_RD_AA0_ROWS=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Not drawn in two
+under a bench row forcing another form, `sprite_a1x_ps` off, the one-tap row, DATE, a texture other
+than SCENE's colour, AA0 scaled or cropped, a jittered frame, steps no window holds, a refused fit.
+Lines: `rd: aa0 rows: asked, held until its start-up self-test passes (a release candidate's
+default): ...`, `rd: aa0 rows: on (self-test passed: N texels the same as sprite_a1x_ps's box at
+steps 240x206, 380x180 and 224x308, three forms each)` or `rd: aa0 rows: off for the run
+(self-test failed at texel ...)`, `rd: aa0 rows: ROWS 408x1440 made (RGBA16F, 4.5 MB)`, once `rd:
+aa0 rows: the softening's SCENE into AA0 (408x256, steps 240x206) drawn in two passes, ROWS
+408x1440 by aa0_rows9_ps then aa0_col8_ps, frame F (reported once)`, once a reason `rd: aa0 rows:
+the softening's SCENE into AA0 drawn in one pass: <reason>, frame F (reported once for this
+reason)`, 10 s `window: aa0 rows: N of the softening's SCENE into AA0 in two passes (ROWS WxH), M
+in one (...)` and `window: a1x forms: ... N by the column over its rows`; `--stats` `stats: aa0
+rows on (self-test ...): N decimations in two passes, M in one (...)`. The rc bench's row `the
+softening's SCENE into AA0 in one pass by its form's entry (not its rows into ROWS, then its
+column: aa0_rows_ps, aa0_col_ps)` (exact, the picture check) prices the two steps against the
+fixed taps on the same frame. Tests: `rd_aa0_rows`, `rd_aa0_rows_ab`, `rd_aa0_rows_sabotage`; the
+other AA0 forms' A/B tests hold `ICO_RD_AA0_ROWS=0`.
+
 ## The motion blur's forms
 
 `port/render/rd_mblur_forms.c` (`rd_mblur_forms.h`), `port/shaders/fx_sprite.hlsl`
@@ -1124,7 +1194,7 @@ new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, th
 the same order in a round of their own.
 
 Each round ends with two lines (three in the first round where the rule is watched):
-`rd: start-up checks: 56 of 56 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+`rd: start-up checks: 56 of 57 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
 (every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
 check before the unit's turn`; where checks ran at two sizes the size line names each run of
 them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).

@@ -1798,6 +1798,12 @@ typedef enum RdFsId {
     RD_FS_GLS_PASTE, /* fx_paste_straight_ps */
     RD_FS_GLS_MASK,  /* fx_mask_straight_ps */
     RD_FS_GLS_CONST, /* fx_const_straight_ps */
+    /* the softening's SCENE into AA0 in two steps (rd_aa0_rows.h): the box's
+       rows into ROWS, then AA0's column of them */
+    RD_FS_AA0_ROWS9,  /* aa0_rows9_ps */
+    RD_FS_AA0_ROWS13, /* aa0_rows13_ps */
+    RD_FS_AA0_COL8,   /* aa0_col8_ps */
+    RD_FS_AA0_COL13,  /* aa0_col13_ps */
     RD_FS_SLOTS
 } RdFsId;
 

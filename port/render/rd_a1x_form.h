@@ -68,8 +68,15 @@ enum {
     RD_A1XF_FIX240, /* steps 240 x 206 */
     RD_A1XF_FIX239, /* 239 x 180 */
     RD_A1XF_FIX380, /* 380 x 161 */
+    /* the box's column over its rows drawn first (rd_aa0_rows.h): the
+       column's entries, their modules and self-test that unit's own */
+    RD_A1XF_COL8,  /* aa0_col8_ps */
+    RD_A1XF_COL13, /* aa0_col13_ps */
     RD_A1XF_COUNT
 };
+
+/* the forms this file makes and tests */
+#define RD_A1XF_OWN_LAST RD_A1XF_FIX380
 
 /* ICO_RD_A1X_FORM: -1 unset, 0, 1, 2 sabotage */
 int rd__a1x_form_env(void);
@@ -100,6 +107,8 @@ int rd__a1x_form_current(void);
 /* the bench (rd_bench.c): a form for every draw it can take (RD_A1XF_*; the
    fixed taps: the draw's own steps' entry), -1 back */
 void rd__a1x_form_force(int form);
+/* the bench's form in force, -1 none (rd_aa0_rows.c draws no rows then) */
+int rd__a1x_form_forced(void);
 
 /* rd_lamps.c after sprite_a1x_ps's self-test, and rd_aa0_fixed.c: run once
    a renderer where the forms, the fixed taps or the quads are wanted */

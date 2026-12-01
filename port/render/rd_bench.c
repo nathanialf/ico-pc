@@ -48,6 +48,7 @@
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -539,6 +540,9 @@ static void switchesRestore(void)
             rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
         }
     }
+    if (s_sw.set[RD_BENCH_S_AA0_ROWS]) {
+        rd__aa0_rows_force(-1); /* rd_aa0_rows.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -871,6 +875,9 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SSTR0 + 4:
     case RD_BENCH_S_SSTR_LAST:
         rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
+        break;
+    case RD_BENCH_S_AA0_ROWS:
+        rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -1824,6 +1831,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture "
                  "changes)",
                  RD_BENCH_S_PC_SOFT_ONE_TAP, 0);
+        }
+        /* the decimation in two steps the other way, where its self-test
+         * passed (rd_aa0_rows.c: exact): with it on, the row draws the
+         * decimation by the entry the form note gives without it (the fixed
+         * taps in a release candidate) and no rows pass */
+        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_rows_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__aa0_rows_on()
+                     ? "the softening's SCENE into AA0 in one pass by its form's entry (not its "
+                       "rows into ROWS, then its column: aa0_rows_ps, aa0_col_ps)"
+                     : "the softening's SCENE into AA0 in two passes: its rows into ROWS, then "
+                       "its column (aa0_rows_ps, aa0_col_ps)",
+                 RD_BENCH_S_AA0_ROWS, 1);
         }
         /* the box's x by bilinear pairs the other way, where its self-test
          * passed (rd_aa0_pairs.c): priced (held to its gate, not to bytes) */

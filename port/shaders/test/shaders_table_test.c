@@ -192,7 +192,13 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "soft_fold_two_ps",
                                            "fx_paste_straight_ps",
                                            "fx_mask_straight_ps",
-                                           "fx_const_straight_ps"};
+                                           "fx_const_straight_ps",
+                                           "aa0_rows9_ps",
+                                           "aa0_rows13_ps",
+                                           "aa0_col8_ps",
+                                           "aa0_col8_ps_nodual",
+                                           "aa0_col13_ps",
+                                           "aa0_col13_ps_nodual"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

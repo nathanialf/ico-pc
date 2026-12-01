@@ -22,6 +22,7 @@
 #include "rd_a1x_hw.h"
 #include "rd_a1x_form.h"       /* one entry a form: the turn's entry, the modules */
 #include "rd_aa0_fixed.h"      /* the fixed taps' entries in the start-up set */
+#include "rd_aa0_rows.h"       /* the column over its rows: its twins there too */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
 #include "rd_soft_hw.h" /* the key's form, a note's run */
@@ -165,6 +166,7 @@ static uint32_t formKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPi
 {
     for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {
         const bool want = f == RD_A1XF_LOADS || f == RD_A1XF_PAIRS ? rd__a1x_form_asked()
+                          : f >= RD_A1XF_COL8                      ? rd__aa0_rows_asked()
                           : f >= RD_A1XF_FIX240                    ? rd__aa0_fixed_asked()
                                                                    : false;
         const RhiShader m =

@@ -168,6 +168,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_aa0_quads.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_aa0_fixed.cmake")
 # and one entry a form (rd_a1x_form.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_a1x_form.cmake")
+# the softening's SCENE into AA0 in two steps, rows then column (rd_aa0_rows.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_aa0_rows.cmake")
 # an alpha-test split drawn by depth first (rd_zfirst.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_zfirst.cmake")
 # list 0's no-planes passes by lean pixel entries (rd_vu_lean.c)

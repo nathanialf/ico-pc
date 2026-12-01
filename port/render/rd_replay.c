@@ -89,6 +89,7 @@
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h" /* and by bilinear quads */
+#include "rd_aa0_rows.h"  /* and in two steps, rows then column */
 #include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
@@ -3731,6 +3732,11 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         vb = ax;
         stride = sizeof(*ax);
+    }
+    /* the softening's decimation in two steps (rd_aa0_rows.c): its rows
+     * drawn into ROWS before AA0's pass, ROWS bound at t2 for the column */
+    if (vb == (const void *)out) {
+        rd__aa0_rows_before(r, &ds, out, nv, c->b[0], aa1);
     }
     ScreenRun nr;
     nr.g2 = bindDrawEx(r, &ds, &nr.sc, &nr.sampler, true);

@@ -1,0 +1,14 @@
+# rd_aa0_rows_ab and rd_aa0_rows_sabotage (port/render/test/rd_aa0_rows_ab.cmake): the softening's
+# SCENE into AA0 in two steps, the area box's rows into ROWS then AA0's column of them
+# (rd_aa0_rows.c), against the box in one pass, at the Pixel 4 XL's setting (Enhanced 3040x1440
+# Full height).  A name a line, no QUANTITY words: whether a fixture's columns pass the fit is the
+# test's report (over the list, at least one decimation in two steps is required).  Each draws the
+# softening's SCENE into AA0 (list 10 #17: MODULATE, TCC, bilinear, clamped both ways, PABE; read
+# from the commands with tools/fixture_draw_states.py --lists=10).
+#
+# the cards at 16:10 (GS 624 x 448, AA0 312 x 256): AA0 alone
+fx-cards-189
+# the deja vu frame at 48:9 (GS 2048 x 448, AA0 1024 x 256): AA1 then AA0
+fx-deja
+# the lightning (GS 512 x 512, AA0 256 x 256): AA0 then AA1
+fx-lightning-0300

@@ -358,6 +358,9 @@ enum {
     RD_BENCH_S_GLS_PASTE, /* fx_paste_straight_ps */
     RD_BENCH_S_GLS_MASK,  /* fx_mask_straight_ps */
     RD_BENCH_S_GLS_CONST, /* fx_const_straight_ps */
+    /* the softening's SCENE into AA0 in two steps, rows then column
+       (rd_aa0_rows.c rd__aa0_rows_force), the other way; exact */
+    RD_BENCH_S_AA0_ROWS,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,
