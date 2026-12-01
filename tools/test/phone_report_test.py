@@ -6,8 +6,9 @@ ctest): a run with the bench CSV's old columns (a header row repeated, a
 second CSV holding a shorter copy of a frame), a run with the paired columns
 whose first room is 9 ms slower and whose native draw's start-up check
 failed, a failed run with partial results (a title folder alone, a frame cut
-short, no scenes.csv, no compare blocks), a CSV with no header row, and an
-empty folder.  Run with python3 -I.
+short, no scenes.csv, no compare blocks), a CSV with no header row, an
+empty folder, and two frames-bench runs (frames.txt) compared frame by frame
+by name.  Run with python3 -I.
 """
 import contextlib
 import io
@@ -328,6 +329,60 @@ def main():
     check(run(d + ["summary", "nothing-here"])[0] == 1, "a missing run: exit 1")
     check(run(d + ["bogus"])[0] == 2, "a bad call: exit 2")
     check(run([])[0] == 2, "no command: exit 2")
+
+    # ---- two frames-bench runs (frames.txt): two frames of one kind and number
+    # (bench-file of a build that gives a file frame number 0) told apart by
+    # name, the same bytes; the baselines' change and each row's spread
+    def frames_run(label, base1, base2, r1, r2, sha2="b" * 64):
+        rd = os.path.join(root, label)
+        lines = []
+        for name, sha, b, r in (("room3-shot.rddump", "a" * 64, base1, r1),
+                                ("horsemen-41.rddump", sha2, base2, r2)):
+            text = NEW_HEAD + "\n" + "\n".join([
+                new_row(1, 8, 0, "baseline", 30, b, b - 1.0, b + 1.0, 96, 0.0, 0.0, 0.0, 0),
+                new_row(1, 8, 0, "the motion blur off", 29, b - 5, b - 6, b - 4, 48, r[0],
+                        r[0] - 0.5, r[0] + 0.5, 12),
+                new_row(1, 8, 0, "the softening not drawn", 29, b - 4, b - 5, b - 3, 48, r[1],
+                        r[1] - 0.5, r[1] + 0.5, 12)]) + "\n"
+            write(os.path.join(rd, "frames", name[:-7] + ".csv"), text)
+            lines.append("name=%s\tkind=room3\tnumber=0\tsha256=%s\tcsv=frames/%s.csv\t"
+                         "holds=the motion blur (2)" % (name, sha, name[:-7]))
+        write(os.path.join(rd, "frames.txt"), "\n".join(lines) + "\n")
+        # the process's whole CSV beside it, not read for a frames run
+        write(os.path.join(rd, "bench-1.csv"), NEW_HEAD + "\n" + new_row(
+            1, 8, 0, "baseline", 30, 99.0, 98.0, 100.0, 96, 0.0, 0.0, 0.0, 0) + "\n")
+
+    frames_run("fbA", 50.0, 60.0, (-5.0, -4.0), (-6.0, -3.0))
+    frames_run("fbB", 50.5, 59.0, (-5.5, -4.2), (-3.0, -3.1))
+    code, data = run(d + ["--json", "compare", "fbA", "fbB"])
+    cd = json.loads(data) if code == 0 else {}
+    bases = {b["kind"]: b for b in cd.get("baselines", [])}
+    check(code == 0 and cd.get("named") and
+          set(bases) == {"room3-shot.rddump", "horsemen-41.rddump"},
+          "compare: two frames-bench runs matched by name, not by kind (%s)" % list(bases))
+    check(abs(bases.get("room3-shot.rddump", {}).get("change", {}).get("delta", 0) - 0.5) < 1e-6
+          and abs(bases.get("horsemen-41.rddump", {}).get("change", {}).get("delta", 0) + 1.0)
+          < 1e-6, "compare: each frame's baseline change")
+    rp = cd.get("repeat") or {}
+    fr = {f["name"]: f for f in rp.get("frames", [])}
+    h = fr.get("horsemen-41.rddump", {})
+    check(h.get("rows") == 2 and abs(h.get("max", 0) - 3.0) < 1e-6 and
+          h.get("max_row") == "the motion blur off" and abs(h.get("median", 0) - 1.55) < 1e-6,
+          "compare: a frame's rows' spread between the runs (%s)" % h)
+    check(rp.get("rows") == 4 and abs(rp.get("rows_max", 0) - 3.0) < 1e-6 and
+          abs(rp.get("baseline_max", 0) - 1.0) < 1e-6,
+          "compare: the spread over every frame (%s)" % {k: rp.get(k) for k in
+                                                         ("rows", "rows_max", "baseline_max")})
+    code, text = run(d + ["compare", "fbA", "fbB"])
+    check(code == 0 and "per frame (the same file in both runs)" in text and
+          "each row between the two runs" in text and
+          "the same frames: baselines moved |B - A| median 0.75 ms, at most 1.00 ms over 2 "
+          "frames" in text, "compare: the frames' sections and the overall words")
+    frames_run("fbC", 50.0, 60.0, (-5.0, -4.0), (-6.0, -3.0), sha2="c" * 64)
+    code, text = run(d + ["compare", "fbA", "fbC"])
+    check(code == 0 and "(NOT the same bytes)" in text, "compare: another file under one name said")
+    code, text = run(d + ["rows", "fbA"])
+    check(code == 0 and "-- horsemen-41.rddump as room3#0" in text, "rows: a frame by its name")
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],

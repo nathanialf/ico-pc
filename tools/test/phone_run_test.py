@@ -27,7 +27,15 @@ done at the next read.  The cases:
     for and pulled (title/1 to title/3) with nothing sent, the bound
     --title-benches (said; New Game held behind a title run longer than its
     timeout, the wait not counting it), a failed run (the app not stopped,
-    the last status printed, the latest bench files pulled).
+    the last status printed, the latest bench files pulled);
+  - frames-bench over a folder of three frames (two of one kind): pushed
+    once (the one the phone holds with the same SHA-256 passed over, each
+    push checked), a fresh start with the opening skipped, bench-file and
+    bench-run with --rows per frame in the manifest's order, each frame's
+    rows cut from the process's one CSV into frames/<name>.csv and indexed
+    in frames.txt with its baseline and what it holds; a manifest SHA that
+    is not the file's refused before anything is sent; too warm before a
+    frame ends the run; --cool-to waits for the battery.
 """
 import io
 import json
@@ -126,7 +134,20 @@ def game_take(g, line):
             "pictures_differing=3\nseconds=120.0\nheld=%d\nlist=play3@3#5130:run\n"
             "files=2\nfile=logs/ico-pc.log\nfile=logs/bench-1.csv\nend=1\n"
             % (g["run"], g["runs"], g.get("held", 0)))
-    elif verb in g.get("refuse", {}):
+    elif verb == "bench-file":
+        g["cur"] = rest[1]
+    if verb == "bench-run" and g.get("cur"):
+        # frames-bench: the frame's rows added to the process's one CSV (the
+        # header once a process), its holds line to the log
+        fr = g["frames"][g["cur"]]
+        key = "logs/bench-%s.csv" % g["run"]
+        head = "" if st["files"].get(key) else g["header"]
+        st["files"][key] = st["files"].get(key, "") + head + fr["rows"]
+        st["files"]["logs/ico-pc.log"] += ("window: bench: frame 1 of 1: %s holds %s (commands "
+                                           "of each); list 11 empty\n" % (g["cur"], fr["holds"]))
+        st["files"]["remote/manifest.txt"] = st["files"]["remote/manifest.txt"].replace(
+            "file=logs/bench-1.csv", "file=" + key)
+    if verb in g.get("refuse", {}):
         g["state"], g["result"] = "refused", g["refuse"][verb]
 
 if args[:1] == ["get-state"]:
@@ -148,6 +169,9 @@ elif args[:1] == ["install"]:
     out = "Success\n"
 elif args[:1] == ["push"]:
     st.setdefault("pushed", []).append(args[1:])
+    import hashlib
+    with open(args[1], "rb") as f:
+        st.setdefault("phone_sha", {})[args[2]] = hashlib.sha256(f.read()).hexdigest()
 elif args[:1] == ["pull"]:
     src, dst = args[1], args[2]
     rel = src.split("/files/", 1)[1] if "/files/" in src else src
@@ -170,6 +194,10 @@ elif args[:1] == ["shell"]:
             out = take("status", "")
     elif cmd.startswith("cat ") and "manifest.txt" in cmd:
         out = st.get("files", {}).get("remote/manifest.txt", "")
+    elif cmd.startswith("sha256sum "):
+        path = cmd.split()[1]
+        sha = st.get("phone_sha", {}).get(path)
+        out = "%s  %s\n" % (sha, path) if sha else ""
     elif cmd.startswith("dumpsys battery"):
         out = "  temperature: %d\n" % take("battery", 300)
     elif cmd.startswith("pidof"):
@@ -636,6 +664,127 @@ def case_title_held(root):
        "the latest bench run's files pulled into at-failure/")
 
 
+FRAME_HEAD = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+              "picture_q1,picture_q3,picture_n,gpu_ms\n")
+
+
+def fake_dump(number, filler):
+    """an .rddump's head (version 17: the number at byte 52) and some bytes"""
+    head = (b"ICORDMP\0" + (17).to_bytes(4, "little") + bytes(32) + b"pal\0\0\0\0\0" +
+            number.to_bytes(4, "little"))
+    return head + filler.encode() * 10
+
+
+def case_frames_bench(root):
+    f = Fake(root, {})
+    frames = os.path.join(f.dir, "frames")
+    os.makedirs(frames)
+    dumps = {"hall43-5841.rddump": fake_dump(5841, "hall"),
+             "room3-12615.rddump": fake_dump(12615, "room"),
+             "room3-shot.rddump": fake_dump(12500, "shot")}
+    import hashlib
+    sha = {}
+    for n, b in dumps.items():
+        with open(os.path.join(frames, n), "wb") as fh:
+            fh.write(b)
+        sha[n] = hashlib.sha256(b).hexdigest()
+    order = ["room3-shot.rddump", "hall43-5841.rddump", "room3-12615.rddump"]
+    man = "name\tkind\tstage\tnumber\teffects\tbytes\tsha256\n" + "".join(
+        "%s\t%s\t3\t0\tx\t%d\t%s\n" % (n, "hall43" if n.startswith("hall") else "room3",
+                                         len(dumps[n]), sha[n]) for n in order)
+    with open(os.path.join(frames, "manifest.tsv"), "w") as fh:
+        fh.write(man)
+    rows = {"room3-shot.rddump": ("1,8,12500,\"baseline\",0,0,30,800,8000,50.100,49.0,51.0,96,40\n"
+                                  "1,8,12500,\"the motion blur off\",0,0,29,799,8000,46.0,45,47,"
+                                  "48,36\n", "the motion blur (2), the softening (3)"),
+            "hall43-5841.rddump": ("1,6,5841,\"baseline\",0,0,30,800,8000,47.000,46.0,48.5,96,"
+                                   "40\n", "the softening (3)"),
+            "room3-12615.rddump": ("1,8,12615,\"baseline\",0,0,30,800,8000,51.250,50.0,52.0,96,"
+                                   "40\n1,8,12615,\"the softening not drawn\",1,3,29,700,8000,"
+                                   "45.0,44,46,48,36\n", "the softening (3), the aura (1)")}
+    g = game(frames={k: {"rows": v[0], "holds": v[1]} for k, v in rows.items()},
+             header=FRAME_HEAD)
+    phone_dir = "/sdcard/Android/data/com.defnf.icopc/files/remote/"
+    base = {"game": g, "files": {"logs/ico-pc.log": "log\n", "remote/status.txt": "seq=1\nend=1\n",
+                                 "remote/manifest.txt": ""},
+            "phone_sha": {phone_dir + "hall43-5841.rddump": sha["hall43-5841.rddump"],
+                          phone_dir + "room3-shot.rddump": "0" * 64},
+            "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"}
+    f.put(json.loads(json.dumps(base)))
+    out = os.path.join(f.dir, "runs")
+
+    def run(label, *extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "frames-bench", "--label", label, "--frames", frames] + list(extra),
+                         adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    rc, text, last = run("fb1", "--rows", "effects")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    ok(rc == 0, "frames-bench ran (%d): %s" % (rc, text))
+    pushed = [p[1] for p in st.get("pushed", [])]
+    ok(sorted(pushed) == [phone_dir + "room3-12615.rddump", phone_dir + "room3-shot.rddump"],
+       "pushed once, the frame the phone holds with the same SHA-256 passed over (and the one "
+       "with another pushed again): %s" % pushed)
+    ok(verbs == ["skip-opening", "title", "bench-file room3 room3-shot.rddump",
+                 "bench-run effects", "bench-file hall43 hall43-5841.rddump",
+                 "bench-run effects", "bench-file room3 room3-12615.rddump",
+                 "bench-run effects"],
+       "a fresh start with the opening skipped, then each frame in the manifest's order with "
+       "the rows: %s" % verbs)
+    dest = os.path.join(out, "fb1")
+    with open(os.path.join(dest, "frames.txt")) as fh:
+        idx = [dict(w.split("=", 1) for w in line.rstrip("\n").split("\t"))
+               for line in fh if line.strip()]
+    ok([r["name"] for r in idx] == order, "frames.txt in order: %s" % idx)
+    ok(idx and idx[0]["baseline"] == "50.100 ms (IQR 49.0-51.0, n 96)" and idx[0]["rows"] == "2"
+       and idx[0]["holds"] == "the motion blur (2), the softening (3)" and
+       idx[0]["sha256"] == sha["room3-shot.rddump"] and idx[0]["number"] == "12500",
+       "the index's baseline, rows, holds, SHA and the dump's number: %s" % (idx[:1],))
+    with open(os.path.join(dest, "frames", "room3-12615.csv")) as fh:
+        cut = fh.read().splitlines()
+    ok(cut and cut[0].startswith("frame,kind,number,variant") and len(cut) == 3 and
+       all(",12615," in c for c in cut[1:]),
+       "the last frame's rows alone cut from the one CSV, with the header: %s" % cut)
+    ok("room3-shot.rddump as room3: baseline 50.100 ms" in last and
+       "hall43-5841.rddump as hall43: baseline 47.000 ms" in last and
+       "1 already on the phone" in last and "2 frames pushed" in last,
+       "the summary names each frame's baseline: %r" % last)
+
+    # a manifest SHA that is not the file's: refused before anything is sent
+    with open(os.path.join(frames, "manifest.tsv"), "w") as fh:
+        fh.write(man.replace(sha["hall43-5841.rddump"], "f" * 64))
+    f.put(json.loads(json.dumps(base)))
+    rc, text, last = run("fb2")
+    ok(rc == 2 and "not the manifest's" in last and not f.get().get("sent"),
+       "a changed frame refused, nothing sent: %r" % last)
+    with open(os.path.join(frames, "manifest.tsv"), "w") as fh:
+        fh.write(man)
+
+    # too warm before a frame: the run ends there
+    b = json.loads(json.dumps(base))
+    b["battery"] = [300, 430]
+    f.put(b)
+    rc, text, last = run("fb3", "--no-restart")
+    verbs = f.get()["game"].get("verbs", [])
+    ok(rc == 1 and "FAILED (warm)" in last and "before a frame" in last and
+       not any(v.startswith("bench-file") for v in verbs),
+       "too warm before a frame ends the run, no frame begun: %r %s" % (last, verbs))
+
+    # --cool-to: a frame waits until the battery is back under it
+    b = json.loads(json.dumps(base))
+    b["battery"] = [300, 395, 395, 370]
+    f.put(b)
+    rc, text, last = run("fb4", "--cool-to", "38", "--no-restart")
+    ok(rc == 0 and f.get()["game"].get("verbs", [])[:1] == ["bench-file room3 room3-shot.rddump"]
+       and "battery 39.5 C: waiting for 38.0 C before the next frame" in text,
+       "--cool-to waited, then the frames ran (%d): %s" % (rc, text))
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -647,6 +796,7 @@ def main():
         case_plan(root)
         case_through(root)
         case_title_held(root)
+        case_frames_bench(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))

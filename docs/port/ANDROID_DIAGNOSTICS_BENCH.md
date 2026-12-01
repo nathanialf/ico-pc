@@ -392,3 +392,40 @@ them`, and the window `window: bench: the rows chosen by the remote (bench-run
 effects+list_3:_the_shadow_count): ...` (the figures illustrative). `tools/phone_run.py run ...
 --rows ROWS` sends it; rd_replay_tool's bench takes the tests' `ICO_RD_BENCH_ROWS=ROWS` and
 `ICO_RD_BENCH_PAIRED=N` (no config key).
+
+## Frame files: every build timed on the same frames
+
+A kept frame is a different picture from run to run (the play frame's number, the scene's
+moment), so a baseline change between two runs mixes the build with the picture, and a frame
+whose baseline spreads 11 ms makes its rows unreadable. A frame file puts every build on the same
+bytes: `bench-save` makes the bench write each frame it keeps (by itself or by `bench-keep`) to
+`remote/frames/<kind>-<frame>.rddump`, and `frame-save NAME` writes the newest frame the renderer
+holds ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)); `bench-file KIND NAME` times such a
+file later, on any build that reads its dump version. `tools/phone_run.py run frames-capture` takes
+a set from one play-through with nothing skipped, and `run frames-bench --frames DIR` times every
+frame of a set ([The host's tool](ANDROID_REMOTE.md#the-hosts-tool)). Frame files hold game data
+(textures): they stay on the build host's scratch space, never in the repository
+(`tools/check_no_rom.sh`).
+
+**What a file frame is the same as.** The bench never replays a kept frame from memory: it writes
+the kept bytes to `bench-frame.rddump` beside the settings, loads it as a fresh frame
+(`rd_bench_frame_load`, `rd__load_frame`) and removes it. `bench-file` hands the file's bytes to
+the same path (`window_bench_keep_bytes`), so a file frame is timed exactly as the frame the
+bench kept when it was captured; its CSV rows carry the dump's own frame number (read from the
+dump's header). The kind given to `bench-file` is the CSV's label alone: the rows a frame is
+offered come from its own commands (`bench: frame 1 of 1: <kind> holds <effects> (commands of
+each)`).
+
+**What it is not.** The game's own work on the frame (the CPU's part, a live frame's uploads) is
+not in it. A dump holds no target's contents (`rd_dump.c`: "Target contents are not"): the motion
+blur reads DISPLAY (the picture before), the aura FEED128 or FEED_HELD, and a frame file starts
+from whatever the game left in them, as a kept frame does. Each timed replay then draws over what
+the replay before it left, so the motion blur's and the aura's draws do their whole work (a
+full-target read and blend) on every timed replay of a file frame as of a kept one, their inputs
+the frame's own earlier replays after the untimed first ones; the picture check writes the held
+targets back before each compared replay ([the picture check's
+history](ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)) for both alike. What differs
+from the game's live picture is the history's content (the frame's own picture, not the picture
+before it in play). The motion blur's gather entry branches on its constants and the pixel's place,
+not on the values it reads (`port/shaders/fx_mblur_gather.hlsl`), so the content changes what it
+computes, not how much; the aura's entries were not read for this, so no row is marked either way.
