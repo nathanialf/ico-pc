@@ -66,6 +66,10 @@ int rd__aura_cost_mode(void);
 const char *rd__aura_cost_text(int mode);
 /* mode in force (noted as taken: its line once) */
 bool rd__aura_cost_take(int mode);
+/* mode in force but its moved paste not changed, why (its line once: "aura
+   cost: TEXT: not taken on this frame: WHY (the rc bench's row; replay N;
+   reported once)"), so a row that priced nothing says so */
+void rd__aura_cost_kept(int mode, const char *why);
 /* whether a start after a lost one set the loss ladder (ICO_LOSS_ROW): the
    join's row is not offered then */
 bool rd__aura_cost_lost(void);

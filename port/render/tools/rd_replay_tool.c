@@ -3065,6 +3065,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_TAIL_DEPTH") != NULL) {
             (void)rd__tail_depth_selftest();
         }
+        /* the shadow count by a fixed window where ICO_RD_COUNT_STRAIGHT asks
+         * (rd_count_straight.c: the game runs it with rd_fog_selftest, after
+         * the fog's straight entry; held until it passes, so its A/B needs it
+         * here: without it the unit stayed "asked, held" and drew nothing) */
+        if (getenv("ICO_RD_COUNT_STRAIGHT") != NULL) {
+            (void)rd__count_straight_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3972,7 +3979,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__aura_rows_text(ct, sizeof(ct)); /* rd_aura_rows.c */
             printf("%s: stats: %s\n", dump, ct);
-            rd__mlean_text(ct, sizeof(ct));          /* rd_menu_lean.c */
+            rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
+            printf("%s: stats: %s\n", dump, ct);
             rd__count_straight_text(ct, sizeof(ct)); /* rd_count_straight.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */

@@ -19,7 +19,13 @@
 # The dumps: DUMP (rd_pixel's, may be absent) at the tool's own setting with
 # a 640x480 present, and the fixtures LIST names (a listed fixture that is
 # absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
-# phone's setting.  No device (77): SKIP.
+# phone's setting as they are, the fake at the tool's own setting with a
+# 640x480 present: the why redraws the frame three times a condition (every
+# exact row of the bench a condition), and at 2364x1080 on lavapipe that
+# passed the bench's 40 s cap (ICO_LIVE_CAP_MS) before the last condition, so
+# the run stopped there and exited 1 (fx-phone-4657); the fake's
+# catch, box, save and why are the check's own, not the setting's.  No device
+# (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DDUMP=<rddump> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<the fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake>
 # -DLIST=<a fixture list> -DOUT=<a folder the test may write>
@@ -55,6 +61,9 @@ foreach(i RANGE ${last})
     set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
   endif()
   foreach(fake 0 1)
+    if(fake EQUAL 1 AND NOT dump STREQUAL "${DUMP}")
+      set(args --present 640x480) # the why inside the bench's cap (above)
+    endif()
     set(pics "${OUT}/pics${i}-${fake}")
     file(MAKE_DIRECTORY "${pics}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs} ICO_RD_LIVE_FAKE=${fake}

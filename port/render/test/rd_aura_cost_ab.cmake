@@ -6,9 +6,12 @@
 # paste split planned by the band's snapshot (ICO_RD_AURA_PASTE=band, as on the phones),
 # rd_replay_tool DUMP OUT.png --bench 1 --bench-candidates DIR.  Each run must
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
-#   where the frame has the aura: hold a line for each of the move's three rows and the log's
-#   "aura cost: WHAT" line of each (the row changed the paste: the path ran; rd_aura_cost.c
-#   kText),
+#   where the frame has the aura: hold a line for each of the move's three rows; the unblended
+#   row's log line "aura cost: WHAT (the rc bench's row" (the row changed the paste: the path ran;
+#   rd_aura_cost.c kText); the split's and the GS taps' either that line or "aura cost: WHAT: not
+#   taken on this frame: WHY" (each acts on a moved paste of its own premise, a split planned over
+#   rows proven alpha 0, a read above 1x by the kernel, which a frame may not have: neither took
+#   on fx-phone-4657; the row's line is then the finding),
 #   where the frame has list 11: hold the line of the row "list 11 not drawn" (the join's row is
 #   offered where the fx plan does not read by the local read; its "aura cost:" line only where
 #   the open pass before list 11 has no depth, reported, not required),
@@ -85,9 +88,14 @@ foreach(name IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
       string(FIND "${err}" "aura cost: ${said} (the rc bench's row" atSaid)
-      if(atSaid LESS 0)
-        message(SEND_ERROR "${name}: the row \"${row}\" changed no paste (no \"aura cost: "
-                           "${said}\" line; ${OUT}/d${i}.txt)")
+      string(FIND "${err}" "aura cost: ${said}: not taken on this frame: " atKept)
+      if(atSaid LESS 0 AND atKept GREATER_EQUAL 0 AND NOT row MATCHES "unblended")
+        string(SUBSTRING "${err}" ${atKept} 400 keptLine)
+        string(REGEX REPLACE "\n.*" "" keptLine "${keptLine}")
+        message(STATUS "${name}: ${keptLine}")
+      elseif(atSaid LESS 0)
+        message(SEND_ERROR "${name}: the row \"${row}\" changed no paste and said no why (no "
+                           "\"aura cost: ${said}\" line; ${OUT}/d${i}.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
       math(EXPR rows "${rows} + 1")

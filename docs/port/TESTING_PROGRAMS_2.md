@@ -753,10 +753,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`port/shaders/common.hlsli`, argv[1]), the names against the slots, the words. CPU only.
 - `rd_vu_pm_ab.cmake` (`rd_vu_pm_ab`, `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`; `rd_vu_pm.cmake`):
   the fixtures of `port/render/test/fixtures/lists/vu_pm.txt` at the Pixel 4 XL's setting with the
-  native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, the pictures
+  native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, both
+  `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
   byte for byte, the stats' passes through the entries above 0 over the list with dual-source
   blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
-  passed with every entry drawn, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes;
+  passed with every entry drawn, the same bytes (the play replay's passes not required: after the
+  check its pipelines are made in the background, never waited for); `_sabotage`: refused, nothing through the entries, the same bytes;
   `rd_vu_pm_unmade` (`MODE=unmade`): the list's first fixture with dual-source blending, `=held`
   with `ICO_RD_VU_LEAN=0` and `ICO_RD_TWIN_FAKE_UNMADE=once`, the self-test passed with its
   entries' pipelines made in 2 replays or more, the same bytes; `rd_vu_pm_nevermade`
@@ -800,7 +802,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   recorded while off; a replay's passes from its begin, each key's words, the pipeline id and the
   DrawCB's words, a turn kept beside the given; the bound held; two replays compared (alike but the
   entry: 0 apart; a DrawCB word apart, named by its pass; a key's Z write apart; one pipeline id for
-  two keys counted); the words of a pass, of the list cut at its room, of the frame drawn again both
+  two keys counted, but not for keys apart only in the depth and blend words the device leaves
+  dynamic, `rd__key_dynamic_normalise`); the words of a pass, of the list cut at its room, of the frame drawn again both
   ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
   known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
   CPU only.
