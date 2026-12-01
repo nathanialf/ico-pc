@@ -1798,6 +1798,10 @@ typedef enum RdFsId {
     RD_FS_GLS_PASTE, /* fx_paste_straight_ps */
     RD_FS_GLS_MASK,  /* fx_mask_straight_ps */
     RD_FS_GLS_CONST, /* fx_const_straight_ps */
+    /* the rc bench's probe draws (rd_adreno_rows.h), made at their first use */
+    RD_FS_ADR_CONST,    /* adreno_const_ps */
+    RD_FS_ADR_POINT,    /* adreno_point_ps */
+    RD_FS_ADR_BILINEAR, /* adreno_bilinear_ps */
     RD_FS_SLOTS
 } RdFsId;
 

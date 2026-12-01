@@ -55,6 +55,7 @@
 #include "rd_aura_cost.h"   /* the aura's move's and list 11's cost split */
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
 #include "rd_floor.h"       /* the floor's account of a picture */
+#include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
@@ -576,6 +577,11 @@ static void switchesRestore(void)
             rd__floor_force(-1); /* the floor's row off, its switches put back */
         }
     }
+    for (int sw = RD_BENCH_S_ADR0; sw <= RD_BENCH_S_ADR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__adreno_force(-1); /* the adreno row off, the constant form put back */
+        }
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
@@ -648,6 +654,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_FL0 && sw <= RD_BENCH_S_FL_LAST) {
         rd__floor_force(sw - RD_BENCH_S_FL0); /* rd_floor.h: the plan's row */
+        return;
+    }
+    if (sw >= RD_BENCH_S_ADR0 && sw <= RD_BENCH_S_ADR_LAST) {
+        rd__adreno_force(sw - RD_BENCH_S_ADR0); /* rd_adreno_rows.h: RD_ADR_* */
         return;
     }
     switch (sw) {
@@ -2226,6 +2236,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, row->name, RD_BENCH_S_CS0 + k, 0);
         }
     }
+    /* the adreno rows (rd_adreno_rows.h): one mechanism of a tile-based
+     * GPU each; run only where the host's ROWS names them */
+    rd__adreno_plan();
+    for (int k = 0; k < RD_ADR_ROWS && k <= RD_BENCH_S_ADR_LAST - RD_BENCH_S_ADR0; k++) {
+        if (rd__adreno_offer(k, HAS(RD_BENCH_C_MOTION_BLUR), b->listActions[0] != 0,
+                             b->listActions[3] != 0)) {
+            cand(out, max, &n, rd__adreno_name(k), RD_BENCH_S_ADR0 + k,
+                 rd__adreno_exact(k) ? 1 : 0);
+        }
+    }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
      * two extra passes exact */
     const int floors = rd__floor_plan(b);
@@ -2794,6 +2814,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                : starts(v->name, "the glow") ? ICO_BENCH_FAM_GLOW
                                              : ICO_BENCH_FAM_EFFECTS;
         removes = row == NULL || row->kind != RD_CS_BREAK;
+    } else if (v->sw >= RD_BENCH_S_ADR0 && v->sw <= RD_BENCH_S_ADR_LAST) {
+        /* the adreno rows: their own family alone, none leaves work out
+           (rd_adreno_rows.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = false;
     } else if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         /* the floor's rows: their own family alone (rd_floor.h) */
         const int k = v->sw - RD_BENCH_S_FL0;

@@ -718,3 +718,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   that line; nothing read off Android (`not read on this system`); the bug report's words
   appended after a blank line and cut to the box with its NUL, the end box naming the report zip
   or the log and ending with the words, a full box unchanged.
+
+## port/render/test
+
+- `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
+  (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent
+  FAILS) at the Pixel 4 XL's setting without the local read (`ICO_VK_FAKE_LIMITS=moltenvk
+  ICO_VK_FAKE_NO_DST=1`) and the adreno rows alone (`ICO_RD_BENCH_ROWS=adreno`; `rd_adreno_rows.h`,
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-adreno-rows)), the motion blur by
+  its swap (`ICO_RD_MBLUR_PASS=0`), and where the list names `CLERP` a second run with the constant
+  form drawn (`ICO_RD_MBLUR_PASS=bench`) and that row alone: every variant ran, each row the list
+  names offered and its `adreno: NAME:` line in the log saying what it drew (the motion blur by
+  `fx_frame_ps`, the blend off, the empty draw, the states without Z write, each probe module
+  drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open), the
+  exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
+  before it. No device: SKIP.

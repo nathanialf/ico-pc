@@ -86,6 +86,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_adreno_rows.h"
 #include "rd_const_spec.h"
 #include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
 #include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
@@ -972,6 +973,7 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
         if (mp == RD_MP_WHY_DRAWN) {
             RdPipeKeyInt k = *x->key;
             rd__mblur_pass_key_of(&k);
+            rd__adreno_clerp_key(&k, x->tc->tw, x->tc->th); /* the rc bench's adreno row */
             const bool drew =
                 fxDraw(r, x, &k, rd__mblur_pass_flags(), RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE,
                        NULL, 0, FX_CLERP, NULL, NULL);

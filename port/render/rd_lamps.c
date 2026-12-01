@@ -106,6 +106,7 @@
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
+#include "rd_adreno_rows.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1952,6 +1953,8 @@ void rd__lamps_shutdown(void)
     rd__glow_straight_shutdown(); /* their straight-line modules (rd_glow_straight.c) */
     rd__comp_spec_shutdown();     /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                     /* the 4-sample pair (LOWRESMS) */
+    /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
+    rd__adreno_shutdown();
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's

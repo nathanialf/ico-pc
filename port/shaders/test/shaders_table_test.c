@@ -96,7 +96,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c),
  * the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c), and
  * the screen sprites, the fold and the present (sprite_straight.hlsl,
- * blit_straight.hlsl; port/render/rd_sprite_straight.c) */
+ * blit_straight.hlsl; port/render/rd_sprite_straight.c), and the rc bench's
+ * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -192,7 +193,10 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "soft_fold_two_ps",
                                            "fx_paste_straight_ps",
                                            "fx_mask_straight_ps",
-                                           "fx_const_straight_ps"};
+                                           "fx_const_straight_ps",
+                                           "adreno_const_ps",
+                                           "adreno_point_ps",
+                                           "adreno_bilinear_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
