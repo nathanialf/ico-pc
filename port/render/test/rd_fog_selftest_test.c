@@ -271,8 +271,10 @@ int main(int argc, char **argv)
                           "depth path again when it is off)|the shadow count under MSAA|the "
                           "stencil outside the shadow window|the shadow tiles|the fog inside "
                           "SCENE's pass|the motion blur inside SCENE's pass|the aura at the "
-                          "shadow break|the motion blur on the local read|the crack fill in "
-                          "the fog's pass|the start after the self-tests|") == 0,
+                          "shadow break|the motion blur on the local read|the softening's AA0 "
+                          "by bilinear pairs|the softening's AA0 by bilinear quads|the crack "
+                          "fill in the fog's pass|the fog by its own entry|the start after the "
+                          "self-tests|") == 0,
           "the self-tests' names: %s", s_names);
     printf("  self-test %s, path %s\n", passed ? "passed" : "failed",
            rd__fog_path_name(g_rd.fogPath));
