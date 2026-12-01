@@ -1829,6 +1829,10 @@ typedef enum RdFsId {
     RD_FS_SCS4, /* shadow_count_straight4_ps */
     RD_FS_SCS5, /* shadow_count_straight5_ps */
     RD_FS_SCS6, /* shadow_count_straight6_ps */
+    /* the glow's paste and the motion blur by lean entries over their
+       straight-line entries' inside (rd_post_lean.h) */
+    RD_FS_PL_PASTE, /* fx_paste_lean_ps */
+    RD_FS_PL_MBLUR, /* fx_mblur_lean_ps */
     RD_FS_SLOTS
 } RdFsId;
 

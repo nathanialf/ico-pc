@@ -638,6 +638,7 @@
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
+#include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
@@ -3964,6 +3965,10 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */
             printf("%s: stats: %s\n", dump, ct);
+            for (int e = 0; e < RD_PL_COUNT; e++) {
+                rd__post_lean_text(e, ct, sizeof(ct)); /* rd_post_lean.c */
+                printf("%s: stats: %s\n", dump, ct);
+            }
         }
         /* the screen sprites', the fold's and the present's straight-line
          * entries (rd_sprite_straight.c): a line a group */

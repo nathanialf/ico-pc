@@ -2013,6 +2013,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   more a reduction in two passes and at most one draw more, at least one in two passes over the
   list; `_sabotage`: `=sabotage` (the rows pass one GS texel of U on) must change a target
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
+- `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
+  (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
+  allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line
+  gate's refusals refused with their reasons), the entries' float arithmetic against the integers
+  it stands for over every value (the GS bilinear's step, the motion blur's lerp by FIX 0..128,
+  MODULATE by 128, the premultiplied add by 128, the alpha with PABE and FBA), no branch keyword in
+  either entry. `rd_post_lean_ab.cmake` (`rd_post_lean_ab`, `rd_post_lean_sabotage`): the fixtures
+  of `lists/post_lean.txt` with `ICO_RD_POST_LEAN=0` and `1` at the Pixel 4 XL's setting with and
+  without the local read, Enhanced 2x and without dual-source blending: every PNG byte for byte,
+  the same passes and no fewer draws, the same insides seen, at least one inside of each entry
+  drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
+  SKIP.
 - `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
   `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
   with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their

@@ -1570,3 +1570,6 @@ rd_count_straight_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures agai
 rd_count_straight_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
 rd_glow_box_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
 rd_glow_box_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
+rd_post_lean 0.2  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
+rd_post_lean_ab 544.04  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
+rd_post_lean_sabotage 401.26  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)

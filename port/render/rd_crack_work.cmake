@@ -56,3 +56,6 @@ include(rd_fog_straight.cmake)
 # the glow's paste, its mask and the constant fold by straight-line entries (rd_glow_straight.c in
 # ico_render) and their tests
 include(rd_glow_straight.cmake)
+# the glow's paste and the motion blur by lean entries over their straight-line entries' inside
+# (rd_post_lean.c in ico_render) and their tests
+include(rd_post_lean.cmake)

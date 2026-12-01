@@ -387,6 +387,11 @@ enum {
     /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c rd__glow_box_force), the other
        way; exact */
     RD_BENCH_S_GLOW_BOX,
+    /* the glow's paste's and the motion blur's insides by their lean entries
+       (rd_post_lean.c rd__post_lean_force), each the other way: their
+       straight-line entries; exact */
+    RD_BENCH_S_PL_PASTE, /* fx_paste_lean_ps */
+    RD_BENCH_S_PL_MBLUR, /* fx_mblur_lean_ps */
     RD_BENCH_S_COUNT
 };
 
