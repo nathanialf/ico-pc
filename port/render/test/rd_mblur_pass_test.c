@@ -107,9 +107,11 @@ int main(void)
         CHECK(lo >= -(int)RD_MP_GATE_LEVELS && hi <= (int)RD_MP_GATE_LEVELS);
         CHECK(exactBad == 0);
     }
-    /* lavapipe's texel (the first form gave 75): the GS's 73 */
+    /* lavapipe's texel (the first form, Cs k + Cd (1 - k), gave 75): the GS's 73; this form
+       gives (250 36) >> 7 = 70 from the shader and round(5 183 / 255) = 4 from the 8-bit
+       blender, 74: one level above the GS's, inside the gate */
     CHECK(rd__mblur_pass_gs(250, 5, 36) == 73);
-    CHECK(rd__mblur_pass_hw(250, 5, 36, 8, 0, 1) == 73);
+    CHECK(rd__mblur_pass_hw(250, 5, 36, 8, 0, 1) == 74);
     CHECK(rd__mblur_pass_hw(213, 11, 36, 8, 0, 1) - rd__mblur_pass_gs(213, 11, 36) <= 1);
 
     /* the drift bound */
