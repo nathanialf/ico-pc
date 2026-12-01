@@ -42,6 +42,7 @@
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
+#include "rd_fx_straight.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -499,6 +500,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FX_BOX]) {
         rd__fx_box_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FXS_AURA]) {
+        rd__fx_straight_force(RD_FXS_AURA, -1); /* rd_fx_straight.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FXS_MBLUR]) {
+        rd__fx_straight_force(RD_FXS_MBLUR, -1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -793,6 +800,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FX_BOX:
         rd__fx_box_force(rd__fx_box_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FXS_AURA:
+        rd__fx_straight_force(RD_FXS_AURA, rd__fx_straight_on(RD_FXS_AURA) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FXS_MBLUR:
+        rd__fx_straight_force(RD_FXS_MBLUR, rd__fx_straight_on(RD_FXS_MBLUR) ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1928,6 +1941,28 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                "taps, fx_box9x13_ps)"
                              : "the glow's WORK2 into WORK0 at fixed taps (fx_box9x13_ps)",
              RD_BENCH_S_FX_BOX, 1);
+    }
+    /* the straight-line entries the other way, each where its self-test
+     * passed: exact (rd_fx_straight.c); each row changes only its own entry's
+     * inside (the entry it replaces draws the whole sprite instead) */
+    if (HAS(RD_BENCH_C_AURA) && rd__fx_straight_test_state(RD_FXS_AURA, NULL) == 1 &&
+        rd__fx_blend_on()) {
+        cand(out, max, &n,
+             rd__fx_straight_on(RD_FXS_AURA)
+                 ? "the aura's paste drawn whole by fx_blend_ps alone (not its straight-line "
+                   "entry fx_straight_aura_ps over its inside)"
+                 : "the aura's paste drawn whole with its inside by its straight-line entry "
+                   "fx_straight_aura_ps (not fx_blend_ps alone)",
+             RD_BENCH_S_FXS_AURA, 1);
+    }
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__fx_straight_test_state(RD_FXS_MBLUR, NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_straight_on(RD_FXS_MBLUR)
+                 ? "the motion blur by its own entry alone (not its straight-line entry "
+                   "fx_straight_mblur_ps over its inside)"
+                 : "the motion blur with its inside by its straight-line entry "
+                   "fx_straight_mblur_ps (not its own entry alone)",
+             RD_BENCH_S_FXS_MBLUR, 1);
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */

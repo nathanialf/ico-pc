@@ -332,6 +332,10 @@ enum {
     RD_BENCH_S_A1XF_GENERAL, /* sprite_a1x_ps, every form a run-time arm */
     RD_BENCH_S_FX_BOX,       /* the glow's WORK2 into WORK0 at fixed taps (rd_fx_box.c), the other
                                 way: fx_plain_ps whole; exact */
+    /* the straight-line entries over their inside (rd_fx_straight.c
+       rd__fx_straight_force), each the other way; exact */
+    RD_BENCH_S_FXS_AURA,  /* the aura's paste drawn whole: fx_straight_aura_ps */
+    RD_BENCH_S_FXS_MBLUR, /* the motion blur: fx_straight_mblur_ps */
     RD_BENCH_S_COUNT
 };
 

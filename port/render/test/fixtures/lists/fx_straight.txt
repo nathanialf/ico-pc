@@ -1,0 +1,17 @@
+# rd_fx_straight_ab and rd_fx_straight_sabotage (port/render/test/rd_fx_straight_ab.cmake): the aura's
+# paste drawn whole and the motion blur with their inside by the straight-line entries
+# (fx_straight_aura_ps, fx_straight_mblur_ps) against their own entries whole.  A name a line; the
+# word pastewhole runs the fixture with the aura's paste drawn whole (ICO_RD_AURA_PASTE=0).  No
+# QUANTITY words: what each fixture's sprites take at each setting is the test's report (over the
+# list, at the Pixel 4 XL's setting, at least one of each entry is required).
+#
+# the lightning frame: the motion blur 7:18, REPEAT on both axes (the Pixel 4 XL's form)
+fx-lightning-0300
+# the cards at 16:10: the motion blur 7:324, CLAMP on both axes
+fx-cards-189
+# the PowerVR phone's vertex frame: the aura's paste drawn whole (its source not proven alpha 0)
+fx-vu-3086
+# the ripple room's water frame: the same
+fx-water-13782
+# the PowerVR phone's F12 frame in play: the paste drawn whole by the switch
+fx-phone-4657 pastewhole

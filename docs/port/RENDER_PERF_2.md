@@ -709,6 +709,8 @@ swap)" where the swap is on, "the crack fill's snapshot by the swap: ..." where 
 
 ## Straight-line entries
 
+`port/render/rd_fx_straight.c` (`rd_fx_straight.h`), `port/shaders/fx_straight.hlsl`.
+
 **The rule they follow.** On the Pixel 4 XL the forms that won were larger but lost their loops and
 branches: the glow's WORK2 into WORK0 at fixed taps (`fx_box9x13_ps`, no loop, 117 constant-offset
 loads) against `fx_plain_ps` (two loops, 42 branches), and the softening's SCENE into AA0 by
@@ -752,6 +754,55 @@ address.
 | `blit_tone_ps` | 1,120 | 250 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
 | `sprite_flat_ps`, the untextured sprite (the fog's offset, the pause dim: 1 x SCENE each) | 1,172 | 285 | 41 | 0 | 15 (U 13, P 2) | 1 | 0 | 0 |
 | `sprite_a1x_fixed_240x206_ps`, the softening's SCENE into AA0 (SOFTREG's, for reference) | 6,592 | 1,318 | 50 | 0 | 18 (U 16, D 2) | 1 | 72 (72) | 0 |
+| **`fx_straight_aura_ps`** (built here) | 2,042 | 419 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
+| **`fx_straight_mblur_ps`** (built here) | 2,145 | 438 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
+
+**What was built.** The two full-target blended sprites with the most control flow, each for the one
+DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
+discard; the GS bilinear's four taps as four loads at constant offsets from one base texel, the
+snapshot's one load):
+- `fx_straight_mblur_ps` (`ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2`), the motion blur: TEXTURED, MODULATE,
+  TCC, LINEAR, ABE, DST (flags 0x1099), TEXA word 0x100 (RGB24 under mode 0), ALPHA 0x64 (LERP
+  FIX), COLCLAMP on: the phone log's "flags 0x1099, TEXA word 0x100, FIX 36".
+- `fx_straight_aura_ps` (`ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1`), the aura's paste drawn whole: the same
+  flags (FEED128 is a work buffer, so the GS's own bilinear, no above-1x kernel), an RGBA32 texel,
+  no alpha test, ALPHA 0x44 (LERP As), COLCLAMP on: the phone log's "flags 0x1099, alpha 128, ALPHA
+  register 0x44".
+CLAMP_S, CLAMP_T, PABE and FBA may be either way: inside, the addressing is the identity under
+both, and PABE and FBA are arithmetic in the entry. The per-draw branches go to the pipeline key
+(one entry a case, the CPU's gate the exact words), the position branches (the coverage test, the
+"taps inside" test and the general path behind it) go to the CPU: `rd__fx_straight_inside` finds
+the destination texels covered by the sprite whose taps all lie inside the source and its TEX0
+size, from the DrawCB and the FrameCB the replay binds (seen made by `rd__frame_group_ex`), each
+float step taken over its reach with a margin; the entry draws them under a scissor and the entry
+that took the sprite (`fx_blend_ps`; `fx_mblur_gather_ps`, `fx_mblur_direct_ps` or `fx_mblur_ps`)
+draws the rest under scissors in the same pass, as `rd_fx_box.c` splits the glow's reduction. At
+the phone's sizes the inside is 3042 x 1438 of SCENE's 3042 x 1440 for both (a C mirror of the
+entry's float steps in `rd_fx_straight_test`). The divide of the texel's position by the target's
+scale is made unconditionally (the gate admits only a target above 1x on both axes, where the
+general entry divides too); `fx_src_crop16`'s test is left out (round(0) is 0). The entries compute
+the replaced entries' integers in their order, so the bytes are the same. A start-up self-test
+makes the modules (nothing of them is on the device before it) and draws each sprite three times into
+one random destination (the replaced entry whole, the split, the replaced entry whole again: a
+reference that does not give its own bytes twice is no verdict) at 3.75 x 3.214 and 2x, three DrawCB
+forms each; the inside must hold texels. Default on (exact); off for a start after a lost one;
+`ICO_RD_FX_STRAIGHT=0|1|sabotage` the tests' switch.
+
+Lines: `rd: fx straight: the aura's paste drawn whole and the motion blur by straight-line entries
+(...): aura on (the build's default; self-test passed: ...); motion blur on (...)`, `rd: fx straight:
+self-test of fx_straight_mblur_ps against fx_mblur_ps whole: passed: 296904 texels the same, 294054
+of them by fx_straight_mblur_ps, at 3.75x3.214 and 2x, three forms each`,
+`rd: fx straight: the motion blur drawn by fx_straight_mblur_ps over 3042x1438 at 0,1 of 3042x1440
+(4374396 texels; 2 rects beside it by fx_mblur_gather_ps, 6084 texels), frame F (...; reported
+once)`, a kept sprite's reason once a reason; the 10 s line `window: fx straight: the motion blur: N
+of M with its inside by fx_straight_mblur_ps (I texels, R beside it by its own entry), K kept whole
+(reasons)`; `--stats`: `stats: fx straight mblur on (self-test ...): T of S split, I texels by
+fx_straight_mblur_ps, R beside it`, a line an entry. The rc bench's rows (exact, the picture check):
+"the motion blur by its own entry alone (not its straight-line entry fx_straight_mblur_ps over its
+inside)" and "the aura's paste drawn whole by fx_blend_ps alone (not its straight-line entry
+fx_straight_aura_ps over its inside)": each turns off its own entry alone, so its delta is that
+entry's worth against the entry the phone draws today. With the straight entry on, the motion
+blur's gathers row prices the gathers over the edge strips only (the inside is the straight entry's).
 
 **Left as it is, and why.**
 - `sprite_comp_ps` and `sprite_comp_date_ps` (the shadow composites): already one entry for one
