@@ -58,7 +58,25 @@ static struct {
     RdOpUse use;                               /* the replay being made, for the judge */
     bool benchOff;                             /* the rc-only bench's candidate */
     bool benchCount; /* the rc bench's rows: pairs counted while held or off */
-} s_o = {.arm = -1};
+    bool apartOff;   /* the rc bench's row: code 36's pairs drawn apart kept two-pass */
+    int apartEnv;    /* ICO_RD_ONEPASS_APART=0 (the tests' A/B arm), -1 not read */
+} s_o = {.arm = -1, .apartEnv = -1};
+
+/* code 36's cuts and kicks drawn apart admitted under the plain class
+   (rd_op_admit): not the rc bench's row without them, not the tests'
+   ICO_RD_ONEPASS_APART=0 */
+static bool apartOn(void)
+{
+    if (s_o.apartEnv < 0) {
+        const char *e = getenv("ICO_RD_ONEPASS_APART"); /* the tests only: no config key */
+        s_o.apartEnv = e != NULL && strcmp(e, "0") == 0 ? 0 : 1;
+        if (s_o.apartEnv == 0) {
+            rd__log("one-pass blend: ICO_RD_ONEPASS_APART=0: code 36's cuts and kicks drawn apart "
+                    "kept in two passes");
+        }
+    }
+    return s_o.apartEnv != 0 && !s_o.apartOff;
+}
 
 /* the native draws' pairs (rd_onepass.h "the native draw's pairs"): held
    until the native draw's check, on, or off with its words */
@@ -458,12 +476,13 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
         }
         int why = rd_op_why(&dp[i], &dp[i + 1], hi, g_rd.passSamples);
         const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
+        const bool safe = rd_op_safe_draw(vuBits, particle, proven);
+        const uint32_t adm = rd_op_admit(cls, use, safe, apartOn());
         if (why == RD_OP_ONE && cls == 0u) {
             why = RD_OP_FUSED;
-        } else if (why == RD_OP_ONE && (use & cls) == 0u) {
+        } else if (why == RD_OP_ONE && adm == 0u) {
             why = RD_OP_CLASS;
-        } else if (why == RD_OP_ONE && cls == RD_OP_PLAIN &&
-                   !rd_op_safe_draw(vuBits, particle, proven)) {
+        } else if (why == RD_OP_ONE && adm == RD_OP_PLAIN && !safe) {
             why = RD_OP_EYE; /* the plain class, in play and in arm A alike */
         }
         const RdPipeKeyInt t = onepassKey(&dp[i].key);
@@ -527,11 +546,12 @@ void rd__op_take_native(RdDrawPass *dp, int *np, RdPipeKeyInt *keys, RhiPipeline
         a.key = keys[i + 1];
         int why = rd_op_why(&c, &a, hi, g_rd.passSamples);
         const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
+        const bool safe = rd_op_safe_draw(vuBits, false, exact);
         if (why == RD_OP_ONE && cls == 0u) {
             why = RD_OP_FUSED;
-        } else if (why == RD_OP_ONE && (use & cls) == 0u) {
+        } else if (why == RD_OP_ONE && rd_op_admit(cls, use, safe, apartOn()) == 0u) {
             why = RD_OP_CLASS;
-        } else if (why == RD_OP_ONE && !rd_op_safe_draw(vuBits, false, exact)) {
+        } else if (why == RD_OP_ONE && !safe) {
             why = RD_OP_EYE;
         } else if (why == RD_OP_ONE && !check && s_n.state != N_ON) {
             why = RD_OP_NATIVE; /* held until the native draw's check, or off */
@@ -640,6 +660,11 @@ const char *rd__op_native_state_text(void)
         snprintf(buf, sizeof(buf), "held (%.300s)", s_n.why);
     }
     return buf;
+}
+
+void rd__op_bench_apart_off(int off)
+{
+    s_o.apartOff = off > 0;
 }
 
 void rd__op_bench_off(int off)

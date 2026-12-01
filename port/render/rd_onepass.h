@@ -195,6 +195,17 @@ uint32_t rd_op_class_of(uint32_t vuBits, bool cmdFused);
    where A passed, never the cut class (its one-pass form is inexact by
    construction, rd_op_safe_draw: B and C are logged measurements only) */
 uint32_t rd_op_classes(int a, int b, int c);
+/* The class in use that admits a pair of class cls (0: none): cls itself
+   where use has it; else a code 36 cut or kick drawn apart (cls RD_OP_CUT,
+   of a command the state draws apart, never one unfused for it) whose draw
+   is safe (rd_op_safe_draw: every corner at w = 1, a kick drawn apart or a
+   draw proven in front of the eye) under the plain class, where apart is
+   true: the plain class's proof holds for it word for word (As bounded by
+   the alpha plan at every pixel, the blender's arithmetic arm A's), and
+   what kept the cut class out (corners behind the eye at the GPU's
+   clipper, the unfuse) is absent from such a pair.  Arm A draws them too,
+   on the check's code 36 frames whose state draws cut and kick apart. */
+uint32_t rd_op_admit(uint32_t cls, uint32_t use, bool safe, bool apart);
 /* Whether every corner of the draw reaches the rasteriser at w = 1 (its GS
    position), so the noperspective colour, and with it As, interpolates
    within its corners' values and the alpha plan's hi bounds every pixel:
@@ -367,6 +378,9 @@ bool rd__op_bench_forced(void);
    use"; nothing taken), so a row's line says the pairs it drew in two
    passes; 0 not (play's: nothing counted while held or off) */
 void rd__op_bench_count(int on);
+/* the rc bench's row without code 36's pairs drawn apart (rd_op_admit's
+   apart false): 1 kept two-pass ("class not in use"), 0 back */
+void rd__op_bench_apart_off(int off);
 /* the run's counts (rd_nodual_count.c): pairs seen, in one pass, of them the
    native draws', refused by reason (RD_OP_REASONS entries) */
 void rd__op_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *oneNative, uint64_t *refused);

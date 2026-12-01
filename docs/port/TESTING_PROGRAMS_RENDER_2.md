@@ -1545,7 +1545,11 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   for byte, and over the list at least one native draw's pair in one
   pass (the stats line's "N of the pairs native draws'"); with `-DMODE=native_mutation`
   (`rd_onepass_native_mutation_ab`) the same under `ICO_RD_ONEPASS_SABOTAGE=native`: at least one
-  target must differ (the test catches a wrong one pass on the native draws).
+  target must differ (the test catches a wrong one pass on the native draws). With `-DMODE=apart`
+  (`rd_onepass_apart_ab`) at both settings, lists 7 to 12 left out as for native: `=plain` with
+  `ICO_RD_ONEPASS_APART=0` (on, none of code 36 in one pass) against `=plain` (code 36's cuts and
+  kicks drawn apart admitted under the plain class where safe, `rd_op_admit`): every target byte for
+  byte, and over the list at least one code 36 pair in one pass.
 - `rd_onepass_comp_test.c` (`rd_onepass_comp`; `rd_onepass_comp.cmake`, CPU): the shadow
   composites in one pass, its pure part: shadow.c's composite (with and without DATE and SCENE's
   depth) as the planner and the two-pass blend make it is a pair taken at every As bound 0 to 128;

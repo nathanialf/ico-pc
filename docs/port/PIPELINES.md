@@ -2188,6 +2188,18 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   the alpha pass stores As. Lavapipe measured it: arm C differed at case 7 (a corner at w = -1290),
   code 36 untextured, alpha 129 against 128, from corners of at most 127. A device check of 13
   cases cannot prove such pixels absent in play.
+  **Code 36's cuts and kicks drawn apart** (a command whose state has ABE on, never one unfused for
+  the one-pass blend) are admitted under the plain class where their draw is safe as above (a kick
+  drawn apart; a cut proven in front of the eye): `rd_op_admit`. What keeps the cut class out
+  (a corner behind the eye at the GPU's clipper, the unfuse) is absent from such a pair, and the
+  plain class's proof holds for it word for word (every corner at w = 1, As bounded by the alpha
+  plan, the blender's arithmetic arm A's). Arm A now also draws the check's 36a frames (scissor, ABE
+  on): their kicks go to one pass, their cuts (across the eye plane) are refused as not proven in
+  front of the eye, and every texel must be REF's. On the Pixel 4 XL's bench rows without
+  dual-source blending these were the "class not in use" pairs left after the one-pass row:
+  46 a replay on the dark frame (836), 20 in hall 45, 4 in play and room 3. The 10 s clause counts
+  them among "(K of code 36)". The tests' `ICO_RD_ONEPASS_APART=0` keeps them in two passes
+  (`rd_onepass_apart_ab`); the rc bench's row without them prices them.
   Only arms not checked, a failed read or a frame that could not be built: no verdict, the mark
   removed, the check again at the next start; a device loss is measured (`failed`).
 - **Never waited for:** its pipelines go through the twins' background queue: a pair whose
