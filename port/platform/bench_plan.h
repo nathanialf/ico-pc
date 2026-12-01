@@ -339,6 +339,7 @@ typedef struct IcoBenchVariantInfo {
                          its delta must not be above 0 (the flags) */
     uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's */
     uint8_t fam;      /* its families (bench_rows.h ICO_BENCH_FAM_*) */
+    uint8_t floor;    /* a floor row's place in the frame's account (ICO_BENCH_FLOOR_*), 0 none */
 } IcoBenchVariantInfo;
 
 /* One frame's run: the variants, the schedule, every block's timed samples */
@@ -484,5 +485,41 @@ int ico_bench_undo_line(char *out, size_t size, int frame, const char *name, con
 int ico_bench_csv_header(char *out, size_t size);
 int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
                       const IcoBenchResult *r, const IcoBenchDrift *d);
+
+/* ------------------------------------------------------------ the floor
+ * A top-down account of a picture (port/render/rd_floor.h, the bench's
+ * floor rows; docs/port/ANDROID_DIAGNOSTICS_BENCH.md, "The floor").  Each
+ * row is a picture with layers of the frame left out, each built on the one
+ * below, so the difference of two neighbours is what the upper one adds.
+ * A row's place (IcoBenchVariantInfo.floor), from the bottom of the account
+ * up; the baseline is the account's top. */
+enum {
+    ICO_BENCH_FLOOR_NONE = 0,
+    /* the picture, the bottom up */
+    ICO_BENCH_FLOOR_C,     /* B less the reduction's draws: the passes and the present */
+    ICO_BENCH_FLOOR_B,     /* A less the draws of lists 0 to 2, their passes kept */
+    ICO_BENCH_FLOOR_B0,    /* A less list 0's draws, its passes kept */
+    ICO_BENCH_FLOOR_A,     /* lists 0 to 2, the reduction and the present */
+    ICO_BENCH_FLOOR_L3,    /* A with list 3 */
+    ICO_BENCH_FLOOR_L6,    /* A with lists 3 to 6 */
+    ICO_BENCH_FLOOR_CRACK, /* A with lists 3 to 6 and the crack fill */
+    ICO_BENCH_FLOOR_L7,    /* that with list 7 */
+    ICO_BENCH_FLOOR_L9,    /* that with lists 8 and 9 */
+    ICO_BENCH_FLOOR_L10,   /* that with list 10 and the softening's fold (the baseline less
+                              lists 11 and 12) */
+    /* the passes: the baseline's own skeleton */
+    ICO_BENCH_FLOOR_E, /* every list's actions passed over: no pass of the lists */
+    ICO_BENCH_FLOOR_D, /* every list's draws left out, every pass kept */
+    /* list 0's work: each against A or the baseline */
+    ICO_BENCH_FLOOR_A_UNTEX, /* A, list 0 untextured (no texture, alpha test or blending) */
+    ICO_BENCH_FLOOR_A_DEPTH, /* A, list 0 depth-only (its colour writes masked) */
+    ICO_BENCH_FLOOR_UNTEX,   /* the baseline, list 0 untextured */
+    ICO_BENCH_FLOOR_DEPTH,   /* the baseline, list 0 depth-only */
+    /* the loads and stores, against the baseline */
+    ICO_BENCH_FLOOR_X_COLOR, /* one pass more loading and storing SCENE's colour */
+    ICO_BENCH_FLOOR_X_ALL,   /* one pass more loading and storing its colour, depth and stencil */
+    ICO_BENCH_FLOOR_AREA,    /* SCENE's passes over their draws' boxes (the pass area widened) */
+    ICO_BENCH_FLOOR_KINDS
+};
 
 #endif /* ICO_PLATFORM_BENCH_PLAN_H */

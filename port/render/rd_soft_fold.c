@@ -51,6 +51,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_floor.h" /* the floor rows' quiet switch */
 #include "rd_hold.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -136,9 +137,18 @@ int rd__soft_fold_env(const char *env)
     return e[0] == '0' ? 0 : 1;
 }
 
+/* the rc bench's floor rows: the fold left out without a line at each of
+   their variants (rd_floor.h) */
+static bool s_floorOff;
+
+void rd__soft_fold_floor_off(bool off)
+{
+    s_floorOff = off;
+}
+
 static bool wanted(void)
 {
-    if (s_sf.lost > 0) {
+    if (s_sf.lost > 0 || s_floorOff) {
         return false;
     }
     if (s_force >= 0) {

@@ -148,6 +148,7 @@
 #include <string.h>
 
 #include "rd_bench.h"   /* the bench's switch below */
+#include "rd_floor.h"   /* the floor rows' quiet switch */
 #include "rd_fog_one.h" /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
@@ -236,6 +237,15 @@ static struct {
 
 /* the replay tool's --no-crack-fill and the tests: -1 none, else the switch */
 static int s_forced = -1;
+
+/* the rc bench's floor rows: the fill left out without a line at each of
+   their variants (rd_floor.h), every other switch as it is */
+static bool s_floorOff;
+
+void rd__crack_fill_floor_off(bool off)
+{
+    s_floorOff = off;
+}
 
 /* crack_fill_ps's DrawCB.mode.x (blit.hlsl CRACK_MODE_*), set by the draws
  * around fullscreenAt: COPY a texel that is no crack takes its own
@@ -1231,7 +1241,7 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
     harvest(false);
     /* SCENE's own fog above 1x under Enhanced; not the fog's self-test
      * (rd__fog_exact without the probe), which measures the depth read */
-    if (!s_cf.enabled || !g_rd.hasDevice || s_fogTestMode == 2 ||
+    if (!s_cf.enabled || s_floorOff || !g_rd.hasDevice || s_fogTestMode == 2 ||
         (g_rd.settings.preset != RD_PRESET_ENHANCED && s_fogTestMode != 1) || !tc || tz != tc ||
         r->st.color != RD_TARGET_SCENE + 1u || !(tc->sx > 1.0f || tc->sy > 1.0f) ||
         (rd__fog_exact() && !rd__fog_probe_wanted())) {
@@ -1256,8 +1266,9 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 bool rd__crack_fill_may(const RdStateBlock *st)
 {
     const RdTargetRec *tc = sceneRec();
-    return s_cf.enabled && g_rd.hasDevice && g_rd.settings.preset == RD_PRESET_ENHANCED && tc &&
-           st->color == RD_TARGET_SCENE + 1u && (tc->sx > 1.0f || tc->sy > 1.0f);
+    return s_cf.enabled && !s_floorOff && g_rd.hasDevice &&
+           g_rd.settings.preset == RD_PRESET_ENHANCED && tc && st->color == RD_TARGET_SCENE + 1u &&
+           (tc->sx > 1.0f || tc->sy > 1.0f);
 }
 
 /* the fill's pipelines: false (said, skipped) when there are none */

@@ -96,6 +96,7 @@
 #include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
 #include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
 #include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
+#include "rd_floor.h"      /* the rc bench's floor rows */
 #include "rd_bench_skip.h" /* the rc bench's pinned rows: actions passed over at the walk */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
@@ -5547,6 +5548,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
         s_vpExact = true;
     }
     if (rd__apply_state(&r->st, c)) {
+        rd__floor_state(l, c, &r->st); /* the rc bench's floor row: list 0's form (rd_floor.h) */
         if (c->type == RDC_TARGET) {
             r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
         }
@@ -5655,6 +5657,9 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     rd__replay_fold_list(al->cmds, al->count, RD_AURA_LIST, headHalf);
     uint32_t end = plan->count; /* past the last command drawn here (a fold may read on) */
     for (uint32_t i = 0; i < plan->count; i++) {
+        if (rd__bench_skip(RD_AURA_LIST, i)) {
+            continue; /* the rc bench's pinned row here as in place (rd_bench_skip.h) */
+        }
         i += replayCmd(r, f, RD_AURA_LIST, i, plan->base + i, headHalf);
         end = i + 1u > end ? i + 1u : end;
         if (g_rdWin.stop) {
@@ -5793,6 +5798,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         if (l == RD_HOLD_LIST) {
             rd__hold_list(&r, l); /* the paused scene's copy, or its copy back (rd_hold.c) */
         }
+        rd__floor_list(l, &r.st); /* the rc bench's floor row (rd_floor.h) */
         rd__passring_list(l);
         /* the list for the blur fold's look-ahead (rd_replay_tiler.c) */
         rd__replay_fold_list(list->cmds, list->count, l, headHalf);
@@ -5835,7 +5841,8 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     msaaEnd(&r,
             RD_MSAA_CLOSE_END); /* an epoch still open: SCENE resolved before anything reads it */
     endPass(&r);
-    rd__layer_end(&r); /* SCENE's record its own again (rd_layer.c) */
+    rd__layer_end(&r);      /* SCENE's record its own again (rd_layer.c) */
+    rd__floor_walk_end(&r); /* the rc bench's floor row: its extra pass, the walk's end */
     rd__store_plan_end();
     rd_cpu_picture(f->number); /* the walk's end: the picture's phases folded */
     rd__vu_skin_end();         /* outside every pass */

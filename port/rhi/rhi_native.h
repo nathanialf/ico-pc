@@ -149,6 +149,16 @@ bool rhi_device_compute_caps(RhiComputeCaps *out);
  * device). */
 int rhi_bench_scopes(int wide);
 
+/* The rc bench's draws left out (port/render/rd_floor.c, the floor rows:
+ * docs/port/ANDROID_DIAGNOSTICS_BENCH.md, "The floor"): while a gate is
+ * set, rhi_cmd_draw and rhi_cmd_draw_indexed ask it first and record
+ * nothing where it returns non-zero (the pass, the pipeline and the binds
+ * as recorded around it).  NULL, the start's and play's, records every
+ * draw at the cost of one test.  Set only with the render and submit
+ * threads idle; called on the recording thread. */
+typedef int (*RhiBenchDrawGate)(void);
+void rhi_bench_draw_gate(RhiBenchDrawGate gate);
+
 /* The rc bench's pipeline made again (port/render/rd_bench_pipes.c): d
  * created as rhi_create_pipeline creates it, with driverCache 1 through the
  * driver's pipeline cache the device loaded at its start (Vulkan's

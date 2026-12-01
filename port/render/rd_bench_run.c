@@ -1075,6 +1075,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].removes = s_var[v].removes;
         s_run.info[v].pin = s_var[v].pin;
         s_run.info[v].fam = s_var[v].fam;
+        s_run.info[v].floor = s_var[v].floor;
     }
     {
         /* what the frame was offered and what no variant holds (the

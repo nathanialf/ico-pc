@@ -332,6 +332,10 @@ enum {
     RD_BENCH_S_A1XF_GENERAL, /* sprite_a1x_ps, every form a run-time arm */
     RD_BENCH_S_FX_BOX,       /* the glow's WORK2 into WORK0 at fixed taps (rd_fx_box.c), the other
                                 way: fx_plain_ps whole; exact */
+    /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
+       is RD_BENCH_S_FL0 + k */
+    RD_BENCH_S_FL0,
+    RD_BENCH_S_FL_LAST = RD_BENCH_S_FL0 + 23,
     RD_BENCH_S_COUNT
 };
 
@@ -389,6 +393,8 @@ typedef struct RdBenchVariant {
                         "left out"): its passes, draws and loaded bytes must not rise */
     uint8_t fam;     /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
                         host's choice of rows */
+    uint8_t floor;   /* a floor row's place in the account (bench_plan.h ICO_BENCH_FLOOR_*),
+                        0 none (rd_floor.h) */
 } RdBenchVariant;
 
 /* a knock-out of these classes and lists is pinned (RdBenchVariant.pin):

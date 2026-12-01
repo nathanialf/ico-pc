@@ -773,9 +773,20 @@ void rhi_cmd_local_read_barrier(RhiCommandList cl, uint32_t mask)
     be()->cmd_local_read_barrier(cl, mask);
 }
 
+/* the rc bench's draws left out (rhi_native.h rhi_bench_draw_gate), NULL in play */
+static RhiBenchDrawGate s_drawGate;
+
+void rhi_bench_draw_gate(RhiBenchDrawGate gate)
+{
+    s_drawGate = gate;
+}
+
 void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
                   uint32_t instanceCount)
 {
+    if (s_drawGate != NULL && s_drawGate()) {
+        return; /* the rc bench's floor row: not recorded */
+    }
     FOLD(18, vertexCount, firstVertex, instanceCount);
     be()->cmd_draw(cl, vertexCount, firstVertex, instanceCount);
 }
@@ -783,6 +794,9 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
 void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t firstIndex,
                           int32_t vertexOffset, uint32_t instanceCount)
 {
+    if (s_drawGate != NULL && s_drawGate()) {
+        return; /* the rc bench's floor row: not recorded */
+    }
     FOLD(19, indexCount, firstIndex, (uint32_t)vertexOffset, instanceCount);
     be()->cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
 }

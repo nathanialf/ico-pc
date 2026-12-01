@@ -47,6 +47,9 @@ target_sources(ico_render PRIVATE rd_bench_skip.c)
 # baseline's traffic by piece (rd_cost_split.h); its sites read it in every build (off
 # but on the bench's rows)
 target_sources(ico_render PRIVATE rd_cost_split.c)
+# rd_floor.c: the rc bench's floor rows, a top-down account of a picture (rd_floor.h),
+# called by rd_bench.c, rd_replay.c and rd_pass_area.c (one test each outside the bench)
+target_sources(ico_render PRIVATE rd_floor.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)
