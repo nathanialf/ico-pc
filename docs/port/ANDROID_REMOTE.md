@@ -332,6 +332,57 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   bench run's files are pulled into `<out>/<label>/at-failure/` and the line says `the app left
   running as it is, not stopped (last status: ...)`.
 
+## Reading the runs
+
+`tools/phone_report.py` (Python's standard library alone; run with `python3 -I`) reads the
+folders `phone_run.py` pulls, so that no figure is read off the raw rows by eye:
+
+```
+python3 -I tools/phone_report.py --dir phone-runs summary LABEL
+python3 -I tools/phone_report.py --dir phone-runs rows LABEL [--kind play3] [--top 20]
+python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B
+python3 -I tools/phone_report.py --dir phone-runs [--logs DIR] history
+```
+
+A run is a folder (its `ico-pc.log`, `bench-*.csv`, `scenes.csv`, `status.txt` and
+`manifest.txt`, and the same under `title/`, `title/N/` and `at-failure/`) or one log or CSV;
+`--logs DIR` adds a log of that folder named `...-LABEL.log` where it is larger than the run's
+own (a run that failed before its last pull holds only the title's part). `--json` prints the
+data of any of them for other tools.
+
+- **summary**: per stage, the pictures a second and GPU ms a picture (least, median, most) from
+  `scenes.csv` (the seconds whose Main tick moved: a bench holding the pump is left out) and
+  from the log's `window: compare: stage` blocks; the first room in play (the median of its play
+  blocks); every path's state at start-up (the last `rd: <path>: on|off|off for the run|held|
+  failed ...` line before the first block, a later plain `off` not hiding an `off for the run`,
+  beside `status.txt`'s `path.*`); the picture size the start-up checks ran at (the size has
+  differed from run to run with the same settings, the system bars shown or not); every `off
+  for the run` line and every start-up line saying `failed`; the thermal status and headroom
+  and the battery's temperature; the bench runs' manifests.
+- **rows**: per kept frame (a frame is its kind and number; the CSV's header repeats before each
+  frame, and of a frame found in several CSVs the longest copy is read), each row's paired
+  median (`pair_ms`) and its alternations' range (`pair_lo_ms` to `pair_hi_ms`), or the old
+  delta and its rounds' range where the paired columns are absent or empty, and a verdict:
+  `SUSPECT` (the row's own flags `passes_up` or `loaded_up`, or `slower` outside the frame's
+  baseline spread; in a CSV without flags, a row that removes commands with more passes than its
+  baseline or slower outside its range), `INSIDE NOISE` (its range spans 0, or its size is under
+  the frame's baseline spread: the baseline's picture IQR), `WIN` (faster than the baseline) or
+  `LOSS` (slower). A row named on several frames says whether the frames outside the noise agree
+  in sign (`agree - 4/6`, `DIFFER 1-/2+ /5`, `noise 8/8`). A row within half a millisecond of
+  one or two refreshes at 60 Hz is marked `(a refresh apart?)` ([the bench's
+  rows](ANDROID_DIAGNOSTICS_BENCH.md#the-cost-splits-rows)). Sorted by size.
+- **compare**: per stage, the change of the median block against a noise bound from the stages'
+  own blocks (the larger of the two runs' IQR from four blocks, their range from two; one block
+  has no bound); per frame kind, the baseline's change against the larger baseline IQR; the rows
+  whose verdict changed; the paths whose start-up state changed (the native draw's check failing
+  shows as `native draw (log): on -> failed (off for the run)`); one overall line: faster,
+  slower, mixed or unchanged, by how much and on which stages, the first room in play, the paths
+  changed, and the start-up checks' sizes where they differ. The pause's blocks hold the bench's
+  replays and are left out of the overall line.
+- **history**: one line a run folder: its label, version and commit, the first room in play, the
+  lamps frame's baseline, the slowest stage (the highest median block, the pause left out), the
+  size the checks ran at and the paths off for the run or failed.
+
 ## The release build holds none of it
 
 - `window_remote.c`, `remote_cmd.c`, `remote_status.c` and `rd_rc_paths.c` are added to the
@@ -370,6 +421,7 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
 | `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, the history, the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it
