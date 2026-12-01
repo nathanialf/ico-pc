@@ -1763,8 +1763,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run drew the blur as two passes; list 3's extra break reported), the baseline's traffic
   line with its total, and the picture after the bench the one before it; on a fixture with
   the word `glowpin` (a lamps frame) the log's `the rc bench's glow row keeps frame` (a glow row
-  kept the frame's light plan, which the lamps' meshes left out would have made dark) and the
-  row `the glow: none of it drawn (priced)`. No device: SKIP.
+  kept the frame's light plan, which the lamps' meshes left out would have made dark), the
+  row `the glow: none of it drawn (priced)`, and the row `the glow: its draws into WORK3 from
+  WORK0 not drawn (priced)` with no more passes than the baseline (the glow blur's two passes
+  kept). No device: SKIP.
 
 - `rd_nodual_bench_ab.cmake` (`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`;
   `rd_bench.cmake`): the rc bench's rows without dual-source blending (`rd_nodual_bench.h`;

@@ -16,7 +16,8 @@
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
 #include "rd_replay.h"
-#include "rd_bench.h" /* the bench's switch (rd__date_setup_bench_skipped) */
+#include "rd_cost_split.h" /* the rc bench's glow rows (rd__cost_split_glow_pin) */
+#include "rd_bench.h"      /* the bench's switch (rd__date_setup_bench_skipped) */
 
 static int32_t floorDiv16(int32_t v)
 {
@@ -1171,8 +1172,15 @@ int rd__replay_blur_chain(Replay *r, const RdFrame *f, const RdCmd *c, RdBlurCha
             i = i3;
             continue;
         }
-        /* the chain's end: the eye blur reads WORK0 next */
-        if (x->type != RDC_POST_STUB || x->b[0] != RD_POST_EYE_BLUR) {
+        /* the chain's end: the eye blur reads WORK0 next; or, while the rc
+         * bench's glow row that leaves the eye blur out is in force (its
+         * command a NOP of the same kind, rd_cost_split.h
+         * rd__cost_split_glow_pin), its place: the glow's light plan is the
+         * baseline's then (rd_glow_light.c pinPlan), so the row leaves out
+         * the eye blur alone, not the chain's two-pass form with it */
+        const bool eyeLeftOut =
+            x->type == RDC_NOP && x->b[0] == RD_POST_EYE_BLUR && rd__cost_split_glow_pin();
+        if (!eyeLeftOut && (x->type != RDC_POST_STUB || x->b[0] != RD_POST_EYE_BLUR)) {
             return RD_GLOW_BLUR_WHY_FORM;
         }
         break;
