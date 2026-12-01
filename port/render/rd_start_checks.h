@@ -127,6 +127,13 @@ typedef enum RdCheckId {
 /* the check's name in the lines ("native draw") */
 const char *rd__check_name(RdCheckId id);
 
+/* the window's name for the check (rd_set_selftest_fn's hook: "the shadow
+ * count"), or NULL: none, or a nested check (its outer check's name stands
+ * for it).  Every non-NULL one is named in the table's order by the fog's
+ * first self-test (rd_fog_path.c rd_fog_selftest), so the tests take the
+ * names from here (rd_fog_selftest_test.c) */
+const char *rd__check_hook(RdCheckId id);
+
 /* a new renderer (rd_init, before its device and shaders): every round,
  * time and violation forgotten; the rule's watch armed again where the
  * build or ICO_RD_CHECKS_WATCH asks for it */

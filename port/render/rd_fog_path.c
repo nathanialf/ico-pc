@@ -1528,7 +1528,7 @@ void rd_set_selftest_fn(void (*fn)(const char *name))
 
 static void selftestName(const char *name)
 {
-    if (s_selftestFn != NULL) {
+    if (s_selftestFn != NULL && name != NULL) {
         s_selftestFn(name);
     }
 }
@@ -1552,7 +1552,7 @@ bool rd_fog_selftest(void)
            blit and the present turned whole: the table's order
            (rd_start_checks.c) */
         rd__checks_run(RD_CHECK_DATE, RD_CHECK_TURN_ALL, selftestName);
-        selftestName("the fog's depth path");
+        selftestName(rd__check_hook(RD_CHECK_FOG));
     }
     s_st.armed = true;
     rd__check_begin(RD_CHECK_FOG);
@@ -1562,7 +1562,7 @@ bool rd_fog_selftest(void)
        renderer after its self-tests (rd_local_probe.c); turned off, the
        depth path is chosen again without the local read */
     if (first) {
-        selftestName("the local read's timing (the depth path again when it is off)");
+        selftestName(rd__check_hook(RD_CHECK_LOCAL_PROBE));
         rd__check_begin(RD_CHECK_LOCAL_PROBE);
         if (rd__local_probe(probeOffPath()) == 0) {
             ok = runSelftest();
@@ -1571,7 +1571,7 @@ bool rd_fog_selftest(void)
     }
     if (first) {
         /* the shadow count in the MSAA epoch, where it is asked for */
-        selftestName("the shadow count under MSAA");
+        selftestName(rd__check_hook(RD_CHECK_MSAA_SHADOW));
         rd__check_begin(RD_CHECK_MSAA_SHADOW);
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
         rd__check_end(RD_CHECK_MSAA_SHADOW);

@@ -65,7 +65,8 @@ typedef struct CheckEntry {
     const char *name; /* the check's, in the lines */
     const char *unit; /* its unit's (NULL: the check's own name) */
     bool (*fn)(void); /* run from the table (rd__checks_run); NULL: bracketed where called */
-    const char *hook; /* the window's name for it (rd_fog_path.c selftestName), or NULL */
+    const char *hook; /* the window's name for it (rd_fog_path.c selftestName), or NULL; an
+                         entry without a function is named by its caller (rd__check_hook) */
     bool nested;      /* run by the check before it (the crack swap's, the lamps'): a range
                          from an outer entry leaves it to them */
 } CheckEntry;
@@ -123,9 +124,12 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_POST_LEAN] = {"post lean", NULL, rd__post_lean_selftest, NULL, true},
     [RD_CHECK_TURN_FOLD] = {"turn fold", NULL, rd__turn_fold_selftest, NULL, false},
     [RD_CHECK_TURN_ALL] = {"turn all", NULL, rd__turn_all_selftest, NULL, false},
-    [RD_CHECK_FOG] = {"fog", NULL, NULL, NULL, false},
-    [RD_CHECK_LOCAL_PROBE] = {"local read timing", NULL, NULL, NULL, false},
-    [RD_CHECK_MSAA_SHADOW] = {"shadow count under MSAA", NULL, NULL, NULL, false},
+    [RD_CHECK_FOG] = {"fog", NULL, NULL, "the fog's depth path", false},
+    [RD_CHECK_LOCAL_PROBE] = {"local read timing", NULL, NULL,
+                              "the local read's timing (the depth path again when it is off)",
+                              false},
+    [RD_CHECK_MSAA_SHADOW] = {"shadow count under MSAA", NULL, NULL, "the shadow count under MSAA",
+                              false},
     [RD_CHECK_STENCIL_CUT] = {"stencil cut", NULL, rd__stencil_cut_selftest,
                               "the stencil outside the shadow window", false},
     [RD_CHECK_SHADOW_TILE] = {"shadow tiles", NULL, rd__shadow_tile_selftest, "the shadow tiles",
@@ -408,6 +412,11 @@ static int unitLast(int unit)
 const char *rd__check_name(RdCheckId id)
 {
     return id >= 0 && id < RD_CHECK_COUNT ? kChecks[id].name : "?";
+}
+
+const char *rd__check_hook(RdCheckId id)
+{
+    return id >= 0 && id < RD_CHECK_COUNT && !kChecks[id].nested ? kChecks[id].hook : NULL;
 }
 
 const char *rd__checks_unit_name(int unit)

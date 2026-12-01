@@ -23,7 +23,8 @@
  *      ICO_RD_FOG_SABOTAGE=inplace,copy makes the other two read 0) and
  *      says it passed; its first run names each self-test to the window's
  *      hook (rd_set_selftest_fn, issue 215: logs/last-run.txt's phase) in
- *      order, the seventeen names word for word;
+ *      order, word for word the table's names (rd_start_checks.h
+ *      rd__check_hook) and then "the start after the self-tests";
  *   2. a frame recorded through the renderer's own calls (not the game's
  *      fog code) draws the self-test's grid, cell n at GS Z (n << 16) |
  *      0x8000, and fogs it: the first fogged replay records the probe, the
@@ -45,6 +46,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_start_checks.h"
 #include "vk/rhi_vk.h"
 
 static int failures;
@@ -62,7 +64,7 @@ static int failures;
 #define CELLS 16
 
 /* the names rd_fog_selftest hands the hook, each followed by '|' */
-static char s_names[1024];
+static char s_names[4096];
 
 static void name_hook(const char *name)
 {
@@ -265,19 +267,26 @@ int main(int argc, char **argv)
     rd_set_selftest_fn(name_hook);
     const bool passed = rd_fog_selftest();
     rd_set_selftest_fn(NULL);
-    CHECK(strcmp(s_names, "DATE|the effects' local read|the shadow count|the volumes' stencil "
-                          "entry|the shadow composites' entry|the crack fill's swap and the "
-                          "present's turn|the fog's depth path|the local read's timing (the "
-                          "depth path again when it is off)|the shadow count under MSAA|the "
-                          "stencil outside the shadow window|the shadow tiles|the fog inside "
-                          "SCENE's pass|the motion blur inside SCENE's pass|the aura at the "
-                          "shadow break|the motion blur on the local read|the softening's AA0 "
-                          "by bilinear pairs|the softening's AA0 by bilinear quads|the crack "
-                          "fill in the fog's pass|the fog by its own entry|the shadow count by "
-                          "a fixed window|the depth copied without its stencil|the motion blur's "
-                          "inside by its table|the premultiplied passes' depth test before their "
-                          "pixels|the start after the self-tests|") == 0,
-          "the self-tests' names: %s", s_names);
+    /* every check the table names (rd_start_checks.h rd__check_hook), in
+       its order, then the window's own step after them: from the table
+       itself, so a check added to it adds its name here */
+    static char wantNames[sizeof(s_names)];
+    wantNames[0] = '\0';
+    for (int id = 0; id < RD_CHECK_COUNT; id++) {
+        const char *hook = rd__check_hook((RdCheckId)id);
+        if (hook != NULL) {
+            const size_t n = strlen(wantNames);
+            snprintf(wantNames + n, sizeof(wantNames) - n, "%s|", hook);
+        }
+    }
+    {
+        const size_t n = strlen(wantNames);
+        snprintf(wantNames + n, sizeof(wantNames) - n, "the start after the self-tests|");
+    }
+    CHECK(strlen(wantNames) + 1u < sizeof(wantNames),
+          "the names' buffer holds them all (%zu bytes)", strlen(wantNames));
+    CHECK(strcmp(s_names, wantNames) == 0, "the self-tests' names: %s, %s expected", s_names,
+          wantNames);
     printf("  self-test %s, path %s\n", passed ? "passed" : "failed",
            rd__fog_path_name(g_rd.fogPath));
     CHECK(passed, "the self-test passed");
