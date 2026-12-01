@@ -423,6 +423,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
     if (!tp.id || gathering) {
         count(-1, RD_VPM_UNMADE);
+        rd__vez_ask(&t, e, s_vpm.holding); /* its early twin's key asked for with it */
         return;
     }
     *key = t;

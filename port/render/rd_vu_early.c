@@ -361,6 +361,30 @@ void rd__vez_pass(RdPipeKeyInt *key, RhiPipeline *pipe, int pm, bool pmSelf)
     count(ez, 0);
 }
 
+void rd__vez_ask(const RdPipeKeyInt *key, int pm, bool pmSelf)
+{
+    if (pmSelf || (s_vez.holding ? !s_vez.testing : s_vez.state != VEZ_ON)) {
+        return;
+    }
+    if (!s_vez.holding && s_vez.force == 0) {
+        return;
+    }
+    RdVezPass in;
+    memset(&in, 0, sizeof(in));
+    in.pm = pm;
+    in.zwrite = key->gs.zwrite;
+    in.stencil = key->gs.stencil;
+    in.skipZ = s_vez.env == 2;
+    int ez = -1;
+    if (rd_vez_eligible(&in, &ez) != RD_VEZ_ENTRY ||
+        !(s_vez.forced || s_vez.testing || s_vez.entryOk[ez])) {
+        return;
+    }
+    RdPipeKeyInt t = *key;
+    t.fs = (uint8_t)rd_vez_slot(ez);
+    (void)rd__pipeline_twin(&t); /* made, or asked for in the background */
+}
+
 void rd__vez_replay_begin(void)
 {
     if (!s_vez.holding) {

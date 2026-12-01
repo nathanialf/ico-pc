@@ -138,6 +138,12 @@ void rd__vez_shutdown(void);
    that pipeline is made (key and pipe changed), else nothing changes;
    pmSelf: rd_vu_pm.c's own start-up check is drawing (never turned there) */
 void rd__vez_pass(struct RdPipeKeyInt *key, RhiPipeline *pipe, int pm, bool pmSelf);
+/* rd_vu_pm.c rd__vpm_pass, a pass whose premultiplied entry's pipeline is
+   not made yet or that a gathering replay draws (key: that entry's key):
+   the early twin's key asked for in the background with it, where the rule
+   would take it, so both are made in the same batch (a gathering replay
+   never reaches rd__vez_pass); nothing counted, nothing turned */
+void rd__vez_ask(const struct RdPipeKeyInt *key, int pm, bool pmSelf);
 /* a replay's start (rd_vu_pm.c rd__vpm_replay_begin): under
    ICO_RD_VU_EARLY=1 the pipelines asked for before made now */
 void rd__vez_replay_begin(void);
