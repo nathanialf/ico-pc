@@ -342,6 +342,11 @@ enum {
        rd__fx_straight_force), each the other way; exact */
     RD_BENCH_S_FXS_AURA,  /* the aura's paste drawn whole: fx_straight_aura_ps */
     RD_BENCH_S_FXS_MBLUR, /* the motion blur: fx_straight_mblur_ps */
+    /* the screen sprites', the fold's and the present's straight-line
+       entries (rd_sprite_straight.c rd__sstr_force), a group each, the other
+       way; exact.  RD_BENCH_S_SSTR0 + group (RD_SSTR_G_*) */
+    RD_BENCH_S_SSTR0,
+    RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 5,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

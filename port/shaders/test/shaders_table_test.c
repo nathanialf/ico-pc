@@ -93,7 +93,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
  * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
  * port/render/rd_fx_box.c), and the straight-line entries of the aura's
- * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c) */
+ * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c)
+ * and of the screen sprites, the fold and the present (sprite_straight.hlsl,
+ * blit_straight.hlsl; port/render/rd_sprite_straight.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -169,7 +171,23 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_mblur_one_ps",
                                            "fx_box9x13_ps",
                                            "fx_straight_aura_ps",
-                                           "fx_straight_mblur_ps"};
+                                           "fx_straight_mblur_ps",
+                                           "sprite_straight_tex_ps",
+                                           "sprite_straight_tex_ps_nodual",
+                                           "sprite_straight_tex_fix_ps",
+                                           "sprite_straight_tex_fix_ps_nodual",
+                                           "sprite_straight_date_gt_ps",
+                                           "sprite_straight_date_gt_ps_nodual",
+                                           "sprite_straight_date_gt_asf_ps_nodual",
+                                           "sprite_straight_flat_ps",
+                                           "sprite_straight_flat_ps_nodual",
+                                           "sprite_straight_flat_fix_ps",
+                                           "sprite_straight_flat_fix_ps_nodual",
+                                           "sprite_straight_flat_asf_ps_nodual",
+                                           "blit_copy_ps",
+                                           "blit_copy_tone_ps",
+                                           "soft_fold_one_ps",
+                                           "soft_fold_two_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
