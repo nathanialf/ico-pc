@@ -428,6 +428,13 @@ static uint32_t keyDiffer(const RdCbKey *a, const RdCbKey *b, uint32_t at, bool 
 int main(void)
 {
     _Static_assert(RD_WALKKEEP_KEY_WORDS == 20u, "the key's words as the pairs number them");
+    /* the texture records setUp writes (ids 1 and 2): rd_init allocates
+       them, and this test runs without it (as rd_cmd_skip_test's) */
+    g_rd.textures = calloc(RD_MAX_TEXTURES, sizeof(RdTexRec));
+    if (!g_rd.textures) {
+        printf("rd_walk_keep_test: no memory for the texture records\n");
+        return 1;
+    }
     /* l: the loss ladder's rung, at the first read of the mode */
     setenv("ICO_LOSS_ROW", "1", 1);
     unsetenv("ICO_RD_WALKKEEP");

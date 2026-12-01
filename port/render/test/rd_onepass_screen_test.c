@@ -167,7 +167,10 @@ static void testFogHi(void)
                                 most = a > most ? a : most;
                             }
                         }
-                        const uint32_t at1x = (hi * mul) >> 7; /* the texture function */
+                        /* the texture function, clamped as common.hlsli
+                           gs_tfx_modulate4 clamps it */
+                        uint32_t at1x = (hi * mul) >> 7;
+                        at1x = at1x > 255u ? 255u : at1x;
                         most = at1x > most ? at1x : most;
                     }
                 }

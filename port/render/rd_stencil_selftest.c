@@ -99,6 +99,13 @@ static struct {
     uint32_t changes;
 } s_sc = {-1, -1, SC_NOT_RUN, "", false, false, false, 0, 0};
 
+/* the self-test's cut replay's own counters, kept from its record: the
+ * start-up checks after it replay frames of their own into g_rdPerf */
+static struct {
+    uint32_t stores, loads;
+    uint64_t storeTexels, loadTexels;
+} s_cutRec;
+
 /* the 10 s sums (rd__stencil_cut_pop under rd_perf.c's queue lock) */
 static struct {
     uint64_t stores, loads, storeTexels, loadTexels;
@@ -494,6 +501,10 @@ static void runTest(void)
     const bool doneCut = run(&f, t, k, cut);
     const uint32_t localCut = g_rdPerf.fogLocalDraws;
     const uint32_t storesCut = g_rdPerf.stencilCutStores;
+    s_cutRec.stores = g_rdPerf.stencilCutStores;
+    s_cutRec.loads = g_rdPerf.stencilCutLoads;
+    s_cutRec.storeTexels = g_rdPerf.stencilCutStoreTexels;
+    s_cutRec.loadTexels = g_rdPerf.stencilCutLoadTexels;
     s_sc.testing = 0;
     g_rd.depthCopy = wasCopy;
     g_rd.msaaBlocked = wasBlocked;
@@ -601,6 +612,15 @@ bool rd__stencil_cut_test_ok(void)
 const char *rd__stencil_cut_test_words(void)
 {
     return s_sc.testWords;
+}
+
+void rd__stencil_cut_test_counts(uint32_t *stores, uint32_t *loads, uint64_t *storeTexels,
+                                 uint64_t *loadTexels)
+{
+    *stores = s_cutRec.stores;
+    *loads = s_cutRec.loads;
+    *storeTexels = s_cutRec.storeTexels;
+    *loadTexels = s_cutRec.loadTexels;
 }
 
 /* ------------------------------------------------------- the passes' ops */

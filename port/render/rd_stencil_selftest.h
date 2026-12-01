@@ -45,6 +45,11 @@ bool rd__stencil_cut_selftest(void);
 /* the tests: this renderer's self-test passed, and its words */
 bool rd__stencil_cut_test_ok(void);
 const char *rd__stencil_cut_test_words(void);
+/* the tests: the self-test's cut replay's stencil stores and loads not asked
+ * and their texels, kept from its own record (g_rdPerf is the last replay's,
+ * and later start-up checks replay frames of their own) */
+void rd__stencil_cut_test_counts(uint32_t *stores, uint32_t *loads, uint64_t *storeTexels,
+                                 uint64_t *loadTexels);
 
 /* beginPass's hook (rd_replay.c), after the store plan, the pass area and
  * the shadow merge's arm decided the pass's ops (also the new targets'

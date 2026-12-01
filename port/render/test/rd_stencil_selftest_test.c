@@ -117,23 +117,25 @@ int main(void)
     CHECK(!rd__stencil_cut_forced(), "the stencil inside the shadow window only");
     CHECK(g_rd.depthCopy, "the depth copy flag as the local path sets it (held off only inside "
                           "the self-test)");
-    /* g_rdPerf is the self-test's last replay's record: the cut's */
-    printf("  the cut's replay: %u stencil stores and %u loads not asked\n",
-           g_rdPerf.stencilCutStores, g_rdPerf.stencilCutLoads);
-    CHECK(g_rdPerf.stencilCutStores >= 2u, "%u stencil stores not asked, 2 or more expected",
-          g_rdPerf.stencilCutStores);
-    CHECK(g_rdPerf.stencilCutLoads >= 1u, "%u stencil loads not asked, 1 or more expected",
-          g_rdPerf.stencilCutLoads);
+    /* the cut replay's own record, kept by the unit: g_rdPerf is the last
+       replay's, and the start-up checks after the stencil's replay frames
+       of their own (rd_start_checks.c's order) */
+    uint32_t cutStores = 0u, cutLoads = 0u;
+    uint64_t cutStoreTexels = 0u, cutLoadTexels = 0u;
+    rd__stencil_cut_test_counts(&cutStores, &cutLoads, &cutStoreTexels, &cutLoadTexels);
+    printf("  the cut's replay: %u stencil stores and %u loads not asked\n", cutStores, cutLoads);
+    CHECK(cutStores >= 2u, "%u stencil stores not asked, 2 or more expected", cutStores);
+    CHECK(cutLoads >= 1u, "%u stencil loads not asked, 1 or more expected", cutLoads);
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const uint64_t texels = t ? (uint64_t)t->tw * t->th : 0u;
     /* each counted pass is SCENE's whole (no pass area on the desktop
        class) or its area: at most a SCENE each, at least one texel */
-    CHECK(texels > 0u && g_rdPerf.stencilCutStoreTexels >= g_rdPerf.stencilCutStores &&
-              g_rdPerf.stencilCutStoreTexels <= (uint64_t)g_rdPerf.stencilCutStores * texels &&
-              g_rdPerf.stencilCutLoadTexels <= (uint64_t)g_rdPerf.stencilCutLoads * texels,
+    CHECK(texels > 0u && cutStoreTexels >= cutStores &&
+              cutStoreTexels <= (uint64_t)cutStores * texels &&
+              cutLoadTexels <= (uint64_t)cutLoads * texels,
           "the texels: %llu stored, %llu loaded for %llu a SCENE",
-          (unsigned long long)g_rdPerf.stencilCutStoreTexels,
-          (unsigned long long)g_rdPerf.stencilCutLoadTexels, (unsigned long long)texels);
+          (unsigned long long)cutStoreTexels, (unsigned long long)cutLoadTexels,
+          (unsigned long long)texels);
 
     /* 3. the decision on this device by path and switch */
     CHECK(!rd__profile_powervr(), "lavapipe is not the PowerVR class");
