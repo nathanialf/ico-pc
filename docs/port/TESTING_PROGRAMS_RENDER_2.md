@@ -407,6 +407,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   same bytes, the same draws and passes, arm 1 on with at least one sprite by `fx_plain_ps` and
   none more than seen; the path ran (`fx_plain_seen`, `fx_plain_taken`); `_sabotage`: the
   self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_blend_test.c` (`rd_fx_blend`; `rd_fx_blend.cmake`): a blended blur sprite with its
+  destination read by its own entry's pure parts: ABE and DST with the free bits taken (above 1x,
+  without the kernel, untextured), ABE or DST alone and neither refused, each held flag refused, a
+  key of another entry (the UINT twin, `fx_frame_ps`, `fx_plain_ps`, `fx_mblur_ps`, the twin),
+  format, the local read or sample count refused; the twin; the start-up set's twin of the key
+  without a hardware blend alone; a draw another entry took not counted; the counts (no module,
+  the loss ladder's rung, the switch's 0, the bench's force); `ICO_RD_FX_BLEND`'s words.
+- `rd_fx_blend_ab.cmake` (`rd_fx_blend_ab`, `rd_fx_blend_sabotage`; `rd_fx_blend.cmake`): the
+  fixtures of `test/fixtures/lists/fx_blend.txt` (the word `pastewhole`: both arms with
+  `ICO_RD_AURA_PASTE=0`), `ICO_RD_FX_BLEND=0` against `=1`, at the Pixel 4 XL's Enhanced window,
+  Original 1x, Enhanced 2x and without dual-source blending: every PNG the same bytes, the same
+  draws and passes, arm 1 on with at least one sprite by `fx_blend_ps` and none more than seen;
+  the path ran (`fx_blend_seen`, `fx_blend_taken`), some seen over the list at the two settings
+  without the local read; `_sabotage`: the self-test refuses, arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

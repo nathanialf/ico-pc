@@ -1838,6 +1838,35 @@ window: plain: T sprites without a blend by fx_plain_ps of S, K kept on fx_sprit
 Tests: `rd_fx_plain` (CPU), `rd_fx_plain_ab` and `rd_fx_plain_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Blended sprites by their own entry
+
+`port/render/rd_fx_blend.c` (`rd_fx_blend.h`). Where an aura object is on screen (a Shadow drawn
+into AURA_WORK), the aura's paste cannot be proven alpha 0 ([RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-its-constant-part))
+and is drawn whole into SCENE through its snapshot by `fx_sprite_ps`, and AURA_WORK into WORK0 reads
+the whole of AURA_WORK by the area box (on the Pixel 4 XL's stage 40 the worst block's `aura SCENE
+3042x1440 1 draws 23.03 ms`). `fx_blend_ps` (`fx_sprite.hlsl` `ICO_FX_BLEND`) is `fx_sprite_ps`
+with ABE and DST held set and DATE, DATM and FOLD held clear; every other word is read at run time
+as `fx_sprite_ps` reads it (the kernels, TEXA, the texture function, the alpha test, the blend's
+register, FIX and COLCLAMP, PABE, FBA). The gate (`rd__fx_blend_why`) takes `fx_sprite_ps`'s UNORM
+keys (the destination from the snapshot, single-sampled; not the UINT twin) and DrawCBs blended
+with the destination read; the hook follows `rd_fx_plain.c`'s in `doBlurSpriteDraw`. A start-up
+self-test draws five blended forms both ways over a random destination and its snapshot (the
+paste's B-spline under the As lerp, the box under Cs As + Cd, untextured Cs FIX + Cd, PABE with an
+alpha test, the Ad lerp without COLCLAMP with AFAIL RGB_ONLY) into targets at 3.75 x 3.214, 2x
+and 1x, and compares every byte. `RD_FX_BLEND_DEFAULT` 1, every backend where the module is made,
+off on the loss ladder's rung; the tests' `ICO_RD_FX_BLEND=0`, `1` and `sabotage`. The rc bench's
+exact row `blended sprites (the aura's paste drawn whole) by fx_sprite_ps (not their own entry)`
+prices it.
+
+```
+rd: blend: the blended sprites by their own entry (fx_blend_ps, fx_sprite_ps with the blend and the destination read held on, without the unblended paths, DATE and the fades fold): on (the build's default; self-test passed: 91680 texels the same at 3.75x3.214, 2x and 1x, five blended forms each)
+window: blend: T blended sprites by fx_blend_ps of S, K kept on fx_sprite_ps (counts by why)
+<dump>: stats: fx blend on (self-test passed: ...): 2 blended sprites by fx_blend_ps of 2; the run: 2 of 2
+```
+
+Tests: `rd_fx_blend` (CPU), `rd_fx_blend_ab` and `rd_fx_blend_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

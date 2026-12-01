@@ -1,0 +1,15 @@
+# rd_fx_blend_ab and rd_fx_blend_sabotage (port/render/test/rd_fx_blend_ab.cmake): blended
+# staticBlur sprites with their destination read (the aura's paste drawn whole, its AURA_WORK into
+# WORK0, the glow's blended WORK sprites) by fx_blend_ps against fx_sprite_ps.  A name a line; the
+# word pastewhole runs the fixture with the aura's paste drawn whole (ICO_RD_AURA_PASTE=0); a
+# QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).
+#
+# the PowerVR phone's vertex frame (512x448 GS): 30 skinned draws and two grids into AURA_WORK in
+# list 8, so the aura's paste cannot be proven alpha 0 and is drawn whole
+fx-vu-3086 fx_blend_seen>=1 fx_blend_taken>=1
+# the ripple room's water frame: six skinned draws into AURA_WORK, the same
+fx-water-13782 fx_blend_seen>=1 fx_blend_taken>=1
+# the PowerVR phone's F12 frame in play (848x448 GS, no aura object): the paste drawn whole by the
+# switch
+fx-phone-4657 pastewhole fx_blend_seen>=1 fx_blend_taken>=1

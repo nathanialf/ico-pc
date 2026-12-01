@@ -39,6 +39,7 @@
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_fx_plain.h"
+#include "rd_fx_blend.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -461,6 +462,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_LAMPS_AREA]) {
         rd__lamps_area_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FX_BLEND]) {
+        rd__fx_blend_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -708,6 +712,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_LAMPS_AREA:
         rd__lamps_area_force((rd__lamps_bits() & RD_LAMPS_AREA) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_BLEND:
+        rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1708,6 +1715,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                                 : "the lamps' pass on WORK2 over its area (the "
                                                   "PowerVR's form)",
              RD_BENCH_S_LAMPS_AREA, 1);
+    }
+    /* the blended blur sprites with their destination read by their own
+     * entry the other way, where its self-test passed: exact (rd_fx_blend.c) */
+    if ((HAS(RD_BENCH_C_AURA) || HAS(RD_BENCH_C_CHAIN)) && rd__fx_blend_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_blend_on()
+                 ? "blended sprites (the aura's paste drawn whole) by fx_sprite_ps (not their own "
+                   "entry)"
+                 : "blended sprites (the aura's paste drawn whole) by fx_blend_ps",
+             RD_BENCH_S_FX_BLEND, 1);
     }
     /* the blur sprites without a blend by their own entry the other way,
      * where its self-test passed: exact (rd_fx_plain.c) */

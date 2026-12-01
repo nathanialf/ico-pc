@@ -530,6 +530,11 @@ ico_add_shader(fx_mask_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FR
 # WORK0 above 1x; port/render/rd_fx_plain.c, behind its start-up self-test against fx_sprite_ps),
 # on every backend
 ico_add_shader(fx_plain_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_PLAIN=1)
+# fx_sprite_ps for a sprite that blends over its destination read from the snapshot (ICO_FX_BLEND:
+# the unblended paths, DATE and the fades fold left out; the aura's paste drawn whole, its
+# AURA_WORK into WORK0, the glow's blended WORK sprites; port/render/rd_fx_blend.c, behind its
+# start-up self-test against fx_sprite_ps), on every backend
+ico_add_shader(fx_blend_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BLEND=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
