@@ -1498,3 +1498,9 @@ yorda_trip_jun26 0.00
 yorda_trip_kor 0.00
 yorda_trip_ntsc 0.00
 zoom_toggle 0.01  # estimate: a CPU-only unit test of 2000 ticks, as door_grace (ZOOM)
+rd_mblur_forms 3.00  # estimate: PIECES, never run: the gate, 0.5 million GS steps and 400000 bilinear texels on the CPU
+rd_mblur_forms_ab 972.00  # estimate: 600 s local (PIECES, never run: 24 rd_replay_tool runs, two fixtures at three settings, four arms, as rd_aa0_pairs_ab's runs) x 1.62
+rd_mblur_forms_sabotage 324.00  # estimate: 200 s local (PIECES, never run: 8 rd_replay_tool runs at 3040x1440) x 1.62
+rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
+rd_aa0_quads_ab 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62
+rd_aa0_quads_sabotage 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62

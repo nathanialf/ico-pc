@@ -276,18 +276,26 @@ enum {
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
     RD_BENCH_S_CS0,
     RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 23,
-    RD_BENCH_S_AA0_PAIRS, /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
+    RD_BENCH_S_AA0_PAIRS,    /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
                              the other way; priced (within its gate, not the same bytes) */
-    RD_BENCH_S_FLAT_HW,   /* untextured screen draws (the pause menu's dim) by their own entry
+    RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
                              (rd_flat_hw.c), the other way, exact */
-    RD_BENCH_S_MASK_SPEC, /* the glow's mask by its own entry (rd_mask_spec.c), the other
+    RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
                              way, exact */
-    RD_BENCH_S_A1X_HW,    /* screen draws above 1x (the softening's SCENE into AA0) by their
+    RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their
                              own entry (rd_a1x_hw.c), the other way, exact */
-    RD_BENCH_S_FX_PLAIN,  /* blur sprites without a blend (the glow's WORK2 into WORK0) by
+    RD_BENCH_S_FX_PLAIN,     /* blur sprites without a blend (the glow's WORK2 into WORK0) by
                              their own entry (rd_fx_plain.c), the other way, exact */
-    RD_BENCH_S_GLOW_FOLD, /* the glow's mask computed in its reduction (rd_glow_fold.c
+    RD_BENCH_S_GLOW_FOLD,    /* the glow's mask computed in its reduction (rd_glow_fold.c
                              rd__glow_fold_force), the other way; the same bytes on DISPLAY */
+    RD_BENCH_S_MB_FORMS_OFF, /* the motion blur by fx_mblur_ps, every form of
+                                fx_mblur_forms_ps off (rd_mblur_forms.c), exact */
+    RD_BENCH_S_MB_TWO,       /* its DISPLAY read by two hardware taps, the other way
+                                (rd_mblur_forms.c RD_MBF_TWO), held to the same bytes */
+    RD_BENCH_S_MB_ONE,       /* its DISPLAY read by one hardware tap (RD_MBF_ONE); priced
+                                (within its gate, not the same bytes) */
+    RD_BENCH_S_AA0_QUADS,    /* the softening's SCENE into AA0 by bilinear quads
+                                (rd_aa0_quads.c), the other way; priced (within its gate) */
     RD_BENCH_S_COUNT
 };
 

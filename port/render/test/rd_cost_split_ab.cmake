@@ -10,7 +10,8 @@
 #   for each row that leaves commands out ("not drawn", but the glow blur's two passes) show
 #   them removed ("removed N", N above 0: the knock-out or the row's NOPs took commands),
 #   for each row of a mode hold its "cost split: NAME" line (the mode changed something: the
-#   path ran): the textures' rows, list 0's extra break, the DATE snapshots held; the glow
+#   path ran): the textures' rows, list 0's extra break, its alpha test off, its failing pass
+#   not drawn and its blending off (list 0's state commands changed), the DATE snapshots held; the glow
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
@@ -103,7 +104,8 @@ foreach(name IN LISTS names)
     elseif(row MATCHES "^list 3: SCENE's pass ended")
       set(mode said)
     elseif(row MATCHES "^list 0: textures " OR row MATCHES "^list 0: SCENE's pass ended" OR
-           row MATCHES "DATE snapshots")
+           row MATCHES "DATE snapshots" OR row MATCHES "^list 0: its alpha test (off|'s failing)" OR
+           row MATCHES "^list 0: its blending off")
       set(mode required)
     endif()
     if(mode STREQUAL "")

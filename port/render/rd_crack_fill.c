@@ -293,11 +293,15 @@ static int s_benchEarlyOff, s_benchNoTaps;
 /* the fill shader's own start-up self-test (tapSelftest, rd__crack_swap_selftest):
  * the early leave at every reach and the gathers against the full path,
  * byte for byte; a failed early leave is off for the run (earlyBad), the
- * gathers usable only where they passed.  CRACKGATHER is off by default
- * (RD_CRACK_GATHER_DEFAULT 0: the rc bench prices it with its picture
- * check), ICO_RD_CRACK_GATHER=0|1 the tests' switch */
+ * gathers usable only where they passed.  CRACKGATHER is on by default
+ * (RD_CRACK_GATHER_DEFAULT 1) wherever that self-test passed: a gather
+ * returns the four texels' own depths, so the verdict is the same bytes
+ * (the Pixel 4 XL's rc31 bench priced it at -0.46 to -0.91 ms a picture on
+ * four frames, its picture check 0 differing where the baseline reproduced
+ * itself; the rc bench prices it the other way); ICO_RD_CRACK_GATHER=0|1
+ * the tests' switch */
 #ifndef RD_CRACK_GATHER_DEFAULT
-#define RD_CRACK_GATHER_DEFAULT 0
+#define RD_CRACK_GATHER_DEFAULT 1
 #endif
 static struct {
     int earlyTest, gatherTest; /* 0 not run, 1 passed, 2 failed or not run */
@@ -2429,7 +2433,8 @@ static void tapSelftest(void)
         rd__log("crack fill: early leave: self-test passed (%ux%u texels at reaches 1x1, 2x2, "
                 "3x2 and 3x3 the same bytes as the full path); the gathers: %s%s",
                 TP_W, TP_H, bad[2] < 0 ? "passed (reaches 1x1 and 2x2), " : "failed, off",
-                bad[2] < 0 ? (gatherOn() ? "on" : "off by default (the rc bench prices them)")
+                bad[2] < 0 ? (gatherOn() ? "on (the same bytes; the rc bench prices them off)"
+                                         : "off (ICO_RD_CRACK_GATHER=0 or the bench's variant)")
                            : "");
     }
     if (bad[2] >= 0 && bad[1] < 0) {

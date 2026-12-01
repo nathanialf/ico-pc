@@ -123,7 +123,20 @@ made NOPs`.
   (`rd__cost_split_gs_levels`: no GS level for the draw);
 - `list 0: its alpha-tested and blended draws not drawn (priced)` and `list 0: its draws over a
   quarter of the picture not drawn (priced)`: the classes `RD_BENCH_C_L0_ALPHA` and
-  `RD_BENCH_C_L0_LARGE` knocked out;
+  `RD_BENCH_C_L0_LARGE` knocked out. On the committed play and paused frames every VU draw of
+  list 0 is in the first class: the alpha test GREATER 0x60 with AFAIL FB_ONLY and the Z write
+  (`TEST` 0x5140D's form), a few blended at LERP As, so that row takes list 0's world away, not a
+  subset of it;
+- `list 0: its alpha test off, one pass a draw without discard (priced)`, `list 0: its alpha
+  test's failing pass not drawn, AFAIL KEEP (priced)`, `list 0: its blending off (priced)`: list
+  0's `TEST` commands with the alpha test off, or with AFAIL KEEP (an FB_ONLY draw with the Z
+  write is two passes, `rd_pipeline.c` `rd__plan_screen_draw_ex`: the passing fragments with
+  their Z, then the failing ones without it, each with the discard; KEEP leaves the second out),
+  or its `BLEND` and `ABE` commands with blending off, in the bench's copy of the frame (the next
+  variant's mask copies them back); each where list 0 holds such a command, its line `cost
+  split: <row>: N state commands of list 0 changed`. Where the alpha plan proves a draw's alpha
+  passes everywhere it is already one pass without the test (`rd_alpha_plan.c`, the log's "pixel
+  diet ... alpha plan N one-pass, M opaque");
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not

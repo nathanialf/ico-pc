@@ -251,6 +251,73 @@ float4 sprite_bspline4(float2 tc, float2 size)
 //                                 fx_sprite_ps combines them
 // Returns false (t untouched) without the flag or when neither axis leaves
 // the GS's filter: the caller samples as before.
+#ifdef ICO_SPRITE_A1X
+// The softening's SCENE into AA0 by bilinear quads (sprite_a1x_ps alone,
+// port/render/rd_aa0_quads.c, behind its start-up self-test; DrawCB
+// g_aux0.x A1X_QUADS, which sprite_a1x_ps reads for nothing else: it holds
+// DF_FOLD clear), both axes the area box, TEXFMT RGBA32: where two rows of
+// weight 32 are inside the texture, they are summed together, a 2 x 2 block
+// of whole-weight texels inside it by one bilinear tap at its centre corner
+// (its value times 1020 the four's sum), a column's two texels by one tap
+// between the rows (510 times it their sum), the rest loaded, and the two
+// rows' sum rounded once, (16 (R0 + R1) + Dx / 2) / Dx, for the box's
+// R0' + R1' (one rounding for two: at most one sixteenth of a level apart);
+// a row alone as DF_A1X_PAIRS takes it.  Within RD_A0Q_GATE_LEVELS (1) of
+// the box on every channel with the filter's mean exact, floored, ceiled or
+// rounded to a level (rd_aa0_quads.h, the CPU model rd_aa0_quads_test).
+#define A1X_QUADS 1u
+
+uint4 sprite_a1x_quads(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
+{
+    const float2 inv = 1.0 / float2(size);
+    const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    int j = 0;
+    [loop] while (j < ny) {
+        const int y = ay.first + j;
+        const uint wj = gs_resample_weight(ay, j);
+        const bool two = j + 1 < ny && wj == 32u && gs_resample_weight(ay, j + 1) == 32u &&
+                         y >= 0 && y + 1 < size.y;
+        const bool inRow = y >= 0 && y < size.y;
+        uint4 row = uint4(0u, 0u, 0u, 0u);
+        int i = 0;
+        [loop] while (i < nx) {
+            const int x = ax.first + i;
+            const uint wi = gs_resample_weight(ax, i);
+            const bool pair = i + 1 < nx && wi == 32u && gs_resample_weight(ax, i + 1) == 32u &&
+                              x >= 0 && x + 1 < size.x;
+            if (two && pair) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x + 1), float(y + 1)) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 1020.0 + 0.5)) * 32u;
+                i += 2;
+            } else if (two && x >= 0 && x < size.x) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x) + 0.5, float(y + 1)) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 510.0 + 0.5)) * wi;
+                i += 1;
+            } else if (two) {
+                row += (gs_texa_load(g_texture, int2(x, y), size, g_mode.x) +
+                        gs_texa_load(g_texture, int2(x, y + 1), size, g_mode.x)) *
+                       wi;
+                i += 1;
+            } else if (pair && inRow) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x + 1), float(y) + 0.5) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 510.0 + 0.5)) * 32u;
+                i += 2;
+            } else {
+                row += gs_texa_load(g_texture, int2(x, y), size, g_mode.x) * wi;
+                i += 1;
+            }
+        }
+        sum += ((row * 16u + divx / 2u) / divx) * (two ? 32u : wj);
+        j += two ? 2 : 1;
+    }
+    return (sum + 8u * divy) / (16u * divy);
+}
+#endif
+
 bool sprite_above1x(float2 uv, out uint4 t)
 {
     t = uint4(0u, 0u, 0u, 0u);
@@ -283,6 +350,13 @@ bool sprite_above1x(float2 uv, out uint4 t)
     const GsAxis ax = gs_resample_axis(c16.x, sx, true);
     const GsAxis ay = gs_resample_axis(c16.y, sy, true);
     const uint divx = gs_resample_div(ax), divy = gs_resample_div(ay);
+#ifdef ICO_SPRITE_A1X
+    [branch] if ((g_aux0.x & A1X_QUADS) != 0u && ax.kind == GS_RS_BOX && ay.kind == GS_RS_BOX &&
+                 (g_mode.y >> 8) == 0u) {
+        t = sprite_a1x_quads(ax, ay, divx, divy, size);
+        return true;
+    }
+#endif
     uint4 sum = uint4(0u, 0u, 0u, 0u);
     const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
     // DF_A1X_PAIRS: the box's whole-weight neighbours on x by one bilinear

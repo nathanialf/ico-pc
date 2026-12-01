@@ -22,7 +22,13 @@
  *            nearest (list 0's samplers alone); its alpha-tested and
  *            blended draws not drawn; its draws over a quarter of the
  *            picture not drawn; SCENE's pass ended and begun once more at
- *            the middle of list 0
+ *            the middle of list 0; and, for its alpha-tested and blended
+ *            draws (every VU draw of list 0 on the committed play frames:
+ *            ATST GREATER 0x60 AFAIL FB_ONLY with the Z write, some LERP
+ *            As), its TESTs' alpha test off (one pass a draw, no discard),
+ *            its TESTs' AFAIL made KEEP (the FB_ONLY split's failing pass,
+ *            rd_pipeline.c rd__plan_screen_draw_ex's second pass, not drawn;
+ *            one pass with the discard), its blending off
  *   the glow each of its passes not drawn, one row a pass (a run of the
  *            glow's commands on one target from one source: the fill and
  *            the mask of WORK2 (the bright pass), the lamps, the reduction
@@ -80,6 +86,11 @@ enum {
     RD_CS_L0_NEAREST,  /* list 0's samplers nearest on the base level */
     RD_CS_BLUR_ACROSS, /* the glow blur's across pass not drawn */
     RD_CS_BLUR_DOWN,   /* the glow blur's down pass not drawn */
+    /* list 0's state commands changed in the bench's copy of the frame
+       (rd__cost_split_knock; the next variant's mask copies them back) */
+    RD_CS_L0_ATE_OFF,    /* its TESTs' alpha test off: one pass a draw, no discard */
+    RD_CS_L0_AFAIL_KEEP, /* its TESTs' AFAIL KEEP: the failing pass of a split not drawn */
+    RD_CS_L0_BLEND_OFF,  /* its BLENDs' and ABEs' blending off */
     RD_CS_KIND_COUNT
 };
 

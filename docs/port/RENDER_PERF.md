@@ -2309,9 +2309,11 @@ at most 2 on both axes the fill's early leave (`g_mode.x` bit 2) reads the texel
 neighbours; with bit 3 (GATHER) the four neighbours come from two gathers of SCENE's depth (the
 2x2 quads whose corners are the texel's top left and bottom right), away from the target's edges,
 where the sampler's clamp is not `crack_depth`'s 0 outside. A gather returns the texels' own
-values, so the verdict is the same. **Off by default** (`RD_CRACK_GATHER_DEFAULT` 0): the rc
-bench's exact row `the crack fill's early test by two gathers` prices it with its picture check,
-offered where the self-test below passed. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
+values, so the verdict is the same. **On by default** (`RD_CRACK_GATHER_DEFAULT` 1) wherever the
+self-test below passed: the Pixel 4 XL's bench priced the gathers at -0.46 to -0.91 ms a picture on
+four play frames, its picture check 0 differing on every frame whose baseline reproduced itself.
+The rc bench's exact row `the crack fill's early test by its loads (not gathers)` prices it the
+other way. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
 
 The fill shader's own start-up self-test (`tapSelftest`, from `rd__crack_swap_selftest`): a 96 x 64
 depth of three kinds of texel (a near surface in blocks, a farther one with its own small slope,
@@ -2322,7 +2324,7 @@ compared byte for byte. The depth is an RGBA16F texture read through the fill's 
 format is held by the bench's picture check. A failed early leave is off for the run (the full
 path draws every fill); failed gathers stay off. Lines: `rd: crack fill: early leave: self-test
 passed (96x64 texels at reaches 1x1, 2x2, 3x2 and 3x3 the same bytes as the full path); the
-gathers: passed (reaches 1x1 and 2x2), off by default (the rc bench prices them)`, or `... failed
+gathers: passed (reaches 1x1 and 2x2), on (the same bytes; the rc bench prices them off)`, or `... failed
 at texel N (x, y, reach block B): the early leave off for the run ...`; the crack fill's 10 s line
 `; N with the early leave (...), G of them by two gathers`; `--stats`: `early leave on|off: T draws
 (self-test S); gathers on|off (self-test S): G draws`. Tested by `rd_crack_work_ab` (arm 1 with the
@@ -2643,17 +2645,21 @@ the swap (no local read, the constant blend off, no exact blend: `rd__post_cost_
 - "the motion blur's pass after its swap loaded (not DONT_CARE)": exact, the load of SCENE's
   colour the swap's pass skips. Where the baseline's pass is loaded already (the Pixel 4 XL's
   log counts its motion blur's colour as loaded, 16.6 MB, in the swap form) it shows nothing;
-- "the motion blur without DISPLAY's read: SCENE's copy": untextured at its blend, so the draw
-  reads SCENE's old colour from the snapshot and not DISPLAY (`fx_mblur_ps` refuses an
-  untextured draw: `fx_sprite_ps` draws it, a difference the bench priced near 0.6 ms).
 Wherever the frame has it:
 - "the motion blur off: no swap, no draw": the whole effect. Against the row without the draw:
   the swap's break of SCENE's pass alone (a store and a load of SCENE);
 - "the motion blur reading DISPLAY nearest, 1 load not 4": the GS's nearest texel, one load a
   fragment for the bilinear's four;
-- "the motion blur without SCENE's read: DISPLAY alone": no blend, so no swap and no read of
-  SCENE's old colour: one full-target draw reading DISPLAY, in the open pass where its depth
-  allows. Against "off": what one such draw costs on the device.
+- "the motion blur without DISPLAY's read: its four loads left out" and "the motion blur without
+  SCENE's read: the snapshot's load left out" (where `fx_mblur_forms_ps`'s self-test passed,
+  [The motion blur's forms](#the-motion-blurs-forms)): the draw as it is, its swap, pass and
+  entry kept, the shader leaving DISPLAY's four loads out (RGBAQ for Cs) or the snapshot's load
+  (Cd 0). Before, these rows changed the draw's state: untextured, the draw went to
+  `fx_sprite_ps` (`fx_mblur_ps` refuses an untextured draw); without the blend, to `fx_plain_ps`
+  (a module holding the above-1x kernels: `rd_fx_plain.c` takes a blur sprite without a blend or
+  a destination read) and without the swap, in a pass of its own on SCENE loaded. So the Pixel 4
+  XL's +15.8 ms for "DISPLAY alone" priced that entry and that pass, of the size the row
+  "the motion blur by fx_sprite_ps" prices (+15.5 to +19.6), not SCENE's read.
 With the constant blend's self-test passed (a release candidate runs it with the path off): "the
 motion blur by the constant blend in the open pass (not its swap)", priced, the other form whole
 ([The motion blur inside SCENE's pass](#the-motion-blur-inside-scenes-pass)).
@@ -2781,6 +2787,137 @@ pairs: off for the run (self-test failed at texel ...)`, once `rd: aa0 pairs: th
 into AA0 (WxH) drawn with the box's whole-weight neighbours on x by bilinear pairs (reported
 once)`. The rc bench prices it the other way: "the softening's AA0 read of SCENE by loads alone
 (not bilinear pairs)". Tests: `rd_aa0_pairs`, `rd_aa0_pairs_ab`
+
+## The softening's decimation by bilinear quads
+
+`port/render/rd_aa0_quads.c` (`rd_aa0_quads.h`), `port/shaders/sprite.hlsl` `sprite_a1x_quads`
+(`sprite_a1x_ps` alone: `sprite_ps` is unchanged). What a fragment of the softening's SCENE into AA0
+fetches at the Pixel 4 XL's setting (3.75 x 3.214 texels a GS pixel, an AA0 texel 7.5 x 6.43 of
+SCENE's texels): the area box by loads, 62.8 loads on average (8 or 9 across by 7 or 8 down, each
+TEXA'd and weighted in 32nds); with the x pairs above, about 41 fetches. The rc bench priced the
+step at -5.7 ms a picture (not drawn), -5.4 ms by one bilinear tap (the picture changes) and +2.2
+ms by loads instead of pairs.
+
+**The form.** Inside the box every texel but the end rows' and columns' weighs 32 on both axes.
+Where two rows of weight 32 are inside the texture they are summed together: a 2 x 2 block of
+whole-weight texels by one hardware bilinear tap at its centre corner (1020 times its value the
+four's sum), an end column's two texels by one tap between the rows (510 times it their sum), the
+rest loaded; a row alone keeps the x pairs. The two rows' sum is rounded once,
+(16 (R0 + R1) + Dx / 2) / Dx, where the box rounds each row (R0' + R1'). About 28 fetches an AA0
+texel at the phone's steps (the CPU model), against 63 loads and 41 by pairs.
+
+**Within a level, not the box's bytes.** One rounding for two rows is within a sixteenth of a
+level of two, and a filter that rounds a quad's mean to a level moves the four's sum by up to 2.
+The CPU model (`rd_aa0_quads`) holds every channel within one level of the box at every phase of
+the phones' steps and a sweep, on random images and single-texel stripes of 0 and 255, with the
+mean exact, floored, ceiled or rounded and with each axis's lerp truncated or rounded in turn (an
+8-bit fixed-point filter); about one texel in 400 is apart with the exact mean, one in four with a
+rounded one. AA0 is then blurred into AA1, magnified and laid over SCENE at LERP FIX, so a level
+of AA0 is at most a level of the composites' source. Gated as the pairs are: the start-up
+self-test draws the same frame of its own with the quads off (the box by loads, the pairs off) and
+on, AA0 read whole: on must draw the quads, off must not, every channel within 1 level
+(`RD_A0Q_GATE_LEVELS`). It needs `sprite_a1x_ps` to draw the decimation; `sprite_ps` reads the
+word for nothing and keeps the pairs or the loads.
+
+**Where.** On in a release candidate (`RD_AA0_QUADS_RC_DEFAULT`), held until the self-test passes;
+a release reads the device table's `AA0_QUADS`, which no row sets ([DEVICE_TABLE.md](DEVICE_TABLE.md));
+off for a start after a lost one. `ICO_RD_AA0_QUADS=0|1|sabotage` is the tests' switch
+([TESTING.md](TESTING.md)). Lines: `rd: aa0 quads: asked, held until its start-up self-test passes
+(a release candidate's default): ...`, `rd: aa0 quads: on (self-test passed: N of WxH texels of AA0
+differ, the largest by D level; SCENE WxH at SxS, the gate 1)` or `rd: aa0 quads: off for the run
+(self-test failed at texel ...)`, once `rd: aa0 quads: the softening's SCENE into AA0 (WxH) drawn
+with the box's whole-weight 2 x 2 blocks by bilinear quads (reported once)`. The rc bench prices
+it the other way: "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)".
+Tests: `rd_aa0_quads`, `rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`.
+
+**Forms not built.** A separable two-pass box through a narrow target (as the aura's
+`rd_aura_box.c`: the box's row sums into a target AA0's width by SCENE's height, then AA0 summing
+them) is the box's bytes, but at these steps its first pass reads every SCENE row for every AA0
+column, about 408 x 1440 x 8.5 loads (5.0 million) plus 408 x 256 x 7.4 (0.8 million), more than
+the 4.3 million of the pairs' single pass and the 2.9 million of the quads': fewer fetches only
+against the loads alone. The hardware's own downsample (a linear blit, in stages) takes 2 x 2
+texels an output texel at each stage: at 3.75 x 3.214 no chain of such stages is the box, and a
+detail one texel wide is counted at full weight, halved or missed by where it falls, so no level
+bound holds on AA0 for every picture; it would fail a one-level gate by construction.
+
+**The softening's composites and AA1.** A composite onto SCENE (`sprite_reduce_ps`, or the fold
+into the reduction where it applies) takes one hardware bilinear sample of AA0 or AA1 a fragment,
+and AA0 into AA1 is at scale 1 (one sample a fragment): one fetch a fragment each, nothing to
+take away by a kernel. The rc bench priced the composites at -1.2 to -2.4 ms (not drawn) and
+AA1's pass at +0.2 to -0.6 ms.
+
+## The motion blur's forms
+
+`port/render/rd_mblur_forms.c` (`rd_mblur_forms.h`), `port/shaders/fx_sprite.hlsl`
+`ICO_FX_MB_FORMS` (`fx_mblur_forms_ps`; `fx_mblur_ps` itself is unchanged).
+
+**What a fragment of the motion blur does** (`fx_mblur_ps`, the Pixel 4 XL's setting: SCENE
+3040x1440, DISPLAY 3040x1440 at 3.725 x 6.43 texels a GS texel, the sprite's flags 0x1099: MODULATE
+with RGBAQ 128, TCC, LINEAR, REPEAT, ABE, the destination read; TEXA word 0x100, FIX 36): the
+coverage test (two float divides by the scale); U and V by the GS's divide (`gs_div_trunc_rcp`,
+twice); the GS bilinear's four taps, each column and row addressed by `fx_axis`, which under
+REPEAT with the TEX0 size at the scale no power of two (1024 x 3.725 = 3815 across, 512 x 6.43 =
+3291 down) is two integer modulos an axis call, eight a fragment, and a clamp each; four Loads of
+DISPLAY, four TEXA expansions, `gs_bilerp`; the texture function; one Load of the snapshot (the
+swap's old colour) at the fragment's own texel; the GS's LERP FIX blend in integers; the write.
+Five fetches. The rc bench on the Pixel 4 XL: the draw not drawn (its swap kept) -11.0 ms, DISPLAY read nearest
+(one load, not four) -3.65 ms (-2.0 and -2.4 on two other frames), the general entry
+(`fx_sprite_ps`) +15.5 to +19.6 ms.
+
+**The forms**, per draw by DrawCB `aux0[0]` (`RD_MBF_*`), each for the fragments whose four taps
+are inside the texture and the TEX0 size (every texel of the motion blur at the phone's setting
+but its last column and row; the others take `fx_mblur_ps`'s own path):
+- **Direct taps** (`RD_MBF_DIRECT`): `fx_axis` is the identity there under CLAMP and REPEAT alike,
+  so the eight modulos and the clamps are left out; the same four Loads. Exact by construction;
+  on by default wherever the module is made and its self-test passed. Five fetches.
+- **Two hardware taps** (`RD_MBF_TWO`): each of the two rows by one bilinear tap at the row's centre
+  and x + 0.5 + fu / 16: the exact lerp a + (b - a) fu / 16 has a fraction that is a whole number of
+  sixteenths, so its floor after 1/32 of a level is the GS's step `a + (((b - a) fu) >> 4)`
+  wherever the device's filter is within 1/32 of a level of it; the down step in integers as the
+  GS's. The same bytes where that precision holds, which the self-test checks byte for byte (its
+  gate is 0 levels). Two fetches of DISPLAY (one where fv is 0) and the snapshot's: three. On in a
+  release candidate behind the self-test; a release reads the device table's `MBLUR_TWO_TAPS`,
+  which no row sets.
+- **One hardware tap** (`RD_MBF_ONE`): the four taps by one bilinear tap at x + fu / 16, y + fv /
+  16. The GS truncates each of its three steps, so its value lies in (r - 2, r] of the exact r;
+  floor(r - 0.375) is within a level of it, and where a fraction is 0 the floor after 1/32 of a
+  level is the GS's own; with the texture function and the blend the gate admits (RGBAQ at most
+  128, LERP FIX at 128 or less, no PABE over an RGBA32 alpha) a level of the texel is a level of
+  SCENE at most. Within one level (`RD_MBF_ONE_GATE_LEVELS`), held by the self-test. One fetch of
+  DISPLAY and the snapshot's: two. Off by default: the rc bench's priced row.
+Both hardware forms need an alpha that filters (TEXFMT RGBA32, or RGB24 under a TEXA without AEM:
+TA0 on every tap) and LINEAR.
+
+**Not built, and why.**
+- The snapshot's read against the copy the swap makes: the swap makes no copy (SCENE's colour and
+  its snapshot change places), and the GS's `((Cs - Cd) FIX >> 7) + Cd` needs Cd at the fragment.
+  Without the local read Cd reaches the fragment only from the snapshot or through the
+  fixed-function blend, which rounds where the GS floors: that form exists (`rd_mblur_pass.c`,
+  the constant blend in the open pass), fails its gate on the shown picture after the later
+  effects, and priced +43.8 to +49.6 ms on the Pixel 4 XL.
+- The draw restricted to where the history differs, or to the GS draw's own pixels: the game's
+  sprite covers the whole frame (corners a quarter pixel before pixel 0), and in the swap form the
+  swapped colour holds nothing until the draw writes every texel, so no texel can be left out; in
+  the copy form a fragment that writes Cd unchanged still runs to know it.
+- Per-fragment work that a vertex or a constant could hold: U, V and their fractions depend on each
+  texel's GS coordinate through floors (not linear across the triangle), so a vertex cannot
+  interpolate them exactly; the direct taps take the addressing's modulos out, the largest
+  integer work.
+
+**The bench's rows.** "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their
+general addressing, four loads)" (exact), "the motion blur's DISPLAY by four loads (not two
+hardware taps)" or "... by two hardware taps, one a row (the same bytes)" (exact: the picture check
+holds it), "the motion blur's DISPLAY by one hardware bilinear tap (priced: within a level)".
+Lines: `rd: mblur forms: the motion blur's forms by fx_mblur_forms_ps: direct taps on (...);
+two hardware taps on (...); one hardware tap off (...)`, `rd: mblur forms: self-test at WxH
+(SCENE's own size) and three more cases, five bands each: direct taps passed: N of M texels apart,
+the largest by 0, the gate 0; ...`, once a form `rd: mblur forms: the motion blur drawn by
+fx_mblur_forms_ps with two hardware taps of DISPLAY, frame F (flags 0x1099, TEXA word 0x100, FIX
+36, form word 0x3; reported once a form)`; 10 s `window: mblur forms: N motion blurs by
+fx_mblur_forms_ps of M by fx_mblur_ps (T with two hardware taps of DISPLAY, O with one)`;
+`--stats`: `stats: mblur forms direct on (self-test ...), two taps on (self-test ...), one tap off
+(self-test ...): R motion blurs by fx_mblur_forms_ps of S; the run: ...`. Tests:
+`rd_mblur_forms`, `rd_mblur_forms_ab`, `rd_mblur_forms_sabotage`.
 
 ## The scene without dual-source blending on the bench
 

@@ -620,6 +620,7 @@
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
+#include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_flat_hw.h"          /* --stats: an untextured screen draw by its own entry */
 #include "rd_mask_spec.h"        /* --stats: the glow's mask by its own entry */
@@ -630,6 +631,7 @@
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
+#include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -3006,6 +3008,10 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_AA0_PAIRS") != NULL) {
             (void)rd__aa0_pairs_selftest();
         }
+        /* and by bilinear quads where ICO_RD_AA0_QUADS asks (rd_aa0_quads.c) */
+        if (getenv("ICO_RD_AA0_QUADS") != NULL) {
+            (void)rd__aa0_quads_selftest();
+        }
         /* the motion blur on the local read by its own entry where
          * ICO_RD_MBLUR_LOCAL asks (rd_mblur_local.c: the game runs it with
          * rd_fog_selftest; its two replays are left out of every other
@@ -3750,6 +3756,25 @@ int main(int argc, char **argv)
                    (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
                    qt < qs ? rd__mblur_spec_why_text(qw) : "",
                    (unsigned long long)rd__swap_loads_cut());
+        }
+        /* the motion blur's forms (rd_mblur_forms.c) */
+        {
+            uint64_t fd = 0, fs = 0, f2 = 0, f1 = 0;
+            uint32_t rd = 0, rs = 0;
+            const char *w0 = NULL, *w2 = NULL, *w1 = NULL;
+            rd__mblur_forms_counts(&fd, &fs, &f2, &f1);
+            rd__mblur_forms_replay(&rd, &rs);
+            (void)rd__mblur_forms_test_state(RD_MBF_DIRECT, &w0);
+            (void)rd__mblur_forms_test_state(RD_MBF_TWO, &w2);
+            (void)rd__mblur_forms_test_state(RD_MBF_ONE, &w1);
+            printf("%s: stats: mblur forms direct %s (self-test %s), two taps %s (self-test %s), "
+                   "one tap %s (self-test %s): %u motion blurs by fx_mblur_forms_ps of %u; the "
+                   "run: %llu of %llu, %llu with two taps, %llu with one\n",
+                   dump, rd__mblur_forms_on(RD_MBF_DIRECT) ? "on" : "off", w0,
+                   rd__mblur_forms_on(RD_MBF_TWO) ? "on" : "off", w2,
+                   rd__mblur_forms_on(RD_MBF_ONE) ? "on" : "off", w1, rd, rs,
+                   (unsigned long long)fd, (unsigned long long)fs, (unsigned long long)f2,
+                   (unsigned long long)f1);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
         {

@@ -468,6 +468,81 @@ uint4 fx_texel(int2 c, uint flags)
     return fx_texel_at(fx_axis_x(c.x, flags), fx_axis_y(c.y, flags));
 }
 
+#ifdef ICO_FX_MB_FORMS
+#if !defined(ICO_FX_MBLUR) || defined(ICO_FX_DST_LOCAL)
+#error "fx_mblur_forms_ps is fx_mblur_ps's build (ICO_FX_MBLUR=1, no local read)"
+#endif
+#define FX_MB_FORMS 1
+#endif
+#ifdef FX_MB_FORMS
+// fx_mblur_forms_ps (ICO_FX_MBLUR=1 ICO_FX_MB_FORMS=1): fx_mblur_ps with the
+// motion blur's forms (port/render/rd_mblur_forms.c, rd_mblur_forms.h
+// RD_MBF_*; docs/port/RENDER_PERF.md, "The motion blur's forms"), chosen by
+// DrawCB g_aux0.x, which fx_mblur_ps reads for nothing else (FXF_FOLD is held
+// clear); fx_mblur_ps itself is built without them.  With g_aux0.x 0 every
+// statement is fx_mblur_ps's.
+//   MB_FORM_DIRECT  the GS bilinear's four taps addressed directly where
+//                   both columns and both rows are inside the texture and
+//                   inside the TEX0 size (fx_mb_inside): fx_axis is then the
+//                   identity (no wrap's modulo, no clamp), the same texels
+//   MB_FORM_TWO     with DIRECT, each of the two rows by one hardware
+//                   bilinear tap at the row's centre, the GS's across step
+//                   taken from it (fx_mb_row), the down step in integers:
+//                   the same integers where the filter returns the row's
+//                   lerp to better than 1/32 of a level (its start-up
+//                   self-test holds it byte for byte)
+//   MB_FORM_ONE     with DIRECT, the four taps by one hardware bilinear tap
+//                   (fx_mb_one): within a level of the GS's truncating
+//                   bilerp (rd_mblur_forms.h says why), priced by the rc
+//                   bench
+//   MB_FORM_NO_DST  the rc bench's priced row: the snapshot not loaded (Cd 0)
+//   MB_FORM_NO_TEX  the rc bench's priced row: DISPLAY not read (RGBAQ as Cs)
+#define MB_FORM_DIRECT 1u
+#define MB_FORM_TWO 2u
+#define MB_FORM_ONE 4u
+#define MB_FORM_NO_DST 8u
+#define MB_FORM_NO_TEX 16u
+
+// columns (or rows) c and c + 1 inside the TEX0 size lsz and the texture's
+// asz, with a Full pixel crop's k whole texels (fx_axis's operands): there
+// fx_axis(c) is c and fx_axis(c + 1) is c + 1 under CLAMP and REPEAT alike
+bool fx_mb_inside(int c, int lsz, int asz, int k)
+{
+    return c >= 0 && c + k >= 0 && c + 1 + k < lsz && c + 1 < asz;
+}
+
+// the filter's value at the normalised p, 0..255 a channel, floored after
+// adding b levels
+uint4 fx_mb_tap(float2 p, float b)
+{
+    const float4 m = g_texture.SampleLevel(g_sampler, p, 0.0);
+    return uint4(max(floor(saturate(m) * 255.0 + b), float4(0.0, 0.0, 0.0, 0.0)));
+}
+
+// row y's GS across step a + (((b - a) fu) >> 4) from one hardware tap at
+// x + 0.5 + fu / 16: the exact lerp is a + (b - a) fu / 16, whose fraction
+// is a whole number of sixteenths, so the floor after 1/32 of a level is
+// the GS's (an arithmetic shift floors) wherever the filter is within 1/32
+uint4 fx_mb_row(int x, int y, uint fu)
+{
+    const float2 p = (float2(float(x), float(y)) + 0.5 + float2(float(fu) * 0.0625, 0.0)) /
+                     float2(g_tex.z, g_tex.w);
+    return fx_mb_tap(p, 1.0 / 32.0);
+}
+
+// the GS's bilinear at (x + fu / 16, y + fv / 16) by one hardware tap: the
+// GS truncates each step, so its value is in (r - 2, r] of the exact r; the
+// floor of r - 0.375 is within a level of it (the across and down steps'
+// floors alone where one fraction is 0: the floor after 1/32 of a level)
+uint4 fx_mb_one(int x, int y, uint fu, uint fv)
+{
+    const float2 p = (float2(float(x), float(y)) + 0.5 +
+                      float2(float(fu), float(fv)) * 0.0625) /
+                     float2(g_tex.z, g_tex.w);
+    return fx_mb_tap(p, fu == 0u || fv == 0u ? 1.0 / 32.0 : -0.375);
+}
+#endif
+
 #ifdef ICO_FX_FRAME
 // fx_texel_at's alpha alone: TEXA reads RGB only for a 24- or 16-bit source
 // (gs_texa_expand returns an RGBA32 texel as it is)
@@ -554,6 +629,31 @@ uint4 fx_sprite_texel(int su, int sv, uint flags)
     } else if ((flags & FXF_LINEAR) != 0u) {
         // the four taps' addressing per axis: each column and row once
         const int uu = su - 8, vv = sv - 8;
+#ifdef FX_MB_FORMS
+        const uint form = g_aux0.x;
+        [branch] if ((form & MB_FORM_DIRECT) != 0u &&
+                     fx_mb_inside(uu >> 4, int(g_aux1.z), int(g_tex.z), fx_src_crop16() >> 4) &&
+                     fx_mb_inside(vv >> 4, int(g_aux1.w), int(g_tex.w), 0)) {
+            // MB_FORM_*: every tap inside, fx_axis the identity
+            const int cx = uu >> 4, cy = vv >> 4;
+            const uint fu = uint(uu & 15), fv = uint(vv & 15);
+            [branch] if ((form & MB_FORM_ONE) != 0u) {
+                return gs_texa_expand(fx_mb_one(cx, cy, fu, fv), FX_TEXA_WORD & 0xFFu,
+                                      FX_TEXA_WORD >> 8);
+            }
+            [branch] if ((form & MB_FORM_TWO) != 0u) {
+                const int4 top = int4(fx_mb_row(cx, cy, fu));
+                int4 bot = top;
+                [branch] if (fv != 0u) {
+                    bot = int4(fx_mb_row(cx, cy + 1, fu));
+                }
+                return gs_texa_expand(uint4(top + (((bot - top) * int(fv)) >> 4)),
+                                      FX_TEXA_WORD & 0xFFu, FX_TEXA_WORD >> 8);
+            }
+            return gs_bilerp(fx_texel_at(cx, cy), fx_texel_at(cx + 1, cy),
+                             fx_texel_at(cx, cy + 1), fx_texel_at(cx + 1, cy + 1), fu, fv);
+        }
+#endif
         const int x0 = fx_axis_x(uu >> 4, flags), x1 = fx_axis_x((uu >> 4) + 1, flags);
         const int y0 = fx_axis_y(vv >> 4, flags), y1 = fx_axis_y((vv >> 4) + 1, flags);
         const uint fu = uint(uu & 15), fv = uint(vv & 15);
@@ -863,7 +963,11 @@ float4 fx_sprite_out(uint4 col, int2 px, uint flags)
     }
 
     uint4 dst = uint4(0, 0, 0, 0);
+#ifdef FX_MB_FORMS
+    if ((flags & FXF_DST) != 0u && (g_aux0.x & MB_FORM_NO_DST) == 0u) {
+#else
     if ((flags & FXF_DST) != 0u) {
+#endif
         dst = fx_dest(px);
     }
     if ((flags & FXF_DATE) != 0u) {
@@ -950,6 +1054,9 @@ float4 fx_sprite_ps(float4 pos : SV_Position) : SV_Target0
         } else if ((flags & FXF_GLOW_MASK) != 0u) {
             col = fx_tfx(fx_glow_texel(su, sv, flags), col, flags); // the glow's mask folded
         } else
+#endif
+#ifdef FX_MB_FORMS
+        if ((g_aux0.x & MB_FORM_NO_TEX) == 0u) // the rc bench's row: RGBAQ as Cs
 #endif
         {
             col = fx_tfx(fx_sprite_texel(su, sv, flags), col, flags);

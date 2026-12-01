@@ -203,6 +203,15 @@ typedef enum RhiDeviceChoice {
                                   axis fetched by bilinear pairs (rd_aa0_pairs.c: held to a
                                   picture gate by its start-up self-test; no row sets it: on in
                                   release candidates alone until the owner rules) */
+    RHI_DC_MBLUR_TWO_TAPS,     /* bool: the motion blur's DISPLAY read by two hardware bilinear
+                                  taps, one a row (rd_mblur_forms.c: held to the same bytes by
+                                  its start-up self-test; no row sets it: on in release
+                                  candidates alone until the owner rules) */
+    RHI_DC_AA0_QUADS,          /* bool: the softening's SCENE into AA0 with the area box's
+                                  whole-weight 2 x 2 blocks fetched by one bilinear tap each
+                                  (rd_aa0_quads.c: held to a picture gate by its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
