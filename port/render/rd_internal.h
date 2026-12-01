@@ -1804,6 +1804,9 @@ typedef enum RdFsId {
     RD_FS_AA0_ROWS13, /* aa0_rows13_ps */
     RD_FS_AA0_COL8,   /* aa0_col8_ps */
     RD_FS_AA0_COL13,  /* aa0_col13_ps */
+    /* the aura's SCENE into ROWBOX by a fixed window of loads (rd_aura_rows.h) */
+    RD_FS_AURA_ROWS16, /* fx_aura_rows16_ps */
+    RD_FS_AURA_ROWS24, /* fx_aura_rows24_ps */
     RD_FS_SLOTS
 } RdFsId;
 

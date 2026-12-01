@@ -521,6 +521,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   entry split at least once over the list; `_sabotage`: refused, none split, the same bytes.
 - `rd_aa0_rows_test.c` (`rd_aa0_rows`), `rd_aa0_rows_ab.cmake` (`rd_aa0_rows_ab`, `_sabotage`):
   [RENDER_PERF_2.md](RENDER_PERF_2.md#the-softenings-decimation-in-two-steps).
+- `rd_aura_rows_test.c` (`rd_aura_rows`), `rd_aura_rows_ab.cmake` (`rd_aura_rows_ab`, `_sabotage`):
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-auras-rows-at-fixed-taps).
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

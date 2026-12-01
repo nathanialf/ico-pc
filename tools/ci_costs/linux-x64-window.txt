@@ -1555,3 +1555,6 @@ rd_aa0_rows_ab 441.00  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; 
 rd_aa0_rows_sabotage 441.00  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
 rd_a1x_form_ab 294.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 1.96
 rd_a1x_form_sabotage 294.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 1.96
+rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
+rd_aura_rows_ab 401.89  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
+rd_aura_rows_sabotage 401.89  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)

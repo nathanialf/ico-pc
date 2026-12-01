@@ -735,6 +735,13 @@ foreach(_a0c 8 13)
     ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment
                    DEFINES ICO_AA0_COL_WY=${_a0c} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
+# the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
+# functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
+# fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend
+ico_add_shader(fx_aura_rows16_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
+               DEFINES ICO_AURA_ROWS_WX=16)
+ico_add_shader(fx_aura_rows24_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
+               DEFINES ICO_AURA_ROWS_WX=24)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

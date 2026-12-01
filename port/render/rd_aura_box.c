@@ -100,6 +100,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_aura_rows.h" /* the rows by a fixed window of loads */
 #include "rd_replay.h"
 
 enum { FALL_DST, FALL_DEPTH, FALL_MASK, FALL_SCALE, FALL_PIPES, FALL_MEMORY, FALL_COUNT };
@@ -325,7 +326,9 @@ bool rd__aura_box_draw(Replay *r, DrawSetup *ds, const RdPipeKeyInt *key, const 
     if (tc->sx != 1.0f || tc->sy != 1.0f || tc->ox != 0.0f) {
         return fall(FALL_SCALE);
     }
-    const RdPipeKeyInt kRows = rd__post_key(RD_VS_FX_RECT, RD_FS_FX_AURA_ROWS, RHI_FMT_RGBA16_UINT);
+    RdPipeKeyInt kRows = rd__post_key(RD_VS_FX_RECT, RD_FS_FX_AURA_ROWS, RHI_FMT_RGBA16_UINT);
+    /* the rows by a fixed window of loads where its gate takes them (rd_aura_rows.c) */
+    rd__aura_rows_pick(cb, &kRows);
     RdPipeKeyInt kSum = *key;
     kSum.fs = RD_FS_FX_AURA_SUM;
     const RhiPipeline pRows = rd__get_pipeline(&kRows);
