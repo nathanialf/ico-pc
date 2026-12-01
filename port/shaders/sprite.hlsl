@@ -511,13 +511,20 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 #define SPRITE_COMP_OUT_FLAGS SPRITE_COMP_FLAGS
 #endif
 
+// The DATE test by the snapshot is a form of its own, never a run-time arm:
+// built with ICO_SPRITE_COMP_DATE=1 the module is sprite_comp_date_ps (and
+// sprite_comp_date_ps_nodual), whose first statement is sprite_ps's DATE
+// test (the CPU takes it only for a DrawCB with DF_DATE; DATM stays a
+// run-time word inside gs_date_discard); built without it sprite_comp_ps
+// holds no DATE code (the CPU takes it only for a DrawCB without DF_DATE:
+// the levels, the composites whose DATE is the stencil bit's test).
 GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 {
-    if ((g_mode.x & DF_DATE) != 0u) {
-        if (gs_date_discard(g_mode.x, GS_DATE_SNAP(g_dateSnap, int2(i.pos.xy)))) {
-            discard;
-        }
+#ifdef ICO_SPRITE_COMP_DATE
+    if (gs_date_discard(g_mode.x, GS_DATE_SNAP(g_dateSnap, int2(i.pos.xy)))) {
+        discard;
     }
+#endif
     uint4 col = uint4(floor(i.col + 0.5));
     uint4 t = uint4(floor(g_texture.Sample(g_sampler, i.uv) * 255.0 + 0.5));
     col = gs_texture_function(t, col, SPRITE_COMP_FLAGS);

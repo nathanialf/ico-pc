@@ -576,6 +576,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 # drawn through the two-pass blend against sprite_ps_nodual)
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the DATE form (ICO_SPRITE_COMP_DATE: sprite_ps's DATE test by the snapshot first; the shadow
+# composites under DATE where there is no local read): a module of its own, so sprite_comp_ps holds
+# no DATE code (rd_comp_spec.c picks one by the DrawCB's DATE flag), and its two-pass twin
+ico_add_shader(sprite_comp_date_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_SPRITE_COMP_DATE=1)
+ico_add_shader(sprite_comp_date_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_SPRITE_COMP_DATE=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 # sprite_ps for the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE: DATE, the above-1x
 # kernel and the GS's levels left out, every other word read at run time; port/render/rd_reduce_hw.c,
 # behind its start-up self-test against sprite_ps), on every backend, and its two-pass twin

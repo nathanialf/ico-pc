@@ -11,13 +11,23 @@
  * frame with one part left out or changed against the baseline on the
  * phone itself.  The rows (each where the frame has what it acts on;
  * every one changes the picture: priced, timed only):
- *   list 3   the shadow count's pass not drawn; the levels not drawn (the
- *            step and the tent); the DATE snapshots not taken (each DATE
- *            draw of list 3 reads the snapshot held, SCENE's pass not ended
- *            for it; the snapshot path only); the three composites not
- *            drawn; SCENE's pass ended and begun once more after the
- *            composites (one end and one reload more: its delta is a
- *            reload's cost)
+ *   list 3   the shadow window off (the reset, the volumes, the count, the
+ *            levels and the composites NOPs: list 3's upper bound); the
+ *            volumes' stencil draws not drawn (their box kept: the count
+ *            then reads 0 and the composites, drawn over the box, fail
+ *            their alpha test everywhere); the count's pass not drawn and
+ *            the levels' passes not drawn (named and fine), each at its own
+ *            sites with everything else the frame does kept: the box, the
+ *            stencil window's close, the shared DATE set-up, the empty
+ *            composites' skip (as knock-outs both read SLOWER on the Pixel
+ *            4 XL, +8.4 to +18.5 and +4.7 to +11.8 ms: the scan then saw no
+ *            source, so the composites lost their box and their shared
+ *            set-up and the window stayed open); the DATE snapshots' copies
+ *            not drawn (each DATE draw of list 3 reads the snapshot held,
+ *            SCENE's pass ended as for the copy; the snapshot path only);
+ *            the three composites not drawn; SCENE's pass ended and begun
+ *            once more after the composites (one end and one reload more:
+ *            its delta is a reload's cost)
  *   list 0   textures trilinear (not anisotropic), bilinear (no mips),
  *            nearest (list 0's samplers alone); its alpha-tested and
  *            blended draws not drawn; its draws over a quarter of the
@@ -53,7 +63,10 @@
  * every scan before the walk sees the NOPs), or a mode one site reads: the
  * extra break (rd_replay.c replayCmd), the DATE snapshot held
  * (rd_date_cut.c), list 0's sampler (rd_replay.c texSampler), the glow
- * blur's pass (rd_glow_blur.c).  No row is offered on a start after a
+ * blur's pass (rd_glow_blur.c), the count's passes (rd_shadow_one.c,
+ * rd_replay.c doShadowResolve and shadowReduce), the levels' (rd_replay.c
+ * doScreen, rd_shadowres.c drawPassIn), the volumes' draws (rd_replay.c
+ * doShadowStripIn).  No row is offered on a start after a
  * lost one (the loss ladder, ICO_LOSS_ROW), and the row in force is put
  * back after each variant (rd_bench.c rd_bench_switches_restore).  Each
  * mode or knock logs once when it changes something: `rd: cost split:
@@ -103,10 +116,16 @@ enum {
     RD_CS_L0_ATE_OFF,    /* its TESTs' alpha test off: one pass a draw, no discard */
     RD_CS_L0_AFAIL_KEEP, /* its TESTs' AFAIL KEEP: the failing pass of a split not drawn */
     RD_CS_L0_BLEND_OFF,  /* its BLENDs' and ABEs' blending off */
+    /* list 3's parts left out at their own sites, everything else the frame
+       does kept (the scans, the box, the stencil window, the DATE set-ups,
+       the empty composites' skip): their knock-outs made the frame slower */
+    RD_CS_COUNT_OFF,   /* the shadow count's passes not drawn */
+    RD_CS_LEVELS_OFF,  /* the shadow levels' passes not drawn (named and fine) */
+    RD_CS_VOLUMES_OFF, /* the shadow volumes' stencil draws not drawn */
     RD_CS_KIND_COUNT
 };
 
-#define RD_CS_ROWS 24 /* rows a frame at most (rd_bench.h RD_BENCH_S_CS0 ..) */
+#define RD_CS_ROWS 32 /* rows a frame at most (rd_bench.h RD_BENCH_S_CS0 ..) */
 #define RD_CS_CMDS 96 /* commands a CMDS row at most (a row needing more is not offered) */
 
 typedef struct RdCsCmd {
@@ -158,6 +177,19 @@ bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t p
    true when DATE_HELD is in force and the snapshot held is readable
    (held): the caller returns it, no snapshot and no break */
 bool rd__cost_split_date_held(bool held);
+/* the count's sites (rd_shadow_one.c's passes, rd_replay.c's seven draws
+   and box reduce): true when COUNT_OFF is in force; the caller leaves its
+   pass out (its transitions, its box, the window's close and the levels'
+   count bookkeeping kept) */
+bool rd__cost_split_count_off(void);
+/* the levels' sites: rd_replay.c doScreen with the draw's colour target
+   (true only for SHADOW0, 1 or 2), rd_shadowres.c's passes with 0 (every
+   one a level's): true when LEVELS_OFF is in force; the caller leaves the
+   draw or pass out, the box and the chain's state kept */
+bool rd__cost_split_levels_off(uint32_t color);
+/* rd_replay.c doShadowStripIn after the box took the strip's vertices:
+   true when VOLUMES_OFF is in force; the caller draws nothing */
+bool rd__cost_split_volumes_off(void);
 /* rd_replay.c texSampler: list 0's filter under an L0_* row (RdFilter
    values; mipmapped and aniso as texSampler takes them) */
 void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);

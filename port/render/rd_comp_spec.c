@@ -222,6 +222,19 @@ static RhiShader compModule(void)
     return noDualNow() ? g_rd.fsNoDual[RD_FS_SPRITE_COMP] : g_rd.fs[RD_FS_SPRITE_COMP];
 }
 
+/* the DATE form's module (sprite_comp_date_ps: a module of its own, never a
+ * run-time arm of sprite_comp_ps) */
+static RhiShader dateModule(void)
+{
+    return noDualNow() ? g_rd.fsNoDual[RD_FS_SPRITE_COMP_DATE] : g_rd.fs[RD_FS_SPRITE_COMP_DATE];
+}
+
+/* the module a DrawCB's draw takes: the DATE form's with DF_DATE */
+static RhiShader moduleFor(uint32_t mode0)
+{
+    return (mode0 & RD_COMP_SPEC_DATE) != 0u ? dateModule() : compModule();
+}
+
 /* sprite_ps's own module for this device's blend */
 static bool generalMade(void)
 {
@@ -296,6 +309,36 @@ RdPipeKeyInt rd__comp_spec_twin(const RdPipeKeyInt *general)
     return k;
 }
 
+RdPipeKeyInt rd__comp_spec_twin_date(const RdPipeKeyInt *general, bool date)
+{
+    RdPipeKeyInt k = rd__comp_spec_twin(general);
+    if (date && k.fs == RD_FS_SPRITE_COMP) {
+        k.fs = RD_FS_SPRITE_COMP_DATE;
+    }
+    return k;
+}
+
+/* the twins of a key of the forms into the set: sprite_comp_ps's, and the
+ * DATE form's for a composite or its alpha pass (a level never draws under
+ * DATE) where that module was made */
+static uint32_t addTwins(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPipeKeyInt *k)
+{
+    const int form = rd_comp_spec_key_form(k);
+    if (form == RD_COMP_SPEC_FORM_NONE) {
+        return n;
+    }
+    const RdPipeKeyInt t = rd__comp_spec_twin(k);
+    n = rd__add_pipe_key(out, max, n, &t);
+    /* DATE by the snapshot: no stencil test in the key, a device whose DATE
+     * is not the stencil bit's */
+    if (form != RD_COMP_SPEC_FORM_LEVEL && dateModule().id && k->gs.stencil == RD_STENCIL_OFF &&
+        !g_rd.profile.dateStencil) {
+        const RdPipeKeyInt d = rd__comp_spec_twin_date(k, true);
+        n = rd__add_pipe_key(out, max, n, &d);
+    }
+    return n;
+}
+
 uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
     if (!compModule().id || !generalMade() || !wanted() || !deviceOk()) {
@@ -303,10 +346,7 @@ uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {
         if (!g_rd.noDual || out[i].gs.nodual) {
-            if (rd_comp_spec_key_form(&out[i]) != RD_COMP_SPEC_FORM_NONE) {
-                const RdPipeKeyInt t = rd__comp_spec_twin(&out[i]);
-                n = rd__add_pipe_key(out, max, n, &t);
-            }
+            n = addTwins(out, max, n, &out[i]);
             continue;
         }
         /* the passes the two-pass blend draws of the key (rd_pipeline.c
@@ -317,10 +357,7 @@ uint32_t rd__comp_spec_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
         in.key = out[i];
         const int m = rd__expand_no_dual(&in, 1, ex);
         for (int j = 0; j < m; j++) {
-            if (rd_comp_spec_key_form(&ex[j].key) != RD_COMP_SPEC_FORM_NONE) {
-                const RdPipeKeyInt t = rd__comp_spec_twin(&ex[j].key);
-                n = rd__add_pipe_key(out, max, n, &t);
-            }
+            n = addTwins(out, max, n, &ex[j].key);
         }
     }
     return n;
@@ -430,7 +467,7 @@ void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         if (s_cs.testArm == 0) {
             return;
         }
-        if (!compModule().id || !deviceOk() || g_rd.passSamples > 1 ||
+        if (!moduleFor(cb->mode[0]).id || !deviceOk() || g_rd.passSamples > 1 ||
             rd_comp_spec_flags_why(cb->mode[0], cb->mode[1]) != RD_COMP_SPEC_WHY_NONE) {
             if (s_cs.tRefused++ == 0) {
                 s_cs.tFlags0 = cb->mode[0] | (g_rd.passSamples > 1 ? 0x80000000u : 0u);
@@ -445,7 +482,7 @@ void rd__comp_spec_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
             why = RD_COMP_SPEC_WHY_OFF;
         } else if (g_rd.noDual && !twoPassClass()) {
             why = RD_COMP_SPEC_WHY_DEVICE; /* the class's row does not take the two-pass entry */
-        } else if (!compModule().id) {
+        } else if (!moduleFor(cb->mode[0]).id) {
             why = RD_COMP_SPEC_WHY_MODULE;
         } else if (s_cs.test != 1) {
             why = RD_COMP_SPEC_WHY_TEST;
@@ -502,7 +539,7 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k)
     s_cs.nPend--;
     /* the run draws the owner's command and every one that joined it */
     const uint32_t n = 1u + s_cs.pend[hit].joined;
-    const RdPipeKeyInt t = rd__comp_spec_twin(k);
+    const RdPipeKeyInt t = rd__comp_spec_twin_date(k, s_cs.pend[hit].date);
     const RhiPipeline tp = rd__get_pipeline(&t);
     if (!tp.id) {
         if (!s_cs.testing) {
@@ -656,6 +693,14 @@ void rd__comp_spec_shutdown(void)
     }
     g_rd.fs[RD_FS_SPRITE_COMP] = (RhiShader){0};
     g_rd.fsNoDual[RD_FS_SPRITE_COMP] = (RhiShader){0};
+    if (g_rd.fs[RD_FS_SPRITE_COMP_DATE].id && g_rd.hasDevice) {
+        rhi_destroy_shader(g_rd.fs[RD_FS_SPRITE_COMP_DATE]);
+    }
+    if (g_rd.fsNoDual[RD_FS_SPRITE_COMP_DATE].id && g_rd.hasDevice) {
+        rhi_destroy_shader(g_rd.fsNoDual[RD_FS_SPRITE_COMP_DATE]);
+    }
+    g_rd.fs[RD_FS_SPRITE_COMP_DATE] = (RhiShader){0};
+    g_rd.fsNoDual[RD_FS_SPRITE_COMP_DATE] = (RhiShader){0};
 }
 
 void rd__comp_spec_init(void)
@@ -682,6 +727,9 @@ void rd__comp_spec_init(void)
         if (lim->dualSourceBlend && g_rd.fs[RD_FS_SPRITE].id &&
             ico_find_shader(RD_COMP_SPEC_NAME)) {
             g_rd.fs[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME);
+            if (ico_find_shader(RD_COMP_SPEC_NAME_DATE)) {
+                g_rd.fs[RD_FS_SPRITE_COMP_DATE] = rd__make_shader(RD_COMP_SPEC_NAME_DATE);
+            }
         }
         if (twoPassClass() && g_rd.fsNoDual[RD_FS_SPRITE].id &&
             ico_find_shader(RD_COMP_SPEC_NAME_NODUAL)) {
@@ -692,6 +740,10 @@ void rd__comp_spec_init(void)
                 writeMark("trying", true);
             }
             g_rd.fsNoDual[RD_FS_SPRITE_COMP] = rd__make_shader(RD_COMP_SPEC_NAME_NODUAL);
+            if (ico_find_shader(RD_COMP_SPEC_NAME_DATE_NODUAL)) {
+                g_rd.fsNoDual[RD_FS_SPRITE_COMP_DATE] =
+                    rd__make_shader(RD_COMP_SPEC_NAME_DATE_NODUAL);
+            }
             if (!g_rd.fsNoDual[RD_FS_SPRITE_COMP].id && !lim->dualSourceBlend) {
                 writeMark("failed", true);
             }

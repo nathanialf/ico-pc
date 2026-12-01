@@ -10,8 +10,15 @@
  * of it (the bilinear taps, the B-spline's, the above-1x snap), so the
  * destination's box is the inverse of the sprite's UV map over that range,
  * RD_SB_PIX_MARGIN pixels wider; a clamped axis whose box reaches an edge
- * takes every UV past it, a repeated axis that reaches an edge (or whose UVs
- * leave the texture) is taken whole. */
+ * takes every UV past it; a repeated axis that reaches an edge (or whose UVs
+ * leave the texture) takes every copy of the box a whole number of sizes
+ * away that its UVs reach, mapped as one, and their hull (up to
+ * RD_SB_WRAP_COPIES copies, else the whole axis).  Before this the whole
+ * axis: over the maintainer's dumps (244 frames with a shadow and the
+ * three composites) every composite came out the whole picture, the first
+ * level's 2:1 sprite reading the count's rows 0..512 of 448 under REPEAT;
+ * the copies' hull leaves them 46 % of it on average, 32 % the median (the
+ * count's own box, from the volumes' vertices, 25 % on average). */
 #ifndef ICO_RD_SHADOW_BOX_H
 #define ICO_RD_SHADOW_BOX_H
 
@@ -31,6 +38,7 @@ struct RdPerfRecord;
 #define RD_SB_TEX_MARGIN 3   /* source texels */
 #define RD_SB_PIX_MARGIN 2   /* destination GS pixels */
 #define RD_SB_COUNT_MARGIN 4 /* the count's GS pixels about the volumes' vertices */
+#define RD_SB_WRAP_COPIES 8  /* a repeated axis's copies of the box mapped at most */
 
 /* inclusive GS pixels; empty: nothing */
 typedef struct RdSbBox {

@@ -204,6 +204,7 @@
 
 #include "rd_bench.h" /* the rc bench's force (its variants) */
 #include "rd_clause.h"
+#include "rd_cost_split.h" /* the rc bench's row: the levels' passes left out */
 #include "rd_internal.h"
 #include "rd_replay.h"
 #include "attempt_ledger.h"
@@ -974,6 +975,12 @@ static void drawPassIn(struct Replay *r, RhiPipeline pipe, RhiTexture dst, RhiSt
     RhiCommandList cl = rd__replay_cl();
     if (src.id) {
         rd__transition(cl, src, srcState, RHI_STATE_SHADER_READ);
+    }
+    if (rd__cost_split_levels_off(0)) {
+        /* the rc bench's row (rd_cost_split.h LEVELS_OFF): the pass left
+         * out, the level readable as the chain's state says it is */
+        rd__transition(cl, dst, dstState, RHI_STATE_SHADER_READ);
+        return;
     }
     rd__transition(cl, dst, dstState, RHI_STATE_RENDER_TARGET);
     rd__perf_pass(cl, RD_PERF_PASS_RENDER, name, w, h, r->perfPost);

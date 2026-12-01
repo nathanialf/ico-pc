@@ -1407,6 +1407,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (k->fs == RD_FS_FX_BLEND) {
         f = RD_FX_BLEND_NAME; /* rd_fx_blend.c */
     }
+    if (k->fs == RD_FS_SPRITE_COMP_DATE) {
+        f = RD_COMP_SPEC_NAME_DATE; /* rd_comp_spec.c: the DATE form */
+    }
     if (k->fs == RD_FS_FX_MBLUR_FORMS) {
         f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
     }

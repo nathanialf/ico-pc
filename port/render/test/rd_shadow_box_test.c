@@ -5,8 +5,11 @@
  *   2. one axis through a sprite: the Pixel frame's level 0 (2:1 from the
  *      848x448 count onto 424 columns, UVs 0.25..848.25), its rows reading
  *      past the count's 448 (0.25..512.25: a clamped box at the edge takes
- *      every row past it), a repeated axis at an edge taken whole, a box no
- *      UV reaches (none), a constant UV;
+ *      every row past it), a repeated axis at an edge (its copies' hull: the
+ *      whole axis there), a repeated axis whose UVs pass the size with the
+ *      box inside (the one copy reached) and at the last row (two copies'
+ *      hull), no copy reached (none), more copies than RD_SB_WRAP_COPIES
+ *      (the whole axis), a box no UV reaches (none), a constant UV;
  *   3. whole-cover of a level (the GS's ceil rule), one pixel short not;
  *   4. a composite: SHADOW2 (106x64) over the 848x448 frame;
  *   5. union and clip;
@@ -83,6 +86,27 @@ static void testAxis(void)
     /* repeated and at the edge: the whole axis (the sprite's pixels -2..425) */
     ok = rd_sb_map_axis(-0.25f, 423.75f, 0.25f, 848.25f, 0, 10, 848, true, &d0, &d1);
     CHECK(ok && d0 == -2 && d1 == 425, "repeat at the edge: %d..%d", d0, d1);
+    /* repeated, the UVs past the size (the Pixel's level 0 down: v 0.25 ..
+       512.25 over 448 rows), the box inside (200..300): only the copy at
+       n = 0 is reached, v in [197, 304]: y in [98.125, 151.625] (the whole
+       axis before the copies) */
+    ok = rd_sb_map_axis(-0.25f, 255.75f, 0.25f, 512.25f, 200, 300, 448, true, &d0, &d1);
+    CHECK(ok && d0 == 98 - RD_SB_PIX_MARGIN && d1 == 152 + RD_SB_PIX_MARGIN,
+          "repeat past the size, box inside: %d..%d", d0, d1);
+    /* the same with the box at the last row (400..447): the copy at n = 0,
+       v in [397, 451] (y 198.125 .. 225.125), and the one at n = -1, v in
+       [-51, 3] (y from the sprite's start: a tap at v 0.25 wraps onto row
+       447): their hull, -2 .. 228 */
+    ok = rd_sb_map_axis(-0.25f, 255.75f, 0.25f, 512.25f, 400, 447, 448, true, &d0, &d1);
+    CHECK(ok && d0 == -2 && d1 == 226 + RD_SB_PIX_MARGIN, "repeat at the last row: %d..%d", d0, d1);
+    /* UVs -10.25 .. 40.25 (before the texture's start, so wrapped) and the
+       box 200..210: its copies at -251..-234 and 197..214 lie outside them:
+       none */
+    ok = rd_sb_map_axis(-0.25f, 19.75f, -10.25f, 40.25f, 200, 210, 448, true, &d0, &d1);
+    CHECK(!ok, "repeat, no copy reached: none");
+    /* more copies than RD_SB_WRAP_COPIES: the whole axis */
+    ok = rd_sb_map_axis(-0.25f, 99.75f, 0.0f, 1000.0f, 2, 3, 8, true, &d0, &d1);
+    CHECK(ok && d0 == -2 && d1 == 101, "repeat, many copies: the whole axis %d..%d", d0, d1);
     /* repeated, inside and UVs inside: as clamped */
     ok = rd_sb_map_axis(-0.25f, 423.75f, 0.25f, 847.75f, 100, 200, 848, true, &d0, &d1);
     CHECK(ok && d0 >= 44 && d0 <= 46 && d1 >= 104 && d1 <= 106, "repeat inside: %d..%d", d0, d1);

@@ -346,11 +346,14 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
         /* the snapshot was touched elsewhere since: nothing of it is known */
         take = (RhiRect){0, 0, w, h};
     }
-    if (rd__cost_split_date_held(sn->colorState == RHI_STATE_SHADER_READ)) {
-        return sn->color; /* the rc bench's row: the snapshot held read (rd_cost_split.h) */
-    }
     RhiCommandList cl = rd__replay_cl();
     rd__replay_end_pass(r);
+    /* the rc bench's row (rd_cost_split.h): the snapshot held read, the
+     * copy alone left out (the pass ended as for the copy, so the draw
+     * begins SCENE's pass as it would after it) */
+    if (rd__cost_split_date_held(sn->colorState == RHI_STATE_SHADER_READ)) {
+        return sn->color;
+    }
     rd__perf_pass(cl, RD_PERF_PASS_DATE, tcId, take.w, take.h, r->perfPost);
     g_rdPerf.dateSnapshots++;
     rd__date_snap(tc, closing, ended);

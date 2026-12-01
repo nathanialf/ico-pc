@@ -1742,6 +1742,9 @@ typedef enum RdFsId {
     RD_FS_VU_LEAN_A_FBA,  /* vu_np_lean_a_fba_ps */
     RD_FS_VU_LEAN_B,      /* vu_np_lean_b_ps: GREATER, the split's second pass */
     RD_FS_VU_LEAN_B_FBA,  /* vu_np_lean_b_fba_ps */
+    /* sprite_comp_date_ps: the shadow composites under DATE by the snapshot
+       (rd_comp_spec.h: a module of its own, not an arm of sprite_comp_ps) */
+    RD_FS_SPRITE_COMP_DATE,
     RD_FS_SLOTS
 } RdFsId;
 
