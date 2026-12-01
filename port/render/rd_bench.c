@@ -50,6 +50,7 @@
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
+#include "rd_mblur_gather.h"
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -472,6 +473,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FX_BLEND]) {
         rd__fx_blend_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_MB_GATHER]) {
+        rd__mblur_gather_bench(-1); /* the motion blur's three gathers (rd_mblur_gather.c) */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -728,6 +732,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FX_BLEND:
         rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MB_GATHER:
+        rd__mblur_gather_bench(1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1572,12 +1579,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
          * and, without the blend, no swap), which the rows priced too */
         if (rd__mblur_forms_ready()) {
             cand(out, max, &n,
-                 "the motion blur without DISPLAY's read: its four loads left out (priced: the "
-                 "picture changes)",
+                 rd__mblur_gather_on()
+                     ? "the motion blur without DISPLAY's read: its four loads left out in "
+                       "fx_mblur_forms_ps, not the gathers' entry (priced: the picture changes)"
+                     : "the motion blur without DISPLAY's read: its four loads left out (priced: "
+                       "the picture changes)",
                  RD_BENCH_S_PC_MB_NO_DISPLAY, 0);
             cand(out, max, &n,
-                 "the motion blur without SCENE's read: the snapshot's load left out (priced: "
-                 "the picture changes)",
+                 rd__mblur_gather_on()
+                     ? "the motion blur without SCENE's read: the snapshot's load left out in "
+                       "fx_mblur_forms_ps, not the gathers' entry (priced: the picture changes)"
+                     : "the motion blur without SCENE's read: the snapshot's load left out "
+                       "(priced: the picture changes)",
                  RD_BENCH_S_PC_MB_NO_SCENE, 0);
         }
         cand(out, max, &n, "the motion blur off: no swap, no draw (priced: the picture changes)",
@@ -1687,10 +1700,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * self-test: the picture check holds it too), one hardware tap (priced:
      * within a level); each where its self-test passed */
     if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_forms_ready()) {
-        cand(out, max, &n,
-             "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their general "
-             "addressing, four loads)",
-             RD_BENCH_S_MB_FORMS_OFF, 1);
+        /* not where the gathers' entry is on: it takes fx_mblur_ps's draw
+         * too (rd_mblur_gather.c), so the row would change nothing */
+        if (!rd__mblur_gather_on()) {
+            cand(out, max, &n,
+                 "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their "
+                 "general addressing, four loads)",
+                 RD_BENCH_S_MB_FORMS_OFF, 1);
+        }
         if (rd__mblur_forms_test_state(RD_MBF_TWO, NULL) == 1) {
             cand(out, max, &n,
                  rd__mblur_forms_on(RD_MBF_TWO)
@@ -1703,6 +1720,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "the motion blur's DISPLAY by one hardware bilinear tap (priced: within a level)",
                  RD_BENCH_S_MB_ONE, 0);
         }
+    }
+    /* the motion blur's three gathers by their own entry the other way
+     * (rd_mblur_gather.c; exact: the same texels), its delta the gathers'
+     * entry against the four loads of the entry that draws it otherwise
+     * (fx_mblur_forms_ps's direct taps, or fx_mblur_ps) */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_gather_test_state(NULL) == 1 &&
+        !rd__mblur_forms_on(RD_MBF_TWO) && !rd__mblur_forms_on(RD_MBF_ONE)) {
+        cand(out, max, &n,
+             rd__mblur_gather_on()
+                 ? "the motion blur's DISPLAY by four loads in its other entry (not "
+                   "fx_mblur_gather_ps's three gathers)"
+                 : "the motion blur's DISPLAY by three gathers in fx_mblur_gather_ps (not four "
+                   "loads)",
+             RD_BENCH_S_MB_GATHER, 1);
     }
     /* the softening's SCENE into AA0 by bilinear quads the other way, where
      * its self-test passed (rd_aa0_quads.c): priced (held to its gate) */

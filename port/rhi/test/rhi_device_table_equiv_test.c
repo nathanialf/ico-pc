@@ -623,6 +623,9 @@ static void compare(const RefIn *in, bool withRun)
            no row, off on every identity until the owner rules */
         SAME(in, "MBLUR_TWO_TAPS", false, v[RHI_DC_MBLUR_TWO_TAPS]);
         SAME(in, "AA0_QUADS", false, v[RHI_DC_AA0_QUADS]);
+        /* no rule before the table (rd_mblur_gather.c's three gathers): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_GATHER", false, v[RHI_DC_MBLUR_GATHER]);
     }
     rendererReads(in, &c, true, NULL);
 

@@ -512,6 +512,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`tools/png_dirs_diff.py --gate`, read from `rd_mblur_forms.h`); `_sabotage`: each form's
   self-test sabotaged in turn at the Pixel 4 XL's setting, refused, nothing drawn by it, the same
   bytes. No device: SKIP.
+- `rd_mblur_gather_test.c` (`rd_mblur_gather`; `rd_mblur_gather.cmake`): the motion blur's three
+  gathers on the CPU (`rd_mblur_gather.h`): the gate (RGB24 also under AEM, LINEAR, textured; not
+  RGBA32, a 16-bit texel, nearest or untextured); the gathers' corner (x + 1) / n in float32
+  flooring to x half a texel from the footprint's edges for every n up to 4096 and the large powers
+  of two; no device, the pipe hook leaving the draw, the loss rung, the switch's words, the
+  `--stats` text. CPU only.
+- `rd_mblur_gather_ab.cmake` (`rd_mblur_gather_ab`, `rd_mblur_gather_sabotage`;
+  `rd_mblur_gather.cmake`): the fixtures of `port/render/test/fixtures/lists/mblur_forms.txt` at
+  the Pixel 4 XL's setting without the local read, Enhanced 2x and without dual-source blending,
+  the gathers off against on (the forms' hardware taps off in both): the same draws and passes,
+  none by `fx_mblur_gather_ps` off, every motion blur it could take by it on where its self-test
+  passed (at least one), every PNG the same bytes; `_sabotage`: its self-test sabotaged at the
+  Pixel 4 XL's setting, refused, none by it, the same bytes. No device: SKIP.
 - `rd_aura_move_test.c` (`rd_aura_move`; `rd_aura_move.cmake`): the aura at the shadow break's
   pure parts: the paste's reasons; the GS's floor against the blender with a = min(As, 128) / 128
   under three arithmetic models (every Cs, Cd and As within 1 level, 0 and 128 exact); the

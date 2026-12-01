@@ -174,6 +174,85 @@ fx_mblur_forms_ps of M by fx_mblur_ps (T with two hardware taps of DISPLAY, O wi
 (self-test ...): R motion blurs by fx_mblur_forms_ps of S; the run: ...`. Tests:
 `rd_mblur_forms`, `rd_mblur_forms_ab`, `rd_mblur_forms_sabotage`.
 
+## The motion blur's three gathers
+
+`port/render/rd_mblur_gather.c` (`rd_mblur_gather.h`), `port/shaders/fx_mblur_gather.hlsl`
+(`fx_mblur_gather_ps`: an entry of its own, compiled alone with `ICO_FX_MBLUR=1` over
+`fx_sprite.hlsl`'s functions; no run-time arm of another module, `fx_mblur_ps` and
+`fx_mblur_forms_ps` unchanged).
+
+**What the draw is, at the Pixel 4 XL's sizes.** DISPLAY is the window-size picture (3040 texels
+across for the GS's 816, its rows for the GS's 224 at full height), read through the GS bilinear
+at one DISPLAY texel a SCENE texel: no magnification. Down, row y of SCENE reads rows y and y + 1
+of DISPLAY at every row (the V step of half a GS row times DISPLAY's 6.43 texels a GS row against
+SCENE's 3.21), with the fraction fv from the GS's 1/16 quantisation, 7 to 15 and never 0, so every
+fragment needs both rows. Across, the column is x - 3 to x (SCENE 3042 wide) or x - 1 and x
+(3040), stepping 0, 1 or 2 from one column to the next, with fu taking every value (3042) or 0, 1,
+2, 14 and 15 (3040: 0 in 26 % of the columns). Each axis's values come from that axis's coordinate
+alone, through floors of the GS's 12.4 positions. A fragment of the forms' direct taps does the
+coverage (four float divides by the scale, floors, four compares), U and V (two
+`gs_div_trunc_rcp`), the inside checks, four fetches of DISPLAY with their conversions and TEXA,
+`gs_bilerp`, the texture function, one fetch of the snapshot, the LERP FIX blend and the write:
+five fetches. The rc bench on the Pixel 4 XL (play frames of about 60 ms): the draw alone 6.7 to
+7.5 ms; without DISPLAY's four loads -3.5 to -4.2; without the snapshot's load -1.7 to -4.6;
+DISPLAY nearest (one load) -2.1 to -2.5; the eight integer modulos the direct taps took out
+measured nothing: the fetches, not the arithmetic, are the draw's cost. The forms' two and one
+hardware taps failed their self-test there (the largest difference 127 levels), so the phone draws
+the direct taps.
+
+**The gathers.** The four taps of a fragment inside the texture and the TEX0 size by
+`GatherRed`, `GatherGreen` and `GatherBlue` at the corner the four share ((x + 1, y + 1) over the
+texture's size: half a texel from any other footprint, so each gather returns exactly those four
+texels of its channel whatever the sampler's filter, as `font.hlsl`'s `sheet_cov4`), each channel
+k / 255 back to k as the loads are, then TEXA and `gs_bilerp`: the same texels and the same
+integers, so the same bytes by construction; every other fragment takes `fx_sprite_texel`. Three
+fetches of DISPLAY, none filtered, and the snapshot's: four. Only for an RGB24 texel
+(`rd__mblur_gather_gate`: its alpha is TEXA's, read from the RGB alone, so no fourth gather),
+LINEAR, textured: the motion blur's TEXA word 0x100. It takes the draw where `fx_mblur_ps` took it
+or `fx_mblur_forms_ps` would draw it with its direct taps alone (the forms' hardware taps and the
+rc bench's words keep theirs). The entry: 5396 SPIR-V words, 1183 instructions, 108 blocks, 34
+conditional branches, 9 switches, 6 `OpImageFetch` and 3 `OpImageGather` over all its paths
+(`fx_mblur_ps`: 4473 words, 969 instructions, 77 blocks, 25 branches; `fx_mblur_forms_ps`: 6509,
+1425, 133, 43). Held byte for byte against `fx_mblur_ps` by its start-up self-test (five bands, at
+SCENE's own size, the Pixel 4 XL's 3042 x 1440, a 2x target and 1x). On in a release candidate
+(`RD_MBLUR_GATHER_RC_DEFAULT`); a release reads the device table's `MBLUR_GATHER`, which no row
+sets; off for a start after a lost one; `ICO_RD_MBLUR_GATHER=0|1|sabotage` the tests' switch.
+
+**Not built, and why.**
+- The weights and addresses in the vertex stage or per row as an affine function: neither axis is
+  affine in the screen position (the column steps 0, 1 or 2, the fractions jump through the GS's
+  floors), so no interpolated attribute holds them exactly.
+- A per-column and per-row table of (column, fu) and fv: exact, but it trades the coverage and
+  U/V arithmetic, which measured nothing, for one or two more fetches a fragment.
+- One gather of all four texels through a 32-bit integer view of DISPLAY (R32_UINT): one fetch
+  for four, exact, but DISPLAY would have to be a mutable-format image listing a format of
+  another class, which on Qualcomm's drivers can cost it its framebuffer compression for every
+  pass that writes or reads it; the bench cannot price that.
+- Sharing taps between the 2 x 2 fragments of a quad (a quad's two rows read the same columns):
+  it needs the quad in uniform control flow, which the edge fragments' path breaks, and saves no
+  more fetches than the gathers.
+- The snapshot from a copy the crack fill or DATE took that frame: those copies are older than
+  SCENE at the motion blur (the glow's paste and the crack fill's held draw write SCENE after
+  them), so not the same bytes; and the swap makes no copy (its pass loaded 0.0 MB on the Pixel 4
+  XL: the log's perf classes line, "colour 0.0/16.7 MB loaded/stored").
+
+**The bench's row** (exact): "the motion blur's DISPLAY by four loads in its other entry (not
+fx_mblur_gather_ps's three gathers)" where the gathers are on (a release candidate: its delta the
+gathers' entry's worth against `fx_mblur_forms_ps`'s direct taps), "... by three gathers in
+fx_mblur_gather_ps (not four loads)" where they are off; offered where its self-test passed and
+neither of the forms' hardware taps is on. With the gathers on, the forms' "by fx_mblur_ps" row is
+not offered (the gathers would take its draw too) and the rows without DISPLAY's or the snapshot's
+read name the forms' entry they are drawn in. Lines: `rd: mblur gather: the motion blur's DISPLAY
+by three gathers in its own entry (fx_mblur_gather_ps, the same bytes as fx_mblur_ps): on (a
+release candidate's default; self-test passed: 0 of N texels apart)`, `rd: mblur gather: self-test
+at WxH (SCENE's own size) and three more cases, five bands each: passed: 0 of N texels apart`,
+once `rd: mblur gather: the motion blur drawn by fx_mblur_gather_ps (DISPLAY by three gathers),
+frame F (flags 0x1099, TEXA word 0x100, FIX 36; in place of fx_mblur_forms_ps's direct taps;
+reported once)`; 10 s `window: mblur gather: N motion blurs by fx_mblur_gather_ps (DISPLAY by three
+gathers) of M it could take`; `--stats`: `stats: mblur gather on (self-test passed: ...): R of S in
+the last replay, D of T in the run`. Tests: `rd_mblur_gather`, `rd_mblur_gather_ab`,
+`rd_mblur_gather_sabotage`.
+
 ## The scene without dual-source blending on the bench
 
 `port/render/rd_nodual_bench.c` (`rd_nodual_bench.h`). Every device should draw the same lean

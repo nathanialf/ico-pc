@@ -307,6 +307,8 @@ enum {
     RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
                                 paste drawn whole) by their own entry (rd_fx_blend.c), the other
                                 way, exact */
+    RD_BENCH_S_MB_GATHER,    /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
+                                RD_MBF_GATHER), the other way; exact */
     RD_BENCH_S_COUNT
 };
 

@@ -98,6 +98,7 @@
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_mblur_forms.h"
+#include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
@@ -688,6 +689,7 @@ void rd__lamps_init(void)
     rd__fx_plain_init();    /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
     rd__fx_blend_init();    /* a blended blur sprite by its own entry (rd_fx_blend.c) */
     rd__mblur_forms_init(); /* the motion blur's forms (rd_mblur_forms.c) */
+    rd__mbg_init();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
@@ -903,6 +905,7 @@ bool rd__lamps_selftest(void)
     (void)rd__fx_plain_selftest();    /* a blur sprite without a blend (rd_fx_plain.c) */
     (void)rd__fx_blend_selftest();    /* a blended blur sprite (rd_fx_blend.c) */
     (void)rd__mblur_forms_selftest(); /* the motion blur's forms (rd_mblur_forms.c) */
+    (void)rd__mbg_selftest();         /* its three gathers' entry (rd_mblur_gather.c) */
     note();
     return area;
 }
@@ -1702,6 +1705,7 @@ void rd__lamps_shutdown(void)
     rd__fx_plain_shutdown();    /* fx_plain_ps's module (rd_fx_plain.c) */
     rd__fx_blend_shutdown();    /* fx_blend_ps's module (rd_fx_blend.c) */
     rd__mblur_forms_shutdown(); /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
+    rd__mbg_shutdown();         /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
     rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
@@ -2451,6 +2455,7 @@ void rd_lamps_line(void)
     rd__fx_plain_line();    /* a blur sprite without a blend (rd_fx_plain.c) */
     rd__fx_blend_line();    /* a blended blur sprite (rd_fx_blend.c) */
     rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */
+    rd__mbg_line();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */

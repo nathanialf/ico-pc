@@ -621,6 +621,7 @@
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
+#include "rd_mblur_gather.h"     /* --stats: its three gathers */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
 #include "rd_flat_hw.h"          /* --stats: an untextured screen draw by its own entry */
 #include "rd_mask_spec.h"        /* --stats: the glow's mask by its own entry */
@@ -3782,6 +3783,9 @@ int main(int argc, char **argv)
                    rd__mblur_forms_on(RD_MBF_ONE) ? "on" : "off", w1, rd, rs,
                    (unsigned long long)fd, (unsigned long long)fs, (unsigned long long)f2,
                    (unsigned long long)f1);
+            char gt[320];
+            rd__mblur_gather_text(gt, sizeof(gt)); /* its three gathers (rd_mblur_gather.c) */
+            printf("%s: stats: %s\n", dump, gt);
         }
         /* the alpha-test splits and the depth-first form (rd_zfirst.c) */
         {

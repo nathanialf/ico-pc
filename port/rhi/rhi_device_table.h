@@ -212,6 +212,10 @@ typedef enum RhiDeviceChoice {
                                   (rd_aa0_quads.c: held to a picture gate by its start-up
                                   self-test; no row sets it: on in release candidates alone
                                   until the owner rules) */
+    RHI_DC_MBLUR_GATHER,       /* bool: the motion blur's DISPLAY read by three gathers, one a
+                                  colour channel (rd_mblur_gather.c: the same texels, held to the
+                                  same bytes by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

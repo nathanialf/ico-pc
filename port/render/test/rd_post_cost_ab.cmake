@@ -24,7 +24,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+# the motion blur's three gathers' entry off (rd_mblur_gather.c): the rows below by their names
+# without it (rd_mblur_gather_ab holds the gathers)
+set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_MBLUR_GATHER=0)
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 # the rows of a mode: its name in the bench (rd_bench.c) @ the words its mode logs
 # (rd_post_cost.c kText); exact rows in exactRows

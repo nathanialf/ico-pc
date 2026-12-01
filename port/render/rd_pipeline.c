@@ -110,6 +110,7 @@
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_mblur_forms.h"
+#include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
@@ -1407,6 +1408,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FX_MBLUR_FORMS) {
         f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
+    }
+    if (k->fs == RD_FS_FX_MBLUR_GATHER) {
+        f = RD_MBLUR_GATHER_NAME; /* rd_mblur_gather.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4766,6 +4770,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_PLAIN:
     case RD_FS_FX_BLEND:
     case RD_FS_FX_MBLUR_FORMS:
+    case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_LOCAL_MBLUR:
     case RD_FS_FX_AURA_ROWS:
@@ -4872,6 +4877,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__reduce_spec_keys(out, max, n); /* fx_reduce_ps's twin (rd_reduce_spec.c) */
     n = rd__mblur_spec_keys(out, max, n);  /* fx_mblur_ps's twin (rd_mblur_spec.c) */
     n = rd__mblur_forms_keys(out, max, n); /* and its forms' (rd_mblur_forms.c) */
+    n = rd__mbg_keys(out, max, n);         /* and its gathers' (rd_mblur_gather.c) */
     /* the constant fold's alpha-alone twins (rd_const_spec.c), of the blur
      * family's keys of their form above */
     n = rd__const_spec_keys(out, max, n, n);

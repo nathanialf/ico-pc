@@ -510,6 +510,11 @@ ico_add_shader(fx_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_M
 # behind its start-up self-test against fx_mblur_ps), on every backend; fx_mblur_ps unchanged
 ico_add_shader(fx_mblur_forms_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1
                ICO_FX_MB_FORMS=1)
+# and the motion blur's entry with DISPLAY's GS bilinear by three gathers (fx_mblur_gather.hlsl,
+# fx_mblur_ps's build of fx_sprite.hlsl with an entry of its own; port/render/rd_mblur_gather.c,
+# behind its start-up self-test against fx_mblur_ps), on every backend
+ico_add_shader(fx_mblur_gather_ps fx_mblur_gather.hlsl fx_mblur_gather_ps fragment DEFINES
+               ICO_FX_MBLUR=1)
 # and its twin on fx_local_ps (ICO_FX_DST_LOCAL: the destination by local read in the open pass,
 # where the device has it; port/render/rd_mblur_local.c, behind its start-up self-test against
 # fx_local_ps): no GLSL (an input attachment), its DXIL never used (no local read on D3D12)
