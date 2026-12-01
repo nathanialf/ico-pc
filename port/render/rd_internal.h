@@ -1804,6 +1804,10 @@ typedef enum RdFsId {
     RD_FS_AA0_ROWS13, /* aa0_rows13_ps */
     RD_FS_AA0_COL8,   /* aa0_col8_ps */
     RD_FS_AA0_COL13,  /* aa0_col13_ps */
+    /* the rc bench's probe draws (rd_adreno_rows.h), made at their first use */
+    RD_FS_ADR_CONST,    /* adreno_const_ps */
+    RD_FS_ADR_POINT,    /* adreno_point_ps */
+    RD_FS_ADR_BILINEAR, /* adreno_bilinear_ps */
     RD_FS_SLOTS
 } RdFsId;
 

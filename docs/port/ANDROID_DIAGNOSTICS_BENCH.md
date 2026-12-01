@@ -385,8 +385,9 @@ The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's 
 the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
 present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
-helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named; `all`:
-every row but the floor's) or a part of a row's name with `_` for a space, matched without case
+helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named;
+`adreno`: one mechanism of a tile-based GPU a row, [below](#the-adreno-rows), run only when named;
+`all`: every row but the floor's and the adreno rows) or a part of a row's name with `_` for a space, matched without case
 (`motion_blur_off`). Each frame then says `bench: frame 1 | the rows chosen by the host (effects,
 rows named like "list 3: the shadow count"): 21 of the 69 offered rows run, the baseline with
 them`, and the window `window: bench: the rows chosen by the remote (bench-run
@@ -475,6 +476,46 @@ form (the figures illustrative, not measured):
 to +8.00) | 34.00 ms of 48.00 so far | passes +4, draws +23, loaded +38.0 MB, stored +40.1 MB`
 
 Test: `rd_floor_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The adreno rows
+
+On the Pixel 4 XL (Adreno 640, SCENE 3040 x 1440) a row that drew one blended full-target draw
+where SCENE's pass is open (the motion blur by the constant blend, the aura's paste in the open
+pass) priced 31 to 48 ms slower than the baseline, where the floor prices each effect stage at 2
+to 7 ms and a pass loading and storing SCENE with nothing drawn at nothing measurable. Those rows
+change three things at once: the pass, the fixed-function blend and the pixel module (both draw
+through `fx_frame_ps`, the largest pixel module of the frame, where the swap's motion blur draws
+through a straight-line entry). The adreno rows (`port/render/rd_adreno_rows.c`,
+`rd_adreno_rows.h`) change one thing each. `bench-run adreno` (the family `adreno`) runs them
+alone beside the baseline on every kept frame; they are never in a run without ROWS or under
+`all`.
+
+| row | what it changes | exact |
+| --- | --- | --- |
+| the motion blur by `fx_frame_ps` in its swap's pass | the module alone: the swap's draw through `fx_frame_ps` (the same bytes as `fx_sprite_ps` for the motion blur's words) | yes |
+| the constant form's motion blur, its blend off | the constant form with the fixed-function blend off: against the constant blend's own row the blend's worth | priced |
+| one full-target draw in a pass of its own: a constant colour, one point load, one bilinear tap (blend on) | a pass after the walk's last on SCENE's colour, loaded and stored, one draw through `adreno_probe.hlsl` reading DISPLAY | yes |
+| the same, one point load, blend off; with SCENE's depth attached | the blend's destination read; the depth attachment (test ALWAYS, no write) | priced; yes |
+| one full-target draw in SCENE's open pass: constant, point, bilinear (blend on); point, blend off | the same draws in SCENE's pass open with its depth at the first of lists 4 to 7's starts that has one | yes; priced |
+| LRZ ended at list 0's first draw by an empty draw | a draw writing no fragment under the depth test ALWAYS with Z write on before list 0's first draw: the frame without the low-resolution depth test in SCENE's first pass | yes |
+| the same empty draw at list 2's end | its own cost (LRZ then past its use) | yes |
+| lists 0-2's blended draws without their Z write | a blended draw writing Z stops the low-resolution depth's writes for the rest of the pass | priced |
+
+"Blend on" in the probe draws is the constant blend ONE / ONE_MINUS_CONSTANT with the constant 0
+over an output of 0 and the alpha masked: the destination read and written back unchanged. The
+probe modules are one block each (no loop, branch or discard), made at their first draw. So a
+probe row in the open pass less the same row in a pass of its own is what the open pass adds to
+that work; the point load less the constant colour a texture read a pixel; the bilinear tap less
+the point load the filter; the unblended row less the blended one the destination read.
+
+Lines, once a frame each: `rd: adreno: <row>: <what> (the rc bench's row; replay R; reported
+once a frame)`, for example `rd: adreno: adreno: one full-target draw in a pass of its own, one
+point load (blend on): adreno_point_ps drawn over SCENE 3040x1440 in a pass of its own after the
+walk (list -1), DISPLAY 3040x1440 read (...)`, or `no draw: <why>` where the frame had no place
+for it (SCENE's pass with its depth not open at lists 4 to 7's starts, DISPLAY not readable
+inside the open pass, the walk's target not SCENE with its depth).
+
+Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's
 moment), so a baseline change between two runs mixes the build with the picture, and a frame

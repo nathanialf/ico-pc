@@ -1555,3 +1555,4 @@ rd_aa0_rows_ab 204.75  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; 
 rd_aa0_rows_sabotage 204.75  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
 rd_a1x_form_ab 136.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.91
 rd_a1x_form_sabotage 136.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.91
+rd_adreno_ab 455.00  # estimate: 500 s local (ADRENO2, never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 13 rows) x 0.91

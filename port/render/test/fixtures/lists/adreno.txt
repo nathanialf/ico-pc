@@ -1,0 +1,23 @@
+# rd_adreno_ab (port/render/test/rd_adreno_ab.cmake): the rc bench's adreno rows, one mechanism of
+# a tile-based GPU each (port/render/rd_adreno_rows.h), at the Pixel 4 XL's setting without the
+# local read.  A name a line; the words, the rows the frame must be offered and take effect:
+#   FRAME_MB  the motion blur by fx_frame_ps in its swap's pass (exact)
+#   CLERP     the constant form's motion blur with its blend off (the run with the constant form)
+#   LRZ0      the empty draw at list 0's first draw (exact)
+#   LRZ3      the same at list 2's end in SCENE's open pass (exact)
+#   NOZ       lists 0-2's blended draws without their Z write
+#   PROBES    the nine probe draws: in a pass of its own after the walk (a constant colour, a point
+#             load, a bilinear tap, blended; the point load unblended and with SCENE's depth) and
+#             in SCENE's open pass at lists 4 to 7's starts (drawn where one is open)
+# Read from the fixtures' own commands (build-host evidence lrzscan.py and the actions by list):
+#
+# the title's menu with the sun off the picture: one motion blur (list 7's POST_STUB kind 14,
+# LERP FIX 32); actions by list 103 11 28 10 5 3 0 38 0 0 0 4 2
+fx-title-dark-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ PROBES
+# the lightning at 4:3: one motion blur (FIX 36); actions by list 189 19 14 20 10 6 0 1 5 0 3 3 2
+fx-lightning-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ
+# the Pixel 4 XL's play frame (no motion blur in its list 7): list 0's 97 draws on SCENE with its
+# depth all GEQUAL/GREATER with Z write and the alpha test GREATER, the first blended one with Z
+# write its ninth; lists 1 and 2 blended with Z write throughout; actions by list 98 26 36 12 7
+# 12 4 30 6 0 0 2 3
+fx-adreno LRZ0 LRZ3 NOZ PROBES

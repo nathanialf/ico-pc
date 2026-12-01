@@ -16,6 +16,7 @@ static const struct {
     {"effects", ICO_BENCH_FAM_EFFECTS}, {"scene", ICO_BENCH_FAM_SCENE},
     {"shadows", ICO_BENCH_FAM_SHADOWS}, {"glow", ICO_BENCH_FAM_GLOW},
     {"nodual", ICO_BENCH_FAM_NODUAL},   {"floor", ICO_BENCH_FAM_FLOOR},
+    {"adreno", ICO_BENCH_FAM_ADRENO},
 };
 
 static int wordChar(int c)
@@ -136,8 +137,8 @@ int ico_bench_rows_match(const IcoBenchRows *sel, const char *name, unsigned fam
 
 int ico_bench_rows_offer(const IcoBenchRows *sel, const char *name, unsigned fam)
 {
-    if (fam == ICO_BENCH_FAM_FLOOR && (sel == NULL || !sel->any)) {
-        return 0; /* the floor's rows: only where ROWS takes them */
+    if ((fam == ICO_BENCH_FAM_FLOOR || fam == ICO_BENCH_FAM_ADRENO) && (sel == NULL || !sel->any)) {
+        return 0; /* the floor's and the adreno rows: only where ROWS takes them */
     }
     return ico_bench_rows_match(sel, name, fam);
 }

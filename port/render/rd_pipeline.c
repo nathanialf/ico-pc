@@ -119,6 +119,7 @@
 #include "rd_sprite_straight.h"
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
+#include "rd_adreno_rows.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1455,6 +1456,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__aa0_rows_fs_name(k->fs)) {
         f = rd__aa0_rows_fs_name(k->fs); /* rd_aa0_rows.c */
+    }
+    if (rd__adreno_fs_name(k->fs)) {
+        f = rd__adreno_fs_name(k->fs); /* rd_adreno_rows.c: the bench's probe draws */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4831,6 +4835,9 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_GLS_PASTE:
     case RD_FS_GLS_MASK:
     case RD_FS_GLS_CONST:
+    case RD_FS_ADR_CONST:
+    case RD_FS_ADR_POINT:
+    case RD_FS_ADR_BILINEAR:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:

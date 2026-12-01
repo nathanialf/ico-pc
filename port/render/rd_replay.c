@@ -112,6 +112,8 @@
 #include "rd_vu_skin_check.h"
 #include "texpack.h"
 
+#include "rd_adreno_rows.h" /* the rc bench's adreno rows */
+
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
 
@@ -5397,6 +5399,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     RdPipeKeyInt rk;
     const RdPipeKeyInt *uk = &pkey;
     pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
+    RdPipeKeyInt ak; /* the rc bench's adreno row: the motion blur by fx_frame_ps */
+    pipe = rd__adreno_frame_pipe(&cb, c->b[0], &pkey, pipe, &ak, &uk); /* rd_adreno_rows.c */
     RdPipeKeyInt mk;
     pipe = rd__mblur_spec_pipe(&cb, c->b[0], &pkey, pipe, &mk, &uk); /* rd_mblur_spec.c */
     RdPipeKeyInt fk;
@@ -5570,6 +5574,8 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     }
     if (rd__apply_state(&r->st, c)) {
         rd__floor_state(l, c, &r->st); /* the rc bench's floor row: list 0's form (rd_floor.h) */
+        /* the rc bench's adreno row (rd_adreno_rows.h) */
+        rd__adreno_state(l, c, &r->st);
         if (c->type == RDC_TARGET) {
             r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
         }
@@ -5600,6 +5606,9 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
         pendClear(r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
         s_pend.lazy = true;
+    }
+    if (rd__adreno_probe_due(l, c)) {
+        rd__adreno_draw(r, l); /* the rc bench's adreno row: its draw (rd_adreno_rows.h) */
     }
     switch (c->type) {
     case RDC_NOP:
@@ -5820,6 +5829,11 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
             rd__hold_list(&r, l); /* the paused scene's copy, or its copy back (rd_hold.c) */
         }
         rd__floor_list(l, &r.st); /* the rc bench's floor row (rd_floor.h) */
+        /* the rc bench's adreno row (rd_adreno_rows.h): its state, its draw */
+        rd__adreno_list(l, &r.st);
+        if (rd__adreno_probe_due(l, NULL)) {
+            rd__adreno_draw(&r, l); /* its draw at a list's start */
+        }
         rd__passring_list(l);
         /* the list for the blur fold's look-ahead (rd_replay_tiler.c) */
         rd__replay_fold_list(list->cmds, list->count, l, headHalf);
@@ -5864,6 +5878,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     endPass(&r);
     rd__layer_end(&r);      /* SCENE's record its own again (rd_layer.c) */
     rd__floor_walk_end(&r); /* the rc bench's floor row: its extra pass, the walk's end */
+    if (rd__adreno_probe_due(-1, NULL)) {
+        rd__adreno_draw(&r, -1); /* the rc bench's adreno row: its pass after the walk */
+    }
     rd__store_plan_end();
     rd_cpu_picture(f->number); /* the walk's end: the picture's phases folded */
     rd__vu_skin_end();         /* outside every pass */

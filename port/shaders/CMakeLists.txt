@@ -735,6 +735,15 @@ foreach(_a0c 8 13)
     ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment
                    DEFINES ICO_AA0_COL_WY=${_a0c} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
+# the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
+# full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
+# for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)
+ico_add_shader(adreno_const_ps adreno_probe.hlsl adreno_const_ps fragment
+               DEFINES ICO_ADRENO_PROBE=1)
+ico_add_shader(adreno_point_ps adreno_probe.hlsl adreno_point_ps fragment
+               DEFINES ICO_ADRENO_PROBE=2)
+ico_add_shader(adreno_bilinear_ps adreno_probe.hlsl adreno_bilinear_ps fragment
+               DEFINES ICO_ADRENO_PROBE=3)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)
