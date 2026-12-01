@@ -2,6 +2,7 @@
  * fetched by bilinear pairs (rd_aa0_pairs.h says what, why and how exact). */
 #include "rd_aa0_pairs.h"
 #include "rd_aa0_fixed.h" /* the fixed taps off in the self-test's arms */
+#include "rd_aa0_rows.h"  /* and the two steps */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -291,8 +292,17 @@ bool rd__aa0_pairs_selftest(void)
     uint8_t *p0 = malloc(bytes), *p1 = malloc(bytes);
     uint32_t drawn0 = 0, drawn1 = 0;
     rd__aa0_fixed_force(0); /* the fixed taps come first in sprite_a1x_ps: off for both arms */
+    /* the two steps' column takes the decimation before any other form
+       (rd_a1x_form.c rd__a1x_form_note) once their own check passed, which
+       runs before this one (rd_start_checks.h): held off for both arms, so
+       the pairs are drawn and held to the box by loads (rc48: both arms by
+       aa0_col8_ps, "0 of 256x256 texels differ", the pairs never tested) */
+    int rowsWas = -1;
+    uint64_t rowsTwo = 0;
+    rd__aa0_rows_hold_begin(&rowsWas, &rowsTwo);
     const bool ran = p0 && p1 && apRun(&f, a, false, p0, bytes, &drawn0) &&
                      apRun(&f, a, true, p1, bytes, &drawn1);
+    const bool rowsTook = rd__aa0_rows_hold_end(rowsWas, rowsTwo);
     rd__aa0_fixed_force(-1);
     g_rd.msaaBlocked = wasBlocked;
     rd__frame_free(&f);
@@ -324,6 +334,14 @@ bool rd__aa0_pairs_selftest(void)
         }
     }
     char words[200];
+    if (rowsTook) {
+        /* the two steps' column drew an arm's decimation: neither arm is
+           the form this check holds to the gate (the tests' ICO_RD_AA0_ROWS=leak) */
+        free(p0);
+        free(p1);
+        return apFail("failed: the decimation drawn in two steps in its arms, not by the pairs "
+                      "(the two steps not held off for this check)");
+    }
     if (wide == 0 && drawn1 >= 1u && drawn0 == 0u) {
         s_ap.test = 1;
         snprintf(s_ap.words, sizeof(s_ap.words),

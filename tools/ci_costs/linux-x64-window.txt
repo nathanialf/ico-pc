@@ -1559,3 +1559,4 @@ rd_adreno_ab 980.00  # estimate: 500 s local (ADRENO2, never run: five --bench 1
 rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
 rd_aura_rows_ab 401.89  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 401.89  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
+rd_aa0_rows_later_checks 196.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 1.96

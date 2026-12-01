@@ -311,7 +311,7 @@ on.
 
 **Where.** On in a release candidate (`RD_AA0_ROWS_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test;
 off in a release (no device-table column) and for a start after a lost one.
-`ICO_RD_AA0_ROWS=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Not drawn in two
+`ICO_RD_AA0_ROWS=0|1|sabotage|leak` is the tests' switch ([TESTING.md](TESTING.md)). Not drawn in two
 under a bench row forcing another form, `sprite_a1x_ps` off, the one-tap row, DATE, a texture other
 than SCENE's colour, AA0 scaled or cropped, a jittered frame, steps no window holds, a refused fit.
 Lines: `rd: aa0 rows: asked, held until its start-up self-test passes (a release candidate's
@@ -326,8 +326,19 @@ in one (...)` and `window: a1x forms: ... N by the column over its rows`; `--sta
 rows on (self-test ...): N decimations in two passes, M in one (...)`. The rc bench's row `the
 softening's SCENE into AA0 in one pass by its form's entry (not its rows into ROWS, then its
 column: aa0_rows_ps, aa0_col_ps)` (exact, the picture check) prices the two steps against the
-fixed taps on the same frame. Tests: `rd_aa0_rows`, `rd_aa0_rows_ab`, `rd_aa0_rows_sabotage`; the
-other AA0 forms' A/B tests hold `ICO_RD_AA0_ROWS=0`.
+fixed taps on the same frame. Tests: `rd_aa0_rows`, `rd_aa0_rows_ab`, `rd_aa0_rows_sabotage`,
+`rd_aa0_rows_later_checks`; the other AA0 forms' A/B tests hold `ICO_RD_AA0_ROWS=0`.
+
+**The later checks.** Once this check passed, the column takes the decimation before every other
+form (`rd_a1x_form.c` `rd__a1x_form_note`), and the aa0 pairs' and quads' start-up checks run after
+it (`rd_start_checks.h`). Their arms hold the two steps off (`rd__aa0_rows_hold_begin`, the force
+given back after) and refuse where the two steps still drew an arm's decimation: `rd: aa0 quads:
+off for the run (self-test failed: the decimation drawn in two steps in its arms, not by the quads
+(the two steps not held off for this check)): ...`. Without the hold a release candidate's quads
+check found no quad drawn ("the quads not drawn as asked (0 draws with them on, 0 off)") and the
+pairs' check passed with both arms drawn by the column, the pairs never tested.
+`ICO_RD_AA0_ROWS=leak` is that mutant: `rd_aa0_rows_later_checks` requires both checks to pass
+under `=1` and to refuse under `=leak`.
 
 ## The aura's rows at fixed taps
 

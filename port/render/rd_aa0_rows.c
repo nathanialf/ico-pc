@@ -154,9 +154,10 @@ int rd__aa0_rows_env(void)
                    : strcmp(e, "1") == 0 || strcmp(e, "on") == 0  ? 1
                    : strcmp(e, "0") == 0 || strcmp(e, "off") == 0 ? 0
                    : strcmp(e, "sabotage") == 0                   ? 2
+                   : strcmp(e, "leak") == 0                       ? 3
                                                                   : -1;
         if (e != NULL && e[0] != '\0' && s_ar.env < 0) {
-            rd__log("aa0 rows: ICO_RD_AA0_ROWS=%s is none of 0, 1, sabotage: unset", e);
+            rd__log("aa0 rows: ICO_RD_AA0_ROWS=%s is none of 0, 1, sabotage, leak: unset", e);
         }
     }
     return s_ar.env;
@@ -177,6 +178,7 @@ bool rd__aa0_rows_asked(void)
                 e == 0                ? "ICO_RD_AA0_ROWS=0"
                 : e == 1              ? "ICO_RD_AA0_ROWS=1"
                 : e == 2              ? "ICO_RD_AA0_ROWS=sabotage"
+                : e == 3              ? "ICO_RD_AA0_ROWS=leak"
                 : lost                ? "the loss ladder: a start after a lost one"
                 : RD_AA0_ROWS_DEFAULT ? "a release candidate's default"
                                       : "the build's default");
@@ -195,6 +197,26 @@ bool rd__aa0_rows_on(void)
 void rd__aa0_rows_force(int v)
 {
     s_ar.force = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+int rd__aa0_rows_forced(void)
+{
+    return s_ar.force;
+}
+
+void rd__aa0_rows_hold_begin(int *was, uint64_t *two)
+{
+    *was = s_ar.force;
+    *two = s_ar.two;
+    if (rd__aa0_rows_env() != 3) {
+        s_ar.force = 0; /* the tests' leak alone keeps the two steps on here */
+    }
+}
+
+bool rd__aa0_rows_hold_end(int was, uint64_t two)
+{
+    s_ar.force = was;
+    return s_ar.two != two;
 }
 
 int rd__aa0_rows_test_state(const char **words)

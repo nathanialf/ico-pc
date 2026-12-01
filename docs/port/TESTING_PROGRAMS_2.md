@@ -734,3 +734,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open), the
   exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
   before it. No device: SKIP.
+- `rd_aa0_rows_later_checks.cmake` (`rd_aa0_rows_later_checks`; `rd_aa0_rows.cmake`):
+  `fx-lightning-0300` under `--game-selftests` at the Pixel 4 XL's setting with
+  `ICO_RD_AA0_PAIRS=1` and `ICO_RD_AA0_QUADS=1`, two runs: `ICO_RD_AA0_ROWS=1`, the two steps' check
+  passed and the pairs' and quads' checks after it passed, none refused for the two steps;
+  `=leak` (the mutant: the two steps not held off for them), both refused with "the decimation
+  drawn in two steps in its arms". The verdict lines are printed. No device: SKIP.
