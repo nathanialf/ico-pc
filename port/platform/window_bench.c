@@ -100,7 +100,11 @@ static char s_remoteWhy[128];
 /* the remote drives the pad: no run at the title or the pause by itself;
    the remote kept a frame: no frame kept by itself from then on */
 static int s_remoteDrives, s_remoteKeeps;
+static int s_keptStage[ICO_BENCH_FRAMES]; /* the stage each kept frame came from */
 
+_Static_assert(ICO_BENCH_FRAMES <= (int)(sizeof(((WindowBenchReport *)0)->list) /
+                                         sizeof(((WindowBenchReport *)0)->list[0])),
+               "the remote's list holds every kept frame");
 _Static_assert(RD_BENCH_FX_MBLUR == ICO_BENCH_FX_MBLUR &&
                    RD_BENCH_FX_SOFTEN == ICO_BENCH_FX_SOFTEN &&
                    RD_BENCH_FX_AURA == ICO_BENCH_FX_AURA,
@@ -287,6 +291,7 @@ static int keep(int kind, uint32_t number)
     s_kept[s_nKept].len = len;
     s_kept[s_nKept].kind = kind;
     s_kept[s_nKept].number = dumped;
+    s_keptStage[s_nKept] = stage_no; /* the remote's list (window_bench_report) */
     s_nKept++;
     s_bytesHeld += len;
     fprintf(stderr,
@@ -606,13 +611,16 @@ static void run(const char *where)
         /* the effects' play picture first (bench_plan.h ico_bench_run_order) */
         int kinds[ICO_BENCH_FRAMES], order[ICO_BENCH_FRAMES];
         RdBenchKept was[ICO_BENCH_FRAMES];
+        int wasStage[ICO_BENCH_FRAMES];
         for (int i = 0; i < count; i++) {
             kinds[i] = s_kept[first + i].kind;
             was[i] = s_kept[first + i];
+            wasStage[i] = s_keptStage[first + i];
         }
         ico_bench_run_order(kinds, count, order);
         for (int i = 0; i < count; i++) {
             s_kept[first + i] = was[order[i]];
+            s_keptStage[first + i] = wasStage[order[i]];
         }
     }
     s_firstHeld = s_nKept;
@@ -1014,6 +1022,15 @@ void window_bench_report(WindowBenchReport *out)
     out->on = WINDOW_BENCH_DEFAULT && !BENCH_D179;
     out->kept = s_nKept;
     out->held = s_nKept - s_firstHeld;
+    out->nList = 0;
+    for (int i = 0; i < s_nKept && out->nList < (int)(sizeof(out->list) / sizeof(out->list[0]));
+         i++) {
+        out->list[out->nList].kind = s_kept[i].kind;
+        out->list[out->nList].stage = s_keptStage[i];
+        out->list[out->nList].number = s_kept[i].number;
+        out->list[out->nList].held = i >= s_firstHeld;
+        out->nList++;
+    }
 }
 
 /* a frame's bytes into the kept list: 1 kept (the bench owns them), 0 not
@@ -1068,6 +1085,7 @@ static int keep_given(int kind, void *buf, size_t len, uint32_t number, const ch
     s_kept[s_nKept].len = len;
     s_kept[s_nKept].kind = kind;
     s_kept[s_nKept].number = number;
+    s_keptStage[s_nKept] = stage_no;
     s_nKept++;
     s_bytesHeld += len;
     if (kind >= 0 && kind < ICO_BENCH_KINDS) {

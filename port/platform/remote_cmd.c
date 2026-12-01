@@ -28,7 +28,7 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "?",          "ping",         "press",      "hold",       "release",    "stick",
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
-    "bench-stop", "snap",         "quit",
+    "bench-stop", "snap",         "quit",       "new-game",
 };
 
 static const struct {
@@ -329,6 +329,7 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         return 1;
     case ICO_RV_TITLE:
     case ICO_RV_PLAY:
+    case ICO_RV_NEW_GAME:
     case ICO_RV_SKIP:
         out->ticks = ICO_REMOTE_HELPER_TICKS;
         if (extra > 1) {
@@ -489,6 +490,22 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
             w = "the pause menu: START";
         } else {
             w = "waiting for play";
+        }
+        break;
+    case ICO_RV_NEW_GAME:
+        /* the title's screens alone: nothing once the game left the title,
+           so the new game's scenes play untouched */
+        if (!s->titleStage) {
+            r = ICO_RG_DONE;
+            w = "the game left the title (the new game began)";
+        } else if (s->movie || s->sceneLayout) {
+            r = ICO_RG_START;
+            w = "the opening or the attract movie: START";
+        } else if (s->loading) {
+            w = "loading";
+        } else {
+            r = ICO_RG_MENU;
+            w = "the title's screens: towards New Game";
         }
         break;
     case ICO_RV_PAUSE:

@@ -6,6 +6,19 @@ screen, no reading of the human log with grep. It exists in release candidates a
 release build holds none of it](#the-release-build-holds-none-of-it)). The host's side is
 `tools/phone_run.py` ([The host's tool](#the-hosts-tool)).
 
+**Measuring how the game plays: `new-game-through`.** The slowdown the phones report is in the
+new game's opening scenes (the horsemen, the boat, the hall, stages 41, 42, 43, 45 and 40 on the
+European disc). The plan to measure it plays them through: New Game is chosen with the game's
+own menu presses, then nothing is sent until the boy is in play in the first room, while the
+status is recorded once a second; then the bench runs at a pause on the first room's play frame
+and the frames the bench kept from the scenes ([The host's tool](#the-hosts-tool)).
+
+**What skips game content**, and is for comparing builds on one frame, not for measuring how
+the game plays ([What skips game content](#what-skips-game-content)): the commands `skip` and
+`play` (Start through every scene), `skip-opening` (the boot's opening), and the plans
+`first-room-bench` (a save state loaded in the first room) and `frame-file-bench` (a frame file,
+no game at all).
+
 | path | what it holds |
 | --- | --- |
 | `port/platform/window_remote.h`, `window_remote.c` | the window's side: the command files taken, the commands run, the status written, the manifest, the system log lines |
@@ -68,6 +81,7 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `title [TICKS]` | Start through the opening and the attract movie, the title's own presses on its other screens, until the title menu is up | the menu is up; failed at the bound (default 3600 ticks, and 10 minutes) |
 | `play [TICKS]` | from the title: New Game (as the screen offers it), then Start through every scene and movie | the boy is in play |
 | `skip [TICKS]` | Start through scenes and movies | the boy is in play |
+| `new-game [TICKS]` | from the title: the title's own presses to New Game (Start only through the opening and the attract movie at the title); nothing after it, so the new game's scenes play untouched | the game left the title and the last press is off the pad |
 | `pause` / `unpause` | Start in play / on the pause menu | the pause menu is up / not up |
 | `state-load SLOT` / `state-save SLOT` | save states' slot 1 to 4 ([SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint)); a save needs the pause menu | the save states' own result |
 | `bench-keep KIND` | the newest frame the renderer holds, kept for the bench as KIND | at once |
@@ -127,6 +141,7 @@ replays keeps the status written. One `key=value` a line, in this order, the las
 | `stage` | `opening`, `title`, `menu` (another screen of the title), `play`, `scene`, `pause`, `movie`, `loading`, `other` |
 | `stage_no`, `screen` | the game's `stage_no` and `current_layout_id` (the log's `menu screen` numbers) |
 | `control` | the boy is in play (above) |
+| `first_room` | `stage_no` is the first room's (the European disc's stage 3, through the disc's own number) |
 | `pause_menu` | the pause menu is up (the pause menu's layout; the heartbeat's `pause` is another flag, set nearly always) |
 | `scene` | a scene's layout or a movie |
 | `movie` | a movie plays |
@@ -138,7 +153,8 @@ replays keeps the status written. One `key=value` a line, in this order, the las
 | `path.<name>` | each rc path's start-up state (below) |
 | `bench` | `idle`, `running`, `ended` (a run ended this process) or `off` |
 | `bench_phase`, `bench_frame`, `bench_frames`, `bench_percent`, `bench_round`, `bench_rounds`, `bench_text` | while it runs: timing (`frame F of N`, the percent of its blocks), checking the pictures (`round R of M`) or getting ready, and the screen's own words (`ico_remote_bench_words`) |
-| `bench_kept`, `bench_held`, `bench_runs` | frames kept this process, of them not run yet, runs ended |
+| `bench_kept`, `bench_held`, `bench_runs` | frames kept this process, of them held for the next run (the cap left them), runs ended |
+| `bench_list` | every frame kept this process, in the order kept (a run reorders the frames it takes): `<kind>@<stage>#<frame>:<held\|run>` joined by `,`, as `play3@3#5130:run,boat@42#13994:held` |
 | `bench_ended` | the last run's stop words and why |
 | `pad` | `remote` while a press script is loaded, `live` |
 | `cmd_seen` | the highest command id taken |
@@ -159,7 +175,7 @@ statuses may say `not run yet`.
 one line of the status's state fields (`ico_remote_status_line`):
 
 ```
-seq=41 stage=play stage_no=3 screen=56 control=1 pause_menu=0 scene=0 movie=0 main_tick=5120 fps=11.8 bench=idle bench_frame=0/0 bench_runs=0 cmd_seen=7 cmd_last=7 cmd_last_state=done load_tick=4980 ready=1
+seq=41 stage=play stage_no=3 screen=56 control=1 first_room=1 pause_menu=0 scene=0 movie=0 main_tick=5120 fps=11.8 bench=idle bench_frame=0/0 bench_runs=0 bench_held=0 cmd_seen=7 cmd_last=7 cmd_last_state=done load_tick=4980 ready=1
 ```
 
 and a manifest's line, `manifest bench_run=1 rows=41 frames_timed=1 files=3`. A host can block on
@@ -175,9 +191,26 @@ When a bench run ends, `remote/manifest.txt` is written the same way (`ico_remot
 `run`, `bench_run` (its number this process), `where` (`at the title`, `at the pause`, `by a
 command`), `ended`, `frames`, `frames_timed`, `rows` (the CSV's rows of this run, its header
 left out), `variants`, `variants_timed`, `pictures_compared`, `pictures_differing`, `seconds`,
-`files` and one `file=` line for each file to pull, a path under the files folder:
+`held` (frames held for the next run: pause again to time them), `list` (the kept frames, as the
+status's `bench_list`), `files` and one `file=` line for each file to pull, a path under the files folder:
 `logs/ico-pc.log`, the run's `logs/bench-<time>.csv` and its first differences'
 `logs/bench-pictures-<time>-<n>.zip`. Then `end=1`.
+
+## What skips game content
+
+These are for putting every build on one frame, so two builds can be compared. They do not
+measure how the game plays, because the scenes the players report slow are skipped or never
+drawn:
+
+| what | what it leaves out |
+| --- | --- |
+| `skip`, `play` | every scene and movie of the new game (Start pressed through them) |
+| `skip-opening`, `--skip-opening` | the boot's opening scene before the title |
+| `first-room-bench` | everything before the first room: it loads a save state there |
+| `frame-file-bench` | the game itself: it times a frame file |
+
+`new-game-through` presses Start only at the title (through the attract opening, which is not
+part of the new game) and nothing after New Game until the boy is in play.
 
 ## The deterministic start
 
@@ -228,6 +261,7 @@ use keys.
 ```
 python3 -I tools/phone_run.py --device HOST:PORT status
 python3 -I tools/phone_run.py --device HOST:PORT cmd press cross 3
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
 python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
 python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
@@ -244,7 +278,20 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.
-- **The plans.** `first-room-bench`: restart the app (data kept), `title`, stop a bench run the
+- **The plans.** `new-game-through` (how the game plays): restart the app (data kept), `title`
+  (Start through the attract opening only), stop a bench run the app began by itself,
+  `new-game`, then no command at all until the status says `control=1` and `first_room=1`
+  (every scene plays in full), the status written once a second meanwhile to
+  `<out>/<label>/scenes.csv` (`uptime`, `stage_no`, `stage`, `screen`, `control`, `first_room`,
+  `fps`, `gpu_ms`, `main_tick`, `thermal`, `battery_c`); then `stick l up` for `--walk` ticks,
+  a wait (nothing sent, at most `--keep-timeout`, 120 s) until `bench_list` holds the first
+  room's play frame (`play3`, kept by the bench after 60 pictures of play), `pause`, `bench-run` (the bench's own order: the first room in play first, then the effects'
+  frame, then the scenes' frames as kept: the boat, the halls) and a pull; while the manifest's
+  `held` is above 0, `unpause`, `pause`, `bench-run` and a pull again, at most `--pauses` runs
+  (default 4). Its summary names each stage's range of pictures a second and GPU ms:
+  `stage 41 10.2-14.8 fps GPU 52.1-70.3 ms, stage 42 ...`. The plans below skip game content
+  ([What skips game content](#what-skips-game-content)).
+  `first-room-bench`: restart the app (data kept), `title`, stop a bench run the
   app began by itself, `state-load`, `idle`, `stick`, `bench-keep`, `bench-run`, pull.
   `frame-file-bench`: push the frame, (`--restart` first), `bench-file`, `bench-run`, pull.
   `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`

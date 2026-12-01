@@ -12,8 +12,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   command's id and its file written through a temporary name, a refused and a failed result, a
   timeout, the status standing still, the app's process gone, the app not in front, too warm, the
   fixed address and a new port found by mDNS, the connection lost, the manifest's files pulled and
-  a missing one refused, a new run told by its id, and the first-room plan end to end through
-  `main()` (the commands in order, the summary line; a load through the checkpoint refused).
+  a missing one refused, a new run told by its id, the first-room plan end to end through
+  `main()` (the commands in order, the summary line; a load through the checkpoint refused), and
+  `new-game-through` over scripted scenes (no command file written between New Game and the boy
+  in play in the first room, none that skips content, the scenes' CSV, each stage's ranges in the
+  summary, a pause again while frames are held, the bound `--pauses`).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and
@@ -205,7 +208,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/platform/test
 
-- `remote_cmd_test.c`: an rc build's remote's commands (`remote_cmd.h`,
+- `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
+  left the title) (`remote_cmd.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
   defaults, the refusals word for word in part, the buttons' and sticks' words both ways, the
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,

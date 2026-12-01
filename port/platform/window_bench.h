@@ -28,6 +28,7 @@
 
 #if ICO_RC_TOOLS && defined(__ANDROID__)
 #include <stddef.h>
+#include <stdint.h>
 struct RdPerfRecord;
 
 /* the start line, once a process */
@@ -55,6 +56,15 @@ typedef struct WindowBenchReport {
     double seconds;
     int zips;
     char zip[WINDOW_BENCH_ZIPS][64]; /* its pictures' zips, in the logs folder */
+    /* every frame kept this process, in the order kept: its kind
+       (bench_plan.h), the stage it was kept in, its number, and whether it
+       is still held for the next run (0: run, or let go) */
+    int nList;
+
+    struct {
+        int kind, stage, held;
+        uint32_t number;
+    } list[16];
 } WindowBenchReport;
 
 void window_bench_report(WindowBenchReport *out);

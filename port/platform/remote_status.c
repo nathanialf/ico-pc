@@ -47,7 +47,7 @@ static const char *one_line(const char *v, char *buf, size_t n)
 
 size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
 {
-    char a[256];
+    char a[512];
     size_t at = 0;
 
     if (cap == 0) {
@@ -63,6 +63,7 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
     put(out, cap, &at, "stage_no=%d\n", s->stageNo);
     put(out, cap, &at, "screen=%d\n", s->layout);
     put(out, cap, &at, "control=%d\n", s->control);
+    put(out, cap, &at, "first_room=%d\n", s->firstRoom);
     put(out, cap, &at, "pause_menu=%d\n", s->pauseMenu);
     put(out, cap, &at, "scene=%d\n", s->scene);
     put(out, cap, &at, "movie=%d\n", s->movie);
@@ -100,6 +101,7 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
     put(out, cap, &at, "bench_text=%s\n", one_line(s->benchText, a, sizeof(a)));
     put(out, cap, &at, "bench_kept=%d\n", s->benchKept);
     put(out, cap, &at, "bench_held=%d\n", s->benchHeld);
+    put(out, cap, &at, "bench_list=%s\n", one_line(s->benchList, a, sizeof(a)));
     put(out, cap, &at, "bench_runs=%d\n", s->benchRuns);
     put(out, cap, &at, "bench_ended=%s\n", one_line(s->benchEnded, a, sizeof(a)));
     put(out, cap, &at, "pad=%s\n", s->padRemote ? "remote" : "live");
@@ -121,15 +123,16 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
 int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b)
 {
     if (strcmp(a->stage, b->stage) != 0 || a->stageNo != b->stageNo || a->layout != b->layout ||
-        a->control != b->control || a->pauseMenu != b->pauseMenu || a->scene != b->scene ||
-        a->movie != b->movie || strcmp(a->bench, b->bench) != 0 || a->benchFrame != b->benchFrame ||
-        a->benchFrames != b->benchFrames || strcmp(a->benchPhase, b->benchPhase) != 0 ||
-        a->benchRound != b->benchRound || a->benchKept != b->benchKept ||
-        a->benchHeld != b->benchHeld || a->benchRuns != b->benchRuns || a->nPaths != b->nPaths ||
-        a->padRemote != b->padRemote || a->cmdSeen != b->cmdSeen || a->cmdQueued != b->cmdQueued ||
-        a->cmdRun != b->cmdRun || a->cmdLast != b->cmdLast ||
-        strcmp(a->cmdLastState, b->cmdLastState) != 0 || a->ready != b->ready ||
-        strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick) {
+        a->control != b->control || a->firstRoom != b->firstRoom ||
+        strcmp(a->benchList, b->benchList) != 0 || a->pauseMenu != b->pauseMenu ||
+        a->scene != b->scene || a->movie != b->movie || strcmp(a->bench, b->bench) != 0 ||
+        a->benchFrame != b->benchFrame || a->benchFrames != b->benchFrames ||
+        strcmp(a->benchPhase, b->benchPhase) != 0 || a->benchRound != b->benchRound ||
+        a->benchKept != b->benchKept || a->benchHeld != b->benchHeld ||
+        a->benchRuns != b->benchRuns || a->nPaths != b->nPaths || a->padRemote != b->padRemote ||
+        a->cmdSeen != b->cmdSeen || a->cmdQueued != b->cmdQueued || a->cmdRun != b->cmdRun ||
+        a->cmdLast != b->cmdLast || strcmp(a->cmdLastState, b->cmdLastState) != 0 ||
+        a->ready != b->ready || strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick) {
         return 1;
     }
     for (int i = 0; i < a->nPaths && i < ICO_REMOTE_PATHS; i++) {
@@ -150,13 +153,13 @@ size_t ico_remote_status_line(const IcoRemoteStatus *s, char *out, size_t cap)
     }
     out[0] = '\0';
     put(out, cap, &at,
-        "seq=%llu stage=%s stage_no=%d screen=%d control=%d pause_menu=%d scene=%d movie=%d "
-        "main_tick=%u fps=%.1f bench=%s bench_frame=%d/%d bench_runs=%d cmd_seen=%u "
-        "cmd_last=%u cmd_last_state=%s load_tick=%u ready=%d",
-        (unsigned long long)s->seq, s->stage, s->stageNo, s->layout, s->control, s->pauseMenu,
-        s->scene, s->movie, s->mainTick, s->fps, s->bench, s->benchFrame, s->benchFrames,
-        s->benchRuns, s->cmdSeen, s->cmdLast, s->cmdLastState[0] ? s->cmdLastState : "none",
-        s->loadTick, s->ready);
+        "seq=%llu stage=%s stage_no=%d screen=%d control=%d first_room=%d pause_menu=%d "
+        "scene=%d movie=%d main_tick=%u fps=%.1f bench=%s bench_frame=%d/%d bench_runs=%d "
+        "bench_held=%d cmd_seen=%u cmd_last=%u cmd_last_state=%s load_tick=%u ready=%d",
+        (unsigned long long)s->seq, s->stage, s->stageNo, s->layout, s->control, s->firstRoom,
+        s->pauseMenu, s->scene, s->movie, s->mainTick, s->fps, s->bench, s->benchFrame,
+        s->benchFrames, s->benchRuns, s->benchHeld, s->cmdSeen, s->cmdLast,
+        s->cmdLastState[0] ? s->cmdLastState : "none", s->loadTick, s->ready);
     return at;
 }
 
@@ -205,7 +208,7 @@ int ico_remote_write_atomic(const char *dir, const char *name, const char *text,
 
 size_t ico_remote_manifest_text(const IcoRemoteManifest *m, char *out, size_t cap)
 {
-    char a[256];
+    char a[512];
     size_t at = 0;
 
     if (cap == 0) {
@@ -224,6 +227,8 @@ size_t ico_remote_manifest_text(const IcoRemoteManifest *m, char *out, size_t ca
     put(out, cap, &at, "pictures_compared=%d\n", m->picCompared);
     put(out, cap, &at, "pictures_differing=%d\n", m->picDiffering);
     put(out, cap, &at, "seconds=%.1f\n", m->seconds);
+    put(out, cap, &at, "held=%d\n", m->held);
+    put(out, cap, &at, "list=%s\n", one_line(m->list, a, sizeof(a)));
     put(out, cap, &at, "files=%d\n", m->nFiles);
     for (int i = 0; i < m->nFiles && i < ICO_REMOTE_FILES; i++) {
         put(out, cap, &at, "file=%s\n", one_line(m->file[i], a, sizeof(a)));

@@ -75,6 +75,10 @@ static void verbs(void)
     CHECK(parse("16 title") == 1 && c.verb == ICO_RV_TITLE && c.ticks == ICO_REMOTE_HELPER_TICKS,
           "title");
     CHECK(parse("17 play 9000") == 1 && c.verb == ICO_RV_PLAY && c.ticks == 9000, "play 9000");
+    CHECK(parse("28 new-game") == 1 && c.verb == ICO_RV_NEW_GAME &&
+              c.ticks == ICO_REMOTE_HELPER_TICKS && strcmp(c.text, "new-game") == 0,
+          "new-game");
+    CHECK(parse("29 new-game 6000") == 1 && c.ticks == 6000, "new-game 6000");
     CHECK(parse("18 skip") == 1 && c.verb == ICO_RV_SKIP, "skip");
     CHECK(parse("19 pause") == 1 && c.verb == ICO_RV_PAUSE && c.ticks == ICO_REMOTE_HELPER_TICKS,
           "pause");
@@ -252,6 +256,16 @@ static void helpers(void)
     CHECK(ico_remote_go(ICO_RV_PLAY, &other, &w) == ICO_RG_WAIT, "play: another screen");
     CHECK(ico_remote_go(ICO_RV_PLAY, &play, &w) == ICO_RG_DONE, "play: in play");
 
+    /* new-game: the title's screens alone, nothing once the game left it */
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &opening, &w) == ICO_RG_START, "new-game: opening");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &menu, &w) == ICO_RG_MENU, "new-game: the menu");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &sign, &w) == ICO_RG_MENU, "new-game: a sign");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &titleLoad, &w) == ICO_RG_WAIT, "new-game: loading");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &scene, &w) == ICO_RG_DONE,
+          "new-game: a scene of the new game is not pressed");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &movie, &w) == ICO_RG_DONE, "new-game: a movie past it");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &load, &w) == ICO_RG_DONE, "new-game: a load past it");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &play, &w) == ICO_RG_DONE, "new-game: play");
     CHECK(ico_remote_go(ICO_RV_SKIP, &menu, &w) == ICO_RG_FAILED, "skip: at the title");
     CHECK(ico_remote_go(ICO_RV_SKIP, &scene, &w) == ICO_RG_START, "skip: a scene");
     CHECK(ico_remote_go(ICO_RV_SKIP, &play, &w) == ICO_RG_DONE, "skip: in play");

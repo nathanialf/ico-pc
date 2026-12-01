@@ -42,6 +42,11 @@
  *                                 is in play
  *   skip [TICKS]                  Start through scenes and movies until
  *                                 the boy is in play
+ *   new-game [TICKS]              from the title: the title's own presses
+ *                                 to New Game (Start through the opening
+ *                                 and the attract movie at the title), done
+ *                                 once the game leaves the title; nothing
+ *                                 after it (the new game's scenes play)
  *   pause / unpause               Start where the pause menu is not up /
  *                                 is up
  *   state-load SLOT / state-save SLOT   save states' slot 1 .. 4
@@ -93,6 +98,7 @@ enum {
     ICO_RV_BENCH_STOP,
     ICO_RV_SNAP,
     ICO_RV_QUIT,
+    ICO_RV_NEW_GAME,
     ICO_RV_COUNT
 };
 
@@ -170,8 +176,9 @@ enum {
     ICO_RG_FAILED    /* the goal cannot be reached from here */
 };
 
-/* The press for a helper (ICO_RV_TITLE, ICO_RV_PLAY, ICO_RV_SKIP, ICO_RV_PAUSE,
-   ICO_RV_UNPAUSE) at what is seen; why gets the words (static text) */
+/* The press for a helper (ICO_RV_TITLE, ICO_RV_PLAY, ICO_RV_NEW_GAME,
+   ICO_RV_SKIP, ICO_RV_PAUSE, ICO_RV_UNPAUSE) at what is seen; why gets the
+   words (static text) */
 int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why);
 
 /* Ticks a helper leaves between two presses: a press takes 3 ticks and the

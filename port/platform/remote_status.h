@@ -40,6 +40,7 @@ typedef struct IcoRemoteStatus {
                        "menu" */
     int stageNo, layout;
     int control;   /* the boy is in play */
+    int firstRoom; /* stage_no is the first room's (the European disc's stage 3) */
     int pauseMenu; /* the pause menu is up (not the heartbeat's flag) */
     int scene;     /* a cutscene's layout or a movie */
     int movie;     /* a movie plays */
@@ -61,6 +62,9 @@ typedef struct IcoRemoteStatus {
     char benchPhase[16]; /* "timing", "checking", "ready", "" */
     char benchText[160];
     int benchKept, benchHeld, benchRuns;
+    /* every frame kept this process: "<kind>@<stage>#<frame>:<held|run>"
+       joined by ',' ("" none) */
+    char benchList[400];
     char benchEnded[192];
     /* the pad and the commands */
     int padRemote;    /* the remote holds the pad (pad script), 0 live controls */
@@ -100,6 +104,8 @@ typedef struct IcoRemoteManifest {
     char where[48];  /* "at the pause", "by a command", ... */
     char ended[192]; /* its stop words and why */
     int frames, framesRun, rows, variants, ran;
+    int held;       /* frames held for the next run (the cap left them) */
+    char list[400]; /* the kept frames as the status's bench_list */
     int picCompared, picDiffering;
     double seconds;
     int nFiles;

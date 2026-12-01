@@ -81,6 +81,7 @@ static const char *const k_keys[] = {
     "stage_no",
     "screen",
     "control",
+    "first_room",
     "pause_menu",
     "scene",
     "movie",
@@ -104,6 +105,7 @@ static const char *const k_keys[] = {
     "bench_text",
     "bench_kept",
     "bench_held",
+    "bench_list",
     "bench_runs",
     "bench_ended",
     "pad",
@@ -202,6 +204,8 @@ static void changes(void)
     FIELD(b.stageNo = 4, "stage_no");
     FIELD(b.layout = 9, "screen");
     FIELD(b.control = 0, "control");
+    FIELD(b.firstRoom = 1, "first_room");
+    FIELD(snprintf(b.benchList, sizeof(b.benchList), "boat@42#13994:held"), "bench_list");
     FIELD(b.pauseMenu = 1, "pause_menu");
     FIELD(b.scene = 1, "scene");
     FIELD(b.movie = 1, "movie");
@@ -234,10 +238,14 @@ static void line(void)
 
     base(&s);
     (void)ico_remote_status_line(&s, out, sizeof(out));
-    CHECK(strcmp(out, "seq=7 stage=play stage_no=3 screen=1 control=1 pause_menu=0 scene=0 "
-                      "movie=0 main_tick=900 fps=14.6 bench=idle bench_frame=0/0 bench_runs=0 "
-                      "cmd_seen=5 cmd_last=5 cmd_last_state=done load_tick=0 ready=1") == 0,
-          "the line: %s", out);
+    CHECK(
+        strcmp(
+            out,
+            "seq=7 stage=play stage_no=3 screen=1 control=1 first_room=0 pause_menu=0 "
+            "scene=0 movie=0 main_tick=900 fps=14.6 bench=idle bench_frame=0/0 "
+            "bench_runs=0 bench_held=0 cmd_seen=5 cmd_last=5 cmd_last_state=done load_tick=0 ready=1") ==
+            0,
+        "the line: %s", out);
     s.cmdLastState[0] = '\0';
     (void)ico_remote_status_line(&s, out, sizeof(out));
     CHECK(strstr(out, " cmd_last_state=none ") != NULL, "no command yet: none");
@@ -320,13 +328,16 @@ static void manifest(void)
     m.picCompared = 162;
     m.picDiffering = 59;
     m.seconds = 300.4;
+    m.held = 1;
+    snprintf(m.list, sizeof(m.list), "play3@3#5130:run,boat@42#13994:held");
     m.nFiles = 2;
     snprintf(m.file[0], sizeof(m.file[0]), "logs/ico-pc.log");
     snprintf(m.file[1], sizeof(m.file[1]), "logs/bench-20261201-120500.csv");
     (void)ico_remote_manifest_text(&m, out, sizeof(out));
     CHECK(strcmp(out, "run=20261201-120000-42\nbench_run=2\nwhere=by a command\nended=the time "
                       "cap\nframes=2\nframes_timed=1\nrows=41\nvariants=64\nvariants_timed=40\n"
-                      "pictures_compared=162\npictures_differing=59\nseconds=300.4\nfiles=2\n"
+                      "pictures_compared=162\npictures_differing=59\nseconds=300.4\nheld=1\n"
+                      "list=play3@3#5130:run,boat@42#13994:held\nfiles=2\n"
                       "file=logs/ico-pc.log\nfile=logs/bench-20261201-120500.csv\nend=1\n") == 0,
           "the manifest:\n%s", out);
 }

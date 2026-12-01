@@ -24,6 +24,7 @@
 #include "../game/state_rules.h" /* ico_state_can_save_here, ico_state_result_text */
 #include "../input/pad_script.h" /* the presses: a pad script the game reads at its ticks */
 #include "android/host_android.h"
+#include "bench_plan.h"   /* the first room's stage, the kept frames' kinds */
 #include "diag179_plan.h" /* the title's presses towards New Game (ico_d179_journey_press) */
 #include "diag_host.h"    /* ico_diag_uptime */
 #include "host_config.h"  /* ico_host_logs_dir, ICO_PATH_MAX */
@@ -665,6 +666,9 @@ static void helper_step(void)
 
     seen_now(&s);
     r = ico_remote_go(s_cur.c.verb, &s, &why);
+    if (r == ICO_RG_DONE && s_cur.pressEnd != 0 && tick <= s_cur.pressEnd) {
+        return; /* done once the last press is off the pad */
+    }
     if (r == ICO_RG_DONE) {
         finish("done", "%s (stage %d, screen %d)", why, stage_no, current_layout_id);
         return;
@@ -746,6 +750,7 @@ static void step(void)
         break;
     case ICO_RV_TITLE:
     case ICO_RV_PLAY:
+    case ICO_RV_NEW_GAME:
     case ICO_RV_SKIP:
     case ICO_RV_PAUSE:
     case ICO_RV_UNPAUSE:
@@ -808,6 +813,23 @@ static void files_rel(char *out, size_t n, const char *dir, const char *name)
     }
 }
 
+/* the kept frames: "<kind>@<stage>#<frame>:<held|run>" joined by ',' */
+static void bench_list(const WindowBenchReport *rep, char *out, size_t n)
+{
+    size_t at = 0;
+
+    out[0] = '\0';
+    for (int i = 0; i < rep->nList && at + 1 < n; i++) {
+        const int w = snprintf(out + at, n - at, "%s%s@%d#%u:%s", i ? "," : "",
+                               ico_remote_kind_name(rep->list[i].kind), rep->list[i].stage,
+                               rep->list[i].number, rep->list[i].held ? "held" : "run");
+        if (w < 0 || (size_t)w >= n - at) {
+            break;
+        }
+        at += (size_t)w;
+    }
+}
+
 static void manifest_write(const WindowBenchReport *rep)
 {
     IcoRemoteManifest m;
@@ -827,6 +849,8 @@ static void manifest_write(const WindowBenchReport *rep)
     m.picCompared = rep->picCompared;
     m.picDiffering = rep->picDiffering;
     m.seconds = rep->seconds;
+    m.held = rep->held;
+    bench_list(rep, m.list, sizeof(m.list));
     if (ico_host_logs_dir(logs, sizeof(logs)) == 0) {
         files_rel(m.file[m.nFiles++], sizeof(m.file[0]), logs, "ico-pc.log");
         if (rep->csv[0] != '\0') {
@@ -871,6 +895,7 @@ static void status_fill(IcoRemoteStatus *s)
     s->stageNo = stage_no;
     s->layout = current_layout_id;
     s->control = g.control;
+    s->firstRoom = stage_no == ico_region_stage(ICO_BENCH_STAGE_ROOM3);
     s->pauseMenu = g.pauseLayout;
     s->scene = g.sceneLayout || g.movie;
     s->movie = g.movie;
@@ -911,6 +936,7 @@ static void status_fill(IcoRemoteStatus *s)
     s->benchKept = rep.kept;
     s->benchHeld = rep.held;
     s->benchRuns = rep.runs;
+    bench_list(&rep, s->benchList, sizeof(s->benchList));
     snprintf(s->benchEnded, sizeof(s->benchEnded), "%s", rep.ended);
     if (rep.running) {
         snprintf(s->benchText, sizeof(s->benchText), "%s", rep.text);

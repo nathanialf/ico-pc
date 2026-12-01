@@ -15,7 +15,23 @@ the status's sequence) and pulls a run's files.
   phone_run.py run PLAN --label LABEL [options]
   phone_run.py pull --label LABEL
 
-The plans:
+The plans (the first measures how the game plays; the others skip game
+content and are for comparing builds on one frame, not for measuring how
+the game plays):
+  new-game-through   restart the app, the attract opening skipped to the
+                     title, New Game chosen with the game's own menu presses,
+                     then NOTHING sent until the status shows the boy in play
+                     in the first room (every scene of the new game plays in
+                     full: the horsemen, the boat, the hall); the status
+                     recorded once a second meanwhile into
+                     <out>/<label>/scenes.csv; then --walk ticks of the left
+                     stick up, a wait (at most --keep-timeout s) for the bench
+                     to keep the first room's play frame, pause, run the bench (the first room in play
+                     first, then the frames kept from the scenes), and while
+                     frames are held for the next pause unpause, pause and run
+                     again (at most --pauses runs, default 4); pull after
+                     each run.  The summary names each stage's range of
+                     presented pictures a second and GPU ms.
   first-room-bench   restart the app, the title, load save state slot
                      --slot (default 4), --settle ticks with nothing pressed,
                      --walk ticks of the left stick up, keep the newest frame
@@ -25,7 +41,13 @@ The plans:
                      title, keep it as --kind (default room3), run the bench,
                      pull: every build timed on the same bytes
   new-game           restart the app and play a new game to the first moment
-                     of control (for saving the start a state is made from)
+                     of control, pressing Start through every scene (for
+                     saving the start a state is made from)
+
+What skips game content: the commands skip and play (Start through the
+scenes), skip-opening (the boot's opening), and first-room-bench's state
+load (it starts in the first room); --skip-opening adds skip-opening to any
+plan.  new-game-through presses Start only at the title.
 
 Common options: --device HOST:PORT (else $ICO_PHONE; the fixed address is
 tried first, then the phone's wireless debugging services by mDNS), --adb
@@ -436,16 +458,7 @@ def brief(st):
 
 def bench_and_pull(ph, args, label, steps):
     """bench-run with the heat watched, then the manifest's files pulled"""
-    try:
-        ph.cmd(["bench-run"], timeout=args.bench_timeout)
-    except PhoneError as e:
-        if e.kind == "warm":
-            ph.log("too warm: stopping the bench gently")
-            try:
-                ph.send(["bench-stop"])
-            except PhoneError:
-                pass
-        raise
+    bench_run_gently(ph, args)
     dest = os.path.join(args.out, label)
     m, got = ph.pull(dest)
     steps.append("bench ended (%s): %s of %s frames timed, %s rows, %s of %s pictures differing"
@@ -495,6 +508,126 @@ def plan_frame_file(ph, args, steps):
     return bench_and_pull(ph, args, args.label, steps)
 
 
+class SceneLog:
+    """the status once a second into a CSV, and each stage's range of
+    presented pictures a second and GPU ms"""
+
+    COLUMNS = ("uptime", "stage_no", "stage", "screen", "control", "first_room", "fps",
+               "gpu_ms", "main_tick", "thermal", "battery_c")
+
+    def __init__(self, path, every=1.0):
+        self.path = path
+        self.every = every
+        self.at = None
+        self.rows = 0
+        self.ranges = {}  # stage_no -> [fps lo, hi, gpu lo, hi]
+        self.order = []
+        with open(path, "w") as f:
+            f.write(",".join(self.COLUMNS) + "\n")
+
+    def add(self, st):
+        now = time.monotonic()
+        if self.at is not None and now - self.at < self.every:
+            return
+        self.at = now
+        with open(self.path, "a") as f:
+            f.write(",".join(str(st.get(k, "")).replace(",", " ") for k in self.COLUMNS) + "\n")
+        self.rows += 1
+        stage = st.get("stage_no", "?")
+        try:
+            fps = float(st.get("fps", ""))
+        except ValueError:
+            fps = None
+        try:
+            gpu = float(st.get("gpu_ms", ""))
+        except ValueError:
+            gpu = None
+        if stage not in self.ranges:
+            self.ranges[stage] = [None, None, None, None]
+            self.order.append(stage)
+        r = self.ranges[stage]
+        if fps is not None:
+            r[0] = fps if r[0] is None else min(r[0], fps)
+            r[1] = fps if r[1] is None else max(r[1], fps)
+        if gpu is not None:
+            r[2] = gpu if r[2] is None else min(r[2], gpu)
+            r[3] = gpu if r[3] is None else max(r[3], gpu)
+
+    def summary(self):
+        def rng(lo, hi, unit):
+            return "none" if lo is None else "%.1f-%.1f%s" % (lo, hi, unit)
+        return ", ".join("stage %s %s fps GPU %s" % (k, rng(r[0], r[1], ""),
+                                                      rng(r[2], r[3], " ms"))
+                         for k, r in ((k, self.ranges[k]) for k in self.order))
+
+
+def plan_new_game_through(ph, args, steps):
+    boot = [["skip-opening"]] if args.skip_opening else []
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    ph.launch(boot, timeout=args.start_timeout)
+    ph.cmd(["title"], timeout=args.helper_timeout)
+    ph.bench_quiet(args.helper_timeout)
+    _, st0 = ph.cmd(["new-game"], timeout=args.helper_timeout)
+    # from here nothing is sent until the boy is in play in the first room:
+    # every scene of the new game plays in full; the status recorded once a
+    # second (the wait's own tick: --tick, 1 s), from the one that ended
+    # new-game on
+    log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
+    log.add(st0)
+    st = ph.wait(lambda s: log.add(s) or (s.get("control") == "1" and
+                                          s.get("first_room") == "1"),
+                 "the boy in play in the first room (the scenes played through)",
+                 args.scenes_timeout)
+    steps.append("in play in the first room at Main tick %s; %s" % (st.get("main_tick"),
+                                                                     log.summary()))
+    if args.walk > 0:
+        ph.cmd(["stick", "l", "up", str(args.walk)], timeout=args.helper_timeout)
+    # the bench keeps the first room's play frame by itself after 60 pictures
+    # of play (bench_plan.h ICO_BENCH_PLAY3): waited for before the pause
+    try:
+        st = ph.wait(lambda s: "play3@" in s.get("bench_list", ""),
+                     "the first room's play frame kept", args.keep_timeout)
+        steps.append("kept: %s" % st.get("bench_list"))
+    except PhoneError as e:
+        if e.kind != "timeout":
+            raise
+        steps.append("no first room play frame kept in %.0f s (kept: %s)"
+                     % (args.keep_timeout, (ph.status() or {}).get("bench_list")))
+    got = []
+    runs = 0
+    m = {}
+    for n in range(max(1, args.pauses)):
+        if n > 0:
+            ph.cmd(["unpause"], timeout=args.helper_timeout)
+        ph.cmd(["pause"], timeout=args.helper_timeout)
+        bench_run_gently(ph, args)
+        m, got = ph.pull(dest)
+        runs += 1
+        held = num(m, "held")
+        steps.append("pause %d: bench ended (%s): %s of %s frames timed, %s rows, %s held (%s)"
+                     % (runs, m.get("ended"), m.get("frames_timed"), m.get("frames"),
+                        m.get("rows"), held, m.get("list")))
+        if held == 0:
+            break
+    got.append(log.path)
+    return dest, got
+
+
+def bench_run_gently(ph, args):
+    """bench-run with the heat watched: too warm, the bench stopped gently"""
+    try:
+        ph.cmd(["bench-run"], timeout=args.bench_timeout)
+    except PhoneError as e:
+        if e.kind == "warm":
+            ph.log("too warm: stopping the bench gently")
+            try:
+                ph.send(["bench-stop"])
+            except PhoneError:
+                pass
+        raise
+
+
 def plan_new_game(ph, args, steps):
     boot = [["skip-opening"]] if args.skip_opening else []
     ph.launch(boot, timeout=args.start_timeout)
@@ -503,7 +636,8 @@ def plan_new_game(ph, args, steps):
     return None, []
 
 
-PLANS = {"first-room-bench": (plan_first_room, "play3"),
+PLANS = {"new-game-through": (plan_new_game_through, None),
+         "first-room-bench": (plan_first_room, "play3"),
          "frame-file-bench": (plan_frame_file, "room3"),
          "new-game": (plan_new_game, None)}
 
@@ -525,7 +659,7 @@ def main(argv, adb=None):
     c.add_argument("--no-wait", action="store_true")
     c.add_argument("--timeout", type=float, default=300.0)
     r = sub.add_parser("run")
-    r.add_argument("plan", choices=sorted(PLANS))
+    r.add_argument("plan", choices=list(PLANS))
     r.add_argument("--label", required=True)
     r.add_argument("--apk", default="")
     r.add_argument("--slot", type=int, default=4)
@@ -539,6 +673,9 @@ def main(argv, adb=None):
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--helper-timeout", type=float, default=300.0)
     r.add_argument("--bench-timeout", type=float, default=1200.0)
+    r.add_argument("--scenes-timeout", type=float, default=3600.0)
+    r.add_argument("--pauses", type=int, default=4)
+    r.add_argument("--keep-timeout", type=float, default=120.0)
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)

@@ -303,7 +303,7 @@ pad_script 0.01
 perf_block 0.00
 perf_hint 0.01
 perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.89
-phone_run 4.00  # estimate: 2.5 s local (AUTOMATE, by hand), python with a fake adb (about 150 calls of a small python script)
+phone_run 7.00  # estimate: 4.5 s local (AUTOMATE, by hand), python with a fake adb (about 300 calls of a small python script)
 photo 0.02
 pic_log 0.06  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
 pic_log_race 0.30  # estimate: 0.04-0.05 s here with the CPUs free (0.11 s under ASan), 0.29 s pinned to one CPU (0.33-0.41 s under ASan), the reader bounded at 200 passes or 20000 rows printed (LASTFIX; not run on CI yet)
