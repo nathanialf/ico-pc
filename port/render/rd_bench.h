@@ -310,6 +310,13 @@ enum {
     RD_BENCH_S_AA0_FIXED,    /* the softening's SCENE into AA0 by the box's taps at fixed
                                 offsets (rd_aa0_fixed.c), the other way, exact; with it on, the
                                 pairs', quads' rows draw their loops with it off */
+    /* the softening's SCENE into AA0 by one form's own entry for every draw
+       it can take (rd_a1x_form.c rd__a1x_form_force), priced, each */
+    RD_BENCH_S_A1XF_LOADS,   /* sprite_a1x_loads_ps */
+    RD_BENCH_S_A1XF_PAIRS,   /* sprite_a1x_pairs_ps */
+    RD_BENCH_S_A1XF_QUADS,   /* sprite_a1x_quads_ps */
+    RD_BENCH_S_A1XF_FIXED,   /* the fixed taps at the draw's own steps */
+    RD_BENCH_S_A1XF_GENERAL, /* sprite_a1x_ps, every form a run-time arm */
     RD_BENCH_S_COUNT
 };
 

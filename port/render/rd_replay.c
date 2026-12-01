@@ -84,7 +84,6 @@
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h" /* and by bilinear quads */
-#include "rd_aa0_fixed.h" /* and at fixed taps */
 #include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
@@ -3245,12 +3244,8 @@ static void fillDrawCB(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         if (rd__aa0_pairs_due(ds->tc, ds->tfmt)) {
             cb->mode[0] |= ICO_DF_A1X_PAIRS; /* the box's x by pairs (rd_aa0_pairs.c) */
         }
-        if (rd__aa0_quads_due(ds->tc, ds->tfmt)) {
-            cb->aux0[0] |= RD_A0Q_WORD; /* its 2 x 2 blocks by quads (rd_aa0_quads.c) */
-        }
-        if (rd__aa0_fixed_due(ds->tc, ds->tfmt)) {
-            cb->aux0[0] |= RD_A0F_WORD; /* the box at fixed taps (rd_aa0_fixed.c) */
-        }
+        /* the quads and the fixed taps: their own entries, bound by the
+           draw's form (rd_a1x_form.c, which counts them) */
     }
     cb->mode[2] = dp->modeZ;
     cb->mode[3] = dp->aref;

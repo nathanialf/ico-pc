@@ -125,9 +125,9 @@ frames of a run whose module had no quads, -0.1 to 1.2 on the four frames of the
 weak sign); (2) the five arms flattened into predicated code, so
 every step issues all six fetches (30 x 6 against the pairs' 48 x 2 is about the 2:1 the phone
 measured, but the same reading of the pairs' two arms would put them behind the loads, and the
-phone priced the loads alone 1.2 to 2.2 ms slower than the pairs on four of five frames); (3) the instruction cache, the inner loop twice the pairs'. The fixed taps below
-take the branches and the loop counter out between the fetches; their row against the loops and
-against sprite_ps says which of these the phone pays.
+phone priced the loads alone 1.2 to 2.2 ms slower than the pairs on four of five frames); (3) the instruction cache, the inner loop twice the pairs'. The forms are now
+one entry each ("One entry a form" below), and their rows on one frame say which of these the
+phone pays.
 
 **Forms not built.** The hardware's own downsample (a linear blit, in stages) takes 2 x 2 texels
 an output texel at each stage: at 3.75 x 3.214 no chain of such stages is the box, and a detail
@@ -150,63 +150,107 @@ adds a pass and 4.7 MB stored and loaded. The fixed taps test the same question 
 follow what a fragment does between its fetches?) in one pass and no new target; the two-pass
 form is the next step if their row says the loop is the cost and their own window is not cheaper.
 
+## One entry a form
+
+`port/render/rd_a1x_form.c` (`rd_a1x_form.h`), `port/shaders/sprite.hlsl` `sprite_a1x_form_ps`
+under `ICO_A1X_FORM`.
+
+**Why.** `sprite_a1x_ps` held the loads, the pairs, the quads and the fixed taps as run-time arms
+of one module: 7132 SPIR-V words with the loads and pairs, 10972 with the quads, 21844 with the
+fixed taps, the same module in every draw whether an arm ran or not. On the Pixel 4 XL the
+10972-word module drew the step 6 to 7 ms slower than the general `sprite_ps`, where the
+7132-word one had drawn it faster: a draw's cost on that GPU follows the module it is drawn
+through, not only the path its fragments take.
+
+**What.** Each form its own entry, the others' code absent, the box's kind a constant (so the
+kernels' other branches fold away), and `sprite_a1x_ps` back to the loads and pairs it had. The
+pipeline key picks the entry: `rd__a1x_form_note` (`rd_pixel_plan.c`, the DrawCB final) picks the
+form of a draw `sprite_a1x_ps` takes into AA0 with TEXFMT RGBA32, both TEXA clamps and the box on
+both axes, and `rd_a1x_hw.c`'s turn binds that entry's twin. The order: the fixed taps where they
+are on and the draw's steps are an entry's; the quads where they are on; else, where the forms are
+on, the pairs entry for a DrawCB with `DF_A1X_PAIRS` and the loads entry otherwise; else
+`sprite_a1x_ps`. DXC's SPIR-V with the build's flags:
+
+| entry | words | instructions | blocks | conditional branches | loops | fetches |
+|---|---|---|---|---|---|---|
+| `sprite_ps` (the general screen entry) | 11558 | 2783 | 461 | 169 | 4 | 5 loads, 12 samples |
+| `sprite_a1x_ps` (loads and pairs as arms) | 7132 | 1724 | 287 | 103 | 3 | 2 loads, 7 samples |
+| `sprite_a1x_loads_ps` | 2564 | 597 | 81 | 28 | 2 | 1 load |
+| `sprite_a1x_pairs_ps` | 3587 | 841 | 124 | 44 | 3 | 2 loads, 1 sample |
+| `sprite_a1x_quads_ps` | 4453 | 1047 | 161 | 59 | 2 | 3 loads, 3 samples |
+| `sprite_a1x_fixed_240x206_ps` | 6592 | 1318 | 50 | 18 | 0 | 72 loads at immediate offsets |
+| `sprite_a1x_fixed_239x180_ps` | 6074 | 1220 | 50 | 18 | 0 | 63 |
+| `sprite_a1x_fixed_380x161_ps` | 7010 | 1397 | 50 | 18 | 0 | 78 |
+
+(each `_nodual` twin about 80 words more). The fixed-taps entries have more words than the loops
+(their loads are written out) but no loop and the fewest blocks and branches of all.
+
+**Exact.** Every entry's statements are `sprite_a1x_ps`'s on that path (the quads' their own, held
+to one level by `rd_aa0_quads.c`). The start-up self-test (`rd__a1x_form_selftest`, after
+`sprite_a1x_ps`'s) draws a random source at the phone's three logged steps (240 x 206: 3060x1440
+into 408x224, its play at 3.75x3.214; 239 x 180: 3042x1440 into 408x256, its 3.725x2.871; 380 x
+161: 3040x1286 into 256x256, its title), three bands (the decimation's state, DECAL, an alpha test
+with a TEXA word), five arms: `sprite_a1x_ps` with the loads, `sprite_a1x_ps` with the pairs, the
+loads entry, the pairs entry, the case's fixed-taps entry. The loads entry and the fixed taps must
+give the first arm's bytes, the pairs entry the second's, at every texel; an entry that differs is
+not bound for the run. Drawn through the entry's own pipeline, so a pass is the path run on the
+device. Sabotage: `ICO_RD_A1X_FORM=sabotage` draws the loads entry's arm at the next step down,
+`ICO_RD_AA0_FIXED=sabotage` each case through another case's fixed-taps entry.
+
+**Where.** The loads and pairs entries on in a release candidate (`RD_A1X_FORM_RC_DEFAULT`) where
+the self-test passed; a release reads the device table's `A1X_FORMS`, which no row sets
+([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. The fixed taps and the
+quads keep their own switches. Lines: `rd: a1x forms: asked, held until its start-up self-test
+passes (a release candidate's default): ...`, `rd: a1x forms: self-test: the loads entry passed:
+N texels the same as sprite_a1x_ps's at steps 240x206, 239x180 and 380x161, three forms each; the
+pairs entry passed: ...; the fixed taps at 240x206 passed: ..., at 239x180 ..., at 380x161 ...`,
+`rd: a1x forms: on (self-test of the loads and pairs entries passed)`, once a form `rd: a1x forms:
+the softening's SCENE into AA0 (408x256, steps 240x206) drawn by sprite_a1x_fixed_240x206_ps, frame
+F (reported once a form)`, 10 s `window: a1x forms: N of the softening's SCENE into AA0: L by the
+loads entry, P by the pairs entry, Q by the quads entry, X by the fixed taps (240x206 a, 239x180 b,
+380x161 c), G by sprite_a1x_ps`. Tests: `rd_a1x_form_ab`, `rd_a1x_form_sabotage`.
+
+**The bench's rows**, one switch each (`rd__a1x_form_force`: the form for every draw it can take),
+each against the frame's baseline: "the softening's SCENE into AA0 by sprite_a1x_loads_ps
+(priced)", "... by sprite_a1x_pairs_ps (priced)", "... by sprite_a1x_quads_ps (priced: within a
+level)", "... by sprite_a1x_fixed_<steps>_ps, the frame's steps' entry (priced)", "... by
+sprite_a1x_ps, every form a run-time arm (priced)", and "the softening's SCENE into AA0 by sprite_ps
+(not its own entries; priced)". On one frame each row less the pairs entry's row prices that form
+against the pairs, and the sprite_a1x_ps row the one module of arms against the entries.
+
 ## The softening's decimation at fixed taps
 
-`port/render/rd_aa0_fixed.c` (`rd_aa0_fixed.h`), `port/shaders/sprite.hlsl` `sprite_a1x_fixed`
-(`sprite_a1x_ps` alone, before the quads and the pairs: a fragment it takes reaches neither).
+`port/render/rd_aa0_fixed.c` (`rd_aa0_fixed.h`): the switch of the fixed-taps entries above.
 
-**The form.** The box by loads, every tap loaded and weighted as the loads form does it, but over
-a window of a fixed size at immediate offsets from one base texel (`Load` with a constant offset:
-SPIR-V's OpImageFetch with ConstOffset, GLSL's texelFetchOffset), the rows and taps written out:
-no loop counter, no branch and no address arithmetic between the loads. The window by the draw's
-steps (the same for every fragment of a draw): up to 256 x 224 in 32nds 9 x 8 taps (the Pixel 4
-XL's play, SCENE at 3.75 x 3.214: 240 x 206), up to 384 x 224 13 x 8 (its title, 380 x 161, and a
-16:10 frame's);
-other steps, and a fragment whose window leaves the texture (the last column and row of AA0),
-take the loops. Offsets -6 .. 6 across and -4 .. 3 down, inside Vulkan's guaranteed -8 .. 7. The
-window loads more than the loop (72 for 63 at the phone's play steps): its taps past the
-box's count are loaded with weight 0.
+**The form.** The box by loads, every tap loaded and weighted as the loads form does it, over a
+window of a fixed size at immediate offsets from one base texel (`Load` with a constant offset:
+SPIR-V's OpImageFetch with ConstOffset, GLSL's texelFetchOffset), the rows written out: no loop, no
+branch and no address arithmetic between the loads. One entry for each of the Pixel 4 XL's logged
+steps, the steps, the window and the divisors constants: 240 x 206 in 9 x 8 taps (its play), 239 x
+180 in 9 x 7, 380 x 161 in 13 x 6 (its title); other steps take the loops. Offsets -6 .. 6 across
+and -4 .. 3 down, inside Vulkan's guaranteed -8 .. 7. The window loads more than the loop (72 for
+63 at the play's steps): its texels outside the box weigh 0.
 
-**The same bytes.** `gs_box_w` is 0 outside the box's `[lo, hi)`, so the extra taps add 0; every
-other tap is the loads form's texel (inside the texture the clamp and the repeat are both the
-identity, and TEXFMT RGBA32 passes TEXA), with its weight, each row's `R' = (16 R + Dx / 2) / Dx`
-and the column's `(sum(wy R') + 8 Dy) / (16 Dy)` in the same integers. `rd_aa0_fixed` holds it on
-the CPU (every phase, random images and stripes, both windows); the start-up self-test on the
-device: a random source drawn by `sprite_a1x_ps` at the phone's steps (240 x 206 in play, 239 x
-180 at its 3.725 x 2.871, 380 x 161 at the title: 3060x1440 into 408x224, 3042x1440 into 408x256,
-3040x1286 into 256x256), three bands of states (the decimation's own,
-DECAL on REPEAT, an alpha test with a TEXA word), three arms: the box by loads, the fixed taps (the
-same bytes at every texel), and the fixed taps with a mark that puts each texel the path drew one
-level up (apart at every texel two or more in from each edge: the path ran on this device).
-Sabotage (`ICO_RD_AA0_FIXED=sabotage`) draws the second arm with the mark, so it must refuse.
+**The same bytes.** A texel's weight is its overlap with the box's `[lo, hi)` (0 outside it). Where
+the box's first texel would put the window past the texture's edge, the window moves inside the
+texture and the edge texel's cell reaches to minus or plus infinity: under both TEXA clamps (which
+the CPU requires) the loads form adds each tap past the edge at the edge texel with its own weight,
+and those weights sum to that overlap. So each row's sum, its rounding `R' = (16 R + Dx / 2) / Dx`
+and the column's `(sum(wy R') + 8 Dy) / (16 Dy)` are the loads form's integers at every fragment,
+from one body with no branch. `rd_aa0_fixed` holds it on the CPU (every phase, sample points past
+every edge, random images and stripes, each entry); the self-test above on the device.
 
-**What it tests.** Whether the step's time follows what a fragment does between its fetches (the
-loop and its branches) rather than their count: the window takes more loads than any loop form.
-It also grows `sprite_a1x_ps` (10972 to 21844 words): a whole-module cost, if the phone has one,
-shows in the rows below against sprite_ps.
-
-**Where.** On in a release candidate (`RD_AA0_FIXED_RC_DEFAULT`, `ICO_RC_TOOLS`), held until the
-self-test passes; a release reads the device table's `AA0_FIXED`, which no row sets
-([DEVICE_TABLE.md](DEVICE_TABLE.md)); off and not tested for a start after a lost one.
-`ICO_RD_AA0_FIXED=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0
-fixed: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
-aa0 fixed: on (self-test passed: N texels the same as the box by loads at steps 240x206, 239x180
-and 380x161, three forms each; the fixed taps drawn at all M inner texels)` or `rd: aa0 fixed:
-off for the run (self-test failed at texel ...)`, once `rd: aa0 fixed: the softening's SCENE into
-AA0 (WxH) drawn with the box's taps at fixed offsets, frame F (reported once)`, 10 s `window: aa0
-fixed: N of the softening's SCENE into AA0 drawn with the box's taps at fixed offsets (the run:
-R)`. Tests: `rd_aa0_fixed`, `rd_aa0_fixed_ab`, `rd_aa0_fixed_sabotage`.
-
-**The bench's rows** for the decimation, each against the frame's baseline (the fixed taps on):
-"the softening's AA0 read of SCENE by its loops with bilinear pairs (not fixed taps; priced: within
-a level)" (the lean entry with the pairs), "the softening's SCENE into AA0 by sprite_ps with the
-pairs (not its own entry at fixed taps; priced: within a level)" (sprite_ps with the pairs), "the
-softening's AA0 read of SCENE by bilinear quads (not fixed taps; priced: within a level)" (the
-lean entry with the quads), "the softening's AA0 read of SCENE by loads alone (not bilinear pairs,
-nor fixed taps)" (the lean entry with the loads). On the same frame the second row less the first
-is sprite_ps against the lean entry, both with the pairs; the third less the first the quads
-against the pairs in the lean entry; the first alone what the fixed taps save. With the pairs
-off the first and second rows are exact (the box's bytes on both sides) and say so.
+**Where.** On in a release candidate (`RD_AA0_FIXED_RC_DEFAULT`, `ICO_RC_TOOLS`) where the three
+entries passed the self-test; a release reads the device table's `AA0_FIXED`, which no row sets;
+off and not tested for a start after a lost one. `ICO_RD_AA0_FIXED=0|1|sabotage` is the tests'
+switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 fixed: asked, held until its start-up self-test
+passes (a release candidate's default): ...`, `rd: aa0 fixed: on (self-test passed: the entries at
+240x206, 239x180 and 380x161 the same bytes as sprite_a1x_ps's loads, three forms each)` or `rd:
+aa0 fixed: off for the run (self-test failed at texel ... (the entry at 240x206))`, once `rd: aa0
+fixed: the softening's SCENE into AA0 (WxH) drawn with the box's taps at fixed offsets, frame F
+(reported once)`, 10 s `window: aa0 fixed: N of the softening's SCENE into AA0 drawn with the box's
+taps at fixed offsets (the run: R)`. Tests: `rd_aa0_fixed`, `rd_aa0_fixed_ab`,
+`rd_aa0_fixed_sabotage`.
 
 **The softening's composites and AA1.** A composite onto SCENE (`sprite_reduce_ps`, or the fold
 into the reduction where it applies) takes one hardware bilinear sample of AA0 or AA1 a fragment,
@@ -255,6 +299,17 @@ but its last column and row; the others take `fx_mblur_ps`'s own path):
   DISPLAY and the snapshot's: two. Off by default: the rc bench's priced row.
 Both hardware forms need an alpha that filters (TEXFMT RGBA32, or RGB24 under a TEXA without AEM:
 TA0 on every tap) and LINEAR.
+
+**One entry a form.** Each form also builds alone (`ICO_FX_MB_FORM`: the form word a constant, so
+the other forms' arms and the rc bench's NO_DST and NO_TEX fold away): `fx_mblur_direct_ps` (the
+default), `fx_mblur_two_ps`, `fx_mblur_one_ps`. `rd__mblur_forms_pipe` binds the entry of the
+draw's word (`rd__mblur_forms_fs_of`: the direct taps alone, with two taps, with one), and
+`fx_mblur_forms_ps` only for the bench's NO_DST and NO_TEX rows; the self-test draws each form arm
+through the entry play binds for its word; the direct taps' key joins the start-up set. DXC's
+SPIR-V: `fx_mblur_ps` 5425 words (185 blocks, 66 conditional branches), `fx_mblur_forms_ps` 7972
+(284, 105), `fx_mblur_direct_ps` 6822 (248, 90), `fx_mblur_two_ps` 6299 (217, 79),
+`fx_mblur_one_ps` 6195 (217, 79). Each keeps `fx_mblur_ps`'s own path for the fragments its taps
+leave (the last column and row), which is most of its size.
 
 **Not built, and why.**
 - The snapshot's read against the copy the swap makes: the swap makes no copy (SCENE's colour and

@@ -107,6 +107,7 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_mblur_forms.h"
@@ -1407,6 +1408,12 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FX_MBLUR_FORMS) {
         f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
+    }
+    if (rd__a1x_form_name(k->fs)) {
+        f = rd__a1x_form_name(k->fs); /* rd_a1x_form.c: one entry a form */
+    }
+    if (rd__mblur_forms_fs_name(k->fs)) {
+        f = rd__mblur_forms_fs_name(k->fs); /* rd_mblur_forms.c: one entry a form */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);

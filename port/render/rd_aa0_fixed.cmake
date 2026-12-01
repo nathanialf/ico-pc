@@ -1,18 +1,17 @@
 # rd_aa0_fixed.cmake: the softening's SCENE into AA0 by the area box's taps loaded at fixed
-# offsets over a window of a fixed size (rd_aa0_fixed.c, rd_aa0_fixed.h; sprite.hlsl
-# sprite_a1x_fixed, sprite_a1x_ps alone; docs/port/RENDER_PERF_2.md, "The softening's decimation at
+# offsets over a window of a fixed size (rd_aa0_fixed.c, rd_aa0_fixed.h; sprite.hlsl ICO_A1X_FORM
+# A1XF_FIXED, its entries at the phone's steps, rd_a1x_form.c; docs/port/RENDER_PERF_2.md, "The softening's decimation at
 # fixed taps"), included from rd_lamps.cmake after rd_aa0_quads.cmake.
 #
-# rd_aa0_fixed_test (rd_aa0_fixed): the fixed taps on the CPU (the shader's path written out in C)
-# against the box of test/above1x_ref.c: the window holds every phase's box at every step of its
-# class; every texel whose window is inside the image the box's bytes at the Pixel 4 XL's steps
-# and a sweep, on random images and single-texel stripes; the offsets inside -8 .. 7; the shader's
-# words.
+# rd_aa0_fixed_test (rd_aa0_fixed): each fixed-taps entry on the CPU (the shader's path written out
+# in C) against the box of test/above1x_ref.c: the window holds the box at its steps; every texel
+# the box's bytes, inside the image and at its edges (clamped); the offsets inside -8 .. 7; the
+# shader's row lists.
 # rd_aa0_fixed_ab (test/rd_aa0_fixed_ab.cmake): the fixtures of test/fixtures/lists/aa0_fixed.txt
 # at the Pixel 4 XL's setting, ICO_RD_AA0_FIXED=1 against =0 (the pairs and quads off in both):
-# B's self-test passed and its draws given the fixed taps (the path ran), A off with none, the
-# pictures byte for byte; rd_aa0_fixed_sabotage: ICO_RD_AA0_FIXED=sabotage refused, none drawn,
-# A's bytes.  No device: SKIP.
+# B's self-test passed (it draws each entry on the device), the pictures byte for byte;
+# rd_aa0_fixed_sabotage: ICO_RD_AA0_FIXED=sabotage refused, none drawn, A's bytes.  No device:
+# SKIP.
 target_sources(ico_render PRIVATE rd_aa0_fixed.c)
 
 add_executable(rd_aa0_fixed_test test/rd_aa0_fixed_test.c test/above1x_ref.c)

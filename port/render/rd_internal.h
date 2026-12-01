@@ -1731,6 +1731,17 @@ typedef enum RdFsId {
     RD_FS_FX_MBLUR_FORMS, /* fx_mblur_forms_ps: the motion blur's forms (rd_mblur_forms.h) */
     RD_FS_FX_BLEND,       /* fx_blend_ps: a blended blur sprite with its destination read
                              (rd_fx_blend.h) */
+    /* the softening's SCENE into AA0, one entry a form (rd_a1x_form.h) */
+    RD_FS_A1X_LOADS,  /* sprite_a1x_loads_ps */
+    RD_FS_A1X_PAIRS,  /* sprite_a1x_pairs_ps */
+    RD_FS_A1X_QUADS,  /* sprite_a1x_quads_ps */
+    RD_FS_A1X_FIX240, /* sprite_a1x_fixed_240x206_ps */
+    RD_FS_A1X_FIX239, /* sprite_a1x_fixed_239x180_ps */
+    RD_FS_A1X_FIX380, /* sprite_a1x_fixed_380x161_ps */
+    /* the motion blur, one entry a form (rd_mblur_forms.h) */
+    RD_FS_FX_MB_DIRECT, /* fx_mblur_direct_ps */
+    RD_FS_FX_MB_TWO,    /* fx_mblur_two_ps */
+    RD_FS_FX_MB_ONE,    /* fx_mblur_one_ps */
     RD_FS_SLOTS
 } RdFsId;
 

@@ -6,10 +6,11 @@
 # ICO_RD_AA0_FIXED=1 (ICO_RD_AA0_FIXED=sabotage with -DSABOTAGE=1), both with the pairs and the
 # quads off (ICO_RD_AA0_PAIRS=0, ICO_RD_AA0_QUADS=0: the loops by loads, the box's bytes).
 # A: "aa0 fixed: off (ICO_RD_AA0_FIXED=0)", no draw given the fixed taps.  B: its self-test passed
-# ("aa0 fixed: on (self-test passed", which holds the fixed taps drawn at every inner texel of its
-# cases on this device: the path ran), its draws given them ("aa0 fixed: the softening's SCENE
-# into AA0 ("), the two pictures byte for byte.  Sabotage: B's self-test failed ("aa0 fixed: off
-# for the run (self-test failed"), no draw given them, A's bytes.
+# ("aa0 fixed: on (self-test passed", which drew each fixed-taps entry on this device at its steps:
+# the path ran), the two pictures byte for byte (a fixture whose steps are an entry's draws it
+# there, "aa0 fixed: the softening's SCENE into AA0 (": reported, not required, as the fixtures'
+# steps are their own).  Sabotage: B's self-test failed ("aa0 fixed: off for the run (self-test
+# failed"), no draw given them, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -70,10 +71,14 @@ foreach(name IN LISTS names)
     endif()
   else()
     string(FIND "${log_b}" "aa0 fixed: on (self-test passed" atOnB)
-    if(atOnB LESS 0 OR atDrawnB LESS 0)
-      message(SEND_ERROR "${name}: run B's self-test did not pass or no draw took the fixed taps "
-                         "(${OUT}/${name}/b.txt)")
+    if(atOnB LESS 0)
+      message(SEND_ERROR "${name}: run B's self-test did not pass (${OUT}/${name}/b.txt)")
       math(EXPR failures "${failures} + 1")
+    endif()
+    if(atDrawnB GREATER_EQUAL 0)
+      message(STATUS "${name}: drawn by a fixed-taps entry")
+    else()
+      message(STATUS "${name}: its steps are no fixed-taps entry's (the loops drew it)")
     endif()
   endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${name}/a/picture.png"

@@ -1518,3 +1518,5 @@ rd_aa0_quads_sabotage 136.50  # estimate: 150 s local (PIECES, never run: as rd_
 rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
 rd_aa0_fixed_ab 136.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 0.91
 rd_aa0_fixed_sabotage 136.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 0.91
+rd_a1x_form_ab 136.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.91
+rd_a1x_form_sabotage 136.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.91

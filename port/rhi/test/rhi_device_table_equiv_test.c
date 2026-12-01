@@ -626,6 +626,8 @@ static void compare(const RefIn *in, bool withRun)
         /* no rule before the table (rd_aa0_fixed.c): set by no row, off on
            every identity until the owner rules */
         SAME(in, "AA0_FIXED", false, v[RHI_DC_AA0_FIXED]);
+        /* no rule before the table (rd_a1x_form.c): set by no row */
+        SAME(in, "A1X_FORMS", false, v[RHI_DC_A1X_FORMS]);
     }
     rendererReads(in, &c, true, NULL);
 

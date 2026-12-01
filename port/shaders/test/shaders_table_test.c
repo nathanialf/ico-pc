@@ -84,33 +84,21 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * (ICO_FX_MB_FORMS; port/render/rd_mblur_forms.c), and fx_sprite_ps with the
  * blend and the destination read held on (ICO_FX_BLEND;
  * port/render/rd_fx_blend.c) */
-static const char *const expectedDiet[] = {"vu_np_ps",
-                                           "vu_np_ps_nodual",
-                                           "vu_texa_np_ps",
-                                           "vu_texa_np_ps_nodual",
-                                           "fx_frame_ps",
-                                           "fx_local_ps",
-                                           "vu_np_ps_dstatt",
-                                           "fx_paste_ps",
-                                           "sprite_comp_ps",
-                                           "sprite_comp_ps_nodual",
-                                           "vu_texa_np_ps_dstatt",
-                                           "fx_reduce_ps",
-                                           "sprite_reduce_ps",
-                                           "sprite_reduce_ps_nodual",
-                                           "fx_mblur_ps",
-                                           "fx_const_ps",
-                                           "fog_crack_ps",
-                                           "fog_crack_ps_nodual",
-                                           "fx_local_mblur_ps",
-                                           "sprite_flat_ps",
-                                           "sprite_flat_ps_nodual",
-                                           "fx_mask_ps",
-                                           "sprite_a1x_ps",
-                                           "sprite_a1x_ps_nodual",
-                                           "fx_plain_ps",
-                                           "fx_blend_ps",
-                                           "fx_mblur_forms_ps"};
+static const char *const expectedDiet[] = {
+    "vu_np_ps", "vu_np_ps_nodual", "vu_texa_np_ps", "vu_texa_np_ps_nodual", "fx_frame_ps",
+    "fx_local_ps", "vu_np_ps_dstatt", "fx_paste_ps", "sprite_comp_ps", "sprite_comp_ps_nodual",
+    "vu_texa_np_ps_dstatt", "fx_reduce_ps", "sprite_reduce_ps", "sprite_reduce_ps_nodual",
+    "fx_mblur_ps", "fx_const_ps", "fog_crack_ps", "fog_crack_ps_nodual", "fx_local_mblur_ps",
+    "sprite_flat_ps", "sprite_flat_ps_nodual", "fx_mask_ps", "sprite_a1x_ps",
+    "sprite_a1x_ps_nodual", "fx_plain_ps", "fx_blend_ps", "fx_mblur_forms_ps",
+    /* one entry a form (rd_a1x_form.c,
+                                              rd_mblur_forms.c) */
+    "sprite_a1x_loads_ps", "sprite_a1x_loads_ps_nodual", "sprite_a1x_pairs_ps",
+    "sprite_a1x_pairs_ps_nodual", "sprite_a1x_quads_ps", "sprite_a1x_quads_ps_nodual",
+    "sprite_a1x_fixed_240x206_ps", "sprite_a1x_fixed_240x206_ps_nodual",
+    "sprite_a1x_fixed_239x180_ps", "sprite_a1x_fixed_239x180_ps_nodual",
+    "sprite_a1x_fixed_380x161_ps", "sprite_a1x_fixed_380x161_ps_nodual", "fx_mblur_direct_ps",
+    "fx_mblur_two_ps", "fx_mblur_one_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

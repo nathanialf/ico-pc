@@ -87,6 +87,9 @@ int rd__a1x_hw_flags_why(uint32_t mode0);
 /* whether the DrawCB's first word is a textured draw's above 1x (the draws
  * the entry counts as seen) */
 bool rd__a1x_hw_wanted_draw(uint32_t mode0);
+/* the twin with another of its entries (rd_a1x_form.c: one a form), every
+   other field the same */
+RdPipeKeyInt rd__a1x_hw_twin_fs(const RdPipeKeyInt *general, RdFsId fs);
 /* the twin: fs RD_FS_SPRITE_A1X, every other field the same */
 RdPipeKeyInt rd__a1x_hw_twin(const RdPipeKeyInt *general);
 

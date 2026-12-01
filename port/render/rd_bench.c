@@ -49,6 +49,7 @@
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
+#include "rd_a1x_form.h"    /* and one entry a form */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_local.h"
@@ -465,6 +466,11 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_AA0_FIXED]) {
         rd__aa0_fixed_force(-1);
     }
+    for (int sw = RD_BENCH_S_A1XF_LOADS; sw <= RD_BENCH_S_A1XF_GENERAL; sw++) {
+        if (s_sw.set[sw]) {
+            rd__a1x_form_force(-1); /* the softening's AA0 form (rd_a1x_form.c) */
+        }
+    }
     if (s_sw.set[RD_BENCH_S_ZFIRST]) {
         rd__zf_force(-1); /* the alpha-test splits by depth first (rd_zfirst.c) */
     }
@@ -729,6 +735,21 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AA0_FIXED:
         rd__aa0_fixed_force(rd__aa0_fixed_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_A1XF_LOADS:
+        rd__a1x_form_force(RD_A1XF_LOADS);
+        break;
+    case RD_BENCH_S_A1XF_PAIRS:
+        rd__a1x_form_force(RD_A1XF_PAIRS);
+        break;
+    case RD_BENCH_S_A1XF_QUADS:
+        rd__a1x_form_force(RD_A1XF_QUADS);
+        break;
+    case RD_BENCH_S_A1XF_FIXED:
+        rd__a1x_form_force(RD_A1XF_FIX240); /* the draw's own steps' entry (rd_a1x_form.c) */
+        break;
+    case RD_BENCH_S_A1XF_GENERAL:
+        rd__a1x_form_force(RD_A1XF_GENERAL);
         break;
     case RD_BENCH_S_ZFIRST:
         rd__zf_force(rd__zf_on() ? 0 : 1);
@@ -1348,6 +1369,14 @@ int rd_bench_dropped(const char **variants, const char **rows)
     return s_drop.n + nr;
 }
 
+/* the softening's AA0 rows by each form's entry: sprite_a1x_ps draws the
+   decimation and the loads and pairs entries passed their self-test */
+static bool formRows(void)
+{
+    return rd__a1x_hw_on() && rd__a1x_form_usable(RD_A1XF_LOADS) &&
+           rd__a1x_form_usable(RD_A1XF_PAIRS);
+}
+
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
@@ -1634,14 +1663,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         }
         /* the box's x by bilinear pairs the other way, where its self-test
          * passed (rd_aa0_pairs.c): priced (held to its gate, not to bytes) */
-        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_pairs_test_state(NULL) == 1) {
-            const bool fx = rd__aa0_fixed_on() && rd__a1x_hw_on();
+        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_pairs_test_state(NULL) == 1 && !formRows()) {
             cand(out, max, &n,
                  rd__aa0_pairs_on()
-                     ? (fx ? "the softening's AA0 read of SCENE by loads alone (not bilinear "
-                             "pairs, nor fixed taps)"
-                           : "the softening's AA0 read of SCENE by loads alone (not bilinear "
-                             "pairs)")
+                     ? "the softening's AA0 read of SCENE by loads alone (not bilinear pairs)"
                      : "the softening's AA0 read of SCENE by bilinear pairs (priced: within a "
                        "level)",
                  RD_BENCH_S_AA0_PAIRS, 0);
@@ -1725,36 +1750,33 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  RD_BENCH_S_MB_ONE, 0);
         }
     }
-    /* the softening's SCENE into AA0 by bilinear quads the other way, where
-     * its self-test passed (a release candidate runs it with the quads off:
-     * they priced slower than the pairs on the Adreno 640; rd_aa0_quads.c):
-     * priced (held to its gate) */
-    if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_quads_test_state(NULL) == 1) {
+    /* the softening's SCENE into AA0 by each form's own entry (rd_a1x_form.c),
+     * one switch each, every row against the same baseline on the same
+     * frame: a row less the pairs entry's row prices that entry against the
+     * pairs entry; the sprite_a1x_ps row prices the one module of run-time
+     * arms; priced (the forms are held to their gates, not to one another's
+     * bytes) */
+    if (HAS(RD_BENCH_C_SOFT_AA0) && formRows()) {
+        cand(out, max, &n, "the softening's SCENE into AA0 by sprite_a1x_loads_ps (priced)",
+             RD_BENCH_S_A1XF_LOADS, 0);
+        cand(out, max, &n, "the softening's SCENE into AA0 by sprite_a1x_pairs_ps (priced)",
+             RD_BENCH_S_A1XF_PAIRS, 0);
+        if (rd__aa0_quads_test_state(NULL) == 1 && rd__a1x_form_usable(RD_A1XF_QUADS)) {
+            cand(out, max, &n,
+                 "the softening's SCENE into AA0 by sprite_a1x_quads_ps (priced: within a level)",
+                 RD_BENCH_S_A1XF_QUADS, 0);
+        }
+        if (rd__a1x_form_usable(RD_A1XF_FIX240) || rd__a1x_form_usable(RD_A1XF_FIX239) ||
+            rd__a1x_form_usable(RD_A1XF_FIX380)) {
+            cand(out, max, &n,
+                 "the softening's SCENE into AA0 by sprite_a1x_fixed_<steps>_ps, the frame's "
+                 "steps' entry (priced)",
+                 RD_BENCH_S_A1XF_FIXED, 0);
+        }
         cand(out, max, &n,
-             rd__aa0_quads_on() ? "the softening's AA0 read of SCENE without bilinear quads (pairs "
-                                  "and loads)"
-             : rd__aa0_fixed_on() && rd__a1x_hw_on()
-                 ? "the softening's AA0 read of SCENE by bilinear quads (not fixed taps; priced: "
-                   "within a level)"
-                 : "the softening's AA0 read of SCENE by bilinear quads (priced: within a level)",
-             RD_BENCH_S_AA0_QUADS, 0);
-    }
-    /* the softening's SCENE into AA0 at fixed taps the other way, where
-     * its self-test passed and sprite_a1x_ps draws the decimation
-     * (rd_aa0_fixed.c): exact against the loads, priced against the pairs
-     * (within their gate).  Its row against the sprite_ps row below, on the
-     * same frame, prices the lean entry against sprite_ps, both by the
-     * pairs; its row against the quads' prices the quads against the pairs
-     * in the lean entry */
-    if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_fixed_test_state(NULL) == 1 && rd__a1x_hw_on()) {
-        const bool pairs = rd__aa0_pairs_on();
-        cand(out, max, &n,
-             !rd__aa0_fixed_on() ? "the softening's AA0 read of SCENE by the box's taps at fixed "
-                                   "offsets"
-             : pairs ? "the softening's AA0 read of SCENE by its loops with bilinear pairs (not "
-                       "fixed taps; priced: within a level)"
-                     : "the softening's AA0 read of SCENE by its loops (not fixed taps)",
-             RD_BENCH_S_AA0_FIXED, pairs ? 0 : 1);
+             "the softening's SCENE into AA0 by sprite_a1x_ps, every form a run-time arm "
+             "(priced)",
+             RD_BENCH_S_A1XF_GENERAL, 0);
     }
     /* list 0's alpha-test splits by depth first the other way, where its
      * self-test passed (rd_zfirst.c: the same bytes), and the alpha plan off
@@ -1818,16 +1840,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         const bool on = rd__a1x_hw_on(), pairs = rd__aa0_pairs_on();
         const bool fixedAny = rd__aa0_fixed_on(), quadsAny = !fixedAny && rd__aa0_quads_on();
         const bool fixed = on && fixedAny, quads = on && quadsAny;
+        (void)fixed;
         cand(out, max, &n,
              !on     ? "the softening's SCENE into AA0 by its own entry (sprite_a1x_ps)"
-             : fixed ? (pairs ? "the softening's SCENE into AA0 by sprite_ps with the pairs (not "
-                                "its own entry at fixed taps; priced: within a level)"
-                              : "the softening's SCENE into AA0 by sprite_ps (not its own entry "
-                                "at fixed taps)")
              : quads ? "the softening's SCENE into AA0 by sprite_ps (not its own entry with the "
                        "quads; priced: within a level)"
-                     : "the softening's SCENE into AA0 by sprite_ps (not its own entry)",
-             RD_BENCH_S_A1X_HW, (fixedAny && pairs) || quadsAny ? 0 : 1);
+             : formRows()
+                 ? "the softening's SCENE into AA0 by sprite_ps (not its own entries; priced)"
+                 : "the softening's SCENE into AA0 by sprite_ps (not its own entry)",
+             RD_BENCH_S_A1X_HW, (fixedAny && pairs) || quadsAny || formRows() ? 0 : 1);
     }
     /* list 11 (the pause menu over the paused picture): its draws joined
      * to the open pass without SCENE's depth where the fx plan does not
