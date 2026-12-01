@@ -1566,3 +1566,5 @@ rd_vu_pm_sabotage 1058.40  # estimate: 540 s local (FOG5, never run: 12 tool run
 rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
 rd_menu_lean_ab 160.76  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
 rd_menu_lean_sabotage 160.76  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)
+rd_aa0_rows_later_checks 196.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 1.96
+rd_check_diag 0.10  # estimate: FIXCHK, never run: the records and words without a device, as rd_start_checks

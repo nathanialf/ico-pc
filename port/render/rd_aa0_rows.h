@@ -50,8 +50,11 @@
  * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test;
  * off in a release (no device-table column: a ruling turns it on);
  * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_AA0_ROWS=0|1|
- * sabotage (the tests' word, no config key); sabotage draws the self-test's
- * rows one column's sample point off, so it must refuse.  The rc bench's
+ * sabotage|leak (the tests' word, no config key); sabotage draws the
+ * self-test's rows one column's sample point off, so it must refuse; leak
+ * is on, but not held off in the aa0 pairs' and quads' self-tests, which
+ * run after this unit's (rd_start_checks.h): its column then takes their
+ * arms' decimation and they must refuse (rd_aa0_rows_later_checks).  The rc bench's
  * row draws the decimation the other way (rd_bench.c). */
 #ifndef PORT_RENDER_RD_AA0_ROWS_H
 #define PORT_RENDER_RD_AA0_ROWS_H
@@ -127,13 +130,26 @@ bool rd__aa0_rows_windows(uint32_t steps, int *wx, int *wy);
 /* pure: (A + B c) >> RD_AA0_ROWS_SHIFT as the shader computes it */
 int32_t rd__aa0_rows_c16(int32_t a, int32_t b, int32_t c);
 
-/* ICO_RD_AA0_ROWS: -1 unset, 0, 1, 2 sabotage */
+/* ICO_RD_AA0_ROWS: -1 unset, 0, 1, 2 sabotage, 3 leak */
 int rd__aa0_rows_env(void);
 bool rd__aa0_rows_asked(void);
 /* asked (or the bench's variant) and the self-test passed */
 bool rd__aa0_rows_on(void);
 /* the bench: 0 off, 1 on (behind the self-test), -1 back */
 void rd__aa0_rows_force(int v);
+/* the force in place (-1 none): the aa0 pairs' and quads' self-tests hold
+   the two steps off for their arms and give this back after (their arms
+   are the box by sprite_a1x_ps; the rows' column takes the decimation
+   before every other form, rd_a1x_form.c rd__a1x_form_note) */
+int rd__aa0_rows_forced(void);
+/* A later self-test's arms (the aa0 pairs', the quads'): the two steps held
+   off for them (the force 0; nothing under the tests' leak); *was the force
+   to give back (rd__aa0_rows_hold_end) and *two the decimations drawn in two
+   steps so far.  rd__aa0_rows_hold_end: the force given back; true where
+   the two steps drew a decimation since the hold began (the arms then did
+   not draw their own form: the check must refuse) */
+void rd__aa0_rows_hold_begin(int *was, uint64_t *two);
+bool rd__aa0_rows_hold_end(int was, uint64_t two);
 int rd__aa0_rows_test_state(const char **words);
 
 /* the entries' slots and names (rd_pipeline.c keyFsName, rd_a1x_form.c) */

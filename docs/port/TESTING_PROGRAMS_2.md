@@ -752,3 +752,24 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
   `sprite_ps` and `font_sheet_ps`
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pause-menus-draws-by-their-own-entries)).
+- `rd_aa0_rows_later_checks.cmake` (`rd_aa0_rows_later_checks`; `rd_aa0_rows.cmake`):
+  `fx-lightning-0300` under `--game-selftests` at the Pixel 4 XL's setting with
+  `ICO_RD_AA0_PAIRS=1` and `ICO_RD_AA0_QUADS=1`, two runs: `ICO_RD_AA0_ROWS=1`, the two steps' check
+  passed and the pairs' and quads' checks after it passed, none refused for the two steps;
+  `=leak` (the mutant: the two steps not held off for them), both refused with "the decimation
+  drawn in two steps in its arms". The verdict lines are printed. No device: SKIP.
+- `rd_check_diag_test.c` (`rd_check_diag`; `rd_vu_lean.cmake`): a failed start-up check's
+  diagnosis's CPU part ([RENDER_PERF_2.md](RENDER_PERF_2.md#a-failed-checks-diagnosis)): nothing
+  recorded while off; a replay's passes from its begin, each key's words, the pipeline id and the
+  DrawCB's words, a turn kept beside the given; the bound held; two replays compared (alike but the
+  entry: 0 apart; a DrawCB word apart, named by its pass; a key's Z write apart; one pipeline id for
+  two keys counted); the words of a pass, of the list cut at its room, of the frame drawn again both
+  ways and "not run". CPU only.
+- `rd_vu_lean_ab.cmake` (`rd_vu_lean_sabotage`), case added: the sabotaged failure's diagnosis lines,
+  the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), and the frame without
+  the entries drawn again through pipelines made again without the driver's cache and through it,
+  each as far from the picture with the entries as the failure counted, binds turned.
+- `rd_native_selftest.cmake` (`rd_native_selftest`), case added: in the `failed` run (the sabotage
+  `missing`) the diagnosis's passes line, and the reference drawn again through pipelines made
+  again both ways, 0 from the reference's own picture and as far from the native replay's as the
+  gate counted, binds turned to pipelines made again.

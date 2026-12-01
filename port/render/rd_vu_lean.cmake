@@ -11,8 +11,29 @@
 # without dual-source blending, ICO_RD_VU_LEAN=1 against =0: the pictures byte for byte, passes
 # through the entries above 0 over the list (the path ran); rd_vu_lean_selftest (MODE=selftest):
 # =held under --game-selftests, the self-test passed, the same bytes; rd_vu_lean_sabotage
-# (MODE=sabotage): refused, nothing through the entries, the same bytes.  No device: SKIP.
-target_sources(ico_render PRIVATE rd_vu_lean.c)
+# (MODE=sabotage): refused, nothing through the entries, the same bytes, and the failure's
+# diagnosis (rd_check_diag.h) said: the arm's passes alike both ways, the frame without the entries
+# drawn again through pipelines made again (without the driver's cache and through it) as far from
+# the picture with the entries as the failure counted, binds turned.  No device: SKIP.
+# rd_check_diag (rd_check_diag_test, no device): a failed check's diagnosis's CPU part (rd_check_diag.c):
+# the passes recorded (off, on, a replay's begin, the bound, the turn beside the given), kept in
+# slots, two replays compared (alike but the entry; a DrawCB word apart; a key's Z write apart; one
+# pipeline id for two keys), and its words.
+target_sources(ico_render PRIVATE rd_vu_lean.c rd_check_diag.c)
+
+add_executable(rd_check_diag_test test/rd_check_diag_test.c)
+target_compile_options(rd_check_diag_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_check_diag_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                      "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                      "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                      "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_check_diag_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_check_diag_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_check_diag COMMAND rd_check_diag_test)
+endif()
 
 add_executable(rd_vu_lean_test test/rd_vu_lean_test.c)
 target_compile_options(rd_vu_lean_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
