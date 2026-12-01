@@ -421,6 +421,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   draws and passes, arm 1 on with at least one sprite by `fx_blend_ps` and none more than seen;
   the path ran (`fx_blend_seen`, `fx_blend_taken`), some seen over the list at the two settings
   without the local read; `_sabotage`: the self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_box_test.c` (`rd_fx_box`; `rd_fx_box.cmake`): the glow's reduction at fixed taps' pure
+  parts: the box's most taps an axis (9 across up to step 257, 13 down up to 385); the gate (the
+  glow's DrawCB, flags 0x2179 and steps 240 x 360, taken under `fx_plain_ps`'s key; another key, a
+  multisampled one, a blend, the destination read, DATE, the fades fold, at 1x, untextured, a TEXA
+  format, steps past the window or not the box refused); `rd__fx_box_inside` on the self-test's two
+  cases and the Pixel 4 XL's glow with Full pixel's crop: every texel of the inside has its whole
+  window inside the source and its TEX0 size under both roundings of U s and either neighbour of the
+  crop's round (a C mirror of `fx_sprite_ps`'s su and the first tap), and the inside holds all but a
+  few edge columns and rows; a source too small has none; `rd__fx_box_rest` tiles the scissor with
+  the inside, each texel once; `box_fixed.hlsli`'s 9 x 13 window and `common.hlsli`'s box bounds.
+- `rd_fx_box_ab.cmake` (`rd_fx_box_ab`, `rd_fx_box_sabotage`; `rd_fx_box.cmake`): the fixtures of
+  `test/fixtures/lists/fx_box.txt`, `ICO_RD_FX_BOX=0` against `=1`, at the Pixel 4 XL's Enhanced
+  window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the same bytes, the
+  same passes and no fewer draws, arm 1 on with none more than seen; the path ran (`fx_box_seen`,
+  `fx_box_taken`), taken over the list at the scaled settings; `_sabotage`: the self-test refuses,
+  arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a
@@ -478,6 +494,25 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
   --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
   self-test failed, no quads drawn, A's bytes. No device: SKIP.
+- `rd_aa0_fixed_test.c` (`rd_aa0_fixed`; `rd_aa0_fixed.cmake`): each fixed-taps entry
+  (`sprite.hlsl` `ICO_A1X_FORM` `A1XF_FIXED` written out in C: 240 x 206 in 9 x 8 taps, 239 x 180 in
+  9 x 7, 380 x 161 in 13 x 6) against the box of `test/above1x_ref.c`: the window holds the box's
+  count at every c16; every texel the box's bytes, the window at the box's first texel and moved
+  inside the image at its edges (each texel its clamped overlap), over images of random bytes and
+  single-texel stripes with sample points past every edge, some texels at the edge; every offset
+  inside -8 .. 7; the shader's row lists read from `sprite.hlsl`. CPU only.
+- `rd_aa0_fixed_ab.cmake` (`rd_aa0_fixed_ab`, `rd_aa0_fixed_sabotage`; `rd_aa0_fixed.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/aa0_fixed.txt` at the Pixel 4 XL's setting,
+  `ICO_RD_AA0_FIXED=0` against `=1`, both with `ICO_RD_AA0_PAIRS=0` and `ICO_RD_AA0_QUADS=0`: A off
+  with no draw by a fixed-taps entry, B's self-test passed (which draws each entry on the device),
+  the two pictures byte for byte (a draw by an entry reported where a fixture's steps are one's);
+  `_sabotage` (`ICO_RD_AA0_FIXED=sabotage`): B's self-test failed, none drawn, A's bytes. No
+  device: SKIP.
+- `rd_a1x_form_ab.cmake` (`rd_a1x_form_ab`, `rd_a1x_form_sabotage`; `rd_a1x_form.cmake`): the same
+  fixtures and setting, `ICO_RD_A1X_FORM=0` against `=1`, both with the pairs, quads and fixed taps
+  off: A off with no draw by an entry, B's self-test passed and a draw by an entry (the loads
+  entry: the path ran), the pictures byte for byte; `_sabotage` (`ICO_RD_A1X_FORM=sabotage`): off
+  for the run, none drawn, A's bytes. No device: SKIP.
 - `rd_zfirst_test.c` (`rd_zfirst`; `rd_zfirst.cmake`): an alpha-test split by depth first
   (`rd_zfirst.h`): a pixel model over every sequence of up to four fragments at four depths (each
   passing or failing the alpha test, its own colour) and every start depth, the split's two passes
@@ -1715,7 +1750,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   frame's effects as the table has them, each class's mask making NOPs of exactly its commands, list 7's mask its seven actions and none of
   its state, the baseline's mask the lists whole again, and `rd_bench_variants` without a device
   (the baseline, the six lists, the parts in order with the shadow chain's count, level and
-  composite rows, no switch).
+  composite rows, no switch); the rows' marks (`rd_bench_variant_marks`: a list's, list 0's and
+  list 3's knock-outs pinned, an effect's not, every knock-out leaving work out, the families) and
+  the pinned form (`rd_bench_pin_skips`: list 0's alpha-tested draws put back in the frame and
+  marked, `rd_bench_skip.h`'s walk test true at exactly those until cleared).
 - `rd_bench_ab.cmake` (`rd_bench_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1` on lavapipe over
   rd_pixel's dump (640x480) and the fixtures of `port/render/test/fixtures/lists/bench.txt` (the
   Pixel's opening lamps and sun frames at the phone's setting; a listed fixture that is absent
@@ -1786,8 +1824,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the run drew the blur as two passes; list 3's extra break reported), the baseline's traffic
   line with its total, and the picture after the bench the one before it; on a fixture with
   the word `glowpin` (a lamps frame) the log's `the rc bench's glow row keeps frame` (a glow row
-  kept the frame's light plan, which the lamps' meshes left out would have made dark) and the
-  row `the glow: none of it drawn (priced)`. No device: SKIP.
+  kept the frame's light plan, which the lamps' meshes left out would have made dark), the
+  row `the glow: none of it drawn (priced)`, and the row `the glow: its draws into WORK3 from
+  WORK0 not drawn (priced)` with no more passes than the baseline (the glow blur's two passes
+  kept). No device: SKIP.
 
 - `rd_nodual_bench_ab.cmake` (`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`;
   `rd_bench.cmake`): the rc bench's rows without dual-source blending (`rd_nodual_bench.h`;

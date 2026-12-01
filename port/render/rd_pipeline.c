@@ -107,9 +107,11 @@
 #include "rd_flat_hw.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
+#include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_vu_lean.h" /* list 0's lean pixel entries: names, the twins' queue */
+#include "rd_fx_box.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1407,6 +1409,12 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (k->fs == RD_FS_FX_BLEND) {
         f = RD_FX_BLEND_NAME; /* rd_fx_blend.c */
     }
+    if (k->fs == RD_FS_SPRITE_COMP_DATE) {
+        f = RD_COMP_SPEC_NAME_DATE; /* rd_comp_spec.c: the DATE form */
+    }
+    if (k->fs == RD_FS_FX_BOX) {
+        f = RD_FX_BOX_NAME; /* rd_fx_box.c */
+    }
     if (k->fs == RD_FS_FX_MBLUR_FORMS) {
         f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
     }
@@ -1415,6 +1423,12 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__vl_key_is_lean(k->fs)) {
         f = rd_vl_entry_name(k->fs - RD_FS_VU_LEAN_ND); /* rd_vu_lean.c */
+    }
+    if (rd__a1x_form_name(k->fs)) {
+        f = rd__a1x_form_name(k->fs); /* rd_a1x_form.c: one entry a form */
+    }
+    if (rd__mblur_forms_fs_name(k->fs)) {
+        f = rd__mblur_forms_fs_name(k->fs); /* rd_mblur_forms.c: one entry a form */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4776,6 +4790,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_MASK:
     case RD_FS_FX_PLAIN:
     case RD_FS_FX_BLEND:
+    case RD_FS_FX_BOX:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
@@ -4896,6 +4911,9 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     /* the blended blur sprites with their destination read by their own
      * entry (rd_fx_blend.c): the twins of the same fx_sprite_ps keys */
     n = rd__fx_blend_keys(out, max, n, n);
+    /* the glow's reduction at fixed taps (rd_fx_box.c): the twins of
+     * fx_plain_ps's keys */
+    n = rd__fx_box_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

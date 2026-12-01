@@ -268,7 +268,6 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
     case ICO_RV_SKIP_OPENING:
     case ICO_RV_PAUSE:
     case ICO_RV_UNPAUSE:
-    case ICO_RV_BENCH_RUN:
     case ICO_RV_BENCH_STOP:
     case ICO_RV_SNAP:
     case ICO_RV_QUIT:
@@ -278,6 +277,19 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         }
         out->ticks =
             out->verb == ICO_RV_PAUSE || out->verb == ICO_RV_UNPAUSE ? ICO_REMOTE_HELPER_TICKS : 0;
+        return 1;
+    case ICO_RV_BENCH_RUN:
+        /* ROWS: the rows each frame times beside its baseline (bench_rows.h) */
+        if (extra > 1) {
+            snprintf(why, n, "bench-run [ROWS]: ROWS is one word (items joined by '+' or ',')");
+            return -1;
+        }
+        if (ico_bench_rows_parse(extra == 1 ? arg[2] : NULL, &out->rowSel, why, n) != 0) {
+            return -1;
+        }
+        if (extra == 1 && out->rowSel.any) {
+            snprintf(out->rows, sizeof(out->rows), "%s", arg[2]);
+        }
         return 1;
     case ICO_RV_PRESS:
     case ICO_RV_HOLD:

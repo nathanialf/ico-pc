@@ -65,7 +65,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * ICO_FX_DST_LOCAL), fx_frame_ps for the glow's paste alone (ICO_FX_PASTE;
  * port/render/rd_paste_spec.c) and sprite_ps for the shadow composites and
  * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c), with its
- * two-pass twin (ICO_NO_DUAL), and fx_sprite_ps for the reduction alone at
+ * two-pass twin (ICO_NO_DUAL), its DATE form (ICO_SPRITE_COMP_DATE) with
+ * its twin, and fx_sprite_ps for the reduction alone at
  * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c), and sprite_ps for
  * the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE;
  * port/render/rd_reduce_hw.c) with its two-pass twin, and fx_sprite_ps for
@@ -86,7 +87,11 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * blend and the destination read held on (ICO_FX_BLEND;
  * port/render/rd_fx_blend.c), and vu_np_ps's lean builds for list 0's world
  * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
- * two-pass twin; port/render/rd_vu_lean.c) */
+ * two-pass twin; port/render/rd_vu_lean.c), and one entry a form of the
+ * softening's SCENE into AA0 (ICO_A1X_FORM; port/render/rd_a1x_form.c) and
+ * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
+ * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
+ * port/render/rd_fx_box.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -97,6 +102,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_paste_ps",
                                            "sprite_comp_ps",
                                            "sprite_comp_ps_nodual",
+                                           "sprite_comp_date_ps",
+                                           "sprite_comp_date_ps_nodual",
                                            "vu_texa_np_ps_dstatt",
                                            "fx_reduce_ps",
                                            "sprite_reduce_ps",
@@ -130,7 +137,23 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_lean_b_ps",
                                            "vu_np_lean_b_ps_nodual",
                                            "vu_np_lean_b_fba_ps",
-                                           "vu_np_lean_b_fba_ps_nodual"};
+                                           "vu_np_lean_b_fba_ps_nodual",
+                                           "sprite_a1x_loads_ps",
+                                           "sprite_a1x_loads_ps_nodual",
+                                           "sprite_a1x_pairs_ps",
+                                           "sprite_a1x_pairs_ps_nodual",
+                                           "sprite_a1x_quads_ps",
+                                           "sprite_a1x_quads_ps_nodual",
+                                           "sprite_a1x_fixed_240x206_ps",
+                                           "sprite_a1x_fixed_240x206_ps_nodual",
+                                           "sprite_a1x_fixed_239x180_ps",
+                                           "sprite_a1x_fixed_239x180_ps_nodual",
+                                           "sprite_a1x_fixed_380x161_ps",
+                                           "sprite_a1x_fixed_380x161_ps_nodual",
+                                           "fx_mblur_direct_ps",
+                                           "fx_mblur_two_ps",
+                                           "fx_mblur_one_ps",
+                                           "fx_box9x13_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

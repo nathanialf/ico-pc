@@ -536,6 +536,15 @@ ico_add_shader(fx_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_M
 # behind its start-up self-test against fx_mblur_ps), on every backend; fx_mblur_ps unchanged
 ico_add_shader(fx_mblur_forms_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1
                ICO_FX_MB_FORMS=1)
+# and each form of it alone, the word a constant (ICO_FX_MB_FORM: the direct taps, with two hardware
+# taps, with one; rd_mblur_forms.c binds them by the pipeline key, fx_mblur_forms_ps keeping the rc
+# bench's rows)
+foreach(_mbf IN ITEMS "direct;1" "two;3" "one;5")
+    list(GET _mbf 0 _mbf_name)
+    list(GET _mbf 1 _mbf_word)
+    ico_add_shader(fx_mblur_${_mbf_name}_ps fx_sprite.hlsl fx_sprite_ps fragment
+                   DEFINES ICO_FX_MBLUR=1 ICO_FX_MB_FORMS=1 ICO_FX_MB_FORM=${_mbf_word})
+endforeach()
 # and the motion blur's entry with DISPLAY's GS bilinear by three gathers (fx_mblur_gather.hlsl,
 # fx_mblur_ps's build of fx_sprite.hlsl with an entry of its own; port/render/rd_mblur_gather.c,
 # behind its start-up self-test against fx_mblur_ps), on every backend
@@ -566,6 +575,11 @@ ico_add_shader(fx_plain_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_P
 # AURA_WORK into WORK0, the glow's blended WORK sprites; port/render/rd_fx_blend.c, behind its
 # start-up self-test against fx_sprite_ps), on every backend
 ico_add_shader(fx_blend_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BLEND=1)
+# fx_plain_ps for a sprite drawn by the area box on both axes from an RGBA32 source over a window of
+# 9 x 13 taps at immediate offsets (ICO_FX_BOX, box_fixed.hlsli: the glow's WORK2 into WORK0 at the
+# Pixel 4 XL's 3.75 x 3.214; port/render/rd_fx_box.c, over the fragments whose taps lie inside the
+# source, behind its start-up self-test against fx_plain_ps), on every backend
+ico_add_shader(fx_box9x13_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BOX=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
@@ -576,6 +590,13 @@ ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SP
 # drawn through the two-pass blend against sprite_ps_nodual)
 ico_add_shader(sprite_comp_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the DATE form (ICO_SPRITE_COMP_DATE: sprite_ps's DATE test by the snapshot first; the shadow
+# composites under DATE where there is no local read): a module of its own, so sprite_comp_ps holds
+# no DATE code (rd_comp_spec.c picks one by the DrawCB's DATE flag), and its two-pass twin
+ico_add_shader(sprite_comp_date_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_SPRITE_COMP_DATE=1)
+ico_add_shader(sprite_comp_date_ps sprite.hlsl sprite_comp_ps fragment DEFINES ICO_SPRITE_COMP=1
+               ICO_SPRITE_COMP_DATE=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 # sprite_ps for the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE: DATE, the above-1x
 # kernel and the GS's levels left out, every other word read at run time; port/render/rd_reduce_hw.c,
 # behind its start-up self-test against sprite_ps), on every backend, and its two-pass twin
@@ -597,6 +618,23 @@ ico_add_shader(sprite_flat_ps sprite.hlsl sprite_flat_ps fragment DEFINES ICO_SP
 ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1)
 ico_add_shader(sprite_a1x_ps sprite.hlsl sprite_a1x_ps fragment DEFINES ICO_SPRITE_A1X=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the softening's SCENE into AA0 by one form of the area box alone, each its own entry with the
+# other forms' code absent (ICO_A1X_FORM; port/render/rd_a1x_form.c binds them by the pipeline key):
+# the loads, the x pairs, the quads (the rc bench's), and the loads at fixed offsets at the Pixel 4
+# XL's three logged steps (the window and the steps constants), each with its two-pass twin
+foreach(_a1xf IN ITEMS "loads;1;" "pairs;2;" "quads;3;"
+                       "fixed_240x206;4;A1XF_SX=240 A1XF_SY=206 A1XF_WX=9 A1XF_WY=8"
+                       "fixed_239x180;4;A1XF_SX=239 A1XF_SY=180 A1XF_WX=9 A1XF_WY=7"
+                       "fixed_380x161;4;A1XF_SX=380 A1XF_SY=161 A1XF_WX=13 A1XF_WY=6")
+    list(GET _a1xf 0 _a1xf_name)
+    list(GET _a1xf 1 _a1xf_form)
+    list(GET _a1xf 2 _a1xf_more)
+    separate_arguments(_a1xf_more)
+    ico_add_shader(sprite_a1x_${_a1xf_name}_ps sprite.hlsl sprite_a1x_form_ps fragment
+                   DEFINES ICO_A1X_FORM=${_a1xf_form} ${_a1xf_more})
+    ico_add_shader(sprite_a1x_${_a1xf_name}_ps sprite.hlsl sprite_a1x_form_ps fragment
+                   DEFINES ICO_A1X_FORM=${_a1xf_form} ${_a1xf_more} ICO_NO_DUAL=1 SUFFIX _nodual)
+endforeach()
 # fog_lut_ps drawn in the fog's own pass after the crack fill (FOG_CRACK: a texel the fill gave its
 # nearer end's colour takes that end's depth texel and dither cell, crack_test.hlsli's test; every
 # other texel fog_lut_ps's arithmetic; port/render/rd_fog_one.c, behind its start-up self-test

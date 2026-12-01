@@ -12,7 +12,7 @@
  *     texel apart (the model is not trivially exact);
  *   - the fetches: under half the box's loads at the phones' steps, the
  *     counts printed;
- *   - the shader's A1X_QUADS word equals RD_A0Q_WORD (sprite.hlsl read).
+ *   - sprite.hlsl holds the quads' own entry (ICO_A1X_FORM A1XF_QUADS).
  * Addressing clamped at the image's edges. */
 #include <stdint.h>
 #include <stdio.h>
@@ -235,8 +235,8 @@ static void testShaderWord(void)
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
     buf[n] = '\0';
-    char want[64];
-    snprintf(want, sizeof(want), "#define A1X_QUADS %uu\n", RD_A0Q_WORD);
+    /* the quads' own entry (rd_a1x_form.c: sprite_a1x_quads_ps) */
+    const char *want = "#elif ICO_A1X_FORM == A1XF_QUADS\n";
     CHECK(strstr(buf, want) != NULL, "sprite.hlsl has no \"%s\"", want);
 #endif
 }

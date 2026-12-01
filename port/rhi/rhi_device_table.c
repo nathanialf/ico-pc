@@ -763,6 +763,8 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_MBLUR_TWO_TAPS] = "MBLUR_TWO_TAPS",
     [RHI_DC_AA0_QUADS] = "AA0_QUADS",
     [RHI_DC_MBLUR_GATHER] = "MBLUR_GATHER",
+    [RHI_DC_AA0_FIXED] = "AA0_FIXED",
+    [RHI_DC_A1X_FORMS] = "A1X_FORMS",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)

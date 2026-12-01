@@ -216,6 +216,16 @@ typedef enum RhiDeviceChoice {
                                   colour channel (rd_mblur_gather.c: the same texels, held to the
                                   same bytes by its start-up self-test; no row sets it: on in
                                   release candidates alone until the owner rules) */
+    RHI_DC_AA0_FIXED,          /* bool: the softening's SCENE into AA0 by the area box's taps
+                                  loaded at fixed offsets over a window of a fixed size
+                                  (rd_aa0_fixed.c: the same bytes, held by its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
+    RHI_DC_A1X_FORMS,          /* bool: the softening's SCENE into AA0 by one entry a form of
+                                  the area box (rd_a1x_form.c: the loads and pairs entries,
+                                  held to sprite_a1x_ps's bytes by their start-up self-test; no
+                                  row sets it: on in release candidates alone until the owner
+                                  rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 

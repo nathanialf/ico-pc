@@ -339,6 +339,24 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
                               defined(ICO_FX_PLAIN))
 #error "fx_blend_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
+// fx_box9x13_ps (ICO_FX_BOX=1): fx_plain_ps for a sprite drawn by the area
+// box above 1x on both axes from an RGBA32 source whose window of 9 x 13
+// taps lies where the addressing is the identity (the glow's WORK2 into
+// WORK0 at the Pixel 4 XL's 3.75 x 3.214: steps 240 x 360 in 32nds;
+// port/render/rd_fx_box.c draws it over the fragments whose taps all lie
+// inside the source and its TEX0 size, the rest by fx_plain_ps): the same
+// functions in the same order, its texel the box over box_fixed.hlsli's
+// window (every Load at an immediate offset from one base texel, the rows
+// written out), TEXTURED and ABOVE1X held set, TEXA held RGBA32 (left
+// out), the other words as fx_plain_ps reads them.  One form a module: no
+// run-time arm of another form.  A start-up self-test compares it with
+// fx_plain_ps byte for byte on the device (rd__fx_box_selftest).
+#if defined(ICO_FX_BOX) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                   \
+                            defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE) ||               \
+                            defined(ICO_FX_MBLUR) || defined(ICO_FX_CONST) ||                    \
+                            defined(ICO_FX_PLAIN) || defined(ICO_FX_BLEND))
+#error "fx_box9x13_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
+#endif
 #ifdef ICO_FX_PASTE
 #define FX_PASTE_FIXED (FXF_TEXTURED | FXF_OUT_PREMUL)
 #define FX_PASTE_FREE                                                                              \
@@ -369,6 +387,12 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
 #define FX_FLAGS ((g_mode.x & FX_MBLUR_FREE) | FX_MBLUR_FIXED)
 #define FX_TEXA_WORD g_mode.y
 #define FX_ATEST_WORD 0u
+#elif defined(ICO_FX_BOX)
+#define FX_BOX_FREE                                                                                \
+    ((3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T | FXF_PABE | FXF_FBA)
+#define FX_FLAGS ((g_mode.x & FX_BOX_FREE) | FXF_TEXTURED | FXF_ABOVE1X)
+#define FX_TEXA_WORD (TEXFMT_RGBA32 << 8)
+#define FX_ATEST_WORD g_mode.z
 #elif defined(ICO_FX_PLAIN)
 #define FX_PLAIN_FREE                                                                              \
     (FXF_TEXTURED | (3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T |     \
@@ -532,6 +556,16 @@ uint4 fx_texel(int2 c, uint flags)
 #define MB_FORM_ONE 4u
 #define MB_FORM_NO_DST 8u
 #define MB_FORM_NO_TEX 16u
+// One form alone (ICO_FX_MB_FORM, rd_mblur_forms.c's own entries:
+// fx_mblur_direct_ps 1, fx_mblur_two_ps 3, fx_mblur_one_ps 5): the word a
+// constant, so the other forms' arms and the rc bench's NO_DST and NO_TEX
+// fold away and the module holds that form alone; without it
+// (fx_mblur_forms_ps, the bench's rows) the word is DrawCB g_aux0.x.
+#ifdef ICO_FX_MB_FORM
+#define FX_MB_WORD ((uint)(ICO_FX_MB_FORM))
+#else
+#define FX_MB_WORD g_aux0.x
+#endif
 
 // columns (or rows) c and c + 1 inside the TEX0 size lsz and the texture's
 // asz, with a Full pixel crop's k whole texels (fx_axis's operands): there
@@ -636,6 +670,32 @@ uint4 fx_kernel_row(GsAxis ax, uint dx, int y, uint flags)
 // filtering.  The kernel is separable with a rounding between its axes:
 // per row j the row's R' (fx_kernel_row's), then t = (sum(wy R') + 8 Dy) /
 // (16 Dy) over j = 0, 1, ... (sum(wy R') <= 24576 x 4080: within 32 bits)
+#ifdef ICO_FX_BOX
+// the texel GS_BOX_LOAD reads at offset (DX, DY) from the window's base
+#define GS_BOX_LOAD(DX, DY) uint4(floor(g_texture.Load(int3(base, 0), int2(DX, DY)) * 255.0 + 0.5))
+#include "box_fixed.hlsli"
+// fx_sprite_texel's ABOVE1X branch with both axes the box (the CPU's gate:
+// both steps above GS_RS_BOX_MIN32, the counts within the window) over the
+// 9 x 13 window: the same integers (box_fixed.hlsli)
+uint4 fx_sprite_texel(int su, int sv, uint flags)
+{
+    const uint steps = uint(g_scale.w);
+    const GsAxis ax = gs_resample_axis(su, int(steps >> 12), false);
+    const GsAxis ay = gs_resample_axis(sv, int(steps & 4095u), false);
+    const uint divx = gs_resample_div(ax), divy = gs_resample_div(ay);
+    const int lox = gs_rs_box_lo(ax.c16, ax.step32), hix = lox + min(ax.step32, GS_RS_BOX_MAX32);
+    const int loy = gs_rs_box_lo(ay.c16, ay.step32), hiy = loy + min(ay.step32, GS_RS_BOX_MAX32);
+    const int firstY = ay.first;
+    uint wx[GS_BOX_9X13_NX];
+    [unroll] for (int k = 0; k < GS_BOX_9X13_NX; k++) {
+        wx[k] = uint(gs_box_w(lox, hix, ax.first + k));
+    }
+    const int2 base = int2(ax.first + GS_BOX_9X13_BX, firstY + GS_BOX_9X13_BY);
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    GS_BOX_WINDOW_9X13
+    return (sum + 8u * divy) / (16u * divy);
+}
+#else
 uint4 fx_sprite_texel(int su, int sv, uint flags)
 {
     uint4 t;
@@ -660,7 +720,7 @@ uint4 fx_sprite_texel(int su, int sv, uint flags)
         // the four taps' addressing per axis: each column and row once
         const int uu = su - 8, vv = sv - 8;
 #ifdef FX_MB_FORMS
-        const uint form = g_aux0.x;
+        const uint form = FX_MB_WORD;
         [branch] if ((form & MB_FORM_DIRECT) != 0u &&
                      fx_mb_inside(uu >> 4, int(g_aux1.z), int(g_tex.z), fx_src_crop16() >> 4) &&
                      fx_mb_inside(vv >> 4, int(g_aux1.w), int(g_tex.w), 0)) {
@@ -702,6 +762,7 @@ uint4 fx_sprite_texel(int su, int sv, uint flags)
     }
     return t;
 }
+#endif
 
 // The texture function (TFX, TCC) of texel t with RGBAQ col
 uint4 fx_tfx(uint4 t, uint4 col, uint flags)
@@ -994,7 +1055,7 @@ float4 fx_sprite_out(uint4 col, int2 px, uint flags)
 
     uint4 dst = uint4(0, 0, 0, 0);
 #ifdef FX_MB_FORMS
-    if ((flags & FXF_DST) != 0u && (g_aux0.x & MB_FORM_NO_DST) == 0u) {
+    if ((flags & FXF_DST) != 0u && (FX_MB_WORD & MB_FORM_NO_DST) == 0u) {
 #else
     if ((flags & FXF_DST) != 0u) {
 #endif
@@ -1086,7 +1147,7 @@ float4 fx_sprite_ps(float4 pos : SV_Position) : SV_Target0
         } else
 #endif
 #ifdef FX_MB_FORMS
-        if ((g_aux0.x & MB_FORM_NO_TEX) == 0u) // the rc bench's row: RGBAQ as Cs
+        if ((FX_MB_WORD & MB_FORM_NO_TEX) == 0u) // the rc bench's row: RGBAQ as Cs
 #endif
         {
             col = fx_tfx(fx_sprite_texel(su, sv, flags), col, flags);

@@ -10,7 +10,8 @@
  * kernels, the fades fold, the GS levels, DATE by the snapshot), of which
  * they take one path: the vertex colour, the sampler's texel, MODULATE with
  * TCC, the alpha test, the two outputs.  sprite_comp_ps (sprite.hlsl, built
- * with ICO_SPRITE_COMP=1: 1216 words, no loop) is that path alone, the same
+ * with ICO_SPRITE_COMP=1: 1014 words, no loop, no DATE code; its DATE form
+ * sprite_comp_date_ps 1198 words, a module of its own) is that path alone, the same
  * statements in the same order.
  *
  * Exact: a draw goes through sprite_comp_ps only when its key is of the
@@ -94,6 +95,12 @@ extern "C" {
 #define RD_COMP_SPEC_NAME "sprite_comp_ps"
 /* its two-pass twin's (made in its place without dual-source blending) */
 #define RD_COMP_SPEC_NAME_NODUAL "sprite_comp_ps_nodual"
+/* the DATE form's (ICO_SPRITE_COMP_DATE: sprite_ps's DATE test by the
+ * snapshot first, a module of its own so the levels' and the stencil-DATE
+ * composites' module holds no DATE code: 1014 SPIR-V words against the
+ * one module's 1216 with the test as a run-time arm), and its twin's */
+#define RD_COMP_SPEC_NAME_DATE "sprite_comp_date_ps"
+#define RD_COMP_SPEC_NAME_DATE_NODUAL "sprite_comp_date_ps_nodual"
 
 /* the pictures with a pass by the two-pass entry after its self-test before
  * its mark (port/platform/comp_mark.h) says on */
@@ -112,8 +119,9 @@ extern "C" {
      0x2000000u | 0x20000000u)
 /* sprite.hlsl SPRITE_COMP_FLAGS: TEXTURED and TCC_RGBA (MODULATE) */
 #define RD_COMP_SPEC_FIXED (0x1u | 0x4u)
-/* DF_DATE: of RD_COMP_SPEC_READ, the one flag sprite_comp_ps reads at run
- * time as sprite_ps does (DATE by the snapshot, its first statement) */
+/* DF_DATE: of RD_COMP_SPEC_READ, the one flag that picks the module: with
+ * it sprite_comp_date_ps (DATE by the snapshot, sprite_ps's first statement),
+ * without it sprite_comp_ps (no DATE code) */
 #define RD_COMP_SPEC_DATE 0x80u
 
 /* the key's form (rd_comp_spec_key_form) */
@@ -188,6 +196,9 @@ int rd_comp_spec_flags_why(uint32_t mode0, uint32_t mode1);
 /* the key's twin: the fragment entry sprite_comp_ps, every other field the
  * same (gs.nodual kept: the pipeline takes sprite_comp_ps_nodual with it) */
 RdPipeKeyInt rd__comp_spec_twin(const RdPipeKeyInt *general);
+/* the twin for a DrawCB with DF_DATE (date): the entry sprite_comp_date_ps
+ * (its _nodual build with gs.nodual), else rd__comp_spec_twin's */
+RdPipeKeyInt rd__comp_spec_twin_date(const RdPipeKeyInt *general, bool date);
 
 /* the start-up set (rd_pipeline.c enumerateAll, after every family): the
  * twin of each of out[0 .. n0 - 1] of the forms, where the module is made

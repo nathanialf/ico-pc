@@ -73,6 +73,7 @@
 #include "rd_mblur_gather.h"
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
+#include "rd_fx_box.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_comp_spec.h"  /* rd__comp_spec_joined */
@@ -95,6 +96,7 @@
 #include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
 #include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
 #include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
+#include "rd_bench_skip.h" /* the rc bench's pinned rows: actions passed over at the walk */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -3245,9 +3247,8 @@ static void fillDrawCB(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         if (rd__aa0_pairs_due(ds->tc, ds->tfmt)) {
             cb->mode[0] |= ICO_DF_A1X_PAIRS; /* the box's x by pairs (rd_aa0_pairs.c) */
         }
-        if (rd__aa0_quads_due(ds->tc, ds->tfmt)) {
-            cb->aux0[0] |= RD_A0Q_WORD; /* its 2 x 2 blocks by quads (rd_aa0_quads.c) */
-        }
+        /* the quads and the fixed taps: their own entries, bound by the
+           draw's form (rd_a1x_form.c, which counts them) */
     }
     cb->mode[2] = dp->modeZ;
     cb->mode[3] = dp->aref;
@@ -3598,6 +3599,12 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
     const RhiRect *dateAt = dateAreaFor(r, c, v, n, &dateArea) ? &dateArea : NULL;
     /* a shadow composite over the volumes' box (rd_shadow_box.c) */
     const bool sb = rd__shadow_box_screen(&r->st, c, v, n, &sbox);
+    if (rd__cost_split_levels_off(r->st.color)) {
+        flushScreenRun(r); /* the rc bench's row: the level not drawn, its box kept */
+        rd__shadow_box_drawn(&sbox, NULL);
+        r->writeSerial++;
+        return;
+    }
     if (sb && dateAt && rectMeet(dateArea, sbox, &dsb)) {
         dateArea = dsb;
     }
@@ -4087,6 +4094,9 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
         count[0] = c->f[0] > 0.0f ? nt * 3 : 0;
         count[1] = c->f[0] > 0.0f ? 0 : nt * 3;
     }
+    if (rd__cost_split_volumes_off()) {
+        return; /* the rc bench's row: the box took the vertices, nothing drawn */
+    }
     RhiBindGroup g2 = bindDraw(r, &ds);
     if (!g2.id) {
         return;
@@ -4170,6 +4180,11 @@ static void shadowReduce(Replay *r, RdTargetRec *tc)
     endPass(r);
     rd__transition(s_cl, tc->color, &tc->colorState, RHI_STATE_SHADER_READ);
     rd__transition(s_cl, s_shadowRed, &s_shadowRedState, RHI_STATE_RENDER_TARGET);
+    if (rd__cost_split_count_off()) { /* the rc bench's row: the pass left out */
+        rd__transition(s_cl, s_shadowRed, &s_shadowRedState, RHI_STATE_SHADER_READ);
+        s_shadowRedFor = r->st.color;
+        return;
+    }
     RhiRenderPassDesc p;
     memset(&p, 0, sizeof(p));
     p.color[0].texture = s_shadowRed;
@@ -4249,7 +4264,8 @@ static void doShadowResolve(Replay *r, const RdCmd *c)
     rd__shadow_box_count_whole(r->st.color, ms);
     static const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     r->writeSerial++;
-    if (!ms) {
+    const bool off = rd__cost_split_count_off(); /* the rc bench's row: no pass, no draw */
+    if (!ms && !off) {
         beginPass(r, tc, td, r->st.color, r->st.depth, RHI_LOAD_CLEAR, zero, RHI_LOAD_LOAD, 0.0f,
                   false);
     }
@@ -4258,7 +4274,7 @@ static void doShadowResolve(Replay *r, const RdCmd *c)
     RdUniform g0 = rd__frame_group(tc->tw, tc->th, 0.0f, 0.0f);
     RhiBindGroup g2 = rd__tex_group(g_rd.dummy, rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST,
                                                             RD_WRAP_CLAMP, RD_WRAP_CLAMP));
-    for (int pass = 0; pass < RD_SHADOW_RESOLVE_PASSES; pass++) {
+    for (int pass = 0; pass < RD_SHADOW_RESOLVE_PASSES && !off; pass++) {
         RdPipeKeyInt k;
         IcoDrawCB cb;
         uint8_t ref;
@@ -5372,12 +5388,16 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__fx_plain_pipe(&cb, &pkey, pipe, &xk, &uk); /* rd_fx_plain.c */
     RdPipeKeyInt bk;
     pipe = rd__fx_blend_pipe(&cb, &pkey, pipe, &bk, &uk); /* rd_fx_blend.c */
-    rd__set_pipeline(s_cl, pipe, uk);
-    rd__bind_uniform(s_cl, 0, r->frameBG);
-    rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
-    rhi_cmd_set_bind_group(s_cl, 2, g2);
-    drawCmd(s_cl, 3, 0, 1);
-    rd__stats_here()->draws++;
+    const RdUniform du = rd__draw_group(&cb);
+    /* the glow's reduction at fixed taps where fx_plain_ps took it (rd_fx_box.c) */
+    if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
+        rd__set_pipeline(s_cl, pipe, uk);
+        rd__bind_uniform(s_cl, 0, r->frameBG);
+        rd__bind_uniform(s_cl, 1, du);
+        rhi_cmd_set_bind_group(s_cl, 2, g2);
+        drawCmd(s_cl, 3, 0, 1);
+        rd__stats_here()->draws++;
+    }
     if (key.gs.colorMask & 8) {
         r->writeSerial++;
     }
@@ -5780,6 +5800,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
             if (rd__aura_move_moved(l, i)) {
                 auraMovedState(&r, f, l, i, planBase + i, headHalf);
                 continue; /* drawn at the shadow break: its state alone here */
+            }
+            if (rd__bench_skip(l, i)) {
+                continue; /* the rc bench's pinned row: not drawn, every plan the baseline's */
             }
             const uint32_t at = i;
             i += replayCmd(&r, f, l, i, planBase + i, headHalf);

@@ -11,7 +11,10 @@
  *   knock-outs  commands of a class made NOPs in the bench's own copy of
  *               the lists (the frame's commands restored from a copy before
  *               each variant), as rd_replay_tool's --nop does: no pipeline
- *               or target changes, so a variant needs nothing new
+ *               or target changes, so a variant needs nothing new; a list's,
+ *               list 0's and list 3's knock-outs are pinned instead (their
+ *               commands kept for every scan, passed over at the walk:
+ *               rd_bench_skip.h, RdBenchVariant.pin)
  *   switches    the renderer's own switches the tests use (the no-volume
  *               modes, DATE's shared set-up, the volumes' own pass, the
  *               lamps' samples and size, the filter, the present from
@@ -43,7 +46,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "rd_bench_run.h" /* RD_BENCH_SET_* */
+#include "../platform/bench_rows.h" /* ICO_BENCH_FAM_* */
+#include "rd_bench_run.h"           /* RD_BENCH_SET_* */
 #include "rd_internal.h"
 
 /* the classes a command can be in (bits of uint32_t) */
@@ -275,7 +279,7 @@ enum {
     /* the cost split's rows (rd_cost_split.h): row k of the frame's plan
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
     RD_BENCH_S_CS0,
-    RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 23,
+    RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 31,
     RD_BENCH_S_AA0_PAIRS,    /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
                              the other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
@@ -316,6 +320,18 @@ enum {
     RD_BENCH_S_CRACK_SWAP,   /* the crack fill's snapshot by a copy of SCENE and its pass
                                 loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
                                 the other way, exact */
+    RD_BENCH_S_AA0_FIXED,    /* the softening's SCENE into AA0 by the box's taps at fixed
+                                offsets (rd_aa0_fixed.c), the other way, exact; with it on, the
+                                pairs', quads' rows draw their loops with it off */
+    /* the softening's SCENE into AA0 by one form's own entry for every draw
+       it can take (rd_a1x_form.c rd__a1x_form_force), priced, each */
+    RD_BENCH_S_A1XF_LOADS,   /* sprite_a1x_loads_ps */
+    RD_BENCH_S_A1XF_PAIRS,   /* sprite_a1x_pairs_ps */
+    RD_BENCH_S_A1XF_QUADS,   /* sprite_a1x_quads_ps */
+    RD_BENCH_S_A1XF_FIXED,   /* the fixed taps at the draw's own steps */
+    RD_BENCH_S_A1XF_GENERAL, /* sprite_a1x_ps, every form a run-time arm */
+    RD_BENCH_S_FX_BOX,       /* the glow's WORK2 into WORK0 at fixed taps (rd_fx_box.c), the other
+                                way: fx_plain_ps whole; exact */
     RD_BENCH_S_COUNT
 };
 
@@ -331,6 +347,9 @@ typedef struct RdBenchFrame {
     uint32_t statueDraws, guardDraws; /* draws of the hall's statue and guards (the names) */
     size_t bytes;                     /* the dump's */
     bool owned; /* loaded here: its textures and meshes destroyed at the free */
+    /* a pinned row's actions passed over at the walk (rd_bench_skip.h), a
+       byte a command of each list */
+    uint8_t *skip[RD_LIST_COUNT];
 } RdBenchFrame;
 
 /* kept bytes (a dump of rd_dump_retained_frame_mem) written to path, loaded
@@ -363,7 +382,28 @@ typedef struct RdBenchVariant {
     uint8_t priced;   /* a candidate that changes the picture: timed only */
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
                          rd_native_gate) against the baseline's after the picture check */
+    /* set by rd_bench_variants_of (rd_bench_variant_marks): */
+    uint8_t pin;     /* its knock-out passed over at the walk, every plan the baseline's
+                        (rd_bench_skip.h): a list whole, list 0's and list 3's classes */
+    uint8_t removes; /* it leaves work out (its name says "not drawn", "off", "without",
+                        "left out"): its passes, draws and loaded bytes must not rise */
+    uint8_t fam;     /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
+                        host's choice of rows */
 } RdBenchVariant;
+
+/* a knock-out of these classes and lists is pinned (RdBenchVariant.pin):
+   every class in classes is a part of the picture without a plan of its own
+   (list 0's, list 3's), or a list is knocked out; an effect's knock-out
+   (the fog, the glow, the aura, the motion blur, the softening, the
+   reduction) is not: its plan is its own work */
+bool rd_bench_pins(uint32_t classes, uint32_t lists);
+/* the pinned form of a knock-out already made in f (its NOPs against
+   orig): every action made a NOP put back and marked in skip[l][i]
+   (lists as long as f's, cleared first); the count marked */
+uint32_t rd_bench_pin_skips(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
+                            uint8_t *const skip[RD_LIST_COUNT]);
+/* v's pin, removes and fam from its classes, lists, switch and name */
+void rd_bench_variant_marks(RdBenchVariant *v);
 
 /* the sets (rd_bench_variants_of): RD_BENCH_SET_* (rd_bench_run.h) */
 

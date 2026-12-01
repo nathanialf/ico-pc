@@ -11,13 +11,15 @@
 #   them removed ("removed N", N above 0: the knock-out or the row's NOPs took commands),
 #   for each row of a mode hold its "cost split: NAME" line (the mode changed something: the
 #   path ran): the textures' rows, list 0's extra break, its alpha test off, its failing pass
-#   not drawn and its blending off (list 0's state commands changed), the DATE snapshots held; the glow
+#   not drawn and its blending off (list 0's state commands changed), the DATE snapshots held, list
+#   3's count's pass, levels' passes and volumes' stencil draws left out at their sites; the glow
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
 #   on a fixture with the word glowpin (a LAMPS frame) say that a glow row kept the frame's light
 #   plan ("the rc bench's glow row keeps frame": the lamps' meshes not drawn would have made it
-#   DARK) and offer "the glow: none of it drawn (priced)",
+#   DARK) and offer "the glow: none of it drawn (priced)", and its row "the glow: its draws into
+#   WORK3 from WORK0 not drawn (priced)" draw no more passes than the baseline,
 #   print the baseline's traffic by piece once ("bench: frame 1 | traffic a picture by piece",
 #   with its " all: loaded " total),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
@@ -108,7 +110,8 @@ foreach(name IN LISTS names)
       set(mode said)
     elseif(row MATCHES "^list 0: textures " OR row MATCHES "^list 0: SCENE's pass ended" OR
            row MATCHES "DATE snapshots" OR row MATCHES "^list 0: its alpha test (off|'s failing)" OR
-           row MATCHES "^list 0: its blending off")
+           row MATCHES "^list 0: its blending off" OR
+           row MATCHES "^list 3: the shadow (count's pass|levels' passes|volumes' stencil)")
       set(mode required)
     endif()
     if(mode STREQUAL "")
@@ -155,6 +158,18 @@ foreach(name IN LISTS names)
     if(atNone LESS 0)
       message(SEND_ERROR "${name}: no row of the whole glow (${OUT}/d${i}.txt)")
       math(EXPR failures "${failures} + 1")
+    endif()
+    # the eye blur's row leaves the eye blur out alone: the glow blur's two passes stay (the
+    # chain's end taken at the eye blur's NOP while the row is in force), so no more passes than
+    # the baseline's (rc38: 31 against 23, the chain drawn as recorded)
+    if(flat MATCHES "bench: frame 1 \\| baseline \\| ([0-9]+) passes")
+      set(basePasses ${CMAKE_MATCH_1})
+      if(flat MATCHES "bench: frame 1 \\| the glow: its draws into WORK3 from WORK0 not drawn \\(priced\\) \\| ([0-9]+) passes")
+        if(CMAKE_MATCH_1 GREATER basePasses)
+          message(SEND_ERROR "${name}: the eye blur's row drew ${CMAKE_MATCH_1} passes against the baseline's ${basePasses} (${OUT}/d${i}.txt)")
+          math(EXPR failures "${failures} + 1")
+        endif()
+      endif()
     endif()
   endif()
   message(STATUS "${name}: rows offered and ran: list 3 ${fam3}, list 0 ${fam0}, the glow "

@@ -1877,6 +1877,60 @@ window: blend: T blended sprites by fx_blend_ps of S, K kept on fx_sprite_ps (co
 Tests: `rd_fx_blend` (CPU), `rd_fx_blend_ab` and `rd_fx_blend_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## The glow's reduction at fixed taps
+
+`port/render/rd_fx_box.c` (`rd_fx_box.h`, `port/shaders/box_fixed.hlsli`). The glow's WORK2 into
+WORK0 above 1x is the chain's largest step on the Pixel 4 XL's opening lamp frames (the rc bench's
+`the glow: the reduction of WORK2 into WORK0 not drawn (priced)` -12.8 and -13.5 ms on the two lamp
+frames). There WORK2 is 3040 x 1440 texels (the GS frame 816 x 448 at 3.75 x 3.214, Full pixel's
+2.67 columns a side cut) and WORK0 408 x 128 at scale 1, so a WORK0 texel's area box covers 7.5 x
+11.25 WORK2 texels (steps 240 x 360 in 32nds): 8 or 9 taps across by 12 or 13 down, about 106
+loads a texel and 5.5 M a picture. `fx_plain_ps` takes each tap in two nested loops through
+`fx_texel` (the clamp or repeat of each coordinate with the crop added and taken off, TEXA's test, a
+computed address). `fx_box9x13_ps` (`fx_sprite.hlsl` `ICO_FX_BOX`) is `fx_plain_ps` with the texel
+the same box over a window of 9 x 13 taps at immediate offsets from one base texel, the rows
+written out (`box_fixed.hlsli` `GS_BOX_WINDOW_9X13`: 117 `OpImageFetch` with `ConstOffset`, no
+loop); the taps past a row's or column's count weigh 0, so its integers are the loops' (the same
+row rounding and column rounding). TEXTURED and ABOVE1X are held set and TEXA held RGBA32 (left
+out); one form a module, no run-time arm of another. The bytes are the same where every tap of
+the window is read at its own texel, that is where the addressing is the identity, so the sprite
+is drawn in two parts in the same pass (`rd__fx_box_draw`, after `fx_plain_ps` took it): the
+destination texels whose windows lie inside the source and its TEX0 size (`rd__fx_box_inside`,
+from the DrawCB with a texel's margin for the GPU's rounding of U s and of the crop) by
+`fx_box9x13_ps` under a scissor, the rest (a few edge columns and rows: 916 of 52,224 texels at
+the Pixel 4 XL's glow by the CPU's mirror) by `fx_plain_ps` under theirs, the replay's scissor set
+again after. The gate (`rd__fx_box_why`): a sprite `fx_plain_ps` took, textured above 1x, no flag
+outside `FX_BOX_FREE`, an RGBA32 source, both steps the box with at most 9 taps across and 13 down
+(steps up to 257 x 385 in 32nds); the destination at scale 1 without a crop. A start-up self-test
+draws three forms (the glow's flags 0x2179; REPEAT with FBA; DECAL with an alpha test GREATER 50
+AFAIL FB_ONLY) both ways, `fx_plain_ps` whole against the split, from a random source at 3.75 x
+3.214 with WORK0's 3.5 GS rows a texel and at 2x, compares every byte and requires texels inside
+(the path ran). `RD_FX_BOX_DEFAULT` 1, every backend where the module is made, off on the loss
+ladder's rung; the tests' `ICO_RD_FX_BOX=0`, `1` and `sabotage`. The rc bench's exact row `the
+glow's WORK2 into WORK0 by fx_plain_ps whole (not its fixed taps, fx_box9x13_ps)` prices it on a
+frame with the chain; with it on, the row `... by fx_sprite_ps (not their own entries: fx_plain_ps
+and the reduction's fixed taps)` turns both off, so its delta less this row's is `fx_sprite_ps`
+against `fx_plain_ps`. Module sizes by the pinned DXC (SPIR-V, the build's flags as `dxc.sh`):
+`fx_box9x13_ps` 9,514 words, 1,873 instructions, 117 fetches (all `ConstOffset`), 17 conditional
+branches, 0 loops, 15 `OpUDiv`; `fx_plain_ps` 5,901 words, 1,287 instructions, 6 fetches, 42
+conditional branches, 2 loops, 3 `OpUDiv`. The softening's SCENE into AA0 is the same kind of
+step: `box_fixed.hlsli` is written so its own entries can include it (another window is another
+`GS_BOX_WINDOW_*`).
+
+```
+rd: box: the glow's reduction at fixed taps (fx_box9x13_ps: the area box over 9 x 13 taps at immediate offsets where the source's addressing is the identity, fx_plain_ps beside it): on (the build's default; self-test passed: 18432 texels the same, 17865 of them by the fixed taps, from sources at 3.75x3.214 and 2x, three forms each)
+rd: box: the glow's reduction drawn by fx_box9x13_ps over 404x127 at 2,1 of 408x128 (51308 texels; 3 rects beside it by fx_plain_ps, 916 texels), frame F (flags 0x2179, steps 240 x 360; reported once)
+rd: box: the glow's reduction kept fx_plain_ps whole: <why> (frame F, flags 0x..., steps X x Y; reported once for this reason)
+window: box: T glow reductions at fixed taps of S by fx_plain_ps (I texels by fx_box9x13_ps, R beside them by fx_plain_ps), K kept whole (counts by why)
+<dump>: stats: fx box on (self-test passed: ...): 1 glow reductions at fixed taps of 1 by fx_plain_ps, 51308 texels by fx_box9x13_ps, 916 beside them
+```
+
+(The texel counts above are the CPU mirror's for the Pixel 4 XL's glow and the self-test's two
+cases, not a device's log.)
+
+Tests: `rd_fx_box` (CPU), `rd_fx_box_ab` and `rd_fx_box_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The fog inside SCENE's pass
 
 `port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog

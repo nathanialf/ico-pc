@@ -360,17 +360,17 @@ def selftest():
             ok(seen != [], "%s names window_%s" % (rel, part))
             ok(outside == [], "%s: lines %s outside #if ICO_RC_TOOLS" % (rel, outside))
     rc_sources = ("window_capture.c", "capture_trigger.c", "window_bench.c", "bench_plan.c",
-                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
+                  "bench_rows.c", "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                   "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
                   "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
            % (rel, bad))
-    for name in ("window_capture.c", "window_bench.c", "bench_plan.c", "bench_pic.c",
-                 "rd_bench_run.c", "window_live.c", "bench_live.c", "rd_bench_live.c",
-                 "rd_bench_why.c", "window_remote.c", "remote_cmd.c", "remote_status.c",
-                 "rd_rc_paths.c", "diag179_plan.c"):
+    for name in ("window_capture.c", "window_bench.c", "bench_plan.c", "bench_rows.c",
+                 "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
+                 "rd_bench_live.c", "rd_bench_why.c", "window_remote.c", "remote_cmd.c",
+                 "remote_status.c", "rd_rc_paths.c", "diag179_plan.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     # the remote (window_remote.h): window_bench.c's call of it and the rc
