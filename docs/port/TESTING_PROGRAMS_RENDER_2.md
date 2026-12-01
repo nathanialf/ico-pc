@@ -741,7 +741,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   new tick, a shutdown between two pictures, frames with no serial and a paused game's repeated tick
   each pair again. The mutation (`rd__pair_test_stale`: a kept pairing replayed for another pair of
   as many keyed draws) gives other bytes than the full path. A rigid centroid kept on the second ask
-  and made again after `rd_update_vu_mesh`. 64 skinned meshes' pivots made at one present and all
+  and made again after `rd_update_vu_mesh`. The bones' polar decompositions kept by matrix
+  (`polarKept`): `rd__turn_pose` against the same steps through `rdcb_polar_rotation` bit for bit
+  over 14000 asks of 5000 matrices (more than the table's 4096; singular ones among them), each
+  matrix's second ask kept; a chain of three ticks' bones whose second pair takes the first pair's
+  tick (2 asked, 1 kept) and turns as `rdcb_blend_affine_turn` bit for bit; nothing asked under
+  `ICO_RD_PAIR_EVERY` (`rd__polar_counts`). 64 skinned meshes' pivots made at one present and all
   kept, the same doubles, at the next (the old table of 32 places could not keep them all), the
   values the vertices' weighted centroid, a rewritten stream made again (`rd__interp_pivot_counts`).
 - `rd_list_draws_test.c` (`rd_list_draws`; `rd_list_draws.cmake`, CPU): a list's draws by fragment entry and DATE mode (`rd_list_draws.h`, issue 179's list 3 in the deja scene): the stencil modes' DATE words (the tests of DATE 0 and DATE 1 with their pairs and tile twins, the set-ups and clears, none), the table with the out-of-range look-ups counted apart, the list picked (the most expensive, not list 0, none above 0, list 0 first among equals), the line word for word (four replays: `vu_ps no DATE in the key 62.0, sprite_ps DATE 0 by the stencil 21.0, ...`, an entry without a name `entry 9`), the rest summed past eight kinds, a list with nothing counted, a short buffer.

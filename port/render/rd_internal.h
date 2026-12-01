@@ -1015,7 +1015,7 @@ void rd__interp_streams_counts(uint32_t *compared, uint32_t *kept);
  * ask of kind what (RD_KEEP_*) and whether an earlier present's work served
  * it; rd__interp_keeps_log writes the line "interp: kept from an earlier
  * present ..." and starts the counts again */
-enum { RD_KEEP_SHAPE, RD_KEEP_PIVOTS, RD_KEEP_PRISMS, RD_KEEP_COUNT };
+enum { RD_KEEP_SHAPE, RD_KEEP_PIVOTS, RD_KEEP_PRISMS, RD_KEEP_POLAR, RD_KEEP_COUNT };
 
 void rd__interp_keep_note(int what, bool kept);
 void rd__interp_keeps_log(void);

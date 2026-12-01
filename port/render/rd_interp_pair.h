@@ -146,5 +146,9 @@ void rd__interp_centroid_counts(uint64_t *made, uint64_t *kept);
 /* since the start: skinned meshes' bone pivots made, kept (rd_interp_mesh.c
  * rd__interp_skin_pivots, kept per stream serial) */
 void rd__interp_pivot_counts(uint64_t *made, uint64_t *kept);
+/* since the start: the bones' polar decompositions (the rotation of a 3 x 3,
+ * rdcb_polar_rotation) asked by rd__turn_prep and rd__turn_pose, and those
+ * answered from an earlier ask of the same nine doubles */
+void rd__polar_counts(uint64_t *asked, uint64_t *kept);
 
 #endif /* ICO_RD_INTERP_PAIR_H */

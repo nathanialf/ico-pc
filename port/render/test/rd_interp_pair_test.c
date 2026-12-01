@@ -29,6 +29,14 @@
  *             the frames test above would catch a stale pairing
  *   centroid  a rigid mesh's centroid kept while its stream is unchanged and
  *             made again after rd_update_vu_mesh
+ *   polar     the bones' polar decompositions kept by their nine doubles:
+ *             rd__turn_pose against the same steps through
+ *             rdcb_polar_rotation, bit for bit, over 14000 asks of 5000
+ *             matrices (more than the table's 4096, so entries are taken
+ *             again); a chain of three
+ *             ticks' bones (p0 -> p1, p1 -> p2) takes p1's from the first
+ *             pair and gives rdcb_blend_affine_turn's turns bit for bit;
+ *             nothing kept under ICO_RD_PAIR_EVERY's path
  *   pivots    64 skinned meshes' bone pivots asked at two presents: all
  *             made at the first and all kept at the second (the 32-place
  *             table before kept fewer), the same doubles, the values the
@@ -701,6 +709,124 @@ static void testCentroid(void)
     rd_destroy_vu_mesh(m);
 }
 
+/* --------------------------------------------------------------- polar */
+
+/* rd__turn_pose's steps through rdcb_polar_rotation itself (the made form) */
+static bool poseMade(const double *m, double q[4])
+{
+    double a[3][3], r[3][3];
+    if (!rdcb_is_affine(m)) {
+        return false;
+    }
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            a[i][j] = m[j * 4 + i];
+        }
+    }
+    if (!rdcb_polar_rotation((const double (*)[3])a, r)) {
+        return false;
+    }
+    if (rdcb_det3((const double (*)[3])r) < 0.0) {
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                r[i][j] = -r[i][j];
+            }
+        }
+    }
+    rdcb_quat_from_rot((const double (*)[3])r, q);
+    return isfinite(q[0]) && isfinite(q[1]) && isfinite(q[2]) && isfinite(q[3]);
+}
+
+#define POLAR_MATS 5000
+#define POLAR_ASKS (2 * POLAR_MATS + 4000)
+
+static void testPolar(void)
+{
+    static double mats[POLAR_MATS][16];
+    for (int n = 0; n < POLAR_MATS; n++) {
+        const double ax[3] = {rnd() - 0.5, rnd() - 0.5, rnd() - 0.5 + 0.01};
+        const double sc[3] = {0.5 + rnd() * 1.5, 0.5 + rnd() * 1.5, 0.5 + rnd() * 1.5};
+        const double tr[3] = {rnd() * 200 - 100, rnd() * 200 - 100, rnd() * 200 - 100};
+        double d[16];
+        float f[4][4];
+        affine(d, rnd() * 360.0, ax, sc, tr);
+        if (n % 11 == 4) {
+            memset(d + 4, 0, 4 * sizeof(double)); /* singular */
+        }
+        toQw(d, f, mats[n]); /* the doubles of a recorded bone's floats */
+    }
+    uint64_t asked0, kept0, asked1, kept1;
+    rd__polar_counts(&asked0, &kept0);
+    uint32_t differ = 0, failed = 0;
+    for (int ask = 0; ask < POLAR_ASKS; ask++) {
+        if (ask % 40 == 0) {
+            rd__turn_present(); /* a picture: the table's age */
+        }
+        /* each matrix asked twice in a row, then asked again much later
+           (after more matrices than the table holds) */
+        const int n =
+            ask < 2 * POLAR_MATS ? ask / 2 : (int)((uint32_t)ask * 7919u % (uint32_t)POLAR_MATS);
+        double qa[4] = {9, 9, 9, 9}, qb[4] = {9, 9, 9, 9};
+        const bool ra = poseMade(mats[n], qa);
+        const bool rb = rd__turn_pose(mats[n], qb);
+        failed += !ra;
+        if (ra != rb || (ra && memcmp(qa, qb, sizeof(qa)) != 0)) {
+            if (++differ <= 5) {
+                CHECK(0, "ask %d (matrix %d): made %d, through the keep %d", ask, n, ra, rb);
+            }
+        }
+    }
+    rd__polar_counts(&asked1, &kept1);
+    CHECK(differ == 0, "%u of %d poses through the keep not the made ones bit for bit", differ,
+          POLAR_ASKS);
+    CHECK(failed > 0 && failed < POLAR_ASKS, "the asks cover singular matrices (%u)", failed);
+    CHECK(asked1 - asked0 == POLAR_ASKS && kept1 - kept0 >= POLAR_MATS &&
+              kept1 - kept0 < asked1 - asked0,
+          "the keep answered %llu of %llu asks", (unsigned long long)(kept1 - kept0),
+          (unsigned long long)(asked1 - asked0));
+    /* a chain of three ticks: the second pair's prev is the first's cur */
+    const double ax[3] = {0.3, 1, 0.2}, s1[3] = {1, 1.2, 0.9}, t0[3] = {1, 2, 3};
+    double d0[16], d1[16], d2[16], m0[16], m1[16], m2[16];
+    float f0[4][4], f1[4][4], f2[4][4];
+    affine(d0, 10.0, ax, s1, t0);
+    affine(d1, 40.0, ax, s1, t0);
+    affine(d2, 75.0, ax, s1, t0);
+    toQw(d0, f0, m0);
+    toQw(d1, f1, m1);
+    toQw(d2, f2, m2);
+    const double pivot[3] = {0.5, -1, 2};
+    rd__turn_present();
+    const RdTurnPrep *k1 = rd__turn_prep((const float (*)[4])f0, (const float (*)[4])f1, pivot);
+    rd__polar_counts(&asked0, &kept0);
+    rd__turn_present();
+    const RdTurnPrep *k2 = rd__turn_prep((const float (*)[4])f1, (const float (*)[4])f2, pivot);
+    rd__polar_counts(&asked1, &kept1);
+    CHECK(k1 && k2 && asked1 - asked0 == 2 && kept1 - kept0 == 1,
+          "the chain's second pair: %llu asked, %llu kept (2 and 1 expected)",
+          (unsigned long long)(asked1 - asked0), (unsigned long long)(kept1 - kept0));
+    for (int i = 0; k2 && i < 5; i++) {
+        const double t = i * 0.25;
+        double a[16], b[16], da, db, va[3], vb[3];
+        int wa, wb;
+        const int ra = rdcb_blend_affine_turn(m1, m2, t, pivot, NULL, RD_INTERP_TURN_KEEP,
+                                              RD_INTERP_TURN_LONG, a, &da, va, &wa);
+        const int rb =
+            rd__turn_apply(k2, t, NULL, RD_INTERP_TURN_KEEP, RD_INTERP_TURN_LONG, b, &db, vb, &wb);
+        CHECK(ra == rb && ra && memcmp(a, b, sizeof(a)) == 0 && memcmp(&da, &db, sizeof(da)) == 0,
+              "the chain's second pair at t %.2f: kept %d, made %d", t, rb, ra);
+    }
+    /* ICO_RD_PAIR_EVERY's path: nothing asked of the keep */
+    rd__pair_set_every(1);
+    double q[4];
+    rd__polar_counts(&asked0, &kept0);
+    (void)rd__turn_pose(m1, q);
+    rd__polar_counts(&asked1, &kept1);
+    rd__pair_set_every(-1);
+    CHECK(asked1 == asked0 && kept1 == kept0, "ICO_RD_PAIR_EVERY's path asked the keep");
+    printf("rd_interp_pair_test: polar: %d poses compared, %llu asks kept since the start\n",
+           POLAR_ASKS, (unsigned long long)kept1);
+}
+
 /* -------------------------------------------------------------- pivots */
 
 #define PIVOT_MESHES 64
@@ -800,6 +926,7 @@ int main(void)
 {
     printf("rd_interp_pair_test\n");
     testTurn();
+    testPolar();
     if (!rd__init_record_only(512, 512)) {
         printf("rd_interp_pair_test: no context\n");
         return 1;

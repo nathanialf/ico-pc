@@ -2247,6 +2247,16 @@ same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h
   was 32 entries at one place a mesh: the Pixel 4 XL's cutscenes, 40 to 66 skinned meshes a
   present, kept 28 to 47 % of the asks; the rest read the mesh's vertices again.
 
+The bones' polar decompositions are kept by their matrix, across pairs as well
+(`rd_interp_pair.c` `polarKept`): a bone's rotation (`rdcb_polar_rotation`, Higham's iteration of
+up to 64 steps of a 3 x 3 cofactor inverse) is asked for the tick before's bone and the tick's in
+`rd__turn_prep`, and for the tick's again for its pose (`rd__turn_pose`, the rotation memory's);
+when every tick is shown, the next pair's tick before is this pair's tick. Each answer is kept with
+its nine doubles in a table of 4096 (found by their hash, up to 8 after it; a miss takes a free
+entry or the one the longest unused, by picture) and given again only for the same nine doubles,
+bit for bit, so the second and third asks of a matrix cost a compare. Off under
+`ICO_RD_PAIR_EVERY`.
+
 What depends on alpha in its bits stays per picture: the blended camera, the re-based blocks, the
 still test, the lights' re-pairing (on the re-based blocks), the element-wise blends, a rigid
 model's turn (its inverses are of the re-based blocks), the screen prims' and shadows' blends and

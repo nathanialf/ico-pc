@@ -625,14 +625,18 @@ phone's log has it at each summary: `204 of 3000 comparisons of two ticks' mesh 
 alpha spans: 46190 of 54853 kept`:
 
 ```
-interp: kept from an earlier present (the rest made again): A of B comparisons of two ticks' mesh streams, C of D skinned meshes' pivots, E of F shadow volumes' prism pairs; the replays' mesh alpha spans: G of H kept
+interp: kept from an earlier present (the rest made again): A of B comparisons of two ticks' mesh streams, C of D skinned meshes' pivots, E of F shadow volumes' prism pairs, P of Q bones' polar decompositions; the replays' mesh alpha spans: G of H kept
 ```
 
 C of D was 28 to 47 % on the Pixel 4 XL's cutscenes at 40 to 66 skinned meshes a present (62 % at
 16) while the pivots' table had 32 places, one a mesh, so meshes whose places met made their pivots again at every
 present; the table now has 256 entries and a probe of 8 (RENDER.md, "What a tick pair keeps"), so
 a present's skinned meshes all fit and a mesh's pivots are made again only when its stream is
-written. The time is the CPU phases line's `blend`.
+written. P of Q counts the bones' polar decompositions answered from an earlier ask of the same
+matrix (RENDER.md, "What a tick pair keeps"): where the pictures skip ticks (fewer pictures than
+ticks, the Pixel 4 XL's GPU-bound cutscenes) the pose's ask alone, one in three of a bone's asks;
+where every tick is shown, also the next pair's tick before, two in three.
+The time is the CPU phases line's `blend`.
 
 The blends' per-vertex loops (`lerpFloats`) are vectorised by the Android build's clang at `-O2`
 (four lanes, `-Rpass=loop-vectorize`). What is left of the walk on lavapipe is mostly the driver's

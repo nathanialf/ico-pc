@@ -59,11 +59,12 @@ void rd__interp_keeps_log(void)
     rd__alpha_span_take(&spans, &spansKept);
     rd__log("interp: kept from an earlier present (the rest made again): %llu of %llu "
             "comparisons of two ticks' mesh streams, %llu of %llu skinned meshes' pivots, %llu "
-            "of %llu shadow volumes' prism pairs; the replays' mesh alpha spans: %llu of %llu "
-            "kept",
+            "of %llu shadow volumes' prism pairs, %llu of %llu bones' polar decompositions; the "
+            "replays' mesh alpha spans: %llu of %llu kept",
             (unsigned long long)h[RD_KEEP_SHAPE], (unsigned long long)a[RD_KEEP_SHAPE],
             (unsigned long long)h[RD_KEEP_PIVOTS], (unsigned long long)a[RD_KEEP_PIVOTS],
             (unsigned long long)h[RD_KEEP_PRISMS], (unsigned long long)a[RD_KEEP_PRISMS],
+            (unsigned long long)h[RD_KEEP_POLAR], (unsigned long long)a[RD_KEEP_POLAR],
             (unsigned long long)spansKept, (unsigned long long)spans);
     memset(s_keepAsk, 0, sizeof(s_keepAsk));
     memset(s_keepHit, 0, sizeof(s_keepHit));
