@@ -783,6 +783,7 @@ foreach(_pm pm:1 pmfix:2)
                            ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x})
         endforeach()
     endforeach()
+endforeach()
 # the pause menu's textured screen draws by straight-line entries of their own (menu_lean.hlsl:
 # sprite_ps's image texture and font_sheet_ps's scaled strips at scale 2, 3 and 4, MODULATE with TCC,
 # one basic block each; the same bytes; port/render/rd_menu_lean.c, behind its start-up self-test),
