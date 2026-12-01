@@ -281,6 +281,25 @@ static void glowRows(const RdBenchFrame *b)
 
 /* ------------------------------------------------------------ the plan */
 
+/* list 0 of b holds a state command the row of kind changes (its TESTs with
+   the alpha test on; with an AFAIL other than KEEP; its BLENDs or ABEs with
+   blending on) */
+static bool l0Has(const RdBenchFrame *b, int kind)
+{
+    const RdCmd *cmds = b->orig[0] ? b->orig[0] : b->f.lists[0].cmds;
+    for (uint32_t i = 0; cmds && i < b->f.lists[0].count; i++) {
+        const RdCmd *c = &cmds[i];
+        if ((kind == RD_CS_L0_ATE_OFF && c->type == RDC_TEST && c->b[0]) ||
+            (kind == RD_CS_L0_AFAIL_KEEP && c->type == RDC_TEST && c->b[0] &&
+             c->b[3] != RD_AFAIL_KEEP) ||
+            (kind == RD_CS_L0_BLEND_OFF &&
+             ((c->type == RDC_BLEND && c->b[2]) || (c->type == RDC_ABE && c->b[0])))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int rd__cost_split_plan(const RdBenchFrame *b)
 {
     static bool s_lostSaid;
@@ -339,6 +358,19 @@ int rd__cost_split_plan(const RdBenchFrame *b)
         if (HAS(RD_BENCH_C_L0_ALPHA)) {
             knockRow("list 0: its alpha-tested and blended draws not drawn (priced)",
                      CBIT(RD_BENCH_C_L0_ALPHA));
+            /* their per-fragment parts, each changed in list 0's state
+               commands (rd__cost_split_knock) */
+            if (l0Has(b, RD_CS_L0_ATE_OFF)) {
+                add(RD_CS_L0_ATE_OFF, "list 0: its alpha test off, one pass a draw without "
+                                      "discard (priced)");
+            }
+            if (l0Has(b, RD_CS_L0_AFAIL_KEEP)) {
+                add(RD_CS_L0_AFAIL_KEEP, "list 0: its alpha test's failing pass not drawn, "
+                                         "AFAIL KEEP (priced)");
+            }
+            if (l0Has(b, RD_CS_L0_BLEND_OFF)) {
+                add(RD_CS_L0_BLEND_OFF, "list 0: its blending off (priced)");
+            }
         }
         if (HAS(RD_BENCH_C_L0_LARGE)) {
             knockRow("list 0: its draws over a quarter of the picture not drawn (priced)",
@@ -387,8 +419,48 @@ static void taken(const char *detail)
             s_rows[s_force].name, detail ? ": " : "", detail ? detail : "", g_rd.replayCounter);
 }
 
+/* list 0's state commands of f changed for an RD_CS_L0_ATE_OFF,
+   _AFAIL_KEEP or _BLEND_OFF row in force: their count */
+static uint32_t editList0(RdFrame *f)
+{
+    if (s_force < 0 || !f || !f->lists[0].count) {
+        return 0;
+    }
+    const int kind = s_rows[s_force].kind;
+    if (kind != RD_CS_L0_ATE_OFF && kind != RD_CS_L0_AFAIL_KEEP && kind != RD_CS_L0_BLEND_OFF) {
+        return 0;
+    }
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < f->lists[0].count; i++) {
+        RdCmd *c = &f->lists[0].cmds[i];
+        if (kind == RD_CS_L0_ATE_OFF && c->type == RDC_TEST && c->b[0]) {
+            c->b[0] = 0;
+            n++;
+        } else if (kind == RD_CS_L0_AFAIL_KEEP && c->type == RDC_TEST && c->b[0] &&
+                   c->b[3] != RD_AFAIL_KEEP) {
+            c->b[3] = RD_AFAIL_KEEP;
+            n++;
+        } else if (kind == RD_CS_L0_BLEND_OFF && c->type == RDC_BLEND && c->b[2]) {
+            c->b[2] = 0;
+            n++;
+        } else if (kind == RD_CS_L0_BLEND_OFF && c->type == RDC_ABE && c->b[0]) {
+            c->b[0] = 0;
+            n++;
+        }
+    }
+    if (n) {
+        char d[64];
+        snprintf(d, sizeof(d), "%u state commands of list 0 changed", n);
+        taken(d);
+    }
+    return n;
+}
+
 uint32_t rd__cost_split_knock(RdFrame *f)
 {
+    if (editList0(f)) {
+        return 0; /* no command made a NOP */
+    }
     const RdCostSplitRow *r = inForce(RD_CS_CMDS);
     uint32_t n = 0;
     for (int k = 0; r && f && k < r->nCmds; k++) {
