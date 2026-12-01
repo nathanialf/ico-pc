@@ -45,6 +45,9 @@
 
 /* the baseline included (the candidates with the floor's and the adreno rows reach 128) */
 #define ICO_BENCH_VARIANTS 160
+/* a row's name, its terminator included: the longest (rd_nodual_bench.c's leanold row) is 178
+   characters; a name the buffer cut lost its own line (the tests find a row by its whole name) */
+#define ICO_BENCH_NAME_MAX 192
 #define ICO_BENCH_ROUNDS 3
 #define ICO_BENCH_K_MAX 16
 /* the run's numbers in the window (rd_replay_tool takes its own) */
@@ -330,7 +333,7 @@ typedef struct IcoBenchSample {
 
 /* a variant as the lines name it */
 typedef struct IcoBenchVariantInfo {
-    char name[96];
+    char name[ICO_BENCH_NAME_MAX];
     uint8_t knock;    /* a knock-out: ranked by what removing it saves */
     uint8_t sum;      /* 1 a list, 2 a part of the parts' sum check, 0 neither */
     uint8_t exact;    /* a candidate whose picture must be the baseline's (bench_pic.h) */

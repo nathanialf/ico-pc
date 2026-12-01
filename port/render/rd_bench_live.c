@@ -209,13 +209,14 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
                         const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0)
 {
     RdBenchVariant *v = s_var;
-    static char line[2048];
+    /* the conditions' counts apart, the verdict before them in the line:
+       with every exact row of the frame a condition, the list outgrows the
+       line, and a cut list must not take the verdict with it */
+    static char line[2048], list[8192];
     int stopped = 0, tried = 0, whole = 0, wholeAt = -1, part = 0;
     const int nv = rd_bench_variants_of(b, RD_BENCH_SET_CANDIDATES, v, ICO_BENCH_VARIANTS);
-    size_t at = (size_t)snprintf(line, sizeof(line),
-                                 "bench: live %d | why (which condition gives the live picture, %d "
-                                 "rounds each): ",
-                                 i + 1, ICO_LIVE_WHY_ROUNDS);
+    size_t at = 0;
+    list[0] = '\0';
     for (int f = 1; f <= nv && !stopped; f++) {
         const bool back = f == nv;
         if (!back &&
@@ -253,9 +254,9 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
         } else if (k > 0) {
             part++;
         }
-        if (at < sizeof(line)) {
+        if (at < sizeof(list)) {
             at += (size_t)snprintf(
-                line + at, sizeof(line) - at, "%s%s: %d of %d the live picture",
+                list + at, sizeof(list) - at, "%s%s: %d of %d the live picture",
                 tried > 1 ? "; " : "",
                 back ? "posted right behind a picture still on the GPU" : v[f].name, k, r);
         }
@@ -264,26 +265,32 @@ static int whyCondition(RdBenchFrame *b, int i, const RdBenchLiveSample *s,
     memset(&base, 0, sizeof(base));
     (void)rd_bench_apply(b, &base);
     s_cond = whole == 1 ? wholeAt : -1;
-    if (at < sizeof(line)) {
-        if (tried == 0) {
-            snprintf(line + at, sizeof(line) - at, "no condition could be tried");
-        } else if (whole == 1) {
-            snprintf(line + at, sizeof(line) - at,
-                     "; the condition: %s (its quiet redraw is the live picture)",
-                     wholeAt == -2 ? "posted right behind a picture still on the GPU"
-                                   : v[wholeAt].name);
-        } else if (whole > 1) {
-            snprintf(line + at, sizeof(line) - at,
-                     "; %d conditions each give the live picture: no single one", whole);
-        } else if (part > 0) {
-            snprintf(line + at, sizeof(line) - at,
-                     "; a condition gives it in some rounds only: an intermittent one");
-        } else {
-            snprintf(line + at, sizeof(line) - at,
-                     "; none of them gives the live picture: the difference needs the live timing "
-                     "(the game's threads, a new frame's uploads, the pictures between ticks), "
-                     "which a quiet redraw does not have");
-        }
+    char verdict[ICO_BENCH_NAME_MAX + 256];
+    if (tried == 0) {
+        snprintf(verdict, sizeof(verdict), "no condition could be tried");
+    } else if (whole == 1) {
+        snprintf(
+            verdict, sizeof(verdict), "the condition: %s (its quiet redraw is the live picture)",
+            wholeAt == -2 ? "posted right behind a picture still on the GPU" : v[wholeAt].name);
+    } else if (whole > 1) {
+        snprintf(verdict, sizeof(verdict),
+                 "%d conditions each give the live picture: no single one", whole);
+    } else if (part > 0) {
+        snprintf(verdict, sizeof(verdict),
+                 "a condition gives it in some rounds only: an intermittent one");
+    } else {
+        snprintf(verdict, sizeof(verdict),
+                 "none of them gives the live picture: the difference needs the live timing "
+                 "(the game's threads, a new frame's uploads, the pictures between ticks), "
+                 "which a quiet redraw does not have");
+    }
+    const int m =
+        snprintf(line, sizeof(line),
+                 "bench: live %d | why (which condition gives the live picture, %d "
+                 "rounds each): %s%s%s",
+                 i + 1, ICO_LIVE_WHY_ROUNDS, verdict, tried > 0 ? "; " : "", tried > 0 ? list : "");
+    if (m >= 0 && (size_t)m >= sizeof(line)) {
+        memcpy(line + sizeof(line) - 4, "...", 4); /* a cut list ends in "...", the terminator */
     }
     say(cb, line);
     return stopped;

@@ -11,11 +11,11 @@
 #include "rd_cost_split.h" /* the baseline's traffic by piece */
 #include "rd_live_held.h"  /* the picture check's history written back */
 #include "rd_native.h"     /* the native draw's gate (the gated candidate) */
+#include "rd_nodiscard.h"  /* rd__pipeline_twin_tick (the priming's background pipelines) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
 #include "rd_fastps.h"                /* the subjects' run lines */
-#include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
 #include "rd_onepass.h"
 #include "rd_lamps.h" /* the lamps' 4-sample pass (the carry held on) */
 #include "rd_vu_zero.h"
@@ -782,7 +782,7 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
         return 0; /* the tests' fake knocks a list out at every second application: no two
                      runs of it alike */
     }
-    char head[192];
+    char head[ICO_BENCH_NAME_MAX + 64];
     snprintf(head, sizeof(head), "bench: frame %d | %.*s | ", s_run.frame,
              (int)sizeof(s_var[v].name) - 1, s_var[v].name);
     const RdWhyRun a = {&s_var[0], s_var[0].name};
@@ -808,6 +808,21 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
 #endif
 }
 
+/* variant v's why line: the head, the verdict, then the factors' counts as
+   many as fit (a cut list ends in "...") */
+static void whyLine(char *line, size_t size, const char *verdict, const char *list, int tried,
+                    int v)
+{
+    const int m = snprintf(line, size,
+                           "bench: frame %d | %s | why (which condition, %d differing of %d as it "
+                           "ran): %s%s%s",
+                           s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared,
+                           verdict, tried > 0 ? "; " : "", tried > 0 ? list : "");
+    if (m >= 0 && (size_t)m >= size && size > 4) {
+        memcpy(line + size - 4, "...", 4); /* the terminator with it */
+    }
+}
+
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
 {
     int stopped = 0;
@@ -822,14 +837,13 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
         if (!s_tally[v].exact || s_tally[v].differing == 0) {
             continue;
         }
-        char *line = s_why[v];
+        /* the factors' counts apart, the verdict before them in the line: with
+           every exact row of the frame a factor, the list outgrows the line,
+           and a cut list must not take the verdict with it */
+        static char list[8192];
         size_t at = 0;
         int zero = 0, tried = 0, zeroAt = -1;
-        at +=
-            (size_t)snprintf(line, sizeof(s_why[0]),
-                             "bench: frame %d | %s | why (which condition, %d differing of %d "
-                             "as it ran): ",
-                             s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared);
+        list[0] = '\0';
         for (int f = 1; f < s_run.nVariants && !stopped; f++) {
             const int sw = s_var[f].sw;
             if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == RD_BENCH_S_WHY_FAKE ||
@@ -868,35 +882,28 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
                 zero++;
                 zeroAt = f;
             }
-            if (at < sizeof(s_why[0])) {
-                at +=
-                    (size_t)snprintf(line + at, sizeof(s_why[0]) - at, "%swith %s: %d of %d differ",
-                                     tried > 1 ? "; " : "", s_var[f].name, diff, n);
+            if (at < sizeof(list)) {
+                at += (size_t)snprintf(list + at, sizeof(list) - at, "%swith %s: %d of %d differ",
+                                       tried > 1 ? "; " : "", s_var[f].name, diff, n);
             }
         }
         if (!stopped) {
             stopped = whySteps(b, v, cb); /* where, and the draw's inputs (rd_bench_why.h) */
         }
-        if (at < sizeof(s_why[0])) {
-            if (tried == 0) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "no other factor on this frame to change");
-            } else if (zero == 1) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; the condition: %s (it takes the "
-                         "differences to 0)",
-                         s_var[zeroAt].name);
-            } else if (zero > 1) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; %d factors each take the differences "
-                         "to 0: no single condition",
-                         zero);
-            } else {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; no factor takes the differences to 0: "
-                         "the condition is not among them");
-            }
+        char verdict[ICO_BENCH_NAME_MAX + 64];
+        if (tried == 0) {
+            snprintf(verdict, sizeof(verdict), "no other factor on this frame to change");
+        } else if (zero == 1) {
+            snprintf(verdict, sizeof(verdict), "the condition: %s (it takes the differences to 0)",
+                     s_var[zeroAt].name);
+        } else if (zero > 1) {
+            snprintf(verdict, sizeof(verdict),
+                     "%d factors each take the differences to 0: no single condition", zero);
+        } else {
+            snprintf(verdict, sizeof(verdict),
+                     "no factor takes the differences to 0: the condition is not among them");
         }
+        whyLine(s_why[v], sizeof(s_why[0]), verdict, list, tried, v);
     }
     return stopped;
 }
@@ -1130,6 +1137,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* the records before the bench are the game's */
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}
+    const bool fadesOff = rd__fades_fold_off_save(); /* put back with the switches */
     int stopped = 0;
     if (cb && cb->status) {
         snprintf(text, sizeof(text), "Measuring the picture: frame %d of %d, getting ready", frame,
@@ -1142,22 +1150,30 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
             stopped = RD_BENCH_LOST;
         }
-#if ICO_DIAG179
-        /* the test build: the pipelines this variant's replay asked for in the
-           background (the discard-free twins', the fast build's, the one-pass
-           blend's: play makes them between pictures, which the held screen
-           never reaches), made now and waited for, then the variant drawn
-           once more with them, so its timed replays draw through them */
-        if (!stopped && cfg->set == RD_BENCH_SET_ONE) {
+        /* the pipelines this variant's replay asked for in the background
+           (the discard-free twins', the fast build's, the one-pass blend's,
+           the lean entries': play makes them a batch between pictures) made
+           now and waited for, with the variant's switch still in force, then
+           the variant drawn once more with them, so its timed replays draw
+           through them.  Left to the background, a batch lands on a later
+           row's replay, whose record then holds a pipeline made (collect():
+           excluded), and with the tool's one timed replay a row that row
+           "did not run" (the host check's lavapipe runs: the row after the
+           no-dual rows' batches, every other row timed) */
+        if (!stopped) {
+            const uint32_t made0 = rd__stats_here()->pipelineCreates;
             rd_bench_settle();
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
-            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+            bool again = rd__stats_here()->pipelineCreates != made0;
+#if ICO_DIAG179
+            again = again || cfg->set == RD_BENCH_SET_ONE; /* the test build: always */
+#endif
+            if (again && (stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
             }
         }
-#endif
     }
 #if ICO_DIAG179
     /* the test build: after the idle gap before this frame (its gentle
@@ -1267,6 +1283,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_settle();
     collect(b);
     rd_bench_switches_restore();
+    rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
     {
