@@ -2309,9 +2309,11 @@ at most 2 on both axes the fill's early leave (`g_mode.x` bit 2) reads the texel
 neighbours; with bit 3 (GATHER) the four neighbours come from two gathers of SCENE's depth (the
 2x2 quads whose corners are the texel's top left and bottom right), away from the target's edges,
 where the sampler's clamp is not `crack_depth`'s 0 outside. A gather returns the texels' own
-values, so the verdict is the same. **Off by default** (`RD_CRACK_GATHER_DEFAULT` 0): the rc
-bench's exact row `the crack fill's early test by two gathers` prices it with its picture check,
-offered where the self-test below passed. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
+values, so the verdict is the same. **On by default** (`RD_CRACK_GATHER_DEFAULT` 1) wherever the
+self-test below passed: the Pixel 4 XL's bench priced the gathers at -0.46 to -0.91 ms a picture on
+four play frames, its picture check 0 differing on every frame whose baseline reproduced itself.
+The rc bench's exact row `the crack fill's early test by its loads (not gathers)` prices it the
+other way. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
 
 The fill shader's own start-up self-test (`tapSelftest`, from `rd__crack_swap_selftest`): a 96 x 64
 depth of three kinds of texel (a near surface in blocks, a farther one with its own small slope,
@@ -2322,7 +2324,7 @@ compared byte for byte. The depth is an RGBA16F texture read through the fill's 
 format is held by the bench's picture check. A failed early leave is off for the run (the full
 path draws every fill); failed gathers stay off. Lines: `rd: crack fill: early leave: self-test
 passed (96x64 texels at reaches 1x1, 2x2, 3x2 and 3x3 the same bytes as the full path); the
-gathers: passed (reaches 1x1 and 2x2), off by default (the rc bench prices them)`, or `... failed
+gathers: passed (reaches 1x1 and 2x2), on (the same bytes; the rc bench prices them off)`, or `... failed
 at texel N (x, y, reach block B): the early leave off for the run ...`; the crack fill's 10 s line
 `; N with the early leave (...), G of them by two gathers`; `--stats`: `early leave on|off: T draws
 (self-test S); gathers on|off (self-test S): G draws`. Tested by `rd_crack_work_ab` (arm 1 with the
