@@ -69,6 +69,7 @@
 #include "window_bones.h"
 #include "window_robust.h"
 #include "window_display_rate.h"
+#include "window_settle.h"
 #include "window_pipe_finish.h"
 #include "window_present.h"
 #include "slow_judge.h"
@@ -907,20 +908,22 @@ static void window_pixel_size(int w, int h)
    system bars are hidden and the turn to landscape is done, and SDL's size
    event can come late or never: a size other than the renderer's goes
    through the size event's path, with a line */
-static void window_size_recheck(const char *when)
+static int window_size_recheck(const char *when)
 {
 #if defined(__ANDROID__) || defined(ICO_IOS)
     int w = 0, h = 0;
 
     SDL_GetWindowSizeInPixels(s_window, &w, &h);
     if (w <= 0 || h <= 0 || (w == s_pixW && h == s_pixH)) {
-        return;
+        return 0;
     }
     fprintf(stderr, "window: %dx%d pixels %s (the renderer had %dx%d)\n", w, h, when, s_pixW,
             s_pixH);
     window_pixel_size(w, h);
+    return 1;
 #else
     (void)when;
+    return 0;
 #endif
 }
 
@@ -2205,8 +2208,8 @@ open_window:
         return -1;
     }
     window_attach(start.windowMode);
-    SDL_GetWindowSizeInPixels(s_window, &w, &h);
-    WINDOW_PIX_NOTE(w, h); /* window_size_recheck compares against it */
+    window_settle(s_window, &w, &h); /* Android: its size once settled (window_settle.h) */
+    WINDOW_PIX_NOTE(w, h);           /* window_size_recheck compares against it */
 #if ICO_DIAG179
     window_diag179_video(w, h); /* the test build's settings for its answers, in memory */
 #endif
@@ -2470,6 +2473,12 @@ open_window:
        settings, a careful set's end, a second end: pipePolicy) each is
        built when a frame first needs it, the cache written after each
        batch (rd_pipelines_lazy) */
+    /* a size the window reached while the renderer opened: its targets made
+       at it before the start-up checks (rd_begin_frame applies it) */
+    if (window_size_recheck("before the start-up checks")) {
+        rd_begin_frame();
+        rd_discard_frame();
+    }
     const char *devCareful = rhi_limits() != NULL ? rhi_limits()->carefulPipelines : NULL;
     window_pipeline_skip(s_window, cfgName);
     /* an end while preparing the graphics, by kind: the first's line, the

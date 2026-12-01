@@ -704,6 +704,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_bones.c
                                   port/platform/window_pipe_finish.c
                                   port/platform/window_display_rate.c
+                                  port/platform/window_settle.c
                                   port/platform/window_present_fallback.c
                                   port/platform/window_stall.c
                                   port/platform/window_thermal.c

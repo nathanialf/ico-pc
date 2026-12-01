@@ -47,6 +47,7 @@ target_sources(ico_platform PRIVATE
     power_read.c
     memory_floor.c
     display_rate.c
+    settle_size.c
     present_hist.c
     present_latency.c
     present_stall_block.c
@@ -238,11 +239,16 @@ endif()
 # PAL and NTSC, each cell's rate against the most the stages allow and its
 # longest present interval; the Steam Deck's waterfall before (60 to 30 a
 # second) and with the frame planned whole; the step rule's pieces
+# settle_size: the window's size at start settled before the renderer
+# (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
+# and 3040x1440 at once) settle at the display's size; a window kept smaller
+# than the display settles after the hold; one that keeps changing at the
+# bound; the display's mode in either orientation; the lines' words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
           gpu_hang state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
-          perf_secs pace_rate)
+          perf_secs pace_rate settle_size)
     add_executable(${t}_test test/${t}_test.c)
     target_include_directories(${t}_test PRIVATE "${ICO_COMPAT_DIR}")
     target_compile_options(${t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
