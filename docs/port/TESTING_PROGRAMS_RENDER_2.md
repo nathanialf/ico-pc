@@ -450,6 +450,40 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   Pixel 4 XL's setting, `ICO_RD_AA0_PAIRS=0` against `=1`: A off with no draw by the pairs, B's
   self-test passed and the pairs drawn (the path ran), the two pictures within the gate (one
   level, `tools/png_dirs_diff.py --gate`, the gate read from `rd_aa0_pairs.h`). No device: SKIP.
+- `rd_aa0_quads_test.c` (`rd_aa0_quads`; `rd_aa0_quads.cmake`): the softening's SCENE into AA0
+  with the area box's whole-weight 2 x 2 blocks by bilinear quads (`rd_aa0_quads.h`;
+  `sprite.hlsl` `sprite_a1x_quads` written out in C) against the box of `test/above1x_ref.c`, over
+  images of random bytes and single-texel stripes of 0 and 255 at every fifth and third phase:
+  within `RD_A0Q_GATE_LEVELS` (1) with the filter's mean exact, floored, ceiled, rounded, and each
+  axis's lerp truncated or rounded to a level in turn (apart somewhere at the Pixel 4 XL's steps),
+  at those steps and a sweep; under half the box's loads at the phone's steps (the counts
+  printed); the shader's `A1X_QUADS` word read from `sprite.hlsl`. CPU only.
+- `rd_aa0_quads_ab.cmake` (`rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`; `rd_aa0_quads.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/aa0_quads.txt` at the Pixel 4 XL's setting,
+  `ICO_RD_AA0_QUADS=0` against `=1`: A off with no draw by the quads, B's self-test passed and the
+  quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
+  --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
+  self-test failed, no quads drawn, A's bytes. No device: SKIP.
+- `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
+  the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on
+  the motion blur's DrawCB (the Pixel 4 XL's motion blur's flags 0x1099, TEXA word 0x100, FIX 36 take both hardware forms;
+  AEM, a 16-bit texel, nearest and untextured none; RGBAQ or FIX above 128 and PABE over an RGBA32
+  alpha the two taps alone); `fx_axis` the identity on both taps wherever the direct taps apply
+  (CLAMP, REPEAT and a crop); the two taps' across step the GS's for every a, b and fraction, the
+  filter off by 1/64 of a level either way; the one tap within a level of `gs_bilerp` over 400000
+  random and edge texels with the filter off by a quarter of a level, and the texture function and
+  the blend the gate admits moving by a level at most; the shader's `MB_FORM_*` words read from
+  `fx_sprite.hlsl`; no device, the loss rung, the switches' words. CPU only.
+- `rd_mblur_forms_ab.cmake` (`rd_mblur_forms_ab`, `rd_mblur_forms_sabotage`;
+  `rd_mblur_forms.cmake`): the fixtures of `port/render/test/fixtures/lists/mblur_forms.txt` at the
+  Pixel 4 XL's setting without the local read, Enhanced 2x and without dual-source blending, four
+  arms (every form off; the direct taps; and the two taps; and the one tap): the same draws,
+  passes and motion blurs in every arm; every motion blur by `fx_mblur_forms_ps` with the direct
+  taps (at least one) and every PNG arm 0's bytes; the two taps drawn where their self-test passed
+  and the same bytes either way; the one tap drawn where its self-test passed and within the gate
+  (`tools/png_dirs_diff.py --gate`, read from `rd_mblur_forms.h`); `_sabotage`: each form's
+  self-test sabotaged in turn at the Pixel 4 XL's setting, refused, nothing drawn by it, the same
+  bytes. No device: SKIP.
 - `rd_aura_move_test.c` (`rd_aura_move`; `rd_aura_move.cmake`): the aura at the shadow break's
   pure parts: the paste's reasons; the GS's floor against the blender with a = min(As, 128) / 128
   under three arithmetic models (every Cs, Cd and As within 1 level, 0 and 128 exact); the

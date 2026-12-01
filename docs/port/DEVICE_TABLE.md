@@ -174,6 +174,8 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `MBLUR_LOCAL` | `rd_mblur_local.c` `rd__mblur_local_asked` (the motion blur on the local read by its own entry, `fx_local_mblur_ps`: the same bytes as `fx_local_ps`, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_LOCAL` over it) |
 | `NATIVE_VTXPOS` | `rd_vtx_pos.c` `rd__vtx_pos_asked` (the native draw's position-only stream and its grids' shared vertices, where the native draw is on: the same bytes, held by the native draw's start-up check and off for the run where they differ, off for a start after a lost one; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_VTX_POS` is over it) |
 | `AA0_PAIRS` | `rd_aa0_pairs.c` `rd__aa0_pairs_asked` (the softening's SCENE into AA0 with the area box's whole-weight neighbours on x fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_PAIRS` over it) |
+| `MBLUR_TWO_TAPS` | `rd_mblur_forms.c` `asked` (the motion blur's DISPLAY read by two hardware bilinear taps, one a row, the GS's down step in integers: the same bytes where the device's filter returns a row's lerp to better than 1/32 of a level, held to the same bytes by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_TWO` over it) |
+| `AA0_QUADS` | `rd_aa0_quads.c` `rd__aa0_quads_asked` (the softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_QUADS` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -381,6 +383,8 @@ Left where they are, and why:
 | `MBLUR_LOCAL` | no | - |
 | `NATIVE_VTXPOS` | no | - |
 | `AA0_PAIRS` | no | - |
+| `MBLUR_TWO_TAPS` | no | - |
+| `AA0_QUADS` | no | - |
 
 ### The rows (29, in table order)
 

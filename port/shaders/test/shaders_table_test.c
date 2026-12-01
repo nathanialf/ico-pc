@@ -80,7 +80,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * with ICO_FX_MASK; port/render/rd_mask_spec.c), sprite_ps above 1x
  * (ICO_SPRITE_A1X; port/render/rd_a1x_hw.c) with its two-pass twin, and
  * fx_sprite_ps without the blend or the destination read (ICO_FX_PLAIN;
- * port/render/rd_fx_plain.c) */
+ * port/render/rd_fx_plain.c), and fx_mblur_ps with the motion blur's forms
+ * (ICO_FX_MB_FORMS; port/render/rd_mblur_forms.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -105,7 +106,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_mask_ps",
                                            "sprite_a1x_ps",
                                            "sprite_a1x_ps_nodual",
-                                           "fx_plain_ps"};
+                                           "fx_plain_ps",
+                                           "fx_mblur_forms_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

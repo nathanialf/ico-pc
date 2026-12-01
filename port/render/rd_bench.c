@@ -43,9 +43,11 @@
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
-#include "rd_aura_cost.h"  /* the aura's move's and list 11's cost split */
-#include "rd_cost_split.h" /* list 3's, list 0's and the glow's cost split */
-#include "rd_aa0_pairs.h"  /* the softening's AA0 by bilinear pairs */
+#include "rd_aura_cost.h"   /* the aura's move's and list 11's cost split */
+#include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
+#include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
+#include "rd_aa0_quads.h"   /* and by bilinear quads */
+#include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -448,6 +450,14 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_GLOW_FOLD]) {
         rd__glow_fold_force(-1);
     }
+    for (int sw = RD_BENCH_S_MB_FORMS_OFF; sw <= RD_BENCH_S_MB_ONE; sw++) {
+        if (s_sw.set[sw]) {
+            rd__mblur_forms_bench(-1); /* the motion blur's forms (rd_mblur_forms.c) */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_AA0_QUADS]) {
+        rd__aa0_quads_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -680,6 +690,18 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_GLOW_FOLD:
         rd__glow_fold_force(rd__glow_fold_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MB_FORMS_OFF:
+        rd__mblur_forms_bench(RD_MBF_BENCH_ALL_OFF);
+        break;
+    case RD_BENCH_S_MB_TWO:
+        rd__mblur_forms_bench(RD_MBF_BENCH_TWO_FLIP);
+        break;
+    case RD_BENCH_S_MB_ONE:
+        rd__mblur_forms_bench(RD_MBF_BENCH_ONE_ON);
+        break;
+    case RD_BENCH_S_AA0_QUADS:
+        rd__aa0_quads_force(rd__aa0_quads_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1517,19 +1539,26 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  RD_BENCH_S_PC_MB_COPY, 1);
             cand(out, max, &n, "the motion blur's pass after its swap loaded (not DONT_CARE)",
                  RD_BENCH_S_PC_MB_LOAD, 1);
+        }
+        /* DISPLAY's loads or the snapshot's load left out of the draw as it
+         * is, in fx_mblur_forms_ps (rd_post_cost.h): before, these rows
+         * changed the draw's state and so its entry (fx_sprite_ps, fx_plain_ps
+         * and, without the blend, no swap), which the rows priced too */
+        if (rd__mblur_forms_ready()) {
             cand(out, max, &n,
-                 "the motion blur without DISPLAY's read: SCENE's copy (priced: the picture "
-                 "changes)",
+                 "the motion blur without DISPLAY's read: its four loads left out (priced: the "
+                 "picture changes)",
                  RD_BENCH_S_PC_MB_NO_DISPLAY, 0);
+            cand(out, max, &n,
+                 "the motion blur without SCENE's read: the snapshot's load left out (priced: "
+                 "the picture changes)",
+                 RD_BENCH_S_PC_MB_NO_SCENE, 0);
         }
         cand(out, max, &n, "the motion blur off: no swap, no draw (priced: the picture changes)",
              RD_BENCH_S_PC_MB_OFF, 0);
         cand(out, max, &n,
              "the motion blur reading DISPLAY nearest, 1 load not 4 (priced: the picture changes)",
              RD_BENCH_S_PC_MB_NEAREST, 0);
-        cand(out, max, &n,
-             "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)",
-             RD_BENCH_S_PC_MB_NO_SCENE, 0);
     }
     /* the softening split into its parts (rd_post_cost.h): about 60 ms a
      * picture on the Pixel 4 XL, 50 of it its composites' pass on SCENE.
@@ -1626,6 +1655,37 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__glow_fold_on() ? "the glow fold off (the mask drawn into WORK2)"
                                 : "the glow fold on (the mask computed in its reduction)",
              RD_BENCH_S_GLOW_FOLD, 1);
+    }
+    /* the motion blur's forms (rd_mblur_forms.c): every form off (exact),
+     * its two hardware taps the other way (held to the same bytes by its
+     * self-test: the picture check holds it too), one hardware tap (priced:
+     * within a level); each where its self-test passed */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_forms_ready()) {
+        cand(out, max, &n,
+             "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their general "
+             "addressing, four loads)",
+             RD_BENCH_S_MB_FORMS_OFF, 1);
+        if (rd__mblur_forms_test_state(RD_MBF_TWO, NULL) == 1) {
+            cand(out, max, &n,
+                 rd__mblur_forms_on(RD_MBF_TWO)
+                     ? "the motion blur's DISPLAY by four loads (not two hardware taps)"
+                     : "the motion blur's DISPLAY by two hardware taps, one a row (the same bytes)",
+                 RD_BENCH_S_MB_TWO, 1);
+        }
+        if (rd__mblur_forms_test_state(RD_MBF_ONE, NULL) == 1 && !rd__mblur_forms_on(RD_MBF_ONE)) {
+            cand(out, max, &n,
+                 "the motion blur's DISPLAY by one hardware bilinear tap (priced: within a level)",
+                 RD_BENCH_S_MB_ONE, 0);
+        }
+    }
+    /* the softening's SCENE into AA0 by bilinear quads the other way, where
+     * its self-test passed (rd_aa0_quads.c): priced (held to its gate) */
+    if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_quads_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__aa0_quads_on()
+                 ? "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)"
+                 : "the softening's AA0 read of SCENE by bilinear quads (priced: within a level)",
+             RD_BENCH_S_AA0_QUADS, 0);
     }
     /* the blur sprites without a blend by their own entry the other way,
      * where its self-test passed: exact (rd_fx_plain.c) */

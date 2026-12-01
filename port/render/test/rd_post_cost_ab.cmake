@@ -5,7 +5,9 @@
 # the motion blur takes its swap there; Enhanced 3040x1440 Full height), rd_replay_tool DUMP
 # OUT.png --bench 1 --bench-candidates DIR.  Each run must
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
-#   hold a line for every row below (the row offered on this frame),
+#   hold a line for every row below (the row offered on this frame; the two rows without
+#   DISPLAY's or the snapshot's read are drawn in fx_mblur_forms_ps, so its self-test must pass:
+#   port/render/rd_mblur_forms.c),
 #   hold the log's "post cost: WHAT" line for every row of a mode (the row changed a draw: the
 #   path ran; rd_post_cost.c kText; the softening's one-tap row among them: its decimation into
 #   AA0 is above 1x there), and a line for each of the softening's knock-out rows,
@@ -30,10 +32,10 @@ set(modeRows
   "the motion blur's draw not drawn, its swap kept (priced: the picture changes)@the motion blur's swap taken, its draw not drawn"
   "the motion blur by a copy of SCENE into its snapshot (not the swap)@the motion blur by a copy of SCENE into its snapshot, drawn into SCENE (not the swap)"
   "the motion blur's pass after its swap loaded (not DONT_CARE)@the motion blur's pass after its swap begun loaded (not DONT_CARE)"
-  "the motion blur without DISPLAY's read: SCENE's copy (priced: the picture changes)@the motion blur untextured at its blend: SCENE's old colour read, DISPLAY not"
+  "the motion blur without DISPLAY's read: its four loads left out (priced: the picture changes)@the motion blur in fx_mblur_forms_ps with DISPLAY's four loads left out (RGBAQ for Cs), its swap and the snapshot's load as drawn"
   "the motion blur off: no swap, no draw (priced: the picture changes)@the motion blur not drawn: no swap, no draw"
   "the motion blur reading DISPLAY nearest, 1 load not 4 (priced: the picture changes)@the motion blur reading DISPLAY at the nearest texel (one load, not four)"
-  "the motion blur without SCENE's read: DISPLAY alone (priced: the picture changes)@the motion blur without its blend: DISPLAY over SCENE, no swap, SCENE's old colour not read"
+  "the motion blur without SCENE's read: the snapshot's load left out (priced: the picture changes)@the motion blur in fx_mblur_forms_ps with the snapshot's load left out (Cd 0), its swap and DISPLAY's loads as drawn"
   "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture changes)@the softening's read of SCENE into AA0 by one bilinear tap (not the above-1x box)")
 set(exactRows
   "the motion blur by a copy of SCENE into its snapshot (not the swap)"

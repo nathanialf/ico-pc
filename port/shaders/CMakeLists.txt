@@ -505,6 +505,11 @@ ico_add_shader(fx_reduce_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_
 # read at run time; port/render/rd_mblur_spec.c, behind its start-up self-test against
 # fx_sprite_ps), on every backend
 ico_add_shader(fx_mblur_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1)
+# and fx_mblur_ps with the motion blur's forms (ICO_FX_MB_FORMS: DISPLAY's taps addressed directly,
+# by two or one hardware bilinear taps, chosen by DrawCB.aux0.x; port/render/rd_mblur_forms.c,
+# behind its start-up self-test against fx_mblur_ps), on every backend; fx_mblur_ps unchanged
+ico_add_shader(fx_mblur_forms_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_MBLUR=1
+               ICO_FX_MB_FORMS=1)
 # and its twin on fx_local_ps (ICO_FX_DST_LOCAL: the destination by local read in the open pass,
 # where the device has it; port/render/rd_mblur_local.c, behind its start-up self-test against
 # fx_local_ps): no GLSL (an input attachment), its DXIL never used (no local read on D3D12)

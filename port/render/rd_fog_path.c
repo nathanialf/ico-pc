@@ -89,6 +89,7 @@
 #include "rd_mblur_pass.h" /* the motion blur in SCENE's pass: its self-test */
 #include "rd_aura_move.h"  /* the aura at the shadow break: its self-test */
 #include "rd_aa0_pairs.h"  /* the softening's AA0 by bilinear pairs: its self-test */
+#include "rd_aa0_quads.h"  /* and by bilinear quads: its self-test */
 #include "rd_replay.h"     /* rd__msaa_shadow_selftest */
 #include "rd_mblur_local.h"
 #include "rd_stencil_selftest.h"
@@ -1597,6 +1598,9 @@ bool rd_fog_selftest(void)
         /* the softening's AA0 by bilinear pairs (rd_aa0_pairs.c) */
         selftestName("the softening's AA0 by bilinear pairs");
         (void)rd__aa0_pairs_selftest();
+        /* and by bilinear quads (rd_aa0_quads.c) */
+        selftestName("the softening's AA0 by bilinear quads");
+        (void)rd__aa0_quads_selftest();
         s_st.running = false;
         /* the crack fill in the fog's pass on the path chosen, the fog as
            in a game frame (rd_fog_one.c) */

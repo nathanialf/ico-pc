@@ -15,10 +15,21 @@
  *   RD_PC_MB_OFF         no swap and no draw: the whole effect off
  *   RD_PC_MB_NEAREST     DISPLAY read at the nearest texel: one load a
  *                        fragment, not the GS bilinear's four
- *   RD_PC_MB_NO_DISPLAY  untextured at the same blend: SCENE's old colour
- *                        read through the snapshot, DISPLAY not read
- *   RD_PC_MB_NO_SCENE    no blend: DISPLAY written over SCENE, so no swap
- *                        and no read of SCENE's old colour
+ *   RD_PC_MB_NO_DISPLAY  DISPLAY's four loads left out (RGBAQ for Cs), the
+ *                        draw otherwise as it is: in fx_mblur_forms_ps
+ *                        (rd_mblur_forms.c RD_MBF_NO_TEX) where its module
+ *                        and self-test allow; else untextured at the same
+ *                        blend (fx_sprite_ps: fx_mblur_ps refuses an
+ *                        untextured draw, so that form also prices the
+ *                        general entry)
+ *   RD_PC_MB_NO_SCENE    the snapshot's load left out (Cd 0), the swap and
+ *                        the draw otherwise as they are: in fx_mblur_forms_ps
+ *                        (RD_MBF_NO_DST) where it allows; else no blend
+ *                        (DISPLAY over SCENE, no swap), which fx_mblur_ps
+ *                        refuses, so fx_plain_ps (rd_fx_plain.c, a module
+ *                        holding the above-1x kernels) drew it: rc31's
+ *                        +15.8 ms row priced that entry and a pass loaded,
+ *                        not the read
  *   RD_PC_MB_COPY        SCENE copied into its snapshot and the draw made
  *                        into SCENE itself (rd_replay.c takeSnap), not the
  *                        swap: the same bytes (ICO_RD_SNAP_SWAP=0's form)
@@ -65,6 +76,9 @@ void rd__post_cost_force(int mode);
 int rd__post_cost_mode(void);
 /* what the mode does, for its line */
 const char *rd__post_cost_text(int mode);
+/* said once a mode: the first draw a mode changed (rd_mblur_forms.c says its
+   own rows NO_DISPLAY and NO_SCENE through it) */
+void rd__post_cost_taken(int mode);
 
 /* rd_replay.c doBlurSpriteDraw, a motion blur's state copy d before its
    flags are made: NEAREST, NO_DISPLAY and NO_SCENE change d; true for OFF

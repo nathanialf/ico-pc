@@ -69,6 +69,7 @@
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
+#include "rd_mblur_forms.h"
 #include "rd_fx_plain.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
@@ -81,6 +82,7 @@
 #include "rd_fog_early.h"
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
+#include "rd_aa0_quads.h" /* and by bilinear quads */
 #include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
@@ -3241,6 +3243,9 @@ static void fillDrawCB(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         if (rd__aa0_pairs_due(ds->tc, ds->tfmt)) {
             cb->mode[0] |= ICO_DF_A1X_PAIRS; /* the box's x by pairs (rd_aa0_pairs.c) */
         }
+        if (rd__aa0_quads_due(ds->tc, ds->tfmt)) {
+            cb->aux0[0] |= RD_A0Q_WORD; /* its 2 x 2 blocks by quads (rd_aa0_quads.c) */
+        }
     }
     cb->mode[2] = dp->modeZ;
     cb->mode[3] = dp->aref;
@@ -5357,6 +5362,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__reduce_spec_pipe(&cb, c->b[0], &pkey, pipe, &rk, &uk); /* rd_reduce_spec.c */
     RdPipeKeyInt mk;
     pipe = rd__mblur_spec_pipe(&cb, c->b[0], &pkey, pipe, &mk, &uk); /* rd_mblur_spec.c */
+    RdPipeKeyInt fk;
+    pipe = rd__mblur_forms_pipe(&cb, c->b[0], pipe, &fk, &uk); /* rd_mblur_forms.c */
     RdPipeKeyInt xk;
     pipe = rd__fx_plain_pipe(&cb, &pkey, pipe, &xk, &uk); /* rd_fx_plain.c */
     rd__set_pipeline(s_cl, pipe, uk);
