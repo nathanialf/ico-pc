@@ -167,6 +167,9 @@ made NOPs`.
   vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: their depth tested after shading)` (exact):
   the nd entries' passes by the s entries, early depth's worth alone
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries));
+- `the crack fill's snapshot by a copy of SCENE, its pass loaded (not the swap)` (exact, where the
+  swap's self-test passed and the swap is on; `the crack fill's snapshot by the swap: ...` where it
+  is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not

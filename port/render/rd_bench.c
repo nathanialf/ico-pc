@@ -476,6 +476,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
         rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
     }
+    if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
+        rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -738,6 +741,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_VU_LEAN_ND:
         rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
+        break;
+    case RD_BENCH_S_CRACK_SWAP:
+        rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1506,6 +1512,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  rd__crack_gather_on() ? "the crack fill's early test by its loads (not gathers)"
                                        : "the crack fill's early test by two gathers",
                  RD_BENCH_S_CRACK_GATHER, 1);
+        }
+        /* the fill's snapshot the other way, where the swap's self-test
+           passed (rd_crack_fill.c FILLSWAP: the same bytes): with the swap
+           no copy of SCENE and no load, the fill writing every texel; without
+           it SCENE copied into its snapshot and the fill's pass loaded */
+        if (rd__crack_swap_test() == 1) {
+            cand(out, max, &n,
+                 rd__crack_swap_on() ? "the crack fill's snapshot by a copy of SCENE, its pass "
+                                       "loaded (not the swap)"
+                                     : "the crack fill's snapshot by the swap: no copy of SCENE, "
+                                       "no load, every texel written",
+                 RD_BENCH_S_CRACK_SWAP, 1);
         }
     }
     /* the reduction above 1x by its own entry the other way, where its

@@ -3,7 +3,7 @@
 The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.md) (the repo keeps
 every file under 256 KiB): the softening's decimation by bilinear pairs and quads, the motion
 blur's forms, the scene without dual-source blending on the bench, the alpha-test split by depth
-first, and the scene's own fragments by lean entries.
+first, the scene's own fragments by lean entries and the crack fill's snapshot on the bench.
 
 ## The softening's decimation by bilinear pairs
 
@@ -414,3 +414,16 @@ one-pass native draws by vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: t
 after shading)" (the nd passes by the s entries: early depth's worth alone). `ICO_RD_VU_LEAN=0|1|held|sabotage`
 (the tests' word, no setting).
 
+## The crack fill's snapshot on the bench
+
+`port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is
+taken by the swap (FILLSWAP, its self-test passed in the phone's log: "SCENE's colour swapped with its
+snapshot texture where the fill takes its snapshot, the fill drawn over every texel ...: no copy of
+the picture, no load"), so the fill's draw writes every texel of SCENE, a texel that is no crack
+its own snapshot texel. The "pass and copy" share of its cost ("the crack fill's taps off" row) is
+that full-target draw and its pass, not a copy, and there is no copy to share with the motion blur's
+swap or the DATE snapshot. A fill restricted to tiles with a crack candidate cannot take the swap
+(every texel must be written after it), so it needs the copy and the loaded pass back, the traffic
+the swap removed; it is not built. The rc bench prices the swap itself, exact (its self-test holds
+the two forms' bytes): "the crack fill's snapshot by a copy of SCENE, its pass loaded (not the
+swap)" where the swap is on, "the crack fill's snapshot by the swap: ..." where it is off.
