@@ -206,7 +206,11 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_aura_rows16_ps",
                                            "fx_aura_rows24_ps",
                                            "soft_fold_one_fades_ps",
-                                           "soft_fold_two_fades_ps"};
+                                           "soft_fold_two_fades_ps",
+                                           "shadow_count_straight3_ps",
+                                           "shadow_count_straight4_ps",
+                                           "shadow_count_straight5_ps",
+                                           "shadow_count_straight6_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

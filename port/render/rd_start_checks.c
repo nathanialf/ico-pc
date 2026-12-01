@@ -21,6 +21,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_count_straight.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -136,6 +137,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                            "the crack fill in the fog's pass", false},
     [RD_CHECK_FOG_STRAIGHT] = {"fog straight", NULL, rd__fog_straight_selftest,
                                "the fog by its own entry", false},
+    [RD_CHECK_COUNT_STRAIGHT] = {"count straight", NULL, rd__count_straight_selftest,
+                                 "the shadow count by a fixed window", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -187,6 +190,10 @@ static const ModOwner kModOwners[] = {
     {"aa0_", RD_CHECK_AA0_ROWS},
     {"fx_aura_rows16_ps", RD_CHECK_AURA_ROWS},
     {"fx_aura_rows24_ps", RD_CHECK_AURA_ROWS},
+    {"shadow_count_straight3_ps", RD_CHECK_COUNT_STRAIGHT},
+    {"shadow_count_straight4_ps", RD_CHECK_COUNT_STRAIGHT},
+    {"shadow_count_straight5_ps", RD_CHECK_COUNT_STRAIGHT},
+    {"shadow_count_straight6_ps", RD_CHECK_COUNT_STRAIGHT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -259,6 +266,10 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_AA0_COL13, RD_CHECK_AA0_ROWS, "aa0_col13_ps"},
     {RD_FS_AURA_ROWS16, RD_CHECK_AURA_ROWS, "fx_aura_rows16_ps"},
     {RD_FS_AURA_ROWS24, RD_CHECK_AURA_ROWS, "fx_aura_rows24_ps"},
+    {RD_FS_SCS3, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight3_ps"},
+    {RD_FS_SCS4, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight4_ps"},
+    {RD_FS_SCS5, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight5_ps"},
+    {RD_FS_SCS6, RD_CHECK_COUNT_STRAIGHT, "shadow_count_straight6_ps"},
 };
 
 #define DEPTH_MAX 8

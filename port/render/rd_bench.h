@@ -375,6 +375,9 @@ enum {
        picture (rd_shadow_box.c rd__shadow_box_clip_force), the other way:
        their vertices' extent; exact */
     RD_BENCH_S_SB_CLIP,
+    /* the shadow count by a fixed window of stencil gathers (rd_count_straight.c
+       rd__count_straight_force), the other way; exact */
+    RD_BENCH_S_COUNT_STRAIGHT,
     RD_BENCH_S_COUNT
 };
 

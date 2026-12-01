@@ -1814,6 +1814,11 @@ typedef enum RdFsId {
     /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
     RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
     RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
+    /* the shadow count by a fixed window of stencil gathers (rd_count_straight.h) */
+    RD_FS_SCS3, /* shadow_count_straight3_ps */
+    RD_FS_SCS4, /* shadow_count_straight4_ps */
+    RD_FS_SCS5, /* shadow_count_straight5_ps */
+    RD_FS_SCS6, /* shadow_count_straight6_ps */
     RD_FS_SLOTS
 } RdFsId;
 

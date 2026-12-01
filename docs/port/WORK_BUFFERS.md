@@ -1962,6 +1962,43 @@ every target byte for byte ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER
 count's own self-test (`rd_shadow_selftest`) compares the one draw, now over its box, with the
 seven draws byte for byte on the device at start.
 
+## The shadow count by a fixed window
+
+The shadow count's one draw (`shadow_count_ps`, [The shadow count in one draw](#the-shadow-count-in-one-draw))
+averages at each GS pixel the table texels of the stencil texels its box covers: two loops over the
+box (3.73 x 3.21 stencil texels a GS pixel on the Pixel 4 XL), a branch a texel and one a run of equal
+values. On that phone it is list 3's one module with loops (3,553 SPIR-V words, 100 blocks, 42
+conditional branches), and its pass measured 1.7 to 3.5 ms on the frames whose volumes' box is most
+of the picture against about none where the box is small. `shadow_count_straight3_ps` to
+`shadow_count_straight6_ps` (`port/shaders/shadow_count_straight.hlsl`,
+`port/render/rd_count_straight.c`) draw the same pass with the same DrawCB and bindings over a fixed
+window of N x N stencil texels from the box's first one (N = floor(f) + 2 for the larger scale f,
+which no box exceeds: 5 on the Pixel 4 XL, 6 on the PowerVR phone): the stencil by gathers at
+constant offsets from one corner, each term's weight its overlap inside the box and +0.0 past it,
+each term's table texel loaded. One block, no loop, no branch (the window of 5: 2,558 words, 9
+gathers and 25 table loads). The same terms are added in the same order and every extra term is
++0.0, which leaves the sum as it is, so the count holds the same bytes; the unit test
+`rd_count_straight` writes both entries out in C and compares every GS pixel at six scales. The
+gate: the gathers in force (not the loads), the stencil in the view's red channel, a window for
+the scale. The full-size count above the cap of 3 (the levels at the scene's scale) keeps
+`shadow_count_ps`.
+
+The start-up check `count straight` (after the fog's, so the shadow count's own check has chosen
+its gathers; again at a new SCENE size) makes the window's module and replays the shadow count's
+band frame on SCENE three times: `shadow_count_ps`, the window, `shadow_count_ps` again, the count
+compared texel for texel. On in a release candidate (`RD_COUNT_STRAIGHT_DEFAULT`), off in a release
+and for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_COUNT_STRAIGHT=0|1|sabotage`
+([TESTING.md](TESTING.md)). The rc bench's row "the shadow count by shadow_count_ps (not its fixed
+window, ...)" draws the other way. Lines: `rd: count straight: on (self-test passed: N texels of
+the count the same as shadow_count_ps's at WxH from TWxTH stencil texels, by
+shadow_count_straight5_ps)`; once `rd: count straight: the shadow count by
+shadow_count_straight5_ps (3.728 x 3.214 stencil texels a GS pixel, 5 x 5 texels a window), frame
+F (reported once)`; a reason it kept `shadow_count_ps` once each; the 10 s `window: count straight:
+N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ... scale, ... form,
+... pipeline)`; `--stats`: `stats: count straight on|off (self-test ...): N shadow counts by a
+fixed window (...)`. Tests: `rd_count_straight`, `rd_count_straight_ab`,
+`rd_count_straight_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The shadow tiles' masks
 
 `port/render/rd_shadow_tile.c` keeps up to four RGBA8 textures of its own (not named targets), one

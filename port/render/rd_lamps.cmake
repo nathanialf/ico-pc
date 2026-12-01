@@ -172,6 +172,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_a1x_form.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_aa0_rows.cmake")
 # the aura's SCENE into ROWBOX by a fixed window of loads (rd_aura_rows.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_rows.cmake")
+# the shadow count by a fixed window of stencil gathers (rd_count_straight.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_count_straight.cmake")
 # an alpha-test split drawn by depth first (rd_zfirst.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_zfirst.cmake")
 # list 0's no-planes passes by lean pixel entries (rd_vu_lean.c)

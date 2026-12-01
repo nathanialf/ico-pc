@@ -1997,6 +1997,16 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   their `_nodual` builds at location 0, 1 or 2 with `vu_ps`'s type and interpolation there, and
   `vu_ps`'s inputs matching the outputs of every VU vertex shader that draws (the main shaders,
   the programs' entries and their plain builds).
+- `rd_count_straight_test.c` (`rd_count_straight`, CPU): the window (floor(f) + 2, 3 to 6) and the
+  gate; both entries' sums written out in C (`shadow_count_ps`'s loops with their skips and held
+  texel, the window's N x N terms) over random stencils at the Pixel 4 XL's scales (with its bars
+  and with Full pixel's crop), the PowerVR phone's, 2x and 1x: every GS pixel the same bits, no box
+  wider than its window; the words. `rd_count_straight_ab.cmake` (`rd_count_straight_ab`,
+  `rd_count_straight_sabotage`): the fixtures of `lists/count_straight.txt` with
+  `ICO_RD_COUNT_STRAIGHT=0` and `1` at the Pixel 4 XL's and the PowerVR phone's settings: the self-test
+  passed, every PNG byte for byte, the same draws and passes, at least one count by the window over
+  the list; `_sabotage`: refused, none by the window, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-count-by-a-fixed-window)). No device: SKIP.
 - `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
   `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
   with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their

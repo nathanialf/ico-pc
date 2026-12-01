@@ -50,7 +50,8 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
-#include "rd_shadow_box.h" /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
+#include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
+#include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -552,6 +553,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SB_CLIP]) {
         rd__shadow_box_clip_force(-1); /* rd_shadow_box.c */
     }
+    if (s_sw.set[RD_BENCH_S_COUNT_STRAIGHT]) {
+        rd__count_straight_force(-1); /* rd_count_straight.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -902,6 +906,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SB_CLIP:
         rd__shadow_box_clip_force(rd__shadow_box_clip_mode() == 1 ? 0 : 1);
+        break;
+    case RD_BENCH_S_COUNT_STRAIGHT:
+        rd__count_straight_force(rd__count_straight_on() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2135,6 +2142,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the shadow count's box from the volumes' triangles clipped to the picture",
              RD_BENCH_S_SB_CLIP, 1);
     }
+    /* the shadow count by a fixed window the other way, where its self-test
+     * passed (rd_count_straight.c): exact; the row changes only the count's
+     * entry at its GS size */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__count_straight_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__count_straight_on()
+                 ? "the shadow count by shadow_count_ps (not its fixed window, "
+                   "shadow_count_straight3_ps to _6_ps)"
+                 : "the shadow count by its fixed window (shadow_count_straight3_ps to _6_ps; "
+                   "not shadow_count_ps)",
+             RD_BENCH_S_COUNT_STRAIGHT, 1);
+    }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's
      * inside (the entry it replaces draws the whole sprite instead) */
@@ -2766,6 +2785,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_TENT_TWO:
     case RD_BENCH_S_STEP_HOIST:
     case RD_BENCH_S_SB_CLIP:
+    case RD_BENCH_S_COUNT_STRAIGHT:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
