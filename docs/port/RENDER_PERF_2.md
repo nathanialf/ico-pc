@@ -1001,6 +1001,16 @@ vu_np_pm*_ps)` (exact, the picture check), offered on a frame with such a draw o
 entries against `vu_np_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
 `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`.
 
+**Not made yet.** Its pipelines, and the lean entries', are made by the twins' background queue
+(`rd_pipeline.c`), batches of eight on the workers at low priority. rc50's first 10 s block on the
+title read "986 not made yet" here and "not made yet 7559" in the lean entries' line: the queue
+took a batch every other picture (a step to take the finished batch, the next to begin another),
+so the title's keys waited for some tens of pictures. Now the step that takes a finished batch
+begins the next one (still never waited for in play), and the queue runs for this unit alone too
+(it ran only while the discard-free twins, the fast build, the one-pass blend or the lean entries
+were on: with those off this unit's keys were never made). Both 10 s lines say how long it lasted:
+`... | a pass not made yet in P pictures, the last replay R`.
+
 ## The crack fill's snapshot on the bench
 
 `port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is

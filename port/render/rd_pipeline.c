@@ -3552,8 +3552,8 @@ void rd__pipe_finish_tick(double pictureMs)
  * its *_nodual build and asks for the twin here (rd__pipeline_twin: queued
  * once, never made in the draw).  Between pictures (rd__pipe_finish_tick)
  * the queue's next batch is begun on the workers at low priority, as the
- * background finisher's are, and taken once its compiles have ended: never
- * waited for in play, none begun while the finisher's hold is in force (a
+ * background finisher's are, and taken once its compiles have ended (the
+ * batch after it begun in the same step): never waited for in play, none begun while the finisher's hold is in force (a
  * late game step, a slow picture) or while the finisher runs, and one
  * background set in flight at a time (RhiGpuProgress.bgPipesLeft counts the
  * one set in flight).  A backend without background creation
@@ -3741,7 +3741,8 @@ static void twinBegin(void)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
+                         rd__vl_key_is_lean(s_twin.bk[0].fs)  ? "lean pixel entries"
+                         : rd__vpm_key_is_pm(s_twin.bk[0].fs) ? "premultiplied lean entries"
                          : (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
                                  !(s_twin.bk[0].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))
                              ? "one-pass blend"
@@ -3768,6 +3769,15 @@ static void twinBegin(void)
     }
 }
 
+/* a unit that asks for pipelines through the queue is on: the discard-free
+   twins, the fast build, the one-pass blend, the lean entries, the
+   premultiplied passes' entries (rd_vu_pm.h: on with the lean entries off,
+   their keys were queued and never made) */
+static bool twinUsers(void)
+{
+    return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
+}
+
 void rd__pipeline_twin_tick(bool wait)
 {
     if (!g_rd.hasDevice || s_gatherOn) {
@@ -3782,12 +3792,16 @@ void rd__pipeline_twin_tick(bool wait)
                 return;
             }
         }
-        if (!twinEnd(wait) || !wait) {
-            return; /* one step a picture in play */
+        if (!twinEnd(wait)) {
+            return;
         }
+        /* the batch taken: the next one begun in the same step (below), so
+           the workers are not left idle for a picture between batches
+           (rc50: the title's lean and premultiplied passes kept vu_np_ps
+           for some 150 pictures while the queue drained one batch every
+           other picture); still never waited for in play */
     }
-    if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL ||
-        !(rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on())) {
+    if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL || !twinUsers()) {
         return;
     }
     if (!wait && (double)__atomic_load_n(&s_finHoldUs, __ATOMIC_ACQUIRE) / 1000.0 > rd__now_ms()) {
@@ -3799,8 +3813,7 @@ void rd__pipeline_twin_tick(bool wait)
         /* the tests' waited path (ICO_RD_VU_NODISCARD=1, rd__nd_replay_begin):
            the whole queue, a batch at a time, so the next replay draws every
            pass the CPU gives a twin through it (play: one batch a picture) */
-        while (s_twin.n > 0 && s_twin.jobs == NULL &&
-               (rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on()) && !s_createStopped) {
+        while (s_twin.n > 0 && s_twin.jobs == NULL && twinUsers() && !s_createStopped) {
             twinBegin();
             (void)twinEnd(true);
         }

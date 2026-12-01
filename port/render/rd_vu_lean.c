@@ -206,6 +206,8 @@ static struct {
 /* the 10 s block's counts (__atomic: the line runs on the window's thread) */
 static struct {
     uint64_t entries[RD_VL_ALL], kept[RD_VL_REASONS], replays;
+    uint64_t unmadePics; /* pictures with a pass not made yet */
+    uint32_t unmadeAt;   /* the last such picture's replay */
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -405,6 +407,11 @@ static void count(int e, int why)
     if (e < 0) {
         s_vl.kept[why]++;
         blkAdd(&s_blk.kept[why], 1);
+        const uint32_t at = __atomic_load_n(&s_blk.unmadeAt, __ATOMIC_RELAXED);
+        if (why == RD_VL_UNMADE && at != g_rd.replayCounter) {
+            __atomic_store_n(&s_blk.unmadeAt, g_rd.replayCounter, __ATOMIC_RELAXED);
+            blkAdd(&s_blk.unmadePics, 1); /* a picture with a pass not made yet */
+        }
         return;
     }
     s_vl.entries[e]++;
@@ -675,16 +682,23 @@ void rd__vl_line(void)
         k[i] = __atomic_exchange_n(&s_blk.kept[i], 0, __ATOMIC_RELAXED);
     }
     const uint64_t n = __atomic_exchange_n(&s_blk.replays, 0, __ATOMIC_RELAXED);
+    const uint64_t unmadePics = __atomic_exchange_n(&s_blk.unmadePics, 0, __ATOMIC_RELAXED);
+    const uint32_t unmadeLast = __atomic_load_n(&s_blk.unmadeAt, __ATOMIC_RELAXED);
     if (s_vl.state != VL_ON || n == 0u) {
         return;
     }
-    char kept[448], ent[512];
+    char kept[448], ent[512], late[96] = "";
     keptText(k, kept, sizeof(kept));
     entriesText(e, (double)n, ent, sizeof(ent));
+    if (unmadePics != 0u) {
+        /* how long the background queue left them on vu_np_ps */
+        snprintf(late, sizeof(late), " | a pass not made yet in %llu pictures, the last replay %u",
+                 (unsigned long long)unmadePics, unmadeLast);
+    }
     fprintf(stderr,
             "window: vu lean: passes a picture through the lean entries over %llu replays: %s | "
-            "kept on vu_np_ps or moved (passes): %s\n",
-            (unsigned long long)n, ent, kept);
+            "kept on vu_np_ps or moved (passes): %s%s\n",
+            (unsigned long long)n, ent, kept, late);
 }
 
 int rd__vl_stats_text(char *out, size_t cap)

@@ -148,12 +148,13 @@ enum { VPM_OFF = 0, VPM_HELD, VPM_ON };
 static struct {
     int env;
     long lost;
-    int state;       /* VPM_OFF, VPM_HELD (until the self-test), VPM_ON */
-    bool forced;     /* ICO_RD_VU_PM=1: on without the self-test */
-    int force;       /* the rc bench's row: -1 none, 0 vu_np_ps */
-    int test;        /* the self-test: -1 not run, 0 failed or not run, 1 passed */
-    bool faulted;    /* off for the run after it was on (a pipeline not made) */
-    uint32_t tookAt; /* the replay whose first pass through an entry was counted */
+    int state;         /* VPM_OFF, VPM_HELD (until the self-test), VPM_ON */
+    bool forced;       /* ICO_RD_VU_PM=1: on without the self-test */
+    int force;         /* the rc bench's row: -1 none, 0 vu_np_ps */
+    int test;          /* the self-test: -1 not run, 0 failed or not run, 1 passed */
+    bool faulted;      /* off for the run after it was on (a pipeline not made) */
+    uint32_t tookAt;   /* the replay whose first pass through an entry was counted */
+    uint32_t unmadeAt; /* the replay whose first pass not made yet was counted */
     bool entryOk[RD_VPM_ENTRIES];
     bool testing; /* the self-test's on arm */
     bool holding; /* the self-test's replays (both arms) */
@@ -166,6 +167,8 @@ static struct {
 /* the 10 s block's counts (__atomic: the line runs on the window's thread) */
 static struct {
     uint64_t entries[RD_VPM_ENTRIES], kept[RD_VPM_REASONS], replays, pictures;
+    uint64_t unmadePics; /* pictures with a pass not made yet */
+    uint32_t unmadeLast; /* the last such picture's replay */
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -318,6 +321,11 @@ static void count(int e, int why)
     if (e < 0) {
         s_vpm.kept[why]++;
         blkAdd(&s_blk.kept[why], 1);
+        if (why == RD_VPM_UNMADE && s_vpm.unmadeAt != g_rd.replayCounter) {
+            s_vpm.unmadeAt = g_rd.replayCounter; /* a picture with a pass not made yet */
+            blkAdd(&s_blk.unmadePics, 1);
+            __atomic_store_n(&s_blk.unmadeLast, g_rd.replayCounter, __ATOMIC_RELAXED);
+        }
         return;
     }
     s_vpm.entries[e]++;
@@ -508,16 +516,23 @@ void rd__vpm_line(void)
     }
     const uint64_t n = __atomic_exchange_n(&s_blk.replays, 0, __ATOMIC_RELAXED);
     const uint64_t pics = __atomic_exchange_n(&s_blk.pictures, 0, __ATOMIC_RELAXED);
+    const uint64_t unmadePics = __atomic_exchange_n(&s_blk.unmadePics, 0, __ATOMIC_RELAXED);
+    const uint32_t unmadeLast = __atomic_load_n(&s_blk.unmadeLast, __ATOMIC_RELAXED);
     if (n == 0u || (s_vpm.state != VPM_ON && s_vpm.test != 0 && !s_vpm.faulted)) {
         return; /* no replay, or held or off by the default (its state line says why) */
     }
-    char kept[512], ent[768];
+    char kept[512], ent[768], late[96] = "";
     keptText(k, kept, sizeof(kept));
     const double total = entriesText(e, (double)n, ent, sizeof(ent));
+    if (unmadePics != 0u) {
+        /* how long the background queue left them on vu_np_ps */
+        snprintf(late, sizeof(late), " | a pass not made yet in %llu pictures, the last replay %u",
+                 (unsigned long long)unmadePics, unmadeLast);
+    }
     fprintf(stderr,
             "window: vu pm: %llu of %llu pictures drew additive or subtractive VU passes through "
-            "the lean entries, %.1f passes a picture (%s) | kept on vu_np_ps (passes): %s%s%s\n",
-            (unsigned long long)pics, (unsigned long long)n, total, ent, kept,
+            "the lean entries, %.1f passes a picture (%s) | kept on vu_np_ps (passes): %s%s%s%s\n",
+            (unsigned long long)pics, (unsigned long long)n, total, ent, kept, late,
             s_vpm.state == VPM_ON ? "" : " | off: ", s_vpm.state == VPM_ON ? "" : s_vpm.why);
 }
 
