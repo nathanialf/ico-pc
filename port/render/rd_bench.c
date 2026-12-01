@@ -1825,10 +1825,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_WALK_KEEP, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
+        /* the softening's fold into the reduction refuses the present from
+           SCENE (rd_soft_fold.c RD_SF_WHY_PRESENT): where it folds, this row
+           also draws the softening's composite pass again (the Pixel 4 XL:
+           +1 pass, +2 draws, as the softening's own-pass row), so its name
+           says so */
+        const bool unfolds =
+            !rd__present_scene_on() && HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on();
         cand(out, max, &n,
              rd__present_scene_on()
                  ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
-                 : "the present from SCENE (priced: the picture changes)",
+             : unfolds ? "the present from SCENE, the softening then in its own pass (priced: the "
+                         "picture changes)"
+                       : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
     }
     /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):

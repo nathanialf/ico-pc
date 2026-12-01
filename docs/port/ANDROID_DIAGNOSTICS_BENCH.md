@@ -270,7 +270,11 @@ softening and its parts, the reduction. Their plans are their own work (the soft
 the reduction, the glow's light plan as a whole); the glow's single passes keep the frame's light
 plan by their own pin (`rd__cost_split_glow_pin`, above).
 
-Two rows change a plan that is not theirs by what they are, and say it in their names:
+Three rows change a plan that is not theirs by what they are, and say it in their names:
+`the present from SCENE, the softening then in its own pass (priced: the picture changes)` (where
+the softening folds into the reduction: the fold refuses the present from SCENE,
+`rd_soft_fold.c`, so the row also draws the softening's composite pass again; the Pixel 4 XL's
+row read one pass and two draws more, as the softening's own-pass row);
 `list 0: SCENE's pass ended and begun once more at its middle (the volumes' merge lost; priced)`
 (where the volumes are merged into SCENE's pass: the pass begun again loads its stencil, so the
 merge, which wants a pass begun with its stencil cleared, refuses it and the volumes take a pass
