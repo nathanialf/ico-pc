@@ -45,6 +45,7 @@
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
+#include "rd_fog_straight.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -523,6 +524,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_CRACK_STRAIGHT]) {
         rd__crack_straight_force(-1); /* rd_crack_straight.c */
     }
+    if (s_sw.set[RD_BENCH_S_FOG_STRAIGHT]) {
+        rd__fog_straight_force(-1); /* rd_fog_straight.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -844,6 +848,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_CRACK_STRAIGHT:
         rd__crack_straight_force(rd__crack_straight_on(RD_CRS_22) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_STRAIGHT:
+        rd__fog_straight_force(rd__fog_straight_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1637,6 +1644,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                      : "the crack fill's inside by crack_straight_22_ps, _32_ps (not "
                        "crack_fill_ps alone)",
                  RD_BENCH_S_CRACK_STRAIGHT, 1);
+        }
+        /* the fog's one case by its own entry the other way, where its
+           self-test passed (rd_fog_straight.c: exact); the row changes only
+           the fog's pipeline (fog_lut_ps draws it instead) */
+        if (rd__fog_straight_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__fog_straight_on()
+                     ? "the fog by fog_lut_ps (not its own entry fog_straight_ps)"
+                     : "the fog by its own entry fog_straight_ps (not fog_lut_ps)",
+                 RD_BENCH_S_FOG_STRAIGHT, 1);
         }
         /* the early test by two gathers (exact where its self-test passed) */
         if (rd__crack_gather_test() == 1) {

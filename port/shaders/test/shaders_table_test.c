@@ -93,7 +93,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
  * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
  * port/render/rd_fx_box.c), and the straight-line entries of the aura's
- * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c) */
+ * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c),
+ * and the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -169,7 +170,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_mblur_one_ps",
                                            "fx_box9x13_ps",
                                            "fx_straight_aura_ps",
-                                           "fx_straight_mblur_ps"};
+                                           "fx_straight_mblur_ps",
+                                           "fog_straight_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

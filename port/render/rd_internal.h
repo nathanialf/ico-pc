@@ -1779,6 +1779,7 @@ typedef enum RdFsId {
     /* the crack fill's straight-line entries, one a reach (rd_crack_straight.h) */
     RD_FS_CRACK_STRAIGHT_22, /* crack_straight_22_ps */
     RD_FS_CRACK_STRAIGHT_32, /* crack_straight_32_ps */
+    RD_FS_FOG_STRAIGHT,      /* fog_straight_ps: the fog's one case (rd_fog_straight.h) */
     RD_FS_SLOTS
 } RdFsId;
 

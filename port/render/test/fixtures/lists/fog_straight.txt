@@ -1,0 +1,13 @@
+# rd_fog_straight_ab and rd_fog_straight_sabotage (port/render/test/rd_fog_straight_ab.cmake): the
+# fog by its own entry (fog_straight_ps) against fog_lut_ps, byte for byte.  A name a line, no
+# QUANTITY words: what each fixture's fogs take at each setting is the test's report (over the
+# list, at least one fog drawn by the entry at the Pixel 4 XL's setting is required).  Every fog
+# command of the 82 committed fixtures (66 fogs in 66 of them) is drawn under one state: Z GEQUAL
+# with no alpha test, MODULATE with TCC, PABE 0, ALPHA LERP As FIX 128, FBA 0 (ZFog.c's words; read
+# from the commands, build-host's fogcases.py): the one case the entry is for.
+#
+# the corpus's lightning room at 4:3, the PowerVR phone's play frame 4657, the puddle, deja vu
+fx-lightning-0300
+fx-phone-4657
+fx-puddle-0200
+fx-deja

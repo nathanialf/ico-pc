@@ -76,6 +76,7 @@
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
+#include "rd_fog_straight.h" /* the fog's one case by its own entry (doFog) */
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_comp_spec.h"  /* rd__comp_spec_joined */
@@ -4755,8 +4756,12 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
                 g_rd.above1xDraws++;
             }
         }
+        /* fog_lut_ps's one case by fog_straight_ps where its gate takes the
+         * draw: the twin key's pipeline, nothing else changed (rd_fog_straight.c) */
+        RdPipeKeyInt useKey = dp[i].key;
+        pipe = rd__fog_straight_pipe(&useKey, &cb, pipe);
         dstPassMode(r, &dp[i].key); /* a storage pass for a storage destination read */
-        rd__set_pipeline(s_cl, pipe, &dp[i].key);
+        rd__set_pipeline(s_cl, pipe, &useKey);
         rd__bind_uniform(s_cl, 0, frame);
         rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
         rhi_cmd_set_bind_group(s_cl, 2, g2);

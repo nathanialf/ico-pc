@@ -103,6 +103,7 @@
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
+#include "rd_fog_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -862,10 +863,11 @@ void rd__lamps_init(void)
     rd__mbg_init();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fx_straight_init(); /* the straight-line entries: nothing made here (rd_fx_straight.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
-    rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
-    rd__comp_spec_init();   /* the shadow composites' own entry (rd_comp_spec.c) */
-    rd__vl_init();          /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
+    rd__fog_straight_init(); /* the fog's one case by its own entry: nothing made here */
+    rd__adrop_init();        /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
+    rd__volume_fs_init();    /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
+    rd__comp_spec_init();    /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__vl_init();           /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
 }
 
 void rd__lamps_force(int bits)
@@ -1920,27 +1922,28 @@ void rd__lamps_shutdown(void)
     }
     memset(&s_lr.copy, 0, sizeof(s_lr.copy));
     s_lr.fresh = false;
-    msFree();                   /* the 4-sample pair (LOWRESMS) */
-    rd__glow_blur_shutdown();   /* its table texture (rd_glow_blur.c) */
-    rd__paste_spec_shutdown();  /* fx_paste_ps's module (rd_paste_spec.c) */
-    rd__reduce_spec_shutdown(); /* fx_reduce_ps's module (rd_reduce_spec.c) */
-    rd__reduce_hw_shutdown();   /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
-    rd__flat_hw_shutdown();     /* sprite_flat_ps's modules (rd_flat_hw.c) */
-    rd__mblur_spec_shutdown();  /* fx_mblur_ps's module (rd_mblur_spec.c) */
-    rd__mblur_local_shutdown(); /* fx_local_mblur_ps's module (rd_mblur_local.c) */
-    rd__soft_fold_shutdown();   /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
-    rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
-    rd__mask_spec_shutdown();   /* fx_mask_ps's module (rd_mask_spec.c) */
-    rd__vl_shutdown();          /* vu_np_lean_ps's modules (rd_vu_lean.c) */
-    rd__a1x_hw_shutdown();      /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
-    rd__fx_plain_shutdown();    /* fx_plain_ps's module (rd_fx_plain.c) */
-    rd__fx_blend_shutdown();    /* fx_blend_ps's module (rd_fx_blend.c) */
-    rd__fx_box_shutdown();      /* fx_box9x13_ps's module (rd_fx_box.c) */
-    rd__mblur_forms_shutdown(); /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
-    rd__mbg_shutdown();         /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
-    rd__fx_straight_shutdown(); /* the straight-line entries' modules (rd_fx_straight.c) */
-    rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
-    rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
+    msFree();                    /* the 4-sample pair (LOWRESMS) */
+    rd__glow_blur_shutdown();    /* its table texture (rd_glow_blur.c) */
+    rd__paste_spec_shutdown();   /* fx_paste_ps's module (rd_paste_spec.c) */
+    rd__reduce_spec_shutdown();  /* fx_reduce_ps's module (rd_reduce_spec.c) */
+    rd__reduce_hw_shutdown();    /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
+    rd__flat_hw_shutdown();      /* sprite_flat_ps's modules (rd_flat_hw.c) */
+    rd__mblur_spec_shutdown();   /* fx_mblur_ps's module (rd_mblur_spec.c) */
+    rd__mblur_local_shutdown();  /* fx_local_mblur_ps's module (rd_mblur_local.c) */
+    rd__soft_fold_shutdown();    /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
+    rd__const_spec_shutdown();   /* fx_const_ps's module (rd_const_spec.c) */
+    rd__mask_spec_shutdown();    /* fx_mask_ps's module (rd_mask_spec.c) */
+    rd__vl_shutdown();           /* vu_np_lean_ps's modules (rd_vu_lean.c) */
+    rd__a1x_hw_shutdown();       /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
+    rd__fx_plain_shutdown();     /* fx_plain_ps's module (rd_fx_plain.c) */
+    rd__fx_blend_shutdown();     /* fx_blend_ps's module (rd_fx_blend.c) */
+    rd__fx_box_shutdown();       /* fx_box9x13_ps's module (rd_fx_box.c) */
+    rd__mblur_forms_shutdown();  /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
+    rd__mbg_shutdown();          /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
+    rd__fx_straight_shutdown();  /* the straight-line entries' modules (rd_fx_straight.c) */
+    rd__fog_fill_shutdown();     /* fog_crack_ps's modules (rd_fog_one.c) */
+    rd__fog_straight_shutdown(); /* fog_straight_ps's module (rd_fog_straight.c) */
+    rd__comp_spec_shutdown();    /* sprite_comp_ps's module (rd_comp_spec.c) */
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's
@@ -2694,16 +2697,17 @@ void rd_lamps_line(void)
     rd__mbg_line();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fx_straight_line(); /* the straight-line entries (rd_fx_straight.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
-    rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
-    rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */
-    rd__vl_line();          /* list 0's lean pixel entries (rd_vu_lean.c) */
-    rd__fog_early_line();   /* the fog inside SCENE's pass (rd_fog_early.c) */
-    rd__turn_all_line();    /* the present turned in one pass (rd_turn_all.c) */
-    rd__mblur_pass_line();  /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
-    rd__aura_move_line();   /* the aura at the shadow break (rd_aura_move.c) */
-    rd__mblur_local_line(); /* the motion blur on the local read (rd_mblur_local.c) */
-    rd__zf_line();          /* the alpha-test splits, by depth first (rd_zfirst.c) */
+    rd__fog_straight_line(); /* the fog's one case by its own entry (rd_fog_straight.c) */
+    rd__adrop_line();        /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
+    rd__volume_fs_line();    /* the volumes' stencil-only entry (rd_volume_fs.c) */
+    rd__comp_spec_line();    /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__vl_line();           /* list 0's lean pixel entries (rd_vu_lean.c) */
+    rd__fog_early_line();    /* the fog inside SCENE's pass (rd_fog_early.c) */
+    rd__turn_all_line();     /* the present turned in one pass (rd_turn_all.c) */
+    rd__mblur_pass_line();   /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
+    rd__aura_move_line();    /* the aura at the shadow break (rd_aura_move.c) */
+    rd__mblur_local_line();  /* the motion blur on the local read (rd_mblur_local.c) */
+    rd__zf_line();           /* the alpha-test splits, by depth first (rd_zfirst.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

@@ -670,6 +670,11 @@ endforeach()
 ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1)
 ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1 ICO_NO_DUAL=1
                SUFFIX _nodual)
+# fog_lut_ps for the one case the game's fog draws above 1x on a float depth with dual-source
+# blending (fog_straight.hlsl: every per-draw choice the CPU's gate, one branch, the Z test's
+# discard; port/render/rd_fog_straight.c, behind its start-up self-test against fog_lut_ps), on
+# every backend
+ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

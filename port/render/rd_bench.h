@@ -345,6 +345,8 @@ enum {
     RD_BENCH_S_CRACK_STRAIGHT, /* the crack fill's inside by crack_straight_22_ps and
                                   crack_straight_32_ps (rd_crack_straight.c), the other way;
                                   exact */
+    RD_BENCH_S_FOG_STRAIGHT,   /* the fog's one case by fog_straight_ps (rd_fog_straight.c), the
+                                other way; exact */
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

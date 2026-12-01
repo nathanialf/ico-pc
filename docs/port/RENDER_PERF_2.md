@@ -793,6 +793,7 @@ address.
 | **`fx_straight_mblur_ps`** (built here) | 2,145 | 438 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
 | **`crack_straight_22_ps`** (the crack fill at a reach of 2 x 2) | 1,818 | 358 | 5 | 0 | 1 (D: the early leave) | 0 | 15 (13) | 1 (the end's colour) |
 | **`crack_straight_32_ps`** (the crack fill at a reach of 3 x 2) | 2,092 | 409 | 5 | 0 | 1 (D: the early leave) | 0 | 19 (17) | 1 (the end's colour) |
+| **`fog_straight_ps`** (the fog's one case) | 1,740 | 358 | 3 | 0 | 1 (D: the Z test's discard) | 1 | 3 (0) | 2 (the table) |
 
 **What was built.** The two full-target blended sprites with the most control flow, each for the one
 DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
@@ -852,8 +853,7 @@ blur's gathers row prices the gathers over the edge strips only (the inside is t
   the reduction and the composites, not printed by any line; not built in this round.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
-- `fog_lut_ps`: its two loads at a loaded address are the fog's table looked up by the depth (the
-  effect itself); the branches are per-draw words (U). An entry a case is possible; not built here.
+- `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.
 - `fx_paste_ps`, `fx_mask_ps`: the glow's, drawn on sun frames (the lamp frames' plan does not draw
   the mask); no loop; per-draw branches only besides the coverage. Not built here.
 - `fx_const_ps`, `blit_ps`, `blit_tone_ps`: 13 to 23 blocks, one or no fetch, uniform branches only:
@@ -923,6 +923,51 @@ crack_straight_22_ps, B by crack_straight_32_ps; I texels, R beside them by crac
 whole (reasons)`; `--stats`: `stats: crack straight on (self-test ...): T of S split (22: A, 32: B),
 I texels by the entries, R beside them by crack_fill_ps`. Counts illustrative.
 
+### The fog by one entry for its one case
+
+`port/render/rd_fog_straight.c` (`rd_fog_straight.h`), `port/shaders/fog_straight.hlsl`.
+
+**The cases that occur.** Every fog command of the 82 committed fixtures (66 fogs, one in each of 66
+fixtures) is drawn under the same state, read from the commands (the last `RDC_TEST`,
+`RDC_TEXTURE`, `RDC_PABE`, `RDC_ALPHA` and `RDC_FBA` before each `RDC_POST_STUB` of `RD_POST_FOG`):
+Z GEQUAL with no alpha test, MODULATE with TCC, PABE 0, ALPHA LERP As FIX 128, FBA 0, ZFog.c's own
+words. On the phone the depth is D32F_S8 (PSMZ32 at 2^-33) and SCENE is above 1x, so the DrawCB
+words `fog_lut_ps` branches on (32 of its 36 conditional branches) are the same at every fog.
+
+**What was built.** `fog_straight_ps`: `fog_lut_ps`'s statements for that case, every choice the
+gate fixes left out and the two it does not (FBA, Full pixel's crop of the depth's width) made
+selects; `fog_gs_z`'s top band and `gs_z_to_depth` as selects (the band's difference taken at 0 or
+above: the same value inside the band). One branch is left, the Z test's discard (a stored depth
+nearer than the fog sprite's, 0xFFFFFF: data, so kept; it fires on texels of the float depth's top
+band); the alpha test's discard is gone (no alpha test). The depth's load and the table's two loads
+at the index from it stay (they are the fog). The gate: `fog_lut_ps`'s key (`RD_FS_FOG`, the
+dual-source build, no destination read, one sample; the early fog's key with SCENE's depth bound
+too), Z GEQUAL, a float depth's GS Z scale, no 24-bit steps, no read sabotage, above 1x, MODULATE
+with TCC, no PABE, FIX or premultiplied factor, no alpha test. The draw is the fog's own (doFog):
+the twin key's pipeline in place of `fog_lut_ps`'s, nothing else changed; no CPU split (the entry
+has no position test). Without dual-source blending the fog keeps `fog_lut_ps` (its two-pass
+build): not built.
+
+**Exact.** Its own start-up check (`RD_CHECK_FOG_STRAIGHT`, after the fog fill's) makes the module
+and replays a frame of its own on SCENE at its real size and scale twice, `fog_lut_ps` then
+`fog_straight_ps`: 8 x 2 cells of triangles at fog indices 9 to 241 with fractions (the table read
+between two entries, dithered), one cell behind the sprite's Z (0xFFFF8000: the discard), the
+clear's depth 0 between the columns; a band of SCENE's rows across the cells read back after each,
+every byte compared; the second replay must draw the entry. `ICO_RD_FOG_STRAIGHT=sabotage` draws
+its second replay with FBA the other way, so the check must refuse. A C mirror
+(`rd_fog_straight_test`) holds the selects to `fog_lut_ps`'s Z and verdict over 2,000,000 depths
+(the top band, past 0xFFFF0000 sprite Zs). Default on where the check passed; off for a start after
+a lost one; in `rd_replay_tool` the check runs only under `ICO_RD_FOG_STRAIGHT`.
+
+**Rows and lines.** The rc bench's "the fog by fog_lut_ps (not its own entry fog_straight_ps)" draws
+every fog by `fog_lut_ps` (exact, the picture check): its delta is the entry's worth. Lines: `rd: fog
+straight: the fog of a float depth above 1x by its own entry (...) in place of fog_lut_ps: on (the
+build's default; self-test passed: 97344 texels of SCENE the same, 1 fog draws by fog_straight_ps)`,
+`rd: fog straight: the fog drawn by fog_straight_ps, frame F (flags 0x..., Z scale 1.16415e-10;
+reported once)`, a kept reason once each; the 10 s `window: fog straight: N of M fogs by
+fog_straight_ps, K kept (reasons)`; `--stats`: `stats: fog straight on (self-test ...): T of S fogs by
+fog_straight_ps`. Counts illustrative.
+
 ## The start-up checks' order
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`
@@ -947,7 +992,7 @@ new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, th
 the same order in a round of their own.
 
 Each round ends with two lines (three in the first round where the rule is watched):
-`rd: start-up checks: 53 of 53 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+`rd: start-up checks: 54 of 54 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
 (every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
 check before the unit's turn`; where checks ran at two sizes the size line names each run of
 them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).

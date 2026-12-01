@@ -474,6 +474,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   passes, the same fills seen, arm 0 off with none split, arm 1 on with none more than seen; over
   the list each entry split at least one fill; `_sabotage` (the Pixel 4 XL's setting): the
   self-test refuses, none split, the same bytes.
+- `rd_fog_straight_test.c` (`rd_fog_straight`; `rd_fog_straight.cmake`): the fog's straight-line
+  entry's pure parts and a C mirror: the switch's words; the gate (the game's fog, Z GEQUAL,
+  MODULATE with TCC, PABE 0, LERP As, no alpha test, PSMZ32 on a float depth above 1x, taken with
+  FBA and C1_DST either way and with the early fog's depth bound; the buffer, local, per-sample and
+  crack fog entries, the two-pass build, a destination read, MSAA, Z ALWAYS or GREATER, D24S8's
+  scale or steps, the reads sabotaged, 1x, DECAL, no TCC, PABE, FIX, the premultiplied form, the
+  alpha test refused); `fog_lut_ps`'s `fog_gs_z`, `gs_z_to_depth` and GEQUAL test against the
+  entry's selects over 2,000,000 depths (the top band, sprite Zs past 0xFFFF0000), the same Z and
+  verdict; the entry's text: one branch, no alpha test, no flag the gate fixes read.
+- `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`;
+  `rd_fog_straight.cmake`): the fixtures of `test/fixtures/lists/fog_straight.txt`,
+  `ICO_RD_FOG_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window without the local read,
+  Enhanced 3x and without dual-source blending: every PNG the same bytes, the same draws and passes,
+  the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
+  (none where its self-test did not pass); over the list at least one fog drawn by the entry at the
+  Pixel 4 XL's setting; `_sabotage`: the self-test refuses, none drawn by it, the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

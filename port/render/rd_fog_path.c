@@ -1586,8 +1586,9 @@ bool rd_fog_selftest(void)
         rd__checks_run(RD_CHECK_STENCIL_CUT, RD_CHECK_AA0_QUADS, selftestName);
         s_st.running = false;
         /* the crack fill in the fog's pass on the path chosen, the fog as
-           in a game frame (rd_fog_one.c) */
-        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_FILL, selftestName);
+           in a game frame (rd_fog_one.c), and the fog's one case by its own
+           entry (rd_fog_straight.c) */
+        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */
@@ -1649,7 +1650,7 @@ void rd__fog_scene_remade(void)
         rd__check_begin(RD_CHECK_MSAA_SHADOW);
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
         rd__check_end(RD_CHECK_MSAA_SHADOW);
-        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_FILL, NULL);
+        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, NULL);
     }
     char why[64];
     snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);

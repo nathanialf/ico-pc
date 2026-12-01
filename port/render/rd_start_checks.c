@@ -17,6 +17,7 @@
 #include "rd_lamps.h"
 #include "rd_fill11.h"
 #include "rd_crack_straight.h"
+#include "rd_fog_straight.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -125,6 +126,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "the softening's AA0 by bilinear quads", false},
     [RD_CHECK_FOG_FILL] = {"fog fill", NULL, rd__fog_fill_selftest,
                            "the crack fill in the fog's pass", false},
+    [RD_CHECK_FOG_STRAIGHT] = {"fog straight", NULL, rd__fog_straight_selftest,
+                               "the fog by its own entry", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -162,6 +165,7 @@ static const ModOwner kModOwners[] = {
     {"fx_box9x13_ps", RD_CHECK_FX_BOX},
     {"fx_straight_", RD_CHECK_FX_STRAIGHT},
     {"crack_straight_", RD_CHECK_CRACK_STRAIGHT},
+    {"fog_straight_ps", RD_CHECK_FOG_STRAIGHT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -211,6 +215,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_FX_STRAIGHT_MBLUR, RD_CHECK_FX_STRAIGHT, "fx_straight_mblur_ps"},
     {RD_FS_CRACK_STRAIGHT_22, RD_CHECK_CRACK_STRAIGHT, "crack_straight_22_ps"},
     {RD_FS_CRACK_STRAIGHT_32, RD_CHECK_CRACK_STRAIGHT, "crack_straight_32_ps"},
+    {RD_FS_FOG_STRAIGHT, RD_CHECK_FOG_STRAIGHT, "fog_straight_ps"},
 };
 
 #define DEPTH_MAX 8

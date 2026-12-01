@@ -51,3 +51,5 @@ include(rd_fill11.cmake)
 # the fill's inside by straight-line entries of its own, one a reach (rd_crack_straight.c in
 # ico_render) and its tests
 include(rd_crack_straight.cmake)
+# the fog's one case by its own entry (rd_fog_straight.c in ico_render) and its tests
+include(rd_fog_straight.cmake)

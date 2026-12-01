@@ -115,6 +115,7 @@
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
+#include "rd_fog_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1438,6 +1439,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__crack_straight_fs_name(k->fs)) {
         f = rd__crack_straight_fs_name(k->fs); /* rd_crack_straight.c */
+    }
+    if (k->fs == RD_FS_FOG_STRAIGHT) {
+        f = RD_FOG_STRAIGHT_NAME; /* rd_fog_straight.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4783,6 +4787,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_FILL1:
     case RD_FS_CRACK_STRAIGHT_22:
     case RD_FS_CRACK_STRAIGHT_32:
+    case RD_FS_FOG_STRAIGHT:
     case RD_FS_FOG_CRACK:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
@@ -5068,6 +5073,9 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
     }
     /* the fog with SCENE's depth bound (rd_fog_early.c) */
     n = rd__fog_early_keys(out, max, n);
+    /* the fog's one case by its own entry, once its self-test passed
+     * (rd_fog_straight.c) */
+    n = rd__fog_straight_keys(out, max, n, n);
     /* the crack filler before the fog above 1x (rd_crack_fill.c) */
     if (g_rd.fs[RD_FS_CRACK_FILL].id && g_rd.fs[RD_FS_CRACK_COUNT].id) {
         /* the fills, the count, and each fill's RGB alone (after the

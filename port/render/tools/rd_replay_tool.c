@@ -631,6 +631,7 @@
 #include "rd_fx_box.h"           /* --stats: the glow's reduction at fixed taps */
 #include "rd_fx_straight.h"      /* --stats: the straight-line entries */
 #include "rd_crack_straight.h"   /* --stats: the crack fill's straight-line entries */
+#include "rd_fog_straight.h"     /* --stats: the fog by its own entry */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3038,6 +3039,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_FOG_FILL") != NULL) {
             (void)rd__fog_fill_selftest();
         }
+        /* the fog's one case by its own entry where ICO_RD_FOG_STRAIGHT asks
+         * (rd_fog_straight.c: the game runs it with rd_fog_selftest, after the
+         * fog fill's; its two replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_STRAIGHT") != NULL) {
+            (void)rd__fog_straight_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3928,6 +3936,8 @@ int main(int argc, char **argv)
         {
             char ct[640];
             rd__crack_straight_text(ct, sizeof(ct));
+            printf("%s: stats: %s\n", dump, ct);
+            rd__fog_straight_text(ct, sizeof(ct)); /* rd_fog_straight.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
