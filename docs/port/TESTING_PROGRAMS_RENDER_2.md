@@ -437,6 +437,25 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   same passes and no fewer draws, arm 1 on with none more than seen; the path ran (`fx_box_seen`,
   `fx_box_taken`), taken over the list at the scaled settings; `_sabotage`: the self-test refuses,
   arm 1 off with the same bytes.
+- `rd_fx_straight_test.c` (`rd_fx_straight`; `rd_fx_straight.cmake`): the straight-line entries'
+  pure parts: the switch's words; which entries each replaces (`fx_blend_ps` the aura's;
+  `fx_mblur_ps`, `fx_mblur_gather_ps`, `fx_mblur_direct_ps` and `fx_mblur_forms_ps` with its direct
+  taps the motion blur's); the gate (the phone's DrawCBs, flags 0x1099 with TEXA word 0x100 and
+  ALPHA 0x64, and with RGBA32 and ALPHA 0x44, taken with CLAMP_S, CLAMP_T, PABE and FBA either way;
+  ABOVE1X, DATE, DECAL, the fades fold, no TCC, another TEXA word or register, COLCLAMP off, the
+  aura's alpha test, no source scale refused); `rd__fx_straight_inside` on the Pixel 4 XL's motion
+  blur and aura paste (SCENE 3042 x 1440 at 3.75 x 3.214 with Full pixel's 9 texels cut) and the
+  self-test's cases: every texel of the inside covered with both taps of each axis inside the source
+  and its TEX0 size under a C mirror of the entry's float steps (the divide's result and two
+  neighbours either way, both roundings of round()), all but a few edge columns and rows inside;
+  none at 1x; the shader's words and no branch keyword in the entries' bodies.
+- `rd_fx_straight_ab.cmake` (`rd_fx_straight_ab`, `rd_fx_straight_sabotage`; `rd_fx_straight.cmake`):
+  the fixtures of `test/fixtures/lists/fx_straight.txt`, `ICO_RD_FX_STRAIGHT=0` against `=1`, at the
+  Pixel 4 XL's Enhanced window with and without the local read, Enhanced 2x and without dual-source
+  blending: every PNG the same bytes, the same passes and no fewer draws, the same sprites seen,
+  arm 0 off with none split, arm 1 on with none more than seen; over the list each entry split at
+  least once at the Pixel 4 XL's setting; `_sabotage`: both self-tests refuse, none split, the same
+  bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

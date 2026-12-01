@@ -1757,6 +1757,9 @@ typedef enum RdFsId {
     RD_FS_FX_MB_TWO,    /* fx_mblur_two_ps */
     RD_FS_FX_MB_ONE,    /* fx_mblur_one_ps */
     RD_FS_FX_BOX,       /* fx_box9x13_ps: the glow's reduction at fixed taps (rd_fx_box.h) */
+    /* the straight-line entries (rd_fx_straight.h) */
+    RD_FS_FX_STRAIGHT_AURA,  /* fx_straight_aura_ps: the aura's paste drawn whole */
+    RD_FS_FX_STRAIGHT_MBLUR, /* fx_straight_mblur_ps: the motion blur */
     RD_FS_SLOTS
 } RdFsId;
 

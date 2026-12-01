@@ -74,6 +74,7 @@
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
+#include "rd_fx_straight.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_comp_spec.h"  /* rd__comp_spec_joined */
@@ -1116,7 +1117,11 @@ RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, 
             cb.jitter[k] = s_frameJitter[k];
         }
     }
-    return uniformGroup(g_rd.layoutFrame, 0, &cb, sizeof(cb));
+    const RdUniform u = uniformGroup(g_rd.layoutFrame, 0, &cb, sizeof(cb));
+    /* what fx_straight.hlsl reads of it (rd_fx_straight.c) */
+    rd__fx_straight_frame_note(
+        u, &(RdFxsView){cb.origin[0], cb.origin[1], cb.z[1], cb.z[2], cb.vpo[2]});
+    return u;
 }
 
 /* FrameCB of a draw on target tc with XYOFFSET (ox, oy): its GS size,
@@ -5390,7 +5395,10 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__fx_blend_pipe(&cb, &pkey, pipe, &bk, &uk); /* rd_fx_blend.c */
     const RdUniform du = rd__draw_group(&cb);
     /* the glow's reduction at fixed taps where fx_plain_ps took it (rd_fx_box.c) */
-    if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
+    /* and the aura's paste or the motion blur by a straight-line entry over
+     * its inside (rd_fx_straight.c) */
+    if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
+        !rd__fx_straight_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
         rd__set_pipeline(s_cl, pipe, uk);
         rd__bind_uniform(s_cl, 0, r->frameBG);
         rd__bind_uniform(s_cl, 1, du);

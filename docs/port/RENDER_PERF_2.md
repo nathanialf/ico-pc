@@ -706,3 +706,120 @@ swap or the DATE snapshot. A fill restricted to tiles with a crack candidate can
 the swap removed; it is not built. The rc bench prices the swap itself, exact (its self-test holds
 the two forms' bytes): "the crack fill's snapshot by a copy of SCENE, its pass loaded (not the
 swap)" where the swap is on, "the crack fill's snapshot by the swap: ..." where it is off.
+
+## Straight-line entries
+
+`port/render/rd_fx_straight.c` (`rd_fx_straight.h`), `port/shaders/fx_straight.hlsl`.
+
+**The rule they follow.** On the Pixel 4 XL the forms that won were larger but lost their loops and
+branches: the glow's WORK2 into WORK0 at fixed taps (`fx_box9x13_ps`, no loop, 117 constant-offset
+loads) against `fx_plain_ps` (two loops, 42 branches), and the softening's SCENE into AA0 by
+per-scale unrolled entries. Loops and data-dependent branches in a full-target pixel shader are
+what cost on that GPU; straight-line code with constant-offset loads is cheap even when long.
+
+**The census.** Every pixel entry that draws a full target or more than a quarter of one on the
+phone's frames (SCENE there is 3042 x 1440, 4.38 Mpx), compiled by hand with the pinned DXC and the
+build's SPIR-V flags, counted from the SPIR-V: words, instructions, blocks, loops (each by what its
+exit condition depends on), conditional branches (each by what its condition depends on: U a
+per-draw word of the DrawCB or FrameCB, so a pipeline key could hold it; P the fragment's position;
+D a value loaded from a texture; - a constant DXC left), discards, fetches (how many at a constant
+offset), and fetches whose coordinate depends on a loaded value. The dependence is a data-flow scan
+of the module (stores to a local array merged), so a D can be a table the draw reads at a per-draw
+address.
+
+| entry, its draw on the phone | words | insts | blocks | loops | cond. branches | discards | fetches (const. offset) | coord. from a load |
+|---|---|---|---|---|---|---|---|---|
+| `fx_mblur_gather_ps`, the motion blur (1 x SCENE) | 6,740 | 1,597 | 241 | 0 | 87 (U 75, P 11, D 1) | 1 | 9 (2) | 0 |
+| `fx_mblur_ps` | 5,425 | 1,278 | 185 | 0 | 66 (U 61, P 4, D 1) | 1 | 6 (0) | 0 |
+| `fx_mblur_direct_ps` | 6,822 | 1,616 | 248 | 0 | 90 (U 78, P 11, D 1) | 1 | 10 (0) | 0 |
+| `fx_blend_ps`, the aura's paste drawn whole (1 x SCENE) | 8,446 | 2,056 | 352 | 2 (P) | 125 (U 109, P 6, D 2, - 8) | 2 | 7 (0) | 0 |
+| `sprite_reduce_ps`, the reduction and the softening's composites (1 to 3 x SCENE) | 3,639 | 869 | 128 | 1 (U) | 49 (U 35, P 9, D 2, - 3) | 1 | 4 (0) | 0 |
+| `soft_fold_ps`, the reduction with the softening folded (1 x DISPLAY) | 3,135 | 724 | 81 | 1 (U) | 27 (U 22, P 2, - 3) | 0 | 3 (0) | 0 |
+| `sprite_comp_ps`, the shadow composites (3 x SCENE, empty tiles skipped) | 1,014 | 246 | 31 | 0 | 11 (U 10, D 1) | 1 | 1 (0) | 0 |
+| `sprite_comp_date_ps` | 1,198 | 291 | 37 | 0 | 13 (U 11, D 2) | 2 | 2 (0) | 0 |
+| `crack_fill_ps`, the crack fill (1 x SCENE) | 7,505 | 1,780 | 318 | 0 | 154 (U 25, P 67, D 62) | 1 | 29 (0) | 5 |
+| `crack_fill1_ps` | 2,713 | 641 | 105 | 0 | 49 (U 5, P 27, D 16, - 1) | 1 | 11 (0) | 0 |
+| `fog_crack_ps`, the fog after the fill | 9,717 | 2,288 | 386 | 0 | 175 (U 52, P 63, D 60) | 2 | 28 (0) | 7 |
+| `fog_lut_ps`, the fog (1 x SCENE) | 3,248 | 760 | 100 | 0 | 36 (U 32, D 4) | 2 | 3 (0) | 2 |
+| `fog_lut_buffer_ps` | 3,317 | 777 | 103 | 0 | 37 (U 33, D 4) | 2 | 3 (0) | 2 |
+| `fx_paste_ps`, the glow's paste (1 x SCENE) | 3,430 | 765 | 72 | 0 | 26 (U 22, P 4) | 1 | 5 (0) | 0 |
+| `fx_mask_ps`, the glow's mask (1 x WORK2, SCENE's size) | 7,501 | 1,780 | 276 | 0 | 99 (U 94, P 4, D 1) | 2 | 10 (0) | 0 |
+| `fx_const_ps`, cleanUpFB and the aura's paste over rows proven alpha 0 (2 to 3 x SCENE) | 1,003 | 225 | 13 | 0 | 6 (U 2, P 4) | 1 | 0 | 0 |
+| `fx_box9x13_ps`, the glow's WORK2 into WORK0 (0.05 Mpx) | 9,935 | 2,011 | 81 | 0 | 31 (U 24, P 4, D 1, - 2) | 2 | 117 (117) | 0 |
+| `fx_glowblur_ps`, the glow's blur (20 passes of 0.05 Mpx) | 2,179 | 470 | 27 | 0 | 9 (U 9) | 0 | 18 (0) | 7 (its taps from a per-draw table) |
+| `fx_aura_rows_ps`, the aura's SCENE into ROWBOX (FEED128's width x SCENE's rows, 0.3 Mpx) | 2,732 | 649 | 85 | 1 (P) | 30 (U 23, P 3, - 4) | 1 | 1 (0) | 0 |
+| `fx_aura_sum_ps` (FEED128, 0.03 Mpx) | 4,365 | 1,067 | 176 | 1 (P) | 65 (U 53, P 5, D 3, - 4) | 3 | 2 (0) | 0 |
+| `blit_ps`, the present (1 x the window) | 923 | 215 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
+| `blit_scene_ps`, the present from SCENE | 1,670 | 370 | 30 | 1 (U) | 10 (U 7, - 3) | 0 | 2 (0) | 0 |
+| `blit_tone_ps` | 1,120 | 250 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
+| `sprite_flat_ps`, the untextured sprite (the fog's offset, the pause dim: 1 x SCENE each) | 1,172 | 285 | 41 | 0 | 15 (U 13, P 2) | 1 | 0 | 0 |
+| `sprite_a1x_fixed_240x206_ps`, the softening's SCENE into AA0 (SOFTREG's, for reference) | 6,592 | 1,318 | 50 | 0 | 18 (U 16, D 2) | 1 | 72 (72) | 0 |
+| **`fx_straight_aura_ps`** (built here) | 2,042 | 419 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
+| **`fx_straight_mblur_ps`** (built here) | 2,145 | 438 | 1 | 0 | 0 | 0 | 5 (4) | 0 |
+
+**What was built.** The two full-target blended sprites with the most control flow, each for the one
+DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
+discard; the GS bilinear's four taps as four loads at constant offsets from one base texel, the
+snapshot's one load):
+- `fx_straight_mblur_ps` (`ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2`), the motion blur: TEXTURED, MODULATE,
+  TCC, LINEAR, ABE, DST (flags 0x1099), TEXA word 0x100 (RGB24 under mode 0), ALPHA 0x64 (LERP
+  FIX), COLCLAMP on: the phone log's "flags 0x1099, TEXA word 0x100, FIX 36".
+- `fx_straight_aura_ps` (`ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1`), the aura's paste drawn whole: the same
+  flags (FEED128 is a work buffer, so the GS's own bilinear, no above-1x kernel), an RGBA32 texel,
+  no alpha test, ALPHA 0x44 (LERP As), COLCLAMP on: the phone log's "flags 0x1099, alpha 128, ALPHA
+  register 0x44".
+CLAMP_S, CLAMP_T, PABE and FBA may be either way: inside, the addressing is the identity under
+both, and PABE and FBA are arithmetic in the entry. The per-draw branches go to the pipeline key
+(one entry a case, the CPU's gate the exact words), the position branches (the coverage test, the
+"taps inside" test and the general path behind it) go to the CPU: `rd__fx_straight_inside` finds
+the destination texels covered by the sprite whose taps all lie inside the source and its TEX0
+size, from the DrawCB and the FrameCB the replay binds (seen made by `rd__frame_group_ex`), each
+float step taken over its reach with a margin; the entry draws them under a scissor and the entry
+that took the sprite (`fx_blend_ps`; `fx_mblur_gather_ps`, `fx_mblur_direct_ps` or `fx_mblur_ps`)
+draws the rest under scissors in the same pass, as `rd_fx_box.c` splits the glow's reduction. At
+the phone's sizes the inside is 3042 x 1438 of SCENE's 3042 x 1440 for both (a C mirror of the
+entry's float steps in `rd_fx_straight_test`). The divide of the texel's position by the target's
+scale is made unconditionally (the gate admits only a target above 1x on both axes, where the
+general entry divides too); `fx_src_crop16`'s test is left out (round(0) is 0). The entries compute
+the replaced entries' integers in their order, so the bytes are the same. A start-up self-test
+makes the modules (nothing of them is on the device before it) and draws each sprite three times into
+one random destination (the replaced entry whole, the split, the replaced entry whole again: a
+reference that does not give its own bytes twice is no verdict) at 3.75 x 3.214 and 2x, three DrawCB
+forms each; the inside must hold texels. Default on (exact); off for a start after a lost one;
+`ICO_RD_FX_STRAIGHT=0|1|sabotage` the tests' switch.
+
+Lines: `rd: fx straight: the aura's paste drawn whole and the motion blur by straight-line entries
+(...): aura on (the build's default; self-test passed: ...); motion blur on (...)`, `rd: fx straight:
+self-test of fx_straight_mblur_ps against fx_mblur_ps whole: passed: 296904 texels the same, 294054
+of them by fx_straight_mblur_ps, at 3.75x3.214 and 2x, three forms each`,
+`rd: fx straight: the motion blur drawn by fx_straight_mblur_ps over 3042x1438 at 0,1 of 3042x1440
+(4374396 texels; 2 rects beside it by fx_mblur_gather_ps, 6084 texels), frame F (...; reported
+once)`, a kept sprite's reason once a reason; the 10 s line `window: fx straight: the motion blur: N
+of M with its inside by fx_straight_mblur_ps (I texels, R beside it by its own entry), K kept whole
+(reasons)`; `--stats`: `stats: fx straight mblur on (self-test ...): T of S split, I texels by
+fx_straight_mblur_ps, R beside it`, a line an entry. The rc bench's rows (exact, the picture check):
+"the motion blur by its own entry alone (not its straight-line entry fx_straight_mblur_ps over its
+inside)" and "the aura's paste drawn whole by fx_blend_ps alone (not its straight-line entry
+fx_straight_aura_ps over its inside)": each turns off its own entry alone, so its delta is that
+entry's worth against the entry the phone draws today. With the straight entry on, the motion
+blur's gathers row prices the gathers over the edge strips only (the inside is the straight entry's).
+
+**Left as it is, and why.**
+- `sprite_comp_ps` and `sprite_comp_date_ps` (the shadow composites): already one entry for one
+  set of flags, no loop; what is left is the alpha test's compare chosen by a per-draw word (10
+  uniform branches) and its discard. Entries a compare would need the phone's alpha-test words for
+  the composites, which no log line prints yet.
+- `sprite_reduce_ps` and `soft_fold_ps` (the reduction, the softening's composites): one fetch by
+  the sampler, a loop over the fades fold's steps (a per-draw count) and the texture function, TEXA
+  and alpha test chosen by per-draw words. Their entries a case need the phone's DrawCB words for
+  the reduction and the composites, not printed by any line; not built in this round.
+- `crack_fill_ps`: its branches are the fill's own search (P and D: which neighbour is drawn), not
+  per-draw choices; its early leave skips the search for the texels that are no crack and measured
+  as a win (off: +1.7 to +2.9 ms on the phone's play frames). Kept.
+- `fog_lut_ps`: its two loads at a loaded address are the fog's table looked up by the depth (the
+  effect itself); the branches are per-draw words (U). An entry a case is possible; not built here.
+- `fx_paste_ps`, `fx_mask_ps`: the glow's, drawn on sun frames (the lamp frames' plan does not draw
+  the mask); no loop; per-draw branches only besides the coverage. Not built here.
+- `fx_const_ps`, `blit_ps`, `blit_tone_ps`: 13 to 23 blocks, one or no fetch, uniform branches only:
+  close to straight already.
+- `fx_glowblur_ps`, `fx_box9x13_ps`, `fx_aura_sum_ps`: small targets (0.03 to 0.05 Mpx a pass).

@@ -580,6 +580,15 @@ ico_add_shader(fx_blend_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_B
 # Pixel 4 XL's 3.75 x 3.214; port/render/rd_fx_box.c, over the fragments whose taps lie inside the
 # source, behind its start-up self-test against fx_plain_ps), on every backend
 ico_add_shader(fx_box9x13_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BOX=1)
+# the straight-line entries (fx_straight.hlsl: one block, no loop, no branch, every texel load at a
+# constant offset): fx_blend_ps for the aura's paste drawn whole and fx_mblur_ps for the motion blur,
+# each for its one DrawCB form, over the texels whose taps lie inside the source
+# (port/render/rd_fx_straight.c, the replaced entry beside them, behind its start-up self-test), on
+# every backend
+ico_add_shader(fx_straight_aura_ps fx_straight.hlsl fx_straight_aura_ps fragment
+               DEFINES ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1)
+ico_add_shader(fx_straight_mblur_ps fx_straight.hlsl fx_straight_mblur_ps fragment
+               DEFINES ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan
