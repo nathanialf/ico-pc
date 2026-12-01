@@ -1037,6 +1037,10 @@ def frames_start(ph, args):
     """a fresh start for the frames: the opening skipped (no frame of it
     kept by the bench), the title, a title bench stopped"""
     ph.launch([["skip-opening"]], timeout=args.start_timeout)
+    # the title helper refuses the boot's stage 0 as "past the title": the
+    # game's first stage waited for
+    ph.wait(lambda s: s.get("stage") in ("opening", "title", "menu", "movie"),
+            "the boot reaching the opening or the title", args.start_timeout)
     ph.cmd(["title"], timeout=args.helper_timeout)
     ph.bench_quiet(args.helper_timeout)
 
