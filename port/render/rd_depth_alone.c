@@ -65,7 +65,8 @@ int rd__depth_alone_env(const char *env)
 {
     if (env == NULL) {
         if (s_da.env == -2) {
-            s_da.env = rd__depth_alone_env(getenv("ICO_RD_DEPTH_ALONE")); /* the tests' word */
+            const char *w = getenv("ICO_RD_DEPTH_ALONE"); /* the tests' word */
+            s_da.env = w ? rd__depth_alone_env(w) : -1;   /* unset: no word (never NULL again) */
         }
         return s_da.env;
     }
