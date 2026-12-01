@@ -3653,6 +3653,12 @@ int main(int argc, char **argv)
                    pr->lampsFold4Why ? rd__lamps_f4_why_text((int)pr->lampsFold4Why) : "",
                    pr->lampsBoxWhy ? "; a lamp's box not known: " : "",
                    pr->lampsBoxWhy ? rd__lamps_box_why_text((int)pr->lampsBoxWhy) : "");
+            uint64_t bp = 0, bk = 0, bc = 0;
+            rd__lamps_box_counts(&bp, &bk, &bc);
+            printf("%s: stats: lamps boxes: every lamp's box known in %llu of %llu lamps "
+                   "pictures (%llu with a lamp behind the eye, its box from its triangles "
+                   "clipped at WORK2's edges)\n",
+                   dump, (unsigned long long)bk, (unsigned long long)bp, (unsigned long long)bc);
         }
         /* the lamps' glow at the GS frame's size above 1x (rd_lamps.h
          * RD_LAMPS_LOWRES): the run's draws into WORK2 on its own depth, the

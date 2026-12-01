@@ -273,6 +273,31 @@ bool rd__lamps_box_texels(const RdTargetRec *tc, uint32_t gsW, uint32_t gsH, dou
  * RD_LAMPS_BOX_NONE, or why not (MESH, FINITE, BEHIND). */
 int rd__lamps_vertex_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
                          bool scissor, double box[4], uint32_t *behind);
+/* The same box where a vertex lies at or behind the eye, from the mesh's
+ * triangles (index: indexCount ICO_VU_INDEX values, corner c of kick K the
+ * vertex K - 2 + c of the n vertices of stream; every triangle of the mesh,
+ * which holds the draw's), on a target whose GS pixels lie in clip[0..3]
+ * (x0, y0, x1, y1, GS primitive coordinates): each triangle's h (as
+ * rd__lamps_vertex_box's: w = 1, or under code 36 pos.w and 1, each form
+ * apart) clipped in double, as a polygon in homogeneous coordinates, to the
+ * four planes of the target's edges, each plane moved out by the corners'
+ * error: the shader's float error of h (RD_VIS_TOL of the sum of the
+ * absolute products) and the GS's rounding (the divide, ftoi4's 1/16, the
+ * snap, the GS-to-clip mapping) carried as homogeneous offsets.  Every point
+ * the GPU draws of a triangle on the target (its own clip at 0 <= z <= w and
+ * the target's edges included; a corner's homogeneous form or its GS
+ * position, a positive scale of a corner drawing the same points) is the
+ * projection of a point within those offsets of the clipped polygon, so the
+ * hull of its corners' interval projections (x / w over x +- the offset, w
+ * +- its offset, w less its offset above 0) holds it; the box then widened
+ * by rd__lamps_vertex_box's margins.  *tris the triangles that reach the
+ * target (0: none, the box then far off every target).  RD_LAMPS_BOX_NONE,
+ * or why not: MESH (no list, an index past the stream), FINITE, BEHIND (a
+ * clipped corner whose w less its offset is not above 0: a triangle through
+ * the eye itself) */
+int rd__lamps_clip_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
+                       const uint32_t *index, uint32_t indexCount, bool scissor,
+                       const double clip[4], double box[4], uint32_t *tris);
 
 /* The area of a LAMPS frame's pass on WORK2 (tw x th texels): the lamps'
  * box (texels) with the region an earlier frame left lit (lit, when
@@ -431,6 +456,11 @@ void rd__lamps_shutdown(void);
 /* the counts since rd_init (the tests): passes with the lamps' area, drawn
  * whole, bands left lazy */
 void rd__lamps_counts(uint64_t *areas, uint64_t *whole, uint64_t *pads);
+/* the run's lamps pictures (a LAMPS plan's scan), those with every lamp's
+ * screen box known, and those among them where a lamp's box came from its
+ * triangles clipped at WORK2's edges (a vertex behind the eye:
+ * rd__lamps_clip_box) */
+void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped);
 
 #ifdef __cplusplus
 }
