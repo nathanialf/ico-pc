@@ -1730,6 +1730,17 @@ release candidate (`RD_MBLUR_AXIS_DEFAULT`), off in a release; off for a start a
   floors a signed product that holds Cd, which no blend factor gives; `rd_mblur_pass.c`'s form of it
   is within 1 level and its gate does not hold on the shown picture (a release keeps it off). The
   probe priced blend on and off alike, so the destination read is not the cost to remove.
+  Checked over every Cs, Cd 0..255 at FIX 24, 32 and 36 (build-host evidence blendsplit.py): the
+  lerp is R = floor((Cs FIX + Cd (128 - FIX)) / 128), the blender's store rounds to nearest, so the
+  shader's half Cs FIX / 128 is 1 level high in 98,304 of the 196,608 cases. Moving the floor into
+  the shader by a bias (Cs FIX - 63.5) / 128 is exact in exact arithmetic except where the biased
+  source is negative: the Vulkan specification clamps a UNORM attachment's sources and factors to
+  [0, 1] before blending ("Blend Operations"), so Cs FIX under 64 (Cs 0 to 2 at FIX 24, 0 and 1 at
+  32 and 36) is 1 level apart in 616 cases, and no blend operation adds a negative constant. Where
+  it is not clamped the biased sum lies 1/256 of a level from a rounding edge, so it holds only on a
+  blender carrying about 16 bits, while the specification promises the destination's precision
+  (8 bits here); with 8-bit factors (lavapipe's) it is apart in 51,504 cases. No split between
+  shader and blender is exact on every device.
 - A per-texel skip where the source and the destination agree: not provable on the CPU.
 
 **Rows and lines.** The rc bench's "the motion blur's inside by fx_mblur_lean_ps (not its table's
