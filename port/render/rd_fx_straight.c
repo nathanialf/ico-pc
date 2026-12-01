@@ -315,6 +315,11 @@ static bool frameView(RdUniform u, RdFxsView *v)
     return false;
 }
 
+bool rd__fx_straight_view(RdUniform u, RdFxsView *v)
+{
+    return frameView(u, v);
+}
+
 static RdPipeKeyInt twin(int e, const RdPipeKeyInt *k)
 {
     RdPipeKeyInt t = *k;

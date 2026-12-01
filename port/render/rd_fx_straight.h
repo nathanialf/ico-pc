@@ -142,6 +142,9 @@ bool rd__fx_straight_inside(int e, const struct IcoDrawCB *cb, const RdFxsView *
 
 /* rd_replay.c rd__frame_group_ex: the FrameCB just made, its uniform */
 void rd__fx_straight_frame_note(RdUniform u, const RdFxsView *v);
+/* the view of the FrameCB u, the newest made with its group and offset;
+ * false when it is not among the last 16 made (rd_glow_straight.c too) */
+bool rd__fx_straight_view(RdUniform u, RdFxsView *v);
 
 /* rd_replay.c doBlurSpriteDraw, in place of its draw: where the entry in use
  * (use, pipe) is one the straight-line entries replace and the gate holds,

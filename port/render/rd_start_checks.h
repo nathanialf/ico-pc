@@ -84,6 +84,7 @@ typedef enum RdCheckId {
        (fx_mblur_ps) and the blended sprites' (fx_blend_ps, the aura's paste)
        checks, the references they are held to */
     RD_CHECK_FX_STRAIGHT,
+    RD_CHECK_GLOW_STRAIGHT, /* the glow's paste, mask and the constant fold (rd_glow_straight.c) */
     RD_CHECK_TURN_FOLD,
     RD_CHECK_TURN_ALL,
     RD_CHECK_FOG,         /* the fog's depth path (rd_fog_path.c runSelftest) */

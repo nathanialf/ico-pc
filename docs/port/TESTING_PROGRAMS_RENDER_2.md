@@ -490,6 +490,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
   (none where its self-test did not pass); over the list at least one fog drawn by the entry at the
   Pixel 4 XL's setting; `_sabotage`: the self-test refuses, none drawn by it, the same bytes.
+- `rd_glow_straight_test.c` (`rd_glow_straight`; `rd_glow_straight.cmake`): the glow's paste, its
+  mask and the constant fold's straight-line entries' pure parts: the switch's words; the entries
+  each spec slot takes; the gate (the fixtures' paste and mask taken with FBA, CLAMP, FIX and AREF
+  either way; DECAL, no TCC, nearest, another register, another texel format, no alpha test, another
+  ATST or AFAIL, no source scale refused; the constant fold always); `rd__glow_straight_cover` at
+  the Pixel 4 XL's SCENE with Full pixel's 9 texels, every texel of the run covered under a mirror
+  of the float steps; the paste's and the mask's inside on the phone's forms; fx_premul for ALPHA
+  0x68 against the entry's form for every Cs and FIX; the entries' text: no branch keyword in the
+  paste's and the constant fold's, one in the mask's.
+- `rd_glow_straight_ab.cmake` (`rd_glow_straight_ab`, `rd_glow_straight_sabotage`;
+  `rd_glow_straight.cmake`): the fixtures of `test/fixtures/lists/glow_straight.txt`,
+  `ICO_RD_GLOW_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window with and without the
+  local read, Enhanced 2x and without dual-source blending: every PNG the same bytes, the same passes
+  and no fewer draws, the same sprites seen, arm 0 off with none split, arm 1 on with none more than
+  seen; over the list and the settings each entry split at least once; `_sabotage`: the self-tests
+  refuse, none split, the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

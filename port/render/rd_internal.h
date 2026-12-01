@@ -1780,6 +1780,11 @@ typedef enum RdFsId {
     RD_FS_CRACK_STRAIGHT_22, /* crack_straight_22_ps */
     RD_FS_CRACK_STRAIGHT_32, /* crack_straight_32_ps */
     RD_FS_FOG_STRAIGHT,      /* fog_straight_ps: the fog's one case (rd_fog_straight.h) */
+    /* the glow's paste, its mask and the constant fold by straight-line
+       entries (rd_glow_straight.h) */
+    RD_FS_GLS_PASTE, /* fx_paste_straight_ps */
+    RD_FS_GLS_MASK,  /* fx_mask_straight_ps */
+    RD_FS_GLS_CONST, /* fx_const_straight_ps */
     RD_FS_SLOTS
 } RdFsId;
 

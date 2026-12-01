@@ -92,6 +92,7 @@
 #include "rd_aura_cost.h"  /* the rc bench's splits of the move's paste */
 #include "rd_mask_spec.h"
 #include "rd_mblur_local.h"
+#include "rd_glow_straight.h" /* the paste, the mask, the constant fold over their inside */
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
 #include "rd_post_cost.h" /* the rc bench's one-tap row (rd__sprite_above1x) */
@@ -511,9 +512,16 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
         rd__mblur_pass_bind(cl, d->blendFix); /* the blend constant FIX / 128 */
     }
     rd__bind_uniform(cl, 0, r->frameBG);
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    const RdUniform du = rd__draw_group(&cb);
+    rd__bind_uniform(cl, 1, du);
     rhi_cmd_set_bind_group(cl, 2, g2);
-    rd__replay_draw(cl, 3, 0, 1);
+    /* the paste, the mask and the constant fold with their inside by a
+     * straight-line entry where its gate takes the sprite, the rest by the
+     * entry bound above (rd_glow_straight.c) */
+    if (local || !rd__glow_straight_draw(r, cl, &cb, drawKey, x->tc,
+                                         s_clip.on ? s_clip.rect : r->sc, du, g2)) {
+        rd__replay_draw(cl, 3, 0, 1);
+    }
     if (local) {
         rhi_cmd_local_read_barrier(cl, RHI_LOCAL_READ_BACK);
     }

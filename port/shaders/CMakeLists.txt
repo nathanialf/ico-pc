@@ -675,6 +675,16 @@ ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1
 # discard; port/render/rd_fog_straight.c, behind its start-up self-test against fog_lut_ps), on
 # every backend
 ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1)
+# the glow's paste, its mask and the constant fold by straight-line entries (glow_straight.hlsl: no
+# loop, no per-draw branch, the GS bilinear's taps as loads at constant offsets), each for its one
+# case, over the texels the sprite covers with its taps inside the source
+# (port/render/rd_glow_straight.c, the replaced entry beside them, behind its start-up self-test)
+ico_add_shader(fx_paste_straight_ps glow_straight.hlsl fx_paste_straight_ps fragment
+               DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 GLOW_STRAIGHT=1)
+ico_add_shader(fx_mask_straight_ps glow_straight.hlsl fx_mask_straight_ps fragment
+               DEFINES ICO_FX_FRAME=1 ICO_FX_MASK=1 GLOW_STRAIGHT=2)
+ico_add_shader(fx_const_straight_ps glow_straight.hlsl fx_const_straight_ps fragment
+               DEFINES ICO_FX_CONST=1 GLOW_STRAIGHT=3)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

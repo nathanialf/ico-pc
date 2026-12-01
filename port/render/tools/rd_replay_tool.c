@@ -632,6 +632,7 @@
 #include "rd_fx_straight.h"      /* --stats: the straight-line entries */
 #include "rd_crack_straight.h"   /* --stats: the crack fill's straight-line entries */
 #include "rd_fog_straight.h"     /* --stats: the fog by its own entry */
+#include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3939,6 +3940,10 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__fog_straight_text(ct, sizeof(ct)); /* rd_fog_straight.c */
             printf("%s: stats: %s\n", dump, ct);
+            for (int e = 0; e < RD_GLS_COUNT; e++) {
+                rd__glow_straight_text(e, ct, sizeof(ct)); /* rd_glow_straight.c */
+                printf("%s: stats: %s\n", dump, ct);
+            }
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
          * drawn held (the depth copied at an earlier pass's begin), here
